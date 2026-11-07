@@ -290,6 +290,23 @@ describe('Agent profile (ADR-0102)', () => {
       expect(agent.toSnapshot().preferences.notifications).toEqual({ ESCALATION_ASSIGNED: { PANEL: false } });
     });
 
+    // §6.3: the bell is never off. There is no switch for every notice at once, under any name or shape: only one kind and one channel at a time.
+    it.each([
+      ['notifications turned off as a whole', { notifications: false }, 'notifications', 'UNKNOWN_VALUE'],
+      ['notifications emptied as null', { notifications: null }, 'notifications', 'UNKNOWN_VALUE'],
+      ['a channel turned off for every kind', { notifications: { PANEL: false } }, 'notifications', 'UNKNOWN_NOTIFICATION_KIND'],
+      ['a wildcard kind', { notifications: { '*': { PANEL: false } } }, 'notifications', 'UNKNOWN_NOTIFICATION_KIND'],
+      ['an "all" kind', { notifications: { ALL: { PANEL: false } } }, 'notifications', 'UNKNOWN_NOTIFICATION_KIND'],
+      ['a kind turned off on every channel at once', { notifications: { CUSTOMER_MESSAGE: false } }, 'notifications', 'UNKNOWN_VALUE'],
+      ['a global switch beside the preferences', { notificationsEnabled: false }, 'preferences', 'UNKNOWN_PREFERENCE'],
+      ['the bell itself', { bell: false }, 'preferences', 'UNKNOWN_PREFERENCE'],
+    ])('never turns the bell off: refuses %s and changes nothing', (_, patch: Readonly<Record<string, unknown>>, field, reason) => {
+      const agent = registered();
+      expect(expectErr(agent.updatePreferences(patch, ctx), InvalidAgentPreferencesError).problemField).toEqual({ field, reason });
+      expect(agent.toSnapshot().preferences.notifications).toEqual({});
+      expect(events(agent)).toEqual([]);
+    });
+
     it.each([
       ['an unknown theme', { theme: 'sepia' }, 'theme', 'UNKNOWN_VALUE'],
       ['an unsupported locale', { locale: 'fr' }, 'locale', 'UNKNOWN_VALUE'],

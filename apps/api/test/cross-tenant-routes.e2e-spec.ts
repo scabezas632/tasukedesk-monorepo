@@ -56,6 +56,8 @@ const NOT_FOUND = 404;
 const B_TOMBSTONE_ID = '019a0000-0000-7000-8000-00000000b0c1';
 const B_TOMBSTONE_NAME = 'Canary Deleted Rule B';
 const B_NOTICE_ID = '019a0000-0000-7000-8000-00000000b0b1';
+/** An account notice of B (no ticket, ADR-0102 §3.6) stored with the attacker's agent id as its recipient. */
+const B_ACCOUNT_NOTICE_ID = '019a0000-0000-7000-8000-00000000b0b3';
 /** A resource of A pointed at something of B in the body: from A's side that id names nothing, so the request is not valid (the problem names the field). */
 const UNKNOWN_REFERENCE = 422;
 /** A list of tickets with nothing in it. */
@@ -268,6 +270,9 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/notifications/unread-count': () => [probe('attacker', 'GET', '/v1/me/notifications/unread-count', 200)],
   'POST /v1/me/notifications/{id}/read': () => [probe('attacker', 'POST', `/v1/me/notifications/${B_NOTICE_ID}/read`, NOT_FOUND)],
   'POST /v1/me/notifications/read-all': () => [probe('attacker', 'POST', '/v1/me/notifications/read-all', 204)],
+  'GET /v1/me/account-notices': () => [probe('attacker', 'GET', '/v1/me/account-notices', 200)],
+  'GET /v1/me/account-notices/unread-count': () => [answering(probe('attacker', 'GET', '/v1/me/account-notices/unread-count', 200), { unreadCount: 0 })],
+  'POST /v1/me/account-notices/{id}/read': () => [probe('attacker', 'POST', `/v1/me/account-notices/${B_ACCOUNT_NOTICE_ID}/read`, NOT_FOUND)],
   // ADR-0056 §5: «Mis derivaciones» lists the attacker's own help desk escalations; B's teams are never theirs.
   'GET /v1/me/escalations': () => [probe('attacker', 'GET', '/v1/me/escalations?scope=all', 200)],
   // Products and their configuration.
@@ -657,6 +662,20 @@ describe.each<[string, WorldLocation]>([
       readAt: null,
       expiresAt: new Date(Date.now() + 86_400_000),
     } as never);
+    await world.dataOf('b').collection('agent_notifications').insertOne({
+      _id: toBinary(B_ACCOUNT_NOTICE_ID),
+      tenantId: toBinary(b.tenantId),
+      recipientId: toBinary(a.bossId),
+      kind: 'AGENT_RENAMED',
+      ticketId: null,
+      ticketNumber: null,
+      productId: null,
+      rename: { provider: 'b-canary-provider' },
+      sourceEventId: toBinary('019a0000-0000-7000-8000-00000000b0b4'),
+      createdAt: new Date(),
+      readAt: null,
+      expiresAt: new Date(Date.now() + 86_400_000),
+    } as never);
     // The tombstone of a deleted rule of B (ADR-0085 §5), forged under A's product id: A's labels must never name it.
     await world.dataOf('b').collection('automation_rule_tombstones').insertOne({
       _id: toBinary(B_TOMBSTONE_ID),
@@ -745,6 +764,18 @@ describe.each<[string, WorldLocation]>([
     const count = (await a.http.get('/v1/me/notifications/unread-count').set(attacker).expect(200)).body as { unreadCount: number };
     expect(count.unreadCount).toBe(list.items.filter((item) => (item as { readAt?: unknown }).readAt === null).length);
     const stored = await world.dataOf('b').collection('agent_notifications').findOne({ _id: toBinary(B_NOTICE_ID) });
+    expect(stored?.['readAt']).toBeNull();
+  });
+
+  it('never lists, counts or marks an account notice of B, even one stored with the attacker as its recipient', async () => {
+    const { a } = world;
+    const list = (await a.http.get('/v1/me/account-notices').set(attacker).expect(200)).body as { items: Array<{ id: string }>; unreadCount: number };
+    expect(list.items.map((item) => item.id)).not.toContain(B_ACCOUNT_NOTICE_ID);
+    expect(JSON.stringify(list)).not.toContain('b-canary-provider');
+    expect(list.unreadCount).toBe(0);
+    await a.http.post(`/v1/me/account-notices/${B_ACCOUNT_NOTICE_ID}/read`).set(attacker).expect(404);
+    await a.http.post('/v1/me/notifications/read-all').set(attacker).expect(204);
+    const stored = await world.dataOf('b').collection('agent_notifications').findOne({ _id: toBinary(B_ACCOUNT_NOTICE_ID) });
     expect(stored?.['readAt']).toBeNull();
   });
 

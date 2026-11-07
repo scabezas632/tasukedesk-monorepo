@@ -134,6 +134,18 @@ describe('the agent profile through the app (ADR-0102 §8)', () => {
       expect(w.problem(await patch({ colour: 'red' })).code).toBe('VALIDATION_FAILED');
       expect(w.problem(await patch({ timeZone: 'Mars/Olympus' }))).toMatchObject({ code: 'INVALID_AGENT_PREFERENCES', field: 'timeZone' });
       expect(w.problem(await patch({ notifications: { SLA_BREACHED: { PANEL: false } } }))).toMatchObject({ code: 'INVALID_AGENT_PREFERENCES', field: 'notifications', reason: 'UNSILENCEABLE_NOTIFICATION' });
+      expect(w.problem(await patch({ notifications: { TICKET_ASSIGNED: { PANEL: false } } }))).toMatchObject({ code: 'INVALID_AGENT_PREFERENCES', field: 'notifications', reason: 'UNSILENCEABLE_NOTIFICATION' });
+    });
+
+    it('never turns the bell off: no switch for every notice, under any shape, and nothing is stored', async () => {
+      const patch = (body: object) => w.as(w.http.patch('/v1/me/preferences'), w.agent(w.ada)).send(body).expect(422);
+      for (const body of [{ notifications: false }, { notifications: { PANEL: false } }, { notifications: { CUSTOMER_MESSAGE: false } }, { notificationsEnabled: false }]) {
+        expect(w.problem(await patch(body)).code, JSON.stringify(body)).toBe('VALIDATION_FAILED');
+      }
+      for (const kind of ['*', 'ALL']) {
+        expect(w.problem(await patch({ notifications: { [kind]: { PANEL: false } } }))).toMatchObject({ code: 'INVALID_AGENT_PREFERENCES', field: 'notifications', reason: 'UNKNOWN_NOTIFICATION_KIND' });
+      }
+      expect((await profileOf(w.agent(w.ada))).preferences.notifications).toEqual({});
     });
   });
 

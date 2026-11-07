@@ -105,6 +105,25 @@ export function agentNotificationsContract(make: () => Promise<{ readonly store:
     expect(admin.isSome() && admin.unwrap().rename).toEqual({ provider: null });
   });
 
+  it('pages the notices about the agent (no ticket) newest first apart from the bell, and counts the unread ones up to a cap', async () => {
+    const renamedOf = (n: number, recipientId = ADA): AgentNotification =>
+      AgentNotification.create({ id: id(n), recipientId, kind: 'AGENT_RENAMED', ticketId: null, ticketNumber: null, productId: null, slaClock: null, bounceCode: null, rename: { provider: n % 2 === 0 ? null : 'acme-entra' }, sourceEventId: event(n) }, AT);
+    for (const n of [41, 42, 43]) await store.add(renamedOf(n));
+    await store.add(noticeOf(1));
+    await store.add(renamedOf(44, SAM));
+    expect((await store.accountPage({ recipientId: ADA, limit: 2 })).map((row) => row.id)).toEqual([id(43), id(42)]);
+    expect((await store.accountPage({ recipientId: ADA, limit: 2, after: id(42) })).map((row) => row.id)).toEqual([id(41)]);
+    expect((await store.accountPage({ recipientId: ADA, limit: 1 }))[0]).toEqual({ id: id(43), kind: 'AGENT_RENAMED', rename: { provider: 'acme-entra' }, createdAt: AT, readAt: null });
+    expect((await store.accountPage({ recipientId: ADA, limit: 1, after: id(43) }))[0]?.rename).toEqual({ provider: null });
+    expect(await store.countUnreadAccount(ADA, 10)).toBe(3);
+    expect(await store.countUnreadAccount(ADA, 2)).toBe(2);
+    await store.markRead(ADA, id(43), AT);
+    expect(await store.countUnreadAccount(ADA, 10)).toBe(2);
+    expect(await store.countUnreadAccount(SAM, 10)).toBe(1);
+    expect(await inTenant(OTHER_TENANT_ID, () => store.accountPage({ recipientId: ADA, limit: 10 }))).toEqual([]);
+    expect(await inTenant(OTHER_TENANT_ID, () => store.countUnreadAccount(ADA, 10))).toBe(0);
+  });
+
   it('keeps one notice per recipient and event: the same event again changes nothing, another recipient gets their own', async () => {
     await store.add(noticeOf(1));
     await store.add(noticeOf(2, ADA, 1, 1)); // same recipient, same event, another id

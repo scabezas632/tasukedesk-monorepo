@@ -6,6 +6,7 @@
  */
 import type {
   AccessToken,
+  AccountNoticeList,
   AcknowledgementSettings,
   AddCompanyDomainRequest,
   AddStatusRequest,
@@ -143,6 +144,7 @@ import type {
   MessageCreated,
   MoveTopicRequest,
   MoveWorkflowCanvasNodeRequest,
+  MyAccountNoticesListParams,
   MyEscalationsListParams,
   MyNotificationsListParams,
   MyTicketsListParams,
@@ -3555,6 +3557,76 @@ export const meGet = async ( options?: Parameters<typeof tasukeFetch>[1]): Promi
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMyAccountNoticesListUrl = (params?: MyAccountNoticesListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/me/account-notices?${stringifiedParams}` : `/v1/me/account-notices`
+}
+
+export const myAccountNoticesList = async (params?: MyAccountNoticesListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<AccountNoticeList> => {
+
+  return tasukeFetch<AccountNoticeList>(getMyAccountNoticesListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMyAccountNoticesUnreadCountUrl = () => {
+
+
+
+
+  return `/v1/me/account-notices/unread-count`
+}
+
+export const myAccountNoticesUnreadCount = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<UnreadNotificationCount> => {
+
+  return tasukeFetch<UnreadNotificationCount>(getMyAccountNoticesUnreadCountUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMyAccountNoticesMarkReadUrl = (id: string,) => {
+
+
+
+
+  return `/v1/me/account-notices/${encodeURIComponent(String(id))}/read`
+}
+
+export const myAccountNoticesMarkRead = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getMyAccountNoticesMarkReadUrl(id),
+  {
+    ...options,
+    method: 'POST'
 
 
   }

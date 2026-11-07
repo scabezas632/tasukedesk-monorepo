@@ -21,6 +21,63 @@ export interface AccessToken {
   tokenType: AccessTokenTokenType;
 }
 
+/**
+ * @nullable
+ */
+export type AccountNoticeRename = {
+  /** @nullable */
+  provider: string | null;
+} | null;
+
+export type NotificationKind = typeof NotificationKind[keyof typeof NotificationKind];
+
+
+export const NotificationKind = {
+  TICKET_ASSIGNED: 'TICKET_ASSIGNED',
+  CUSTOMER_MESSAGE: 'CUSTOMER_MESSAGE',
+  ESCALATION_OPENED: 'ESCALATION_OPENED',
+  ESCALATION_INFORMATION_REQUESTED: 'ESCALATION_INFORMATION_REQUESTED',
+  ESCALATION_RESOLVED: 'ESCALATION_RESOLVED',
+  ESCALATION_RETURNED: 'ESCALATION_RETURNED',
+  ESCALATION_ASSIGNED: 'ESCALATION_ASSIGNED',
+  ESCALATION_UNASSIGNED: 'ESCALATION_UNASSIGNED',
+  ESCALATION_RELEASED: 'ESCALATION_RELEASED',
+  SLA_AT_RISK: 'SLA_AT_RISK',
+  SLA_BREACHED: 'SLA_BREACHED',
+  ESCALATION_SLA_AT_RISK: 'ESCALATION_SLA_AT_RISK',
+  ESCALATION_SLA_BREACHED: 'ESCALATION_SLA_BREACHED',
+  REPLY_BOUNCED: 'REPLY_BOUNCED',
+  AUTOMATION_NOTICE: 'AUTOMATION_NOTICE',
+  SATISFACTION_LOW_RATING: 'SATISFACTION_LOW_RATING',
+  AGENT_RENAMED: 'AGENT_RENAMED',
+} as const;
+
+export interface AccountNotice {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  kind: NotificationKind;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  readAt: string | null;
+  /** @nullable */
+  rename?: AccountNoticeRename;
+}
+
+export interface AccountNoticeList {
+  items: AccountNotice[];
+  /** @nullable */
+  nextCursor: string | null;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  unreadCount: number;
+}
+
 export interface AcknowledgementSettings {
   defaultTemplate: string;
   enabled: boolean;
@@ -279,29 +336,6 @@ export const NotificationBounceCode = {
   MAILBOX_UNAVAILABLE: 'MAILBOX_UNAVAILABLE',
   REJECTED: 'REJECTED',
   OTHER: 'OTHER',
-} as const;
-
-export type NotificationKind = typeof NotificationKind[keyof typeof NotificationKind];
-
-
-export const NotificationKind = {
-  TICKET_ASSIGNED: 'TICKET_ASSIGNED',
-  CUSTOMER_MESSAGE: 'CUSTOMER_MESSAGE',
-  ESCALATION_OPENED: 'ESCALATION_OPENED',
-  ESCALATION_INFORMATION_REQUESTED: 'ESCALATION_INFORMATION_REQUESTED',
-  ESCALATION_RESOLVED: 'ESCALATION_RESOLVED',
-  ESCALATION_RETURNED: 'ESCALATION_RETURNED',
-  ESCALATION_ASSIGNED: 'ESCALATION_ASSIGNED',
-  ESCALATION_UNASSIGNED: 'ESCALATION_UNASSIGNED',
-  ESCALATION_RELEASED: 'ESCALATION_RELEASED',
-  SLA_AT_RISK: 'SLA_AT_RISK',
-  SLA_BREACHED: 'SLA_BREACHED',
-  ESCALATION_SLA_AT_RISK: 'ESCALATION_SLA_AT_RISK',
-  ESCALATION_SLA_BREACHED: 'ESCALATION_SLA_BREACHED',
-  REPLY_BOUNCED: 'REPLY_BOUNCED',
-  AUTOMATION_NOTICE: 'AUTOMATION_NOTICE',
-  SATISFACTION_LOW_RATING: 'SATISFACTION_LOW_RATING',
-  AGENT_RENAMED: 'AGENT_RENAMED',
 } as const;
 
 export type SatisfactionScale = typeof SatisfactionScale[keyof typeof SatisfactionScale];
@@ -7339,6 +7373,19 @@ export type InstallationSettingsAttachmentRetentionPreviewParams = {
  */
 days: number;
 startsFrom: AttachmentRetentionStartsFrom;
+};
+
+export type MyAccountNoticesListParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
 };
 
 export type ProfileUploadAvatarBody = {

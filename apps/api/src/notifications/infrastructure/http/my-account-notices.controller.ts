@@ -1,0 +1,65 @@
+import { Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { accountNoticeListSchema, listMyNotificationsQuerySchema, unreadNotificationCountSchema } from '@tasuke/contracts';
+import type { AccountNoticeList, ListMyNotificationsQuery as WireListQuery, UnreadNotificationCount } from '@tasuke/contracts';
+import { z } from 'zod';
+import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
+import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
+import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
+import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
+import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
+import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import { CountMyUnreadAccountNotices, ListMyAccountNotices, MarkAccountNoticeRead } from '../../application/my-account-notices.js';
+
+/** The id of a notice in a path. Any text up to a bound: what is not an account notice's id is "not found" (404), the same as an id that does not exist. */
+const noticePath = z.object({ id: z.string().min(1).max(100) });
+type NoticePath = z.infer<typeof noticePath>;
+
+/**
+ * ADR-0102 §3.6: the notices about the agent who asks, which have no ticket (`AGENT_RENAMED` today), under `/v1/me`. Additive next to `/v1/me/notifications`,
+ * whose ticket fields are required: the panel's bell merges both. The agent guard authenticates and builds the actor, the use cases decide (golden rule 9): an
+ * agent only ever reads and marks their own. Customers, API keys and no credentials are a 401.
+ */
+@Controller({ path: 'me/account-notices', version: '1' })
+@UseGuards(AgentAuthGuard)
+export class MyAccountNoticesController {
+  constructor(
+    private readonly listMyAccountNotices: ListMyAccountNotices,
+    private readonly countMyUnread: CountMyUnreadAccountNotices,
+    private readonly markAccountNoticeRead: MarkAccountNoticeRead,
+  ) {}
+
+  /** The agent's account notices, newest first, a page at a time (limit 1 to 100, 25 by default, and the cursor the previous page answered), with every unread one counted. */
+  @Get()
+  @ApiOk(accountNoticeListSchema)
+  @ApiProblems(401, 403, 422, 500)
+  async list(@Query({ schema: listMyNotificationsQuerySchema }) query: WireListQuery, @CurrentActor() actor: AgentActorRef): Promise<AccountNoticeList> {
+    const page = orProblem(
+      await this.listMyAccountNotices.execute({
+        actor,
+        ...(query.limit === undefined ? {} : { limit: query.limit }),
+        ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
+      }),
+    );
+    return {
+      items: page.items.map((row) => ({ ...row, createdAt: row.createdAt.toISOString(), readAt: row.readAt === null ? null : row.readAt.toISOString() })),
+      nextCursor: page.nextCursor,
+      unreadCount: page.unreadCount,
+    };
+  }
+
+  /** How many unread account notices the agent has: what the bell polls next to the ticket notices' count. */
+  @Get('unread-count')
+  @ApiOk(unreadNotificationCountSchema)
+  @ApiProblems(401, 403, 500)
+  async unreadCount(@CurrentActor() actor: AgentActorRef): Promise<UnreadNotificationCount> {
+    return orProblem(await this.countMyUnread.execute({ actor }));
+  }
+
+  /** One account notice read. Idempotent. Another agent's notice, a notice of a ticket and an unknown id are a 404. */
+  @Post(':id/read')
+  @ApiNoContent({ description: 'The account notice is read' })
+  @ApiProblems(401, 403, 404, 500)
+  async markRead(@Param({ schema: noticePath }) path: NoticePath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.markAccountNoticeRead.execute({ actor, notificationId: path.id }));
+  }
+}

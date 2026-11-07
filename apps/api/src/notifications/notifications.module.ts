@@ -30,10 +30,12 @@ import { AGENT_PRODUCT_ACCESS, ESCALATION_TEAM_DIRECTORY } from '../products/pro
 import { TeamHelpDeskSupervisors } from './infrastructure/team-help-desk-supervisors.js';
 import { NotificationsAutomationAgentNotifier } from './infrastructure/automation-agent.notifier.js';
 import { AUTOMATION_AGENT_NOTIFIER } from '../automations/automations.tokens.js';
+import { CountMyUnreadAccountNotices, ListMyAccountNotices, MarkAccountNoticeRead } from './application/my-account-notices.js';
 import { CountMyUnreadNotifications, ListMyNotifications, MarkAllNotificationsRead, MarkNotificationRead } from './application/my-notifications.js';
 import { NotificationPolicy } from './application/notification.policy.js';
 import { NotifyAgents } from './application/notify-agents.js';
 import type { NotifiedTicketDirectory } from './application/ports/notified-ticket.directory.js';
+import { MyAccountNoticesController } from './infrastructure/http/my-account-notices.controller.js';
 import { MyNotificationsController } from './infrastructure/http/my-notifications.controller.js';
 import { AgentNotificationsHandler } from './infrastructure/messaging/agent-notifications.handler.js';
 import { AgentRenamedNotificationsHandler } from './infrastructure/messaging/agent-renamed-notifications.handler.js';
@@ -67,7 +69,7 @@ class NotificationHandlerRegistration implements OnModuleInit {
 @Module({
   // IdentityModule: the agent guard of the controller. ProductsModule and AgentStoreModule: the supervisors of a help desk (ADR-0058 §5).
   imports: [MongoModule, EventingModule, SharedModule, TicketStoreModule, EscalationStoreModule, IdentityModule, ProductsModule, AgentStoreModule],
-  controllers: [MyNotificationsController],
+  controllers: [MyNotificationsController, MyAccountNoticesController],
   providers: [
     { provide: AGENT_NOTIFICATION_MODEL, useFactory: (models: TenantModels) => models.model<AgentNotificationDoc>('AgentNotification', AgentNotificationSchema), inject: [TENANT_MODELS] },
     {
@@ -116,6 +118,22 @@ class NotificationHandlerRegistration implements OnModuleInit {
     {
       provide: MarkAllNotificationsRead,
       useFactory: (notices: MongoAgentNotifications, clock: Clock) => new MarkAllNotificationsRead({ notices, clock }),
+      inject: [AGENT_NOTIFICATIONS, CLOCK],
+    },
+    // ADR-0102 §3.6: the notices about the agent themself (no ticket), apart from the bell's ticket list.
+    {
+      provide: ListMyAccountNotices,
+      useFactory: (notifications: MongoAgentNotifications) => new ListMyAccountNotices({ notifications }),
+      inject: [AGENT_NOTIFICATIONS],
+    },
+    {
+      provide: CountMyUnreadAccountNotices,
+      useFactory: (notifications: MongoAgentNotifications) => new CountMyUnreadAccountNotices({ notifications }),
+      inject: [AGENT_NOTIFICATIONS],
+    },
+    {
+      provide: MarkAccountNoticeRead,
+      useFactory: (notices: MongoAgentNotifications, clock: Clock) => new MarkAccountNoticeRead({ notices, clock }),
       inject: [AGENT_NOTIFICATIONS, CLOCK],
     },
     NotificationHandlerRegistration,

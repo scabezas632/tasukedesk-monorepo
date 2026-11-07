@@ -1,5 +1,5 @@
 import type { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
-import type { AutomationNoticeFacts, NotificationBounceCode, NotificationKind, NotificationSlaClock } from '../../domain/agent-notification.js';
+import type { AutomationNoticeFacts, NotificationBounceCode, NotificationKind, NotificationSlaClock, RenameNoticeFacts } from '../../domain/agent-notification.js';
 
 /** A notice as the bell lists it. */
 export interface AgentNotificationRow {
@@ -22,6 +22,16 @@ export interface AgentNotificationRow {
   readonly readAt: Date | null;
 }
 
+/** A notice about the agent themself, with no ticket (`AGENT_RENAMED`, ADR-0102 §3.6), as `GET /v1/me/account-notices` lists it. */
+export interface AccountNoticeRow {
+  readonly id: string;
+  readonly kind: NotificationKind;
+  /** Where the new name of an `AGENT_RENAMED` notice came from; `null` for every other kind. */
+  readonly rename: RenameNoticeFacts | null;
+  readonly createdAt: Date;
+  readonly readAt: Date | null;
+}
+
 export interface AgentNotificationPageCriteria {
   readonly recipientId: string;
   /** Where the previous page ended: the id of its last row (UUIDv7: the order of creation, newest first). */
@@ -37,4 +47,8 @@ export interface AgentNotificationReader {
   unreadTicketIds(recipientId: string, limit: number): Promise<readonly string[]>;
   /** How many unread notices the recipient has about these tickets, counted up to `cap`. */
   countUnread(recipientId: string, ticketIds: readonly string[], cap: number): Promise<number>;
+  /** At most `limit` notices of the recipient that have no ticket, newest first, older than `after` when it is given. The ticket reads above never see them. */
+  accountPage(criteria: AgentNotificationPageCriteria): Promise<readonly AccountNoticeRow[]>;
+  /** How many unread notices without a ticket the recipient has, counted up to `cap`. */
+  countUnreadAccount(recipientId: string, cap: number): Promise<number>;
 }

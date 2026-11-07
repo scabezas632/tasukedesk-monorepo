@@ -4,7 +4,7 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import type { AgentNotificationPageCriteria, AgentNotificationReader, AgentNotificationRow } from '../../application/ports/agent-notification.reader.js';
+import type { AccountNoticeRow, AgentNotificationPageCriteria, AgentNotificationReader, AgentNotificationRow } from '../../application/ports/agent-notification.reader.js';
 import { NOTIFICATION_BOUNCE_CODES, NOTIFICATION_SLA_CLOCKS } from '../../domain/agent-notification.js';
 import type { AgentNotification, NotificationBounceCode, NotificationKind, NotificationSlaClock } from '../../domain/agent-notification.js';
 import type { AgentNotificationRepository } from '../../domain/agent-notification.repository.js';
@@ -42,10 +42,16 @@ const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
 });
 
 /**
- * The rows of the bell are notices of tickets: a notice about the agent (`AGENT_RENAMED`) has none, and `/v1/me/notifications` cannot carry it yet (its ticket
- * fields are required there), so every read of the bell filters it out (`ON_A_TICKET`) and this never sees one.
+ * The rows of the bell are notices of tickets: a notice about the agent (`AGENT_RENAMED`) has none, and `/v1/me/notifications` cannot carry it (its ticket
+ * fields are required there), so every read of the bell filters it out (`ON_A_TICKET`) and this never sees one. `/v1/me/account-notices` reads those (`ABOUT_THE_AGENT`).
  */
 const ON_A_TICKET = { ticketId: { $ne: null } } as const;
+const ABOUT_THE_AGENT = { ticketId: null } as const;
+
+const accountRowOf = (doc: AgentNotificationDoc): AccountNoticeRow => {
+  const { id, kind, rename, createdAt, readAt } = toDomain(doc);
+  return { id, kind, rename: rename ?? null, createdAt, readAt };
+};
 
 const rowOf = (doc: AgentNotificationDoc): AgentNotificationRow => {
   const { id, kind, ticketId, ticketNumber, productId, slaClock, bounceCode, automation, satisfactionRating, satisfactionScale, createdAt, readAt } = toDomain(doc);
@@ -134,5 +140,20 @@ export class MongoAgentNotifications implements AgentNotificationRepository, Age
     const tickets = ticketIds.flatMap((id) => binaryOf(id) ?? []);
     if (recipient === undefined || tickets.length === 0) return 0;
     return (await this.notices.driver.find({ recipientId: recipient, readAt: null, ticketId: { $in: tickets } }, { projection: { _id: 1 }, limit: cap })).length;
+  }
+
+  async accountPage(criteria: AgentNotificationPageCriteria): Promise<readonly AccountNoticeRow[]> {
+    const recipient = binaryOf(criteria.recipientId);
+    const after = criteria.after === undefined ? undefined : binaryOf(criteria.after);
+    if (recipient === undefined || (criteria.after !== undefined && after === undefined)) return [];
+    const filter = after === undefined ? { recipientId: recipient, ...ABOUT_THE_AGENT } : { recipientId: recipient, ...ABOUT_THE_AGENT, _id: { $lt: after } };
+    const docs = await this.notices.driver.find(filter, { sort: { _id: -1 }, limit: criteria.limit });
+    return docs.map(accountRowOf);
+  }
+
+  async countUnreadAccount(recipientId: string, cap: number): Promise<number> {
+    const recipient = binaryOf(recipientId);
+    if (recipient === undefined) return 0;
+    return (await this.notices.driver.find({ recipientId: recipient, readAt: null, ...ABOUT_THE_AGENT }, { projection: { _id: 1 }, limit: cap })).length;
   }
 }

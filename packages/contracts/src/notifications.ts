@@ -16,7 +16,8 @@ const instant = z.iso.datetime();
  * `ESCALATION_ASSIGNED` and `ESCALATION_UNASSIGNED` (ADR-0071 §5): an escalation was assigned to the agent, or taken from them, by somebody else.
  * `ESCALATION_RELEASED` (ADR-0071 §9): a person released an escalation of the agent's team, which waits for somebody to take it.
  * `AUTOMATION_NOTICE` (ADR-0085 §3): a rule of the product told the agent about the ticket; the one kind that carries a text, its admin's (`automation`).
- * `AGENT_RENAMED` (ADR-0102 §3.6): the agent's display name changed; declared now, not listed yet (it has no ticket, and the ticket fields here are required).
+ * `AGENT_RENAMED` (ADR-0102 §3.6): the agent's display name changed. It has no ticket, so it is never in this list (its ticket fields are required): it is an
+ * account notice, listed by `GET /v1/me/account-notices`.
  */
 export const notificationKindSchema = z
   .enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'ESCALATION_ASSIGNED', 'ESCALATION_UNASSIGNED', 'ESCALATION_RELEASED', 'SLA_AT_RISK', 'SLA_BREACHED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED', 'REPLY_BOUNCED', 'AUTOMATION_NOTICE', 'SATISFACTION_LOW_RATING', 'AGENT_RENAMED'])
@@ -72,3 +73,27 @@ export type UnreadNotificationCount = z.infer<typeof unreadNotificationCountSche
 /** The page of `GET /v1/me/notifications`. STRICT: a parameter nobody declared is refused. */
 export const listMyNotificationsQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema });
 export type ListMyNotificationsQuery = z.infer<typeof listMyNotificationsQuerySchema>;
+
+/**
+ * ADR-0102 §3.6: a notice about the agent themself, which has no ticket (`AGENT_RENAMED` today), as `GET /v1/me/account-notices` lists it. Clients must tolerate
+ * kinds they do not know, and word each kind themselves: `AGENT_RENAMED` with the agent's current name and `rename.provider` (the slug of the provider the name came
+ * from, `null` when an administrator renamed the agent). Never the name itself, nor who renamed (golden rule 7: the audit has it).
+ */
+export const accountNoticeSchema = z
+  .object({
+    id,
+    kind: notificationKindSchema,
+    /** Where the new name of an `AGENT_RENAMED` notice came from; `null` (or absent) for every other kind. */
+    rename: z.object({ provider: z.string().nullable() }).nullable().optional(),
+    createdAt: instant,
+    /** `null` while unread. */
+    readAt: instant.nullable(),
+  })
+  .meta({ id: 'AccountNotice' });
+export type AccountNotice = z.infer<typeof accountNoticeSchema>;
+
+/** A page of `GET /v1/me/account-notices`, newest first, and every unread account notice of the agent (not only this page's). */
+export const accountNoticeListSchema = z
+  .object({ items: z.array(accountNoticeSchema), nextCursor: z.string().nullable(), unreadCount: z.number().int().min(0) })
+  .meta({ id: 'AccountNoticeList' });
+export type AccountNoticeList = z.infer<typeof accountNoticeListSchema>;

@@ -1,4 +1,4 @@
-import type { AgentNotificationPageCriteria, AgentNotificationReader, AgentNotificationRow } from '../../src/notifications/application/ports/agent-notification.reader.js';
+import type { AccountNoticeRow, AgentNotificationPageCriteria, AgentNotificationReader, AgentNotificationRow } from '../../src/notifications/application/ports/agent-notification.reader.js';
 import { AgentNotification } from '../../src/notifications/domain/agent-notification.js';
 import type { AgentNotificationRepository } from '../../src/notifications/domain/agent-notification.repository.js';
 import { None, Some } from '../../src/shared/kernel/result.js';
@@ -71,6 +71,19 @@ export class InMemoryAgentNotifications implements AgentNotificationRepository, 
 
   countUnread(recipientId: string, ticketIds: readonly string[], cap: number): Promise<number> {
     return Promise.resolve(Math.min(cap, this.rows.values().filter((row) => row.recipientId === recipientId && row.readAt === null && row.ticketId !== null && ticketIds.includes(row.ticketId)).length));
+  }
+
+  accountPage(criteria: AgentNotificationPageCriteria): Promise<readonly AccountNoticeRow[]> {
+    const rows = this.rows
+      .values()
+      .filter((row) => row.ticketId === null && row.recipientId === criteria.recipientId && (criteria.after === undefined || row.id < criteria.after))
+      .sort((a, b) => (a.id < b.id ? 1 : -1))
+      .slice(0, criteria.limit);
+    return Promise.resolve(rows.map((row) => ({ id: row.id, kind: row.kind, rename: row.rename ?? null, createdAt: row.createdAt, readAt: row.readAt })));
+  }
+
+  countUnreadAccount(recipientId: string, cap: number): Promise<number> {
+    return Promise.resolve(Math.min(cap, this.rows.values().filter((row) => row.recipientId === recipientId && row.readAt === null && row.ticketId === null).length));
   }
 
   /** Everything stored in the tenant of the test, for assertions. */

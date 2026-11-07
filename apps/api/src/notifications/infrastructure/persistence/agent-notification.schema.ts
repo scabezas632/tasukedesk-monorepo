@@ -59,5 +59,7 @@ AgentNotificationSchema.index({ tenantId: 1, recipientId: 1, sourceEventId: 1 },
 AgentNotificationSchema.index({ tenantId: 1, recipientId: 1, _id: -1 });
 // The unread count: the recipient's unread notices by ticket (null readAt is an equality the index serves).
 AgentNotificationSchema.index({ tenantId: 1, recipientId: 1, readAt: 1, ticketId: 1 });
+// The account notices (ADR-0102 §3.6): the recipient's notices without a ticket, newest first; the bell's list index would scan every ticket notice to find them.
+AgentNotificationSchema.index({ tenantId: 1, recipientId: 1, ticketId: 1, _id: -1 });
 // Retention: a TTL index must be single-field (MongoDB).
 AgentNotificationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
