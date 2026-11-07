@@ -72,9 +72,8 @@ export async function freshAccessToken(event: H3Event, options: { readonly force
   }
 }
 
-/** The SDK client of this request's agent, in bearer mode; `fetch` replaces the transport (to keep a copy of an answer the SDK reads as text). */
-export const clientFor = (event: H3Event, fetch?: typeof globalThis.fetch): TasukeClient =>
-  createClient({ baseUrl: useRuntimeConfig(event).tasukeApiUrl, auth: { type: 'bearer', getToken: () => freshAccessToken(event) }, ...(fetch === undefined ? {} : { fetch }) });
+/** The SDK client of this request's agent, in bearer mode. */
+export const clientFor = (event: H3Event): TasukeClient => createClient({ baseUrl: useRuntimeConfig(event).tasukeApiUrl, auth: { type: 'bearer', getToken: () => freshAccessToken(event) } });
 
 /** The BFF answers a failed API call with the API's status and Problem Details (`problem.ts`); a fault of the BFF itself is rethrown and becomes a 500. */
 export function throwProblem(event: H3Event, error: unknown): never {
@@ -103,20 +102,4 @@ export async function callApi<T>(event: H3Event, call: (client: TasukeClient, op
     if (isTenantSuspended(error)) return tenantSuspended(event);
     return throwProblem(event, error);
   }
-}
-
-/**
- * ADR-0102 §2.5: the bytes of an agent's image (`agentAvatarsGet`), through `callApi` (refresh on a 401, Problem Details on a refusal). The SDK reads that operation's
- * body as text, which would mangle an image, so the transport keeps an unread copy of the answer and the bytes come from it.
- */
-export async function openAgentAvatar(event: H3Event, agentId: string, params: { readonly size: '64' | '256'; readonly v: number }): Promise<Uint8Array> {
-  let answer: Response | undefined;
-  const keepCopy: typeof globalThis.fetch = async (input, init) => {
-    const response = await globalThis.fetch(input, init);
-    answer = response.clone();
-    return response;
-  };
-  await callApi(event, (_client, options) => clientFor(event, keepCopy).agentAvatarsGet(agentId, params, options));
-  if (answer === undefined) throw createError({ statusCode: 502, data: { code: 'UNKNOWN' } });
-  return new Uint8Array(await answer.arrayBuffer());
 }

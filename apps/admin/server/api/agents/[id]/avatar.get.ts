@@ -8,7 +8,8 @@ const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
 export default defineEventHandler(async (event) => {
   const { id } = parseShape(agentAvatarParams, getRouterParams(event));
   const { size, v } = parseShape(agentAvatarQuery, getQuery(event));
-  const bytes = await openAgentAvatar(event, id, { size, v });
+  const image = await callApi(event, (client, options) => client.agentAvatarsGet(id, { size, v }, options));
+  const bytes = new Uint8Array(await image.arrayBuffer());
   setResponseHeader(event, 'content-type', 'image/webp');
   setResponseHeader(event, 'x-content-type-options', 'nosniff');
   setResponseHeader(event, 'cache-control', `private, max-age=${String(ONE_YEAR_SECONDS)}, immutable`);
