@@ -30,7 +30,8 @@ const agentAuth = { providers: [], tokenKey: { privateKeyPem: tasukePem, keyId: 
 const sealing = { keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } };
 const BOT = 'xoxb-mcp-bot';
 const APP = 'xapp-mcp-app';
-const slackbot = (enabled: boolean, available: boolean) => ({ client: 'slackbot', enabled, available, unavailableReason: available ? null : 'SLACK_NOT_CONNECTED' });
+const slackbot = (enabled: boolean, available: boolean, reason = 'SLACK_NOT_CONNECTED') => ({ client: 'slackbot', enabled, available, unavailableReason: available ? null : reason });
+const SIGNING_SECRET = '0123456789abcdef0123456789abcdef';
 const root = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 
 /** ADR-0103 §6 through the real app: the organization's MCP clients, none by default, changed by its administrator only, in its own subdocument. */
@@ -73,8 +74,10 @@ describe('the MCP clients of the organization: /v1/mcp-clients', () => {
   });
 
   /** ADR-0054 §3: the Slack app of the installation, connected from its «Instalación» page. */
-  const connectSlack = async (): Promise<void> => {
+  /** ADR-0054 §3 and ADR-0077 §5: the Slack app of the installation, connected from its «Instalación» page with its signing secret (or without it). */
+  const connectSlack = async (options: { readonly signingSecret: boolean } = { signingSecret: true }): Promise<void> => {
     await http.put('/v1/installation/slack').set(admin).send({ botToken: BOT, appToken: APP }).expect(200);
+    if (options.signingSecret) await http.put('/v1/installation/slack/signing-secret').set(admin).send({ signingSecret: SIGNING_SECRET }).expect(204);
   };
 
   it('enables no client while the organization never set it, and is never cached', async () => {
@@ -132,6 +135,21 @@ describe('the MCP clients of the organization: /v1/mcp-clients', () => {
     expect(res.headers['content-type']).toContain('application/problem+json');
     expect(await connection().collection('integration_settings').countDocuments()).toBe(0);
     expect(await connection().collection('outbox').countDocuments({ type: 'installation.mcp-clients-configured' })).toBe(0);
+  });
+
+  it('refuses to enable Slackbot while the Slack app has no signing secret (409), says why in the catalog, and enables it once the secret is saved', async () => {
+    await connectSlack({ signingSecret: false });
+    expect(mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(admin).expect(200)).body).catalog).toEqual([slackbot(false, false, 'SLACK_SIGNING_SECRET_MISSING')]);
+
+    const res = await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'slackbot' }] }).expect(409);
+
+    expect(problemDetailsSchema.parse(res.body).code).toBe('SLACK_SIGNING_SECRET_MISSING');
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    expect(await connection().collection('integration_settings').countDocuments()).toBe(0);
+    expect(await connection().collection('outbox').countDocuments({ type: 'installation.mcp-clients-configured' })).toBe(0);
+
+    await http.put('/v1/installation/slack/signing-secret').set(admin).send({ signingSecret: SIGNING_SECRET }).expect(204);
+    expect(mcpClientsSchema.parse((await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'slackbot' }] }).expect(200)).body).catalog).toEqual([slackbot(true, true)]);
   });
 
   it('says where Slackbot stands as Slack is connected and disconnected, and always lets it be disabled', async () => {

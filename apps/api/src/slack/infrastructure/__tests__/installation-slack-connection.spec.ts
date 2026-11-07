@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FakeSecretSealer } from '../../../../test/fakes/fake-secret-sealer.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { InstallationSlackConnection } from '../installation-slack-connection.js';
-import { InstallationSlackApp, SLACK_APP_TOKEN_CONTEXT, SLACK_BOT_TOKEN_CONTEXT } from '../installation-slack-app.js';
+import { InstallationSlackApp, SLACK_APP_TOKEN_CONTEXT, SLACK_BOT_TOKEN_CONTEXT, SLACK_SIGNING_SECRET_CONTEXT } from '../installation-slack-app.js';
 import type { StoredSlackApp, StoredSlackAppStore } from '../installation-slack-app.js';
 
 const stored: StoredSlackApp = {
@@ -42,5 +42,16 @@ describe('InstallationSlackConnection', () => {
 
   it('is never connected in hosted mode, whatever the directory holds (ADR-0054 §7)', async () => {
     expect(await (await connectionOf({ enabled: false, app: stored })).connection.isConnected()).toBe(false);
+  });
+
+  it('has the signing secret only while the connected app keeps one (ADR-0077 §5)', async () => {
+    expect(await (await connectionOf({ enabled: true, app: stored })).connection.hasSigningSecret()).toBe(false);
+    const withSecret = { ...stored, signingSecret: `sealed(${SLACK_SIGNING_SECRET_CONTEXT})${'a'.repeat(32)}` as SealedSecret };
+    const { app, connection } = await connectionOf({ enabled: true, app: withSecret });
+    expect(await connection.hasSigningSecret()).toBe(true);
+
+    await app.remove();
+
+    expect(await connection.hasSigningSecret()).toBe(false);
   });
 });

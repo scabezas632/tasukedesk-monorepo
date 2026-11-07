@@ -6552,7 +6552,8 @@
           },
           "unavailableReason": {
             "enum": [
-              "SLACK_NOT_CONNECTED"
+              "SLACK_NOT_CONNECTED",
+              "SLACK_SIGNING_SECRET_MISSING"
             ],
             "nullable": true,
             "type": "string"
@@ -9423,6 +9424,9 @@
           "sealingAvailable": {
             "type": "boolean"
           },
+          "signingSecretSaved": {
+            "type": "boolean"
+          },
           "workspace": {
             "allOf": [
               {
@@ -9437,6 +9441,7 @@
           "workspace",
           "connectedAt",
           "sealingAvailable",
+          "signingSecretSaved",
           "manifest"
         ],
         "type": "object"

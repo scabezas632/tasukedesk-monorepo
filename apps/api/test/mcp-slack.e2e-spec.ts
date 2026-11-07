@@ -2,7 +2,11 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { getTicketToolResultSchema } from '@tasuke/contracts';
 import type request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Connection } from 'mongoose';
 import { slackAppManifest } from '../src/slack/application/slack-app-manifest.js';
+import type { InstallationSlackApp } from '../src/slack/infrastructure/installation-slack-app.js';
+import { INSTALLATION_SLACK_APP } from '../src/slack/slack.tokens.js';
+import { DIRECTORY_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { InMemoryRateLimiter } from '../src/shared/infrastructure/in-memory-rate-limiter.js';
 import { configurationWorld } from './support/configuration-world.js';
@@ -104,10 +108,13 @@ describe('the Slackbot MCP gate: POST /v1/mcp/slack', () => {
     it('answers 404 exactly like a route that does not exist without Slack, without the signing secret, and without Slackbot enabled', async () => {
       await expectClosed(await signed(rpc(1, 'tools/list')));
       await connectSlack();
-      await enableSlackbot();
       await expectClosed(await signed(rpc(1, 'tools/list')));
       await pasteSecret();
-      await enableSlackbot(false);
+      await expectClosed(await signed(rpc(1, 'tools/list')));
+      // Enabled while the secret is gone (it can no longer be enabled without one, ADR-0077 §5): as if it was lost after Slackbot was enabled.
+      await enableSlackbot();
+      await w.app.get<Connection>(DIRECTORY_CONNECTION).collection('installation_slack_app').updateOne({}, { $unset: { signingSecret: '' } });
+      await w.app.get<InstallationSlackApp>(INSTALLATION_SLACK_APP).reload();
       await expectClosed(await signed(rpc(1, 'tools/list')));
       await expectClosed(await w.http.get(PATH));
       await expectClosed(await w.http.delete(PATH));

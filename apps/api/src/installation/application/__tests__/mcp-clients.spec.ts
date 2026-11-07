@@ -9,7 +9,7 @@ import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { InsufficientRoleError } from '../../../identity/domain/identity.errors.js';
-import { SlackNotConnectedError } from '../../../slack/domain/slack.errors.js';
+import { SlackNotConnectedError, SlackSigningSecretMissingError } from '../../../slack/domain/slack.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { MCP_CLIENT_IDS } from '../mcp-client.js';
@@ -125,6 +125,51 @@ describe('the MCP clients setting', () => {
     });
 
     it('refuses who may not change it before it looks at Slack (golden rule 9 first)', async () => {
+      expectErr(await configure.execute({ actor: productAdmin, clients: [{ client: 'slackbot' }] }), InsufficientRoleError);
+    });
+  });
+
+  /** ADR-0077 §5: «Sin él, el MCP no se puede encender»; the Slack connection is checked first, then the signing secret. */
+  describe('Slackbot needs the signing secret of the Slack app (ADR-0077 §5)', () => {
+    beforeEach(() => {
+      slack.connected = true;
+      slack.signingSecretSaved = false;
+    });
+
+    it('says it is not available until the signing secret is saved', async () => {
+      expect(expectOk(await get.execute({ actor: admin })).catalog).toEqual([{ client: 'slackbot', enabled: false, available: false, unavailableReason: 'SLACK_SIGNING_SECRET_MISSING' }]);
+
+      slack.signingSecretSaved = true;
+      expect(expectOk(await get.execute({ actor: admin })).catalog).toEqual([{ client: 'slackbot', enabled: false, available: true, unavailableReason: null }]);
+    });
+
+    it('is not enabled without the signing secret: nothing is kept or recorded', async () => {
+      expectErr(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }] }), SlackSigningSecretMissingError);
+
+      expect(settings.clients).toBeUndefined();
+      expect(events.events).toHaveLength(0);
+    });
+
+    it('says Slack is not connected, before the signing secret, when neither is there', async () => {
+      slack.connected = false;
+
+      expectErr(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }] }), SlackNotConnectedError);
+      expect(expectOk(await get.execute({ actor: admin })).catalog[0]?.unavailableReason).toBe('SLACK_NOT_CONNECTED');
+    });
+
+    it('stays enabled when the signing secret is gone later, and can always be disabled', async () => {
+      slack.signingSecretSaved = true;
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }] }));
+      slack.signingSecretSaved = false;
+
+      expect(expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }] })).catalog).toEqual([
+        { client: 'slackbot', enabled: true, available: false, unavailableReason: 'SLACK_SIGNING_SECRET_MISSING' },
+      ]);
+      expect(expectOk(await configure.execute({ actor: admin, clients: [] })).clients).toEqual([]);
+      expect(events.events).toHaveLength(2);
+    });
+
+    it('refuses who may not change it before it looks at the signing secret (golden rule 9 first)', async () => {
       expectErr(await configure.execute({ actor: productAdmin, clients: [{ client: 'slackbot' }] }), InsufficientRoleError);
     });
   });

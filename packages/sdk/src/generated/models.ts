@@ -3493,6 +3493,7 @@ export type McpClientStandingUnavailableReason = typeof McpClientStandingUnavail
 
 export const McpClientStandingUnavailableReason = {
   SLACK_NOT_CONNECTED: 'SLACK_NOT_CONNECTED',
+  SLACK_SIGNING_SECRET_MISSING: 'SLACK_SIGNING_SECRET_MISSING',
 } as const;
 
 export interface McpClientStanding {
@@ -4896,6 +4897,7 @@ export interface SlackApp {
   connectedAt: string | null;
   manifest: string;
   sealingAvailable: boolean;
+  signingSecretSaved: boolean;
   workspace: SlackWorkspace | null;
 }
 

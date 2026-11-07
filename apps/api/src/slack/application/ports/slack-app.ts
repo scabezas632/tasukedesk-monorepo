@@ -19,6 +19,8 @@ export interface SlackTokens {
 export interface SlackAppSettings {
   /** The connected app, without its tokens; `undefined` when none is (Slack is off, ADR-0037). */
   current(): { readonly workspace: SlackWorkspace; readonly connectedAt: Date } | undefined;
+  /** ADR-0077 §5: whether the connected app has its signing secret saved. Never the secret itself. */
+  hasSigningSecret(): boolean;
   /** Whether a master key is configured to seal the tokens with (`SECRET_SEALING_KEYS`). */
   canSeal(): boolean;
   /** Seals both tokens and stores them; in use at once in this process, and in the others within a reload. */

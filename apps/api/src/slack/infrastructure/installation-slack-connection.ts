@@ -6,9 +6,13 @@ import type { InstallationSlackApp } from './installation-slack-app.js';
  * The app is only loaded in single mode, so in hosted mode it is never connected (ADR-0054 §7).
  */
 export class InstallationSlackConnection implements SlackConnection {
-  constructor(private readonly app: Pick<InstallationSlackApp, 'tokens'>) {}
+  constructor(private readonly app: Pick<InstallationSlackApp, 'tokens' | 'slackbot'>) {}
 
   isConnected(): Promise<boolean> {
     return Promise.resolve(this.app.tokens() !== undefined);
+  }
+
+  hasSigningSecret(): Promise<boolean> {
+    return Promise.resolve(this.app.slackbot() !== undefined);
   }
 }

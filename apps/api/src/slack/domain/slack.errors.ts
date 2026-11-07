@@ -38,6 +38,14 @@ export class SlackNotConnectedError extends DomainError {
   }
 }
 
+/** ADR-0077 §5: the connected Slack app has no signing secret saved, so Slackbot cannot be verified and is not enabled («Sin él, el MCP no se puede encender»). */
+export class SlackSigningSecretMissingError extends DomainError {
+  readonly code = 'SLACK_SIGNING_SECRET_MISSING';
+  constructor() {
+    super('The Slack app of this installation has no signing secret saved');
+  }
+}
+
 /** The channel is not one the bot is a member of (unknown, archived, or the bot was never invited): it could not post there. Never repeats the id. */
 export class SlackChannelNotAvailableError extends DomainError {
   readonly code = 'SLACK_CHANNEL_NOT_AVAILABLE';

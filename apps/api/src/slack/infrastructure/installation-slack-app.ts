@@ -96,6 +96,10 @@ export class InstallationSlackApp implements SlackAppSettings {
     return snapshot?.signingSecret === undefined ? undefined : { teamId: snapshot.workspace.teamId, signingSecret: snapshot.signingSecret };
   }
 
+  hasSigningSecret(): boolean {
+    return this.snapshot?.signingSecret !== undefined;
+  }
+
   canSeal(): boolean {
     return this.options.sealer.available;
   }

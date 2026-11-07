@@ -5,4 +5,6 @@
  */
 export interface SlackConnection {
   isConnected(): Promise<boolean>;
+  /** ADR-0077 §5: whether the connected app has its signing secret saved, without which Slackbot's requests cannot be verified. False when not connected. */
+  hasSigningSecret(): Promise<boolean>;
 }

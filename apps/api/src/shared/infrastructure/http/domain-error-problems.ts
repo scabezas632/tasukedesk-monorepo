@@ -60,6 +60,7 @@ import {
   SlackChannelAdministrationNotAllowedError,
   SlackChannelNotAvailableError,
   SlackNotConnectedError,
+  SlackSigningSecretMissingError,
   SlackTokensRejectedError,
   SlackUnavailableError,
 } from '../../../slack/domain/slack.errors.js';
@@ -500,6 +501,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [SlackUnavailableError, 503, 'Slack unavailable'],
   // A state of the installation (no Slack app) the request conflicts with, like SecretSealingNotConfiguredError.
   [SlackNotConnectedError, 409, 'Slack not connected'],
+  // ADR-0077 §5: a state of the installation (no signing secret saved) that enabling Slackbot conflicts with.
+  [SlackSigningSecretMissingError, 409, 'Slack signing secret missing'],
   [SlackChannelNotAvailableError, 422, 'Slack channel not available'],
   [SlackChannelAdministrationNotAllowedError, 403, 'Slack channel administration not allowed'],
   // Escalations (ADR-0055): who may not act gets a 403 once they see the escalation; whoever does not see it, a 404.

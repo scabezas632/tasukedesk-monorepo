@@ -9,8 +9,15 @@ describe('Slack app contracts (ADR-0054 §3)', () => {
     expect(connectSlackAppRequestSchema.safeParse({ botToken: 'xoxb-1', appToken: 'x'.repeat(256) }).success).toBe(false);
   });
 
+  it('says whether a signing secret is saved, as a flag only (ADR-0077 §5)', () => {
+    const view = { connected: true, workspace: { teamId: 'T1', teamName: 'Acme', botUserId: 'U1' }, connectedAt: '2026-10-13T12:00:00.000Z', sealingAvailable: true, manifest: 'm' };
+    expect(slackAppSchema.parse({ ...view, signingSecretSaved: true }).signingSecretSaved).toBe(true);
+    expect(slackAppSchema.safeParse(view).success).toBe(false);
+    expect(Object.keys(slackAppSchema.parse({ ...view, signingSecretSaved: true, signingSecret: 'a'.repeat(32) }))).not.toContain('signingSecret');
+  });
+
   it('never answers a token: one passed in is stripped', () => {
-    const parsed = slackAppSchema.parse({ connected: true, workspace: { teamId: 'T1', teamName: 'Acme', botUserId: 'U1' }, connectedAt: '2026-10-13T12:00:00.000Z', sealingAvailable: true, manifest: 'm', botToken: 'xoxb-1' });
+    const parsed = slackAppSchema.parse({ connected: true, workspace: { teamId: 'T1', teamName: 'Acme', botUserId: 'U1' }, connectedAt: '2026-10-13T12:00:00.000Z', sealingAvailable: true, signingSecretSaved: false, manifest: 'm', botToken: 'xoxb-1' });
     expect(Object.keys(parsed)).not.toContain('botToken');
     expect(JSON.stringify(parsed)).not.toContain('xoxb');
   });

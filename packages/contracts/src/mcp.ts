@@ -17,8 +17,11 @@ const mcpClientListSchema = z
   .max(MCP_CLIENT_IDS.length)
   .refine((entries) => new Set(entries.map((entry) => entry.client)).size === entries.length, { error: 'validation.duplicates' });
 
-/** Why a known client cannot be enabled now, a fixed code: Slackbot needs the installation's Slack app (ADR-0077 §8, ADR-0103 §6). */
-export const MCP_CLIENT_UNAVAILABLE_REASONS = ['SLACK_NOT_CONNECTED'] as const;
+/**
+ * Why a known client cannot be enabled now, a fixed code: Slackbot needs the installation's Slack app (ADR-0077 §8, ADR-0103 §6) and its signing secret
+ * (ADR-0077 §5). Clients tolerate a code they do not know yet.
+ */
+export const MCP_CLIENT_UNAVAILABLE_REASONS = ['SLACK_NOT_CONNECTED', 'SLACK_SIGNING_SECRET_MISSING'] as const;
 export type McpClientUnavailableReason = (typeof MCP_CLIENT_UNAVAILABLE_REASONS)[number];
 
 /**

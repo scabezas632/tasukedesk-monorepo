@@ -33,7 +33,8 @@ export class McpClientsController {
 
   /**
    * Replaces the list (TENANT_ADMIN only, audited with the new list). Idempotent: the list it already has records nothing. 409 `SLACK_NOT_CONNECTED` when it
-   * would enable Slackbot while the installation has no Slack app connected; keeping or disabling it is always allowed.
+   * would enable Slackbot while the installation has no Slack app connected, then 409 `SLACK_SIGNING_SECRET_MISSING` while its signing secret is not saved
+   * (ADR-0077 §5); keeping or disabling it is always allowed.
    */
   @Put()
   @Header('Cache-Control', 'no-store')

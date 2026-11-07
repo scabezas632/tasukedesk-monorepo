@@ -4,7 +4,7 @@ import type { SlackApp } from '@tasuke/sdk';
 import { afterEach, describe, expect, it } from 'vitest';
 import SlackAppPanel from '../SlackAppPanel.vue';
 
-const app = (overrides: Partial<SlackApp> = {}): SlackApp => ({ connected: false, workspace: null, connectedAt: null, sealingAvailable: true, manifest: 'display_information:\n  name: Tasuke Desk\n', ...overrides });
+const app = (overrides: Partial<SlackApp> = {}): SlackApp => ({ connected: false, workspace: null, connectedAt: null, sealingAvailable: true, signingSecretSaved: false, manifest: 'display_information:\n  name: Tasuke Desk\n', ...overrides });
 const make = (value: SlackApp) => mount(SlackAppPanel, { props: { app: value }, attachTo: document.body });
 afterEach(() => {
   document.body.innerHTML = '';

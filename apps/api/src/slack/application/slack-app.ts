@@ -26,6 +26,8 @@ export interface SlackAppView {
   readonly connectedAt: Date | null;
   /** Whether the installation can keep the tokens at all (a master key is configured): the page says so before anybody pastes them. */
   readonly sealingAvailable: boolean;
+  /** ADR-0077 §5: whether the signing secret of the connected app is saved (the panel shows only that: the secret is write-only). */
+  readonly signingSecretSaved: boolean;
   /** ADR-0054 §2: the manifest to create the app from. */
   readonly manifest: string;
 }
@@ -44,7 +46,7 @@ export class GetSlackApp {
     if (denied(query.actor)) return Err(new InsufficientRoleError('TENANT_ADMIN'));
     const current = this.settings.current();
     const manifest = slackAppManifest({ mcpServerUrl: await this.mcpServerUrl() });
-    return Ok({ connected: current !== undefined, workspace: current?.workspace ?? null, connectedAt: current?.connectedAt ?? null, sealingAvailable: this.settings.canSeal(), manifest });
+    return Ok({ connected: current !== undefined, workspace: current?.workspace ?? null, connectedAt: current?.connectedAt ?? null, sealingAvailable: this.settings.canSeal(), signingSecretSaved: current !== undefined && this.settings.hasSigningSecret(), manifest });
   }
 }
 

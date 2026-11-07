@@ -14,6 +14,8 @@ export const slackAppSchema = z
     workspace: slackWorkspaceSchema.nullable(),
     connectedAt: z.iso.datetime().nullable(),
     sealingAvailable: z.boolean(),
+    /** ADR-0077 §5: whether the signing secret of the connected app is saved; the secret itself is write-only. */
+    signingSecretSaved: z.boolean(),
     manifest: z.string(),
   })
   .meta({ id: 'SlackApp' });

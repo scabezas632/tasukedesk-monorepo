@@ -14,6 +14,10 @@ describe('the MCP clients setting (ADR-0103 §6)', () => {
     expect(mcpClientsSchema.safeParse({ clients: [{ client: 'slackbot' }], updatedAt: '2026-11-07T10:00:00.000Z', catalog: [standing(true, false)] }).success).toBe(true);
   });
 
+  it('says that Slackbot waits for the signing secret of the Slack app (ADR-0077 §5)', () => {
+    expect(mcpClientsSchema.safeParse({ clients: [], updatedAt: null, catalog: [{ ...standing(false, false), unavailableReason: 'SLACK_SIGNING_SECRET_MISSING' }] }).success).toBe(true);
+  });
+
   it('says why a client cannot be enabled with a fixed code, never a sentence', () => {
     expect(mcpClientsSchema.safeParse({ clients: [], updatedAt: null, catalog: [{ ...standing(false, false), unavailableReason: 'Connect Slack first' }] }).success).toBe(false);
     expect(mcpClientsSchema.safeParse({ clients: [], updatedAt: null }).success).toBe(false);

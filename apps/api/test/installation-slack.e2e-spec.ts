@@ -59,7 +59,7 @@ describe('the Slack app from the panel: /v1/installation/slack', () => {
   it('offers the manifest before anything is connected', async () => {
     const view = await read();
 
-    expect(view).toMatchObject({ connected: false, workspace: null, connectedAt: null, sealingAvailable: true });
+    expect(view).toMatchObject({ connected: false, workspace: null, connectedAt: null, sealingAvailable: true, signingSecretSaved: false });
     expect(view.manifest).toContain('socket_mode_enabled: true');
   });
 
@@ -70,7 +70,12 @@ describe('the Slack app from the panel: /v1/installation/slack', () => {
     expect(res.headers['cache-control']).toBe('no-store');
     expect(slack.calls.map((call) => call.method)).toEqual(['auth.test', 'apps.connections.open']);
     const view = await read();
-    expect(view).toMatchObject({ connected: true, workspace: { teamId: 'T0042' } });
+    expect(view).toMatchObject({ connected: true, workspace: { teamId: 'T0042' }, signingSecretSaved: false });
+
+    await http.put('/v1/installation/slack/signing-secret').set(admin).send({ signingSecret: 'ab'.repeat(16) }).expect(204);
+    const withSecret = await http.get('/v1/installation/slack').set(admin).expect(200);
+    expect(slackAppSchema.parse(withSecret.body).signingSecretSaved).toBe(true);
+    expect(JSON.stringify(withSecret.body)).not.toContain('ab'.repeat(16));
     const stored = await app.get<Connection>(DIRECTORY_CONNECTION).collection('installation_slack_app').find().toArray();
     expect(stored).toHaveLength(1);
     expect(JSON.stringify([stored, res.body, view])).not.toContain('CANARY');

@@ -26,6 +26,8 @@ class FakeSettings implements SlackAppSettings {
   removed = 0;
   current = () => this.connected;
   canSeal = () => this.sealing;
+  signingSecretSaved = false;
+  hasSigningSecret = () => this.signingSecretSaved;
   save(tokens: SlackTokens, workspace: SlackWorkspace, at: Date): Promise<Result<void, SecretSealingNotConfiguredError>> {
     if (!this.sealing) return Promise.resolve(Err(new SecretSealingNotConfiguredError()));
     this.saved.push({ tokens, workspace, at });
@@ -79,7 +81,7 @@ describe('the Slack app from the panel', () => {
   });
 
   it('reads as not connected, with the manifest to create the app from, before any token is saved', async () => {
-    expect(expectOk(await get.execute({ actor: admin }))).toEqual({ connected: false, workspace: null, connectedAt: null, sealingAvailable: true, manifest: SLACK_APP_MANIFEST });
+    expect(expectOk(await get.execute({ actor: admin }))).toEqual({ connected: false, workspace: null, connectedAt: null, sealingAvailable: true, signingSecretSaved: false, manifest: SLACK_APP_MANIFEST });
   });
 
   it('validates both tokens with Slack, seals them and answers the connected workspace, never a token', async () => {
@@ -120,6 +122,16 @@ describe('the Slack app from the panel', () => {
     expectErr(await connect.execute({ actor: admin, botToken: BOT, appToken: APP }), SlackUnavailableError);
     expect(verifier.calls).toEqual([`bot:${BOT}`]);
     expect(settings.saved).toEqual([]);
+  });
+
+  it('says whether a signing secret is saved, never the secret (ADR-0077 §5)', async () => {
+    settings.connected = { workspace: WORKSPACE, connectedAt: NOW };
+    settings.signingSecretSaved = true;
+
+    const view = expectOk(await get.execute({ actor: admin }));
+
+    expect(view.signingSecretSaved).toBe(true);
+    expect(JSON.stringify(view)).not.toMatch(/[0-9a-f]{32}/);
   });
 
   it('cannot keep the tokens without a master key, and says so before asking Slack', async () => {
