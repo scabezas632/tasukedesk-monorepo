@@ -188,7 +188,7 @@ describe('agent profile use cases (ADR-0102)', () => {
       expect(scheduler.pending().map((task) => [task.type, task.dedupeKey])).toEqual([[SWEEP_ORPHAN_AVATARS_TASK, SWEEP_ORPHAN_AVATARS_TASK]]);
     });
 
-    // R3-unproved-save-failure-cleanup: a save that fails writes no bytes; a put that fails leaves its key to the sweep, never a committed agent naming it.
+    // No orphan, no dangling name: a save that fails writes no bytes; a put that fails leaves its key to the sweep, never a committed agent naming it.
     it('writes no bytes when the save of the agent fails (a stale version)', async () => {
       const ada = await anAgent();
       vi.spyOn(agents, 'save').mockResolvedValueOnce(Err(new ConcurrencyError('Agent', ada.id)));
@@ -204,7 +204,7 @@ describe('agent profile use cases (ADR-0102)', () => {
       expect(cleanups.keys()).toEqual([`${TEST_TENANT_ID}/${ada.id}/2`]);
     });
 
-    // R4-orphan-avatar-on-uow-retry: the driver re-runs the work after a transient error; the first attempt's key, if no longer the one committed, goes to the sweep.
+    // No orphan after a retried unit of work: the driver re-runs the work after a transient error; the first attempt's key, if no longer the one committed, goes to the sweep.
     it('leaves the bytes of an attempt the unit of work re-ran under another version to the sweep, keeping the committed ones', async () => {
       const ada = await anAgent();
       const retrying: UnitOfWork = {
@@ -281,7 +281,7 @@ describe('agent profile use cases (ADR-0102)', () => {
       expect(avatars.keys()).toEqual([]);
     });
 
-    // T4: a token issued before the `sid` claim names no session, so the provider (and its picture) of the sign-in is unknown until the next refresh.
+    // Fails closed: a token issued before the `sid` claim names no session, so the provider (and its picture) of the sign-in is unknown until the next refresh.
     it('refuses the provider picture when the session of the request is unknown, naming the reason', async () => {
       await aProvider();
       const ada = await anAgent([{ provider: 'acme-sso', subject: 's' }]);

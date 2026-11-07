@@ -164,7 +164,7 @@ describe('Agent profile (ADR-0102)', () => {
       ['a right-to-left override (U+202E)', 'Ada\u202Eecalevol'],
       ['a zero-width space (U+200B)', 'Ada\u200BLovelace'],
       ['a byte order mark inside the name (U+FEFF)', 'Ada\uFEFFLovelace'],
-      ['a lone high surrogate (R3-name-slice-surrogate)', 'Ada\uD83D'],
+      ['a lone high surrogate', 'Ada\uD83D'],
       ['a lone low surrogate', 'Ada\uDE00Lovelace'],
     ])('refuses to register or provision an agent whose name holds %s', (_, name) => {
       expect(expectErr(Agent.register({ displayName: name }, ctx), InvalidAgentDataError).field).toBe('displayName');
@@ -176,7 +176,7 @@ describe('Agent profile (ADR-0102)', () => {
     });
   });
 
-  // R3-single-oversized-grapheme: one grapheme longer than the cap (a letter with hundreds of combining marks) is cut on a code point, never emptied.
+  // One grapheme longer than the cap (a letter with hundreds of combining marks) is cut on a code point, never emptied.
   describe('truncateDisplayName', () => {
     it('cuts a single grapheme over the cap on a code point boundary instead of emptying the name', () => {
       const cut = truncateDisplayName(`a${'\u0301'.repeat(300)}`);
@@ -192,7 +192,7 @@ describe('Agent profile (ADR-0102)', () => {
     });
   });
 
-  describe('display names that must stay valid (R3-cf-names: only spoofing invisibles are refused)', () => {
+  describe('display names that must stay valid (only spoofing invisibles are refused)', () => {
     it.each([
       ['a zero-width non-joiner in Persian (U+200C)', 'می\u200Cخواهم'],
       ['an emoji zero-width joiner sequence (U+200D)', 'Ada \u{1F469}\u200D\u{1F4BB}'],

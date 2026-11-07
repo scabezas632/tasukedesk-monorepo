@@ -8,6 +8,7 @@ import type { ContactActor } from '../../../contacts/infrastructure/http/contact
 import type { AgentActorRef } from '../../application/actor-ref.assembler.js';
 import { GetMe } from '../../application/get-me.js';
 import { avatarWireOf } from './agent-avatar.wire.js';
+import { preferencesWireOf } from './agent-preferences.wire.js';
 import type { Me } from '../../application/get-me.js';
 import { Caller, CallerGuard } from './caller.guard.js';
 
@@ -22,7 +23,7 @@ const toWire = (me: Me): WireMe => {
     memberships: me.memberships.map((m) => ({ ...m })),
     teamIds: [...me.teamIds],
     avatar: avatarWireOf(me.id, avatar),
-    preferences: JSON.parse(JSON.stringify(preferences)) as NonNullable<Extract<WireMe, { kind: 'AGENT' }>['preferences']>,
+    preferences: preferencesWireOf(preferences),
   };
 };
 

@@ -28,7 +28,7 @@ export class MyAccountNoticesController {
     private readonly markAccountNoticeRead: MarkAccountNoticeRead,
   ) {}
 
-  /** The agent's account notices, newest first, a page at a time (limit 1 to 100, 25 by default, and the cursor the previous page answered), with every unread one counted. */
+  /** The agent's account notices, newest first, a page at a time (limit 1 to 100, 25 by default, and the cursor the previous page answered), with the unread ones counted up to 100. */
   @Get()
   @ApiOk(accountNoticeListSchema)
   @ApiProblems(401, 403, 422, 500)
@@ -47,7 +47,7 @@ export class MyAccountNoticesController {
     };
   }
 
-  /** How many unread account notices the agent has: what the bell polls next to the ticket notices' count. */
+  /** How many unread account notices the agent has, up to 100: what the bell polls next to the ticket notices' count. */
   @Get('unread-count')
   @ApiOk(unreadNotificationCountSchema)
   @ApiProblems(401, 403, 500)

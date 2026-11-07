@@ -3,7 +3,7 @@ import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/ten
 import type { AgentAvatarStore, NewAvatarKey, NormalizedAvatar } from '../../../application/ports/agent-avatars.js';
 
 const ADA = '00000000-0000-7000-8000-0000000000a1';
-/** New writes always carry a storage id (R3-optional-storage-id-read-path-unproved). */
+/** New writes always carry a storage id; only avatars stored before it existed are read by their version alone. */
 const keyOf = (version: number, agentId = ADA, tenantId = TEST_TENANT_ID): NewAvatarKey => ({ tenantId, agentId, version, storageId: '00000000-0000-7000-8000-0000000000e0' });
 const avatarOf = (seed: number): NormalizedAvatar => ({ webp256: Uint8Array.of(0x52, 0x49, 0x46, 0x46, seed, 2, 5, 6), webp64: Uint8Array.of(0x52, 0x49, 0x46, 0x46, seed, 6, 4) });
 
@@ -32,7 +32,7 @@ export function agentAvatarStoreContract(make: () => Promise<AgentAvatarStore> |
       expect(Buffer.from((await store.open(keyOf(2), 256)).unwrap())).toEqual(Buffer.from(avatarOf(9).webp256));
     });
 
-    // R3-sweep-version-reuse-race: a rolled-back attempt and the change committed later may share a version; their storage ids keep their bytes apart.
+    // A rolled-back attempt and the change committed later may share a version; their storage ids keep their bytes apart.
     it('keeps two attempts of one version apart by their storage id, and deletes one alone', async () => {
       const store = await make();
       const rolledBack = { ...keyOf(2), storageId: '00000000-0000-7000-8000-0000000000e1' };

@@ -72,6 +72,7 @@ export interface AccountNoticeList {
   /** @nullable */
   nextCursor: string | null;
   /**
+     * The agent's unread account notices, not only this page's, capped at 100: the bell shows 99+ past 99
      * @minimum 0
      * @maximum 9007199254740991
      */
@@ -6118,6 +6119,7 @@ export interface TriagedTicket {
 
 export interface UnreadNotificationCount {
   /**
+     * The unread notices, capped at 100: the bell shows 99+ past 99
      * @minimum 0
      * @maximum 9007199254740991
      */

@@ -100,7 +100,7 @@ export class ChangeOwnAvatar {
     let committed: AgentAvatarKey | undefined;
     let replaced: AgentAvatarKey | undefined;
     // A key no committed agent names (a failed attempt, a rolled-back put) goes to the sweep, never deleted here: only the sweep can tell it from a version a
-    // concurrent change committed since (R4-orphan-avatar-on-uow-retry, R3-unproved-save-failure-cleanup).
+    // concurrent change committed since (so no bytes stay orphaned, whether the work is retried or fails).
     const leaveUnnamed = async (kept: AgentAvatarKey | undefined): Promise<void> => {
       for (const key of written) if (key !== kept) await this.bytes.leaveForSweep(key);
     };
@@ -113,7 +113,7 @@ export class ChangeOwnAvatar {
         const previous = agent.toSnapshot().avatar;
         const avatar = agent.changeAvatar(origin, ctx).unwrap(); // Result<_, never>
         // Saved BEFORE the bytes are put: inside the transaction the save holds the agent's document until the commit, so a concurrent change of the same agent
-        // conflicts here, before writing anything, and is re-run on the committed version. Two changes therefore never put the same key (R3-avatar-key-collision),
+        // conflicts here, before writing anything, and is re-run on the committed version. Two changes therefore never put the same key,
         // and the commit, after the put, still never names missing bytes.
         const saved = await this.agents.save(agent);
         if (saved.isErr()) return saved;

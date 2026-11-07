@@ -16,7 +16,7 @@ import { loadAgent } from './load-agent.js';
 export interface LinkOwnIdentityCommand {
   readonly actor: ActorRef;
   readonly agentId: string;
-  /** An identity a provider of the organization VERIFIED in the link flow (ADR-0046 §3 with `selectAccount`, T4): never one the caller typed. */
+  /** An identity a provider of the organization VERIFIED in the link flow (ADR-0046 §3 with `selectAccount`): never one the caller typed. */
   readonly identity: LinkedIdentity;
   readonly correlationId?: string;
 }

@@ -14,7 +14,8 @@ import { configureApp } from '../../src/configure-app.js';
 import { mongoConfig } from '../../src/config/mongo.config.js';
 import type { BootstrapAdminConfig } from '../../src/identity/infrastructure/bootstrap-admin.seeder.js';
 import type { ExternalTokenVerifier } from '../../src/identity/application/ports/agent-tokens.js';
-import { EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, INVITATION_RATE_LIMITER, OIDC_FETCH, OIDC_INSTALLATION_FETCH, SESSION_REFRESH_RATE_LIMITER, SETUP_CODE_CONFIG, SETUP_CODE_RATE_LIMITER, SETUP_CODE_SECRETS, SIGN_IN_OPTIONS_RATE_LIMITER } from '../../src/identity/identity.tokens.js';
+import { EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL_TOKEN_VERIFIER, INVITATION_RATE_LIMITER, OIDC_FETCH, OIDC_INSTALLATION_FETCH, PROVIDER_PICTURE_FETCHER, SESSION_REFRESH_RATE_LIMITER, SETUP_CODE_CONFIG, SETUP_CODE_RATE_LIMITER, SETUP_CODE_SECRETS, SIGN_IN_OPTIONS_RATE_LIMITER } from '../../src/identity/identity.tokens.js';
+import type { ProviderPictureFetcher } from '../../src/identity/application/ports/agent-avatars.js';
 import type { SetupCodeSecrets } from '../../src/identity/application/ports/setup-codes.js';
 import type { GuardedFetch } from '../../src/shared/infrastructure/jose/guarded-jwks-fetch.js';
 import { secretSealingConfig } from '../../src/shared/infrastructure/secrets/secret-sealing.config.js';
@@ -137,6 +138,8 @@ export interface TestAppOptions {
   readonly secretSealing?: SecretSealingConfig;
   /** Replaces the `fetch` of the organization's Zendesk connection (ADR-0079 §2): tests answer Zendesk locally, no network. Left out: the platform's. */
   readonly zendeskFetch?: typeof fetch;
+  /** Replaces the download of a provider's picture (ADR-0102 §2.7): tests answer it locally, no network. Left out: the guarded fetcher. */
+  readonly providerPictureFetcher?: ProviderPictureFetcher;
   /** Replaces the guarded fetch of what an organization's OIDC provider serves (discovery, token endpoint, key set): tests answer it locally, no network. */
   readonly oidcFetch?: GuardedFetch;
   /** The API's own public URL (`API_PUBLIC_URL`, F65). Left out: none, whatever the process environment holds. */
@@ -200,6 +203,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   if (options.migrations?.list !== undefined) builder = builder.overrideProvider(MIGRATION_LIST).useValue(options.migrations.list);
   builder = builder.overrideProvider(secretSealingConfig.KEY).useValue(options.secretSealing ?? { keyring: undefined });
   if (options.zendeskFetch !== undefined) builder = builder.overrideProvider(ZENDESK_FETCH).useValue(options.zendeskFetch);
+  if (options.providerPictureFetcher !== undefined) builder = builder.overrideProvider(PROVIDER_PICTURE_FETCHER).useValue(options.providerPictureFetcher);
   builder = builder.overrideProvider(apiPublicUrlConfig.KEY).useValue(options.apiPublicUrl === undefined ? {} : { publicUrl: options.apiPublicUrl });
   // One fetch plays every OIDC provider of a test, the organization's and the installation's (F38).
   if (options.oidcFetch !== undefined) builder = builder.overrideProvider(OIDC_FETCH).useValue(options.oidcFetch).overrideProvider(OIDC_INSTALLATION_FETCH).useValue(options.oidcFetch);

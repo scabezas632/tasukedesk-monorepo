@@ -38,7 +38,7 @@ export interface StartOidcSignInCommand {
   /** ADR-0069 §6: the link value of an agent invitation. Never logged; only its digest is kept with the attempt. */
   readonly invitation?: string;
   /**
-   * T4 of the sign-in agenda («Probar con otra cuenta»): ask the provider to show its account chooser, so a person signed in with the wrong account can pick another. Only a
+   * «Probar con otra cuenta»: ask the provider to show its account chooser, so a person signed in with the wrong account can pick another. Only a
    * yes or no: the value sent is always `prompt=select_account` (OpenID Connect Core §3.1.2.1), never one a caller chose. Left out or false, no prompt is added.
    */
   readonly selectAccount?: boolean;

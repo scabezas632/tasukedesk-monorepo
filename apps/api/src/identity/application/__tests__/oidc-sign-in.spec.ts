@@ -198,7 +198,7 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       expect((await started('google')).searchParams.get('hd')).toBe('*');
     });
 
-    describe('asked to show the account chooser (T4, «Probar con otra cuenta»)', () => {
+    describe('asked to show the account chooser («Probar con otra cuenta»)', () => {
       const startedChoosing = async (provider: string, selectAccount?: boolean): Promise<URL> =>
         new URL(expectOk(await start.execute({ tenantId: TEST_TENANT_ID, provider, redirectUri: CALLBACK, ...(selectAccount === undefined ? {} : { selectAccount }) })).authorizationUrl);
 
@@ -290,7 +290,7 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       expect([...attempts.attempts.values()][0]?.setupCodeHash).toBeUndefined();
     });
 
-    // ADR-0069 §6: a sign-in that starts with an agent invitation; its return links the verified identity to the invited agent (T4).
+    // ADR-0069 §6: a sign-in that starts with an agent invitation; its return links the verified identity to the invited agent.
     describe('with an agent invitation', () => {
       /** The link value the person brings; `CountingSecrets` keeps it as `digest(INVITE)`. */
       const INVITE = 'INVITE';

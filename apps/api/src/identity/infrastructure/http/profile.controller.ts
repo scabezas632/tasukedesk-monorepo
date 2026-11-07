@@ -12,6 +12,7 @@ import { redirectOriginRuleOf, tenancyConfig } from '../../../shared/infrastruct
 import type { TenancyConfig } from '../../../shared/infrastructure/tenancy/tenancy.config.js';
 import { CompleteOwnIdentityLink, StartOwnIdentityLink } from '../../application/own-identity-link.js';
 import { IdentityLinkRefusedError } from '../../domain/agent-profile.errors.js';
+import type { LinkedIdentity } from '../../domain/agent.js';
 import { TenantProfileDirectory } from '../tenant-profile.directory.js';
 import type { AgentActorRef } from '../../application/actor-ref.assembler.js';
 import { ChangeOwnAvatar } from '../../application/change-own-avatar.js';
@@ -23,14 +24,15 @@ import { UnlinkOwnIdentity } from '../../application/unlink-own-identity.js';
 import { UpdateOwnPreferences } from '../../application/update-own-preferences.js';
 import { AgentAuthGuard, CurrentActor, CurrentSessionId } from './agent-auth.guard.js';
 import { avatarWireOf } from './agent-avatar.wire.js';
+import { preferencesWireOf } from './agent-preferences.wire.js';
 import { AVATAR_UPLOAD_FIELD, AvatarUploadInterceptor } from './avatar-upload.interceptor.js';
 import type { UploadedAvatarPart } from './avatar-upload.interceptor.js';
 
 const identityPath = z.object({ provider: z.string().min(1).max(64) });
 type IdentityPath = z.infer<typeof identityPath>;
 
-/** ADR-0102 §8: the wire shape of the preferences (a plain copy of the frozen domain value). */
-const preferencesWireOf = (preferences: AgentProfile['preferences']): AgentPreferences => JSON.parse(JSON.stringify(preferences)) as AgentPreferences;
+/** Who the request's session signed in as, as the use cases compare it with a linked identity; `null` when the token names no open session. */
+const linkedIdentityOf = (session: CurrentSessionIdentity | null): LinkedIdentity | null => (session === null ? null : { provider: session.provider, subject: session.subject });
 
 /**
  * The agent's own profile (ADR-0102 §8), additive to `/v1`. Agent tokens only (golden rule 10: `AgentAuthGuard`; a customer token or an API key is a 401). The guard
@@ -66,7 +68,7 @@ export class ProfileController {
   @ApiProblems(401, 403, 404, 500)
   async get(@CurrentActor() actor: AgentActorRef, @CurrentSessionId() sessionId: string | undefined): Promise<AgentProfile> {
     const session = await this.sessionOf(actor, sessionId);
-    const profile = orProblem(await this.getOwnProfile.execute({ actor, currentSession: session === null ? null : { provider: session.provider, subject: session.subject } }));
+    const profile = orProblem(await this.getOwnProfile.execute({ actor, currentSession: linkedIdentityOf(session) }));
     return {
       id: profile.id,
       displayName: profile.displayName,
@@ -95,7 +97,7 @@ export class ProfileController {
   async uploadAvatar(@UploadedFile() file: UploadedAvatarPart | undefined, @CurrentActor() actor: AgentActorRef): Promise<AgentAvatar> {
     const bytes = file === undefined ? new Uint8Array(0) : new Uint8Array(file.buffer);
     const done = orProblem(await this.changeOwnAvatar.execute({ actor, agentId: actor.agentId, image: { kind: 'UPLOAD', bytes } }));
-    return avatarWireOf(actor.agentId, { version: done.avatarVersion }) as AgentAvatar;
+    return avatarWireOf(actor.agentId, { version: done.avatarVersion });
   }
 
   /**
@@ -111,7 +113,7 @@ export class ProfileController {
     const session = await this.sessionOf(actor, sessionId);
     const image = { kind: 'PROVIDER', provider: session?.provider ?? null, pictureUrl: session?.pictureUrl ?? null } as const;
     const done = orProblem(await this.changeOwnAvatar.execute({ actor, agentId: actor.agentId, image }));
-    return avatarWireOf(actor.agentId, { version: done.avatarVersion }) as AgentAvatar;
+    return avatarWireOf(actor.agentId, { version: done.avatarVersion });
   }
 
   /** ADR-0102 §2.6: back to the initials. Idempotent: 204 with or without an image. */
@@ -142,8 +144,7 @@ export class ProfileController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async unlinkIdentity(@Param({ schema: identityPath }) path: IdentityPath, @CurrentActor() actor: AgentActorRef, @CurrentSessionId() sessionId: string | undefined): Promise<void> {
     const session = await this.sessionOf(actor, sessionId);
-    const currentSession = session === null ? null : { provider: session.provider, subject: session.subject };
-    orProblem(await this.unlinkOwnIdentity.execute({ actor, agentId: actor.agentId, provider: path.provider, currentSession }));
+    orProblem(await this.unlinkOwnIdentity.execute({ actor, agentId: actor.agentId, provider: path.provider, currentSession: linkedIdentityOf(session) }));
   }
 
   /**

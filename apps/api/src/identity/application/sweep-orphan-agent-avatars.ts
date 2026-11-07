@@ -35,7 +35,7 @@ export class SweepOrphanAgentAvatars {
     let deleted = 0;
     for (const key of due) {
       const agent = await agents.findById(key.agentId);
-      // The same version is not enough: a rolled-back attempt and a later committed change may share it, never their storage id (R3-sweep-version-reuse-race).
+      // The same version is not enough: a rolled-back attempt and a later committed change may share it, never their storage id, so the sweep never deletes committed bytes.
       if (!namesAvatar(key, agent.isSome() ? agent.unwrap().toSnapshot().avatar : null)) {
         await store.delete({ ...key, tenantId });
         deleted += 1;

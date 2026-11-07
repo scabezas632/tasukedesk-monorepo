@@ -14,6 +14,14 @@ import { TENANT_CONTEXT } from '../src/shared/infrastructure/tenancy/tenancy.tok
 import type { DomainContextFactory } from '../src/shared/kernel/domain-context.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../src/shared/shared.tokens.js';
 import { configureProvider } from './support/identity-providers.js';
+import { AgentIdentityProvider } from '../src/identity/domain/agent-identity-provider.js';
+import type { AgentIdentityProviderRepository } from '../src/identity/domain/agent-identity-provider.repository.js';
+import { NO_JIT } from '../src/identity/domain/oidc-settings.js';
+import { ProviderPictureUnavailableError } from '../src/identity/domain/agent-profile.errors.js';
+import { AGENT_IDENTITY_PROVIDER_REPOSITORY } from '../src/identity/identity.tokens.js';
+import type { ProviderPictureFetcher } from '../src/identity/application/ports/agent-avatars.js';
+import type { SealedSecret } from '../src/shared/kernel/sealed-secret.js';
+import { Err, Ok } from '../src/shared/kernel/result.js';
 import { expectOk } from './support/result.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
 import { admin, ticketingWorld } from './support/ticketing-world.js';
@@ -28,17 +36,46 @@ const binary = (res: request.Response, done: (error: Error | null, body: Buffer)
 
 /**
  * The agent profile through the real app (ADR-0102 §8): the avatar (upload, serving, removal), the preferences, the profile and the unlink, with the agent's own token
- * only. The guard authenticates; who may do what is the use cases' (golden rule 9). Tokens of the world name no session (`sid`), as those issued before T2.
+ * only. The guard authenticates; who may do what is the use cases' (golden rule 9). Tokens of the world name no session (`sid`), as those issued before sessions
+ * were named; `sessionToken` issues one that does.
  */
 describe('the agent profile through the app (ADR-0102 §8)', () => {
-  const w = ticketingWorld();
+  /** The provider's picture, served locally: only the URL the session kept is known, any other is a failed download. */
+  const PICTURE_URL = 'https://pictures.oidc.profile.example.com/ada.png';
   let png: Buffer;
+  const pictures: ProviderPictureFetcher = { fetch: (url) => Promise.resolve(url === PICTURE_URL ? Ok(new Uint8Array(png)) : Err(new ProviderPictureUnavailableError('FETCH_FAILED'))) };
+  const w = ticketingWorld({ providerPictureFetcher: pictures });
 
   beforeAll(async () => {
     png = await sharp({ create: { width: 300, height: 300, channels: 3, background: { r: 200, g: 30, b: 90 } } }).png().toBuffer();
     await configureProvider(w.app, TEST_TENANT_ID, 'profile-one', 'https://one.profile.example.com');
     await configureProvider(w.app, TEST_TENANT_ID, 'profile-two', 'https://two.profile.example.com');
+    await configureOidcProvider('profile-oidc', 'https://oidc.profile.example.com');
   });
+
+  /** An OIDC provider of the organization: a kind whose picture is trusted (§2.7). Its endpoints are never called: the session below is stored directly. */
+  const configureOidcProvider = (slug: string, issuer: string): Promise<void> =>
+    w.app.get<TenantContext>(TENANT_CONTEXT).run(TEST_TENANT_ID, async () => {
+      const ctx = w.app.get<DomainContextFactory>(DOMAIN_CONTEXT_FACTORY).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      const provider = expectOk(AgentIdentityProvider.createOidc({
+        kind: 'OIDC', slug, displayName: `Staff of ${slug}`, issuer, clientId: 'tasuke', credentials: { method: 'client_secret_basic', secret: 'sealed' as SealedSecret },
+        redirectUris: ['https://desk.profile.example.com/auth/callback'], allowedDomains: [], jit: NO_JIT,
+        endpoints: { authorizationEndpoint: `${issuer}/authorize`, tokenEndpoint: `${issuer}/token`, jwksUri: `${issuer}/keys` },
+      }, ctx));
+      expectOk(await w.app.get<AgentIdentityProviderRepository>(AGENT_IDENTITY_PROVIDER_REPOSITORY).save(provider));
+    });
+  const link = async (agentId: string, provider: string, subject: string) => expectOk(await w.app.get(LinkAgentIdentity).execute({ actor: admin, agentId, provider, subject }));
+  /** A token naming an open panel session opened with that identity (and the picture its provider sent, when given), as the panel's are. */
+  const sessionToken = async (agentId: string, provider: string, subject: string, pictureUrl?: string): Promise<Headers> => {
+    const sessionId = await w.app.get<TenantContext>(TENANT_CONTEXT).run(TEST_TENANT_ID, async () => {
+      const ctx = w.app.get<DomainContextFactory>(DOMAIN_CONTEXT_FACTORY).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      const tokenHash = createHash('sha256').update(randomUUID()).digest('hex');
+      const session = expectOk(AgentSession.open({ agentId, provider, subject, tokenHash, ...(pictureUrl === undefined ? {} : { pictureUrl }) }, { maxSeconds: 36_000, idleSeconds: 7_200 }, ctx));
+      expectOk(await w.app.get<AgentSessionRepository>(AGENT_SESSION_REPOSITORY).save(session));
+      return session.id;
+    });
+    return { Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID, sessionId)).accessToken}` };
+  };
 
   const upload = (who: Headers, bytes: Buffer = png, name = 'me.png') => w.as(w.http.put('/v1/me/avatar'), who).attach('file', bytes, name);
   const fetchAvatar = (who: Headers, url: string) => w.as(w.http.get(url), who).buffer(true).parse(binary);
@@ -49,7 +86,7 @@ describe('the agent profile through the app (ADR-0102 §8)', () => {
       const res = await upload(w.agent(w.ada)).expect(200);
       const avatar = agentAvatarSchema.parse(res.body);
       expect(avatar.url64).toBe(`/v1/agents/${w.ada}/avatar?size=64&v=${avatar.version}`);
-      // R3-optional-storage-id-read-path-unproved: served by the key the stored avatar names (its storage id included), written after that change.
+      // Served by the key the stored avatar names, its storage id included.
       for (const [url, size] of [[avatar.url64, 64], [avatar.url256, 256]] as const) {
         const served = await fetchAvatar(w.agent(w.grace), url).expect(200);
         expect(served.headers['content-type']).toBe('image/webp');
@@ -78,6 +115,28 @@ describe('the agent profile through the app (ADR-0102 §8)', () => {
       expect(w.problem(await upload(w.agent(w.ada), gif, 'me.png').expect(415)).code).toBe('UNSUPPORTED_AVATAR_TYPE');
       expect(w.problem(await w.as(w.http.put('/v1/me/avatar'), w.agent(w.ada)).expect(422)).code).toBe('INVALID_AVATAR_IMAGE');
       expect((await profileOf(w.agent(w.ada))).avatar).toBeNull();
+    });
+
+    // One part only: anything next to the file is refused before the use case runs, so nothing is stored.
+    it('refuses an upload with a second file or with any other field (400 problem), storing nothing', async () => {
+      const twoFiles = await upload(w.agent(w.ada)).attach('other', png, 'other.png').expect(400);
+      expect(twoFiles.headers['content-type']).toMatch(/^application\/problem\+json/);
+      const extraField = await upload(w.agent(w.ada)).field('name', 'me').expect(400);
+      expect(extraField.headers['content-type']).toMatch(/^application\/problem\+json/);
+      expect((await profileOf(w.agent(w.ada))).avatar).toBeNull();
+    });
+
+    it('stores the picture the trusted provider of THIS session sent, as an upload would be, and serves it', async () => {
+      await link(w.ada, 'profile-oidc', 'ada-oidc-subject');
+      const ada = await sessionToken(w.ada, 'profile-oidc', 'ada-oidc-subject', PICTURE_URL);
+      const avatar = agentAvatarSchema.parse((await w.as(w.http.post('/v1/me/avatar/from-provider'), ada).expect(200)).body);
+      expect(avatar.url256).toBe(`/v1/agents/${w.ada}/avatar?size=256&v=${avatar.version}`);
+      const served = await fetchAvatar(w.agent(w.grace), avatar.url256).expect(200);
+      expect(await sharp(served.body as Buffer).metadata()).toMatchObject({ format: 'webp', width: 256, height: 256 });
+      expect((await profileOf(ada)).avatar).toEqual(avatar);
+      const changed = await w.connection.collection('outbox').findOne({ type: 'identity.agent-avatar-changed' });
+      expect(changed?.['payload']).toMatchObject({ agentId: w.ada, avatarVersion: avatar.version, source: 'PROVIDER', provider: 'profile-oidc' });
+      expect(JSON.stringify(changed)).not.toContain('pictures.oidc');
     });
 
     it('goes back to the initials with DELETE /v1/me/avatar, idempotently', async () => {
@@ -150,18 +209,6 @@ describe('the agent profile through the app (ADR-0102 §8)', () => {
   });
 
   describe('the profile and the linked identities', () => {
-    const link = async (agentId: string, provider: string, subject: string) => expectOk(await w.app.get(LinkAgentIdentity).execute({ actor: admin, agentId, provider, subject }));
-    /** A token naming an open panel session opened with that identity, as the panel's are since T2. */
-    const sessionToken = async (agentId: string, provider: string, subject: string): Promise<Headers> => {
-      const sessionId = await w.app.get<TenantContext>(TENANT_CONTEXT).run(TEST_TENANT_ID, async () => {
-        const ctx = w.app.get<DomainContextFactory>(DOMAIN_CONTEXT_FACTORY).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
-        const session = expectOk(AgentSession.open({ agentId, provider, subject, tokenHash: createHash('sha256').update(randomUUID()).digest('hex') }, { maxSeconds: 36_000, idleSeconds: 7_200 }, ctx));
-        expectOk(await w.app.get<AgentSessionRepository>(AGENT_SESSION_REPOSITORY).save(session));
-        return session.id;
-      });
-      return { Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID, sessionId)).accessToken}` };
-    };
-
     beforeEach(async () => {
       await link(w.ada, 'profile-one', 'ada-one-subject-canary');
       await link(w.ada, 'profile-two', 'ada-two-subject-canary');

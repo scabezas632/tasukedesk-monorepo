@@ -14,7 +14,7 @@ export interface AgentAvatarKey {
   readonly storageId?: string;
 }
 
-/** The key of bytes written now: always with the storage id of its attempt (R3-optional-storage-id-read-path-unproved), so no new write takes a version-only name. */
+/** The key of bytes written now: always with the storage id of its attempt, so no new write takes a version-only name. */
 export interface NewAvatarKey extends AgentAvatarKey {
   readonly storageId: string;
 }
@@ -42,7 +42,7 @@ export interface NormalizedAvatar {
 
 /**
  * ADR-0102 §2.4: the store of agents' images, a space of its own (the `agent_avatars` bucket in GridFS, `<prefix>/<org>/avatars/` in S3), outside the attachments'
- * retention (ADR-0072). Real adapters are T3. A fault of the store throws (infrastructure); there is no expected failure to return.
+ * retention (ADR-0072). A fault of the store throws (infrastructure); there is no expected failure to return.
  */
 export interface AgentAvatarStore {
   /** Writes both variants of a version. Writing the same key again replaces it (a re-run unit of work puts the same bytes again). */
@@ -55,7 +55,7 @@ export interface AgentAvatarStore {
 
 /**
  * ADR-0102 §2.2, §2.3: decodes an image (with pixel limits against decompression bombs), checks its dimensions (128 to 4096 px), drops its metadata and encodes the two
- * square WebP variants. The real adapter (T3) is the only code that knows the imaging library.
+ * square WebP variants. The real adapter is the only code that knows the imaging library.
  */
 export interface AvatarImageNormalizer {
   normalize(bytes: Uint8Array): Promise<Result<NormalizedAvatar, AvatarTooLargeError | UnsupportedAvatarTypeError | InvalidAvatarImageError>>;

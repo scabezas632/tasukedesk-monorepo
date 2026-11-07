@@ -9,7 +9,7 @@ import { ProviderKind } from './agent-identity-provider.js';
 export interface AgentAvatar {
   readonly version: number;
   /**
-   * Names the bytes of this one attempt in the store, next to the version (R3-sweep-version-reuse-race): a unit of work that rolled back leaves its version
+   * Names the bytes of this one attempt in the store, next to the version: a unit of work that rolled back leaves its version
    * unused, so the next change takes the same version again; only this id tells the committed bytes from the rolled-back ones the sweep deletes. Never in a
    * URL, an event or the audit. Absent only on avatars stored before it existed, whose bytes are keyed by the version alone.
    */

@@ -90,7 +90,7 @@ const LONE_SURROGATE = /\p{Cs}/u;
 
 /**
  * The longest start of `text` that fits a display name (255 UTF-16 code units), cut on a grapheme boundary: never through a surrogate pair, an emoji joined by
- * ZWJ or a letter and its combining marks (R3-name-slice-surrogate).
+ * ZWJ or a letter and its combining marks (a name is never cut through a surrogate pair or a joined sequence).
  */
 export function truncateDisplayName(text: string): string {
   if (text.length <= MAX_TEXT) return text;
@@ -100,7 +100,7 @@ export function truncateDisplayName(text: string): string {
     cut += segment.length;
   }
   if (cut > 0) return text.slice(0, cut);
-  // The first grapheme alone is over the cap (R3-single-oversized-grapheme): cut it on a code point, so the name is never emptied nor a pair split.
+  // The first grapheme alone is over the cap: cut it on a code point, so the name is never emptied nor a pair split.
   let points = '';
   for (const point of text) {
     if (points.length + point.length > MAX_TEXT) break;

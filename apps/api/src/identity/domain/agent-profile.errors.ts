@@ -52,7 +52,7 @@ export class SelfOnlyOperationError extends DomainError {
 }
 
 /**
- * T4: the request's token names no session (issued before the `sid` claim, or by the exchange), so the identity it signed in with is unknown. Fails closed: any identity
+ * The request's token names no session (issued before the `sid` claim, or by the exchange), so the identity it signed in with is unknown. Fails closed: any identity
  * could be the current one, so none is unlinked until the next sign-in or refresh of the panel session.
  */
 export class CurrentSessionUnknownError extends DomainError {

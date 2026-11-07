@@ -67,7 +67,9 @@ export const agentNotificationListSchema = z
 export type AgentNotificationList = z.infer<typeof agentNotificationListSchema>;
 
 /** `GET /v1/me/notifications/unread-count`: what the bell polls. */
-export const unreadNotificationCountSchema = z.object({ unreadCount: z.number().int().min(0) }).meta({ id: 'UnreadNotificationCount' });
+export const unreadNotificationCountSchema = z
+  .object({ unreadCount: z.number().int().min(0).meta({ description: 'The unread notices, capped at 100: the bell shows 99+ past 99' }) })
+  .meta({ id: 'UnreadNotificationCount' });
 export type UnreadNotificationCount = z.infer<typeof unreadNotificationCountSchema>;
 
 /** The page of `GET /v1/me/notifications`. STRICT: a parameter nobody declared is refused. */
@@ -92,8 +94,12 @@ export const accountNoticeSchema = z
   .meta({ id: 'AccountNotice' });
 export type AccountNotice = z.infer<typeof accountNoticeSchema>;
 
-/** A page of `GET /v1/me/account-notices`, newest first, and every unread account notice of the agent (not only this page's). */
+/** A page of `GET /v1/me/account-notices`, newest first, and the unread account notices of the agent (not only this page's), counted up to 100. */
 export const accountNoticeListSchema = z
-  .object({ items: z.array(accountNoticeSchema), nextCursor: z.string().nullable(), unreadCount: z.number().int().min(0) })
+  .object({
+    items: z.array(accountNoticeSchema),
+    nextCursor: z.string().nullable(),
+    unreadCount: z.number().int().min(0).meta({ description: "The agent's unread account notices, not only this page's, capped at 100: the bell shows 99+ past 99" }),
+  })
   .meta({ id: 'AccountNoticeList' });
 export type AccountNoticeList = z.infer<typeof accountNoticeListSchema>;

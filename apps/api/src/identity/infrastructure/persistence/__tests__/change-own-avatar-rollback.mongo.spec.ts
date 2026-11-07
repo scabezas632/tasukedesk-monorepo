@@ -33,8 +33,8 @@ import { MongoAgentRepository } from '../mongo-agent.repository.js';
 const PNG = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7);
 
 /**
- * ChangeOwnAvatar against a real transaction (ADR-0102 §2.4, §9.3): a put that fails rolls the save of the agent back (R3-put-failure-agent-state-unproved), and the
- * key a rolled-back attempt left to the sweep is never the key a later change commits, even under the same version (R3-sweep-version-reuse-race).
+ * ChangeOwnAvatar against a real transaction (ADR-0102 §2.4, §9.3): a put that fails rolls the save of the agent back (no committed agent names bytes that were never stored), and the
+ * key a rolled-back attempt left to the sweep is never the key a later change commits, even under the same version (the storage id tells them apart).
  */
 describe('ChangeOwnAvatar in a Mongo unit of work', () => {
   let resetDirectory: () => Promise<void>;

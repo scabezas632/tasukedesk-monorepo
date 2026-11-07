@@ -136,7 +136,7 @@ describe('JIT provisioning (ADR-0046 §13)', () => {
     expect(stored()[0]?.displayName).toBe(expected);
   });
 
-  // R3-name-slice-surrogate: a name claim over 255 is cut on a grapheme boundary, never through a surrogate pair or a joined emoji.
+  // A name claim over 255 is cut on a grapheme boundary, never through a surrogate pair or a joined emoji.
   it.each([
     ['an emoji pair astride the cut', `${'a'.repeat(254)}\u{1F600}tail`, 'a'.repeat(254)],
     ['a zero-width joiner sequence astride the cut', `${'a'.repeat(252)}\u{1F469}\u200D\u{1F4BB}`, 'a'.repeat(252)],

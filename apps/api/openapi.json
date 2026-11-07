@@ -86,6 +86,7 @@
             "type": "string"
           },
           "unreadCount": {
+            "description": "The agent's unread account notices, not only this page's, capped at 100: the bell shows 99+ past 99",
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
@@ -12865,6 +12866,7 @@
         "additionalProperties": false,
         "properties": {
           "unreadCount": {
+            "description": "The unread notices, capped at 100: the bell shows 99+ past 99",
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"

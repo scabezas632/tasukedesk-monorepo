@@ -25,11 +25,11 @@ export const MAX_UNREAD_ACCOUNT_NOTICES = 100;
 export interface MyAccountNoticesPage {
   readonly items: readonly AccountNoticeRow[];
   readonly nextCursor: string | null;
-  /** Every unread account notice of the agent, not only this page's. */
+  /** The unread account notices of the agent, not only this page's, counted up to {@link MAX_UNREAD_ACCOUNT_NOTICES} (100): a larger number reads as 100. */
   readonly unreadCount: number;
 }
 
-/** `GET /v1/me/account-notices`: the agent's notices without a ticket, newest first, a page at a time, with their unread count. */
+/** `GET /v1/me/account-notices`: the agent's notices without a ticket, newest first, a page at a time, with their unread count (capped at 100). */
 export class ListMyAccountNotices {
   constructor(private readonly deps: { readonly notifications: AgentNotificationReader }) {}
 
@@ -47,7 +47,7 @@ export class ListMyAccountNotices {
   }
 }
 
-/** `GET /v1/me/account-notices/unread-count`: what the bell polls next to the ticket notices' count. */
+/** `GET /v1/me/account-notices/unread-count`: what the bell polls next to the ticket notices' count, capped at 100. */
 export class CountMyUnreadAccountNotices {
   constructor(private readonly deps: { readonly notifications: AgentNotificationReader }) {}
 
