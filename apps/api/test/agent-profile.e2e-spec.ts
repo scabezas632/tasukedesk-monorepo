@@ -177,6 +177,23 @@ describe('the agent profile through the app (ADR-0102 §8)', () => {
       const problem = w.problem(await w.as(w.http.post('/v1/me/avatar/from-provider'), w.agent(w.ada)).expect(422));
       expect(problem).toMatchObject({ code: 'PROVIDER_PICTURE_UNAVAILABLE', field: 'picture', reason: 'SESSION_UNKNOWN' });
     });
+
+    // §9.2: the erasure after a deactivation runs later, through the outbox (driven by hand here), and changes nothing once the agent is active again.
+    it('brings an agent reactivated before the erasure ran back with initials and default preferences, its bytes deleted', async () => {
+      const avatar = agentAvatarSchema.parse((await upload(w.agent(w.ada)).expect(200)).body);
+      const bytesOfAvatar = () => w.connection.collection('agent_avatars.files').countDocuments({ filename: { $regex: `^${w.ada}/${avatar.version}\\.` } });
+      expect(await bytesOfAvatar()).toBe(2); // one file per size
+      await w.as(w.http.patch('/v1/me/preferences'), w.agent(w.ada)).send({ theme: 'dark' }).expect(200);
+      expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, tenantAdmin: true }));
+      await w.as(w.http.post(`/v1/agents/${w.ada}/deactivation`), w.agent(w.root)).expect(204);
+      await w.as(w.http.post(`/v1/agents/${w.ada}/reactivation`), w.agent(w.root)).expect(204);
+      await fetchAvatar(w.agent(w.grace), avatar.url64).expect(404);
+      expect(await bytesOfAvatar()).toBe(0);
+      const me = meSchema.parse((await w.as(w.http.get('/v1/me'), w.agent(w.ada)).expect(200)).body);
+      expect(me).toMatchObject({ kind: 'AGENT', avatar: null, preferences: { theme: 'system' } });
+      await w.dispatcher.drain();
+      expect(await w.connection.collection('outbox').countDocuments({ type: 'identity.agent-avatar-removed' })).toBe(1);
+    });
   });
 
   describe('agent tokens only (golden rule 10)', () => {

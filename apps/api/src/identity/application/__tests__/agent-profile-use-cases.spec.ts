@@ -41,6 +41,8 @@ import { AgentAvatarBytes, ORPHAN_AVATAR_GRACE_MS, SWEEP_ORPHAN_AVATARS_TASK } f
 import { ChangeOwnAvatar } from '../change-own-avatar.js';
 import { avatarKeyOf } from '../ports/agent-avatars.js';
 import { EraseDeactivatedAgentProfile } from '../erase-deactivated-agent-profile.js';
+import { AgentAdministrationPolicy } from '../agent-administration.policy.js';
+import { ReactivateAgent } from '../reactivate-agent.js';
 import { SweepOrphanAgentAvatars } from '../sweep-orphan-agent-avatars.js';
 import { LinkOwnIdentity } from '../link-own-identity.js';
 import { RemoveAgentAvatar, RemoveOwnAvatar } from '../remove-avatar.js';
@@ -393,6 +395,50 @@ describe('agent profile use cases (ADR-0102)', () => {
       expectOk(await erase().execute(command(ada)));
       expect((await stored(ada)).avatar).toBeNull();
       expect(cleanups.keys()).toEqual([`${TEST_TENANT_ID}/${ada.id}/2`]);
+    });
+
+    describe('a reactivation before the erasure ran (ReactivateAgent)', () => {
+      const reactivate = () => new ReactivateAgent(agents, new AgentAdministrationPolicy(), new InMemoryUnitOfWork(), contexts, bytes());
+      const anAdmin = async (): Promise<ActorRef> => actorOf(await anAgent([], { tenantAdmin: true }), true);
+      const byAdmin = (admin: ActorRef) => ({ type: 'AGENT', id: admin.type === 'AGENT' ? admin.agentId : null });
+
+      it('brings the agent back with initials and default preferences, erased with the reactivation and its bytes deleted after the commit', async () => {
+        const ada = await deactivatedWithProfile();
+        const admin = await anAdmin();
+        expectOk(await reactivate().execute({ actor: admin, agentId: ada.id }));
+        expect(await stored(ada)).toMatchObject({ active: true, avatar: null, preferences: DEFAULT_AGENT_PREFERENCES, displayName: 'Ada' });
+        expect(avatars.keys()).toEqual([]);
+        expect(agents.outbox.map((e) => [e.type, e.payload, e.actor])).toEqual([
+          ['identity.agent-avatar-removed', { agentId: ada.id, avatarVersion: 2 }, byAdmin(admin)],
+          ['identity.agent-preferences-updated', { agentId: ada.id, keys: ['theme', 'notifications'] }, byAdmin(admin)],
+          ['identity.agent-reactivated', { agentId: ada.id }, byAdmin(admin)],
+        ]);
+      });
+
+      it('leaves the erasure that follows the deactivation nothing to do: it runs later and changes nothing', async () => {
+        const ada = await deactivatedWithProfile();
+        expectOk(await reactivate().execute({ actor: await anAdmin(), agentId: ada.id }));
+        agents.outbox.length = 0;
+        expect(expectOk(await erase().execute(command(ada)))).toEqual({ erased: false });
+        expect(agents.outbox).toEqual([]);
+      });
+
+      it('keeps the reactivation when the bytes cannot be deleted, leaving them to the sweep', async () => {
+        const ada = await deactivatedWithProfile();
+        avatars.failDeletes = true;
+        expectOk(await reactivate().execute({ actor: await anAdmin(), agentId: ada.id }));
+        expect(await stored(ada)).toMatchObject({ active: true, avatar: null });
+        expect(cleanups.keys()).toEqual([`${TEST_TENANT_ID}/${ada.id}/2`]);
+      });
+
+      it('deletes no bytes when the reactivation does not commit', async () => {
+        const ada = await deactivatedWithProfile();
+        const admin = await anAdmin();
+        vi.spyOn(agents, 'save').mockResolvedValueOnce(Err(new ConcurrencyError('Agent', ada.id)));
+        expectErr(await reactivate().execute({ actor: admin, agentId: ada.id }), ConcurrencyError);
+        expect(await stored(ada)).toMatchObject({ active: false, avatar: { version: 2 } });
+        expect(avatars.keys()).toEqual([`${TEST_TENANT_ID}/${ada.id}/2`]);
+      });
     });
   });
 

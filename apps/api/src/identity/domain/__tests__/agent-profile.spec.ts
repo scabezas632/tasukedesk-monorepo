@@ -236,12 +236,44 @@ describe('Agent profile (ADR-0102)', () => {
       expect(events(agent)).toEqual([]);
     });
 
+    it('erases the image and the preferences when the agent is reactivated before the erasure ran: it comes back with initials and default preferences', () => {
+      const agent = deactivatedWithProfile();
+      const erased = expectOk(agent.reactivate(ctx));
+      expect(erased.unwrap()).toEqual({ version: 1, storageId: expect.any(String) });
+      expect(agent.toSnapshot()).toMatchObject({ active: true, avatar: null, preferences: DEFAULT_AGENT_PREFERENCES, displayName: 'Ada' });
+      expect(events(agent)).toEqual([
+        ['identity.agent-avatar-removed', { agentId: agent.id, avatarVersion: 1 }],
+        ['identity.agent-preferences-updated', { agentId: agent.id, keys: ['theme', 'timeZone', 'notifications'] }],
+        ['identity.agent-reactivated', { agentId: agent.id }],
+      ]);
+      expect(JSON.stringify(agent.peekEvents())).not.toMatch(/santiago|dark/i);
+    });
+
+    it('records the reactivation only when the erasure already ran', () => {
+      const agent = deactivatedWithProfile();
+      expectOk(agent.eraseProfile(ctx));
+      quiet(agent);
+      expect(expectOk(agent.reactivate(ctx)).isNone()).toBe(true);
+      expect(events(agent)).toEqual([['identity.agent-reactivated', { agentId: agent.id }]]);
+    });
+
+    it('reactivating an active agent erases nothing and records nothing', () => {
+      const agent = registered();
+      expectOk(agent.changeAvatar({ kind: 'UPLOAD' }, ctx));
+      quiet(agent);
+      expect(expectOk(agent.reactivate(ctx)).isNone()).toBe(true);
+      expect(agent.toSnapshot().avatar).toEqual({ version: 1, storageId: expect.any(String) });
+      expect(events(agent)).toEqual([]);
+    });
+
     it('leaves an agent that is active again alone: what it chose after the reactivation is its own', () => {
       const agent = deactivatedWithProfile();
       expectOk(agent.reactivate(ctx));
+      expectOk(agent.changeAvatar({ kind: 'UPLOAD' }, ctx));
+      expectOk(agent.updatePreferences({ theme: 'dark' }, ctx));
       quiet(agent);
       expect(expectOk(agent.eraseProfile(ctx)).isNone()).toBe(true);
-      expect(agent.toSnapshot().avatar).toEqual({ version: 1, storageId: expect.any(String) });
+      expect(agent.toSnapshot()).toMatchObject({ avatar: { version: expect.any(Number) }, preferences: { theme: 'dark' } });
       expect(events(agent)).toEqual([]);
     });
   });

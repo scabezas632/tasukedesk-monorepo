@@ -59,7 +59,7 @@ describe('identity use cases', () => {
       revoke: new RevokeProductRole(...args),
       setAdmin: new SetTenantAdmin(...args, providers),
       deactivate: new DeactivateAgent(...args, sessions, providers, invitations, recorded),
-      reactivate: new ReactivateAgent(...args),
+      reactivate: new ReactivateAgent(...args, { discard: () => Promise.resolve() }), // the image bytes: agent-profile-use-cases.spec.ts
     };
   }
   const eventTypes = () => agents.outbox.map((e) => e.type);

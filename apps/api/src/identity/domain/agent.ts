@@ -258,7 +258,8 @@ export class Agent extends AggregateRoot<string> {
   /**
    * ADR-0102 §9.2: what a deactivated agent's profile keeps of the person is erased: the image goes (the use case deletes its bytes), the notification preferences are
    * erased and the others reset to their defaults. The display name and the identities stay (the history and ADR-0046 §13 need them). Recorded as a removal of the
-   * image and an update of the preferences (version and keys only). Idempotent, and nothing for an agent that is active again: what it chose since is its own.
+   * image and an update of the preferences (version and keys only). Idempotent, and nothing for an agent that is active again: its reactivation already erased the
+   * same (`reactivate`), and what it chose since is its own.
    */
   eraseProfile(ctx: DomainContext): Result<Option<AgentAvatar>, never> {
     if (this.state.active) return Ok(None);
@@ -307,8 +308,16 @@ export class Agent extends AggregateRoot<string> {
     return this.setFlag('active', false, AGENT_DEACTIVATED, ctx);
   }
 
-  reactivate(ctx: DomainContext): Result<void, never> {
-    return this.setFlag('active', true, AGENT_REACTIVATED, ctx);
+  /**
+   * ADR-0102 §9.2: an agent comes back with its initials and the default preferences. The erasure that follows a deactivation runs later, through the outbox, and
+   * changes nothing once the agent is active, so the reactivation erases the same first, in its own change (still deactivated, so `eraseProfile` applies). Answers the
+   * avatar erased here, so the use case deletes its bytes after the commit. Idempotent: an active agent changes nothing and records nothing.
+   */
+  reactivate(ctx: DomainContext): Result<Option<AgentAvatar>, never> {
+    if (this.state.active) return Ok(None);
+    const erased = this.eraseProfile(ctx).unwrap(); // Result<_, never>
+    this.setFlag('active', true, AGENT_REACTIVATED, ctx).unwrap(); // Result<_, never>
+    return Ok(erased);
   }
 
   toSnapshot(): AgentSnapshot {

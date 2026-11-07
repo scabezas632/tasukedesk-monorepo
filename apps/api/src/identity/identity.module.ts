@@ -38,6 +38,7 @@ import { AgentAdministrationPolicy } from './application/agent-administration.po
 import { BootstrapTenantAdmin } from './application/bootstrap-tenant-admin.js';
 import { DeactivateAgent } from './application/deactivate-agent.js';
 import { ReactivateAgent } from './application/reactivate-agent.js';
+import { AgentAvatarBytes } from './application/agent-avatar-bytes.js';
 import { ExchangeAgentToken } from './application/exchange-agent-token.js';
 import type { AgentAdmission } from './application/admit-agent-identity.js';
 import type { AgentIdentityProviderRepository } from './domain/agent-identity-provider.repository.js';
@@ -134,9 +135,9 @@ class IdentityEventRegistration implements OnModuleInit {
 }
 
 /** The administration use cases that need only the agents, the policy and the unit of work. `GrantProductRole` also asks the products context (below). */
-type AgentOnlyUseCase = typeof RegisterAgent | typeof RevokeProductRole | typeof ReactivateAgent;
-const AGENT_ONLY_USE_CASES: readonly AgentOnlyUseCase[] = [RegisterAgent, RevokeProductRole, ReactivateAgent];
-const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, SetTenantAdmin, GrantProductRole, DeactivateAgent] as const;
+type AgentOnlyUseCase = typeof RegisterAgent | typeof RevokeProductRole;
+const AGENT_ONLY_USE_CASES: readonly AgentOnlyUseCase[] = [RegisterAgent, RevokeProductRole];
+const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, SetTenantAdmin, GrantProductRole, DeactivateAgent, ReactivateAgent] as const;
 
 /**
  * Identity context (ADR-0017): agents, their identities, roles and the tenant admin mark, plus agent
@@ -169,6 +170,13 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, Se
       useFactory: (agents: AgentRepository, policy: AgentAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new useCase(agents, policy, uow, contexts),
       inject: [AGENT_REPOSITORY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     })),
+    // A reactivation erases the image and the preferences the erasure after the deactivation has not reached yet, and deletes the image bytes (ADR-0102 §9.2).
+    {
+      provide: ReactivateAgent,
+      useFactory: (agents: AgentRepository, policy: AgentAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory, bytes: AgentAvatarBytes) =>
+        new ReactivateAgent(agents, policy, uow, contexts, bytes),
+      inject: [AGENT_REPOSITORY, AgentAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AgentAvatarBytes],
+    },
     // A link by hand burns the agent's live invitation in its unit of work (ADR-0069 §5).
     {
       provide: LinkAgentIdentity,
