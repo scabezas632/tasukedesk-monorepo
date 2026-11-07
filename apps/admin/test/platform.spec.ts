@@ -196,7 +196,7 @@ test.describe('the administration of the platform', () => {
   test('a platform administrator invites an agent to link their account: the link is shown once, signs them in and links them, and a revoked one stops working (ADR-0069) @critical', async ({ page, context, browser }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     const admin = await platformAdminClient();
-    const name = `Dora ${tag()}`;
+    let name = `Dora ${tag()}`; // the registered name, until a trusted provider names the agent (ADR-0102 §3.1)
     const person = { subject: `invited-${tag()}`, email: `dora-${tag()}@elsewhere.example.test` }; // a domain without JIT: only the invitation admits them
     const { id } = await admin.agentsRegister({ displayName: name });
     const holder = { name: `Ezra ${tag()}`, subject: `holder-${tag()}` };
@@ -205,7 +205,7 @@ test.describe('the administration of the platform', () => {
     await signIn(page, agent);
     await platformLink(page, 'agents').click();
     await expect(page.getByRole('heading', { name: message('platform.agents.title'), level: 1 })).toBeVisible();
-    const row = await agentRowOnAnyPage(page, name);
+    let row = await agentRowOnAnyPage(page, name);
 
     /** Issues an invitation for the agent through the panel and answers the link its dialog showed, once. */
     async function invite(): Promise<string> {
@@ -264,13 +264,18 @@ test.describe('the administration of the platform', () => {
     await test.step('the person opens the link, signs in and lands in the panel as the agent, whose identity is now linked', async () => {
       const invited = await redeem(link, person);
       await expect(invited).toHaveURL('/inbox');
+      // A trusted provider names the agent from then on (ADR-0102 §3.1): the development one gives the local part of the address.
+      name = person.email.split('@')[0] ?? '';
       await expect(invited.getByTestId('agent-name')).toHaveText(name);
       await invited.context().close();
       const linked = await admin.agentsGet(id);
       expect(linked.identities).toEqual([{ provider: oidcProvider.name }]);
+      expect(linked.displayName).toBe(name);
       expect(linked.invitation).toBeNull();
       await page.reload();
-      await expect((await agentRowOnAnyPage(page, name)).locator('[data-part="invitation"]')).toHaveCount(0);
+      row = await agentRowOnAnyPage(page, name);
+      await expect(row).toHaveCount(1);
+      await expect(row.locator('[data-part="invitation"]')).toHaveCount(0);
     });
 
     await test.step('revokes a new invitation after asking, and its link then says it is not valid', async () => {

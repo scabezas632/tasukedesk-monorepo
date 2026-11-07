@@ -142,6 +142,8 @@ test.describe('the rail with room to pin its foot', () => {
     await links.last().focus();
 
     await page.keyboard.press('Tab');
+    await expect(foot(page).locator('[data-part="profile-link"]')).toBeFocused(); // the agent's name opens the profile first (ADR-0102 §1.1)
+    await page.keyboard.press('Tab');
     await expect(foot(page).getByRole('combobox', { name: message('shell.language') })).toBeFocused();
     await expect(foot(page).getByRole('combobox', { name: message('shell.language') })).toBeInViewport({ ratio: 1 });
   });

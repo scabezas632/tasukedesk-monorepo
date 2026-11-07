@@ -43,6 +43,8 @@ async function twoEscalations(): Promise<World> {
 test.describe('the escalations in the ticket', () => {
   test('at 1440×900 two escalations are two lines above the tabs, the open one first, and the message is back in sight @critical', async ({ page }) => {
     const { world, tomas, ticket } = await twoEscalations();
+    // In the product's own zone, so the header gives no second hour for the SLA (ADR-0102 §5.4) and the layout measured is the escalations' own.
+    await world.asAgent.profileUpdatePreferences({ timeZone: 'America/Santiago' });
     await page.setViewportSize({ width: 1440, height: 900 });
     await signIn(page, world.agent);
     await page.goto(`/inbox/${ticket.id}`);

@@ -7,7 +7,7 @@ import { startDesignServer } from './support/design-server';
 import type { DesignServer } from './support/design-server';
 import { message } from './support/messages';
 import { agent, ports, urls } from './support/ports';
-import { signIn } from './support/seed';
+import { seedWorkspace, signIn } from './support/seed';
 
 interface Box {
   readonly x: number;
@@ -110,7 +110,8 @@ test.describe('the component catalog, in development', () => {
       if (entry.type() === 'error') problems.push(`console: ${entry.text()}`);
     });
     await page.setViewportSize(viewport);
-    await signIn(page, agent);
+    // An agent of its own: the theme is the agent's, kept by the API (ADR-0102 §5.1), so a choice one test leaves never reaches the next.
+    await signIn(page, (await seedWorkspace()).agent);
     await page.goto('/_design');
     await expect(page.locator('[data-design-catalog]')).toBeVisible({ timeout: 90_000 });
     return problems;

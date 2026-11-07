@@ -18,6 +18,7 @@ test.describe('a session the API ended behind the panel', () => {
       await page.getByLabel('Email').fill(`${subject}@example.test`);
       await page.getByRole('button', { name: 'Sign in' }).click();
       await expect(page.getByTestId('agent-name')).toHaveText('Grace Offboarded');
+      await expect(page).toHaveURL(/\/inbox$/); // the root has handed over to the inbox (ADR-0102 §5.2): the reload below is of the inbox
     });
 
     await test.step('an administrator deactivates the agent: the API ends their sessions at once', async () => {

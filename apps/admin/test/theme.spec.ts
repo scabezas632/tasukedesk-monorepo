@@ -2,11 +2,16 @@ import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { THEME_STORAGE_KEY, themeHeadScript } from '../app/utils/theme-preference';
 import { message } from './support/messages';
-import { agent } from './support/ports';
-import { signIn } from './support/seed';
+import { seedWorkspace, signIn } from './support/seed';
 
 const DARK_GROUND = 'rgb(22, 20, 18)';
 const LIGHT_GROUND = 'rgb(236, 239, 246)';
+
+/**
+ * ADR-0102 §5.1: the theme is the agent's, kept by the API. Each test signs in as an agent of its own, so a choice one test makes never reaches another (the bootstrap
+ * administrator is shared by every test of the run).
+ */
+const ownAgent = async (): Promise<{ subject: string; email: string; displayName: string }> => (await seedWorkspace()).agent;
 
 const selector = (page: Page): Locator => page.getByRole('combobox', { name: message('shell.theme.label') });
 const theme = (page: Page): Locator => page.locator('html');
@@ -94,7 +99,7 @@ test.describe('the preference on the login page', () => {
   test('a choice made before signing in is the one on the rail, and it survives logging out', async ({ page }) => {
     await openLogin(page);
     await choose(page, 'dark');
-    await signIn(page, agent);
+    await signIn(page, await ownAgent());
     await expect(selector(page)).toHaveValue('dark');
     await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
     await page.getByRole('button', { name: message('auth.logout.action') }).click();
@@ -148,7 +153,7 @@ test.describe('system follows the system (ADR-0097 §3)', () => {
 
   test('changes live inside the panel too', async ({ page }) => {
     await setSystem(page, 'light');
-    await signIn(page, agent);
+    await signIn(page, await ownAgent());
     await setSystem(page, 'dark');
     await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
   });
@@ -185,6 +190,7 @@ test.describe('a browser that refuses the storage (ADR-0097 §5)', () => {
   test('lets the agent sign in and work on system', async ({ page }) => {
     await refuseStorage(page);
     await setSystem(page, 'dark');
+    const agent = await ownAgent();
     await signIn(page, agent);
     await expect(page.getByTestId('agent-name')).toHaveText(agent.displayName);
     await expect(selector(page)).toHaveValue('system');
@@ -195,7 +201,7 @@ test.describe('a browser that refuses the storage (ADR-0097 §5)', () => {
 test.describe('the selector on the rail (ADR-0097 §4)', () => {
   test('sits beside the logout, and a choice survives a reload', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await signIn(page, agent);
+    await signIn(page, await ownAgent());
     const rail = page.locator('#rail');
     await expect(rail.getByRole('combobox', { name: message('shell.theme.label') })).toBeVisible();
     await expect(rail.locator('.rail__foot').getByRole('button', { name: message('auth.logout.action') })).toBeVisible();
@@ -210,7 +216,7 @@ test.describe('the selector on the rail (ADR-0097 §4)', () => {
   for (const width of [390, 320]) {
     test(`is in the drawer of a ${String(width)} px phone, whole on the screen`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
-      await signIn(page, agent);
+      await signIn(page, await ownAgent());
       await page.getByRole('button', { name: message('shell.menu') }).click();
       await expect(selector(page)).toBeVisible();
       await selector(page).scrollIntoViewIfNeeded();

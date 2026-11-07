@@ -28,7 +28,8 @@ test.describe('signing in through a provider of the code flow (ADR-0046 §3)', (
 
     await signInWithOidc(page, person);
     await expect(page).toHaveURL('/inbox');
-    await expect(page.getByTestId('agent-name')).toHaveText(person.displayName);
+    // The provider is trusted, so its `name` claim (the development one gives the local part of the address) replaces the registered name (ADR-0102 §3.1).
+    await expect(page.getByTestId('agent-name')).toHaveText(person.email.split('@')[0] ?? '');
     const cookies = await page.context().cookies();
     expect(cookies.find((cookie) => cookie.name === 'tasuke-oidc')?.value ?? '', 'the state of the attempt is spent with the return').toBe('');
     expect(JSON.stringify(await page.evaluate(() => ({ ...localStorage, ...sessionStorage })))).not.toMatch(/tsr_|Bearer|eyJ/);

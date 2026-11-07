@@ -613,6 +613,20 @@ function onAllTargetClick(event: MouseEvent): void {
   .inbox-table--compact :deep(.row__excerpt:not(.row__excerpt--lead)) {
     display: none;
   }
+
+  /*
+   * What a cell holds must fit the 36 px row: no vertical padding, and the row's buttons («⋯») as tall as the row instead of the 44 px tap floor, which would push it to
+   * 53 px (the browser test measures it). 36 px stays over the 24 px floor of WCAG 2.2 AA, as the box does.
+   */
+  .inbox-table--compact :deep(tr.row > td) {
+    padding-block: 0;
+  }
+
+  .inbox-table--compact :deep(tr.row > td .btn--icon) {
+    box-sizing: border-box;
+    min-height: 0;
+    height: var(--row-height-compact);
+  }
 }
 
 /* Phone: each ticket is a block of three lines (tape and seal; number and subject, two lines at most; the client and the assignee), on the phone layout of `QueueTable`. */

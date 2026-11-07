@@ -75,7 +75,7 @@ export function useAgentPreferences(): { readonly preferences: ComputedRef<Agent
  */
 export function followAgentPreferences(): void {
   const { agent } = useWorkspace();
-  const { preferences, save, writes } = useAgentPreferences();
+  const { preferences, save } = useAgentPreferences();
   const { locale, setLocale } = useI18n();
   const theme = useThemePreference();
 
@@ -83,7 +83,9 @@ export function followAgentPreferences(): void {
     () => agent.value?.preferences,
     (server) => {
       if (server === undefined || agent.value === undefined) return;
-      const current = writes.value;
+      // Started here too, not only by the watcher of `useAgentPreferences`: two sync watchers of one source run in no order to rely on, and the move below needs the writes.
+      holdWritesOf(agent.value);
+      const current = held.value?.writes;
       if (current === undefined) return;
       current.adopt(server);
       const agentId = agent.value.id;
