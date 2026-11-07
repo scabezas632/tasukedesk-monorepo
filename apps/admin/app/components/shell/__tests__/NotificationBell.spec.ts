@@ -173,6 +173,19 @@ describe('the notification bell', () => {
     wrapper.unmount();
   });
 
+  it('words the removal of the agent\'s image by an administrator with its reason, and without it when the bell does not know the reason (ADR-0102 §2.10)', async () => {
+    const removed = (id: string, reason: string): BellItem => ({ id, kind: 'AGENT_AVATAR_REMOVED', source: 'account', ticketNumber: '', productName: '', createdAt: '2026-10-13T11:00:00.000Z', read: false, avatarRemoval: { reason } });
+    const wrapper = mountBell({ items: [removed('a1', 'INAPPROPRIATE'), removed('a2', 'IMPERSONATION'), removed('a3', 'OTHER'), removed('a4', 'SOMETHING_NEW')] });
+    await wrapper.get('[data-part="bell"]').trigger('click');
+    expect(wrapper.findAll('[data-part="notification-text"]').map((text) => text.text())).toEqual([
+      'Un administrador quitó tu imagen de perfil por contenido inapropiado',
+      'Un administrador quitó tu imagen de perfil por suplantación de identidad',
+      'Un administrador quitó tu imagen de perfil por otro motivo',
+      'Un administrador quitó tu imagen de perfil',
+    ]);
+    wrapper.unmount();
+  });
+
   it('asks to open a notice and to mark all read', async () => {
     const wrapper = mountBell({ open: true });
     await wrapper.findAll('[data-part="notification"]')[1]?.trigger('click');

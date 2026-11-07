@@ -94,6 +94,15 @@ describe('the notices about the agent themself (ADR-0102 §3.6)', () => {
     expect(accountBellItems([account({ kind: 'TICKET_ASSIGNED', rename: null })], { name: 'Ada', providers })[0]).not.toHaveProperty('rename');
   });
 
+  // ADR-0102 §2.10: an administrator removed the agent's image; the notice says why, never who.
+  it('keep the reason an administrator removed the agent’s image for, and nothing of a rename', () => {
+    const removed = account({ id: 'a2', kind: 'AGENT_AVATAR_REMOVED', rename: null, avatarRemoval: { reason: 'IMPERSONATION' } });
+    expect(accountBellItems([removed], { name: 'Ada', providers })).toEqual([
+      { id: 'a2', kind: 'AGENT_AVATAR_REMOVED', source: 'account', ticketNumber: '', productName: '', createdAt: '2026-10-13T11:00:00.000Z', read: false, avatarRemoval: { reason: 'IMPERSONATION' } },
+    ]);
+    expect(accountBellItems([account({ avatarRemoval: null })], { name: 'Ada', providers })[0]).not.toHaveProperty('avatarRemoval');
+  });
+
   it('join the ticket notices in one list, newest first', () => {
     const tickets = bellItems([notice({ id: 'n1', createdAt: '2026-10-13T12:00:00.000Z' }), notice({ id: 'n2', createdAt: '2026-10-13T10:00:00.000Z' })], []);
     const mine = accountBellItems([account()], { name: 'Ada', providers });

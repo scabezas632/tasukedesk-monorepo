@@ -29,6 +29,8 @@ export interface BellItem {
   readonly satisfactionScale?: string;
   /** ADR-0102 §3.6: an `AGENT_RENAMED` notice says the agent's current name and, when a provider gave it, that provider's label; absent for every other kind. */
   readonly rename?: { readonly name: string; readonly provider?: string };
+  /** ADR-0102 §2.10: why an administrator removed the agent's image, for an `AGENT_AVATAR_REMOVED` notice; absent for every other kind. Never who removed it. */
+  readonly avatarRemoval?: { readonly reason: string };
 }
 
 /** How often the bell asks for the unread count while the tab is visible (SP-17). Polling the API, which reads MongoDB, works whatever replica answers. */
@@ -93,6 +95,7 @@ export function accountBellItems(notices: readonly AccountNotice[], context: { r
       createdAt: notice.createdAt,
       read: notice.readAt !== null,
       ...(notice.rename == null ? {} : { rename: { name: context.name, ...(provider === undefined ? {} : { provider }) } }),
+      ...(notice.avatarRemoval == null ? {} : { avatarRemoval: { reason: notice.avatarRemoval.reason } }),
     };
   });
 }
@@ -139,7 +142,10 @@ const KNOWN = new Set([
   'REPLY_BOUNCED',
   'SATISFACTION_LOW_RATING',
   'AGENT_RENAMED',
+  'AGENT_AVATAR_REMOVED',
 ]);
+/** The reasons an `AGENT_AVATAR_REMOVED` notice may name (ADR-0102 §2.10), each with words of its own; any other (the API may add one) is said without a reason. */
+const AVATAR_REMOVAL_REASONS: ReadonlySet<string> = new Set(['INAPPROPRIATE', 'IMPERSONATION', 'OTHER']);
 /** The targets each SLA kind may name: the customer clocks of a ticket (ADR-0058 §5) and the level clocks of an escalation (§6). */
 const SLA_CLOCKS: Readonly<Record<string, ReadonlySet<string>>> = {
   SLA_AT_RISK: new Set(['FIRST_RESPONSE', 'RESOLUTION']),
@@ -149,7 +155,8 @@ const SLA_CLOCKS: Readonly<Record<string, ReadonlySet<string>>> = {
 };
 /**
  * The words of a notice in the bell and in its pop-up, from i18n (`shell.notifications.*`). An SLA notice names its target (`slaClock`), a bounce notice its reason
- * (`bounceCode`), a low rating its label and a rename the agent's name now, when the bell knows them; otherwise the words of its kind alone.
+ * (`bounceCode`), a low rating its label, a rename the agent's name now and the removal of the agent's image its reason, when the bell knows them; otherwise the
+ * words of its kind alone.
  */
 export function bellText(item: BellItem, t: Translate): string {
   const params = { number: item.ticketNumber };
@@ -157,6 +164,8 @@ export function bellText(item: BellItem, t: Translate): string {
   if (item.kind === 'AGENT_RENAMED' && item.rename !== undefined) {
     return item.rename.provider === undefined ? t('shell.notifications.renamedByAdmin', { name: item.rename.name }) : t('shell.notifications.renamedThrough', { name: item.rename.name, provider: item.rename.provider });
   }
+  // ADR-0102 §2.10: an administrator removed the agent's image; the notice says why, never who.
+  if (item.kind === 'AGENT_AVATAR_REMOVED' && item.avatarRemoval !== undefined && AVATAR_REMOVAL_REASONS.has(item.avatarRemoval.reason)) return t(`shell.notifications.avatarRemoved.${item.avatarRemoval.reason}`);
   if (item.slaClock !== undefined && SLA_CLOCKS[item.kind]?.has(item.slaClock) === true) return t(`shell.notifications.slaKind.${item.kind}.${item.slaClock}`, params);
   // ADR-0061 §7: a bounce notice says why, by its code, when the bell knows the code.
   const reason = item.kind === 'REPLY_BOUNCED' ? bounceReasonKey(item.bounceCode) : undefined;

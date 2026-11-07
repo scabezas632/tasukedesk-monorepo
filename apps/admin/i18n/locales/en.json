@@ -1182,12 +1182,18 @@
         "AUTOMATION_NOTICE": "Automation on {number}",
         "SATISFACTION_LOW_RATING": "Low satisfaction rating on {number}",
         "AGENT_RENAMED": "Your display name changed",
+        "AGENT_AVATAR_REMOVED": "An administrator removed your profile image",
         "other": "News on {number}"
       },
       "bouncedWith": "A reply on {number} was not delivered: {reason}",
       "lowRatingWith": "Low satisfaction rating ({rating}) on {number}",
       "renamedThrough": "Your display name is now {name}, taken from {provider}",
       "renamedByAdmin": "An administrator changed your display name to {name}",
+      "avatarRemoved": {
+        "INAPPROPRIATE": "An administrator removed your profile image as inappropriate content",
+        "IMPERSONATION": "An administrator removed your profile image for impersonation",
+        "OTHER": "An administrator removed your profile image for another reason"
+      },
       "slaKind": {
         "SLA_AT_RISK": {
           "FIRST_RESPONSE": "Ticket {number} is at risk of breaching its first response",
@@ -2902,7 +2908,8 @@
       "providerRemoved": "Provider deleted. The sessions opened through it were closed.",
       "keyRotated": "New key published. It starts signing in a few minutes.",
       "clientKeyRemoved": "Key removed.",
-      "agentReactivated": "Agent reactivated. They can sign in again."
+      "agentReactivated": "Agent reactivated. They can sign in again.",
+      "avatarRemoved": "Image removed. The agent will get a notice with the reason."
     },
     "roles": {
       "AGENT": "Agent",
@@ -3052,6 +3059,19 @@
       "deactivateTitle": "Deactivate {name}?",
       "deactivateText": "Their access is cut at once, in the panel and in Slack, and their tickets become unassigned. It cannot be undone from here.",
       "deactivateSubmit": "Deactivate agent",
+      "removeAvatar": "Remove image",
+      "removeAvatarOf": "Remove the image of {name}",
+      "removeAvatarTitle": "Remove the image of {name}?",
+      "removeAvatarText": "The image is deleted and their initials are shown again. {name} gets a notice with the reason, and the change is kept in the audit trail. Only {name} can upload a new image.",
+      "removeAvatarReasonLabel": "Reason",
+      "removeAvatarReasonChoose": "Choose a reason",
+      "removeAvatarReasonRequired": "Choose a reason.",
+      "removeAvatarSubmit": "Remove image",
+      "avatarRemovalReason": {
+        "INAPPROPRIATE": "Inappropriate content",
+        "IMPERSONATION": "Impersonation",
+        "OTHER": "Another reason"
+      },
       "moreActions": "More actions",
       "moreActionsOf": "More actions of {name}",
       "emailLabel": "E-mail (optional)",
@@ -4845,7 +4865,8 @@
         "REPLY_BOUNCED": "A reply was not delivered",
         "AUTOMATION_NOTICE": "An automation's notice",
         "SATISFACTION_LOW_RATING": "Low satisfaction rating",
-        "AGENT_RENAMED": "Your display name changed"
+        "AGENT_RENAMED": "Your display name changed",
+        "AGENT_AVATAR_REMOVED": "An administrator removed your image"
       }
     }
   }

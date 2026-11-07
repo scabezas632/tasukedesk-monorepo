@@ -7,7 +7,7 @@ import type { ConfigAction } from '../../utils/config-actions';
 import type { InvitationProvider, IssuedInvitation } from '../../utils/agent-invitations';
 import { formatDate } from '../../utils/format';
 import { problemMessageKey } from '../../utils/problem';
-import { agentRows, cleanAgentName, cleanEmail, cleanSubject, grantableProducts } from '../../utils/platform-admin';
+import { agentRows, AVATAR_REMOVAL_REASONS, cleanAgentName, cleanEmail, cleanSubject, grantableProducts, isAvatarRemovalReason } from '../../utils/platform-admin';
 import type { AgentRow, ProductChoice } from '../../utils/platform-admin';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
@@ -27,7 +27,8 @@ import InvitationLinkDialog from './InvitationLinkDialog.vue';
  * The agents of the platform and what a platform administrator does to them: register one, link the identity they sign in with, give or remove a role per product, make or unmake a platform
  * administrator, deactivate, and hand them a one-time link to link the account they sign in with themselves (ADR-0069). On your own account no role is given, changed or removed,
  * the platform mark is not toggled and it is not deactivated; linking an identity and inviting to link one are offered on it as on any active agent
- * (ADR-0069 §1). A deactivated agent is offered only its reactivation. Each agent is told by name and each product by its name; no e-mail
+ * (ADR-0069 §1). The image of another active agent can be removed, never replaced, with a reason the agent is told (ADR-0102 §2.10); your own is removed from your
+ * profile. A deactivated agent is offered only its reactivation. Each agent is told by name and each product by its name; no e-mail
  * is ever asked for or shown. The API decides every rule and a refusal is said in words where it happened.
  */
 const props = withDefaults(defineProps<{
@@ -204,6 +205,28 @@ function closeInvite(): void {
 }
 const invitationSeen = (): void => void (invitationLink.value = undefined);
 const expiryOf = (iso: string): string => formatDate(iso, locale.value);
+
+// Removing the image of another agent (ADR-0102 §2.10), with a reason of the closed set: the API keeps it in the audit and tells the agent.
+const removingAvatar = ref<AgentRow>();
+const removeAvatarAction = useDialogAction(props.submit);
+const removalReason = ref('');
+const removalReasonError = ref<string>();
+const removalReasonOptions = computed(() => AVATAR_REMOVAL_REASONS.map((value) => ({ value, label: t(`platform.agents.avatarRemovalReason.${value}`) })));
+function openRemoveAvatar(row: AgentRow): void {
+  openMenu.value = undefined;
+  removingAvatar.value = row;
+  removalReason.value = '';
+  removalReasonError.value = undefined;
+  removeAvatarAction.reset();
+}
+async function removeAvatar(): Promise<void> {
+  const row = removingAvatar.value;
+  if (row === undefined) return;
+  const reason = removalReason.value;
+  if (!isAvatarRemovalReason(reason)) return void (removalReasonError.value = t('platform.agents.removeAvatarReasonRequired'));
+  removalReasonError.value = undefined;
+  if (await removeAvatarAction.run({ kind: 'agent.removeAvatar', agentId: row.id, reason })) removingAvatar.value = undefined;
+}
 
 // What is asked before it is done: removing a role, the platform mark, deactivating.
 interface Confirmation {
@@ -518,6 +541,15 @@ async function runConfirmed(): Promise<void> {
                       data-part="danger-zone"
                     >
                       <UiButton
+                        v-if="row.avatar !== undefined"
+                        variant="quiet"
+                        data-part="remove-avatar"
+                        :aria-label="t('platform.agents.removeAvatarOf', { name: row.name })"
+                        @click="choose(() => openRemoveAvatar(row))"
+                      >
+                        {{ t('platform.agents.removeAvatar') }}
+                      </UiButton>
+                      <UiButton
                         variant="quiet"
                         data-part="deactivate"
                         :aria-label="t('platform.agents.deactivateOf', { name: row.name })"
@@ -806,6 +838,33 @@ async function runConfirmed(): Promise<void> {
       :expires-at="invitationLink.expiresAt"
       @done="invitationSeen"
     />
+
+    <ConfigDialog
+      :open="removingAvatar !== undefined"
+      :title="t('platform.agents.removeAvatarTitle', { name: removingAvatar?.name ?? '' })"
+      :submit-label="t('platform.agents.removeAvatarSubmit')"
+      :busy="removeAvatarAction.busy.value"
+      :error="removeAvatarAction.error.value"
+      @submit="removeAvatar"
+      @close="removingAvatar = undefined"
+    >
+      <p>{{ t('platform.agents.removeAvatarText', { name: removingAvatar?.name ?? '' }) }}</p>
+      <UiSelect
+        v-model="removalReason"
+        data-part="avatar-removal-reason"
+        :label="t('platform.agents.removeAvatarReasonLabel')"
+        :placeholder="t('platform.agents.removeAvatarReasonChoose')"
+        :options="removalReasonOptions"
+      />
+      <p
+        v-if="removalReasonError"
+        class="field-error"
+        role="alert"
+        data-part="avatar-removal-reason-error"
+      >
+        {{ removalReasonError }}
+      </p>
+    </ConfigDialog>
 
     <ConfigDialog
       :open="confirming !== undefined"

@@ -1,4 +1,4 @@
-import type { Agent, ApiKey } from '@tasuke/sdk';
+import type { Agent, ApiKey, RemoveAgentAvatarRequestReason } from '@tasuke/sdk';
 import { UNKNOWN } from './directory';
 import { listAvatarOf } from './agent-avatar';
 
@@ -106,3 +106,13 @@ export function keyRows(keys: readonly ApiKey[], products: readonly ProductChoic
     revokedAt: key.revokedAt,
   }));
 }
+
+/** A list of every reason the API takes: one the SDK gains and the list lacks fails to compile, naming it (`missing`). */
+const everyReason = <const L extends readonly RemoveAgentAvatarRequestReason[]>(
+  list: L & ([Exclude<RemoveAgentAvatarRequestReason, L[number]>] extends [never] ? unknown : { readonly missing: Exclude<RemoveAgentAvatarRequestReason, L[number]> }),
+): L => list;
+
+/** ADR-0102 §2.10: why an administrator removes another agent's image, in the order the dialog offers them; the words are `platform.agents.avatarRemovalReason.<REASON>`. */
+export const AVATAR_REMOVAL_REASONS = everyReason(['INAPPROPRIATE', 'IMPERSONATION', 'OTHER']);
+
+export const isAvatarRemovalReason = (value: string): value is RemoveAgentAvatarRequestReason => (AVATAR_REMOVAL_REASONS as readonly string[]).includes(value);

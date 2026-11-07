@@ -1182,12 +1182,18 @@
         "AUTOMATION_NOTICE": "Automatización en {number}",
         "SATISFACTION_LOW_RATING": "Calificación baja de satisfacción en {number}",
         "AGENT_RENAMED": "Tu nombre visible cambió",
+        "AGENT_AVATAR_REMOVED": "Un administrador quitó tu imagen de perfil",
         "other": "Novedad en {number}"
       },
       "bouncedWith": "Una respuesta de {number} no se entregó: {reason}",
       "lowRatingWith": "Calificación baja de satisfacción ({rating}) en {number}",
       "renamedThrough": "Tu nombre visible ahora es {name}, tomado de {provider}",
       "renamedByAdmin": "Un administrador cambió tu nombre visible a {name}",
+      "avatarRemoved": {
+        "INAPPROPRIATE": "Un administrador quitó tu imagen de perfil por contenido inapropiado",
+        "IMPERSONATION": "Un administrador quitó tu imagen de perfil por suplantación de identidad",
+        "OTHER": "Un administrador quitó tu imagen de perfil por otro motivo"
+      },
       "slaKind": {
         "SLA_AT_RISK": {
           "FIRST_RESPONSE": "El ticket {number} está en riesgo de vencer la primera respuesta",
@@ -2902,7 +2908,8 @@
       "providerRemoved": "Proveedor borrado. Las sesiones abiertas por él se cerraron.",
       "keyRotated": "Clave nueva publicada. Empezará a firmar en unos minutos.",
       "clientKeyRemoved": "Clave retirada.",
-      "agentReactivated": "Agente reactivado. Puede volver a iniciar sesión."
+      "agentReactivated": "Agente reactivado. Puede volver a iniciar sesión.",
+      "avatarRemoved": "Imagen quitada. El agente recibirá un aviso con el motivo."
     },
     "roles": {
       "AGENT": "Agente",
@@ -3052,6 +3059,19 @@
       "deactivateTitle": "¿Desactivar a {name}?",
       "deactivateText": "Su acceso se corta al instante, en el panel y en Slack, y sus tickets quedan sin asignar. No se puede deshacer desde aquí.",
       "deactivateSubmit": "Desactivar agente",
+      "removeAvatar": "Quitar imagen",
+      "removeAvatarOf": "Quitar la imagen de {name}",
+      "removeAvatarTitle": "¿Quitar la imagen de {name}?",
+      "removeAvatarText": "La imagen se borra y vuelven a mostrarse sus iniciales. {name} recibe un aviso con el motivo, y el cambio queda en la auditoría. Solo {name} puede subir una imagen nueva.",
+      "removeAvatarReasonLabel": "Motivo",
+      "removeAvatarReasonChoose": "Elige un motivo",
+      "removeAvatarReasonRequired": "Elige un motivo.",
+      "removeAvatarSubmit": "Quitar imagen",
+      "avatarRemovalReason": {
+        "INAPPROPRIATE": "Contenido inapropiado",
+        "IMPERSONATION": "Suplantación de identidad",
+        "OTHER": "Otro motivo"
+      },
       "moreActions": "Más acciones",
       "moreActionsOf": "Más acciones de {name}",
       "emailLabel": "Correo (opcional)",
@@ -4845,7 +4865,8 @@
         "REPLY_BOUNCED": "Una respuesta no se entregó",
         "AUTOMATION_NOTICE": "Aviso de una automatización",
         "SATISFACTION_LOW_RATING": "Calificación baja de satisfacción",
-        "AGENT_RENAMED": "Cambió tu nombre visible"
+        "AGENT_RENAMED": "Cambió tu nombre visible",
+        "AGENT_AVATAR_REMOVED": "Un administrador quitó tu imagen"
       }
     }
   }

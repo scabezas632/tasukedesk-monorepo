@@ -1,7 +1,7 @@
 import type { IdentityRequest } from './product-config';
 import type { ConfigureReplySettingsRequest, ConfigureSatisfactionSurveyRequest } from '@tasuke/sdk';
 import type { ProviderRequest } from './identity-providers';
-import type { MailboxMode, StatusCategory, TagColor } from '@tasuke/sdk';
+import type { MailboxMode, RemoveAgentAvatarRequestReason, StatusCategory, TagColor } from '@tasuke/sdk';
 import { problemCode, problemReason } from './problem';
 
 /** Everything a product administrator can change on the configuration screens. Each one is a request to the BFF and a sentence that says it worked. */
@@ -42,6 +42,7 @@ export type ConfigAction =
   | { readonly kind: 'agent.deactivate'; readonly agentId: string }
   | { readonly kind: 'agent.revokeInvitation'; readonly agentId: string }
   | { readonly kind: 'agent.reactivate'; readonly agentId: string }
+  | { readonly kind: 'agent.removeAvatar'; readonly agentId: string; readonly reason: RemoveAgentAvatarRequestReason }
   | { readonly kind: 'apiKey.revoke'; readonly keyId: string }
   | { readonly kind: 'provider.create'; readonly request: ProviderRequest }
   | { readonly kind: 'provider.update'; readonly providerId: string; readonly request: ProviderRequest }
@@ -149,6 +150,9 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'DELETE', url: `/api/agents/${id(action.agentId)}/invitations`, successKey: 'platform.toast.invitationRevoked' };
     case 'agent.reactivate':
       return { method: 'POST', url: `/api/agents/${id(action.agentId)}/reactivation`, successKey: 'platform.toast.agentReactivated' };
+    case 'agent.removeAvatar':
+      // ADR-0102 §2.10: a DELETE that carries the reason, which the API keeps in the audit and tells the agent.
+      return { method: 'DELETE', url: `/api/agents/${id(action.agentId)}/avatar`, body: { reason: action.reason }, successKey: 'platform.toast.avatarRemoved' };
     case 'apiKey.revoke':
       return { method: 'POST', url: `/api/api-keys/${id(action.keyId)}/revocation`, successKey: 'platform.toast.keyRevoked' };
     case 'provider.create':

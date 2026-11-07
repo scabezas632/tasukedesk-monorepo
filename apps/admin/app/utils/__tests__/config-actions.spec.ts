@@ -52,6 +52,8 @@ const cases: Array<[string, ConfigAction, { method: string; url: string; body?: 
   ['deactivates an agent', { kind: 'agent.deactivate', agentId: 'a' }, { method: 'POST', url: '/api/agents/a/deactivation', successKey: 'platform.toast.agentDeactivated' }],
   ['revokes the invitation of an agent', { kind: 'agent.revokeInvitation', agentId: 'a' }, { method: 'DELETE', url: '/api/agents/a/invitations', successKey: 'platform.toast.invitationRevoked' }],
   ['reactivates an agent', { kind: 'agent.reactivate', agentId: 'a' }, { method: 'POST', url: '/api/agents/a/reactivation', successKey: 'platform.toast.agentReactivated' }],
+  // ADR-0102 §2.10: a DELETE that carries its reason in the body.
+  ['removes the image of another agent with a reason', { kind: 'agent.removeAvatar', agentId: 'a', reason: 'IMPERSONATION' }, { method: 'DELETE', url: '/api/agents/a/avatar', body: { reason: 'IMPERSONATION' }, successKey: 'platform.toast.avatarRemoved' }],
   ['revokes an API key', { kind: 'apiKey.revoke', keyId: 'k' }, { method: 'POST', url: '/api/api-keys/k/revocation', successKey: 'platform.toast.keyRevoked' }],
   [
     'creates an identity provider',

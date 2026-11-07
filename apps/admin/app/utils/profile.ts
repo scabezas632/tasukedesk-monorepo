@@ -25,6 +25,7 @@ export const PROFILE_NOTIFICATION_KINDS = [
   'AUTOMATION_NOTICE',
   'SATISFACTION_LOW_RATING',
   'AGENT_RENAMED',
+  'AGENT_AVATAR_REMOVED',
 ] as const;
 
 /** ADR-0102 §6.4: always also sound and pop up; the page shows them locked on, never as a checkbox. */

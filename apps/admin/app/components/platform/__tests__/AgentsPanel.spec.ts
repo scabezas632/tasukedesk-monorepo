@@ -605,6 +605,66 @@ describe('the platform mark', () => {
   });
 });
 
+// ADR-0102 §2.10: an administrator removes (never replaces) another agent's image, with a reason the agent is told.
+describe('removing the image of another agent', () => {
+  const ME = '00000000-0000-7000-8000-0000000000e1';
+  const BARBARA = '00000000-0000-7000-8000-0000000000e2';
+  const DORA = '00000000-0000-7000-8000-0000000000e3';
+  const avatarOf = (id: string) => ({ version: 3, url64: `/v1/agents/${id}/avatar?size=64&v=3`, url256: `/v1/agents/${id}/avatar?size=256&v=3` });
+  const withImages: Agent[] = [
+    agent({ id: ME, displayName: 'Ada Admin', platformAdmin: true, identities: [{ provider: 'dev-idp' }], avatar: avatarOf(ME) }),
+    agent({ id: BARBARA, displayName: 'Barbara', memberships: [{ productId: 'p1', role: 'SUPERVISOR' }], identities: [{ provider: 'dev-idp' }], avatar: avatarOf(BARBARA) }),
+    agent({ id: DORA, displayName: 'Dora', identities: [{ provider: 'dev-idp' }] }),
+  ];
+  const makeWithImages = (submit?: (action: ConfigAction) => Promise<ConfigOutcome>) => make({ list: withImages, props: { meId: ME }, ...(submit === undefined ? {} : { submit }) });
+  const title = '¿Quitar la imagen de Barbara?';
+
+  it('is offered in the menu of another agent who has an image, with the removals, never on your own row nor on an agent without one', async () => {
+    const { wrapper } = makeWithImages();
+    expect(row(wrapper, 'Ada Admin').find('[data-part="remove-avatar"]').exists()).toBe(false);
+    await openMore(wrapper, 'Barbara');
+    const remove = row(wrapper, 'Barbara').get('[data-part="danger-zone"] [data-part="remove-avatar"]');
+    expect(remove.attributes('aria-label')).toBe('Quitar la imagen de Barbara');
+    expect(row(wrapper, 'Barbara').findAll('[data-part="danger-zone"] button').map((b) => b.attributes('data-part'))).toEqual(['remove-avatar', 'deactivate']);
+    await openMore(wrapper, 'Dora');
+    expect(row(wrapper, 'Dora').find('[data-part="remove-avatar"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('says what it means, asks for a reason of the closed set, and only then removes it with that reason', async () => {
+    const { wrapper, submit } = makeWithImages();
+    await openMore(wrapper, 'Barbara');
+    await press(row(wrapper, 'Barbara'), 'remove-avatar');
+    const dialog = dialogOf(wrapper, title);
+    expect(dialog.text()).toContain('Barbara recibe un aviso con el motivo');
+    expect(dialog.findAll('[data-part="avatar-removal-reason"] option').map((o) => o.text())).toEqual([es.platform.agents.removeAvatarReasonChoose, 'Contenido inapropiado', 'Suplantación de identidad', 'Otro motivo']);
+    await submitForm(dialog);
+    expect(submit).not.toHaveBeenCalled();
+    expect(dialog.get('[data-part="avatar-removal-reason-error"]').text()).toBe(es.platform.agents.removeAvatarReasonRequired);
+    await dialog.get('[data-part="avatar-removal-reason"] select').setValue('IMPERSONATION');
+    await submitForm(dialog);
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.removeAvatar', agentId: BARBARA, reason: 'IMPERSONATION' });
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('keeps the dialog open with a refusal in words, and starts the next one clean', async () => {
+    const { wrapper } = makeWithImages(vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'INSUFFICIENT_ROLE' })));
+    await openMore(wrapper, 'Barbara');
+    await press(row(wrapper, 'Barbara'), 'remove-avatar');
+    await dialogOf(wrapper, title).get('[data-part="avatar-removal-reason"] select').setValue('OTHER');
+    await submitForm(dialogOf(wrapper, title));
+    expect((dialogOf(wrapper, title).element as HTMLDialogElement).open).toBe(true);
+    expect(dialogOf(wrapper, title).find('[data-part="error"]').exists()).toBe(true);
+    await dialogOf(wrapper, title).get('[data-part="cancel"]').trigger('click');
+    await openMore(wrapper, 'Barbara');
+    await press(row(wrapper, 'Barbara'), 'remove-avatar');
+    expect(dialogOf(wrapper, title).find('[data-part="error"]').exists()).toBe(false);
+    expect((dialogOf(wrapper, title).get('[data-part="avatar-removal-reason"] select').element as HTMLSelectElement).value).toBe('');
+    wrapper.unmount();
+  });
+});
+
 describe('deactivating an agent', () => {
   it('says what it means first, and only then does it', async () => {
     const { wrapper, submit } = make();

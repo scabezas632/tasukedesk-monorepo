@@ -700,6 +700,13 @@ describe('the platform: products, agents and API keys', () => {
     });
   });
 
+  it('forwards the refusal of an image removal with its code, so the panel says why', async () => {
+    api.stub('DELETE', `/v1/agents/${AGENT}/avatar`, { status: 403, code: 'INSUFFICIENT_ROLE' });
+    const response = await mutate(jar, 'DELETE', `/api/agents/${AGENT}/avatar`, { reason: 'OTHER' });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ data: { code: 'INSUFFICIENT_ROLE' } });
+  });
+
   it('forwards the refusal when the caller is not a platform admin', async () => {
     api.stub('GET', '/v1/products?limit=100', { status: 403, code: 'INSUFFICIENT_ROLE' });
     const response = await send(jar, '/api/platform/products');
@@ -740,6 +747,7 @@ describe('the platform: products, agents and API keys', () => {
     ['unmarks a platform admin', 'DELETE', `/api/agents/${AGENT}/platform-admin`, undefined, `/v1/agents/${AGENT}/platform-admin`, 204, undefined],
     ['deactivates an agent', 'POST', `/api/agents/${AGENT}/deactivation`, undefined, `/v1/agents/${AGENT}/deactivation`, 204, undefined],
     ['reactivates an agent', 'POST', `/api/agents/${AGENT}/reactivation`, undefined, `/v1/agents/${AGENT}/reactivation`, 204, undefined],
+    ['removes the image of another agent with a reason (ADR-0102 §2.10)', 'DELETE', `/api/agents/${AGENT}/avatar`, { reason: 'INAPPROPRIATE' }, `/v1/agents/${AGENT}/avatar`, 204, undefined],
     ['revokes an API key', 'POST', `/api/api-keys/${KEY}/revocation`, undefined, `/v1/api-keys/${KEY}/revocation`, 204, undefined],
     ['creates an API key', 'POST', '/api/api-keys', { label: 'Backoffice', productId: PRODUCT, scopes: ['tickets:create', 'tickets:read'] }, '/v1/api-keys', 201, { id: KEY, key: 'tsk_abc_secret' }],
     ['creates a product whose creator becomes its owner', 'POST', '/api/products', { name: 'Billing', prefix: 'BIL', timeZone: 'America/Santiago', ownerMembership: true }, '/v1/products', 201, { id: PRODUCT }],
@@ -780,6 +788,9 @@ describe('the platform: products, agents and API keys', () => {
     ['a role that does not exist', 'PUT', `/api/agents/${AGENT}/roles/${PRODUCT}`, { role: 'OWNER' }],
     ['an agent that is not an id', 'POST', '/api/agents/ada/deactivation', undefined],
     ['an agent that is not an id, to reactivate', 'POST', '/api/agents/ada/reactivation', undefined],
+    ['an image removal without a reason', 'DELETE', `/api/agents/${AGENT}/avatar`, {}],
+    ['an image removal with a reason outside the closed set', 'DELETE', `/api/agents/${AGENT}/avatar`, { reason: 'she is rude' }],
+    ['an image removal of an agent that is not an id', 'DELETE', '/api/agents/ada/avatar', { reason: 'OTHER' }],
     ['a product that is not an id in the role path', 'DELETE', `/api/agents/${AGENT}/roles/iBuilder`, undefined],
     ['a key with no label', 'POST', '/api/api-keys', { label: '', productId: PRODUCT, scopes: ['tickets:create'] }],
     ['a key label over 100 characters', 'POST', '/api/api-keys', { label: 'x'.repeat(101), productId: PRODUCT, scopes: ['tickets:create'] }],

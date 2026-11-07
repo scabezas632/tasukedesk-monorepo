@@ -1,7 +1,7 @@
 # ADR-0102: Perfil del agente
 
 - Estado: Aceptada
-- Implementación: Parcial (falta la fecha del último ingreso con cada identidad, §4.2, porque ningún dato la guarda; la pantalla del panel para que un `TENANT_ADMIN` quite la imagen de otro agente, §2.10, que la API ya ofrece con `DELETE /v1/agents/{id}/avatar`; y el color de las iniciales derivado del id del agente, §2.6, que hoy usan un solo tono neutro)
+- Implementación: Parcial (falta la fecha del último ingreso con cada identidad, §4.2, porque ningún dato la guarda; y el color de las iniciales derivado del id del agente, §2.6, que hoy usan un solo tono neutro)
 - Fecha: 2026-11-06
 - Aceptada: 2026-11-06 (dueño del producto, con las preguntas abiertas 1, 2, 3 y 5 resueltas)
 - Relacionada con: [ADR-0011](0011-autenticacion.md) (no la modifica: sigue sin haber contraseñas propias), [ADR-0046](0046-proveedores-de-identidad-por-organizacion.md) (§3 y §13: flujo OIDC y nombre tomado del proveedor), [ADR-0049](0049-adjuntos.md) y [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) (almacenamiento de archivos), [ADR-0058](0058-relojes-de-sla-y-calendario-laboral.md) (zona horaria del calendario), [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (auditoría)
