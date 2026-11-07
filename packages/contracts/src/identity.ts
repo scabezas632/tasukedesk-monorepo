@@ -8,6 +8,21 @@ const instant = z.iso.datetime();
 const apiKeyScope = z.enum(['tickets:create', 'tickets:read', 'analytics:read']);
 
 /**
+ * ADR-0102 §2.5, §8: an agent's own image, as square WebP, served by the API to the agents of its organization only. The URLs carry the version, so a client may cache
+ * them for long; a new image has a new version. `null` where an avatar is answered: the initials.
+ */
+export const agentAvatarSchema = z
+  .object({
+    version: z.number().int().positive(),
+    /** `GET /v1/agents/{id}/avatar?size=64&v=<version>` */
+    url64: z.string(),
+    /** `GET /v1/agents/{id}/avatar?size=256&v=<version>` */
+    url256: z.string(),
+  })
+  .meta({ id: 'AgentAvatar' });
+export type AgentAvatar = z.infer<typeof agentAvatarSchema>;
+
+/**
  * What a platform admin reads of an agent (ADR-0017): who they are, whether they are active, the platform mark, their role in each product and WHICH providers they
  * are linked at. A response schema is an allowlist (golden rule 7): the agent's e-mail (kept only to map Slack users) and the subject at a provider (opaque, possibly
  * personal) are not declared, so they never leave, whatever a use case hands over.
@@ -20,6 +35,11 @@ export const agentSchema = z
     platformAdmin: z.boolean(),
     memberships: z.array(z.object({ productId: id, role: productRole })),
     identities: z.array(z.object({ provider: z.string() })),
+    /**
+     * ADR-0102 §8: the agent's image (the URLs carry its version), `null` for the initials. Always answered; optional in the schema only so that clients written before
+     * it keep compiling.
+     */
+    avatar: agentAvatarSchema.nullable().optional(),
     /** ADR-0069 §11: when the agent's live invitation expires, `null` when none waits. Never the link value. */
     invitation: z.object({ expiresAt: instant }).nullable(),
   })
@@ -42,7 +62,18 @@ export type AgentList = z.infer<typeof agentListSchema>;
  * names the tickets it worked). NOT `agentSchema`: that one carries administration data (roles in every product, the platform mark, the providers it is linked at), which is
  * not for a colleague. A response schema is an allowlist, so nothing else leaves, whatever a use case hands over.
  */
-export const productAgentSchema = z.object({ id, displayName: z.string(), active: z.boolean() }).meta({ id: 'ProductAgent' });
+export const productAgentSchema = z
+  .object({
+    id,
+    displayName: z.string(),
+    active: z.boolean(),
+    /**
+     * ADR-0102 §8: the agent's image (the URLs carry its version), `null` for the initials. Always answered; optional in the schema only so that clients written before
+     * it keep compiling.
+     */
+    avatar: agentAvatarSchema.nullable().optional(),
+  })
+  .meta({ id: 'ProductAgent' });
 export type ProductAgent = z.infer<typeof productAgentSchema>;
 
 /** The page of `GET /v1/products/:productId/agents`: the product is the path's, so only the page is asked for. STRICT: a parameter nobody declared is refused. */
@@ -163,21 +194,6 @@ export const meTenantSchema = z
   })
   .meta({ id: 'MeTenant' });
 export type MeTenant = z.infer<typeof meTenantSchema>;
-
-/**
- * ADR-0102 §2.5, §8: an agent's own image, as square WebP, served by the API to the agents of its organization only. The URLs carry the version, so a client may cache
- * them for long; a new image has a new version. `null` where an avatar is answered: the initials.
- */
-export const agentAvatarSchema = z
-  .object({
-    version: z.number().int().positive(),
-    /** `GET /v1/agents/{id}/avatar?size=64&v=<version>` */
-    url64: z.string(),
-    /** `GET /v1/agents/{id}/avatar?size=256&v=<version>` */
-    url256: z.string(),
-  })
-  .meta({ id: 'AgentAvatar' });
-export type AgentAvatar = z.infer<typeof agentAvatarSchema>;
 
 /** ADR-0102 §5.2: the fixed values of the preferences. */
 export const AGENT_THEMES = ['system', 'light', 'dark'] as const;

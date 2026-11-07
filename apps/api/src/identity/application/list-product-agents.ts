@@ -6,6 +6,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { InvalidListQueryError } from '../domain/identity.errors.js';
+import type { AgentAvatar } from '../domain/agent-avatar.js';
 import type { AgentReader } from './ports/agent.reader.js';
 
 export interface ListProductAgentsQuery {
@@ -18,11 +19,12 @@ export interface ListProductAgentsQuery {
   readonly cursor?: string;
 }
 
-/** What a member of a product reads of a colleague (ADR-0038): who they are and whether they work. Not an `AgentRow`: no roles, platform mark or providers. */
+/** What a member of a product reads of a colleague (ADR-0038): who they are, their image (ADR-0102 §8) and whether they work. Not an `AgentRow`: no roles, platform mark or providers. */
 export interface ProductAgentRow {
   readonly id: string;
   readonly displayName: string;
   readonly active: boolean;
+  readonly avatar: AgentAvatar | null;
 }
 
 export interface ProductAgentPage {
@@ -55,6 +57,6 @@ export class ListProductAgents {
 
     const rows = await this.reader.page({ productId, limit: bounds.limit + 1, ...(bounds.after === undefined ? {} : { after: bounds.after }) });
     const page = pageOf(rows, bounds.limit);
-    return Ok({ items: page.items.map(({ id, displayName, active }) => ({ id, displayName, active })), nextCursor: page.nextCursor });
+    return Ok({ items: page.items.map(({ id, displayName, active, avatar }) => ({ id, displayName, active, avatar })), nextCursor: page.nextCursor });
   }
 }

@@ -192,7 +192,7 @@ describe('reading the agents: ListAgents and GetAgent (ADR-0017: platform admini
     it('answers the agent, found by any spelling of its id', async () => {
       const id = await seed('Ada', PRODUCT);
       const row = expectOk(await get.execute({ actor: admin, agentId: id.toUpperCase() }));
-      expect(row).toEqual({ id, displayName: 'Ada', active: true, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], identities: [{ provider: 'google' }], invitation: null });
+      expect(row).toEqual({ id, displayName: 'Ada', active: true, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], identities: [{ provider: 'google' }], avatar: null, invitation: null });
     });
 
     it.each([['an agent that does not exist', '00000000-0000-7000-8000-0000000000ff'], ['text that is not an id', 'ada@example.test']])('does not find %s, and does not repeat what was typed', async (_, typed) => {

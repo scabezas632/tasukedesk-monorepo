@@ -26,6 +26,7 @@ interface Seed {
   readonly active?: boolean;
   readonly roles?: ReadonlyArray<readonly [string, ProductRole]>;
   readonly identities?: ReadonlyArray<readonly [string, string]>;
+  readonly avatar?: boolean;
 }
 
 /** The suite both the in-memory and the Mongo agent reader must pass (tdd-workflow, contract tests). */
@@ -43,6 +44,7 @@ export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void
     const agent = expectOk(Agent.register({ displayName: name, email: SECRET_EMAIL, ...(options.tenantAdmin === true ? { tenantAdmin: true } : {}) }, ctx));
     for (const [provider, subject] of options.identities ?? []) expectOk(agent.linkIdentity({ provider, subject }, ctx));
     for (const [productId, role] of options.roles ?? []) expectOk(agent.grantProductRole(productId, role, ctx));
+    if (options.avatar === true) expectOk(agent.changeAvatar({ kind: 'UPLOAD' }, ctx));
     if (options.active === false) expectOk(agent.deactivate(ctx));
     expectOk(await world.repository.save(agent));
     return agent.id;
@@ -87,9 +89,18 @@ export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void
     it('says who the agent is, the platform mark, the role in each product and the providers, and nothing personal', async () => {
       const id = await seed('Ada Lovelace', { tenantAdmin: true, roles: [[PRODUCT_A, 'SUPERVISOR']], identities: [['google', SECRET_SUBJECT], ['product-bridge', 'u-9']] });
       const [row] = await world.reader.page({ limit: 1 });
-      expect(row).toEqual({ id, displayName: 'Ada Lovelace', active: true, tenantAdmin: true, memberships: [{ productId: PRODUCT_A, role: 'SUPERVISOR' }], identities: [{ provider: 'google' }, { provider: 'product-bridge' }] });
+      expect(row).toEqual({ id, displayName: 'Ada Lovelace', active: true, tenantAdmin: true, memberships: [{ productId: PRODUCT_A, role: 'SUPERVISOR' }], identities: [{ provider: 'google' }, { provider: 'product-bridge' }], avatar: null });
       expect(JSON.stringify(row)).not.toMatch(new RegExp(`${SECRET_EMAIL}|${SECRET_SUBJECT}|u-9`));
-      expect(Object.keys(row ?? {}).sort()).toEqual(['active', 'displayName', 'id', 'identities', 'memberships', 'tenantAdmin']);
+      expect(Object.keys(row ?? {}).sort()).toEqual(['active', 'avatar', 'displayName', 'id', 'identities', 'memberships', 'tenantAdmin']);
+    });
+
+    // ADR-0102 §8: the lists that name an agent show its image, by the avatar the agent holds (version and the storage id of its bytes).
+    it('says which avatar the agent holds, the one its profile serves', async () => {
+      const id = await seed('Ada', { avatar: true });
+      const stored = (await world.repository.findById(id)).unwrap().toSnapshot().avatar;
+      expect(stored).not.toBeNull();
+      expect((await world.reader.page({ limit: 1 }))[0]?.avatar).toEqual(stored);
+      expect((await world.reader.findById(id)).unwrap().avatar).toEqual(stored);
     });
 
     it('answers nothing, instead of failing, for a product or a cursor that is not an id (the store has UUIDs and would throw)', async () => {

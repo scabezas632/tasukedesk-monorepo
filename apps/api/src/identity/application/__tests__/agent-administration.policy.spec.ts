@@ -81,7 +81,7 @@ describe('AgentAdministrationPolicy (role x action)', () => {
   describe('reading the agents (readScope)', () => {
     const P1 = '00000000-0000-7000-8000-0000000000a1';
     const P2 = '00000000-0000-7000-8000-0000000000a2';
-    const row = (memberships: Array<{ productId: string; role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }>) => ({ id: 'x', displayName: 'X', active: true, tenantAdmin: false, memberships, identities: [] });
+    const row = (memberships: Array<{ productId: string; role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }>) => ({ id: 'x', displayName: 'X', active: true, tenantAdmin: false, memberships, identities: [], avatar: null });
     const productAdmin = (...productIds: string[]): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'pa', tenantAdmin: false, memberships: productIds.map((productId) => ({ productId, role: 'PRODUCT_ADMIN' as const })), teamIds: [] });
 
     it('is not an administration action any more, and it is no self-administration: a read adds no privilege', () => {

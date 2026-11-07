@@ -224,7 +224,7 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
 
     it('never declares the e-mail or the subject at a provider in what an agent is', async () => {
       const agent = (await documentOf()).components.schemas['Agent'] as { properties: Record<string, unknown> };
-      expect(Object.keys(agent.properties).sort()).toEqual(['active', 'displayName', 'id', 'identities', 'invitation', 'memberships', 'platformAdmin']);
+      expect(Object.keys(agent.properties).sort()).toEqual(['active', 'avatar', 'displayName', 'id', 'identities', 'invitation', 'memberships', 'platformAdmin']);
     });
   });
 

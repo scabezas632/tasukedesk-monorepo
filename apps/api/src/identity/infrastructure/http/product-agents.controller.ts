@@ -8,6 +8,7 @@ import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import type { AgentActorRef } from '../../application/actor-ref.assembler.js';
 import { ListProductAgents } from '../../application/list-product-agents.js';
 import { AgentAuthGuard, CurrentActor } from './agent-auth.guard.js';
+import { avatarWireOf } from './agent-avatar.wire.js';
 
 /** The id of a product in a path. Any text up to a bound: what is not a product's id is refused by the use case, never repeated. */
 const productPath = z.object({ productId: z.string().min(1).max(100) });
@@ -23,7 +24,7 @@ export class ProductAgentsController {
   constructor(private readonly listProductAgents: ListProductAgents) {}
 
   /**
-   * The agents that hold a role in the product, newest first, a page at a time: id, display name and whether they are active, nothing else. Any agent with a role in THIS
+   * The agents that hold a role in the product, newest first, a page at a time: id, display name, image and whether they are active, nothing else. Any agent with a role in THIS
    * product; 403 `PRODUCT_ADMINISTRATION_NOT_ALLOWED` to anybody else (a tenant admin without a role included) before it is known whether the product exists.
    */
   @Get(':productId/agents')
@@ -39,6 +40,6 @@ export class ProductAgentsController {
         ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
       }),
     );
-    return { items: page.items.map((row) => ({ ...row })), nextCursor: page.nextCursor };
+    return { items: page.items.map((row) => ({ ...row, avatar: avatarWireOf(row.id, row.avatar) })), nextCursor: page.nextCursor };
   }
 }

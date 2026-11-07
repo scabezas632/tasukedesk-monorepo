@@ -11,6 +11,7 @@ const rowOf = (s: AgentSnapshot): AgentRow => ({
   tenantAdmin: s.tenantAdmin,
   memberships: s.memberships.map((m) => ({ productId: m.productId, role: m.role })),
   identities: s.identities.map((i) => ({ provider: i.provider })), // the subject and the e-mail are not part of what is read
+  avatar: s.avatar === null ? null : { ...s.avatar },
 });
 
 /** Same contract as the Mongo reader, over the rows of an in-memory repository. */

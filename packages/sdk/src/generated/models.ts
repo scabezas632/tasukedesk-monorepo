@@ -184,18 +184,6 @@ export type AgentMembershipsItem = {
   role: AgentMembershipsItemRole;
 };
 
-export interface Agent {
-  active: boolean;
-  displayName: string;
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  id: string;
-  identities: AgentIdentitiesItem[];
-  /** @nullable */
-  invitation: AgentInvitation;
-  memberships: AgentMembershipsItem[];
-  platformAdmin: boolean;
-}
-
 export interface AgentAvatar {
   url256: string;
   url64: string;
@@ -204,6 +192,19 @@ export interface AgentAvatar {
      * @exclusiveMinimum 0
      */
   version: number;
+}
+
+export interface Agent {
+  active: boolean;
+  avatar?: AgentAvatar | null;
+  displayName: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  identities: AgentIdentitiesItem[];
+  /** @nullable */
+  invitation: AgentInvitation;
+  memberships: AgentMembershipsItem[];
+  platformAdmin: boolean;
 }
 
 export interface AgentCreated {
@@ -3617,6 +3618,7 @@ export interface Product {
 
 export interface ProductAgent {
   active: boolean;
+  avatar?: AgentAvatar | null;
   displayName: string;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;

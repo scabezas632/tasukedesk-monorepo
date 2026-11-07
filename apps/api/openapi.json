@@ -222,6 +222,14 @@
           "active": {
             "type": "boolean"
           },
+          "avatar": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentAvatar"
+              }
+            ],
+            "nullable": true
+          },
           "displayName": {
             "type": "string"
           },
@@ -7010,6 +7018,14 @@
         "properties": {
           "active": {
             "type": "boolean"
+          },
+          "avatar": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentAvatar"
+              }
+            ],
+            "nullable": true
           },
           "displayName": {
             "type": "string"

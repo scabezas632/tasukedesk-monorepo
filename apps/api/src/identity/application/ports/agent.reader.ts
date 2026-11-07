@@ -1,5 +1,6 @@
 import type { ProductMembership } from '../../../shared/kernel/actor-ref.js';
 import type { Option } from '../../../shared/kernel/result.js';
+import type { AgentAvatar } from '../../domain/agent-avatar.js';
 
 /**
  * What a tenant admin (or a PRODUCT_ADMIN, for the agents of their product and cut to it: ADR-0036) reads of an agent: who they are, whether they are active, the tenant admin mark, their role in each product and WHICH providers they are
@@ -13,6 +14,8 @@ export interface AgentRow {
   readonly tenantAdmin: boolean;
   readonly memberships: readonly ProductMembership[];
   readonly identities: ReadonlyArray<{ readonly provider: string }>;
+  /** ADR-0102 §8: the image the agent holds, as the agent stores it (version and storage id); `null` for the initials. The URLs carry the version only. */
+  readonly avatar: AgentAvatar | null;
 }
 
 /**

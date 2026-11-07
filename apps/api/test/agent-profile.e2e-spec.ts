@@ -1,4 +1,4 @@
-import { agentAvatarSchema, agentPreferencesSchema, agentProfileSchema, meSchema } from '@tasuke/contracts';
+import { agentAvatarSchema, agentListSchema, agentPreferencesSchema, agentProfileSchema, meSchema, productAgentListSchema } from '@tasuke/contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import type request from 'supertest';
@@ -137,6 +137,19 @@ describe('the agent profile through the app (ADR-0102 §8)', () => {
       const changed = await w.connection.collection('outbox').findOne({ type: 'identity.agent-avatar-changed' });
       expect(changed?.['payload']).toMatchObject({ agentId: w.ada, avatarVersion: avatar.version, source: 'PROVIDER', provider: 'profile-oidc' });
       expect(JSON.stringify(changed)).not.toContain('pictures.oidc');
+    });
+
+    // ADR-0102 §8: the lists that already name an agent carry its image too, the URL /v1/me answers.
+    it('shows the avatar in the agent lists: the product directory and the administration, null for the initials', async () => {
+      const avatar = agentAvatarSchema.parse((await upload(w.agent(w.ada)).expect(200)).body);
+      const directory = productAgentListSchema.parse((await w.as(w.http.get(`/v1/products/${w.productA}/agents`), w.agent(w.grace)).expect(200)).body).items;
+      expect(directory.find((row) => row.id === w.ada)?.avatar).toEqual(avatar);
+      expect(directory.find((row) => row.id === w.grace)?.avatar).toBeNull();
+      expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, tenantAdmin: true }));
+      const administered = agentListSchema.parse((await w.as(w.http.get('/v1/agents'), w.agent(w.root)).expect(200)).body).items;
+      expect(administered.find((row) => row.id === w.ada)?.avatar).toEqual(avatar);
+      await fetchAvatar(w.agent(w.grace), avatar.url64).expect(200);
+      expect(JSON.stringify(directory)).not.toMatch(/storageId/);
     });
 
     it('goes back to the initials with DELETE /v1/me/avatar, idempotently', async () => {

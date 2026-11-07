@@ -70,8 +70,8 @@ describe('reading the configuration of a product as a member: /v1/products/:prod
       const items = (res.body as { items: Array<Record<string, unknown>> }).items;
       expect(items.map((a) => a['id'])).toEqual(expect.arrayContaining([w.ada, w.sam]));
       expect(items.map((a) => a['id'])).not.toContain(w.bob); // an agent of another product only
-      for (const item of items) expect(Object.keys(item).sort()).toEqual(['active', 'displayName', 'id']);
-      expect(items.find((a) => a['id'] === w.ada)).toEqual({ id: w.ada, displayName: 'Ada Lovelace', active: true });
+      for (const item of items) expect(Object.keys(item).sort()).toEqual(['active', 'avatar', 'displayName', 'id']);
+      expect(items.find((a) => a['id'] === w.ada)).toEqual({ id: w.ada, displayName: 'Ada Lovelace', active: true, avatar: null });
       expect(JSON.stringify(res.body)).not.toMatch(/@|role|platformAdmin|identities|google/i);
     });
 
