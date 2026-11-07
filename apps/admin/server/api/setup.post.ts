@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
     const { authorizationUrl } = await sessionClient().authStartOidc({ provider: provider.name, redirectUri: oidcCallbackUrl(panelOrigin(event)), setupCode: code }, forwardedFor(clientAddressOf(event)));
     const state = authorizationState(authorizationUrl);
     if (state === undefined) throw new TasukeApiError({ status: 502, code: 'UNKNOWN' });
-    await (await oidcStateSession(event)).update({ state });
+    await (await oidcStateSession(event)).update({ state, link: undefined });
     return { location: authorizationUrl };
   } catch (error) {
     console.warn(`setup_claim_start_failed status=${error instanceof TasukeApiError ? String(error.status) : 'none'}`);

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { statesMatch } from '../../../utils/login-flow';
 import { oidcStateSession } from '../../../utils/oidc-state';
 import { finishSignIn, loginPage } from '../../../utils/panel-session';
+import { finishLink } from '../../../utils/identity-link';
 
 const query = z.object({ state: z.string().min(1).max(512), code: z.string().min(1).max(4096) });
 
@@ -15,9 +16,10 @@ const query = z.object({ state: z.string().min(1).max(512), code: z.string().min
 export default defineEventHandler(async (event) => {
   const attempt = await oidcStateSession(event);
   const expected = attempt.data.state ?? '';
-  const { returnTo, provider, invitation } = attempt.data; // T18, T4: only what the start sealed, never the return's query
+  const { returnTo, provider, invitation, link } = attempt.data; // T18, T4: only what the start sealed, never the return's query
   await attempt.clear();
   const received = getQuery(event);
+  if (link === true) return finishLink(event, expected, received);
   if (received.error !== undefined) {
     console.warn('login_failed reason=provider_error');
     return sendRedirect(event, loginPage('SIGN_IN_CANCELLED'), 303);

@@ -8,7 +8,8 @@ import { PANEL_COOKIES, panelCookieName, securePanel } from './session-tenant';
  */
 export const oidcStateSession = (event: H3Event) =>
   // T4: also the slug of the provider the sign-in started with and whether it was an invitation, so a failed return knows where to land (never the invitation's value).
-  useSession<{ state?: string; returnTo?: string; provider?: string; invitation?: boolean }>(event, {
+  // ADR-0102 §4.4: `link` marks the attempt of a signed-in agent linking another identity, which the callback finishes for that agent instead of opening a session.
+  useSession<{ state?: string; returnTo?: string; provider?: string; invitation?: boolean; link?: boolean }>(event, {
     // S9: `__Host-tasuke-oidc` on an https panel (Secure, on `/`, no Domain: no other subdomain can set or read it); today's name and path on local http.
     name: panelCookieName(PANEL_COOKIES.oidcState.name, useRuntimeConfig(event)),
     password: useRuntimeConfig(event).session.password,

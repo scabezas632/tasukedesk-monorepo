@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
     const state = authorizationState(authorizationUrl);
     if (state === undefined) throw new TasukeApiError({ status: 502, code: 'UNKNOWN' });
     // T4: the provider, so a refused return can offer its account chooser; not an invitation, whatever an abandoned one sealed.
-    await (await oidcStateSession(event)).update({ state, returnTo, provider: provider.name, invitation: undefined });
+    await (await oidcStateSession(event)).update({ state, returnTo, provider: provider.name, invitation: undefined, link: undefined });
     return sendRedirect(event, authorizationUrl, 302);
   } catch (error) {
     const code = loginFailureCode(error);

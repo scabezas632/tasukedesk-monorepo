@@ -26,7 +26,7 @@ export interface FakeApi {
   answerMeAsCustomer(): void;
   /** The revocation answers 503 from now on. */
   failRevocation(): void;
-  /** Answers a request to the API (`GET /v1/tickets?limit=1`: the method and the path with its query, exactly) with this status and body, until `reset`. With `contentType`, `body` is sent as text. */
+  /** Answers a request to the API (`GET /v1/tickets?limit=1`: the method and the path with its query, exactly) with this status and body, until `reset`. With `contentType`, `body` is sent as text (or as bytes, a `Buffer`). */
   stub(method: string, path: string, answer: StubAnswer): void;
   /** Makes `GET /v1/me` answer an agent with these fields over the default ones. */
   setMe(overrides: Record<string, unknown>): void;
@@ -53,7 +53,10 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   for await (const chunk of request as AsyncIterable<Buffer>) chunks.push(chunk);
   const text = Buffer.concat(chunks).toString('utf8');
-  return text === '' ? undefined : (JSON.parse(text) as unknown);
+  if (text === '') return undefined;
+  // A multipart upload (an avatar, ADR-0102 §2) is recorded as its raw text, so a test can find the part's name and file name in it.
+  if (!(request.headers['content-type'] ?? '').includes('json') && !text.startsWith('{') && !text.startsWith('[')) return text;
+  return JSON.parse(text) as unknown;
 }
 
 /**
@@ -154,7 +157,7 @@ export async function startFakeApi(): Promise<FakeApi> {
         }
         if (stubbed.contentType !== undefined) {
           response.writeHead(stubbed.status, { 'content-type': stubbed.contentType });
-          return response.end(typeof stubbed.body === 'string' ? stubbed.body : JSON.stringify(stubbed.body));
+          return response.end(typeof stubbed.body === 'string' || Buffer.isBuffer(stubbed.body) ? stubbed.body : JSON.stringify(stubbed.body));
         }
         return json(response, stubbed.status, stubbed.body);
       }
