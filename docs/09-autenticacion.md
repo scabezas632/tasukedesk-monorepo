@@ -111,6 +111,7 @@ defecto, gestionados por el entorno y de solo lectura por la API. Forma de cada 
 | `redirectUris` | sí | Las URI de retorno registradas en el proveedor (de 1 a 10) |
 | `allowedDomains` | solo `GOOGLE_WORKSPACE` | Los dominios de Workspace permitidos (`hd`); en `OIDC` es opcional y `GOOGLE` no lo admite |
 | `jit` | no | `{ "enabled", "allowedDomains" }`, como en la administración por la API; por defecto, apagado |
+| `accountManagementUrl` | no | Dónde gestiona el agente su cuenta en el proveedor (ADR-0102 §4.3); su perfil lo enlaza. Misma regla que en una entrada puente (ver abajo). Sin él, ninguno en `OIDC`, y el de Google (`https://myaccount.google.com`) en `GOOGLE_WORKSPACE` y `GOOGLE` |
 
 - El secreto se sella al arrancar con la clave maestra (`SECRET_SEALING_KEYS` y `SECRET_SEALING_ACTIVE_KEY_ID`). Si hay una entrada `OIDC` o
   `GOOGLE_WORKSPACE` y no hay clave maestra, la API no arranca y el error nombra solo `AGENT_IDENTITY_PROVIDERS`, `SECRET_SEALING_KEYS` y
@@ -132,6 +133,10 @@ defecto, gestionados por el entorno y de solo lectura por la API. Forma de cada 
   nombre que muestra la página de ingreso y adónde envía al navegador su botón. Sin `displayName`, el proveedor se llama como su `name`; sin `ssoUrl`, las opciones
   de ingreso no traen `ssoUrl` para él. Las entradas que no los nombran se leen igual que antes. Cambiarlos o quitarlos en la entrada actualiza el proveedor en el
   siguiente arranque. Un valor inválido impide arrancar y el error nombra solo la variable.
+- Cualquier entrada, de puente o de flujo de código, acepta además `accountManagementUrl`, opcional (ADR-0102 §4.3): el enlace de gestión de la cuenta que
+  muestra la sección «Acceso» del perfil del agente. Debe ser `https` (el navegador de cada agente lo abre; nunca `http`, ni siquiera en `localhost`), no puede
+  llevar usuario ni contraseña y tiene como máximo 2048 caracteres. Un valor vacío o solo con espacios equivale a no tenerlo. Cambiarlo o quitarlo en la entrada
+  actualiza el proveedor en el siguiente arranque; un valor inválido impide arrancar y el error nombra solo la variable.
 
 Ejemplo para desarrollo local, con el proveedor de desarrollo (puente y OIDC a la vez; la URI de retorno es la que registrará el panel):
 

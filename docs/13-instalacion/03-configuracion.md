@@ -89,7 +89,9 @@ Quedan por completar los valores entre `<` y `>`:
   `https://desk.tuempresa.com`) y `ACME_EMAIL`.
 - `api.env`: en `AGENT_IDENTITY_PROVIDERS`, el `clientId` del paso 3 y el dominio del Workspace en `allowedDomains`
   (sin `redirectUris`: la API usa `<PUBLIC_URL>/auth/oidc/callback`); en `GOOGLE_CLIENT_SECRET`, el secreto del
-  cliente.
+  cliente. Opcional en cualquier entrada: `accountManagementUrl`, el enlace donde cada agente gestiona su cuenta en el
+  proveedor. Debe ser `https`, sin usuario ni contraseña y de 2048 caracteres como máximo; vacío equivale a no tenerlo.
+  En las entradas de Google, sin él se usa `https://myaccount.google.com` (ver [09](../09-autenticacion.md)).
 - `panel.env`: nada; `NUXT_AGENT_PROVIDERS` ya trae el botón de respaldo de Google.
 
 La API se niega a arrancar si un secreto conserva el valor de ejemplo, y el error nombra la variable (nunca el valor).
