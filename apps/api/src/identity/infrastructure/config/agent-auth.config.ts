@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { InvalidEnvironmentError } from '../../../config/env.js';
 import { parsePublicUrlEnv } from '../../../config/public-url.config.js';
 import { isTemplatePlaceholder } from '../../../config/template-placeholder.js';
-import { BRIDGE_AUDIENCE, BRIDGE_MAX_TOKEN_AGE_SECONDS, isOidcKind, isSecureOrLoopbackUrl, MAX_ENVIRONMENT_TOKEN_AGE_SECONDS, PROVIDER_SLUG } from '../../domain/agent-identity-provider.js';
+import { BRIDGE_AUDIENCE, BRIDGE_MAX_TOKEN_AGE_SECONDS, isInstallationAccountManagementUrl, isOidcKind, isSecureOrLoopbackUrl, MAX_ACCOUNT_MANAGEMENT_URL_LENGTH, MAX_ENVIRONMENT_TOKEN_AGE_SECONDS, PROVIDER_SLUG } from '../../domain/agent-identity-provider.js';
 import type { OidcKind } from '../../domain/agent-identity-provider.js';
 import { GOOGLE_ISSUER, isGoogleIssuer, MAX_DOMAINS, MAX_REDIRECT_URIS } from '../../domain/oidc-settings.js';
 import type { ClientSecretMethod } from '../../domain/oidc-settings.js';
@@ -26,6 +26,8 @@ const VARIABLE = {
 
 /** HTTPS, or plain http for a provider running on this machine (local development): the URL rule of the installation's own providers (ADR-0046 §9). */
 const secureUrl = z.string().max(2048).refine(isSecureOrLoopbackUrl);
+/** ADR-0102 §4.3: where the agent manages the account at the provider, under the domain's own rule for the installation (https, no credentials, capped). */
+const accountManagementUrl = z.string().max(MAX_ACCOUNT_MANAGEMENT_URL_LENGTH).refine(isInstallationAccountManagementUrl);
 
 /** What a bridge token must be unless the provider says otherwise (A8): single use (it carries a `jti`, which the API remembers) and issued for at most a minute. */
 export const DEFAULT_MAX_TOKEN_AGE_SECONDS = BRIDGE_MAX_TOKEN_AGE_SECONDS;
@@ -47,7 +49,7 @@ const providerSchema = z.strictObject({
   /** F77, optional: where the login page sends the browser to sign in through it (public by nature). Absent: no button, as before. */
   ssoUrl: secureUrl.optional(),
   /** ADR-0102 §4.3, optional: where the agent manages the account at the provider (https only: the browser opens it). Absent: none. */
-  accountManagementUrl: z.url({ protocol: /^https$/ }).max(2048).optional(),
+  accountManagementUrl: accountManagementUrl.optional(),
 });
 /** The name of the variable that holds an entry's client secret: the JSON names it, the secret itself never is in it (F38). */
 const VARIABLE_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
@@ -64,7 +66,7 @@ const oidcFields = {
   redirectUris: z.array(secureUrl).min(1).max(MAX_REDIRECT_URIS).optional(),
   jit: jitSchema.optional(),
   /** ADR-0102 §4.3, optional: where the agent manages the account at the provider (https only). Absent: none, or Google's for the Google kinds. */
-  accountManagementUrl: z.url({ protocol: /^https$/ }).max(2048).optional(),
+  accountManagementUrl: accountManagementUrl.optional(),
 };
 /** F52: never Google's issuer: that is the kind GOOGLE or GOOGLE_WORKSPACE (ADR-0047). */
 const oidcEntrySchema = z.strictObject({ kind: z.literal('OIDC'), issuer: secureUrl.refine((issuer) => !isGoogleIssuer(issuer)), ...oidcFields, allowedDomains: z.array(z.string().max(253)).max(MAX_DOMAINS).optional() });

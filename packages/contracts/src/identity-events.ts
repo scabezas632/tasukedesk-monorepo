@@ -11,6 +11,16 @@ const providerField = z.enum([
   'clientId', 'clientAuthMethod', 'clientSecret', 'redirectUris', 'allowedDomains', 'jit', 'authorizationEndpoint', 'tokenEndpoint',
   'accountManagementUrl',
 ]);
+const knownProviderField = (name: string): name is z.infer<typeof providerField> => providerField.safeParse(name).success;
+/**
+ * The changed fields of a provider update, tolerant of names a newer release adds: one that has the shape of a field name (camelCase, never a URL, an address
+ * or a value with symbols) is accepted and dropped, so an older instance still dispatching during a rolling deploy or after a rollback reads the event instead of
+ * failing it as poison. The outbox stores the parsed payload, so a row only ever holds the names this release knows.
+ */
+const providerFields = z
+  .array(z.union([providerField, z.string().regex(/^[a-z][A-Za-z0-9]{0,63}$/)]))
+  .min(1)
+  .transform((fields) => fields.filter(knownProviderField));
 const apiKeyScope = z.enum(['tickets:create', 'tickets:read', 'analytics:read']);
 /** ADR-0102: the version of an agent's image (the served URL carries it). */
 const avatarVersion = z.int().min(1);
@@ -60,7 +70,7 @@ export const identityEventSchemas = {
    */
   'identity.identity-provider-created': z.strictObject({ providerId, slug: provider, kind: z.enum(['BRIDGE', 'OIDC', 'GOOGLE_WORKSPACE', 'GOOGLE']), managedBy: z.enum(['ENVIRONMENT', 'TENANT']) }),
   /** Which fields changed, never their values. */
-  'identity.identity-provider-updated': z.strictObject({ providerId, slug: provider, fields: z.array(providerField).min(1) }),
+  'identity.identity-provider-updated': z.strictObject({ providerId, slug: provider, fields: providerFields }),
   'identity.identity-provider-enabled': z.strictObject({ providerId, slug: provider }),
   /** Its tokens no longer sign anybody in, and the sessions opened through it are revoked (ADR-0046 §12). */
   'identity.identity-provider-disabled': z.strictObject({ providerId, slug: provider }),

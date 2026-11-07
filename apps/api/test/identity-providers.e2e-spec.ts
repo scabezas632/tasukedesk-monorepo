@@ -131,6 +131,28 @@ describe('identity provider administration through the app: /v1/identity-provide
     ]);
   });
 
+  // ADR-0102 §4.3: the account management link an agent's profile shows, set and cleared by an edit; only the field's name reaches the outbox.
+  it('sets the account management link of a provider through an edit, reads it back, clears it, and refuses http or credentials (422)', async () => {
+    const id = await created();
+    const edit = { displayName: BRIDGE.displayName, issuer: ACME_ISSUER, jwksUri: BRIDGE.jwksUri, ssoUrl: BRIDGE.ssoUrl };
+    const account = 'https://account.acme.example.com/security';
+    await http.put(`/v1/identity-providers/${id}`).set(admin).send({ ...edit, accountManagementUrl: account }).expect(204);
+    expect((await list()).find((p) => p.id === id)).toMatchObject({ accountManagementUrl: account });
+    const updated = await connection().collection('outbox').findOne({ aggregateId: toBinary(id), type: 'identity.identity-provider-updated' });
+    expect(updated?.['payload']).toEqual({ providerId: id, slug: BRIDGE.slug, fields: ['accountManagementUrl'] });
+
+    for (const refused of ['http://account.acme.example.com/security', 'https://admin:s3cret@account.acme.example.com/security']) {
+      const res = await http.put(`/v1/identity-providers/${id}`).set(admin).send({ ...edit, accountManagementUrl: refused });
+      problem(res, 422, 'INVALID_IDENTITY_PROVIDER_DATA');
+      expect(problemDetailsSchema.parse(res.body).detail).toBe('Invalid identity provider data: accountManagementUrl');
+      expect(JSON.stringify(res.body)).not.toContain('s3cret');
+    }
+    expect((await list()).find((p) => p.id === id)).toMatchObject({ accountManagementUrl: account });
+
+    await http.put(`/v1/identity-providers/${id}`).set(admin).send({ ...edit, accountManagementUrl: null }).expect(204);
+    expect((await list()).find((p) => p.id === id)).toMatchObject({ accountManagementUrl: null });
+  });
+
   it('keeps the issuer of a provider for ever: an edit that changes it is 409 IDENTITY_PROVIDER_ISSUER_IMMUTABLE', async () => {
     const id = await created();
     problem(await http.put(`/v1/identity-providers/${id}`).set(admin).send({ displayName: 'Acme', issuer: 'https://other.example.com', jwksUri: BRIDGE.jwksUri, ssoUrl: BRIDGE.ssoUrl }), 409, 'IDENTITY_PROVIDER_ISSUER_IMMUTABLE');

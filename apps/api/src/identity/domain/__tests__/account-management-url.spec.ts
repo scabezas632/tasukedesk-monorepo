@@ -6,7 +6,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
-import { AgentIdentityProvider, GOOGLE_ACCOUNT_MANAGEMENT_URL } from '../agent-identity-provider.js';
+import { AgentIdentityProvider, GOOGLE_ACCOUNT_MANAGEMENT_URL, isInstallationAccountManagementUrl, MAX_ACCOUNT_MANAGEMENT_URL_LENGTH } from '../agent-identity-provider.js';
 import type { CreateOidcProviderInput, EnvironmentProviderInput } from '../agent-identity-provider.js';
 import { IdentityProviderManagedByEnvironmentError, InvalidIdentityProviderDataError } from '../identity-provider.errors.js';
 import { GOOGLE_ISSUER, NO_JIT } from '../oidc-settings.js';
@@ -85,5 +85,20 @@ describe('the account management link of a provider (ADR-0102 §4.3)', () => {
 
   it('refuses an entry of the environment whose link is not https', () => {
     expect(expectErr(AgentIdentityProvider.fromEnvironment(env({ accountManagementUrl: 'http://localhost:4010/account' }), ctx), InvalidIdentityProviderDataError).field).toBe('accountManagementUrl');
+  });
+
+  it.each([
+    ['credentials', 'https://admin:s3cret@account.acme.example.com/security'],
+    ['a user name', 'https://admin@account.acme.example.com/security'],
+    ['more than the cap', `https://account.acme.example.com/${'a'.repeat(MAX_ACCOUNT_MANAGEMENT_URL_LENGTH)}`],
+  ])('refuses an entry of the environment whose link has %s, the rule the environment schema shares', (_, url) => {
+    expect(isInstallationAccountManagementUrl(url)).toBe(false);
+    expect(expectErr(AgentIdentityProvider.fromEnvironment(env({ accountManagementUrl: url }), ctx), InvalidIdentityProviderDataError).field).toBe('accountManagementUrl');
+  });
+
+  it('takes an intranet page of the installation, and treats a blank link as none', () => {
+    expect(isInstallationAccountManagementUrl('https://intranet/account')).toBe(true);
+    expect(expectOk(AgentIdentityProvider.fromEnvironment(env({ accountManagementUrl: 'https://intranet/account' }), ctx)).accountManagementUrl()).toBe('https://intranet/account');
+    expect(expectOk(AgentIdentityProvider.fromEnvironment(env({ accountManagementUrl: '  ' }), ctx)).accountManagementUrl()).toBeNull();
   });
 });

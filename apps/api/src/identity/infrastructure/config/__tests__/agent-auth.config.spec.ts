@@ -185,6 +185,16 @@ describe('provider names: the configuration and the agent session agree', () => 
       expect(failure({ ...providers({ ...PROVIDER, accountManagementUrl: 'http://account.acme.example.com' }), ...KEY }).variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
     });
 
+    // The domain's rule for the installation's link, applied at boot: a link with credentials would hand them to every agent's browser.
+    it.each([
+      ['credentials in the link', 'https://admin:s3cret@account.acme.example.com/security'],
+      ['a user name in the link', 'https://admin@account.acme.example.com/security'],
+      ['a link longer than the cap', `https://account.acme.example.com/${'a'.repeat(2048)}`],
+    ])('refuses an account management link with %s, like the domain', (_, account) => {
+      expect(failure({ ...providers({ ...PROVIDER, accountManagementUrl: account }), ...KEY }).variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
+      expect(failure({ ...providers({ ...OIDC_ENTRY, accountManagementUrl: account }), ...SECRETS, ...KEY }).variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
+    });
+
     it('fails naming the secret variable (never its value) when it is unset or blank', () => {
       expect(failure({ ...providers(OIDC_ENTRY), ...KEY }).variables).toEqual(['DEV_OIDC_CLIENT_SECRET']);
       expect(failure({ ...providers(OIDC_ENTRY), DEV_OIDC_CLIENT_SECRET: '  ', ...KEY }).variables).toEqual(['DEV_OIDC_CLIENT_SECRET']);

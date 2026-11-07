@@ -47,6 +47,17 @@ export type OidcKind = { [K in ProviderKind]: (typeof FAMILY_OF_KIND)[K] extends
 export const isOidcKind = (kind: unknown): kind is OidcKind => typeof kind === 'string' && Object.hasOwn(FAMILY_OF_KIND, kind) && FAMILY_OF_KIND[kind as ProviderKind] === 'OIDC';
 
 /** The kinds on Google's issuer (F52): Workspace accounts (`hd` restricted) and personal accounts (ADR-0047). Exhaustive: a new kind must say whether it is one. */
+export function isGoogleKind(kind: ProviderKind): kind is typeof ProviderKind.GOOGLE_WORKSPACE | typeof ProviderKind.GOOGLE {
+  switch (kind) {
+    case ProviderKind.GOOGLE_WORKSPACE:
+    case ProviderKind.GOOGLE:
+      return true;
+    case ProviderKind.BRIDGE:
+    case ProviderKind.OIDC:
+      return false;
+  }
+}
+
 /** ADR-0102 §3.2, §3.3: the kinds whose `name` claim is the agent's display name, synced at every sign-in. A GOOGLE (personal) identity never manages the name. */
 export function managesDisplayName(kind: ProviderKind): boolean {
   switch (kind) {
@@ -55,17 +66,6 @@ export function managesDisplayName(kind: ProviderKind): boolean {
     case ProviderKind.BRIDGE:
       return true;
     case ProviderKind.GOOGLE:
-      return false;
-  }
-}
-
-export function isGoogleKind(kind: ProviderKind): kind is typeof ProviderKind.GOOGLE_WORKSPACE | typeof ProviderKind.GOOGLE {
-  switch (kind) {
-    case ProviderKind.GOOGLE_WORKSPACE:
-    case ProviderKind.GOOGLE:
-      return true;
-    case ProviderKind.BRIDGE:
-    case ProviderKind.OIDC:
       return false;
   }
 }
@@ -233,21 +233,36 @@ function installationIssuerOf(raw: string): Checked<string> {
   return issuer.length > MAX_ISSUER || !isSecureOrLoopbackUrl(issuer) ? invalid('issuer') : Ok(issuer);
 }
 
+/** ADR-0102 §4.3: the longest account management link kept, the cap of a provider's other URLs. The environment schema reads it too. */
+export const MAX_ACCOUNT_MANAGEMENT_URL_LENGTH = 2048;
+
 /**
- * ADR-0102 §4.3: the next account management link. `undefined` keeps `current`, `null` or a blank text clears it. An organization's must be https on a public name
- * (the rule of its other URLs); the installation's (`environment`) any https URL, as it may name an intranet page.
+ * ADR-0102 §4.3: the installation's rule for an account management link: https on any host (it may name an intranet page), never credentials (every agent's browser
+ * opens it) and at most {@link MAX_ACCOUNT_MANAGEMENT_URL_LENGTH} characters. The domain and the environment schema share it, so a boot never seeds what the domain refuses.
  */
-function accountManagementUrlOf(raw: string | null | undefined, current: string | null, environment = false): Checked<string | null> {
+export function isInstallationAccountManagementUrl(raw: string): boolean {
+  return installationAccountManagementUrlOf(raw) !== undefined;
+}
+
+function installationAccountManagementUrlOf(raw: string): string | undefined {
+  const typed = raw.trim();
+  if (typed.length > MAX_ACCOUNT_MANAGEMENT_URL_LENGTH || !URL.canParse(typed)) return undefined;
+  const url = new URL(typed);
+  return url.protocol === 'https:' && url.username === '' && url.password === '' ? url.href : undefined;
+}
+
+/** An organization's edit of the link: `undefined` keeps `current`, `null` or a blank text clears it, anything else follows the strict rule of its other URLs. */
+function editedAccountManagementUrlOf(raw: string | null | undefined, current: string | null): Checked<string | null> {
   if (raw === undefined) return Ok(current);
-  if (raw === null || (typeof raw === 'string' && raw.trim() === '')) return Ok(null);
-  if (typeof raw !== 'string') return invalid('accountManagementUrl');
-  if (!environment) return strictUrlOf(raw, 'accountManagementUrl');
-  try {
-    const url = new URL(raw.trim());
-    return url.protocol === 'https:' && url.username === '' && url.password === '' ? Ok(url.href) : invalid('accountManagementUrl');
-  } catch {
-    return invalid('accountManagementUrl');
-  }
+  if (raw === null || raw.trim() === '') return Ok(null);
+  return strictUrlOf(raw, 'accountManagementUrl');
+}
+
+/** The link an entry of the environment names: none when absent or blank, else the installation's rule. */
+function environmentAccountManagementUrlOf(raw: string | undefined): Checked<string | null> {
+  if (raw === undefined || raw.trim() === '') return Ok(null);
+  const url = installationAccountManagementUrlOf(raw);
+  return url === undefined ? invalid('accountManagementUrl') : Ok(url);
 }
 
 function strictUrlOf(raw: string, field: 'jwksUri' | 'ssoUrl' | 'accountManagementUrl'): Checked<string> {
@@ -393,7 +408,7 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
   static fromEnvironment(input: EnvironmentProviderInput, ctx: DomainContext): Result<AgentIdentityProvider, InvalidIdentityProviderDataError> {
     const checked = environmentBridgeOf(input);
     if (checked.isErr()) return checked;
-    const account = accountManagementUrlOf(input.accountManagementUrl ?? null, null, true);
+    const account = environmentAccountManagementUrlOf(input.accountManagementUrl);
     if (account.isErr()) return account;
     const { displayName, settings } = checked.unwrap();
     return Ok(AgentIdentityProvider.created(input.slug, displayName, ProviderManagement.ENVIRONMENT, settings, ctx, account.unwrap()));
@@ -403,7 +418,7 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
   static fromEnvironmentOidc(input: EnvironmentOidcInput, ctx: DomainContext): Result<AgentIdentityProvider, InvalidIdentityProviderDataError> {
     const checked = environmentOidcOf(input, ctx.now, ctx.now);
     if (checked.isErr()) return checked;
-    const account = accountManagementUrlOf(input.accountManagementUrl ?? null, null, true);
+    const account = environmentAccountManagementUrlOf(input.accountManagementUrl);
     if (account.isErr()) return account;
     const { displayName, settings } = checked.unwrap();
     return Ok(AgentIdentityProvider.created(input.slug, displayName, ProviderManagement.ENVIRONMENT, settings, ctx, account.unwrap()));
@@ -518,7 +533,7 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
       if (value.isErr()) return value;
       next.settings = { ...next.settings, [field]: value.unwrap() };
     }
-    const account = accountManagementUrlOf(input.accountManagementUrl, this.storedAccountManagementUrl());
+    const account = editedAccountManagementUrlOf(input.accountManagementUrl, this.storedAccountManagementUrl());
     if (account.isErr()) return account;
     const fields = [
       ...(next.displayName === this.state.displayName ? [] : ['displayName']),
@@ -549,7 +564,7 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     if (displayName.isErr()) return displayName;
     const settings = oidcSettingsOf(current.kind, input, current.discoveredAt, ctx.now);
     if (settings.isErr()) return settings;
-    const account = accountManagementUrlOf(input.accountManagementUrl, this.storedAccountManagementUrl());
+    const account = editedAccountManagementUrlOf(input.accountManagementUrl, this.storedAccountManagementUrl());
     if (account.isErr()) return account;
     const fields = [
       ...(displayName.unwrap() === this.state.displayName ? [] : ['displayName']),
@@ -686,7 +701,7 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
   private followBridgeEntry(input: EnvironmentProviderInput, ctx: DomainContext): Result<boolean, InvalidIdentityProviderDataError> {
     const checked = environmentBridgeOf(input);
     if (checked.isErr()) return checked;
-    const account = accountManagementUrlOf(input.accountManagementUrl ?? null, null, true);
+    const account = environmentAccountManagementUrlOf(input.accountManagementUrl);
     if (account.isErr()) return account;
     const { displayName, settings } = checked.unwrap();
     const current = this.state.settings;
@@ -708,7 +723,7 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     if (current.kind === ProviderKind.BRIDGE) return invalid('kind');
     const checked = environmentOidcOf(input, current.discoveredAt, ctx.now);
     if (checked.isErr()) return checked;
-    const account = accountManagementUrlOf(input.accountManagementUrl ?? null, null, true);
+    const account = environmentAccountManagementUrlOf(input.accountManagementUrl);
     if (account.isErr()) return account;
     const { displayName, settings } = checked.unwrap();
     const fields = [

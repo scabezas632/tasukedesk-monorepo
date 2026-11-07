@@ -116,13 +116,21 @@ describe('identity.identity-provider-* (the providers of an organization)', () =
   it.each([
     ['a url', 'identity.identity-provider-created', { providerId: PROVIDER_ID, slug: 'acme-sso', kind: 'BRIDGE', managedBy: 'TENANT', issuer: 'https://login.acme.example.com' }],
     ['the values of the changed fields', 'identity.identity-provider-updated', { providerId: PROVIDER_ID, slug: 'acme-sso', fields: ['jwksUri'], jwksUri: 'https://x.example.com' }],
-    ['a field name it does not know', 'identity.identity-provider-updated', { providerId: PROVIDER_ID, slug: 'acme-sso', fields: ['privateKey'] }],
+    ['a changed field that is a value, not a name', 'identity.identity-provider-updated', { providerId: PROVIDER_ID, slug: 'acme-sso', fields: ['https://x.example.com'] }],
+    ['an empty list of changed fields', 'identity.identity-provider-updated', { providerId: PROVIDER_ID, slug: 'acme-sso', fields: [] }],
     ['the value of a new client secret', 'identity.identity-provider-updated', { providerId: PROVIDER_ID, slug: 'acme-sso', fields: ['clientSecret'], clientSecret: 's3cr3t' }],
     ['a kind that does not exist', 'identity.identity-provider-created', { providerId: PROVIDER_ID, slug: 'acme-sso', kind: 'SAML', managedBy: 'TENANT' }],
     ['a slug that is not one', 'identity.identity-provider-deleted', { providerId: PROVIDER_ID, slug: 'Acme SSO' }],
     ['a key of a client key event', 'identity.identity-provider-client-key-added', { providerId: PROVIDER_ID, slug: 'acme-okta', kid: 'k', publicJwk: { n: 'x' } }],
   ] as const)('refuses %s', (_, type, payload) => {
     expect(identityEventSchemas[type].safeParse(payload).success).toBe(false);
+  });
+
+  // A rolling deploy or a rollback: an older instance dispatches an update a newer one recorded, naming a field it does not know.
+  it('reads an update naming a field a newer release added, dropping that name instead of failing the event', () => {
+    const payload = { providerId: PROVIDER_ID, slug: 'acme-sso', fields: ['displayName', 'logoutUrl'] };
+    expect(identityEventSchemas['identity.identity-provider-updated'].parse(payload)).toEqual({ ...payload, fields: ['displayName'] });
+    expect(identityEventSchemas['identity.identity-provider-updated'].parse({ ...payload, fields: ['logoutUrl'] })).toEqual({ ...payload, fields: [] });
   });
 
   it('records why a session ended when its provider was disabled (ADR-0046 §12)', () => {
