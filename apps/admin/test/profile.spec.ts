@@ -82,6 +82,28 @@ test.describe('the image of the agent (ADR-0102 §2)', () => {
     expect(served.status()).toBe(200);
     expect(served.headers()['content-type']).toBe('image/webp');
   });
+
+  test('is cropped and saved with the keyboard alone: the arrows move it, + zooms, Enter saves (§2.8)', async ({ page }) => {
+    const world = await seedWorkspace();
+    await signIn(page, world.agent);
+    await openProfile(page);
+
+    await page.locator('[data-part="change-avatar"]').click();
+    const dialog = page.getByRole('dialog', { name: message('profile.cropper.title') });
+    await dialog.locator('input[type="file"]').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: png(400, 240, [40, 160, 90]) });
+    const stage = dialog.locator('[data-part="crop-stage"]');
+    await expect(stage).toHaveAccessibleName(message('profile.cropper.stage'));
+    await stage.focus();
+    await expect(stage).toBeFocused();
+    await page.keyboard.press('+');
+    await expect(dialog.locator('[data-part="crop-live"]')).toHaveText(/×/); // the zoom is said
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Shift+ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect(profileAvatar(page)).toHaveAttribute('src', new RegExp(`^/api/agents/${world.agent.id}/avatar\\?size=256&v=\\d+$`));
+    expect((await world.asAgent.profileGet()).avatar).not.toBeNull();
+  });
 });
 
 test.describe('the preferences of the agent (ADR-0102 §5)', () => {
