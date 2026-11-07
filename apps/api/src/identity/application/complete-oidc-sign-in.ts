@@ -13,6 +13,7 @@ import { IdentityLinkedToAnotherAgentError, IdentityProviderUnavailableError, Si
 import type { AuthenticationFailureReason, TokenExchangeDisabledError } from '../domain/identity.errors.js';
 import { GOOGLE_ISSUER_ALIASES } from '../domain/oidc-settings.js';
 import type { AdmittedAgent, SignInProfile } from './admit-agent-identity.js';
+import { identityBudgetKey } from './identity-budget.js';
 import { offersProviderPicture } from '../domain/agent-avatar.js';
 import type { AgentSessionOpener, OpenedAgentSession } from './agent-session-opener.js';
 import type { AgentByIdentityQuery } from './ports/agent-by-identity.query.js';
@@ -127,7 +128,7 @@ export class CompleteOidcSignIn implements CodeFlowVerification {
     const verified = await verifiedCodeFlowIdentity(this, attempt, provider, settings, command.code);
     if (verified.isErr()) return verified;
     const claims = verified.unwrap();
-    const budget = await this.identityLimiter.consume(`${attempt.tenantId}:${provider.slug}:${claims.subject}`);
+    const budget = await this.identityLimiter.consume(identityBudgetKey({ tenantId: attempt.tenantId, provider: provider.slug, subject: claims.subject }));
     if (!budget.allowed) return Err(new RateLimitedError(budget.retryAfterSeconds));
     const admitted = await this.agentOf({
       provider, settings, claims, tenantId: attempt.tenantId,

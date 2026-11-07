@@ -16,6 +16,11 @@ const knownProviderField = (name: string): name is z.infer<typeof providerField>
  * The changed fields of a provider update, tolerant of names a newer release adds: one that has the shape of a field name (camelCase, never a URL, an address
  * or a value with symbols) is accepted and dropped, so an older instance still dispatching during a rolling deploy or after a rollback reads the event instead of
  * failing it as poison. The outbox stores the parsed payload, so a row only ever holds the names this release knows.
+ *
+ * The written list is never empty (`min(1)` before the filter: an update that changed nothing is not an event). The parsed one may be: a newer release that
+ * changed only fields this release does not know is still an update of that provider, so it parses to `fields: []` rather than being refused. Refusing it would
+ * bring the poison row back on exactly the instances the tolerance is for, and the audit of an older instance then records that the provider changed without
+ * naming the fields it cannot name. Consumers must read an empty list as "changed, fields unknown here", never as "nothing changed".
  */
 const providerFields = z
   .array(z.union([providerField, z.string().regex(/^[a-z][A-Za-z0-9]{0,63}$/)]))

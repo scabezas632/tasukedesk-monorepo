@@ -66,9 +66,16 @@ export const agentNotificationListSchema = z
   .meta({ id: 'AgentNotificationList' });
 export type AgentNotificationList = z.infer<typeof agentNotificationListSchema>;
 
+/**
+ * Where the API stops counting unread notices, ticket and account ones alike (its `MAX_UNREAD_COUNTED` and `MAX_UNREAD_ACCOUNT_NOTICES`, which a test of the API
+ * holds equal to the wording below): the bell shows "99+" past 99, so a poll costs the same however many stay unread.
+ */
+const UNREAD_COUNT_CAP = 100;
+const CAPPED_UNREAD_COUNT = `capped at ${UNREAD_COUNT_CAP}: the bell shows ${UNREAD_COUNT_CAP - 1}+ past ${UNREAD_COUNT_CAP - 1}`;
+
 /** `GET /v1/me/notifications/unread-count`: what the bell polls. */
 export const unreadNotificationCountSchema = z
-  .object({ unreadCount: z.number().int().min(0).meta({ description: 'The unread notices, capped at 100: the bell shows 99+ past 99' }) })
+  .object({ unreadCount: z.number().int().min(0).meta({ description: `The unread notices, ${CAPPED_UNREAD_COUNT}` }) })
   .meta({ id: 'UnreadNotificationCount' });
 export type UnreadNotificationCount = z.infer<typeof unreadNotificationCountSchema>;
 
@@ -94,12 +101,12 @@ export const accountNoticeSchema = z
   .meta({ id: 'AccountNotice' });
 export type AccountNotice = z.infer<typeof accountNoticeSchema>;
 
-/** A page of `GET /v1/me/account-notices`, newest first, and the unread account notices of the agent (not only this page's), counted up to 100. */
+/** A page of `GET /v1/me/account-notices`, newest first, and the unread account notices of the agent (not only this page's), counted up to {@link UNREAD_COUNT_CAP}. */
 export const accountNoticeListSchema = z
   .object({
     items: z.array(accountNoticeSchema),
     nextCursor: z.string().nullable(),
-    unreadCount: z.number().int().min(0).meta({ description: "The agent's unread account notices, not only this page's, capped at 100: the bell shows 99+ past 99" }),
+    unreadCount: z.number().int().min(0).meta({ description: `The agent's unread account notices, not only this page's, ${CAPPED_UNREAD_COUNT}` }),
   })
   .meta({ id: 'AccountNoticeList' });
 export type AccountNoticeList = z.infer<typeof accountNoticeListSchema>;

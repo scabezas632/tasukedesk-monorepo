@@ -29,6 +29,18 @@ describe('a provider update recorded by a newer release (rolling deploy or rollb
     expect(mapper.toEnvelope(newer).payload).toEqual({ providerId: aggregate.id, slug: 'acme-sso', fields: ['displayName'] });
   });
 
+  it('reads an update of only fields it does not know as an update with no field it can name, never as a poison row', () => {
+    const mapper = identityMapper();
+    const recorded = mapper.toDocument(eventOf(IDENTITY_PROVIDER_UPDATED, aggregate, { providerId: aggregate.id, slug: 'acme-sso', fields: ['displayName'] }, ctx), { aggregateVersion: 2 });
+    const newer = { ...recorded, payload: { ...recorded.payload, fields: ['logoutUrl'] } };
+
+    expect(mapper.toEnvelope(newer).payload).toEqual({ providerId: aggregate.id, slug: 'acme-sso', fields: [] });
+  });
+
+  it('refuses to record an update that names no field: only a newer release\'s row can parse to an empty list', () => {
+    expect(() => identityMapper().toDocument(eventOf(IDENTITY_PROVIDER_UPDATED, aggregate, { providerId: aggregate.id, slug: 'acme-sso', fields: [] }, ctx), { aggregateVersion: 2 })).toThrow();
+  });
+
   it('stores only the names it knows when it records an update itself', () => {
     const doc = identityMapper().toDocument(eventOf(IDENTITY_PROVIDER_UPDATED, aggregate, { providerId: aggregate.id, slug: 'acme-sso', fields: ['accountManagementUrl'] }, ctx), { aggregateVersion: 3 });
     expect(doc.payload).toEqual({ providerId: aggregate.id, slug: 'acme-sso', fields: ['accountManagementUrl'] });

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock, TTL_SAFE_EPOCH } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { BudgetRateLimiter } from '../../../../test/fakes/fake-rate-limiter.js';
+import { identityBudgetKey } from '../identity-budget.js';
 import { FakeSecretSealer } from '../../../../test/fakes/fake-secret-sealer.js';
 import { FakeSessionTokens } from '../../../../test/fakes/fake-session-tokens.js';
 import { InMemoryAgentIdentityProviderRepository } from '../../../../test/in-memory/in-memory-agent-identity-provider.repository.js';
@@ -805,9 +806,17 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       await otherProvider();
       const ada = await anAgent();
       idTokens.claims = { subject: OTHER };
+      const spent: string[] = [];
+      const consume = limiter.consume.bind(limiter);
+      limiter.consume = (key) => {
+        spent.push(key);
+        return consume(key);
+      };
       expectErr(await complete.execute({ state: stateOf(await started('other-sso')), code: 'c' }), AuthenticationFailedError); // a sign-in as that identity spent its one unit (nobody holds it yet)
       const limited = expectErr(await linkComplete.execute({ actor: actorOf(ada), state: stateOf(await linkStarted(ada)), code: 'the-code' }), RateLimitedError);
       expect(limited.retryAfterSeconds).toBeGreaterThan(0);
+      const key = identityBudgetKey({ tenantId: TEST_TENANT_ID, provider: 'other-sso', subject: OTHER });
+      expect(spent).toEqual([key, key]);
       expect((await agents.findById(ada)).unwrap().toSnapshot().identities).toEqual([{ provider: 'acme-entra', subject: SUBJECT }]);
     });
 

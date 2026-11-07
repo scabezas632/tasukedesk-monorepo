@@ -14,6 +14,7 @@ import type { TokenExchangeDisabledError } from '../domain/identity.errors.js';
 import type { AgentProfilePolicy } from './agent-profile.policy.js';
 import { verifiedCodeFlowIdentity } from './complete-oidc-sign-in.js';
 import type { CodeFlowVerification } from './complete-oidc-sign-in.js';
+import { identityBudgetKey } from './identity-budget.js';
 import type { LinkOwnIdentity, LinkOwnIdentityError } from './link-own-identity.js';
 import type { SignInAttemptStore } from './ports/oidc-sign-in.js';
 import type { StartedOidcSignIn, StartOidcSignIn } from './start-oidc-sign-in.js';
@@ -116,7 +117,7 @@ export class CompleteOwnIdentityLink {
       return error instanceof SignInMustRestartError ? Err(error) : this.refuse(error.reason, provider.slug);
     }
     const { subject } = verified.unwrap();
-    const budget = await this.deps.identityLimiter.consume(`${attempt.tenantId}:${provider.slug}:${subject}`);
+    const budget = await this.deps.identityLimiter.consume(identityBudgetKey({ tenantId: attempt.tenantId, provider: provider.slug, subject }));
     if (!budget.allowed) return Err(new RateLimitedError(budget.retryAfterSeconds));
     return this.link.execute({ actor, agentId: actor.type === 'AGENT' ? actor.agentId : '', identity: { provider: provider.slug, subject } });
   }

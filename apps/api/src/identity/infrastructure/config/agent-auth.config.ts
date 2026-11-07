@@ -26,8 +26,15 @@ const VARIABLE = {
 
 /** HTTPS, or plain http for a provider running on this machine (local development): the URL rule of the installation's own providers (ADR-0046 §9). */
 const secureUrl = z.string().max(2048).refine(isSecureOrLoopbackUrl);
-/** ADR-0102 §4.3: where the agent manages the account at the provider, under the domain's own rule for the installation (https, no credentials, capped). */
-const accountManagementUrl = z.string().max(MAX_ACCOUNT_MANAGEMENT_URL_LENGTH).refine(isInstallationAccountManagementUrl);
+/**
+ * ADR-0102 §4.3: where the agent manages the account at the provider, under the domain's own rule for the installation (https, no credentials, capped). A blank
+ * value is none, as the domain reads it: an entry copied from the template with the field left empty boots.
+ */
+const accountManagementUrl = z
+  .string()
+  .max(MAX_ACCOUNT_MANAGEMENT_URL_LENGTH)
+  .transform((raw) => (raw.trim() === '' ? undefined : raw))
+  .refine((raw) => raw === undefined || isInstallationAccountManagementUrl(raw));
 
 /** What a bridge token must be unless the provider says otherwise (A8): single use (it carries a `jti`, which the API remembers) and issued for at most a minute. */
 export const DEFAULT_MAX_TOKEN_AGE_SECONDS = BRIDGE_MAX_TOKEN_AGE_SECONDS;

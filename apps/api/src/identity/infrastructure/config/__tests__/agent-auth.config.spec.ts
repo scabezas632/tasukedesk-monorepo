@@ -4,6 +4,7 @@ import { InvalidEnvironmentError } from '../../../../config/env.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { MAX_ACCOUNT_MANAGEMENT_URL_LENGTH } from '../../../domain/agent-identity-provider.js';
 import { AgentSession } from '../../../domain/agent-session.js';
 import { DEFAULT_MAX_TOKEN_AGE_SECONDS, parseAgentAuthEnv, providerSettings } from '../agent-auth.config.js';
 import type { BridgeProviderConfig } from '../agent-auth.config.js';
@@ -185,11 +186,18 @@ describe('provider names: the configuration and the agent session agree', () => 
       expect(failure({ ...providers({ ...PROVIDER, accountManagementUrl: 'http://account.acme.example.com' }), ...KEY }).variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
     });
 
+    // The domain reads a blank link of the environment as none; the boot agrees instead of refusing what the domain accepts.
+    it.each([['an empty', ''], ['a blank', '   ']])('reads %s account management link as none, like the domain', (_, account) => {
+      const [bridge, oidc] = parseAgentAuthEnv({ ...providers({ ...PROVIDER, accountManagementUrl: account }, { ...OIDC_ENTRY, accountManagementUrl: account }), ...SECRETS, ...KEY }).providers;
+      expect(bridge?.accountManagementUrl).toBeUndefined();
+      expect(oidc?.accountManagementUrl).toBeUndefined();
+    });
+
     // The domain's rule for the installation's link, applied at boot: a link with credentials would hand them to every agent's browser.
     it.each([
       ['credentials in the link', 'https://admin:s3cret@account.acme.example.com/security'],
       ['a user name in the link', 'https://admin@account.acme.example.com/security'],
-      ['a link longer than the cap', `https://account.acme.example.com/${'a'.repeat(2048)}`],
+      ['a link longer than the cap', `https://account.acme.example.com/${'a'.repeat(MAX_ACCOUNT_MANAGEMENT_URL_LENGTH)}`],
     ])('refuses an account management link with %s, like the domain', (_, account) => {
       expect(failure({ ...providers({ ...PROVIDER, accountManagementUrl: account }), ...KEY }).variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
       expect(failure({ ...providers({ ...OIDC_ENTRY, accountManagementUrl: account }), ...SECRETS, ...KEY }).variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
