@@ -9,7 +9,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import type { DomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
-import { AgentIdentityProvider } from '../../domain/agent-identity-provider.js';
+import { AgentIdentityProvider, GOOGLE_ACCOUNT_MANAGEMENT_URL } from '../../domain/agent-identity-provider.js';
 import type { EnvironmentProviderInput } from '../../domain/agent-identity-provider.js';
 import { IdentityProviderIssuerTakenError, IdentityProviderSlugTakenError } from '../../domain/identity-provider.errors.js';
 import { SyncEnvironmentIdentityProviders } from '../sync-environment-identity-providers.js';
@@ -103,6 +103,14 @@ describe('SyncEnvironmentIdentityProviders (ADR-0046 §10, single mode)', () => 
   });
 
   describe('OIDC and Google Workspace entries (F38)', () => {
+    // ADR-0102 §4.3: an entry without a link (a blank one in the environment reads as none at boot) gets Google's own for the Google kinds, none otherwise.
+    it('gives a Google Workspace entry without an account management link Google\'s own, and an OIDC one none', async () => {
+      const workspace: EnvironmentOidcEntry = { ...DEV_OIDC, kind: 'GOOGLE_WORKSPACE', slug: 'workspace', displayName: 'Google', issuer: 'https://accounts.google.com', allowedDomains: ['acme.example.com'] };
+      expectOk(await run([DEV_OIDC, workspace]));
+      expect((await providers.findBySlug('workspace')).unwrap().accountManagementUrl()).toBe(GOOGLE_ACCOUNT_MANAGEMENT_URL);
+      expect((await providers.findBySlug('dev-oidc')).unwrap().accountManagementUrl()).toBeNull();
+    });
+
     it('seals the secret of the entry, discovers its issuer under the installation\'s rule and creates a read-only provider of the environment', async () => {
       expect(expectOk(await run([DEV, DEV_OIDC]))).toEqual({ created: 2, updated: 0, disabled: 0, undiscovered: [] });
       expect(discovery.asked).toEqual([{ issuer: 'http://localhost:4010/oidc', method: 'client_secret_basic', rule: 'INSTALLATION' }]);

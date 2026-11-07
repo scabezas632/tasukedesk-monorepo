@@ -5,7 +5,7 @@ import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js'
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { eventOf } from '../../../../shared/kernel/event-factory.js';
-import { EventSchemaRegistry } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
+import { EventSchemaRegistry, InvalidEventPayloadError } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
 import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outbox.mapper.js';
 import { IDENTITY_PROVIDER_UPDATED } from '../../../domain/agent-identity-provider.js';
 
@@ -38,7 +38,7 @@ describe('a provider update recorded by a newer release (rolling deploy or rollb
   });
 
   it('refuses to record an update that names no field: only a newer release\'s row can parse to an empty list', () => {
-    expect(() => identityMapper().toDocument(eventOf(IDENTITY_PROVIDER_UPDATED, aggregate, { providerId: aggregate.id, slug: 'acme-sso', fields: [] }, ctx), { aggregateVersion: 2 })).toThrow();
+    expect(() => identityMapper().toDocument(eventOf(IDENTITY_PROVIDER_UPDATED, aggregate, { providerId: aggregate.id, slug: 'acme-sso', fields: [] }, ctx), { aggregateVersion: 2 })).toThrow(InvalidEventPayloadError);
   });
 
   it('stores only the names it knows when it records an update itself', () => {

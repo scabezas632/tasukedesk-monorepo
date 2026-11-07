@@ -188,9 +188,14 @@ describe('provider names: the configuration and the agent session agree', () => 
 
     // The domain reads a blank link of the environment as none; the boot agrees instead of refusing what the domain accepts.
     it.each([['an empty', ''], ['a blank', '   ']])('reads %s account management link as none, like the domain', (_, account) => {
-      const [bridge, oidc] = parseAgentAuthEnv({ ...providers({ ...PROVIDER, accountManagementUrl: account }, { ...OIDC_ENTRY, accountManagementUrl: account }), ...SECRETS, ...KEY }).providers;
+      const [bridge, oidc, google] = parseAgentAuthEnv({
+        ...providers({ ...PROVIDER, accountManagementUrl: account }, { ...OIDC_ENTRY, accountManagementUrl: account }, { ...GOOGLE_ENTRY, accountManagementUrl: account }),
+        ...SECRETS,
+        ...KEY,
+      }).providers;
       expect(bridge?.accountManagementUrl).toBeUndefined();
       expect(oidc?.accountManagementUrl).toBeUndefined();
+      expect(google && 'accountManagementUrl' in google, 'a blank Google link is absent, so the domain gives Google its own').toBe(false);
     });
 
     // The domain's rule for the installation's link, applied at boot: a link with credentials would hand them to every agent's browser.
