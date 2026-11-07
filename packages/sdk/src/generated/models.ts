@@ -3478,6 +3478,31 @@ export interface MailboxList {
   items: Mailbox[];
 }
 
+export type McpClientStandingClient = typeof McpClientStandingClient[keyof typeof McpClientStandingClient];
+
+
+export const McpClientStandingClient = {
+  slackbot: 'slackbot',
+} as const;
+
+/**
+ * @nullable
+ */
+export type McpClientStandingUnavailableReason = typeof McpClientStandingUnavailableReason[keyof typeof McpClientStandingUnavailableReason] | null;
+
+
+export const McpClientStandingUnavailableReason = {
+  SLACK_NOT_CONNECTED: 'SLACK_NOT_CONNECTED',
+} as const;
+
+export interface McpClientStanding {
+  available: boolean;
+  client: McpClientStandingClient;
+  enabled: boolean;
+  /** @nullable */
+  unavailableReason: McpClientStandingUnavailableReason;
+}
+
 export type McpClientsClientsItemClient = typeof McpClientsClientsItemClient[keyof typeof McpClientsClientsItemClient];
 
 
@@ -3490,6 +3515,7 @@ export type McpClientsClientsItem = {
 };
 
 export interface McpClients {
+  catalog: McpClientStanding[];
   clients: McpClientsClientsItem[];
   /**
      * @nullable

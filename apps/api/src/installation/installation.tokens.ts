@@ -14,3 +14,5 @@ export const CONNECTED_MAILBOXES = Symbol('ConnectedMailboxes');
 export const INTEGRATION_SETTINGS = Symbol('IntegrationSettings');
 /** `RetentionSettings` (ADR-0072 §5): `retention_settings`, per organization. */
 export const RETENTION_SETTINGS = Symbol('RetentionSettings');
+/** `SlackConnection` (ADR-0077 §8): whether the installation has a Slack app connected, provided by the Slack context (`SlackAppModule`). */
+export const SLACK_CONNECTION = Symbol('SlackConnection');

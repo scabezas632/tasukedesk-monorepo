@@ -6,9 +6,17 @@ describe('the MCP clients setting (ADR-0103 §6)', () => {
     expect(MCP_CLIENT_IDS).toEqual(['slackbot']);
   });
 
-  it('reads the enabled clients and when the list last changed (null: never set, so none)', () => {
-    expect(mcpClientsSchema.safeParse({ clients: [], updatedAt: null }).success).toBe(true);
-    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'slackbot' }], updatedAt: '2026-11-07T10:00:00.000Z' }).success).toBe(true);
+  const standing = (enabled: boolean, available: boolean) => ({ client: 'slackbot', enabled, available, unavailableReason: available ? null : 'SLACK_NOT_CONNECTED' });
+
+  it('reads the enabled clients, when the list last changed (null: never set, so none) and where each known client stands', () => {
+    expect(mcpClientsSchema.safeParse({ clients: [], updatedAt: null, catalog: [standing(false, false)] }).success).toBe(true);
+    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'slackbot' }], updatedAt: '2026-11-07T10:00:00.000Z', catalog: [standing(true, true)] }).success).toBe(true);
+    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'slackbot' }], updatedAt: '2026-11-07T10:00:00.000Z', catalog: [standing(true, false)] }).success).toBe(true);
+  });
+
+  it('says why a client cannot be enabled with a fixed code, never a sentence', () => {
+    expect(mcpClientsSchema.safeParse({ clients: [], updatedAt: null, catalog: [{ ...standing(false, false), unavailableReason: 'Connect Slack first' }] }).success).toBe(false);
+    expect(mcpClientsSchema.safeParse({ clients: [], updatedAt: null }).success).toBe(false);
   });
 
   it('takes the whole list of clients to change it, and nothing else', () => {

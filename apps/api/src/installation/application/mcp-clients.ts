@@ -1,4 +1,5 @@
 import { InsufficientRoleError } from '../../identity/domain/identity.errors.js';
+import { SlackNotConnectedError } from '../../slack/domain/slack.errors.js';
 import type { EventRecorder } from '../../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import { hasAtLeast, isTenantAdmin } from '../../shared/kernel/actor-ref.js';
@@ -7,16 +8,21 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { canonicalMcpClients, sameMcpClients } from './mcp-client.js';
-import type { McpClientEntry } from './mcp-client.js';
+import { canonicalMcpClients, MCP_CLIENT_NEEDS, mcpClientCatalog, sameMcpClients } from './mcp-client.js';
+import type { McpClientEntry, McpClientStanding } from './mcp-client.js';
 import type { IntegrationSettings } from './ports/integration-settings.js';
+import type { SlackConnection } from './ports/slack-connection.js';
 
 export const MCP_CLIENTS_CONFIGURED = 'installation.mcp-clients-configured';
 
-/** What the panel shows of the setting: the enabled clients and when the list last changed (`null`: never set, so none). Never who changed it: the audit trail keeps that. */
+/**
+ * What the panel shows of the setting: the enabled clients, when the list last changed (`null`: never set, so none) and where every known client stands
+ * (`catalog`). Never who changed it: the audit trail keeps that.
+ */
 export interface McpClientsView {
   readonly clients: readonly McpClientEntry[];
   readonly updatedAt: Date | null;
+  readonly catalog: readonly McpClientStanding[];
 }
 
 /**
@@ -25,20 +31,26 @@ export interface McpClientsView {
  */
 const mayRead = (actor: ActorRef): boolean => isTenantAdmin(actor) || (actor.type === 'AGENT' && actor.memberships.some((membership) => hasAtLeast(membership.role, 'PRODUCT_ADMIN')));
 
-async function viewOf(settings: IntegrationSettings): Promise<McpClientsView> {
+async function viewOf(settings: IntegrationSettings, slackConnected: boolean): Promise<McpClientsView> {
   const setting = await settings.mcpClients();
-  return setting === undefined ? { clients: [], updatedAt: null } : { clients: canonicalMcpClients(setting.clients), updatedAt: setting.updatedAt };
+  const clients = setting === undefined ? [] : canonicalMcpClients(setting.clients);
+  return { clients, updatedAt: setting?.updatedAt ?? null, catalog: mcpClientCatalog(clients, slackConnected) };
 }
 
 /** ADR-0103 §6: the MCP clients the organization enabled, none while it was never set. */
 export class GetMcpClients {
-  constructor(private readonly settings: IntegrationSettings) {}
+  constructor(
+    private readonly settings: IntegrationSettings,
+    private readonly slack: SlackConnection,
+  ) {}
 
   async execute(query: { readonly actor: ActorRef }): Promise<Result<McpClientsView, InsufficientRoleError>> {
     if (!mayRead(query.actor)) return Err(new InsufficientRoleError('TENANT_ADMIN'));
-    return Ok(await viewOf(this.settings));
+    return Ok(await viewOf(this.settings, await this.slack.isConnected()));
   }
 }
+
+export type ConfigureMcpClientsError = InsufficientRoleError | SlackNotConnectedError;
 
 export interface ConfigureMcpClientsCommand {
   readonly actor: ActorRef;
@@ -50,27 +62,33 @@ export interface ConfigureMcpClientsCommand {
 /**
  * ADR-0103 §6: a TENANT_ADMIN sets which MCP clients the organization enables (each one is data leaving to a third party, so a product administrator never
  * decides it: golden rule 9, here). A real change is kept with its instant and author and recorded for the audit trail (`installation.mcp-clients-configured`,
- * `{ clients }`), in one unit of work; setting the list it already has changes and records nothing.
+ * `{ clients }`), in one unit of work; setting the list it already has changes and records nothing. Without Slack connected there is no Slackbot (ADR-0077 §8,
+ * scoped to Slackbot by ADR-0103 §6): ENABLING it is refused then, after the role is checked; keeping it enabled (Slack was disconnected later) or disabling it
+ * is always allowed, so an administrator can always cut the data that leaves.
  */
 export class ConfigureMcpClients {
   constructor(
     private readonly settings: IntegrationSettings,
+    private readonly slack: SlackConnection,
     private readonly events: EventRecorder,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
   ) {}
 
-  async execute(command: ConfigureMcpClientsCommand): Promise<Result<McpClientsView, InsufficientRoleError>> {
+  async execute(command: ConfigureMcpClientsCommand): Promise<Result<McpClientsView, ConfigureMcpClientsError>> {
     const { actor } = command;
     if (actor.type !== 'AGENT' || !isTenantAdmin(actor)) return Err(new InsufficientRoleError('TENANT_ADMIN'));
     const clients = canonicalMcpClients(command.clients);
     const ctx = this.contexts.create({ actor, correlationId: command.correlationId });
-    return this.unitOfWork.run(async (): Promise<Result<McpClientsView, InsufficientRoleError>> => {
-      const current = await viewOf(this.settings);
+    const slackConnected = await this.slack.isConnected();
+    return this.unitOfWork.run(async (): Promise<Result<McpClientsView, ConfigureMcpClientsError>> => {
+      const current = await viewOf(this.settings, slackConnected);
       if (sameMcpClients(current.clients, clients)) return Ok(current);
+      const enabling = clients.filter((entry) => !current.clients.some((kept) => kept.client === entry.client));
+      if (!slackConnected && enabling.some((entry) => MCP_CLIENT_NEEDS[entry.client] === 'SLACK')) return Err(new SlackNotConnectedError());
       await this.settings.configureMcpClients(clients, ctx.now, actor.agentId);
       await this.events.record([eventOf(MCP_CLIENTS_CONFIGURED, { type: 'IntegrationSettings', id: ctx.tenantId, productId: null }, { clients: clients.map((entry) => ({ client: entry.client })) }, ctx)]);
-      return Ok({ clients, updatedAt: ctx.now });
+      return Ok({ clients, updatedAt: ctx.now, catalog: mcpClientCatalog(clients, slackConnected) });
     });
   }
 }

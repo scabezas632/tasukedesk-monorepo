@@ -31,11 +31,14 @@ export class McpClientsController {
     return mcpClientsOf(orProblem(await this.getClients.execute({ actor })));
   }
 
-  /** Replaces the list (TENANT_ADMIN only, audited with the new list). Idempotent: the list it already has records nothing. */
+  /**
+   * Replaces the list (TENANT_ADMIN only, audited with the new list). Idempotent: the list it already has records nothing. 409 `SLACK_NOT_CONNECTED` when it
+   * would enable Slackbot while the installation has no Slack app connected; keeping or disabling it is always allowed.
+   */
   @Put()
   @Header('Cache-Control', 'no-store')
   @ApiOk(mcpClientsSchema, { description: 'The list as it is now' })
-  @ApiProblems(401, 403, 422, 500)
+  @ApiProblems(401, 403, 409, 422, 500)
   async configure(@Body({ schema: configureMcpClientsRequestSchema }) body: ConfigureMcpClientsRequest, @CurrentActor() actor: AgentActorRef): Promise<McpClients> {
     return mcpClientsOf(orProblem(await this.configureClients.execute({ actor, clients: body.clients })));
   }
@@ -44,4 +47,5 @@ export class McpClientsController {
 const mcpClientsOf = (view: McpClientsView): McpClients => ({
   clients: view.clients.map((entry) => ({ client: entry.client })),
   updatedAt: view.updatedAt === null ? null : view.updatedAt.toISOString(),
+  catalog: view.catalog.map((standing) => ({ client: standing.client, enabled: standing.enabled, available: standing.available, unavailableReason: standing.unavailableReason })),
 });

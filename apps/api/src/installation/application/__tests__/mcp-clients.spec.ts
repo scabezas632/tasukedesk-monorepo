@@ -2,12 +2,14 @@ import { MCP_CLIENT_IDS as WIRE_MCP_CLIENT_IDS } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeSlackConnection } from '../../../../test/fakes/fake-slack-connection.js';
 import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
 import { InMemoryIntegrationSettings } from '../../../../test/in-memory/in-memory-integration-settings.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { InsufficientRoleError } from '../../../identity/domain/identity.errors.js';
+import { SlackNotConnectedError } from '../../../slack/domain/slack.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { MCP_CLIENT_IDS } from '../mcp-client.js';
@@ -24,6 +26,7 @@ describe('the MCP clients setting', () => {
   let clock: FakeClock;
   let settings: InMemoryIntegrationSettings;
   let events: InMemoryEventRecorder;
+  let slack: FakeSlackConnection;
   let get: GetMcpClients;
   let configure: ConfigureMcpClients;
 
@@ -31,8 +34,10 @@ describe('the MCP clients setting', () => {
     clock = new FakeClock();
     settings = new InMemoryIntegrationSettings();
     events = new InMemoryEventRecorder();
-    get = new GetMcpClients(settings);
-    configure = new ConfigureMcpClients(settings, events, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, new FakeIdGenerator()));
+    // Slack is connected unless a test says otherwise: only the rule of Slackbot below depends on it.
+    slack = new FakeSlackConnection(true);
+    get = new GetMcpClients(settings, slack);
+    configure = new ConfigureMcpClients(settings, slack, events, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, new FakeIdGenerator()));
   });
 
   it('knows the same clients as the contract', () => {
@@ -40,13 +45,13 @@ describe('the MCP clients setting', () => {
   });
 
   it('enables no client while the organization never set it', async () => {
-    expect(expectOk(await get.execute({ actor: admin }))).toEqual({ clients: [], updatedAt: null });
+    expect(expectOk(await get.execute({ actor: admin }))).toEqual({ clients: [], updatedAt: null, catalog: [{ client: 'slackbot', enabled: false, available: true, unavailableReason: null }] });
   });
 
   it('is changed by the organization administrator, and the change is recorded with the list only', async () => {
     const view = expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }] }));
 
-    expect(view).toEqual({ clients: [{ client: 'slackbot' }], updatedAt: clock.now() });
+    expect(view).toEqual({ clients: [{ client: 'slackbot' }], updatedAt: clock.now(), catalog: [{ client: 'slackbot', enabled: true, available: true, unavailableReason: null }] });
     expect(expectOk(await get.execute({ actor: admin }))).toEqual(view);
     expect(settings.clients?.updatedBy).toBe(admin.type === 'AGENT' ? admin.agentId : '');
     expect(events.events).toHaveLength(1);
@@ -80,6 +85,48 @@ describe('the MCP clients setting', () => {
 
     expect(view.clients).toEqual([{ client: 'slackbot' }]);
     expect(events.events[0]?.payload).toEqual({ clients: [{ client: 'slackbot' }] });
+  });
+
+  describe('Slackbot needs the Slack app of the installation (ADR-0077 §8, ADR-0103 §6)', () => {
+    beforeEach(() => {
+      slack.connected = false;
+    });
+
+    it('says, for each known client, whether it is enabled and whether it can be, with the reason', async () => {
+      expect(expectOk(await get.execute({ actor: admin })).catalog).toEqual([{ client: 'slackbot', enabled: false, available: false, unavailableReason: 'SLACK_NOT_CONNECTED' }]);
+    });
+
+    it('is not enabled while Slack is not connected: nothing is kept or recorded', async () => {
+      expectErr(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }] }), SlackNotConnectedError);
+
+      expect(settings.clients).toBeUndefined();
+      expect(events.events).toHaveLength(0);
+    });
+
+    it('is enabled once Slack is connected, and the change is recorded', async () => {
+      slack.connected = true;
+
+      expect(expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }] })).clients).toEqual([{ client: 'slackbot' }]);
+      expect(events.events).toHaveLength(1);
+    });
+
+    it('stays enabled when Slack is disconnected later, shown as enabled but not available, and can always be disabled', async () => {
+      slack.connected = true;
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }] }));
+      slack.connected = false;
+
+      expect(expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }] })).catalog).toEqual([
+        { client: 'slackbot', enabled: true, available: false, unavailableReason: 'SLACK_NOT_CONNECTED' },
+      ]);
+      expect(events.events).toHaveLength(1);
+
+      expect(expectOk(await configure.execute({ actor: admin, clients: [] })).clients).toEqual([]);
+      expect(events.events.map((event) => event.payload)).toEqual([{ clients: [{ client: 'slackbot' }] }, { clients: [] }]);
+    });
+
+    it('refuses who may not change it before it looks at Slack (golden rule 9 first)', async () => {
+      expectErr(await configure.execute({ actor: productAdmin, clients: [{ client: 'slackbot' }] }), InsufficientRoleError);
+    });
   });
 
   it('is read, never changed, by a product administrator (golden rule 9: decided here)', async () => {

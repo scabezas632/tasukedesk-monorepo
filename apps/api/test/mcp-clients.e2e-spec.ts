@@ -1,4 +1,4 @@
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { mcpClientsSchema, problemDetailsSchema } from '@tasuke/contracts';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
@@ -10,19 +10,32 @@ import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { CreateProduct } from '../src/products/application/create-product.js';
 import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import { TenancyMode } from '../src/shared/infrastructure/tenancy/tenancy.config.js';
+import type { TenantContext } from '../src/shared/infrastructure/tenancy/tenant-context.js';
+import { TENANT_CONTEXT } from '../src/shared/infrastructure/tenancy/tenancy.tokens.js';
+import { TenantId } from '../src/shared/kernel/tenant-id.js';
+import { Tenant } from '../src/tenancy/domain/tenant.js';
+import type { ReservedTenantSlugs } from '../src/tenancy/domain/tenant.js';
+import type { TenantRepository } from '../src/tenancy/domain/tenant.repository.js';
+import { RESERVED_TENANT_SLUGS, TENANT_REPOSITORY } from '../src/tenancy/tenancy.tokens.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { createTestApp } from './support/app.js';
 import type { TestApp } from './support/app.js';
+import { FakeSlackServer } from './support/fake-slack-server.js';
 import { expectOk } from './support/result.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
 
 type Headers = Record<string, string>;
 const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
 const agentAuth = { providers: [], tokenKey: { privateKeyPem: tasukePem, keyId: 'tasuke-agent-test' } };
+const sealing = { keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } };
+const BOT = 'xoxb-mcp-bot';
+const APP = 'xapp-mcp-app';
+const slackbot = (enabled: boolean, available: boolean) => ({ client: 'slackbot', enabled, available, unavailableReason: available ? null : 'SLACK_NOT_CONNECTED' });
 const root = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 
 /** ADR-0103 §6 through the real app: the organization's MCP clients, none by default, changed by its administrator only, in its own subdocument. */
 describe('the MCP clients of the organization: /v1/mcp-clients', () => {
+  const slack = new FakeSlackServer({ botToken: BOT, appToken: APP, team: { id: 'T0042', name: 'Acme' }, botUserId: 'U0TASUKE' });
   let app: TestApp;
   let http: ReturnType<typeof request>;
   let admin: Headers;
@@ -30,11 +43,13 @@ describe('the MCP clients of the organization: /v1/mcp-clients', () => {
   let member: Headers;
 
   beforeAll(async () => {
-    app = await createTestApp({ agentAuth });
+    await slack.start();
+    app = await createTestApp({ agentAuth, secretSealing: sealing, slack: { apiUrl: slack.apiUrl } });
     http = request(app.app.getHttpServer());
   });
   afterAll(async () => {
     await app.close();
+    await slack.stop();
   });
 
   const connection = (): Connection => app.get<Connection>(MONGO_CONNECTION);
@@ -53,16 +68,24 @@ describe('the MCP clients of the organization: /v1/mcp-clients', () => {
     const memberId = await anAgent('Member');
     expectOk(await app.get(GrantProductRole).execute({ actor: root, agentId: memberId, productId, role: 'AGENT' }));
     member = await tokenOf(memberId);
+    slack.reset();
+    await http.delete('/v1/installation/slack').set(admin).expect(204);
   });
+
+  /** ADR-0054 §3: the Slack app of the installation, connected from its «Instalación» page. */
+  const connectSlack = async (): Promise<void> => {
+    await http.put('/v1/installation/slack').set(admin).send({ botToken: BOT, appToken: APP }).expect(200);
+  };
 
   it('enables no client while the organization never set it, and is never cached', async () => {
     const res = await http.get('/v1/mcp-clients').set(admin).expect(200);
 
-    expect(mcpClientsSchema.parse(res.body)).toEqual({ clients: [], updatedAt: null });
+    expect(mcpClientsSchema.parse(res.body)).toEqual({ clients: [], updatedAt: null, catalog: [slackbot(false, false)] });
     expect(res.headers['cache-control']).toBe('no-store');
   });
 
   it('is changed by the organization administrator in a subdocument of its own, and the change goes to the outbox with the list only', async () => {
+    await connectSlack();
     await http.put('/v1/installation/integration-content').set(admin).send({ contentInIntegrations: true }).expect(200);
     const before = await connection().collection('integration_settings').findOne({});
 
@@ -84,6 +107,7 @@ describe('the MCP clients of the organization: /v1/mcp-clients', () => {
   });
 
   it('leaves the list as it was when the message content changes', async () => {
+    await connectSlack();
     await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'slackbot' }] }).expect(200);
     const before = (await connection().collection('integration_settings').findOne({}))?.['mcpClients'] as unknown;
 
@@ -94,10 +118,34 @@ describe('the MCP clients of the organization: /v1/mcp-clients', () => {
   });
 
   it('reads the message content as off in a document that holds only the list', async () => {
+    await connectSlack();
     await http.put('/v1/mcp-clients').set(admin).send({ clients: [] }).expect(200);
     await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'slackbot' }] }).expect(200);
 
     expect((await http.get('/v1/installation/integration-content').set(admin).expect(200)).body).toEqual({ contentInIntegrations: false, updatedAt: null });
+  });
+
+  it('refuses to enable Slackbot while the installation has no Slack app connected (409), and keeps nothing', async () => {
+    const res = await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'slackbot' }] }).expect(409);
+
+    expect(problemDetailsSchema.parse(res.body).code).toBe('SLACK_NOT_CONNECTED');
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    expect(await connection().collection('integration_settings').countDocuments()).toBe(0);
+    expect(await connection().collection('outbox').countDocuments({ type: 'installation.mcp-clients-configured' })).toBe(0);
+  });
+
+  it('says where Slackbot stands as Slack is connected and disconnected, and always lets it be disabled', async () => {
+    await connectSlack();
+    expect(mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(admin).expect(200)).body).catalog).toEqual([slackbot(false, true)]);
+    expect(mcpClientsSchema.parse((await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'slackbot' }] }).expect(200)).body).catalog).toEqual([slackbot(true, true)]);
+
+    await http.delete('/v1/installation/slack').set(admin).expect(204);
+
+    expect(mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(productAdmin).expect(200)).body)).toMatchObject({ clients: [{ client: 'slackbot' }], catalog: [slackbot(true, false)] });
+    await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'slackbot' }] }).expect(200);
+    const disabled = await http.put('/v1/mcp-clients').set(admin).send({ clients: [] }).expect(200);
+    expect(mcpClientsSchema.parse(disabled.body)).toMatchObject({ clients: [], catalog: [slackbot(false, false)] });
+    expect(await connection().collection('outbox').countDocuments({ type: 'installation.mcp-clients-configured' })).toBe(2);
   });
 
   it('is read by a product administrator, who cannot change it', async () => {
@@ -143,5 +191,18 @@ describe('the MCP clients in the hosted version', () => {
 
     expect(problemDetailsSchema.parse((await http.get('/v1/mcp-clients').expect(401)).body).status).toBe(401);
     await http.get('/v1/installation/integration-content').expect(404);
+  });
+
+  it('never has Slack connected, so Slackbot is not available and cannot be enabled (ADR-0054 §7)', async () => {
+    const http = request(app.app.getHttpServer());
+    const tenantId = TenantId('00000000-0000-7000-a000-0000000000e1');
+    expectOk(await app.get<TenantRepository>(TENANT_REPOSITORY).save(expectOk(Tenant.create({ id: tenantId, slug: 'acme-mcp', name: 'Acme' }, app.get<ReservedTenantSlugs>(RESERVED_TENANT_SLUGS)))));
+    const actor: ActorRef = { ...root, tenantId };
+    const { agentId } = await app.get<TenantContext>(TENANT_CONTEXT).run(tenantId, async () => expectOk(await app.get(RegisterAgent).execute({ actor, displayName: 'Hosted admin' })));
+    await app.get<Connection>(MONGO_CONNECTION).collection('agents').updateOne({ displayName: 'Hosted admin' }, { $set: { tenantAdmin: true } });
+    const admin = { Authorization: `Bearer ${(await app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, tenantId)).accessToken}` };
+
+    expect(mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(admin).expect(200)).body).catalog).toEqual([slackbot(false, false)]);
+    expect(problemDetailsSchema.parse((await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'slackbot' }] }).expect(409)).body).code).toBe('SLACK_NOT_CONNECTED');
   });
 });

@@ -17,9 +17,25 @@ const mcpClientListSchema = z
   .max(MCP_CLIENT_IDS.length)
   .refine((entries) => new Set(entries.map((entry) => entry.client)).size === entries.length, { error: 'validation.duplicates' });
 
-/** ADR-0103 §6: the MCP clients the organization enabled, off by default (`updatedAt` null: never set, so none). */
+/** Why a known client cannot be enabled now, a fixed code: Slackbot needs the installation's Slack app (ADR-0077 §8, ADR-0103 §6). */
+export const MCP_CLIENT_UNAVAILABLE_REASONS = ['SLACK_NOT_CONNECTED'] as const;
+export type McpClientUnavailableReason = (typeof MCP_CLIENT_UNAVAILABLE_REASONS)[number];
+
+/**
+ * Where one known client stands: enabled or not, and whether it can be enabled now (`unavailableReason` says why not, `null` when it can). An enabled client
+ * may be unavailable (Slack was disconnected after Slackbot was enabled): it stays enabled, and can always be disabled.
+ */
+export const mcpClientStandingSchema = z
+  .object({ client: mcpClientIdSchema, enabled: z.boolean(), available: z.boolean(), unavailableReason: z.enum(MCP_CLIENT_UNAVAILABLE_REASONS).nullable() })
+  .meta({ id: 'McpClientStanding' });
+export type McpClientStanding = z.infer<typeof mcpClientStandingSchema>;
+
+/**
+ * ADR-0103 §6: the MCP clients the organization enabled, off by default (`updatedAt` null: never set, so none), and every client this build knows, in a fixed
+ * order, with where it stands (`catalog`): what a client needs to show the clients without asking anything else.
+ */
 export const mcpClientsSchema = z
-  .object({ clients: z.array(z.object({ client: mcpClientIdSchema })), updatedAt: z.iso.datetime().nullable() })
+  .object({ clients: z.array(z.object({ client: mcpClientIdSchema })), updatedAt: z.iso.datetime().nullable(), catalog: z.array(mcpClientStandingSchema) })
   .meta({ id: 'McpClients' });
 export type McpClients = z.infer<typeof mcpClientsSchema>;
 

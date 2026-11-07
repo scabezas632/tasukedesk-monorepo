@@ -18,3 +18,25 @@ export function canonicalMcpClients(entries: readonly McpClientEntry[]): readonl
 
 export const sameMcpClients = (a: readonly McpClientEntry[], b: readonly McpClientEntry[]): boolean =>
   a.length === b.length && a.every((entry, index) => entry.client === b[index]?.client);
+
+/** Why a client cannot be enabled now. Mirrors `MCP_CLIENT_UNAVAILABLE_REASONS` of `@tasuke/contracts`. */
+export type McpClientUnavailableReason = 'SLACK_NOT_CONNECTED';
+
+/** What each client needs from the installation: Slackbot works through its Slack app (ADR-0077 §8, scoped to Slackbot by ADR-0103 §6); `null`, nothing. */
+export const MCP_CLIENT_NEEDS: Readonly<Record<McpClientId, 'SLACK' | null>> = { slackbot: 'SLACK' };
+
+/** Where a known client stands: enabled or not, and whether it can be enabled now (with the reason when it cannot). */
+export interface McpClientStanding {
+  readonly client: McpClientId;
+  readonly enabled: boolean;
+  readonly available: boolean;
+  readonly unavailableReason: McpClientUnavailableReason | null;
+}
+
+/** Every known client, in the order of `MCP_CLIENT_IDS`, with where it stands given the enabled ones and whether Slack is connected. */
+export function mcpClientCatalog(enabled: readonly McpClientEntry[], slackConnected: boolean): readonly McpClientStanding[] {
+  return MCP_CLIENT_IDS.map((client) => {
+    const available = MCP_CLIENT_NEEDS[client] !== 'SLACK' || slackConnected;
+    return { client, enabled: enabled.some((entry) => entry.client === client), available, unavailableReason: available ? null : 'SLACK_NOT_CONNECTED' };
+  });
+}

@@ -20,7 +20,9 @@ import { ConfigureMcpClients, GetMcpClients } from './application/mcp-clients.js
 import type { IntegrationSettings } from './application/ports/integration-settings.js';
 import { IntegrationSettingSchema, MongoIntegrationSettings } from './infrastructure/persistence/mongo-integration-settings.js';
 import type { IntegrationSettingDoc } from './infrastructure/persistence/mongo-integration-settings.js';
-import { INTEGRATION_SETTINGS } from './installation.tokens.js';
+import type { SlackConnection } from './application/ports/slack-connection.js';
+import { INTEGRATION_SETTINGS, SLACK_CONNECTION } from './installation.tokens.js';
+import { SlackAppModule } from '../slack/slack-app.module.js';
 
 /** Registers the payload contract of every installation event before the dispatcher starts (ADR-0021). */
 @Injectable()
@@ -37,7 +39,7 @@ class InstallationEventRegistration implements OnModuleInit {
  * switch through `IntegrationContentSwitch` without importing the installation pages and what they need.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule],
+  imports: [MongoModule, EventingModule, SharedModule, SlackAppModule],
   providers: [
     InstallationEventRegistration,
     {
@@ -53,11 +55,11 @@ class InstallationEventRegistration implements OnModuleInit {
       inject: [INTEGRATION_SETTINGS, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     { provide: IntegrationContentSwitch, useFactory: (settings: IntegrationSettings) => new IntegrationContentSwitch(settings), inject: [INTEGRATION_SETTINGS] },
-    { provide: GetMcpClients, useFactory: (settings: IntegrationSettings) => new GetMcpClients(settings), inject: [INTEGRATION_SETTINGS] },
+    { provide: GetMcpClients, useFactory: (settings: IntegrationSettings, slack: SlackConnection) => new GetMcpClients(settings, slack), inject: [INTEGRATION_SETTINGS, SLACK_CONNECTION] },
     {
       provide: ConfigureMcpClients,
-      useFactory: (settings: IntegrationSettings, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory) => new ConfigureMcpClients(settings, events, uow, contexts),
-      inject: [INTEGRATION_SETTINGS, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (settings: IntegrationSettings, slack: SlackConnection, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory) => new ConfigureMcpClients(settings, slack, events, uow, contexts),
+      inject: [INTEGRATION_SETTINGS, SLACK_CONNECTION, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
   ],
   exports: [GetIntegrationContent, ConfigureIntegrationContent, IntegrationContentSwitch, GetMcpClients, ConfigureMcpClients],

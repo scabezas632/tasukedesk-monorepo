@@ -6535,9 +6535,46 @@
         ],
         "type": "string"
       },
+      "McpClientStanding": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "client": {
+            "enum": [
+              "slackbot"
+            ],
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "unavailableReason": {
+            "enum": [
+              "SLACK_NOT_CONNECTED"
+            ],
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "client",
+          "enabled",
+          "available",
+          "unavailableReason"
+        ],
+        "type": "object"
+      },
       "McpClients": {
         "additionalProperties": false,
         "properties": {
+          "catalog": {
+            "items": {
+              "$ref": "#/components/schemas/McpClientStanding"
+            },
+            "type": "array"
+          },
           "clients": {
             "items": {
               "additionalProperties": false,
@@ -6565,7 +6602,8 @@
         },
         "required": [
           "clients",
-          "updatedAt"
+          "updatedAt",
+          "catalog"
         ],
         "type": "object"
       },
@@ -25066,6 +25104,16 @@
               }
             },
             "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {
