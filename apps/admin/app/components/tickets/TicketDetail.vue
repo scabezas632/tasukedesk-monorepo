@@ -4,6 +4,7 @@ import type { AgentMe, Attachment, CommonReply, MessageBodyFormat } from '@tasuk
 import type { Lookup } from '../../utils/directory';
 import { UNKNOWN, cellText } from '../../utils/directory';
 import { canLinkTicket } from '../../utils/escalations';
+import { useProductCalendarZone } from '../../composables/useProductCalendarZone';
 import { administersProduct } from '../../utils/navigation';
 import { PRODUCT_PARAMETER } from '../../utils/product-address';
 import { problemCode } from '../../utils/problem';
@@ -201,6 +202,8 @@ watch(
 
 const ticket = computed(() => store.state.ticket);
 const automationRuleName = useAutomationRuleNames(computed(() => ticket.value?.productId), activityRevision);
+/** ADR-0102 §5.4: the zone of the product's SLA calendar, for the header's dual-time hint. */
+const productZone = useProductCalendarZone(computed(() => ticket.value?.productId));
 /** The open escalations of the ticket, as its panel last read them: a move to SOLVED refused by its validator then says why in so many words (golden rule 6). */
 const openEscalations = ref(0);
 const escalations = useTemplateRef<{ openEscalate: () => void; openLink: () => void }>('escalations');
@@ -508,6 +511,7 @@ const onTouchEnd = (event: TouchEvent): void => {
         :can-edit="capabilities.subject"
         :saving="store.state.busy"
         :can-link-company="capabilities.linkCompany"
+        :product-zone="productZone"
         @change-subject="changeSubject"
         @link-company="openCompanyLink"
       >

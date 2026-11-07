@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { computed, effectScope, ref } from 'vue';
 import type { AgentMe, AgentPreferences } from '@tasuke/sdk';
 import { followAgentPreferences, forgetAgentPreferences, useAgentPreferences } from '../useAgentPreferences';
+import { displayTimeZone, setDisplayTimeZone } from '../../utils/format';
 import { LAYOUT_STORAGE_KEY } from '../../utils/inbox-layout';
 import { THEME_STORAGE_KEY } from '../../utils/theme-preference';
 
@@ -102,5 +103,13 @@ describe('the panel follows the agent’s preferences from the API (ADR-0102 §5
     await flushPromises();
     expect(api).toHaveBeenCalledWith('/api/me/preferences', { method: 'PATCH', body: { locale: 'en' } });
     expect(locale.value).toBe('en');
+  });
+  it('shows dates in the agent’s time zone once the API says it (ADR-0102 §5.4)', async () => {
+    window.localStorage.setItem('tasuke.preferences.migrated.agent-zone', '1');
+    follow();
+    me.value = { ...agentWith({ ...defaults, timeZone: 'Asia/Tokyo' }), id: 'agent-zone' };
+    await flushPromises();
+    expect(displayTimeZone()).toBe('Asia/Tokyo');
+    setDisplayTimeZone(null);
   });
 });

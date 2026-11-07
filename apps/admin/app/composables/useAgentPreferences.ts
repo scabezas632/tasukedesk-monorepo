@@ -1,6 +1,7 @@
 import { computed, nextTick, shallowRef, watch } from 'vue';
 import type { ComputedRef } from 'vue';
 import type { AgentPreferences } from '@tasuke/sdk';
+import { setDisplayTimeZone } from '../utils/format';
 import { browserLocaleOf, isMigrated, localPreferences, markMigrated, migrationOf, storeInboxCopy } from '../utils/agent-preferences';
 import { readStoredLayout, storeLayout } from '../utils/inbox-layout';
 import { preferenceWrites } from '../utils/preference-writes';
@@ -47,7 +48,7 @@ export function useAgentPreferences(): { readonly preferences: ComputedRef<Agent
 
 /**
  * The layout's half (`layouts/default.vue`): it adopts every read of `GET /v1/me`, moves this browser's older choices to the API once, and applies the preferences:
- * the theme and the language at once, the inbox's copy for the next first paint. The pages read `useAgentPreferences().preferences` for the rest.
+ * the theme, the language and the time zone of the dates at once, the inbox's copy for the next first paint. The pages read `useAgentPreferences().preferences` for the rest.
  */
 export function followAgentPreferences(): void {
   const { agent } = useWorkspace();
@@ -86,6 +87,7 @@ export function followAgentPreferences(): void {
       if (writes.value === undefined) return; // this browser's copy: already applied by the head script and the i18n cookie
       if (theme.preference.value !== next.theme) theme.choose(next.theme);
       if (next.locale !== null && locale.value !== next.locale) void setLocale(next.locale);
+      setDisplayTimeZone(next.timeZone); // ADR-0102 §5.4: the dates the panel shows; none chosen, the browser's
       storeInboxCopy(next);
     },
     { immediate: true },

@@ -2,7 +2,8 @@
 import { mount } from '@vue/test-utils';
 import { defineComponent, h, nextTick } from 'vue';
 import es from '../../../../i18n/locales/es.json';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setDisplayTimeZone } from '../../../utils/format';
 import TicketHeader from '../TicketHeader.vue';
 import { NOW, lookup, ticket } from './fixtures';
 
@@ -280,5 +281,23 @@ describe('the SLA of the open ticket', () => {
     const deleted = header({ sla: { firstResponse: running, resolution: running, policyId: 'p1', policyName: null, policyDeleted: true } });
     expect(deleted.get('.head__line [data-part="sla-applied-policy"]').text()).toBe(es.tickets.sla.policy.deleted);
     expect(header().find('[data-part="sla-applied-policy"]').exists()).toBe(false);
+  });
+  // ADR-0102 §5.4: the clocks keep the product's calendar, so where the agent's zone reads a due moment differently the header also says it in the product's zone.
+  describe('in the agent’s time zone', () => {
+    afterEach(() => setDisplayTimeZone(null));
+    const running = { state: 'RUNNING', standing: 'ON_TIME', dueAt: due(50), breachedAt: null, metAt: null } as const;
+
+    it('adds the due moment in the product’s zone when it differs from the agent’s', () => {
+      setDisplayTimeZone('Europe/Madrid');
+      const wrapper = header({ sla: { firstResponse: running, resolution: running } }, { productZone: 'America/Santiago' });
+      expect(wrapper.get('.head__line [data-part="sla-product-time"]').text()).toBe('09:50 en Santiago');
+    });
+
+    it('adds nothing when both zones read it alike, or the product’s zone is not known', () => {
+      setDisplayTimeZone('America/Santiago');
+      expect(header({ sla: { firstResponse: running, resolution: running } }, { productZone: 'America/Santiago' }).find('[data-part="sla-product-time"]').exists()).toBe(false);
+      setDisplayTimeZone('Europe/Madrid');
+      expect(header({ sla: { firstResponse: running, resolution: running } }).find('[data-part="sla-product-time"]').exists()).toBe(false);
+    });
   });
 });

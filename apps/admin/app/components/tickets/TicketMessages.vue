@@ -6,7 +6,7 @@ import { commonReplyUrl } from '../../utils/common-replies';
 import { cellText } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import { bounceReasonKey, secondsUntil } from '../../utils/delivery';
-import { formatDateTime } from '../../utils/format';
+import { formatDateTime, zoneOption } from '../../utils/format';
 import { attachmentUrl, formatBytes, isDownloadable, isExpired, isPreviewable } from '../../utils/attachments';
 import { signatureFileUrl } from '../../utils/reply-settings';
 import { inlineAttachmentIds } from '../../utils/rich-text';
@@ -113,7 +113,7 @@ onBeforeUnmount(() => {
 function heldText(commonReplyId: string): string {
   const found = commonReplies.value[commonReplyId];
   if (found?.status === 'PREPARING') return t('tickets.delivery.commonReply.preparing');
-  if (found?.status === 'RELEASED' && found.sendAt !== null) return t('tickets.delivery.commonReply.at', { time: new Intl.DateTimeFormat(locale.value, { timeStyle: 'medium' }).format(new Date(found.sendAt)) });
+  if (found?.status === 'RELEASED' && found.sendAt !== null) return t('tickets.delivery.commonReply.at', { time: new Intl.DateTimeFormat(locale.value, { timeStyle: 'medium', ...zoneOption() }).format(new Date(found.sendAt)) });
   return t('tickets.delivery.commonReply.together');
 }
 const timeline = computed(() => mergeTimeline(props.messages, props.facts));

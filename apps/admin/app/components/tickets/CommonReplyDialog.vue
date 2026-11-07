@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
+import { zoneOption } from '../../utils/format';
 import type { AgentMe, AgentTicketView, CommonReply, CommonReplySent, Escalation, RelatedTicket, ReplySettings } from '@tasuke/sdk';
 import { startPolling } from '../../composables/usePolling';
 import { useNow } from '../../composables/useNow';
@@ -266,7 +267,7 @@ watch(
   { immediate: true },
 );
 
-const time = (iso: string): string => new Intl.DateTimeFormat(locale.value, { timeStyle: 'medium' }).format(new Date(iso));
+const time = (iso: string): string => new Intl.DateTimeFormat(locale.value, { timeStyle: 'medium', ...zoneOption() }).format(new Date(iso));
 const statusLine = computed(() => {
   const current = record.value;
   if (current === undefined) return '';

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef } from 'vue';
+import { slaBadge } from '../../utils/sla-badge';
+import { productZoneTime } from '../../utils/sla-zone';
 import type { AgentTicketView } from '@tasuke/sdk';
 import { cellText } from '../../utils/directory';
 import { problemMessageKey } from '../../utils/problem';
@@ -19,9 +21,22 @@ import UiNotice from '../ui/UiNotice.vue';
  * in its default slot (`TicketFields`), under the customer, so each is shown once and changed in place.
  * The subject can be rewritten by the owner team (`canEdit`); it is internal, the customer never sees it.
  */
-const props = withDefaults(defineProps<{ ticket: AgentTicketView; lookup: Lookup; now: number; canEdit: boolean; saving: boolean; canLinkCompany?: boolean }>(), { canLinkCompany: false });
+const props = withDefaults(
+  defineProps<{ ticket: AgentTicketView; lookup: Lookup; now: number; canEdit: boolean; saving: boolean; canLinkCompany?: boolean; productZone?: string | undefined }>(),
+  { canLinkCompany: false, productZone: undefined },
+);
 const emit = defineEmits<{ 'change-subject': [subject: string | null]; 'link-company': [] }>();
-const { t, te } = useI18n();
+const { t, te, locale } = useI18n();
+/**
+ * ADR-0102 §5.4: the clocks keep the product's calendar, so where the agent's zone reads the due moment of the badge differently, the header also says it in the
+ * product's zone («09:50 en Santiago»). Display only; nothing for a met or paused clock, or while the product's zone is unknown.
+ */
+const productTime = computed(() => {
+  const badge = slaBadge(props.ticket.sla ?? undefined, props.now, { order: ['firstResponse', 'resolution'] });
+  if (badge?.at === undefined || badge.tone === 'met') return undefined;
+  const hint = productZoneTime(badge.at, locale.value, props.productZone);
+  return hint === undefined ? undefined : t('tickets.sla.productTime', { time: hint.time, place: hint.place });
+});
 
 const editing = ref(false);
 const draft = ref('');
@@ -106,6 +121,11 @@ defineExpose({ settle });
           :now="now"
           with-met
         />
+        <span
+          v-if="productTime"
+          class="head__product-time"
+          data-part="sla-product-time"
+        >{{ productTime }}</span>
         <SlaPolicy
           v-if="ticket.sla"
           :sla="ticket.sla"
@@ -243,6 +263,14 @@ defineExpose({ settle });
 </template>
 
 <style scoped>
+/* The due moment in the product's zone, as quiet as the policy beside it: the badge urges, this only says the hour of the calendar the clock keeps. */
+.head__product-time {
+  font-size: var(--text-xs);
+  line-height: 1.25rem;
+  color: var(--color-ink-muted);
+  white-space: nowrap;
+}
+
 .head {
   display: flex;
   flex-wrap: wrap;

@@ -661,7 +661,8 @@
       "policy": {
         "named": "Policy: {name}",
         "deleted": "Policy deleted"
-      }
+      },
+      "productTime": "{time} in {place}"
     },
     "activity": {
       "label": "Activity",

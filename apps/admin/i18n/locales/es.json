@@ -661,7 +661,8 @@
       "policy": {
         "named": "Política: {name}",
         "deleted": "Política eliminada"
-      }
+      },
+      "productTime": "{time} en {place}"
     },
     "activity": {
       "label": "Actividad",

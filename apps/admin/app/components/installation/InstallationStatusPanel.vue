@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { zoneOption } from '../../utils/format';
 import type { InstallationStatus } from '@tasuke/sdk';
 import { checksOf, copyableFacts } from '../../utils/installation';
 import InstallationCopyField from './InstallationCopyField.vue';
@@ -14,7 +15,7 @@ const { t, te, locale } = useI18n();
 const checks = computed(() => checksOf(props.status.findings));
 const statusWord = (status: string): string => (te(`installation.status.${status}`) ? t(`installation.status.${status}`) : status);
 const summaryKey = computed(() => `installation.summary.${props.status.summary}`);
-const checkedAt = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(props.status.checkedAt)));
+const checkedAt = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'medium', ...zoneOption() }).format(new Date(props.status.checkedAt)));
 </script>
 
 <template>
