@@ -2,6 +2,7 @@ import type { CompanyRepository } from '../../contacts/domain/company.repository
 import type { ContactRepository } from '../../contacts/domain/contact.repository.js';
 import type { EscalationRepository } from '../../escalations/domain/escalation.repository.js';
 import type { ProductRepository } from '../../products/domain/product.repository.js';
+import { withoutAddresses } from '../../ticketing/application/customer-address-redaction.js';
 import type { AgentDirectory } from '../../ticketing/application/ports/agent.directory.js';
 import type { AttachmentRepository } from '../../ticketing/domain/attachment.repository.js';
 import type { MessageRepository } from '../../ticketing/domain/message.repository.js';
@@ -29,19 +30,6 @@ const EMAIL_MARK: Record<SlackLocale, string> = { es: '[correo del cliente]', en
 /** ADR-0087 §9: how an inline image of a message written in the panel reads in Slack (never the image), in the installation's language. */
 const IMAGE_LABEL: Record<SlackLocale, (alt: string) => string> = { es: (alt) => `[imagen: ${alt}]`, en: (alt) => `[image: ${alt}]` };
 
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/**
- * ADR-0070 §6: the EXACT addresses given (any letter case: an address is the same in every case) replaced by `mark`. No generic pattern: another address a
- * person wrote (a product's support address, say) is legitimate data and stays.
- */
-function withoutAddresses(text: string, addresses: readonly string[], mark: string): string {
-  const wanted = addresses.filter((address) => address.trim() !== '');
-  if (wanted.length === 0) return text;
-  // The longest first, so that an address inside another one never leaves a piece of the longer one behind.
-  const pattern = new RegExp([...wanted].sort((a, b) => b.length - a.length).map(escapeRegExp).join('|'), 'giu');
-  return text.replace(pattern, () => mark);
-}
 
 /**
  * ADR-0070 §2: the text of a step as the escalation keeps it now. A closing text only for the way it closed; a question or an answer only of the request the
@@ -96,14 +84,16 @@ export class StoreTicketDigests implements TicketDigests {
     const company = ticket.contact.companyId === null ? undefined : await this.sources.companies.findById(ticket.contact.companyId);
     const assignee = ticket.assigneeId === null ? undefined : await this.sources.agents.displayNameOf(ticket.assigneeId);
     const statusCategory: StatusCategory | null = ticket.state.type === 'PRODUCT' ? ticket.state.statusCategory : null;
+    const addresses = await this.addressesOf([ticket]);
     return {
       id: ticket.id,
       number: ticket.number,
       productId: ticket.productId,
       productName: product?.isSome() === true ? product.unwrap().toSnapshot().name : null,
-      subject: this.redacted(ticket.subject ?? (ticket.excerpt === '' ? null : ticket.excerpt), await this.addressesOf([ticket])),
-      contactName: ticket.contact.displayName,
-      companyName: company?.isSome() === true ? company.unwrap().toSnapshot().name : null,
+      subject: this.redacted(ticket.subject ?? (ticket.excerpt === '' ? null : ticket.excerpt), addresses),
+      // Golden rule 7: a sender may set the name to the address itself (`From: "ana@cliente.cl" <ana@cliente.cl>`), and a company is named by a person.
+      contactName: withoutAddresses(ticket.contact.displayName, addresses, this.mark),
+      companyName: this.redacted(company?.isSome() === true ? company.unwrap().toSnapshot().name : null, addresses),
       assigneeName: assignee?.isSome() === true ? assignee.unwrap() : null,
       statusCategory,
     };
@@ -159,6 +149,7 @@ export class StoreTicketDigests implements TicketDigests {
     const text = found.unwrap().bodyFormat === 'MARKDOWN' ? found.unwrap().plainText(this.imageLabel) : found.unwrap().textWithoutSignature();
     const foundTicket = await this.sources.tickets.findById(message.ticketId);
     const ticket = foundTicket.isSome() ? foundTicket.unwrap().toSnapshot() : undefined;
+    const addresses = ticket === undefined ? [] : await this.addressesOf([ticket]);
     let authorName: string | null;
     if (message.author.type === 'AGENT') {
       const name = await this.sources.agents.displayNameOf(message.author.id);
@@ -166,14 +157,14 @@ export class StoreTicketDigests implements TicketDigests {
     } else if (message.author.type === 'AUTOMATION') {
       authorName = null; // ADR-0085 §3: a note of a rule, mirrored as support's without a person's name (the rule's name is configuration, not looked up here)
     } else {
-      authorName = ticket !== undefined && ticket.contactId === message.author.id ? ticket.contact.displayName : null;
+      authorName = ticket !== undefined && ticket.contactId === message.author.id ? withoutAddresses(ticket.contact.displayName, addresses, this.mark) : null;
     }
     return {
       ticketId: message.ticketId,
       visibility: message.visibility,
       author: message.author.type === 'AGENT' || message.author.type === 'AUTOMATION' ? 'AGENT' : 'CUSTOMER',
       authorName,
-      body: withoutAddresses(text, ticket === undefined ? [] : await this.addressesOf([ticket]), this.mark),
+      body: withoutAddresses(text, addresses, this.mark),
       attachments: message.attachmentIds.length,
     };
   }

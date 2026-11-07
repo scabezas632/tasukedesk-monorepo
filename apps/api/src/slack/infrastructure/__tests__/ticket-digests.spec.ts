@@ -154,6 +154,19 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 Â
     });
   });
 
+  it('replaces it in the contact name, which a sender may set to the address itself (golden rule 7)', async () => {
+    const named = aTriageTicket({ contactId: CONTACT, contact: { companyId: null, displayName: SNAPSHOT_EMAIL.toUpperCase(), email: SNAPSHOT_EMAIL } });
+    await run(() => tickets.save(Ticket.fromSnapshot(named)));
+    await run(() =>
+      messages.save(
+        Message.fromSnapshot({ id: MESSAGE, version: 0, ticketId: named.id, visibility: 'PUBLIC', author: { type: 'CONTACT', id: CONTACT }, body: 'Hola', createdAt: new Date('2026-10-20T10:00:00Z'), reply: null, attachmentIds: [] }),
+      ),
+    );
+
+    expect((await run(() => digests.ticketOf(named.id)))?.contactName).toBe('[correo del cliente]');
+    expect((await run(() => digests.messageOf(MESSAGE)))?.authorName).toBe('[correo del cliente]');
+  });
+
   it('replaces it in the subject the parent shows', async () => {
     expect((await run(() => digests.ticketOf(ticketId)))?.subject).toBe('Escribe a [correo del cliente]');
   });

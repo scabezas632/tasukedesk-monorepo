@@ -5,6 +5,7 @@ import type { StatusCatalogRepository } from '../../products/domain/status-catal
 import type { TopicTreeRepository } from '../../products/domain/topic-tree.repository.js';
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
+import { CUSTOMER_EMAIL_MARK, withoutAddresses } from '../application/customer-address-redaction.js';
 import type { AgentDirectory } from '../application/ports/agent.directory.js';
 import type { TicketFacts, TicketFactsReader } from '../application/ports/ticket-facts.reader.js';
 import type { TicketSnapshot } from '../domain/ticket.js';
@@ -20,21 +21,8 @@ export interface TicketFactsSources {
   readonly agents: AgentDirectory;
 }
 
-/** ADR-0070 §6: what stands for the customer's e-mail in a text that leaves the panel. A constant: the tools answer an assistant, not a person's locale. */
-export const CUSTOMER_EMAIL_MARK = "[customer's e-mail]";
-
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/**
- * ADR-0070 §6: the EXACT addresses given (any letter case) replaced by the mark, the longest first so no piece of a longer one is left behind. No generic
- * pattern: another address a person wrote (a support address) is legitimate data and stays.
- */
-function withoutAddresses(text: string, addresses: readonly string[]): string {
-  const wanted = addresses.filter((address) => address.trim() !== '');
-  if (wanted.length === 0) return text;
-  const pattern = new RegExp([...wanted].sort((a, b) => b.length - a.length).map(escapeRegExp).join('|'), 'giu');
-  return text.replace(pattern, () => CUSTOMER_EMAIL_MARK);
-}
+/** ADR-0070 §6: the exact e-mails of the contact replaced by the constant mark of the tools (they answer an assistant, not a person's locale). */
+const redacted = (text: string, addresses: readonly string[]): string => withoutAddresses(text, addresses, CUSTOMER_EMAIL_MARK);
 
 const nameOr = (found: Option<string> | undefined): string | null => (found !== undefined && found.isSome() ? found.unwrap() : null);
 
@@ -67,9 +55,10 @@ export class StoreTicketFacts implements TicketFactsReader {
       ticketId: ticket.id,
       number: ticket.number,
       productName,
-      subject: ticket.subject === null ? null : withoutAddresses(ticket.subject, addresses),
-      contactName: ticket.contact.displayName,
-      companyName,
+      subject: ticket.subject === null ? null : redacted(ticket.subject, addresses),
+      // Golden rule 7: a sender may set the name to the address itself (`From: "ana@cliente.cl" <ana@cliente.cl>`), and a company is named by a person.
+      contactName: redacted(ticket.contact.displayName, addresses),
+      companyName: companyName === null ? null : redacted(companyName, addresses),
       statusName,
       topicName,
       assigneeName,

@@ -116,6 +116,16 @@ describe('StoreTicketFacts', () => {
     expect(JSON.stringify(read)).not.toMatch(/CANARY|jane\.canary|new-acme/iu);
   });
 
+  it('replaces the exact e-mails of its contact in the contact and company names too (golden rule 7: a sender may use the address as the name)', async () => {
+    await run(async () => expectOk(await companies.save(Company.fromSnapshot({ id: COMPANY, version: 1, name: `Acme <${CURRENT_EMAIL}>`, domains: [] }))));
+    const ticket = await stored(aProductTicket({ contact: { companyId: COMPANY, displayName: SNAPSHOT_EMAIL.toUpperCase(), email: SNAPSHOT_EMAIL } }));
+
+    const read = await run(() => facts.factsOf(ticket.id));
+
+    expect(read.isSome() && read.unwrap()).toMatchObject({ contactName: "[customer's e-mail]", companyName: "Acme <[customer's e-mail]>" });
+    expect(JSON.stringify(read)).not.toMatch(/jane\.canary|new-acme/iu);
+  });
+
   it('never falls back on the excerpt of the first message: no working subject reads as none', async () => {
     const ticket = await stored(aProductTicket({ subject: null }));
 
