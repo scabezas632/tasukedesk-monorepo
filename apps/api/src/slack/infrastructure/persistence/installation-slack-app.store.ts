@@ -1,7 +1,7 @@
 import { Schema } from 'mongoose';
 import type { Connection, Model } from 'mongoose';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
-import type { StoredSlackApp, StoredSlackAppStore } from '../installation-slack-app.js';
+import type { StoredSlackApp, StoredSlackAppStore, StoredSlackAppTokens } from '../installation-slack-app.js';
 
 /** In the directory database (ADR-0030 §3): the installation's own Slack app (ADR-0054 §3), one document. Not data of a tenant: the app serves the installation. */
 export const INSTALLATION_SLACK_APP_COLLECTION = 'installation_slack_app';
@@ -38,33 +38,58 @@ const InstallationSlackAppSchema = new Schema<InstallationSlackAppDoc>(
 export const installationSlackAppModelOf = (directory: Connection): Model<InstallationSlackAppDoc> =>
   (directory.models['InstallationSlackApp'] as Model<InstallationSlackAppDoc> | undefined) ?? directory.model<InstallationSlackAppDoc>('InstallationSlackApp', InstallationSlackAppSchema);
 
-/** `StoredSlackAppStore` over the directory database: read, replaced and deleted whole, outside any unit of work. */
+const appOf = (doc: InstallationSlackAppDoc): StoredSlackApp => ({
+  botToken: doc.botToken as SealedSecret,
+  appToken: doc.appToken as SealedSecret,
+  workspace: { teamId: doc.teamId, teamName: doc.teamName, botUserId: doc.botUserId },
+  connectedAt: doc.connectedAt,
+  ...(doc.signingSecret === undefined || doc.signingSecret === null ? {} : { signingSecret: doc.signingSecret as SealedSecret }),
+});
+
+/**
+ * `StoredSlackAppStore` over the directory database, outside any unit of work. Each write is one atomic update of its own fields (ADR-0077 §5): a token save
+ * never rewrites the signing secret and a signing secret save never rewrites the tokens, so two replicas saving at once never undo each other.
+ */
 export class MongoInstallationSlackAppStore implements StoredSlackAppStore {
   constructor(private readonly apps: Model<InstallationSlackAppDoc>) {}
 
   async get(): Promise<StoredSlackApp | undefined> {
     const doc = await this.apps.findById(ID).session(null).lean().exec();
-    if (doc === null) return undefined;
-    return {
-      botToken: doc.botToken as SealedSecret,
-      appToken: doc.appToken as SealedSecret,
-      workspace: { teamId: doc.teamId, teamName: doc.teamName, botUserId: doc.botUserId },
-      connectedAt: doc.connectedAt,
-      ...(doc.signingSecret === undefined || doc.signingSecret === null ? {} : { signingSecret: doc.signingSecret as SealedSecret }),
-    };
+    return doc === null ? undefined : appOf(doc);
   }
 
-  async put(app: StoredSlackApp): Promise<void> {
-    const doc = {
-      botToken: app.botToken,
-      appToken: app.appToken,
-      teamId: app.workspace.teamId,
-      teamName: app.workspace.teamName,
-      botUserId: app.workspace.botUserId,
-      connectedAt: app.connectedAt,
-      ...(app.signingSecret === undefined ? {} : { signingSecret: app.signingSecret }),
-    };
-    await this.apps.replaceOne({ _id: ID }, doc, { upsert: true }).session(null).exec();
+  async putTokens(app: StoredSlackAppTokens): Promise<StoredSlackApp> {
+    const { teamId, teamName, botUserId } = app.workspace;
+    // An update pipeline, so the stored workspace decides in the same write whether the signing secret stays. Values are `$literal`: never read as paths.
+    const literal = (value: string | Date) => ({ $literal: value });
+    const doc = await this.apps
+      .findOneAndUpdate(
+        { _id: ID },
+        [
+          {
+            $set: {
+              botToken: literal(app.botToken),
+              appToken: literal(app.appToken),
+              teamId: literal(teamId),
+              teamName: literal(teamName),
+              botUserId: literal(botUserId),
+              connectedAt: literal(app.connectedAt),
+              signingSecret: { $cond: [{ $eq: ['$teamId', literal(teamId)] }, '$signingSecret', '$$REMOVE'] },
+            },
+          },
+        ],
+        { upsert: true, returnDocument: 'after', updatePipeline: true },
+      )
+      .session(null)
+      .lean()
+      .exec();
+    if (doc === null) throw new Error('The Slack app was not stored');
+    return appOf(doc);
+  }
+
+  async putSigningSecret(signingSecret: SealedSecret): Promise<StoredSlackApp | undefined> {
+    const doc = await this.apps.findOneAndUpdate({ _id: ID }, { $set: { signingSecret } }, { returnDocument: 'after' }).session(null).lean().exec();
+    return doc === null ? undefined : appOf(doc);
   }
 
   async delete(): Promise<void> {

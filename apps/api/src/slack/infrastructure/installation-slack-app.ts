@@ -25,9 +25,19 @@ export interface StoredSlackApp {
   readonly signingSecret?: SealedSecret;
 }
 
+/** The tokens and the workspace of the stored app: what a token save writes. */
+export type StoredSlackAppTokens = Omit<StoredSlackApp, 'signingSecret'>;
+
+/**
+ * The one stored app. Each write touches its own fields only, in one atomic step, so a token save and a signing secret save that race never lose each other,
+ * and both answer the app as stored after them (what the snapshot is then set from).
+ */
 export interface StoredSlackAppStore {
   get(): Promise<StoredSlackApp | undefined>;
-  put(app: StoredSlackApp): Promise<void>;
+  /** Writes the tokens and the workspace; the stored signing secret stays when the workspace is the same one and goes otherwise (it belongs to that app). */
+  putTokens(app: StoredSlackAppTokens): Promise<StoredSlackApp>;
+  /** Writes the signing secret of the stored app only; `undefined` (and nothing written) when no app is stored. */
+  putSigningSecret(signingSecret: SealedSecret): Promise<StoredSlackApp | undefined>;
   delete(): Promise<void>;
 }
 
@@ -95,19 +105,12 @@ export class InstallationSlackApp implements SlackAppSettings {
   }
 
   async reload(): Promise<void> {
-    const { enabled, store, sealer } = this.options;
+    const { enabled, store } = this.options;
     if (!enabled) return;
     const read = ++this.reads;
     const found = await store.get();
     const next: Snapshot | undefined =
-      found === undefined
-        ? undefined
-        : {
-            tokens: { botToken: await sealer.unseal(found.botToken, SLACK_BOT_TOKEN_CONTEXT), appToken: await sealer.unseal(found.appToken, SLACK_APP_TOKEN_CONTEXT) },
-            workspace: found.workspace,
-            connectedAt: found.connectedAt,
-            signingSecret: found.signingSecret === undefined ? undefined : await sealer.unseal(found.signingSecret, SLACK_SIGNING_SECRET_CONTEXT),
-          };
+      found === undefined ? undefined : { tokens: await this.tokensOf(found), workspace: found.workspace, connectedAt: found.connectedAt, signingSecret: await this.signingSecretOf(found) };
     this.applyRead(read, next);
   }
 
@@ -118,26 +121,22 @@ export class InstallationSlackApp implements SlackAppSettings {
     if (bot.isErr()) return bot;
     const app = await this.options.sealer.seal(tokens.appToken, SLACK_APP_TOKEN_CONTEXT);
     if (app.isErr()) return app;
-    // The signing secret belongs to the app: new tokens of the same workspace keep the one in use, another workspace's app starts without one (ADR-0077 §5).
-    const keptPlain = this.snapshot?.workspace.teamId === workspace.teamId ? this.snapshot.signingSecret : undefined;
-    const kept = keptPlain === undefined ? undefined : await this.options.sealer.seal(keptPlain, SLACK_SIGNING_SECRET_CONTEXT);
-    if (kept !== undefined && kept.isErr()) return Err(kept.unwrapErr());
-    const signingSecret = kept?.unwrap();
-    await this.options.store.put({ botToken: bot.unwrap(), appToken: app.unwrap(), workspace, connectedAt: at, ...(signingSecret === undefined ? {} : { signingSecret }) });
+    // The signing secret belongs to the app (ADR-0077 §5): the store keeps it for new tokens of the same workspace and drops it for another, from what it holds.
+    const stored = await this.options.store.putTokens({ botToken: bot.unwrap(), appToken: app.unwrap(), workspace, connectedAt: at });
+    const signingSecret = await this.signingSecretOf(stored);
     // Numbered once written: a read that started before the write may answer the old app, and must lose.
-    this.applyRead(++this.reads, { tokens, workspace, connectedAt: at, signingSecret: keptPlain });
+    this.applyRead(++this.reads, { tokens, workspace, connectedAt: at, signingSecret });
     return Ok(undefined);
   }
 
   async saveSigningSecret(secret: string): Promise<Result<void, SecretSealingNotConfiguredError | SlackNotConnectedError>> {
     if (!this.options.enabled) throw new Error('This installation does not use a Slack app saved from the panel');
-    const stored = await this.options.store.get();
-    if (stored === undefined) return Err(new SlackNotConnectedError());
     const sealed = await this.options.sealer.seal(secret, SLACK_SIGNING_SECRET_CONTEXT);
     if (sealed.isErr()) return Err(sealed.unwrapErr());
-    await this.options.store.put({ ...stored, signingSecret: sealed.unwrap() });
-    const tokens = { botToken: await this.options.sealer.unseal(stored.botToken, SLACK_BOT_TOKEN_CONTEXT), appToken: await this.options.sealer.unseal(stored.appToken, SLACK_APP_TOKEN_CONTEXT) };
-    this.applyRead(++this.reads, { tokens, workspace: stored.workspace, connectedAt: stored.connectedAt, signingSecret: secret });
+    // Written next to whatever tokens are stored now (another replica may have saved new ones): only the store says whether an app is connected.
+    const stored = await this.options.store.putSigningSecret(sealed.unwrap());
+    if (stored === undefined) return Err(new SlackNotConnectedError());
+    this.applyRead(++this.reads, { tokens: await this.tokensOf(stored), workspace: stored.workspace, connectedAt: stored.connectedAt, signingSecret: secret });
     return Ok(undefined);
   }
 
@@ -157,6 +156,15 @@ export class InstallationSlackApp implements SlackAppSettings {
 
   onModuleDestroy(): void {
     clearInterval(this.timer);
+  }
+
+  private async tokensOf(stored: StoredSlackApp): Promise<SlackTokens> {
+    const { sealer } = this.options;
+    return { botToken: await sealer.unseal(stored.botToken, SLACK_BOT_TOKEN_CONTEXT), appToken: await sealer.unseal(stored.appToken, SLACK_APP_TOKEN_CONTEXT) };
+  }
+
+  private async signingSecretOf(stored: StoredSlackApp): Promise<string | undefined> {
+    return stored.signingSecret === undefined ? undefined : this.options.sealer.unseal(stored.signingSecret, SLACK_SIGNING_SECRET_CONTEXT);
   }
 
   /** Sets the snapshot unless a newer read or write already did. */

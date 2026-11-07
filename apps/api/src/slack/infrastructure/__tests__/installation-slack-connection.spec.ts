@@ -14,7 +14,8 @@ const stored: StoredSlackApp = {
 
 const storeWith = (app: StoredSlackApp | undefined): StoredSlackAppStore => ({
   get: () => Promise.resolve(app),
-  put: () => Promise.resolve(),
+  putTokens: () => Promise.reject(new Error('not written here')),
+  putSigningSecret: () => Promise.resolve(app),
   delete: () => Promise.resolve(),
 });
 

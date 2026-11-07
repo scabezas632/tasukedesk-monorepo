@@ -1,33 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeSecretSealer } from '../../../../test/fakes/fake-secret-sealer.js';
+import { InMemoryInstallationSlackAppStore } from '../../../../test/fakes/in-memory-installation-slack-app-store.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { InstallationSlackApp, SLACK_APP_TOKEN_CONTEXT, SLACK_BOT_TOKEN_CONTEXT, SLACK_SIGNING_SECRET_CONTEXT } from '../installation-slack-app.js';
-import type { StoredSlackApp, StoredSlackAppStore } from '../installation-slack-app.js';
+import type { StoredSlackApp } from '../installation-slack-app.js';
 
 const AT = new Date('2026-10-13T12:00:00.000Z');
 const WORKSPACE = { teamId: 'T0001', teamName: 'Acme', botUserId: 'U0BOT' };
 
-class MemoryStore implements StoredSlackAppStore {
-  stored: StoredSlackApp | undefined;
-  failing = false;
-  get(): Promise<StoredSlackApp | undefined> {
-    return this.failing ? Promise.reject(new Error('down')) : Promise.resolve(this.stored);
-  }
-  put(app: StoredSlackApp): Promise<void> {
-    this.stored = app;
-    return Promise.resolve();
-  }
-  delete(): Promise<void> {
-    this.stored = undefined;
-    return Promise.resolve();
-  }
-}
-
 const sealed = (context: string, value: string): SealedSecret => `sealed(${context})${value}` as SealedSecret;
 const aStoredApp = (bot = 'xoxb-1', app = 'xapp-1'): StoredSlackApp => ({ botToken: sealed(SLACK_BOT_TOKEN_CONTEXT, bot), appToken: sealed(SLACK_APP_TOKEN_CONTEXT, app), workspace: WORKSPACE, connectedAt: AT });
 const make = (options: { enabled?: boolean; sealer?: FakeSecretSealer; reloadMs?: number } = {}) => {
-  const store = new MemoryStore();
+  const store = new InMemoryInstallationSlackAppStore();
   const logger = new FakeAppLogger();
   const app = new InstallationSlackApp({ store, sealer: options.sealer ?? new FakeSecretSealer(), enabled: options.enabled ?? true, logger, ...(options.reloadMs === undefined ? {} : { reloadMs: options.reloadMs }) });
   return { store, app, logger };

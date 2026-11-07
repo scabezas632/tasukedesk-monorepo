@@ -5,8 +5,8 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { Clock } from '../../shared/kernel/clock.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { InvalidSlackTokensError, SlackNotConnectedError } from '../domain/slack.errors.js';
-import type { SlackTokensRejectedError, SlackUnavailableError } from '../domain/slack.errors.js';
+import { InvalidSlackTokensError } from '../domain/slack.errors.js';
+import type { SlackNotConnectedError, SlackTokensRejectedError, SlackUnavailableError } from '../domain/slack.errors.js';
 import type { SlackAppSettings, SlackTokenVerifier, SlackWorkspace } from './ports/slack-app.js';
 import { slackAppManifest } from './slack-app-manifest.js';
 
@@ -63,7 +63,7 @@ export class SetSlackSigningSecret {
     const secret = command.signingSecret.trim().toLowerCase();
     if (!SIGNING_SECRET.test(secret)) return Err(new InvalidSlackTokensError('signingSecret'));
     if (!this.settings.canSeal()) return Err(new SecretSealingNotConfiguredError());
-    if (this.settings.current() === undefined) return Err(new SlackNotConnectedError());
+    // Whether an app is connected is the store's answer (`SlackNotConnectedError`), not this replica's last read, which can be behind another replica's save.
     return this.settings.saveSigningSecret(secret);
   }
 }

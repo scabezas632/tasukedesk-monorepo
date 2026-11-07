@@ -38,9 +38,11 @@ class FakeSettings implements SlackAppSettings {
     return Promise.resolve();
   }
   signingSecrets: string[] = [];
+  /** What the store holds, which can be ahead of this replica's `current()`; follows `connected` unless a test sets it. */
+  storedConnected: boolean | undefined;
   saveSigningSecret(secret: string): Promise<Result<void, SecretSealingNotConfiguredError | SlackNotConnectedError>> {
     if (!this.sealing) return Promise.resolve(Err(new SecretSealingNotConfiguredError()));
-    if (this.connected === undefined) return Promise.resolve(Err(new SlackNotConnectedError()));
+    if (!(this.storedConnected ?? this.connected !== undefined)) return Promise.resolve(Err(new SlackNotConnectedError()));
     this.signingSecrets.push(secret);
     return Promise.resolve(Ok(undefined));
   }
@@ -184,6 +186,14 @@ describe('the signing secret of the Slack app', () => {
     expectErr(await set.execute({ actor: admin, signingSecret: SECRET }), SlackNotConnectedError);
     settings.sealing = false;
     expectErr(await set.execute({ actor: admin, signingSecret: SECRET }), SecretSealingNotConfiguredError);
+  });
+
+  it('asks the store whether an app is connected, not what this replica last read (another replica may have connected it)', async () => {
+    settings.connected = undefined;
+    settings.storedConnected = true;
+
+    expectOk(await set.execute({ actor: admin, signingSecret: SECRET }));
+    expect(settings.signingSecrets).toEqual([SECRET]);
   });
 
   it('is the organization administrator only', async () => {
