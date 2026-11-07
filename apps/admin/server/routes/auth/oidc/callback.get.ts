@@ -1,10 +1,7 @@
-import { z } from 'zod';
-import { statesMatch } from '../../../utils/login-flow';
+import { oidcCallbackQuery, statesMatch } from '../../../utils/login-flow';
 import { oidcStateSession } from '../../../utils/oidc-state';
 import { finishSignIn, loginPage } from '../../../utils/panel-session';
 import { finishLink } from '../../../utils/identity-link';
-
-const query = z.object({ state: z.string().min(1).max(512), code: z.string().min(1).max(4096) });
 
 /**
  * The page an identity provider of the code flow sends the browser back to (`/auth/oidc/callback`, the `redirectUri` registered at the provider and in the API, docs/09), with `code`
@@ -24,7 +21,7 @@ export default defineEventHandler(async (event) => {
     console.warn('login_failed reason=provider_error');
     return sendRedirect(event, loginPage('SIGN_IN_CANCELLED'), 303);
   }
-  const parsed = query.safeParse(received);
+  const parsed = oidcCallbackQuery.safeParse(received);
   if (!parsed.success || !statesMatch(expected, parsed.data.state)) {
     console.warn('login_failed reason=state_mismatch');
     return sendRedirect(event, loginPage('LOGIN_STATE_INVALID'), 303);

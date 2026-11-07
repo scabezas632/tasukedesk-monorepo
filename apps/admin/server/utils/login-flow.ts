@@ -1,4 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { z } from 'zod';
 
 /** 256 random bits, URL-safe: it travels in a query string to the provider and comes back in a form field. */
 export const newLoginState = (): string => randomBytes(32).toString('base64url');
@@ -18,6 +19,9 @@ export function statesMatch(expected: string, received: string | undefined): boo
   const b = Buffer.from(received);
   return a.length === b.length && timingSafeEqual(a, b);
 }
+
+/** What a provider of the code flow hands back to `/auth/oidc/callback`, for a sign-in and for a link alike (ADR-0040, ADR-0102 §4.4): bounded, never logged. */
+export const oidcCallbackQuery = z.object({ state: z.string().min(1).max(512), code: z.string().min(1).max(4096) });
 
 /** The page of the panel an identity provider of the code flow sends the browser back to (`redirectUri`): it must be registered at the provider and in the API exactly (docs/09). */
 export const oidcCallbackUrl = (panelOrigin: string): string => `${panelOrigin}/auth/oidc/callback`;

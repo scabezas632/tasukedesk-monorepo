@@ -8,7 +8,7 @@ describe('the sound and pop-up of new notices (ADR-0102 §6.3)', () => {
   it('takes the first look as what is already there, and alerts only what arrives after it', async () => {
     let latest = [item('n1')];
     const alert = vi.fn();
-    const alerts = noticeAlerts({ latest: () => Promise.resolve(latest), preferences: () => undefined, alert });
+    const alerts = noticeAlerts({ sources: [() => Promise.resolve(latest)], preferences: () => undefined, alert });
     await alerts.check();
     expect(alert).not.toHaveBeenCalled();
     latest = [item('n2'), item('n1')];
@@ -20,7 +20,7 @@ describe('the sound and pop-up of new notices (ADR-0102 §6.3)', () => {
     let latest: BellItem[] = [];
     const alert = vi.fn();
     const prefs = { CUSTOMER_MESSAGE: { PANEL: false }, TICKET_ASSIGNED: { PANEL: false } };
-    const alerts = noticeAlerts({ latest: () => Promise.resolve(latest), preferences: () => prefs, alert });
+    const alerts = noticeAlerts({ sources: [() => Promise.resolve(latest)], preferences: () => prefs, alert });
     await alerts.check();
     latest = [item('n1', 'CUSTOMER_MESSAGE'), item('n2', 'TICKET_ASSIGNED'), item('n3', 'SLA_BREACHED')];
     await alerts.check();
@@ -30,7 +30,7 @@ describe('the sound and pop-up of new notices (ADR-0102 §6.3)', () => {
   it('says nothing when everything new is silenced, or already read', async () => {
     let latest: BellItem[] = [];
     const alert = vi.fn();
-    const alerts = noticeAlerts({ latest: () => Promise.resolve(latest), preferences: () => ({ CUSTOMER_MESSAGE: { PANEL: false } }), alert });
+    const alerts = noticeAlerts({ sources: [() => Promise.resolve(latest)], preferences: () => ({ CUSTOMER_MESSAGE: { PANEL: false } }), alert });
     await alerts.check();
     latest = [item('n1'), item('n2', 'ESCALATION_OPENED', true)];
     await alerts.check();
@@ -41,7 +41,7 @@ describe('the sound and pop-up of new notices (ADR-0102 §6.3)', () => {
     let latest: BellItem[] = [];
     let fail = false;
     const alert = vi.fn();
-    const alerts = noticeAlerts({ latest: async () => (fail ? Promise.reject(new Error('down')) : latest), preferences: () => undefined, alert });
+    const alerts = noticeAlerts({ sources: [async () => (fail ? Promise.reject(new Error('down')) : latest)], preferences: () => undefined, alert });
     await alerts.check();
     latest = [item('n1')];
     await alerts.check();
@@ -50,5 +50,27 @@ describe('the sound and pop-up of new notices (ADR-0102 §6.3)', () => {
     fail = false;
     await alerts.check();
     expect(alert).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads each list on its own: one that fails never keeps the other from alerting, and its first answer later is not news', async () => {
+    let tickets: BellItem[] = [item('t1')];
+    let accountDown = true;
+    const account: BellItem[] = [item('a1', 'AGENT_RENAMED')];
+    const alert = vi.fn();
+    const alerts = noticeAlerts({
+      sources: [() => Promise.resolve(tickets), async () => (accountDown ? Promise.reject(new Error('down')) : account)],
+      preferences: () => undefined,
+      alert,
+    });
+    await alerts.check();
+    tickets = [item('t2'), item('t1')];
+    await alerts.check();
+    expect(alert).toHaveBeenLastCalledWith([item('t2')]);
+    accountDown = false;
+    await alerts.check();
+    expect(alert).toHaveBeenCalledTimes(1);
+    account.unshift(item('a2', 'AGENT_RENAMED'));
+    await alerts.check();
+    expect(alert).toHaveBeenLastCalledWith([item('a2', 'AGENT_RENAMED')]);
   });
 });

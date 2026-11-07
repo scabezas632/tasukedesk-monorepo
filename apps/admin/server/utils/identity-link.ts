@@ -1,10 +1,9 @@
-import type { H3Error, H3Event } from 'h3';
-import { z } from 'zod';
-import { statesMatch } from './login-flow';
+import { isError } from 'h3';
+import type { H3Event } from 'h3';
+import { LOGIN_ERROR_CODES } from '../../shared/utils/login-error-codes';
+import { oidcCallbackQuery, statesMatch } from './login-flow';
 import { loginPage } from './panel-session';
 import { callApi } from './tasuke';
-
-const query = z.object({ state: z.string().min(1).max(512), code: z.string().min(1).max(4096) });
 
 /** The answers of a link the profile page has words for (`profile.access.link.<CODE>`); any other is `UNKNOWN`, so a code from outside is never reflected into a page. */
 const LINK_CODES: ReadonlySet<string> = new Set([
@@ -18,6 +17,15 @@ const LINK_CODES: ReadonlySet<string> = new Set([
 /** Where the link lands: the profile page, with the outcome in words it knows (`LINKED`, a refusal's code, or `UNKNOWN`). */
 export const profileLinkPage = (outcome: string): string => `/profile?${new URLSearchParams({ link: outcome }).toString()}`;
 
+/** The code of a BFF answer, when it has one. */
+const codeOf = (data: unknown): string | undefined => {
+  const code = (data as { code?: unknown } | undefined)?.code;
+  return typeof code === 'string' ? code : undefined;
+};
+
+/** An ended session (or a suspended organization) lands on the login with a code its page has words for; any other is `UNKNOWN`, never reflected. */
+const loginCodeOf = (code: string | undefined): string => (code !== undefined && LOGIN_ERROR_CODES.includes(code) ? code : 'UNKNOWN');
+
 /**
  * ADR-0102 §4.4: the return of a link the signed-in agent started (`/api/me/identities/link`). The state must be the one this browser sealed (used once), then the API
  * redeems the code for the agent of THIS session: no session is opened and the panel session stays as it was. A cancelled or forged return, and every refusal, lands on
@@ -28,7 +36,7 @@ export async function finishLink(event: H3Event, expected: string, received: Rec
     console.warn('identity_link_failed reason=provider_error');
     return sendRedirect(event, profileLinkPage('LINK_CANCELLED'), 303);
   }
-  const parsed = query.safeParse(received);
+  const parsed = oidcCallbackQuery.safeParse(received);
   if (!parsed.success || !statesMatch(expected, parsed.data.state)) {
     console.warn('identity_link_failed reason=state_mismatch');
     return sendRedirect(event, profileLinkPage('LINK_STATE_INVALID'), 303);
@@ -37,9 +45,13 @@ export async function finishLink(event: H3Event, expected: string, received: Rec
   try {
     await callApi(event, (client, options) => client.profileCompleteLink({ state, code }, options));
   } catch (error) {
-    const { statusCode, data } = error as H3Error<{ code?: unknown }>;
-    if (statusCode === 401) return sendRedirect(event, loginPage(typeof data?.code === 'string' ? data.code : 'SESSION_ENDED'), 303);
-    const refused = typeof data?.code === 'string' && LINK_CODES.has(data.code) ? data.code : 'UNKNOWN';
+    if (!isError(error)) {
+      console.warn('identity_link_failed reason=bff_fault'); // a fault of the BFF itself, not an answer of the API: said as UNKNOWN
+      return sendRedirect(event, profileLinkPage('UNKNOWN'), 303);
+    }
+    const code = codeOf(error.data);
+    if (error.statusCode === 401) return sendRedirect(event, loginPage(loginCodeOf(code)), 303);
+    const refused = code !== undefined && LINK_CODES.has(code) ? code : 'UNKNOWN';
     console.warn(`identity_link_failed reason=${refused}`);
     return sendRedirect(event, profileLinkPage(refused), 303);
   }

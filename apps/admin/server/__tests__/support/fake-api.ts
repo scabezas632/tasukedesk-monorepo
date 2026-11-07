@@ -54,8 +54,8 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
   for await (const chunk of request as AsyncIterable<Buffer>) chunks.push(chunk);
   const text = Buffer.concat(chunks).toString('utf8');
   if (text === '') return undefined;
-  // A multipart upload (an avatar, ADR-0102 §2) is recorded as its raw text, so a test can find the part's name and file name in it.
-  if (!(request.headers['content-type'] ?? '').includes('json') && !text.startsWith('{') && !text.startsWith('[')) return text;
+  // Only a JSON body is parsed, by its content type; any other (a multipart avatar upload, ADR-0102 §2) is recorded as its raw text, so a test can find the part's name and file name in it.
+  if (!(request.headers['content-type'] ?? '').includes('json')) return text;
   return JSON.parse(text) as unknown;
 }
 

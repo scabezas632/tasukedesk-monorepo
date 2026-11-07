@@ -8,24 +8,27 @@ type NotificationChoices = Readonly<Record<string, Readonly<Record<string, boole
 /** How many of the newest notices a look reads: enough for what arrives between two polls. */
 const LATEST = 10;
 
+/** One list the bell reads its newest notices from. */
+type NoticeSource = () => Promise<readonly BellItem[]>;
+
 /**
- * ADR-0102 §6.3: which new notices ALSO sound and pop up. Each look reads the newest notices; the first look is what is already there (the page load is not news), and
- * every later one alerts the unread notices it had not seen, of the kinds the agent did not silence on `PANEL` (never silenced: `SLA_BREACHED`, `TICKET_ASSIGNED`).
- * Every notice stays in the bell whatever this decides. A look that fails changes nothing.
+ * ADR-0102 §6.3: which new notices ALSO sound and pop up. Each look reads the newest notices of every list ON ITS OWN; a list's first answer is what is already there
+ * (the page load is not news), and every later one alerts the unread notices it had not seen, of the kinds the agent did not silence on `PANEL` (never silenced:
+ * `SLA_BREACHED`, `TICKET_ASSIGNED`). Every notice stays in the bell whatever this decides. A list that fails changes nothing and never keeps the others from alerting.
  */
-export function noticeAlerts(deps: { readonly latest: () => Promise<readonly BellItem[]>; readonly preferences: () => NotificationChoices; readonly alert: (items: readonly BellItem[]) => void }) {
-  let known: Set<string> | null = null;
+export function noticeAlerts(deps: { readonly sources: readonly NoticeSource[]; readonly preferences: () => NotificationChoices; readonly alert: (items: readonly BellItem[]) => void }) {
+  const known: Array<Set<string> | null> = deps.sources.map(() => null);
   return {
     async check(): Promise<void> {
-      let items: readonly BellItem[];
-      try {
-        items = await deps.latest();
-      } catch {
-        return;
-      }
-      const fresh = newUnread(known, items).filter((item) => alsoAlertsOnPanel(item.kind, deps.preferences()));
-      known = new Set([...(known ?? []), ...items.map((item) => item.id)]);
-      if (fresh.length > 0) deps.alert(fresh);
+      const looks = await Promise.allSettled(deps.sources.map((source) => source()));
+      const fresh: BellItem[] = [];
+      looks.forEach((look, index) => {
+        if (look.status === 'rejected') return;
+        const seen = known[index] ?? null;
+        fresh.push(...newUnread(seen, look.value).filter((item) => alsoAlertsOnPanel(item.kind, deps.preferences())));
+        known[index] = new Set([...(seen ?? []), ...look.value.map((item) => item.id)]);
+      });
+      if (fresh.length > 0) deps.alert(mergeBellItems(fresh, []));
     },
   };
 }
@@ -61,13 +64,10 @@ export function useNoticeAlerts(context: { readonly name: () => string; readonly
   const { agent, productList } = useWorkspace();
   const { t } = useI18n();
   return noticeAlerts({
-    latest: async () => {
-      const [tickets, mine] = await Promise.all([
-        api<AgentNotificationList>('/api/me/notifications', { query: { limit: LATEST } }),
-        api<AccountNoticeList>('/api/me/account-notices', { query: { limit: LATEST } }),
-      ]);
-      return mergeBellItems(bellItems(tickets.items, productList.value), accountBellItems(mine.items, { name: context.name(), providers: context.providers() }));
-    },
+    sources: [
+      async () => bellItems((await api<AgentNotificationList>('/api/me/notifications', { query: { limit: LATEST } })).items, productList.value),
+      async () => accountBellItems((await api<AccountNoticeList>('/api/me/account-notices', { query: { limit: LATEST } })).items, { name: context.name(), providers: context.providers() }),
+    ],
     preferences: () => agent.value?.preferences?.notifications,
     alert: (items) => {
       const [first] = items;

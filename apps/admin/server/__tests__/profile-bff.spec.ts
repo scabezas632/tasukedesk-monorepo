@@ -74,6 +74,7 @@ describe('the profile of the agent', () => {
   it('refuses a preference it does not know without asking the API', async () => {
     expect((await mutate(jar, 'PATCH', '/api/me/preferences', { password: 'x' })).status).toBe(422);
     expect((await mutate(jar, 'PATCH', '/api/me/preferences', [])).status).toBe(422);
+    expect((await mutate(jar, 'PATCH', '/api/me/preferences', { theme: 'neon' })).status).toBe(422);
     expect(api.calls).toHaveLength(0);
   });
 });
@@ -95,6 +96,21 @@ describe('the avatar', () => {
     const huge = await upload(jar, [{ name: 'file', filename: 'a.webp', bytes: new Uint8Array(2 * 1024 * 1024) }]);
     expect(huge.status).toBe(413);
     expect(await huge.json()).toMatchObject({ data: { code: 'AVATAR_TOO_LARGE' } });
+    expect(api.calls.filter((call) => call.path.startsWith('/v1/me/avatar'))).toHaveLength(0);
+  });
+
+  it('refuses an upload that does not say its length (a chunked body) before reading it, without asking the API', async () => {
+    const form = new FormData();
+    form.append('file', new Blob([new Uint8Array(WEBP)], { type: 'image/webp' }), 'avatar.webp');
+    const encoded = new Response(form);
+    const response = await send(jar, '/api/me/avatar', {
+      method: 'PUT',
+      headers: { origin: panelOrigin(), 'x-tasuke-csrf': '1', 'content-type': encoded.headers.get('content-type') ?? '' },
+      body: encoded.body,
+      duplex: 'half',
+    } as RequestInit);
+    expect(response.status).toBe(411);
+    expect(await response.json()).toMatchObject({ data: { code: 'LENGTH_REQUIRED' } });
     expect(api.calls.filter((call) => call.path.startsWith('/v1/me/avatar'))).toHaveLength(0);
   });
 
@@ -173,6 +189,47 @@ describe('the linked identities', () => {
     await mutate(jar, 'POST', '/api/me/identities/link', { provider: 'dev-oidc' });
     const forged = await send(jar, '/auth/oidc/callback?state=someone-else&code=abc');
     expect(forged.headers.get('location')).toBe('/profile?link=LINK_STATE_INVALID');
+  });
+
+  async function startLink(state: string): Promise<void> {
+    api.stub('POST', '/v1/me/identities/link', { status: 201, body: { authorizationUrl: `http://127.0.0.1:4010/oidc/authorize?state=${state}`, expiresAt: '2026-11-07T10:10:00.000Z' } });
+    await mutate(jar, 'POST', '/api/me/identities/link', { provider: 'dev-oidc' });
+  }
+
+  it('lands on the profile as cancelled when the provider answers an error, without asking the API', async () => {
+    await startLink('link-state-3');
+    const back = await send(jar, '/auth/oidc/callback?state=link-state-3&error=access_denied');
+    expect(back.headers.get('location')).toBe('/profile?link=LINK_CANCELLED');
+    expect(callTo('POST', '/v1/me/identities/link/callback')).toBeUndefined();
+  });
+
+  it('says a refusal it has no words for as UNKNOWN, never reflecting the code', async () => {
+    await startLink('link-state-4');
+    api.stub('POST', '/v1/me/identities/link/callback', { status: 409, code: 'SOMETHING_FROM_OUTSIDE' });
+    const back = await send(jar, '/auth/oidc/callback?state=link-state-4&code=abc');
+    expect(back.headers.get('location')).toBe('/profile?link=UNKNOWN');
+  });
+
+  it('lands on the login when the session ended during a link, with only a code the login page knows', async () => {
+    await startLink('link-state-5');
+    api.stub('POST', '/v1/me/identities/link/callback', { status: 401, code: 'SOMETHING_FROM_OUTSIDE' });
+    const ended = await send(jar, '/auth/oidc/callback?state=link-state-5&code=abc');
+    expect(ended.headers.get('location')).toBe('/login?error=UNKNOWN');
+
+    jar = await login();
+    await startLink('link-state-6');
+    api.stub('POST', '/v1/me/identities/link/callback', { status: 403, code: 'TENANT_SUSPENDED' });
+    const suspended = await send(jar, '/auth/oidc/callback?state=link-state-6&code=abc');
+    expect(suspended.headers.get('location')).toBe('/login?error=TENANT_SUSPENDED');
+  });
+
+  it('answers 502 to an attempt whose address has no state, and seals nothing a return could finish', async () => {
+    api.stub('POST', '/v1/me/identities/link', { status: 201, body: { authorizationUrl: 'http://127.0.0.1:4010/oidc/authorize?response_type=code', expiresAt: '2026-11-07T10:10:00.000Z' } });
+    const response = await mutate(jar, 'POST', '/api/me/identities/link', { provider: 'dev-oidc' });
+    expect(response.status).toBe(502);
+    const back = await send(jar, '/auth/oidc/callback?state=anything&code=abc');
+    expect(back.headers.get('location')).toBe('/login?error=LOGIN_STATE_INVALID');
+    expect(callTo('POST', '/v1/me/identities/link/callback')).toBeUndefined();
   });
 
   it('unlinks an identity through the API, and forwards the refusals of ADR-0102 §4.5', async () => {
