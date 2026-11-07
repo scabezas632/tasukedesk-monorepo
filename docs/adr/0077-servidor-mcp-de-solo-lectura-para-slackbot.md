@@ -14,6 +14,8 @@
   secreto de firma se suma a los tokens sellados); [12](../12-modelo-de-producto.md) y
   [07](../07-requisitos-no-funcionales.md) (la IA local sin terceros es la que opera Tasuke Desk; Slack entraría en el
   registro de terceros que procesan datos de la versión alojada)
+- Modificada por: [ADR-0103](0103-servidor-mcp-para-varios-clientes.md) (propuesta: OAuth por agente en el piloto para
+  Claude, lista de clientes por organización)
 - Complementa a: [ADR-0074](0074-app-home-de-slack-como-bandeja-personal.md) (§7: tabla de lo que pediría la IA; la
   reinstalación de la app existente de «Rollout»)
 - Relacionada con: [ADR-0011](0011-autenticacion.md) (autenticación),
@@ -200,7 +202,8 @@ en la versión alojada, y no devuelve texto escrito por personas ni notas intern
   OAuth con PKCE y cada agente autoriza a Slackbot con su propio inicio de sesión de Tasuke
   ([ADR-0046](0046-proveedores-de-identidad-por-organizacion.md)).
   - El token emitido lleva una audiencia **exclusiva** del MCP, `tasuke-mcp` *(propuesto)*: el MCP no acepta
-    `tasuke-agent` ni `tasuke-contact`, y la API del panel no acepta `tasuke-mcp` (regla de oro 10, ADR-0016,
+    `tasuke-api` (el token del panel; `tasuke-agent` es la audiencia de los tokens del proveedor puente) ni
+    `tasuke-contact`, y la API del panel no acepta `tasuke-mcp` (regla de oro 10, ADR-0016,
     ADR-0046 §2). Solo autoriza las herramientas de solo lectura.
   - El mismo servidor de autorización serviría a otros clientes MCP (opción 1 de [11](../11-oportunidades-y-paridad.md)).
   - No entra en el piloto; necesita su propio cambio (emisión, revocación y caducidad de los tokens).
