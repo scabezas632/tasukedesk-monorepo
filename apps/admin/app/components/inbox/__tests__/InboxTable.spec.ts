@@ -49,6 +49,17 @@ const table = (props: Record<string, unknown> = {}) =>
   });
 
 describe('the table of the inbox', () => {
+  // ADR-0102 §5: the compact density is a mode of the whole table; tokens and container rules lay it out (DESIGN.md, Layout › Rows).
+  it('says its density, comfortable unless the agent chose compact', () => {
+    const comfortable = table();
+    expect(comfortable.get('.inbox-table').attributes('data-density')).toBe('comfortable');
+    comfortable.unmount();
+    const compact = table({ density: 'compact' });
+    expect(compact.get('.inbox-table').attributes('data-density')).toBe('compact');
+    expect(compact.get('.inbox-table').classes()).toContain('inbox-table--compact');
+    compact.unmount();
+  });
+
   describe('while its list loads for the first time', () => {
     const placeholders = (wrapper: ReturnType<typeof table>) => wrapper.findAll('[data-part="row-placeholder"]');
 

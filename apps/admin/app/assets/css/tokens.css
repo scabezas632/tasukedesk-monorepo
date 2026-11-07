@@ -163,6 +163,7 @@
   --detail-width: 28.75rem;
   --band-width: 5rem;
   --row-height: 2.75rem;
+  --row-height-compact: var(--control-height); /* the inbox's compact density (ADR-0102 §5): 36 px rows, the number and the subject only */
   --tap: 2.75rem; /* the smallest touch target (WCAG 2.2 AA asks 24 px; phones deserve more) */
 
   /* The chevron of a native select: the chevron-down of the icon set (ui/UiIcon.vue), as a background so the control stays a native select. */

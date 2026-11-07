@@ -141,6 +141,14 @@ describe('the layout of the inbox page', () => {
     wrapper.unmount();
   });
 
+  it('lays out the table in the agent’s density (ADR-0102 §5)', async () => {
+    window.localStorage.setItem('tasuke.inbox.density', 'compact');
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.get('.inbox-table').attributes('data-density')).toBe('compact');
+    wrapper.unmount();
+  });
+
   it('follows the last choice of this browser when the address says nothing', async () => {
     window.localStorage.setItem(LAYOUT_STORAGE_KEY, 'kanban');
     const wrapper = mountPage();

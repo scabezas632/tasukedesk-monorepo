@@ -51,6 +51,8 @@ const props = withDefaults(
     selection?: TicketSelection;
     announcement?: { readonly key: string; readonly text: string };
     loading?: boolean;
+    /** ADR-0102 §5: the agent's inbox density. Compact rows are 36 px with the number and the subject only, from 48rem up; a phone keeps its block. */
+    density?: 'comfortable' | 'compact';
   }>(),
   {
     lookups: undefined,
@@ -66,6 +68,7 @@ const props = withDefaults(
     selection: undefined,
     announcement: undefined,
     loading: false,
+    density: 'comfortable',
   },
 );
 defineEmits<{ 'toggle-priority-sort': [] }>();
@@ -136,7 +139,11 @@ function onAllTargetClick(event: MouseEvent): void {
 
 <template>
   <!-- The live region sits beside the table, outside its rows; the wrapper adds no box of its own. -->
-  <div class="inbox-table">
+  <div
+    class="inbox-table"
+    :class="{ 'inbox-table--compact': density === 'compact' }"
+    :data-density="density"
+  >
     <p
       v-if="moves !== undefined || assignments !== undefined || selection !== undefined"
       class="sr-only"
@@ -589,6 +596,21 @@ function onAllTargetClick(event: MouseEvent): void {
 @container queue (max-width: 30rem) {
   .col-assignee,
   .inbox :deep(.row__assignee) {
+    display: none;
+  }
+}
+
+/*
+ * ADR-0102 §5, DESIGN.md (Layout › Rows): the compact density, from 48rem up. Rows are `--row-height-compact` (36 px) and say the number and the subject only: the excerpt
+ * goes, unless it stands in for a missing subject. The box keeps its whole cell as its target (36 px, over the 24 px floor), and the container rules still drop columns.
+ * Under 48rem the phone's three-line block, 44 px at least, stays as it is.
+ */
+@media (min-width: 48rem) {
+  .inbox-table--compact {
+    --row-height: var(--row-height-compact);
+  }
+
+  .inbox-table--compact :deep(.row__excerpt:not(.row__excerpt--lead)) {
     display: none;
   }
 }

@@ -634,6 +634,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
             :assignments="assignments"
             :selection="selection"
             :announcement="bulkAnnouncement"
+            :density="preferences.inboxDensity"
             @toggle-priority-sort="togglePrioritySort"
           />
           <div
