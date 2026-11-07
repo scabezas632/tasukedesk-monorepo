@@ -4,7 +4,7 @@
 - Implementación: Pendiente (propuesta sin aceptar; no hay código MCP)
 - Decidida por: pendiente de aceptación. El dueño del producto decidió el 2026-11-07 que el piloto se integra con
   Slackbot **y** con Claude (claude.ai, Claude Desktop y Claude Code), con más clientes de IA después; este ADR propone
-  cómo.
+  cómo. El mismo día decidió la URL por organización y la vida de los tokens (preguntas abiertas 1 y 2).
 - Fecha: 2026-11-07
 - Modifica a: [ADR-0077](0077-servidor-mcp-de-solo-lectura-para-slackbot.md) (§1: la capa común sirve a dos puertas;
   §6: el OAuth por agente entra en el piloto, generalizado y con otra audiencia; §8: la configuración pasa a ser una
@@ -22,6 +22,8 @@
   [ADR-0082](0082-busqueda-de-texto-en-tickets.md) (búsqueda de texto), ADR-0102 (perfil del agente; se trabaja en otra
   rama: la lista de «IAs conectadas» se coordina con él), [07](../07-requisitos-no-funcionales.md),
   [11](../11-oportunidades-y-paridad.md), [12](../12-modelo-de-producto.md)
+- Complementada por: [ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md) (propuesta: la conversación pública
+  de los tickets en los clientes MCP, una cuarta herramienta y el texto en `search_tickets`)
 
 ## Contexto
 [ADR-0077](0077-servidor-mcp-de-solo-lectura-para-slackbot.md) decidió un servidor MCP de solo lectura con Slackbot
@@ -75,7 +77,8 @@ Se consultaron las fuentes oficiales el 2026-11-07; lo que no dicen queda marcad
 
 ## Decisión
 **En una línea:** una sola capa de herramientas de solo lectura (la de ADR-0077) con dos puertas: `/mcp/slack` para
-Slackbot, sin cambios, y una puerta OAuth nueva para Claude y los clientes que vengan. Tasuke actúa como servidor de
+Slackbot, sin cambios, y una puerta OAuth nueva por organización, `/o/<slug>/mcp`, para Claude y los clientes que
+vengan. Tasuke actúa como servidor de
 autorización OAuth 2.1, delega la autenticación en los proveedores de identidad de la organización y emite su propio
 token con una audiencia exclusiva del MCP. Los nombres marcados *(propuesto)* todavía no existen en el código.
 
@@ -83,13 +86,13 @@ token con una audiencia exclusiva del MCP. Los nombres marcados *(propuesto)* to
 |---|---|
 | Capa común | Las tres herramientas y la salida de ADR-0077 §1–§3, dos puertas (punto 1) |
 | Autenticación | Delegada en los proveedores de ADR-0046; Tasuke autoriza y emite el token (punto 2) |
-| Token | Audiencia = URI del recurso MCP; refresh rotado y revocable; claves en un JWKS con rotación (punto 3) |
+| Token | Audiencia = URI del recurso MCP de la organización; acceso de 15 minutos; refresh rotado, revocable y vencido a los 30 días sin uso; claves en un JWKS con rotación (punto 3) |
 | Endpoints | PRM, metadatos RFC 8414, `/authorize`, `/token`, revocación (punto 4) |
 | Registro | Solo CIMD con una lista cerrada de clientes; sin DCR (punto 5) |
 | Configuración | Lista de clientes MCP habilitados por organización, apagada por defecto (punto 6) |
 | Control del agente | Consentimiento, «IAs conectadas» y revocación por cliente (punto 7) |
 | Red | Endpoints públicos con TLS; límites de ritmo compartidos entre réplicas (punto 8) |
-| Versión alojada | URL por organización (pregunta abierta, recomendación) y Anthropic como tercero (punto 9) |
+| URL | `/o/<slug>/mcp` en los dos modos de instalación; Anthropic como tercero en la versión alojada (punto 9) |
 | Registros | Los de ADR-0077 §10 más el client id; nunca tokens ni códigos (punto 10) |
 
 ### 1. Una capa de herramientas, dos puertas
@@ -97,9 +100,12 @@ token con una audiencia exclusiva del MCP. Los nombres marcados *(propuesto)* to
   agente, y la misma salida («hechos, nunca texto escrito por personas», nunca contenido `INTERNAL`, nunca correo ni
   teléfono). Lo que cambia es la entrada:
   - `POST /mcp/slack` para Slackbot, con la identidad de ADR-0077 §4–§5, sin cambios.
-  - `POST /mcp` *(propuesto)*, la puerta OAuth para Claude y los clientes futuros, con el token del punto 3.
+  - `POST /o/<slug>/mcp` *(propuesto)*, la puerta OAuth para Claude y los clientes futuros, con el token del punto 3
+    (la URL, en el punto 9).
   - Cada herramienta declara `title` y `readOnlyHint: true`. Las respuestas siguen acotadas a 10 filas (ADR-0077 §2), muy
     por debajo de los 25 000 tokens de Claude Code y de los 240 s por llamada de Claude.
+  - [ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md) propone una cuarta herramienta,
+    `get_ticket_conversation`, con la conversación pública del ticket en los productos que la encienden.
 - **Razón:** la autorización vive en los casos de uso, así que agregar un cliente no agrega reglas: solo una forma de
   identificar al agente (regla de oro 3).
 
@@ -115,24 +121,33 @@ token con una audiencia exclusiva del MCP. Los nombres marcados *(propuesto)* to
 
 ### 3. Token del MCP
 - **Decisión:**
-  - **Audiencia:** la URI canónica del recurso MCP (RFC 8707), distinta de `tasuke-api` y de `tasuke-contact`. El MCP
+  - **Audiencia:** la URI canónica del recurso MCP de la organización (RFC 8707), por ejemplo
+    `https://<host>/o/<slug>/mcp`, distinta de `tasuke-api` y de `tasuke-contact`; un token de una organización no
+    sirve en la puerta de otra. El MCP
     rechaza `tasuke-api` y la API del panel rechaza los tokens del MCP (regla de oro 10, ADR-0016, ADR-0046 §2). Reemplaza
     a `tasuke-mcp` de ADR-0077 §6.
   - **Claims:** `tid`, el id del agente, el client id y el alcance: uno solo, de lectura, `tickets:read` *(propuesto)*.
-  - **Vida:** token de acceso corto (pregunta abierta 2). Refresh token **rotado en cada uso**, guardado con hash y
-    revocable, como en [ADR-0040](0040-sesion-del-panel-con-refresh-en-el-servidor.md). Se revoca al desactivar al
-    agente, al deshabilitar el proveedor (ADR-0046 §12) o al deshabilitar el cliente en la organización (punto 6).
+  - **Vida** (pregunta abierta 2, decidida): token de acceso de **15 minutos**, como `tasuke-api`; Claude lo renueva
+    por su cuenta hasta 5 minutos antes de que venza. Refresh token **rotado en cada uso**, guardado con hash y
+    revocable, como en [ADR-0040](0040-sesion-del-panel-con-refresh-en-el-servidor.md), que **vence a los 30 días sin
+    uso**. Se revoca al desactivar al agente, al deshabilitar el proveedor (ADR-0046 §12), al deshabilitar el cliente en
+    la organización (punto 6) o al revocarlo el agente (punto 7).
+  - **Por qué esos tiempos:** los tokens de acceso son JWT sin estado, que el MCP valida sin consultar la base; una
+    revocación tarda como máximo 15 minutos en alcanzar al token de acceso y es inmediata para el refresh token, que se
+    busca por su hash en cada uso.
   - **Firma:** claves publicadas en un JWKS, con rotación. Es una pieza nueva: hoy hay una sola clave sin rotación.
 - **Razón:** un token que solo sirve para el MCP y solo para leer limita el daño si un cliente de IA lo pierde.
 
 ### 4. Endpoints *(propuestos)*
 - **Decisión:**
-  - **PRM** en `/.well-known/oauth-protected-resource`, en la raíz y con el camino insertado. Su `resource` es
-    exactamente la URL del MCP que escribe el usuario.
+  - **PRM** con el camino insertado, `/.well-known/oauth-protected-resource/o/<slug>/mcp`, anunciada en el 401. Su
+    `resource` es exactamente la URL del MCP que escribe el usuario (`https://<host>/o/<slug>/mcp`). No se publica en la
+    raíz: allí no se puede nombrar una sola organización.
   - **401** con `WWW-Authenticate: Bearer resource_metadata=…, scope=…`; `403 insufficient_scope` si el alcance no
     alcanza.
-  - **Metadatos RFC 8414** con `code_challenge_methods_supported: ["S256"]`,
-    `client_id_metadata_document_supported: true`, `token_endpoint_auth_methods_supported: ["none"]`, e `iss` en la
+  - **Metadatos RFC 8414** del servidor de autorización de la organización (emisor `https://<host>/o/<slug>`, metadatos
+    en `/.well-known/oauth-authorization-server/o/<slug>`, también con el camino insertado) con
+    `code_challenge_methods_supported: ["S256"]`, `client_id_metadata_document_supported: true`, `token_endpoint_auth_methods_supported: ["none"]`, e `iss` en la
     respuesta de autorización (RFC 9207).
   - `/authorize`, `/token` (form-urlencoded, `invalid_grant` ante un refresh muerto) y un endpoint de revocación.
   - Todos responden muy por debajo de los 10 s de Claude.
@@ -168,22 +183,28 @@ token con una audiencia exclusiva del MCP. Los nombres marcados *(propuesto)* to
 - **Razón:** el agente autoriza a la IA a leer como él; tiene que poder ver y cortar ese acceso sin pedirlo a nadie.
 
 ### 8. Red y límites de ritmo
-- **Decisión:** `/mcp`, la PRM y los endpoints del servidor de autorización son públicos, con TLS. Una lista de IPs sola
-  no sirve: claude.ai y Desktop salen de `160.79.104.0/21`, y Claude Code de la máquina de cada usuario.
+- **Decisión:** `/o/<slug>/mcp`, la PRM y los endpoints del servidor de autorización son públicos, con TLS. Una lista
+  de IPs sola no sirve: claude.ai y Desktop salen de `160.79.104.0/21`, y Claude Code de la máquina de cada usuario.
   - Límite de tamaño del cuerpo y límites de ritmo por agente y por IP.
   - **Requisito de este ADR:** el limitador actual es en memoria por proceso; con más de una réplica hace falta uno
     compartido, respaldado en Mongo, en línea con el planificador.
 - **Razón:** la ruta pública es la superficie nueva; sin un límite compartido, cada réplica multiplica el presupuesto.
 
-### 9. Versión alojada y varias organizaciones
-- **Decisión:** el servidor de autorización resuelve la organización antes de redirigir a sus proveedores de identidad.
-  Queda como pregunta abierta (1), con una recomendación: una **URL por organización** (por ejemplo, `/o/<slug>/mcp`),
-  para que la PRM, el recurso y la lista de proveedores se conozcan desde el principio, en línea con
-  `stampFromTenantSlug`. El autohospedado de una sola organización mantiene `/mcp`.
+### 9. URL por organización en los dos modos de instalación, y versión alojada
+- **Decisión** (pregunta abierta 1, decidida): la puerta OAuth es `/o/<slug>/mcp` en la versión alojada **y** en el
+  autohospedado. El servidor de autorización resuelve la organización por el slug del camino, con
+  `stampFromTenantSlug`, antes de redirigir a sus proveedores de identidad, y la PRM, el recurso y la lista de
+  proveedores se conocen desde la primera llamada.
+  - El autohospedado usa el slug fijo de la organización por defecto, `DEFAULT_TENANT_SLUG` (`default`,
+    `apps/api/src/shared/kernel/default-tenant.ts`), que se siembra al arrancar. Un solo camino de código, sin
+    ramas por modo de instalación.
+  - Hay precedente de la organización en el camino: `GET /v1/auth/oidc/:tenant/:provider/jwks` (`auth.controller.ts`).
+  - La puerta de Slackbot, `/mcp/slack` (ADR-0077), no cambia: la organización sale del `team_id` verificado.
   - Anthropic entra en el registro de terceros que procesan datos de la versión alojada
     ([07](../07-requisitos-no-funcionales.md)), con lo mismo que ADR-0077 §9 dice de Slack.
-- **Razón:** la promesa de IA local de [12](../12-modelo-de-producto.md) es sobre la IA que opera Tasuke Desk; Claude es
-  una IA que la organización elige, como Slackbot.
+- **Razón:** con el slug en la URL la organización se conoce antes de autenticar a nadie, sin preguntar ni adivinar, y
+  un mismo código sirve a los dos modos. La promesa de IA local de [12](../12-modelo-de-producto.md) es sobre la IA que
+  opera Tasuke Desk; Claude es una IA que la organización elige, como Slackbot.
 
 ### 10. Registros y trazas
 - **Decisión:** lo mismo que ADR-0077 §10, más el client id. Nunca tokens, códigos de autorización, verificadores de
@@ -207,7 +228,7 @@ token con una audiencia exclusiva del MCP. Los nombres marcados *(propuesto)* to
 2. **Slice 1:** capa común de herramientas y `get_ticket` detrás de `/mcp/slack`, según ADR-0077.
 3. **Slice 2:** JWKS y rotación de claves.
 4. **Slice 3:** endpoints del servidor de autorización, lista cerrada de CIMD, consentimiento y su colección.
-5. **Slice 4:** la puerta `/mcp`, la lista de clientes en la configuración y las «IAs conectadas».
+5. **Slice 4:** la puerta `/o/<slug>/mcp`, la lista de clientes en la configuración y las «IAs conectadas».
 6. **Slice 5:** `search_tickets` y `list_my_escalations`.
 
 ## Fuera de alcance
@@ -215,7 +236,8 @@ token con una audiencia exclusiva del MCP. Los nombres marcados *(propuesto)* to
 - DCR.
 - Un inicio de sesión propio de Tasuke.
 - Otros clientes de IA más allá del mecanismo de la lista (punto 5).
-- La búsqueda por texto libre, hasta resolver la pregunta abierta 3.
+- La conversación pública y la búsqueda por texto libre: las propone
+  [ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md) (pregunta abierta 3).
 
 ## Alternativas consideradas
 - **Reenviar el token de Google:** prohibido por la especificación MCP; además, sus claims no son roles de Tasuke.
@@ -226,8 +248,15 @@ token con una audiencia exclusiva del MCP. Los nombres marcados *(propuesto)* to
 - **Dejar Claude fuera del piloto:** contradice la decisión del dueño del producto del 2026-11-07.
 
 ## Preguntas abiertas
-1. **URL por organización** en la versión alojada (punto 9). Recomendación: `/o/<slug>/mcp`.
-2. **Vida del token de acceso** del MCP.
-3. **Texto en `search_tickets`:** si usa la búsqueda de texto de
-   [ADR-0082](0082-busqueda-de-texto-en-tickets.md); ADR-0077 es anterior a ADR-0082.
+1. **URL por organización.** **Decidida (dueño del producto, 2026-11-07):** `/o/<slug>/mcp` en los dos modos de
+   instalación; el autohospedado usa `DEFAULT_TENANT_SLUG`, sembrado al arrancar (punto 9). Un solo camino de código.
+   Descartado: `/mcp` sin organización en el autohospedado y por organización solo en la versión alojada.
+2. **Vida de los tokens del MCP.** **Decidida (dueño del producto, 2026-11-07):** token de acceso de 15 minutos, como
+   `tasuke-api`; refresh token rotado en cada uso y vencido a los 30 días sin uso (punto 3). La revocación alcanza al
+   token de acceso en 15 minutos como máximo y al refresh token de inmediato. Descartado: un token de acceso más largo,
+   que retrasaría la revocación.
+3. **Texto en `search_tickets`.** **Resuelta en [ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md)
+   (propuesta):** usa la búsqueda de texto de [ADR-0082](0082-busqueda-de-texto-en-tickets.md) sobre el asunto, el
+   número y el nombre del contacto, los cuerpos públicos solo en los productos con la conversación encendida y nunca las
+   notas internas. Descartado: buscar en todos los cuerpos, que revelaría lo interno por las coincidencias.
 4. **Retención de datos en Anthropic** de los resultados de las herramientas.
