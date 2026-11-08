@@ -3085,7 +3085,7 @@
       "reactivate": "Reactivate",
       "reactivateOf": "Reactivate {name}",
       "reactivateTitle": "Reactivate {name}?",
-      "reactivateText": "They can sign in again with the identities linked to them and keep their roles. Their previous sessions stay closed and they do not rejoin the teams they left: add them again where needed.",
+      "reactivateText": "They can sign in again with the identities linked to them and keep their roles. Their image and preferences are not restored: their initials are shown and the default preferences apply. Their previous sessions stay closed and they do not rejoin the teams they left: add them again where needed.",
       "reactivateSubmit": "Reactivate"
     },
     "keys": {

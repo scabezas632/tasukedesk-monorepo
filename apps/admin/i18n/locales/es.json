@@ -3085,7 +3085,7 @@
       "reactivate": "Reactivar",
       "reactivateOf": "Reactivar a {name}",
       "reactivateTitle": "¿Reactivar a {name}?",
-      "reactivateText": "Podrá volver a iniciar sesión con las identidades que tiene vinculadas y conserva sus roles. Sus sesiones anteriores siguen cerradas y no vuelve a los equipos que dejó: agrégalo de nuevo donde haga falta.",
+      "reactivateText": "Podrá volver a iniciar sesión con las identidades que tiene vinculadas y conserva sus roles. Su imagen y sus preferencias no se recuperan: se muestran sus iniciales y se usan las preferencias por defecto. Sus sesiones anteriores siguen cerradas y no vuelve a los equipos que dejó: agrégalo de nuevo donde haga falta.",
       "reactivateSubmit": "Reactivar"
     },
     "keys": {

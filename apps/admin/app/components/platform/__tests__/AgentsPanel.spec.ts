@@ -619,9 +619,21 @@ describe('removing the image of another agent', () => {
   const makeWithImages = (submit?: (action: ConfigAction) => Promise<ConfigOutcome>) => make({ list: withImages, props: { meId: ME }, ...(submit === undefined ? {} : { submit }) });
   const title = '¿Quitar la imagen de Barbara?';
 
-  it('is offered in the menu of another agent who has an image, with the removals, never on your own row nor on an agent without one', async () => {
+  it('is never offered on your own row, though it is active and has an image: your own image is removed from your profile', async () => {
     const { wrapper } = makeWithImages();
-    expect(row(wrapper, 'Ada Admin').find('[data-part="remove-avatar"]').exists()).toBe(false);
+    const mine = row(wrapper, 'Ada Admin');
+    expect(mine.find('[data-part="inactive"]').exists()).toBe(false);
+    expect(mine.get('[data-part="agent-mark"] img').attributes('src')).toBe(`/api/agents/${ME}/avatar?size=64&v=3`);
+    // Every action of the row, the ones of its menu included: a menu keeps its actions out of the page until it is open.
+    if (mine.find('[data-part="menu-trigger"]').exists()) await openMore(wrapper, 'Ada Admin');
+    const actions = row(wrapper, 'Ada Admin').findAll('button').map((b) => b.attributes('data-part'));
+    expect(actions).not.toContain('remove-avatar');
+    expect(actions).toEqual(['link-identity', 'invite']);
+    wrapper.unmount();
+  });
+
+  it('is offered in the menu of another agent who has an image, with the removals, never on an agent without one', async () => {
+    const { wrapper } = makeWithImages();
     await openMore(wrapper, 'Barbara');
     const remove = row(wrapper, 'Barbara').get('[data-part="danger-zone"] [data-part="remove-avatar"]');
     expect(remove.attributes('aria-label')).toBe('Quitar la imagen de Barbara');
@@ -693,11 +705,13 @@ describe('deactivating an agent', () => {
 });
 
 describe('reactivating an agent', () => {
-  it('says what it means first (access comes back, sessions and teams do not), and only then does it', async () => {
+  it('says what it means first (access comes back, sessions, teams, image and preferences do not), and only then does it', async () => {
     const { wrapper, submit } = make();
     await row(wrapper, 'Carlos').get('[data-part="reactivate"]').trigger('click');
     const dialog = dialogOf(wrapper, '¿Reactivar a Carlos?');
     expect(dialog.text()).toContain(es.platform.agents.reactivateText);
+    // ADR-0102 §9.2: the reactivation erases the image and the preferences.
+    expect(dialog.text()).toContain('se muestran sus iniciales y se usan las preferencias por defecto');
     expect(submit).not.toHaveBeenCalled();
     await submitForm(dialog);
     expect(submit).toHaveBeenCalledWith({ kind: 'agent.reactivate', agentId: 'a3' });
