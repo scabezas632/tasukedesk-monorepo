@@ -4781,6 +4781,8 @@
       "current": "Con esta cuenta entraste ahora. No se puede desvincular mientras la uses.",
       "manage": "Gestionar en {provider}",
       "managedHint": "Tu cuenta la gestiona {provider}; pídele a tu administrador los cambios de contraseña.",
+      "lastSignIn": "Último ingreso: {when}",
+      "noSignIns": "Sin ingresos registrados",
       "unlink": {
         "action": "Desvincular…",
         "title": "¿Desvincular {provider}?",

@@ -5,13 +5,15 @@ import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
+import { formatDateTime } from '../../utils/format';
 import type { IdentityRow } from '../../utils/profile';
 import { unlinkRefusalKey } from '../../utils/profile';
 
 type Outcome = { readonly ok: true } | { readonly ok: false; readonly code: string };
 
 /**
- * ADR-0102 §4: the accounts the agent signs in with. One flat row per identity, by its provider's name (never a subject), with «Gestionar en …» when the provider has a
+ * ADR-0102 §4: the accounts the agent signs in with. One flat row per identity, by its provider's name (never a subject) and when the agent last signed in with it (§4.2: date
+ * and time in the agent's zone, or «Sin ingresos registrados» when none was recorded), with «Gestionar en …» when the provider has a
  * management page and «Desvincular…» (a confirmation first) for any but the current session's, which says why it stays. «Vincular otra cuenta» sends the browser to the
  * chosen provider; the outcome comes back in the address and the page says it. No password, MFA or recovery: Tasuke Desk keeps none (ADR-0011).
  */
@@ -23,7 +25,7 @@ const props = defineProps<{
   unlink: (provider: string) => Promise<Outcome>;
   startLink: (provider: string) => Promise<Outcome>;
 }>();
-const { t, te } = useI18n();
+const { t, te, locale } = useI18n();
 
 const confirming = ref<IdentityRow | undefined>();
 const unlinking = ref(false);
@@ -106,6 +108,16 @@ async function submitLink(): Promise<void> {
       >
         <span class="identity-row__words">
           <strong class="identity-row__name">{{ row.label }}</strong>
+          <span
+            class="identity-row__note"
+            data-part="last-sign-in"
+          >
+            <time
+              v-if="row.lastSignInAt !== undefined"
+              :datetime="row.lastSignInAt"
+            >{{ t('profile.access.lastSignIn', { when: formatDateTime(row.lastSignInAt, locale) }) }}</time>
+            <template v-else>{{ t('profile.access.noSignIns') }}</template>
+          </span>
           <span
             v-if="row.current || refusedRows[row.provider] !== undefined"
             class="identity-row__note"

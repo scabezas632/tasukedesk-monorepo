@@ -4781,6 +4781,8 @@
       "current": "You signed in with this account. It cannot be unlinked while you use it.",
       "manage": "Manage at {provider}",
       "managedHint": "{provider} manages your account; ask your administrator for password changes.",
+      "lastSignIn": "Last sign-in: {when}",
+      "noSignIns": "No sign-ins recorded",
       "unlink": {
         "action": "Unlink…",
         "title": "Unlink {provider}?",

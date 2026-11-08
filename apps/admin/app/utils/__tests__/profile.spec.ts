@@ -24,6 +24,19 @@ describe('the access card', () => {
     ]);
   });
 
+  // ADR-0102 §4.2: the instant each identity last opened a session; none recorded (null), or an API from before that does not say (absent), are the same unknown.
+  it('carries when each identity last signed in, and nothing when no sign-in was recorded or the API does not say', () => {
+    const rows = identityRows(profile({
+      identities: [
+        { provider: 'workspace', providerDisplayName: 'Google Workspace', kind: 'GOOGLE_WORKSPACE', accountManagementUrl: null, current: true, lastSignInAt: '2026-11-07T13:05:00.000Z' },
+        { provider: 'okta', providerDisplayName: 'Okta', kind: 'OIDC', accountManagementUrl: null, current: false, lastSignInAt: null },
+        { provider: 'bridge', providerDisplayName: 'Bridge', kind: 'BRIDGE', accountManagementUrl: null, current: false },
+      ],
+    }));
+    expect(rows.map((row) => row.lastSignInAt)).toEqual(['2026-11-07T13:05:00.000Z', undefined, undefined]);
+    expect(rows.map((row) => 'lastSignInAt' in row)).toEqual([true, false, false]);
+  });
+
   it('offers no unlink of the only identity, which the API would refuse anyway', () => {
     const [only] = identityRows(profile({ identities: [{ provider: 'okta', providerDisplayName: 'Okta', kind: 'OIDC', accountManagementUrl: null, current: false }] }));
     expect(only?.canUnlink).toBe(false);

@@ -39,6 +39,8 @@ export interface IdentityRow {
   readonly current: boolean;
   readonly manageUrl?: string;
   readonly canUnlink: boolean;
+  /** ADR-0102 §4.2: when a panel session was last opened with it (ISO instant); absent when none was recorded, or the API does not say. */
+  readonly lastSignInAt?: string;
 }
 
 /** Only an https address is offered as a link (the API checks it too): never a script or another scheme. */
@@ -46,7 +48,7 @@ const httpsOnly = (url: string | null): string | undefined => (url !== null && U
 
 const labelOf = (identity: AgentProfileIdentity): string => identity.providerDisplayName ?? identity.provider;
 
-/** The linked identities as rows: by the provider's name, never the subject; an unlink is offered but for the current one and for the only one. */
+/** The linked identities as rows: by the provider's name, never the subject, with their last sign-in; an unlink is offered but for the current one and for the only one. */
 export function identityRows(profile: AgentProfile): IdentityRow[] {
   return profile.identities.map((identity) => {
     const manageUrl = httpsOnly(identity.accountManagementUrl);
@@ -56,6 +58,7 @@ export function identityRows(profile: AgentProfile): IdentityRow[] {
       current: identity.current,
       ...(manageUrl === undefined ? {} : { manageUrl }),
       canUnlink: !identity.current && profile.identities.length > 1,
+      ...(identity.lastSignInAt == null ? {} : { lastSignInAt: identity.lastSignInAt }),
     };
   });
 }
