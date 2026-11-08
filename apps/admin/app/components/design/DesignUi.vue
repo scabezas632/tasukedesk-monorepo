@@ -68,8 +68,9 @@ const statusOptions = computed(() => [
 const priorityOptions = computed(() => ['URGENT', 'HIGH', 'NORMAL', 'LOW'].map((value) => ({ value, label: t(`tickets.priority.${value}`), mark: priorityMark(value) })));
 const assigneeOptions = computed(() => [
   { value: '', label: t('design.select.unassigned'), mark: agentMark(undefined) },
-  { value: 'grace', label: 'Grace Hopper', mark: agentMark('Grace Hopper') },
-  { value: 'ada', label: 'Ada Lovelace', mark: agentMark('Ada Lovelace') },
+  // Demo agent ids, picked so the two wear two of the eight tones (ADR-0102 §2.6).
+  { value: 'grace', label: 'Grace Hopper', mark: agentMark('Grace Hopper', { agentId: 'grace-hopper' }) },
+  { value: 'ada', label: 'Ada Lovelace', mark: agentMark('Ada Lovelace', { agentId: 'ada-lovelace' }) },
 ]);
 const tabs = computed(() => [
   { id: 'one', label: t('design.tabs.one') },

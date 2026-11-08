@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import { ref } from 'vue';
 import type { AutomationAction } from '@tasuke/sdk';
+import { agentHueOf } from '../../../utils/agent-hue';
 import { createLookup, EMPTY_DIRECTORY } from '../../../utils/directory';
 import AutomationRuleActionEditor from '../AutomationRuleActionEditor.vue';
 
@@ -27,6 +28,17 @@ const lookup = createLookup({
 
 beforeEach(() => {
   vi.stubGlobal('useApi', () => vi.fn(() => Promise.resolve({ items: [] })));
+});
+
+// ADR-0102 §2.6: the agents a rule assigns wear the tone of their id; «Sin asignar» keeps the empty ring.
+describe('the assignee of a rule', () => {
+  it('marks each agent with the tone of their id, and nobody with the ring', () => {
+    const wrapper = mount(AutomationRuleActionEditor, { props: { index: 0, productId: 'p', lookup, modelValue: { type: 'SET_ASSIGNEE', agentId: AGENT_A } } });
+    const markOf = (value: string) => wrapper.get(`option[value="${value}"] [data-part="agent-mark"]`);
+    expect([AGENT_A, AGENT_B].map((id) => markOf(id).attributes('data-hue'))).toEqual([agentHueOf(AGENT_A), agentHueOf(AGENT_B)]);
+    expect(markOf('').classes()).toContain('agent-mark--nobody');
+    expect(markOf('').attributes('data-hue')).toBeUndefined();
+  });
 });
 afterEach(() => {
   vi.unstubAllGlobals();

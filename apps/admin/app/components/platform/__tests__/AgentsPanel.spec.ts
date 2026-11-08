@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Agent } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
+import { agentHueOf } from '../../../utils/agent-hue';
 import type { IssuedInvitation } from '../../../utils/agent-invitations';
 import type { ConfigAction, ConfigOutcome } from '../../../utils/config-actions';
 import AgentsPanel from '../AgentsPanel.vue';
@@ -62,6 +63,12 @@ describe('the agents of the platform', () => {
     expect(row(wrapper, 'Ada Admin').get('[data-part="platform-admin"]').text()).toBe(es.platform.agents.platformAdmin);
     expect(row(wrapper, 'Carlos').get('[data-part="inactive"]').text()).toBe(es.platform.agents.inactive);
     expect(row(wrapper, 'Barbara').find('[data-part="platform-admin"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('marks each agent with their initials in the tone of their id (ADR-0102 §2.6)', () => {
+    const { wrapper } = make();
+    expect(['Ada Admin', 'Barbara', 'Carlos'].map((name) => row(wrapper, name).get('[data-part="agent-mark"]').attributes('data-hue'))).toEqual([agentHueOf('me'), agentHueOf('a2'), agentHueOf('a3')]);
     wrapper.unmount();
   });
 

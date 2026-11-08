@@ -2,6 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
+import { agentHueOf } from '../../../utils/agent-hue';
 import { createLookup } from '../../../utils/directory';
 import type { AgentMe, TicketListItem, WorkflowVersion } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
@@ -369,6 +370,8 @@ describe('the pickers of a row of the inbox', () => {
     expect(choices.map((choice) => choice.text())).toEqual([es.inbox.assign.me, 'Bruno Baja', es.inbox.row.unassigned]);
     expect(choices.map((choice) => choice.attributes('aria-checked'))).toEqual(['false', 'false', 'true']);
     expect(choices.map((choice) => choice.get('[data-part="agent-mark"]').attributes('data-initials'))).toEqual(['AA', 'BB', undefined]); // nobody is the empty ring
+    // The tone of each agent's id (ADR-0102 §2.6); nobody's ring has none.
+    expect(choices.map((choice) => choice.get('[data-part="agent-mark"]').attributes('data-hue'))).toEqual([agentHueOf('a1'), agentHueOf('bo'), undefined]);
     expect(document.activeElement).toBe(choices[0]?.element);
     await choices[0]?.trigger('keydown', { key: 'ArrowDown' });
     expect(document.activeElement).toBe(choices[1]?.element);

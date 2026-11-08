@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentMe, ProductAgent, Status, TicketBulkActionResults, Topic } from '@tasuke/sdk';
+import { agentHueOf } from '../agent-hue';
 import { createLookup } from '../directory';
 import { actionOf, bulkActionsOf, bulkAnnouncementText, bulkChoices, bulkRefusalText, createTicketBulkActions, isConfirmation } from '../ticket-bulk-actions';
 import type { BulkTicket } from '../ticket-bulk-actions';
@@ -37,9 +38,9 @@ describe('the values of a bulk action', () => {
   it('marks a person by their name and nobody by what they are, never by the words of the choice', () => {
     const named = createLookup({ defaultNewStatusId: 'new', statuses: [], topics: [], teams: [], agents: [agent('me', 'Grace Hopper'), agent('same', 'inbox.row.unassigned'), agent('other', 'inbox.assign.me')], companies: [] });
     const marks = Object.fromEntries(bulkChoices('ASSIGN', { me, lookup: named, tickets, t, separator: ' › ' }).map((choice) => [choice.value, choice.mark]));
-    expect(marks.me).toEqual({ kind: 'initials', initials: 'GH' }); // «Asignarme», with the initials of who that is
-    expect(marks.same).toEqual({ kind: 'initials', initials: 'I' }); // an agent called like «Sin asignar» is still someone
-    expect(marks.other).toEqual({ kind: 'initials', initials: 'I' }); // and one called like «Asignarme» is not the viewer
+    expect(marks.me).toEqual({ kind: 'initials', initials: 'GH', hue: agentHueOf('me') }); // «Asignarme», with the initials of who that is
+    expect(marks.same).toEqual({ kind: 'initials', initials: 'I', hue: agentHueOf('same') }); // an agent called like «Sin asignar» is still someone
+    expect(marks.other).toEqual({ kind: 'initials', initials: 'I', hue: agentHueOf('other') }); // and one called like «Asignarme» is not the viewer
     expect(marks.none).toEqual({ kind: 'nobody' });
   });
 
@@ -51,8 +52,8 @@ describe('the values of a bulk action', () => {
 
   it('assigns as the assignee picker does: «Asignarme», the other active agents of the product, «Sin asignar»', () => {
     expect(choices('ASSIGN')).toEqual([
-      { value: 'me', label: 'inbox.assign.me', mark: { kind: 'initials', initials: 'A' } },
-      { value: 'bo', label: 'Bruno', mark: { kind: 'initials', initials: 'B' } },
+      { value: 'me', label: 'inbox.assign.me', mark: { kind: 'initials', initials: 'A', hue: agentHueOf('me') } },
+      { value: 'bo', label: 'Bruno', mark: { kind: 'initials', initials: 'B', hue: agentHueOf('bo') } },
       { value: 'none', label: 'inbox.row.unassigned', mark: { kind: 'nobody' } },
     ]);
     expect(actionOf('ASSIGN', 'bo')).toEqual({ type: 'ASSIGN', agentId: 'bo' });

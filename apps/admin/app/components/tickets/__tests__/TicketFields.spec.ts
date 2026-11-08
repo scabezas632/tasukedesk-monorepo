@@ -2,6 +2,7 @@
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { describe, expect, it } from 'vitest';
+import { agentHueOf } from '../../../utils/agent-hue';
 import { capabilitiesOf } from '../../../utils/ticket-capabilities';
 import TicketFields from '../TicketFields.vue';
 import es from '../../../../i18n/locales/es.json';
@@ -32,6 +33,7 @@ describe('the marks of its selects', () => {
     expect(markOf(wrapper, 'ticket-priority', 'URGENT').find('.tape--urgent').exists()).toBe(true);
     expect(wrapper.get('#ticket-status').findAll('option').every((option) => option.find('[data-part="mark"] .seal').exists())).toBe(true);
     expect(markOf(wrapper, 'ticket-assignee', 'a2').get('[data-part="agent-mark"]').attributes('data-initials')).toBe('BB');
+    expect(markOf(wrapper, 'ticket-assignee', 'a2').get('[data-part="agent-mark"]').attributes('data-hue')).toBe(agentHueOf('a2')); // the tone of their id (ADR-0102 §2.6)
     expect(markOf(wrapper, 'ticket-assignee', '').find('.agent-mark--nobody').exists()).toBe(true);
   });
 

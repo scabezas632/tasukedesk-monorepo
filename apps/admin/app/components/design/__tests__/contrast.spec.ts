@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { declarationsOf, findFilledActionFocus, keepsRingOff, stylesOf } from '../../../../shared/action-roles';
+import { AGENT_HUES } from '../../../utils/agent-hue';
 import { LAYERS, over, paletteOf, ratio, rootTokens, strokeOf, THEMES } from './theme-palette';
 
 const APP = fileURLToPath(new URL('../../../', import.meta.url));
@@ -71,6 +72,26 @@ describe.each(THEMES)('the colors as text and graphics, in the %s theme', (theme
     const mark = hex(`--color-tag-${tag}`);
     expect(mark).not.toBe('');
     for (const ground of ['--color-surface', '--color-surface-sunken'] as const) expect(ratio(mark, hex(ground)), ground).toBeGreaterThanOrEqual(3);
+  });
+
+  // ADR-0102 §2.6: the initials of an agent are text in their tone's ink on its fill (10px bold in a list, 24px in the profile): AA asks 4.5:1. The edge is what tells the disc from
+  // what it lies on, a graphic: 3:1 on every layer a mark can lie on (a row, a selected row, a menu, a dialog, the pane, the canvas).
+  it.each(AGENT_HUES)('keeps the initials of the %s agent tone at 4.5:1 on its fill, and its edge at 3:1 on every layer', (hue) => {
+    const [fill, ink, edge] = (['fill', 'ink', 'edge'] as const).map((part) => hex(`--color-agent-${hue}-${part}`));
+    expect([fill, ink, edge], 'six-digit hex tokens').not.toContain('');
+    expect(ratio(ink!, fill!), 'initials on the fill').toBeGreaterThanOrEqual(4.5);
+    for (const layer of LAYERS) expect(ratio(edge!, hex(layer)), `edge on ${layer}`).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(AGENT_HUES)('keeps the %s agent mark visible on the rail, by its fill or by its edge', (hue) => {
+    const rail = hex('--color-rail');
+    const fill = hex(`--color-agent-${hue}-fill`);
+    const edge = hex(`--color-agent-${hue}-edge`);
+    expect(Math.max(ratio(fill, rail), ratio(edge, rail))).toBeGreaterThanOrEqual(3);
+  });
+
+  it('gives each of the eight agent tones a fill of its own', () => {
+    expect(new Set(AGENT_HUES.map((hue) => hex(`--color-agent-${hue}-fill`))).size).toBe(AGENT_HUES.length);
   });
 
   it('keeps the chevron of a select at 3:1 on the control and on the rail', () => {

@@ -10,6 +10,7 @@ import type { ThemePreference } from '../../utils/theme-preference';
 import ProductSwitcher from './ProductSwitcher.vue';
 import ThemeSelect from './ThemeSelect.vue';
 import UiAgentMark from '../ui/UiAgentMark.vue';
+import { agentHueOf } from '../../utils/agent-hue';
 import { initialsOf } from '../../utils/select-marks';
 
 /**
@@ -19,9 +20,10 @@ import { initialsOf } from '../../utils/select-marks';
  * who work it (any agent with a team), with the number of tickets waiting that the API gives them. The escalations (ADR-0055) show to the agents with a queue of them: a specialist team
  * of the product, or its supervisors.
  * The foot stays in view: with the height for it the navigation scrolls on its own above the foot; with little height or heavy zoom everything scrolls together (DESIGN.md, Navigation).
+ * `agentId` gives the agent's mark in the foot the tone of their id (ADR-0102 §2.6); without it the mark keeps the neutral tone.
  */
 const props = withDefaults(
-  defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; agentAvatar?: string | undefined; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsActive?: boolean; themePreference?: ThemePreference }>(),
+  defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; agentAvatar?: string | undefined; agentId?: string | undefined; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsActive?: boolean; themePreference?: ThemePreference }>(),
   {
     currentPath: '',
     themePreference: 'system',
@@ -184,6 +186,7 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
         <UiAgentMark
           :initials="initialsOf(agentName)"
           :src="agentAvatar"
+          :hue="agentId === undefined ? undefined : agentHueOf(agentId)"
         />
         <span data-testid="agent-name">{{ agentName }}</span>
       </NuxtLink>

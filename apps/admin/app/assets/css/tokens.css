@@ -121,6 +121,36 @@
   --color-tag-purple: #7c3aed;
   --color-tag-pink: #c0347d;
 
+  /*
+   * ADR-0102 §2.6: the tones of an agent's mark, eight soft tints for the initials when there is no image (UiAgentMark). The hue comes from the agent's id (utils/agent-hue.ts), so an agent
+   * wears the same one everywhere. A pale fill, the initials in a deep ink of the same hue (6.8:1 or more on the fill) and an edge 3:1 or more on every layer (3.1:1 on the selected row, the
+   * tightest; tests: contrast.spec.ts). Agent marks only: never a status, a priority, a tag, a seal, a tape, a note or the hanko red, and none of them is the indigo of what can be pressed.
+   */
+  --color-agent-rose-fill: #ffe0eb;
+  --color-agent-rose-ink: #763350;
+  --color-agent-rose-edge: #b36383;
+  --color-agent-clay-fill: #ffe3d7;
+  --color-agent-clay-ink: #783818;
+  --color-agent-clay-edge: #b66946;
+  --color-agent-sand-fill: #f7e8c8;
+  --color-agent-sand-ink: #624800;
+  --color-agent-sand-edge: #9e7a23;
+  --color-agent-olive-fill: #e5efcd;
+  --color-agent-olive-ink: #465400;
+  --color-agent-olive-edge: #788a37;
+  --color-agent-sage-fill: #d3f3dd;
+  --color-agent-sage-ink: #095c34;
+  --color-agent-sage-edge: #419363;
+  --color-agent-teal-fill: #c8f4f3;
+  --color-agent-teal-ink: #005959;
+  --color-agent-teal-edge: #029393;
+  --color-agent-sky-fill: #d0efff;
+  --color-agent-sky-ink: #005572;
+  --color-agent-sky-edge: #218cb5;
+  --color-agent-plum-fill: #f8e0fd;
+  --color-agent-plum-ink: #65396f;
+  --color-agent-plum-edge: #9d6aa9;
+
   /* Type */
   --font-ui: 'Zen Kaku Gothic New', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-title: 'M PLUS Rounded 1c', 'Zen Kaku Gothic New', system-ui, sans-serif; /* titles, ticket numbers, tape codes */
@@ -277,6 +307,32 @@
   --color-tag-blue: #7fabff;
   --color-tag-purple: #bb9af7;
   --color-tag-pink: #f28cbf;
+
+  /* Agent tones (ADR-0102 §2.6): deep fills of each hue with light initials (8.1:1 or more) and a mid edge, 4.2:1 or more on every layer and on the rail */
+  --color-agent-rose-fill: #4e2b39;
+  --color-agent-rose-ink: #fec5da;
+  --color-agent-rose-edge: #c27895;
+  --color-agent-clay-fill: #4f2e1f;
+  --color-agent-clay-ink: #ffcab3;
+  --color-agent-clay-edge: #c57e5e;
+  --color-agent-sand-fill: #453513;
+  --color-agent-sand-ink: #edd5a3;
+  --color-agent-sand-edge: #ae8d44;
+  --color-agent-olive-fill: #343c1a;
+  --color-agent-olive-ink: #d1dfab;
+  --color-agent-olive-edge: #8a9b52;
+  --color-agent-sage-fill: #1e402b;
+  --color-agent-sage-ink: #b3e6c4;
+  --color-agent-sage-edge: #5ca477;
+  --color-agent-teal-fill: #064141;
+  --color-agent-teal-ink: #a0e7e6;
+  --color-agent-teal-edge: #31a5a5;
+  --color-agent-sky-fill: #133d4f;
+  --color-agent-sky-ink: #a8e1fd;
+  --color-agent-sky-edge: #479dc4;
+  --color-agent-plum-fill: #452e4a;
+  --color-agent-plum-ink: #edc9f5;
+  --color-agent-plum-edge: #ad7eb8;
 
   /* Depth: only a reinforcement of what floats, a warm near-black of the sumi (never pure black) */
   --shadow-raised: 0 1px 2px rgb(8 6 4 / 0.3);

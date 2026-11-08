@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import type { AutomationConditions } from '@tasuke/sdk';
+import { agentHueOf } from '../../../utils/agent-hue';
 import { createLookup, EMPTY_DIRECTORY } from '../../../utils/directory';
 import AutomationRuleConditionsEditor from '../AutomationRuleConditionsEditor.vue';
 
@@ -22,6 +23,15 @@ describe('AutomationRuleConditionsEditor', () => {
     expect(priority?.find('option[value="HIGH"] .tape--high').exists()).toBe(true);
     expect(wrapper.get('[data-part="condition-all-1"]').find('option[value="OPEN"] .seal--open').exists()).toBe(true);
     expect(field?.find('[data-part="mark"]').exists()).toBe(false);
+  });
+
+  it('marks the agents of an assignee condition with the tone of their id, and nobody with the ring (ADR-0102 §2.6)', () => {
+    const agentId = '00000000-0000-7000-8000-0000000000e1';
+    const withAgent = createLookup({ ...EMPTY_DIRECTORY, agents: [{ id: agentId, displayName: 'Ada Agent', active: true }] });
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup: withAgent, modelValue: { all: [{ field: 'ASSIGNEE', operator: 'IS', value: agentId }], any: [] } } });
+    const row = wrapper.get('[data-part="condition-all-0"]');
+    expect(row.get(`option[value="${agentId}"] [data-part="agent-mark"]`).attributes('data-hue')).toBe(agentHueOf(agentId));
+    expect(row.get('option[value=""] [data-part="agent-mark"]').attributes('data-hue')).toBeUndefined();
   });
 
   it('defaults owner team and status when the field changes', async () => {

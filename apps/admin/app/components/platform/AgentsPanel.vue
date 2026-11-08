@@ -20,6 +20,7 @@ import UiSelect from '../ui/UiSelect.vue';
 import UiState from '../ui/UiState.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiAgentMark from '../ui/UiAgentMark.vue';
+import { agentHueOf } from '../../utils/agent-hue';
 import { initialsOf } from '../../utils/select-marks';
 import InvitationLinkDialog from './InvitationLinkDialog.vue';
 
@@ -365,6 +366,7 @@ async function runConfirmed(): Promise<void> {
               class="agents__mark"
               :initials="initialsOf(row.name)"
               :src="row.avatar"
+              :hue="agentHueOf(row.id)"
             />
             <span
               class="cfg-strong"

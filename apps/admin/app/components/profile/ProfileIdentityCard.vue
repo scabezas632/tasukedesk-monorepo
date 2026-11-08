@@ -7,10 +7,11 @@ import UiButton from '../ui/UiButton.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import { avatarSrc } from '../../utils/agent-avatar';
 import { nameSource, providerPicture } from '../../utils/profile';
+import { agentHueOf } from '../../utils/agent-hue';
 import { initialsOf } from '../../utils/select-marks';
 
 /**
- * ADR-0102 §2, §3: who the agent is. The image (or the initials in the mark's own neutral tone), «Cambiar imagen» (the cropper), «Usar mi foto de …» only for a session of a
+ * ADR-0102 §2, §3: who the agent is. The image (or the initials in the tone of the agent's id, §2.6), «Cambiar imagen» (the cropper), «Usar mi foto de …» only for a session of a
  * trusted provider, and «Quitar imagen» when there is one. The name is read-only: the provider that manages it says so, with its link; the e-mail is read-only too.
  */
 const props = defineProps<{ profile: AgentProfile; status?: string | undefined; refusal?: string | undefined; busy?: 'provider' | 'remove' | undefined }>();
@@ -41,6 +42,7 @@ const refusalText = computed(() => {
           size="large"
           :initials="initialsOf(profile.displayName)"
           :src="image"
+          :hue="agentHueOf(profile.id)"
           :alt="alt"
           data-part="profile-avatar"
         />

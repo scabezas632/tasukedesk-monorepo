@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
+import { agentHueOf } from '../../../utils/agent-hue';
 import AppRail from '../AppRail.vue';
 
 const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
@@ -138,6 +139,12 @@ describe('the rail', () => {
     expect(link.get('[data-part="agent-mark"] img').attributes('alt')).toBe('');
     expect(mountRail({ ...base, currentPath: '/profile' }).get('[data-part="profile-link"]').attributes('aria-current')).toBe('page');
     expect(mountRail(base).get('[data-part="agent-mark"]').attributes('data-initials')).toBe('AA');
+  });
+
+  it('wears the agent’s own tone on their mark once it knows their id, and the neutral one until then (ADR-0102 §2.6)', () => {
+    const id = '019a5e2c-7b1d-7c3e-9f00-1a2b3c4d5e73';
+    expect(mountRail({ ...base, agentId: id }).get('[data-part="agent-mark"]').attributes('data-hue')).toBe(agentHueOf(id));
+    expect(mountRail(base).get('[data-part="agent-mark"]').attributes('data-hue')).toBeUndefined();
   });
 
   it('offers the theme beside the language and the logout, on the preference it is given (ADR-0097 §4)', async () => {

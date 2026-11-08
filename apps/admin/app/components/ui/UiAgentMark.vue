@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import type { AgentHue } from '../../utils/agent-hue';
 
 /**
- * A person as a small round mark: their image when they have one (ADR-0102 §2, through the BFF), otherwise their initials in one neutral tone; a plain disc when their name
- * gives no initials (`''`), an empty dashed ring for nobody (`undefined`). Beside a name that is always in words it is decoration: the initials are generated content and the
+ * A person as a small round mark: their image when they have one (ADR-0102 §2, through the BFF), otherwise their initials; a plain disc when their name gives no initials
+ * (`''`), an empty dashed ring for nobody (`undefined`). The initials and the plain disc of an agent wear the tone of their id (`hue`, §2.6: `agentHueOf`); without a hue
+ * they keep the neutral tone, and nobody and an image never take one. Beside a name that is always in words it is decoration: the initials are generated content and the
  * image is `alt=""`, so assistive technology reads the name once. Only where the image stands alone (the profile's preview) does `alt` name it («Foto de perfil de …»).
- * An image that does not load falls back to the initials; a new address (a new version) tries again.
+ * An image that does not load falls back to the initials, in their tone; a new address (a new version) tries again.
  */
-const props = withDefaults(defineProps<{ initials?: string | undefined; src?: string | undefined; alt?: string | undefined; size?: 'list' | 'large' }>(), {
+const props = withDefaults(defineProps<{ initials?: string | undefined; src?: string | undefined; alt?: string | undefined; size?: 'list' | 'large'; hue?: AgentHue | undefined }>(), {
   initials: undefined,
   src: undefined,
   alt: undefined,
   size: 'list',
+  hue: undefined,
 });
 
 const failed = ref(false);
@@ -24,6 +27,7 @@ watch(
 const nobody = computed(() => props.initials === undefined);
 const image = computed(() => (nobody.value || failed.value ? undefined : props.src));
 const named = computed(() => image.value !== undefined && props.alt !== undefined && props.alt !== '');
+const tone = computed(() => (nobody.value || image.value !== undefined ? undefined : props.hue));
 </script>
 
 <template>
@@ -32,6 +36,7 @@ const named = computed(() => image.value !== undefined && props.alt !== undefine
     :class="{ 'agent-mark--nobody': nobody, 'agent-mark--image': image !== undefined, 'agent-mark--large': size === 'large' }"
     data-part="agent-mark"
     :data-initials="initials === '' || image !== undefined ? undefined : initials"
+    :data-hue="tone"
     :role="named ? 'img' : undefined"
     :aria-label="named ? alt : undefined"
     :aria-hidden="named ? undefined : 'true'"
@@ -76,6 +81,55 @@ const named = computed(() => image.value !== undefined && props.alt !== undefine
 .agent-mark::before {
   content: attr(data-initials);
   content: attr(data-initials) / '';
+}
+
+/* ADR-0102 §2.6: the tone of an agent, from their id (utils/agent-hue.ts). The initials, or the plain disc, take its fill, ink and edge (tokens.css, both themes). */
+.agent-mark[data-hue='rose'] {
+  color: var(--color-agent-rose-ink);
+  background: var(--color-agent-rose-fill);
+  border-color: var(--color-agent-rose-edge);
+}
+
+.agent-mark[data-hue='clay'] {
+  color: var(--color-agent-clay-ink);
+  background: var(--color-agent-clay-fill);
+  border-color: var(--color-agent-clay-edge);
+}
+
+.agent-mark[data-hue='sand'] {
+  color: var(--color-agent-sand-ink);
+  background: var(--color-agent-sand-fill);
+  border-color: var(--color-agent-sand-edge);
+}
+
+.agent-mark[data-hue='olive'] {
+  color: var(--color-agent-olive-ink);
+  background: var(--color-agent-olive-fill);
+  border-color: var(--color-agent-olive-edge);
+}
+
+.agent-mark[data-hue='sage'] {
+  color: var(--color-agent-sage-ink);
+  background: var(--color-agent-sage-fill);
+  border-color: var(--color-agent-sage-edge);
+}
+
+.agent-mark[data-hue='teal'] {
+  color: var(--color-agent-teal-ink);
+  background: var(--color-agent-teal-fill);
+  border-color: var(--color-agent-teal-edge);
+}
+
+.agent-mark[data-hue='sky'] {
+  color: var(--color-agent-sky-ink);
+  background: var(--color-agent-sky-fill);
+  border-color: var(--color-agent-sky-edge);
+}
+
+.agent-mark[data-hue='plum'] {
+  color: var(--color-agent-plum-ink);
+  background: var(--color-agent-plum-fill);
+  border-color: var(--color-agent-plum-edge);
 }
 
 .agent-mark--image {

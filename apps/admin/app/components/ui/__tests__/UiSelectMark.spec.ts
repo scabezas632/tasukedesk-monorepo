@@ -25,6 +25,13 @@ describe('the mark of a choice', () => {
     expect(unnamed.classes()).not.toContain('agent-mark--nobody');
   });
 
+  it('draws the initials of an agent in the tone of their hue, and a person without one in the neutral tone (ADR-0102 §2.6)', () => {
+    const agent = mount(UiSelectMark, { props: { word: 'Grace Hopper', mark: { kind: 'initials', initials: 'GH', hue: 'olive' } } }).get('[data-part="agent-mark"]');
+    expect(agent.attributes('data-hue')).toBe('olive');
+    const neutral = mount(UiSelectMark, { props: { word: 'Grace Hopper', mark: { kind: 'initials', initials: 'GH' } } }).get('[data-part="agent-mark"]');
+    expect(neutral.attributes('data-hue')).toBeUndefined();
+  });
+
   it('draws the empty ring only for nobody', () => {
     const nobody = mount(UiSelectMark, { props: { word: 'Sin asignar', mark: { kind: 'nobody' } } }).find('[data-part="agent-mark"]');
     expect(nobody.classes()).toContain('agent-mark--nobody');
