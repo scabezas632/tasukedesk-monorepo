@@ -264,8 +264,9 @@ describe('the agent profile through the app (ADR-0102 §8)', () => {
       const profile = agentProfileSchema.parse(res.body);
       expect(profile).toMatchObject({ id: w.ada, displayName: 'Ada Lovelace', displayNameProvider: 'profile-one', avatar: null });
       expect(profile.identities).toEqual([
-        { provider: 'profile-one', providerDisplayName: 'Staff of profile-one', kind: 'BRIDGE', accountManagementUrl: null, current: true },
-        { provider: 'profile-two', providerDisplayName: 'Staff of profile-two', kind: 'BRIDGE', accountManagementUrl: null, current: false },
+        // Sessions stored directly, not opened by a sign-in: no last sign-in is known (ADR-0102 §4.2; agent-sessions.e2e-spec signs in for real).
+        { provider: 'profile-one', providerDisplayName: 'Staff of profile-one', kind: 'BRIDGE', accountManagementUrl: null, current: true, lastSignInAt: null },
+        { provider: 'profile-two', providerDisplayName: 'Staff of profile-two', kind: 'BRIDGE', accountManagementUrl: null, current: false, lastSignInAt: null },
       ]);
       expect(JSON.stringify(res.body)).not.toContain('subject-canary');
       expect(JSON.stringify((await w.as(w.http.get('/v1/me'), ada).expect(200)).body)).not.toContain(profile.email ?? '@');

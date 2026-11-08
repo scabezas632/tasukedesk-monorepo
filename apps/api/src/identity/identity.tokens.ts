@@ -83,3 +83,6 @@ export const AGENT_AVATAR_STORE = Symbol('AgentAvatarStore');
 export const AVATAR_IMAGE_NORMALIZER = Symbol('AvatarImageNormalizer');
 export const PROVIDER_PICTURE_FETCHER = Symbol('ProviderPictureFetcher');
 export const AGENT_AVATAR_CLEANUPS = Symbol('AgentAvatarCleanups');
+
+/** ADR-0102 §4.2: when each linked identity last signed in, kept apart from the agent. */
+export const AGENT_SIGN_INS = Symbol('AgentSignIns');

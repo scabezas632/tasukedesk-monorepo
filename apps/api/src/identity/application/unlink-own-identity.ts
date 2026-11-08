@@ -14,6 +14,7 @@ import type { AgentRepository } from '../domain/agent.repository.js';
 import type { AgentNotFoundError, IdentityAlreadyLinkedError, IdentityNotLinkedError } from '../domain/identity.errors.js';
 import type { AgentProfilePolicy } from './agent-profile.policy.js';
 import { loadAgent } from './load-agent.js';
+import type { AgentSignIns } from './ports/agent-sign-ins.js';
 
 export interface UnlinkOwnIdentityCommand {
   readonly actor: ActorRef;
@@ -35,7 +36,7 @@ export type UnlinkOwnIdentityError =
 /**
  * ADR-0102 §4.5: the agent unlinks one of its identities, never the current session's, never the last one and never the last one at an active (enabled) provider. The
  * panel sessions opened with the unlinked identity are revoked in the same unit of work (ADR-0046 §12), each with its event, as `AGENT_UNAVAILABLE`: the agent no
- * longer holds that identity. Because the agent always keeps an identity at an enabled provider, a tenant admin can still sign in, so the lockout guard of
+ * longer holds that identity. Its last sign-in (§4.2) is forgotten in that unit of work too. Because the agent always keeps an identity at an enabled provider, a tenant admin can still sign in, so the lockout guard of
  * ADR-0046 §11 cannot be tripped here.
  */
 export class UnlinkOwnIdentity {
@@ -46,6 +47,8 @@ export class UnlinkOwnIdentity {
     private readonly contexts: DomainContextFactory,
     private readonly sessions: AgentSessionRepository,
     private readonly providers: Pick<AgentIdentityProviderRepository, 'findEnabled'>,
+    /** §4.2: the last sign-in of an identity goes with it. */
+    private readonly signIns: Pick<AgentSignIns, 'forget'>,
   ) {}
 
   async execute(command: UnlinkOwnIdentityCommand): Promise<Result<void, UnlinkOwnIdentityError>> {
@@ -64,6 +67,7 @@ export class UnlinkOwnIdentity {
       const saved = await this.agents.save(agent);
       if (saved.isErr()) return saved;
       const removed = unlinked.unwrap();
+      await this.signIns.forget(agent.id, removed); // in the same unit of work: an unlink that rolls back forgets nothing
       for (const session of await this.sessions.findActiveByAgent(agent.id)) {
         const { provider, subject } = session.toSnapshot();
         if (!removed.some((identity) => identity.provider === provider && identity.subject === subject)) continue;

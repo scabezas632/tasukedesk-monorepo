@@ -23,6 +23,7 @@ import type { AgentInvitationStore } from './application/ports/agent-invitations
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { AgentByIdentityQuery } from './application/ports/agent-by-identity.query.js';
+import type { AgentSignIns } from './application/ports/agent-sign-ins.js';
 import type { AgentTokenIssuer } from './application/ports/agent-tokens.js';
 import type { IdTokenVerifier, OidcTokenClient, SignInAttemptStore, SignInSecrets, SignInTenant } from './application/ports/oidc-sign-in.js';
 import type { SessionTokens } from './application/ports/session-tokens.js';
@@ -41,6 +42,7 @@ import {
   AGENT_INVITATION_STORE,
   AGENT_REPOSITORY,
   AGENT_SESSION_REPOSITORY,
+  AGENT_SIGN_INS,
   AGENT_TOKENS,
   EXCHANGE_IDENTITY_RATE_LIMITER,
   ID_TOKEN_VERIFIER,
@@ -96,8 +98,14 @@ export const OIDC_SIGN_IN_PROVIDERS: readonly Provider[] = [
       config: ConfigType<typeof agentSessionConfig>,
       agents: AgentRepository,
       unitOfWork: UnitOfWork,
-    ) => new AgentSessionOpener(tokens, sessions, secrets, contexts, config.policy, new SyncAgentDisplayName(agents, unitOfWork, contexts, new NestAppLogger('SyncAgentDisplayName'))),
-    inject: [AGENT_TOKENS, AGENT_SESSION_REPOSITORY, SESSION_TOKENS, DOMAIN_CONTEXT_FACTORY, agentSessionConfig.KEY, AGENT_REPOSITORY, UNIT_OF_WORK],
+      signIns: AgentSignIns,
+    ) =>
+      new AgentSessionOpener(tokens, sessions, secrets, contexts, config.policy, new SyncAgentDisplayName(agents, unitOfWork, contexts, new NestAppLogger('SyncAgentDisplayName')), {
+        // ADR-0102 §4.2: every door that opens a session (the bridge, the code flow, an invitation, a setup claim) notes the sign-in of its identity here.
+        signIns,
+        logger: new NestAppLogger('AgentSignIns'),
+      }),
+    inject: [AGENT_TOKENS, AGENT_SESSION_REPOSITORY, SESSION_TOKENS, DOMAIN_CONTEXT_FACTORY, agentSessionConfig.KEY, AGENT_REPOSITORY, UNIT_OF_WORK, AGENT_SIGN_INS],
   },
   // F41: one refresher for both doors, so its single flight and its interval hold across them (per process).
   {

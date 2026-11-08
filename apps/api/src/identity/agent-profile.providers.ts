@@ -23,6 +23,7 @@ import { AgentProfilePolicy } from './application/agent-profile.policy.js';
 import { ChangeOwnAvatar } from './application/change-own-avatar.js';
 import { EraseDeactivatedAgentProfile } from './application/erase-deactivated-agent-profile.js';
 import type { AgentAvatarCleanups, AgentAvatarStore, AvatarImageNormalizer, ProviderPictureFetcher } from './application/ports/agent-avatars.js';
+import type { AgentSignIns } from './application/ports/agent-sign-ins.js';
 import { RemoveAgentAvatar, RemoveOwnAvatar } from './application/remove-avatar.js';
 import { SweepOrphanAgentAvatars } from './application/sweep-orphan-agent-avatars.js';
 import { GetAgentAvatar } from './application/get-agent-avatar.js';
@@ -42,6 +43,7 @@ import {
   AGENT_IDENTITY_PROVIDER_REPOSITORY,
   AGENT_REPOSITORY,
   AGENT_SESSION_REPOSITORY,
+  AGENT_SIGN_INS,
   AVATAR_IMAGE_NORMALIZER,
   PROVIDER_PICTURE_FETCHER,
 } from './identity.tokens.js';
@@ -53,6 +55,9 @@ import { EraseDeactivatedAgentProfileHandler } from './infrastructure/messaging/
 import { AgentAvatarCleanupSchema } from './infrastructure/persistence/agent-avatar-cleanup.schema.js';
 import type { AgentAvatarCleanupDoc } from './infrastructure/persistence/agent-avatar-cleanup.schema.js';
 import { MongoAgentAvatarCleanups } from './infrastructure/persistence/mongo-agent-avatar-cleanups.js';
+import { AgentSignInSchema } from './infrastructure/persistence/agent-sign-in.schema.js';
+import type { AgentSignInDoc } from './infrastructure/persistence/agent-sign-in.schema.js';
+import { MongoAgentSignIns } from './infrastructure/persistence/mongo-agent-sign-ins.js';
 import { SweepOrphanAvatarsTaskHandler } from './infrastructure/scheduling/sweep-orphan-avatars.task-handler.js';
 
 /**
@@ -95,6 +100,13 @@ export const AGENT_PROFILE_PROVIDERS: Provider[] = [
     inject: [TENANT_MODELS, TENANT_CONTEXT],
   },
   {
+    // ADR-0102 §4.2: written by the session opener (OIDC_SIGN_IN_PROVIDERS), read by the profile and forgotten by the unlink.
+    provide: AGENT_SIGN_INS,
+    useFactory: (models: TenantModels, tenants: TenantContext): AgentSignIns =>
+      new MongoAgentSignIns(new TenantScopedCollection(models.model<AgentSignInDoc>('AgentSignIn', AgentSignInSchema), tenants)),
+    inject: [TENANT_MODELS, TENANT_CONTEXT],
+  },
+  {
     provide: AgentAvatarBytes,
     useFactory: (store: AgentAvatarStore, cleanups: AgentAvatarCleanups, scheduler: Scheduler, clock: Clock) =>
       new AgentAvatarBytes(store, cleanups, scheduler, clock, new NestAppLogger(AgentAvatarBytes.name)),
@@ -128,9 +140,16 @@ export const AGENT_PROFILE_PROVIDERS: Provider[] = [
   },
   {
     provide: UnlinkOwnIdentity,
-    useFactory: (agents: AgentRepository, policy: AgentProfilePolicy, uow: UnitOfWork, contexts: DomainContextFactory, sessions: AgentSessionRepository, providers: AgentIdentityProviderRepository) =>
-      new UnlinkOwnIdentity(agents, policy, uow, contexts, sessions, providers),
-    inject: [AGENT_REPOSITORY, AgentProfilePolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AGENT_SESSION_REPOSITORY, AGENT_IDENTITY_PROVIDER_REPOSITORY],
+    useFactory: (
+      agents: AgentRepository,
+      policy: AgentProfilePolicy,
+      uow: UnitOfWork,
+      contexts: DomainContextFactory,
+      sessions: AgentSessionRepository,
+      providers: AgentIdentityProviderRepository,
+      signIns: AgentSignIns,
+    ) => new UnlinkOwnIdentity(agents, policy, uow, contexts, sessions, providers, signIns),
+    inject: [AGENT_REPOSITORY, AgentProfilePolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AGENT_SESSION_REPOSITORY, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_SIGN_INS],
   },
   {
     provide: LinkOwnIdentity,
@@ -140,8 +159,8 @@ export const AGENT_PROFILE_PROVIDERS: Provider[] = [
   { provide: TenantProfileDirectory, useFactory: (tenants: TenantRepository) => new TenantProfileDirectory(tenants), inject: [TENANT_REPOSITORY] },
   {
     provide: GetOwnProfile,
-    useFactory: (agents: AgentRepository, policy: AgentProfilePolicy, providers: AgentIdentityProviderRepository) => new GetOwnProfile(agents, policy, providers),
-    inject: [AGENT_REPOSITORY, AgentProfilePolicy, AGENT_IDENTITY_PROVIDER_REPOSITORY],
+    useFactory: (agents: AgentRepository, policy: AgentProfilePolicy, providers: AgentIdentityProviderRepository, signIns: AgentSignIns) => new GetOwnProfile(agents, policy, providers, signIns),
+    inject: [AGENT_REPOSITORY, AgentProfilePolicy, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_SIGN_INS],
   },
   {
     provide: GetAgentAvatar,

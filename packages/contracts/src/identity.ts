@@ -251,6 +251,11 @@ export const agentProfileIdentitySchema = z
     accountManagementUrl: z.string().nullable(),
     /** The identity this session signed in with: it cannot be unlinked. */
     current: z.boolean(),
+    /**
+     * §4.2: when a panel session was last opened with this identity (a refresh, the token exchange and a link do not count); `null` when none was recorded. Always
+     * answered; optional in the schema only so that clients written before it keep compiling, and a panel reading an older API treats it as `null`.
+     */
+    lastSignInAt: instant.nullable().optional(),
   })
   .meta({ id: 'AgentProfileIdentity' });
 

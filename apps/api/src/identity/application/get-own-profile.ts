@@ -12,6 +12,7 @@ import type { AgentRepository } from '../domain/agent.repository.js';
 import type { AgentNotFoundError } from '../domain/identity.errors.js';
 import type { AgentProfilePolicy } from './agent-profile.policy.js';
 import { loadAgent } from './load-agent.js';
+import type { AgentSignIns } from './ports/agent-sign-ins.js';
 
 export interface GetOwnProfileQuery {
   readonly actor: ActorRef;
@@ -29,6 +30,8 @@ export interface ProfileIdentity {
   readonly accountManagementUrl: string | null;
   /** Whether the request's session signed in with it (it cannot be unlinked). */
   readonly current: boolean;
+  /** §4.2: when a panel session was last opened with it; `null` when none was recorded (never since this was kept, or never at all). */
+  readonly lastSignInAt: Date | null;
 }
 
 export interface OwnProfile {
@@ -51,6 +54,7 @@ export class GetOwnProfile {
     private readonly agents: AgentRepository,
     private readonly policy: AgentProfilePolicy,
     private readonly providers: Pick<AgentIdentityProviderRepository, 'list'>,
+    private readonly signIns: Pick<AgentSignIns, 'of'>,
   ) {}
 
   async execute(query: GetOwnProfileQuery): Promise<Result<OwnProfile, GetOwnProfileError>> {
@@ -62,6 +66,9 @@ export class GetOwnProfile {
     const agent = loaded.unwrap().toSnapshot();
     const providers = new Map((await this.providers.list()).map((provider) => [provider.slug, provider]));
     const session = query.currentSession;
+    const signIns = await this.signIns.of(agent.id);
+    const lastSignInOf = (identity: LinkedIdentity): Date | null =>
+      signIns.find((signIn) => signIn.provider === identity.provider && signIn.subject === identity.subject)?.at ?? null;
     const identities = agent.identities.map((identity): ProfileIdentity => {
       const provider = providers.get(identity.provider);
       return {
@@ -70,6 +77,7 @@ export class GetOwnProfile {
         kind: provider?.kind ?? null,
         accountManagementUrl: provider?.accountManagementUrl() ?? null,
         current: session !== null && session.provider === identity.provider && session.subject === identity.subject,
+        lastSignInAt: lastSignInOf(identity),
       };
     });
     const managing = identities.filter((identity) => identity.kind !== null && managesDisplayName(identity.kind));

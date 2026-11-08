@@ -7,6 +7,7 @@ import { FakeSecretSealer } from '../../../../test/fakes/fake-secret-sealer.js';
 import { FakeSessionTokens } from '../../../../test/fakes/fake-session-tokens.js';
 import { InMemoryAgentIdentityProviderRepository } from '../../../../test/in-memory/in-memory-agent-identity-provider.repository.js';
 import { InMemoryAgentSessionRepository } from '../../../../test/in-memory/in-memory-agent-session.repository.js';
+import { InMemoryAgentSignIns } from '../../../../test/in-memory/in-memory-agent-sign-ins.js';
 import { InMemoryAgentRepository } from '../../../../test/in-memory/in-memory-agent.repository.js';
 import { InMemorySignInAttemptStore } from '../../../../test/in-memory/in-memory-sign-in-attempt.store.js';
 import { InMemoryAgentInvitationStore } from '../../../../test/in-memory/in-memory-agent-invitation.store.js';
@@ -108,6 +109,8 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
   let discovery: FakeProviderDiscovery;
   let invitations: InMemoryAgentInvitationStore;
   let logger: FakeAppLogger;
+  /** ADR-0102 §4.2: where the opener notes each sign-in. */
+  let signIns: InMemoryAgentSignIns;
   /** ADR-0052 §4: the setup codes the start accepts, typed form to digest. */
   const setupCodes = { validHashOf: (typed: string, tenantId: TenantId) => Promise.resolve(typed === 'GOOD-CODE' && tenantId === TEST_TENANT_ID ? 'digest(GOOD-CODE)' : undefined) };
 
@@ -115,7 +118,7 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
     const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
     const secrets = new CountingSecrets();
     const issuer = sessionsEnabled ? { issue: (agentId: string, tenantId: TenantId) => Promise.resolve({ accessToken: `access-${agentId}@${tenantId}`, expiresIn: 900 }) } : undefined;
-    const opener = new AgentSessionOpener(issuer, sessions, new FakeSessionTokens(), contexts, { maxSeconds: 36_000, idleSeconds: 7_200 }, new SyncAgentDisplayName(agents, new InMemoryUnitOfWork(), contexts, logger));
+    const opener = new AgentSessionOpener(issuer, sessions, new FakeSessionTokens(), contexts, { maxSeconds: 36_000, idleSeconds: 7_200 }, new SyncAgentDisplayName(agents, new InMemoryUnitOfWork(), contexts, logger), { signIns, logger });
     const refresher = new ProviderDiscoveryRefresher(providers, discovery, new InMemoryUnitOfWork(), contexts, clock, new FakeAppLogger());
     start = new StartOidcSignIn(providers, attempts, secrets, sealer, clock, sessionsEnabled, refresher, invitations, agents, logger, setupCodes);
     complete = new CompleteOidcSignIn(attempts, { enter: (tenantId) => { entered.push(tenantId); return Promise.resolve(knownTenants.has(tenantId)); } }, providers, secrets, sealer, tokenClient, idTokens, limiter, agentOf?.(contexts) ?? linkedAgentOf(agents), opener, clock, refresher);
@@ -141,6 +144,7 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
     discovery = new FakeProviderDiscovery();
     invitations = new InMemoryAgentInvitationStore();
     logger = new FakeAppLogger();
+    signIns = new InMemoryAgentSignIns();
     build();
   });
 
@@ -364,6 +368,20 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       expect(session).toEqual(expect.objectContaining({ agentId, provider: 'acme-entra', subject: SUBJECT }));
     });
 
+    // ADR-0102 §4.2: the session opened with the identity is its sign-in; a refused return signs nobody in.
+    it('notes the instant of the sign-in for the identity it opened the session with, and nothing for a refused return', async () => {
+      await aProvider();
+      const agentId = await anAgent();
+      const refusedUrl = await started();
+      lastNonce = 'another';
+      expectErr(await complete.execute({ state: stateOf(refusedUrl), code: 'c' }), AuthenticationFailedError);
+      expect(await signIns.of(agentId)).toEqual([]);
+      const url = await started();
+      clock.advance({ seconds: 30 });
+      expectOk(await complete.execute({ state: stateOf(url), code: 'the-code' }));
+      expect(await signIns.of(agentId)).toEqual([{ provider: 'acme-entra', subject: SUBJECT, at: clock.now() }]);
+    });
+
     it('uses an attempt once: the same state again is refused, and the provider is not asked', async () => {
       await aProvider();
       await anAgent();
@@ -430,6 +448,7 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
         expect(expectOk(await complete.execute({ state: stateOf(url), code: 'c' }))).toEqual(expect.objectContaining({ accessToken: `access-${agentId}@${TEST_TENANT_ID}` }));
         expect(agents.snapshots().find((row) => row.id === agentId)?.identities).toEqual([{ provider: 'acme-entra', subject: SUBJECT }]);
         expect((await invitations.findValid('digest(INVITE)', clock.now())).isSome()).toBe(false);
+        expect(await signIns.of(agentId)).toEqual([{ provider: 'acme-entra', subject: SUBJECT, at: clock.now() }]); // ADR-0102 §4.2: the redeem signed the person in
       });
 
       it('answers an identity of another agent with its own error, opening no session', async () => {
@@ -735,6 +754,7 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       expectOk(await linkComplete.execute({ actor: actorOf(ada), state: stateOf(url), code: 'the-code' }));
       expect((await agents.findById(ada)).unwrap().toSnapshot().identities).toEqual([{ provider: 'acme-entra', subject: SUBJECT }, { provider: 'other-sso', subject: OTHER }]);
       expect(await sessions.findActiveByAgent(ada)).toEqual([]); // a link opens no session
+      expect(await signIns.of(ada)).toEqual([]); // ADR-0102 §4.2: so it is no sign-in either
     });
 
     it('refuses the return of a link to another agent than the one that started it, and spends the attempt', async () => {

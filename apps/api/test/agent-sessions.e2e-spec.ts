@@ -1,6 +1,6 @@
 import { createHash, createPrivateKey, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { Controller, Get, Logger, UseGuards } from '@nestjs/common';
-import { agentSessionSchema, problemDetailsSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
+import { agentProfileSchema, agentSessionSchema, problemDetailsSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import type { CryptoKey } from 'jose';
 import type { Connection } from 'mongoose';
@@ -121,7 +121,7 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
     await testApp.close();
   });
   beforeEach(async () => {
-    await Promise.all(['agents', 'outbox', 'inbox', 'audit_entries'].map((name) => connection().collection(name).deleteMany({})));
+    await Promise.all(['agents', 'agent_sign_ins', 'outbox', 'inbox', 'audit_entries'].map((name) => connection().collection(name).deleteMany({})));
     await clearDirectory(testApp); // the identities of the agents just deleted (ADR-0030 §3)
     await Promise.all([DIRECTORY_COLLECTIONS.agentSessions, 'agent_used_tokens'].map((name) => directory().collection(name).deleteMany({})));
     agentId = expectOk(await testApp.get(RegisterAgent).execute({ actor: admin, displayName: 'Ada Lovelace', email: 'ada@example.test' })).agentId;
@@ -475,6 +475,47 @@ describe('agent sessions through the app: /v1/auth/sessions (ADR-0040)', () => {
       await refresh(first.refreshToken).expect(401);
       const revoked = await connection().collection('outbox').findOne({ type: 'identity.agent-session-revoked' });
       expect(revoked).toMatchObject({ payload: { agentId, reason: 'REUSE_DETECTED' }, actor: { type: 'SYSTEM' } });
+    });
+  });
+
+  // ADR-0102 §4.2: the profile says when each identity last signed in, that is, opened a panel session; a refresh, an exchange or a link signs nobody in.
+  describe('the last sign-in of each identity, on the profile', () => {
+    const OIDC_SUBJECT = 'oidc-subject-must-never-leak';
+    const profileOf = async (accessToken: string) => (await http.get('/v1/me/profile').set('Authorization', `Bearer ${accessToken}`).expect(200)).body as unknown;
+    const lastSignIns = async (accessToken: string): Promise<Record<string, string | null | undefined>> =>
+      Object.fromEntries(agentProfileSchema.parse(await profileOf(accessToken)).identities.map((identity) => [identity.provider, identity.lastSignInAt]));
+    const oidcToken = () => externalToken({ iss: OIDC_ISSUER, sub: OIDC_SUBJECT, jti: undefined });
+    const openedViaOidc = async (): Promise<Session> => {
+      const res = await open(await oidcToken());
+      expect(res.status).toBe(201);
+      return agentSessionSchema.parse(res.body);
+    };
+
+    it('shows the instant a session opened with that identity, unchanged by a refresh, an exchange or a link', async () => {
+      expectOk(await testApp.get(LinkAgentIdentity).execute({ actor: admin, agentId, provider: 'oidc', subject: OIDC_SUBJECT }));
+      const signedInAt = clock.now().toISOString();
+      const first = await opened();
+      expect(await lastSignIns(first.accessToken)).toEqual({ google: signedInAt, oidc: null });
+      clock.advance({ seconds: 300 });
+      const renewed = await refreshed(first.refreshToken);
+      await http.post('/v1/auth/exchange').send({ subjectToken: await oidcToken() }).expect(200); // an access token, no session
+      expect(await lastSignIns(renewed.accessToken)).toEqual({ google: signedInAt, oidc: null });
+      clock.advance({ seconds: 60 });
+      const viaOidc = await openedViaOidc();
+      expect(await lastSignIns(viaOidc.accessToken)).toEqual({ google: signedInAt, oidc: clock.now().toISOString() });
+      const raw = JSON.stringify(await profileOf(viaOidc.accessToken));
+      expect(raw).not.toContain(SUBJECT);
+      expect(raw).not.toContain(OIDC_SUBJECT);
+    });
+
+    it('forgets the last sign-in of an identity once it is unlinked', async () => {
+      expectOk(await testApp.get(LinkAgentIdentity).execute({ actor: admin, agentId, provider: 'oidc', subject: OIDC_SUBJECT }));
+      await opened();
+      const viaOidc = await openedViaOidc();
+      expect(await connection().collection('agent_sign_ins').countDocuments()).toBe(2);
+      await http.delete('/v1/me/identities/google').set('Authorization', `Bearer ${viaOidc.accessToken}`).expect(204);
+      expect(Object.keys(await lastSignIns(viaOidc.accessToken))).toEqual(['oidc']);
+      expect(await connection().collection('agent_sign_ins').find({}, { projection: { _id: 0, provider: 1 } }).toArray()).toEqual([{ provider: 'oidc' }]);
     });
   });
 

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeAvatarImageNormalizer, FakeProviderPictureFetcher, InMemoryAgentAvatarCleanups, InMemoryAgentAvatarStore } from '../../../../test/fakes/fake-agent-avatar-ports.js';
+import { InMemoryAgentSignIns } from '../../../../test/in-memory/in-memory-agent-sign-ins.js';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
@@ -98,6 +99,7 @@ describe('agent profile use cases (ADR-0102)', () => {
   let contexts: DefaultDomainContextFactory;
   let clock: FakeClock;
   let cleanups: InMemoryAgentAvatarCleanups;
+  let signIns: InMemoryAgentSignIns;
   let scheduler: InMemoryScheduler;
 
   beforeEach(() => {
@@ -111,6 +113,7 @@ describe('agent profile use cases (ADR-0102)', () => {
     clock = new FakeClock();
     contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
     cleanups = new InMemoryAgentAvatarCleanups();
+    signIns = new InMemoryAgentSignIns();
     scheduler = new InMemoryScheduler(new FakeIdGenerator());
   });
 
@@ -126,7 +129,7 @@ describe('agent profile use cases (ADR-0102)', () => {
   const sweep = () => new SweepOrphanAgentAvatars({ agents, cleanups, store: avatars, clock, logger });
   const preferences = () => new UpdateOwnPreferences(...base());
   const rename = () => new RenameAgent(...base(), providers);
-  const unlink = () => new UnlinkOwnIdentity(...base(), sessions, providers);
+  const unlink = () => new UnlinkOwnIdentity(...base(), sessions, providers, signIns);
   const link = () => new LinkOwnIdentity(...base(), providers);
 
   const actorOf = (agent: Agent, tenantAdmin = false): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: agent.id, tenantAdmin, memberships: [], teamIds: [] });
@@ -560,6 +563,27 @@ describe('agent profile use cases (ADR-0102)', () => {
       expect((await stored(ada)).identities).toEqual([current]);
       expect(agents.outbox.map((e) => [e.type, e.payload])).toEqual([['identity.identity-unlinked', { agentId: ada.id, provider: 'acme-bridge' }]]);
       expect(sessions.snapshots().map((s) => [s.id, s.revokedReason])).toEqual([[kept.id, null], [gone.id, 'AGENT_UNAVAILABLE']]);
+    });
+
+    // ADR-0102 §4.2: the last sign-in is the identity's; once the agent no longer holds it, its record goes with it.
+    it('forgets the last sign-in of the identities it unlinks, and keeps the others', async () => {
+      await aProvider();
+      await aBridge();
+      const ada = await anAgent([current, { provider: 'acme-bridge', subject: 'b' }, { provider: 'acme-bridge', subject: 'b2' }]);
+      const at = new Date('2026-11-07T10:00:00.000Z');
+      for (const identity of [current, { provider: 'acme-bridge', subject: 'b' }, { provider: 'acme-bridge', subject: 'b2' }]) await signIns.record(ada.id, identity, at);
+      expectOk(await unlink().execute({ actor: actorOf(ada), agentId: ada.id, provider: 'acme-bridge', currentSession: current }));
+      expect(await signIns.of(ada.id)).toEqual([{ ...current, at }]);
+    });
+
+    it('keeps every last sign-in when the unlink is refused', async () => {
+      await aProvider();
+      await aBridge();
+      const ada = await anAgent([current, { provider: 'acme-bridge', subject: 'b' }]);
+      const at = new Date('2026-11-07T10:00:00.000Z');
+      await signIns.record(ada.id, current, at);
+      expectErr(await unlink().execute({ actor: actorOf(ada), agentId: ada.id, provider: 'acme-sso', currentSession: current }), CurrentSessionIdentityCannotBeUnlinkedError);
+      expect(await signIns.of(ada.id)).toEqual([{ ...current, at }]);
     });
 
     it.each([

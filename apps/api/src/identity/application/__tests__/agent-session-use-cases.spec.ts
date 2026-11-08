@@ -5,6 +5,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeSessionTokens } from '../../../../test/fakes/fake-session-tokens.js';
 import { InMemoryAgentRepository } from '../../../../test/in-memory/in-memory-agent.repository.js';
 import { InMemoryAgentSessionRepository } from '../../../../test/in-memory/in-memory-agent-session.repository.js';
+import { InMemoryAgentSignIns } from '../../../../test/in-memory/in-memory-agent-sign-ins.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
@@ -448,6 +449,45 @@ describe('agent session use cases (ADR-0040)', () => {
     it('keeps the name when the hand-off carries none', async () => {
       expectOk(await openWithName(undefined));
       expect(await nameOf()).toBe('Ada');
+    });
+  });
+
+  // ADR-0102 §4.2: a session opened with an identity is its sign-in; a refresh renews a session, it signs nobody in.
+  describe('the last sign-in of each identity', () => {
+    let signIns: InMemoryAgentSignIns;
+    let logger: FakeAppLogger;
+    beforeEach(() => {
+      signIns = new InMemoryAgentSignIns();
+      logger = new FakeAppLogger();
+    });
+    const recordingOpen = (verifier: ExternalTokenVerifier = new StubVerifier(Ok(IDENTITY))) =>
+      new OpenAgentSession(admissionOf({ verifier, agents }), new AgentSessionOpener(issuer, sessions, tokens, contexts, POLICY, undefined, { signIns, logger }));
+
+    it('notes the instant a session is opened through the bridge, for the identity that opened it', async () => {
+      clock.advance({ seconds: 90 });
+      expectOk(await recordingOpen().execute({ tenantId: TEST_TENANT_ID, subjectToken: 'provider-token' }));
+      expect(await signIns.of(agentId)).toEqual([{ ...IDENTITY, at: new Date(START.getTime() + 90_000) }]);
+    });
+
+    it('keeps the instant through a refresh of the session', async () => {
+      const { refreshToken } = expectOk(await recordingOpen().execute({ tenantId: TEST_TENANT_ID, subjectToken: 'provider-token' }));
+      clock.advance({ seconds: 600 });
+      expectOk(await refresh().execute({ tenantId: TEST_TENANT_ID, refreshToken })); // the refresh has no way to the notes: it renews, it signs nobody in
+      expect(await signIns.of(agentId)).toEqual([{ ...IDENTITY, at: START }]);
+    });
+
+    it('notes nothing for a sign-in that is refused', async () => {
+      unauthenticated(await recordingOpen(new StubVerifier(Ok({ provider: 'google', subject: 'nobody-holds-it' }))).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }));
+      expect(await signIns.of(agentId)).toEqual([]);
+    });
+
+    it('opens the session when the note cannot be written, and says so with ids only', async () => {
+      signIns.failRecords = true;
+      const opened = expectOk(await recordingOpen().execute({ tenantId: TEST_TENANT_ID, subjectToken: 'provider-token' }));
+      expect(opened.accessToken).toBe(`access-for-${agentId}@${TEST_TENANT_ID}`);
+      expect(sessions.snapshots()).toHaveLength(1);
+      expect(logger.warnings).toEqual([{ event: 'agent_sign_in_not_recorded', fields: { agentId, provider: 'google' } }]);
+      expect(JSON.stringify(logger.lines())).not.toContain(IDENTITY.subject);
     });
   });
 

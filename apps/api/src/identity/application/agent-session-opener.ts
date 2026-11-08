@@ -1,3 +1,4 @@
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
@@ -7,9 +8,11 @@ import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { AgentSession } from '../domain/agent-session.js';
 import type { AgentSessionPolicy } from '../domain/agent-session.js';
 import type { AgentSessionRepository } from '../domain/agent-session.repository.js';
+import type { LinkedIdentity } from '../domain/agent.js';
 import { AuthenticationFailedError, TokenExchangeDisabledError } from '../domain/identity.errors.js';
 import { releasingOnFailure } from './admit-agent-identity.js';
 import type { AdmittedAgent } from './admit-agent-identity.js';
+import type { AgentSignIns } from './ports/agent-sign-ins.js';
 import type { AgentTokenIssuer } from './ports/agent-tokens.js';
 import type { SessionTokens } from './ports/session-tokens.js';
 import type { SyncAgentDisplayName } from './sync-agent-display-name.js';
@@ -22,6 +25,12 @@ export interface OpenedAgentSession {
   readonly refreshToken: string;
   /** The latest the session can last, whatever the refreshes: the access token of the last refresh may outlive it by its own lifetime. */
   readonly sessionExpiresAt: Date;
+}
+
+/** ADR-0102 §4.2: where the opener notes the sign-in of each identity, and where it says that a note could not be written. */
+export interface SignInRecording {
+  readonly signIns: Pick<AgentSignIns, 'record'>;
+  readonly logger: AppLogger;
 }
 
 /**
@@ -38,6 +47,8 @@ export class AgentSessionOpener {
     private readonly policy: AgentSessionPolicy,
     /** ADR-0102 §3.2: takes the provider's name of a trusted sign-in once its session is saved. Without it (tests of the session alone) no name is synced. */
     private readonly displayNames?: SyncAgentDisplayName,
+    /** ADR-0102 §4.2: notes when each identity last signed in, once its session is saved. Without it (tests of the session alone) nothing is noted. */
+    private readonly signIns?: SignInRecording,
   ) {}
 
   /** Whether sessions can be served here: without a signing key no token can be issued. */
@@ -71,8 +82,24 @@ export class AgentSessionOpener {
       await admitted.release();
       return saved;
     }
+    const stored = session.toSnapshot();
+    await this.recordSignIn(agentId, { provider, subject }, stored.createdAt);
     // The sign-in happened: the display name follows the provider's (last sign-in wins). It never fails the sign-in, which is already decided (it logs instead).
     if (profile?.name !== undefined && this.displayNames !== undefined) await this.displayNames.execute({ actor, provider, name: profile.name });
-    return Ok({ accessToken: access.accessToken, expiresIn: access.expiresIn, refreshToken, sessionExpiresAt: session.toSnapshot().absoluteExpiresAt });
+    return Ok({ accessToken: access.accessToken, expiresIn: access.expiresIn, refreshToken, sessionExpiresAt: stored.absoluteExpiresAt });
+  }
+
+  /**
+   * ADR-0102 §4.2: this session is the identity's sign-in, at the instant it was opened. The sign-in is already decided, so the note never fails it: a store that does not answer
+   * is said once, with the agent's id and the provider (a configuration value), never the subject (an external identifier), and the sign-in goes on.
+   */
+  private async recordSignIn(agentId: string, identity: LinkedIdentity, at: Date): Promise<void> {
+    const recording = this.signIns;
+    if (recording === undefined) return;
+    try {
+      await recording.signIns.record(agentId, identity, at);
+    } catch {
+      recording.logger.warn('agent_sign_in_not_recorded', { agentId, provider: identity.provider });
+    }
   }
 }

@@ -5,6 +5,7 @@ import { InMemoryAgentAvatarStore } from '../../../../test/fakes/fake-agent-avat
 import { InMemoryAgentIdentityProviderRepository } from '../../../../test/in-memory/in-memory-agent-identity-provider.repository.js';
 import { InMemoryAgentRepository } from '../../../../test/in-memory/in-memory-agent.repository.js';
 import { InMemoryAgentSessionRepository } from '../../../../test/in-memory/in-memory-agent-session.repository.js';
+import { InMemoryAgentSignIns } from '../../../../test/in-memory/in-memory-agent-sign-ins.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -37,9 +38,11 @@ describe('agent profile queries and session-bound commands (ADR-0102 §4, §8)',
   let providers: InMemoryAgentIdentityProviderRepository;
   let avatars: InMemoryAgentAvatarStore;
   let contexts: DefaultDomainContextFactory;
+  let signIns: InMemoryAgentSignIns;
 
   beforeEach(() => {
     agents = new InMemoryAgentRepository();
+    signIns = new InMemoryAgentSignIns();
     providers = new InMemoryAgentIdentityProviderRepository();
     avatars = new InMemoryAgentAvatarStore();
     contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
@@ -54,7 +57,7 @@ describe('agent profile queries and session-bound commands (ADR-0102 §4, §8)',
     agents.outbox.length = 0;
     return (await agents.findById(agent.id)).unwrap();
   };
-  const profile = () => new GetOwnProfile(agents, new AgentProfilePolicy(), providers);
+  const profile = () => new GetOwnProfile(agents, new AgentProfilePolicy(), providers, signIns);
 
   describe('GetOwnProfile', () => {
     it('answers the agent its own profile: name and its source, e-mail, avatar, preferences and identities without subjects', async () => {
@@ -65,12 +68,25 @@ describe('agent profile queries and session-bound commands (ADR-0102 §4, §8)',
       expect(answer).toEqual({
         id: ada.id, displayName: 'Ada', displayNameProvider: 'acme-sso', email: 'ada@example.test', avatar: null, preferences: DEFAULT_AGENT_PREFERENCES,
         identities: [
-          { provider: 'google', providerDisplayName: 'Google', kind: 'GOOGLE', accountManagementUrl: 'https://myaccount.google.com', current: false },
-          { provider: 'acme-sso', providerDisplayName: 'Acme SSO', kind: 'OIDC', accountManagementUrl: null, current: true },
-          { provider: 'gone', providerDisplayName: null, kind: null, accountManagementUrl: null, current: false },
+          { provider: 'google', providerDisplayName: 'Google', kind: 'GOOGLE', accountManagementUrl: 'https://myaccount.google.com', current: false, lastSignInAt: null },
+          { provider: 'acme-sso', providerDisplayName: 'Acme SSO', kind: 'OIDC', accountManagementUrl: null, current: true, lastSignInAt: null },
+          { provider: 'gone', providerDisplayName: null, kind: null, accountManagementUrl: null, current: false, lastSignInAt: null },
         ],
       });
       expect(JSON.stringify(answer)).not.toMatch(/g-1|s-1/);
+    });
+
+    // ADR-0102 §4.2: the instant each identity last opened a session, by provider AND subject; none recorded (before this was kept, or never signed in) is null.
+    it('answers when each identity last signed in, telling two accounts at one provider apart, and null for one without a record', async () => {
+      expectOk(await providers.save(expectOk(AgentIdentityProvider.createOidc(oidc(), system()))));
+      const ada = await anAgent([{ provider: 'acme-sso', subject: 's-1' }, { provider: 'acme-sso', subject: 's-2' }, { provider: 'gone', subject: 'x' }]);
+      const grace = await anAgent([{ provider: 'gone', subject: 'y' }]);
+      const [first, second] = [new Date('2026-11-01T08:30:00.000Z'), new Date('2026-11-06T17:05:00.000Z')];
+      await signIns.record(ada.id, { provider: 'acme-sso', subject: 's-2' }, second);
+      await signIns.record(ada.id, { provider: 'acme-sso', subject: 's-1' }, first);
+      await signIns.record(grace.id, { provider: 'gone', subject: 'y' }, second);
+      const answer = expectOk(await profile().execute({ actor: actorOf(ada), currentSession: null }));
+      expect(answer.identities.map((identity) => [identity.provider, identity.lastSignInAt])).toEqual([['acme-sso', first], ['acme-sso', second], ['gone', null]]);
     });
 
     it('says nobody syncs the name when no trusted provider holds an identity, and marks no identity current without a session', async () => {
@@ -130,7 +146,7 @@ describe('agent profile queries and session-bound commands (ADR-0102 §4, §8)',
       expectOk(await providers.save(expectOk(AgentIdentityProvider.createOidc(oidc(), system()))));
       expectOk(await providers.save(expectOk(AgentIdentityProvider.createOidc(oidc({ slug: 'other-sso', issuer: 'https://other.example.com' }), system()))));
       const ada = await anAgent([{ provider: 'acme-sso', subject: 's-1' }, { provider: 'other-sso', subject: 'o-1' }]);
-      const unlink = new UnlinkOwnIdentity(agents, new AgentProfilePolicy(), new InMemoryUnitOfWork(), contexts, new InMemoryAgentSessionRepository(), providers);
+      const unlink = new UnlinkOwnIdentity(agents, new AgentProfilePolicy(), new InMemoryUnitOfWork(), contexts, new InMemoryAgentSessionRepository(), providers, signIns);
       expectErr(await unlink.execute({ actor: actorOf(ada), agentId: ada.id, provider: 'other-sso', currentSession: null }), CurrentSessionUnknownError);
       expect((await agents.findById(ada.id)).unwrap().toSnapshot().identities).toHaveLength(2);
       expect(agents.outbox).toEqual([]);

@@ -5,6 +5,7 @@ import {
   agentInvitationIssuedSchema,
   issueAgentInvitationRequestSchema,
   agentListSchema,
+  agentProfileIdentitySchema,
   agentSchema,
   apiKeyCreatedSchema,
   apiKeyListSchema,
@@ -57,6 +58,22 @@ describe('agent invitations', () => {
     expect(agentInvitationIssuedSchema.parse(issued)).toEqual(issued);
     expect(z.globalRegistry.get(agentInvitationIssuedSchema)?.id).toBe('AgentInvitationIssued');
     expect(z.globalRegistry.get(issueAgentInvitationRequestSchema)?.id).toBe('IssueAgentInvitationRequest');
+  });
+});
+
+// ADR-0102 §4.2: when each linked identity last signed in. Always answered by the API; an answer of an API from before it still parses (the panel shows it as unknown).
+describe('agentProfileIdentitySchema (a linked identity on the own profile)', () => {
+  const identity = { provider: 'google', providerDisplayName: 'Google', kind: 'GOOGLE', accountManagementUrl: null, current: false };
+
+  it('reads the last sign-in as an instant or null, and an answer without it', () => {
+    expect(agentProfileIdentitySchema.parse({ ...identity, lastSignInAt: '2026-11-07T10:00:00.000Z' }).lastSignInAt).toBe('2026-11-07T10:00:00.000Z');
+    expect(agentProfileIdentitySchema.parse({ ...identity, lastSignInAt: null }).lastSignInAt).toBeNull();
+    expect(agentProfileIdentitySchema.parse(identity).lastSignInAt).toBeUndefined();
+    expect(agentProfileIdentitySchema.safeParse({ ...identity, lastSignInAt: 'yesterday' }).success).toBe(false);
+  });
+
+  it('never carries the subject of the identity', () => {
+    expect(JSON.stringify(agentProfileIdentitySchema.parse({ ...identity, lastSignInAt: null, subject: 'subject-canary' }))).not.toContain('subject-canary');
   });
 });
 

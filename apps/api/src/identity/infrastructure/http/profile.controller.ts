@@ -78,7 +78,7 @@ export class ProfileController {
       email: profile.email,
       avatar: avatarWireOf(profile.id, profile.avatar),
       preferences: preferencesWireOf(profile.preferences),
-      identities: profile.identities.map((identity) => ({ ...identity })),
+      identities: profile.identities.map(({ lastSignInAt, ...identity }) => ({ ...identity, lastSignInAt: lastSignInAt?.toISOString() ?? null })),
     };
   }
 
