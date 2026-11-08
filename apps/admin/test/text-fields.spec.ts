@@ -1,25 +1,35 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
-const POP_LAYER = '.login__card';
-const PAGE_LAYER = '.login';
+/** The paper page of the sign-in frame (`AuthFrame`): a layer that paints the base surface. */
+const PAGE_LAYER = '.auth-frame__page';
+
+/**
+ * Where a field lies. Every pop layer of the panel (dialog, menu, product switcher, context menu) lifts `--color-surface` to `--color-surface-pop` on itself, so what lies on it takes
+ * that surface too. The screens before sign-in have none since they moved onto the frame (DESIGN.md, 2026-11-05: the login card left the Pop layer), so a field «on the pop
+ * layer» lies in a holder on the page that makes the same declaration.
+ */
+type Layer = 'page' | 'pop';
 
 interface Painted {
   readonly background: string;
   readonly placeholder: string;
+  readonly placeholderOpacity: string;
 }
 
 /** What the panel paints for an element placed on a layer of the login page. */
-const paintedOn = async (page: Page, layer: string, html: string): Promise<Painted> =>
+const paintedOn = async (page: Page, layer: Layer, html: string): Promise<Painted> =>
   page.evaluate(
-    ([host, markup]) => {
+    ([host, kind, markup]) => {
       const holder = document.createElement('div');
-      holder.innerHTML = markup!;
-      document.querySelector(host!)!.append(holder);
+      if (kind === 'pop') holder.style.setProperty('--color-surface', 'var(--color-surface-pop)');
+      holder.innerHTML = markup;
+      document.querySelector(host)!.append(holder);
       const element = holder.firstElementChild!;
-      return { background: getComputedStyle(element).backgroundColor, placeholder: getComputedStyle(element, '::placeholder').color };
+      const placeholder = getComputedStyle(element, '::placeholder');
+      return { background: getComputedStyle(element).backgroundColor, placeholder: placeholder.color, placeholderOpacity: placeholder.opacity };
     },
-    [layer, html],
+    [PAGE_LAYER, layer, html] as const,
   );
 
 /** What the browser paints for the same element with none of the panel's styles: an empty frame of this page. */
@@ -38,7 +48,7 @@ const backgroundByBrowser = async (page: Page, html: string): Promise<string> =>
 test.describe('the text fields of base.css', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/login');
-    await expect(page.locator(POP_LAYER)).toBeVisible();
+    await expect(page.locator(PAGE_LAYER)).toBeVisible();
   });
 
   test.describe('in light, what the browser paints stays', () => {
@@ -54,7 +64,7 @@ test.describe('the text fields of base.css', () => {
       '<input type="text" readonly>',
     ]) {
       test(`on ${html}`, async ({ page }) => {
-        expect((await paintedOn(page, POP_LAYER, html)).background).toBe(await backgroundByBrowser(page, html));
+        expect((await paintedOn(page, 'pop', html)).background).toBe(await backgroundByBrowser(page, html));
       });
     }
   });
@@ -66,23 +76,19 @@ test.describe('the text fields of base.css', () => {
 
     for (const html of ['<input type="text">', '<input>', '<input type="search">', '<textarea></textarea>']) {
       test(`${html} takes the surface of the pop layer it lies on, and of the page elsewhere`, async ({ page }) => {
-        expect((await paintedOn(page, POP_LAYER, html)).background).toBe('rgb(46, 42, 37)');
-        expect((await paintedOn(page, PAGE_LAYER, html)).background).toBe('rgb(32, 29, 26)');
+        expect((await paintedOn(page, 'pop', html)).background).toBe('rgb(46, 42, 37)');
+        expect((await paintedOn(page, 'page', html)).background).toBe('rgb(32, 29, 26)');
       });
     }
 
     test('a placeholder is the muted ink, whole', async ({ page }) => {
-      expect((await paintedOn(page, POP_LAYER, '<input placeholder="x">')).placeholder).toBe('rgb(185, 176, 163)');
-      const opacity = await page.evaluate(() => {
-        const field = document.createElement('input');
-        document.querySelector('.login__card')!.append(field);
-        return getComputedStyle(field, '::placeholder').opacity;
-      });
-      expect(opacity).toBe('1');
+      const painted = await paintedOn(page, 'pop', '<input placeholder="x">');
+      expect(painted.placeholder).toBe('rgb(185, 176, 163)');
+      expect(painted.placeholderOpacity).toBe('1');
     });
 
     test('a button-type input is not given a field surface', async ({ page }) => {
-      expect((await paintedOn(page, POP_LAYER, '<input type="submit">')).background).not.toBe('rgb(46, 42, 37)');
+      expect((await paintedOn(page, 'pop', '<input type="submit">')).background).not.toBe('rgb(46, 42, 37)');
     });
   });
 });
