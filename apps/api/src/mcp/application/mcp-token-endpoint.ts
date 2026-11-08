@@ -6,7 +6,7 @@ import type { Option, Result } from '../../shared/kernel/result.js';
 import { McpGrant, McpGrantRevocationReason } from '../domain/mcp-grant.js';
 import type { McpGrantRepository } from '../domain/mcp-grant.repository.js';
 import { mcpOAuthClientOf, scopesWithin } from '../domain/mcp-oauth-clients.js';
-import type { McpOAuthClient } from '../domain/mcp-oauth-clients.js';
+import type { McpOAuthClient, McpScope } from '../domain/mcp-oauth-clients.js';
 import { McpTokenRefusedError } from '../domain/mcp-token.errors.js';
 import type { OAuthTokenErrorCode } from '../domain/mcp-token.errors.js';
 import { pkceVerifierMatches } from './pkce.js';
@@ -118,12 +118,18 @@ export class McpTokenEndpoint {
     return client === undefined ? refused('invalid_client', 'UNKNOWN_CLIENT') : Ok(client);
   }
 
-  /** RFC 6749 §4.1.3: the code is spent first, atomically, so every refusal after it leaves it spent; a second presentation revokes what it issued (§4). */
+  /** RFC 6749 §4.1.3: the code is spent atomically before any check of what it carries (only the rate limit answers before), so every refusal after it leaves it spent; a second presentation revokes what it issued (§4). */
   private async redeem(organization: McpOrganization, client: McpOAuthClient, request: McpTokenRequest, ctx: DomainContext): Promise<Result<McpTokenResponse, McpTokenError>> {
     if (request.code === undefined || request.code === '') return refused('invalid_request', 'CODE_MISSING');
     if (request.codeVerifier === undefined) return refused('invalid_request', 'CODE_VERIFIER_MISSING');
     if (request.redirectUri === undefined) return refused('invalid_request', 'REDIRECT_URI_MISSING');
     const codeHash = this.deps.digestOf(request.code);
+    // ADR-0103 §8, per client and agent: counted BEFORE the code is spent, so a refused request leaves it redeemable (a used or unknown code has no agent to count).
+    const live = await this.deps.codes.peek(codeHash, ctx.now);
+    if (live.isSome()) {
+      const budget = await this.deps.limiter.consume(`${live.unwrap().mcpClient}:${live.unwrap().identity.agentId}`);
+      if (!budget.allowed) return Err(new RateLimitedError(budget.retryAfterSeconds));
+    }
     const redemption = await this.deps.codes.redeem(codeHash, ctx.now);
     if (redemption.kind === 'UNKNOWN') return refused('invalid_grant', 'CODE_UNKNOWN');
     if (redemption.kind === 'ALREADY_USED') {
@@ -136,8 +142,6 @@ export class McpTokenEndpoint {
     if (code.resource !== mcpResourceOf(organization.origin)) return refused('invalid_target', 'RESOURCE_MISMATCH');
     if (!pkceVerifierMatches(request.codeVerifier, code.codeChallenge)) return refused('invalid_grant', 'PKCE_MISMATCH');
     const { agentId, provider, subject } = code.identity;
-    const budget = await this.deps.limiter.consume(`${code.mcpClient}:${agentId}`);
-    if (!budget.allowed) return Err(new RateLimitedError(budget.retryAfterSeconds));
     const failure = await this.standingFailure(code.mcpClient, agentId, provider, subject);
     if (failure !== undefined) return refused('invalid_grant', failure);
     const refresh = this.deps.refreshTokens.generate();
@@ -145,7 +149,7 @@ export class McpTokenEndpoint {
     if (issued.isErr()) return refused('server_error', 'INVALID_GRANT_DATA');
     const grant = issued.unwrap();
     // Signed before anything is kept: without a key nothing is stored, and the code stays spent.
-    const access = await this.sign(organization, grant);
+    const access = await this.sign(organization, grant, grant.toSnapshot().scopes);
     if (access.isErr()) return access;
     if (!(await this.replaceWith(grant, ctx))) return refused('server_error', 'GRANT_CONFLICT');
     // A second presentation of the code that arrived while the grant was being issued is answered here: what the code issued is revoked (§4).
@@ -156,16 +160,16 @@ export class McpTokenEndpoint {
     return Ok({ ...access.unwrap(), refreshToken: refresh.plaintext, scope: grant.toSnapshot().scopes.join(' ') });
   }
 
-  /** ADR-0103 §3: one grant per agent and client. The previous unrevoked one is revoked (REPLACED), then the new one is kept; a lost race reads again. */
+  /**
+   * ADR-0103 §3: one grant per agent and client. The previous unrevoked one is revoked (REPLACED) and the new one kept in ONE unit of work, so a lost race leaves
+   * the previous grant as it was; it reads again.
+   */
   private async replaceWith(grant: McpGrant, ctx: DomainContext): Promise<boolean> {
     const { agentId, mcpClient } = grant.toSnapshot();
     for (let round = 1; round <= MAX_ROUNDS; round += 1) {
       const previous = await this.deps.grants.findUnrevoked(agentId, mcpClient);
-      if (previous.isSome()) {
-        previous.unwrap().revoke(McpGrantRevocationReason.REPLACED, ctx);
-        if ((await this.deps.grants.save(previous.unwrap())).isErr()) continue;
-      }
-      if ((await this.deps.grants.save(grant)).isOk()) return true;
+      if (previous.isSome()) previous.unwrap().revoke(McpGrantRevocationReason.REPLACED, ctx);
+      if ((await this.deps.grants.issue(grant, previous)).isOk()) return true;
     }
     return false;
   }
@@ -181,8 +185,10 @@ export class McpTokenEndpoint {
       const grant = found.unwrap();
       const snapshot = grant.toSnapshot();
       if (snapshot.clientId !== client.clientId) return refused('invalid_grant', 'CLIENT_MISMATCH');
+      // RFC 6749 §6: a scope on a refresh may only narrow what the grant holds; the access token carries it, the grant keeps its scopes for the next refresh.
       const asked = scopesWithin(request.scope);
       if (request.scope !== undefined && (asked === undefined || asked.some((scope) => !snapshot.scopes.includes(scope)))) return refused('invalid_scope', 'INVALID_SCOPE');
+      const scopes = request.scope === undefined || asked === undefined ? snapshot.scopes : asked;
       if (round === 1) {
         const budget = await this.deps.limiter.consume(`${snapshot.mcpClient}:${snapshot.agentId}`);
         if (!budget.allowed) return Err(new RateLimitedError(budget.retryAfterSeconds));
@@ -206,15 +212,15 @@ export class McpTokenEndpoint {
       if (verdict === 'ROTATED_RECENTLY') {
         // A retry inside the grace window (Claude waits 30 s): the grant already holds this successor. Nothing changes and nothing is saved.
         if (grant.confirmGraceReplay(hash, next.hash, ctx.now).isErr()) return refused('invalid_grant', 'SUCCESSOR_MISMATCH');
-        const replayed = await this.sign(organization, grant);
+        const replayed = await this.sign(organization, grant, scopes);
         if (replayed.isErr()) return replayed;
-        return Ok({ ...replayed.unwrap(), refreshToken: next.plaintext, scope: snapshot.scopes.join(' ') });
+        return Ok({ ...replayed.unwrap(), refreshToken: next.plaintext, scope: scopes.join(' ') });
       }
       if (grant.rotate(hash, next.hash, ctx).isErr()) return refused('server_error', 'ROTATION_REFUSED'); // cannot happen: REFRESHABLE a moment ago, same clock reading
-      const access = await this.sign(organization, grant);
+      const access = await this.sign(organization, grant, scopes);
       if (access.isErr()) return access;
       if ((await this.deps.grants.save(grant)).isErr()) continue; // a concurrent refresh rotated it first: the next round finds the token retired a moment ago
-      return Ok({ ...access.unwrap(), refreshToken: next.plaintext, scope: snapshot.scopes.join(' ') });
+      return Ok({ ...access.unwrap(), refreshToken: next.plaintext, scope: scopes.join(' ') });
     }
     return refused('server_error', 'GRANT_CONFLICT');
   }
@@ -228,8 +234,8 @@ export class McpTokenEndpoint {
   }
 
   /** ADR-0103 §3: issuer the organization's origin, audience its MCP resource, the agent as subject, and `tid`, the client id, the scopes and the grant. */
-  private async sign(organization: McpOrganization, grant: McpGrant): Promise<Result<{ readonly accessToken: string; readonly expiresIn: number }, McpTokenRefusedError>> {
-    const { agentId, clientId, scopes } = grant.toSnapshot();
+  private async sign(organization: McpOrganization, grant: McpGrant, scopes: readonly McpScope[]): Promise<Result<{ readonly accessToken: string; readonly expiresIn: number }, McpTokenRefusedError>> {
+    const { agentId, clientId } = grant.toSnapshot();
     const signed = await this.deps.signer.sign({
       issuer: organization.origin,
       audience: mcpResourceOf(organization.origin),

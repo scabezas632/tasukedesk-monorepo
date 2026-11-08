@@ -8,13 +8,21 @@ import { z } from 'zod';
 export const MCP_AUTHORIZATION_PANEL_PATHS = { consent: '/oauth/consent', error: '/oauth/error' } as const;
 
 /**
- * The browser binding of an authorization in progress: `/v1/oauth/authorize` sets this cookie (Secure, HttpOnly, SameSite=Lax, `Path=/`, as long as the
- * transaction lives) on the browser that started it, and every call of the consent API must carry its value in `MCP_AUTHORIZATION_BROWSER_HEADER` (the panel
- * BFF reads the cookie of the same browser and forwards it, server to server). Without it, whoever saw the transaction reference (a URL in a log, the history, a
- * screenshot) could sign in as themselves and connect someone else's AI client. The API keeps only its digest.
+ * The browser binding of an authorization in progress: `/v1/oauth/authorize` sets a cookie named `mcpAuthorizationBrowserCookieOf(transaction)` (Secure,
+ * HttpOnly, SameSite=Lax, `Path=/`, as long as the transaction lives) on the browser that started it, and every call of the consent API must carry its value in
+ * `MCP_AUTHORIZATION_BROWSER_HEADER` (the panel BFF reads the cookie of the same browser and forwards it, server to server). Without it, whoever saw the
+ * transaction reference (a URL in a log, the history, a screenshot) could sign in as themselves and connect someone else's AI client. The API keeps only its
+ * digest. This is the prefix of the name; the `__Host-` prefix keeps it Secure, host-only and on `/`.
  */
 export const MCP_AUTHORIZATION_BROWSER_COOKIE = '__Host-tasuke-mcp-authorization';
-/** The request header the panel BFF forwards the value of `MCP_AUTHORIZATION_BROWSER_COOKIE` in. */
+/** How many leading characters of the transaction reference name its cookie: enough to tell apart the authorizations of one browser, nothing the URL does not show. */
+const BROWSER_COOKIE_TAG_LENGTH = 12;
+/**
+ * The name of the binding cookie of ONE transaction: one cookie per authorization, so two started in the same browser (two Claude windows, Claude and Claude
+ * Code) never overwrite each other's binding. The panel BFF reads the cookie of the transaction in the consent URL.
+ */
+export const mcpAuthorizationBrowserCookieOf = (transaction: string): string => `${MCP_AUTHORIZATION_BROWSER_COOKIE}-${transaction.slice(0, BROWSER_COOKIE_TAG_LENGTH)}`;
+/** The request header the panel BFF forwards the value of the transaction's binding cookie in. */
 export const MCP_AUTHORIZATION_BROWSER_HEADER = 'x-tasuke-mcp-browser';
 /** The value of the browser binding: 256 random bits, base64url. */
 export const mcpBrowserBindingSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);

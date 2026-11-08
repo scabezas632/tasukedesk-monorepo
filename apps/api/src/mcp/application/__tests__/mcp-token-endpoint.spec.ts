@@ -10,9 +10,11 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { RateLimitedError } from '../../../identity/domain/identity.errors.js';
 import { SecretSealingNotConfiguredError } from '../../../shared/domain/secret-sealing.errors.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
+import type { McpGrant } from '../../domain/mcp-grant.js';
 import { MCP_GRANT_ISSUED, MCP_GRANT_MAX_SECONDS, MCP_GRANT_REVOKED, MCP_REFRESH_GRACE_SECONDS, MCP_REFRESH_IDLE_SECONDS } from '../../domain/mcp-grant.js';
 import { McpTokenRefusedError } from '../../domain/mcp-token.errors.js';
 import { CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID } from '../../domain/mcp-oauth-clients.js';
@@ -47,10 +49,22 @@ const CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
 const START = new Date('2026-11-08T12:00:00.000Z');
 const digest = (value: string): string => createHash('sha256').update(value).digest('hex');
 
-const world = () => {
+/** Grants whose next keeping of a NEW grant loses a race every time it is tried (`conflicting`), as when another authorization of the agent keeps winning. */
+class ConflictingGrants extends InMemoryMcpGrantRepository {
+  conflicting = false;
+  override save(grant: McpGrant): Promise<Result<void, ConcurrencyError>> {
+    if (this.conflicting && grant.version === 0) return Promise.resolve(Err(new ConcurrencyError('McpGrant', grant.id)));
+    return super.save(grant);
+  }
+  override issue(grant: McpGrant, replacing: Option<McpGrant>): Promise<Result<void, ConcurrencyError>> {
+    if (this.conflicting) return Promise.resolve(Err(new ConcurrencyError('McpGrant', grant.id)));
+    return super.issue(grant, replacing);
+  }
+}
+
+const world = (grants: InMemoryMcpGrantRepository = new InMemoryMcpGrantRepository()) => {
   const clock = new FakeClock(START);
   const codes = new InMemoryMcpAuthorizationCodeStore();
-  const grants = new InMemoryMcpGrantRepository();
   const signed: McpAccessTokenContent[] = [];
   const standing = { clientEnabled: true, providerUsable: true, agentHolds: true, signing: true };
   let limiter: BudgetRateLimiter | UnlimitedRateLimiter = new UnlimitedRateLimiter();
@@ -213,6 +227,29 @@ describe('McpTokenEndpoint: authorization_code (ADR-0103 §3, §4)', () => {
     expectErr(await w.endpoint.exchange(ORG, w.exchange), RateLimitedError);
     expect(w.limiterKeys).toEqual([`claude:${ADA}`]);
   });
+
+  it('leaves the code redeemable when the request is rate limited: a 429 spends nothing', async () => {
+    const w = world();
+    w.setLimiter(new BudgetRateLimiter(0));
+    await w.saveCode();
+    expectErr(await w.endpoint.exchange(ORG, w.exchange), RateLimitedError);
+    w.setLimiter(new BudgetRateLimiter(1));
+    expectOk(await w.endpoint.exchange(ORG, w.exchange));
+    expect(w.grants.snapshots()).toHaveLength(1);
+  });
+
+  it('keeps the previous grant usable when the grant that replaces it cannot be kept', async () => {
+    const grants = new ConflictingGrants();
+    const w = world(grants);
+    await w.saveCode('code-1');
+    const first = expectOk(await w.endpoint.exchange(ORG, w.exchange));
+    grants.conflicting = true;
+    await w.saveCode('code-2');
+    expect(refusalOf(await w.endpoint.exchange(ORG, { ...w.exchange, code: 'code-2' }))).toEqual(['server_error', 'GRANT_CONFLICT']);
+    expect(w.grants.snapshots().map((grant) => grant.revokedAt)).toEqual([null]);
+    grants.conflicting = false;
+    expectOk(await w.endpoint.exchange(ORG, w.refresh(first.refreshToken)));
+  });
 });
 
 describe('McpTokenEndpoint: refresh_token (ADR-0103 §3, as ADR-0040 §3-§4)', () => {
@@ -244,6 +281,14 @@ describe('McpTokenEndpoint: refresh_token (ADR-0103 §3, as ADR-0040 §3-§4)', 
     expect(w.grants.snapshots()[0]).toMatchObject({ revokedReason: 'REUSE_DETECTED' });
     expect(w.grants.outbox.map((event) => event.type)).toEqual([MCP_GRANT_ISSUED, MCP_GRANT_REVOKED]);
     expect(refusalOf(await w.endpoint.exchange(ORG, w.refresh(first.refreshToken)))).toEqual(['invalid_grant', 'GRANT_REVOKED']);
+  });
+
+  it('issues the access token with the scope a refresh narrows to (RFC 6749 §6), and keeps the grant\'s scopes', async () => {
+    const w = await authorized();
+    const next = expectOk(await w.endpoint.exchange(ORG, w.refresh(w.tokens.refreshToken, { scope: 'mcp:tickets' })));
+    expect(next.scope).toBe('mcp:tickets');
+    expect(w.signed.at(-1)?.claims).toMatchObject({ scope: 'mcp:tickets' });
+    expect(w.grants.snapshots()[0]?.scopes).toEqual(['mcp:tickets']);
   });
 
   it('answers two concurrent refreshes with the same token with the same successor', async () => {

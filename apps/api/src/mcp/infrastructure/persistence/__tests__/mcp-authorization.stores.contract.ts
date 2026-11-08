@@ -109,6 +109,16 @@ export function mcpAuthorizationCodeStoreContract(make: () => Promise<McpAuthori
       expect(await world.store.redeem('a'.repeat(64), at(59))).toEqual({ kind: 'ALREADY_USED', grantId: null });
     });
 
+    it('shows a live, unused code without spending it, and no code once spent or expired', async () => {
+      await world.store.save(code('a'.repeat(64)));
+      expect((await world.store.peek('a'.repeat(64), at(1))).unwrap()).toEqual(code('a'.repeat(64)));
+      expect(await world.store.redeem('a'.repeat(64), at(1))).toEqual({ kind: 'REDEEMED', code: code('a'.repeat(64)) });
+      expect((await world.store.peek('a'.repeat(64), at(2))).isNone()).toBe(true);
+      await world.store.save(code('b'.repeat(64)));
+      expect((await world.store.peek('b'.repeat(64), at(60))).isNone()).toBe(true);
+      expect((await world.store.peek('c'.repeat(64), at(1))).isNone()).toBe(true);
+    });
+
     it('names the grant a used code issued, for its second presentation to revoke', async () => {
       await world.store.save(code('a'.repeat(64)));
       await world.store.redeem('a'.repeat(64), at(1));

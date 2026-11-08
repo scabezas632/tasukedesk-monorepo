@@ -94,6 +94,8 @@ export type McpCodeRedemption =
  */
 export interface McpAuthorizationCodeStore {
   save(code: McpAuthorizationCode): Promise<void>;
+  /** The live, unused code, without spending it: who it was issued to, for the rate limit that must answer before the code is spent (ADR-0103 §8). */
+  peek(codeHash: string, now: Date): Promise<Option<McpAuthorizationCode>>;
   redeem(codeHash: string, now: Date): Promise<McpCodeRedemption>;
   /**
    * Records the grant a code issued, so a later presentation can revoke it, and answers whether the code was presented again while the grant was being issued

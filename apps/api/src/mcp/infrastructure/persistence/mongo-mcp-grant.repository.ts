@@ -55,6 +55,35 @@ export class MongoMcpGrantRepository implements McpGrantRepository {
   }
 
   async save(grant: McpGrant): Promise<Result<void, ConcurrencyError>> {
+    return this.refusingDuplicates(grant.id, () => this.write(grant));
+  }
+
+  async issue(grant: McpGrant, replacing: Option<McpGrant>): Promise<Result<void, ConcurrencyError>> {
+    return this.refusingDuplicates(grant.id, () =>
+      this.writer.atomically(async (): Promise<Result<void, ConcurrencyError>> => {
+        if (replacing.isSome()) {
+          const revoked = await this.write(replacing.unwrap());
+          if (revoked.isErr()) return revoked; // rolls the unit of work back: nothing written
+        }
+        return this.write(grant);
+      }),
+    );
+  }
+
+  /**
+   * Another unrevoked grant of the same agent and client (or the same token hash) was written first (ADR-0103 §3: one per agent and client): reload and decide
+   * again. The refused insert aborts the whole unit of work it ran in, which is why a write that can be refused this way is never inside an enclosing one.
+   */
+  private async refusingDuplicates(id: string, work: () => Promise<Result<void, ConcurrencyError>>): Promise<Result<void, ConcurrencyError>> {
+    try {
+      return await work();
+    } catch (error) {
+      if (isDuplicateKeyOn(error, 'tenantId', 'agentId', 'mcpClient') || isDuplicateKeyOn(error, 'tenantId', 'tokenHash')) return Err(new ConcurrencyError('McpGrant', id));
+      throw error;
+    }
+  }
+
+  private write(grant: McpGrant): Promise<Result<void, ConcurrencyError>> {
     const s = grant.toSnapshot();
     const document: Omit<McpGrantDoc, 'version' | 'tenantId'> = {
       _id: toBinary(s.id),
@@ -73,14 +102,7 @@ export class MongoMcpGrantRepository implements McpGrantRepository {
       revokedAt: s.revokedAt,
       revokedReason: s.revokedReason,
     };
-    try {
-      return await this.writer.saveAggregate(this.grants, grant, { aggregateType: 'McpGrant', document });
-    } catch (error) {
-      // Another unrevoked grant of the same agent and client was written first (ADR-0103 §3: one per agent and client): reload and decide again. Saved on
-      // its own (never inside an enclosing unit of work), so the refused insert aborted only this save's transaction.
-      if (isDuplicateKeyOn(error, 'tenantId', 'agentId', 'mcpClient') || isDuplicateKeyOn(error, 'tenantId', 'tokenHash')) return Err(new ConcurrencyError('McpGrant', s.id));
-      throw error;
-    }
+    return this.writer.saveAggregate(this.grants, grant, { aggregateType: 'McpGrant', document });
   }
 
   async revokeUnrevoked(match: { readonly mcpClient: 'claude' } | { readonly provider: string }, reason: McpGrantRevocationReason, ctx: DomainContext): Promise<Result<number, ConcurrencyError>> {

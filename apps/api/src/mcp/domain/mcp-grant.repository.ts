@@ -17,6 +17,11 @@ export interface McpGrantRepository {
    */
   save(grant: McpGrant): Promise<Result<void, ConcurrencyError>>;
   /**
+   * Keeps a NEW grant and, in the same unit of work, the grant it replaces (revoked by the caller, ADR-0103 §3: one per agent and client): both are written or
+   * neither is, so a lost race never leaves the agent without the previous grant nor with two. `Err(ConcurrencyError)` when either lost a race: reload and decide again.
+   */
+  issue(grant: McpGrant, replacing: Option<McpGrant>): Promise<Result<void, ConcurrencyError>>;
+  /**
    * Revokes at once every unrevoked grant that matches (a client of `mcpClients`, or the provider they were authorized with) and records the revocation event of
    * each, in one unit of work. Answers how many. `Err(ConcurrencyError)` when the write revoked another number than was read: nothing is recorded, run it again.
    */

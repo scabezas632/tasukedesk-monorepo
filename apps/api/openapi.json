@@ -26899,7 +26899,7 @@
         "operationId": "mcpAuthorizationTransactionsConsent",
         "parameters": [
           {
-            "description": "The value of the __Host-tasuke-mcp-authorization cookie that /v1/oauth/authorize set on the browser that started the authorization; the panel BFF forwards it. Without it, or with another one, the transaction is unknown.",
+            "description": "The value of the binding cookie of this transaction (__Host-tasuke-mcp-authorization-<the first 12 characters of the reference>) that /v1/oauth/authorize set on the browser that started the authorization; the panel BFF forwards it. Without it, or with another one, the transaction is unknown.",
             "in": "header",
             "name": "x-tasuke-mcp-browser",
             "required": true,
@@ -26969,7 +26969,7 @@
         "operationId": "mcpAuthorizationTransactionsApprove",
         "parameters": [
           {
-            "description": "The value of the __Host-tasuke-mcp-authorization cookie that /v1/oauth/authorize set on the browser that started the authorization; the panel BFF forwards it. Without it, or with another one, the transaction is unknown.",
+            "description": "The value of the binding cookie of this transaction (__Host-tasuke-mcp-authorization-<the first 12 characters of the reference>) that /v1/oauth/authorize set on the browser that started the authorization; the panel BFF forwards it. Without it, or with another one, the transaction is unknown.",
             "in": "header",
             "name": "x-tasuke-mcp-browser",
             "required": true,
@@ -27049,7 +27049,7 @@
         "operationId": "mcpAuthorizationTransactionsDeny",
         "parameters": [
           {
-            "description": "The value of the __Host-tasuke-mcp-authorization cookie that /v1/oauth/authorize set on the browser that started the authorization; the panel BFF forwards it. Without it, or with another one, the transaction is unknown.",
+            "description": "The value of the binding cookie of this transaction (__Host-tasuke-mcp-authorization-<the first 12 characters of the reference>) that /v1/oauth/authorize set on the browser that started the authorization; the panel BFF forwards it. Without it, or with another one, the transaction is unknown.",
             "in": "header",
             "name": "x-tasuke-mcp-browser",
             "required": true,
@@ -27129,7 +27129,7 @@
         "operationId": "mcpAuthorizationTransactionsBindSignIn",
         "parameters": [
           {
-            "description": "The value of the __Host-tasuke-mcp-authorization cookie that /v1/oauth/authorize set on the browser that started the authorization; the panel BFF forwards it. Without it, or with another one, the transaction is unknown.",
+            "description": "The value of the binding cookie of this transaction (__Host-tasuke-mcp-authorization-<the first 12 characters of the reference>) that /v1/oauth/authorize set on the browser that started the authorization; the panel BFF forwards it. Without it, or with another one, the transaction is unknown.",
             "in": "header",
             "name": "x-tasuke-mcp-browser",
             "required": true,
@@ -27228,7 +27228,7 @@
         "operationId": "mcpAuthorizationTransactionsStartSignIn",
         "parameters": [
           {
-            "description": "The value of the __Host-tasuke-mcp-authorization cookie that /v1/oauth/authorize set on the browser that started the authorization; the panel BFF forwards it. Without it, or with another one, the transaction is unknown.",
+            "description": "The value of the binding cookie of this transaction (__Host-tasuke-mcp-authorization-<the first 12 characters of the reference>) that /v1/oauth/authorize set on the browser that started the authorization; the panel BFF forwards it. Without it, or with another one, the transaction is unknown.",
             "in": "header",
             "name": "x-tasuke-mcp-browser",
             "required": true,

@@ -7,6 +7,7 @@ import {
   MCP_AUTHORIZATION_BROWSER_HEADER,
   MCP_AUTHORIZATION_PANEL_PATHS,
   MCP_OAUTH_SCOPES,
+  mcpAuthorizationBrowserCookieOf,
   mcpConsentDecisionRequestSchema,
   mcpConsentDecisionSchema,
   mcpConsentDenialRequestSchema,
@@ -142,9 +143,10 @@ export class OAuthAuthorizeController {
     if (started.isErr()) return this.toGenericError(response, started.unwrapErr().reason, params.clientId);
     const { transaction, browserBinding } = started.unwrap();
     // The browser binding: only this browser can carry the transaction on (the panel BFF forwards the cookie's value). `__Host-`: Secure, no Domain, Path=/.
+    // One cookie per transaction, so another authorization started in the same browser never overwrites it.
     response.setHeader(
       'Set-Cookie',
-      `${MCP_AUTHORIZATION_BROWSER_COOKIE}=${browserBinding}; Max-Age=${MCP_AUTHORIZATION_TRANSACTION_TTL_SECONDS}; Path=/; Secure; HttpOnly; SameSite=Lax`,
+      `${mcpAuthorizationBrowserCookieOf(transaction)}=${browserBinding}; Max-Age=${MCP_AUTHORIZATION_TRANSACTION_TTL_SECONDS}; Path=/; Secure; HttpOnly; SameSite=Lax`,
     );
     response.redirect(302, `${MCP_AUTHORIZATION_PANEL_PATHS.consent}?${new URLSearchParams({ transaction }).toString()}`);
   }
@@ -165,7 +167,7 @@ export class OAuthAuthorizeController {
 @ApiHeader({
   name: MCP_AUTHORIZATION_BROWSER_HEADER,
   required: true,
-  description: `The value of the ${MCP_AUTHORIZATION_BROWSER_COOKIE} cookie that /v1/oauth/authorize set on the browser that started the authorization; the panel BFF forwards it. Without it, or with another one, the transaction is unknown.`,
+  description: `The value of the binding cookie of this transaction (${MCP_AUTHORIZATION_BROWSER_COOKIE}-<the first 12 characters of the reference>) that /v1/oauth/authorize set on the browser that started the authorization; the panel BFF forwards it. Without it, or with another one, the transaction is unknown.`,
 })
 @Controller({ path: 'oauth/transactions', version: '1' })
 export class McpAuthorizationTransactionsController {

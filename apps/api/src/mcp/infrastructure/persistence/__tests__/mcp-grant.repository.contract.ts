@@ -6,6 +6,7 @@ import { contextOfCurrentTenant, TEST_TENANT_ID } from '../../../../../test/supp
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
+import { None, Some } from '../../../../shared/kernel/result.js';
 import { McpGrant } from '../../../domain/mcp-grant.js';
 import type { McpGrantRepository } from '../../../domain/mcp-grant.repository.js';
 
@@ -70,6 +71,22 @@ export function mcpGrantRepositoryContract(make: () => Promise<McpGrantRepositor
       expectOk(await world.repository.save(loaded));
       expect((await world.repository.findUnrevoked(ADA, 'claude')).isNone()).toBe(true);
       expectOk(await world.repository.save(issued(ADA, hash(4))));
+    });
+
+    it('replaces a grant in one unit of work: both writes or neither, so a lost race keeps the previous grant as it was', async () => {
+      const first = issued(ADA, hash(1));
+      expectOk(await world.repository.save(first));
+      const stale = (await world.repository.findById(first.id)).unwrap();
+      const current = (await world.repository.findById(first.id)).unwrap();
+      current.revoke('REPLACED', ctx());
+      const second = issued(ADA, hash(2));
+      expectOk(await world.repository.issue(second, Some(current)));
+      stale.revoke('REPLACED', ctx());
+      expect((await world.repository.issue(issued(ADA, hash(3)), Some(stale))).unwrapErr()).toBeInstanceOf(ConcurrencyError);
+      expect((await world.repository.findUnrevoked(ADA, 'claude')).unwrap().id).toBe(second.id);
+      expect((await world.repository.issue(issued(ADA, hash(4)), None)).unwrapErr()).toBeInstanceOf(ConcurrencyError);
+      expect((await world.repository.findByTokenHash(hash(4))).isNone()).toBe(true);
+      expect((await world.events()).map((event) => event.type)).toEqual(['mcp.grant-issued', 'mcp.grant-revoked', 'mcp.grant-issued']);
     });
 
     it('revokes every unrevoked grant of a client or of a provider at once, with one event each, and then none', async () => {

@@ -20,6 +20,7 @@ export {
   MCP_AUTHORIZATION_BROWSER_COOKIE,
   MCP_AUTHORIZATION_BROWSER_HEADER,
   MCP_AUTHORIZATION_PANEL_PATHS,
+  mcpAuthorizationBrowserCookieOf,
   MCP_OAUTH_SCOPES,
   mcpBrowserBindingSchema,
   mcpConsentDecisionRequestSchema,

@@ -11,6 +11,7 @@ import { IdentityModule } from '../identity/identity.module.js';
 import type { AgentByIdentityQuery } from '../identity/application/ports/agent-by-identity.query.js';
 import type { AgentIdentityProviderRepository } from '../identity/domain/agent-identity-provider.repository.js';
 import { AGENT_ACTORS, AGENT_BY_IDENTITY_QUERY, AGENT_IDENTITY_PROVIDER_REPOSITORY, TICKET_AGENT_DIRECTORY } from '../identity/identity.tokens.js';
+import { InvalidEnvironmentError } from '../config/env.js';
 import { agentSessionConfig } from '../identity/infrastructure/config/agent-session.config.js';
 import { McpClientSwitch } from '../installation/application/mcp-clients.js';
 import { IntegrationSettingsModule } from '../installation/integration-settings.module.js';
@@ -24,6 +25,8 @@ import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/ev
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
+import { secretSealingConfig } from '../shared/infrastructure/secrets/secret-sealing.config.js';
+import type { SecretSealingConfig } from '../shared/infrastructure/secrets/secret-sealing.config.js';
 import { DIRECTORY_CONNECTION, TENANT_MODELS } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
@@ -99,8 +102,20 @@ const OAUTH_TOKEN_RATE_LIMIT = { limit: 30, windowSeconds: 60, maxKeys: 10_000 }
  * ADR-0103 §2-§5, §7-§9 (slice 3b): Tasuke as the OAuth 2.1 authorization server of the MCP. The metadata at the root, `/v1/oauth/authorize`, and the API of
  * the panel's sign-in and consent screens, the token and revocation endpoints (RFC 6749, RFC 7009) with the grants and their rotated refresh tokens.
  */
+/**
+ * The successors of MCP refresh tokens derive from the panel sessions' server secret, with their own label (`CryptoMcpRefreshTokens`), so every replica and every
+ * restart derives the same one. Required wherever MCP access tokens can be signed (a sealing key exists for the key ring, ADR-0103 §3): the boot fails naming
+ * only the variable, as the identity module does where agent tokens can be signed. Without a sealing key no MCP token is ever signed, so no grant is kept and no
+ * successor is ever derived: a random secret that nothing uses keeps the provider buildable there (the identity module's rule).
+ */
+function mcpRefreshTokensOf(session: ConfigType<typeof agentSessionConfig>, sealing: SecretSealingConfig): CryptoMcpRefreshTokens {
+  if (session.tokenSecret !== undefined) return new CryptoMcpRefreshTokens(session.tokenSecret);
+  if (sealing.keyring !== undefined) throw new InvalidEnvironmentError(['AGENT_SESSION_TOKEN_SECRET']);
+  return new CryptoMcpRefreshTokens(randomBytes(32));
+}
+
 @Module({
-  imports: [SharedModule, MongoModule, EventingModule, TenancyModule, McpModule, IdentityModule, IntegrationSettingsModule, ConfigModule.forFeature(mcpAuthorizationConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(agentSessionConfig)],
+  imports: [SharedModule, MongoModule, EventingModule, TenancyModule, McpModule, IdentityModule, IntegrationSettingsModule, ConfigModule.forFeature(mcpAuthorizationConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(secretSealingConfig)],
   controllers: [OAuthMetadataController, OAuthAuthorizeController, OAuthTokenController, McpAuthorizationTransactionsController],
   providers: [
     { provide: MCP_OAUTH_ADDRESS_RATE_LIMITER, useFactory: (clock: Clock): RateLimiter => new InMemoryRateLimiter(clock, OAUTH_ADDRESS_RATE_LIMIT), inject: [CLOCK] },
@@ -145,13 +160,12 @@ const OAUTH_TOKEN_RATE_LIMIT = { limit: 30, windowSeconds: 60, maxKeys: 10_000 }
         contexts: DomainContextFactory,
         session: ConfigType<typeof agentSessionConfig>,
         config: ConfigType<typeof mcpAuthorizationConfig>,
+        sealing: SecretSealingConfig,
       ) =>
         new McpTokenEndpoint({
           codes: new MongoMcpAuthorizationCodeStore(new TenantScopedCollection(codeModel, tenantContext)),
           grants,
-          // The successors derive from the panel sessions' server secret, with their own label (`CryptoMcpRefreshTokens`). Unset only where no agent token is
-          // signed (the identity module refuses to boot otherwise); a random one then keeps this buildable and only a retry across replicas is lost.
-          refreshTokens: new CryptoMcpRefreshTokens(session.tokenSecret ?? randomBytes(32)),
+          refreshTokens: mcpRefreshTokensOf(session, sealing),
           digestOf: (value) => new CryptoMcpOAuthSecrets().digestOf(value),
           clients: { isEnabled: (client) => clients.isEnabled(client) },
           standing: {
@@ -166,7 +180,7 @@ const OAUTH_TOKEN_RATE_LIMIT = { limit: 30, windowSeconds: 60, maxKeys: 10_000 }
         }),
       inject: [
         MCP_AUTHORIZATION_CODE_MODEL, TENANT_CONTEXT, MCP_GRANT_REPOSITORY, McpClientSwitch, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_BY_IDENTITY_QUERY, MCP_ACCESS_TOKENS,
-        MCP_TOKEN_RATE_LIMITER, DOMAIN_CONTEXT_FACTORY, agentSessionConfig.KEY, mcpAuthorizationConfig.KEY,
+        MCP_TOKEN_RATE_LIMITER, DOMAIN_CONTEXT_FACTORY, agentSessionConfig.KEY, mcpAuthorizationConfig.KEY, secretSealingConfig.KEY,
       ],
     },
     { provide: MCP_AUTHORIZATION_CODE_MODEL, useFactory: (models: TenantModels) => models.model<McpAuthorizationCodeDoc>('McpAuthorizationCode', McpAuthorizationCodeSchema), inject: [TENANT_MODELS] },

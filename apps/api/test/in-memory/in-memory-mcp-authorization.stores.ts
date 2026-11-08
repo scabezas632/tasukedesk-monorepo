@@ -60,6 +60,11 @@ export class InMemoryMcpAuthorizationCodeStore implements McpAuthorizationCodeSt
     return Promise.resolve();
   }
 
+  peek(codeHash: string, now: Date): Promise<Option<McpAuthorizationCode>> {
+    const row = this.rows.get(codeHash);
+    return Promise.resolve(row === undefined || row.used || row.code.expiresAt <= now ? None : Some(row.code));
+  }
+
   redeem(codeHash: string, now: Date): Promise<McpCodeRedemption> {
     const row = this.rows.get(codeHash);
     if (row === undefined) return Promise.resolve({ kind: 'UNKNOWN' });

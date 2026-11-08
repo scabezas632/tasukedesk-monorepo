@@ -125,6 +125,11 @@ export class MongoMcpAuthorizationCodeStore implements McpAuthorizationCodeStore
     ]);
   }
 
+  async peek(codeHash: string, now: Date): Promise<Option<McpAuthorizationCode>> {
+    const doc = await this.codes.findOne({ _id: codeHash, usedAt: null, expiresAt: { $gt: now } });
+    return doc === null ? None : Some(codeOf(doc));
+  }
+
   async redeem(codeHash: string, now: Date): Promise<McpCodeRedemption> {
     // Outside any unit of work: the code is spent even when what follows fails, so it can never be presented twice to two successes.
     const spent = await this.codes.findOneAndUpdate({ _id: codeHash, usedAt: null, expiresAt: { $gt: now } }, { $set: { usedAt: now } }, { outsideTransaction: true });

@@ -29,15 +29,36 @@ export class InMemoryMcpGrantRepository implements McpGrantRepository {
   }
 
   save(grant: McpGrant): Promise<Result<void, ConcurrencyError>> {
+    if (!this.accepts([grant])) return Promise.resolve(Err(new ConcurrencyError('McpGrant', grant.id)));
+    this.write(grant);
+    return Promise.resolve(Ok(undefined));
+  }
+
+  issue(grant: McpGrant, replacing: Option<McpGrant>): Promise<Result<void, ConcurrencyError>> {
+    const writes = replacing.isSome() ? [replacing.unwrap(), grant] : [grant];
+    if (!this.accepts(writes)) return Promise.resolve(Err(new ConcurrencyError('McpGrant', grant.id)));
+    writes.forEach((write) => this.write(write));
+    return Promise.resolve(Ok(undefined));
+  }
+
+  /** Whether every write, in order, holds the version it was loaded with and breaks no unique index once the earlier ones are applied (one unit of work). */
+  private accepts(writes: readonly McpGrant[]): boolean {
+    const rows = new Map([...this.rows.values()].map((row) => [row.id, row]));
+    for (const grant of writes) {
+      const snapshot = grant.toSnapshot();
+      if ((rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return false;
+      const others = [...rows.values()].filter((r) => r.id !== snapshot.id);
+      if (snapshot.revokedAt === null && others.some((r) => r.agentId === snapshot.agentId && r.mcpClient === snapshot.mcpClient && r.revokedAt === null)) return false;
+      if (others.some((r) => r.tokenHash === snapshot.tokenHash)) return false;
+      rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
+    }
+    return true;
+  }
+
+  private write(grant: McpGrant): void {
     const snapshot = grant.toSnapshot();
-    const stale = (): Promise<Result<void, ConcurrencyError>> => Promise.resolve(Err(new ConcurrencyError('McpGrant', snapshot.id)));
-    if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return stale();
-    const others = [...this.rows.values()].filter((r) => r.id !== snapshot.id);
-    if (snapshot.revokedAt === null && others.some((r) => r.agentId === snapshot.agentId && r.mcpClient === snapshot.mcpClient && r.revokedAt === null)) return stale();
-    if (others.some((r) => r.tokenHash === snapshot.tokenHash)) return stale();
     this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
     this.outbox.push(...grant.pullEvents());
-    return Promise.resolve(Ok(undefined));
   }
 
   revokeUnrevoked(match: { readonly mcpClient: 'claude' } | { readonly provider: string }, reason: McpGrantRevocationReason, ctx: DomainContext): Promise<Result<number, ConcurrencyError>> {

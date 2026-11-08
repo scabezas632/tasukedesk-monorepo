@@ -1,5 +1,5 @@
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
-import { agentSessionSchema, identityProviderCreatedSchema, MCP_AUTHORIZATION_BROWSER_COOKIE, MCP_AUTHORIZATION_BROWSER_HEADER, mcpConsentDecisionSchema, mcpConsentSchema, mcpSignInBoundSchema, oidcAuthorizationSchema, problemDetailsSchema } from '@tasuke/contracts';
+import { agentSessionSchema, identityProviderCreatedSchema, MCP_AUTHORIZATION_BROWSER_HEADER, mcpAuthorizationBrowserCookieOf, mcpConsentDecisionSchema, mcpConsentSchema, mcpSignInBoundSchema, oidcAuthorizationSchema, problemDetailsSchema } from '@tasuke/contracts';
 import { decodeJwt, decodeProtectedHeader } from 'jose';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
@@ -90,11 +90,11 @@ describe('MCP authorization server: metadata, /v1/oauth/authorize and the consen
 
   const transactionOf = (location: string | undefined): string => new URL(location ?? '', ORIGIN).searchParams.get('transaction') ?? '';
   /** The value of the browser binding cookie `/v1/oauth/authorize` set, which the panel BFF forwards in its header. */
-  const bindingOf = (res: request.Response): string => {
-    const cookies = ([] as string[]).concat(res.headers['set-cookie'] ?? []);
-    const cookie = cookies.find((entry) => entry.startsWith(`${MCP_AUTHORIZATION_BROWSER_COOKIE}=`)) ?? '';
-    return cookie.slice(MCP_AUTHORIZATION_BROWSER_COOKIE.length + 1).split(';')[0] ?? '';
+  const cookieOf = (res: request.Response): string => {
+    const name = mcpAuthorizationBrowserCookieOf(transactionOf(res.headers['location']));
+    return ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((entry) => entry.startsWith(`${name}=`)) ?? '';
   };
+  const bindingOf = (res: request.Response): string => cookieOf(res).split(';')[0]?.split('=')[1] ?? '';
   const authorize = (query = authorizeQuery()) => http.get('/v1/oauth/authorize').query(query);
   /** An authorization started by one browser: its transaction reference and the browser binding its cookie carries. */
   const started = async (query = authorizeQuery()): Promise<{ transaction: string; browser: Record<string, string> }> => {
@@ -202,11 +202,32 @@ describe('MCP authorization server: metadata, /v1/oauth/authorize and the consen
 
   it('sets the browser binding as a __Host- cookie, Secure, HttpOnly, SameSite=Lax, for as long as the transaction lives', async () => {
     const res = await authorize().expect(302);
-    const cookie = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((entry) => entry.startsWith(`${MCP_AUTHORIZATION_BROWSER_COOKIE}=`)) ?? '';
+    const cookie = cookieOf(res);
+    expect(cookie.startsWith('__Host-tasuke-mcp-authorization-')).toBe(true);
     expect(bindingOf(res)).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(cookie.split('; ').slice(1).sort()).toEqual(['HttpOnly', 'Max-Age=600', 'Path=/', 'SameSite=Lax', 'Secure'].sort());
     const stored = await testApp.get<Connection>(DIRECTORY_CONNECTION).collection('mcp_authorization_transactions').findOne({});
     expect(JSON.stringify(stored)).not.toContain(bindingOf(res)); // only its digest
+  });
+
+  it('lets two authorizations started in one browser both complete: each keeps its own binding cookie (two Claude windows, or Claude and Claude Code)', async () => {
+    const jar = new Map<string, string>(); // the browser: a cookie set again under the same name replaces the earlier one
+    const keep = (res: request.Response): void => {
+      for (const entry of ([] as string[]).concat(res.headers['set-cookie'] ?? [])) {
+        const pair = entry.split(';')[0] ?? '';
+        jar.set(pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1));
+      }
+    };
+    const first = await authorize().expect(302);
+    keep(first);
+    const second = await authorize(authorizeQuery({ state: 'second-state' })).expect(302);
+    keep(second);
+    for (const res of [first, second]) {
+      const transaction = transactionOf(res.headers['location']);
+      const browser = { [MCP_AUTHORIZATION_BROWSER_HEADER]: jar.get(mcpAuthorizationBrowserCookieOf(transaction)) ?? '' }; // what the panel BFF forwards for this transaction
+      const csrfToken = await signIn(transaction, browser);
+      await http.post(`/v1/oauth/transactions/${transaction}/approval`).set(browser).send({ csrfToken }).expect(200);
+    }
   });
 
   it('binds the transaction to the browser that started it: another one, with the reference but not the binding, can neither read, sign in, bind nor decide', async () => {
@@ -335,5 +356,17 @@ describe('MCP authorization server: metadata, /v1/oauth/authorize and the consen
     await settle();
     expect(await grants.countDocuments({ revokedReason: 'PROVIDER_DISABLED' })).toBe(1);
     expect(await grants.countDocuments({ revokedAt: null })).toBe(0);
+  });
+});
+
+describe('the boot where MCP access tokens can be signed (a sealing key exists) but the secret of the refresh tokens is missing', () => {
+  const sealing = { keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } };
+  it('fails naming only AGENT_SESSION_TOKEN_SECRET: MCP refresh tokens must derive from the same secret on every replica and after a restart', async () => {
+    const failure = await createTestApp({ agentAuth: { providers: [] }, agentSession: { tokenSecret: undefined }, secretSealing: sealing, mcpAuthorization: { publicUrl: ORIGIN } }).then(
+      (app) => app.close().then(() => undefined),
+      (error: unknown) => error,
+    );
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toContain('AGENT_SESSION_TOKEN_SECRET');
   });
 });
