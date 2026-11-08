@@ -29,13 +29,15 @@ const emit = defineEmits<{ 'change-subject': [subject: string | null]; 'link-com
 const { t, te, locale } = useI18n();
 /**
  * ADR-0102 §5.4: the clocks keep the product's calendar, so where the agent's zone reads the due moment of the badge differently, the header also says it in the
- * product's zone («09:50 en Santiago»), a breached one's due moment included. Display only; nothing for a met or paused clock, or while the product's zone is unknown.
+ * product's zone («09:50 en Santiago»; «09:50 UTC» for a zone that names no place), a breached one's due moment included. Display only; nothing for a met or paused clock, or
+ * while the product's zone is unknown.
  */
 const productTime = computed(() => {
   const badge = slaBadge(props.ticket.sla ?? undefined, props.now, { order: ['firstResponse', 'resolution'] });
   if (badge?.at === undefined || badge.tone === 'met' || badge.tone === 'paused') return undefined; // a paused clock has no `at` today: excluded here, not by that contract
   const hint = productZoneTime(badge.at, locale.value, props.productZone);
-  return hint === undefined ? undefined : t('tickets.sla.productTime', { time: hint.time, place: hint.place });
+  if (hint === undefined) return undefined;
+  return hint.kind === 'place' ? t('tickets.sla.productTime', { time: hint.time, place: hint.place }) : t('tickets.sla.productTimeOffset', { time: hint.time, offset: hint.offset });
 });
 
 const editing = ref(false);
@@ -115,17 +117,22 @@ defineExpose({ settle });
           :last-message-at="ticket.lastMessageAt"
           :now="now"
         />
-        <SlaBadge
-          v-if="ticket.sla"
-          :sla="ticket.sla"
-          :now="now"
-          with-met
-        />
         <span
-          v-if="productTime"
-          class="head__product-time"
-          data-part="sla-product-time"
-        >{{ productTime }}</span>
+          v-if="ticket.sla"
+          class="head__due"
+          data-part="sla-due"
+        >
+          <SlaBadge
+            :sla="ticket.sla"
+            :now="now"
+            with-met
+          />
+          <span
+            v-if="productTime"
+            class="head__product-time"
+            data-part="sla-product-time"
+          >{{ productTime }}</span>
+        </span>
         <SlaPolicy
           v-if="ticket.sla"
           :sla="ticket.sla"
@@ -263,6 +270,23 @@ defineExpose({ settle });
 </template>
 
 <style scoped>
+/*
+ * The badge and the due moment in the product's zone are one unit of the number's line: the hour reads the badge, so when the line wraps the two move to the next row together and
+ * the hour never starts a row of its own. Narrower than both, the hour goes under the badge, still beside it.
+ */
+.head__due {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+/* A clock that gives no badge leaves the unit with nothing to show: it then takes no place, nor a gap, on the line. */
+.head__due:empty {
+  display: none;
+}
+
 /* The due moment in the product's zone, as quiet as the policy beside it: the badge urges, this only says the hour of the calendar the clock keeps. */
 .head__product-time {
   font-size: var(--text-xs);

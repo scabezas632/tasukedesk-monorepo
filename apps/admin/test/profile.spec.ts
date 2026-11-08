@@ -256,4 +256,52 @@ test.describe('the SLA in the agent’s time zone (ADR-0102 §5.4)', () => {
     await expect(detail.locator('[data-part="sla-badge"]')).toBeVisible();
     await expect(detail.locator('[data-part="sla-product-time"]')).toHaveText(/\d{1,2}:\d{2}.*Santiago/);
   });
+
+  // The side pane of a 1440 × 900 screen leaves the line of the number about 330 px: the number, the tape and the badge fill its first row, so the hint is the piece that wraps.
+  for (const [form, text] of [
+    ['with its date, when the agent’s zone is on another day', /^\d{1,2} \S+ \d{4}, \d{2}:\d{2} UTC$/],
+    ['alone, when the agent’s zone is on the same day', /^\d{2}:\d{2} UTC$/],
+  ] as const) {
+    test(`at 1440 × 900, a product in UTC: the hour of the due moment ${form} sits beside the badge, on one line, inside the header`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      const world = await seedWorkspace();
+      const sla = await world.asAgent.productsSla(world.productId);
+      const allDay = [{ start: '00:00', end: '24:00' }];
+      await world.asAgent.productsConfigureSla(world.productId, {
+        ...sla,
+        enabled: true,
+        calendar: { ...sla.calendar, timeZone: 'UTC', weeklySchedule: { MONDAY: allDay, TUESDAY: allDay, WEDNESDAY: allDay, THURSDAY: allDay, FRIDAY: allDay, SATURDAY: allDay, SUNDAY: allDay }, holidays: [] },
+        customerTargets: { ...sla.customerTargets, NORMAL: { ...sla.customerTargets.NORMAL, firstResponseMinutes: 600 } },
+      });
+      const opened = await world.openTicket({ body: 'Quisiera cambiar el logo de mi cuenta', subject: 'Cambiar el logo' });
+      let dueAt = '';
+      await expect.poll(async () => (dueAt = (await world.asAgent.ticketsList({ productId: world.productId })).items.find((item) => item.id === opened.id)?.sla?.firstResponse.dueAt ?? ''), { message: 'the clock runs', timeout: 30_000 }).not.toBe('');
+      // The API's clock is real, so the agent's zone is picked from the due moment: 14 hours ahead or 11 behind of UTC changes its day, 3 behind or 1 ahead keeps it.
+      const hour = new Date(dueAt).getUTCHours();
+      const otherDay = hour >= 11 ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago';
+      const sameDay = hour >= 3 ? 'America/Santiago' : 'Europe/Madrid';
+      await world.asAgent.profileUpdatePreferences({ timeZone: form.startsWith('with') ? otherDay : sameDay });
+      await signIn(page, world.agent);
+      await page.goto(`/inbox/${opened.id}`);
+      const detail = page.getByRole('region', { name: message('tickets.detail.label') });
+      const hint = detail.locator('[data-part="sla-product-time"]');
+      await expect(hint).toHaveText(text);
+
+      const boxOf = async (locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> => {
+        const box = await locator.boundingBox();
+        expect(box, 'the element is laid out').not.toBeNull();
+        return box!;
+      };
+      const [time, badge, line, seal] = await Promise.all([boxOf(hint), boxOf(detail.locator('[data-part="sla-badge"]')), boxOf(detail.locator('.head__line')), boxOf(detail.locator('.head__seal'))]);
+      // beside the badge it reads: on the badge's row and right after it, never at the start of a row of its own
+      expect(Math.abs(time.y + time.height / 2 - (badge.y + badge.height / 2))).toBeLessThanOrEqual(2);
+      expect(time.x).toBeGreaterThan(badge.x + badge.width);
+      expect(time.x - (badge.x + badge.width)).toBeLessThanOrEqual(16);
+      // one line (its line height is 1.25rem), whole, inside the line of the number and clear of the hanko
+      expect(time.height).toBeLessThanOrEqual(21);
+      expect(await hint.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+      expect(time.x + time.width).toBeLessThanOrEqual(line.x + line.width);
+      expect(time.x + time.width).toBeLessThanOrEqual(seal.x);
+    });
+  }
 });

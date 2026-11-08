@@ -662,7 +662,8 @@
         "named": "Policy: {name}",
         "deleted": "Policy deleted"
       },
-      "productTime": "{time} in {place}"
+      "productTime": "{time} in {place}",
+      "productTimeOffset": "{time} {offset}"
     },
     "activity": {
       "label": "Activity",

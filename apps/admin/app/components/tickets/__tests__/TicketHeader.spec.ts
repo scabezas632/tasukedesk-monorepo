@@ -300,6 +300,25 @@ describe('the SLA of the open ticket', () => {
       expect(wrapper.get('.head__line [data-part="sla-product-time"]').text()).toBe('09:50 en Santiago');
     });
 
+    it('keeps the due moment in the product’s zone with the badge it reads, so the line never wraps one away from the other', () => {
+      setDisplayTimeZone('Europe/Madrid');
+      const due = header({ sla: { firstResponse: running, resolution: running } }, { productZone: 'America/Santiago' }).get('[data-part="sla-due"]');
+      expect(due.find('[data-part="sla-badge"]').exists()).toBe(true);
+      expect(due.find('[data-part="sla-product-time"]').exists()).toBe(true);
+    });
+
+    it('leaves that unit empty, so it takes no place on the line, when no clock gives a badge', () => {
+      const stopped = { state: 'STOPPED', standing: 'STOPPED', dueAt: null, breachedAt: null, metAt: null } as const;
+      const due = header({ sla: { firstResponse: stopped, resolution: stopped } }, { productZone: 'America/Santiago' }).get('[data-part="sla-due"]');
+      expect(due.element.matches(':empty')).toBe(true);
+    });
+
+    it('says a product in UTC by its offset after the time, not as a place', () => {
+      setDisplayTimeZone('Europe/Madrid');
+      const wrapper = header({ sla: { firstResponse: running, resolution: running } }, { productZone: 'UTC' });
+      expect(wrapper.get('[data-part="sla-product-time"]').text()).toBe('12:50 UTC');
+    });
+
     it('adds nothing when both zones read it alike, or the product’s zone is not known', () => {
       setDisplayTimeZone('America/Santiago');
       expect(header({ sla: { firstResponse: running, resolution: running } }, { productZone: 'America/Santiago' }).find('[data-part="sla-product-time"]').exists()).toBe(false);
