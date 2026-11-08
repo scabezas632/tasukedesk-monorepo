@@ -122,6 +122,16 @@ export function mcpAuthorizationCodeStoreContract(make: () => Promise<McpAuthori
       expect(await world.store.redeem('b'.repeat(64), at(1))).toEqual({ kind: 'UNKNOWN' });
     });
 
+    it('tells the redemption that records its grant whether the code was presented again meanwhile (the second use revokes what it issued)', async () => {
+      await world.store.save(code('a'.repeat(64)));
+      await world.store.redeem('a'.repeat(64), at(1));
+      expect(await world.store.issued('a'.repeat(64), '00000000-0000-7000-8000-00000000c0de')).toEqual({ presentedAgain: false });
+      await world.store.save(code('b'.repeat(64)));
+      await world.store.redeem('b'.repeat(64), at(1));
+      expect(await world.store.redeem('b'.repeat(64), at(2))).toEqual({ kind: 'ALREADY_USED', grantId: null });
+      expect(await world.store.issued('b'.repeat(64), '00000000-0000-7000-8000-00000000c0df')).toEqual({ presentedAgain: true });
+    });
+
     it('lets exactly one of two concurrent presentations redeem a code', async () => {
       await world.store.save(code('a'.repeat(64)));
       const outcomes = await Promise.all([world.store.redeem('a'.repeat(64), at(1)), world.store.redeem('a'.repeat(64), at(1))]);

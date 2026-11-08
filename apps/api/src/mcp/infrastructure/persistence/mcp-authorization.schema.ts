@@ -79,6 +79,8 @@ export interface McpAuthorizationCodeDoc {
   createdAt: Date;
   expiresAt: Date;
   usedAt: Date | null;
+  /** When it was presented again after its redemption (optional for codes written before): the redemption that records its grant revokes it then. */
+  presentedAgainAt?: Date | null;
   /** The grant its redemption issued: a second presentation revokes it. */
   grantId: Binary | null;
 }
@@ -97,6 +99,7 @@ export const McpAuthorizationCodeSchema = new Schema<McpAuthorizationCodeDoc>(
     createdAt: { type: Date, required: true },
     expiresAt: { type: Date, required: true },
     usedAt: { type: Date, default: null },
+    presentedAgainAt: { type: Date, default: null },
     grantId: { type: Schema.Types.UUID, default: null },
   },
   { collection: MCP_AUTHORIZATION_CODES_COLLECTION, versionKey: false, timestamps: false },

@@ -1,6 +1,7 @@
 import type { AuthenticationFailedError } from '../../../identity/domain/identity.errors.js';
 import type { SecretSealingNotConfiguredError } from '../../../shared/domain/secret-sealing.errors.js';
 import type { Result } from '../../../shared/kernel/result.js';
+import type { McpSigningKeyUnavailableError } from '../../domain/mcp-token.errors.js';
 
 /** What an MCP access token says (ADR-0103 §3): the issuer and audience of the organization, the agent, and the private claims of the grant (`tid`, client id, scopes). */
 export interface McpAccessTokenContent {
@@ -23,9 +24,12 @@ export interface VerifiedMcpAccessToken {
   readonly claims: Readonly<Record<string, unknown>>;
 }
 
-/** Signs an MCP access token (`typ: at+jwt`, RFC 9068) with the key ring of the organization of the context, creating it on first use. Refused without a master key. */
+/**
+ * Signs an MCP access token (`typ: at+jwt`, RFC 9068) with the key ring of the organization of the context, creating it on first use. Refused without a master key,
+ * and when the signing key cannot be opened: always a typed refusal, never a throw.
+ */
 export interface McpAccessTokenSigner {
-  sign(content: McpAccessTokenContent): Promise<Result<IssuedMcpAccessToken, SecretSealingNotConfiguredError>>;
+  sign(content: McpAccessTokenContent): Promise<Result<IssuedMcpAccessToken, SecretSealingNotConfiguredError | McpSigningKeyUnavailableError>>;
 }
 
 /**

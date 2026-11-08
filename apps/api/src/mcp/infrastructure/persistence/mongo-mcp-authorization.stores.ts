@@ -119,6 +119,7 @@ export class MongoMcpAuthorizationCodeStore implements McpAuthorizationCodeStore
         createdAt: code.createdAt,
         expiresAt: code.expiresAt,
         usedAt: null,
+        presentedAgainAt: null,
         grantId: null,
       },
     ]);
@@ -128,11 +129,13 @@ export class MongoMcpAuthorizationCodeStore implements McpAuthorizationCodeStore
     // Outside any unit of work: the code is spent even when what follows fails, so it can never be presented twice to two successes.
     const spent = await this.codes.findOneAndUpdate({ _id: codeHash, usedAt: null, expiresAt: { $gt: now } }, { $set: { usedAt: now } }, { outsideTransaction: true });
     if (spent !== null) return { kind: 'REDEEMED', code: codeOf(spent) };
-    const used = await this.codes.findOne({ _id: codeHash, usedAt: { $ne: null } }, { readPreference: 'primary' });
-    return used === null ? { kind: 'UNKNOWN' } : { kind: 'ALREADY_USED', grantId: used.grantId === null ? null : fromBinary(used.grantId) };
+    // A used code presented again: recorded on the code in the same write that reads the grant it issued, so a redemption still issuing it sees this one.
+    const used = await this.codes.findOneAndUpdate({ _id: codeHash, usedAt: { $ne: null } }, { $set: { presentedAgainAt: now } }, { outsideTransaction: true });
+    return used === null ? { kind: 'UNKNOWN' } : { kind: 'ALREADY_USED', grantId: used.grantId === null || used.grantId === undefined ? null : fromBinary(used.grantId) };
   }
 
-  async issued(codeHash: string, grantId: string): Promise<void> {
-    await this.codes.updateOne({ _id: codeHash }, { $set: { grantId: toBinary(grantId) } });
+  async issued(codeHash: string, grantId: string): Promise<{ readonly presentedAgain: boolean }> {
+    const code = await this.codes.findOneAndUpdate({ _id: codeHash }, { $set: { grantId: toBinary(grantId) } }, { outsideTransaction: true });
+    return { presentedAgain: code !== null && code.presentedAgainAt !== null && code.presentedAgainAt !== undefined };
   }
 }

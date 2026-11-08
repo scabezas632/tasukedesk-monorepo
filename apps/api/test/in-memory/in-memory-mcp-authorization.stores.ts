@@ -52,27 +52,30 @@ export class InMemoryMcpAuthorizationTransactionStore implements McpAuthorizatio
 
 /** `McpAuthorizationCodeStore` in memory, with the semantics of the Mongo one. */
 export class InMemoryMcpAuthorizationCodeStore implements McpAuthorizationCodeStore {
-  private readonly rows = new Map<string, { code: McpAuthorizationCode; used: boolean; grantId: string | null }>();
+  private readonly rows = new Map<string, { code: McpAuthorizationCode; used: boolean; presentedAgain: boolean; grantId: string | null }>();
 
   save(code: McpAuthorizationCode): Promise<void> {
     if (this.rows.has(code.codeHash)) throw new Error('An authorization code was drawn twice');
-    this.rows.set(code.codeHash, { code, used: false, grantId: null });
+    this.rows.set(code.codeHash, { code, used: false, presentedAgain: false, grantId: null });
     return Promise.resolve();
   }
 
   redeem(codeHash: string, now: Date): Promise<McpCodeRedemption> {
     const row = this.rows.get(codeHash);
     if (row === undefined) return Promise.resolve({ kind: 'UNKNOWN' });
-    if (row.used) return Promise.resolve({ kind: 'ALREADY_USED', grantId: row.grantId });
+    if (row.used) {
+      row.presentedAgain = true;
+      return Promise.resolve({ kind: 'ALREADY_USED', grantId: row.grantId });
+    }
     if (row.code.expiresAt <= now) return Promise.resolve({ kind: 'UNKNOWN' });
     row.used = true;
     return Promise.resolve({ kind: 'REDEEMED', code: row.code });
   }
 
-  issued(codeHash: string, grantId: string): Promise<void> {
+  issued(codeHash: string, grantId: string): Promise<{ readonly presentedAgain: boolean }> {
     const row = this.rows.get(codeHash);
     if (row !== undefined) row.grantId = grantId;
-    return Promise.resolve();
+    return Promise.resolve({ presentedAgain: row?.presentedAgain === true });
   }
 
   all(): readonly McpAuthorizationCode[] {

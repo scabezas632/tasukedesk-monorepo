@@ -57,6 +57,7 @@ import { NotificationNotFoundError, NotificationsNotAllowedError } from '../../.
 import { SecretSealingNotConfiguredError } from '../../domain/secret-sealing.errors.js';
 import { McpAuthorizationFailedError } from '../../../mcp/domain/mcp-authorization.errors.js';
 import { InvalidMcpGrantDataError, McpGrantTokenRejectedError } from '../../../mcp/domain/mcp-grant.errors.js';
+import { McpSigningKeyUnavailableError, McpTokenRefusedError } from '../../../mcp/domain/mcp-token.errors.js';
 import {
   InvalidSlackTokensError,
   SlackChannelAdministrationNotAllowedError,
@@ -510,6 +511,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [McpAuthorizationFailedError, 400, 'MCP authorization failed'],
   [McpGrantTokenRejectedError, 401, 'MCP refresh token rejected'],
   [InvalidMcpGrantDataError, 500, 'Invalid MCP grant data'],
+  [McpTokenRefusedError, 400, 'MCP token request refused'],
+  [McpSigningKeyUnavailableError, 503, 'MCP signing key unavailable'],
   [SlackChannelAdministrationNotAllowedError, 403, 'Slack channel administration not allowed'],
   // Escalations (ADR-0055): who may not act gets a 403 once they see the escalation; whoever does not see it, a 404.
   [InvalidEscalationDataError, 422, 'Invalid escalation data'],

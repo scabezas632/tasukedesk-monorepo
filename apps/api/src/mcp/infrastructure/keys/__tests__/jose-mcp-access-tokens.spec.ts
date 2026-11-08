@@ -10,6 +10,7 @@ import { inTenant, OTHER_TENANT_ID, testTenants } from '../../../../../test/supp
 import { AuthenticationFailedError } from '../../../../identity/domain/identity.errors.js';
 import { SecretSealingNotConfiguredError } from '../../../../shared/domain/secret-sealing.errors.js';
 import { McpSigningKeys } from '../../../application/mcp-signing-keys.js';
+import { McpSigningKeyUnavailableError } from '../../../domain/mcp-token.errors.js';
 import { mcpSigningKeyContextOf } from '../../../application/ports/mcp-signing-key-factory.js';
 import { MCP_ACCESS_TOKEN_TTL_SECONDS, MCP_KEY_ROTATION_GRACE_SECONDS, MCP_RETIRED_KEY_RETENTION_SECONDS } from '../../../domain/mcp-signing-key-ring.js';
 import { Ed25519McpSigningKeyFactory } from '../ed25519-mcp-signing-key-factory.js';
@@ -126,5 +127,19 @@ describe('JoseMcpAccessTokens (ADR-0103 §3, RFC 9068)', () => {
     const { tokens } = world(false);
 
     expectErr(await tokens.sign(content), SecretSealingNotConfiguredError);
+  });
+  it('answers a typed refusal, never a throw, when the private key cannot be unsealed (R3-unseal-untyped-refusal)', async () => {
+    const clock = new FakeClock(new Date('2026-11-07T12:00:00.000Z'));
+    const sealer = new FakeSecretSealer();
+    const keys = new McpSigningKeys({ rings: new InMemoryMcpSigningKeyRingRepository(), factory: new Ed25519McpSigningKeyFactory(sealer, testTenants), clock, ids: new FakeIdGenerator() });
+    const broken = { available: true, seal: sealer.seal.bind(sealer), unseal: () => Promise.reject(new Error('The master key changed')) };
+    const tokens = new JoseMcpAccessTokens({ keys, sealer: broken, tenants: testTenants, clock });
+    expectErr(await tokens.sign(content), McpSigningKeyUnavailableError);
+  });
+
+  it.each(['tasuke-api', 'tasuke-agent', 'tasuke-contact'])('refuses a token with the issuer tasuke and the audience %s, even signed with the ring (golden rule 10)', async (audience) => {
+    const { tokens } = world();
+    const { accessToken } = expectOk(await tokens.sign({ ...content, issuer: 'tasuke', audience }));
+    expect(reasonOf(await tokens.verify(accessToken, EXPECTED))).toBe('INVALID_CLAIMS');
   });
 });

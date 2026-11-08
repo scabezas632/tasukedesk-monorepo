@@ -18,6 +18,7 @@ import type {
 } from '../../application/ports/mcp-access-tokens.js';
 import { mcpSigningKeyContextOf } from '../../application/ports/mcp-signing-key-factory.js';
 import { MCP_ACCESS_TOKEN_TTL_SECONDS } from '../../domain/mcp-signing-key-ring.js';
+import { McpSigningKeyUnavailableError } from '../../domain/mcp-token.errors.js';
 import { MCP_TOKEN_ALGORITHM } from './ed25519-mcp-signing-key-factory.js';
 
 /** RFC 9068 §2.1: the media type of a JWT access token. */
@@ -38,11 +39,17 @@ export interface JoseMcpAccessTokensDeps {
 export class JoseMcpAccessTokens implements McpAccessTokenSigner, McpAccessTokenVerifier {
   constructor(private readonly deps: JoseMcpAccessTokensDeps) {}
 
-  async sign(content: McpAccessTokenContent): Promise<Result<IssuedMcpAccessToken, SecretSealingNotConfiguredError>> {
+  async sign(content: McpAccessTokenContent): Promise<Result<IssuedMcpAccessToken, SecretSealingNotConfiguredError | McpSigningKeyUnavailableError>> {
     const found = await this.deps.keys.signingKey();
     if (found.isErr()) return found;
     const key = found.unwrap();
-    const pem = await this.deps.sealer.unseal(key.privateKey, mcpSigningKeyContextOf(this.deps.tenants.current(), key.kid));
+    let pem: string;
+    try {
+      pem = await this.deps.sealer.unseal(key.privateKey, mcpSigningKeyContextOf(this.deps.tenants.current(), key.kid));
+    } catch {
+      // The master key changed or the sealed key is damaged: a typed refusal the token endpoint answers as a controlled error (nothing about the key is told).
+      return Err(new McpSigningKeyUnavailableError());
+    }
     const issuedAt = Math.floor(this.deps.clock.now().getTime() / 1000);
     const accessToken = await new SignJWT({ ...content.claims })
       .setProtectedHeader({ alg: MCP_TOKEN_ALGORITHM, typ: ACCESS_TOKEN_TYPE, kid: key.kid })

@@ -88,12 +88,18 @@ export type McpCodeRedemption =
   | { readonly kind: 'ALREADY_USED'; readonly grantId: string | null }
   | { readonly kind: 'UNKNOWN' };
 
-/** The codes of the organization of the context. `redeem` spends a live code atomically: of two presentations, one gets it and the other sees it used. */
+/**
+ * The codes of the organization of the context. `redeem` spends a live code atomically: of two presentations, one gets it and the other sees it used (and that
+ * second presentation is recorded on the code).
+ */
 export interface McpAuthorizationCodeStore {
   save(code: McpAuthorizationCode): Promise<void>;
   redeem(codeHash: string, now: Date): Promise<McpCodeRedemption>;
-  /** Records the grant a code issued, so a second presentation can revoke it. */
-  issued(codeHash: string, grantId: string): Promise<void>;
+  /**
+   * Records the grant a code issued, so a later presentation can revoke it, and answers whether the code was presented again while the grant was being issued
+   * (that presentation found no grant to revoke yet, so the caller revokes it). Both are single-document writes: of the two, one always sees the other.
+   */
+  issued(codeHash: string, grantId: string): Promise<{ readonly presentedAgain: boolean }>;
 }
 
 /** The random references and secrets of the flow, and how they are kept (SHA-256, hex). */

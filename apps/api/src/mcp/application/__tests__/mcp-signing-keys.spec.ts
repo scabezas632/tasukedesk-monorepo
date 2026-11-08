@@ -5,6 +5,7 @@ import { InMemoryMcpSigningKeyRingRepository } from '../../../../test/in-memory/
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { inTenant, OTHER_TENANT_ID } from '../../../../test/support/tenant.js';
 import { SecretSealingNotConfiguredError } from '../../../shared/domain/secret-sealing.errors.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
@@ -124,5 +125,13 @@ describe('McpSigningKeys (ADR-0103 §3, Firma)', () => {
 
     expect(key.kid).toBe('k1');
     expect(key.signsFrom).toEqual(clock.now());
+  });
+  it('answers a ConcurrencyError, and keeps one rotation, when two rotations race from the same reading (R3-rotate-conflict)', async () => {
+    const { keys, rings } = world();
+    expectOk(await keys.signingKey());
+    const outcomes = await Promise.all([keys.rotate(), keys.rotate()]);
+    expect(outcomes.filter((outcome) => outcome.isOk())).toHaveLength(1);
+    expect(outcomes.find((outcome) => outcome.isErr())?.unwrapErr()).toBeInstanceOf(ConcurrencyError);
+    expect(rings.stored()?.keys).toHaveLength(2);
   });
 });
