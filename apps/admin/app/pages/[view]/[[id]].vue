@@ -19,7 +19,7 @@ import UiNotice from '../../components/ui/UiNotice.vue';
 import { isView } from '../../utils/navigation';
 import { neighbour, queueKey, stepTarget } from '../../utils/queue';
 import { createTicketListStore } from '../../utils/ticket-list-store';
-import { DEFAULT_LAYOUT, layoutOf, layoutToRoute, offersKanban, storeLayout } from '../../utils/inbox-layout';
+import { DEFAULT_LAYOUT, layoutOf, layoutToRoute, offersKanban } from '../../utils/inbox-layout';
 import { pushToast } from '../../utils/toasts';
 import { useAgentPreferences } from '../../composables/useAgentPreferences';
 import type { Layout } from '../../utils/inbox-layout';
@@ -262,7 +262,6 @@ const setFilters = (next: Filters): Promise<unknown> => router.replace({ path: r
 /** Shows the other layout, writes it in the address next to the filters, and keeps it as the agent's preference (this browser's copy follows it). A refused save is said; the layout stays. */
 function setLayout(next: Layout): Promise<unknown> {
   switchedLayout.value = next;
-  storeLayout(next); // this browser's copy at once, for the next first paint
   savePreferences({ inboxLayout: next }).catch(() => pushToast({ kind: 'error', message: t('shell.preferenceNotSaved') }));
   return router.replace({ path: route.path, query: queryOf(filters.value, next) });
 }

@@ -2,7 +2,7 @@ import { computed, nextTick, shallowRef, watch } from 'vue';
 import type { ComputedRef } from 'vue';
 import type { AgentMe, AgentPreferences } from '@tasuke/sdk';
 import { setDisplayTimeZone } from '../utils/format';
-import { browserLocaleOf, isMigrated, localPreferences, markMigrated, migrationOf, storeInboxCopy } from '../utils/agent-preferences';
+import { browserLocaleOf, isMigrated, localPreferences, markMigrated, migrationOf, readStoredDensity, storeInboxCopy } from '../utils/agent-preferences';
 import { readStoredLayout, storeLayout } from '../utils/inbox-layout';
 import { applyChange, mergeChanges, preferenceWrites } from '../utils/preference-writes';
 import type { PreferenceChange, PreferenceWrites } from '../utils/preference-writes';
@@ -27,21 +27,44 @@ interface Settler {
 /**
  * The changes made before `GET /v1/me` answered (the rail's theme or language, the inbox's layout), merged into one, and the `save`s waiting for them: shown at once on this
  * browser's copy, and sent as one change once the preferences load. Each of those `save`s settles as that send does, or is refused when no send can follow: the read failed,
- * it answered without preferences, or the preferences were let go (sign-out, another agent in this window). A refusal puts this browser's copy back.
+ * it answered without preferences, or the preferences were let go (sign-out, another agent in this window). A refusal puts this browser's copy back as `before` holds it:
+ * the copy as it was before the first of those changes.
  */
-let pendingEarly: { readonly change: PreferenceChange; readonly settlers: readonly Settler[] } | undefined;
+interface PendingEarly {
+  readonly change: PreferenceChange;
+  readonly settlers: readonly Settler[];
+  readonly before: AgentPreferences;
+}
+let pendingEarly: PendingEarly | undefined;
 /** This browser's copy with the early changes applied; nothing while there are none (the copy is read as it is). */
 const local = shallowRef<AgentPreferences | undefined>();
 
 /** Why a change could not reach the API: the agent's preferences never loaded, or were let go first. */
 const notLoaded = (): Error => new Error('preferences not loaded');
 
-/** Refuses the `save`s waiting for the preferences, which no send will settle now, and drops their changes from this browser's copy. */
+/**
+ * Puts this browser's stored copy back as it was before refused early changes, for each value they touched that it still holds as they left it: a value stored since by
+ * something else (another tab of the panel) stays. The theme goes back through its own preference, which applies it too.
+ */
+function putBackBrowserCopy({ change, before }: PendingEarly): void {
+  const stored = { theme: readStoredThemePreference(), inboxLayout: readStoredLayout(), inboxDensity: readStoredDensity() };
+  const holdsEarly = (key: keyof typeof stored): boolean => change[key] !== undefined && stored[key] === change[key];
+  if (holdsEarly('theme')) useThemePreference().choose(before.theme);
+  if (!holdsEarly('inboxLayout') && !holdsEarly('inboxDensity')) return;
+  storeInboxCopy({
+    inboxLayout: holdsEarly('inboxLayout') ? before.inboxLayout : (stored.inboxLayout ?? before.inboxLayout),
+    inboxDensity: holdsEarly('inboxDensity') ? before.inboxDensity : (stored.inboxDensity ?? before.inboxDensity),
+  });
+}
+
+/** Refuses the `save`s waiting for the preferences, which no send will settle now, and puts this browser's copy back as it was before their changes. */
 function refuseEarly(): void {
   const refused = pendingEarly;
   pendingEarly = undefined;
   local.value = undefined;
-  refused?.settlers.forEach((settler) => settler.reject(notLoaded()));
+  if (refused === undefined) return;
+  putBackBrowserCopy(refused);
+  refused.settlers.forEach((settler) => settler.reject(notLoaded()));
 }
 
 /** Lets go of the agent's preferences (sign-out, another agent in this window): the next read of `GET /v1/me` starts them again, and the early changes are refused. */
@@ -90,9 +113,11 @@ export function useAgentPreferences(): { readonly preferences: ComputedRef<Agent
     save: (change) => {
       if (writes.value !== undefined) return writes.value.write(change);
       if (answeredWithout(agent.value, readStatus())) return Promise.reject(notLoaded());
+      const before = pendingEarly?.before ?? browserCopy();
       local.value = applyChange(browserCopy(), change);
+      storeInboxCopy(local.value); // this browser's copy at once, for the next first paint: a caller keeps nothing itself, so `before` is the copy this change replaces
       return new Promise((resolve, reject) => {
-        pendingEarly = { change: mergeChanges(pendingEarly?.change ?? {}, change), settlers: [...(pendingEarly?.settlers ?? []), { resolve, reject }] };
+        pendingEarly = { change: mergeChanges(pendingEarly?.change ?? {}, change), settlers: [...(pendingEarly?.settlers ?? []), { resolve, reject }], before };
       });
     },
     writes,

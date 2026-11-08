@@ -210,6 +210,65 @@ describe('a change made before GET /v1/me answers (the rail, the inbox)', () => 
     expect(api).not.toHaveBeenCalled();
   });
 
+  it('puts this browser’s stored copy back when the read fails after an early change reached it', async () => {
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'light');
+    follow();
+    const { preferences, save } = scope.run(() => useAgentPreferences())!;
+    const saving = save({ theme: 'dark' });
+    await flushPromises();
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark'); // the layout applied it, on this browser's copy too
+    status.value = 'error';
+    await expect(saving).rejects.toThrow('preferences not loaded');
+    await flushPromises();
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+    expect(preferences.value.theme).toBe('light');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+  });
+
+  it('keeps an early layout in this browser’s copy at once, and puts it back when the read answers without preferences', async () => {
+    window.localStorage.setItem(LAYOUT_STORAGE_KEY, 'table');
+    follow();
+    const { preferences, save } = scope.run(() => useAgentPreferences())!;
+    const saving = save({ inboxLayout: 'kanban' });
+    expect(window.localStorage.getItem(LAYOUT_STORAGE_KEY)).toBe('kanban'); // for the next first paint, without waiting for the layout
+    me.value = { ...agentWith(defaults), preferences: undefined };
+    status.value = 'success';
+    await expect(saving).rejects.toThrow('preferences not loaded');
+    await flushPromises();
+    expect(window.localStorage.getItem(LAYOUT_STORAGE_KEY)).toBe('table');
+    expect(preferences.value.inboxLayout).toBe('table');
+  });
+
+  it('puts this browser’s stored copy back when the preferences are let go after an early change reached it', async () => {
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'light');
+    window.localStorage.setItem(LAYOUT_STORAGE_KEY, 'table');
+    follow();
+    const saving = scope.run(() => useAgentPreferences())!.save({ theme: 'dark', inboxLayout: 'kanban' });
+    await flushPromises();
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
+    expect(window.localStorage.getItem(LAYOUT_STORAGE_KEY)).toBe('kanban');
+    forgetAgentPreferences();
+    await expect(saving).rejects.toThrow('preferences not loaded');
+    await flushPromises();
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+    expect(window.localStorage.getItem(LAYOUT_STORAGE_KEY)).toBe('table');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+  });
+
+  it('leaves a value stored since by something else (another tab) when it puts this browser’s copy back', async () => {
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'light');
+    window.localStorage.setItem(LAYOUT_STORAGE_KEY, 'table');
+    follow();
+    const saving = scope.run(() => useAgentPreferences())!.save({ theme: 'dark', inboxLayout: 'kanban' });
+    await flushPromises();
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'system'); // another tab of the panel, after the early change
+    status.value = 'error';
+    await expect(saving).rejects.toThrow('preferences not loaded');
+    await flushPromises();
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('system');
+    expect(window.localStorage.getItem(LAYOUT_STORAGE_KEY)).toBe('table');
+  });
+
   it('settles an early change with the refusal of the API once it is sent', async () => {
     window.localStorage.setItem('tasuke.preferences.migrated.agent-refused', '1');
     api.mockImplementationOnce(() => Promise.reject(new Error('refused')));
