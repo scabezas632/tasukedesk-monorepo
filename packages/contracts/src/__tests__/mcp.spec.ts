@@ -3,7 +3,7 @@ import { configureMcpClientsRequestSchema, getTicketToolArgumentsSchema, MCP_CLI
 
 describe('the MCP clients setting (ADR-0103 §6)', () => {
   it('knows the Slackbot client only, for now', () => {
-    expect(MCP_CLIENT_IDS).toEqual(['slackbot']);
+    expect(MCP_CLIENT_IDS).toEqual(['slackbot', 'claude']);
   });
 
   const standing = (enabled: boolean, available: boolean) => ({ client: 'slackbot', enabled, available, unavailableReason: available ? null : 'SLACK_NOT_CONNECTED' });
@@ -29,7 +29,7 @@ describe('the MCP clients setting (ADR-0103 §6)', () => {
   });
 
   it.each([
-    ['an unknown client', { clients: [{ client: 'claude' }] }],
+    ['an unknown client', { clients: [{ client: 'chatgpt' }] }],
     ['the same client twice', { clients: [{ client: 'slackbot' }, { client: 'slackbot' }] }],
     ['a client as a bare name', { clients: ['slackbot'] }],
     ['a flag of ADR-0104, not decided', { clients: [{ client: 'slackbot', conversation: true }] }],

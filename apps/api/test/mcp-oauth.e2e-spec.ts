@@ -1,0 +1,183 @@
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
+import { agentSessionSchema, identityProviderCreatedSchema, mcpConsentDecisionSchema, mcpConsentSchema, mcpSignInBoundSchema, oidcAuthorizationSchema, problemDetailsSchema } from '@tasuke/contracts';
+import type { Connection } from 'mongoose';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
+import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
+import { RegisterAgent } from '../src/identity/application/register-agent.js';
+import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
+import { CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID } from '../src/mcp/domain/mcp-oauth-clients.js';
+import { DIRECTORY_CONNECTION, MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
+import { FakeClock, TTL_SAFE_EPOCH } from './fakes/fake-clock.js';
+import { createTestApp } from './support/app.js';
+import type { TestApp } from './support/app.js';
+import { clearDirectory } from './support/directory.js';
+import { OidcTestProvider } from './support/oidc-test-provider.js';
+import { expectOk } from './support/result.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
+
+const ORIGIN = 'https://acme.desk.example.com';
+const ISSUER = 'https://login.acme.example.com';
+const CALLBACK = `${ORIGIN}/auth/callback`;
+const SECRET = 'CANARY-CLIENT-SECRET';
+const VERIFIER = randomBytes(32).toString('base64url');
+const CHALLENGE = createHash('sha256').update(VERIFIER).digest('base64url');
+const root = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
+
+const authorizeQuery = (overrides: Record<string, string> = {}): Record<string, string> => ({
+  response_type: 'code',
+  client_id: CLAUDE_WEB_CLIENT_ID,
+  redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
+  code_challenge: CHALLENGE,
+  code_challenge_method: 'S256',
+  resource: `${ORIGIN}/v1/mcp`,
+  scope: 'mcp:tickets',
+  state: 'claude-state',
+  ...overrides,
+});
+
+/**
+ * ADR-0103 §2-§5, §8, §9 end to end through the real app: Claude sends the browser to `/v1/oauth/authorize`, the panel signs the agent in at the organization's
+ * provider with the purpose MCP_AUTHORIZATION (no panel session), the agent approves with the CSRF token, and the browser returns to Claude with a code.
+ */
+describe('MCP authorization server: metadata, /v1/oauth/authorize and the consent API', () => {
+  let testApp: TestApp;
+  let http: ReturnType<typeof request>;
+  let clock: FakeClock;
+  let idp: OidcTestProvider;
+  let admin: Record<string, string>;
+  let adaId: string;
+
+  beforeAll(async () => {
+    clock = new FakeClock(TTL_SAFE_EPOCH);
+    idp = await OidcTestProvider.start(ISSUER, clock);
+    testApp = await createTestApp({
+      clock,
+      agentAuth: { providers: [], tokenKey: { privateKeyPem: tasukePem, keyId: 'tasuke-agent-test' } },
+      secretSealing: { keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } },
+      oidcFetch: idp.fetch,
+      mcpAuthorization: { publicUrl: ORIGIN },
+    });
+    http = request(testApp.app.getHttpServer());
+  });
+  afterAll(async () => {
+    await testApp.close();
+  });
+
+  const connection = (): Connection => testApp.get<Connection>(MONGO_CONNECTION);
+  beforeEach(async () => {
+    clock.advance({ seconds: 3_600 });
+    await Promise.all(['agents', 'agent_identity_providers', 'platform_admin_guard', 'outbox', 'integration_settings', 'mcp_authorization_codes'].map((name) => connection().collection(name).deleteMany({})));
+    await clearDirectory(testApp);
+    await Promise.all(['agent_sessions', 'agent_sign_in_attempts', 'mcp_authorization_transactions'].map((name) => testApp.get<Connection>(DIRECTORY_CONNECTION).collection(name).deleteMany({})));
+    const { agentId } = expectOk(await testApp.get(RegisterAgent).execute({ actor: root, displayName: 'Tenant Admin' }));
+    await connection().collection('agents').updateOne({ displayName: 'Tenant Admin' }, { $set: { tenantAdmin: true } });
+    admin = { Authorization: `Bearer ${(await testApp.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` };
+    adaId = expectOk(await testApp.get(RegisterAgent).execute({ actor: root, displayName: 'Ada' })).agentId;
+    idp.register({ clientId: 'tasuke-acme', method: 'client_secret_basic', secret: SECRET });
+    const body = { kind: 'OIDC', slug: 'acme-entra', displayName: 'Acme staff', issuer: ISSUER, clientId: 'tasuke-acme', clientAuthMethod: 'client_secret_basic', clientSecret: SECRET, redirectUris: [CALLBACK] };
+    identityProviderCreatedSchema.parse((await http.post('/v1/identity-providers').set(admin).send(body).expect(201)).body);
+    expectOk(await testApp.get(LinkAgentIdentity).execute({ actor: root, agentId: adaId, provider: 'acme-entra', subject: 'subject-of-ada' }));
+    await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'claude' }] }).expect(200);
+  });
+
+  const transactionOf = (location: string | undefined): string => new URL(location ?? '', ORIGIN).searchParams.get('transaction') ?? '';
+  const authorize = (query = authorizeQuery()) => http.get('/v1/oauth/authorize').query(query);
+  const genericErrorOf = (res: request.Response): void => {
+    expect(res.status).toBe(302);
+    const location = new URL(res.headers['location'] ?? '', ORIGIN);
+    expect([location.origin, location.pathname, [...location.searchParams.keys()]]).toEqual([ORIGIN, '/oauth/error', ['reference']]);
+    expect(res.headers['location']?.startsWith('/oauth/error?reference=')).toBe(true); // relative: the Host header is never copied
+  };
+  /** The panel's part: start the sign-in for the transaction, sign in at the provider, bind the return. Answers the CSRF token. */
+  const signIn = async (transaction: string): Promise<string> => {
+    const started = oidcAuthorizationSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/sign-in`).send({ provider: 'acme-entra', redirectUri: CALLBACK }).expect(201)).body);
+    const { code, state } = idp.authorize(started.authorizationUrl, { subject: 'subject-of-ada' });
+    return mcpSignInBoundSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/identity`).send({ state, code }).expect(200)).body).csrfToken;
+  };
+
+  it('publishes the RFC 8414 metadata at the root, built from the configuration', async () => {
+    const res = await http.get('/.well-known/oauth-authorization-server').set('Host', 'evil.example.com').expect(200);
+    expect(res.body).toEqual({
+      issuer: ORIGIN,
+      authorization_endpoint: `${ORIGIN}/v1/oauth/authorize`,
+      token_endpoint: `${ORIGIN}/v1/oauth/token`,
+      revocation_endpoint: `${ORIGIN}/v1/oauth/revoke`,
+      response_types_supported: ['code'],
+      grant_types_supported: ['authorization_code', 'refresh_token'],
+      code_challenge_methods_supported: ['S256'],
+      token_endpoint_auth_methods_supported: ['none'],
+      revocation_endpoint_auth_methods_supported: ['none'],
+      scopes_supported: ['mcp:tickets'],
+      client_id_metadata_document_supported: true,
+      authorization_response_iss_parameter_supported: true,
+    });
+  });
+
+  it('runs the whole authorization: authorize, sign-in with the purpose (no panel session), consent, back to Claude with code, state and iss', async () => {
+    const res = await authorize().expect(302);
+    expect(res.headers['location']?.startsWith('/oauth/consent?transaction=')).toBe(true);
+    const transaction = transactionOf(res.headers['location']);
+    expect(mcpConsentSchema.parse((await http.get(`/v1/oauth/transactions/${transaction}`).expect(200)).body)).toMatchObject({ status: 'AWAITING_SIGN_IN', clientName: 'Claude', redirectHost: 'claude.ai', agentName: null, scopes: ['mcp:tickets'] });
+
+    const csrfToken = await signIn(transaction);
+    expect(await testApp.get<Connection>(DIRECTORY_CONNECTION).collection('agent_sessions').countDocuments({})).toBe(0);
+    expect(mcpConsentSchema.parse((await http.get(`/v1/oauth/transactions/${transaction}`).expect(200)).body)).toMatchObject({ status: 'AWAITING_CONSENT', agentName: 'Ada' });
+
+    const { redirectTo } = mcpConsentDecisionSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/approval`).send({ csrfToken }).expect(200)).body);
+    const back = new URL(redirectTo);
+    expect([`${back.origin}${back.pathname}`, back.searchParams.get('state'), back.searchParams.get('iss')]).toEqual(['https://claude.ai/api/mcp/auth_callback', 'claude-state', ORIGIN]);
+    const code = back.searchParams.get('code') ?? '';
+    expect(code).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const stored = await connection().collection('mcp_authorization_codes').findOne({});
+    expect(stored?.['_id']).toBe(createHash('sha256').update(code).digest('hex')); // only the digest
+    expect(JSON.stringify(stored)).not.toContain(code);
+  });
+
+  it('accepts Claude Code with a loopback redirect on any port', async () => {
+    await authorize(authorizeQuery({ client_id: CLAUDE_CODE_CLIENT_ID, redirect_uri: 'http://localhost:61234/callback' })).expect(302);
+  });
+
+  it.each([
+    ['an unknown client', { client_id: 'https://evil.example.com/meta' }],
+    ['a redirect that is not exact', { redirect_uri: 'https://claude.ai/api/mcp/auth_callback/x' }],
+    ['PKCE plain', { code_challenge_method: 'plain' }],
+    ['the resource of another organization', { resource: 'https://other.desk.example.com/v1/mcp' }],
+    ['the conversation scope (ADR-0104)', { scope: 'mcp:conversation' }],
+    ['no state', { state: '' }],
+  ])('sends %s to the one generic error of the panel', async (_, overrides) => {
+    genericErrorOf(await authorize(authorizeQuery(overrides)));
+  });
+
+  it('sends a client the organization did not enable to the same generic error', async () => {
+    await http.put('/v1/mcp-clients').set(admin).send({ clients: [] }).expect(200);
+    genericErrorOf(await authorize());
+  });
+
+  it('answers every refusal of the consent API with the one Problem MCP_AUTHORIZATION_FAILED', async () => {
+    const transaction = transactionOf((await authorize().expect(302)).headers['location']);
+    const forged = await http.post(`/v1/oauth/transactions/${transaction}/approval`).send({ csrfToken: 'forged' }).expect(400);
+    expect(problemDetailsSchema.parse(forged.body).code).toBe('MCP_AUTHORIZATION_FAILED');
+    const unknown = await http.get(`/v1/oauth/transactions/${randomBytes(32).toString('base64url')}`).expect(400);
+    expect([unknown.headers['content-type'], problemDetailsSchema.parse(unknown.body).code]).toEqual([expect.stringContaining('application/problem+json'), 'MCP_AUTHORIZATION_FAILED']);
+  });
+
+  it('never opens a panel session with a sign-in started for an authorization', async () => {
+    const transaction = transactionOf((await authorize().expect(302)).headers['location']);
+    const started = oidcAuthorizationSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/sign-in`).send({ provider: 'acme-entra', redirectUri: CALLBACK }).expect(201)).body);
+    const { code, state } = idp.authorize(started.authorizationUrl, { subject: 'subject-of-ada' });
+    const res = await http.post('/v1/auth/oidc/sessions').send({ state, code });
+    expect([res.status, problemDetailsSchema.parse(res.body).code]).toEqual([401, 'AUTHENTICATION_FAILED']);
+    expect(agentSessionSchema.safeParse(res.body).success).toBe(false);
+  });
+
+  it('denies: back to Claude with error=access_denied', async () => {
+    const transaction = transactionOf((await authorize().expect(302)).headers['location']);
+    const csrfToken = await signIn(transaction);
+    const back = new URL(mcpConsentDecisionSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/denial`).send({ csrfToken }).expect(200)).body).redirectTo);
+    expect([back.searchParams.get('error'), back.searchParams.get('code')]).toEqual(['access_denied', null]);
+  });
+});

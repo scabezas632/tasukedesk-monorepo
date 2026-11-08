@@ -150,7 +150,10 @@ export type AuthenticationFailureReason =
   // ADR-0069 §6: an agent invitation the sign-in started with is unknown, expired, of another provider or of an agent no longer active (the outcome is the use case's log).
   | 'INVITATION_INVALID'
   // ADR-0069 §7: the return of a sign-in that started with an invitation could not redeem it (burned or expired meanwhile, its agent deactivated, a concurrent redeem won).
-  | 'INVITATION_REDEEM_REFUSED';
+  | 'INVITATION_REDEEM_REFUSED'
+  // ADR-0103 §2: a sign-in started for an MCP authorization came back to the panel's session door, a panel sign-in to an authorization's, one authorization's to another's, or
+  // an MCP authorization was started together with an invitation or a setup code.
+  | 'SIGN_IN_PURPOSE_MISMATCH';
 
 /**
  * Every authentication failure (token exchange and guard) answers this one error with a constant message: the

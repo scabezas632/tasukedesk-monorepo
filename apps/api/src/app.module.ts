@@ -34,6 +34,7 @@ import { InstallationModule } from './installation/installation.module.js';
 import { SlackModule } from './slack/slack.module.js';
 import { McpModule } from './mcp/mcp.module.js';
 import { SlackbotMcpModule } from './mcp/slackbot-mcp.module.js';
+import { McpAuthorizationModule } from './mcp/mcp-authorization.module.js';
 import { ZendeskImportHttpModule } from './ticketing/infrastructure/import/zendesk-import-http.module.js';
 import { ZendeskImportModule } from './ticketing/infrastructure/import/zendesk-import.module.js';
 import { SatisfactionModule } from './satisfaction/satisfaction.module.js';
@@ -73,6 +74,7 @@ import { AnalyticsModule } from './analytics/analytics.module.js';
     // ADR-0103 §1: the common read-only tool layer of the MCP server; its gates arrive in slices 2 and 3c.
     McpModule,
     SlackbotMcpModule,
+    McpAuthorizationModule,
     // ADR-0079: the Zendesk import of each organization. Its scheduler handler (ticketing.zendesk-import-run) registers in the API process.
     ZendeskImportModule,
     ZendeskImportHttpModule,

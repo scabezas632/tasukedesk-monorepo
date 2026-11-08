@@ -1,0 +1,79 @@
+import { z } from 'zod';
+
+/**
+ * ADR-0103 §4: the panel paths the authorization endpoint sends the browser to, relative to the organization's address (the panel and `/v1` share it, §8), so
+ * the API never copies the `Host` header. `consent` carries `?transaction=<reference>`; `error` carries `?reference=<opaque id>` that the API logged with the
+ * reason, for an operator to find; the screen itself is ONE generic error (§8), whatever failed.
+ */
+export const MCP_AUTHORIZATION_PANEL_PATHS = { consent: '/oauth/consent', error: '/oauth/error' } as const;
+
+/** ADR-0103 §3: the scopes of this slice. `mcp:conversation` belongs to ADR-0104 and does not exist yet. */
+export const MCP_OAUTH_SCOPES = ['mcp:tickets'] as const;
+
+/** The opaque reference of an authorization in progress, as the panel received it in the consent URL. */
+export const mcpTransactionPathSchema = z.strictObject({ transaction: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/) });
+export type McpTransactionPath = z.infer<typeof mcpTransactionPathSchema>;
+
+/**
+ * `GET /v1/oauth/transactions/{transaction}`: what the consent screen shows (ADR-0103 §7). `AWAITING_SIGN_IN`: the panel starts the sign-in first (always, even
+ * with a panel session: the grant keeps the provider it was authorized with). `AWAITING_CONSENT`: the identity is bound; the agent approves or denies.
+ */
+export const mcpConsentSchema = z
+  .object({
+    status: z.enum(['AWAITING_SIGN_IN', 'AWAITING_CONSENT']),
+    clientName: z.string(),
+    redirectHost: z.string(),
+    organizationName: z.string().nullable(),
+    agentName: z.string().nullable(),
+    scopes: z.array(z.enum(MCP_OAUTH_SCOPES)),
+    expiresAt: z.iso.datetime(),
+  })
+  .meta({ id: 'McpConsent' });
+export type McpConsent = z.infer<typeof mcpConsentSchema>;
+
+/**
+ * `POST /v1/oauth/transactions/{transaction}/sign-in`: starts the sign-in at one of the organization's OIDC providers with the purpose `MCP_AUTHORIZATION`
+ * (ADR-0103 §2 step 2). The redirect URI is the panel's callback, already registered at the provider. Answers `OidcAuthorization`.
+ */
+export const startMcpSignInRequestSchema = z
+  .strictObject({ provider: z.string().regex(/^[a-z][a-z0-9-]{1,31}$/), redirectUri: z.string().min(1).max(2048), selectAccount: z.boolean().optional() })
+  .meta({ id: 'StartMcpSignInRequest' });
+export type StartMcpSignInRequest = z.infer<typeof startMcpSignInRequestSchema>;
+
+/**
+ * `POST /v1/oauth/transactions/{transaction}/identity`: what the provider sent the browser back with (the panel's callback knows, from its own sealed state, that
+ * this sign-in was for an MCP authorization). Binds the identity; opens NO panel session.
+ */
+export const bindMcpSignInRequestSchema = z
+  .strictObject({ state: z.string().min(1).max(512), code: z.string().min(1).max(4096) })
+  .meta({ id: 'BindMcpSignInRequest' });
+export type BindMcpSignInRequest = z.infer<typeof bindMcpSignInRequestSchema>;
+
+/** The CSRF token of the consent (ADR-0103 §2 step 4), shown once: the panel keeps it in its sealed state and sends it with the decision. */
+export const mcpSignInBoundSchema = z.object({ csrfToken: z.string() }).meta({ id: 'McpSignInBound' });
+export type McpSignInBound = z.infer<typeof mcpSignInBoundSchema>;
+
+/** `POST /v1/oauth/transactions/{transaction}/approval` and `/denial`: the agent's decision, with the CSRF token bound to the transaction. */
+export const mcpConsentDecisionRequestSchema = z.strictObject({ csrfToken: z.string().min(1).max(256) }).meta({ id: 'McpConsentDecisionRequest' });
+export type McpConsentDecisionRequest = z.infer<typeof mcpConsentDecisionRequestSchema>;
+
+/** Where the panel sends the browser after a decision: the AI client's redirect URI with `code`, `state` and `iss`, or with `error=access_denied`. */
+export const mcpConsentDecisionSchema = z.object({ redirectTo: z.string() }).meta({ id: 'McpConsentDecision' });
+export type McpConsentDecision = z.infer<typeof mcpConsentDecisionSchema>;
+
+/** RFC 8414 metadata of the organization's authorization server (ADR-0103 §4). */
+export const oauthAuthorizationServerMetadataSchema = z.object({
+  issuer: z.string(),
+  authorization_endpoint: z.string(),
+  token_endpoint: z.string(),
+  revocation_endpoint: z.string(),
+  response_types_supported: z.array(z.string()),
+  grant_types_supported: z.array(z.string()),
+  code_challenge_methods_supported: z.array(z.string()),
+  token_endpoint_auth_methods_supported: z.array(z.string()),
+  revocation_endpoint_auth_methods_supported: z.array(z.string()),
+  scopes_supported: z.array(z.string()),
+  client_id_metadata_document_supported: z.boolean(),
+  authorization_response_iss_parameter_supported: z.boolean(),
+});
+export type OAuthAuthorizationServerMetadata = z.infer<typeof oauthAuthorizationServerMetadataSchema>;

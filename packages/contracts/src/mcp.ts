@@ -1,10 +1,10 @@
 import { z } from 'zod';
 
 /**
- * ADR-0103 §6: the MCP clients an organization can enable, one entry each. Adding a client (Claude arrives in slice 3c) is one more entry here; the API, the
- * panel and the audit event read this list.
+ * ADR-0103 §6: the MCP clients an organization can enable, one entry each. Adding a client is one more entry here; the API, the panel and the audit event read
+ * this list. `claude` covers Claude web, Desktop and Claude Code (decision of 2026-11-07); it needs nothing of the installation (ADR-0037: no Slack).
  */
-export const MCP_CLIENT_IDS = ['slackbot'] as const;
+export const MCP_CLIENT_IDS = ['slackbot', 'claude'] as const;
 export type McpClientId = (typeof MCP_CLIENT_IDS)[number];
 export const mcpClientIdSchema = z.enum(MCP_CLIENT_IDS);
 

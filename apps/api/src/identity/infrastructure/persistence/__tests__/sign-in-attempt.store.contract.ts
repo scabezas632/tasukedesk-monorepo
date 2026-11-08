@@ -37,6 +37,12 @@ export function signInAttemptStoreContract(make: () => Promise<SignInAttemptStor
       expect((await world.store.consume('a'.repeat(64), at(2))).isNone()).toBe(true);
     });
 
+    it('gives back the MCP authorization an attempt was started for (ADR-0103 §2, purpose MCP_AUTHORIZATION)', async () => {
+      const forMcp = { ...attempt('d'.repeat(64)), mcpAuthorization: 'r'.repeat(64) };
+      await world.store.save(forMcp);
+      expect((await world.store.consume('d'.repeat(64), at(1))).unwrap()).toEqual(forMcp);
+    });
+
     it('gives back the digest of the setup code an attempt started with (ADR-0052)', async () => {
       const claim = { ...attempt('e'.repeat(64)), setupCodeHash: 's'.repeat(64) };
       await world.store.save(claim);

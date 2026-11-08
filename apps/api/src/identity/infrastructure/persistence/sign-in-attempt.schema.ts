@@ -23,6 +23,8 @@ export interface SignInAttemptDoc {
   invitationHash?: string | null;
   /** ADR-0102 §4.4: the agent a link attempt is bound to, when it is one. */
   linkAgentId?: Binary | null;
+  /** ADR-0103 §2: the reference of the MCP authorization the sign-in was started for, when its purpose is `MCP_AUTHORIZATION`. */
+  mcpAuthorization?: string | null;
 }
 
 export const SignInAttemptSchema = new Schema<SignInAttemptDoc>(
@@ -38,6 +40,7 @@ export const SignInAttemptSchema = new Schema<SignInAttemptDoc>(
     setupCodeHash: { type: String, required: false },
     invitationHash: { type: String, required: false },
     linkAgentId: { type: Schema.Types.UUID, required: false },
+    mcpAuthorization: { type: String, required: false },
   },
   { collection: SIGN_IN_ATTEMPTS_COLLECTION, versionKey: false, timestamps: false },
 );

@@ -1,8 +1,8 @@
 /**
- * ADR-0103 §6: the MCP clients an organization can enable. Mirrors `MCP_CLIENT_IDS` of `@tasuke/contracts` (a test fails when they diverge): adding a client
- * (`claude`, slice 3c) is one more entry in both.
+ * ADR-0103 §6: the MCP clients an organization can enable. Mirrors `MCP_CLIENT_IDS` of `@tasuke/contracts` (a test fails when they diverge): adding a client is
+ * one more entry in both. `claude` covers Claude web, Desktop and Claude Code (ADR-0103 §5, the closed list of its OAuth clients lives in the MCP context).
  */
-export const MCP_CLIENT_IDS = ['slackbot'] as const;
+export const MCP_CLIENT_IDS = ['slackbot', 'claude'] as const;
 export type McpClientId = (typeof MCP_CLIENT_IDS)[number];
 
 /** One enabled client as the organization keeps it. An object, so the per-client flags of a later ADR can join it without changing its shape. */
@@ -24,9 +24,9 @@ export type McpClientUnavailableReason = 'SLACK_NOT_CONNECTED' | 'SLACK_SIGNING_
 
 /**
  * What each client needs from the installation: Slackbot works through its Slack app (ADR-0077 §8, scoped to Slackbot by ADR-0103 §6) with its signing
- * secret saved (ADR-0077 §5: «Sin él, el MCP no se puede encender»); `null`, nothing.
+ * secret saved (ADR-0077 §5: «Sin él, el MCP no se puede encender»); `null`, nothing: Claude is always available (ADR-0037, ADR-0103 §6).
  */
-export const MCP_CLIENT_NEEDS: Readonly<Record<McpClientId, 'SLACK' | null>> = { slackbot: 'SLACK' };
+export const MCP_CLIENT_NEEDS: Readonly<Record<McpClientId, 'SLACK' | null>> = { slackbot: 'SLACK', claude: null };
 
 /** Where a known client stands: enabled or not, and whether it can be enabled now (with the reason when it cannot). */
 export interface McpClientStanding {

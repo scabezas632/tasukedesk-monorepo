@@ -2538,6 +2538,26 @@
         ],
         "type": "object"
       },
+      "BindMcpSignInRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "code"
+        ],
+        "type": "object"
+      },
       "CannedResponse": {
         "additionalProperties": false,
         "properties": {
@@ -3663,7 +3683,8 @@
               "properties": {
                 "client": {
                   "enum": [
-                    "slackbot"
+                    "slackbot",
+                    "claude"
                   ],
                   "type": "string"
                 }
@@ -3673,7 +3694,7 @@
               ],
               "type": "object"
             },
-            "maxItems": 1,
+            "maxItems": 2,
             "type": "array"
           }
         },
@@ -6543,7 +6564,8 @@
           },
           "client": {
             "enum": [
-              "slackbot"
+              "slackbot",
+              "claude"
             ],
             "type": "string"
           },
@@ -6582,7 +6604,8 @@
               "properties": {
                 "client": {
                   "enum": [
-                    "slackbot"
+                    "slackbot",
+                    "claude"
                   ],
                   "type": "string"
                 }
@@ -6605,6 +6628,94 @@
           "clients",
           "updatedAt",
           "catalog"
+        ],
+        "type": "object"
+      },
+      "McpConsent": {
+        "additionalProperties": false,
+        "properties": {
+          "agentName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "organizationName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "redirectHost": {
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "enum": [
+                "mcp:tickets"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "AWAITING_SIGN_IN",
+              "AWAITING_CONSENT"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "clientName",
+          "redirectHost",
+          "organizationName",
+          "agentName",
+          "scopes",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "McpConsentDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "redirectTo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "redirectTo"
+        ],
+        "type": "object"
+      },
+      "McpConsentDecisionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "csrfToken": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "csrfToken"
+        ],
+        "type": "object"
+      },
+      "McpSignInBound": {
+        "additionalProperties": false,
+        "properties": {
+          "csrfToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "csrfToken"
         ],
         "type": "object"
       },
@@ -9532,6 +9643,28 @@
             "maxLength": 2048,
             "minLength": 1,
             "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "redirectUri"
+        ],
+        "type": "object"
+      },
+      "StartMcpSignInRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "provider": {
+            "pattern": "^[a-z][a-z0-9-]{1,31}$",
+            "type": "string"
+          },
+          "redirectUri": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          },
+          "selectAccount": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -26747,6 +26880,389 @@
         },
         "tags": [
           "MyTopics"
+        ]
+      }
+    },
+    "/v1/oauth/transactions/{transaction}": {
+      "get": {
+        "operationId": "mcpAuthorizationTransactionsConsent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transaction",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{43,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpConsent"
+                }
+              }
+            },
+            "description": "What the consent screen shows: the client, the host it returns to, the organization, the agent once signed in, and the scopes"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "McpAuthorizationTransactions"
+        ]
+      }
+    },
+    "/v1/oauth/transactions/{transaction}/approval": {
+      "post": {
+        "operationId": "mcpAuthorizationTransactionsApprove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transaction",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{43,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpConsentDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpConsentDecision"
+                }
+              }
+            },
+            "description": "Where to send the browser: the AI client, with the code, the state and the issuer"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "McpAuthorizationTransactions"
+        ]
+      }
+    },
+    "/v1/oauth/transactions/{transaction}/denial": {
+      "post": {
+        "operationId": "mcpAuthorizationTransactionsDeny",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transaction",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{43,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpConsentDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpConsentDecision"
+                }
+              }
+            },
+            "description": "Where to send the browser: the AI client, with error=access_denied"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "McpAuthorizationTransactions"
+        ]
+      }
+    },
+    "/v1/oauth/transactions/{transaction}/identity": {
+      "post": {
+        "operationId": "mcpAuthorizationTransactionsBindSignIn",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transaction",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{43,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BindMcpSignInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpSignInBound"
+                }
+              }
+            },
+            "description": "The identity is bound; the CSRF token of the consent, shown once"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "The seconds to wait before trying again (RFC 9110)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "McpAuthorizationTransactions"
+        ]
+      }
+    },
+    "/v1/oauth/transactions/{transaction}/sign-in": {
+      "post": {
+        "operationId": "mcpAuthorizationTransactionsStartSignIn",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transaction",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{43,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartMcpSignInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcAuthorization"
+                }
+              }
+            },
+            "description": "Where to send the browser: the provider, for a sign-in with the purpose MCP_AUTHORIZATION that returns to the panel callback"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "The seconds to wait before trying again (RFC 9110)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "McpAuthorizationTransactions"
         ]
       }
     },

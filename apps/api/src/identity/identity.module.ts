@@ -82,6 +82,8 @@ import { BootstrapAdminSeeder } from './infrastructure/bootstrap-admin.seeder.js
 import { DEFAULT_TENANT_ID } from '../shared/infrastructure/tenancy/default-tenant.js';
 import { tenancyConfig, TenancyMode } from '../shared/infrastructure/tenancy/tenancy.config.js';
 import { TenancyModule } from '../tenancy/tenancy.module.js';
+import { StartOidcSignIn } from './application/start-oidc-sign-in.js';
+import { CompleteOidcSignIn } from './application/complete-oidc-sign-in.js';
 import { TENANT_REPOSITORY } from '../tenancy/tenancy.tokens.js';
 import type { TenantRepository } from '../tenancy/domain/tenant.repository.js';
 import { TenantProfileDirectory } from './infrastructure/tenant-profile.directory.js';
@@ -396,6 +398,8 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, Se
     AGENT_TOKENS, // what `AgentAuthGuard` injects in the module that uses it
     BootstrapTenantAdmin,
     AGENT_BY_IDENTITY_QUERY,
+    StartOidcSignIn, // ADR-0103 §2: the MCP authorization starts its sign-in with the purpose MCP_AUTHORIZATION
+    CompleteOidcSignIn, // and binds its return to the authorization (`identify`), opening no panel session
     AgentStoreModule, // re-exports AGENT_REPOSITORY (the guards inject it) and the agents model
     AgentAdministrationPolicy,
     ...AGENT_PROFILE_EXPORTS,

@@ -121,6 +121,12 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // attempt: a state no attempt holds belongs to nobody.
   'POST /v1/auth/oidc/authorizations': () => [probe('anonymous', 'POST', '/v1/auth/oidc/authorizations', 401, { provider: 'b-sso', redirectUri: 'https://b.desk.example.com/auth/callback' })],
   'POST /v1/auth/oidc/sessions': () => [probe('anonymous', 'POST', '/v1/auth/oidc/sessions', 401, { state: 'a-state-of-b', code: 'a-code-of-b' })],
+  // ADR-0103 §2: an MCP authorization in progress names its organization; a reference no transaction holds (anyone's, B's included, is unguessable) is the generic 400.
+  'GET /v1/oauth/transactions/{transaction}': () => [probe('anonymous', 'GET', `/v1/oauth/transactions/${UNKNOWN_MCP_TRANSACTION}`, 400)],
+  'POST /v1/oauth/transactions/{transaction}/sign-in': () => [probe('anonymous', 'POST', `/v1/oauth/transactions/${UNKNOWN_MCP_TRANSACTION}/sign-in`, 400, { provider: 'b-sso', redirectUri: 'https://b.desk.example.com/auth/callback' })],
+  'POST /v1/oauth/transactions/{transaction}/identity': () => [probe('anonymous', 'POST', `/v1/oauth/transactions/${UNKNOWN_MCP_TRANSACTION}/identity`, 400, { state: 'a-state-of-b', code: 'a-code-of-b' })],
+  'POST /v1/oauth/transactions/{transaction}/approval': () => [probe('anonymous', 'POST', `/v1/oauth/transactions/${UNKNOWN_MCP_TRANSACTION}/approval`, 400, { csrfToken: 'a-token-of-b' })],
+  'POST /v1/oauth/transactions/{transaction}/denial': () => [probe('anonymous', 'POST', `/v1/oauth/transactions/${UNKNOWN_MCP_TRANSACTION}/denial`, 400, { csrfToken: 'a-token-of-b' })],
   'POST /v1/auth/sessions/revocation': () => [probe('anonymous', 'POST', '/v1/auth/sessions/revocation', 204, { refreshToken: UNKNOWN_REFRESH_TOKEN })],
   // Quick replies (ADR-0080): B's reply, ticket and escalation name nothing in A; B's product in a body is a product A does not have.
   'GET /v1/canned-responses': (_, b) => [
@@ -630,6 +636,8 @@ async function storeZendeskImport(tenant: Tenant, which: 'A' | 'B'): Promise<voi
 
 /** A refresh token of the right shape that no session holds. */
 const UNKNOWN_REFRESH_TOKEN = `tsr_${'A'.repeat(43)}`;
+/** A reference of an MCP authorization no transaction holds (ADR-0103 §2): 43 base64url characters, the shape of a real one. */
+const UNKNOWN_MCP_TRANSACTION = 'B'.repeat(43);
 
 /**
  * ADR-0030 acceptance: no `/v1` route lets tenant A read or write tenant B. Every probe runs in A's app with A's credentials and B's ids, and must get the answer the API

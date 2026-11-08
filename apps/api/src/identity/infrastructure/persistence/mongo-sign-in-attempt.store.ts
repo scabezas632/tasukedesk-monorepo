@@ -28,6 +28,7 @@ export class MongoSignInAttemptStore implements SignInAttemptStore {
         ...(attempt.setupCodeHash === undefined ? {} : { setupCodeHash: attempt.setupCodeHash }),
         ...(attempt.invitationHash === undefined ? {} : { invitationHash: attempt.invitationHash }),
         ...(attempt.linkAgentId === undefined ? {} : { linkAgentId: toBinary(attempt.linkAgentId) }),
+        ...(attempt.mcpAuthorization === undefined ? {} : { mcpAuthorization: attempt.mcpAuthorization }),
         },
       ]);
     } catch (error) {
@@ -52,6 +53,7 @@ export class MongoSignInAttemptStore implements SignInAttemptStore {
       ...(doc.setupCodeHash === undefined || doc.setupCodeHash === null ? {} : { setupCodeHash: doc.setupCodeHash }),
       ...(doc.invitationHash === undefined || doc.invitationHash === null ? {} : { invitationHash: doc.invitationHash }),
       ...(doc.linkAgentId === undefined || doc.linkAgentId === null ? {} : { linkAgentId: fromBinary(doc.linkAgentId) }),
+      ...(doc.mcpAuthorization === undefined || doc.mcpAuthorization === null ? {} : { mcpAuthorization: doc.mcpAuthorization }),
     });
   }
 }

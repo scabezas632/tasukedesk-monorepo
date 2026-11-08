@@ -846,4 +846,45 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       expect(expectErr(await linkStart.execute({ actor: actorOf(await anAgent()), provider: 'nowhere', redirectUri: CALLBACK }), IdentityLinkRefusedError).reason).toBe('UNKNOWN_PROVIDER');
     });
   });
+
+  // ADR-0103 §2 steps 2-3: a sign-in whose purpose is an MCP authorization binds the verified identity to it and never opens a panel session.
+  describe('the purpose MCP_AUTHORIZATION', () => {
+    const startedFor = async (reference: string): Promise<URL> => {
+      const url = new URL(expectOk(await start.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: CALLBACK, mcpAuthorization: reference })).authorizationUrl);
+      lastNonce = url.searchParams.get('nonce') ?? undefined;
+      return url;
+    };
+
+    it('identifies the active agent of the identity for the authorization it was started for, and opens no session', async () => {
+      await aProvider();
+      const agentId = await anAgent();
+      const url = await startedFor('ref-1');
+      const identified = expectOk(await complete.identify({ state: stateOf(url), code: 'the-code', mcpAuthorization: 'ref-1' }));
+      expect(identified).toEqual({ tenantId: TEST_TENANT_ID, agentId, provider: 'acme-entra', subject: SUBJECT });
+      expect(sessions.snapshots()).toEqual([]);
+    });
+
+    it('never opens a panel session from an MCP attempt, nor binds a panel attempt or another authorization', async () => {
+      await aProvider();
+      await anAgent();
+      expect(expectErr(await complete.execute({ state: stateOf(await startedFor('ref-1')), code: 'c' }), AuthenticationFailedError).reason).toBe('SIGN_IN_PURPOSE_MISMATCH');
+      expect(expectErr(await complete.identify({ state: stateOf(await started()), code: 'c', mcpAuthorization: 'ref-1' }), AuthenticationFailedError).reason).toBe('SIGN_IN_PURPOSE_MISMATCH');
+      expect(expectErr(await complete.identify({ state: stateOf(await startedFor('ref-1')), code: 'c', mcpAuthorization: 'ref-2' }), AuthenticationFailedError).reason).toBe('SIGN_IN_PURPOSE_MISMATCH');
+      expect(sessions.snapshots()).toEqual([]);
+    });
+
+    it('accepts no invitation nor setup code in the same sign-in', async () => {
+      await aProvider();
+      for (const extra of [{ invitation: 'INVITE' }, { setupCode: 'GOOD-CODE' }]) {
+        const refused = expectErr(await start.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: CALLBACK, mcpAuthorization: 'ref-1', ...extra }), AuthenticationFailedError);
+        expect(refused.reason).toBe('SIGN_IN_PURPOSE_MISMATCH');
+      }
+    });
+
+    it('refuses an identity no active agent holds, as any sign-in', async () => {
+      await aProvider();
+      await anAgent('acme-entra', false);
+      expect(expectErr(await complete.identify({ state: stateOf(await startedFor('ref-1')), code: 'c', mcpAuthorization: 'ref-1' }), AuthenticationFailedError).reason).toBe('AGENT_UNAVAILABLE');
+    });
+  });
 });

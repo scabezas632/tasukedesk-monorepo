@@ -68,6 +68,8 @@ const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
   { collection: 'outbox', key: '{"occurredAt":-1}', reason: 'Alerting on FAILED events (partial index) for the operator of the installation, across tenants.' },
   { collection: 'mailbox_connection_attempts', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it removes a mailbox connection attempt once it expired (ADR-0048 §2).' },
   { collection: 'system_notice_quotas', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it forgets a recipient a window after its last notice (ADR-0050 §4.5).' },
+  { collection: 'mcp_authorization_codes', key: ID_KEY, reason: 'Keyed by the SHA-256 of a 256-bit random authorization code, unique across tenants; read through the chokepoint, which adds the tenant (ADR-0103 §4).' },
+  { collection: 'mcp_authorization_codes', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it removes an MCP authorization code a day after it expired (ADR-0103 §4).' },
   { collection: 'agent_invitations', key: ID_KEY, reason: 'Keyed by the SHA-256 of a 256-bit random link value, unique across tenants; read through the chokepoint, which adds the tenant (ADR-0069 §3).' },
   { collection: 'agent_invitations', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it removes an agent invitation once it expired (ADR-0069 §3).' },
   { collection: 'automation_rule_runs', key: '{"ranAt":1}', reason: 'A TTL index must be single-field (MongoDB): it deletes a run of an automation rule 90 days after it ran (ADR-0085 §7).' },

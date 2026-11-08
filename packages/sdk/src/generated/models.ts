@@ -1270,6 +1270,19 @@ export interface AutomationVersion {
   version: number;
 }
 
+export interface BindMcpSignInRequest {
+  /**
+     * @minLength 1
+     * @maxLength 4096
+     */
+  code: string;
+  /**
+     * @minLength 1
+     * @maxLength 512
+     */
+  state: string;
+}
+
 export type CannedResponseEffectiveUsage = typeof CannedResponseEffectiveUsage[keyof typeof CannedResponseEffectiveUsage];
 
 
@@ -1835,6 +1848,7 @@ export type ConfigureMcpClientsRequestClientsItemClient = typeof ConfigureMcpCli
 
 export const ConfigureMcpClientsRequestClientsItemClient = {
   slackbot: 'slackbot',
+  claude: 'claude',
 } as const;
 
 export type ConfigureMcpClientsRequestClientsItem = {
@@ -1842,7 +1856,7 @@ export type ConfigureMcpClientsRequestClientsItem = {
 };
 
 export interface ConfigureMcpClientsRequest {
-  /** @maxItems 1 */
+  /** @maxItems 2 */
   clients: ConfigureMcpClientsRequestClientsItem[];
 }
 
@@ -3483,6 +3497,7 @@ export type McpClientStandingClient = typeof McpClientStandingClient[keyof typeo
 
 export const McpClientStandingClient = {
   slackbot: 'slackbot',
+  claude: 'claude',
 } as const;
 
 /**
@@ -3509,6 +3524,7 @@ export type McpClientsClientsItemClient = typeof McpClientsClientsItemClient[key
 
 export const McpClientsClientsItemClient = {
   slackbot: 'slackbot',
+  claude: 'claude',
 } as const;
 
 export type McpClientsClientsItem = {
@@ -3523,6 +3539,50 @@ export interface McpClients {
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
      */
   updatedAt: string | null;
+}
+
+export type McpConsentScopesItem = typeof McpConsentScopesItem[keyof typeof McpConsentScopesItem];
+
+
+export const McpConsentScopesItem = {
+  'mcp:tickets': 'mcp:tickets',
+} as const;
+
+export type McpConsentStatus = typeof McpConsentStatus[keyof typeof McpConsentStatus];
+
+
+export const McpConsentStatus = {
+  AWAITING_SIGN_IN: 'AWAITING_SIGN_IN',
+  AWAITING_CONSENT: 'AWAITING_CONSENT',
+} as const;
+
+export interface McpConsent {
+  /** @nullable */
+  agentName: string | null;
+  clientName: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  expiresAt: string;
+  /** @nullable */
+  organizationName: string | null;
+  redirectHost: string;
+  scopes: McpConsentScopesItem[];
+  status: McpConsentStatus;
+}
+
+export interface McpConsentDecision {
+  redirectTo: string;
+}
+
+export interface McpConsentDecisionRequest {
+  /**
+     * @minLength 1
+     * @maxLength 256
+     */
+  csrfToken: string;
+}
+
+export interface McpSignInBound {
+  csrfToken: string;
 }
 
 export type Me = AgentMe | ContactMe;
@@ -4925,6 +4985,17 @@ export interface StartIdentityLinkRequest {
      * @maxLength 2048
      */
   redirectUri: string;
+}
+
+export interface StartMcpSignInRequest {
+  /** @pattern ^[a-z][a-z0-9-]{1,31}$ */
+  provider: string;
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     */
+  redirectUri: string;
+  selectAccount?: boolean;
 }
 
 export interface StartOidcSignInRequest {

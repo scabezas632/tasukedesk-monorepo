@@ -1,0 +1,205 @@
+import { createHash } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { InMemoryMcpAuthorizationCodeStore, InMemoryMcpAuthorizationTransactionStore } from '../../../../test/in-memory/in-memory-mcp-authorization.stores.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { RateLimitedError } from '../../../identity/domain/identity.errors.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { None, Some } from '../../../shared/kernel/result.js';
+import type { Option, Result } from '../../../shared/kernel/result.js';
+import type { DomainError } from '../../../shared/kernel/domain-error.js';
+import type { TenantId } from '../../../shared/kernel/tenant-id.js';
+import { McpAuthorizationFailedError } from '../../domain/mcp-authorization.errors.js';
+import { CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID } from '../../domain/mcp-oauth-clients.js';
+import { MCP_AUTHORIZATION_CODE_TTL_SECONDS, MCP_AUTHORIZATION_TRANSACTION_TTL_SECONDS, McpAuthorization } from '../mcp-authorization.js';
+import type { McpAuthorizationRequest } from '../mcp-authorization.js';
+import type { AgentSignIn, McpOrganization } from '../ports/mcp-authorization.js';
+
+const ORIGIN = 'https://acme.desk.example.com';
+const ORG: Option<McpOrganization> = Some({ tenantId: TEST_TENANT_ID, origin: ORIGIN });
+const CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
+const ADA = '00000000-0000-7000-8000-0000000000a1';
+const good: McpAuthorizationRequest = {
+  responseType: 'code',
+  clientId: CLAUDE_WEB_CLIENT_ID,
+  redirectUri: 'https://claude.ai/api/mcp/auth_callback',
+  codeChallenge: CHALLENGE,
+  codeChallengeMethod: 'S256',
+  resource: `${ORIGIN}/v1/mcp`,
+  scope: 'mcp:tickets',
+  state: 'client-state-1',
+};
+
+class SequentialSecrets {
+  private n = 0;
+  random(): string {
+    this.n += 1;
+    return `secret-${this.n}`;
+  }
+  digestOf(value: string): string {
+    return createHash('sha256').update(value).digest('hex');
+  }
+}
+
+const world = (overrides: { enabled?: boolean; tenantOfSignIn?: TenantId; signInRefusal?: 'RATE_LIMITED' | 'REFUSED'; agentActive?: boolean; preRegistered?: string } = {}) => {
+  const clock = new FakeClock(new Date('2026-11-07T12:00:00.000Z'));
+  const transactions = new InMemoryMcpAuthorizationTransactionStore();
+  const codes = new InMemoryMcpAuthorizationCodeStore();
+  const entered: TenantId[] = [];
+  const started: Parameters<AgentSignIn['start']>[0][] = [];
+  const state = { enabled: overrides.enabled ?? true, agentActive: overrides.agentActive ?? true };
+  const signIn: AgentSignIn = {
+    start: (input) => {
+      started.push(input);
+      if (overrides.signInRefusal === 'RATE_LIMITED') return Promise.resolve({ ok: false, kind: 'RATE_LIMITED', retryAfterSeconds: 7 });
+      if (overrides.signInRefusal === 'REFUSED') return Promise.resolve({ ok: false, kind: 'REFUSED', reason: 'UNKNOWN_PROVIDER' });
+      return Promise.resolve({ ok: true, authorizationUrl: `https://idp.example.com/authorize?ref=${input.reference}`, expiresAt: clock.now() });
+    },
+    identify: () =>
+      overrides.signInRefusal === undefined
+        ? Promise.resolve({ ok: true, tenantId: overrides.tenantOfSignIn ?? TEST_TENANT_ID, identity: { agentId: ADA, provider: 'acme-entra', subject: 'subject-of-ada' } })
+        : Promise.resolve({ ok: false, kind: 'REFUSED', reason: 'NONCE_MISMATCH' }),
+  };
+  const actor = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [], teamIds: [] } as const satisfies ActorRef;
+  const authorization = new McpAuthorization({
+    transactions,
+    codes,
+    secrets: new SequentialSecrets(),
+    clients: { isEnabled: () => Promise.resolve(state.enabled) },
+    tenants: { enter: (tenantId) => (entered.push(tenantId), Promise.resolve(true)) },
+    signIn,
+    agents: { actorOf: () => Promise.resolve(state.agentActive ? Some(actor) : None) },
+    directory: { agentDisplayName: () => Promise.resolve('Ada'), organizationName: () => Promise.resolve('Acme') },
+    clock,
+    ...(overrides.preRegistered !== undefined && { preRegisteredClaudeClientId: overrides.preRegistered }),
+  });
+  return { clock, transactions, codes, entered, started, state, authorization };
+};
+
+const failureOf = (result: Result<unknown, DomainError>): string => expectErr(result, McpAuthorizationFailedError).reason;
+
+describe('McpAuthorization: /v1/oauth/authorize (ADR-0103 §2 step 1, §4, §5)', () => {
+  it('keeps a transaction bound to the client, its redirect, the challenge, the resource and the state, and answers its reference', async () => {
+    const { authorization, transactions } = world();
+    const { transaction } = expectOk(await authorization.start(ORG, good));
+    expect(transaction).toBe('secret-1');
+    expect(transactions.size()).toBe(1);
+    const view = expectOk(await authorization.consent(transaction));
+    expect(view).toEqual({ status: 'AWAITING_SIGN_IN', clientName: 'Claude', redirectHost: 'claude.ai', organizationName: 'Acme', agentName: null, scopes: ['mcp:tickets'], expiresAt: new Date('2026-11-07T12:10:00.000Z') });
+  });
+
+  it('accepts Claude Code with a loopback redirect on any port', async () => {
+    const { authorization } = world();
+    expectOk(await authorization.start(ORG, { ...good, clientId: CLAUDE_CODE_CLIENT_ID, redirectUri: 'http://127.0.0.1:53111/callback' }));
+  });
+
+  it('accepts the configured pre-registered client id of plan B, with the Claude web redirects', async () => {
+    const { authorization } = world({ preRegistered: 'tasuke-claude' });
+    expectOk(await authorization.start(ORG, { ...good, clientId: 'tasuke-claude' }));
+  });
+
+  it.each<[string, McpAuthorizationRequest, string]>([
+    ['an unknown client', { ...good, clientId: 'https://evil.example.com/meta' }, 'UNKNOWN_CLIENT'],
+    ['no client', { ...good, clientId: undefined }, 'UNKNOWN_CLIENT'],
+    ['another redirect', { ...good, redirectUri: 'https://claude.ai/api/mcp/auth_callback2' }, 'REDIRECT_URI_NOT_ALLOWED'],
+    ['a loopback redirect for Claude web', { ...good, redirectUri: 'http://localhost:5000/callback' }, 'REDIRECT_URI_NOT_ALLOWED'],
+    ['response_type token', { ...good, responseType: 'token' }, 'UNSUPPORTED_RESPONSE_TYPE'],
+    ['PKCE plain', { ...good, codeChallengeMethod: 'plain' }, 'PKCE_REQUIRED'],
+    ['no challenge', { ...good, codeChallenge: undefined }, 'PKCE_REQUIRED'],
+    ['a malformed challenge', { ...good, codeChallenge: 'short' }, 'PKCE_REQUIRED'],
+    ['the resource of another organization', { ...good, resource: 'https://other.desk.example.com/v1/mcp' }, 'RESOURCE_MISMATCH'],
+    ['no resource', { ...good, resource: undefined }, 'RESOURCE_MISMATCH'],
+    ['a resource with a trailing slash', { ...good, resource: `${ORIGIN}/v1/mcp/` }, 'RESOURCE_MISMATCH'],
+    ['mcp:conversation (ADR-0104)', { ...good, scope: 'mcp:tickets mcp:conversation' }, 'INVALID_SCOPE'],
+    ['no state', { ...good, state: undefined }, 'STATE_REQUIRED'],
+  ])('refuses %s with the one generic failure', async (_, request, reason) => {
+    const { authorization, transactions } = world();
+    expect(failureOf(await authorization.start(ORG, request))).toBe(reason);
+    expect(transactions.size()).toBe(0);
+  });
+
+  it('refuses an organization the host does not name, and a client the organization did not enable in mcpClients', async () => {
+    expect(failureOf(await world().authorization.start(None, good))).toBe('UNKNOWN_ORGANIZATION');
+    expect(failureOf(await world({ enabled: false }).authorization.start(ORG, good))).toBe('CLIENT_DISABLED');
+  });
+});
+
+describe('McpAuthorization: sign-in with the purpose MCP_AUTHORIZATION and the consent (ADR-0103 §2 steps 2-5)', () => {
+  const signedIn = async (overrides: Parameters<typeof world>[0] = {}) => {
+    const w = world(overrides);
+    const { transaction } = expectOk(await w.authorization.start(ORG, good));
+    return { ...w, transaction };
+  };
+
+  it('starts the sign-in with the transaction as its purpose, in the organization of the transaction, and the hosted panel origin', async () => {
+    const { authorization, transaction, started, entered } = await signedIn();
+    const result = expectOk(await authorization.startSignIn({ reference: transaction, provider: 'acme-entra', redirectUri: `${ORIGIN}/auth/callback`, redirectOrigin: (issuer) => issuer }));
+    expect(result.authorizationUrl).toContain('https://idp.example.com/authorize');
+    expect(started).toEqual([{ tenantId: TEST_TENANT_ID, reference: createHash('sha256').update(transaction).digest('hex'), provider: 'acme-entra', redirectUri: `${ORIGIN}/auth/callback`, redirectOrigin: ORIGIN }]);
+    expect(entered).toEqual([TEST_TENANT_ID]);
+  });
+
+  it('binds the verified identity once, answers a CSRF token, and shows the agent in the consent', async () => {
+    const { authorization, transaction } = await signedIn();
+    const { csrfToken } = expectOk(await authorization.bindSignIn({ reference: transaction, state: 's', code: 'c' }));
+    expect(csrfToken).toBe('secret-2');
+    expect(expectOk(await authorization.consent(transaction))).toMatchObject({ status: 'AWAITING_CONSENT', agentName: 'Ada' });
+    expect(failureOf(await authorization.bindSignIn({ reference: transaction, state: 's', code: 'c' }))).toBe('TRANSACTION_SIGNED_IN');
+    expect(failureOf(await authorization.startSignIn({ reference: transaction, provider: 'acme-entra', redirectUri: 'x' }))).toBe('TRANSACTION_SIGNED_IN');
+  });
+
+  it('refuses a sign-in of another organization (cross-organization)', async () => {
+    const { authorization, transaction } = await signedIn({ tenantOfSignIn: OTHER_TENANT_ID });
+    expect(failureOf(await authorization.bindSignIn({ reference: transaction, state: 's', code: 'c' }))).toBe('TENANT_MISMATCH');
+  });
+
+  it('keeps the rate limit of the sign-in apart (429) and folds every other refusal into the generic failure', async () => {
+    const limited = await signedIn({ signInRefusal: 'RATE_LIMITED' });
+    expectErr(await limited.authorization.startSignIn({ reference: limited.transaction, provider: 'p', redirectUri: 'x' }), RateLimitedError);
+    const refused = await signedIn({ signInRefusal: 'REFUSED' });
+    expect(failureOf(await refused.authorization.startSignIn({ reference: refused.transaction, provider: 'p', redirectUri: 'x' }))).toBe('SIGN_IN_REFUSED');
+    expect(failureOf(await refused.authorization.bindSignIn({ reference: refused.transaction, state: 's', code: 'c' }))).toBe('SIGN_IN_REFUSED');
+  });
+
+  it('approves with the CSRF token: a single-use code of 60 s bound to the client, redirect, challenge and resource, and the client redirect with code, state and iss', async () => {
+    const { authorization, transaction, codes, clock } = await signedIn();
+    const { csrfToken } = expectOk(await authorization.bindSignIn({ reference: transaction, state: 's', code: 'c' }));
+    const { redirectTo } = expectOk(await authorization.decide({ reference: transaction, csrfToken, approve: true }));
+    const back = new URL(redirectTo);
+    expect([back.origin + back.pathname, back.searchParams.get('code'), back.searchParams.get('state'), back.searchParams.get('iss')]).toEqual(['https://claude.ai/api/mcp/auth_callback', 'secret-3', 'client-state-1', ORIGIN]);
+    const [code] = codes.all();
+    expect(code).toMatchObject({ codeHash: createHash('sha256').update('secret-3').digest('hex'), clientId: CLAUDE_WEB_CLIENT_ID, redirectUri: good.redirectUri, codeChallenge: CHALLENGE, resource: `${ORIGIN}/v1/mcp`, identity: { agentId: ADA, provider: 'acme-entra' } });
+    expect(code?.expiresAt.getTime()).toBe(clock.now().getTime() + MCP_AUTHORIZATION_CODE_TTL_SECONDS * 1000);
+    // The transaction was taken: deciding again is the generic failure.
+    expect(failureOf(await authorization.decide({ reference: transaction, csrfToken, approve: true }))).toBe('UNKNOWN_TRANSACTION');
+  });
+
+  it('denies: back to the client with error=access_denied, state and iss, and no code', async () => {
+    const { authorization, transaction, codes } = await signedIn();
+    const { csrfToken } = expectOk(await authorization.bindSignIn({ reference: transaction, state: 's', code: 'c' }));
+    const back = new URL(expectOk(await authorization.decide({ reference: transaction, csrfToken, approve: false })).redirectTo);
+    expect([back.searchParams.get('error'), back.searchParams.get('state'), back.searchParams.get('iss'), back.searchParams.get('code')]).toEqual(['access_denied', 'client-state-1', ORIGIN, null]);
+    expect(codes.all()).toEqual([]);
+  });
+
+  it('refuses a decision without the CSRF token of the transaction, before the sign-in, and once expired', async () => {
+    const { authorization, transaction, clock } = await signedIn();
+    expect(failureOf(await authorization.decide({ reference: transaction, csrfToken: 'x', approve: true }))).toBe('TRANSACTION_AWAITING_SIGN_IN');
+    expectOk(await authorization.bindSignIn({ reference: transaction, state: 's', code: 'c' }));
+    expect(failureOf(await authorization.decide({ reference: transaction, csrfToken: 'forged', approve: true }))).toBe('CSRF_MISMATCH');
+    clock.advance({ seconds: MCP_AUTHORIZATION_TRANSACTION_TTL_SECONDS });
+    expect(failureOf(await authorization.consent(transaction))).toBe('UNKNOWN_TRANSACTION');
+  });
+
+  it('issues no code when the client was disabled or the agent deactivated meanwhile', async () => {
+    for (const change of ['client', 'agent'] as const) {
+      const { authorization, transaction, codes, state } = await signedIn();
+      const { csrfToken } = expectOk(await authorization.bindSignIn({ reference: transaction, state: 's', code: 'c' }));
+      if (change === 'client') state.enabled = false;
+      else state.agentActive = false;
+      expect(failureOf(await authorization.decide({ reference: transaction, csrfToken, approve: true }))).toBe(change === 'client' ? 'CLIENT_DISABLED' : 'AGENT_UNAVAILABLE');
+      expect(codes.all()).toEqual([]);
+    }
+  });
+});

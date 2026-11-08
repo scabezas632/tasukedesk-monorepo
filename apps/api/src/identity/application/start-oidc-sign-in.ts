@@ -44,6 +44,11 @@ export interface StartOidcSignInCommand {
   readonly selectAccount?: boolean;
   /** ADR-0102 §4.4: the agent of the session linking another identity (`StartOwnIdentityLink` only, after its policy). Never with a setup code or an invitation. */
   readonly linkAgentId?: string;
+  /**
+   * ADR-0103 §2 step 2, purpose `MCP_AUTHORIZATION`: the opaque reference of the MCP authorization this sign-in is for. Its return binds the identity to that authorization and
+   * opens no panel session. Never together with a setup code or an invitation (the generic 401): those flows only exist for the panel.
+   */
+  readonly mcpAuthorization?: string;
 }
 
 /** The provider kinds whose authorization endpoint takes `prompt=select_account`: standard OpenID Connect and both Google kinds. A bridge never starts here. */
@@ -91,6 +96,7 @@ export class StartOidcSignIn {
 
   async execute(command: StartOidcSignInCommand): Promise<Result<StartedOidcSignIn, StartOidcSignInError>> {
     if (!this.sessionsEnabled) return Err(new TokenExchangeDisabledError());
+    if (command.mcpAuthorization !== undefined && (command.setupCode !== undefined || command.invitation !== undefined)) return Err(new AuthenticationFailedError('SIGN_IN_PURPOSE_MISMATCH'));
     const found = await this.providers.findBySlug(command.provider);
     const usable = found.isSome() && found.unwrap().isUsable() && found.unwrap().oidc() !== undefined ? found.unwrap() : undefined;
     if (usable === undefined) return Err(new AuthenticationFailedError('UNKNOWN_PROVIDER'));
@@ -116,7 +122,7 @@ export class StartOidcSignIn {
     const now = this.clock.now();
     const expiresAt = new Date(now.getTime() + SIGN_IN_ATTEMPT_TTL_SECONDS * 1000);
     // F47: an attempt that was not kept could never be completed: no authorization URL then.
-    const saved = await this.attempts.save({ stateHash, tenantId: command.tenantId, providerId: provider.id, redirectUri, nonceHash: this.secrets.digestOf(nonce), codeVerifier: sealed.unwrap(), createdAt: now, expiresAt, ...(setupCodeHash === undefined ? {} : { setupCodeHash }), ...(invitationHash === undefined ? {} : { invitationHash }), ...(command.linkAgentId === undefined ? {} : { linkAgentId: command.linkAgentId }) });
+    const saved = await this.attempts.save({ stateHash, tenantId: command.tenantId, providerId: provider.id, redirectUri, nonceHash: this.secrets.digestOf(nonce), codeVerifier: sealed.unwrap(), createdAt: now, expiresAt, ...(setupCodeHash === undefined ? {} : { setupCodeHash }), ...(invitationHash === undefined ? {} : { invitationHash }), ...(command.linkAgentId === undefined ? {} : { linkAgentId: command.linkAgentId }), ...(command.mcpAuthorization === undefined ? {} : { mcpAuthorization: command.mcpAuthorization }) });
     if (saved.isErr()) return saved;
     const url = new URL(settings.authorizationEndpoint);
     const params: Record<string, string> = {

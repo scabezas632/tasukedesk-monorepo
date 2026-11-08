@@ -29,6 +29,11 @@ export interface SignInAttempt {
   readonly invitationHash?: string;
   /** ADR-0102 §4.4: the agent of the session that started a link of another identity; only its own return completes it, and it never signs anybody in. */
   readonly linkAgentId?: string;
+  /**
+   * ADR-0103 §2 step 2, purpose `MCP_AUTHORIZATION`: the opaque reference of the MCP authorization the sign-in was started for (the digest of its transaction). Its return binds
+   * the identity to that authorization and opens no panel session; a sign-in without it opens a panel session and binds nothing.
+   */
+  readonly mcpAuthorization?: string;
 }
 
 /**

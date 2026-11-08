@@ -43,6 +43,7 @@ import type {
   AutomationRuleRunList,
   AutomationRulesRunsParams,
   AutomationVersion,
+  BindMcpSignInRequest,
   CannedResponseAttachment,
   CannedResponseCreated,
   CannedResponseHistory,
@@ -142,6 +143,10 @@ import type {
   MailboxCreated,
   MailboxList,
   McpClients,
+  McpConsent,
+  McpConsentDecision,
+  McpConsentDecisionRequest,
+  McpSignInBound,
   Me,
   MessageCreated,
   MoveTopicRequest,
@@ -220,6 +225,7 @@ import type {
   SlackAppConnected,
   SlackChannelList,
   StartIdentityLinkRequest,
+  StartMcpSignInRequest,
   StartOidcSignInRequest,
   StartZendeskImportRunRequest,
   StartedZendeskImportRun,
@@ -4103,6 +4109,171 @@ export const myTopicsList = async ( options?: Parameters<typeof tasukeFetch>[1])
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getMcpAuthorizationTransactionsConsentUrl = (transaction: string,) => {
+
+
+
+
+  return `/v1/oauth/transactions/${encodeURIComponent(String(transaction))}`
+}
+
+export const mcpAuthorizationTransactionsConsent = async (transaction: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<McpConsent> => {
+
+  return tasukeFetch<McpConsent>(getMcpAuthorizationTransactionsConsentUrl(transaction),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMcpAuthorizationTransactionsApproveUrl = (transaction: string,) => {
+
+
+
+
+  return `/v1/oauth/transactions/${encodeURIComponent(String(transaction))}/approval`
+}
+
+export const mcpAuthorizationTransactionsApprove = async (transaction: string,
+    mcpConsentDecisionRequest: McpConsentDecisionRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<McpConsentDecision> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<McpConsentDecision>(getMcpAuthorizationTransactionsApproveUrl(transaction),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(mcpConsentDecisionRequest)
+  }
+);}
+
+
+
+export const getMcpAuthorizationTransactionsDenyUrl = (transaction: string,) => {
+
+
+
+
+  return `/v1/oauth/transactions/${encodeURIComponent(String(transaction))}/denial`
+}
+
+export const mcpAuthorizationTransactionsDeny = async (transaction: string,
+    mcpConsentDecisionRequest: McpConsentDecisionRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<McpConsentDecision> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<McpConsentDecision>(getMcpAuthorizationTransactionsDenyUrl(transaction),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(mcpConsentDecisionRequest)
+  }
+);}
+
+
+
+export const getMcpAuthorizationTransactionsBindSignInUrl = (transaction: string,) => {
+
+
+
+
+  return `/v1/oauth/transactions/${encodeURIComponent(String(transaction))}/identity`
+}
+
+export const mcpAuthorizationTransactionsBindSignIn = async (transaction: string,
+    bindMcpSignInRequest: BindMcpSignInRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<McpSignInBound> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<McpSignInBound>(getMcpAuthorizationTransactionsBindSignInUrl(transaction),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(bindMcpSignInRequest)
+  }
+);}
+
+
+
+export const getMcpAuthorizationTransactionsStartSignInUrl = (transaction: string,) => {
+
+
+
+
+  return `/v1/oauth/transactions/${encodeURIComponent(String(transaction))}/sign-in`
+}
+
+export const mcpAuthorizationTransactionsStartSignIn = async (transaction: string,
+    startMcpSignInRequest: StartMcpSignInRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<OidcAuthorization> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<OidcAuthorization>(getMcpAuthorizationTransactionsStartSignInUrl(transaction),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(startMcpSignInRequest)
   }
 );}
 

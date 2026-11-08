@@ -81,6 +81,12 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     reason: 'The OIDC sign-ins in progress live in the directory database (ADR-0046 §3): the return of the browser names no organization, the attempt does.',
   },
   {
+    file: 'mcp/infrastructure/persistence/mongo-mcp-authorization.stores.ts',
+    classes: ['MongoMcpAuthorizationTransactionStore'],
+    reason: 'The MCP authorizations in progress live in the directory database (ADR-0103 §2): the panel\'s consent calls name no organization, the transaction does.',
+  },
+  { file: 'mcp/mcp-authorization.module.ts', classes: [], reason: 'Wires the MCP authorization transactions over the directory connection: reads and writes no document itself.' },
+  {
     file: 'identity/infrastructure/persistence/mongo-setup-code.store.ts',
     classes: ['MongoSetupCodeStore'],
     reason: 'The setup codes of unclaimed installations live in the directory database (ADR-0052 §4): asked for before anybody of the organization signed in; each row names its tenant.',

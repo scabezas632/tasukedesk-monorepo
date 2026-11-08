@@ -2,7 +2,7 @@ import type { RateLimiter } from '../../shared/application/rate-limiter.js';
 import type { SecretSealer } from '../../shared/application/secret-sealer.js';
 import type { Clock } from '../../shared/kernel/clock.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
-import { Err } from '../../shared/kernel/result.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { isGoogleKind, managesDisplayName, ProviderKind } from '../domain/agent-identity-provider.js';
@@ -26,6 +26,15 @@ export interface CompleteOidcSignInCommand {
   readonly state: string;
   /** The authorization code. Never logged: it is single use, and the provider checks it was issued for this client, redirect URI and PKCE challenge. */
   readonly code: string;
+}
+
+/** What the return of an MCP authorization's sign-in answers (ADR-0103 §2 step 3): the organization, the ACTIVE agent and the identity it signed in with. The subject is never logged. */
+export interface McpSignInIdentity {
+  readonly tenantId: TenantId;
+  readonly agentId: string;
+  /** The provider's slug. */
+  readonly provider: string;
+  readonly subject: string;
 }
 
 export type CompleteOidcSignInError = AuthenticationFailedError | IdentityLinkedToAnotherAgentError | SignInMustRestartError | RateLimitedError | TokenExchangeDisabledError | ConcurrencyError;
@@ -115,10 +124,33 @@ export class CompleteOidcSignIn implements CodeFlowVerification {
   ) {}
 
   async execute(command: CompleteOidcSignInCommand): Promise<Result<OpenedAgentSession, CompleteOidcSignInError>> {
+    const admitted = await this.admit(command, undefined);
+    if (admitted.isErr()) return admitted;
+    const { agent, tenantId, profile } = admitted.unwrap();
+    return this.opener.open({ ...agent, ...profile }, tenantId);
+  }
+
+  /**
+   * ADR-0103 §2 steps 2-3, purpose `MCP_AUTHORIZATION`: the same return as `execute`, for a sign-in started for the MCP authorization `mcpAuthorization` names. The identity is
+   * verified and admitted exactly as a panel sign-in's (an ACTIVE agent, or the one JIT provisioning creates), and answered to be bound to that authorization: NO panel session
+   * is opened. A sign-in started for the panel, or for another authorization, is the generic 401 (`SIGN_IN_PURPOSE_MISMATCH`), and so is an MCP sign-in at `execute`.
+   */
+  async identify(command: CompleteOidcSignInCommand & { readonly mcpAuthorization: string }): Promise<Result<McpSignInIdentity, CompleteOidcSignInError>> {
+    const admitted = await this.admit(command, command.mcpAuthorization);
+    if (admitted.isErr()) return admitted;
+    // ADR-0102 §3.2 is the panel's: an MCP sign-in only lends the identity to the authorization, so the profile it tells of is dropped (no rename, no picture).
+    const { agent, tenantId } = admitted.unwrap();
+    return Ok({ tenantId, agentId: agent.agentId, provider: agent.provider, subject: agent.subject });
+  }
+
+  /** Steps 1-6 of the class comment, for the purpose the caller expects: `undefined` a panel session, a reference an MCP authorization. */
+  private async admit(command: CompleteOidcSignInCommand, mcpAuthorization: string | undefined): Promise<Result<{ readonly agent: AdmittedAgent; readonly tenantId: TenantId; readonly profile: { profile?: SignInProfile } }, CompleteOidcSignInError>> {
     const consumed = await this.attempts.consume(this.secrets.digestOf(command.state), this.clock.now());
     if (consumed.isNone()) return refused('UNKNOWN_SIGN_IN_ATTEMPT');
     const attempt = consumed.unwrap();
     if (attempt.linkAgentId !== undefined) return refused('UNKNOWN_SIGN_IN_ATTEMPT'); // ADR-0102 §4.4: a link signs nobody in
+    // Consumed first, then refused: an attempt brought to the wrong door is spent, so it can never be brought to the right one by whoever brought it there.
+    if (attempt.mcpAuthorization !== mcpAuthorization) return refused('SIGN_IN_PURPOSE_MISMATCH');
     if (!(await this.tenant.enter(attempt.tenantId))) return refused('UNKNOWN_TENANT');
     const found = await this.providers.findById(attempt.providerId);
     const provider = found.isSome() && found.unwrap().isUsable() ? found.unwrap() : undefined;
@@ -138,7 +170,7 @@ export class CompleteOidcSignIn implements CodeFlowVerification {
     if (admitted instanceof IdentityLinkedToAnotherAgentError) return Err(admitted);
     // ADR-0052, ADR-0069: a sign-in that started with a setup code or an invitation was a claim or a redeem; its refusal is logged as such (the use case logged why).
     if (admitted === null) return refused(refusalOf(attempt), provider.slug);
-    return this.opener.open({ ...admitted, ...profileOf(settings, claims) }, attempt.tenantId);
+    return Ok({ agent: admitted, tenantId: attempt.tenantId, profile: profileOf(settings, claims) });
   }
 }
 

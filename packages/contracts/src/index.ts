@@ -14,6 +14,28 @@ export type { AttachmentRetention, AttachmentRetentionPreview, AttachmentRetenti
 export { installationEventSchemas } from './installation-events.js';
 export { configureMcpClientsRequestSchema, getTicketToolArgumentsSchema, getTicketToolResultSchema, MCP_CLIENT_IDS, MCP_CLIENT_UNAVAILABLE_REASONS, mcpClientIdSchema, mcpClientsConfiguredPayloadSchema, mcpClientsSchema, mcpClientStandingSchema } from './mcp.js';
 export type { ConfigureMcpClientsRequest, GetTicketToolArguments, GetTicketToolResult, McpClientId, McpClients, McpClientStanding, McpClientUnavailableReason } from './mcp.js';
+export {
+  bindMcpSignInRequestSchema,
+  MCP_AUTHORIZATION_PANEL_PATHS,
+  MCP_OAUTH_SCOPES,
+  mcpConsentDecisionRequestSchema,
+  mcpConsentDecisionSchema,
+  mcpConsentSchema,
+  mcpSignInBoundSchema,
+  mcpTransactionPathSchema,
+  oauthAuthorizationServerMetadataSchema,
+  startMcpSignInRequestSchema,
+} from './mcp-oauth.js';
+export type {
+  BindMcpSignInRequest,
+  McpConsent,
+  McpConsentDecision,
+  McpConsentDecisionRequest,
+  McpSignInBound,
+  McpTransactionPath,
+  OAuthAuthorizationServerMetadata,
+  StartMcpSignInRequest,
+} from './mcp-oauth.js';
 export type { HealthStatus, ReadinessStatus } from './health.js';
 export { contactCompanyChangeReasonSchema, contactsEventSchemas, contactsEventSchemasV2, type ContactCompanyChangeReason } from './contacts-events.js';
 export { identityEventSchemas } from './identity-events.js';

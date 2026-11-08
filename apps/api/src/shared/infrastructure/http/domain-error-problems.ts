@@ -55,6 +55,7 @@ import { GmailClientMailboxesNotDisconnectedError, GmailClientManagedByEnvironme
 import { ConcurrencyError } from '../../kernel/domain-error.js';
 import { NotificationNotFoundError, NotificationsNotAllowedError } from '../../../notifications/domain/notification.errors.js';
 import { SecretSealingNotConfiguredError } from '../../domain/secret-sealing.errors.js';
+import { McpAuthorizationFailedError } from '../../../mcp/domain/mcp-authorization.errors.js';
 import {
   InvalidSlackTokensError,
   SlackChannelAdministrationNotAllowedError,
@@ -504,6 +505,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   // ADR-0077 §5: a state of the installation (no signing secret saved) that enabling Slackbot conflicts with.
   [SlackSigningSecretMissingError, 409, 'Slack signing secret missing'],
   [SlackChannelNotAvailableError, 422, 'Slack channel not available'],
+  // ADR-0103 §8: every failure of an MCP authorization's consent is this one 400, whatever check failed (the reason is only logged).
+  [McpAuthorizationFailedError, 400, 'MCP authorization failed'],
   [SlackChannelAdministrationNotAllowedError, 403, 'Slack channel administration not allowed'],
   // Escalations (ADR-0055): who may not act gets a 403 once they see the escalation; whoever does not see it, a 404.
   [InvalidEscalationDataError, 422, 'Invalid escalation data'],
