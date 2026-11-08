@@ -3,12 +3,14 @@ import { agentSessionSchema, identityProviderCreatedSchema, MCP_AUTHORIZATION_BR
 import { decodeJwt, decodeProtectedHeader } from 'jose';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID } from '../src/mcp/domain/mcp-oauth-clients.js';
+import type { InProcessEventDispatcher } from '../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
+import { EVENT_DISPATCHER } from '../src/shared/infrastructure/messaging/messaging.tokens.js';
 import { DIRECTORY_CONNECTION, MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { FakeClock, TTL_SAFE_EPOCH } from './fakes/fake-clock.js';
@@ -51,6 +53,7 @@ describe('MCP authorization server: metadata, /v1/oauth/authorize and the consen
   let idp: OidcTestProvider;
   let admin: Record<string, string>;
   let adaId: string;
+  let providerId: string;
 
   beforeAll(async () => {
     clock = new FakeClock(TTL_SAFE_EPOCH);
@@ -80,7 +83,7 @@ describe('MCP authorization server: metadata, /v1/oauth/authorize and the consen
     adaId = expectOk(await testApp.get(RegisterAgent).execute({ actor: root, displayName: 'Ada' })).agentId;
     idp.register({ clientId: 'tasuke-acme', method: 'client_secret_basic', secret: SECRET });
     const body = { kind: 'OIDC', slug: 'acme-entra', displayName: 'Acme staff', issuer: ISSUER, clientId: 'tasuke-acme', clientAuthMethod: 'client_secret_basic', clientSecret: SECRET, redirectUris: [CALLBACK] };
-    identityProviderCreatedSchema.parse((await http.post('/v1/identity-providers').set(admin).send(body).expect(201)).body);
+    providerId = identityProviderCreatedSchema.parse((await http.post('/v1/identity-providers').set(admin).send(body).expect(201)).body).id;
     expectOk(await testApp.get(LinkAgentIdentity).execute({ actor: root, agentId: adaId, provider: 'acme-entra', subject: 'subject-of-ada' }));
     await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'claude' }] }).expect(200);
   });
@@ -310,5 +313,27 @@ describe('MCP authorization server: metadata, /v1/oauth/authorize and the consen
     const { access_token: mcpToken } = (await tokenRequest(codeForm(await approvedCode())).expect(200)).body as { access_token: string };
     const res = await http.get('/v1/me').set('Authorization', `Bearer ${mcpToken}`);
     expect([res.status, problemDetailsSchema.parse(res.body).code]).toEqual([401, 'AUTHENTICATION_FAILED']);
+  });
+  it('revokes the grants of claude when the organization disables it, and those authorized with a provider when it is disabled (ADR-0103 §6, ADR-0046 §12)', async () => {
+    const dispatcher = testApp.get<InProcessEventDispatcher>(EVENT_DISPATCHER);
+    // The app's own dispatcher loop may hold a row this drain cannot claim: wait until every row was handled.
+    const settle = (): Promise<void> =>
+      vi.waitFor(async () => {
+        await dispatcher.drain();
+        expect(await connection().collection('outbox').countDocuments({ status: { $ne: 'published' } })).toBe(0);
+      }, { timeout: 10_000, interval: 50 });
+    const grants = connection().collection('mcp_grants');
+    const { refresh_token: refreshToken } = (await tokenRequest(codeForm(await approvedCode())).expect(200)).body as { refresh_token: string };
+    await http.put('/v1/mcp-clients').set(admin).send({ clients: [] }).expect(200);
+    await settle();
+    expect(await grants.findOne({})).toMatchObject({ revokedReason: 'CLIENT_DISABLED' });
+    await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'claude' }] }).expect(200);
+    oauthErrorOf(await tokenRequest(refreshForm(refreshToken)), 400, 'invalid_grant'); // enabling it again revives nothing
+
+    await tokenRequest(codeForm(await approvedCode())).expect(200);
+    await http.delete(`/v1/identity-providers/${providerId}/enabled`).set(admin).expect(204);
+    await settle();
+    expect(await grants.countDocuments({ revokedReason: 'PROVIDER_DISABLED' })).toBe(1);
+    expect(await grants.countDocuments({ revokedAt: null })).toBe(0);
   });
 });

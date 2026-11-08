@@ -19,7 +19,8 @@ import type { RateLimiter } from '../shared/application/rate-limiter.js';
 import { ORGANIZATIONS_BY_SLUG, TENANT_RESOLVER } from '../shared/infrastructure/directory/directory.tokens.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { InMemoryRateLimiter } from '../shared/infrastructure/in-memory-rate-limiter.js';
-import { AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import { AGGREGATE_WRITER, EVENT_HANDLER_REGISTRY, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
@@ -46,6 +47,7 @@ import { McpTokenEndpoint } from './application/mcp-token-endpoint.js';
 import type { McpAccessTokenSigner, McpAccessTokenVerifier } from './application/ports/mcp-access-tokens.js';
 import { OAuthTokenController } from './infrastructure/http/oauth-token.controller.js';
 import { CryptoMcpRefreshTokens } from './infrastructure/keys/crypto-mcp-refresh-tokens.js';
+import { IdentityProviderGrantRevocation, McpClientsConfiguredGrantRevocation } from './infrastructure/messaging/mcp-grant-revocation.handlers.js';
 import type { McpAuthorizationCodeStore, McpAuthorizationTransactionStore } from './application/ports/mcp-authorization.js';
 import { HostMcpOrganizations } from './infrastructure/http/host-mcp-organizations.js';
 import { McpAuthorizationTransactionsController, OAuthAuthorizeController, OAuthMetadataController } from './infrastructure/http/oauth-authorization.controller.js';
@@ -61,13 +63,23 @@ import type { McpGrantRepository } from './domain/mcp-grant.repository.js';
 import { McpModule } from './mcp.module.js';
 import { MCP_AUTHORIZATION_CODE_MODEL, MCP_AUTHORIZATION_TRANSACTION_MODEL, MCP_ACCESS_TOKENS, MCP_GRANT_MODEL, MCP_GRANT_REPOSITORY, MCP_OAUTH_ADDRESS_RATE_LIMITER, MCP_TOKEN_RATE_LIMITER } from './mcp.tokens.js';
 
-/** Registers the payload contract of every MCP event before the dispatcher starts (ADR-0021): an event without one is refused by the outbox mapper. */
+/**
+ * Registers the payload contract of every MCP event before the dispatcher starts (ADR-0021): an event without one is refused by the outbox mapper. And the consumers
+ * that revoke grants: disabling a client of `mcpClients` (ADR-0103 §6) and disabling or deleting an identity provider (ADR-0046 §12).
+ */
 @Injectable()
 class McpEventRegistration implements OnModuleInit {
-  constructor(@Inject(EVENT_SCHEMA_REGISTRY) private readonly schemas: EventSchemaRegistry) {}
+  constructor(
+    @Inject(EVENT_SCHEMA_REGISTRY) private readonly schemas: EventSchemaRegistry,
+    @Inject(EVENT_HANDLER_REGISTRY) private readonly handlers: EventHandlerRegistry,
+    @Inject(MCP_GRANT_REPOSITORY) private readonly grants: McpGrantRepository,
+    @Inject(DOMAIN_CONTEXT_FACTORY) private readonly contexts: DomainContextFactory,
+  ) {}
 
   onModuleInit(): void {
     for (const [type, schema] of Object.entries(mcpEventSchemas)) this.schemas.register(type, schema);
+    this.handlers.register(new McpClientsConfiguredGrantRevocation(this.grants, this.contexts));
+    this.handlers.register(new IdentityProviderGrantRevocation(this.grants, this.contexts));
   }
 }
 
