@@ -41,6 +41,7 @@ import { ReactivateAgent } from './application/reactivate-agent.js';
 import { AgentAvatarBytes } from './application/agent-avatar-bytes.js';
 import { ExchangeAgentToken } from './application/exchange-agent-token.js';
 import type { AgentAdmission } from './application/admit-agent-identity.js';
+import { IdentifyBridgeAgent } from './application/identify-bridge-agent.js';
 import type { AgentIdentityProviderRepository } from './domain/agent-identity-provider.repository.js';
 import { OpenAgentSession } from './application/open-agent-session.js';
 import { AgentSessionOpener } from './application/agent-session-opener.js';
@@ -349,6 +350,8 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, Se
       useFactory: (admission: AgentAdmission, opener: AgentSessionOpener) => new OpenAgentSession(admission, opener),
       inject: [AGENT_ADMISSION, AgentSessionOpener],
     },
+    // ADR-0103 §2: the bridge sign-in of an MCP authorization admits the agent like the opening of a session, and opens none.
+    { provide: IdentifyBridgeAgent, useFactory: (admission: AgentAdmission) => new IdentifyBridgeAgent(admission), inject: [AGENT_ADMISSION] },
     {
       provide: RefreshAgentSession,
       useFactory: (
@@ -386,6 +389,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, Se
     IdentityEventRegistration,
   ],
   exports: [
+    IdentifyBridgeAgent, // ADR-0103 §2: the MCP authorization binds a bridge sign-in to its transaction
     TICKET_AGENT_DIRECTORY,
     TICKET_INTERNAL_SENDER_DIRECTORY,
     ...ADMINISTRATION_USE_CASES,

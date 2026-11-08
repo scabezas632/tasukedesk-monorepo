@@ -125,6 +125,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/oauth/transactions/{transaction}': () => [probe('anonymous', 'GET', `/v1/oauth/transactions/${UNKNOWN_MCP_TRANSACTION}`, 400)],
   'POST /v1/oauth/transactions/{transaction}/sign-in': () => [probe('anonymous', 'POST', `/v1/oauth/transactions/${UNKNOWN_MCP_TRANSACTION}/sign-in`, 400, { provider: 'b-sso', redirectUri: 'https://b.desk.example.com/auth/callback' })],
   'POST /v1/oauth/transactions/{transaction}/identity': () => [probe('anonymous', 'POST', `/v1/oauth/transactions/${UNKNOWN_MCP_TRANSACTION}/identity`, 400, { state: 'a-state-of-b', code: 'a-code-of-b' })],
+  'POST /v1/oauth/transactions/{transaction}/bridge-identity': () => [probe('anonymous', 'POST', `/v1/oauth/transactions/${UNKNOWN_MCP_TRANSACTION}/bridge-identity`, 400, { token: 'a-bridge-token-of-b' })],
   'POST /v1/oauth/transactions/{transaction}/approval': () => [probe('anonymous', 'POST', `/v1/oauth/transactions/${UNKNOWN_MCP_TRANSACTION}/approval`, 400, { csrfToken: 'a-token-of-b' })],
   'POST /v1/oauth/transactions/{transaction}/denial': () => [probe('anonymous', 'POST', `/v1/oauth/transactions/${UNKNOWN_MCP_TRANSACTION}/denial`, 400, { csrfToken: 'a-token-of-b' })],
   'POST /v1/auth/sessions/revocation': () => [probe('anonymous', 'POST', '/v1/auth/sessions/revocation', 204, { refreshToken: UNKNOWN_REFRESH_TOKEN })],

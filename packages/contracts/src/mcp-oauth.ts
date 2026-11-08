@@ -69,6 +69,14 @@ export const bindMcpSignInRequestSchema = z
   .meta({ id: 'BindMcpSignInRequest' });
 export type BindMcpSignInRequest = z.infer<typeof bindMcpSignInRequestSchema>;
 
+/**
+ * `POST /v1/oauth/transactions/{transaction}/bridge-identity`: the token the product-users bridge sent the browser back to the bridge's panel callback with,
+ * for a sign-in that the panel's sealed state says was for an MCP authorization (ADR-0103 §2 step 2: «El puente funciona igual, con su propio callback»). Binds
+ * the identity; opens NO panel session. The token is single use.
+ */
+export const bindMcpBridgeSignInRequestSchema = z.strictObject({ token: z.string().min(1).max(8192) }).meta({ id: 'BindMcpBridgeSignInRequest' });
+export type BindMcpBridgeSignInRequest = z.infer<typeof bindMcpBridgeSignInRequestSchema>;
+
 /** The CSRF token of the consent (ADR-0103 §2 step 4), shown once: the panel keeps it in its sealed state and sends it with the decision. */
 export const mcpSignInBoundSchema = z.object({ csrfToken: z.string() }).meta({ id: 'McpSignInBound' });
 export type McpSignInBound = z.infer<typeof mcpSignInBoundSchema>;

@@ -16,6 +16,7 @@ export { mcpEventSchemas, type McpEventType } from './mcp-events.js';
 export { configureMcpClientsRequestSchema, getTicketToolArgumentsSchema, getTicketToolResultSchema, MCP_CLIENT_IDS, MCP_CLIENT_UNAVAILABLE_REASONS, mcpClientIdSchema, mcpClientsConfiguredPayloadSchema, mcpClientsSchema, mcpClientStandingSchema } from './mcp.js';
 export type { ConfigureMcpClientsRequest, GetTicketToolArguments, GetTicketToolResult, McpClientId, McpClients, McpClientStanding, McpClientUnavailableReason } from './mcp.js';
 export {
+  bindMcpBridgeSignInRequestSchema,
   bindMcpSignInRequestSchema,
   MCP_AUTHORIZATION_BROWSER_COOKIE,
   MCP_AUTHORIZATION_BROWSER_HEADER,
@@ -33,6 +34,7 @@ export {
   startMcpSignInRequestSchema,
 } from './mcp-oauth.js';
 export type {
+  BindMcpBridgeSignInRequest,
   BindMcpSignInRequest,
   McpConsent,
   McpConsentDecision,

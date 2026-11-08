@@ -51,6 +51,7 @@ const world = (overrides: { enabled?: boolean; tenantOfSignIn?: TenantId; signIn
   const codes = new InMemoryMcpAuthorizationCodeStore();
   const entered: TenantId[] = [];
   const started: Parameters<AgentSignIn['start']>[0][] = [];
+  const bridged: Parameters<AgentSignIn['identifyBridge']>[0][] = [];
   const state = { enabled: overrides.enabled ?? true, agentActive: overrides.agentActive ?? true };
   const signIn: AgentSignIn = {
     start: (input) => {
@@ -63,6 +64,12 @@ const world = (overrides: { enabled?: boolean; tenantOfSignIn?: TenantId; signIn
       overrides.signInRefusal === undefined
         ? Promise.resolve({ ok: true, tenantId: overrides.tenantOfSignIn ?? TEST_TENANT_ID, identity: { agentId: ADA, provider: 'acme-entra', subject: 'subject-of-ada' } })
         : Promise.resolve({ ok: false, kind: 'REFUSED', reason: 'NONCE_MISMATCH' }),
+    identifyBridge: (input) => {
+      bridged.push(input);
+      if (overrides.signInRefusal === 'RATE_LIMITED') return Promise.resolve({ ok: false, kind: 'RATE_LIMITED', retryAfterSeconds: 7 });
+      if (overrides.signInRefusal === 'REFUSED') return Promise.resolve({ ok: false, kind: 'REFUSED', reason: 'AGENT_UNAVAILABLE' });
+      return Promise.resolve({ ok: true, identity: { agentId: ADA, provider: 'products', subject: 'product-user-ada' } });
+    },
   };
   const actor = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [], teamIds: [] } as const satisfies ActorRef;
   const authorization = new McpAuthorization({
@@ -77,7 +84,7 @@ const world = (overrides: { enabled?: boolean; tenantOfSignIn?: TenantId; signIn
     clock,
     ...(overrides.preRegistered !== undefined && { preRegisteredClaudeClientId: overrides.preRegistered }),
   });
-  return { clock, transactions, codes, entered, started, state, authorization };
+  return { clock, transactions, codes, entered, started, bridged, state, authorization };
 };
 
 const failureOf = (result: Result<unknown, DomainError>): string => expectErr(result, McpAuthorizationFailedError).reason;
@@ -150,6 +157,27 @@ describe('McpAuthorization: sign-in with the purpose MCP_AUTHORIZATION and the c
     expect(expectOk(await authorization.consent(transaction, browser))).toMatchObject({ status: 'AWAITING_CONSENT', agentName: 'Ada' });
     expect(failureOf(await authorization.bindSignIn({ reference: transaction, browser, state: 's', code: 'c' }))).toBe('TRANSACTION_SIGNED_IN');
     expect(failureOf(await authorization.startSignIn({ reference: transaction, browser, provider: 'acme-entra', redirectUri: 'x' }))).toBe('TRANSACTION_SIGNED_IN');
+  });
+
+  it('binds a sign-in of the product-users bridge in the organization of the transaction, once, without the provider round trip (ADR-0103 §2 step 2)', async () => {
+    const { authorization, transaction, browser, bridged } = await signedIn();
+    const { csrfToken } = expectOk(await authorization.bindBridgeSignIn({ reference: transaction, browser, token: 'product-token' }));
+    expect(bridged).toEqual([{ tenantId: TEST_TENANT_ID, token: 'product-token' }]);
+    expect(expectOk(await authorization.consent(transaction, browser))).toMatchObject({ status: 'AWAITING_CONSENT', agentName: 'Ada' });
+    expect(failureOf(await authorization.bindBridgeSignIn({ reference: transaction, browser, token: 'product-token' }))).toBe('TRANSACTION_SIGNED_IN');
+    expect(failureOf(await authorization.bindSignIn({ reference: transaction, browser, state: 's', code: 'c' }))).toBe('TRANSACTION_SIGNED_IN');
+    const back = new URL(expectOk(await authorization.decide({ reference: transaction, browser, csrfToken, approve: true })).redirectTo);
+    expect(back.searchParams.get('code')).not.toBeNull();
+  });
+
+  it('refuses a bridge sign-in from another browser, keeps its rate limit apart (429) and folds every other refusal into the generic failure', async () => {
+    const other = await signedIn();
+    expect(failureOf(await other.authorization.bindBridgeSignIn({ reference: other.transaction, browser: 'another-browser', token: 't' }))).toBe('BROWSER_MISMATCH');
+    expect(other.bridged).toEqual([]);
+    const limited = await signedIn({ signInRefusal: 'RATE_LIMITED' });
+    expectErr(await limited.authorization.bindBridgeSignIn({ reference: limited.transaction, browser: limited.browser, token: 't' }), RateLimitedError);
+    const refused = await signedIn({ signInRefusal: 'REFUSED' });
+    expect(failureOf(await refused.authorization.bindBridgeSignIn({ reference: refused.transaction, browser: refused.browser, token: 't' }))).toBe('SIGN_IN_REFUSED');
   });
 
   it('refuses a sign-in of another organization (cross-organization)', async () => {

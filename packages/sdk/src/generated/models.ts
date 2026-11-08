@@ -1270,6 +1270,14 @@ export interface AutomationVersion {
   version: number;
 }
 
+export interface BindMcpBridgeSignInRequest {
+  /**
+     * @minLength 1
+     * @maxLength 8192
+     */
+  token: string;
+}
+
 export interface BindMcpSignInRequest {
   /**
      * @minLength 1

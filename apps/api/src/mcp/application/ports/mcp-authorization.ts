@@ -142,6 +142,11 @@ export interface AgentSignIn {
   identify(input: { readonly reference: string; readonly state: string; readonly code: string }): Promise<
     { readonly ok: true; readonly tenantId: TenantId; readonly identity: McpAuthorizedIdentity } | ({ readonly ok: false } & AgentSignInRefusal)
   >;
+  /**
+   * ADR-0103 §2 step 2 for the product-users bridge: the product sent the browser to the panel's own callback with its token, which signs the agent in for the
+   * organization of the transaction (an ACTIVE agent that holds the identity, no panel session). The token is spent.
+   */
+  identifyBridge(input: { readonly tenantId: TenantId; readonly token: string }): Promise<{ readonly ok: true; readonly identity: McpAuthorizedIdentity } | ({ readonly ok: false } & AgentSignInRefusal)>;
 }
 
 /** What the consent shows of who and where (ADR-0103 §7): the agent's display name and the organization's name. Never an e-mail. */

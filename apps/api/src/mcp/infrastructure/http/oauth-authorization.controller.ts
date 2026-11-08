@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { Body, Controller, Get, Header, HttpCode, Inject, Logger, NotFoundException, Param, Post, Query, Req, Res, VERSION_NEUTRAL } from '@nestjs/common';
 import { ApiExcludeController, ApiHeader } from '@nestjs/swagger';
 import {
+  bindMcpBridgeSignInRequestSchema,
   bindMcpSignInRequestSchema,
   MCP_AUTHORIZATION_BROWSER_COOKIE,
   MCP_AUTHORIZATION_BROWSER_HEADER,
@@ -18,6 +19,7 @@ import {
   startMcpSignInRequestSchema,
 } from '@tasuke/contracts';
 import type {
+  BindMcpBridgeSignInRequest,
   BindMcpSignInRequest,
   McpConsent,
   McpConsentDecision,
@@ -225,6 +227,20 @@ export class McpAuthorizationTransactionsController {
     @Req() request: HostRequest,
   ): Promise<McpSignInBound> {
     return this.orFailure(await this.authorization.bindSignIn({ reference: path.transaction, browser: browserOf(request), state: body.state, code: body.code }), 'sign_in');
+  }
+
+  @Post(':transaction/bridge-identity')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(mcpSignInBoundSchema, { description: 'The identity the product-users bridge signed in is bound; the CSRF token of the consent, shown once' })
+  @ApiProblems(400, 422, 500)
+  @ApiRateLimited()
+  async bindBridgeSignIn(
+    @Param({ schema: mcpTransactionPathSchema }) path: McpTransactionPath,
+    @Body({ schema: bindMcpBridgeSignInRequestSchema }) body: BindMcpBridgeSignInRequest,
+    @Req() request: HostRequest,
+  ): Promise<McpSignInBound> {
+    return this.orFailure(await this.authorization.bindBridgeSignIn({ reference: path.transaction, browser: browserOf(request), token: body.token }), 'bridge_sign_in');
   }
 
   @Post(':transaction/approval')

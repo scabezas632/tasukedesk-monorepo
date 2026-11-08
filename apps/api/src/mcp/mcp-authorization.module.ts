@@ -6,6 +6,7 @@ import type { ConfigType } from '@nestjs/config';
 import { mcpEventSchemas } from '@tasuke/contracts';
 import type { Connection, Model } from 'mongoose';
 import { CompleteOidcSignIn } from '../identity/application/complete-oidc-sign-in.js';
+import { IdentifyBridgeAgent } from '../identity/application/identify-bridge-agent.js';
 import { StartOidcSignIn } from '../identity/application/start-oidc-sign-in.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import type { AgentByIdentityQuery } from '../identity/application/ports/agent-by-identity.query.js';
@@ -194,6 +195,7 @@ function mcpRefreshTokensOf(session: ConfigType<typeof agentSessionConfig>, seal
         resolver: TenantResolver,
         start: StartOidcSignIn,
         complete: CompleteOidcSignIn,
+        bridge: IdentifyBridgeAgent,
         agents: AgentActors,
         agentNames: AgentDirectory,
         tenants: TenantRepository,
@@ -208,7 +210,7 @@ function mcpRefreshTokensOf(session: ConfigType<typeof agentSessionConfig>, seal
           secrets: new CryptoMcpOAuthSecrets(),
           clients: { isEnabled: (client) => clients.isEnabled(client) },
           tenants: { enter: async (tenantId) => (await resolver.stampFromSignInAttempt(tenantId)).isSome() },
-          signIn: new IdentityAgentSignIn(start, complete),
+          signIn: new IdentityAgentSignIn(start, complete, bridge),
           agents,
           directory: {
             agentDisplayName: async (agentId) => (await agentNames.displayNameOf(agentId)).match({ Some: (name): string | undefined => name, None: () => undefined }),
@@ -219,7 +221,7 @@ function mcpRefreshTokensOf(session: ConfigType<typeof agentSessionConfig>, seal
         });
       },
       inject: [
-        MCP_AUTHORIZATION_TRANSACTION_MODEL, MCP_AUTHORIZATION_CODE_MODEL, TENANT_CONTEXT, McpClientSwitch, TENANT_RESOLVER, StartOidcSignIn, CompleteOidcSignIn, AGENT_ACTORS,
+        MCP_AUTHORIZATION_TRANSACTION_MODEL, MCP_AUTHORIZATION_CODE_MODEL, TENANT_CONTEXT, McpClientSwitch, TENANT_RESOLVER, StartOidcSignIn, CompleteOidcSignIn, IdentifyBridgeAgent, AGENT_ACTORS,
         TICKET_AGENT_DIRECTORY, TENANT_REPOSITORY, CLOCK, mcpAuthorizationConfig.KEY,
       ],
     },

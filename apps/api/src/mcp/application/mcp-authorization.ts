@@ -15,6 +15,7 @@ import type {
   McpAuthorizationCodeStore,
   McpAuthorizationTransaction,
   McpAuthorizationTransactionStore,
+  McpAuthorizedIdentity,
   McpClientEnablement,
   McpConsentDirectory,
   McpOAuthSecrets,
@@ -181,8 +182,28 @@ export class McpAuthorization {
     const identified = await this.deps.signIn.identify({ reference: transaction.idHash, state: input.state, code: input.code });
     if (!identified.ok) return refusalOf(identified);
     if (identified.tenantId !== transaction.tenantId) return failed('TENANT_MISMATCH');
+    return this.bind(transaction, identified.identity);
+  }
+
+  /**
+   * Steps 2-3 through the product-users bridge («El puente funciona igual, con su propio callback»): the product returned the browser to the bridge's panel
+   * callback with its token, which signs the agent in for the organization of the transaction, with the same rules as the provider sign-in (an ACTIVE agent that
+   * holds the identity, no panel session; no invitation nor setup code), and the identity is bound to this transaction. Answers the CSRF token of the consent.
+   */
+  async bindBridgeSignIn(input: { readonly reference: string; readonly browser: string | undefined; readonly token: string }): Promise<Result<{ readonly csrfToken: string }, McpSignInError>> {
+    const found = await this.live(input.reference, input.browser);
+    if (found.isErr()) return found;
+    const transaction = found.unwrap();
+    if (transaction.identity !== undefined) return failed('TRANSACTION_SIGNED_IN');
+    const identified = await this.deps.signIn.identifyBridge({ tenantId: transaction.tenantId, token: input.token });
+    if (!identified.ok) return refusalOf(identified);
+    return this.bind(transaction, identified.identity);
+  }
+
+  /** Binds a signed-in identity to the transaction, once, with the digest of a new CSRF token (answered in the clear only here). */
+  private async bind(transaction: McpAuthorizationTransaction, identity: McpAuthorizedIdentity): Promise<Result<{ readonly csrfToken: string }, McpSignInError>> {
     const csrfToken = this.deps.secrets.random();
-    const bound = await this.deps.transactions.bindIdentity(transaction.idHash, identified.identity, this.deps.secrets.digestOf(csrfToken), this.deps.clock.now());
+    const bound = await this.deps.transactions.bindIdentity(transaction.idHash, identity, this.deps.secrets.digestOf(csrfToken), this.deps.clock.now());
     if (!bound) return failed('TRANSACTION_SIGNED_IN');
     return Ok({ csrfToken });
   }

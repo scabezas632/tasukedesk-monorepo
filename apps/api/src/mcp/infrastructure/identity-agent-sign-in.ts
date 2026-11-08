@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { CompleteOidcSignIn } from '../../identity/application/complete-oidc-sign-in.js';
+import type { IdentifyBridgeAgent } from '../../identity/application/identify-bridge-agent.js';
 import type { StartOidcSignIn } from '../../identity/application/start-oidc-sign-in.js';
 import { AuthenticationFailedError, RateLimitedError } from '../../identity/domain/identity.errors.js';
 import type { DomainError } from '../../shared/kernel/domain-error.js';
@@ -13,12 +14,14 @@ function refusalOf(error: DomainError): AgentSignInRefusal {
 
 /**
  * `AgentSignIn` over the identity context's OIDC sign-in (ADR-0046 §3): the same start and return as a panel sign-in, with the purpose `MCP_AUTHORIZATION`
- * (ADR-0103 §2 step 2), so the provider and the panel callback registered at it are reused, and the return opens no panel session.
+ * (ADR-0103 §2 step 2), so the provider and the panel callback registered at it are reused, and the return opens no panel session. A bridge sign-in returns to
+ * the bridge's own panel callback with a product token, admitted the same way and opening no session either.
  */
 export class IdentityAgentSignIn implements AgentSignIn {
   constructor(
     private readonly starter: Pick<StartOidcSignIn, 'execute'>,
     private readonly completer: Pick<CompleteOidcSignIn, 'identify'>,
+    private readonly bridge: Pick<IdentifyBridgeAgent, 'execute'>,
   ) {}
 
   async start(input: Parameters<AgentSignIn['start']>[0]): ReturnType<AgentSignIn['start']> {
@@ -39,6 +42,12 @@ export class IdentityAgentSignIn implements AgentSignIn {
     if (identified.isErr()) return { ok: false, ...refusalOf(identified.unwrapErr()) };
     const { tenantId, agentId, provider, subject } = identified.unwrap();
     return { ok: true, tenantId, identity: { agentId, provider, subject } };
+  }
+
+  async identifyBridge(input: Parameters<AgentSignIn['identifyBridge']>[0]): ReturnType<AgentSignIn['identifyBridge']> {
+    const identified = await this.bridge.execute({ tenantId: input.tenantId, subjectToken: input.token });
+    if (identified.isErr()) return { ok: false, ...refusalOf(identified.unwrapErr()) };
+    return { ok: true, identity: identified.unwrap() };
   }
 }
 

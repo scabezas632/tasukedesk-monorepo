@@ -2538,6 +2538,20 @@
         ],
         "type": "object"
       },
+      "BindMcpBridgeSignInRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "maxLength": 8192,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
       "BindMcpSignInRequest": {
         "additionalProperties": false,
         "properties": {
@@ -27027,6 +27041,105 @@
               }
             },
             "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "McpAuthorizationTransactions"
+        ]
+      }
+    },
+    "/v1/oauth/transactions/{transaction}/bridge-identity": {
+      "post": {
+        "operationId": "mcpAuthorizationTransactionsBindBridgeSignIn",
+        "parameters": [
+          {
+            "description": "The value of the binding cookie of this transaction (__Host-tasuke-mcp-authorization-<the first 12 characters of the reference>) that /v1/oauth/authorize set on the browser that started the authorization; the panel BFF forwards it. Without it, or with another one, the transaction is unknown.",
+            "in": "header",
+            "name": "x-tasuke-mcp-browser",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "transaction",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{43,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BindMcpBridgeSignInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpSignInBound"
+                }
+              }
+            },
+            "description": "The identity the product-users bridge signed in is bound; the CSRF token of the consent, shown once"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "The seconds to wait before trying again (RFC 9110)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "content": {

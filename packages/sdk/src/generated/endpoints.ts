@@ -43,6 +43,7 @@ import type {
   AutomationRuleRunList,
   AutomationRulesRunsParams,
   AutomationVersion,
+  BindMcpBridgeSignInRequest,
   BindMcpSignInRequest,
   CannedResponseAttachment,
   CannedResponseCreated,
@@ -4167,6 +4168,42 @@ return tasukeFetch<McpConsentDecision>(getMcpAuthorizationTransactionsApproveUrl
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(mcpConsentDecisionRequest)
+  }
+);}
+
+
+
+export const getMcpAuthorizationTransactionsBindBridgeSignInUrl = (transaction: string,) => {
+
+
+
+
+  return `/v1/oauth/transactions/${encodeURIComponent(String(transaction))}/bridge-identity`
+}
+
+export const mcpAuthorizationTransactionsBindBridgeSignIn = async (transaction: string,
+    bindMcpBridgeSignInRequest: BindMcpBridgeSignInRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<McpSignInBound> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<McpSignInBound>(getMcpAuthorizationTransactionsBindBridgeSignInUrl(transaction),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(bindMcpBridgeSignInRequest)
   }
 );}
 
