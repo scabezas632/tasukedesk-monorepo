@@ -22,3 +22,5 @@ export const MCP_AUTHORIZATION_CODE_MODEL = Symbol('McpAuthorizationCodeModel');
 export const MCP_GRANT_MODEL = Symbol('McpGrantModel');
 /** `McpGrantRepository`: the MCP grants of the organization of the context. */
 export const MCP_GRANT_REPOSITORY = Symbol('McpGrantRepository');
+/** `RateLimiter` per client and agent of `/v1/oauth/token` (ADR-0103 §8). */
+export const MCP_TOKEN_RATE_LIMITER = Symbol('McpTokenRateLimiter');

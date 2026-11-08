@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { Inject, Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
@@ -7,7 +8,10 @@ import type { Connection, Model } from 'mongoose';
 import { CompleteOidcSignIn } from '../identity/application/complete-oidc-sign-in.js';
 import { StartOidcSignIn } from '../identity/application/start-oidc-sign-in.js';
 import { IdentityModule } from '../identity/identity.module.js';
-import { AGENT_ACTORS, TICKET_AGENT_DIRECTORY } from '../identity/identity.tokens.js';
+import type { AgentByIdentityQuery } from '../identity/application/ports/agent-by-identity.query.js';
+import type { AgentIdentityProviderRepository } from '../identity/domain/agent-identity-provider.repository.js';
+import { AGENT_ACTORS, AGENT_BY_IDENTITY_QUERY, AGENT_IDENTITY_PROVIDER_REPOSITORY, TICKET_AGENT_DIRECTORY } from '../identity/identity.tokens.js';
+import { agentSessionConfig } from '../identity/infrastructure/config/agent-session.config.js';
 import { McpClientSwitch } from '../installation/application/mcp-clients.js';
 import { IntegrationSettingsModule } from '../installation/integration-settings.module.js';
 import type { AgentActors } from '../shared/application/agent-actors.js';
@@ -31,12 +35,17 @@ import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-cont
 import type { TenantResolver } from '../shared/infrastructure/tenancy/tenant-resolver.js';
 import type { Clock } from '../shared/kernel/clock.js';
 import { SharedModule } from '../shared/shared.module.js';
-import { CLOCK } from '../shared/shared.tokens.js';
+import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
+import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import type { TenantRepository } from '../tenancy/domain/tenant.repository.js';
 import { TenancyModule } from '../tenancy/tenancy.module.js';
 import { TENANT_REPOSITORY } from '../tenancy/tenancy.tokens.js';
 import type { AgentDirectory } from '../ticketing/application/ports/agent.directory.js';
 import { McpAuthorization } from './application/mcp-authorization.js';
+import { McpTokenEndpoint } from './application/mcp-token-endpoint.js';
+import type { McpAccessTokenSigner, McpAccessTokenVerifier } from './application/ports/mcp-access-tokens.js';
+import { OAuthTokenController } from './infrastructure/http/oauth-token.controller.js';
+import { CryptoMcpRefreshTokens } from './infrastructure/keys/crypto-mcp-refresh-tokens.js';
 import type { McpAuthorizationCodeStore, McpAuthorizationTransactionStore } from './application/ports/mcp-authorization.js';
 import { HostMcpOrganizations } from './infrastructure/http/host-mcp-organizations.js';
 import { McpAuthorizationTransactionsController, OAuthAuthorizeController, OAuthMetadataController } from './infrastructure/http/oauth-authorization.controller.js';
@@ -50,7 +59,7 @@ import type { McpGrantDoc } from './infrastructure/persistence/mcp-grant.schema.
 import { MongoMcpGrantRepository } from './infrastructure/persistence/mongo-mcp-grant.repository.js';
 import type { McpGrantRepository } from './domain/mcp-grant.repository.js';
 import { McpModule } from './mcp.module.js';
-import { MCP_AUTHORIZATION_CODE_MODEL, MCP_AUTHORIZATION_TRANSACTION_MODEL, MCP_GRANT_MODEL, MCP_GRANT_REPOSITORY, MCP_OAUTH_ADDRESS_RATE_LIMITER } from './mcp.tokens.js';
+import { MCP_AUTHORIZATION_CODE_MODEL, MCP_AUTHORIZATION_TRANSACTION_MODEL, MCP_ACCESS_TOKENS, MCP_GRANT_MODEL, MCP_GRANT_REPOSITORY, MCP_OAUTH_ADDRESS_RATE_LIMITER, MCP_TOKEN_RATE_LIMITER } from './mcp.tokens.js';
 
 /** Registers the payload contract of every MCP event before the dispatcher starts (ADR-0021): an event without one is refused by the outbox mapper. */
 @Injectable()
@@ -69,12 +78,18 @@ class McpEventRegistration implements OnModuleInit {
 const OAUTH_ADDRESS_RATE_LIMIT = { limit: 60, windowSeconds: 60, maxKeys: 10_000 } as const;
 
 /**
+ * ADR-0103 §8: the budget of each client and agent at `/v1/oauth/token`. A client refreshes about every 15 minutes and redeems a code a few times a day; 30 a minute
+ * leaves room for its retries only. In this process until the shared Mongo limiter replaces it.
+ */
+const OAUTH_TOKEN_RATE_LIMIT = { limit: 30, windowSeconds: 60, maxKeys: 10_000 } as const;
+
+/**
  * ADR-0103 §2-§5, §7-§9 (slice 3b): Tasuke as the OAuth 2.1 authorization server of the MCP. The metadata at the root, `/v1/oauth/authorize`, and the API of
- * the panel's sign-in and consent screens. The token endpoint, grants and refresh tokens follow (T3b-1 b).
+ * the panel's sign-in and consent screens, the token and revocation endpoints (RFC 6749, RFC 7009) with the grants and their rotated refresh tokens.
  */
 @Module({
-  imports: [SharedModule, MongoModule, EventingModule, TenancyModule, McpModule, IdentityModule, IntegrationSettingsModule, ConfigModule.forFeature(mcpAuthorizationConfig), ConfigModule.forFeature(tenancyConfig)],
-  controllers: [OAuthMetadataController, OAuthAuthorizeController, McpAuthorizationTransactionsController],
+  imports: [SharedModule, MongoModule, EventingModule, TenancyModule, McpModule, IdentityModule, IntegrationSettingsModule, ConfigModule.forFeature(mcpAuthorizationConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(agentSessionConfig)],
+  controllers: [OAuthMetadataController, OAuthAuthorizeController, OAuthTokenController, McpAuthorizationTransactionsController],
   providers: [
     { provide: MCP_OAUTH_ADDRESS_RATE_LIMITER, useFactory: (clock: Clock): RateLimiter => new InMemoryRateLimiter(clock, OAUTH_ADDRESS_RATE_LIMIT), inject: [CLOCK] },
     {
@@ -103,6 +118,45 @@ const OAUTH_ADDRESS_RATE_LIMIT = { limit: 60, windowSeconds: 60, maxKeys: 10_000
       inject: [MCP_GRANT_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
     McpEventRegistration,
+    { provide: MCP_TOKEN_RATE_LIMITER, useFactory: (clock: Clock): RateLimiter => new InMemoryRateLimiter(clock, OAUTH_TOKEN_RATE_LIMIT), inject: [CLOCK] },
+    {
+      provide: McpTokenEndpoint,
+      useFactory: (
+        codeModel: Model<McpAuthorizationCodeDoc>,
+        tenantContext: TenantContext,
+        grants: McpGrantRepository,
+        clients: McpClientSwitch,
+        providers: AgentIdentityProviderRepository,
+        agents: AgentByIdentityQuery,
+        tokens: McpAccessTokenSigner & McpAccessTokenVerifier,
+        limiter: RateLimiter,
+        contexts: DomainContextFactory,
+        session: ConfigType<typeof agentSessionConfig>,
+        config: ConfigType<typeof mcpAuthorizationConfig>,
+      ) =>
+        new McpTokenEndpoint({
+          codes: new MongoMcpAuthorizationCodeStore(new TenantScopedCollection(codeModel, tenantContext)),
+          grants,
+          // The successors derive from the panel sessions' server secret, with their own label (`CryptoMcpRefreshTokens`). Unset only where no agent token is
+          // signed (the identity module refuses to boot otherwise); a random one then keeps this buildable and only a retry across replicas is lost.
+          refreshTokens: new CryptoMcpRefreshTokens(session.tokenSecret ?? randomBytes(32)),
+          digestOf: (value) => new CryptoMcpOAuthSecrets().digestOf(value),
+          clients: { isEnabled: (client) => clients.isEnabled(client) },
+          standing: {
+            providerUsable: async (slug) => (await providers.findBySlug(slug)).match({ Some: (provider) => provider.isUsable(), None: () => false }),
+            agentHolds: async (agentId, provider, subject) => (await agents.findActive(provider, subject)).match({ Some: (access) => access.agentId === agentId, None: () => false }),
+          },
+          signer: tokens,
+          verifier: tokens,
+          limiter,
+          contexts,
+          ...(config.claudeClientId !== undefined && { preRegisteredClaudeClientId: config.claudeClientId }),
+        }),
+      inject: [
+        MCP_AUTHORIZATION_CODE_MODEL, TENANT_CONTEXT, MCP_GRANT_REPOSITORY, McpClientSwitch, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_BY_IDENTITY_QUERY, MCP_ACCESS_TOKENS,
+        MCP_TOKEN_RATE_LIMITER, DOMAIN_CONTEXT_FACTORY, agentSessionConfig.KEY, mcpAuthorizationConfig.KEY,
+      ],
+    },
     { provide: MCP_AUTHORIZATION_CODE_MODEL, useFactory: (models: TenantModels) => models.model<McpAuthorizationCodeDoc>('McpAuthorizationCode', McpAuthorizationCodeSchema), inject: [TENANT_MODELS] },
     {
       provide: McpAuthorization,

@@ -1,5 +1,6 @@
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { agentSessionSchema, identityProviderCreatedSchema, MCP_AUTHORIZATION_BROWSER_COOKIE, MCP_AUTHORIZATION_BROWSER_HEADER, mcpConsentDecisionSchema, mcpConsentSchema, mcpSignInBoundSchema, oidcAuthorizationSchema, problemDetailsSchema } from '@tasuke/contracts';
+import { decodeJwt, decodeProtectedHeader } from 'jose';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -70,7 +71,7 @@ describe('MCP authorization server: metadata, /v1/oauth/authorize and the consen
   const connection = (): Connection => testApp.get<Connection>(MONGO_CONNECTION);
   beforeEach(async () => {
     clock.advance({ seconds: 3_600 });
-    await Promise.all(['agents', 'agent_identity_providers', 'platform_admin_guard', 'outbox', 'integration_settings', 'mcp_authorization_codes'].map((name) => connection().collection(name).deleteMany({})));
+    await Promise.all(['agents', 'agent_identity_providers', 'platform_admin_guard', 'outbox', 'integration_settings', 'mcp_authorization_codes', 'mcp_grants'].map((name) => connection().collection(name).deleteMany({})));
     await clearDirectory(testApp);
     await Promise.all(['agent_sessions', 'agent_sign_in_attempts', 'mcp_authorization_transactions'].map((name) => testApp.get<Connection>(DIRECTORY_CONNECTION).collection(name).deleteMany({})));
     const { agentId } = expectOk(await testApp.get(RegisterAgent).execute({ actor: root, displayName: 'Tenant Admin' }));
@@ -235,5 +236,79 @@ describe('MCP authorization server: metadata, /v1/oauth/authorize and the consen
     await http.put('/v1/mcp-clients').set(admin).send({ clients: [] }).expect(200);
     const back = new URL(mcpConsentDecisionSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/approval`).set(browser).send({ csrfToken }).expect(200)).body).redirectTo);
     expect([back.searchParams.get('error'), back.searchParams.get('code'), back.searchParams.get('state'), back.searchParams.get('iss')]).toEqual(['access_denied', null, 'claude-state', ORIGIN]);
+  });
+  /** The whole browser part, as a client would see it: authorize, sign in, approve. Answers the code Claude receives. */
+  const approvedCode = async (query = authorizeQuery()): Promise<string> => {
+    const { transaction, browser } = await started(query);
+    const csrfToken = await signIn(transaction, browser);
+    const { redirectTo } = mcpConsentDecisionSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/approval`).set(browser).send({ csrfToken }).expect(200)).body);
+    return new URL(redirectTo).searchParams.get('code') ?? '';
+  };
+  const tokenRequest = (form: Record<string, string>) => http.post('/v1/oauth/token').type('form').send(form);
+  const codeForm = (code: string, overrides: Record<string, string> = {}): Record<string, string> => ({
+    grant_type: 'authorization_code',
+    code,
+    code_verifier: VERIFIER,
+    redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
+    client_id: CLAUDE_WEB_CLIENT_ID,
+    resource: `${ORIGIN}/v1/mcp`,
+    ...overrides,
+  });
+  const refreshForm = (refreshToken: string): Record<string, string> => ({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: CLAUDE_WEB_CLIENT_ID });
+  const oauthErrorOf = (res: request.Response, status: number, error: string): void => {
+    expect([res.status, res.body, res.headers['content-type'], res.headers['cache-control'], res.headers['pragma']]).toEqual([status, { error }, expect.stringContaining('application/json'), 'no-store', 'no-cache']);
+  };
+
+  it('trades the code for tokens, rotates the refresh token, detects its reuse and revokes the grant (ADR-0103 §3, §4)', async () => {
+    const code = await approvedCode();
+    const issued = await tokenRequest(codeForm(code)).expect(200);
+    expect([issued.headers['cache-control'], issued.headers['pragma']]).toEqual(['no-store', 'no-cache']);
+    expect(issued.body).toEqual({ access_token: expect.any(String), token_type: 'Bearer', expires_in: 900, refresh_token: expect.stringMatching(/^tmr_/), scope: 'mcp:tickets' });
+    const body = issued.body as { access_token: string; refresh_token: string };
+    const claims = decodeJwt(body.access_token);
+    expect(decodeProtectedHeader(body.access_token).typ).toBe('at+jwt');
+    expect(claims).toMatchObject({ iss: ORIGIN, aud: `${ORIGIN}/v1/mcp`, sub: adaId, tid: TEST_TENANT_ID, client_id: CLAUDE_WEB_CLIENT_ID, scope: 'mcp:tickets' });
+    const grants = connection().collection('mcp_grants');
+    expect(JSON.stringify(await grants.findOne({}))).not.toContain(body.refresh_token.slice(4));
+    expect((await connection().collection('outbox').find({ type: /^mcp\./ }).toArray()).map((row): unknown => row['type'])).toEqual(['mcp.grant-issued']);
+
+    oauthErrorOf(await tokenRequest(codeForm(code)), 400, 'invalid_grant'); // a second use of the code revokes what it issued
+    oauthErrorOf(await tokenRequest(refreshForm(body.refresh_token)), 400, 'invalid_grant');
+    expect(await grants.findOne({})).toMatchObject({ revokedReason: 'CODE_REUSED' });
+  });
+
+  it('rotates on every refresh, answers the same successor inside 30 s, and revokes the grant on a reuse after it', async () => {
+    const { refresh_token: first } = (await tokenRequest(codeForm(await approvedCode())).expect(200)).body as { refresh_token: string };
+    const rotated = (await tokenRequest(refreshForm(first)).expect(200)).body as { refresh_token: string };
+    expect(rotated.refresh_token).not.toBe(first);
+    expect(((await tokenRequest(refreshForm(first)).expect(200)).body as { refresh_token: string }).refresh_token).toBe(rotated.refresh_token);
+    clock.advance({ seconds: 31 });
+    oauthErrorOf(await tokenRequest(refreshForm(first)), 400, 'invalid_grant');
+    expect(await connection().collection('mcp_grants').findOne({})).toMatchObject({ revokedReason: 'REUSE_DETECTED' });
+    oauthErrorOf(await tokenRequest(refreshForm(rotated.refresh_token)), 400, 'invalid_grant');
+  });
+
+  it('revokes the grant of a presented token (RFC 7009) and answers 200 for an unknown one', async () => {
+    const issued = (await tokenRequest(codeForm(await approvedCode())).expect(200)).body as { refresh_token: string; access_token: string };
+    const unknown = await http.post('/v1/oauth/revoke').type('form').send({ token: 'never-issued', client_id: CLAUDE_WEB_CLIENT_ID }).expect(200);
+    expect([unknown.headers['cache-control'], unknown.text]).toEqual(['no-store', '']);
+    await http.post('/v1/oauth/revoke').type('form').send({ token: issued.access_token, client_id: CLAUDE_WEB_CLIENT_ID }).expect(200);
+    expect(await connection().collection('mcp_grants').findOne({})).toMatchObject({ revokedReason: 'REVOKED_BY_CLIENT' });
+    oauthErrorOf(await tokenRequest(refreshForm(issued.refresh_token)), 400, 'invalid_grant');
+    oauthErrorOf(await http.post('/v1/oauth/revoke').type('form').send({ client_id: CLAUDE_WEB_CLIENT_ID }), 400, 'invalid_request');
+  });
+
+  it('answers RFC 6749 errors, never Problem Details: a JSON body, no-store, 401 for an unknown client', async () => {
+    oauthErrorOf(await tokenRequest({ grant_type: 'password', client_id: CLAUDE_WEB_CLIENT_ID }), 400, 'unsupported_grant_type');
+    oauthErrorOf(await tokenRequest(codeForm('x', { client_id: 'https://evil.example.com/meta' })), 401, 'invalid_client');
+    oauthErrorOf(await http.post('/v1/oauth/token').send({ grant_type: 'refresh_token' }), 400, 'invalid_request'); // JSON, not a form
+    oauthErrorOf(await http.post('/v1/oauth/token').type('form').send('grant_type=refresh_token&grant_type=authorization_code'), 400, 'invalid_request'); // repeated
+    oauthErrorOf(await tokenRequest(codeForm(await approvedCode(), { code_verifier: randomBytes(32).toString('base64url') })), 400, 'invalid_grant');
+  });
+
+  it('keeps the audiences apart (golden rule 10): the panel API refuses an MCP access token', async () => {
+    const { access_token: mcpToken } = (await tokenRequest(codeForm(await approvedCode())).expect(200)).body as { access_token: string };
+    const res = await http.get('/v1/me').set('Authorization', `Bearer ${mcpToken}`);
+    expect([res.status, problemDetailsSchema.parse(res.body).code]).toEqual([401, 'AUTHENTICATION_FAILED']);
   });
 });

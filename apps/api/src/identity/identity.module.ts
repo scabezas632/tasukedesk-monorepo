@@ -398,6 +398,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, Se
     AGENT_TOKENS, // what `AgentAuthGuard` injects in the module that uses it
     BootstrapTenantAdmin,
     AGENT_BY_IDENTITY_QUERY,
+    AGENT_IDENTITY_PROVIDER_REPOSITORY, // ADR-0103 §3: the MCP token endpoint asks whether the provider a grant was authorized with is still usable
     StartOidcSignIn, // ADR-0103 §2: the MCP authorization starts its sign-in with the purpose MCP_AUTHORIZATION
     CompleteOidcSignIn, // and binds its return to the authorization (`identify`), opening no panel session
     AgentStoreModule, // re-exports AGENT_REPOSITORY (the guards inject it) and the agents model
