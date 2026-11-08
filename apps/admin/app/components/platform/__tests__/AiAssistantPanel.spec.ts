@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
 import AiAssistantPanel from '../AiAssistantPanel.vue';
 
-type Standing = { client: 'slackbot'; enabled: boolean; available: boolean; unavailableReason: 'SLACK_NOT_CONNECTED' | null };
+type Standing = { client: 'slackbot'; enabled: boolean; available: boolean; unavailableReason: 'SLACK_NOT_CONNECTED' | 'SLACK_SIGNING_SECRET_MISSING' | null };
 const slackbot = (enabled: boolean, available: boolean): Standing => ({ client: 'slackbot', enabled, available, unavailableReason: available ? null : 'SLACK_NOT_CONNECTED' });
 const make = (standing: Standing, props: Record<string, unknown> = {}) =>
   mount(AiAssistantPanel, { props: { standing, busy: false, selfHosted: true, updatedAt: null, ...props }, attachTo: document.body });
@@ -84,6 +84,14 @@ describe('the page of an AI assistant', () => {
 
     expect(wrapper.find('[data-part="assistant-third-party"]').exists()).toBe(false);
     expect(box(wrapper).element.checked).toBe(true);
+
+    await box(wrapper).setValue(false);
+    expect(wrapper.get('dialog').attributes('open')).toBeDefined();
+
+    await wrapper.setProps({ standing: slackbot(false, true) });
+
+    expect(wrapper.get('dialog').attributes('open')).toBeUndefined();
+    expect(box(wrapper).element.checked).toBe(false);
     wrapper.unmount();
   });
 
@@ -94,6 +102,28 @@ describe('the page of an AI assistant', () => {
     const missing = wrapper.get('[data-part="assistant-slack-missing"]');
     expect(missing.text()).toContain('Conecta Slack primero.');
     expect(wrapper.get('[data-part="assistant-connect-slack"]').attributes('href')).toBe('/platform/installation/slack');
+    wrapper.unmount();
+  });
+
+  it('cannot be enabled without the signing secret of the Slack app: says so and links to «Instalación › Slack» (ADR-0077 §5)', () => {
+    const wrapper = make({ ...slackbot(false, false), unavailableReason: 'SLACK_SIGNING_SECRET_MISSING' });
+
+    expect(box(wrapper).element.disabled).toBe(true);
+    expect(wrapper.get('[data-part="assistant-reason"]').text()).toBe('Guarda el signing secret de Slack primero');
+    const missing = wrapper.get('[data-part="assistant-signing-secret-missing"]');
+    expect(missing.text()).toContain('Guarda el signing secret de Slack primero.');
+    expect(wrapper.find('[data-part="assistant-slack-missing"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="assistant-save-signing-secret"]').attributes('href')).toBe('/platform/installation/slack');
+    wrapper.unmount();
+  });
+
+  it('stays enabled when the signing secret is gone, says so, and can still be disabled', () => {
+    const wrapper = make({ ...slackbot(true, false), unavailableReason: 'SLACK_SIGNING_SECRET_MISSING' });
+
+    expect(wrapper.get('[data-part="state-word"]').text()).toBe('Habilitado · Falta el signing secret');
+    expect(wrapper.get('[data-part="assistant-signing-secret-gone"]').text()).toContain('Falta el signing secret de Slack.');
+    expect(wrapper.find('[data-part="assistant-slack-disconnected"]').exists()).toBe(false);
+    expect(box(wrapper).element.disabled).toBe(false);
     wrapper.unmount();
   });
 

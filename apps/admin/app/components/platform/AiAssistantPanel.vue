@@ -32,6 +32,8 @@ const disabling = ref(false);
 const redraw = ref(0);
 const checked = computed(() => props.standing.enabled || accepting.value);
 const blocked = computed(() => state.value === 'unavailable');
+/** ADR-0077 §5: Slack is connected but the signing secret of its app is not saved; it is pasted in «Instalación › Slack». */
+const secretMissing = computed(() => props.standing.unavailableReason === 'SLACK_SIGNING_SECRET_MISSING');
 
 watch(
   () => props.standing.enabled,
@@ -40,6 +42,10 @@ watch(
     disabling.value = false;
   },
 );
+// A choice the API refused because what the client needs is gone (read again by the page) closes the notice it opened.
+watch(blocked, (now) => {
+  if (now) accepting.value = false;
+});
 
 function choose(value: boolean): void {
   redraw.value += 1;
@@ -70,7 +76,28 @@ function choose(value: boolean): void {
     </div>
 
     <UiNotice
-      v-if="blocked"
+      v-if="blocked && secretMissing"
+      tone="warning"
+      silent
+      :title="t('aiAssistants.signingSecretMissing.title')"
+      data-part="assistant-signing-secret-missing"
+    >
+      {{ t('aiAssistants.signingSecretMissing.text', names) }}
+      <template
+        v-if="selfHosted"
+        #actions
+      >
+        <UiButton
+          variant="secondary"
+          href="/platform/installation/slack"
+          data-part="assistant-save-signing-secret"
+        >
+          {{ t('aiAssistants.slackMissing.link') }}
+        </UiButton>
+      </template>
+    </UiNotice>
+    <UiNotice
+      v-else-if="blocked"
       tone="warning"
       silent
       :title="t('aiAssistants.slackMissing.title')"
@@ -91,7 +118,16 @@ function choose(value: boolean): void {
       </template>
     </UiNotice>
     <UiNotice
-      v-if="state === 'enabledDisconnected'"
+      v-if="state === 'enabledDisconnected' && secretMissing"
+      tone="warning"
+      silent
+      :title="t('aiAssistants.signingSecretGone.title')"
+      data-part="assistant-signing-secret-gone"
+    >
+      {{ t('aiAssistants.signingSecretGone.text', names) }}
+    </UiNotice>
+    <UiNotice
+      v-else-if="state === 'enabledDisconnected'"
       tone="warning"
       silent
       :title="t('aiAssistants.slackDisconnected.title')"

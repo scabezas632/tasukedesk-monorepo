@@ -21,7 +21,8 @@ const name = computed(() => aiAssistantText(t, te, client.value, 'name'));
 useHead({ title: () => name.value });
 
 // ADR-0103 §6: one AI assistant of the organization, deep-linkable, for its administrator (TENANT_ADMIN, the platform mark) in single and hosted mode alike.
-// The API decides the read, the change, and whether Slackbot can be enabled (409 SLACK_NOT_CONNECTED without the Slack app).
+// The API decides the read, the change, and whether Slackbot can be enabled (409 SLACK_NOT_CONNECTED without the Slack app, SLACK_SIGNING_SECRET_MISSING
+// without its signing secret).
 const { me, agent, organizationPending, selfHosted } = useWorkspace();
 const entitled = computed(() => agent.value?.platformAdmin === true);
 
@@ -51,6 +52,8 @@ async function change(enabled: boolean): Promise<void> {
     pushToast({ kind: 'success', message: t(enabled ? 'aiAssistants.toast.enabled' : 'aiAssistants.toast.disabled', { client: name.value }) });
   } catch (error) {
     pushToast({ kind: 'error', message: t(problemMessageKey(problemCode(error), (key) => te(key))) });
+    // A refusal (409 SLACK_NOT_CONNECTED, SLACK_SIGNING_SECRET_MISSING) means the catalog on screen is behind the API: read it again (`refresh` never rejects).
+    await clients.refresh();
   } finally {
     saving.value = false;
   }

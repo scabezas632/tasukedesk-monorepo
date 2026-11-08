@@ -15,6 +15,8 @@ const { t, te } = useI18n();
 
 const TAG: Readonly<Record<AiAssistantDisplayState, ConfigState>> = { enabled: 'on', enabledDisconnected: 'on', disabled: 'off', unavailable: 'unavailable' };
 const state = computed(() => aiAssistantDisplayState(props.standing));
+/** Enabled while what it needs is gone says which: Slack disconnected, or (ADR-0077 §5) the signing secret of its app missing. */
+const word = computed(() => (state.value === 'enabledDisconnected' && props.standing.unavailableReason === 'SLACK_SIGNING_SECRET_MISSING' ? 'enabledSigningSecretMissing' : state.value));
 const reason = computed(() => {
   const code = props.standing.unavailableReason;
   const key = `aiAssistants.reason.${code ?? ''}`;
@@ -30,7 +32,7 @@ const reason = computed(() => {
   >
     <UiStateTag
       :state="TAG[state]"
-      :label="t(`aiAssistants.state.${state}`)"
+      :label="t(`aiAssistants.state.${word}`)"
     />
     <span
       v-if="reason"

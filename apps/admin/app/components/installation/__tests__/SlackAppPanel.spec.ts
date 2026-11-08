@@ -68,6 +68,61 @@ describe('the Slack app on the «Instalación» page (ADR-0054 §2-3)', () => {
     wrapper.unmount();
   });
 
+  /** ADR-0077 §5: the signing secret is pasted here, write-only: the panel only says whether one is saved. */
+  describe('the signing secret', () => {
+    const connected = (signingSecretSaved: boolean) => app({ connected: true, workspace: { teamId: 'T1', teamName: 'Acme', botUserId: 'U1' }, signingSecretSaved });
+
+    it('is offered only for a connected app, from a password field with the shape it takes', () => {
+      expect(make(app()).find('[data-part="signing-secret-form"]').exists()).toBe(false);
+      document.body.innerHTML = '';
+
+      const wrapper = make(connected(false));
+      const field = wrapper.get('[data-part="signing-secret-input"] input');
+      expect(field.attributes('type')).toBe('password');
+      expect(field.attributes('autocomplete')).toBe('off');
+      expect(wrapper.get('[data-part="signing-secret-input"]').text()).toContain('32 a 128 caracteres hexadecimales');
+      expect(wrapper.get('[data-part="signing-secret-state"]').text()).toBe('Sin guardar: Slackbot no se puede habilitar hasta que lo guardes.');
+      wrapper.unmount();
+    });
+
+    it('says only that one is saved, never its value, and offers to replace it', () => {
+      const wrapper = make(connected(true));
+
+      expect(wrapper.get('[data-part="signing-secret-state"]').text()).toBe('Guardado. No se vuelve a mostrar: solo se reemplaza.');
+      expect((wrapper.get('[data-part="signing-secret-input"] input').element as HTMLInputElement).value).toBe('');
+      expect(wrapper.get('[data-part="save-signing-secret"]').text()).toBe('Reemplazar el signing secret');
+      wrapper.unmount();
+    });
+
+    it('sends the pasted secret, trimmed, and forgets it at once', async () => {
+      const wrapper = make(connected(false));
+      await wrapper.get('[data-part="signing-secret-input"] input').setValue(' 0123456789abcdef0123456789abcdef ');
+
+      await wrapper.get('[data-part="signing-secret-form"]').trigger('submit');
+
+      expect(wrapper.emitted('saveSigningSecret')).toEqual([['0123456789abcdef0123456789abcdef']]);
+      expect(wrapper.emitted('connect')).toBeUndefined();
+      expect((wrapper.get('[data-part="signing-secret-input"] input').element as HTMLInputElement).value).toBe('');
+      wrapper.unmount();
+    });
+
+    it('sends nothing while the field is empty', async () => {
+      const wrapper = make(connected(false));
+
+      await wrapper.get('[data-part="signing-secret-form"]').trigger('submit');
+
+      expect(wrapper.emitted('saveSigningSecret')).toBeUndefined();
+      wrapper.unmount();
+    });
+
+    it('is not offered without a master key', () => {
+      const wrapper = make({ ...connected(false), sealingAvailable: false });
+
+      expect(wrapper.find('[data-part="signing-secret-form"]').exists()).toBe(false);
+      wrapper.unmount();
+    });
+  });
+
   it('offers no form without a master key, and says why', () => {
     const wrapper = make(app({ sealingAvailable: false }));
 

@@ -28,16 +28,21 @@ let gmailFails: boolean;
 let slackConnected: boolean;
 let triageFails: boolean;
 let slackFails: boolean;
-const SLACK = { workspace: { teamId: 'T1', teamName: 'Acme', botUserId: 'U1' }, connectedAt: '2026-10-13T12:00:00.000Z', sealingAvailable: true, manifest: 'display_information:' };
+const SLACK = { workspace: { teamId: 'T1', teamName: 'Acme', botUserId: 'U1' }, connectedAt: '2026-10-13T12:00:00.000Z', sealingAvailable: true, signingSecretSaved: false, manifest: 'display_information:' };
+let signingSecretFails: string | undefined;
 
 beforeEach(() => {
   gmailFails = false;
   slackConnected = false;
   triageFails = false;
   slackFails = false;
+  signingSecretFails = undefined;
   toasts.value = [];
   api = vi.fn((url: string, options?: { method?: string }) => {
     if (url === '/api/installation/slack' && options?.method === 'DELETE') return Promise.resolve(undefined);
+    if (url === '/api/installation/slack/signing-secret' && options?.method === 'PUT') {
+      return signingSecretFails === undefined ? Promise.resolve(undefined) : Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: signingSecretFails } } }));
+    }
     if (url === '/api/installation/slack' && slackFails) return Promise.reject(Object.assign(new Error('bad gateway'), { data: { code: 'API_UNREACHABLE' } }));
     if (url === '/api/installation/slack') return Promise.resolve(slackConnected ? { ...SLACK, connected: true } : { ...SLACK, connected: false, workspace: null, connectedAt: null });
     if (url === '/api/slack/channels') return Promise.resolve({ connected: true, channels: [{ id: 'C0TRIAGE', name: 'triage', isPrivate: false, external: false }] });
@@ -153,6 +158,37 @@ describe('the Slack page of the installation', () => {
     expect(connected.get('[data-part="slack-connected"]').text()).toContain('Acme');
     expect(connected.find('[data-part="slack-triage"] select').exists()).toBe(true);
     connected.unmount();
+  });
+
+  it('saves the signing secret through the BFF, says so and reads the app again (ADR-0077 §5)', async () => {
+    slackConnected = true;
+    const wrapper = mountPage(SlackPage);
+    await flushPromises();
+    api.mockClear();
+
+    (wrapper.findComponent(SlackAppPanel).vm as unknown as { $emit: (event: string, value: string) => void }).$emit('saveSigningSecret', '0123456789abcdef0123456789abcdef');
+    await flushPromises();
+
+    expect(api).toHaveBeenCalledWith('/api/installation/slack/signing-secret', { method: 'PUT', body: { signingSecret: '0123456789abcdef0123456789abcdef' } });
+    expect(toasts.value.at(-1)).toMatchObject({ kind: 'success', message: 'Signing secret guardado.' });
+    expect(api).toHaveBeenCalledWith('/api/installation/slack');
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['INVALID_SLACK_TOKENS', 'El signing secret no tiene la forma esperada: 32 a 128 caracteres hexadecimales, de «Basic Information › App Credentials».'],
+    ['SLACK_NOT_CONNECTED', 'Slack no está conectado en esta instalación.'],
+  ])('says why the API refused the signing secret (%s)', async (code, message) => {
+    slackConnected = true;
+    signingSecretFails = code;
+    const wrapper = mountPage(SlackPage);
+    await flushPromises();
+
+    (wrapper.findComponent(SlackAppPanel).vm as unknown as { $emit: (event: string, value: string) => void }).$emit('saveSigningSecret', 'zz');
+    await flushPromises();
+
+    expect(toasts.value.at(-1)).toMatchObject({ kind: 'error', message });
+    wrapper.unmount();
   });
 
   it('says so when the triage channel cannot be read, and reads it again on retry, instead of leaving the section out silently', async () => {

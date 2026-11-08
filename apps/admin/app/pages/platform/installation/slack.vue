@@ -42,12 +42,15 @@ const retry = (): Promise<unknown> =>
   Promise.all([me.refresh(), entitled.value ? slack.refresh() : undefined, entitled.value ? content.refresh() : undefined, slackConnected.value ? retryTriage() : undefined]);
 
 const slackBusy = ref(false);
-async function slackAction(action: () => Promise<string>): Promise<void> {
+/** `errors`: where an action keeps copy of its own for a refusal (`<errors>.<code>`), read before the shared `errors.<code>`. */
+async function slackAction(action: () => Promise<string>, errors?: string): Promise<void> {
   slackBusy.value = true;
   try {
     pushToast({ kind: 'success', message: await action() });
   } catch (error) {
-    pushToast({ kind: 'error', message: t(problemMessageKey(problemCode(error), (key) => te(key))) });
+    const code = problemCode(error);
+    const own = errors === undefined ? undefined : `${errors}.${code}`;
+    pushToast({ kind: 'error', message: t(own !== undefined && te(own) ? own : problemMessageKey(code, (key) => te(key))) });
     return;
   } finally {
     slackBusy.value = false;
@@ -60,6 +63,12 @@ const connectSlack = (value: { botToken: string; appToken: string }): Promise<vo
     const { workspace } = await api<SlackAppConnected>('/api/installation/slack', { method: 'PUT', body: value });
     return t('slack.app.toast.connected', { workspace: workspace.teamName || workspace.teamId });
   });
+// ADR-0077 §5: the signing secret of the connected app, write-only; a shape the API refuses is said in the words of this field, not of the tokens.
+const saveSigningSecret = (signingSecret: string): Promise<void> =>
+  slackAction(async () => {
+    await api('/api/installation/slack/signing-secret', { method: 'PUT', body: { signingSecret } });
+    return t('slack.signingSecret.toast.saved');
+  }, 'slack.signingSecret.errors');
 const disconnectSlack = (): Promise<void> =>
   slackAction(async () => {
     await api('/api/installation/slack', { method: 'DELETE' });
@@ -102,6 +111,7 @@ const chooseTriageChannel = (channelId: string | null): Promise<void> =>
       :busy="slackBusy"
       @connect="connectSlack"
       @disconnect="disconnectSlack"
+      @save-signing-secret="saveSigningSecret"
     >
       <IntegrationContentPanel
         v-if="content.data.value"

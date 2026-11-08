@@ -11,13 +11,16 @@ import { formatDate } from '../../utils/format';
  * ADR-0054 §2-3, the Slack app of a self-hosted installation (presentational): connected or not and to which workspace, the manifest to create the app from, the
  * steps, and a form for the bot token and the app-level token. The tokens are write-only: they leave this form on submit and are never kept here or shown again;
  * they are only replaced or removed. Removing asks first. Without a master key the form is not offered. The parent sends and reads the app again.
+ * ADR-0077 §5: once connected, the signing secret of the app (which verifies Slackbot's requests) is pasted the same way, write-only: the panel only says
+ * whether one is saved.
  */
 const props = withDefaults(defineProps<{ app: SlackApp; busy?: boolean }>(), { busy: false });
-const emit = defineEmits<{ connect: [value: { botToken: string; appToken: string }]; disconnect: [] }>();
+const emit = defineEmits<{ connect: [value: { botToken: string; appToken: string }]; disconnect: []; saveSigningSecret: [value: string] }>();
 const { t, locale } = useI18n();
 
 const botToken = ref('');
 const appToken = ref('');
+const signingSecret = ref('');
 const confirming = ref(false);
 const copied = ref<'yes' | 'no'>();
 const steps = ['create', 'install', 'botToken', 'appToken', 'paste', 'invite'] as const;
@@ -28,6 +31,12 @@ function submit(): void {
   botToken.value = '';
   appToken.value = '';
   emit('connect', value);
+}
+function submitSigningSecret(): void {
+  const value = signingSecret.value.trim();
+  if (value === '') return;
+  signingSecret.value = '';
+  emit('saveSigningSecret', value);
 }
 function disconnect(): void {
   confirming.value = false;
@@ -175,6 +184,44 @@ async function copyManifest(): Promise<void> {
           @click="confirming = true"
         >
           {{ t('slack.app.disconnect') }}
+        </UiButton>
+      </div>
+    </form>
+    <form
+      v-if="app.connected && app.sealingAvailable"
+      class="slack__form"
+      data-part="signing-secret-form"
+      aria-labelledby="slack-signing-secret"
+      novalidate
+      @submit.prevent="submitSigningSecret"
+    >
+      <h3 id="slack-signing-secret">
+        {{ t('slack.signingSecret.title') }}
+      </h3>
+      <p>{{ t('slack.signingSecret.text') }}</p>
+      <p
+        class="slack__hint"
+        data-part="signing-secret-state"
+      >
+        {{ app.signingSecretSaved ? t('slack.signingSecret.saved') : t('slack.signingSecret.missing') }}
+      </p>
+      <UiInput
+        v-model="signingSecret"
+        data-part="signing-secret-input"
+        type="password"
+        :label="t('slack.signingSecret.label')"
+        :hint="t('slack.signingSecret.hint')"
+        autocomplete="off"
+        :maxlength="255"
+        required
+      />
+      <div class="slack__row">
+        <UiButton
+          type="submit"
+          data-part="save-signing-secret"
+          :busy="busy"
+        >
+          {{ app.signingSecretSaved ? t('slack.signingSecret.replace') : t('slack.signingSecret.save') }}
         </UiButton>
       </div>
     </form>

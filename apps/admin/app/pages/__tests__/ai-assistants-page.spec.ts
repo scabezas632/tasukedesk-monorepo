@@ -8,7 +8,7 @@ import AiAssistantsPage from '../platform/ai-assistants/index.vue';
 import AiAssistantPage from '../platform/ai-assistants/[client].vue';
 
 /** «Asistentes de IA» outside Nuxt (ADR-0103 §6): who sees it, what it asks of the BFF, and how a client is enabled and disabled from its page. */
-type Standing = { client: string; enabled: boolean; available: boolean; unavailableReason: 'SLACK_NOT_CONNECTED' | null };
+type Standing = { client: string; enabled: boolean; available: boolean; unavailableReason: 'SLACK_NOT_CONNECTED' | 'SLACK_SIGNING_SECRET_MISSING' | null };
 interface View {
   clients: { client: string }[];
   updatedAt: string | null;
@@ -169,6 +169,23 @@ describe('the page of one AI assistant', () => {
 
     expect(toasts.value.at(-1)).toMatchObject({ kind: 'error', message: 'Slack no está conectado en esta instalación.' });
     expect(wrapper.get('[data-part="state-word"]').text()).toBe('Deshabilitado');
+    wrapper.unmount();
+  });
+
+  it('reads the catalog again when the API refuses, so the availability shown is the one the API has now (Slack was disconnected meanwhile)', async () => {
+    saveFails = 'SLACK_NOT_CONNECTED';
+    const wrapper = mountClient();
+    await flushPromises();
+    expect(wrapper.get('[data-part="state-word"]').text()).toBe('Deshabilitado');
+
+    view = viewOf(false, false);
+    await box(wrapper).setValue(true);
+    await wrapper.get('[data-part="assistant-accept"]').trigger('click');
+    await flushPromises();
+
+    expect(api.mock.calls.filter(([url, options]) => url === '/api/mcp-clients' && options === undefined)).toHaveLength(2);
+    expect(wrapper.get('[data-part="state-word"]').text()).toBe('No disponible');
+    expect(wrapper.find('[data-part="assistant-slack-missing"]').exists()).toBe(true);
     wrapper.unmount();
   });
 

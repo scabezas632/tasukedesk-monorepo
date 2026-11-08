@@ -239,6 +239,7 @@
     "SLACK_TOKENS_REJECTED": "Slack rechazó uno de los tokens. Revisa que la app esté instalada, que tenga Socket Mode y que el token de app tenga connections:write.",
     "SLACK_UNAVAILABLE": "Slack no respondió. Vuelve a intentarlo en un momento.",
     "SLACK_NOT_CONNECTED": "Slack no está conectado en esta instalación.",
+    "SLACK_SIGNING_SECRET_MISSING": "La app de Slack no tiene el signing secret guardado: guárdalo en «Instalación › Slack» antes de habilitar Slackbot.",
     "SLACK_CHANNEL_NOT_AVAILABLE": "El bot no está en ese canal, o el canal ya no existe. Invítalo en Slack y vuelve a intentarlo.",
     "SLACK_CHANNEL_ADMINISTRATION_NOT_ALLOWED": "Solo el administrador de la organización o de un producto elige canales de Slack.",
     "ESCALATION_NOT_FOUND": "La derivación no existe o no tienes acceso a ella.",
@@ -3891,10 +3892,12 @@
       "enabled": "Habilitado",
       "disabled": "Deshabilitado",
       "unavailable": "No disponible",
-      "enabledDisconnected": "Habilitado · Slack desconectado"
+      "enabledDisconnected": "Habilitado · Slack desconectado",
+      "enabledSigningSecretMissing": "Habilitado · Falta el signing secret"
     },
     "reason": {
-      "SLACK_NOT_CONNECTED": "Conecta Slack primero"
+      "SLACK_NOT_CONNECTED": "Conecta Slack primero",
+      "SLACK_SIGNING_SECRET_MISSING": "Guarda el signing secret de Slack primero"
     },
     "clients": {
       "slackbot": {
@@ -3917,9 +3920,17 @@
       "hosted": "{client} usa la app de Slack de la organización, y esta versión todavía no conecta Slack.",
       "link": "Ir a Slack de la organización"
     },
+    "signingSecretMissing": {
+      "title": "Guarda el signing secret de Slack primero.",
+      "text": "{client} usa la app de Slack de la organización, que verifica cada consulta con su signing secret. Guárdalo en «Instalación › Slack» y vuelve aquí para habilitarlo."
+    },
     "slackDisconnected": {
       "title": "Slack está desconectado.",
       "text": "{client} sigue habilitado, pero no puede consultar Tasuke Desk hasta que vuelvas a conectar Slack. Puedes deshabilitarlo cuando quieras."
+    },
+    "signingSecretGone": {
+      "title": "Falta el signing secret de Slack.",
+      "text": "{client} sigue habilitado, pero no puede consultar Tasuke Desk hasta que guardes el signing secret en «Instalación › Slack». Puedes deshabilitarlo cuando quieras."
     },
     "disable": {
       "title": "¿Deshabilitar {client}?",
@@ -4041,6 +4052,22 @@
         "channelSaved": "Canal de Slack guardado."
       },
       "unavailable": "No pudimos leer la configuración de Slack."
+    },
+    "signingSecret": {
+      "title": "Signing secret de la app",
+      "text": "Slackbot lo necesita: con él, Tasuke Desk comprueba que cada consulta de Slackbot viene de tu app de Slack. Cópialo de «Basic Information › App Credentials › Signing Secret».",
+      "label": "Signing secret",
+      "hint": "32 a 128 caracteres hexadecimales.",
+      "saved": "Guardado. No se vuelve a mostrar: solo se reemplaza.",
+      "missing": "Sin guardar: Slackbot no se puede habilitar hasta que lo guardes.",
+      "save": "Guardar el signing secret",
+      "replace": "Reemplazar el signing secret",
+      "toast": {
+        "saved": "Signing secret guardado."
+      },
+      "errors": {
+        "INVALID_SLACK_TOKENS": "El signing secret no tiene la forma esperada: 32 a 128 caracteres hexadecimales, de «Basic Information › App Credentials»."
+      }
     },
     "channels": {
       "triageTitle": "Canal de triage",

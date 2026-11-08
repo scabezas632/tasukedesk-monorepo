@@ -1208,6 +1208,42 @@ describe('the Slack channels (docs/06, ADR-0054)', () => {
   });
 });
 
+describe('the signing secret of the Slack app (ADR-0077 §5)', () => {
+  const SECRET = '0123456789abcdef0123456789abcdef';
+
+  it('passes the signing secret to the API as the agent and answers nothing, never the secret', async () => {
+    api.stub('PUT', '/v1/installation/slack/signing-secret', { status: 204 });
+
+    const response = await mutate(jar, 'PUT', '/api/installation/slack/signing-secret', { signingSecret: SECRET });
+
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe('');
+    const call = callTo('PUT', '/v1/installation/slack/signing-secret');
+    expect(call?.headers.authorization).toMatch(/^Bearer /);
+    expect(call?.body).toEqual({ signingSecret: SECRET });
+  });
+
+  it('forwards the Problem of the API, which decides the shape and who may save it', async () => {
+    api.stub('PUT', '/v1/installation/slack/signing-secret', { status: 422, code: 'INVALID_SLACK_TOKENS' });
+
+    const response = await mutate(jar, 'PUT', '/api/installation/slack/signing-secret', { signingSecret: 'not-hex' });
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ data: { code: 'INVALID_SLACK_TOKENS' } });
+  });
+
+  it.each([
+    ['no secret', {}],
+    ['an empty one', { signingSecret: '' }],
+    ['anything beside it', { signingSecret: SECRET, botToken: 'xoxb-1' }],
+  ])('refuses %s before calling the API', async (_, body) => {
+    const response = await mutate(jar, 'PUT', '/api/installation/slack/signing-secret', body);
+
+    expect(response.status).toBe(422);
+    expect(callTo('PUT', '/v1/installation/slack/signing-secret')).toBeUndefined();
+  });
+});
+
 describe('the invitation of an agent to link their account (ADR-0069)', () => {
   const VALUE = 'Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx5d2FsZG8';
   const EXPIRES = '2026-10-22T12:00:00.000Z';
