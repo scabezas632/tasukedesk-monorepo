@@ -78,6 +78,7 @@ export class ProfileController {
       email: profile.email,
       avatar: avatarWireOf(profile.id, profile.avatar),
       preferences: preferencesWireOf(profile.preferences),
+      // §4.2: always answered (the contract): `null` both when none was recorded and when the sign-ins could not be read.
       identities: profile.identities.map(({ lastSignInAt, ...identity }) => ({ ...identity, lastSignInAt: lastSignInAt?.toISOString() ?? null })),
     };
   }

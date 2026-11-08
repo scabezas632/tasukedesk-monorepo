@@ -2,13 +2,15 @@ import { accountNoticeListSchema, agentAvatarSchema, agentListSchema, agentPrefe
 import { createHash, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import type request from 'supertest';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Logger } from '@nestjs/common';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
+import type { AgentSignIns } from '../src/identity/application/ports/agent-sign-ins.js';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
 import { AgentSession } from '../src/identity/domain/agent-session.js';
 import type { AgentSessionRepository } from '../src/identity/domain/agent-session.repository.js';
-import { AGENT_SESSION_REPOSITORY, AGENT_TOKENS } from '../src/identity/identity.tokens.js';
+import { AGENT_SESSION_REPOSITORY, AGENT_SIGN_INS, AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import type { TenantContext } from '../src/shared/infrastructure/tenancy/tenant-context.js';
 import { TENANT_CONTEXT } from '../src/shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { DomainContextFactory } from '../src/shared/kernel/domain-context.js';
@@ -270,6 +272,29 @@ describe('the agent profile through the app (ADR-0102 §8)', () => {
       ]);
       expect(JSON.stringify(res.body)).not.toContain('subject-canary');
       expect(JSON.stringify((await w.as(w.http.get('/v1/me'), ada).expect(200)).body)).not.toContain(profile.email ?? '@');
+    });
+
+    // ADR-0102 §4.2: the store of the last sign-ins failing never takes the profile down. The field is always answered (the contract): `null` for every identity.
+    it('answers the profile without any last sign-in when the sign-ins cannot be read, and logs the agent id only', async () => {
+      const signIns = w.app.get<AgentSignIns>(AGENT_SIGN_INS);
+      const signedIn = { provider: 'profile-one', subject: 'ada-one-subject-canary' };
+      // A recorded instant, so the null below is the failed read and not an empty store.
+      await w.app.get<TenantContext>(TENANT_CONTEXT).run(TEST_TENANT_ID, () => signIns.record(w.ada, signedIn, new Date('2026-11-06T17:05:00.000Z')));
+      const ada = await sessionToken(w.ada, signedIn.provider, signedIn.subject);
+      const lines: string[] = [];
+      vi.spyOn(signIns, 'of').mockRejectedValueOnce(new Error('database unavailable'));
+      vi.spyOn(Logger.prototype, 'warn').mockImplementation((message: unknown) => void lines.push(String(message)));
+      try {
+        const res = await w.as(w.http.get('/v1/me/profile'), ada).expect(200);
+        const profile = agentProfileSchema.parse(res.body);
+        expect(profile.identities.map((identity) => [identity.provider, identity.lastSignInAt])).toEqual([['profile-one', null], ['profile-two', null]]);
+        expect(lines).toContain(`agent_sign_ins_not_read agentId=${w.ada}`);
+        expect(lines.join('\n')).not.toMatch(/subject-canary|@/);
+        expect((await profileOf(ada)).identities.map((identity) => identity.lastSignInAt)).toEqual(['2026-11-06T17:05:00.000Z', null]); // the next read has it again
+      } finally {
+        vi.restoreAllMocks();
+        await w.app.get<TenantContext>(TENANT_CONTEXT).run(TEST_TENANT_ID, () => signIns.forget(w.ada, [signedIn]));
+      }
     });
 
     it('never unlinks the identity of the current session, unlinks another one, and fails closed when the token names no session', async () => {

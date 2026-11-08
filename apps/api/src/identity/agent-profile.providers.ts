@@ -159,7 +159,8 @@ export const AGENT_PROFILE_PROVIDERS: Provider[] = [
   { provide: TenantProfileDirectory, useFactory: (tenants: TenantRepository) => new TenantProfileDirectory(tenants), inject: [TENANT_REPOSITORY] },
   {
     provide: GetOwnProfile,
-    useFactory: (agents: AgentRepository, policy: AgentProfilePolicy, providers: AgentIdentityProviderRepository, signIns: AgentSignIns) => new GetOwnProfile(agents, policy, providers, signIns),
+    useFactory: (agents: AgentRepository, policy: AgentProfilePolicy, providers: AgentIdentityProviderRepository, signIns: AgentSignIns) =>
+      new GetOwnProfile(agents, policy, providers, signIns, new NestAppLogger(GetOwnProfile.name)),
     inject: [AGENT_REPOSITORY, AgentProfilePolicy, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_SIGN_INS],
   },
   {

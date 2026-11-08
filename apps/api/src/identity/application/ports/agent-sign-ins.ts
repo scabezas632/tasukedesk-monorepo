@@ -13,7 +13,13 @@ export interface IdentitySignIn {
  * opened with that identity (ADR-0040): the bridge, the OIDC code flow, an invitation redeemed; a refresh, the token exchange and a link are none.
  *
  * Kept apart from the agent on purpose: a save of the agent rewrites its identities, so an instant kept there would be lost to a concurrent save. It is security data,
- * not personalization: the erasure of the profile (§9.2) keeps it, and it goes when the agent no longer holds the identity (`forget`, on unlink).
+ * not personalization: the erasure of the profile (§9.2) keeps it, and it goes when the agent no longer holds the identity (`forget`).
+ *
+ * The agent's own unlink (`UnlinkOwnIdentity`, §4.5) is the only way an identity leaves an agent today, and it forgets the row in its unit of work: `Agent.unlinkIdentity`
+ * has no use case, agents and organizations are never deleted, deactivation and the §9.2 erasure keep the identities, a provider disabled or deleted keeps the
+ * identities linked through it (and their rows, as the profile still lists them), and every link only adds one. A new way that takes an identity away from an agent
+ * forgets its row in the same unit of work. As a second line, the profile reads the rows of the identities the agent holds now only (provider AND subject), so a row
+ * left behind never surfaces.
  */
 export interface AgentSignIns {
   /** Notes that `identity` of the agent signed in at `at`. Idempotent per identity; an earlier instant never replaces a later one. */

@@ -1,3 +1,4 @@
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -12,7 +13,7 @@ import type { AgentRepository } from '../domain/agent.repository.js';
 import type { AgentNotFoundError } from '../domain/identity.errors.js';
 import type { AgentProfilePolicy } from './agent-profile.policy.js';
 import { loadAgent } from './load-agent.js';
-import type { AgentSignIns } from './ports/agent-sign-ins.js';
+import type { AgentSignIns, IdentitySignIn } from './ports/agent-sign-ins.js';
 
 export interface GetOwnProfileQuery {
   readonly actor: ActorRef;
@@ -30,8 +31,11 @@ export interface ProfileIdentity {
   readonly accountManagementUrl: string | null;
   /** Whether the request's session signed in with it (it cannot be unlinked). */
   readonly current: boolean;
-  /** §4.2: when a panel session was last opened with it; `null` when none was recorded (never since this was kept, or never at all). */
-  readonly lastSignInAt: Date | null;
+  /**
+   * §4.2: when a panel session was last opened with it; `null` when none was recorded (never since this was kept, or never at all). Left out when the sign-ins could
+   * not be read: unknown, which is not «none recorded».
+   */
+  readonly lastSignInAt?: Date | null;
 }
 
 export interface OwnProfile {
@@ -55,6 +59,8 @@ export class GetOwnProfile {
     private readonly policy: AgentProfilePolicy,
     private readonly providers: Pick<AgentIdentityProviderRepository, 'list'>,
     private readonly signIns: Pick<AgentSignIns, 'of'>,
+    /** Says that the sign-ins could not be read (§4.2), with the agent's id only. */
+    private readonly logger: AppLogger,
   ) {}
 
   async execute(query: GetOwnProfileQuery): Promise<Result<OwnProfile, GetOwnProfileError>> {
@@ -66,9 +72,10 @@ export class GetOwnProfile {
     const agent = loaded.unwrap().toSnapshot();
     const providers = new Map((await this.providers.list()).map((provider) => [provider.slug, provider]));
     const session = query.currentSession;
-    const signIns = await this.signIns.of(agent.id);
-    const lastSignInOf = (identity: LinkedIdentity): Date | null =>
-      signIns.find((signIn) => signIn.provider === identity.provider && signIn.subject === identity.subject)?.at ?? null;
+    const signIns = await this.signInsOf(agent.id);
+    // Read for the identities the agent holds now, by provider AND subject: a row left for one it no longer holds never surfaces, not even on another account it holds at that provider.
+    const lastSignInOf = (identity: LinkedIdentity): Pick<ProfileIdentity, 'lastSignInAt'> =>
+      signIns === null ? {} : { lastSignInAt: signIns.find((signIn) => signIn.provider === identity.provider && signIn.subject === identity.subject)?.at ?? null };
     const identities = agent.identities.map((identity): ProfileIdentity => {
       const provider = providers.get(identity.provider);
       return {
@@ -77,7 +84,7 @@ export class GetOwnProfile {
         kind: provider?.kind ?? null,
         accountManagementUrl: provider?.accountManagementUrl() ?? null,
         current: session !== null && session.provider === identity.provider && session.subject === identity.subject,
-        lastSignInAt: lastSignInOf(identity),
+        ...lastSignInOf(identity),
       };
     });
     const managing = identities.filter((identity) => identity.kind !== null && managesDisplayName(identity.kind));
@@ -91,5 +98,18 @@ export class GetOwnProfile {
       preferences: agent.preferences,
       identities,
     });
+  }
+
+  /**
+   * §4.2: the instants are a detail of the page, so a store that does not answer never fails the profile: `null` here, no `lastSignInAt` in the answer, and that is
+   * said once with the agent's id only, never a subject, an e-mail or a name (golden rule 7).
+   */
+  private async signInsOf(agentId: string): Promise<readonly IdentitySignIn[] | null> {
+    try {
+      return await this.signIns.of(agentId);
+    } catch {
+      this.logger.warn('agent_sign_ins_not_read', { agentId });
+      return null;
+    }
   }
 }

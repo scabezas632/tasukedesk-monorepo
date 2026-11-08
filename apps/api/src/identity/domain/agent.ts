@@ -178,6 +178,7 @@ export class Agent extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
+  /** No use case calls it yet (tests arrange with it). One that does forgets the identity's last sign-in in its unit of work, as the agent's own unlink does (ADR-0102 §4.2). */
   unlinkIdentity(identity: LinkedIdentity, ctx: DomainContext): Result<void, IdentityNotLinkedError> {
     const index = this.indexOfIdentity(identity);
     if (index < 0) return Err(new IdentityNotLinkedError(identity.provider));

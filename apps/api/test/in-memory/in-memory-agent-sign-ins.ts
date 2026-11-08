@@ -13,6 +13,8 @@ export class InMemoryAgentSignIns implements AgentSignIns {
   private readonly rows = new TenantRows<Row>();
   /** Makes `record` fail as a store that does not answer would: the sign-in must go on without the note. */
   failRecords = false;
+  /** Makes `of` fail as a store that does not answer would: the profile must still be read, without the instants. */
+  failReads = false;
 
   record(agentId: string, identity: LinkedIdentity, at: Date): Promise<void> {
     if (this.failRecords) return Promise.reject(new Error('database unavailable'));
@@ -23,6 +25,7 @@ export class InMemoryAgentSignIns implements AgentSignIns {
   }
 
   of(agentId: string): Promise<readonly IdentitySignIn[]> {
+    if (this.failReads) return Promise.reject(new Error('database unavailable'));
     return Promise.resolve(this.rows.values().filter((row) => row.agentId === agentId).map(({ provider, subject, at }) => ({ provider, subject, at })));
   }
 

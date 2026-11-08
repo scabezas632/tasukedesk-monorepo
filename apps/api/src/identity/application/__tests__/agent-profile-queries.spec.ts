@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryAgentAvatarStore } from '../../../../test/fakes/fake-agent-avatar-ports.js';
@@ -39,10 +40,12 @@ describe('agent profile queries and session-bound commands (ADR-0102 §4, §8)',
   let avatars: InMemoryAgentAvatarStore;
   let contexts: DefaultDomainContextFactory;
   let signIns: InMemoryAgentSignIns;
+  let logger: FakeAppLogger;
 
   beforeEach(() => {
     agents = new InMemoryAgentRepository();
     signIns = new InMemoryAgentSignIns();
+    logger = new FakeAppLogger();
     providers = new InMemoryAgentIdentityProviderRepository();
     avatars = new InMemoryAgentAvatarStore();
     contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
@@ -57,7 +60,7 @@ describe('agent profile queries and session-bound commands (ADR-0102 §4, §8)',
     agents.outbox.length = 0;
     return (await agents.findById(agent.id)).unwrap();
   };
-  const profile = () => new GetOwnProfile(agents, new AgentProfilePolicy(), providers, signIns);
+  const profile = () => new GetOwnProfile(agents, new AgentProfilePolicy(), providers, signIns, logger);
 
   describe('GetOwnProfile', () => {
     it('answers the agent its own profile: name and its source, e-mail, avatar, preferences and identities without subjects', async () => {
@@ -87,6 +90,34 @@ describe('agent profile queries and session-bound commands (ADR-0102 §4, §8)',
       await signIns.record(grace.id, { provider: 'gone', subject: 'y' }, second);
       const answer = expectOk(await profile().execute({ actor: actorOf(ada), currentSession: null }));
       expect(answer.identities.map((identity) => [identity.provider, identity.lastSignInAt])).toEqual([['acme-sso', first], ['acme-sso', second], ['gone', null]]);
+    });
+
+    // ADR-0102 §4.2: the instants are read for the identities the agent holds now, matched by provider AND subject, so a row left behind for one it no longer holds
+    // never surfaces, not even on another account it holds at the same provider.
+    it('never reports the sign-in of an identity the agent no longer holds', async () => {
+      expectOk(await providers.save(expectOk(AgentIdentityProvider.createOidc(oidc(), system()))));
+      const ada = await anAgent([{ provider: 'acme-sso', subject: 's-1' }]);
+      await signIns.record(ada.id, { provider: 'acme-sso', subject: 's-unlinked' }, new Date('2026-11-06T17:05:00.000Z'));
+      await signIns.record(ada.id, { provider: 'gone', subject: 'x' }, new Date('2026-11-06T17:05:00.000Z'));
+      const answer = expectOk(await profile().execute({ actor: actorOf(ada), currentSession: null }));
+      expect(answer.identities.map((identity) => [identity.provider, identity.lastSignInAt])).toEqual([['acme-sso', null]]);
+    });
+
+    // ADR-0102 §4.2: the instants are a detail of the page; a store of sign-ins that does not answer never takes the profile down with it.
+    it('answers the profile without any last sign-in when the sign-ins cannot be read, and says so with the agent id only', async () => {
+      expectOk(await providers.save(expectOk(AgentIdentityProvider.createOidc(oidc(), system()))));
+      const ada = await anAgent([{ provider: 'acme-sso', subject: 's-1' }, { provider: 'gone', subject: 'x' }]);
+      await signIns.record(ada.id, { provider: 'acme-sso', subject: 's-1' }, new Date('2026-11-06T17:05:00.000Z'));
+      signIns.failReads = true;
+      const answer = expectOk(await profile().execute({ actor: actorOf(ada), currentSession: { provider: 'acme-sso', subject: 's-1' } }));
+      expect(answer).toMatchObject({ id: ada.id, displayName: 'Ada', displayNameProvider: 'acme-sso', email: 'ada@example.test' });
+      expect(answer.identities).toEqual([
+        { provider: 'acme-sso', providerDisplayName: 'Acme SSO', kind: 'OIDC', accountManagementUrl: null, current: true },
+        { provider: 'gone', providerDisplayName: null, kind: null, accountManagementUrl: null, current: false },
+      ]);
+      expect(answer.identities.some((identity) => 'lastSignInAt' in identity)).toBe(false); // unknown, not «none recorded» (null)
+      expect(logger.warnings).toEqual([{ event: 'agent_sign_ins_not_read', fields: { agentId: ada.id } }]);
+      expect(JSON.stringify(logger.lines())).not.toMatch(/s-1|ada@example|Ada/);
     });
 
     it('says nobody syncs the name when no trusted provider holds an identity, and marks no identity current without a session', async () => {
