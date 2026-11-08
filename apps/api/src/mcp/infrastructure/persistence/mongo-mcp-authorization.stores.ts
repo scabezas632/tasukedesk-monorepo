@@ -32,6 +32,8 @@ function transactionOf(doc: McpAuthorizationTransactionDoc): McpAuthorizationTra
     issuer: doc.issuer,
     createdAt: doc.createdAt,
     expiresAt: doc.expiresAt,
+    // A transaction stored before the browser binding existed has none: no presented binding ever matches the empty digest, so it cannot continue.
+    browserHash: doc.browserHash ?? '',
     ...(doc.identity === undefined || doc.identity === null ? {} : { identity: identityOf(doc.identity) }),
     ...(doc.csrfHash === undefined || doc.csrfHash === null ? {} : { csrfHash: doc.csrfHash }),
   };
@@ -56,6 +58,7 @@ export class MongoMcpAuthorizationTransactionStore implements McpAuthorizationTr
         issuer: transaction.issuer,
         createdAt: transaction.createdAt,
         expiresAt: transaction.expiresAt,
+        browserHash: transaction.browserHash,
       },
     ]);
   }
@@ -74,6 +77,11 @@ export class MongoMcpAuthorizationTransactionStore implements McpAuthorizationTr
 
   async consume(idHash: string, csrfHash: string, now: Date): Promise<Option<McpAuthorizationTransaction>> {
     const doc = await this.model.findOneAndDelete({ _id: idHash, csrfHash, expiresAt: { $gt: now }, identity: { $ne: null } }).lean<McpAuthorizationTransactionDoc>().exec();
+    return doc === null ? None : Some(transactionOf(doc));
+  }
+
+  async cancel(idHash: string, now: Date): Promise<Option<McpAuthorizationTransaction>> {
+    const doc = await this.model.findOneAndDelete({ _id: idHash, expiresAt: { $gt: now }, identity: null }).lean<McpAuthorizationTransactionDoc>().exec();
     return doc === null ? None : Some(transactionOf(doc));
   }
 }

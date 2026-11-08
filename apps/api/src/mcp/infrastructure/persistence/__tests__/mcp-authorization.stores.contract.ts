@@ -19,6 +19,7 @@ const transaction = (idHash: string): McpAuthorizationTransaction => ({
   issuer: 'https://acme.desk.example.com',
   createdAt: at(0),
   expiresAt: at(600),
+  browserHash: 'f'.repeat(64),
 });
 
 export interface McpAuthorizationTransactionStoreWorld {
@@ -59,6 +60,18 @@ export function mcpAuthorizationTransactionStoreContract(make: () => Promise<Mcp
       const [first, second] = await Promise.all([world.store.consume('a'.repeat(64), 'c'.repeat(64), at(2)), world.store.consume('a'.repeat(64), 'c'.repeat(64), at(2))]);
       expect([first?.isSome(), second?.isSome()].filter(Boolean)).toHaveLength(1);
       expect((await world.store.find('a'.repeat(64), at(3))).isNone()).toBe(true);
+    });
+
+    it('is cancelled once while no sign-in bound it, never after, and never once expired', async () => {
+      await world.store.save(transaction('a'.repeat(64)));
+      const [first, second] = await Promise.all([world.store.cancel('a'.repeat(64), at(1)), world.store.cancel('a'.repeat(64), at(1))]);
+      expect([first?.isSome(), second?.isSome()].filter(Boolean)).toHaveLength(1);
+      expect((await world.store.find('a'.repeat(64), at(2))).isNone()).toBe(true);
+      await world.store.save(transaction('b'.repeat(64)));
+      await world.store.bindIdentity('b'.repeat(64), ADA, 'c'.repeat(64), at(1));
+      expect((await world.store.cancel('b'.repeat(64), at(2))).isNone()).toBe(true);
+      await world.store.save(transaction('e'.repeat(64)));
+      expect((await world.store.cancel('e'.repeat(64), at(600))).isNone()).toBe(true);
     });
   });
 }

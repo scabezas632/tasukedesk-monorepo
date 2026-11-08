@@ -7,6 +7,18 @@ import { z } from 'zod';
  */
 export const MCP_AUTHORIZATION_PANEL_PATHS = { consent: '/oauth/consent', error: '/oauth/error' } as const;
 
+/**
+ * The browser binding of an authorization in progress: `/v1/oauth/authorize` sets this cookie (Secure, HttpOnly, SameSite=Lax, `Path=/`, as long as the
+ * transaction lives) on the browser that started it, and every call of the consent API must carry its value in `MCP_AUTHORIZATION_BROWSER_HEADER` (the panel
+ * BFF reads the cookie of the same browser and forwards it, server to server). Without it, whoever saw the transaction reference (a URL in a log, the history, a
+ * screenshot) could sign in as themselves and connect someone else's AI client. The API keeps only its digest.
+ */
+export const MCP_AUTHORIZATION_BROWSER_COOKIE = '__Host-tasuke-mcp-authorization';
+/** The request header the panel BFF forwards the value of `MCP_AUTHORIZATION_BROWSER_COOKIE` in. */
+export const MCP_AUTHORIZATION_BROWSER_HEADER = 'x-tasuke-mcp-browser';
+/** The value of the browser binding: 256 random bits, base64url. */
+export const mcpBrowserBindingSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
 /** ADR-0103 §3: the scopes of this slice. `mcp:conversation` belongs to ADR-0104 and does not exist yet. */
 export const MCP_OAUTH_SCOPES = ['mcp:tickets'] as const;
 
@@ -56,6 +68,13 @@ export type McpSignInBound = z.infer<typeof mcpSignInBoundSchema>;
 /** `POST /v1/oauth/transactions/{transaction}/approval` and `/denial`: the agent's decision, with the CSRF token bound to the transaction. */
 export const mcpConsentDecisionRequestSchema = z.strictObject({ csrfToken: z.string().min(1).max(256) }).meta({ id: 'McpConsentDecisionRequest' });
 export type McpConsentDecisionRequest = z.infer<typeof mcpConsentDecisionRequestSchema>;
+
+/**
+ * `POST /v1/oauth/transactions/{transaction}/denial`: the agent declines, or cancels before signing in (no CSRF token exists yet then). Once an identity is bound,
+ * the CSRF token is required, as for the approval.
+ */
+export const mcpConsentDenialRequestSchema = z.strictObject({ csrfToken: z.string().min(1).max(256).optional() }).meta({ id: 'McpConsentDenialRequest' });
+export type McpConsentDenialRequest = z.infer<typeof mcpConsentDenialRequestSchema>;
 
 /** Where the panel sends the browser after a decision: the AI client's redirect URI with `code`, `state` and `iss`, or with `error=access_denied`. */
 export const mcpConsentDecisionSchema = z.object({ redirectTo: z.string() }).meta({ id: 'McpConsentDecision' });

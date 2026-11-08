@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { CompleteOidcSignIn } from '../../identity/application/complete-oidc-sign-in.js';
 import type { StartOidcSignIn } from '../../identity/application/start-oidc-sign-in.js';
 import { AuthenticationFailedError, RateLimitedError } from '../../identity/domain/identity.errors.js';
@@ -50,5 +50,11 @@ export class CryptoMcpOAuthSecrets implements McpOAuthSecrets {
 
   digestOf(value: string): string {
     return createHash('sha256').update(value).digest('hex');
+  }
+
+  sameDigest(a: string, b: string): boolean {
+    const left = Buffer.from(a);
+    const right = Buffer.from(b);
+    return left.length === right.length && timingSafeEqual(left, right);
   }
 }

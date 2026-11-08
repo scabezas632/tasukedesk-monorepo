@@ -3581,6 +3581,14 @@ export interface McpConsentDecisionRequest {
   csrfToken: string;
 }
 
+export interface McpConsentDenialRequest {
+  /**
+     * @minLength 1
+     * @maxLength 256
+     */
+  csrfToken?: string;
+}
+
 export interface McpSignInBound {
   csrfToken: string;
 }

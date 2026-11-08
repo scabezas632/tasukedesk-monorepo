@@ -16,9 +16,13 @@ export { configureMcpClientsRequestSchema, getTicketToolArgumentsSchema, getTick
 export type { ConfigureMcpClientsRequest, GetTicketToolArguments, GetTicketToolResult, McpClientId, McpClients, McpClientStanding, McpClientUnavailableReason } from './mcp.js';
 export {
   bindMcpSignInRequestSchema,
+  MCP_AUTHORIZATION_BROWSER_COOKIE,
+  MCP_AUTHORIZATION_BROWSER_HEADER,
   MCP_AUTHORIZATION_PANEL_PATHS,
   MCP_OAUTH_SCOPES,
+  mcpBrowserBindingSchema,
   mcpConsentDecisionRequestSchema,
+  mcpConsentDenialRequestSchema,
   mcpConsentDecisionSchema,
   mcpConsentSchema,
   mcpSignInBoundSchema,
@@ -31,6 +35,7 @@ export type {
   McpConsent,
   McpConsentDecision,
   McpConsentDecisionRequest,
+  McpConsentDenialRequest,
   McpSignInBound,
   McpTransactionPath,
   OAuthAuthorizationServerMetadata,

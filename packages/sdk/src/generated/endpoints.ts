@@ -146,6 +146,7 @@ import type {
   McpConsent,
   McpConsentDecision,
   McpConsentDecisionRequest,
+  McpConsentDenialRequest,
   McpSignInBound,
   Me,
   MessageCreated,
@@ -4180,7 +4181,7 @@ export const getMcpAuthorizationTransactionsDenyUrl = (transaction: string,) => 
 }
 
 export const mcpAuthorizationTransactionsDeny = async (transaction: string,
-    mcpConsentDecisionRequest: McpConsentDecisionRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<McpConsentDecision> => {
+    mcpConsentDenialRequest: McpConsentDenialRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<McpConsentDecision> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -4201,7 +4202,7 @@ return tasukeFetch<McpConsentDecision>(getMcpAuthorizationTransactionsDenyUrl(tr
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(mcpConsentDecisionRequest)
+    body: JSON.stringify(mcpConsentDenialRequest)
   }
 );}
 

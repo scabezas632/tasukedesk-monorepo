@@ -38,6 +38,13 @@ export class InMemoryMcpAuthorizationTransactionStore implements McpAuthorizatio
     return Promise.resolve(Some(row));
   }
 
+  cancel(idHash: string, now: Date): Promise<Option<McpAuthorizationTransaction>> {
+    const row = this.rows.get(idHash);
+    if (row === undefined || row.expiresAt <= now || row.identity !== undefined) return Promise.resolve(None);
+    this.rows.delete(idHash);
+    return Promise.resolve(Some(row));
+  }
+
   size(): number {
     return this.rows.size;
   }

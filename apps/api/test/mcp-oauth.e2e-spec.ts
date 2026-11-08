@@ -1,5 +1,5 @@
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
-import { agentSessionSchema, identityProviderCreatedSchema, mcpConsentDecisionSchema, mcpConsentSchema, mcpSignInBoundSchema, oidcAuthorizationSchema, problemDetailsSchema } from '@tasuke/contracts';
+import { agentSessionSchema, identityProviderCreatedSchema, MCP_AUTHORIZATION_BROWSER_COOKIE, MCP_AUTHORIZATION_BROWSER_HEADER, mcpConsentDecisionSchema, mcpConsentSchema, mcpSignInBoundSchema, oidcAuthorizationSchema, problemDetailsSchema } from '@tasuke/contracts';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -85,7 +85,18 @@ describe('MCP authorization server: metadata, /v1/oauth/authorize and the consen
   });
 
   const transactionOf = (location: string | undefined): string => new URL(location ?? '', ORIGIN).searchParams.get('transaction') ?? '';
+  /** The value of the browser binding cookie `/v1/oauth/authorize` set, which the panel BFF forwards in its header. */
+  const bindingOf = (res: request.Response): string => {
+    const cookies = ([] as string[]).concat(res.headers['set-cookie'] ?? []);
+    const cookie = cookies.find((entry) => entry.startsWith(`${MCP_AUTHORIZATION_BROWSER_COOKIE}=`)) ?? '';
+    return cookie.slice(MCP_AUTHORIZATION_BROWSER_COOKIE.length + 1).split(';')[0] ?? '';
+  };
   const authorize = (query = authorizeQuery()) => http.get('/v1/oauth/authorize').query(query);
+  /** An authorization started by one browser: its transaction reference and the browser binding its cookie carries. */
+  const started = async (query = authorizeQuery()): Promise<{ transaction: string; browser: Record<string, string> }> => {
+    const res = await authorize(query).expect(302);
+    return { transaction: transactionOf(res.headers['location']), browser: { [MCP_AUTHORIZATION_BROWSER_HEADER]: bindingOf(res) } };
+  };
   const genericErrorOf = (res: request.Response): void => {
     expect(res.status).toBe(302);
     const location = new URL(res.headers['location'] ?? '', ORIGIN);
@@ -93,10 +104,13 @@ describe('MCP authorization server: metadata, /v1/oauth/authorize and the consen
     expect(res.headers['location']?.startsWith('/oauth/error?reference=')).toBe(true); // relative: the Host header is never copied
   };
   /** The panel's part: start the sign-in for the transaction, sign in at the provider, bind the return. Answers the CSRF token. */
-  const signIn = async (transaction: string): Promise<string> => {
-    const started = oidcAuthorizationSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/sign-in`).send({ provider: 'acme-entra', redirectUri: CALLBACK }).expect(201)).body);
-    const { code, state } = idp.authorize(started.authorizationUrl, { subject: 'subject-of-ada' });
-    return mcpSignInBoundSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/identity`).send({ state, code }).expect(200)).body).csrfToken;
+  const signIn = async (transaction: string, browser: Record<string, string>): Promise<string> => {
+    const begun = oidcAuthorizationSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/sign-in`).set(browser).send({ provider: 'acme-entra', redirectUri: CALLBACK }).expect(201)).body);
+    const { code, state } = idp.authorize(begun.authorizationUrl, { subject: 'subject-of-ada' });
+    return mcpSignInBoundSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/identity`).set(browser).send({ state, code }).expect(200)).body).csrfToken;
+  };
+  const refusedAs = (res: request.Response): void => {
+    expect([res.status, problemDetailsSchema.parse(res.body).code]).toEqual([400, 'MCP_AUTHORIZATION_FAILED']);
   };
 
   it('publishes the RFC 8414 metadata at the root, built from the configuration', async () => {
@@ -121,13 +135,14 @@ describe('MCP authorization server: metadata, /v1/oauth/authorize and the consen
     const res = await authorize().expect(302);
     expect(res.headers['location']?.startsWith('/oauth/consent?transaction=')).toBe(true);
     const transaction = transactionOf(res.headers['location']);
-    expect(mcpConsentSchema.parse((await http.get(`/v1/oauth/transactions/${transaction}`).expect(200)).body)).toMatchObject({ status: 'AWAITING_SIGN_IN', clientName: 'Claude', redirectHost: 'claude.ai', agentName: null, scopes: ['mcp:tickets'] });
+    const browser = { [MCP_AUTHORIZATION_BROWSER_HEADER]: bindingOf(res) };
+    expect(mcpConsentSchema.parse((await http.get(`/v1/oauth/transactions/${transaction}`).set(browser).expect(200)).body)).toMatchObject({ status: 'AWAITING_SIGN_IN', clientName: 'Claude', redirectHost: 'claude.ai', agentName: null, scopes: ['mcp:tickets'] });
 
-    const csrfToken = await signIn(transaction);
+    const csrfToken = await signIn(transaction, browser);
     expect(await testApp.get<Connection>(DIRECTORY_CONNECTION).collection('agent_sessions').countDocuments({})).toBe(0);
-    expect(mcpConsentSchema.parse((await http.get(`/v1/oauth/transactions/${transaction}`).expect(200)).body)).toMatchObject({ status: 'AWAITING_CONSENT', agentName: 'Ada' });
+    expect(mcpConsentSchema.parse((await http.get(`/v1/oauth/transactions/${transaction}`).set(browser).expect(200)).body)).toMatchObject({ status: 'AWAITING_CONSENT', agentName: 'Ada' });
 
-    const { redirectTo } = mcpConsentDecisionSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/approval`).send({ csrfToken }).expect(200)).body);
+    const { redirectTo } = mcpConsentDecisionSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/approval`).set(browser).send({ csrfToken }).expect(200)).body);
     const back = new URL(redirectTo);
     expect([`${back.origin}${back.pathname}`, back.searchParams.get('state'), back.searchParams.get('iss')]).toEqual(['https://claude.ai/api/mcp/auth_callback', 'claude-state', ORIGIN]);
     const code = back.searchParams.get('code') ?? '';
@@ -158,26 +173,67 @@ describe('MCP authorization server: metadata, /v1/oauth/authorize and the consen
   });
 
   it('answers every refusal of the consent API with the one Problem MCP_AUTHORIZATION_FAILED', async () => {
-    const transaction = transactionOf((await authorize().expect(302)).headers['location']);
-    const forged = await http.post(`/v1/oauth/transactions/${transaction}/approval`).send({ csrfToken: 'forged' }).expect(400);
+    const { transaction, browser } = await started();
+    const forged = await http.post(`/v1/oauth/transactions/${transaction}/approval`).set(browser).send({ csrfToken: 'forged' }).expect(400);
     expect(problemDetailsSchema.parse(forged.body).code).toBe('MCP_AUTHORIZATION_FAILED');
-    const unknown = await http.get(`/v1/oauth/transactions/${randomBytes(32).toString('base64url')}`).expect(400);
+    const unknown = await http.get(`/v1/oauth/transactions/${randomBytes(32).toString('base64url')}`).set(browser).expect(400);
     expect([unknown.headers['content-type'], problemDetailsSchema.parse(unknown.body).code]).toEqual([expect.stringContaining('application/problem+json'), 'MCP_AUTHORIZATION_FAILED']);
   });
 
   it('never opens a panel session with a sign-in started for an authorization', async () => {
-    const transaction = transactionOf((await authorize().expect(302)).headers['location']);
-    const started = oidcAuthorizationSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/sign-in`).send({ provider: 'acme-entra', redirectUri: CALLBACK }).expect(201)).body);
-    const { code, state } = idp.authorize(started.authorizationUrl, { subject: 'subject-of-ada' });
+    const { transaction, browser } = await started();
+    const begun = oidcAuthorizationSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/sign-in`).set(browser).send({ provider: 'acme-entra', redirectUri: CALLBACK }).expect(201)).body);
+    const { code, state } = idp.authorize(begun.authorizationUrl, { subject: 'subject-of-ada' });
     const res = await http.post('/v1/auth/oidc/sessions').send({ state, code });
     expect([res.status, problemDetailsSchema.parse(res.body).code]).toEqual([401, 'AUTHENTICATION_FAILED']);
     expect(agentSessionSchema.safeParse(res.body).success).toBe(false);
   });
 
   it('denies: back to Claude with error=access_denied', async () => {
-    const transaction = transactionOf((await authorize().expect(302)).headers['location']);
-    const csrfToken = await signIn(transaction);
-    const back = new URL(mcpConsentDecisionSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/denial`).send({ csrfToken }).expect(200)).body).redirectTo);
+    const { transaction, browser } = await started();
+    const csrfToken = await signIn(transaction, browser);
+    const back = new URL(mcpConsentDecisionSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/denial`).set(browser).send({ csrfToken }).expect(200)).body).redirectTo);
     expect([back.searchParams.get('error'), back.searchParams.get('code')]).toEqual(['access_denied', null]);
+  });
+
+  it('sets the browser binding as a __Host- cookie, Secure, HttpOnly, SameSite=Lax, for as long as the transaction lives', async () => {
+    const res = await authorize().expect(302);
+    const cookie = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((entry) => entry.startsWith(`${MCP_AUTHORIZATION_BROWSER_COOKIE}=`)) ?? '';
+    expect(bindingOf(res)).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(cookie.split('; ').slice(1).sort()).toEqual(['HttpOnly', 'Max-Age=600', 'Path=/', 'SameSite=Lax', 'Secure'].sort());
+    const stored = await testApp.get<Connection>(DIRECTORY_CONNECTION).collection('mcp_authorization_transactions').findOne({});
+    expect(JSON.stringify(stored)).not.toContain(bindingOf(res)); // only its digest
+  });
+
+  it('binds the transaction to the browser that started it: another one, with the reference but not the binding, can neither read, sign in, bind nor decide', async () => {
+    const { transaction, browser } = await started();
+    const stranger = { [MCP_AUTHORIZATION_BROWSER_HEADER]: bindingOf(await authorize().expect(302)) }; // a binding of ANOTHER transaction
+    for (const others of [{}, stranger]) {
+      refusedAs(await http.get(`/v1/oauth/transactions/${transaction}`).set(others));
+      refusedAs(await http.post(`/v1/oauth/transactions/${transaction}/sign-in`).set(others).send({ provider: 'acme-entra', redirectUri: CALLBACK }));
+    }
+    // The stranger signs in as themselves with a sign-in of their own and tries to bind it to the victim's transaction.
+    const begun = oidcAuthorizationSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/sign-in`).set(browser).send({ provider: 'acme-entra', redirectUri: CALLBACK }).expect(201)).body);
+    const { code, state } = idp.authorize(begun.authorizationUrl, { subject: 'subject-of-ada' });
+    refusedAs(await http.post(`/v1/oauth/transactions/${transaction}/identity`).set(stranger).send({ state, code }));
+    const csrfToken = mcpSignInBoundSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/identity`).set(browser).send({ state, code }).expect(200)).body).csrfToken;
+    refusedAs(await http.post(`/v1/oauth/transactions/${transaction}/approval`).set(stranger).send({ csrfToken }));
+    refusedAs(await http.post(`/v1/oauth/transactions/${transaction}/denial`).set(stranger).send({ csrfToken }));
+    await http.post(`/v1/oauth/transactions/${transaction}/approval`).set(browser).send({ csrfToken }).expect(200); // the browser that started it still can
+  });
+
+  it('cancels before signing in: back to Claude with error=access_denied, state and iss', async () => {
+    const { transaction, browser } = await started();
+    const back = new URL(mcpConsentDecisionSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/denial`).set(browser).send({}).expect(200)).body).redirectTo);
+    expect([back.searchParams.get('error'), back.searchParams.get('state'), back.searchParams.get('iss')]).toEqual(['access_denied', 'claude-state', ORIGIN]);
+    refusedAs(await http.get(`/v1/oauth/transactions/${transaction}`).set(browser)); // taken
+  });
+
+  it('sends the client back with error=access_denied when its approval can no longer be honoured (the client was disabled meanwhile)', async () => {
+    const { transaction, browser } = await started();
+    const csrfToken = await signIn(transaction, browser);
+    await http.put('/v1/mcp-clients').set(admin).send({ clients: [] }).expect(200);
+    const back = new URL(mcpConsentDecisionSchema.parse((await http.post(`/v1/oauth/transactions/${transaction}/approval`).set(browser).send({ csrfToken }).expect(200)).body).redirectTo);
+    expect([back.searchParams.get('error'), back.searchParams.get('code'), back.searchParams.get('state'), back.searchParams.get('iss')]).toEqual(['access_denied', null, 'claude-state', ORIGIN]);
   });
 });

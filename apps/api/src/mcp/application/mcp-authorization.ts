@@ -80,9 +80,13 @@ export class McpAuthorization {
 
   /**
    * Step 1: validates the request against the closed client list, its exact redirect, PKCE S256, the organization's resource and the scopes; the client must be
-   * enabled in `mcpClients`. Keeps the transaction and answers its reference (in the clear only here: the panel's URL carries it).
+   * enabled in `mcpClients`. Keeps the transaction and answers its reference (in the clear only here: the panel's URL carries it) and the browser binding the
+   * endpoint sets as a cookie on the browser that called it: every later step must present it.
    */
-  async start(organization: Option<McpOrganization>, request: McpAuthorizationRequest): Promise<Result<{ readonly transaction: string }, McpAuthorizationFailedError>> {
+  async start(
+    organization: Option<McpOrganization>,
+    request: McpAuthorizationRequest,
+  ): Promise<Result<{ readonly transaction: string; readonly browserBinding: string }, McpAuthorizationFailedError>> {
     if (organization.isNone()) return failed('UNKNOWN_ORGANIZATION');
     const { tenantId, origin } = organization.unwrap();
     const client = request.clientId === undefined ? undefined : mcpOAuthClientOf(request.clientId, this.deps.preRegisteredClaudeClientId);
@@ -96,6 +100,7 @@ export class McpAuthorization {
     if (request.state === undefined || request.state === '' || request.state.length > MAX_STATE_LENGTH) return failed('STATE_REQUIRED');
     if (!(await this.deps.clients.isEnabled(client.mcpClient))) return failed('CLIENT_DISABLED');
     const reference = this.deps.secrets.random();
+    const browserBinding = this.deps.secrets.random();
     const now = this.deps.clock.now();
     await this.deps.transactions.save({
       idHash: this.deps.secrets.digestOf(reference),
@@ -110,13 +115,14 @@ export class McpAuthorization {
       issuer: origin,
       createdAt: now,
       expiresAt: after(now, MCP_AUTHORIZATION_TRANSACTION_TTL_SECONDS),
+      browserHash: this.deps.secrets.digestOf(browserBinding),
     });
-    return Ok({ transaction: reference });
+    return Ok({ transaction: reference, browserBinding });
   }
 
   /** What the consent shows. The transaction names its organization, which is entered here. */
-  async consent(reference: string): Promise<Result<McpConsentView, McpAuthorizationFailedError>> {
-    const found = await this.live(reference);
+  async consent(reference: string, browser: string | undefined): Promise<Result<McpConsentView, McpAuthorizationFailedError>> {
+    const found = await this.live(reference, browser);
     if (found.isErr()) return found;
     const transaction = found.unwrap();
     const client = mcpOAuthClientOf(transaction.clientId, this.deps.preRegisteredClaudeClientId);
@@ -139,12 +145,13 @@ export class McpAuthorization {
    */
   async startSignIn(input: {
     readonly reference: string;
+    readonly browser: string | undefined;
     readonly provider: string;
     readonly redirectUri: string;
     readonly redirectOrigin?: (issuer: string) => string | undefined;
     readonly selectAccount?: boolean;
   }): Promise<Result<{ readonly authorizationUrl: string; readonly expiresAt: Date }, McpSignInError>> {
-    const found = await this.live(input.reference);
+    const found = await this.live(input.reference, input.browser);
     if (found.isErr()) return found;
     const transaction = found.unwrap();
     if (transaction.identity !== undefined) return failed('TRANSACTION_SIGNED_IN');
@@ -166,8 +173,8 @@ export class McpAuthorization {
    * provisioning creates), WITHOUT opening a panel session, and the identity is bound to this transaction. Answers the CSRF token of the consent (step 4), in
    * the clear only here: the panel keeps it in its own sealed state.
    */
-  async bindSignIn(input: { readonly reference: string; readonly state: string; readonly code: string }): Promise<Result<{ readonly csrfToken: string }, McpSignInError>> {
-    const found = await this.live(input.reference);
+  async bindSignIn(input: { readonly reference: string; readonly browser: string | undefined; readonly state: string; readonly code: string }): Promise<Result<{ readonly csrfToken: string }, McpSignInError>> {
+    const found = await this.live(input.reference, input.browser);
     if (found.isErr()) return found;
     const transaction = found.unwrap();
     if (transaction.identity !== undefined) return failed('TRANSACTION_SIGNED_IN');
@@ -183,27 +190,34 @@ export class McpAuthorization {
   /**
    * Steps 4-5: the agent's decision, always interactive, with the CSRF token bound to the transaction. The transaction is taken once. Approving issues a
    * single-use code (hashed, 60 s, bound to the client, the redirect URI, the challenge and the resource) once the client is still enabled and the agent still
-   * active; the browser returns to the client with `code`, `state` and `iss` (RFC 9207). Denying returns it with `error=access_denied` (RFC 6749 §4.1.2.1).
+   * active; the browser returns to the client with `code`, `state` and `iss` (RFC 9207). Denying returns it with `error=access_denied` (RFC 6749 §4.1.2.1), and so
+   * does an approval that can no longer be honoured once the transaction was taken (the client disabled or the agent deactivated meanwhile): the client is told,
+   * never left waiting; `refusal` carries the reason for the log. Denying before signing in cancels (no CSRF token exists yet then).
    */
-  async decide(input: { readonly reference: string; readonly csrfToken: string; readonly approve: boolean }): Promise<Result<{ readonly redirectTo: string }, McpAuthorizationFailedError>> {
-    const found = await this.live(input.reference);
+  async decide(input: {
+    readonly reference: string;
+    readonly browser: string | undefined;
+    readonly csrfToken: string | undefined;
+    readonly approve: boolean;
+  }): Promise<Result<{ readonly redirectTo: string; readonly refusal?: McpAuthorizationFailureReason }, McpAuthorizationFailedError>> {
+    const found = await this.live(input.reference, input.browser);
     if (found.isErr()) return found;
-    if (found.unwrap().identity === undefined) return failed('TRANSACTION_AWAITING_SIGN_IN');
     const now = this.deps.clock.now();
+    if (found.unwrap().identity === undefined) {
+      if (input.approve) return failed('TRANSACTION_AWAITING_SIGN_IN');
+      const cancelled = await this.deps.transactions.cancel(found.unwrap().idHash, now);
+      if (cancelled.isNone()) return failed('TRANSACTION_SIGNED_IN'); // a sign-in bound it in between: the CSRF token decides now
+      return Ok({ redirectTo: deniedTo(cancelled.unwrap()) });
+    }
+    if (input.csrfToken === undefined) return failed('CSRF_MISMATCH');
     const consumed = await this.deps.transactions.consume(found.unwrap().idHash, this.deps.secrets.digestOf(input.csrfToken), now);
     if (consumed.isNone()) return failed('CSRF_MISMATCH');
     const transaction = consumed.unwrap();
     const identity = transaction.identity;
     if (identity === undefined) return failed('TRANSACTION_AWAITING_SIGN_IN');
-    const back = new URL(transaction.redirectUri);
-    if (!input.approve) {
-      back.searchParams.set('error', 'access_denied');
-      back.searchParams.set('state', transaction.state);
-      back.searchParams.set('iss', transaction.issuer);
-      return Ok({ redirectTo: back.href });
-    }
-    if (!(await this.deps.clients.isEnabled(transaction.mcpClient))) return failed('CLIENT_DISABLED');
-    if ((await this.deps.agents.actorOf(transaction.tenantId, identity.agentId)).isNone()) return failed('AGENT_UNAVAILABLE');
+    if (!input.approve) return Ok({ redirectTo: deniedTo(transaction) });
+    if (!(await this.deps.clients.isEnabled(transaction.mcpClient))) return Ok({ redirectTo: deniedTo(transaction), refusal: 'CLIENT_DISABLED' });
+    if ((await this.deps.agents.actorOf(transaction.tenantId, identity.agentId)).isNone()) return Ok({ redirectTo: deniedTo(transaction), refusal: 'AGENT_UNAVAILABLE' });
     const code = this.deps.secrets.random();
     await this.deps.codes.save({
       codeHash: this.deps.secrets.digestOf(code),
@@ -217,19 +231,34 @@ export class McpAuthorization {
       createdAt: now,
       expiresAt: after(now, MCP_AUTHORIZATION_CODE_TTL_SECONDS),
     });
+    const back = new URL(transaction.redirectUri);
     back.searchParams.set('code', code);
     back.searchParams.set('state', transaction.state);
     back.searchParams.set('iss', transaction.issuer);
     return Ok({ redirectTo: back.href });
   }
 
-  /** The transaction of a reference, alive, with its organization entered. */
-  private async live(reference: string): Promise<Result<McpAuthorizationTransaction, McpAuthorizationFailedError>> {
+  /**
+   * The transaction of a reference, alive, presented by the browser that started it (its binding, compared as digests in constant time), with its organization
+   * entered. A missing or wrong binding is the same refusal as an unknown transaction (its own reason only in the log): nothing tells the reference exists.
+   */
+  private async live(reference: string, browser: string | undefined): Promise<Result<McpAuthorizationTransaction, McpAuthorizationFailedError>> {
     const found = await this.deps.transactions.find(this.deps.secrets.digestOf(reference), this.deps.clock.now());
     if (found.isNone()) return failed('UNKNOWN_TRANSACTION');
+    const { browserHash } = found.unwrap();
+    if (browser === undefined || browserHash === '' || !this.deps.secrets.sameDigest(this.deps.secrets.digestOf(browser), browserHash)) return failed('BROWSER_MISMATCH');
     if (!(await this.deps.tenants.enter(found.unwrap().tenantId))) return failed('UNKNOWN_ORGANIZATION');
     return Ok(found.unwrap());
   }
+}
+
+/** RFC 6749 §4.1.2.1: back to the client with `error=access_denied`, its `state` and the issuer (RFC 9207). */
+function deniedTo(transaction: McpAuthorizationTransaction): string {
+  const back = new URL(transaction.redirectUri);
+  back.searchParams.set('error', 'access_denied');
+  back.searchParams.set('state', transaction.state);
+  back.searchParams.set('iss', transaction.issuer);
+  return back.href;
 }
 
 function refusalOf(refusal: AgentSignInRefusal): Result<never, McpSignInError> {

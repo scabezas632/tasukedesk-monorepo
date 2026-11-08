@@ -1,12 +1,15 @@
 import { randomBytes } from 'node:crypto';
 import { Body, Controller, Get, Header, HttpCode, Inject, Logger, NotFoundException, Param, Post, Query, Req, Res, VERSION_NEUTRAL } from '@nestjs/common';
-import { ApiExcludeController } from '@nestjs/swagger';
+import { ApiExcludeController, ApiHeader } from '@nestjs/swagger';
 import {
   bindMcpSignInRequestSchema,
+  MCP_AUTHORIZATION_BROWSER_COOKIE,
+  MCP_AUTHORIZATION_BROWSER_HEADER,
   MCP_AUTHORIZATION_PANEL_PATHS,
   MCP_OAUTH_SCOPES,
   mcpConsentDecisionRequestSchema,
   mcpConsentDecisionSchema,
+  mcpConsentDenialRequestSchema,
   mcpConsentSchema,
   mcpSignInBoundSchema,
   mcpTransactionPathSchema,
@@ -18,6 +21,7 @@ import type {
   McpConsent,
   McpConsentDecision,
   McpConsentDecisionRequest,
+  McpConsentDenialRequest,
   McpSignInBound,
   McpTransactionPath,
   OAuthAuthorizationServerMetadata,
@@ -36,7 +40,7 @@ import { tenancyConfig, TenancyMode } from '../../../shared/infrastructure/tenan
 import type { TenancyConfig } from '../../../shared/infrastructure/tenancy/tenancy.config.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import type { Result } from '../../../shared/kernel/result.js';
-import { McpAuthorization } from '../../application/mcp-authorization.js';
+import { MCP_AUTHORIZATION_TRANSACTION_TTL_SECONDS, McpAuthorization } from '../../application/mcp-authorization.js';
 import type { McpAuthorizationRequest } from '../../application/mcp-authorization.js';
 import { McpAuthorizationFailedError } from '../../domain/mcp-authorization.errors.js';
 import { HostMcpOrganizations } from './host-mcp-organizations.js';
@@ -58,6 +62,9 @@ interface Response {
 const hostOf = (request: HostRequest): string | undefined => request.host ?? (typeof request.headers['host'] === 'string' ? request.headers['host'] : undefined);
 
 const single = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
+
+/** The browser binding the panel BFF forwards from the cookie of the browser it serves (one value; anything else is no binding). */
+const browserOf = (request: HostRequest): string | undefined => single(request.headers[MCP_AUTHORIZATION_BROWSER_HEADER]);
 
 /**
  * RFC 8414 metadata of the organization's authorization server (ADR-0103 §4), at the ROOT: the issuer is the origin with no path, so the metadata are where any
@@ -133,8 +140,13 @@ export class OAuthAuthorizeController {
     };
     const started = await this.authorization.start(await this.organizations.ofHost(hostOf(request)), params);
     if (started.isErr()) return this.toGenericError(response, started.unwrapErr().reason, params.clientId);
-    const target = `${MCP_AUTHORIZATION_PANEL_PATHS.consent}?${new URLSearchParams({ transaction: started.unwrap().transaction }).toString()}`;
-    response.redirect(302, target);
+    const { transaction, browserBinding } = started.unwrap();
+    // The browser binding: only this browser can carry the transaction on (the panel BFF forwards the cookie's value). `__Host-`: Secure, no Domain, Path=/.
+    response.setHeader(
+      'Set-Cookie',
+      `${MCP_AUTHORIZATION_BROWSER_COOKIE}=${browserBinding}; Max-Age=${MCP_AUTHORIZATION_TRANSACTION_TTL_SECONDS}; Path=/; Secure; HttpOnly; SameSite=Lax`,
+    );
+    response.redirect(302, `${MCP_AUTHORIZATION_PANEL_PATHS.consent}?${new URLSearchParams({ transaction }).toString()}`);
   }
 
   /** ADR-0103 §8, §10: one generic error; the log keeps the reason, the client id (a configuration value or what the caller typed, never a secret) and the reference. */
@@ -150,6 +162,11 @@ export class OAuthAuthorizeController {
  * route names one. Every refusal is the one Problem `MCP_AUTHORIZATION_FAILED` (400), its reason only in the log, except a sign-in's rate limit (429).
  * Problem Details here: the panel reads them; only the OAuth endpoints answer RFC 6749 errors.
  */
+@ApiHeader({
+  name: MCP_AUTHORIZATION_BROWSER_HEADER,
+  required: true,
+  description: `The value of the ${MCP_AUTHORIZATION_BROWSER_COOKIE} cookie that /v1/oauth/authorize set on the browser that started the authorization; the panel BFF forwards it. Without it, or with another one, the transaction is unknown.`,
+})
 @Controller({ path: 'oauth/transactions', version: '1' })
 export class McpAuthorizationTransactionsController {
   private readonly logger = new Logger('McpOAuth');
@@ -163,8 +180,8 @@ export class McpAuthorizationTransactionsController {
   @Header('Cache-Control', 'no-store')
   @ApiOk(mcpConsentSchema, { description: 'What the consent screen shows: the client, the host it returns to, the organization, the agent once signed in, and the scopes' })
   @ApiProblems(400, 422, 500)
-  async consent(@Param({ schema: mcpTransactionPathSchema }) path: McpTransactionPath): Promise<McpConsent> {
-    const view = this.orFailure(await this.authorization.consent(path.transaction), 'consent');
+  async consent(@Param({ schema: mcpTransactionPathSchema }) path: McpTransactionPath, @Req() request: HostRequest): Promise<McpConsent> {
+    const view = this.orFailure(await this.authorization.consent(path.transaction, browserOf(request)), 'consent');
     return { ...view, scopes: [...view.scopes], expiresAt: view.expiresAt.toISOString() };
   }
 
@@ -173,11 +190,16 @@ export class McpAuthorizationTransactionsController {
   @ApiOk(oidcAuthorizationSchema, { status: 201, description: 'Where to send the browser: the provider, for a sign-in with the purpose MCP_AUTHORIZATION that returns to the panel callback' })
   @ApiProblems(400, 422, 500)
   @ApiRateLimited()
-  async startSignIn(@Param({ schema: mcpTransactionPathSchema }) path: McpTransactionPath, @Body({ schema: startMcpSignInRequestSchema }) body: StartMcpSignInRequest): Promise<OidcAuthorization> {
+  async startSignIn(
+    @Param({ schema: mcpTransactionPathSchema }) path: McpTransactionPath,
+    @Body({ schema: startMcpSignInRequestSchema }) body: StartMcpSignInRequest,
+    @Req() request: HostRequest,
+  ): Promise<OidcAuthorization> {
     const hosted = this.tenancy.mode === TenancyMode.HOSTED;
     const started = this.orFailure(
       await this.authorization.startSignIn({
         reference: path.transaction,
+        browser: browserOf(request),
         provider: body.provider,
         redirectUri: body.redirectUri,
         // F82: in hosted mode only the organization's own panel may receive the browser back; its origin is the transaction's issuer.
@@ -195,8 +217,12 @@ export class McpAuthorizationTransactionsController {
   @ApiOk(mcpSignInBoundSchema, { description: 'The identity is bound; the CSRF token of the consent, shown once' })
   @ApiProblems(400, 422, 500)
   @ApiRateLimited()
-  async bindSignIn(@Param({ schema: mcpTransactionPathSchema }) path: McpTransactionPath, @Body({ schema: bindMcpSignInRequestSchema }) body: BindMcpSignInRequest): Promise<McpSignInBound> {
-    return this.orFailure(await this.authorization.bindSignIn({ reference: path.transaction, state: body.state, code: body.code }), 'sign_in');
+  async bindSignIn(
+    @Param({ schema: mcpTransactionPathSchema }) path: McpTransactionPath,
+    @Body({ schema: bindMcpSignInRequestSchema }) body: BindMcpSignInRequest,
+    @Req() request: HostRequest,
+  ): Promise<McpSignInBound> {
+    return this.orFailure(await this.authorization.bindSignIn({ reference: path.transaction, browser: browserOf(request), state: body.state, code: body.code }), 'sign_in');
   }
 
   @Post(':transaction/approval')
@@ -204,17 +230,32 @@ export class McpAuthorizationTransactionsController {
   @Header('Cache-Control', 'no-store')
   @ApiOk(mcpConsentDecisionSchema, { description: 'Where to send the browser: the AI client, with the code, the state and the issuer' })
   @ApiProblems(400, 422, 500)
-  async approve(@Param({ schema: mcpTransactionPathSchema }) path: McpTransactionPath, @Body({ schema: mcpConsentDecisionRequestSchema }) body: McpConsentDecisionRequest): Promise<McpConsentDecision> {
-    return this.orFailure(await this.authorization.decide({ reference: path.transaction, csrfToken: body.csrfToken, approve: true }), 'approval');
+  async approve(
+    @Param({ schema: mcpTransactionPathSchema }) path: McpTransactionPath,
+    @Body({ schema: mcpConsentDecisionRequestSchema }) body: McpConsentDecisionRequest,
+    @Req() request: HostRequest,
+  ): Promise<McpConsentDecision> {
+    return this.decided(await this.authorization.decide({ reference: path.transaction, browser: browserOf(request), csrfToken: body.csrfToken, approve: true }), 'approval');
   }
 
   @Post(':transaction/denial')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  @ApiOk(mcpConsentDecisionSchema, { description: 'Where to send the browser: the AI client, with error=access_denied' })
+  @ApiOk(mcpConsentDecisionSchema, { description: 'Where to send the browser: the AI client, with error=access_denied. Before signing in it cancels (no CSRF token yet); after, the CSRF token is required' })
   @ApiProblems(400, 422, 500)
-  async deny(@Param({ schema: mcpTransactionPathSchema }) path: McpTransactionPath, @Body({ schema: mcpConsentDecisionRequestSchema }) body: McpConsentDecisionRequest): Promise<McpConsentDecision> {
-    return this.orFailure(await this.authorization.decide({ reference: path.transaction, csrfToken: body.csrfToken, approve: false }), 'denial');
+  async deny(
+    @Param({ schema: mcpTransactionPathSchema }) path: McpTransactionPath,
+    @Body({ schema: mcpConsentDenialRequestSchema }) body: McpConsentDenialRequest,
+    @Req() request: HostRequest,
+  ): Promise<McpConsentDecision> {
+    return this.decided(await this.authorization.decide({ reference: path.transaction, browser: browserOf(request), csrfToken: body.csrfToken, approve: false }), 'denial');
+  }
+
+  /** A decision: the browser goes back to the client; an approval that could not be honoured goes back with `access_denied`, its reason only in the log. */
+  private decided(result: Result<{ readonly redirectTo: string; readonly refusal?: string }, DomainError>, step: string): McpConsentDecision {
+    const { redirectTo, refusal } = this.orFailure(result, step);
+    if (refusal !== undefined) this.logger.warn(`mcp_authorization_failed step=${step} reason=${refusal}`);
+    return { redirectTo };
   }
 
   /** Logs the reason of a refusal (never the reference, the state, the code or the CSRF token) and raises it; a rate limit is a 429 with `Retry-After`. */

@@ -6707,6 +6707,17 @@
         ],
         "type": "object"
       },
+      "McpConsentDenialRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "csrfToken": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "McpSignInBound": {
         "additionalProperties": false,
         "properties": {
@@ -26888,6 +26899,15 @@
         "operationId": "mcpAuthorizationTransactionsConsent",
         "parameters": [
           {
+            "description": "The value of the __Host-tasuke-mcp-authorization cookie that /v1/oauth/authorize set on the browser that started the authorization; the panel BFF forwards it. Without it, or with another one, the transaction is unknown.",
+            "in": "header",
+            "name": "x-tasuke-mcp-browser",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "in": "path",
             "name": "transaction",
             "required": true,
@@ -26948,6 +26968,15 @@
       "post": {
         "operationId": "mcpAuthorizationTransactionsApprove",
         "parameters": [
+          {
+            "description": "The value of the __Host-tasuke-mcp-authorization cookie that /v1/oauth/authorize set on the browser that started the authorization; the panel BFF forwards it. Without it, or with another one, the transaction is unknown.",
+            "in": "header",
+            "name": "x-tasuke-mcp-browser",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "in": "path",
             "name": "transaction",
@@ -27020,6 +27049,15 @@
         "operationId": "mcpAuthorizationTransactionsDeny",
         "parameters": [
           {
+            "description": "The value of the __Host-tasuke-mcp-authorization cookie that /v1/oauth/authorize set on the browser that started the authorization; the panel BFF forwards it. Without it, or with another one, the transaction is unknown.",
+            "in": "header",
+            "name": "x-tasuke-mcp-browser",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "in": "path",
             "name": "transaction",
             "required": true,
@@ -27033,7 +27071,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/McpConsentDecisionRequest"
+                "$ref": "#/components/schemas/McpConsentDenialRequest"
               }
             }
           },
@@ -27048,7 +27086,7 @@
                 }
               }
             },
-            "description": "Where to send the browser: the AI client, with error=access_denied"
+            "description": "Where to send the browser: the AI client, with error=access_denied. Before signing in it cancels (no CSRF token yet); after, the CSRF token is required"
           },
           "400": {
             "content": {
@@ -27090,6 +27128,15 @@
       "post": {
         "operationId": "mcpAuthorizationTransactionsBindSignIn",
         "parameters": [
+          {
+            "description": "The value of the __Host-tasuke-mcp-authorization cookie that /v1/oauth/authorize set on the browser that started the authorization; the panel BFF forwards it. Without it, or with another one, the transaction is unknown.",
+            "in": "header",
+            "name": "x-tasuke-mcp-browser",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "in": "path",
             "name": "transaction",
@@ -27180,6 +27227,15 @@
       "post": {
         "operationId": "mcpAuthorizationTransactionsStartSignIn",
         "parameters": [
+          {
+            "description": "The value of the __Host-tasuke-mcp-authorization cookie that /v1/oauth/authorize set on the browser that started the authorization; the panel BFF forwards it. Without it, or with another one, the transaction is unknown.",
+            "in": "header",
+            "name": "x-tasuke-mcp-browser",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "in": "path",
             "name": "transaction",

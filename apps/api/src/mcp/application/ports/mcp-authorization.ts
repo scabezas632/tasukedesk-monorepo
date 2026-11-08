@@ -45,6 +45,11 @@ export interface McpAuthorizationTransaction {
   readonly issuer: string;
   readonly createdAt: Date;
   readonly expiresAt: Date;
+  /**
+   * The SHA-256 of the browser binding: the random value `/v1/oauth/authorize` set as a cookie on the browser that started the authorization. Every later step
+   * must present it, so the reference alone (a URL seen in a log, the history or a screenshot) cannot be taken over by another browser.
+   */
+  readonly browserHash: string;
   /** Set once a sign-in bound its identity: the transaction then waits for the consent. */
   readonly identity?: McpAuthorizedIdentity;
   readonly csrfHash?: string;
@@ -59,6 +64,8 @@ export interface McpAuthorizationTransactionStore {
   find(idHash: string, now: Date): Promise<Option<McpAuthorizationTransaction>>;
   bindIdentity(idHash: string, identity: McpAuthorizedIdentity, csrfHash: string, now: Date): Promise<boolean>;
   consume(idHash: string, csrfHash: string, now: Date): Promise<Option<McpAuthorizationTransaction>>;
+  /** Takes a live transaction that no sign-in bound yet (a cancel before signing in), once: of a cancel and a binding exactly one wins. */
+  cancel(idHash: string, now: Date): Promise<Option<McpAuthorizationTransaction>>;
 }
 
 /** An authorization code as it is kept (ADR-0103 §4): its SHA-256, single use, at most 60 s, bound to the client, the redirect URI, the challenge and the resource. */
@@ -94,6 +101,8 @@ export interface McpOAuthSecrets {
   /** At least 256 random bits, base64url. */
   random(): string;
   digestOf(value: string): string;
+  /** Whether two digests are equal, in constant time. */
+  sameDigest(a: string, b: string): boolean;
 }
 
 /** Enters the organization a transaction belongs to (the panel's calls name none): `false` when the global directory no longer holds it ACTIVE. */

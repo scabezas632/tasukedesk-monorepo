@@ -32,6 +32,8 @@ export interface McpAuthorizationTransactionDoc {
   issuer: string;
   createdAt: Date;
   expiresAt: Date;
+  /** The SHA-256 of the browser binding cookie (never the value). Optional only for the reader: every transaction written now has one. */
+  browserHash?: string;
   identity?: IdentityDoc | null;
   csrfHash?: string | null;
 }
@@ -55,6 +57,7 @@ export const McpAuthorizationTransactionSchema = new Schema<McpAuthorizationTran
     issuer: { type: String, required: true },
     createdAt: { type: Date, required: true },
     expiresAt: { type: Date, required: true },
+    browserHash: { type: String, required: false },
     identity: { type: IdentitySchema, required: false },
     csrfHash: { type: String, required: false },
   },
