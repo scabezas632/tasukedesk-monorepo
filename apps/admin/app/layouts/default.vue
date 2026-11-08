@@ -128,6 +128,7 @@ provide(SECTION_ROW_SHOWN, computed(() => section.value !== undefined));
         :view="view"
         :agent-name="agent?.displayName ?? ''"
         :agent-avatar="agent === undefined ? undefined : listAvatarOf(agent)"
+        :agent-id="agent?.id"
         :navigation="navigation"
         :current-path="route.path"
         :triage="triage.data.value ?? null"
