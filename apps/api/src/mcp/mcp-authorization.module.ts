@@ -1,6 +1,8 @@
-import { Module } from '@nestjs/common';
+import { Inject, Injectable, Module } from '@nestjs/common';
+import type { OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
+import { mcpEventSchemas } from '@tasuke/contracts';
 import type { Connection, Model } from 'mongoose';
 import { CompleteOidcSignIn } from '../identity/application/complete-oidc-sign-in.js';
 import { StartOidcSignIn } from '../identity/application/start-oidc-sign-in.js';
@@ -11,7 +13,11 @@ import { IntegrationSettingsModule } from '../installation/integration-settings.
 import type { AgentActors } from '../shared/application/agent-actors.js';
 import type { RateLimiter } from '../shared/application/rate-limiter.js';
 import { ORGANIZATIONS_BY_SLUG, TENANT_RESOLVER } from '../shared/infrastructure/directory/directory.tokens.js';
+import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { InMemoryRateLimiter } from '../shared/infrastructure/in-memory-rate-limiter.js';
+import { AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
+import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { DIRECTORY_CONNECTION, TENANT_MODELS } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
@@ -39,8 +45,22 @@ import { mcpAuthorizationConfig } from './infrastructure/mcp-authorization.confi
 import { McpAuthorizationCodeSchema, McpAuthorizationTransactionSchema } from './infrastructure/persistence/mcp-authorization.schema.js';
 import type { McpAuthorizationCodeDoc, McpAuthorizationTransactionDoc } from './infrastructure/persistence/mcp-authorization.schema.js';
 import { MongoMcpAuthorizationCodeStore, MongoMcpAuthorizationTransactionStore } from './infrastructure/persistence/mongo-mcp-authorization.stores.js';
+import { McpGrantSchema } from './infrastructure/persistence/mcp-grant.schema.js';
+import type { McpGrantDoc } from './infrastructure/persistence/mcp-grant.schema.js';
+import { MongoMcpGrantRepository } from './infrastructure/persistence/mongo-mcp-grant.repository.js';
+import type { McpGrantRepository } from './domain/mcp-grant.repository.js';
 import { McpModule } from './mcp.module.js';
-import { MCP_AUTHORIZATION_CODE_MODEL, MCP_AUTHORIZATION_TRANSACTION_MODEL, MCP_OAUTH_ADDRESS_RATE_LIMITER } from './mcp.tokens.js';
+import { MCP_AUTHORIZATION_CODE_MODEL, MCP_AUTHORIZATION_TRANSACTION_MODEL, MCP_GRANT_MODEL, MCP_GRANT_REPOSITORY, MCP_OAUTH_ADDRESS_RATE_LIMITER } from './mcp.tokens.js';
+
+/** Registers the payload contract of every MCP event before the dispatcher starts (ADR-0021): an event without one is refused by the outbox mapper. */
+@Injectable()
+class McpEventRegistration implements OnModuleInit {
+  constructor(@Inject(EVENT_SCHEMA_REGISTRY) private readonly schemas: EventSchemaRegistry) {}
+
+  onModuleInit(): void {
+    for (const [type, schema] of Object.entries(mcpEventSchemas)) this.schemas.register(type, schema);
+  }
+}
 
 /**
  * ADR-0103 §8: the budget of each client address at `/v1/oauth/authorize` and the metadata. A person connects an AI client a few times a day; 60 a minute stops a
@@ -53,7 +73,7 @@ const OAUTH_ADDRESS_RATE_LIMIT = { limit: 60, windowSeconds: 60, maxKeys: 10_000
  * the panel's sign-in and consent screens. The token endpoint, grants and refresh tokens follow (T3b-1 b).
  */
 @Module({
-  imports: [SharedModule, MongoModule, TenancyModule, McpModule, IdentityModule, IntegrationSettingsModule, ConfigModule.forFeature(mcpAuthorizationConfig), ConfigModule.forFeature(tenancyConfig)],
+  imports: [SharedModule, MongoModule, EventingModule, TenancyModule, McpModule, IdentityModule, IntegrationSettingsModule, ConfigModule.forFeature(mcpAuthorizationConfig), ConfigModule.forFeature(tenancyConfig)],
   controllers: [OAuthMetadataController, OAuthAuthorizeController, McpAuthorizationTransactionsController],
   providers: [
     { provide: MCP_OAUTH_ADDRESS_RATE_LIMITER, useFactory: (clock: Clock): RateLimiter => new InMemoryRateLimiter(clock, OAUTH_ADDRESS_RATE_LIMIT), inject: [CLOCK] },
@@ -75,6 +95,14 @@ const OAUTH_ADDRESS_RATE_LIMIT = { limit: 60, windowSeconds: 60, maxKeys: 10_000
       useFactory: (directory: Connection) => directory.model<McpAuthorizationTransactionDoc>('McpAuthorizationTransaction', McpAuthorizationTransactionSchema),
       inject: [DIRECTORY_CONNECTION],
     },
+    // ADR-0103 §3, §7: one grant per agent and client, with its refresh token, among each organization's collections.
+    { provide: MCP_GRANT_MODEL, useFactory: (models: TenantModels) => models.model<McpGrantDoc>('McpGrant', McpGrantSchema), inject: [TENANT_MODELS] },
+    {
+      provide: MCP_GRANT_REPOSITORY,
+      useFactory: (model: Model<McpGrantDoc>, writer: AggregateWriter, tenantContext: TenantContext): McpGrantRepository => new MongoMcpGrantRepository(new TenantScopedCollection(model, tenantContext), writer),
+      inject: [MCP_GRANT_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+    },
+    McpEventRegistration,
     { provide: MCP_AUTHORIZATION_CODE_MODEL, useFactory: (models: TenantModels) => models.model<McpAuthorizationCodeDoc>('McpAuthorizationCode', McpAuthorizationCodeSchema), inject: [TENANT_MODELS] },
     {
       provide: McpAuthorization,
@@ -116,6 +144,6 @@ const OAUTH_ADDRESS_RATE_LIMIT = { limit: 60, windowSeconds: 60, maxKeys: 10_000
       ],
     },
   ],
-  exports: [MCP_AUTHORIZATION_CODE_MODEL, HostMcpOrganizations],
+  exports: [MCP_AUTHORIZATION_CODE_MODEL, MCP_GRANT_REPOSITORY, HostMcpOrganizations],
 })
 export class McpAuthorizationModule {}

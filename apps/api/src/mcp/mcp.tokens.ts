@@ -18,3 +18,7 @@ export const MCP_OAUTH_ADDRESS_RATE_LIMITER = Symbol('McpOAuthAddressRateLimiter
 export const MCP_AUTHORIZATION_TRANSACTION_MODEL = Symbol('McpAuthorizationTransactionModel');
 /** The Mongoose model of `mcp_authorization_codes`, among the tenants' models (ADR-0103 §4). */
 export const MCP_AUTHORIZATION_CODE_MODEL = Symbol('McpAuthorizationCodeModel');
+/** The Mongoose model of `mcp_grants`, among the tenants' models (ADR-0103 §3, §7). */
+export const MCP_GRANT_MODEL = Symbol('McpGrantModel');
+/** `McpGrantRepository`: the MCP grants of the organization of the context. */
+export const MCP_GRANT_REPOSITORY = Symbol('McpGrantRepository');

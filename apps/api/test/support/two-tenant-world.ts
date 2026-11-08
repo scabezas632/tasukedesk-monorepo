@@ -57,7 +57,7 @@ const TENANT_COLLECTIONS = [
   'tickets', 'topic_trees', 'tag_catalogs', 'workflows', 'outbox', 'audit_entries', 'attachments',
   'support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'email_sent_replies', 'email_intake_failures',
   'agent_notifications', 'company_sla_policies', 'company_tags', 'ticket_relations', 'common_replies',
-  'zendesk_import_connections', 'zendesk_import_setups', 'zendesk_import_runs', 'zendesk_import_items', 'mcp_signing_key_rings',
+  'zendesk_import_connections', 'zendesk_import_setups', 'zendesk_import_runs', 'zendesk_import_items', 'mcp_signing_key_rings', 'mcp_grants',
 ] as const;
 
 interface TestKey {
