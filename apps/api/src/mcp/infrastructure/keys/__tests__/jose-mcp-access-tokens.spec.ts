@@ -108,7 +108,7 @@ describe('JoseMcpAccessTokens (ADR-0103 §3, RFC 9068)', () => {
   it('keeps verifying a token of the previous key across a rotation, until no token of it can be alive', async () => {
     const { clock, tokens, keys } = world();
     const old = expectOk(await tokens.sign(content));
-    const next = expectOk(await keys.rotate());
+    const next = expectOk(await keys.rotate()).key;
 
     clock.advance({ seconds: MCP_KEY_ROTATION_GRACE_SECONDS - 1 });
     const stillOld = expectOk(await tokens.sign(content)); // the previous key signs until the grace ends

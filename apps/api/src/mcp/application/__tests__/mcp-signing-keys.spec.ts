@@ -100,9 +100,9 @@ describe('McpSigningKeys (ADR-0103 §3, Firma)', () => {
     const { clock, keys } = world();
     expectOk(await keys.signingKey());
 
-    const next = expectOk(await keys.rotate());
+    const { key: next, generated } = expectOk(await keys.rotate());
 
-    expect(next.kid).toBe('k2');
+    expect([next.kid, generated]).toEqual(['k2', true]);
     expect(expectOk(await keys.signingKey()).kid).toBe('k1');
     clock.advance({ seconds: MCP_KEY_ROTATION_GRACE_SECONDS });
     expect(expectOk(await keys.signingKey()).kid).toBe('k2');
@@ -114,16 +114,16 @@ describe('McpSigningKeys (ADR-0103 §3, Firma)', () => {
     expectOk(await keys.signingKey());
     expectOk(await keys.rotate());
 
-    expect(expectOk(await keys.rotate()).kid).toBe('k2');
+    expect(expectOk(await keys.rotate())).toMatchObject({ key: { kid: 'k2' }, generated: false });
     expect(factory.created).toBe(2);
   });
 
   it('creates the ring when the first thing asked of it is a rotation: its first key signs at once', async () => {
     const { clock, keys } = world();
 
-    const key = expectOk(await keys.rotate());
+    const { key, generated } = expectOk(await keys.rotate());
 
-    expect(key.kid).toBe('k1');
+    expect([key.kid, generated]).toEqual(['k1', true]);
     expect(key.signsFrom).toEqual(clock.now());
   });
   it('answers a ConcurrencyError, and keeps one rotation, when two rotations race from the same reading (R3-rotate-conflict)', async () => {

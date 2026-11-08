@@ -17,18 +17,20 @@ import { agentSessionConfig } from '../identity/infrastructure/config/agent-sess
 import { McpClientSwitch } from '../installation/application/mcp-clients.js';
 import { IntegrationSettingsModule } from '../installation/integration-settings.module.js';
 import type { AgentActors } from '../shared/application/agent-actors.js';
+import type { EventRecorder } from '../shared/application/event-recorder.js';
 import type { RateLimiter } from '../shared/application/rate-limiter.js';
+import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { ORGANIZATIONS_BY_SLUG, TENANT_RESOLVER } from '../shared/infrastructure/directory/directory.tokens.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { InMemoryRateLimiter } from '../shared/infrastructure/in-memory-rate-limiter.js';
-import { AGGREGATE_WRITER, EVENT_HANDLER_REGISTRY, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import { AGGREGATE_WRITER, EVENT_HANDLER_REGISTRY, EVENT_RECORDER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { secretSealingConfig } from '../shared/infrastructure/secrets/secret-sealing.config.js';
 import type { SecretSealingConfig } from '../shared/infrastructure/secrets/secret-sealing.config.js';
-import { DIRECTORY_CONNECTION, TENANT_MODELS } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { DIRECTORY_CONNECTION, TENANT_MODELS, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import type { OrganizationsBySlug } from '../shared/infrastructure/tenancy/organizations-by-slug.js';
@@ -47,7 +49,10 @@ import { TenancyModule } from '../tenancy/tenancy.module.js';
 import { TENANT_REPOSITORY } from '../tenancy/tenancy.tokens.js';
 import type { AgentDirectory } from '../ticketing/application/ports/agent.directory.js';
 import { McpAuthorization } from './application/mcp-authorization.js';
+import { McpSigningKeys } from './application/mcp-signing-keys.js';
 import { McpTokenEndpoint } from './application/mcp-token-endpoint.js';
+import { RotateMcpSigningKey } from './application/rotate-mcp-signing-key.js';
+import { McpSigningKeysController } from './infrastructure/http/mcp-signing-keys.controller.js';
 import type { McpAccessTokenSigner, McpAccessTokenVerifier } from './application/ports/mcp-access-tokens.js';
 import { OAuthTokenController } from './infrastructure/http/oauth-token.controller.js';
 import { CryptoMcpRefreshTokens } from './infrastructure/keys/crypto-mcp-refresh-tokens.js';
@@ -117,7 +122,7 @@ function mcpRefreshTokensOf(session: ConfigType<typeof agentSessionConfig>, seal
 
 @Module({
   imports: [SharedModule, MongoModule, EventingModule, TenancyModule, McpModule, IdentityModule, IntegrationSettingsModule, ConfigModule.forFeature(mcpAuthorizationConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(secretSealingConfig)],
-  controllers: [OAuthMetadataController, OAuthAuthorizeController, OAuthTokenController, McpAuthorizationTransactionsController],
+  controllers: [OAuthMetadataController, OAuthAuthorizeController, OAuthTokenController, McpAuthorizationTransactionsController, McpSigningKeysController],
   providers: [
     { provide: MCP_OAUTH_ADDRESS_RATE_LIMITER, useFactory: (clock: Clock): RateLimiter => new InMemoryRateLimiter(clock, OAUTH_ADDRESS_RATE_LIMIT), inject: [CLOCK] },
     {
@@ -146,6 +151,12 @@ function mcpRefreshTokensOf(session: ConfigType<typeof agentSessionConfig>, seal
       inject: [MCP_GRANT_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
     McpEventRegistration,
+    // ADR-0103 §3 (Firma), decided 2026-11-07: a TENANT_ADMIN rotates the organization's key ring, audited.
+    {
+      provide: RotateMcpSigningKey,
+      useFactory: (keys: McpSigningKeys, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory) => new RotateMcpSigningKey(keys, events, uow, contexts),
+      inject: [McpSigningKeys, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
     { provide: MCP_TOKEN_RATE_LIMITER, useFactory: (clock: Clock): RateLimiter => new InMemoryRateLimiter(clock, OAUTH_TOKEN_RATE_LIMIT), inject: [CLOCK] },
     {
       provide: McpTokenEndpoint,

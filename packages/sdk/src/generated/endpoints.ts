@@ -149,6 +149,7 @@ import type {
   McpConsentDecisionRequest,
   McpConsentDenialRequest,
   McpSignInBound,
+  McpSigningKeyRotation,
   Me,
   MessageCreated,
   MoveTopicRequest,
@@ -3640,6 +3641,27 @@ return tasukeFetch<McpClients>(getMcpClientsConfigureUrl(),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(configureMcpClientsRequest)
+  }
+);}
+
+
+
+export const getMcpSigningKeysRotateUrl = () => {
+
+
+
+
+  return `/v1/mcp-signing-keys/rotation`
+}
+
+export const mcpSigningKeysRotate = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<McpSigningKeyRotation> => {
+
+  return tasukeFetch<McpSigningKeyRotation>(getMcpSigningKeysRotateUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
   }
 );}
 

@@ -112,3 +112,10 @@ export const oauthAuthorizationServerMetadataSchema = z.object({
   authorization_response_iss_parameter_supported: z.boolean(),
 });
 export type OAuthAuthorizationServerMetadata = z.infer<typeof oauthAuthorizationServerMetadataSchema>;
+
+/**
+ * `POST /v1/mcp-signing-keys/rotation` (ADR-0103 §3, Firma): the key that signs the organization's MCP access tokens next and from when. A rotation starts
+ * signing after a 10-minute grace; the first key of an organization signs at once.
+ */
+export const mcpSigningKeyRotationSchema = z.strictObject({ kid: z.string(), signsFrom: z.iso.datetime() }).meta({ id: 'McpSigningKeyRotation' });
+export type McpSigningKeyRotation = z.infer<typeof mcpSigningKeyRotationSchema>;

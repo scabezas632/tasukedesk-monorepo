@@ -22,6 +22,7 @@ export {
   MCP_AUTHORIZATION_BROWSER_HEADER,
   MCP_AUTHORIZATION_PANEL_PATHS,
   mcpAuthorizationBrowserCookieOf,
+  mcpSigningKeyRotationSchema,
   MCP_OAUTH_SCOPES,
   mcpBrowserBindingSchema,
   mcpConsentDecisionRequestSchema,
@@ -36,6 +37,7 @@ export {
 export type {
   BindMcpBridgeSignInRequest,
   BindMcpSignInRequest,
+  McpSigningKeyRotation,
   McpConsent,
   McpConsentDecision,
   McpConsentDecisionRequest,
