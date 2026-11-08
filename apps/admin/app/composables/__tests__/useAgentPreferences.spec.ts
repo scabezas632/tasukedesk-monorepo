@@ -103,7 +103,7 @@ describe('the panel follows the agent’s preferences from the API (ADR-0102 §5
     const { preferences, save } = scope.run(() => useAgentPreferences())!;
     const saving = save({ locale: 'en' });
     expect(preferences.value.locale).toBe('en');
-    await saving;
+    await expect(saving).resolves.toMatchObject({ kind: 'saved', preferences: { locale: 'en' } });
     await flushPromises();
     expect(api).toHaveBeenCalledWith('/api/me/preferences', { method: 'PATCH', body: { locale: 'en' } });
     expect(locale.value).toBe('en');
@@ -153,7 +153,7 @@ describe('a change made before GET /v1/me answers (the rail, the inbox)', () => 
     await flushPromises();
     expect(api).toHaveBeenCalledTimes(1);
     expect(api).toHaveBeenCalledWith('/api/me/preferences', { method: 'PATCH', body: { theme: 'dark', locale: 'en' } });
-    await expect(theme).resolves.toMatchObject({ theme: 'dark', locale: 'en' });
+    await expect(theme).resolves.toMatchObject({ kind: 'saved', preferences: { theme: 'dark', locale: 'en' } });
     expect(preferences.value).toMatchObject({ theme: 'dark', locale: 'en' });
   });
 
@@ -161,7 +161,7 @@ describe('a change made before GET /v1/me answers (the rail, the inbox)', () => 
     follow();
     const { preferences, save } = scope.run(() => useAgentPreferences())!;
     expect(preferences.value.inboxLayout).toBe('table');
-    save({ inboxLayout: 'kanban' }).catch(() => undefined); // never sent here: refused when the next test lets the preferences go
+    void save({ inboxLayout: 'kanban' }); // never sent here: let go, without a refusal, when the next test forgets the preferences
     expect(preferences.value.inboxLayout).toBe('kanban');
     await flushPromises();
     expect(window.localStorage.getItem(LAYOUT_STORAGE_KEY)).toBe('kanban');
@@ -199,12 +199,12 @@ describe('a change made before GET /v1/me answers (the rail, the inbox)', () => 
     expect(api).not.toHaveBeenCalled();
   });
 
-  it('refuses an early change when the agent’s preferences are let go (sign-out, another agent), and sends nothing for it later', async () => {
+  it('lets an early change go without refusing it when the agent’s preferences are let go (sign-out, another agent): nobody is told, and nothing is sent for it later', async () => {
     window.localStorage.setItem('tasuke.preferences.migrated.agent-next', '1');
     follow();
-    const saving = scope.run(() => useAgentPreferences())!.save({ theme: 'dark' });
+    const saving = scope.run(() => useAgentPreferences())!.save({ theme: 'dark' }); // no catch: a caller that leaves one out meets no rejection
     forgetAgentPreferences();
-    await expect(saving).rejects.toThrow('preferences not loaded');
+    await expect(saving).resolves.toEqual({ kind: 'forgotten' });
     me.value = { ...agentWith(defaults), id: 'agent-next' };
     await flushPromises();
     expect(api).not.toHaveBeenCalled();
@@ -248,7 +248,7 @@ describe('a change made before GET /v1/me answers (the rail, the inbox)', () => 
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
     expect(window.localStorage.getItem(LAYOUT_STORAGE_KEY)).toBe('kanban');
     forgetAgentPreferences();
-    await expect(saving).rejects.toThrow('preferences not loaded');
+    await expect(saving).resolves.toEqual({ kind: 'forgotten' });
     await flushPromises();
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
     expect(window.localStorage.getItem(LAYOUT_STORAGE_KEY)).toBe('table');

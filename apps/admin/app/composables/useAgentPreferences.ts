@@ -18,17 +18,24 @@ const isPanelLocale = (value: unknown): value is PanelLocale => value === 'es' |
  */
 const held = shallowRef<{ readonly agentId: string; readonly writes: PreferenceWrites; readonly sentEarlyChange: PreferenceChange | undefined } | undefined>();
 
+/**
+ * What became of a `save`: `saved`, with the preferences as the API answered, or `forgotten` when the preferences were let go before the change could be sent (sign-out,
+ * another agent in this window): the change was the leaving agent's, so nobody is told. A change that cannot be saved is a rejection instead, for the caller to say.
+ */
+export type SaveOutcome = { readonly kind: 'saved'; readonly preferences: AgentPreferences } | { readonly kind: 'forgotten' };
+const saved = (preferences: AgentPreferences): SaveOutcome => ({ kind: 'saved', preferences });
+
 /** How a `save` made before `GET /v1/me` answered learns what became of it. */
 interface Settler {
-  readonly resolve: (value: AgentPreferences) => void;
+  readonly resolve: (outcome: SaveOutcome) => void;
   readonly reject: (error: unknown) => void;
 }
 
 /**
  * The changes made before `GET /v1/me` answered (the rail's theme or language, the inbox's layout), merged into one, and the `save`s waiting for them: shown at once on this
- * browser's copy, and sent as one change once the preferences load. Each of those `save`s settles as that send does, or is refused when no send can follow: the read failed,
- * it answered without preferences, or the preferences were let go (sign-out, another agent in this window). A refusal puts this browser's copy back as `before` holds it:
- * the copy as it was before the first of those changes.
+ * browser's copy, and sent as one change once the preferences load. Each of those `save`s settles as that send does; when no send can follow it is refused (the read failed
+ * or answered without preferences) or `forgotten` (the preferences were let go: sign-out, another agent in this window). Either puts this browser's copy back as `before`
+ * holds it: the copy as it was before the first of those changes.
  */
 interface PendingEarly {
   readonly change: PreferenceChange;
@@ -39,12 +46,12 @@ let pendingEarly: PendingEarly | undefined;
 /** This browser's copy with the early changes applied; nothing while there are none (the copy is read as it is). */
 const local = shallowRef<AgentPreferences | undefined>();
 
-/** Why a change could not reach the API: the agent's preferences never loaded, or were let go first. */
+/** Why a change could not reach the API: the read of the agent failed or brought no preferences. */
 const notLoaded = (): Error => new Error('preferences not loaded');
 
 /**
- * Puts this browser's stored copy back as it was before refused early changes, for each value they touched that it still holds as they left it: a value stored since by
- * something else (another tab of the panel) stays. The theme goes back through its own preference, which applies it too.
+ * Puts this browser's stored copy back as it was before early changes no send will carry, for each value they touched that it still holds as they left it: a value stored
+ * since by something else (another tab of the panel) stays. The theme goes back through its own preference, which applies it too.
  */
 function putBackBrowserCopy({ change, before }: PendingEarly): void {
   const stored = { theme: readStoredThemePreference(), inboxLayout: readStoredLayout(), inboxDensity: readStoredDensity() };
@@ -57,20 +64,28 @@ function putBackBrowserCopy({ change, before }: PendingEarly): void {
   });
 }
 
-/** Refuses the `save`s waiting for the preferences, which no send will settle now, and puts this browser's copy back as it was before their changes. */
-function refuseEarly(): void {
-  const refused = pendingEarly;
+/** Ends the early changes, which no send will carry now: puts this browser's copy back as it was before them and settles their `save`s with `settle`. */
+function dropEarly(settle: (settler: Settler) => void): void {
+  const dropped = pendingEarly;
   pendingEarly = undefined;
   local.value = undefined;
-  if (refused === undefined) return;
-  putBackBrowserCopy(refused);
-  refused.settlers.forEach((settler) => settler.reject(notLoaded()));
+  if (dropped === undefined) return;
+  putBackBrowserCopy(dropped);
+  dropped.settlers.forEach(settle);
 }
 
-/** Lets go of the agent's preferences (sign-out, another agent in this window): the next read of `GET /v1/me` starts them again, and the early changes are refused. */
+/** Refuses the `save`s waiting for preferences the read did not bring (it failed, or answered without them): their callers say the change was not saved. */
+function refuseEarly(): void {
+  dropEarly((settler) => settler.reject(notLoaded()));
+}
+
+/**
+ * Lets go of the agent's preferences (sign-out, another agent in this window): the next read of `GET /v1/me` starts them again. The `save`s still waiting for them end
+ * `forgotten`, never refused, so no caller tells the next agent (or the sign-in page) about a change that was not theirs, and a caller without a catch meets no rejection.
+ */
 export function forgetAgentPreferences(): void {
   held.value = undefined;
-  refuseEarly();
+  dropEarly((settler) => settler.resolve({ kind: 'forgotten' }));
 }
 
 /** Starts the writes of the agent signed in, once their preferences are known, and sends the early changes with them. */
@@ -83,7 +98,7 @@ function holdWritesOf(signedIn: AgentMe | undefined): void {
   local.value = undefined;
   if (early === undefined) return;
   writes.write(early.change).then(
-    (value) => early.settlers.forEach((settler) => settler.resolve(value)),
+    (value) => early.settlers.forEach((settler) => settler.resolve(saved(value))),
     (error: unknown) => early.settlers.forEach((settler) => settler.reject(error)),
   );
 }
@@ -95,9 +110,10 @@ const answeredWithout = (signedIn: AgentMe | undefined, status: string | undefin
 /**
  * ADR-0102 §5: the agent's preferences, one source for the whole panel: the profile page, the rail's language and theme, the inbox. Until `GET /v1/me` answers they are
  * this browser's copy; then the API's, which win. `save` changes them at once and through `PATCH /v1/me/preferences`; a refusal puts its values back and is rethrown.
- * A change saved before the API answered shows at once too and is sent once it does; it is refused when the API answers without preferences, fails, or they are let go.
+ * A change saved before the API answered shows at once too and is sent once it does; it is refused when the API answers without preferences or fails, and ends `forgotten`
+ * (not refused) when the preferences are let go first.
  */
-export function useAgentPreferences(): { readonly preferences: ComputedRef<AgentPreferences>; readonly save: (change: PreferenceChange) => Promise<AgentPreferences>; readonly writes: ComputedRef<PreferenceWrites | undefined> } {
+export function useAgentPreferences(): { readonly preferences: ComputedRef<AgentPreferences>; readonly save: (change: PreferenceChange) => Promise<SaveOutcome>; readonly writes: ComputedRef<PreferenceWrites | undefined> } {
   const { agent, me } = useWorkspace();
   const { locale } = useI18n();
   const readStatus = (): string | undefined => me?.status.value; // `me` may be left out by a caller's double of the workspace: then only the agent is followed
@@ -111,7 +127,7 @@ export function useAgentPreferences(): { readonly preferences: ComputedRef<Agent
   return {
     preferences: computed(() => writes.value?.current.value ?? browserCopy()),
     save: (change) => {
-      if (writes.value !== undefined) return writes.value.write(change);
+      if (writes.value !== undefined) return writes.value.write(change).then(saved);
       if (answeredWithout(agent.value, readStatus())) return Promise.reject(notLoaded());
       const before = pendingEarly?.before ?? browserCopy();
       local.value = applyChange(browserCopy(), change);
