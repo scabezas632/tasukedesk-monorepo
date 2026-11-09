@@ -81,8 +81,9 @@ export class MongoIntegrationSettings implements IntegrationSettings {
    * by another save is lost to this one, the same last-change-wins as two saves of one build.
    */
   async configureMcpClients(clients: readonly McpClientEntry[], at: Date, agentId: string): Promise<void> {
-    const unknown = ((await this.settings.findOne({}))?.mcpClients?.value ?? []).filter((entry) => !isMcpClientId(entry.client)).map((entry) => ({ client: entry.client }));
-    const value = [...clients.map((entry) => ({ client: entry.client })), ...unknown];
+    const stored = (await this.settings.findOne({}))?.mcpClients?.value ?? [];
+    const entriesOfUnknownClients = stored.filter((entry) => !isMcpClientId(entry.client)).map((entry) => ({ client: entry.client }));
+    const value = [...clients.map((entry) => ({ client: entry.client })), ...entriesOfUnknownClients];
     await this.settings.updateOne({}, { $set: { mcpClients: { value, updatedAt: at, updatedBy: toBinary(agentId) } } }, { upsert: true });
   }
 }
