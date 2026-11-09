@@ -64,15 +64,15 @@ describe('MongoInstallationSlackAppStore', () => {
       await a.save({ botToken: 'xoxb-1', appToken: 'xapp-1' }, WORKSPACE, AT);
       let release: () => void = () => undefined;
       const held = new Promise<void>((resolve) => (release = resolve));
-      const read = store.get.bind(store);
-      // If the secret save reads the stored app first, the token save of the other replica lands between that read and its write.
-      vi.spyOn(store, 'get').mockImplementationOnce(async () => {
-        const found = await read();
+      const write = store.putSigningSecret.bind(store);
+      // The secret save is held right before its write; the other replica's token save lands in that instant.
+      const secretWrite = vi.spyOn(store, 'putSigningSecret').mockImplementationOnce(async (sealed) => {
         await held;
-        return found;
+        return write(sealed);
       });
 
       const secretSave = a.saveSigningSecret(SECRET);
+      await vi.waitFor(() => expect(secretWrite).toHaveBeenCalledOnce());
       await b.save({ botToken: 'xoxb-2', appToken: 'xapp-2' }, WORKSPACE, AT);
       release();
       expect((await secretSave).isOk()).toBe(true);

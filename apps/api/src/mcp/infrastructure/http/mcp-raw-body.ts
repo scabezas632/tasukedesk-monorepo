@@ -18,9 +18,16 @@ export type RequestWithMcpRawBody = IncomingMessage & { mcpRawBody?: McpRawBody 
 type Next = (error?: unknown) => void;
 
 /**
+ * The hand-off to Nest's JSON parser (body-parser 2.x `read`): it skips a request that `on-finished` reports finished, that is one whose body was read to its
+ * end (`complete`, no longer `readable`). The reader passes a request on only in that state, so the parser never reads, waits for or parses the MCP body; the
+ * spec `mcp-raw-body.spec.ts` runs both, as main.ts mounts them.
+ */
+export const bodyReadToItsEnd = (req: IncomingMessage): boolean => req.complete && !req.readable;
+
+/**
  * Reads the body of a POST as raw bytes, up to `limit`, BEFORE any parser: Slack signs the raw body (ADR-0077 §5), and nothing is parsed past the limit (the
  * review follow-up S2: `McpToolServer.handleText` has no limit of its own). Over the limit, the bytes are dropped as they arrive and the request is drained,
- * so the gate can answer (413 when open, 404 when closed). The global JSON parser runs later and skips a request whose body was already read.
+ * so the gate can answer (413 when open, 404 when closed). Then it hands the request on, read to its end (`bodyReadToItsEnd`), so the JSON parser skips it.
  */
 export function mcpRawBody(limit: number = MCP_BODY_LIMIT_BYTES): (req: RequestWithMcpRawBody, res: unknown, next: Next) => void {
   return (req, _res, next) => {
@@ -35,6 +42,8 @@ export function mcpRawBody(limit: number = MCP_BODY_LIMIT_BYTES): (req: RequestW
     const settle = (error?: unknown): void => {
       if (settled) return;
       settled = true;
+      // Never a request the JSON parser would still read: that would parse the bytes the signature covers, or wait for a body already consumed.
+      if (error === undefined && !bodyReadToItsEnd(req)) error = new Error('The MCP body was handed on before it was read to its end');
       if (error === undefined) req.mcpRawBody = tooLarge ? { bytes: undefined, tooLarge: true } : { bytes: Buffer.concat(chunks), tooLarge: false };
       next(error);
     };
