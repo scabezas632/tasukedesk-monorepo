@@ -591,7 +591,6 @@
     "attachments": {
       "add": "Adjuntar archivos",
       "choose": "Elegir archivos para adjuntar",
-      "dropHint": "o arrástralos aquí · hasta 10 archivos de 10 MB",
       "listLabel": "Archivos adjuntos",
       "uploading": "Subiendo…",
       "notScanned": "Sin analizar",

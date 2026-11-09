@@ -36,6 +36,8 @@ const props = withDefaults(
     imageSource: (attachmentId: string) => string | undefined;
     /** Uploads a file as a pending file of the draft; without it the editor offers no image or file. */
     upload?: (file: File) => Promise<UploadedFile | undefined>;
+    /** Attaches files to the draft without putting them in the text (the composer's chips); without it the attach tool puts the file in the text. */
+    attach?: () => void;
     /** Whether a file belongs to the draft: a pasted reference to any other is dropped (the API would refuse it, ADR-0087 §2). */
     knownAttachment?: (attachmentId: string) => boolean;
     /** The parent's keys first (send, the quick reply picker): `true` when it took the key. */
@@ -54,6 +56,7 @@ const props = withDefaults(
     headingLevels: () => [1, 2, 3],
     max: MAX_MARKDOWN_MESSAGE_BODY,
     upload: undefined,
+    attach: undefined,
     knownAttachment: undefined,
     keydown: undefined,
     controls: undefined,
@@ -258,7 +261,7 @@ const insertTools = computed((): ToolGroup => ({
       ? []
       : [
           { key: 'image', label: t('tickets.editor.image'), icon: 'image', disabled: !ready.value, run: () => imageInput.value?.click() },
-          { key: 'file', label: t('tickets.editor.file'), icon: 'paperclip', disabled: !ready.value, run: () => fileInput.value?.click() },
+          { key: 'file', label: props.attach === undefined ? t('tickets.editor.file') : t('tickets.attachments.add'), icon: 'paperclip', disabled: !ready.value, run: () => (props.attach ?? (() => fileInput.value?.click()))() },
           { key: 'imageAlt', label: t('tickets.editor.imageAlt'), icon: 'image-text', expanded: describing.value !== undefined, disabled: !ready.value || selectedImage.value === undefined, run: openImageAlt },
         ] satisfies Tool[]),
   ],
@@ -821,7 +824,7 @@ defineExpose({
 
 /* The files the parent lists as chips: inside the frame, between the text and the bar. */
 .rich__attachments {
-  padding: 0 var(--space-3) var(--space-2);
+  padding-inline: var(--space-3);
 }
 
 /* What lies over the text (the panels, the ⋯ menu) hangs from the top of the bar, so opening it never pushes anything. */

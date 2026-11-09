@@ -57,7 +57,7 @@ const selected = ref<string[]>([]);
 const settings = ref<Pick<ReplySettings, 'signature' | 'undoWindowSeconds'>>();
 const body = ref<RichTextState>({ markdown: '', length: 0, over: false, blank: true });
 const files = ref<{ ids: string[]; uploading: boolean }>({ ids: [], uploading: false });
-const picker = useTemplateRef<{ clear: () => void; upload: (file: File) => Promise<UploadedFile | undefined> }>('picker');
+const picker = useTemplateRef<{ choose: () => void; clear: () => void; upload: (file: File) => Promise<UploadedFile | undefined> }>('picker');
 const field = useTemplateRef<{ clear: () => void; removeAttachment: (attachmentId: string) => void }>('field');
 const busy = ref(false);
 const errorKey = ref<string>();
@@ -374,9 +374,20 @@ const recipientLabel = (recipient: Recipient): string =>
           :disabled="busy"
           :image-source="imageSource"
           :upload="upload"
+          :attach="() => picker?.choose()"
           :known-attachment="known"
           @change="body = $event"
-        />
+        >
+          <template #attachments>
+            <AttachmentPicker
+              ref="picker"
+              :ticket-id="source.originTicketId"
+              :disabled="busy"
+              @change="files = $event"
+              @removed="field?.removeAttachment($event)"
+            />
+          </template>
+        </RichTextEditor>
       </div>
       <p
         :id="`${id}-hint`"
@@ -384,13 +395,6 @@ const recipientLabel = (recipient: Recipient): string =>
       >
         {{ t('tickets.commonReply.hint') }}
       </p>
-      <AttachmentPicker
-        ref="picker"
-        :ticket-id="source.originTicketId"
-        :disabled="busy"
-        @change="files = $event"
-        @removed="field?.removeAttachment($event)"
-      />
       <section
         class="common__signature"
         data-part="common-reply-signature"

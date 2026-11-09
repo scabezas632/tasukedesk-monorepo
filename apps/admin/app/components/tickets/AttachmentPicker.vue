@@ -4,10 +4,11 @@ import { computed, reactive, ref, useId, watch } from 'vue';
 import { useApi } from '../../composables/useApi';
 import { formatBytes, MAX_FILES, refusalOf } from '../../utils/attachments';
 import { problemCode } from '../../utils/problem';
-import UiButton from '../ui/UiButton.vue';
+import UiChip from '../ui/UiChip.vue';
 
 /**
- * The files of a note or a reply being written (ADR-0049): chosen with the button or dropped on the field, each one is uploaded at once through the BFF and waits,
+ * The files of a note or a reply being written (ADR-0049), as chips inside the editor's frame (its `attachments` slot): chosen through `choose()`, which the attach tool of the
+ * editor's bar calls, or dropped on the chips, each one is uploaded at once through the BFF and waits,
  * pending, for the message to be sent. What the API would refuse (too big, too many, a type it does not take) is said next to the file, with the words of its code.
  * The parent reads `attachmentIds()` when it sends, and empties it with `clear()` once the message is written. `seed()` adds files already uploaded for this draft: the pending copies
  * of a quick reply's files (ADR-0080 §7), which go with the message and can be removed like any other. A copy that would take the message past its file count, or past
@@ -118,6 +119,8 @@ watch(items, () => emit('change', { ids: attachmentIds(), uploading: uploading.v
 
 defineExpose({
   attachmentIds,
+  /** Opens the file chooser: the attach tool of the editor's bar. */
+  choose: (): void => input.value?.click(),
   uploading,
   seed,
   upload: uploadForText,
@@ -134,39 +137,31 @@ defineExpose({
     @dragleave="dragging = false"
     @drop.prevent="onDrop"
   >
-    <div class="files__bar">
-      <input
-        :id="id"
-        ref="input"
-        class="files__input"
-        type="file"
-        multiple
-        :disabled="disabled"
-        :aria-label="t('tickets.attachments.choose')"
-        data-part="attachment-input"
-        @change="onPick"
-      >
-      <UiButton
-        variant="quiet"
-        data-part="attach"
-        :disabled="disabled || items.length >= MAX_FILES"
-        @click="input?.click()"
-      >
-        {{ t('tickets.attachments.add') }}
-      </UiButton>
-      <span class="files__hint">{{ t('tickets.attachments.dropHint') }}</span>
-    </div>
+    <input
+      :id="id"
+      ref="input"
+      class="files__input"
+      type="file"
+      multiple
+      tabindex="-1"
+      :disabled="disabled || items.length >= MAX_FILES"
+      :aria-label="t('tickets.attachments.choose')"
+      data-part="attachment-input"
+      @change="onPick"
+    >
     <ul
       v-if="items.length > 0"
       class="files__list"
       :aria-label="t('tickets.attachments.listLabel')"
     >
-      <li
+      <UiChip
         v-for="item in items"
         :key="item.key"
         class="files__item"
         :data-state="item.state"
         data-part="attachment-item"
+        :remove-label="t('tickets.attachments.remove', { name: item.name })"
+        @remove="remove(item.key)"
       >
         <span class="files__name">{{ item.name }}</span>
         <span class="files__size">{{ formatBytes(item.size, locale) }}</span>
@@ -184,37 +179,15 @@ defineExpose({
           v-else-if="item.attachment?.scanStatus === 'NOT_SCANNED'"
           class="files__state"
         >{{ t('tickets.attachments.notScanned') }}</span>
-        <UiButton
-          variant="quiet"
-          :aria-label="t('tickets.attachments.remove', { name: item.name })"
-          @click="remove(item.key)"
-        >
-          {{ t('tickets.attachments.removeShort') }}
-        </UiButton>
-      </li>
+      </UiChip>
     </ul>
   </div>
 </template>
 
 <style scoped>
-.files {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-2);
-  border: 1px dashed var(--color-line-strong);
-  border-radius: var(--radius-md);
-}
-
 .files--dragging {
   background: var(--color-surface-sunken);
-  border-style: solid;
-}
-
-.files__bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
+  border-radius: var(--radius-sm);
 }
 
 .files__input {
@@ -225,35 +198,33 @@ defineExpose({
   clip-path: inset(50%);
 }
 
-.files__hint,
-.files__size,
-.files__state {
-  font-size: var(--text-xs);
-  color: var(--color-ink-muted);
-}
-
+/* One wrapping row of chips between the text and the editor's bar. */
 .files__list {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-1);
   margin: 0;
-  padding: 0;
+  padding: 0 0 var(--space-2);
   list-style: none;
 }
 
 .files__item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
+  max-inline-size: 100%;
 }
 
 .files__name {
   overflow-wrap: anywhere;
-  font-size: var(--text-sm);
+}
+
+.files__size,
+.files__state {
+  margin-inline-start: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
 }
 
 .files__error {
+  margin-inline-start: var(--space-1);
   font-size: var(--text-xs);
   font-weight: 700;
   color: var(--color-ink);

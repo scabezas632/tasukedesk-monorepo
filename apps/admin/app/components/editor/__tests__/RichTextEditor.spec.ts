@@ -68,6 +68,20 @@ describe('the visual editor (ADR-0087 §4)', () => {
     wrapper.unmount();
   });
 
+  it('attaches through its parent when it is given `attach`, its attach tool named for that', async () => {
+    const attach = vi.fn();
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
+    const wrapper = make({ upload: vi.fn(), attach });
+    await flushPromises();
+    const tool = wrapper.get('[data-tool="file"]');
+    expect(tool.attributes('aria-label')).toBe('Adjuntar archivos');
+    await tool.trigger('click');
+    expect(attach).toHaveBeenCalledOnce();
+    expect(click).not.toHaveBeenCalled();
+    click.mockRestore();
+    wrapper.unmount();
+  });
+
   it('switches the bar to the formatting tools with Aa, keeping the rest in ⋯, and back to the insert tools', async () => {
     const wrapper = make();
     await flushPromises();

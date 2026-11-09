@@ -26,7 +26,7 @@ const { t } = useI18n();
 const id = useId();
 const text = ref<RichTextState>({ markdown: '', length: 0, over: false, blank: true });
 const field = useTemplateRef<RichTextHandle & { clear: () => void; removeAttachment: (attachmentId: string) => void }>('field');
-const picker = useTemplateRef<{ clear: () => void; seed: (copies: readonly CannedResponseAttachment[]) => void; upload: (file: File) => Promise<UploadedFile | undefined> }>('picker');
+const picker = useTemplateRef<{ choose: () => void; clear: () => void; seed: (copies: readonly CannedResponseAttachment[]) => void; upload: (file: File) => Promise<UploadedFile | undefined> }>('picker');
 const quickReplies = useTemplateRef<QuickReplyPickerHandle>('quickReplies');
 const files = ref<{ ids: string[]; uploading: boolean }>({ ids: [], uploading: false });
 /** The quick replies of an internal note (ADR-0080 §3): those for any composer and the INTERNAL_ONLY ones, with their files (§7). */
@@ -117,6 +117,7 @@ defineExpose({
       :describedby="`${id}-hint`"
       :image-source="imageSource"
       :upload="upload"
+      :attach="() => picker?.choose()"
       :known-attachment="known"
       :keydown="onKey"
       :controls="quickMode === 'shortcut' ? quickListId : undefined"
@@ -124,6 +125,15 @@ defineExpose({
       @change="text = $event"
       @caret="track"
     >
+      <template #attachments>
+        <AttachmentPicker
+          ref="picker"
+          :ticket-id="ticketId"
+          :disabled="busy"
+          @change="files = $event"
+          @removed="field?.removeAttachment($event)"
+        />
+      </template>
       <template #send>
         <UiButton
           type="submit"
@@ -155,13 +165,6 @@ defineExpose({
     <QuickReplySkipped
       :items="skipped"
       @dismiss="skipped = []"
-    />
-    <AttachmentPicker
-      ref="picker"
-      :ticket-id="ticketId"
-      :disabled="busy"
-      @change="files = $event"
-      @removed="field?.removeAttachment($event)"
     />
   </form>
 </template>

@@ -591,7 +591,6 @@
     "attachments": {
       "add": "Attach files",
       "choose": "Choose files to attach",
-      "dropHint": "or drop them here · up to 10 files of 10 MB",
       "listLabel": "Attached files",
       "uploading": "Uploading…",
       "notScanned": "Not scanned",

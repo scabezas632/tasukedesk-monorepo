@@ -41,6 +41,26 @@ describe('the internal note composer', () => {
     wrapper.unmount();
   });
 
+  it('shows the files of the draft as chips inside the editor frame above the bar, attached from the bar', async () => {
+    (globalThis as Record<string, unknown>).$fetch = vi.fn().mockResolvedValue({ id: 'a1', filename: 'factura.pdf', contentType: 'application/pdf', size: 3, scanStatus: 'NOT_SCANNED' });
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
+    const wrapper = make();
+    await flushPromises();
+    await wrapper.get('[data-tool="file"]').trigger('click');
+    expect(click.mock.contexts).toEqual([wrapper.get('[data-part="attachment-input"]').element]);
+    click.mockRestore();
+    const input = wrapper.get('[data-part="attachment-input"]');
+    Object.defineProperty(input.element, 'files', { value: [new File(['pdf'], 'factura.pdf')], configurable: true });
+    await input.trigger('change');
+    await flushPromises();
+    const frame = wrapper.get('[data-part="rich-frame"]').element;
+    const chip = wrapper.get('[data-part="attachment-item"]').element;
+    expect(frame.contains(chip)).toBe(true);
+    expect(chip.compareDocumentPosition(wrapper.get('[role="toolbar"]').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(wrapper.find('[data-part="attach"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('cannot be sent empty or blank', async () => {
     const wrapper = make();
     await flushPromises();

@@ -32,7 +32,7 @@ const { t } = useI18n();
 const id = useId();
 const text = ref<RichTextState>({ markdown: '', length: 0, over: false, blank: true });
 const field = useTemplateRef<RichTextHandle & { clear: () => void; setContent: (content: ReturnType<typeof contentOfBody>) => void; removeAttachment: (attachmentId: string) => void }>('field');
-const picker = useTemplateRef<{ clear: () => void; seed: (copies: readonly CannedResponseAttachment[]) => void; upload: (file: File) => Promise<UploadedFile | undefined> }>('picker');
+const picker = useTemplateRef<{ choose: () => void; clear: () => void; seed: (copies: readonly CannedResponseAttachment[]) => void; upload: (file: File) => Promise<UploadedFile | undefined> }>('picker');
 const quickReplies = useTemplateRef<QuickReplyPickerHandle>('quickReplies');
 const files = ref<{ ids: string[]; uploading: boolean }>({ ids: [], uploading: false });
 /** The quick replies of a reply to the customer (ADR-0080 §6): only those the API offers for this composer, never an INTERNAL_ONLY one. */
@@ -140,6 +140,7 @@ defineExpose({
       :disabled="locked"
       :image-source="imageSource"
       :upload="upload"
+      :attach="() => picker?.choose()"
       :known-attachment="known"
       :keydown="onKey"
       :controls="quickMode === 'shortcut' ? quickListId : undefined"
@@ -147,6 +148,16 @@ defineExpose({
       @change="text = $event"
       @caret="track"
     >
+      <template #attachments>
+        <AttachmentPicker
+          ref="picker"
+          :ticket-id="ticketId"
+          :disabled="busy || locked"
+          :max-total-bytes="MAX_OUTBOUND_MESSAGE_BYTES"
+          @change="files = $event"
+          @removed="field?.removeAttachment($event)"
+        />
+      </template>
       <template #send>
         <UiButton
           type="submit"
@@ -178,14 +189,6 @@ defineExpose({
     <QuickReplySkipped
       :items="skipped"
       @dismiss="skipped = []"
-    />
-    <AttachmentPicker
-      ref="picker"
-      :ticket-id="ticketId"
-      :disabled="busy || locked"
-      :max-total-bytes="MAX_OUTBOUND_MESSAGE_BYTES"
-      @change="files = $event"
-      @removed="field?.removeAttachment($event)"
     />
     <div
       v-if="offerAwaitMark"

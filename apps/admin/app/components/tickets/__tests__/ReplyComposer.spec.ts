@@ -48,6 +48,26 @@ describe('the reply composer (ADR-0008)', () => {
     wrapper.unmount();
   });
 
+  it('shows the files of the draft as chips inside the editor frame above the bar, attached from the bar', async () => {
+    (globalThis as Record<string, unknown>).$fetch = vi.fn().mockResolvedValue({ id: 'a1', filename: 'factura.pdf', contentType: 'application/pdf', size: 3, scanStatus: 'NOT_SCANNED' });
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' }, attachTo: document.body });
+    await flushPromises();
+    await wrapper.get('[data-tool="file"]').trigger('click');
+    expect(click.mock.contexts).toEqual([wrapper.get('[data-part="attachment-input"]').element]);
+    click.mockRestore();
+    const input = wrapper.get('[data-part="attachment-input"]');
+    Object.defineProperty(input.element, 'files', { value: [new File(['pdf'], 'factura.pdf')], configurable: true });
+    await input.trigger('change');
+    await flushPromises();
+    const frame = wrapper.get('[data-part="rich-frame"]').element;
+    const chip = wrapper.get('[data-part="attachment-item"]').element;
+    expect(frame.contains(chip)).toBe(true);
+    expect(chip.compareDocumentPosition(wrapper.get('[role="toolbar"]').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(wrapper.find('[data-part="attach"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   // ADR-0061 §8: the warning never blocks the reply, and never shows the address.
   it('warns that an earlier e-mail to the contact bounced, with the reason and the date, and still sends', async () => {
     const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'MAILBOX_FULL' } } });

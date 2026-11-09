@@ -144,4 +144,20 @@ describe('the files of a message being written (ADR-0049)', () => {
     await wrapper.get('[data-part="attachment-item"] button').trigger('click');
     expect(wrapper.emitted('removed')).toEqual([['c1']]);
   });
+
+  // The files of a draft are chips inside the editor's frame; what attaches them is the attach tool of the editor's bar, so the list has no button or box of its own.
+  it('lists its files as chips with no button or box of its own, and opens its chooser when asked', async () => {
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
+    const wrapper = mount(AttachmentPicker, { props: { ticketId: 't1' } });
+    expect(wrapper.find('[data-part="attach"]').exists()).toBe(false);
+    expect(wrapper.text()).toBe('');
+    (wrapper.vm as unknown as { choose: () => void }).choose();
+    expect(click).toHaveBeenCalledOnce();
+    (wrapper.vm as unknown as Picker).seed([{ id: 'c1', fileName: 'guia.pdf', size: 2048, scanStatus: 'CLEAN' }]);
+    await flushPromises();
+    const chip = wrapper.get('[data-part="attachment-item"]');
+    expect(chip.classes()).toContain('chip');
+    expect(chip.get('button').attributes('aria-label')).toBe('Quitar guia.pdf');
+    click.mockRestore();
+  });
 });
