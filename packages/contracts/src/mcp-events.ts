@@ -17,7 +17,7 @@ export const mcpEventSchemas = {
     grantId: uuid,
     agentId: uuid,
     client,
-    reason: z.enum(['REUSE_DETECTED', 'CODE_REUSED', 'REVOKED_BY_CLIENT', 'REPLACED', 'CLIENT_DISABLED', 'PROVIDER_DISABLED', 'AGENT_UNAVAILABLE']),
+    reason: z.enum(['REUSE_DETECTED', 'CODE_REUSED', 'REVOKED_BY_CLIENT', 'REVOKED_BY_AGENT', 'REPLACED', 'CLIENT_DISABLED', 'PROVIDER_DISABLED', 'AGENT_UNAVAILABLE']),
   }),
   /** A TENANT_ADMIN rotated the organization's MCP key ring (ADR-0103 §3): the new key's public id and when it starts signing. Never key material. */
   'mcp.signing-key-rotated': z.strictObject({ kid: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), signsFrom: z.iso.datetime() }),

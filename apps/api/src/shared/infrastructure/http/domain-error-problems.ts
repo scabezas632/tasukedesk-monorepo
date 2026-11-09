@@ -56,7 +56,7 @@ import { ConcurrencyError } from '../../kernel/domain-error.js';
 import { NotificationNotFoundError, NotificationsNotAllowedError } from '../../../notifications/domain/notification.errors.js';
 import { SecretSealingNotConfiguredError } from '../../domain/secret-sealing.errors.js';
 import { McpAuthorizationFailedError } from '../../../mcp/domain/mcp-authorization.errors.js';
-import { InvalidMcpGrantDataError, McpGrantTokenRejectedError } from '../../../mcp/domain/mcp-grant.errors.js';
+import { InvalidMcpGrantDataError, McpGrantNotFoundError, McpGrantTokenRejectedError } from '../../../mcp/domain/mcp-grant.errors.js';
 import { McpSigningKeyUnavailableError, McpTokenRefusedError, McpTokenServerError } from '../../../mcp/domain/mcp-token.errors.js';
 import {
   InvalidSlackTokensError,
@@ -513,6 +513,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   // request is the client's 400 (`invalid_grant`, RFC 6749 §5.2), never a 401 challenge; a fault of the server is a 500, never the 400 of a refusal.
   [McpGrantTokenRejectedError, 400, 'MCP refresh token rejected'],
   [InvalidMcpGrantDataError, 500, 'Invalid MCP grant data'],
+  [McpGrantNotFoundError, 404, 'MCP grant not found'],
   [McpTokenRefusedError, 400, 'MCP token request refused'],
   [McpTokenServerError, 500, 'MCP token request failed'],
   [McpSigningKeyUnavailableError, 503, 'MCP signing key unavailable'],

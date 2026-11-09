@@ -163,6 +163,7 @@ import type {
   OidcAuthorization,
   OpenSessionRequest,
   OpenTicketRequest,
+  OwnMcpGrants,
   Product,
   ProductAgentList,
   ProductAgentsListParams,
@@ -3936,6 +3937,48 @@ export const getProfileUnlinkIdentityUrl = (provider: string,) => {
 export const profileUnlinkIdentity = async (provider: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
 
   return tasukeFetch<void>(getProfileUnlinkIdentityUrl(provider),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getOwnMcpGrantsListUrl = () => {
+
+
+
+
+  return `/v1/me/mcp-grants`
+}
+
+export const ownMcpGrantsList = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<OwnMcpGrants> => {
+
+  return tasukeFetch<OwnMcpGrants>(getOwnMcpGrantsListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getOwnMcpGrantsRevokeUrl = (grantId: string,) => {
+
+
+
+
+  return `/v1/me/mcp-grants/${encodeURIComponent(String(grantId))}`
+}
+
+export const ownMcpGrantsRevoke = async (grantId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getOwnMcpGrantsRevokeUrl(grantId),
   {
     ...options,
     method: 'DELETE'

@@ -54,6 +54,12 @@ export class MongoMcpGrantRepository implements McpGrantRepository {
     return doc === null ? None : Some(toAggregate(doc));
   }
 
+  async listUnrevokedOf(agentId: string): Promise<McpGrant[]> {
+    // `$type: 'null'` is the partial filter of the one-unrevoked-per-agent-and-client index, so the query is served by it.
+    const docs = await this.grants.find({ agentId: toBinary(agentId), revokedAt: { $type: 'null' } }, { sort: { createdAt: -1 } });
+    return docs.map(toAggregate);
+  }
+
   async save(grant: McpGrant): Promise<Result<void, ConcurrencyError>> {
     return this.refusingDuplicates(grant.id, () => this.write(grant));
   }

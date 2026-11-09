@@ -10,6 +10,8 @@ export interface McpGrantRepository {
   findByTokenHash(hash: string): Promise<Option<McpGrant>>;
   /** The agent's grant for a client that was not revoked (expired included): at most one, the unique index says so. */
   findUnrevoked(agentId: string, mcpClient: 'claude'): Promise<Option<McpGrant>>;
+  /** The agent's grants that were not revoked (expired included), newest first: one per client at most, so the list is short («IAs conectadas», ADR-0103 §7). */
+  listUnrevokedOf(agentId: string): Promise<McpGrant[]>;
   /**
    * Aggregate + outbox rows in one transaction, on the version it was loaded with: of two concurrent changes exactly one wins and the other gets
    * `Err(ConcurrencyError)` and reloads. A second unrevoked grant of the same agent and client is a `ConcurrencyError` too (someone authorized it first). `Err`

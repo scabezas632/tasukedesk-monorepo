@@ -28,6 +28,11 @@ export class InMemoryMcpGrantRepository implements McpGrantRepository {
     return Promise.resolve(row === undefined ? None : Some(McpGrant.fromSnapshot(row)));
   }
 
+  listUnrevokedOf(agentId: string): Promise<McpGrant[]> {
+    const rows = [...this.rows.values()].filter((r) => r.agentId === agentId && r.revokedAt === null).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    return Promise.resolve(rows.map((row) => McpGrant.fromSnapshot(row)));
+  }
+
   save(grant: McpGrant): Promise<Result<void, ConcurrencyError>> {
     if (!this.accepts([grant])) return Promise.resolve(Err(new ConcurrencyError('McpGrant', grant.id)));
     this.write(grant);

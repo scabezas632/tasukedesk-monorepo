@@ -130,3 +130,18 @@ export type OAuthProtectedResourceMetadata = z.infer<typeof oauthProtectedResour
 export const mcpSigningKeyRotationSchema = z.strictObject({ kid: z.string(), signsFrom: z.iso.datetime() }).meta({ id: 'McpSigningKeyRotation' });
 export type McpSigningKeyRotation = z.infer<typeof mcpSigningKeyRotationSchema>;
 
+/**
+ * One of the agent's OAuth grants in «IAs conectadas» (ADR-0103 §7): the client, the name of its entry in the closed list, when it was connected and when the
+ * client last renewed its access (`null` before the first renewal). Never the provider's subject, a token or a hash. Slackbot is never one (no grant per agent).
+ */
+export const ownMcpGrantSchema = z
+  .object({ id: z.uuid(), client: z.enum(['claude']), clientName: z.string(), connectedAt: z.iso.datetime(), lastActiveAt: z.iso.datetime().nullable() })
+  .meta({ id: 'OwnMcpGrant' });
+export type OwnMcpGrant = z.infer<typeof ownMcpGrantSchema>;
+
+export const ownMcpGrantsSchema = z.object({ items: z.array(ownMcpGrantSchema) }).meta({ id: 'OwnMcpGrants' });
+export type OwnMcpGrants = z.infer<typeof ownMcpGrantsSchema>;
+
+/** The grant a path names, as the caller typed it: the use case canonicalizes it, and anything that is no id of theirs is not found. */
+export const ownMcpGrantPathSchema = z.strictObject({ grantId: z.string().min(1).max(64) });
+export type OwnMcpGrantPath = z.infer<typeof ownMcpGrantPathSchema>;

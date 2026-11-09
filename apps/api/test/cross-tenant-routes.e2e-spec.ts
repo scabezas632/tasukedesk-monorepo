@@ -58,6 +58,8 @@ const B_TOMBSTONE_NAME = 'Canary Deleted Rule B';
 const B_NOTICE_ID = '019a0000-0000-7000-8000-00000000b0b1';
 /** An account notice of B (no ticket, ADR-0102 §3.6) stored with the attacker's agent id as its recipient. */
 const B_ACCOUNT_NOTICE_ID = '019a0000-0000-7000-8000-00000000b0b3';
+/** An MCP grant of B (ADR-0103 §7) stored with the attacker's agent id: «IAs conectadas» of A must neither list nor revoke it. */
+const B_MCP_GRANT_ID = '019a0000-0000-7000-8000-00000000b0b5';
 /** A resource of A pointed at something of B in the body: from A's side that id names nothing, so the request is not valid (the problem names the field). */
 const UNKNOWN_REFERENCE = 422;
 /** A list of tickets with nothing in it. */
@@ -282,6 +284,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/account-notices': () => [probe('attacker', 'GET', '/v1/me/account-notices', 200)],
   'GET /v1/me/account-notices/unread-count': () => [answering(probe('attacker', 'GET', '/v1/me/account-notices/unread-count', 200), { unreadCount: 0 })],
   'POST /v1/me/account-notices/{id}/read': () => [probe('attacker', 'POST', `/v1/me/account-notices/${B_ACCOUNT_NOTICE_ID}/read`, NOT_FOUND)],
+  'GET /v1/me/mcp-grants': () => [answering(probe('attacker', 'GET', '/v1/me/mcp-grants', 200), { items: [] })],
+  'DELETE /v1/me/mcp-grants/{grantId}': () => [probe('attacker', 'DELETE', `/v1/me/mcp-grants/${B_MCP_GRANT_ID}`, NOT_FOUND)],
   // ADR-0056 §5: «Mis derivaciones» lists the attacker's own help desk escalations; B's teams are never theirs.
   'GET /v1/me/escalations': () => [probe('attacker', 'GET', '/v1/me/escalations?scope=all', 200)],
   // Products and their configuration.
@@ -690,6 +694,25 @@ describe.each<[string, WorldLocation]>([
       readAt: null,
       expiresAt: new Date(Date.now() + 86_400_000),
     } as never);
+    await world.dataOf('b').collection('mcp_grants').insertOne({
+      _id: toBinary(B_MCP_GRANT_ID),
+      version: 1,
+      tenantId: toBinary(b.tenantId),
+      agentId: toBinary(a.bossId),
+      mcpClient: 'claude',
+      clientId: 'https://claude.ai/oauth/mcp-oauth-client-metadata',
+      provider: 'b-canary-provider',
+      subject: 'b-canary-subject',
+      scopes: ['mcp:tickets'],
+      createdAt: new Date(),
+      absoluteExpiresAt: new Date('2999-01-01T00:00:00.000Z'),
+      idleExpiresAt: new Date('2999-01-01T00:00:00.000Z'),
+      tokenHash: 'b'.repeat(64),
+      retiredHashes: [],
+      rotatedAt: null,
+      revokedAt: null,
+      revokedReason: null,
+    } as never);
     // The tombstone of a deleted rule of B (ADR-0085 §5), forged under A's product id: A's labels must never name it.
     await world.dataOf('b').collection('automation_rule_tombstones').insertOne({
       _id: toBinary(B_TOMBSTONE_ID),
@@ -791,6 +814,14 @@ describe.each<[string, WorldLocation]>([
     await a.http.post('/v1/me/notifications/read-all').set(attacker).expect(204);
     const stored = await world.dataOf('b').collection('agent_notifications').findOne({ _id: toBinary(B_ACCOUNT_NOTICE_ID) });
     expect(stored?.['readAt']).toBeNull();
+  });
+
+  it('never lists or revokes an MCP grant of B, even one stored with the attacker as its agent', async () => {
+    const { a } = world;
+    expect((await a.http.get('/v1/me/mcp-grants').set(attacker).expect(200)).body).toEqual({ items: [] });
+    await a.http.delete(`/v1/me/mcp-grants/${B_MCP_GRANT_ID}`).set(attacker).expect(404);
+    const stored = await world.dataOf('b').collection('mcp_grants').findOne({ _id: toBinary(B_MCP_GRANT_ID) });
+    expect(stored?.['revokedAt']).toBeNull();
   });
 
   it('never names a deleted rule of B in the automation labels of A, even one stored under A\'s product', async () => {

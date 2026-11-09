@@ -108,6 +108,20 @@ export function mcpGrantRepositoryContract(make: () => Promise<McpGrantRepositor
       expect((await world.events()).map((event) => event.type)).toEqual(['mcp.grant-issued', 'mcp.grant-issued']);
     });
 
+    it('lists the unrevoked grants of one agent only, newest first; a revoked one and another agent\'s are not listed', async () => {
+      const older = issued(ADA, hash(1));
+      expectOk(await world.repository.save(older));
+      clock.advance({ seconds: 5 });
+      const newer = expectOk(McpGrant.issue({ agentId: ADA, mcpClient: 'claude', clientId: 'https://claude.ai/oauth/mcp-oauth-client-metadata', provider: 'acme-entra', subject: 'subject-of-ada', scopes: ['mcp:tickets'], tokenHash: hash(2) }, ctx()));
+      // One unrevoked grant per agent and client: the older one is revoked by its replacement, so only the newer is listed.
+      const replaced = (await world.repository.findById(older.id)).unwrap();
+      replaced.revoke('REPLACED', ctx());
+      expectOk(await world.repository.issue(newer, Some(replaced)));
+      expectOk(await world.repository.save(issued(BOB, hash(3))));
+      expect((await world.repository.listUnrevokedOf(ADA)).map((grant) => grant.id)).toEqual([newer.id]);
+      expect(await world.repository.listUnrevokedOf('00000000-0000-7000-8000-0000000000c3')).toEqual([]);
+    });
+
     it('revokes every unrevoked grant of a client or of a provider at once, with one event each, and then none', async () => {
       const ada = issued(ADA, hash(1), 'acme-entra');
       const bob = issued(BOB, hash(2), 'google');

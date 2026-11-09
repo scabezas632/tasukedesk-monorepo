@@ -33,6 +33,9 @@ export {
   mcpTransactionPathSchema,
   oauthAuthorizationServerMetadataSchema,
   oauthProtectedResourceMetadataSchema,
+  ownMcpGrantPathSchema,
+  ownMcpGrantSchema,
+  ownMcpGrantsSchema,
   startMcpSignInRequestSchema,
 } from './mcp-oauth.js';
 export type {
@@ -47,6 +50,9 @@ export type {
   McpTransactionPath,
   OAuthAuthorizationServerMetadata,
   OAuthProtectedResourceMetadata,
+  OwnMcpGrant,
+  OwnMcpGrantPath,
+  OwnMcpGrants,
   StartMcpSignInRequest,
 } from './mcp-oauth.js';
 export type { HealthStatus, ReadinessStatus } from './health.js';

@@ -29,6 +29,8 @@ export const McpGrantRevocationReason = {
   CODE_REUSED: 'CODE_REUSED',
   /** The client revoked a token of it (RFC 7009, `/v1/oauth/revoke`). */
   REVOKED_BY_CLIENT: 'REVOKED_BY_CLIENT',
+  /** The agent revoked it in «IAs conectadas» (ADR-0103 §7). */
+  REVOKED_BY_AGENT: 'REVOKED_BY_AGENT',
   /** The agent authorized the same client again: one grant per agent and client. */
   REPLACED: 'REPLACED',
   /** The organization disabled the client in `mcpClients` (ADR-0103 §6). */

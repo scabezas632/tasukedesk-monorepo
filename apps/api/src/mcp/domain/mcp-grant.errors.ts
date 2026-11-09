@@ -18,3 +18,11 @@ export class InvalidMcpGrantDataError extends DomainError {
     super(`Invalid MCP grant data: ${field}`);
   }
 }
+
+/** ADR-0103 §7: the agent's grant does not exist for them: unknown, another agent's or already revoked, all the same answer (a policy denial looks like "not found"). */
+export class McpGrantNotFoundError extends DomainError {
+  readonly code = 'MCP_GRANT_NOT_FOUND';
+  constructor() {
+    super('MCP grant not found');
+  }
+}

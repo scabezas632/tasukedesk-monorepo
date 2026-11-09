@@ -51,6 +51,8 @@ import { TenancyModule } from '../tenancy/tenancy.module.js';
 import { TENANT_REPOSITORY } from '../tenancy/tenancy.tokens.js';
 import type { AgentDirectory } from '../ticketing/application/ports/agent.directory.js';
 import { McpAuthorization } from './application/mcp-authorization.js';
+import { ListOwnMcpGrants, RevokeOwnMcpGrant } from './application/own-mcp-grants.js';
+import { OwnMcpGrantsController } from './infrastructure/http/own-mcp-grants.controller.js';
 import { McpRateLimitsModule } from './mcp-rate-limits.module.js';
 import { McpSigningKeys } from './application/mcp-signing-keys.js';
 import { McpTokenEndpoint } from './application/mcp-token-endpoint.js';
@@ -132,7 +134,7 @@ function mcpRefreshTokensOf(session: ConfigType<typeof agentSessionConfig>, seal
 
 @Module({
   imports: [SharedModule, MongoModule, EventingModule, TenancyModule, McpModule, McpRateLimitsModule, IdentityModule, IntegrationSettingsModule, ConfigModule.forFeature(mcpAuthorizationConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(secretSealingConfig)],
-  controllers: [OAuthMetadataController, OAuthAuthorizeController, OAuthTokenController, McpAuthorizationTransactionsController, McpSigningKeysController],
+  controllers: [OAuthMetadataController, OAuthAuthorizeController, OAuthTokenController, McpAuthorizationTransactionsController, McpSigningKeysController, OwnMcpGrantsController],
   providers: [
     {
       provide: MCP_OAUTH_METADATA_RATE_LIMITER,
@@ -170,6 +172,9 @@ function mcpRefreshTokensOf(session: ConfigType<typeof agentSessionConfig>, seal
       inject: [MCP_GRANT_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
     McpEventRegistration,
+    // ADR-0103 §7: «IAs conectadas», the agent's own grants.
+    { provide: ListOwnMcpGrants, useFactory: (grants: McpGrantRepository, clock: Clock) => new ListOwnMcpGrants(grants, clock), inject: [MCP_GRANT_REPOSITORY, CLOCK] },
+    { provide: RevokeOwnMcpGrant, useFactory: (grants: McpGrantRepository, contexts: DomainContextFactory) => new RevokeOwnMcpGrant(grants, contexts), inject: [MCP_GRANT_REPOSITORY, DOMAIN_CONTEXT_FACTORY] },
     // ADR-0103 §3 (Firma), decided 2026-11-07: a TENANT_ADMIN rotates the organization's key ring, audited.
     {
       provide: RotateMcpSigningKey,
