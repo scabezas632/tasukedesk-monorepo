@@ -406,7 +406,9 @@ import zendesk --resync --organization <id|slug> --mapping <archivo> [--dry-run]
   `ZENDESK_UNAVAILABLE`, que Zendesk no respondió después de los reintentos; `STORE_UNAVAILABLE`, que la base de datos no
   respondió al leer los tickets importados. Igual escribe el informe con los tickets que alcanzó a tratar y termina con
   1; los cuatro últimos dejan además una línea `zendesk_resync_stopped` con el código. Una falla de Zendesk que es solo
-  de un ticket no la detiene: ese ticket figura como `failed` con su código y la pasada sigue con el siguiente.
+  de un ticket no la detiene: ese ticket figura como `failed` con su código y la pasada sigue con el siguiente. Lo
+  mismo pasa si la base de datos falla mientras se trata un ticket: ese ticket queda `failed` y la pasada sigue. Volver
+  a correrla es seguro, porque cada mensaje recuerda la versión del importador con que se escribió.
 
 El informe (`--report`) tiene `mode: "resync"`, los totales (`counts`) y una línea por ticket con su id de Zendesk, su
 número en Tasuke, el resultado (`resynced`, `unchanged`, `skipped`, `would_resync` o `failed`), el motivo o el código de
