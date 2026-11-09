@@ -3654,6 +3654,10 @@ export const getMcpSigningKeysRotateUrl = () => {
   return `/v1/mcp-signing-keys/rotation`
 }
 
+/**
+ * 409 SECRET_SEALING_NOT_CONFIGURED when the installation has no master key for secrets. 409 CONCURRENT_MODIFICATION when another rotation wrote the ring at the same time: asking again answers the key that rotation made.
+ * @summary Rotate the MCP signing key ring of the organization
+ */
 export const mcpSigningKeysRotate = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<McpSigningKeyRotation> => {
 
   return tasukeFetch<McpSigningKeyRotation>(getMcpSigningKeysRotateUrl(),
