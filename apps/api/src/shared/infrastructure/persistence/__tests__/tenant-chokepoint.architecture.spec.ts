@@ -53,6 +53,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: ['TenantModels'],
     reason: 'The registry of the models of each tenant location (ADR-0030 §2): registers them per database and hands each use the one of the tenant in context.',
   },
+  {
+    file: 'shared/infrastructure/mongo-rate-limiter.ts',
+    classes: ['MongoRateLimiter'],
+    reason: 'The rate limiter shared by the replicas (ADR-0103 §8): one window per digest of a client key, in the directory database; belongs to no organization and holds no document of one.',
+  },
   { file: 'shared/infrastructure/persistence/mongo-inbox.ts', classes: ['MongoInbox'], reason: 'Deduplicates (consumer, event id), unique across tenants; used by the dispatcher only.' },
   ...['mongo.module.ts', 'mongo.setup.ts', 'mongo-connection.lifecycle.ts', 'mongo-readiness-probe.ts', 'mongo-transaction-runner.ts'].map((name) => ({
     file: `shared/infrastructure/persistence/${name}`,

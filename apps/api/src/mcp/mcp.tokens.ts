@@ -24,3 +24,6 @@ export const MCP_GRANT_MODEL = Symbol('McpGrantModel');
 export const MCP_GRANT_REPOSITORY = Symbol('McpGrantRepository');
 /** `RateLimiter` per client and agent of `/v1/oauth/token` (ADR-0103 §8). */
 export const MCP_TOKEN_RATE_LIMITER = Symbol('McpTokenRateLimiter');
+
+/** ADR-0103 §8: the model of the windows of the rate limiters shared by the replicas (`rate_limit_windows`, directory database). */
+export const MCP_RATE_LIMIT_WINDOW_MODEL = Symbol('McpRateLimitWindowModel');

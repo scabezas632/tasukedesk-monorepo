@@ -7,7 +7,9 @@ import { McpClientSwitch } from '../installation/application/mcp-clients.js';
 import { IntegrationSettingsModule } from '../installation/integration-settings.module.js';
 import type { AgentActors } from '../shared/application/agent-actors.js';
 import type { RateLimiter } from '../shared/application/rate-limiter.js';
-import { InMemoryRateLimiter } from '../shared/infrastructure/in-memory-rate-limiter.js';
+import type { Model } from 'mongoose';
+import { MongoRateLimiter } from '../shared/infrastructure/mongo-rate-limiter.js';
+import type { RateLimitWindowDoc } from '../shared/infrastructure/mongo-rate-limiter.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { DEFAULT_TENANT_ID } from '../shared/infrastructure/tenancy/default-tenant.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
@@ -25,13 +27,14 @@ import { SlackbotMcpController } from './infrastructure/http/slackbot-mcp.contro
 import { JsonRpcExceptionFilter } from './infrastructure/http/json-rpc-exception.filter.js';
 import { SlackbotGate } from './infrastructure/slack/slackbot-gate.js';
 import { McpModule } from './mcp.module.js';
-import { MCP_SLACK_RATE_LIMITER, SLACKBOT_GATE } from './mcp.tokens.js';
+import { McpAuthorizationModule } from './mcp-authorization.module.js';
+import { MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SLACK_RATE_LIMITER, SLACKBOT_GATE } from './mcp.tokens.js';
 
 /**
  * ADR-0103 §8: the per-agent budget of the Slackbot gate. Slackbot sends a few requests per question (initialize, tools/list, tools/call): 60 a minute lets an
- * agent ask many questions in a row and stops a runaway loop. Counted in this process: the limiter shared by the replicas (Mongo, ADR-0103 §8) is pending.
+ * agent ask many questions in a row and stops a runaway loop. Shared by every replica (Mongo, ADR-0103 §8).
  */
-const SLACKBOT_RATE_LIMIT = { limit: 60, windowSeconds: 60, maxKeys: 10_000 } as const;
+export const SLACKBOT_RATE_LIMIT = { name: 'mcp-slackbot', limit: 60, windowSeconds: 60 } as const;
 
 /**
  * ADR-0103 §1 slice 2, ADR-0077 §4-§5: Slackbot's gate, `POST /v1/mcp/slack`, in front of the common tool layer (`McpModule`). Slack exists only in single
@@ -39,11 +42,15 @@ const SLACKBOT_RATE_LIMIT = { limit: 60, windowSeconds: 60, maxKeys: 10_000 } as
  * Slack app is ever connected and the gate stays closed.
  */
 @Module({
-  imports: [SharedModule, McpModule, SlackModule, IntegrationSettingsModule, IdentityModule, ConfigModule.forFeature(slackConfig)],
+  imports: [SharedModule, McpModule, McpAuthorizationModule, SlackModule, IntegrationSettingsModule, IdentityModule, ConfigModule.forFeature(slackConfig)],
   controllers: [SlackbotMcpController],
   providers: [
     JsonRpcExceptionFilter,
-    { provide: MCP_SLACK_RATE_LIMITER, useFactory: (clock: Clock): RateLimiter => new InMemoryRateLimiter(clock, SLACKBOT_RATE_LIMIT), inject: [CLOCK] },
+    {
+      provide: MCP_SLACK_RATE_LIMITER,
+      useFactory: (windows: Model<RateLimitWindowDoc>, clock: Clock): RateLimiter => new MongoRateLimiter(windows, clock, SLACKBOT_RATE_LIMIT),
+      inject: [MCP_RATE_LIMIT_WINDOW_MODEL, CLOCK],
+    },
     {
       provide: SLACKBOT_GATE,
       useFactory: (

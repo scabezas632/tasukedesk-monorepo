@@ -22,7 +22,8 @@ import type { RateLimiter } from '../shared/application/rate-limiter.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { ORGANIZATIONS_BY_SLUG, TENANT_RESOLVER } from '../shared/infrastructure/directory/directory.tokens.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
-import { InMemoryRateLimiter } from '../shared/infrastructure/in-memory-rate-limiter.js';
+import { MongoRateLimiter, RateLimitWindowSchema } from '../shared/infrastructure/mongo-rate-limiter.js';
+import type { RateLimitWindowDoc } from '../shared/infrastructure/mongo-rate-limiter.js';
 import { AGGREGATE_WRITER, EVENT_HANDLER_REGISTRY, EVENT_RECORDER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
@@ -70,7 +71,7 @@ import type { McpGrantDoc } from './infrastructure/persistence/mcp-grant.schema.
 import { MongoMcpGrantRepository } from './infrastructure/persistence/mongo-mcp-grant.repository.js';
 import type { McpGrantRepository } from './domain/mcp-grant.repository.js';
 import { McpModule } from './mcp.module.js';
-import { MCP_AUTHORIZATION_CODE_MODEL, MCP_AUTHORIZATION_TRANSACTION_MODEL, MCP_ACCESS_TOKENS, MCP_GRANT_MODEL, MCP_GRANT_REPOSITORY, MCP_OAUTH_ADDRESS_RATE_LIMITER, MCP_TOKEN_RATE_LIMITER } from './mcp.tokens.js';
+import { MCP_AUTHORIZATION_CODE_MODEL, MCP_AUTHORIZATION_TRANSACTION_MODEL, MCP_ACCESS_TOKENS, MCP_GRANT_MODEL, MCP_GRANT_REPOSITORY, MCP_OAUTH_ADDRESS_RATE_LIMITER, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_TOKEN_RATE_LIMITER } from './mcp.tokens.js';
 
 /**
  * Registers the payload contract of every MCP event before the dispatcher starts (ADR-0021): an event without one is refused by the outbox mapper. And the consumers
@@ -93,16 +94,17 @@ class McpEventRegistration implements OnModuleInit {
 }
 
 /**
- * ADR-0103 §8: the budget of each client address at `/v1/oauth/authorize` and the metadata. A person connects an AI client a few times a day; 60 a minute stops a
- * flood. Per address only there: the token endpoint counts per client and agent. In this process until the shared Mongo limiter replaces it.
+ * ADR-0103 §8: the budget of each client address at `/v1/oauth/authorize` and the metadata, shared by every replica (Mongo). A person connects an AI client a few
+ * times a day; 60 a minute stops a flood. Per address only there: the token endpoint counts per client and agent. Hosted mode may find it tight: claude.ai calls
+ * the metadata from one range of addresses for every organization (the number to revisit is this one).
  */
-const OAUTH_ADDRESS_RATE_LIMIT = { limit: 60, windowSeconds: 60, maxKeys: 10_000 } as const;
+export const OAUTH_ADDRESS_RATE_LIMIT = { name: 'mcp-oauth-address', limit: 60, windowSeconds: 60 } as const;
 
 /**
- * ADR-0103 §8: the budget of each client and agent at `/v1/oauth/token`. A client refreshes about every 15 minutes and redeems a code a few times a day; 30 a minute
- * leaves room for its retries only. In this process until the shared Mongo limiter replaces it.
+ * ADR-0103 §8: the budget of each client and agent at `/v1/oauth/token`, shared by every replica (Mongo). A client refreshes about every 15 minutes and redeems a
+ * code a few times a day; 30 a minute leaves room for its retries only.
  */
-const OAUTH_TOKEN_RATE_LIMIT = { limit: 30, windowSeconds: 60, maxKeys: 10_000 } as const;
+export const OAUTH_TOKEN_RATE_LIMIT = { name: 'mcp-oauth-token', limit: 30, windowSeconds: 60 } as const;
 
 /**
  * ADR-0103 §2-§5, §7-§9 (slice 3b): Tasuke as the OAuth 2.1 authorization server of the MCP. The metadata at the root, `/v1/oauth/authorize`, and the API of
@@ -124,7 +126,13 @@ function mcpRefreshTokensOf(session: ConfigType<typeof agentSessionConfig>, seal
   imports: [SharedModule, MongoModule, EventingModule, TenancyModule, McpModule, IdentityModule, IntegrationSettingsModule, ConfigModule.forFeature(mcpAuthorizationConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(secretSealingConfig)],
   controllers: [OAuthMetadataController, OAuthAuthorizeController, OAuthTokenController, McpAuthorizationTransactionsController, McpSigningKeysController],
   providers: [
-    { provide: MCP_OAUTH_ADDRESS_RATE_LIMITER, useFactory: (clock: Clock): RateLimiter => new InMemoryRateLimiter(clock, OAUTH_ADDRESS_RATE_LIMIT), inject: [CLOCK] },
+    // The windows of the shared limiters live in the directory database: the counts are per address, client or agent, and belong to no organization.
+    { provide: MCP_RATE_LIMIT_WINDOW_MODEL, useFactory: (directory: Connection) => directory.model<RateLimitWindowDoc>('RateLimitWindow', RateLimitWindowSchema), inject: [DIRECTORY_CONNECTION] },
+    {
+      provide: MCP_OAUTH_ADDRESS_RATE_LIMITER,
+      useFactory: (windows: Model<RateLimitWindowDoc>, clock: Clock): RateLimiter => new MongoRateLimiter(windows, clock, OAUTH_ADDRESS_RATE_LIMIT),
+      inject: [MCP_RATE_LIMIT_WINDOW_MODEL, CLOCK],
+    },
     {
       provide: HostMcpOrganizations,
       useFactory: (tenancy: TenancyConfig, config: ConfigType<typeof mcpAuthorizationConfig>, organizations: OrganizationsBySlug, requestTenant: RequestTenant) =>
@@ -157,7 +165,11 @@ function mcpRefreshTokensOf(session: ConfigType<typeof agentSessionConfig>, seal
       useFactory: (keys: McpSigningKeys, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory) => new RotateMcpSigningKey(keys, events, uow, contexts),
       inject: [McpSigningKeys, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
-    { provide: MCP_TOKEN_RATE_LIMITER, useFactory: (clock: Clock): RateLimiter => new InMemoryRateLimiter(clock, OAUTH_TOKEN_RATE_LIMIT), inject: [CLOCK] },
+    {
+      provide: MCP_TOKEN_RATE_LIMITER,
+      useFactory: (windows: Model<RateLimitWindowDoc>, clock: Clock): RateLimiter => new MongoRateLimiter(windows, clock, OAUTH_TOKEN_RATE_LIMIT),
+      inject: [MCP_RATE_LIMIT_WINDOW_MODEL, CLOCK],
+    },
     {
       provide: McpTokenEndpoint,
       useFactory: (
@@ -237,6 +249,6 @@ function mcpRefreshTokensOf(session: ConfigType<typeof agentSessionConfig>, seal
       ],
     },
   ],
-  exports: [MCP_AUTHORIZATION_CODE_MODEL, MCP_GRANT_REPOSITORY, HostMcpOrganizations],
+  exports: [MCP_AUTHORIZATION_CODE_MODEL, MCP_GRANT_REPOSITORY, HostMcpOrganizations, MCP_RATE_LIMIT_WINDOW_MODEL],
 })
 export class McpAuthorizationModule {}
