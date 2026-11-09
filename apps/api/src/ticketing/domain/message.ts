@@ -3,7 +3,7 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { checkMarkdownBody, inlineReferencesOf, MAX_MARKDOWN_BODY, plainTextOf, searchTextOf, imageMarkerLabelOf, withoutAttachmentReferences, withoutImageMarkers } from '../../shared/kernel/message-body.js';
+import { checkMarkdownBody, inlineReferencesOf, MAX_MARKDOWN_BODY, plainTextOf, plainTextWithoutReferencesOf, searchTextOf, imageMarkerLabelOf, withoutAttachmentReferences, withoutImageMarkers } from '../../shared/kernel/message-body.js';
 import type { InlineReferences, MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { cleanExternalId } from './ticket.js';
@@ -591,13 +591,14 @@ export class Message extends AggregateRoot<string> {
   }
 
   /**
-   * ADR-0035 §5, decision D1: the body as a copy on another ticket says it. The copy carries no file, and no expiry reaches it, so it says no marker of a file:
-   * neither its own nor one reading as `labels`. Any other marker stays, because its text may say something (ADR-0073 §1). PERSONAL DATA, like the body.
+   * ADR-0035 §5, decision D1: the body as a copy on another ticket says it, as plain text. The copy carries no file, and no expiry reaches it, so it says no
+   * marker of a file: neither its own nor one reading as `labels`. Any other marker stays, because its text may say something (ADR-0073 §1). A MARKDOWN body
+   * (an imported comment that shows its images, ADR-0105 §4) is copied as its plain text without its images and files. PERSONAL DATA, like the body.
    */
   bodyForCopy(labels: ReadonlySet<string>): string {
-    if (this.state.bodyFormat !== 'PLAIN') return this.state.body;
-    const { body, email } = this.state;
-    return withoutImageMarkers({ body, quoteStart: null, signatureStart: null, markers: email?.inlineImages ?? [] }, () => true, labels).body;
+    const { body, bodyFormat, email } = this.state;
+    const layout = bodyFormat === 'PLAIN' ? { body, markers: email?.inlineImages ?? [] } : { body: plainTextWithoutReferencesOf(body), markers: [] };
+    return withoutImageMarkers({ ...layout, quoteStart: null, signatureStart: null }, () => true, labels).body;
   }
 
   /** ADR-0073 §1: the X of the markers registered to these files. It may be a file's name, or the alt its sender gave it. PERSONAL DATA, like the body. */

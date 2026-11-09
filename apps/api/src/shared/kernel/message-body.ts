@@ -145,6 +145,15 @@ export function withoutAttachmentReferences(markdown: string, attachmentIds: Rea
   return toMessageMarkdown({ blocks: blocksWithoutEmptied(rewritten.blocks, withoutGaps) });
 }
 
+/**
+ * ADR-0035 §5, ADR-0105 §4: the plain text of a stored MARKDOWN body without any of its images and files, the alt or name they read as included, and without
+ * what they leave empty: what a copy on another ticket says, which carries no file. A body that does not parse is a broken store: a fault, as `documentOf`.
+ */
+export function plainTextWithoutReferencesOf(markdown: string): string {
+  const rewritten = mapMarkdownDocument(documentOf(markdown), { inline: (node): MarkdownInline => (node.type === 'image' || node.type === 'file' ? { type: 'text', value: '' } : node) });
+  return toPlainText({ blocks: blocksWithoutEmptied(rewritten.blocks, withoutGaps) });
+}
+
 /** Where an `[image: X]` marker stands in a PLAIN body (ADR-0073 §1). */
 export interface ImageMarker {
   readonly start: number;

@@ -137,6 +137,13 @@ describe('SplitTicket (ADR-0035 section 5: a new ticket from one public customer
         return message;
       };
       const copyOf = async (created: string) => (await messages.findByTicket(created))[0]?.toSnapshot();
+      // ADR-0105 §4: an imported comment whose inline images stayed in place is a stored MARKDOWN body of the contact, which a customer message factory never writes.
+      const storedMarkdown = async (body: string, attachmentIds: readonly string[]): Promise<Message> => {
+        const base = expectOk(Message.customerMessage({ ticketId, productId: PRODUCT, contactId: JANE, body: 'x', attachmentIds }, contexts.create({ actor: customer })));
+        const message = Message.fromSnapshot({ ...base.toSnapshot(), bodyFormat: 'MARKDOWN', body });
+        expectOk(await messages.save(message));
+        return message;
+      };
 
       it('leaves the marker out of the copy and its excerpt: the copy carries no file, so nothing would take that name out when the file expires', async () => {
         const message = await mail('Se me cayó\n[image: contrato-juan.png]\nGracias', [{ text: '[image: contrato-juan.png]', attachmentId: FILE }], [FILE]);
@@ -158,12 +165,32 @@ describe('SplitTicket (ADR-0035 section 5: a new ticket from one public customer
         expect((await copyOf(created))?.body).toBe('Otra cosa\n> [image: logo remoto]');
       });
 
+      // A contact's imported comment may be split.
+      it('copies a MARKDOWN message of the customer as plain text: no escapes, no image or file of the original, and no file with the copy', async () => {
+        const imported = await storedMarkdown(`Me sale este error \\*grave\\*:\n\n![captura.png](attachment:${FILE})\n\nVer [factura.pdf](attachment:${EARLIER})\n\nGracias`, [FILE, EARLIER]);
+
+        const { ticketId: created } = expectOk(await run(ada, imported.id));
+
+        expect(await copyOf(created)).toMatchObject({ bodyFormat: 'PLAIN', body: 'Me sale este error *grave*:\n\nVer\n\nGracias', attachmentIds: [] });
+        expect(JSON.stringify(await copyOf(created))).not.toMatch(/attachment:|captura|factura/);
+        expect((await snapshot(created)).excerpt).toBe('Me sale este error *grave*: Ver Gracias');
+      });
+
       it('reads «(sin texto)» when the marker was all the message said: a copy without files needs a body', async () => {
         const message = await mail('[image: contrato-juan.png]', [{ text: '[image: contrato-juan.png]', attachmentId: FILE }], [FILE]);
 
         const { ticketId: created } = expectOk(await run(ada, message.id));
 
         expect((await copyOf(created))?.body).toBe(NO_TEXT);
+        expect((await snapshot(created)).excerpt).toBe(NO_TEXT);
+      });
+
+      it('reads «(sin texto)» when a MARKDOWN message only showed an image, as a PLAIN one that only said its marker', async () => {
+        const imported = await storedMarkdown(`![captura.png](attachment:${FILE})`, [FILE]);
+
+        const { ticketId: created } = expectOk(await run(ada, imported.id));
+
+        expect(await copyOf(created)).toMatchObject({ bodyFormat: 'PLAIN', body: NO_TEXT, attachmentIds: [] });
         expect((await snapshot(created)).excerpt).toBe(NO_TEXT);
       });
     });
