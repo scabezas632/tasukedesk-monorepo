@@ -22,7 +22,7 @@ import type { RateLimiter } from '../shared/application/rate-limiter.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { ORGANIZATIONS_BY_SLUG, TENANT_RESOLVER } from '../shared/infrastructure/directory/directory.tokens.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
-import { MongoRateLimiter, RateLimitWindowSchema } from '../shared/infrastructure/mongo-rate-limiter.js';
+import { MongoRateLimiter } from '../shared/infrastructure/mongo-rate-limiter.js';
 import type { RateLimitWindowDoc } from '../shared/infrastructure/mongo-rate-limiter.js';
 import { AGGREGATE_WRITER, EVENT_HANDLER_REGISTRY, EVENT_RECORDER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
@@ -50,6 +50,7 @@ import { TenancyModule } from '../tenancy/tenancy.module.js';
 import { TENANT_REPOSITORY } from '../tenancy/tenancy.tokens.js';
 import type { AgentDirectory } from '../ticketing/application/ports/agent.directory.js';
 import { McpAuthorization } from './application/mcp-authorization.js';
+import { McpRateLimitsModule } from './mcp-rate-limits.module.js';
 import { McpSigningKeys } from './application/mcp-signing-keys.js';
 import { McpTokenEndpoint } from './application/mcp-token-endpoint.js';
 import { RotateMcpSigningKey } from './application/rotate-mcp-signing-key.js';
@@ -123,11 +124,9 @@ function mcpRefreshTokensOf(session: ConfigType<typeof agentSessionConfig>, seal
 }
 
 @Module({
-  imports: [SharedModule, MongoModule, EventingModule, TenancyModule, McpModule, IdentityModule, IntegrationSettingsModule, ConfigModule.forFeature(mcpAuthorizationConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(secretSealingConfig)],
+  imports: [SharedModule, MongoModule, EventingModule, TenancyModule, McpModule, McpRateLimitsModule, IdentityModule, IntegrationSettingsModule, ConfigModule.forFeature(mcpAuthorizationConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(secretSealingConfig)],
   controllers: [OAuthMetadataController, OAuthAuthorizeController, OAuthTokenController, McpAuthorizationTransactionsController, McpSigningKeysController],
   providers: [
-    // The windows of the shared limiters live in the directory database: the counts are per address, client or agent, and belong to no organization.
-    { provide: MCP_RATE_LIMIT_WINDOW_MODEL, useFactory: (directory: Connection) => directory.model<RateLimitWindowDoc>('RateLimitWindow', RateLimitWindowSchema), inject: [DIRECTORY_CONNECTION] },
     {
       provide: MCP_OAUTH_ADDRESS_RATE_LIMITER,
       useFactory: (windows: Model<RateLimitWindowDoc>, clock: Clock): RateLimiter => new MongoRateLimiter(windows, clock, OAUTH_ADDRESS_RATE_LIMIT),
@@ -249,6 +248,6 @@ function mcpRefreshTokensOf(session: ConfigType<typeof agentSessionConfig>, seal
       ],
     },
   ],
-  exports: [MCP_AUTHORIZATION_CODE_MODEL, MCP_GRANT_REPOSITORY, HostMcpOrganizations, MCP_RATE_LIMIT_WINDOW_MODEL],
+  exports: [MCP_AUTHORIZATION_CODE_MODEL, MCP_GRANT_REPOSITORY, HostMcpOrganizations],
 })
 export class McpAuthorizationModule {}

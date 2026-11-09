@@ -27,7 +27,7 @@ import { SlackbotMcpController } from './infrastructure/http/slackbot-mcp.contro
 import { JsonRpcExceptionFilter } from './infrastructure/http/json-rpc-exception.filter.js';
 import { SlackbotGate } from './infrastructure/slack/slackbot-gate.js';
 import { McpModule } from './mcp.module.js';
-import { McpAuthorizationModule } from './mcp-authorization.module.js';
+import { McpRateLimitsModule } from './mcp-rate-limits.module.js';
 import { MCP_RATE_LIMIT_WINDOW_MODEL, MCP_SLACK_RATE_LIMITER, SLACKBOT_GATE } from './mcp.tokens.js';
 
 /**
@@ -42,7 +42,7 @@ export const SLACKBOT_RATE_LIMIT = { name: 'mcp-slackbot', limit: 60, windowSeco
  * Slack app is ever connected and the gate stays closed.
  */
 @Module({
-  imports: [SharedModule, McpModule, McpAuthorizationModule, SlackModule, IntegrationSettingsModule, IdentityModule, ConfigModule.forFeature(slackConfig)],
+  imports: [SharedModule, McpModule, McpRateLimitsModule, SlackModule, IntegrationSettingsModule, IdentityModule, ConfigModule.forFeature(slackConfig)],
   controllers: [SlackbotMcpController],
   providers: [
     JsonRpcExceptionFilter,

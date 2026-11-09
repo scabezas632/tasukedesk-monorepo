@@ -91,6 +91,7 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     reason: 'The MCP authorizations in progress live in the directory database (ADR-0103 §2): the panel\'s consent calls name no organization, the transaction does.',
   },
   { file: 'mcp/mcp-authorization.module.ts', classes: [], reason: 'Wires the MCP authorization transactions over the directory connection: reads and writes no document itself.' },
+  { file: 'mcp/mcp-rate-limits.module.ts', classes: [], reason: 'Wires the windows of the MCP rate limiters over the directory connection: reads and writes no document itself.' },
   {
     file: 'identity/infrastructure/persistence/mongo-setup-code.store.ts',
     classes: ['MongoSetupCodeStore'],
