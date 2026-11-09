@@ -50,3 +50,5 @@ export const identityParams = z.object({ provider: providerSlug });
 
 export const accountNoticeListQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() }).strict();
 export const accountNoticeParams = z.object({ id: uuid });
+/** ADR-0103 §7: the grant of «IAs conectadas» a revocation names. */
+export const mcpGrantParams = z.object({ grantId: uuid });

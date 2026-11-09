@@ -4914,6 +4914,27 @@
         }
       }
     },
+    "connectedAis": {
+      "title": "IAs conectadas",
+      "purpose": "Las IAs que autorizaste a leer tus tickets y derivaciones como hechos, con tu cuenta. Revocar una corta su acceso de inmediato.",
+      "connectedAt": "Conectada: {when}",
+      "lastActive": "Última actividad: {when}",
+      "noActivity": "Sin actividad todavía",
+      "empty": "Ninguna IA está conectada con tu cuenta.",
+      "emptyHint": "Si tu organización habilitó Claude en «Asistentes de IA», agrega esta dirección como conector en Claude y entra con tu cuenta.",
+      "mcpUrl": "Dirección del servidor MCP",
+      "loadFailed": "No se pudo cargar la lista de IAs conectadas.",
+      "retry": "Reintentar",
+      "revoke": {
+        "action": "Revocar…",
+        "title": "¿Revocar el acceso de {client}?",
+        "text": "{client} deja de poder leer tus tickets de inmediato. Para volver a usarla, tendrás que conectarla otra vez desde {client}.",
+        "submit": "Revocar acceso",
+        "done": "{client}: acceso revocado.",
+        "gone": "Esa conexión ya no existe. La lista se actualizó.",
+        "failed": "No se pudo revocar el acceso. Inténtalo de nuevo."
+      }
+    },
     "preferences": {
       "title": "Preferencias",
       "purpose": "Se guardan en tu cuenta y te siguen en cualquier navegador.",

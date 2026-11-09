@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue';
-import type { AgentPreferences, AgentProfile } from '@tasuke/sdk';
+import type { AgentPreferences, AgentProfile, OwnMcpGrant, OwnMcpGrants } from '@tasuke/sdk';
 import ConfigPage from '../components/config/ConfigPage.vue';
 import AvatarCropDialog from '../components/profile/AvatarCropDialog.vue';
 import ProfileAccessCard from '../components/profile/ProfileAccessCard.vue';
+import ProfileConnectedAisCard from '../components/profile/ProfileConnectedAisCard.vue';
 import ProfileIdentityCard from '../components/profile/ProfileIdentityCard.vue';
 import ProfileNotificationsCard from '../components/profile/ProfileNotificationsCard.vue';
 import ProfilePreferencesCard from '../components/profile/ProfilePreferencesCard.vue';
@@ -15,18 +16,20 @@ import { profileStore } from '../utils/profile-store';
 import type { ProfileStore } from '../utils/profile-store';
 
 /**
- * ADR-0102 §1: «Mi perfil», the agent's own page, opened from their name at the foot of the rail. Four cards, each saving at once: identity (image, name, e-mail), access
- * (linked accounts), preferences and notifications. Only the agent edits it, and the API decides every change (golden rule 9); roles and teams stay with the administrators.
+ * ADR-0102 §1: «Mi perfil», the agent's own page, opened from their name at the foot of the rail. Five cards, each saving at once: identity (image, name, e-mail), access
+ * (linked accounts), «IAs conectadas» (the AI clients the agent authorized, ADR-0103 §7), preferences and notifications. Only the agent edits it, and the API decides every change (golden rule 9); roles and teams stay with the administrators.
  */
 const { t } = useI18n();
 const api = useApi();
 const route = useRoute();
 const router = useRouter();
-const { me } = useWorkspace();
+const { me, mcpUrl } = useWorkspace();
 useHead({ title: () => t('profile.title') });
 
 const read = useAsyncData('profile', () => api<AgentProfile>('/api/me/profile'));
 const providers = useFetch<ReadonlyArray<{ name: string; label: string }>>('/api/auth/providers', { key: 'profile-providers', $fetch: api, default: () => [] });
+/** ADR-0103 §7: the agent's own OAuth grants of MCP clients; read apart from the profile, so a failure here leaves the other cards working. */
+const grants = useFetch<OwnMcpGrants>('/api/me/mcp-grants', { key: 'profile-mcp-grants', $fetch: api });
 const { writes } = useAgentPreferences();
 const store = shallowRef<ProfileStore | undefined>();
 /** The page's preferences are the panel's (the rail's language and theme write the same ones, ADR-0102 §1.1), so the store waits for both reads. */
@@ -104,6 +107,20 @@ async function startLink(provider: string): Promise<{ ok: true } | { ok: false; 
   return { ok: true };
 }
 
+/** Revokes a grant at once, then reads the list again; one that no longer exists is said as gone and the list is read again too. */
+async function revokeGrant(grant: OwnMcpGrant): Promise<{ ok: true } | { ok: false; code: string }> {
+  try {
+    await api(`/api/me/mcp-grants/${encodeURIComponent(grant.id)}`, { method: 'DELETE' });
+  } catch (error) {
+    const refused = problemCode(error);
+    if (refused === 'MCP_GRANT_NOT_FOUND') void grants.refresh();
+    return { ok: false, code: refused };
+  }
+  await grants.refresh();
+  store.value?.say('connectedAis', t('profile.connectedAis.revoke.done', { client: grant.clientName }));
+  return { ok: true };
+}
+
 const savePreference = (key: Exclude<keyof AgentPreferences, 'notifications'>, value: AgentPreferences[typeof key], said: string): void => {
   void store.value?.savePreference('preferences', key, value, said);
 };
@@ -141,6 +158,14 @@ const code = computed(() => (read.error.value ? problemCode(read.error.value) : 
         :outcome="outcome"
         :unlink="unlink"
         :start-link="startLink"
+      />
+      <ProfileConnectedAisCard
+        :grants="grants.data.value?.items"
+        :failed="grants.data.value == null && grants.error.value != null"
+        :mcp-url="mcpUrl"
+        :status="store.status.value.connectedAis"
+        :revoke="revokeGrant"
+        @retry="grants.refresh()"
       />
       <ProfilePreferencesCard
         :preferences="profile.preferences"

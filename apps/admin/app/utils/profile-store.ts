@@ -6,7 +6,7 @@ import { problemCode } from './problem';
 type Api = <T>(url: string, options?: { method?: string; body?: unknown }) => Promise<T>;
 type Outcome = { readonly ok: true } | { readonly ok: false; readonly code: string };
 /** The cards whose `role=status` line says what was just saved. */
-export type ProfileCard = 'identity' | 'access' | 'preferences' | 'notifications';
+export type ProfileCard = 'identity' | 'access' | 'connectedAis' | 'preferences' | 'notifications';
 
 /**
  * ADR-0102 §5, §2, §4: the profile page's state and every change it sends. A preference is saved at once (no save button) through the panel's one set of preferences

@@ -4914,6 +4914,27 @@
         }
       }
     },
+    "connectedAis": {
+      "title": "Connected AIs",
+      "purpose": "The AIs you authorized to read your tickets and escalations as facts, with your account. Revoking one cuts its access at once.",
+      "connectedAt": "Connected: {when}",
+      "lastActive": "Last activity: {when}",
+      "noActivity": "No activity yet",
+      "empty": "No AI is connected to your account.",
+      "emptyHint": "If your organization enabled Claude under AI assistants, add this address as a connector in Claude and sign in with your account.",
+      "mcpUrl": "MCP server address",
+      "loadFailed": "The list of connected AIs could not be loaded.",
+      "retry": "Retry",
+      "revoke": {
+        "action": "Revoke…",
+        "title": "Revoke the access of {client}?",
+        "text": "{client} can no longer read your tickets, at once. To use it again, you will have to connect it again from {client}.",
+        "submit": "Revoke access",
+        "done": "{client}: access revoked.",
+        "gone": "That connection no longer exists. The list was refreshed.",
+        "failed": "The access could not be revoked. Try again."
+      }
+    },
     "preferences": {
       "title": "Preferences",
       "purpose": "They are kept in your account and follow you in any browser.",

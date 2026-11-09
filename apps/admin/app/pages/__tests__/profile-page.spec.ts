@@ -21,6 +21,7 @@ const profile = (over: Record<string, unknown> = {}) => ({
   preferences,
   ...over,
 });
+const GRANT = { id: '019a0000-0000-7000-8000-0000000000c1', client: 'claude', clientName: 'Claude', connectedAt: '2026-11-07T13:05:00.000Z', lastActiveAt: null };
 const refusal = (status: number, code: string) => Object.assign(new Error(code), { statusCode: status, data: { data: { code } } });
 
 let api: ReturnType<typeof vi.fn<(url: string, options?: { method?: string; body?: unknown }) => Promise<unknown>>>;
@@ -36,6 +37,7 @@ beforeEach(() => {
   meRefresh = vi.fn(() => Promise.resolve());
   answers = {
     'GET /api/me/profile': () => Promise.resolve(profile()),
+    'GET /api/me/mcp-grants': () => Promise.resolve({ items: [] }),
     'GET /api/auth/providers': () => Promise.resolve([{ name: 'workspace', label: 'Google Workspace' }, { name: 'okta', label: 'Okta' }, { name: 'entra', label: 'Entra ID' }]),
   };
   api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
@@ -77,11 +79,11 @@ const mountPage = async () => {
 };
 
 describe('the profile page', () => {
-  it('shows the four cards in order, under «Tu cuenta» and «Mi perfil»', async () => {
+  it('shows the five cards in order, under «Tu cuenta» and «Mi perfil»', async () => {
     const wrapper = await mountPage();
     expect(wrapper.get('[data-part="context"]').text()).toBe('Tu cuenta');
     expect(wrapper.get('h1').text()).toBe('Mi perfil');
-    expect(wrapper.findAll('section.profile-card').map((card) => card.attributes('data-part'))).toEqual(['identity', 'access', 'preferences', 'notifications']);
+    expect(wrapper.findAll('section.profile-card').map((card) => card.attributes('data-part'))).toEqual(['identity', 'access', 'connected-ais', 'preferences', 'notifications']);
   });
 
   it('shows the name read-only with the provider that manages it, and the e-mail read-only', async () => {
@@ -147,6 +149,39 @@ describe('the profile page', () => {
     await flushPromises();
     expect(wrapper.get('li[data-provider="okta"] [data-part="current"]').text()).toContain('No se puede desvincular mientras la uses.');
     expect(wrapper.find('li[data-provider="okta"] [data-part="unlink"]').exists()).toBe(false);
+  });
+
+  it('shows «IAs conectadas» with the agent’s own grants, read from the BFF', async () => {
+    answers['GET /api/me/mcp-grants'] = () => Promise.resolve({ items: [GRANT] });
+    const wrapper = await mountPage();
+    expect(wrapper.get('[data-part="connected-ais"] [data-part="connected-ai-name"]').text()).toBe('Claude');
+  });
+
+  it('revokes a connected AI after a confirmation, reads the list again and says it on the card’s status line', async () => {
+    let items = [GRANT];
+    answers['GET /api/me/mcp-grants'] = () => Promise.resolve({ items });
+    answers[`DELETE /api/me/mcp-grants/${GRANT.id}`] = () => {
+      items = [];
+      return Promise.resolve(null);
+    };
+    const wrapper = await mountPage();
+    await wrapper.get('[data-part="revoke-connected-ai"]').trigger('click');
+    await wrapper.get('[data-part="connected-ais"] dialog form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.find('[data-part="connected-ai"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="connected-ais"] [data-part="saved"]').text()).toBe('Claude: acceso revocado.');
+  });
+
+  it('says a grant that no longer exists as gone and reads the list again', async () => {
+    let reads = 0;
+    answers['GET /api/me/mcp-grants'] = () => Promise.resolve({ items: reads++ === 0 ? [GRANT] : [] });
+    answers[`DELETE /api/me/mcp-grants/${GRANT.id}`] = () => Promise.reject(refusal(404, 'MCP_GRANT_NOT_FOUND'));
+    const wrapper = await mountPage();
+    await wrapper.get('[data-part="revoke-connected-ai"]').trigger('click');
+    await wrapper.get('[data-part="connected-ais"] dialog form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('[data-part="revoke-refused"]').text()).toBe('Esa conexión ya no existe. La lista se actualizó.');
+    expect(reads).toBe(2);
   });
 
   it('says the outcome of a link the browser came back with, once', async () => {
