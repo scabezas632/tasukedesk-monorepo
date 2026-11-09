@@ -69,6 +69,8 @@ describe('the signature in the visual editor', () => {
     await flushPromises();
     const field = wrapper.get('[data-part="signature"] [role="textbox"]');
     expect(document.getElementById(field.attributes('aria-labelledby') ?? '')?.textContent).toBe(es.config.replies.signature);
+    await wrapper.get('[data-part="signature"] [data-tool="format"]').trigger('click');
+    await wrapper.get('[data-part="signature"] [data-tool="more"]').trigger('click');
     expect(wrapper.findAll('[data-part="signature"] [data-tool^="h"]').map((tool) => tool.attributes('data-tool'))).toEqual(['h2', 'h3']);
     expect(field.find('strong').text()).toBe('Soporte');
     wrapper.unmount();

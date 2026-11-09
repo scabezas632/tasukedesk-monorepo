@@ -6,10 +6,13 @@ import { NodeSelection } from '@tiptap/pm/state';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import { EditorContent, useEditor } from '@tiptap/vue-3';
-import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { EDITOR_NODES, INLINE_IMAGE_TYPES, editorMarkdown, emojisMatching, fileOfDataUrl, isAllowedLink, pastedHtmlForSubset, pastedImageSources } from '../../utils/rich-text';
 import type { HeadingLevel, RichTextState, UploadedFile } from '../../utils/rich-text';
 import { richTextExtensions } from '../../utils/rich-text-extensions';
+import EditorIcon from './EditorIcon.vue';
+import type { EditorIconName } from './icons';
+import { toolsThatFit } from './toolbar';
 
 /**
  * The visual editor of what an agent writes (ADR-0087 §4): one editor for every surface (a reply and an internal note now; the signature and the quick replies
@@ -188,32 +191,139 @@ watch(
 );
 onBeforeUnmount(() => editor.value?.destroy());
 
-// The toolbar. Each button keeps the selection (mousedown does not take the focus from the text) and says whether its format applies where the caret is.
+/**
+ * The bar under the text, in the same frame: `Aa` switches it between the insert tools and the formatting ones, at the same height. Every tool is a fixed square with a picture and
+ * a name, so pressing one never widens it, and what does not fit the width goes into ⋯ instead of a second row (the text never moves). Each button keeps the selection (mousedown
+ * does not take the focus from the text), a format says whether it applies where the caret is, and a command never scrolls the page to the text. The bar is drawn on the first
+ * paint, the same bar it keeps once the editor exists.
+ */
 interface Tool {
   readonly key: string;
   readonly label: string;
-  readonly short: string;
-  readonly active: boolean;
+  readonly icon: EditorIconName;
+  /** A format: whether it applies where the caret is. */
+  readonly pressed?: boolean;
+  /** A tool that opens a panel: whether it is open. */
+  readonly expanded?: boolean;
+  readonly disabled: boolean;
   readonly run: () => void;
 }
-const chain = () => editor.value?.chain().focus();
-const tools = computed((): Tool[] => {
+/** The tools of one mode of the bar: `primary` in the bar while they fit, `extra` always in ⋯. */
+interface ToolGroup {
+  readonly primary: readonly Tool[];
+  readonly extra: readonly Tool[];
+}
+const quiet = { scrollIntoView: false } as const;
+const chain = () => editor.value?.chain().focus(undefined, quiet);
+/** The tools work from the first paint: a command waits for nothing but the editor, and does nothing without it. */
+const ready = computed(() => !props.disabled);
+const formatting = ref(false);
+
+const formatTools = computed((): ToolGroup => {
   const current = editor.value;
-  if (current === undefined) return [];
-  const active = (name: string, attributes?: Record<string, unknown>): boolean => current.isActive(name, attributes);
-  return [
-    ...props.headingLevels.map((level) => ({ key: `h${String(level)}`, label: t('tickets.editor.heading', { level }), short: t('tickets.editor.headingShort', { level }), active: active('heading', { level }), run: () => chain()?.toggleHeading({ level }).run() })),
-    { key: 'bold', label: t('tickets.editor.bold'), short: t('tickets.editor.boldShort'), active: active('bold'), run: () => chain()?.toggleBold().run() },
-    { key: 'italic', label: t('tickets.editor.italic'), short: t('tickets.editor.italicShort'), active: active('italic'), run: () => chain()?.toggleItalic().run() },
-    { key: 'underline', label: t('tickets.editor.underline'), short: t('tickets.editor.underlineShort'), active: active('underline'), run: () => chain()?.toggleUnderline().run() },
-    { key: 'strike', label: t('tickets.editor.strike'), short: t('tickets.editor.strikeShort'), active: active('strike'), run: () => chain()?.toggleStrike().run() },
-    { key: 'bulletList', label: t('tickets.editor.bulletList'), short: t('tickets.editor.bulletListShort'), active: active('bulletList'), run: () => chain()?.toggleBulletList().run() },
-    { key: 'orderedList', label: t('tickets.editor.orderedList'), short: t('tickets.editor.orderedListShort'), active: active('orderedList'), run: () => chain()?.toggleOrderedList().run() },
-    { key: 'quote', label: t('tickets.editor.quote'), short: t('tickets.editor.quoteShort'), active: active('blockquote'), run: () => chain()?.toggleBlockquote().run() },
-    { key: 'code', label: t('tickets.editor.code'), short: t('tickets.editor.codeShort'), active: active('code'), run: () => chain()?.toggleCode().run() },
-    { key: 'codeBlock', label: t('tickets.editor.codeBlock'), short: t('tickets.editor.codeBlockShort'), active: active('codeBlock'), run: () => chain()?.toggleCodeBlock().run() },
-  ];
+  const format = (key: string, icon: EditorIconName, name: string, run: () => void, attributes?: Record<string, unknown>): Tool => ({
+    key,
+    label: t(`tickets.editor.${key}`),
+    icon,
+    pressed: current?.isActive(name, attributes) === true,
+    disabled: !ready.value,
+    run,
+  });
+  return {
+    primary: [
+      format('bold', 'bold', 'bold', () => chain()?.toggleBold().run()),
+      format('italic', 'italic', 'italic', () => chain()?.toggleItalic().run()),
+      format('bulletList', 'bullet-list', 'bulletList', () => chain()?.toggleBulletList().run()),
+      format('orderedList', 'ordered-list', 'orderedList', () => chain()?.toggleOrderedList().run()),
+    ],
+    extra: [
+      ...props.headingLevels.map((level) => ({ ...format(`h${String(level)}`, 'heading', 'heading', () => chain()?.toggleHeading({ level }).run(), { level }), label: t('tickets.editor.heading', { level }) })),
+      format('underline', 'underline', 'underline', () => chain()?.toggleUnderline().run()),
+      format('strike', 'strike', 'strike', () => chain()?.toggleStrike().run()),
+      format('quote', 'quote', 'blockquote', () => chain()?.toggleBlockquote().run()),
+      format('code', 'code', 'code', () => chain()?.toggleCode().run()),
+      format('codeBlock', 'code-block', 'codeBlock', () => chain()?.toggleCodeBlock().run()),
+    ],
+  };
 });
+
+const imageInput = ref<HTMLInputElement>();
+const fileInput = ref<HTMLInputElement>();
+const insertTools = computed((): ToolGroup => ({
+  primary: [
+    { key: 'link', label: t('tickets.editor.link'), icon: 'link', expanded: linking.value !== undefined, disabled: !ready.value, run: openLink },
+    { key: 'emoji', label: t('tickets.editor.emoji'), icon: 'smile', expanded: picking.value, disabled: !ready.value, run: toggleEmojis },
+    ...(props.upload === undefined
+      ? []
+      : [
+          { key: 'image', label: t('tickets.editor.image'), icon: 'image', disabled: !ready.value, run: () => imageInput.value?.click() },
+          { key: 'file', label: t('tickets.editor.file'), icon: 'paperclip', disabled: !ready.value, run: () => fileInput.value?.click() },
+          { key: 'imageAlt', label: t('tickets.editor.imageAlt'), icon: 'image-text', expanded: describing.value !== undefined, disabled: !ready.value || selectedImage.value === undefined, run: openImageAlt },
+        ] satisfies Tool[]),
+  ],
+  extra: [],
+}));
+
+/** The width the tools have (the bar less `Aa` and what the parent puts at its end), measured as it changes; unknown until then, which keeps every tool. */
+const toolsRow = ref<HTMLElement>();
+const toolsWidth = ref<number>();
+let resizing: ResizeObserver | undefined;
+onMounted(() => {
+  if (toolsRow.value === undefined || typeof ResizeObserver === 'undefined') return;
+  resizing = new ResizeObserver(([entry]) => {
+    const width = entry?.contentRect.width;
+    toolsWidth.value = width === undefined || width === 0 ? undefined : width;
+  });
+  resizing.observe(toolsRow.value);
+});
+onBeforeUnmount(() => resizing?.disconnect());
+
+const shown = computed((): { bar: readonly Tool[]; more: readonly Tool[] } => {
+  const { primary, extra } = formatting.value ? formatTools.value : insertTools.value;
+  const fitting = toolsThatFit(toolsWidth.value, primary.length, extra.length > 0);
+  return { bar: primary.slice(0, fitting), more: [...primary.slice(fitting), ...extra] };
+});
+
+function toggleFormatting(): void {
+  closePanels();
+  formatting.value = !formatting.value;
+}
+
+// ⋯: the tools that did not fit, as a menu over the text. Escape closes it and gives the focus back to ⋯.
+const moreOpen = ref(false);
+const moreButton = ref<HTMLButtonElement>();
+const moreMenu = ref<HTMLElement>();
+const menuItems = (): HTMLButtonElement[] => [...(moreMenu.value?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
+async function toggleMore(): Promise<void> {
+  const open = !moreOpen.value;
+  closePanels();
+  moreOpen.value = open;
+  if (!open) return;
+  await nextTick();
+  menuItems()[0]?.focus();
+}
+function closeMore(): void {
+  moreOpen.value = false;
+  moreButton.value?.focus();
+}
+function chooseMore(tool: Tool): void {
+  moreOpen.value = false;
+  tool.run();
+}
+function onMenuKey(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    closeMore();
+    return;
+  }
+  const items = menuItems();
+  if (items.length === 0 || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+  event.preventDefault();
+  const at = items.indexOf(document.activeElement as HTMLButtonElement);
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+  items[next]?.focus();
+}
 
 // The link: its address (https or mailto only) and its visible words, both required (ADR-0087 §2).
 const linking = ref<{ from: number; to: number; url: string; text: string; error?: string }>();
@@ -233,13 +343,13 @@ function applyLink(): void {
   const url = form.url.trim();
   if (!isAllowedLink(url)) return void (form.error = t('tickets.editor.linkInvalid'));
   if (form.text.trim() === '') return void (form.error = t('tickets.editor.linkTextRequired'));
-  current.chain().focus().insertContentAt({ from: form.from, to: form.to }, { type: 'text', text: form.text, marks: [{ type: 'link', attrs: { href: url } }] }).run();
+  current.chain().focus(undefined, quiet).insertContentAt({ from: form.from, to: form.to }, { type: 'text', text: form.text, marks: [{ type: 'link', attrs: { href: url } }] }).run();
   linking.value = undefined;
 }
 function removeLink(): void {
   const form = linking.value;
   if (form === undefined) return;
-  editor.value?.chain().focus().setTextSelection({ from: form.from, to: form.to }).unsetLink().run();
+  editor.value?.chain().focus(undefined, quiet).setTextSelection({ from: form.from, to: form.to }).unsetLink().run();
   linking.value = undefined;
 }
 
@@ -261,7 +371,7 @@ function applyImageAlt(): void {
   if (current === undefined || form === undefined) return;
   const alt = form.alt.trim();
   if (alt === '') return void (form.error = t('tickets.editor.imageAltRequired'));
-  current.chain().focus().command(({ tr }) => {
+  current.chain().focus(undefined, quiet).command(({ tr }) => {
     const node = tr.doc.nodeAt(form.at);
     if (node?.type.name !== EDITOR_NODES.image) return false;
     tr.setNodeMarkup(form.at, undefined, { ...node.attrs, alt });
@@ -281,22 +391,21 @@ function toggleEmojis(): void {
   emojiQuery.value = '';
 }
 function insertEmoji(char: string): void {
-  editor.value?.chain().focus().insertContent(char).run();
+  editor.value?.chain().focus(undefined, quiet).insertContent(char).run();
   picking.value = false;
 }
 function closePanels(): void {
   linking.value = undefined;
   describing.value = undefined;
   picking.value = false;
+  moreOpen.value = false;
 }
 
-const imageInput = ref<HTMLInputElement>();
-const fileInput = ref<HTMLInputElement>();
 function onChoose(event: Event, kind: 'auto' | 'file'): void {
   const target = event.target as HTMLInputElement;
   const files = Array.from(target.files ?? []);
   target.value = '';
-  editor.value?.commands.focus();
+  editor.value?.commands.focus(undefined, quiet);
   void insertFiles(files, undefined, kind);
 }
 
@@ -359,110 +468,6 @@ defineExpose({
     :class="{ 'rich--disabled': disabled }"
     data-part="rich-text"
   >
-    <div
-      class="rich__toolbar"
-      role="toolbar"
-      :aria-label="t('tickets.editor.toolbar')"
-      :aria-disabled="disabled ? 'true' : undefined"
-    >
-      <button
-        v-for="tool in tools"
-        :key="tool.key"
-        type="button"
-        class="rich__tool"
-        :class="`rich__tool--${tool.key}`"
-        :data-tool="tool.key"
-        :aria-label="tool.label"
-        :title="tool.label"
-        :aria-pressed="tool.active ? 'true' : 'false'"
-        :disabled="disabled"
-        @mousedown.prevent
-        @click="tool.run()"
-      >
-        {{ tool.short }}
-      </button>
-      <button
-        type="button"
-        class="rich__tool"
-        data-tool="link"
-        :aria-label="t('tickets.editor.link')"
-        :title="t('tickets.editor.link')"
-        :aria-expanded="linking ? 'true' : 'false'"
-        :disabled="disabled"
-        @mousedown.prevent
-        @click="openLink"
-      >
-        {{ t('tickets.editor.link') }}
-      </button>
-      <button
-        type="button"
-        class="rich__tool"
-        data-tool="emoji"
-        :aria-label="t('tickets.editor.emoji')"
-        :title="t('tickets.editor.emoji')"
-        :aria-expanded="picking ? 'true' : 'false'"
-        :disabled="disabled"
-        @mousedown.prevent
-        @click="toggleEmojis"
-      >
-        🙂
-      </button>
-      <template v-if="upload">
-        <button
-          type="button"
-          class="rich__tool"
-          data-tool="image"
-          :disabled="disabled"
-          @mousedown.prevent
-          @click="imageInput?.click()"
-        >
-          {{ t('tickets.editor.image') }}
-        </button>
-        <button
-          type="button"
-          class="rich__tool"
-          data-tool="file"
-          :disabled="disabled"
-          @mousedown.prevent
-          @click="fileInput?.click()"
-        >
-          {{ t('tickets.editor.file') }}
-        </button>
-        <button
-          type="button"
-          class="rich__tool"
-          data-tool="imageAlt"
-          :title="t('tickets.editor.imageAlt')"
-          :aria-expanded="describing ? 'true' : 'false'"
-          :disabled="disabled || selectedImage === undefined"
-          @mousedown.prevent
-          @click="openImageAlt"
-        >
-          {{ t('tickets.editor.imageAlt') }}
-        </button>
-        <input
-          ref="imageInput"
-          class="rich__input"
-          type="file"
-          accept="image/png,image/jpeg,image/gif,image/webp"
-          multiple
-          tabindex="-1"
-          :aria-label="t('tickets.editor.image')"
-          data-part="rich-image-input"
-          @change="onChoose($event, 'auto')"
-        >
-        <input
-          ref="fileInput"
-          class="rich__input"
-          type="file"
-          multiple
-          tabindex="-1"
-          :aria-label="t('tickets.editor.file')"
-          data-part="rich-file-input"
-          @change="onChoose($event, 'file')"
-        >
-      </template>
-    </div>
     <form
       v-if="linking"
       class="rich__panel"
@@ -600,10 +605,135 @@ defineExpose({
         </button>
       </div>
     </div>
-    <EditorContent
-      :editor="editor"
-      class="rich__content"
-    />
+    <div
+      class="rich__frame"
+      data-part="rich-frame"
+    >
+      <EditorContent
+        :editor="editor"
+        class="rich__content"
+      />
+      <div class="rich__dock">
+        <div
+          class="rich__bar"
+          role="toolbar"
+          :aria-label="t('tickets.editor.toolbar')"
+          :aria-disabled="disabled ? 'true' : undefined"
+        >
+          <button
+            type="button"
+            class="rich__tool rich__tool--format"
+            data-tool="format"
+            :aria-label="t('tickets.editor.formatting')"
+            :title="t('tickets.editor.formatting')"
+            :aria-pressed="formatting ? 'true' : 'false'"
+            :disabled="!ready"
+            @mousedown.prevent
+            @click="toggleFormatting"
+          >
+            <span aria-hidden="true">Aa</span>
+          </button>
+          <span
+            class="rich__divider"
+            aria-hidden="true"
+          />
+          <div
+            ref="toolsRow"
+            class="rich__tools"
+          >
+            <button
+              v-for="tool in shown.bar"
+              :key="tool.key"
+              type="button"
+              class="rich__tool"
+              :data-tool="tool.key"
+              :aria-label="tool.label"
+              :title="tool.label"
+              :aria-pressed="tool.pressed"
+              :aria-expanded="tool.expanded"
+              :disabled="tool.disabled"
+              @mousedown.prevent
+              @click="tool.run()"
+            >
+              <EditorIcon :name="tool.icon" />
+            </button>
+            <button
+              v-if="shown.more.length > 0"
+              ref="moreButton"
+              type="button"
+              class="rich__tool"
+              data-tool="more"
+              :aria-label="t('tickets.editor.more')"
+              :title="t('tickets.editor.more')"
+              aria-haspopup="menu"
+              :aria-expanded="moreOpen ? 'true' : 'false'"
+              :aria-controls="moreOpen ? `${id}-more` : undefined"
+              :disabled="!ready"
+              @mousedown.prevent
+              @click="toggleMore"
+            >
+              <EditorIcon name="more" />
+            </button>
+          </div>
+          <div
+            v-if="$slots.send"
+            class="rich__send"
+          >
+            <slot name="send" />
+          </div>
+        </div>
+        <div
+          v-if="moreOpen"
+          :id="`${id}-more`"
+          ref="moreMenu"
+          class="rich__pop rich__menu"
+          role="menu"
+          :aria-label="t('tickets.editor.more')"
+          data-part="more-menu"
+          @keydown="onMenuKey"
+        >
+          <button
+            v-for="tool in shown.more"
+            :key="tool.key"
+            type="button"
+            class="rich__menu-item"
+            :role="tool.pressed === undefined ? 'menuitem' : 'menuitemcheckbox'"
+            :aria-checked="tool.pressed"
+            :data-tool="tool.key"
+            :disabled="tool.disabled"
+            tabindex="-1"
+            @mousedown.prevent
+            @click="chooseMore(tool)"
+          >
+            <EditorIcon :name="tool.icon" />
+            <span>{{ tool.label }}</span>
+          </button>
+        </div>
+        <template v-if="upload">
+          <input
+            ref="imageInput"
+            class="rich__input"
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            multiple
+            tabindex="-1"
+            :aria-label="t('tickets.editor.image')"
+            data-part="rich-image-input"
+            @change="onChoose($event, 'auto')"
+          >
+          <input
+            ref="fileInput"
+            class="rich__input"
+            type="file"
+            multiple
+            tabindex="-1"
+            :aria-label="t('tickets.editor.file')"
+            data-part="rich-file-input"
+            @change="onChoose($event, 'file')"
+          >
+        </template>
+      </div>
+    </div>
     <p
       v-if="droppedRemote > 0"
       class="rich__notice"
@@ -630,28 +760,98 @@ defineExpose({
   gap: var(--space-1);
 }
 
-.rich__toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+/* One frame: the text on top, the bar under it. The frame, not the field, wears the edge, so the bar reads as part of what is written. */
+.rich__frame {
+  display: grid;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
 }
 
+.rich--disabled .rich__frame {
+  background: var(--color-surface-sunken);
+}
+
+/* What lies over the text (the panels, the ⋯ menu) hangs from the top of the bar, so opening it never pushes anything. */
+.rich__dock {
+  position: relative;
+}
+
+/* One row of fixed squares, 44 px high: it never wraps, and what does not fit is in ⋯. */
+.rich__bar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  min-block-size: var(--tap);
+  padding-inline: 6px 0;
+  border-block-start: 1px solid var(--color-line);
+}
+
+.rich__bar:not(:has(.rich__send)) {
+  padding-inline-end: 6px;
+}
+
+.rich__tools {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: nowrap;
+  gap: 4px;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+.rich__divider {
+  flex: none;
+  inline-size: 1px;
+  block-size: 1.25rem;
+  background: var(--color-line);
+}
+
+.rich__send {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+/* A tool never changes its size or its weight: pressed is the selected ground, the action ink and a 2 px bar under the picture. */
 .rich__tool {
-  min-width: 2rem;
-  min-height: 2rem;
-  padding: 0 var(--space-2);
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  padding: 0;
   font-size: var(--text-sm);
-  color: var(--color-ink);
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+  background: transparent;
+  border: 0;
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
-.rich__tool[aria-pressed='true'] {
+.rich__tool:hover:not(:disabled) {
+  color: var(--color-ink);
   background: var(--color-surface-sunken);
-  border-color: var(--color-line-strong);
-  font-weight: 700;
+}
+
+.rich__tool[aria-pressed='true'],
+.rich__tool[aria-expanded='true'] {
+  color: var(--color-action-text);
+  background: var(--color-selected);
+}
+
+.rich__tool[aria-pressed='true']::after {
+  position: absolute;
+  inset-inline: 7px;
+  inset-block-end: 2px;
+  block-size: 2px;
+  content: '';
+  background: var(--color-action-text);
+  border-radius: 1px;
 }
 
 .rich__tool:disabled {
@@ -659,10 +859,58 @@ defineExpose({
   opacity: 0.6;
 }
 
-.rich__tool--bold { font-weight: 700; }
-.rich__tool--italic { font-style: italic; }
-.rich__tool--underline { text-decoration: underline; }
-.rich__tool--strike { text-decoration: line-through; }
+/* A layer over the text, opening upward from the bar, out of the flow. */
+.rich__pop {
+  --color-surface: var(--color-surface-pop);
+  position: absolute;
+  inset-block-end: calc(100% + var(--space-1));
+  inset-inline-start: var(--space-1);
+  z-index: 20;
+  max-inline-size: min(calc(100% - 2 * var(--space-1)), 24rem);
+  max-block-size: 18rem;
+  overflow-y: auto;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+}
+
+.rich__menu {
+  display: grid;
+  inset-inline: auto var(--space-1);
+  min-inline-size: 12rem;
+  padding: var(--space-1);
+}
+
+.rich__menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 2.25rem;
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-ink);
+  text-align: start;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.rich__menu-item:hover:not(:disabled),
+.rich__menu-item:focus-visible {
+  background: var(--color-surface-sunken);
+}
+
+.rich__menu-item[aria-checked='true'] {
+  color: var(--color-action-text);
+  background: var(--color-selected);
+}
+
+.rich__menu-item:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
 
 .rich__input {
   position: absolute;
@@ -723,15 +971,12 @@ defineExpose({
   overflow-y: auto;
   padding: var(--space-2) var(--space-3);
   color: var(--color-ink);
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
 .rich--disabled .rich__content :deep(.rich__field) {
-  background: var(--color-surface-sunken);
   color: var(--color-ink-muted);
 }
 

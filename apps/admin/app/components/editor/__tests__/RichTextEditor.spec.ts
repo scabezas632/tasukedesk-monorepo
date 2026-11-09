@@ -18,6 +18,10 @@ const lastState = (wrapper: Wrapper): RichTextState => {
   const events = wrapper.emitted('change') ?? [];
   return events[events.length - 1]?.[0] as RichTextState;
 };
+/** The accessible names of the bar's tools, in order. */
+const namesOf = (wrapper: Wrapper): (string | undefined)[] => wrapper.findAll('[role="toolbar"] [data-tool]').map((button) => button.attributes('aria-label'));
+/** The words of the items of the open ⋯ menu. */
+const menuOf = (wrapper: Wrapper): string[] => wrapper.findAll('[data-part="more-menu"] [data-tool]').map((item) => item.text());
 /** Types as the browser does: through the view's text input, so input rules run. */
 const type = (editor: Editor, text: string): void => {
   for (const char of text) {
@@ -32,24 +36,91 @@ const paste = (editor: Editor, data: { files?: File[]; html?: string }): boolean
 };
 
 describe('the visual editor (ADR-0087 §4)', () => {
-  it('is a labelled multi-line text box with a labelled toolbar whose buttons say whether they apply', async () => {
+  it('is a labelled multi-line text box over a labelled bar of named icon tools, in the same frame', async () => {
     const wrapper = make();
     await flushPromises();
     const field = wrapper.get('[role="textbox"]');
     expect(field.attributes()).toMatchObject({ 'aria-multiline': 'true', 'aria-labelledby': 'label', contenteditable: 'true' });
-    expect(wrapper.get('[role="toolbar"]').attributes('aria-label')).toBe('Formato del texto');
-    const labels = wrapper.findAll('[data-tool]').map((button) => button.attributes('aria-label') ?? button.text());
-    expect(labels).toEqual(['Título 1', 'Título 2', 'Título 3', 'Negrita', 'Cursiva', 'Subrayado', 'Tachado', 'Lista con viñetas', 'Lista numerada', 'Cita', 'Código', 'Bloque de código', 'Enlace', 'Emoji']);
+    const bar = wrapper.get('[role="toolbar"]');
+    expect(bar.attributes('aria-label')).toBe('Barra del editor');
+    const frame = wrapper.get('[data-part="rich-frame"]').element;
+    expect(frame.contains(field.element) && frame.contains(bar.element)).toBe(true);
+    expect(field.element.compareDocumentPosition(bar.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // the text on top, the bar under it
+    expect(frame.contains(wrapper.get('[data-part="markdown-counter"]').element)).toBe(false);
+    expect(namesOf(wrapper)).toEqual(['Formato del texto', 'Enlace', 'Emoji']);
+    expect(wrapper.get('[data-tool="format"]').attributes('aria-pressed')).toBe('false');
+    wrapper.unmount();
+  });
+
+  it('switches the bar to the formatting tools with Aa, keeping the rest in ⋯, and back to the insert tools', async () => {
+    const wrapper = make();
+    await flushPromises();
+    await wrapper.get('[data-tool="format"]').trigger('click');
+    expect(wrapper.get('[data-tool="format"]').attributes('aria-pressed')).toBe('true');
+    expect(namesOf(wrapper)).toEqual(['Formato del texto', 'Negrita', 'Cursiva', 'Lista con viñetas', 'Lista numerada', 'Más herramientas']);
     expect(wrapper.get('[data-tool="bold"]').attributes('aria-pressed')).toBe('false');
+    await wrapper.get('[data-tool="more"]').trigger('click');
+    expect(wrapper.get('[data-tool="more"]').attributes('aria-expanded')).toBe('true');
+    expect(menuOf(wrapper)).toEqual(['Título 1', 'Título 2', 'Título 3', 'Subrayado', 'Tachado', 'Cita', 'Código', 'Bloque de código']);
+    await wrapper.get('[data-tool="format"]').trigger('click');
+    expect(namesOf(wrapper)).toEqual(['Formato del texto', 'Enlace', 'Emoji']);
+    expect(wrapper.find('[data-part="more-menu"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('draws the bar on its first paint, the same bar it keeps once the editor exists', async () => {
+    const wrapper = make({ upload: vi.fn() });
+    const first = namesOf(wrapper);
+    expect(first).toEqual(['Formato del texto', 'Enlace', 'Emoji', 'Imagen', 'Archivo', 'Texto alternativo']);
+    await flushPromises();
+    expect(namesOf(wrapper)).toEqual(first);
+    wrapper.unmount();
+  });
+
+  it('puts the tools that do not fit the width of its bar in ⋯, never in a second row', async () => {
+    const resized: ((entries: { contentRect: { width: number } }[]) => void)[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: (entries: { contentRect: { width: number } }[]) => void) {
+        resized.push(callback);
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    });
+    const wrapper = make({ upload: vi.fn() });
+    await flushPromises();
+    for (const callback of resized) callback([{ contentRect: { width: 3 * 32 + 3 * 4 + 32 } }]); // three tools and ⋯
+    await flushPromises();
+    expect(namesOf(wrapper)).toEqual(['Formato del texto', 'Enlace', 'Emoji', 'Imagen', 'Más herramientas']);
+    await wrapper.get('[data-tool="more"]').trigger('click');
+    expect(menuOf(wrapper)).toEqual(['Archivo', 'Texto alternativo']);
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
+
+  it('runs a tool without scrolling the page to the text', async () => {
+    const wrapper = make();
+    await flushPromises();
+    const editor = editorOf(wrapper);
+    type(editor, 'Hola');
+    const dispatch = vi.spyOn(editor.view, 'dispatch');
+    await wrapper.get('[data-tool="format"]').trigger('click');
+    await wrapper.get('[data-tool="bold"]').trigger('click');
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(dispatch).toHaveBeenCalled();
+    expect(dispatch.mock.calls.some(([transaction]) => transaction.scrolledIntoView)).toBe(false);
     wrapper.unmount();
   });
 
   it('offers only the heading levels of its surface, and images and files only when it can upload them', async () => {
     const wrapper = make({ headingLevels: [2, 3], upload: vi.fn() });
     await flushPromises();
-    expect(wrapper.findAll('[data-tool^="h"]').map((button) => button.attributes('data-tool'))).toEqual(['h2', 'h3']);
     expect(wrapper.find('[data-tool="image"]').exists()).toBe(true);
     expect(wrapper.find('[data-tool="file"]').exists()).toBe(true);
+    await wrapper.get('[data-tool="format"]').trigger('click');
+    await wrapper.get('[data-tool="more"]').trigger('click');
+    expect(wrapper.findAll('[data-tool^="h"]').map((button) => button.attributes('data-tool'))).toEqual(['h2', 'h3']);
     wrapper.unmount();
   });
 
@@ -59,6 +130,7 @@ describe('the visual editor (ADR-0087 §4)', () => {
     const editor = editorOf(wrapper);
     type(editor, 'Hola Jane');
     editor.commands.setTextSelection({ from: 6, to: 10 });
+    await wrapper.get('[data-tool="format"]').trigger('click');
     await wrapper.get('[data-tool="bold"]').trigger('click');
     expect(lastState(wrapper)).toEqual({ markdown: 'Hola **Jane**', length: 13, over: false, blank: false });
     await vi.waitFor(() => expect(wrapper.get('[data-tool="bold"]').attributes('aria-pressed')).toBe('true'));
@@ -244,7 +316,7 @@ describe('the visual editor (ADR-0087 §4)', () => {
     const wrapper = make({ disabled: true });
     await flushPromises();
     expect(wrapper.get('[role="textbox"]').attributes()).toMatchObject({ contenteditable: 'false', 'aria-disabled': 'true' });
-    expect(wrapper.get('[data-tool="bold"]').attributes('disabled')).toBeDefined();
+    expect(wrapper.findAll('[role="toolbar"] [data-tool]').every((tool) => tool.attributes('disabled') !== undefined)).toBe(true);
     wrapper.unmount();
   });
 });
