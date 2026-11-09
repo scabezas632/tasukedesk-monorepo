@@ -3,10 +3,11 @@ import { FakeClock } from '../../../../../../test/fakes/fake-clock.js';
 import { StatusCategory } from '../../../../../shared/kernel/status-category.js';
 import { ZendeskAttachmentSource } from '../zendesk-attachment.source.js';
 import { parseZendeskMapping } from '../zendesk-mapping.js';
-import { ZendeskTicketSource, zendeskCommentBody } from '../zendesk-ticket.source.js';
+import { ZendeskTicketSource, zendeskCommentBody, zendeskCommentLayout } from '../zendesk-ticket.source.js';
 import type { ZendeskReadOptions, ZendeskTicketItem } from '../zendesk-ticket.source.js';
 import { ZendeskClient } from '../zendesk.client.js';
 import type { ExportPosition, ZendeskFailure } from '../zendesk.client.js';
+import type { ZendeskComment } from '../zendesk.schemas.js';
 import {
   AGENT,
   BRAND_ID,
@@ -31,6 +32,7 @@ const INCREMENTAL = '/api/v2/incremental/tickets/cursor.json';
 const USERS = '/api/v2/users/show_many.json';
 const NOTIFICATIONS = '/api/v2/email_notifications.json';
 
+type ZendeskAttachment = NonNullable<ZendeskComment['attachments']>[number];
 type Outcome = { readonly items: ZendeskTicketItem[]; readonly cursors: string[]; readonly failure?: ZendeskFailure };
 
 describe('zendeskCommentBody', () => {
@@ -89,6 +91,58 @@ describe('zendeskCommentBody', () => {
     expect(zendeskCommentBody({ plain_body: 'Tom &amp; Jerry\n\n<b>bold</b>&nbsp;x &#169; &#x263A; &bogus; &amp', body: null })).toBe(
       'Tom & Jerry\n\n<b>bold</b>\u00a0x \u00a9 \u263a &bogus; &amp',
     );
+  });
+});
+
+// ADR-0105 §4: only `html_body` says where a pasted image stood; an `<img>` is matched to an inline image of the same comment, or leaves nothing.
+describe('zendeskCommentLayout', () => {
+  const url = (token: string, name: string) => `https://acme.zendesk.com/attachments/token/${token}/?name=${name}`;
+  const inlineFile = (id: number, override: Partial<ZendeskAttachment> = {}): ZendeskAttachment => ({ id, file_name: `image${id}.png`, content_type: 'image/png', size: 100, content_url: url(`t${id}`, `image${id}.png`), inline: true, ...override });
+  const layoutOf = (html: string, attachments: ZendeskAttachment[]) => zendeskCommentLayout({ html_body: html, attachments });
+  const image = (sourceId: string, alt: string) => ({ kind: 'IMAGE', sourceId, alt });
+  const text = (value: string) => ({ kind: 'TEXT', text: value });
+
+  it('places an image whose src is the content_url of an inline image of the comment, with the alt of the <img>, and keeps the text without it as the body', () => {
+    expect(layoutOf(`<p>Me sale este error:</p><p><img src="${url('t1', 'image1.png')}" alt="Captura del error"></p><p>Gracias</p>`, [inlineFile(1)])).toEqual({
+      body: 'Me sale este error:\n\nGracias',
+      layout: [text('Me sale este error:\n\n'), image('1', 'Captura del error'), text('\n\nGracias')],
+    });
+  });
+
+  it('matches by the mapped_content_url, then by the attachment token, then by a file name no other inline image of the comment has', () => {
+    const mapped = inlineFile(1, { mapped_content_url: 'https://help.acme.example/attachments/token/t1/?name=image1.png' });
+    expect(layoutOf('<img src="https://help.acme.example/attachments/token/t1/?name=image1.png">', [mapped])?.layout).toEqual([image('1', 'image1.png')]);
+    expect(layoutOf('<img src="https://acme.zendesk.com/attachments/token/t2/?name=other.png&amp;size=large">', [inlineFile(1), inlineFile(2)])?.layout).toEqual([image('2', 'image2.png')]);
+    expect(layoutOf('<img src="https://acme.zendesk.com/images/x?name=Mi%20foto.png">', [inlineFile(3, { file_name: 'Mi foto.png' })])?.layout).toEqual([image('3', 'Mi foto.png')]);
+  });
+
+  it('does not match by a file name two inline images of the comment share, nor an image that is not inline', () => {
+    const twins = [inlineFile(1, { file_name: 'image.png' }), inlineFile(2, { file_name: 'image.png' })];
+    expect(layoutOf('<p>a</p><img src="https://cdn.example/x?name=image.png">', twins)).toBeUndefined();
+    expect(layoutOf(`<img src="${url('t1', 'image1.png')}">`, [inlineFile(1, { inline: false })])).toBeUndefined();
+  });
+
+  it('leaves nothing of an <img> that matches no inline image, closing the gap it leaves', () => {
+    expect(layoutOf(`<p>Ver <img src="https://tracker.example/p.gif"> aquí <img src="${url('t1', 'image1.png')}"></p><p><img src="https://cdn.example/logo.png"></p><p>Chao</p>`, [inlineFile(1)])).toEqual({
+      body: 'Ver aquí\n\nChao',
+      layout: [text('Ver aquí '), image('1', 'image1.png'), text('\n\nChao')],
+    });
+  });
+
+  it('is none when no <img> matches, there is no HTML, or no inline image: the text then follows plain_body (§1, §2)', () => {
+    expect(layoutOf('<p>Hola <img src="https://cdn.example/logo.png"></p>', [inlineFile(1)])).toBeUndefined();
+    expect(layoutOf('<p>Hola</p>', [inlineFile(1)])).toBeUndefined();
+    expect(zendeskCommentLayout({ html_body: null, attachments: [inlineFile(1)] })).toBeUndefined();
+    expect(layoutOf(`<img src="${url('t1', 'image1.png')}">`, [])).toBeUndefined();
+  });
+
+  it('normalizes the whitespace with the images in place: an image alone on a line keeps it, runs of empty lines become one (§1)', () => {
+    const html = `<div>Hola&nbsp;&nbsp;</div><div><br></div><div><br></div><div><img src="${url('t1', 'image1.png')}" alt="  dos\n líneas "> </div><div><br></div><div>Chao</div>`;
+    expect(layoutOf(html, [inlineFile(1)])).toEqual({ body: 'Hola\n\nChao', layout: [text('Hola\n\n'), image('1', 'dos líneas'), text('\n\nChao')] });
+  });
+
+  it('may be images only, and then the body has no text', () => {
+    expect(layoutOf(`<img src="${url('t1', 'image1.png')}"><img src="${url('t1', 'image1.png')}">`, [inlineFile(1)])).toEqual({ body: '', layout: [image('1', 'image1.png'), image('1', 'image1.png')] });
   });
 });
 
@@ -265,6 +319,24 @@ describe('ZendeskTicketSource', () => {
       [2, 4, 5, 1, 3].map((id) => ({ sourceId: String(id), fileName: `file-${id}.png`, contentType: 'image/png', size: 100 + id })),
     );
     expect([1, 2, 3, 4, 5].every((id) => attachments.knows(String(id)))).toBe(true); // each one downloaded like any other file
+  });
+
+  // ADR-0105 §4: a comment with an <img> that shows one of its inline images takes its text from html_body, with the place of the image; any other keeps plain_body.
+  it('hands over the layout of a comment whose html_body shows one of its inline images, its body being that text without the image', async () => {
+    const screenshot = { id: 7, file_name: 'image001.png', content_type: 'image/png', size: 100, content_url: 'https://acme.zendesk.com/attachments/token/t7/?name=image001.png', inline: true };
+    const html = `<p>Me sale esto:</p><p><img src="${screenshot.content_url}" alt="error"></p><p>Gracias</p>`;
+    zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket()], 'c1', true)));
+    quietTicket(101);
+    zendesk.on(
+      at('/api/v2/tickets/101/comments.json'),
+      json(commentsPage([zdComment({ id: 1, plain_body: 'Me sale esto:\n\n[image001.png]\n\nGracias', html_body: html, attachments: [screenshot] }), zdComment({ id: 2, plain_body: 'Sin imagen', html_body: '<p>Sin <b>imagen</b></p>', attachments: [] })])),
+    );
+
+    const [first, second] = tickets(await read({ start: { startTime: new Date('2026-01-01T00:00:00Z') }, includeClosed: false }))[0]?.comments ?? [];
+
+    expect(first).toMatchObject({ body: 'Me sale esto:\n\nGracias', layout: [{ kind: 'TEXT', text: 'Me sale esto:\n\n' }, { kind: 'IMAGE', sourceId: '7', alt: 'error' }, { kind: 'TEXT', text: '\n\nGracias' }], attachments: [{ sourceId: '7' }] });
+    expect(second?.body).toBe('Sin imagen');
+    expect(second).not.toHaveProperty('layout');
   });
 
   it.each([

@@ -295,13 +295,15 @@ export interface ScheduleReplyInput {
 
 /**
  * What importing a comment takes (ADR-0078 §2-§4, §7): its ticket, visibility, author (a matched contact or agent, or the name of one that matched nobody),
- * text, files and the instant it was written; and, when known, its id in the source help desk and the `Message-ID`s it was e-mailed with.
+ * text, files and the instant it was written; and, when known, its id in the source help desk and the `Message-ID`s it was e-mailed with. The text is `PLAIN`
+ * unless it shows its images in place (ADR-0105 §4, `MARKDOWN`).
  */
 export interface ImportMessageInput {
   readonly ticketId: string;
   readonly visibility: string;
   readonly author: MessageAuthor;
   readonly body: string;
+  readonly bodyFormat?: MessageBodyFormat;
   readonly createdAt: Date;
   readonly attachmentIds?: readonly string[];
   readonly externalId?: string;
@@ -453,9 +455,9 @@ export class Message extends AggregateRoot<string> {
   /**
    * A comment brought from another help desk with its ticket (ADR-0078): written at its own instant, PUBLIC or INTERNAL as it was there (golden rule 2), by a
    * matched contact or agent or by an `IMPORTED` author. It records no event, so no handler of a new message reacts, and it is never a reply: nothing is
-   * scheduled or delivered (golden rules 1 and 4). Only the import use case builds one.
+   * scheduled or delivered (golden rules 1 and 4). Only the import use case builds one. A MARKDOWN body is checked as any body being written (ADR-0087 §2).
    */
-  static import(input: ImportMessageInput, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
+  static import(input: ImportMessageInput, ctx: DomainContext): Result<Message, InvalidMessageDataError | InvalidMessageMarkdownError> {
     if (input.id !== undefined && !isCanonicalUuid(input.id)) return invalid('messageId');
     if (!isMessageVisibility(input.visibility)) return invalid('visibility');
     let author: MessageAuthor;
@@ -474,7 +476,10 @@ export class Message extends AggregateRoot<string> {
     }
     const knownMessageIds = [...new Set(input.knownMessageIds ?? [])];
     if (knownMessageIds.length > MAX_KNOWN_MESSAGE_IDS || !knownMessageIds.every(isEmailMessageId)) return invalid('knownMessageIds');
-    const message = Message.create(input.visibility, { ticketId: input.ticketId, body: input.body, author, attachmentIds: input.attachmentIds ?? [], createdAt: input.createdAt }, input.id ?? ctx.nextId(), ctx);
+    const bodyFormat = input.bodyFormat ?? 'PLAIN';
+    const markdown = markdownCheckOf(input.body, bodyFormat, input.attachmentIds ?? []);
+    if (markdown.isErr()) return markdown;
+    const message = Message.create(input.visibility, { ticketId: input.ticketId, body: input.body, bodyFormat, author, attachmentIds: input.attachmentIds ?? [], createdAt: input.createdAt }, input.id ?? ctx.nextId(), ctx);
     if (message.isErr()) return message;
     const created = message.unwrap();
     if (externalId !== undefined) created.state.externalId = externalId;

@@ -695,6 +695,74 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
       expect((await threadOf(outcome.ticketId)).map((message) => message.attachmentIds.length)).toEqual([2, 1]);
     });
 
+    // ADR-0105 §4: a comment whose layout places an inline image that was kept and that a browser draws is MARKDOWN, the image where it stood.
+    describe('inline images placed in the text (ADR-0105 §4)', () => {
+      const PDF = new TextEncoder().encode('%PDF-1.4\n%âã\n1 0 obj\n');
+      const TEXT = (text: string) => ({ kind: 'TEXT' as const, text });
+      const IMAGE = (sourceId: string, alt: string) => ({ kind: 'IMAGE' as const, sourceId, alt });
+      const onlyMessage = async (placed: ImportedCommentRecord) => {
+        const outcome = await imported({ comments: [placed] });
+        const [message] = await messages.findByTicket(outcome.ticketId);
+        return { outcome, message: message as Message, snapshot: (message as Message).toSnapshot() };
+      };
+
+      it('stores it as MARKDOWN with each kept image where it stood and the text as the customer wrote it, literal', async () => {
+        source.files.set('i1', PNG);
+        const body = '# Paso 1\nMe sale *esto*:\n\nMira!\n\nGracias';
+        const { message, snapshot, outcome } = await onlyMessage(
+          comment('1', { body, layout: [TEXT('# Paso 1\nMe sale *esto*:\n\nMira!'), IMAGE('i1', 'Captura [1]'), TEXT('\n\nGracias')], attachments: [file('i1', { fileName: 'image001.png' })] }),
+        );
+        const [image] = snapshot.attachmentIds;
+        expect(snapshot).toMatchObject({ bodyFormat: 'MARKDOWN', body: `\\# Paso 1\nMe sale \\*esto\\*:\n\nMira!![Captura \\[1\\]](attachment:${String(image)})\n\nGracias` });
+        expect(message.plainText()).toBe('# Paso 1\nMe sale *esto*:\n\nMira![image: Captura [1]]\n\nGracias');
+        expect(message.inlineReferences()).toEqual({ images: [image], files: [] });
+        expect((await ticketOf(outcome.ticketId)).excerpt).toBe('# Paso 1 Me sale *esto*: Mira! Gracias'); // the text without its images
+      });
+
+      it('gives an image without alternative text the name of its file', async () => {
+        source.files.set('i1', PNG);
+        const { snapshot } = await onlyMessage(comment('1', { body: '', layout: [IMAGE('i1', ' ')], attachments: [file('i1', { fileName: 'pantallazo.png' })] }));
+        expect(snapshot).toMatchObject({ bodyFormat: 'MARKDOWN', body: `![pantallazo.png](attachment:${String(snapshot.attachmentIds[0])})` });
+      });
+
+      it('leaves out of the text an image it did not keep, and stays PLAIN when no image is left', async () => {
+        const { snapshot, outcome } = await onlyMessage(comment('1', { body: 'Hola\n\nChao', layout: [TEXT('Hola\n\n'), IMAGE('gone', 'Captura'), TEXT('\n\nChao')], attachments: [file('gone', { fileName: 'image001.png' })] }));
+        expect(snapshot).toMatchObject({ bodyFormat: 'PLAIN', body: 'Hola\n\nChao', attachmentIds: [] });
+        expect(outcome.attachmentsSkipped).toEqual([{ commentSourceId: '1', fileName: 'image001.png', reason: 'unavailable' }]);
+      });
+
+      it('leaves out of the text a kept file a browser does not draw inline, which stays listed under the message', async () => {
+        source.files.set('i1', PNG);
+        source.files.set('doc', PDF);
+        const both = await onlyMessage(comment('1', { body: 'a\n\nb', layout: [TEXT('a\n\n'), IMAGE('doc', 'doc'), TEXT('\n\nb'), IMAGE('i1', 'img')], attachments: [file('doc', { fileName: 'doc.pdf' }), file('i1')] }));
+        const [pdf, png] = both.snapshot.attachmentIds;
+        expect(both.snapshot).toMatchObject({ bodyFormat: 'MARKDOWN', body: `a\n\nb![img](attachment:${String(png)})`, attachmentIds: [pdf, png] });
+        expect(both.message.inlineReferences().images).toEqual([png]);
+      });
+
+      it('stays PLAIN when the only image it placed is a file a browser does not draw inline', async () => {
+        source.files.set('doc', PDF);
+        const pdfOnly = await onlyMessage(comment('2', { body: 'a', layout: [TEXT('a'), IMAGE('doc', 'doc')], attachments: [file('doc', { fileName: 'doc.pdf' })] }));
+        expect(pdfOnly.snapshot).toMatchObject({ bodyFormat: 'PLAIN', body: 'a' });
+        expect(pdfOnly.snapshot.attachmentIds).toHaveLength(1);
+      });
+
+      it('falls back to the PLAIN text, its images listed under it, when the markdown would pass the limit of a MARKDOWN body: the ticket is never refused for it', async () => {
+        source.files.set('i1', PNG);
+        const stars = '*'.repeat(13_000); // 13 000 characters as text, 26 000 escaped
+        const { snapshot, outcome } = await onlyMessage(comment('1', { body: stars, layout: [TEXT(stars), IMAGE('i1', 'img')], attachments: [file('i1')] }));
+        expect(outcome.outcome).toBe('imported');
+        expect(snapshot).toMatchObject({ bodyFormat: 'PLAIN', body: stars });
+        expect(snapshot.attachmentIds).toHaveLength(1);
+      });
+
+      it('keeps a comment without a layout PLAIN, whatever its text looks like', async () => {
+        source.files.set('i1', PNG);
+        const { snapshot } = await onlyMessage(comment('1', { body: '**hola** ![x](attachment:y)', attachments: [file('i1')] }));
+        expect(snapshot).toMatchObject({ bodyFormat: 'PLAIN', body: '**hola** ![x](attachment:y)' });
+      });
+    });
+
     // R3-002: a fault (not a business outcome) still leaves no orphaned bytes behind.
     describe('a fault while the files are stored or the ticket is written', () => {
       const twoFiles = () => ({ comments: [comment('1', { attachments: [file('f1'), file('f2')] })] });

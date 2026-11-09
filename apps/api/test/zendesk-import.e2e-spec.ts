@@ -133,6 +133,29 @@ describe('import zendesk through the app', () => {
     expect(zendesk.requestsTo('/attachments/token/abc/')).toEqual([]); // a new pass never downloads a file again
   });
 
+  // ADR-0105 §4: a screenshot pasted in the customer's e-mail is shown where it was, as a MARKDOWN message that references the imported file.
+  it('keeps an inline image of a comment where it stood in the text, and its text as the customer wrote it', async () => {
+    const src = 'https://acme.zendesk.com/attachments/token/abc/?name=image001.png';
+    zendeskHas([
+      zdComment({
+        id: 5001,
+        author_id: 1,
+        plain_body: 'Me sale *esto*:\n\n[image001.png]\n\nGracias',
+        html_body: `<p>Me sale *esto*:</p><p><img src="${src}" alt="Captura del error"></p><p><img src="https://tracker.example/pixel.gif">Gracias</p>`,
+        created_at: '2026-09-01T10:00:00Z',
+        attachments: [{ id: 78, file_name: 'image001.png', content_type: 'image/png', size: PNG.length, content_url: src, inline: true }],
+      }),
+    ]);
+    expect(await run('--start', '2026-01-01')).toBe(0);
+
+    const ticket = await w.connection.collection('tickets').findOne({ externalId: 'zendesk:101' });
+    const [message] = await w.connection.collection('messages').find({ ticketId: ticket?._id }).toArray();
+    const fileId = fromBinary(((message?.['attachmentIds'] as unknown[] | undefined) ?? [])[0] as never);
+    expect(message?.['bodyFormat']).toBe('MARKDOWN');
+    expect(message?.['pii']).toMatchObject({ markdown: `Me sale \\*esto\\*:\n\n![Captura del error](attachment:${fileId})\n\nGracias`, body: 'Me sale *esto*:\n\nCaptura del error\n\nGracias' });
+    expect(zendesk.requests.filter((request) => request.url.hostname === 'tracker.example')).toEqual([]); // an <img> that matches no file is never fetched
+  });
+
   // ADR-0078 §1, §10: the cutover pass, without --include-closed, still brings the solution of a ticket an earlier pass imported.
   it('moves an imported ticket to the SOLVED category when it is solved in Zendesk before the next pass, and leaves out a solved one never imported', async () => {
     const ticketId = await firstPass();
