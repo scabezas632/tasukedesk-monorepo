@@ -1020,6 +1020,7 @@
     },
     "quickReplies": {
       "open": "Quick replies",
+      "shortcut": "· /",
       "openHint": "or type / and the shortcut",
       "label": "Quick replies",
       "search": "Search by title, shortcut or text",

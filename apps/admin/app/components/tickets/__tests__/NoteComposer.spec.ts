@@ -27,6 +27,20 @@ describe('the internal note composer', () => {
     wrapper.unmount();
   });
 
+  it('sends from the end of the editor bar, says Ctrl+Enter under the frame and offers the quick replies beside its label', async () => {
+    const wrapper = make();
+    await flushPromises();
+    expect(wrapper.get('[role="toolbar"]').find('[data-part="submit"]').exists()).toBe(true);
+    const frame = wrapper.get('[data-part="rich-frame"]').element;
+    const hint = wrapper.get('[data-part="composer-hint"]').element;
+    expect(frame.contains(hint)).toBe(false);
+    expect(frame.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const head = wrapper.get('[data-part="composer-head"]');
+    expect(head.find('[data-part="composer-label"]').exists()).toBe(true);
+    expect(head.get('[data-part="open-quick-replies"]').text()).toBe('Respuestas rápidas · /');
+    wrapper.unmount();
+  });
+
   it('cannot be sent empty or blank', async () => {
     const wrapper = make();
     await flushPromises();

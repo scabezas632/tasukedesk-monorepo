@@ -1020,6 +1020,7 @@
     },
     "quickReplies": {
       "open": "Respuestas rápidas",
+      "shortcut": "· /",
       "openHint": "o escribe / y el atajo",
       "label": "Respuestas rápidas",
       "search": "Buscar por título, atajo o texto",

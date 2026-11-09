@@ -195,7 +195,8 @@ onBeforeUnmount(() => editor.value?.destroy());
  * The bar under the text, in the same frame: `Aa` switches it between the insert tools and the formatting ones, at the same height. Every tool is a fixed square with a picture and
  * a name, so pressing one never widens it, and what does not fit the width goes into ⋯ instead of a second row (the text never moves). Each button keeps the selection (mousedown
  * does not take the focus from the text), a format says whether it applies where the caret is, and a command never scrolls the page to the text. The bar is drawn on the first
- * paint, the same bar it keeps once the editor exists.
+ * paint, the same bar it keeps once the editor exists. The parent puts its send button at the end of the bar (`send`) and its files between the text and the bar
+ * (`attachments`); a surface without either keeps the same bar.
  */
 interface Tool {
   readonly key: string;
@@ -514,6 +515,12 @@ defineExpose({
         class="rich__content"
       />
       <div
+        v-if="$slots.attachments"
+        class="rich__attachments"
+      >
+        <slot name="attachments" />
+      </div>
+      <div
         ref="dock"
         class="rich__dock"
         data-part="rich-dock"
@@ -810,6 +817,11 @@ defineExpose({
 
 .rich--disabled .rich__frame {
   background: var(--color-surface-sunken);
+}
+
+/* The files the parent lists as chips: inside the frame, between the text and the bar. */
+.rich__attachments {
+  padding: 0 var(--space-3) var(--space-2);
 }
 
 /* What lies over the text (the panels, the ⋯ menu) hangs from the top of the bar, so opening it never pushes anything. */

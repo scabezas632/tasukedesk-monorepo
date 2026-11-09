@@ -52,6 +52,22 @@ describe('the visual editor (ADR-0087 §4)', () => {
     wrapper.unmount();
   });
 
+  it('holds what its parent attaches inside the frame above the bar, and its send button at the end of the bar', async () => {
+    const wrapper = mount(RichTextEditor, {
+      props: { labelledby: 'label', imageSource: () => undefined },
+      slots: { attachments: '<ul data-part="chips"><li>informe.pdf</li></ul>', send: '<button type="submit" data-part="send">Enviar</button>' },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    const frame = wrapper.get('[data-part="rich-frame"]').element;
+    const chips = wrapper.get('[data-part="chips"]').element;
+    const bar = wrapper.get('[role="toolbar"]').element;
+    expect(frame.contains(chips)).toBe(true);
+    expect(chips.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(bar.lastElementChild?.contains(wrapper.get('[data-part="send"]').element)).toBe(true);
+    wrapper.unmount();
+  });
+
   it('switches the bar to the formatting tools with Aa, keeping the rest in ⋯, and back to the insert tools', async () => {
     const wrapper = make();
     await flushPromises();

@@ -108,12 +108,27 @@ defineExpose({
     data-part="reply-composer"
     @submit.prevent="send"
   >
-    <span
-      :id="`${id}-label`"
-      class="reply__label"
-      data-part="reply-label"
-      @click="field?.focus()"
-    >{{ t('tickets.replyComposer.heading') }}</span>
+    <div
+      class="reply__head"
+      data-part="reply-head"
+    >
+      <span
+        :id="`${id}-label`"
+        class="reply__label"
+        data-part="reply-label"
+        @click="field?.focus()"
+      >{{ t('tickets.replyComposer.heading') }}</span>
+      <UiButton
+        variant="quiet"
+        data-part="open-quick-replies"
+        :title="t('tickets.quickReplies.openHint')"
+        :aria-expanded="quickMode === 'menu' ? 'true' : 'false'"
+        :disabled="busy || locked"
+        @click="toggle"
+      >
+        {{ t('tickets.quickReplies.open') }} <span aria-hidden="true">{{ t('tickets.quickReplies.shortcut') }}</span>
+      </UiButton>
+    </div>
     <AddressBounceNotice
       v-if="addressBounce"
       :bounce="addressBounce"
@@ -131,19 +146,25 @@ defineExpose({
       :active-descendant="quickMode === 'shortcut' ? highlighted : undefined"
       @change="text = $event"
       @caret="track"
-    />
-    <div class="reply__tools">
-      <UiButton
-        variant="quiet"
-        data-part="open-quick-replies"
-        :aria-expanded="quickMode === 'menu' ? 'true' : 'false'"
-        :disabled="busy || locked"
-        @click="toggle"
-      >
-        {{ t('tickets.quickReplies.open') }}
-      </UiButton>
-      <span class="reply__hint">{{ t('tickets.quickReplies.openHint') }}</span>
-    </div>
+    >
+      <template #send>
+        <UiButton
+          type="submit"
+          data-part="send-reply"
+          :busy="busy"
+          :disabled="blank || locked"
+        >
+          {{ t('tickets.replyComposer.submit') }}
+        </UiButton>
+      </template>
+    </RichTextEditor>
+    <p
+      :id="`${id}-hint`"
+      class="reply__hint"
+      data-part="reply-hint"
+    >
+      {{ locked ? t('tickets.replyComposer.locked') : t('tickets.replyComposer.hint') }}
+    </p>
     <QuickReplyPicker
       v-if="quickMode !== undefined && !locked"
       ref="quickReplies"
@@ -186,22 +207,6 @@ defineExpose({
         {{ t('tickets.replyComposer.awaitCustomerReplyHint') }}
       </p>
     </div>
-    <div class="reply__foot">
-      <p
-        :id="`${id}-hint`"
-        class="reply__hint"
-      >
-        {{ locked ? t('tickets.replyComposer.locked') : t('tickets.replyComposer.hint') }}
-      </p>
-      <UiButton
-        type="submit"
-        data-part="send-reply"
-        :busy="busy"
-        :disabled="blank || locked"
-      >
-        {{ t('tickets.replyComposer.submit') }}
-      </UiButton>
-    </div>
   </form>
 </template>
 
@@ -222,19 +227,13 @@ defineExpose({
   font-weight: 700;
 }
 
-.reply__foot {
+/* The label at the start, the quick replies at the end of the same line. */
+.reply__head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.reply__tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
+  gap: 0 var(--space-2);
 }
 
 .reply__mark {
@@ -252,6 +251,7 @@ defineExpose({
 }
 
 .reply__hint {
+  margin: 0;
   font-size: var(--text-xs);
   color: var(--color-ink-muted);
 }

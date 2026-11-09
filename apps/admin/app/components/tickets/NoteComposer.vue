@@ -90,13 +90,26 @@ defineExpose({
       class="composer__pin"
       aria-hidden="true"
     />
-    <div class="composer__head">
+    <div
+      class="composer__head"
+      data-part="composer-head"
+    >
       <span
         :id="`${id}-label`"
         class="composer__label"
         data-part="composer-label"
         @click="field?.focus()"
       >{{ t('tickets.note.heading') }}</span>
+      <UiButton
+        variant="quiet"
+        data-part="open-quick-replies"
+        :title="t('tickets.quickReplies.openHint')"
+        :aria-expanded="quickMode === 'menu' ? 'true' : 'false'"
+        :disabled="busy"
+        @click="toggle"
+      >
+        {{ t('tickets.quickReplies.open') }} <span aria-hidden="true">{{ t('tickets.quickReplies.shortcut') }}</span>
+      </UiButton>
     </div>
     <RichTextEditor
       ref="field"
@@ -110,19 +123,25 @@ defineExpose({
       :active-descendant="quickMode === 'shortcut' ? highlighted : undefined"
       @change="text = $event"
       @caret="track"
-    />
-    <div class="composer__tools">
-      <UiButton
-        variant="quiet"
-        data-part="open-quick-replies"
-        :aria-expanded="quickMode === 'menu' ? 'true' : 'false'"
-        :disabled="busy"
-        @click="toggle"
-      >
-        {{ t('tickets.quickReplies.open') }}
-      </UiButton>
-      <span class="composer__hint">{{ t('tickets.quickReplies.openHint') }}</span>
-    </div>
+    >
+      <template #send>
+        <UiButton
+          type="submit"
+          data-part="submit"
+          :busy="busy"
+          :disabled="blank"
+        >
+          {{ t('tickets.composer.submit') }}
+        </UiButton>
+      </template>
+    </RichTextEditor>
+    <p
+      :id="`${id}-hint`"
+      class="composer__hint"
+      data-part="composer-hint"
+    >
+      {{ t('tickets.composer.hint') }}
+    </p>
     <QuickReplyPicker
       v-if="quickMode !== undefined"
       ref="quickReplies"
@@ -144,22 +163,6 @@ defineExpose({
       @change="files = $event"
       @removed="field?.removeAttachment($event)"
     />
-    <div class="composer__foot">
-      <p
-        :id="`${id}-hint`"
-        class="composer__hint"
-      >
-        {{ t('tickets.composer.hint') }}
-      </p>
-      <UiButton
-        type="submit"
-        data-part="submit"
-        :busy="busy"
-        :disabled="blank"
-      >
-        {{ t('tickets.composer.submit') }}
-      </UiButton>
-    </div>
   </form>
 </template>
 
@@ -187,11 +190,13 @@ defineExpose({
   transform: rotate(-2deg);
 }
 
+/* The label at the start, the quick replies at the end of the same line. */
 .composer__head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
 }
 
 .composer__label {
@@ -199,22 +204,8 @@ defineExpose({
   font-weight: 700;
 }
 
-.composer__tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.composer__foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
 .composer__hint {
+  margin: 0;
   font-size: var(--text-xs);
   color: var(--note-text);
 }
