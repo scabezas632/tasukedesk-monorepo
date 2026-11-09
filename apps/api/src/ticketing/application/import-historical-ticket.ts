@@ -3,17 +3,11 @@ import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
-import { checkMarkdownBody, literalMarkdownOf, MAX_MARKDOWN_BODY } from '../../shared/kernel/message-body.js';
-import type { LiteralBodyPart, MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import { isStatusCategory, StatusCategory } from '../../shared/kernel/status-category.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import { Attachment, attachmentNameOf } from '../domain/attachment.js';
-import type { ScanStatus } from '../domain/attachment.js';
-import { classifyAttachment, INLINE_ATTACHMENT_TYPES, MEDIA_TYPE_OF } from '../domain/attachment-type.js';
-import type { AttachmentType } from '../domain/attachment-type.js';
 import { EmailConversation } from '../domain/email-conversation.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
 import { Message } from '../domain/message.js';
@@ -26,7 +20,8 @@ import type { TicketRepository } from '../domain/ticket.repository.js';
 import { MessageVisibility, TicketSource, TicketStateType } from '../domain/ticket-vocabulary.js';
 import { InvalidMessageDataError, InvalidMessageMarkdownError, InvalidTicketDataError, OpenTicketNotAllowedError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
 import type { RequesterConflictError, TicketAlreadyExistsError } from '../domain/ticketing.errors.js';
-import { expireTaskOf } from './attachment-expiry.js';
+import { IMPORTED_UPLOADER, ImportFiles, importedBodyOf, importedExcerptSourceOf } from './import-files.js';
+import type { KeptImportFile, SkippedImportAttachment, StoredImportFiles } from './import-files.js';
 import type { ContactDirectory } from './ports/contact.directory.js';
 import type { ImportAttachmentSource } from './ports/import-attachment.source.js';
 import type { ImportAgentDirectory } from './ports/import-agent.directory.js';
@@ -37,16 +32,14 @@ import type { ProductTeamDirectory } from './ports/product-team.directory.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TeamDirectory } from './ports/team.directory.js';
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
-import type { ImportedBodyPart, ImportedCommentRecord, ImportedTicketRecord } from './ports/ticket-import.source.js';
-import { NO_TEXT } from './receive-email.js';
+import type { ImportedCommentRecord, ImportedTicketRecord } from './ports/ticket-import.source.js';
 import type { InboundFileHandling } from './receive-email.js';
-import { sniffAttachment } from './sniff-attachment.js';
 
 /** The reason of the `SYSTEM` actor of the import command (ADR-0078 §1): the only actor that may import. */
 export const IMPORT_REASON = 'import';
 
-/** The uploader of a file whose comment has an `IMPORTED` author: nobody of this organization (the nil UUID). It only decides who may see a PENDING upload, and an imported file is linked at once. */
-export const IMPORTED_UPLOADER = '00000000-0000-0000-0000-000000000000';
+export { IMPORTED_UPLOADER } from './import-files.js';
+export type { ImportAttachmentSkipReason, SkippedImportAttachment } from './import-files.js';
 
 export interface ImportHistoricalTicketCommand {
   readonly actor: ActorRef;
@@ -67,16 +60,6 @@ export type ImportSkipReason = 'answered_in_tasuke' | 'not_modifiable' | 'unchan
 export interface ImportLeftOut {
   readonly outcome: 'left_out';
   readonly reason: 'not_imported';
-}
-
-/** Why a file of a comment written was not imported (ADR-0078 §8, ADR-0049 §2-3): the source did not hand it over, it is empty, over the limits or of a refused type. */
-export type ImportAttachmentSkipReason = 'unavailable' | 'empty' | 'too_large' | 'too_many' | 'type_not_allowed';
-
-/** A file the operator's report names as not imported. PERSONAL DATA: the file name, for the report only, never a log line. */
-export interface SkippedImportAttachment {
-  readonly commentSourceId: string;
-  readonly fileName: string;
-  readonly reason: ImportAttachmentSkipReason;
 }
 
 /**
@@ -115,27 +98,14 @@ interface PreparedComment {
   readonly author: MessageAuthor;
 }
 
-/** A file whose bytes are in the store: what its row needs once its message is written, and its id at the source, which a comment's layout names it by. */
-interface KeptImportFile {
-  readonly sourceId: string;
-  readonly id: string;
-  readonly filename: string;
-  readonly type: AttachmentType;
-  readonly size: number;
-  readonly sha256: string;
-  readonly scanStatus: ScanStatus;
-}
-
 /** A prepared comment with the files it keeps. */
 interface ReadyComment extends PreparedComment {
   readonly files: readonly KeptImportFile[];
 }
 
 /** The files of the comments to write: those stored, by comment, and those reported. */
-interface StoredFiles {
+interface StoredFiles extends StoredImportFiles {
   readonly comments: ReadyComment[];
-  readonly skipped: SkippedImportAttachment[];
-  readonly ids: string[];
 }
 
 const sameAddress = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -168,6 +138,8 @@ const byCreation = (a: ImportedCommentRecord, b: ImportedCommentRecord): number 
  *    replies leave by e-mail from the product's mailbox, the first one answering the imported notifications (`DeliverReply`).
  */
 export class ImportHistoricalTicket {
+  private readonly importFiles: ImportFiles;
+
   constructor(
     private readonly tickets: TicketRepository,
     private readonly messages: MessageRepository,
@@ -186,7 +158,9 @@ export class ImportHistoricalTicket {
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
     private readonly logger: AppLogger,
-  ) {}
+  ) {
+    this.importFiles = new ImportFiles(files, attachmentSource, unitOfWork);
+  }
 
   async execute(command: ImportHistoricalTicketCommand): Promise<ImportResult> {
     const { actor, record } = command;
@@ -322,7 +296,7 @@ export class ImportHistoricalTicket {
           subject: record.subject,
           contactId,
           contact: snapshot.unwrap(),
-          firstMessageBody: first.record.body.trim() === '' && first.record.attachments.length > 0 ? NO_TEXT : first.record.body, // as an e-mail's preview
+          firstMessageBody: importedExcerptSourceOf(first.record), // as an e-mail's preview
           messageCount: all.length,
           createdAt: record.createdAt,
           statusChangedAt: record.statusChangedAt,
@@ -449,7 +423,7 @@ export class ImportHistoricalTicket {
   private async storeFiles(tenantId: TenantId, comments: readonly PreparedComment[], ctx: DomainContext): Promise<StoredFiles> {
     const stored: StoredFiles = { comments: [], skipped: [], ids: [] };
     try {
-      for (const comment of comments) stored.comments.push({ ...comment, files: await this.storeFilesOf(tenantId, comment.record, ctx, stored) });
+      for (const comment of comments) stored.comments.push({ ...comment, files: await this.importFiles.storeOf(tenantId, comment.record.sourceId, comment.record.attachments, ctx, stored) });
     } catch (error) {
       await this.forget(tenantId, stored.ids);
       throw error;
@@ -457,68 +431,22 @@ export class ImportHistoricalTicket {
     return stored;
   }
 
-  private async storeFilesOf(tenantId: TenantId, record: ImportedCommentRecord, ctx: DomainContext, stored: StoredFiles): Promise<KeptImportFile[]> {
-    const { store, scanner, limits, allowedTypes } = this.files;
-    const kept: KeptImportFile[] = [];
-    let total = 0;
-    for (const ref of record.attachments) {
-      const skip = (reason: ImportAttachmentSkipReason): void => void stored.skipped.push({ commentSourceId: record.sourceId, fileName: ref.fileName, reason });
-      if (kept.length >= limits.maxFilesPerMessage) skip('too_many');
-      else if (ref.size > limits.maxFileBytes) skip('too_large');
-      else {
-        const downloaded = await this.attachmentSource.open(ref);
-        const content = downloaded.isOk() ? downloaded.unwrap() : undefined;
-        const filename = attachmentNameOf(ref.fileName) ?? 'adjunto';
-        const fits = content !== undefined && content.length > 0 && content.length <= limits.maxFileBytes && total + content.length <= limits.maxInboundMessageBytes;
-        const type = fits ? classifyAttachment(sniffAttachment(content), filename, allowedTypes) : undefined;
-        if (content === undefined) skip('unavailable');
-        else if (content.length === 0) skip('empty');
-        else if (type === undefined) skip('too_large');
-        else if (type.isErr()) skip('type_not_allowed');
-        else {
-          const id = ctx.nextId();
-          const scanStatus = await scanner.scan(content);
-          stored.ids.push(id); // before the write: a fault while writing still deletes what it left
-          const written = await store.put({ tenantId, attachmentId: id }, [content], { contentType: MEDIA_TYPE_OF[type.unwrap()] }); // the type its bytes show, never the one the source declares
-          kept.push({ sourceId: ref.sourceId, id, filename, type: type.unwrap(), size: written.size, sha256: written.sha256, scanStatus });
-          total += content.length;
-        }
-      }
-    }
-    return kept;
-  }
-
-  /** The rows of the stored files, each LINKED to its message as it is written (ADR-0049, as an e-mail's), and the organization's daily expiry (ADR-0072 §7). */
-  private async linkFiles(ticketId: string, messages: readonly Message[], comments: readonly ReadyComment[], ctx: DomainContext): Promise<void> {
-    let linked = 0;
-    for (const [index, message] of messages.entries()) {
+  /** The rows of the stored files, each linked to its message as it is written, by its author (ADR-0049, ADR-0072 §7). */
+  private linkFiles(ticketId: string, messages: readonly Message[], comments: readonly ReadyComment[], ctx: DomainContext): Promise<void> {
+    const links = messages.map((message, index) => {
       const { author, files } = comments[index] as ReadyComment;
-      for (const file of files) {
-        const row = Attachment.received({ ...file, ticketId, messageId: message.id, contactId: author.type === 'IMPORTED' ? IMPORTED_UPLOADER : author.id, receivedAt: ctx.now, derived: false }, this.files.limits);
-        if (row.isErr()) throw row.unwrapErr(); // checked before storing: a bug of ours
-        await this.files.attachments.add(row.unwrap());
-        linked += 1;
-      }
-    }
-    if (linked > 0) await this.files.scheduler.schedule(expireTaskOf(ctx.now)); // joins the unit of work of the messages
+      return { messageId: message.id, uploaderId: author.type === 'IMPORTED' ? IMPORTED_UPLOADER : author.id, files };
+    });
+    return this.importFiles.link(ticketId, links, ctx);
   }
 
   /** Runs the transaction; the stored bytes no message took (an `Err` or a fault) are deleted. */
-  private async forgettingOnFailure<T, E>(tenantId: TenantId, stored: StoredFiles, work: () => Promise<Result<T, E>>): Promise<Result<T, E>> {
-    let saved: Result<T, E>;
-    try {
-      saved = await this.unitOfWork.run(work);
-    } catch (error) {
-      await this.forget(tenantId, stored.ids);
-      throw error;
-    }
-    if (saved.isErr()) await this.forget(tenantId, stored.ids);
-    return saved;
+  private forgettingOnFailure<T, E>(tenantId: TenantId, stored: StoredFiles, work: () => Promise<Result<T, E>>): Promise<Result<T, E>> {
+    return this.importFiles.forgettingOnFailure(tenantId, stored, work);
   }
 
-  /** The bytes of files no message took: removed, best effort; the cleanup of the store is the backstop (as `ReceiveEmail`). */
-  private async forget(tenantId: TenantId, attachmentIds: readonly string[]): Promise<void> {
-    for (const attachmentId of attachmentIds) await this.files.store.delete({ tenantId, attachmentId }).catch(() => undefined);
+  private forget(tenantId: TenantId, attachmentIds: readonly string[]): Promise<void> {
+    return this.importFiles.forget(tenantId, attachmentIds);
   }
 
   /** An author's address the contacts context refuses rejects the ticket; a lost race or a stale write is handed back so the command may run it again. */
@@ -590,7 +518,7 @@ function lastWritten(comments: ReadonlyArray<{ readonly record: ImportedCommentR
 function buildMessages(ticketId: string, comments: readonly ReadyComment[], ctx: DomainContext): Result<Message[], InvalidMessageDataError | InvalidMessageMarkdownError> {
   const built: Message[] = [];
   for (const { record, externalId, author, files } of comments) {
-    const { body, bodyFormat } = bodyOf(record, files);
+    const { body, bodyFormat } = importedBodyOf(record, files);
     const message = Message.import(
       {
         ticketId,
@@ -609,33 +537,4 @@ function buildMessages(ticketId: string, comments: readonly ReadyComment[], ctx:
     built.push(message.unwrap());
   }
   return Ok(built);
-}
-
-/**
- * The body of an imported comment. ADR-0105 §4: MARKDOWN when its layout places at least one image that was kept and that a browser draws inline (PNG, JPEG,
- * GIF, WEBP), each where it stood and the text escaped to read literally; else, or when that markdown passes the limit of a MARKDOWN body or the check of the
- * subset, its PLAIN text with the images listed under it: a ticket is never refused for it. ADR-0049 §7: a PLAIN body may have no text when files go with it;
- * one whose files were all refused says so, as an e-mail's does. No text and no files at all is refused.
- */
-function bodyOf(record: ImportedCommentRecord, files: readonly KeptImportFile[]): { readonly body: string; readonly bodyFormat: MessageBodyFormat } {
-  const markdown = record.layout === undefined ? undefined : markdownOf(record.layout, files);
-  if (markdown !== undefined) return { body: markdown, bodyFormat: 'MARKDOWN' };
-  return { body: record.body.trim() === '' && record.attachments.length > 0 && files.length === 0 ? NO_TEXT : record.body, bodyFormat: 'PLAIN' };
-}
-
-/**
- * The layout as markdown, with only its images that were kept and that a browser draws inline (any other leaves nothing in the text and, when kept, stays
- * listed under the message), each by the stored file's id and its alt, or its name when the alt is blank. `undefined` when no image is left, or when the
- * markdown does not fit: what `Message.import` would refuse is never handed to it.
- */
-function markdownOf(layout: readonly ImportedBodyPart[], files: readonly KeptImportFile[]): string | undefined {
-  const drawn = new Map(files.filter((file) => INLINE_ATTACHMENT_TYPES.includes(file.type)).map((file) => [file.sourceId, file]));
-  const parts = layout.flatMap((part): LiteralBodyPart[] => {
-    if (part.kind === 'TEXT') return [{ type: 'text', value: part.text }];
-    const file = drawn.get(part.sourceId);
-    return file === undefined ? [] : [{ type: 'image', attachmentId: file.id, alt: part.alt.trim() === '' ? file.filename : part.alt }];
-  });
-  if (!parts.some((part) => part.type === 'image')) return undefined;
-  const markdown = literalMarkdownOf(parts);
-  return markdown.length <= MAX_MARKDOWN_BODY && checkMarkdownBody(markdown, files.map((file) => file.id)).isOk() ? markdown : undefined;
 }
