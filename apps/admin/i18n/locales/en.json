@@ -100,7 +100,11 @@
         "cannotRead": "read what people write, or internal notes",
         "cannotWrite": "reply, change or create anything",
         "allow": "Allow",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "retry": {
+          "title": "Your decision was not recorded",
+          "text": "We could not complete it this time. Choose again in a moment."
+        }
       },
       "error": {
         "title": "We could not authorize the AI",

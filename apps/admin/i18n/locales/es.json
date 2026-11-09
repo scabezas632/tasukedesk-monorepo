@@ -100,7 +100,11 @@
         "cannotRead": "leer lo que escriben las personas, ni las notas internas",
         "cannotWrite": "responder, cambiar ni crear nada",
         "allow": "Permitir",
-        "cancel": "Cancelar"
+        "cancel": "Cancelar",
+        "retry": {
+          "title": "Tu decisión no se registró",
+          "text": "No pudimos completarla esta vez. Vuelve a elegir en un momento."
+        }
       },
       "error": {
         "title": "No pudimos autorizar la IA",

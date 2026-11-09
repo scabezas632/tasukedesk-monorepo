@@ -6,7 +6,11 @@ import { mcpCallOptions, mcpDecision, mcpRouteContext, sealedCsrfOf } from '../.
 export default defineEventHandler(async (event) => {
   const { transaction, browser } = mcpRouteContext(event, 'denial');
   const csrfToken = await sealedCsrfOf(event, transaction);
-  return mcpDecision(event, 'denial', transaction, csrfToken !== undefined, () =>
-    sessionClient().mcpAuthorizationTransactionsDeny(transaction, csrfToken === undefined ? {} : { csrfToken }, mcpCallOptions(event, browser)),
+  return mcpDecision(
+    event,
+    'denial',
+    transaction,
+    () => sessionClient().mcpAuthorizationTransactionsDeny(transaction, csrfToken === undefined ? {} : { csrfToken }, mcpCallOptions(event, browser)),
+    { csrfTokenSealed: csrfToken !== undefined },
   );
 });

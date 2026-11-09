@@ -95,9 +95,12 @@ export function failureReasonOf(error: unknown): string {
   return error instanceof TasukeNetworkError ? 'API_UNREACHABLE' : 'BFF_FAULT';
 }
 
-/** The one error a consent route answers: 400 `MCP_AUTHORIZATION_FAILED` with the reference, nothing else. */
-export function mcpRefusal(step: McpStep, reason: string): never {
-  throw createError({ statusCode: 400, data: { code: 'MCP_AUTHORIZATION_FAILED', ...mcpFailure(step, reason) } });
+/**
+ * The one error a consent route answers: 400 `MCP_AUTHORIZATION_FAILED` with the reference. A decision that may pass if the person tries again adds `retryable: true`,
+ * so the consent stays and offers its choices again; it never says what failed.
+ */
+export function mcpRefusal(step: McpStep, reason: string, { retryable = false }: { readonly retryable?: boolean } = {}): never {
+  throw createError({ statusCode: 400, data: { code: 'MCP_AUTHORIZATION_FAILED', ...mcpFailure(step, reason), ...(retryable ? { retryable: true } : {}) } });
 }
 
 /** The transaction of a consent route and the binding of this browser for it, or the generic refusal (never asking the API). */
@@ -116,25 +119,27 @@ export function mcpRouteContext(event: H3Event, step: McpStep): { readonly trans
 const isDefinitiveRefusal = (error: unknown): boolean => error instanceof TasukeApiError && error.status >= 400 && error.status < 500 && error.status !== 429;
 
 /**
- * ADR-0103 §2 steps 4-5: one decision of the consent. The CSRF token sealed for the transaction is forgotten only once the API answered the decision (it allowed or
- * denied it, or refused it for good); a failure that may pass keeps it, so «Permitir» or «Cancelar» can be pressed again. Answers only where to send the browser.
+ * ADR-0103 §2 steps 4-5: one decision of the consent. The CSRF token sealed for the transaction (`csrfTokenSealed`: a cancel before signing in has none) is forgotten
+ * only once the API answered the decision (it allowed or denied it, or refused it for good); a failure that may pass keeps it and says so (`retryable`), so
+ * «Permitir» or «Cancelar» can be pressed again. Answers only where to send the browser.
  */
 export async function mcpDecision(
   event: H3Event,
   step: 'approval' | 'denial',
   transaction: string,
-  sealed: boolean,
   call: () => Promise<{ redirectTo?: unknown }>,
+  { csrfTokenSealed }: { readonly csrfTokenSealed: boolean },
 ): Promise<{ redirectTo: string }> {
   const forget = async (): Promise<void> => {
-    if (sealed) await (await mcpConsentSession(event, transaction)).clear();
+    if (csrfTokenSealed) await (await mcpConsentSession(event, transaction)).clear();
   };
   let answer: { redirectTo?: unknown };
   try {
     answer = await call();
   } catch (error) {
-    if (isDefinitiveRefusal(error)) await forget();
-    return mcpRefusal(step, failureReasonOf(error));
+    const definitive = isDefinitiveRefusal(error);
+    if (definitive) await forget();
+    return mcpRefusal(step, failureReasonOf(error), { retryable: !definitive });
   }
   await forget();
   if (!isClientRedirect(answer.redirectTo)) return mcpRefusal(step, 'redirect_not_absolute');

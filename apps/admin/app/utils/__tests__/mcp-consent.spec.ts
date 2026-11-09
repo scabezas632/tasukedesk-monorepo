@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isConsentRedirect, isLoopbackHost, isSignInLocation, mcpErrorReferenceOf, mcpScopeKeyOf } from '../mcp-consent';
+import { isConsentRedirect, isLoopbackHost, isRetryableMcpFailure, isSignInLocation, mcpErrorReferenceOf, mcpScopeKeyOf } from '../mcp-consent';
 
 /** ADR-0103 §2, §7, §8: what the consent page checks before it sends the browser anywhere, and what its error page shows. */
 describe('where a decision may send the browser (isConsentRedirect)', () => {
@@ -60,5 +60,22 @@ describe('the words of a scope (mcpScopeKeyOf)', () => {
 
   it.each(['tickets', 'mcp:', 'mcp:a.b', 'mcp:Tickets', 'other:tickets'])('has no copy for %s, which the consent then calls a permission it does not know', (scope) => {
     expect(mcpScopeKeyOf(scope)).toBeUndefined();
+  });
+});
+
+describe('whether a failed decision may be tried again (isRetryableMcpFailure)', () => {
+  const failed = (data: unknown) => Object.assign(new Error('refused'), { data: { data } });
+
+  it('is true only when the BFF said so with `retryable: true`', () => {
+    expect(isRetryableMcpFailure(failed({ code: 'MCP_AUTHORIZATION_FAILED', reference: 'ABCD2345', retryable: true }))).toBe(true);
+  });
+
+  it.each([
+    ['no mark', failed({ code: 'MCP_AUTHORIZATION_FAILED', reference: 'ABCD2345' })],
+    ['a mark that is not true', failed({ retryable: 'true' })],
+    ['no data', new Error('offline')],
+    ['nothing', undefined],
+  ])('is false with %s', (_label, error) => {
+    expect(isRetryableMcpFailure(error)).toBe(false);
   });
 });

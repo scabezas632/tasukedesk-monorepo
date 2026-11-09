@@ -5,7 +5,7 @@ import AuthFrame from '../../components/auth/AuthFrame.vue';
 import McpConsentFacts from '../../components/auth/McpConsentFacts.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiNotice from '../../components/ui/UiNotice.vue';
-import { isConsentRedirect, isSignInLocation, mcpErrorLocation, mcpTransactionOf } from '../../utils/mcp-consent';
+import { isConsentRedirect, isRetryableMcpFailure, isSignInLocation, mcpErrorLocation, mcpTransactionOf } from '../../utils/mcp-consent';
 import { providerWeight } from '../../utils/provider-weight';
 
 /**
@@ -14,7 +14,8 @@ import { providerWeight } from '../../utils/provider-weight';
  * it was authorized with); the provider returns to the panel's callback, which binds the identity and comes back here. Then the facts of the authorization (the
  * organization, who signs in, the host the browser returns to) and what the AI may and may not do, with «Permitir» and «Cancelar». A decision is a full navigation to
  * the address the BFF answered, only when its host is the one the consent showed. Anything that fails, here or in the BFF, is the one error page (§8): this page never
- * says which check failed. The CSRF token of the consent stays in the BFF.
+ * says which check failed. The one exception is a decision the BFF says may pass if tried again (it kept the CSRF token): the page stays, says the decision did not go
+ * through and offers its choices again. The CSRF token of the consent stays in the BFF.
  */
 definePageMeta({ layout: false });
 
@@ -33,14 +34,15 @@ const consent = ref<McpConsent>();
 const providers = ref<readonly Provider[]>([]);
 
 /**
- * Where the page stands: free to choose, a move under way (a sign-in with a provider, or a decision), or failed (on its way to the error page). While it is not
- * idle every choice waits, so a decision is sent once.
+ * Where the page stands: free to choose (`retry`: after a decision that may pass if tried again), a move under way (a sign-in with a provider, or a decision), or
+ * failed (on its way to the error page). While it is not idle every choice waits, so a decision is sent once.
  */
-type Step = { readonly kind: 'idle' } | { readonly kind: 'signingIn'; readonly provider: string } | { readonly kind: 'deciding'; readonly choice: 'allow' | 'cancel' } | { readonly kind: 'failed' };
+type Step = { readonly kind: 'idle'; readonly retry?: true } | { readonly kind: 'signingIn'; readonly provider: string } | { readonly kind: 'deciding'; readonly choice: 'allow' | 'cancel' } | { readonly kind: 'failed' };
 const step = ref<Step>({ kind: 'idle' });
 const busy = computed(() => step.value.kind !== 'idle');
 const signingInWith = (provider: string): boolean => step.value.kind === 'signingIn' && step.value.provider === provider;
 const deciding = (choice: 'allow' | 'cancel'): boolean => step.value.kind === 'deciding' && step.value.choice === choice;
+const retrying = computed(() => step.value.kind === 'idle' && step.value.retry === true);
 const awaitingSignIn = computed(() => consent.value?.status === 'AWAITING_SIGN_IN');
 const title = computed(() => (consent.value === undefined ? t('auth.mcp.consent.kicker') : t('auth.mcp.consent.title', { client: consent.value.clientName })));
 
@@ -74,7 +76,8 @@ async function decide(choice: 'allow' | 'cancel'): Promise<void> {
     const { redirectTo } = await api<{ redirectTo: string }>(`/api/oauth/transactions/${transaction}/${choice === 'allow' ? 'approval' : 'denial'}`, { method: 'POST' });
     await leave(redirectTo);
   } catch (error) {
-    await fail(error);
+    if (isRetryableMcpFailure(error)) step.value = { kind: 'idle', retry: true };
+    else await fail(error);
   }
 }
 
@@ -111,6 +114,14 @@ onMounted(async () => {
     </p>
     <template v-else>
       <McpConsentFacts :consent="consent" />
+      <UiNotice
+        v-if="retrying"
+        tone="error"
+        :title="t('auth.mcp.consent.retry.title')"
+        data-part="consent-retry"
+      >
+        {{ t('auth.mcp.consent.retry.text') }}
+      </UiNotice>
       <template v-if="awaitingSignIn">
         <p
           class="consent__sign-in"

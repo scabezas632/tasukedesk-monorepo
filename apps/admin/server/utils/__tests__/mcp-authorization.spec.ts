@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { TasukeApiError, TasukeNetworkError } from '@tasuke/sdk';
-import { describe, expect, it } from 'vitest';
-import { MCP_BROWSER_COOKIE, MCP_BROWSER_HEADER, failureReasonOf, isClientRedirect, mcpBrowserCookieOf, mcpMarkerOf } from '../mcp-authorization';
+import type { H3Event } from 'h3';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MCP_BROWSER_COOKIE, MCP_BROWSER_HEADER, failureReasonOf, isClientRedirect, mcpBrowserCookieOf, mcpDecision, mcpMarkerOf } from '../mcp-authorization';
 
 /** The API's source of the names the BFF must match (the panel may import only the SDK, so it cannot import them). */
 const contracts = readFileSync(new URL('../../../../../packages/contracts/src/mcp-oauth.ts', import.meta.url), 'utf8');
@@ -55,5 +56,71 @@ describe('the reason a failure is logged with', () => {
     expect(failureReasonOf(new TasukeApiError({ status: 400, code: 'not a code <b>' }))).toBe('UNKNOWN');
     expect(failureReasonOf(new TasukeNetworkError('down'))).toBe('API_UNREACHABLE');
     expect(failureReasonOf(new Error('boom'))).toBe('BFF_FAULT');
+  });
+});
+
+/**
+ * ADR-0103 §2 steps 4-5: one decision, outside Nuxt. The session of the consent is a fake whose `clear` is the CSRF token being forgotten; `createError` keeps
+ * what the route would answer (its status and data).
+ */
+describe('a decision of the consent (mcpDecision)', () => {
+  const T = 'tXn0aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789_-AB';
+  const CLAUDE = 'https://claude.ai/api/mcp/auth_callback?code=c0de&state=st';
+  const event = {} as H3Event;
+  let clear: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    clear = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('createError', (input: { statusCode: number; data: unknown }) => Object.assign(new Error('refused'), input));
+    vi.stubGlobal('useRuntimeConfig', () => ({ session: { password: 'p'.repeat(32) }, public: {} }));
+    vi.stubGlobal('useSession', () => Promise.resolve({ data: {}, clear }));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** The data of the refusal a failed decision throws. */
+  async function refusalOf(decision: Promise<unknown>): Promise<Record<string, unknown>> {
+    const error: unknown = await decision.then(
+      () => undefined,
+      (thrown: unknown) => thrown,
+    );
+    expect(error).toMatchObject({ statusCode: 400 });
+    return (error as { data: Record<string, unknown> }).data;
+  }
+
+  it('answers where to send the browser and forgets the sealed CSRF token', async () => {
+    await expect(mcpDecision(event, 'approval', T, () => Promise.resolve({ redirectTo: CLAUDE }), { csrfTokenSealed: true })).resolves.toEqual({ redirectTo: CLAUDE });
+    expect(clear).toHaveBeenCalledOnce();
+  });
+
+  it('touches no session when no CSRF token was sealed (a cancel before signing in)', async () => {
+    await mcpDecision(event, 'denial', T, () => Promise.resolve({ redirectTo: CLAUDE }), { csrfTokenSealed: false });
+    expect(clear).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the API unreachable', new TasukeNetworkError('down')],
+    ['a fault of the API', new TasukeApiError({ status: 503, code: 'UNKNOWN' })],
+    ['the API’s brake', new TasukeApiError({ status: 429, code: 'RATE_LIMITED' })],
+    ['a fault of the BFF', new Error('boom')],
+  ])('after %s keeps the token and tells the page it may try again', async (_label, failure) => {
+    const data = await refusalOf(mcpDecision(event, 'approval', T, () => Promise.reject(failure), { csrfTokenSealed: true }));
+    expect(data).toMatchObject({ code: 'MCP_AUTHORIZATION_FAILED', retryable: true, reference: expect.any(String) });
+    expect(clear).not.toHaveBeenCalled();
+  });
+
+  it('after a refusal of the API forgets the token and says nothing of trying again: that transaction is decided', async () => {
+    const data = await refusalOf(mcpDecision(event, 'denial', T, () => Promise.reject(new TasukeApiError({ status: 400, code: 'MCP_AUTHORIZATION_FAILED' })), { csrfTokenSealed: true }));
+    expect(data).toEqual({ code: 'MCP_AUTHORIZATION_FAILED', reference: expect.any(String) });
+    expect(clear).toHaveBeenCalledOnce();
+  });
+
+  it('refuses an answer that is no place to send the browser, for good', async () => {
+    const data = await refusalOf(mcpDecision(event, 'approval', T, () => Promise.resolve({ redirectTo: '/inbox' }), { csrfTokenSealed: true }));
+    expect(data).not.toHaveProperty('retryable');
+    expect(clear).toHaveBeenCalledOnce();
   });
 });

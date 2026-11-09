@@ -7,5 +7,7 @@ export default defineEventHandler(async (event) => {
   const { transaction, browser } = mcpRouteContext(event, 'approval');
   const csrfToken = await sealedCsrfOf(event, transaction);
   if (csrfToken === undefined) return mcpRefusal('approval', 'not_signed_in');
-  return mcpDecision(event, 'approval', transaction, true, () => sessionClient().mcpAuthorizationTransactionsApprove(transaction, { csrfToken }, mcpCallOptions(event, browser)));
+  return mcpDecision(event, 'approval', transaction, () => sessionClient().mcpAuthorizationTransactionsApprove(transaction, { csrfToken }, mcpCallOptions(event, browser)), {
+    csrfTokenSealed: true,
+  });
 });
