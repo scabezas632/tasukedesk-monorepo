@@ -1,3 +1,4 @@
+import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { randomBytes } from 'node:crypto';
 import { Inject, Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
@@ -210,6 +211,7 @@ function mcpRefreshTokensOf(session: ConfigType<typeof agentSessionConfig>, seal
           verifier: tokens,
           limiter,
           contexts,
+          logger: new NestAppLogger('McpTokenEndpoint'),
           ...(config.claudeClientId !== undefined && { preRegisteredClaudeClientId: config.claudeClientId }),
         }),
       inject: [

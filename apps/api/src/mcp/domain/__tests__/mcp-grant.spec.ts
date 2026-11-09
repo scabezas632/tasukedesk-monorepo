@@ -7,7 +7,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { InvalidMcpGrantDataError, McpGrantTokenRejectedError } from '../mcp-grant.errors.js';
-import { MCP_GRANT_ISSUED, MCP_GRANT_MAX_SECONDS, MCP_GRANT_REVOKED, MCP_REFRESH_GRACE_SECONDS, MCP_REFRESH_IDLE_SECONDS, McpGrant } from '../mcp-grant.js';
+import { MAX_RETIRED_HASHES, MCP_GRANT_ISSUED, MCP_GRANT_MAX_SECONDS, MCP_GRANT_REVOKED, MCP_REFRESH_GRACE_SECONDS, MCP_REFRESH_IDLE_SECONDS, McpGrant } from '../mcp-grant.js';
 import type { IssueMcpGrantInput } from '../mcp-grant.js';
 
 const START = new Date('2026-11-08T12:00:00.000Z');
@@ -49,9 +49,33 @@ describe('McpGrant (ADR-0103 §3: one grant per agent and client, its refresh to
     ['subject', { subject: '' }],
     ['tokenHash', { tokenHash: 'short' }],
     ['scopes', { scopes: [] }],
+    ['clientId', { clientId: '' }],
+    ['clientId', { clientId: 'has a space' }],
+    ['clientId', { clientId: `https://claude.ai/${'x'.repeat(256)}` }],
   ])('refuses a grant with an invalid %s', (field, override) => {
     const { ctx } = world();
     expect(expectErr(McpGrant.issue({ ...input, ...override }, ctx()), InvalidMcpGrantDataError).field).toBe(field);
+  });
+
+  it('never slides the idle expiry past the absolute one: a refresh in the last 30 days ends at the 90th day', () => {
+    const { clock, ctx } = world();
+    const grant = expectOk(McpGrant.issue(input, ctx()));
+    for (let n = 1; n <= 3; n += 1) {
+      clock.advance({ minutes: 25 * 24 * 60 });
+      expectOk(grant.rotate(hash(n), hash(n + 1), ctx())); // days 25, 50 and 75
+    }
+    expect(grant.toSnapshot().idleExpiresAt).toEqual(seconds(START, MCP_GRANT_MAX_SECONDS));
+  });
+
+  it('remembers the last 200 retired tokens only: an older one is unknown, not a reuse', () => {
+    const { ctx } = world();
+    const grant = expectOk(McpGrant.issue(input, ctx()));
+    for (let n = 1; n <= MAX_RETIRED_HASHES + 1; n += 1) expectOk(grant.rotate(hash(n), hash(n + 1), ctx()));
+    const { retiredHashes } = grant.toSnapshot();
+    expect(retiredHashes).toHaveLength(MAX_RETIRED_HASHES);
+    expect([retiredHashes[0], retiredHashes.at(-1)]).toEqual([hash(2), hash(MAX_RETIRED_HASHES + 1)]);
+    expect(grant.verdictFor(hash(1), ctx().now)).toBe('UNKNOWN');
+    expect(grant.verdictFor(hash(2), ctx().now)).toBe('REUSED');
   });
 
   it('rotates the current refresh token and slides the idle expiry, never the absolute one', () => {

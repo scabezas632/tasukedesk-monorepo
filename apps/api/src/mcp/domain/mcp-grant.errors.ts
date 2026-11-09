@@ -14,7 +14,7 @@ export class McpGrantTokenRejectedError extends DomainError {
 /** A grant built from invalid data: a bug of the caller, never the client's input. */
 export class InvalidMcpGrantDataError extends DomainError {
   readonly code = 'INVALID_MCP_GRANT_DATA';
-  constructor(readonly field: 'agentId' | 'provider' | 'subject' | 'tokenHash' | 'scopes') {
+  constructor(readonly field: 'agentId' | 'clientId' | 'provider' | 'subject' | 'tokenHash' | 'scopes') {
     super(`Invalid MCP grant data: ${field}`);
   }
 }

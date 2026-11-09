@@ -1,4 +1,5 @@
 import { RateLimitedError } from '../../identity/domain/identity.errors.js';
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { RateLimiter } from '../../shared/application/rate-limiter.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -7,7 +8,7 @@ import { McpGrant, McpGrantRevocationReason } from '../domain/mcp-grant.js';
 import type { McpGrantRepository } from '../domain/mcp-grant.repository.js';
 import { mcpOAuthClientOf, scopesWithin } from '../domain/mcp-oauth-clients.js';
 import type { McpOAuthClient, McpScope } from '../domain/mcp-oauth-clients.js';
-import { McpTokenRefusedError } from '../domain/mcp-token.errors.js';
+import { McpTokenRefusedError, McpTokenServerError } from '../domain/mcp-token.errors.js';
 import type { OAuthTokenErrorCode } from '../domain/mcp-token.errors.js';
 import { pkceVerifierMatches } from './pkce.js';
 import type { McpAccessTokenSigner, McpAccessTokenVerifier } from './ports/mcp-access-tokens.js';
@@ -56,6 +57,8 @@ export interface McpTokenEndpointDeps {
   /** ADR-0103 §8: per client and agent at the token endpoint (never per address: Claude's traffic shares one range). */
   readonly limiter: RateLimiter;
   readonly contexts: DomainContextFactory;
+  /** Where a revocation that could not be kept is reported (ids and the reason only, never a token). */
+  readonly logger: AppLogger;
   /** Plan B (ADR-0103 §5). */
   readonly preRegisteredClaudeClientId?: string;
 }
@@ -65,11 +68,12 @@ const MAX_ROUNDS = 3;
 
 type Refusal = Result<never, McpTokenRefusedError>;
 const refused = (error: OAuthTokenErrorCode, reason: string): Refusal => Err(new McpTokenRefusedError(error, reason));
+const faulted = (reason: string): Result<never, McpTokenServerError> => Err(new McpTokenServerError(reason));
 
 /** The revocation reason, and the refusal reason, when the standing of a grant no longer allows it. */
 type StandingFailure = typeof McpGrantRevocationReason.CLIENT_DISABLED | typeof McpGrantRevocationReason.PROVIDER_DISABLED | typeof McpGrantRevocationReason.AGENT_UNAVAILABLE;
 
-export type McpTokenError = McpTokenRefusedError | RateLimitedError;
+export type McpTokenError = McpTokenRefusedError | McpTokenServerError | RateLimitedError;
 
 /**
  * The token endpoint (ADR-0103 §3, §4): trades an authorization code for a grant (one per agent and client) and its first tokens, and a refresh token for the next
@@ -109,6 +113,8 @@ export class McpTokenEndpoint {
       grant.revoke(McpGrantRevocationReason.REVOKED_BY_CLIENT, ctx);
       if ((await this.deps.grants.save(grant)).isOk()) return Ok(undefined);
     }
+    // RFC 7009 §2.2: the client is answered the same; whoever runs the installation learns that the grant is still alive.
+    this.gaveUp(grantId, McpGrantRevocationReason.REVOKED_BY_CLIENT);
     return Ok(undefined);
   }
 
@@ -146,12 +152,12 @@ export class McpTokenEndpoint {
     if (failure !== undefined) return refused('invalid_grant', failure);
     const refresh = this.deps.refreshTokens.generate();
     const issued = McpGrant.issue({ agentId, mcpClient: code.mcpClient, clientId: code.clientId, provider, subject, scopes: code.scopes, tokenHash: refresh.hash }, ctx);
-    if (issued.isErr()) return refused('server_error', 'INVALID_GRANT_DATA');
+    if (issued.isErr()) return faulted('INVALID_GRANT_DATA');
     const grant = issued.unwrap();
     // Signed before anything is kept: without a key nothing is stored, and the code stays spent.
     const access = await this.sign(organization, grant, grant.toSnapshot().scopes);
     if (access.isErr()) return access;
-    if (!(await this.replaceWith(grant, ctx))) return refused('server_error', 'GRANT_CONFLICT');
+    if (!(await this.replaceWith(grant, ctx))) return faulted('GRANT_CONFLICT');
     // A second presentation of the code that arrived while the grant was being issued is answered here: what the code issued is revoked (§4).
     if ((await this.deps.codes.issued(codeHash, grant.id)).presentedAgain) {
       await this.revokeById(grant.id, McpGrantRevocationReason.CODE_REUSED, ctx);
@@ -216,13 +222,13 @@ export class McpTokenEndpoint {
         if (replayed.isErr()) return replayed;
         return Ok({ ...replayed.unwrap(), refreshToken: next.plaintext, scope: scopes.join(' ') });
       }
-      if (grant.rotate(hash, next.hash, ctx).isErr()) return refused('server_error', 'ROTATION_REFUSED'); // cannot happen: REFRESHABLE a moment ago, same clock reading
+      if (grant.rotate(hash, next.hash, ctx).isErr()) return faulted('ROTATION_REFUSED'); // cannot happen: REFRESHABLE a moment ago, same clock reading
       const access = await this.sign(organization, grant, scopes);
       if (access.isErr()) return access;
       if ((await this.deps.grants.save(grant)).isErr()) continue; // a concurrent refresh rotated it first: the next round finds the token retired a moment ago
       return Ok({ ...access.unwrap(), refreshToken: next.plaintext, scope: scopes.join(' ') });
     }
-    return refused('server_error', 'GRANT_CONFLICT');
+    return faulted('GRANT_CONFLICT');
   }
 
   /** The same reload as the MCP guard (ADR-0103 §3): the client enabled, the provider enabled, the agent active with the identity. */
@@ -234,7 +240,7 @@ export class McpTokenEndpoint {
   }
 
   /** ADR-0103 §3: issuer the organization's origin, audience its MCP resource, the agent as subject, and `tid`, the client id, the scopes and the grant. */
-  private async sign(organization: McpOrganization, grant: McpGrant, scopes: readonly McpScope[]): Promise<Result<{ readonly accessToken: string; readonly expiresIn: number }, McpTokenRefusedError>> {
+  private async sign(organization: McpOrganization, grant: McpGrant, scopes: readonly McpScope[]): Promise<Result<{ readonly accessToken: string; readonly expiresIn: number }, McpTokenServerError>> {
     const { agentId, clientId } = grant.toSnapshot();
     const signed = await this.deps.signer.sign({
       issuer: organization.origin,
@@ -242,7 +248,7 @@ export class McpTokenEndpoint {
       subject: agentId,
       claims: { tid: organization.tenantId, client_id: clientId, scope: scopes.join(' '), gid: grant.id },
     });
-    return signed.isErr() ? refused('server_error', 'SIGNING_UNAVAILABLE') : Ok(signed.unwrap());
+    return signed.isErr() ? faulted('SIGNING_UNAVAILABLE') : Ok(signed.unwrap());
   }
 
   private async revokeById(grantId: string, reason: McpGrantRevocationReason, ctx: DomainContext): Promise<void> {
@@ -252,6 +258,12 @@ export class McpTokenEndpoint {
       found.unwrap().revoke(reason, ctx);
       if ((await this.deps.grants.save(found.unwrap())).isOk()) return;
     }
+    this.gaveUp(grantId, reason);
+  }
+
+  /** A revocation that lost every round of its race: the grant is still alive, so it is an error somebody must see (never silent). */
+  private gaveUp(grantId: string, reason: McpGrantRevocationReason): void {
+    this.deps.logger.error('mcp_grant_revocation_gave_up', { grantId, reason });
   }
 
   /** The grant a presented token names: a refresh token by its hash, an access token by its `gid` once it verifies for this organization. */

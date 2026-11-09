@@ -7,7 +7,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { InvalidMcpGrantDataError, McpGrantTokenRejectedError } from './mcp-grant.errors.js';
 import type { McpGrantTokenVerdict } from './mcp-grant.errors.js';
-import { MCP_SCOPES } from './mcp-oauth-clients.js';
+import { isMcpClientId, MCP_SCOPES } from './mcp-oauth-clients.js';
 import type { McpScope } from './mcp-oauth-clients.js';
 
 export const MCP_GRANT_ISSUED = 'mcp.grant-issued';
@@ -91,6 +91,7 @@ export class McpGrant extends AggregateRoot<string> {
 
   static issue(input: IssueMcpGrantInput, ctx: DomainContext): Result<McpGrant, InvalidMcpGrantDataError> {
     if (!isCanonicalUuid(input.agentId)) return Err(new InvalidMcpGrantDataError('agentId'));
+    if (!isMcpClientId(input.clientId)) return Err(new InvalidMcpGrantDataError('clientId'));
     if (!PROVIDER.test(input.provider)) return Err(new InvalidMcpGrantDataError('provider'));
     if (input.subject === '') return Err(new InvalidMcpGrantDataError('subject'));
     if (!SHA256_HEX.test(input.tokenHash)) return Err(new InvalidMcpGrantDataError('tokenHash'));
@@ -146,7 +147,9 @@ export class McpGrant extends AggregateRoot<string> {
     if (verdict !== 'REFRESHABLE') return Err(new McpGrantTokenRejectedError(verdict));
     if (!SHA256_HEX.test(nextHash)) return Err(new InvalidMcpGrantDataError('tokenHash'));
     const retiredHashes = [...this.state.retiredHashes, this.state.tokenHash].slice(-MAX_RETIRED_HASHES);
-    this.state = { ...this.state, tokenHash: nextHash, retiredHashes, rotatedAt: ctx.now, idleExpiresAt: after(ctx.now, MCP_REFRESH_IDLE_SECONDS) };
+    const idle = after(ctx.now, MCP_REFRESH_IDLE_SECONDS);
+    const idleExpiresAt = idle < this.state.absoluteExpiresAt ? idle : this.state.absoluteExpiresAt;
+    this.state = { ...this.state, tokenHash: nextHash, retiredHashes, rotatedAt: ctx.now, idleExpiresAt };
     return Ok(undefined);
   }
 

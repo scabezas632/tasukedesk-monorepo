@@ -14,7 +14,7 @@ import { McpAuthorizationFailedError } from '../../domain/mcp-authorization.erro
 import { CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID } from '../../domain/mcp-oauth-clients.js';
 import { MCP_AUTHORIZATION_CODE_TTL_SECONDS, MCP_AUTHORIZATION_TRANSACTION_TTL_SECONDS, McpAuthorization } from '../mcp-authorization.js';
 import type { McpAuthorizationRequest } from '../mcp-authorization.js';
-import type { AgentSignIn, McpOrganization } from '../ports/mcp-authorization.js';
+import type { AgentSignIn, McpAuthorizationTransaction, McpOrganization } from '../ports/mcp-authorization.js';
 
 const ORIGIN = 'https://acme.desk.example.com';
 const ORG: Option<McpOrganization> = Some({ tenantId: TEST_TENANT_ID, origin: ORIGIN });
@@ -45,9 +45,19 @@ class SequentialSecrets {
   }
 }
 
-const world = (overrides: { enabled?: boolean; tenantOfSignIn?: TenantId; signInRefusal?: 'RATE_LIMITED' | 'REFUSED'; agentActive?: boolean; preRegistered?: string } = {}) => {
+/** A transaction store where a sign-in binds the transaction in the instant between the cancel's read and its write: the race of «Cancelar» and a sign-in. */
+class SignInWinsTheCancel extends InMemoryMcpAuthorizationTransactionStore {
+  override async cancel(idHash: string, now: Date): Promise<Option<McpAuthorizationTransaction>> {
+    await this.bindIdentity(idHash, { agentId: ADA, provider: 'acme-entra', subject: 'subject-of-ada' }, createHash('sha256').update('csrf-of-the-other-tab').digest('hex'), now);
+    return super.cancel(idHash, now);
+  }
+}
+
+const world = (
+  overrides: { enabled?: boolean; tenantOfSignIn?: TenantId; signInRefusal?: 'RATE_LIMITED' | 'REFUSED'; agentActive?: boolean; preRegistered?: string; transactions?: InMemoryMcpAuthorizationTransactionStore } = {},
+) => {
   const clock = new FakeClock(new Date('2026-11-07T12:00:00.000Z'));
-  const transactions = new InMemoryMcpAuthorizationTransactionStore();
+  const transactions = overrides.transactions ?? new InMemoryMcpAuthorizationTransactionStore();
   const codes = new InMemoryMcpAuthorizationCodeStore();
   const entered: TenantId[] = [];
   const started: Parameters<AgentSignIn['start']>[0][] = [];
@@ -241,6 +251,14 @@ describe('McpAuthorization: sign-in with the purpose MCP_AUTHORIZATION and the c
     const { authorization, transaction, browser, transactions } = await signedIn();
     const back = new URL(expectOk(await authorization.decide({ reference: transaction, browser, csrfToken: undefined, approve: false })).redirectTo);
     expect([back.searchParams.get('error'), back.searchParams.get('state'), back.searchParams.get('iss')]).toEqual(['access_denied', 'client-state-1', ORIGIN]);
+    expect(transactions.size()).toBe(0);
+  });
+
+  it('cancels nothing when a sign-in binds the transaction while «Cancelar» is on its way: the CSRF token decides from then on', async () => {
+    const { authorization, transaction, browser, transactions } = await signedIn({ transactions: new SignInWinsTheCancel() });
+    expect(failureOf(await authorization.decide({ reference: transaction, browser, csrfToken: undefined, approve: false }))).toBe('TRANSACTION_SIGNED_IN');
+    expect(transactions.size()).toBe(1);
+    expectOk(await authorization.decide({ reference: transaction, browser, csrfToken: 'csrf-of-the-other-tab', approve: false }));
     expect(transactions.size()).toBe(0);
   });
 

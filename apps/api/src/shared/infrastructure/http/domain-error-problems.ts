@@ -57,7 +57,7 @@ import { NotificationNotFoundError, NotificationsNotAllowedError } from '../../.
 import { SecretSealingNotConfiguredError } from '../../domain/secret-sealing.errors.js';
 import { McpAuthorizationFailedError } from '../../../mcp/domain/mcp-authorization.errors.js';
 import { InvalidMcpGrantDataError, McpGrantTokenRejectedError } from '../../../mcp/domain/mcp-grant.errors.js';
-import { McpSigningKeyUnavailableError, McpTokenRefusedError } from '../../../mcp/domain/mcp-token.errors.js';
+import { McpSigningKeyUnavailableError, McpTokenRefusedError, McpTokenServerError } from '../../../mcp/domain/mcp-token.errors.js';
 import {
   InvalidSlackTokensError,
   SlackChannelAdministrationNotAllowedError,
@@ -509,9 +509,12 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [SlackChannelNotAvailableError, 422, 'Slack channel not available'],
   // ADR-0103 §8: every failure of an MCP authorization's consent is this one 400, whatever check failed (the reason is only logged).
   [McpAuthorizationFailedError, 400, 'MCP authorization failed'],
-  [McpGrantTokenRejectedError, 401, 'MCP refresh token rejected'],
+  // The token endpoint answers RFC 6749 errors through its own filter; these rows say what each means if one ever reached a Problem: a refused token or
+  // request is the client's 400 (`invalid_grant`, RFC 6749 §5.2), never a 401 challenge; a fault of the server is a 500, never the 400 of a refusal.
+  [McpGrantTokenRejectedError, 400, 'MCP refresh token rejected'],
   [InvalidMcpGrantDataError, 500, 'Invalid MCP grant data'],
   [McpTokenRefusedError, 400, 'MCP token request refused'],
+  [McpTokenServerError, 500, 'MCP token request failed'],
   [McpSigningKeyUnavailableError, 503, 'MCP signing key unavailable'],
   [SlackChannelAdministrationNotAllowedError, 403, 'Slack channel administration not allowed'],
   // Escalations (ADR-0055): who may not act gets a 403 once they see the escalation; whoever does not see it, a 404.

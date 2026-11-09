@@ -51,15 +51,21 @@ export class JoseMcpAccessTokens implements McpAccessTokenSigner, McpAccessToken
       return Err(new McpSigningKeyUnavailableError());
     }
     const issuedAt = Math.floor(this.deps.clock.now().getTime() / 1000);
-    const accessToken = await new SignJWT({ ...content.claims })
-      .setProtectedHeader({ alg: MCP_TOKEN_ALGORITHM, typ: ACCESS_TOKEN_TYPE, kid: key.kid })
-      .setIssuer(content.issuer)
-      .setAudience(content.audience)
-      .setSubject(content.subject)
-      .setIssuedAt(issuedAt)
-      .setExpirationTime(issuedAt + MCP_ACCESS_TOKEN_TTL_SECONDS)
-      .setJti(randomBytes(16).toString('base64url'))
-      .sign(createPrivateKey(pem));
+    let accessToken: string;
+    try {
+      accessToken = await new SignJWT({ ...content.claims })
+        .setProtectedHeader({ alg: MCP_TOKEN_ALGORITHM, typ: ACCESS_TOKEN_TYPE, kid: key.kid })
+        .setIssuer(content.issuer)
+        .setAudience(content.audience)
+        .setSubject(content.subject)
+        .setIssuedAt(issuedAt)
+        .setExpirationTime(issuedAt + MCP_ACCESS_TOKEN_TTL_SECONDS)
+        .setJti(randomBytes(16).toString('base64url'))
+        .sign(createPrivateKey(pem));
+    } catch {
+      // Unsealed, but not an Ed25519 key it can sign with (a damaged or foreign value): the same typed refusal, never a throw out of the token endpoint.
+      return Err(new McpSigningKeyUnavailableError());
+    }
     return Ok({ accessToken, expiresIn: MCP_ACCESS_TOKEN_TTL_SECONDS });
   }
 

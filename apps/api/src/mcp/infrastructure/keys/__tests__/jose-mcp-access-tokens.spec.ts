@@ -137,6 +137,18 @@ describe('JoseMcpAccessTokens (ADR-0103 §3, RFC 9068)', () => {
     expectErr(await tokens.sign(content), McpSigningKeyUnavailableError);
   });
 
+  it.each([
+    ['no key at all', '-----BEGIN PRIVATE KEY-----\nnot a key\n-----END PRIVATE KEY-----'],
+    ['a key of another algorithm', generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()],
+  ])('answers a typed refusal, never a throw, when what was unsealed is %s (R3-sign-throw-surface)', async (_label, pem) => {
+    const clock = new FakeClock(new Date('2026-11-07T12:00:00.000Z'));
+    const sealer = new FakeSecretSealer();
+    const keys = new McpSigningKeys({ rings: new InMemoryMcpSigningKeyRingRepository(), factory: new Ed25519McpSigningKeyFactory(sealer, testTenants), clock, ids: new FakeIdGenerator() });
+    const damaged = { available: true, seal: sealer.seal.bind(sealer), unseal: () => Promise.resolve(pem) };
+    const tokens = new JoseMcpAccessTokens({ keys, sealer: damaged, tenants: testTenants, clock });
+    expectErr(await tokens.sign(content), McpSigningKeyUnavailableError);
+  });
+
   it.each(['tasuke-api', 'tasuke-agent', 'tasuke-contact'])('refuses a token with the issuer tasuke and the audience %s, even signed with the ring (golden rule 10)', async (audience) => {
     const { tokens } = world();
     const { accessToken } = expectOk(await tokens.sign({ ...content, issuer: 'tasuke', audience }));

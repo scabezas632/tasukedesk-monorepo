@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { BudgetRateLimiter, UnlimitedRateLimiter } from '../../../../test/fakes/fake-rate-limiter.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
@@ -7,7 +8,7 @@ import { InMemoryMcpAuthorizationCodeStore } from '../../../../test/in-memory/in
 import { InMemoryMcpGrantRepository } from '../../../../test/in-memory/in-memory-mcp-grant.repository.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
-import { RateLimitedError } from '../../../identity/domain/identity.errors.js';
+import { AuthenticationFailedError, RateLimitedError } from '../../../identity/domain/identity.errors.js';
 import { SecretSealingNotConfiguredError } from '../../../shared/domain/secret-sealing.errors.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
@@ -16,11 +17,11 @@ import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { McpGrant } from '../../domain/mcp-grant.js';
 import { MCP_GRANT_ISSUED, MCP_GRANT_MAX_SECONDS, MCP_GRANT_REVOKED, MCP_REFRESH_GRACE_SECONDS, MCP_REFRESH_IDLE_SECONDS } from '../../domain/mcp-grant.js';
-import { McpTokenRefusedError } from '../../domain/mcp-token.errors.js';
+import { McpSigningKeyUnavailableError, McpTokenRefusedError, McpTokenServerError } from '../../domain/mcp-token.errors.js';
 import { CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID } from '../../domain/mcp-oauth-clients.js';
 import { McpTokenEndpoint } from '../mcp-token-endpoint.js';
 import type { McpTokenRequest } from '../mcp-token-endpoint.js';
-import type { McpAccessTokenContent } from '../ports/mcp-access-tokens.js';
+import type { McpAccessTokenContent, McpAccessTokenVerifier } from '../ports/mcp-access-tokens.js';
 import type { McpOrganization } from '../ports/mcp-authorization.js';
 import type { GeneratedMcpRefreshToken, McpRefreshTokens } from '../ports/mcp-refresh-tokens.js';
 
@@ -49,6 +50,15 @@ const CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
 const START = new Date('2026-11-08T12:00:00.000Z');
 const digest = (value: string): string => createHash('sha256').update(value).digest('hex');
 
+/** Grants whose every save of a grant already kept loses a race, as when other writers keep winning: a revocation can never be kept. */
+class StaleGrants extends InMemoryMcpGrantRepository {
+  stale = false;
+  override save(grant: McpGrant): Promise<Result<void, ConcurrencyError>> {
+    if (this.stale && grant.version > 0) return Promise.resolve(Err(new ConcurrencyError('McpGrant', grant.id)));
+    return super.save(grant);
+  }
+}
+
 /** Grants whose next keeping of a NEW grant loses a race every time it is tried (`conflicting`), as when another authorization of the agent keeps winning. */
 class ConflictingGrants extends InMemoryMcpGrantRepository {
   conflicting = false;
@@ -66,7 +76,15 @@ const world = (grants: InMemoryMcpGrantRepository = new InMemoryMcpGrantReposito
   const clock = new FakeClock(START);
   const codes = new InMemoryMcpAuthorizationCodeStore();
   const signed: McpAccessTokenContent[] = [];
-  const standing = { clientEnabled: true, providerUsable: true, agentHolds: true, signing: true };
+  const standing = { clientEnabled: true, providerUsable: true, agentHolds: true, signing: true as boolean | 'NO_MASTER_KEY' | 'KEY_UNAVAILABLE' };
+  const logger = new FakeAppLogger();
+  // The verifier's port with its own refusal (AuthenticationFailedError), over the tokens this test signed.
+  const verifier: McpAccessTokenVerifier = {
+    verify: (token) => {
+      const content = signed[Number(token.replace('access-', '')) - 1];
+      return Promise.resolve(content === undefined ? Err(new AuthenticationFailedError('UNKNOWN_KEY')) : Ok({ kid: 'k', subject: content.subject, claims: content.claims }));
+    },
+  };
   let limiter: BudgetRateLimiter | UnlimitedRateLimiter = new UnlimitedRateLimiter();
   const limiterKeys: string[] = [];
   const endpoint = new McpTokenEndpoint({
@@ -78,20 +96,16 @@ const world = (grants: InMemoryMcpGrantRepository = new InMemoryMcpGrantReposito
     standing: { providerUsable: () => Promise.resolve(standing.providerUsable), agentHolds: () => Promise.resolve(standing.agentHolds) },
     signer: {
       sign: (content) => {
-        if (!standing.signing) return Promise.resolve(Err(new SecretSealingNotConfiguredError()));
+        if (standing.signing === false || standing.signing === 'NO_MASTER_KEY') return Promise.resolve(Err(new SecretSealingNotConfiguredError()));
+        if (standing.signing === 'KEY_UNAVAILABLE') return Promise.resolve(Err(new McpSigningKeyUnavailableError()));
         signed.push(content);
         return Promise.resolve(Ok({ accessToken: `access-${signed.length}`, expiresIn: 900 }));
       },
     },
-    verifier: {
-      verify: (token) => {
-        const index = Number(token.replace('access-', '')) - 1;
-        const content = signed[index];
-        return Promise.resolve(content === undefined ? Err(new McpTokenRefusedError('invalid_grant', 'test')) : Ok({ kid: 'k', subject: content.subject, claims: content.claims })) as never;
-      },
-    },
+    verifier,
     limiter: { consume: (key) => (limiterKeys.push(key), limiter.consume(key)), refund: () => Promise.resolve() },
     contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),
+    logger,
   });
   const saveCode = async (code = 'code-1', overrides: Partial<{ clientId: string; redirectUri: string; resource: string }> = {}) => {
     await codes.save({
@@ -109,13 +123,15 @@ const world = (grants: InMemoryMcpGrantRepository = new InMemoryMcpGrantReposito
   };
   const exchange: McpTokenRequest = { grantType: 'authorization_code', clientId: CLAUDE_CODE_CLIENT_ID, code: 'code-1', codeVerifier: VERIFIER, redirectUri: REDIRECT, resource: `${ORIGIN}/v1/mcp` };
   const refresh = (refreshToken: string, overrides: Partial<McpTokenRequest> = {}): McpTokenRequest => ({ grantType: 'refresh_token', clientId: CLAUDE_CODE_CLIENT_ID, refreshToken, ...overrides });
-  return { clock, codes, grants, signed, standing, endpoint, saveCode, exchange, refresh, limiterKeys, setLimiter: (next: BudgetRateLimiter) => (limiter = next) };
+  return { clock, codes, grants, signed, standing, logger, endpoint, saveCode, exchange, refresh, limiterKeys, setLimiter: (next: BudgetRateLimiter) => (limiter = next) };
 };
 
 const refusalOf = (result: Result<unknown, DomainError>): [string, string] => {
   const error = expectErr(result, McpTokenRefusedError);
   return [error.error, error.reason];
 };
+/** A fault of the server (RFC 6749 `server_error`): its own error, never a refusal of the client's request. */
+const faultOf = (result: Result<unknown, DomainError>): string => expectErr(result, McpTokenServerError).reason;
 
 describe('McpTokenEndpoint: authorization_code (ADR-0103 §3, §4)', () => {
   it('redeems the code once: a grant with the identity it was authorized with, an access token for the organization, a refresh token kept as its hash', async () => {
@@ -212,12 +228,24 @@ describe('McpTokenEndpoint: authorization_code (ADR-0103 §3, §4)', () => {
     expect(w.grants.snapshots()).toEqual([]);
   });
 
-  it('answers server_error and keeps nothing when the access token cannot be signed', async () => {
+  it.each(['NO_MASTER_KEY', 'KEY_UNAVAILABLE'] as const)('answers a fault of the server and keeps nothing when the access token cannot be signed (%s)', async (signing) => {
     const w = world();
     await w.saveCode();
-    w.standing.signing = false;
-    expect(refusalOf(await w.endpoint.exchange(ORG, w.exchange))).toEqual(['server_error', 'SIGNING_UNAVAILABLE']);
+    w.standing.signing = signing;
+    expect(faultOf(await w.endpoint.exchange(ORG, w.exchange))).toBe('SIGNING_UNAVAILABLE');
     expect(w.grants.snapshots()).toEqual([]);
+  });
+
+  it('says so in the log when the grant a reused code issued cannot be revoked (every save lost a race)', async () => {
+    const grants = new StaleGrants();
+    const w = world(grants);
+    await w.saveCode();
+    expectOk(await w.endpoint.exchange(ORG, w.exchange));
+    grants.stale = true;
+    expect(refusalOf(await w.endpoint.exchange(ORG, w.exchange))).toEqual(['invalid_grant', 'CODE_REUSED']);
+    const [grant] = w.grants.snapshots();
+    expect(grant?.revokedAt).toBeNull();
+    expect(w.logger.errors).toEqual([{ event: 'mcp_grant_revocation_gave_up', fields: { grantId: grant?.id, reason: 'CODE_REUSED' } }]);
   });
 
   it('counts per client and agent (ADR-0103 §8)', async () => {
@@ -245,7 +273,7 @@ describe('McpTokenEndpoint: authorization_code (ADR-0103 §3, §4)', () => {
     const first = expectOk(await w.endpoint.exchange(ORG, w.exchange));
     grants.conflicting = true;
     await w.saveCode('code-2');
-    expect(refusalOf(await w.endpoint.exchange(ORG, { ...w.exchange, code: 'code-2' }))).toEqual(['server_error', 'GRANT_CONFLICT']);
+    expect(faultOf(await w.endpoint.exchange(ORG, { ...w.exchange, code: 'code-2' }))).toBe('GRANT_CONFLICT');
     expect(w.grants.snapshots().map((grant) => grant.revokedAt)).toEqual([null]);
     grants.conflicting = false;
     expectOk(await w.endpoint.exchange(ORG, w.refresh(first.refreshToken)));
@@ -348,6 +376,18 @@ describe('McpTokenEndpoint: revocation (RFC 7009)', () => {
       expectOk(await w.endpoint.revoke(ORG, { token: 'unknown', clientId: CLAUDE_CODE_CLIENT_ID }));
       expectOk(await w.endpoint.revoke(None, { token: tokens.refreshToken, clientId: CLAUDE_CODE_CLIENT_ID }));
     }
+  });
+
+  it('answers the client the same, and says so in the log, when the revocation cannot be kept (every save lost a race)', async () => {
+    const grants = new StaleGrants();
+    const w = world(grants);
+    await w.saveCode();
+    const tokens = expectOk(await w.endpoint.exchange(ORG, w.exchange));
+    grants.stale = true;
+    expectOk(await w.endpoint.revoke(ORG, { token: tokens.refreshToken, clientId: CLAUDE_CODE_CLIENT_ID }));
+    const [grant] = w.grants.snapshots();
+    expect(grant?.revokedAt).toBeNull();
+    expect(w.logger.errors).toEqual([{ event: 'mcp_grant_revocation_gave_up', fields: { grantId: grant?.id, reason: 'REVOKED_BY_CLIENT' } }]);
   });
 
   it('revokes nothing for a token issued to another client, and needs the token', async () => {

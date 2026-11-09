@@ -32,6 +32,10 @@ const CLAUDE_WEB: McpOAuthClient = {
   loopbackPaths: [],
 };
 
+/** A client id is printable ASCII without spaces, 1 to 255 characters (RFC 6749 Appendix A.1, narrowed): the closed list's URLs and plan B's id alike. */
+const CLIENT_ID = /^[\x21-\x7e]{1,255}$/;
+export const isMcpClientId = (value: string): boolean => CLIENT_ID.test(value);
+
 /** Adding an AI client is adding one entry here (ADR-0103 §5), after reviewing its redirects and its metadata document. */
 export const MCP_OAUTH_CLIENTS: readonly McpOAuthClient[] = [
   CLAUDE_WEB,

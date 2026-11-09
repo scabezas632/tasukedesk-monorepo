@@ -4,6 +4,7 @@ import { RateLimitedError } from '../../../identity/domain/identity.errors.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import { McpTokenEndpoint } from '../../application/mcp-token-endpoint.js';
 import type { McpTokenError, McpTokenRequest } from '../../application/mcp-token-endpoint.js';
+import { McpTokenServerError } from '../../domain/mcp-token.errors.js';
 import type { McpTokenRefusedError } from '../../domain/mcp-token.errors.js';
 import { HostMcpOrganizations } from './host-mcp-organizations.js';
 import { OAuthErrorFilter, OAuthHttpException } from './oauth-error.filter.js';
@@ -27,7 +28,6 @@ const STATUS_OF: Readonly<Record<McpTokenRefusedError['error'], number>> = {
   unsupported_grant_type: 400,
   invalid_scope: 400,
   invalid_target: 400,
-  server_error: 500,
 };
 
 /** RFC 6749 §3.2: parameters sent without a value are treated as omitted, and a parameter MUST NOT be included more than once. */
@@ -98,13 +98,18 @@ export class OAuthTokenController {
     return form;
   }
 
-  private orRefusal<T>(result: Result<T, McpTokenError>, step: string, clientId: string | undefined, request: HostRequest): T {
+  private orRefusal<T>(result: Result<T, McpTokenError | McpTokenRefusedError>, step: string, clientId: string | undefined, request: HostRequest): T {
     if (result.isOk()) return result.unwrap();
     const error = result.unwrapErr();
     const client = clientId === undefined ? '' : ` client=${JSON.stringify(clientId.slice(0, 120))}`;
     if (error instanceof RateLimitedError) {
       this.logger.warn(`mcp_token_rate_limited step=${step}${client}`);
       throw new OAuthHttpException(429, { error: 'temporarily_unavailable' }, { 'Retry-After': String(error.retryAfterSeconds) });
+    }
+    if (error instanceof McpTokenServerError) {
+      // RFC 6749 §5.2 `server_error`: the server failed, not the request; the reason is a constant of the use case.
+      this.logger.error(`mcp_token_failed step=${step} error=server_error reason=${error.reason}${client}`);
+      throw new OAuthHttpException(500, { error: 'server_error' });
     }
     this.logger.warn(`mcp_token_refused step=${step} error=${error.error} reason=${error.reason}${client}`);
     // RFC 6749 §5.2: a client that tried to authenticate with the Authorization header gets 401 with the scheme it used; this server supports none.
