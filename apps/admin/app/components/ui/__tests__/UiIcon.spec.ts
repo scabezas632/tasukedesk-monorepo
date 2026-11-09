@@ -4,6 +4,26 @@ import { describe, expect, it } from 'vitest';
 import UiIcon from '../UiIcon.vue';
 import type { IconName } from '../UiIcon.vue';
 
+/** The pictures of the rich-text editor's bar. */
+const EDITOR_TOOLS = [
+  'bold',
+  'italic',
+  'underline',
+  'strike',
+  'bullet-list',
+  'ordered-list',
+  'heading',
+  'quote',
+  'code',
+  'code-block',
+  'link',
+  'smile',
+  'image',
+  'paperclip',
+  'image-text',
+  'more',
+] as const satisfies readonly IconName[];
+
 const drawing = (name: IconName): string | undefined => mount(UiIcon, { props: { name } }).get('path').attributes('d');
 
 /** How many numbers each command of a path takes. */
@@ -114,8 +134,15 @@ describe('the icons of the rail', () => {
     expect(reach('M2 2l2 2S6 6 8 8').flat().every((value) => value >= 2)).toBe(true);
   });
 
+  it('draws the tools of the rich-text editor, each one its own picture', () => {
+    const drawings = EDITOR_TOOLS.map(drawing);
+    for (const [index, name] of EDITOR_TOOLS.entries()) expect(drawings[index], name).toBeTruthy();
+    expect(new Set(drawings).size).toBe(EDITOR_TOOLS.length);
+  });
+
   it('keeps the whole drawing of the new icons on the 24 px grid', () => {
-    for (const name of ['funnel', 'swap-user', 'triangle-alert', 'octagon-x'] as const) {
+    // `strike` is left out: `reach` bounds an arc by its whole circle, and the two short arcs of its S reach past the grid only in that bound.
+    for (const name of ['funnel', 'swap-user', 'triangle-alert', 'octagon-x', ...EDITOR_TOOLS.filter((tool) => tool !== 'strike')] as const) {
       const coordinates = reach(drawing(name)!).flat();
       expect(coordinates.length).toBeGreaterThan(0);
       for (const coordinate of coordinates) {

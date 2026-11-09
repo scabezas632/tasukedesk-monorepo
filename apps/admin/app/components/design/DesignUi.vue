@@ -82,7 +82,8 @@ const tabs = computed(() => [
 const ICONS: Record<IconName, true> = {
   inbox: true, user: true, unassigned: true, trash: true, search: true, 'chevron-down': true, 'chevron-up': true, 'arrow-left': true, x: true, menu: true, refresh: true, check: true, box: true,
   sliders: true, shield: true, note: true, split: true, edit: true, clock: true, logout: true, info: true, swap: true, bell: true, funnel: true, 'swap-user': true,
-  'triangle-alert': true, 'octagon-x': true, plus: true, minus: true,
+  'triangle-alert': true, 'octagon-x': true, plus: true, minus: true, bold: true, italic: true, underline: true, strike: true, 'bullet-list': true,
+  'ordered-list': true, heading: true, quote: true, code: true, 'code-block': true, link: true, smile: true, image: true, paperclip: true, 'image-text': true, more: true,
 };
 const iconNames = Object.keys(ICONS) as IconName[];
 const cycle = (): void => {

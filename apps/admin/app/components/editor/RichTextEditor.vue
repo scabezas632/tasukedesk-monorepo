@@ -10,8 +10,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } fro
 import { EDITOR_NODES, INLINE_IMAGE_TYPES, editorMarkdown, emojisMatching, fileOfDataUrl, isAllowedLink, pastedHtmlForSubset, pastedImageSources } from '../../utils/rich-text';
 import type { HeadingLevel, RichTextState, UploadedFile } from '../../utils/rich-text';
 import { richTextExtensions } from '../../utils/rich-text-extensions';
-import EditorIcon from './EditorIcon.vue';
-import type { EditorIconName } from './icons';
+import UiIcon from '../ui/UiIcon.vue';
+import type { IconName } from '../ui/icons';
 import { toolsThatFit } from './toolbar';
 
 /**
@@ -210,7 +210,7 @@ onBeforeUnmount(() => editor.value?.destroy());
 interface Tool {
   readonly key: string;
   readonly label: string;
-  readonly icon: EditorIconName;
+  readonly icon: IconName;
   /** A format: whether it applies where the caret is. */
   readonly pressed?: boolean;
   /** A tool that opens a panel: whether it is open. */
@@ -233,7 +233,7 @@ const formatting = ref(false);
 
 const formatTools = computed((): ToolGroup => {
   const current = editor.value;
-  const format = (key: string, icon: EditorIconName, name: string, run: () => void, attributes?: Record<string, unknown>): Tool => ({
+  const format = (key: string, icon: IconName, name: string, run: () => void, attributes?: Record<string, unknown>): Tool => ({
     key,
     label: t(`tickets.editor.${key}`),
     icon,
@@ -614,7 +614,7 @@ defineExpose({
               @mousedown.prevent
               @click="tool.run()"
             >
-              <EditorIcon :name="tool.icon" />
+              <UiIcon :name="tool.icon" :size="18" />
             </button>
             <button
               v-if="shown.more.length > 0"
@@ -631,7 +631,7 @@ defineExpose({
               @mousedown.prevent
               @click="toggleMore"
             >
-              <EditorIcon name="more" />
+              <UiIcon name="more" :size="18" />
             </button>
           </div>
           <div
@@ -808,7 +808,7 @@ defineExpose({
             @mousedown.prevent
             @click="chooseMore(tool)"
           >
-            <EditorIcon :name="tool.icon" />
+            <UiIcon :name="tool.icon" :size="18" />
             <span>{{ tool.label }}</span>
           </button>
         </div>
