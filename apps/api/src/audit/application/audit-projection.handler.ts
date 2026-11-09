@@ -34,7 +34,7 @@ export class AuditProjectionHandler implements EventHandler {
       actor: event.actor,
       occurredAt: event.occurredAt,
       correlationId: event.correlationId,
-      facts: factsOf(event.payload),
+      facts: factsOf(event.payload, event.type),
     });
   }
 }

@@ -45,16 +45,28 @@ const ID_SET_KEYS: ReadonlySet<string> = new Set(['tagIds']);
 const NAME_SET_KEYS: ReadonlySet<string> = new Set(['keys']);
 const FIELD_NAME = /^[a-z][A-Za-z0-9]{0,63}$/;
 
+/**
+ * Keys audited only on the events of one context, because another context declares the same name with a different bound
+ * (`identity.identity-provider-client-key-*` carry a `kid` that is only length-bounded). ADR-0103 §7, decided 2026-11-09:
+ * the `mcp.*` trail shows which client a grant is for (a closed enum) and the public id of a rotated key (a pattern);
+ * the scopes and `signsFrom` stay out.
+ */
+const KEYS_BY_EVENT_PREFIX: ReadonlyArray<readonly [prefix: string, keys: ReadonlySet<string>]> = [['mcp.', new Set(['client', 'kid'])]];
+const isEventScopedKey = (key: string, eventType: string | undefined): boolean =>
+  eventType !== undefined && KEYS_BY_EVENT_PREFIX.some(([prefix, keys]) => eventType.startsWith(prefix) && keys.has(key));
+
 const isIdSet = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every((item) => typeof item === 'string' && isCanonicalUuid(item));
 const isNameSet = (value: unknown): value is readonly string[] => Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === 'string' && FIELD_NAME.test(item));
 
-export const isAuditedKey = (key: string): boolean => STATE_KEYS.has(key) || ID_SET_KEYS.has(key) || NAME_SET_KEYS.has(key) || ID_KEY.test(key);
+/** Whether the trail keeps `key`; `eventType` opens the keys scoped to its context (`KEYS_BY_EVENT_PREFIX`), and without it they stay closed. */
+export const isAuditedKey = (key: string, eventType?: string): boolean =>
+  STATE_KEYS.has(key) || ID_SET_KEYS.has(key) || NAME_SET_KEYS.has(key) || ID_KEY.test(key) || isEventScopedKey(key, eventType);
 
-/** Reduces an event payload to the facts whose key is on the allowlist: scalars, the sets of ids of `ID_SET_KEYS` and the sets of names of `NAME_SET_KEYS`. */
-export function factsOf(payload: Readonly<Record<string, unknown>>): Record<string, AuditFact> {
+/** Reduces an event payload to the facts whose key is on the allowlist (for `eventType`): scalars, the sets of ids of `ID_SET_KEYS` and the sets of names of `NAME_SET_KEYS`. */
+export function factsOf(payload: Readonly<Record<string, unknown>>, eventType?: string): Record<string, AuditFact> {
   const facts: Record<string, AuditFact> = {};
   for (const [key, value] of Object.entries(payload)) {
-    if (!isAuditedKey(key)) continue;
+    if (!isAuditedKey(key, eventType)) continue;
     if (ID_SET_KEYS.has(key)) {
       if (isIdSet(value)) facts[key] = [...value];
       continue;

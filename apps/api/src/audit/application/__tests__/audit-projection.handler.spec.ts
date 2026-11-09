@@ -55,6 +55,14 @@ describe('AuditProjectionHandler', () => {
     expect(entries.entries[0]).toMatchObject({ actor: { type: 'AGENT', id: 'agent-1' }, facts: payload });
   });
 
+  // ADR-0103 §7 (decided 2026-11-09): the MCP trail shows the client of a grant; the event type opens that key.
+  it('keeps the client of a revoked MCP grant, read with the event type', async () => {
+    const entries = new InMemoryAuditEntries();
+    const payload = { grantId: '00000000-0000-7000-8000-0000000000f1', agentId: '00000000-0000-7000-8000-0000000000f2', client: 'claude', reason: 'REVOKED_BY_CLIENT' };
+    await new AuditProjectionHandler(entries).handle({ ...envelope, type: 'mcp.grant-revoked', aggregateType: 'McpGrant', payload });
+    expect(entries.entries[0]?.facts).toEqual(payload);
+  });
+
   // ADR-0080 §10: personal quick replies are not audited; product and team ones are, with ids only.
   it('skips the events of a personal quick reply and keeps those of a product or team one', async () => {
     const entries = new InMemoryAuditEntries();

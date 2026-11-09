@@ -122,6 +122,35 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     });
   });
 
+  describe('the MCP facts (ADR-0103 §7, decided 2026-11-09: the client and the key id, only on `mcp.*` events)', () => {
+    const GRANT = '00000000-0000-7000-8000-0000000000a1';
+    const AGENT = '00000000-0000-7000-8000-0000000000a2';
+
+    it('keeps the client of a grant and the provider, never its scopes', () => {
+      expect(factsOf({ grantId: GRANT, agentId: AGENT, client: 'claude', provider: 'google', scopes: ['mcp:tickets'] }, 'mcp.grant-issued')).toEqual({
+        grantId: GRANT,
+        agentId: AGENT,
+        client: 'claude',
+        provider: 'google',
+      });
+    });
+
+    it('keeps the id of a rotated signing key, never when it starts signing', () => {
+      expect(factsOf({ kid: 'k-2026-11-09', signsFrom: '2026-11-10T00:00:00.000Z' }, 'mcp.signing-key-rotated')).toEqual({ kid: 'k-2026-11-09' });
+    });
+
+    it.each([['identity.identity-provider-client-key-added'], ['installation.mcp-clients-configured'], [undefined]])(
+      'drops client and kid outside the MCP events (%s): the allowance is scoped, not global',
+      (eventType) => {
+        expect(factsOf({ agentId: AGENT, client: 'claude', kid: 'k-1' }, eventType)).toEqual({ agentId: AGENT });
+      },
+    );
+
+    it('still drops an e-mail-like value under client or kid', () => {
+      expect(factsOf({ client: 'jane@example.test', kid: 'a@b' }, 'mcp.grant-issued')).toEqual({});
+    });
+  });
+
   it('drops nested values: a summary has facts, not documents', () => {
     expect(factsOf({ id: 'x', nested: { a: 1 }, list: [1, 2], from: { a: 1 } })).toEqual({ id: 'x' });
   });
