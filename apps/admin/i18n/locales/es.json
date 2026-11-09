@@ -4931,7 +4931,6 @@
         "text": "{client} deja de poder leer tus tickets de inmediato. Para volver a usarla, tendrás que conectarla otra vez desde {client}.",
         "submit": "Revocar acceso",
         "done": "{client}: acceso revocado.",
-        "gone": "Esa conexión ya no existe. La lista se actualizó.",
         "alreadyGone": "{client}: esa conexión ya no existía. La lista se actualizó.",
         "failed": "No se pudo revocar el acceso. Inténtalo de nuevo."
       }

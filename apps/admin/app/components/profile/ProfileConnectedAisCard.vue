@@ -8,7 +8,6 @@ import AiAssistantMark from '../platform/AiAssistantMark.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import { formatDateTime } from '../../utils/format';
-import { connectedAiRevocationKey } from '../../utils/connected-ais';
 
 type Outcome = { readonly ok: true } | { readonly ok: false; readonly code: string };
 
@@ -30,10 +29,11 @@ const { t, locale } = useI18n();
 
 const confirming = ref<OwnMcpGrant | undefined>();
 const revoking = ref(false);
-const refusal = ref<string | undefined>();
+/** The revocation was refused and can be tried again; one the profile page settles itself (a grant already gone) never comes back as refused. */
+const refused = ref(false);
 
 function ask(grant: OwnMcpGrant): void {
-  refusal.value = undefined;
+  refused.value = false;
   confirming.value = grant;
 }
 
@@ -41,7 +41,7 @@ async function confirmRevoke(): Promise<void> {
   const grant = confirming.value;
   if (grant === undefined) return;
   revoking.value = true;
-  refusal.value = undefined;
+  refused.value = false;
   let done: Outcome;
   try {
     done = await props.revoke(grant);
@@ -54,7 +54,7 @@ async function confirmRevoke(): Promise<void> {
     confirming.value = undefined;
     return;
   }
-  refusal.value = connectedAiRevocationKey(done.code);
+  refused.value = true;
 }
 </script>
 
@@ -152,11 +152,11 @@ async function confirmRevoke(): Promise<void> {
     >
       <p>{{ t('profile.connectedAis.revoke.text', { client: confirming?.clientName ?? '' }) }}</p>
       <UiNotice
-        v-if="refusal !== undefined"
+        v-if="refused"
         tone="error"
         data-part="revoke-refused"
       >
-        {{ t(refusal) }}
+        {{ t('profile.connectedAis.revoke.failed') }}
       </UiNotice>
     </ConfigDialog>
   </ProfileCard>
