@@ -107,6 +107,27 @@ export class ImportFiles {
     return kept;
   }
 
+  /**
+   * The dry run of `storeOf` (ADR-0106 §1): the same limits of a message on the sizes the source declares, downloading nothing. A file within them counts as
+   * kept, since its bytes and its type are only known once downloaded; one over them is reported as `storeOf` reports it.
+   */
+  previewOf(commentSourceId: string, refs: readonly ImportedAttachmentRef[], carried: CarriedFiles = NOTHING_CARRIED): { readonly kept: number; readonly skipped: readonly SkippedImportAttachment[] } {
+    const { limits } = this.files;
+    const skipped: SkippedImportAttachment[] = [];
+    let kept = 0;
+    let total = carried.bytes;
+    for (const ref of refs) {
+      const skip = (reason: ImportAttachmentSkipReason): void => void skipped.push({ commentSourceId, fileName: ref.fileName, reason });
+      if (carried.files + kept >= limits.maxFilesPerMessage) skip('too_many');
+      else if (ref.size > limits.maxFileBytes || total + ref.size > limits.maxInboundMessageBytes) skip('too_large');
+      else {
+        kept += 1;
+        total += ref.size;
+      }
+    }
+    return { kept, skipped };
+  }
+
   /** The rows of the stored files, each LINKED to its message as it is written (ADR-0049, as an e-mail's), and the organization's daily expiry (ADR-0072 §7). */
   async link(ticketId: string, links: readonly ImportedFileLink[], ctx: DomainContext): Promise<void> {
     let linked = 0;

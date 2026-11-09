@@ -18,7 +18,7 @@ import type { InvalidMessageDataError, InvalidMessageMarkdownError, TicketAlread
 import { OpenTicketNotAllowedError } from '../domain/ticketing.errors.js';
 import { IMPORT_REASON } from './import-historical-ticket.js';
 import { IMPORTED_UPLOADER, ImportFiles, importedBodyOf, importedExcerptSourceOf } from './import-files.js';
-import type { KeptImportFile, SkippedImportAttachment, StoredImportFiles } from './import-files.js';
+import type { CarriedFiles, KeptImportFile, SkippedImportAttachment, StoredImportFiles } from './import-files.js';
 import type { ImportAttachmentSource } from './ports/import-attachment.source.js';
 import type { ImportedCommentRecord, ImportedTicketRecord } from './ports/ticket-import.source.js';
 import type { InboundFileHandling } from './receive-email.js';
@@ -55,7 +55,8 @@ export interface ResyncedTicket {
 /** `resynced` when a message changed, `unchanged` when none did (each one taken still records the current version, so it is not taken again). */
 export type ResyncImportedTicketOutcome = ({ readonly outcome: 'resynced' | 'unchanged'; readonly attachmentsSkipped: readonly SkippedImportAttachment[] } & ResyncedTicket) | ResyncSkipped;
 
-export type ResyncImportedTicketPreview = ({ readonly outcome: 'would_resync' | 'unchanged' } & ResyncedTicket) | ResyncSkipped;
+/** `attachmentsSkipped`: the inline images over the limits of a message, as `execute` would report them (on the sizes the source declares). */
+export type ResyncImportedTicketPreview = ({ readonly outcome: 'would_resync' | 'unchanged'; readonly attachmentsSkipped: readonly SkippedImportAttachment[] } & ResyncedTicket) | ResyncSkipped;
 
 /** Before asking the source: a ticket with an imported message of an earlier version, one whose messages are all current, or one a re-sync leaves alone. */
 export type ResyncPending = 'pending' | 'up_to_date' | ResyncSkipReason;
@@ -139,22 +140,26 @@ export class ResyncImportedTicket {
 
   /**
    * The dry run (ADR-0106 §1): the checks of `execute` and what it would change, downloading nothing and writing nothing. A message would change when its new
-   * text or format differs (computed as if no image were kept) or its comment has inline images to try; `images` counts those.
+   * text or format differs (computed as if no image were kept) or its comment has inline images within the limits `execute` applies (the files the message
+   * has counting, on the sizes the source declares); `images` counts those, and the ones over the limits are reported as `execute` would report them.
    */
   async preview(command: ResyncImportedTicketCommand): Promise<Result<ResyncImportedTicketPreview, OpenTicketNotAllowedError>> {
     if (!isImporter(command.actor)) return Err(new OpenTicketNotAllowedError());
     const found = await this.find(command.record);
     if ('outcome' in found) return Ok(found);
     const { ticket, pairings, commentsNotFound } = found;
+    const carried = await this.carriedBytes(pairings);
+    const attachmentsSkipped: SkippedImportAttachment[] = [];
     let messages = 0;
     let images = 0;
     for (const { message, comment } of pairings) {
-      const inline = inlineOf(comment).length;
+      const { kept, skipped } = this.importFiles.previewOf(comment.sourceId, inlineOf(comment), carriedBy(message, carried));
       const { body, bodyFormat } = importedBodyOf(comment, [], message.attachmentIds.length);
-      if (inline > 0 || body !== message.toSnapshot().body || bodyFormat !== message.bodyFormat) messages += 1;
-      images += inline;
+      if (kept > 0 || body !== message.toSnapshot().body || bodyFormat !== message.bodyFormat) messages += 1;
+      images += kept;
+      attachmentsSkipped.push(...skipped);
     }
-    return Ok({ outcome: messages > 0 ? 'would_resync' : 'unchanged', ticketId: ticket.id, number: ticket.number, messages, images, commentsNotFound });
+    return Ok({ outcome: messages > 0 ? 'would_resync' : 'unchanged', ticketId: ticket.id, number: ticket.number, messages, images, commentsNotFound, attachmentsSkipped });
   }
 
   /** Whether the ticket `ticketId` has an imported message to take, before the source is asked for it (a run again after a cut asks nothing of it). Read only. */
@@ -206,8 +211,7 @@ export class ResyncImportedTicket {
     try {
       for (const pairing of pairings) {
         const { message, comment } = pairing;
-        const already = { files: message.attachmentIds.length, bytes: message.attachmentIds.reduce((sum, id) => sum + (carried.get(id) ?? 0), 0) };
-        const files = await this.importFiles.storeOf(actor.tenantId, comment.sourceId, inlineOf(comment), ctx, stored, already);
+        const files = await this.importFiles.storeOf(actor.tenantId, comment.sourceId, inlineOf(comment), ctx, stored, carriedBy(message, carried));
         rewrites.push({ ...pairing, ...importedBodyOf(comment, files, message.attachmentIds.length), files });
       }
     } catch (error) {
@@ -268,6 +272,12 @@ const isOutdated = (message: Message): boolean => message.externalId !== undefin
 
 /** The images pasted in a comment's text: the only files an import before ADR-0105 did not bring (ADR-0105 §3). */
 const inlineOf = (comment: ImportedCommentRecord) => comment.attachments.filter((ref) => ref.inline === true);
+
+/** The files `message` has, which count for the limits of the images added to it (§3), with their sizes by id (`carriedBytes`). */
+const carriedBy = (message: Message, sizes: ReadonlyMap<string, number>): CarriedFiles => ({
+  files: message.attachmentIds.length,
+  bytes: message.attachmentIds.reduce((sum, id) => sum + (sizes.get(id) ?? 0), 0),
+});
 
 /** `12345` of `zendesk:12345`: the comment's id at the source, for the report. */
 const sourceIdOf = (externalId: string): string => externalId.slice(externalId.indexOf(':') + 1);

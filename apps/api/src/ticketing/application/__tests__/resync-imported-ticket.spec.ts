@@ -342,10 +342,25 @@ describe('ResyncImportedTicket (ADR-0106 §2-§7)', () => {
       const ticketId = await importedBefore();
       const before = await threadOf(ticketId);
 
-      expect(expectOk(await resync.preview({ actor: importer, record: NOW_IN_ZENDESK }))).toEqual({ outcome: 'would_resync', ticketId, number: 'IBU-1', messages: 2, images: 1, commentsNotFound: [] });
+      expect(expectOk(await resync.preview({ actor: importer, record: NOW_IN_ZENDESK }))).toEqual({ outcome: 'would_resync', ticketId, number: 'IBU-1', messages: 2, images: 1, commentsNotFound: [], attachmentsSkipped: [] });
       expect(source.asked).toEqual([]);
       expect(await threadOf(ticketId)).toEqual(before);
       expect(attachments.snapshots()).toHaveLength(1);
+    });
+
+    // §3: the limits of a message are those of the real pass, the files the message has counting, on the sizes Zendesk declares (nothing is downloaded).
+    it.each([
+      ['the count of files of a message, with the ones it has', [file('71'), file('72'), file('73')], inlineImage('88'), 'too_many'],
+      ['the size of a file, as Zendesk declares it', [], { ...inlineImage('88'), size: LIMITS.maxFileBytes + 1 }, 'too_large'],
+      ['the total of a message, with the bytes of the files it has', [file('71', { size: BIG_PNG.length }), file('72', { size: BIG_PNG.length })], inlineImage('88'), 'too_large'],
+    ] as const)('gives the answer of the real pass for an inline image over %s: reported as skipped, and the ticket unchanged', async (_, carried, image, reason) => {
+      const ticketId = await importedBefore(record([comment('1', { body: 'Look', attachments: [...carried] })]));
+      const now = record([comment('1', { body: 'Look', layout: [TEXT('Look'), IMAGE('88', 'x')], attachments: [...carried, image] })]);
+      const expected = { outcome: 'unchanged', ticketId, number: 'IBU-1', messages: 0, images: 0, commentsNotFound: [], attachmentsSkipped: [{ commentSourceId: '1', fileName: 'image001.png', reason }] };
+
+      expect(expectOk(await resync.preview({ actor: importer, record: now }))).toEqual(expected);
+      expect(source.asked).toEqual([]);
+      expect(expectOk(await run(now))).toEqual(expected);
     });
 
     it('gives the answer of the real pass for a ticket it would leave alone or that is up to date', async () => {
@@ -357,7 +372,7 @@ describe('ResyncImportedTicket (ADR-0106 §2-§7)', () => {
     it('says a ticket already re-synced is unchanged', async () => {
       const ticketId = await importedBefore();
       expectOk(await run());
-      expect(expectOk(await resync.preview({ actor: importer, record: NOW_IN_ZENDESK }))).toEqual({ outcome: 'unchanged', ticketId, number: 'IBU-1', messages: 0, images: 0, commentsNotFound: [] });
+      expect(expectOk(await resync.preview({ actor: importer, record: NOW_IN_ZENDESK }))).toEqual({ outcome: 'unchanged', ticketId, number: 'IBU-1', messages: 0, images: 0, commentsNotFound: [], attachmentsSkipped: [] });
     });
   });
 
