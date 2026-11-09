@@ -3,6 +3,7 @@ import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeSecretSealer } from '../../../../test/fakes/fake-secret-sealer.js';
 import { InMemoryInstallationSlackAppStore } from '../../../../test/fakes/in-memory-installation-slack-app-store.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
+import { SlackNotConnectedError } from '../../domain/slack.errors.js';
 import { InstallationSlackApp, SLACK_APP_TOKEN_CONTEXT, SLACK_BOT_TOKEN_CONTEXT, SLACK_SIGNING_SECRET_CONTEXT } from '../installation-slack-app.js';
 import type { StoredSlackApp } from '../installation-slack-app.js';
 
@@ -176,6 +177,13 @@ describe('the signing secret of the installation app', () => {
     await app.reload();
 
     expect(app.slackbot()).toEqual({ teamId: WORKSPACE.teamId, signingSecret: SECRET });
+  });
+
+  it('is refused as no app connected, never a thrown fault, where the installation uses no Slack app saved from the panel (hosted mode)', async () => {
+    const { store, app } = make({ enabled: false });
+
+    expect((await app.saveSigningSecret(SECRET)).unwrapErr()).toBeInstanceOf(SlackNotConnectedError);
+    expect(store.stored).toBeUndefined();
   });
 
   it('cannot be kept without a connected app', async () => {

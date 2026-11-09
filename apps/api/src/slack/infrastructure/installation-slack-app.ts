@@ -134,7 +134,8 @@ export class InstallationSlackApp implements SlackAppSettings {
   }
 
   async saveSigningSecret(secret: string): Promise<Result<void, SecretSealingNotConfiguredError | SlackNotConnectedError>> {
-    if (!this.options.enabled) throw new Error('This installation does not use a Slack app saved from the panel');
+    // Defence in depth (the route is single mode only): where no app is ever saved from the panel (hosted mode), no app is connected to keep a secret for.
+    if (!this.options.enabled) return Err(new SlackNotConnectedError());
     const sealed = await this.options.sealer.seal(secret, SLACK_SIGNING_SECRET_CONTEXT);
     if (sealed.isErr()) return Err(sealed.unwrapErr());
     // Written next to whatever tokens are stored now (another replica may have saved new ones): only the store says whether an app is connected.
