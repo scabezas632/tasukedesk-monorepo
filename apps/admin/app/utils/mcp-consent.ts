@@ -1,4 +1,4 @@
-import { displayedLoginReference, loginReferenceOf } from '../../shared/utils/login-reference';
+import { loginReferenceOf } from '../../shared/utils/login-reference';
 
 /** ADR-0103 §2: the reference of an authorization in the consent URL, as the API writes it (contracts `mcpTransactionPathSchema`). Anything else is no transaction. */
 const TRANSACTION = /^[A-Za-z0-9_-]{43,128}$/;
@@ -7,17 +7,20 @@ export const mcpTransactionOf = (value: unknown): string | undefined => (typeof 
 /** The reference the API's `/v1/oauth/authorize` logged a failure with: 9 random bytes, base64url. */
 const API_REFERENCE = /^[A-Za-z0-9_-]{12}$/;
 
-/** Blocks of four joined by dashes, as the BFF's are shown. The blocks have a fixed width, so a dash of the value itself is never mistaken for a joint. */
-const grouped = (reference: string): string => (reference.match(/.{1,4}/g) ?? []).join('-');
+/**
+ * Blocks of four joined by spaces. A space is in neither alphabet (base64url holds `-` and `_`), so removing the spaces gives back exactly the string the log
+ * line holds, and the monospace display keeps the blocks aligned.
+ */
+const grouped = (reference: string): string => (reference.match(/.{1,4}/g) ?? []).join(' ');
 
 /**
- * The reference the error page shows (ADR-0103 §8): one the BFF drew (8 characters of the login references' alphabet, «K7Q2-9FD4») or one the API's
- * `/v1/oauth/authorize` drew (12 base64url characters, «aB3_-x-9Q-wErT»), both in blocks of four. Only a value of exactly one of those shapes; anything else
+ * The reference the error page shows (ADR-0103 §8): one the BFF drew (8 characters of the login references' alphabet, «K7Q2 9FD4») or one the API's
+ * `/v1/oauth/authorize` drew (12 base64url characters, «aB3_ x-9Q wErT»), both in blocks of four joined by spaces. Only a value of exactly one of those shapes; anything else
  * shows none.
  */
 export function mcpErrorReferenceOf(value: unknown): string | undefined {
   const panel = loginReferenceOf(value);
-  if (panel !== undefined) return displayedLoginReference(panel);
+  if (panel !== undefined) return grouped(panel);
   return typeof value === 'string' && API_REFERENCE.test(value) ? grouped(value) : undefined;
 }
 

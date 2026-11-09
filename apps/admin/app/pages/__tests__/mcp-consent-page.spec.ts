@@ -262,8 +262,8 @@ describe('the error page of an MCP authorization', () => {
   });
 
   it.each([
-    ['the panel’s reference, in two groups', 'K7Q29FD4', 'Referencia: K7Q2-9FD4'],
-    ['the API’s reference, in groups of four like the panel’s', 'aB3_x-9QwErT', 'Referencia: aB3_-x-9Q-wErT'],
+    ['the panel’s reference, in two groups', 'K7Q29FD4', 'Referencia: K7Q2 9FD4'],
+    ['the API’s reference, in groups of four like the panel’s', 'aB3_x-9QwErT', 'Referencia: aB3_ x-9Q wErT'],
   ])('shows %s', (_label, reference, text) => {
     const wrapper = show({ reference });
     expect(wrapper.get('[data-part="mcp-error-reference"]').text()).toBe(text);

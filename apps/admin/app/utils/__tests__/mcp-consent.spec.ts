@@ -43,9 +43,13 @@ describe('a host of this computer (isLoopbackHost)', () => {
 });
 
 describe('the reference the error page shows (mcpErrorReferenceOf)', () => {
-  it('groups the BFF’s reference and the API’s the same way: blocks of four joined by dashes', () => {
-    expect(mcpErrorReferenceOf('K7Q29FD4')).toBe('K7Q2-9FD4');
-    expect(mcpErrorReferenceOf('aB3_x-9QwErT')).toBe('aB3_-x-9Q-wErT');
+  it('groups the BFF’s reference and the API’s the same way: blocks of four joined by spaces, a character neither alphabet has', () => {
+    expect(mcpErrorReferenceOf('K7Q29FD4')).toBe('K7Q2 9FD4');
+    expect(mcpErrorReferenceOf('aB3_x-9QwErT')).toBe('aB3_ x-9Q wErT');
+  });
+
+  it.each(['K7Q29FD4', 'aB3_x-9QwErT', '----____----', '-a-b-c-d-e-f'])('gives back exactly the logged %s once its spaces are removed', (logged) => {
+    expect(mcpErrorReferenceOf(logged)?.replaceAll(' ', '')).toBe(logged);
   });
 
   it.each(['<script>', 'k7q29fd4', 'a'.repeat(13), '', undefined])('shows none for %s', (value) => {
