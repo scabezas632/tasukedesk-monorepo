@@ -20,6 +20,11 @@ export interface ImportedAttachmentRef {
   readonly fileName: string;
   readonly contentType: string;
   readonly size: number;
+  /**
+   * ADR-0105 §3, ADR-0106 §3: an image pasted in the comment's text, which the source lists only since ADR-0105: the only files a re-sync downloads, because
+   * an import before it brought every other file. Absent for any other file.
+   */
+  readonly inline?: boolean;
 }
 
 /**

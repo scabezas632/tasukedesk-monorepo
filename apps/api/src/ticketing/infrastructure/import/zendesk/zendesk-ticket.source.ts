@@ -304,7 +304,7 @@ export class ZendeskTicketSource {
     const attachments = [...files.filter((file) => file.inline !== true), ...files.filter((file) => file.inline === true)].map((attachment) => {
       const sourceId = String(attachment.id);
       this.deps.attachments.remember(sourceId, attachment.content_url);
-      return { sourceId, fileName: attachment.file_name, contentType: attachment.content_type ?? 'application/octet-stream', size: attachment.size };
+      return { sourceId, fileName: attachment.file_name, contentType: attachment.content_type ?? 'application/octet-stream', size: attachment.size, ...(attachment.inline === true ? { inline: true } : {}) };
     });
     const placed = zendeskCommentLayout(comment);
     return {
