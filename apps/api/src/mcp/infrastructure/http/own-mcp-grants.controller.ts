@@ -41,7 +41,7 @@ export class OwnMcpGrantsController {
 
   /**
    * Revokes one of the agent's grants at once: its refresh tokens stop working and the next call of the client to `/v1/mcp` is refused. 404 `MCP_GRANT_NOT_FOUND`
-   * for anything that is no live grant of theirs (another agent's, unknown, already revoked). 409 when a refresh kept winning the race (asking again revokes it).
+   * for anything that is no live grant of theirs (another agent's, unknown, already revoked or expired). 409 when a refresh kept winning the race (asking again revokes it).
    */
   @Delete(':grantId')
   @ApiNoContent({ description: 'The grant is revoked' })

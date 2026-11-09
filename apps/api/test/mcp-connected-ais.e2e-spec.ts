@@ -91,6 +91,17 @@ describe('the agent\'s connected AIs: GET /v1/me/mcp-grants and DELETE /v1/me/mc
     expect((await http.delete(`/v1/me/mcp-grants/${id}`).set(world.adaPanel)).status).toBe(404);
   });
 
+  it('answers an expired grant that was never revoked as 404, as the list no longer shows it, and leaves it unrevoked', async () => {
+    await flow.tokens();
+    const [grant] = await list(world.adaPanel);
+    const grants = testApp.get<Connection>(MONGO_CONNECTION).collection('mcp_grants');
+    await grants.updateOne({}, { $set: { idleExpiresAt: new Date(clock.now().getTime() - 1_000) } });
+    expect(await list(world.adaPanel)).toEqual([]);
+    const res = await http.delete(`/v1/me/mcp-grants/${grant?.id ?? ''}`).set(world.adaPanel);
+    expect([res.status, problemDetailsSchema.parse(res.body).code]).toEqual([404, 'MCP_GRANT_NOT_FOUND']);
+    expect((await grants.findOne({}))?.['revokedAt']).toBeNull();
+  });
+
   it('is the panel\'s only: an MCP access token and no token are 401 (golden rule 10)', async () => {
     const { access_token: mcpToken } = await flow.tokens();
     for (const headers of [{ Authorization: `Bearer ${mcpToken}` }, {}]) {

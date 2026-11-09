@@ -6,8 +6,10 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { contextOfCurrentTenant, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err } from '../../../shared/kernel/result.js';
 import { McpGrant } from '../../domain/mcp-grant.js';
-import { McpGrantNotFoundError } from '../../domain/mcp-grant.errors.js';
+import { InvalidMcpGrantDataError, McpGrantNotFoundError } from '../../domain/mcp-grant.errors.js';
 import { CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID } from '../../domain/mcp-oauth-clients.js';
 import { ListOwnMcpGrants, RevokeOwnMcpGrant } from '../own-mcp-grants.js';
 
@@ -72,6 +74,11 @@ describe('ListOwnMcpGrants and RevokeOwnMcpGrant', () => {
       expectOk(await new RevokeOwnMcpGrant(grants, contexts).execute({ actor: actorOf(ADA), grantId: grant.id }));
       return grant.id;
     }],
+    ['an expired grant that was never revoked', async () => {
+      const grant = await issue(ADA, CLAUDE_WEB_CLIENT_ID, 4);
+      clock.advance({ minutes: 31 * 24 * 60 });
+      return grant.id;
+    }],
   ])('answers %s as not found and changes nothing', async (_, grantIdOf) => {
     const grantId = await grantIdOf();
     const before = grants.snapshots();
@@ -94,5 +101,29 @@ describe('ListOwnMcpGrants and RevokeOwnMcpGrant', () => {
     };
     expectOk(await new RevokeOwnMcpGrant(grants, contexts).execute({ actor: actorOf(ADA), grantId: grant.id }));
     expect((await grants.findById(grant.id)).unwrap().toSnapshot().revokedReason).toBe('REVOKED_BY_AGENT');
+  });
+
+  it('gives up after three lost races in a row with the conflict, so asking again revokes it', async () => {
+    const grant = await issue(ADA, CLAUDE_WEB_CLIENT_ID, 1);
+    const before = grants.snapshots();
+    let saves = 0;
+    grants.save = () => {
+      saves += 1;
+      return Promise.resolve(Err(new ConcurrencyError('McpGrant', grant.id)));
+    };
+    expectErr(await new RevokeOwnMcpGrant(grants, contexts).execute({ actor: actorOf(ADA), grantId: grant.id }), ConcurrencyError);
+    expect([saves, grants.snapshots()]).toEqual([3, before]);
+  });
+
+  it('returns a save failure that is no lost race at once, without trying again', async () => {
+    const grant = await issue(ADA, CLAUDE_WEB_CLIENT_ID, 1);
+    const failure = new InvalidMcpGrantDataError('agentId');
+    let saves = 0;
+    grants.save = () => {
+      saves += 1;
+      return Promise.resolve(Err(failure as unknown as ConcurrencyError)); // the port promises a conflict only; the use case must not loop on anything else
+    };
+    const result = await new RevokeOwnMcpGrant(grants, contexts).execute({ actor: actorOf(ADA), grantId: grant.id });
+    expect([result.isErr() && result.unwrapErr(), saves]).toEqual([failure, 1]);
   });
 });

@@ -51,8 +51,8 @@ const ATTEMPTS = 3;
 
 /**
  * ADR-0103 §3, §7: the agent revokes one of their own grants. At once: its refresh tokens die with it (every one of them answers `invalid_grant`) and the gate
- * of `/v1/mcp`, which reloads the grant on every call, refuses the next call. Another agent's grant, an unknown or already revoked one and a value that is not an
- * id are the same `McpGrantNotFoundError` (a policy denial looks like "not found", ADR-0077 §2), and nothing changes.
+ * of `/v1/mcp`, which reloads the grant on every call, refuses the next call. Another agent's grant, an unknown, already revoked or expired one (it is no longer listed)
+ * and a value that is not an id are the same `McpGrantNotFoundError` (a policy denial looks like "not found", ADR-0077 §2), and nothing changes.
  */
 export class RevokeOwnMcpGrant {
   constructor(
@@ -67,9 +67,9 @@ export class RevokeOwnMcpGrant {
       const found = await this.grants.findById(grantId);
       if (found.isNone()) return Err(new McpGrantNotFoundError());
       const grant = found.unwrap();
-      const { agentId, revokedAt } = grant.toSnapshot();
-      if (agentId !== command.actor.agentId || revokedAt !== null) return Err(new McpGrantNotFoundError());
-      grant.revoke(McpGrantRevocationReason.REVOKED_BY_AGENT, this.contexts.create({ actor: command.actor }));
+      const ctx = this.contexts.create({ actor: command.actor });
+      if (grant.toSnapshot().agentId !== command.actor.agentId || !grant.isLive(ctx.now)) return Err(new McpGrantNotFoundError());
+      grant.revoke(McpGrantRevocationReason.REVOKED_BY_AGENT, ctx);
       const saved = await this.grants.save(grant);
       if (saved.isOk()) return Ok(undefined);
       if (!(saved.unwrapErr() instanceof ConcurrencyError) || attempt === ATTEMPTS) return saved;
