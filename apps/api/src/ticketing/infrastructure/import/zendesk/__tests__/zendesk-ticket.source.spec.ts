@@ -35,21 +35,54 @@ type Outcome = { readonly items: ZendeskTicketItem[]; readonly cursors: string[]
 
 describe('zendeskCommentBody', () => {
   it('keeps plain text when Zendesk sends plain_body', () => {
-    expect(zendeskCommentBody({ plain_body: 'Hello there', body: '<p>ignored</p>' })).toBe('Hello there');
+    expect(zendeskCommentBody({ plain_body: 'Hello there', html_body: '<p>ignored</p>', body: 'ignored' })).toBe('Hello there');
   });
 
-  it('turns HTML body into text when plain_body is missing', () => {
-    expect(zendeskCommentBody({ plain_body: null, body: '<p>We are on it</p>' })).toBe('We are on it');
+  it('turns html_body into text when plain_body is missing', () => {
+    expect(zendeskCommentBody({ plain_body: null, html_body: '<p>We are on it</p>', body: 'ignored' })).toBe('We are on it');
   });
 
   it('decodes non-breaking spaces from HTML or entity escapes', () => {
-    expect(zendeskCommentBody({ plain_body: null, body: '<p>Line one&nbsp;Line two</p>' })).toBe('Line one\u00a0Line two');
+    expect(zendeskCommentBody({ plain_body: null, html_body: '<p>Line one&nbsp;Line two</p>', body: null })).toBe('Line one\u00a0Line two');
     expect(zendeskCommentBody({ plain_body: 'Before&nbsp;after', body: null })).toBe('Before\u00a0after');
   });
 
-  it('keeps plain_body verbatim: line breaks, blank lines and tag-like text are customer text, never HTML to strip', () => {
+  it('keeps tag-like text in plain_body as customer text, never HTML to strip', () => {
     const plain = 'Hi team,\n\nThe page shows <script>alert(1)</script> in the footer.\n  Our type is Array<string> & Map<K, V>.\n\n\n<style>p { color: red }</style>\nThanks';
-    expect(zendeskCommentBody({ plain_body: plain, body: '<p>ignored</p>' })).toBe(plain);
+    expect(zendeskCommentBody({ plain_body: plain, html_body: '<p>ignored</p>', body: null })).toBe(
+      'Hi team,\n\nThe page shows <script>alert(1)</script> in the footer.\n  Our type is Array<string> & Map<K, V>.\n\n<style>p { color: red }</style>\nThanks',
+    );
+  });
+
+  // ADR-0105 \u00a71: the plain_body of an e-mail comes with whitespace-only lines and trailing spaces that a PLAIN body would show as large gaps.
+  it('drops the trailing spaces and whitespace-only lines of an e-mail, leaving at most one empty line between paragraphs', () => {
+    const plain =
+      'Srs. soporte buenos d\u00edas, estamos presentando error al acceder a la siguiente API \n \n\n\n \n \nhttps://gateway.example.test/project/v1.1/project/?includeImages=false \n \n\n\n \n \nrecibimos este error \n \n\n\n \n \n \n \n\n\n \n \nAtento a sus comentarios';
+    expect(zendeskCommentBody({ plain_body: plain, body: null })).toBe(
+      'Srs. soporte buenos d\u00edas, estamos presentando error al acceder a la siguiente API\n\nhttps://gateway.example.test/project/v1.1/project/?includeImages=false\n\nrecibimos este error\n\nAtento a sus comentarios',
+    );
+  });
+
+  it('turns CRLF and CR line endings into LF', () => {
+    expect(zendeskCommentBody({ plain_body: 'Line one\r\nLine two\rLine three \r\n\r\n\r\nLine four', body: null })).toBe('Line one\nLine two\nLine three\n\nLine four');
+  });
+
+  it('drops trailing non-breaking and other Unicode spaces, escaped or not, but keeps them inside a line', () => {
+    expect(zendeskCommentBody({ plain_body: 'Hello&nbsp;\nWorld\u00a0\u2003\t\n&nbsp;&nbsp;\nA\u00a0B\u3000', body: null })).toBe('Hello\nWorld\n\nA\u00a0B');
+  });
+
+  it('keeps the indentation of a line and the spaces between words', () => {
+    expect(zendeskCommentBody({ plain_body: '\n \n  indented  first line\n\tcode  block\n\n \n', body: null })).toBe('  indented  first line\n\tcode  block');
+  });
+
+  it('falls back to html_body when plain_body has nothing but whitespace, and normalizes what the HTML turns into', () => {
+    expect(zendeskCommentBody({ plain_body: ' \n \n', html_body: '<p>One&nbsp;</p><p>&nbsp;</p><p><br></p><p>Two</p>', body: 'ignored' })).toBe('One\n\nTwo');
+  });
+
+  it('takes body as text, not HTML, when neither plain_body nor html_body is there', () => {
+    expect(zendeskCommentBody({ plain_body: null, html_body: null, body: 'Use <b>tags</b> &amp; Array<string> \n \n\n\n**Thanks**\n' })).toBe('Use <b>tags</b> & Array<string>\n\n**Thanks**');
+    expect(zendeskCommentBody({ plain_body: '', body: 'Hello **there**' })).toBe('Hello **there**');
+    expect(zendeskCommentBody({ plain_body: null, html_body: null, body: null })).toBe('');
   });
 
   it('decodes the entity escapes Zendesk leaves in plain_body without parsing it as HTML', () => {
@@ -140,7 +173,7 @@ describe('ZendeskTicketSource', () => {
               author_id: 1,
               attachments: [{ id: 77, file_name: 'screen.png', content_type: 'image/png', size: 2048, content_url: 'https://acme.zendesk.com/attachments/token/abc/?name=screen.png' }],
             }),
-            zdComment({ id: 5002, author_id: 2, public: true, plain_body: null, body: 'We are on it', created_at: '2026-09-01T12:00:00Z' }),
+            zdComment({ id: 5002, author_id: 2, public: true, plain_body: null, html_body: '<p>We are on it</p>', body: 'We are on it', created_at: '2026-09-01T12:00:00Z' }),
             zdComment({ id: 5003, author_id: 2, public: false, plain_body: 'Internal note', created_at: '2026-09-01T13:00:00Z' }),
           ]),
         ),
