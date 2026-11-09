@@ -96,6 +96,7 @@
         "scopes": {
           "tickets": "see your tickets and escalations as facts"
         },
+        "unknownScope": "a permission this panel does not describe yet ({scope})",
         "cannotRead": "read what people write, or internal notes",
         "cannotWrite": "reply, change or create anything",
         "allow": "Allow",
@@ -3936,8 +3937,7 @@
         "name": "Claude",
         "provider": "Anthropic",
         "description": "Claude web, Desktop and Claude Code; each agent connects it on their own.",
-        "detail": "Claude web, Desktop and Claude Code. Each agent connects it on their own and authorizes it with their organization identity. It does not need Slack.",
-        "disable": "{client} stops querying Tasuke Desk from its next call, and the authorizations of the agents who connected it are revoked. If you enable it again, each agent will have to authorize it again."
+        "detail": "Claude web, Desktop and Claude Code. Each agent connects it on their own and authorizes it with their organization identity. It does not need Slack."
       }
     },
     "allow": "Allow {client} to query Tasuke Desk",
@@ -3968,6 +3968,7 @@
     "disable": {
       "title": "Disable {client}?",
       "text": "{client} stops querying Tasuke Desk from its next call. It keeps no authorizations in Tasuke Desk, so there are none left to revoke; if you enable it again, it queries again with no other step.",
+      "revokesGrants": "{client} stops querying Tasuke Desk from its next call, and the authorizations of the agents who connected it are revoked. If you enable it again, each agent will have to authorize it again.",
       "confirm": "Disable and revoke",
       "cancel": "Cancel"
     },

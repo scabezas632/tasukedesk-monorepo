@@ -96,6 +96,7 @@
         "scopes": {
           "tickets": "ver tus tickets y derivaciones como hechos"
         },
+        "unknownScope": "un permiso que este panel aún no describe ({scope})",
         "cannotRead": "leer lo que escriben las personas, ni las notas internas",
         "cannotWrite": "responder, cambiar ni crear nada",
         "allow": "Permitir",
@@ -3936,8 +3937,7 @@
         "name": "Claude",
         "provider": "Anthropic",
         "description": "Claude web, Desktop y Claude Code; cada agente lo conecta por su cuenta.",
-        "detail": "Claude web, Desktop y Claude Code. Cada agente lo conecta por su cuenta y lo autoriza con su identidad de la organización. No necesita Slack.",
-        "disable": "{client} deja de consultar Tasuke Desk desde su siguiente llamada y se revocan las autorizaciones de los agentes que lo conectaron. Si lo habilitas otra vez, cada agente tendrá que autorizarlo de nuevo."
+        "detail": "Claude web, Desktop y Claude Code. Cada agente lo conecta por su cuenta y lo autoriza con su identidad de la organización. No necesita Slack."
       }
     },
     "allow": "Permitir que {client} consulte Tasuke Desk",
@@ -3968,6 +3968,7 @@
     "disable": {
       "title": "¿Deshabilitar {client}?",
       "text": "{client} deja de consultar Tasuke Desk desde su siguiente llamada. No guarda autorizaciones en Tasuke Desk, así que no queda ninguna que revocar; si lo habilitas otra vez, vuelve a consultar sin otro paso.",
+      "revokesGrants": "{client} deja de consultar Tasuke Desk desde su siguiente llamada y se revocan las autorizaciones de los agentes que lo conectaron. Si lo habilitas otra vez, cada agente tendrá que autorizarlo de nuevo.",
       "confirm": "Deshabilitar y revocar",
       "cancel": "Cancelar"
     },

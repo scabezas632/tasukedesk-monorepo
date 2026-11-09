@@ -7,14 +7,18 @@ export const mcpTransactionOf = (value: unknown): string | undefined => (typeof 
 /** The reference the API's `/v1/oauth/authorize` logged a failure with: 9 random bytes, base64url. */
 const API_REFERENCE = /^[A-Za-z0-9_-]{12}$/;
 
+/** Blocks of four joined by dashes, as the BFF's are shown. The blocks have a fixed width, so a dash of the value itself is never mistaken for a joint. */
+const grouped = (reference: string): string => (reference.match(/.{1,4}/g) ?? []).join('-');
+
 /**
- * The reference the error page shows (ADR-0103 §8): one the BFF drew (8 characters of the login references' alphabet, shown «K7Q2-9FD4») or one the API's
- * `/v1/oauth/authorize` drew (12 base64url characters, shown as they are). Only a value of exactly one of those shapes; anything else shows none.
+ * The reference the error page shows (ADR-0103 §8): one the BFF drew (8 characters of the login references' alphabet, «K7Q2-9FD4») or one the API's
+ * `/v1/oauth/authorize` drew (12 base64url characters, «aB3_-x-9Q-wErT»), both in blocks of four. Only a value of exactly one of those shapes; anything else
+ * shows none.
  */
 export function mcpErrorReferenceOf(value: unknown): string | undefined {
   const panel = loginReferenceOf(value);
   if (panel !== undefined) return displayedLoginReference(panel);
-  return typeof value === 'string' && API_REFERENCE.test(value) ? value : undefined;
+  return typeof value === 'string' && API_REFERENCE.test(value) ? grouped(value) : undefined;
 }
 
 const record = (value: unknown): Record<string, unknown> | undefined => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined);
@@ -30,13 +34,35 @@ const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
 /** Whether a host is this computer (Claude Code's loopback redirect): the consent then says «esta computadora». */
 export const isLoopbackHost = (host: string): boolean => LOOPBACK.has(host.replace(/:\d+$/, ''));
 
+/** An absolute address the page may send the whole browser to: https, or plain http to this computer only, never with credentials in it. */
+function navigableUrl(value: unknown): URL | undefined {
+  if (typeof value !== 'string' || !URL.canParse(value)) return undefined;
+  const url = new URL(value);
+  if (url.username !== '' || url.password !== '') return undefined;
+  return url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK.has(url.hostname)) ? url : undefined;
+}
+
 /**
- * Whether the browser may be sent to the address a decision answered: an absolute https address (http only to this computer) whose host is the one the consent
- * showed («Vuelve a»). The BFF checked it too; the page never sends the agent anywhere the consent did not name.
+ * Whether the browser may be sent to the address a decision answered: a navigable address whose host (with its port) is the one the consent showed («Vuelve a»).
+ * The BFF checked it too; the page never sends the agent anywhere the consent did not name.
  */
 export function isConsentRedirect(value: unknown, redirectHost: string): value is string {
-  if (typeof value !== 'string' || !URL.canParse(value)) return false;
-  const url = new URL(value);
-  if (url.username !== '' || url.password !== '' || url.host !== redirectHost) return false;
-  return url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK.has(url.hostname));
+  return navigableUrl(value)?.host === redirectHost;
+}
+
+/**
+ * Whether the browser may be sent to the address a sign-in start answered (the identity provider, or a bridge's `ssoUrl`): a navigable address. The BFF built
+ * it from the organization's providers; the page still never follows a relative, script or plain-http address there.
+ */
+export function isSignInLocation(value: unknown): value is string {
+  return navigableUrl(value) !== undefined;
+}
+
+/** A scope of the MCP as the API names it (`mcp:<name>`, contracts `MCP_OAUTH_SCOPES`). */
+const MCP_SCOPE = /^mcp:([a-z][a-z0-9_-]*)$/;
+
+/** The copy of a scope (`auth.mcp.consent.scopes.<name>`), or `undefined` for a value that is not one of the MCP's: never a key built from arbitrary text. */
+export function mcpScopeKeyOf(scope: string): string | undefined {
+  const name = MCP_SCOPE.exec(scope)?.[1];
+  return name === undefined ? undefined : `auth.mcp.consent.scopes.${name}`;
 }

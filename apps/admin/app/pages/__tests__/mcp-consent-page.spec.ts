@@ -97,6 +97,13 @@ describe('the consent before signing in', () => {
     wrapper.unmount();
   });
 
+  it('names a scope this panel has no words for as a permission it does not know, with its name', async () => {
+    consent = { ...awaitingSignIn, status: 'AWAITING_CONSENT', agentName: 'Ana Pérez', scopes: ['mcp:tickets', 'mcp:conversation'] };
+    const wrapper = await open();
+    expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual(['ver tus tickets y derivaciones como hechos', 'un permiso que este panel aún no describe (mcp:conversation)']);
+    wrapper.unmount();
+  });
+
   it('says this computer for a client that returns to a loopback address (Claude Code)', async () => {
     consent = { ...awaitingSignIn, clientName: 'Claude Code', redirectHost: 'localhost:53682' };
     const wrapper = await open();
@@ -195,6 +202,30 @@ describe('a failure', () => {
   });
 
   it.each([
+    ['a relative address', '/inbox'],
+    ['a script address', 'javascript:alert(1)'],
+    ['plain http to a website', 'http://accounts.example.com/authorize?state=s1'],
+  ])('of a sign-in start that answers %s is the one error page, never a navigation there', async (_label, location) => {
+    answers['sign-in'] = { location };
+    const wrapper = await open();
+    await wrapper.get('[data-provider="google"]').trigger('click');
+    await flushPromises();
+    expect(assign).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith({ path: '/oauth/error', query: {} }, { replace: true });
+    wrapper.unmount();
+  });
+
+  it('leaves every choice disabled once a step failed: the page is on its way to the error', async () => {
+    refusals['sign-in'] = refusal('ABCD2345');
+    navigate.mockReturnValue(new Promise<void>(() => undefined)); // the navigation to the error page never ends here
+    const wrapper = await open();
+    await wrapper.get('[data-provider="google"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.findAll('button').every((button) => button.attributes('disabled') !== undefined)).toBe(true);
+    wrapper.unmount();
+  });
+
+  it.each([
     ['no transaction', {}],
     ['a transaction that is not one', { transaction: 'short' }],
   ])('with %s in the address is the one error page, without asking the BFF', async (_label, address) => {
@@ -232,7 +263,7 @@ describe('the error page of an MCP authorization', () => {
 
   it.each([
     ['the panel’s reference, in two groups', 'K7Q29FD4', 'Referencia: K7Q2-9FD4'],
-    ['the API’s reference, as it is', 'aB3_x-9QwErT', 'Referencia: aB3_x-9QwErT'],
+    ['the API’s reference, in groups of four like the panel’s', 'aB3_x-9QwErT', 'Referencia: aB3_-x-9Q-wErT'],
   ])('shows %s', (_label, reference, text) => {
     const wrapper = show({ reference });
     expect(wrapper.get('[data-part="mcp-error-reference"]').text()).toBe(text);

@@ -5,7 +5,7 @@ import AuthFrame from '../../components/auth/AuthFrame.vue';
 import McpConsentFacts from '../../components/auth/McpConsentFacts.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiNotice from '../../components/ui/UiNotice.vue';
-import { isConsentRedirect, mcpErrorLocation, mcpTransactionOf } from '../../utils/mcp-consent';
+import { isConsentRedirect, isSignInLocation, mcpErrorLocation, mcpTransactionOf } from '../../utils/mcp-consent';
 import { providerWeight } from '../../utils/provider-weight';
 
 /**
@@ -31,13 +31,21 @@ interface Provider {
 const transaction = mcpTransactionOf(route.query.transaction);
 const consent = ref<McpConsent>();
 const providers = ref<readonly Provider[]>([]);
-/** The move under way (a provider's name, `allow` or `cancel`): every other one waits, so a decision is sent once. */
-const pending = ref<string>();
+
+/**
+ * Where the page stands: free to choose, a move under way (a sign-in with a provider, or a decision), or failed (on its way to the error page). While it is not
+ * idle every choice waits, so a decision is sent once.
+ */
+type Step = { readonly kind: 'idle' } | { readonly kind: 'signingIn'; readonly provider: string } | { readonly kind: 'deciding'; readonly choice: 'allow' | 'cancel' } | { readonly kind: 'failed' };
+const step = ref<Step>({ kind: 'idle' });
+const busy = computed(() => step.value.kind !== 'idle');
+const signingInWith = (provider: string): boolean => step.value.kind === 'signingIn' && step.value.provider === provider;
+const deciding = (choice: 'allow' | 'cancel'): boolean => step.value.kind === 'deciding' && step.value.choice === choice;
 const awaitingSignIn = computed(() => consent.value?.status === 'AWAITING_SIGN_IN');
 const title = computed(() => (consent.value === undefined ? t('auth.mcp.consent.kicker') : t('auth.mcp.consent.title', { client: consent.value.clientName })));
 
 async function fail(error?: unknown): Promise<void> {
-  pending.value = 'failed';
+  step.value = { kind: 'failed' };
   await navigateTo(mcpErrorLocation(error), { replace: true });
 }
 
@@ -48,10 +56,11 @@ function leave(redirectTo: string): Promise<void> | void {
 }
 
 async function signIn(provider: string): Promise<void> {
-  if (transaction === undefined || pending.value !== undefined) return;
-  pending.value = provider;
+  if (transaction === undefined || busy.value) return;
+  step.value = { kind: 'signingIn', provider };
   try {
-    const { location } = await api<{ location: string }>(`/api/oauth/transactions/${transaction}/sign-in`, { method: 'POST', body: { provider } });
+    const { location } = await api<{ location?: unknown }>(`/api/oauth/transactions/${transaction}/sign-in`, { method: 'POST', body: { provider } });
+    if (!isSignInLocation(location)) return await fail();
     window.location.assign(location); // a full navigation: the identity provider
   } catch (error) {
     await fail(error);
@@ -59,8 +68,8 @@ async function signIn(provider: string): Promise<void> {
 }
 
 async function decide(choice: 'allow' | 'cancel'): Promise<void> {
-  if (transaction === undefined || pending.value !== undefined) return;
-  pending.value = choice;
+  if (transaction === undefined || busy.value) return;
+  step.value = { kind: 'deciding', choice };
   try {
     const { redirectTo } = await api<{ redirectTo: string }>(`/api/oauth/transactions/${transaction}/${choice === 'allow' ? 'approval' : 'denial'}`, { method: 'POST' });
     await leave(redirectTo);
@@ -128,8 +137,8 @@ onMounted(async () => {
           >
             <UiButton
               :variant="providerWeight(providers.length)"
-              :busy="pending === provider.name"
-              :disabled="pending !== undefined"
+              :busy="signingInWith(provider.name)"
+              :disabled="busy"
               :data-provider="provider.name"
               @click="signIn(provider.name)"
             >
@@ -141,8 +150,8 @@ onMounted(async () => {
           <UiButton
             variant="secondary"
             data-part="consent-cancel"
-            :busy="pending === 'cancel'"
-            :disabled="pending !== undefined"
+            :busy="deciding('cancel')"
+            :disabled="busy"
             @click="decide('cancel')"
           >
             {{ t('auth.mcp.consent.cancel') }}
@@ -155,8 +164,8 @@ onMounted(async () => {
       >
         <UiButton
           data-part="consent-allow"
-          :busy="pending === 'allow'"
-          :disabled="pending !== undefined"
+          :busy="deciding('allow')"
+          :disabled="busy"
           @click="decide('allow')"
         >
           {{ t('auth.mcp.consent.allow') }}
@@ -164,8 +173,8 @@ onMounted(async () => {
         <UiButton
           variant="secondary"
           data-part="consent-cancel"
-          :busy="pending === 'cancel'"
-          :disabled="pending !== undefined"
+          :busy="deciding('cancel')"
+          :disabled="busy"
           @click="decide('cancel')"
         >
           {{ t('auth.mcp.consent.cancel') }}

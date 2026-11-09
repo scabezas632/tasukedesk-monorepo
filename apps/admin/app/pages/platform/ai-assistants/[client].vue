@@ -23,14 +23,12 @@ useHead({ title: () => name.value });
 // ADR-0103 §6: one AI assistant of the organization, deep-linkable, for its administrator (TENANT_ADMIN, the platform mark) in single and hosted mode alike.
 // The API decides the read, the change, and whether Slackbot can be enabled (409 SLACK_NOT_CONNECTED without the Slack app, SLACK_SIGNING_SECRET_MISSING
 // without its signing secret).
-const { me, agent, organizationPending, selfHosted } = useWorkspace();
+// ADR-0103 §9: the organization's MCP address comes from the workspace, which owns the one fetch of what the BFF says of the panel.
+const { me, agent, organizationPending, selfHosted, mcpUrl } = useWorkspace();
 const entitled = computed(() => agent.value?.platformAdmin === true);
 
 const clients = useAsyncData('mcp-clients', () => (entitled.value ? api<McpClients>('/api/mcp-clients') : Promise.resolve(null)), { watch: [entitled] });
 const standing = computed(() => clients.data.value?.catalog.find((entry) => entry.client === client.value));
-// ADR-0103 §9: the organization's MCP address, as the BFF knows the panel's origin (never the browser's address). Shared with the workspace by its key.
-const organization = useFetch<{ mcpUrl?: string }>('/api/organization', { key: 'panel-organization', $fetch: api });
-const mcpUrl = computed(() => organization.data.value?.mcpUrl);
 
 const failure = (error: unknown): string | undefined => (error === undefined || error === null ? undefined : problemCode(error));
 const screen = computed(() =>

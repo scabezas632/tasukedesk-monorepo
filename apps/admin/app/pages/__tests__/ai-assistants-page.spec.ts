@@ -48,12 +48,16 @@ beforeEach(() => {
     useApi: () => api,
     useHead: () => undefined,
     useRoute: () => route,
-    useFetch: (url: string) => ({ data: ref(url === '/api/organization' ? { mode: 'HOSTED', mcpUrl: 'https://acme.desk.example/v1/mcp' } : null) }),
+    // The page reads what the BFF says of the panel through the workspace only: it never fetches it again under the shared key.
+    useFetch: (url: string) => {
+      throw new Error(`the page fetched ${url} itself`);
+    },
     definePageMeta: () => undefined,
     useWorkspace: () => ({
       me: { status: ref('success'), error: ref(undefined), refresh: vi.fn(() => Promise.resolve()) },
       agent: ref(agent),
       selfHosted: ref(selfHosted),
+      mcpUrl: ref('https://acme.desk.example/v1/mcp'),
       organizationPending: ref(false),
     }),
     useAsyncData: (_key: string, handler: () => Promise<unknown>, options: { watch?: unknown[] } = {}) => {

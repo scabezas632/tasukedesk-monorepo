@@ -8,7 +8,7 @@ import UiNotice from '../ui/UiNotice.vue';
 import AiAssistantMark from './AiAssistantMark.vue';
 import AiAssistantState from './AiAssistantState.vue';
 import InstallationCopyField from '../installation/InstallationCopyField.vue';
-import { aiAssistantDisplayState, aiAssistantText, connectsByAddress } from '../../utils/ai-assistants';
+import { aiAssistantDisableKey, aiAssistantDisplayState, aiAssistantText, connectsByAddress } from '../../utils/ai-assistants';
 import { formatDate } from '../../utils/format';
 import type { AiAssistantText } from '../../utils/ai-assistants';
 
@@ -27,11 +27,8 @@ const { t, te, locale } = useI18n();
 const text = (part: AiAssistantText): string => aiAssistantText(t, te, props.standing.client, part);
 const names = computed(() => ({ client: text('name'), provider: text('provider') }));
 const state = computed(() => aiAssistantDisplayState(props.standing));
-/** The dialog's sentence: the client's own when it has one (a client with grants revokes them), else the one of a client without grants. */
-const disableText = computed(() => {
-  const own = `aiAssistants.clients.${props.standing.client}.disable`;
-  return te(own) ? t(own, names.value) : t('aiAssistants.disable.text', names.value);
-});
+/** The dialog's sentence: a client that holds the agents' grants says they are revoked, any other that there is none to revoke. */
+const disableText = computed(() => t(aiAssistantDisableKey(props.standing.client), names.value));
 const address = computed(() => (connectsByAddress(props.standing.client) && props.standing.enabled && props.mcpUrl ? props.mcpUrl : undefined));
 
 /** The third-party notice is open: the box reads checked, nothing is enabled until it is accepted. */

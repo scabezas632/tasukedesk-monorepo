@@ -36,3 +36,10 @@ export function clientsAfter(view: McpClients, client: string, enabled: boolean)
  */
 const CONNECTS_BY_ADDRESS: ReadonlySet<string> = new Set(['claude']);
 export const connectsByAddress = (client: string): boolean => CONNECTS_BY_ADDRESS.has(client);
+
+/**
+ * The sentence of the disable dialog, decided by what the client keeps (ADR-0103 §6): a client each agent connects by the organization's MCP address holds the
+ * agents' grants, and disabling it revokes them; any other keeps none. The copy is the same for every client of a kind, never one key per client.
+ */
+export const aiAssistantDisableKey = (client: string): 'aiAssistants.disable.revokesGrants' | 'aiAssistants.disable.text' =>
+  connectsByAddress(client) ? 'aiAssistants.disable.revokesGrants' : 'aiAssistants.disable.text';

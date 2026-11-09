@@ -18,6 +18,11 @@ export function useWorkspace() {
   // S9: what the BFF says of this panel; a self-hosted installation (single mode) has its «Instalación» page (ADR-0052 §5). Shared with the pages that ask it, by its key.
   const organization = useFetch('/api/organization', { key: 'panel-organization', $fetch: api });
   const selfHosted = computed(() => (organization.data.value as { mode?: unknown } | null | undefined)?.mode === 'SINGLE');
+  /** ADR-0103 §9: the organization's MCP address as the BFF knows the panel's origin (never the browser's address); `undefined` until it answered one. */
+  const mcpUrl = computed(() => {
+    const value = (organization.data.value as { mcpUrl?: unknown } | null | undefined)?.mcpUrl;
+    return typeof value === 'string' ? value : undefined;
+  });
   const preferred = useCookie<string | undefined>('tasuke_product', { maxAge: 60 * 60 * 24 * 180, sameSite: 'lax', default: () => undefined });
 
   const agent = computed<AgentMe | undefined>(() => (me.data.value?.kind === 'AGENT' ? me.data.value : undefined));
@@ -43,6 +48,7 @@ export function useWorkspace() {
     productId,
     navigation: nav,
     selfHosted,
+    mcpUrl,
     /** Whether what the BFF says of the panel is still on its way: until then a self-hosted screen cannot tell it is one. */
     organizationPending: computed(() => organization.status.value === 'pending' || organization.status.value === 'idle'),
     view,

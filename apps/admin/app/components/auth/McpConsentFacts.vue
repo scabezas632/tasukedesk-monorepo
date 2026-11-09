@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import type { McpConsent } from '@tasuke/sdk';
 import UiIcon from '../ui/UiIcon.vue';
-import { isLoopbackHost } from '../../utils/mcp-consent';
+import { isLoopbackHost, mcpScopeKeyOf } from '../../utils/mcp-consent';
 
 /**
  * ADR-0103 §7, proposal A of the consent: the facts of an MCP authorization in one list, label caps over each value like the facts of a ticket (the organization, who
@@ -15,10 +15,13 @@ const { t, te } = useI18n();
 /** Claude Code returns to this computer (a loopback redirect): its host alone would read like a website. */
 const returnsTo = computed(() => (isLoopbackHost(props.consent.redirectHost) ? t('auth.mcp.consent.thisComputer', { host: props.consent.redirectHost }) : props.consent.redirectHost));
 const signedIn = computed(() => props.consent.status === 'AWAITING_CONSENT');
-/** A scope in words (`auth.mcp.consent.scopes.<scope without its prefix>`); one this panel has no words for yet is shown as the API names it, never hidden. */
+/**
+ * A scope in words (`auth.mcp.consent.scopes.<name>`). One this panel has no words for yet is never hidden and never passed off as described: it reads as a
+ * permission the panel does not know, with the name the API gives it.
+ */
 const scopeText = (scope: string): string => {
-  const key = `auth.mcp.consent.scopes.${scope.replace(/^mcp:/, '')}`;
-  return te(key) ? t(key) : scope;
+  const key = mcpScopeKeyOf(scope);
+  return key !== undefined && te(key) ? t(key) : t('auth.mcp.consent.unknownScope', { scope });
 };
 </script>
 
