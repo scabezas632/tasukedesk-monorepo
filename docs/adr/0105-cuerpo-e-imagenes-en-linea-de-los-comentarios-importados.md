@@ -1,15 +1,19 @@
 # ADR-0105: Cuerpo e imágenes en línea de los comentarios importados desde Zendesk
 
 - Estado: Aceptada (2026-11-09)
-- Implementación: Parcial (falta: las preguntas abiertas 1 y 2)
+- Implementación: Parcial (falta: la posición de las imágenes en el texto, punto 4; la pregunta abierta 1)
 - Decidida por: el dueño del producto, el 2026-11-09, al pedir que se corrijan los espacios de más y la imagen que no se
-  ve en un ticket importado (puntos 1 a 3). Las preguntas abiertas siguen sin decidir.
+  ve en un ticket importado (puntos 1 a 3). El mismo día decidió que la imagen se muestre en su lugar dentro del texto y
+  aceptó que esos comentarios se guarden como `MARKDOWN` (punto 4). La pregunta abierta sigue sin decidir.
 - Fecha: 2026-11-09
 - Modifica a: [ADR-0078](0078-importador-de-tickets-desde-zendesk.md) (el cuerpo de los comentarios, que se tomaba
-  de `plain_body` tal cual; §8: los adjuntos de un comentario incluyen sus imágenes en línea)
-- Relacionada con: [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) (la importación histórica
-  sigue siendo `PLAIN`), [ADR-0049](0049-adjuntos.md) y [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md)
-  (límites y retención de los adjuntos)
+  de `plain_body` tal cual; §8: los adjuntos de un comentario incluyen sus imágenes en línea),
+  [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) (§3: un comentario importado que conserva imágenes
+  en línea se guarda como `MARKDOWN`; el resto de la importación sigue siendo `PLAIN`)
+- Relacionada con: [ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md) (§3: el mismo escapado del texto que
+  las respuestas escritas en Slack), [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (§5: la copia
+  de un mensaje al dividir un ticket), [ADR-0049](0049-adjuntos.md) y [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) (límites y
+  retención de los adjuntos)
 
 ## Contexto
 
@@ -64,22 +68,52 @@ No se toca nada más: ni la sangría al inicio de una línea, ni los espacios en
   límites de cantidad, tamaño y tipo, y si no se guarda figura en el informe de quien opera con su motivo.
 - Los adjuntos con `inline: false` van primero. Si un comentario supera el límite de archivos o de tamaño, se pierden
   primero las imágenes en línea, que suelen ser logos de firma, y no los archivos que el cliente adjuntó.
-- La imagen se ve como cualquier imagen adjunta del mensaje, no dentro del texto (pregunta abierta 1). El cuerpo sigue
-  siendo `PLAIN` (ADR-0087 §3, tabla de formatos).
+- Una imagen en línea que no se puede ubicar en el texto (punto 4) se ve como cualquier imagen adjunta del mensaje,
+  debajo del texto.
 - La regla de oro 7 no cambia: una imagen en línea es un adjunto y nunca se sube a una integración.
+
+### 4. Las imágenes en línea se muestran en su lugar dentro del texto
+- **El texto sale de `html_body`** cuando el comentario tiene al menos un `<img>` que corresponde a una de sus imágenes en
+  línea. Solo `html_body` dice dónde estaba cada imagen; `plain_body` no la menciona. El HTML pasa a texto como en el
+  punto 2, con cada imagen en su posición, y el espacio en blanco se normaliza igual (punto 1). Los comentarios sin esas
+  imágenes siguen los puntos 1 y 2 sin cambios.
+- **Correspondencia de un `<img>` con su adjunto**, en este orden:
+  1. su `src` es igual al `content_url` o al `mapped_content_url` del adjunto;
+  2. los dos llevan el mismo token de adjunto de Zendesk (`/attachments/token/{token}/`);
+  3. el nombre del archivo del `src` (su parámetro `name`) es igual al `file_name` del adjunto, y ese nombre no se repite
+     entre las imágenes en línea del comentario.
+
+  Un `<img>` sin correspondencia (una imagen externa, por ejemplo) no deja nada en el texto.
+- **El mensaje se guarda como `MARKDOWN`** cuando al menos una imagen ubicada se guardó y es de un tipo que el navegador
+  muestra (PNG, JPEG, GIF o WEBP). Esto modifica la tabla de ADR-0087 §3, solo para estos comentarios:
+  - el texto del cliente va escapado para leerse literal, con el mismo escapado que las respuestas escritas en Slack
+    (ADR-0096 §3): un `*` o un `#` que escribió no se convierte en formato;
+  - cada imagen queda como `![alt](attachment:<id>)` donde estaba. El `alt` es el de la imagen o, si no tiene, el nombre
+    del archivo.
+- Una imagen ubicada que no se guardó (límites, descarga fallida) no deja nada en el texto. El informe la lista, como en
+  el punto 3.
+- **No se reconstruye el formato de Zendesk:** ni negritas, ni listas, ni tablas. Del HTML solo se toman el texto y la
+  posición de las imágenes, así que la razón de ADR-0087 para no guardar markdown armado desde HTML de terceros
+  («fidelidad falsa») se mantiene.
+- **Si el markdown no entra**, porque supera el máximo de un cuerpo `MARKDOWN` (25.000 caracteres) o no pasa la
+  validación del subconjunto, el mensaje queda `PLAIN`, con el texto sin las imágenes y las imágenes como adjuntos. Un
+  ticket nunca se rechaza por esto.
+- **Copia en otro ticket** (dividir un ticket, ADR-0035 §5): un cuerpo `MARKDOWN` se copia como texto plano sin las
+  referencias a archivos, igual que un cuerpo `PLAIN` pierde hoy sus marcas de imagen. La copia no lleva archivos.
+- **Verificación pendiente:** ni el formato real del `src` ni su relación con `content_url` están documentados. Hay que
+  confirmar la correspondencia con un comentario real antes de la próxima importación en producción.
 
 ## Consecuencias
 - Los comentarios importados se leen como en Zendesk, sin los huecos de líneas vacías.
-- Las capturas pegadas en un correo dejan de perderse sin aviso: se ven en el mensaje o figuran en el informe.
+- Las capturas pegadas en un correo dejan de perderse sin aviso: se ven donde el cliente las pegó, debajo del texto si
+  no se pueden ubicar, o figuran en el informe.
 - Un comentario puede traer más archivos que antes, por los logos de firma. Cuentan contra los límites, después de los
   adjuntos del cliente.
-- Lo ya importado no cambia con una nueva pasada (pregunta abierta 2).
+- La importación queda mezclada: los comentarios con imágenes ubicadas son `MARKDOWN` y el resto `PLAIN`. Entre unos y
+  otros puede notarse una pequeña diferencia de espaciado entre párrafos.
+- Lo ya importado no cambia con una nueva pasada (pregunta abierta 1).
 
 ## Preguntas abiertas
-1. **Posición de la imagen en el texto.** Mostrarla donde estaba exige ubicar cada `<img>` de `html_body` en el texto y
-   relacionarlo con su adjunto. Ni el formato de ese `src` ni su relación con `content_url` están documentados, y un
-   cuerpo `PLAIN` importado no tiene hoy dónde guardar la posición: las marcas de imagen solo existen en el correo
-   entrante (`email.inlineImages`).
-2. **Tickets ya importados.** Los espacios se pueden corregir con una migración de datos sobre los mensajes con
+1. **Tickets ya importados.** Los espacios se pueden corregir con una migración de datos sobre los mensajes con
    `externalId` de Zendesk. Las imágenes que faltan requieren volver a leer cada comentario desde Zendesk, algo que el
    importador no hace con los mensajes existentes.

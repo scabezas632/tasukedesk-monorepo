@@ -12,7 +12,9 @@
   descarga de un archivo responde CORS, para el widget)
 - Modificada por: [ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md) (registra las enmiendas hechas aquí en §5,
   §8 y «Fuera de alcance»; §3, §7 y §10: una respuesta escrita en Slack sale con formato; §5: la purga espera a las
-  respuestas sin enviar; §6: una respuesta rápida con un campo vacío)
+  respuestas sin enviar; §6: una respuesta rápida con un campo vacío);
+  [ADR-0105](0105-cuerpo-e-imagenes-en-linea-de-los-comentarios-importados.md) (§3: un comentario importado que
+  conserva imágenes en línea se guarda como `MARKDOWN`, con el texto escapado y cada imagen en su lugar)
 - Origen: tickets importados desde Zendesk que muestran entidades HTML literales (`&nbsp;`) en el panel; expectativa de «texto enriquecido» al migrar desde otras mesas de ayuda
 - Ampliación (2026-10-29, pedido del dueño del producto): el alcance incluye la **firma del producto** y las
   **respuestas rápidas**, además de respuestas y notas internas, y el formato pedido suma títulos, subrayado, emojis e
@@ -134,7 +136,7 @@ escanear se rechaza. Un adjunto puede estar en la lista sin aparecer en el cuerp
 | Mensajes guardados antes de este cambio | `PLAIN` (sin migrar) | Como hoy |
 | Correo entrante del cliente | Siempre `PLAIN` (tras limpieza ADR-0073) | Texto + inline `cid` como hoy |
 | Widget / API del cliente | `PLAIN` | Texto |
-| Importación histórica (Zendesk, etc.) | Siempre normalizar a **`PLAIN`** (HTML → texto; entidades decodificadas) | Texto; no recrear el WYSIWYG de Zendesk en el panel |
+| Importación histórica (Zendesk, etc.) | Siempre normalizar a **`PLAIN`** (HTML → texto; entidades decodificadas). Excepción ([ADR-0105](0105-cuerpo-e-imagenes-en-linea-de-los-comentarios-importados.md) §4): un comentario que conserva imágenes en línea es `MARKDOWN`, con el texto escapado y cada imagen en su lugar | Texto; no recrear el WYSIWYG de Zendesk en el panel |
 | Automatizaciones y avisos del sistema | `PLAIN` con placeholders | Sin cambio |
 
 **Importaciones:** no se persiste markdown reconstruido desde HTML de terceros en la primera versión: reduce riesgo de fidelidad falsa (listas rotas, tablas imposibles) y mantiene la búsqueda predecible. Si más adelante hace falta fidelidad visual, sería un ADR aparte («vista de archivo» o adjunto HTML, no el cuerpo canónico).
