@@ -39,3 +39,19 @@ describe('MongoRateLimiter, shared by the replicas (ADR-0103 §8)', () => {
     expect(ttl?.expireAfterSeconds).toBe(0);
   });
 });
+
+/**
+ * A store that fails (Mongo unreachable, a timeout) is unavailable infrastructure, never a decision: the fault propagates, so the request fails with the rest of
+ * the API's faults and is never let through uncounted (fail closed). Only the duplicate key of two first requests racing is retried.
+ */
+describe('MongoRateLimiter when its store fails', () => {
+  const failing = (fault: Error): Model<RateLimitWindowDoc> =>
+    ({ findOneAndUpdate: () => ({ lean: () => ({ exec: () => Promise.reject(fault) }) }) }) as unknown as Model<RateLimitWindowDoc>;
+
+  it('propagates the fault instead of allowing the request', async () => {
+    const fault = new Error('connection closed');
+    const limiter = new MongoRateLimiter(failing(fault), new FakeClock(new Date('2026-11-08T12:00:00.000Z')), { name: 'down', limit: 4, windowSeconds: 60 });
+
+    await expect(limiter.consume('agent-1')).rejects.toBe(fault);
+  });
+});
