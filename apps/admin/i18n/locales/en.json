@@ -80,6 +80,32 @@
       "codeRequired": "Enter the setup code.",
       "failedTitle": "We could not start the setup",
       "unreachableTitle": "We could not read the state of the installation"
+    },
+    "mcp": {
+      "consent": {
+        "kicker": "Authorize an AI",
+        "title": "{client} wants to query Tasuke Desk as you",
+        "loading": "Loading the authorization…",
+        "organization": "Organization",
+        "as": "As",
+        "returnsTo": "Returns to",
+        "thisComputer": "this computer ({host})",
+        "signInFirst": "To go on, sign in with your organization account.",
+        "can": "It will be able to:",
+        "cannot": "It will not be able to:",
+        "scopes": {
+          "tickets": "see your tickets and escalations as facts"
+        },
+        "cannotRead": "read what people write, or internal notes",
+        "cannotWrite": "reply, change or create anything",
+        "allow": "Allow",
+        "cancel": "Cancel"
+      },
+      "error": {
+        "title": "We could not authorize the AI",
+        "noticeTitle": "The connection did not complete",
+        "text": "Go back to the AI and start the connection again. If it happens again, tell whoever administers Tasuke Desk in your organization."
+      }
     }
   },
   "errors": {

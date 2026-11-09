@@ -80,6 +80,32 @@
       "codeRequired": "Escribe el código de configuración.",
       "failedTitle": "No pudimos empezar la configuración",
       "unreachableTitle": "No pudimos leer el estado de la instalación"
+    },
+    "mcp": {
+      "consent": {
+        "kicker": "Autorizar una IA",
+        "title": "{client} quiere consultar Tasuke Desk como tú",
+        "loading": "Cargando la autorización…",
+        "organization": "Organización",
+        "as": "Como",
+        "returnsTo": "Vuelve a",
+        "thisComputer": "esta computadora ({host})",
+        "signInFirst": "Para seguir, entra con tu cuenta de la organización.",
+        "can": "Podrá:",
+        "cannot": "No podrá:",
+        "scopes": {
+          "tickets": "ver tus tickets y derivaciones como hechos"
+        },
+        "cannotRead": "leer lo que escriben las personas, ni las notas internas",
+        "cannotWrite": "responder, cambiar ni crear nada",
+        "allow": "Permitir",
+        "cancel": "Cancelar"
+      },
+      "error": {
+        "title": "No pudimos autorizar la IA",
+        "noticeTitle": "La conexión no se completó",
+        "text": "Vuelve a la IA y empieza la conexión otra vez. Si se repite, avisa a quien administra Tasuke Desk en tu organización."
+      }
     }
   },
   "errors": {

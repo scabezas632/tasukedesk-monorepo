@@ -1,0 +1,158 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import type { McpConsent } from '@tasuke/sdk';
+import UiIcon from '../ui/UiIcon.vue';
+import { isLoopbackHost } from '../../utils/mcp-consent';
+
+/**
+ * ADR-0103 §7, proposal A of the consent: the facts of an MCP authorization in one list, label caps over each value like the facts of a ticket (the organization, who
+ * signs in once known, the host the browser returns to, at the same level as the others), then, once the agent signed in, what the AI may do (its scopes, in words)
+ * and what it may not. Presentational: the page decides when it shows.
+ */
+const props = defineProps<{ consent: McpConsent }>();
+const { t, te } = useI18n();
+
+/** Claude Code returns to this computer (a loopback redirect): its host alone would read like a website. */
+const returnsTo = computed(() => (isLoopbackHost(props.consent.redirectHost) ? t('auth.mcp.consent.thisComputer', { host: props.consent.redirectHost }) : props.consent.redirectHost));
+const signedIn = computed(() => props.consent.status === 'AWAITING_CONSENT');
+/** A scope in words (`auth.mcp.consent.scopes.<scope without its prefix>`); one this panel has no words for yet is shown as the API names it, never hidden. */
+const scopeText = (scope: string): string => {
+  const key = `auth.mcp.consent.scopes.${scope.replace(/^mcp:/, '')}`;
+  return te(key) ? t(key) : scope;
+};
+</script>
+
+<template>
+  <dl
+    class="consent-facts"
+    data-part="consent-facts"
+  >
+    <div v-if="consent.organizationName">
+      <dt>{{ t('auth.mcp.consent.organization') }}</dt>
+      <dd data-part="consent-organization">
+        {{ consent.organizationName }}
+      </dd>
+    </div>
+    <div v-if="signedIn && consent.agentName">
+      <dt>{{ t('auth.mcp.consent.as') }}</dt>
+      <dd data-part="consent-agent">
+        {{ consent.agentName }}
+      </dd>
+    </div>
+    <div>
+      <dt>{{ t('auth.mcp.consent.returnsTo') }}</dt>
+      <dd data-part="consent-redirect-host">
+        {{ returnsTo }}
+      </dd>
+    </div>
+  </dl>
+  <template v-if="signedIn">
+    <div class="consent-scopes">
+      <p class="consent-scopes__head">
+        {{ t('auth.mcp.consent.can') }}
+      </p>
+      <ul
+        class="consent-scopes__list"
+        data-part="consent-can"
+      >
+        <li
+          v-for="scope in consent.scopes"
+          :key="scope"
+          class="consent-scopes__yes"
+        >
+          <UiIcon
+            name="check"
+            :size="18"
+          />
+          <span>{{ scopeText(scope) }}</span>
+        </li>
+      </ul>
+    </div>
+    <div class="consent-scopes">
+      <p class="consent-scopes__head">
+        {{ t('auth.mcp.consent.cannot') }}
+      </p>
+      <ul
+        class="consent-scopes__list"
+        data-part="consent-cannot"
+      >
+        <li class="consent-scopes__no">
+          <UiIcon
+            name="minus"
+            :size="18"
+          />
+          <span>{{ t('auth.mcp.consent.cannotRead') }}</span>
+        </li>
+        <li class="consent-scopes__no">
+          <UiIcon
+            name="minus"
+            :size="18"
+          />
+          <span>{{ t('auth.mcp.consent.cannotWrite') }}</span>
+        </li>
+      </ul>
+    </div>
+  </template>
+</template>
+
+<style scoped>
+.consent-facts {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3) 0;
+  border-block: 1px solid var(--color-line);
+}
+
+.consent-facts > div {
+  display: grid;
+  gap: 2px;
+}
+
+.consent-facts dt {
+  font: 700 var(--text-xs) var(--font-title);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.consent-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.consent-scopes {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.consent-scopes__head {
+  margin: 0;
+  font-weight: 700;
+  font-size: var(--text-sm);
+}
+
+.consent-scopes__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.consent-scopes__list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: start;
+}
+
+.consent-scopes__yes :deep(svg) {
+  color: var(--color-success-line);
+}
+
+.consent-scopes__no :deep(svg) {
+  color: var(--color-ink-muted);
+}
+</style>

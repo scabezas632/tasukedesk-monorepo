@@ -1,0 +1,205 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue';
+import type { McpConsent } from '@tasuke/sdk';
+import AuthFrame from '../../components/auth/AuthFrame.vue';
+import McpConsentFacts from '../../components/auth/McpConsentFacts.vue';
+import UiButton from '../../components/ui/UiButton.vue';
+import UiNotice from '../../components/ui/UiNotice.vue';
+import { isConsentRedirect, mcpErrorLocation, mcpTransactionOf } from '../../utils/mcp-consent';
+import { providerWeight } from '../../utils/provider-weight';
+
+/**
+ * ADR-0103 §2 steps 2-5 and §7: the consent of an MCP authorization (`/oauth/consent?transaction=<reference>`, where the API's `/v1/oauth/authorize` sent the browser).
+ * Always interactive: first the agent signs in with one of the organization's providers, as on the login page (even with a panel session: the grant keeps the provider
+ * it was authorized with); the provider returns to the panel's callback, which binds the identity and comes back here. Then the facts of the authorization (the
+ * organization, who signs in, the host the browser returns to) and what the AI may and may not do, with «Permitir» and «Cancelar». A decision is a full navigation to
+ * the address the BFF answered, only when its host is the one the consent showed. Anything that fails, here or in the BFF, is the one error page (§8): this page never
+ * says which check failed. The CSRF token of the consent stays in the BFF.
+ */
+definePageMeta({ layout: false });
+
+const { t } = useI18n();
+const api = useApi();
+const route = useRoute();
+useHead({ meta: [{ name: 'referrer', content: 'no-referrer' }] });
+
+interface Provider {
+  readonly name: string;
+  readonly label: string;
+}
+
+const transaction = mcpTransactionOf(route.query.transaction);
+const consent = ref<McpConsent>();
+const providers = ref<readonly Provider[]>([]);
+/** The move under way (a provider's name, `allow` or `cancel`): every other one waits, so a decision is sent once. */
+const pending = ref<string>();
+const awaitingSignIn = computed(() => consent.value?.status === 'AWAITING_SIGN_IN');
+const title = computed(() => (consent.value === undefined ? t('auth.mcp.consent.kicker') : t('auth.mcp.consent.title', { client: consent.value.clientName })));
+
+async function fail(error?: unknown): Promise<void> {
+  pending.value = 'failed';
+  await navigateTo(mcpErrorLocation(error), { replace: true });
+}
+
+/** Sends the browser to the AI client, only to the host the consent named («Vuelve a»). */
+function leave(redirectTo: string): Promise<void> | void {
+  if (consent.value === undefined || !isConsentRedirect(redirectTo, consent.value.redirectHost)) return fail();
+  window.location.assign(redirectTo); // a full navigation: the AI client's page
+}
+
+async function signIn(provider: string): Promise<void> {
+  if (transaction === undefined || pending.value !== undefined) return;
+  pending.value = provider;
+  try {
+    const { location } = await api<{ location: string }>(`/api/oauth/transactions/${transaction}/sign-in`, { method: 'POST', body: { provider } });
+    window.location.assign(location); // a full navigation: the identity provider
+  } catch (error) {
+    await fail(error);
+  }
+}
+
+async function decide(choice: 'allow' | 'cancel'): Promise<void> {
+  if (transaction === undefined || pending.value !== undefined) return;
+  pending.value = choice;
+  try {
+    const { redirectTo } = await api<{ redirectTo: string }>(`/api/oauth/transactions/${transaction}/${choice === 'allow' ? 'approval' : 'denial'}`, { method: 'POST' });
+    await leave(redirectTo);
+  } catch (error) {
+    await fail(error);
+  }
+}
+
+onMounted(async () => {
+  if (transaction === undefined) return fail();
+  try {
+    const view = await api<McpConsent>(`/api/oauth/transactions/${transaction}`);
+    if (view.status === 'AWAITING_SIGN_IN') providers.value = await api<Provider[]>('/api/auth/providers');
+    consent.value = view;
+  } catch (error) {
+    await fail(error);
+  }
+});
+</script>
+
+<template>
+  <AuthFrame
+    :title="title"
+    pose="at-work"
+  >
+    <template
+      v-if="consent"
+      #kicker
+    >
+      {{ t('auth.mcp.consent.kicker') }}
+    </template>
+    <p
+      v-if="!consent"
+      class="consent__loading"
+      role="status"
+      data-part="consent-loading"
+    >
+      {{ t('auth.mcp.consent.loading') }}
+    </p>
+    <template v-else>
+      <McpConsentFacts :consent="consent" />
+      <template v-if="awaitingSignIn">
+        <p
+          class="consent__sign-in"
+          data-part="consent-sign-in"
+        >
+          {{ t('auth.mcp.consent.signInFirst') }}
+        </p>
+        <UiNotice
+          v-if="providers.length === 0"
+          tone="warning"
+          :title="t('auth.login.noProvidersTitle')"
+          data-part="consent-no-providers"
+        >
+          {{ t('auth.login.noProviders') }}
+        </UiNotice>
+        <ul
+          v-else
+          class="consent__providers"
+          data-part="consent-providers"
+        >
+          <li
+            v-for="provider in providers"
+            :key="provider.name"
+          >
+            <UiButton
+              :variant="providerWeight(providers.length)"
+              :busy="pending === provider.name"
+              :disabled="pending !== undefined"
+              :data-provider="provider.name"
+              @click="signIn(provider.name)"
+            >
+              {{ t('auth.login.continueWith', { provider: provider.label }) }}
+            </UiButton>
+          </li>
+        </ul>
+        <div class="consent__actions">
+          <UiButton
+            variant="secondary"
+            data-part="consent-cancel"
+            :busy="pending === 'cancel'"
+            :disabled="pending !== undefined"
+            @click="decide('cancel')"
+          >
+            {{ t('auth.mcp.consent.cancel') }}
+          </UiButton>
+        </div>
+      </template>
+      <div
+        v-else
+        class="consent__actions"
+      >
+        <UiButton
+          data-part="consent-allow"
+          :busy="pending === 'allow'"
+          :disabled="pending !== undefined"
+          @click="decide('allow')"
+        >
+          {{ t('auth.mcp.consent.allow') }}
+        </UiButton>
+        <UiButton
+          variant="secondary"
+          data-part="consent-cancel"
+          :busy="pending === 'cancel'"
+          :disabled="pending !== undefined"
+          @click="decide('cancel')"
+        >
+          {{ t('auth.mcp.consent.cancel') }}
+        </UiButton>
+      </div>
+    </template>
+  </AuthFrame>
+</template>
+
+<style scoped>
+.consent__loading,
+.consent__sign-in {
+  margin: 0;
+}
+
+.consent__loading {
+  color: var(--color-ink-muted);
+}
+
+.consent__providers {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.consent__providers :deep(.btn) {
+  width: 100%;
+}
+
+.consent__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+</style>
