@@ -89,6 +89,25 @@ export function mcpGrantRepositoryContract(make: () => Promise<McpGrantRepositor
       expect((await world.events()).map((event) => event.type)).toEqual(['mcp.grant-issued', 'mcp.grant-revoked', 'mcp.grant-issued']);
     });
 
+    it('rolls the revocation of the previous grant back when the new grant is refused after it (an Err returned inside the unit of work aborts it)', async () => {
+      const first = issued(ADA, hash(1));
+      const bob = issued(BOB, hash(3));
+      expectOk(await world.repository.save(first));
+      expectOk(await world.repository.save(bob));
+      const current = (await world.repository.findById(first.id)).unwrap();
+      current.revoke('REPLACED', ctx());
+      // The revocation is written first and succeeds; the new grant reuses a stored id, so its insert answers Err(ConcurrencyError) after it.
+      const clash = McpGrant.fromSnapshot({ ...issued(ADA, hash(2)).toSnapshot(), id: bob.id, version: 0 });
+
+      expect((await world.repository.issue(clash, Some(current))).unwrapErr()).toBeInstanceOf(ConcurrencyError);
+
+      const kept = (await world.repository.findById(first.id)).unwrap().toSnapshot();
+      expect([kept.revokedAt, kept.revokedReason, kept.version]).toEqual([null, null, 1]);
+      expect((await world.repository.findUnrevoked(ADA, 'claude')).unwrap().id).toBe(first.id);
+      expect((await world.repository.findByTokenHash(hash(2))).isNone()).toBe(true);
+      expect((await world.events()).map((event) => event.type)).toEqual(['mcp.grant-issued', 'mcp.grant-issued']);
+    });
+
     it('revokes every unrevoked grant of a client or of a provider at once, with one event each, and then none', async () => {
       const ada = issued(ADA, hash(1), 'acme-entra');
       const bob = issued(BOB, hash(2), 'google');
