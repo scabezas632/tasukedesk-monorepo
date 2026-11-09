@@ -72,7 +72,7 @@ import type { McpGrantDoc } from './infrastructure/persistence/mcp-grant.schema.
 import { MongoMcpGrantRepository } from './infrastructure/persistence/mongo-mcp-grant.repository.js';
 import type { McpGrantRepository } from './domain/mcp-grant.repository.js';
 import { McpModule } from './mcp.module.js';
-import { MCP_AUTHORIZATION_CODE_MODEL, MCP_AUTHORIZATION_TRANSACTION_MODEL, MCP_ACCESS_TOKENS, MCP_GRANT_MODEL, MCP_GRANT_REPOSITORY, MCP_OAUTH_ADDRESS_RATE_LIMITER, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_TOKEN_RATE_LIMITER } from './mcp.tokens.js';
+import { MCP_AUTHORIZATION_CODE_MODEL, MCP_AUTHORIZATION_TRANSACTION_MODEL, MCP_ACCESS_TOKENS, MCP_GRANT_MODEL, MCP_GRANT_REPOSITORY, MCP_OAUTH_ADDRESS_RATE_LIMITER, MCP_OAUTH_METADATA_RATE_LIMITER, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_TOKEN_RATE_LIMITER } from './mcp.tokens.js';
 
 /**
  * Registers the payload contract of every MCP event before the dispatcher starts (ADR-0021): an event without one is refused by the outbox mapper. And the consumers
@@ -95,11 +95,17 @@ class McpEventRegistration implements OnModuleInit {
 }
 
 /**
- * ADR-0103 §8: the budget of each client address at `/v1/oauth/authorize` and the metadata, shared by every replica (Mongo). A person connects an AI client a few
- * times a day; 60 a minute stops a flood. Per address only there: the token endpoint counts per client and agent. Hosted mode may find it tight: claude.ai calls
- * the metadata from one range of addresses for every organization (the number to revisit is this one).
+ * ADR-0103 §8: the budget of each client address at `/v1/oauth/authorize`, shared by every replica (Mongo). A person connects an AI client a few times a day; 60 a
+ * minute stops a flood. Per address only there: the token endpoint counts per client and agent.
  */
 export const OAUTH_ADDRESS_RATE_LIMIT = { name: 'mcp-oauth-address', limit: 60, windowSeconds: 60 } as const;
+
+/**
+ * ADR-0103 §8, decided 2026-11-08: the budget of each client address at the metadata (`/.well-known/oauth-authorization-server`, and the PRM from slice 3c),
+ * shared by every replica (Mongo). Its own, ten times the authorization endpoint's: in hosted mode claude.ai and Desktop read the metadata of every organization
+ * from Anthropic's one range of addresses, and reading them changes nothing.
+ */
+export const OAUTH_METADATA_RATE_LIMIT = { name: 'mcp-oauth-metadata', limit: 600, windowSeconds: 60 } as const;
 
 /**
  * ADR-0103 §8: the budget of each client and agent at `/v1/oauth/token`, shared by every replica (Mongo). A client refreshes about every 15 minutes and redeems a
@@ -127,6 +133,11 @@ function mcpRefreshTokensOf(session: ConfigType<typeof agentSessionConfig>, seal
   imports: [SharedModule, MongoModule, EventingModule, TenancyModule, McpModule, McpRateLimitsModule, IdentityModule, IntegrationSettingsModule, ConfigModule.forFeature(mcpAuthorizationConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(secretSealingConfig)],
   controllers: [OAuthMetadataController, OAuthAuthorizeController, OAuthTokenController, McpAuthorizationTransactionsController, McpSigningKeysController],
   providers: [
+    {
+      provide: MCP_OAUTH_METADATA_RATE_LIMITER,
+      useFactory: (windows: Model<RateLimitWindowDoc>, clock: Clock): RateLimiter => new MongoRateLimiter(windows, clock, OAUTH_METADATA_RATE_LIMIT),
+      inject: [MCP_RATE_LIMIT_WINDOW_MODEL, CLOCK],
+    },
     {
       provide: MCP_OAUTH_ADDRESS_RATE_LIMITER,
       useFactory: (windows: Model<RateLimitWindowDoc>, clock: Clock): RateLimiter => new MongoRateLimiter(windows, clock, OAUTH_ADDRESS_RATE_LIMIT),

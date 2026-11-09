@@ -47,7 +47,7 @@ import { MCP_AUTHORIZATION_TRANSACTION_TTL_SECONDS, McpAuthorization } from '../
 import type { McpAuthorizationRequest } from '../../application/mcp-authorization.js';
 import { McpAuthorizationFailedError } from '../../domain/mcp-authorization.errors.js';
 import { HostMcpOrganizations } from './host-mcp-organizations.js';
-import { MCP_OAUTH_ADDRESS_RATE_LIMITER } from '../../mcp.tokens.js';
+import { MCP_OAUTH_ADDRESS_RATE_LIMITER, MCP_OAUTH_METADATA_RATE_LIMITER } from '../../mcp.tokens.js';
 
 interface HostRequest {
   readonly ip?: string;
@@ -73,14 +73,14 @@ const browserOf = (request: HostRequest): string | undefined => single(request.h
  * RFC 8414 metadata of the organization's authorization server (ADR-0103 §4), at the ROOT: the issuer is the origin with no path, so the metadata are where any
  * client looks for them (§8 sends `/.well-known/oauth-authorization-server` to the API). Built from the configuration and the host's slug, never by copying the
  * `Host` header, and the same for a well-formed subdomain whether an organization holds it or not (§8). Out of the OpenAPI document: OAuth clients read it, not
- * the SDK. Limited per address only (§8).
+ * the SDK. Limited per address only (§8), with the metadata's own budget (decided 2026-11-08: hosted claude.ai reads every organization's from one range).
  */
 @ApiExcludeController()
 @Controller({ path: '.well-known', version: VERSION_NEUTRAL })
 export class OAuthMetadataController {
   constructor(
     private readonly organizations: HostMcpOrganizations,
-    @Inject(MCP_OAUTH_ADDRESS_RATE_LIMITER) private readonly limiter: RateLimiter,
+    @Inject(MCP_OAUTH_METADATA_RATE_LIMITER) private readonly limiter: RateLimiter,
   ) {}
 
   @Get('oauth-authorization-server')

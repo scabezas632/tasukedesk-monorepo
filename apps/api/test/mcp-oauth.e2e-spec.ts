@@ -9,6 +9,8 @@ import { LinkAgentIdentity } from '../src/identity/application/link-agent-identi
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID } from '../src/mcp/domain/mcp-oauth-clients.js';
+import { OAUTH_ADDRESS_RATE_LIMIT, OAUTH_METADATA_RATE_LIMIT } from '../src/mcp/mcp-authorization.module.js';
+import { InMemoryRateLimiter } from '../src/shared/infrastructure/in-memory-rate-limiter.js';
 import type { InProcessEventDispatcher } from '../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
 import { EVENT_DISPATCHER } from '../src/shared/infrastructure/messaging/messaging.tokens.js';
 import { DIRECTORY_CONNECTION, MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
@@ -368,5 +370,44 @@ describe('the boot where MCP access tokens can be signed (a sealing key exists) 
     );
     expect(failure).toBeInstanceOf(Error);
     expect((failure as Error).message).toContain('AGENT_SESSION_TOKEN_SECRET');
+  });
+});
+
+/**
+ * ADR-0103 §8, decided 2026-11-08: the per-address budgets of the authorization server, each with the module's own numbers. The metadata have one of their own
+ * (600 a minute: in hosted mode claude.ai and Desktop read every organization's from one range of addresses); `/v1/oauth/authorize` keeps 60 a minute.
+ */
+describe('the per-address limits of the MCP authorization server', () => {
+  let testApp: TestApp;
+  let http: ReturnType<typeof request>;
+
+  beforeAll(async () => {
+    const clock = new FakeClock(TTL_SAFE_EPOCH);
+    testApp = await createTestApp({
+      clock,
+      agentAuth: { providers: [] },
+      mcpAuthorization: { publicUrl: ORIGIN },
+      mcpOAuthAddressRateLimiter: new InMemoryRateLimiter(clock, { ...OAUTH_ADDRESS_RATE_LIMIT, maxKeys: 10 }),
+      mcpOAuthMetadataRateLimiter: new InMemoryRateLimiter(clock, { ...OAUTH_METADATA_RATE_LIMIT, maxKeys: 10 }),
+    });
+    http = request(testApp.app.getHttpServer());
+  });
+  afterAll(async () => {
+    await testApp.close();
+  });
+
+  it('lets one address read the metadata 600 times in a window and refuses the 601st with 429 and Retry-After', async () => {
+    const statuses: number[] = [];
+    for (let read = 0; read < 600; read += 1) statuses.push((await http.get('/.well-known/oauth-authorization-server')).status);
+    expect(statuses.filter((status) => status !== 200)).toEqual([]);
+    const refused = await http.get('/.well-known/oauth-authorization-server');
+    expect([refused.status, problemDetailsSchema.parse(refused.body).code, Number(refused.headers['retry-after']) > 0]).toEqual([429, 'RATE_LIMITED', true]);
+  });
+
+  it('keeps 60 a minute for /v1/oauth/authorize, counted apart from the metadata: the 61st is the generic error', async () => {
+    const outcomes: string[] = [];
+    for (let attempt = 0; attempt < 61; attempt += 1) outcomes.push((await http.get('/v1/oauth/authorize').query(authorizeQuery())).headers['location'] ?? '');
+    expect(outcomes.slice(0, 60).filter((location) => !location.startsWith('/oauth/'))).toEqual([]);
+    expect(outcomes[60]?.startsWith('/oauth/error?reference=')).toBe(true);
   });
 });

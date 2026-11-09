@@ -12,8 +12,10 @@ export const MCP_SIGNING_KEY_RING_MODEL = Symbol('McpSigningKeyRingModel');
 export const MCP_SIGNING_KEY_RING_REPOSITORY = Symbol('McpSigningKeyRingRepository');
 /** `JoseMcpAccessTokens`: the `McpAccessTokenSigner` and `McpAccessTokenVerifier` of the authorization server (slice 3b) and the `/v1/mcp` gate (slice 3c). */
 export const MCP_ACCESS_TOKENS = Symbol('McpAccessTokens');
-/** `RateLimiter` per client address of `/v1/oauth/authorize` and the authorization server's metadata (ADR-0103 §8: per address only there). */
+/** `RateLimiter` per client address of `/v1/oauth/authorize` (ADR-0103 §8: per address only there). */
 export const MCP_OAUTH_ADDRESS_RATE_LIMITER = Symbol('McpOAuthAddressRateLimiter');
+/** `RateLimiter` per client address of the metadata (the authorization server's, and the PRM from slice 3c), with a budget of its own (decided 2026-11-08). */
+export const MCP_OAUTH_METADATA_RATE_LIMITER = Symbol('McpOAuthMetadataRateLimiter');
 /** The Mongoose model of `mcp_authorization_transactions`, in the directory database (ADR-0103 §2). */
 export const MCP_AUTHORIZATION_TRANSACTION_MODEL = Symbol('McpAuthorizationTransactionModel');
 /** The Mongoose model of `mcp_authorization_codes`, among the tenants' models (ADR-0103 §4). */
