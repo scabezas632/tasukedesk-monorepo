@@ -224,9 +224,14 @@ export class ZendeskTicketSource {
     return Ok({ kind: 'TICKET', record });
   }
 
-  /** Message-IDs only for public comments: they are the e-mails the customer may answer (§7). Body: the plain text when Zendesk has it. */
+  /**
+   * Message-IDs only for public comments: they are the e-mails the customer may answer (§7). Body: the plain text when Zendesk has it. Files: the ones the
+   * customer attached first and the inline images after them (ADR-0105 §3), each group in Zendesk's order, so the limits of a message drop an inline image
+   * (often a signature logo) before an attached file.
+   */
   private commentOf(comment: ZendeskComment, notificationMessageIds: readonly string[]): ImportedCommentRecord {
-    const attachments = (comment.attachments ?? []).map((attachment) => {
+    const files = comment.attachments ?? [];
+    const attachments = [...files.filter((file) => file.inline !== true), ...files.filter((file) => file.inline === true)].map((attachment) => {
       const sourceId = String(attachment.id);
       this.deps.attachments.remember(sourceId, attachment.content_url);
       return { sourceId, fileName: attachment.file_name, contentType: attachment.content_type ?? 'application/octet-stream', size: attachment.size };

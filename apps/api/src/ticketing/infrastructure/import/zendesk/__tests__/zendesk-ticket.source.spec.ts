@@ -245,6 +245,28 @@ describe('ZendeskTicketSource', () => {
     expect(attachments.knows('77')).toBe(true);
   });
 
+  // ADR-0105 §3: an inline image is one more file of its comment, listed last so the limits drop it before a file the customer attached.
+  it('imports the inline images of a comment as its files, after the ones the customer attached, each group in Zendesk order', async () => {
+    const file = (id: number, inline?: boolean | null) => ({
+      id,
+      file_name: `file-${id}.png`,
+      content_type: 'image/png',
+      size: 100 + id,
+      content_url: `https://acme.zendesk.com/attachments/token/t${id}/?name=file-${id}.png`,
+      ...(inline === undefined ? {} : { inline }),
+    });
+    zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket()], 'c1', true)));
+    quietTicket(101);
+    zendesk.on(at('/api/v2/tickets/101/comments.json'), json(commentsPage([zdComment({ attachments: [file(1, true), file(2, false), file(3, true), file(4), file(5, null)] })])));
+
+    const outcome = await read({ start: { startTime: new Date('2026-01-01T00:00:00Z') }, includeClosed: false });
+
+    expect(tickets(outcome)[0]?.comments[0]?.attachments).toEqual(
+      [2, 4, 5, 1, 3].map((id) => ({ sourceId: String(id), fileName: `file-${id}.png`, contentType: 'image/png', size: 100 + id })),
+    );
+    expect([1, 2, 3, 4, 5].every((id) => attachments.knows(String(id)))).toBe(true); // each one downloaded like any other file
+  });
+
   it.each([
     ['new', StatusCategory.NEW],
     ['open', StatusCategory.OPEN],

@@ -1,7 +1,7 @@
 # ADR-0105: Cuerpo e imágenes en línea de los comentarios importados desde Zendesk
 
 - Estado: Aceptada (2026-11-09)
-- Implementación: Pendiente (en curso en `fix/zendesk-import-body`)
+- Implementación: Parcial (falta: las preguntas abiertas 1 y 2)
 - Decidida por: el dueño del producto, el 2026-11-09, al pedir que se corrijan los espacios de más y la imagen que no se
   ve en un ticket importado (puntos 1 a 3). Las preguntas abiertas siguen sin decidir.
 - Fecha: 2026-11-09

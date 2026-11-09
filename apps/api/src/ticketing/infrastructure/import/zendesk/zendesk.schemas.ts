@@ -39,6 +39,8 @@ const attachmentSchema = z.object({
   content_type: z.string().nullish(),
   size: z.number().int().nonnegative(),
   content_url: z.string(),
+  /** An image pasted in the comment's text, listed only with `include_inline_images` (ADR-0105 §3). */
+  inline: z.boolean().nullish(),
 });
 
 export const zendeskCommentSchema = z.object({
