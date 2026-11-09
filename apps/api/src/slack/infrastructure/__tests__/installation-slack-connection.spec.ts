@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeSecretSealer } from '../../../../test/fakes/fake-secret-sealer.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { InstallationSlackConnection } from '../installation-slack-connection.js';
@@ -76,5 +77,60 @@ describe('InstallationSlackConnection', () => {
     await app.remove();
 
     expect(await connection.hasSigningSecret()).toBe(false);
+  });
+
+  describe('when the stored app cannot be read (R3-slack-connection-reload-failure)', () => {
+    const withSecret = { ...stored, signingSecret: `sealed(${SLACK_SIGNING_SECRET_CONTEXT})${'a'.repeat(32)}` as SealedSecret };
+    const CANARY = 'mongodb://user:s3cret@db.internal/tasuke';
+
+    /** A store that answers `initial` until `failing` is set, then rejects with an error whose message carries a secret. */
+    const flakyConnection = async (initial: StoredSlackApp | undefined, options: { readonly loaded: boolean }) => {
+      const state = { failing: false };
+      const store: StoredSlackAppStore = { ...storeWith(initial), get: () => (state.failing ? Promise.reject(new TypeError(CANARY)) : Promise.resolve(initial)) };
+      const app = new InstallationSlackApp({ store, sealer: new FakeSecretSealer(), enabled: true });
+      if (options.loaded) await app.reload();
+      const logger = new FakeAppLogger();
+      return { state, logger, connection: new InstallationSlackConnection(app, logger) };
+    };
+
+    it('has no signing secret, so the Slackbot gate answers its uniform 404, instead of rejecting the caller', async () => {
+      const { state, connection } = await flakyConnection(withSecret, { loaded: true });
+      expect(await connection.hasSigningSecret()).toBe(true);
+      state.failing = true;
+      await expect(connection.hasSigningSecret()).resolves.toBe(false);
+    });
+
+    it('is connected as it was last loaded', async () => {
+      const { state, connection } = await flakyConnection(stored, { loaded: true });
+      state.failing = true;
+      await expect(connection.isConnected()).resolves.toBe(true);
+    });
+
+    it('is not connected when it never loaded the app', async () => {
+      const { state, connection } = await flakyConnection(stored, { loaded: false });
+      state.failing = true;
+      await expect(connection.isConnected()).resolves.toBe(false);
+    });
+
+    it('logs each failure under one event name with the kind of error, never its message', async () => {
+      const { state, logger, connection } = await flakyConnection(withSecret, { loaded: true });
+      state.failing = true;
+      await connection.isConnected();
+      await connection.hasSigningSecret();
+      expect(logger.warnings).toEqual([
+        { event: 'slack_connection_reload_failed', fields: { answer: 'is_connected', error: 'TypeError' } },
+        { event: 'slack_connection_reload_failed', fields: { answer: 'has_signing_secret', error: 'TypeError' } },
+      ]);
+      expect(JSON.stringify(logger.lines())).not.toContain('s3cret');
+    });
+
+    it('answers from the store again once it can be read', async () => {
+      const { state, logger, connection } = await flakyConnection(withSecret, { loaded: true });
+      state.failing = true;
+      expect(await connection.hasSigningSecret()).toBe(false);
+      state.failing = false;
+      expect(await connection.hasSigningSecret()).toBe(true);
+      expect(logger.warnings).toHaveLength(1);
+    });
   });
 });
