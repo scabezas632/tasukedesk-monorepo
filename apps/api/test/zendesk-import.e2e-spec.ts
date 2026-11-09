@@ -82,7 +82,7 @@ describe('import zendesk through the app', () => {
     zendesk
       .on(at(INCREMENTAL, page.from ?? {}), json(incrementalPage([ticket], page.cursor, true)))
       .on(at(`/api/v2/tickets/${String(ticket['id'])}.json`), json({ ticket })) // the engine asks again for each ticket it imports (ADR-0079 §4)
-      .on(at(`/api/v2/tickets/${String(ticket['id'])}/comments.json`), json(commentsPage(ticketComments)))
+      .on(at(`/api/v2/tickets/${String(ticket['id'])}/comments.json`, { include_inline_images: 'true' }), json(commentsPage(ticketComments))) // with the inline images (ADR-0105 §3)
       .on(at('/api/v2/email_notifications.json'), json(notificationsPage([{ message_id: '<zd-5002-a@acme.zendesk.com>', comment_id: 5002 }, { message_id: '<zd-5002-b@acme.zendesk.com>', comment_id: 5002 }])))
       .on(at(`/api/v2/tickets/${String(ticket['id'])}/side_conversations.json`), json({ side_conversations: [{}] }))
       .on(at('/api/v2/users/show_many.json'), json({ users: [REQUESTER, AGENT] }))

@@ -39,13 +39,17 @@ const attachmentSchema = z.object({
   content_type: z.string().nullish(),
   size: z.number().int().nonnegative(),
   content_url: z.string(),
+  /** An image pasted in the comment's text, listed only with `include_inline_images` (ADR-0105 §3). */
+  inline: z.boolean().nullish(),
 });
 
 export const zendeskCommentSchema = z.object({
   id,
   public: z.boolean(),
   author_id: id,
+  /** Text with markdown, not HTML (ADR-0105 «Lo verificado de Zendesk»); `html_body` is the HTML and `plain_body` the plain text. */
   body: z.string().nullish(),
+  html_body: z.string().nullish(),
   plain_body: z.string().nullish(),
   created_at: timestamp,
   attachments: z.array(attachmentSchema).nullish(),

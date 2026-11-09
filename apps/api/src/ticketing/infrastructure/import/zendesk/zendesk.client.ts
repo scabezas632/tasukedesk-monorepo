@@ -192,9 +192,14 @@ export class ZendeskClient {
     return answer.map((body) => body.ticket);
   }
 
+  /**
+   * Every comment of a ticket. `include_inline_images` lists the images pasted in a comment among its attachments, with `inline: true` (ADR-0105 §3); it is
+   * asked on every page, in case a next link leaves it out.
+   */
   async comments(ticketId: number): Promise<Result<ZendeskComment[], ZendeskFailure>> {
-    const first = this.url(`/api/v2/tickets/${ticketId}/comments.json`, { 'page[size]': String(CURSOR_PAGE_SIZE) });
-    return this.allPages('ticket_comments', first, commentsPageSchema, (page) => page.comments);
+    const everyPage = { include_inline_images: 'true' };
+    const first = this.url(`/api/v2/tickets/${ticketId}/comments.json`, { ...everyPage, 'page[size]': String(CURSOR_PAGE_SIZE) });
+    return this.allPages('ticket_comments', first, commentsPageSchema, (page) => page.comments, everyPage);
   }
 
   /** The e-mails Zendesk sent for a ticket: each `message_id` with the comment it carried. */
@@ -290,6 +295,8 @@ export class ZendeskClient {
     first: URL,
     schema: S,
     pick: (page: z.infer<S>) => T[],
+    /** Parameters every page must carry: added to a next link that does not have them, never changing one it has. */
+    everyPage: Readonly<Record<string, string>> = {},
   ): Promise<Result<T[], ZendeskFailure>> {
     const items: T[] = [];
     let url: URL | undefined = first;
@@ -303,6 +310,7 @@ export class ZendeskClient {
       if (next === null || next === undefined || next === '' || body.meta?.has_more === false) break;
       url = URL.canParse(next) ? new URL(next) : undefined;
       if (url === undefined || !this.isAccountUrl(url)) return Err({ kind: 'MALFORMED', endpoint, issues: ['links/next'] });
+      for (const [name, value] of Object.entries(everyPage)) if (!url.searchParams.has(name)) url.searchParams.set(name, value);
     }
     return Ok(items);
   }

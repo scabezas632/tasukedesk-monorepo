@@ -83,15 +83,29 @@ function decodeEntities(text: string): string {
 }
 
 /**
- * Tasuke stores message bodies as plain text (ADR-0048). `plain_body` already is text the customer wrote: it is kept verbatim (its line breaks, and any
- * `<script>` or `Array<string>` they typed, are content) with only the entity escapes Zendesk leaves in it decoded. The HTML `body` is the fallback and the
- * only thing turned from HTML into text.
+ * ADR-0105 §1: CRLF and CR become LF, every line loses its trailing whitespace (non-breaking and other Unicode spaces included, so a line of spaces is
+ * empty), a run of empty lines becomes one and the empty lines at either end go. Indentation and the spaces between words stay.
  */
-export function zendeskCommentBody(comment: Pick<ZendeskComment, 'plain_body' | 'body'>): string {
-  const plain = comment.plain_body;
-  if (plain !== null && plain !== undefined && plain !== '') return decodeEntities(plain);
-  const html = comment.body ?? '';
-  return html === '' ? '' : htmlToText(html);
+function normalizeWhitespace(text: string): string {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .replace(/[^\S\n]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/^\n+|\n+$/g, '');
+}
+
+/**
+ * Tasuke stores message bodies as plain text (ADR-0048). The text comes from the first of these that has any (ADR-0105 §2): `plain_body`, text the
+ * customer wrote whose tag-like words (a `<script>` or `Array<string>` they typed) are content, with only the entity escapes Zendesk leaves in it decoded;
+ * `html_body`, the only one turned from HTML into text; and `body`, Zendesk's markdown-like text, entity-decoded like `plain_body` and never read as HTML.
+ * Its whitespace is then normalized (ADR-0105 §1): a `plain_body` of whitespace alone counts as empty.
+ */
+export function zendeskCommentBody(comment: Pick<ZendeskComment, 'plain_body' | 'html_body' | 'body'>): string {
+  const plain = normalizeWhitespace(decodeEntities(comment.plain_body ?? ''));
+  if (plain !== '') return plain;
+  const html = comment.html_body ?? '';
+  if (html !== '') return normalizeWhitespace(htmlToText(html));
+  return normalizeWhitespace(decodeEntities(comment.body ?? ''));
 }
 
 /**
@@ -210,9 +224,14 @@ export class ZendeskTicketSource {
     return Ok({ kind: 'TICKET', record });
   }
 
-  /** Message-IDs only for public comments: they are the e-mails the customer may answer (§7). Body: the plain text when Zendesk has it. */
+  /**
+   * Message-IDs only for public comments: they are the e-mails the customer may answer (§7). Body: the plain text when Zendesk has it. Files: the ones the
+   * customer attached first and the inline images after them (ADR-0105 §3), each group in Zendesk's order, so the limits of a message drop an inline image
+   * (often a signature logo) before an attached file.
+   */
   private commentOf(comment: ZendeskComment, notificationMessageIds: readonly string[]): ImportedCommentRecord {
-    const attachments = (comment.attachments ?? []).map((attachment) => {
+    const files = comment.attachments ?? [];
+    const attachments = [...files.filter((file) => file.inline !== true), ...files.filter((file) => file.inline === true)].map((attachment) => {
       const sourceId = String(attachment.id);
       this.deps.attachments.remember(sourceId, attachment.content_url);
       return { sourceId, fileName: attachment.file_name, contentType: attachment.content_type ?? 'application/octet-stream', size: attachment.size };

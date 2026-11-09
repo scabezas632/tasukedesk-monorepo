@@ -222,6 +222,27 @@ describe('ZendeskClient', () => {
     expect(comments.map((comment) => comment.id)).toEqual([1, 2]);
   });
 
+  // ADR-0105 §3: without it, Zendesk leaves the images pasted in a comment out of its attachments.
+  it('asks Zendesk to list the inline images of the comments among their attachments', async () => {
+    zendesk.on(at('/api/v2/tickets/7/comments.json'), json({ comments: [], meta: { has_more: false }, links: { next: null } }));
+
+    await client().comments(7);
+
+    expect(zendesk.requestsTo('/api/v2/tickets/7/comments.json').map((request) => request.url.searchParams.get('include_inline_images'))).toEqual(['true']);
+  });
+
+  it('asks for the inline images on every comment page, also when the next link leaves the parameter out', async () => {
+    zendesk
+      .on(at('/api/v2/tickets/7/comments.json'), json({ comments: [commentFixture(1)], meta: { has_more: true }, links: { next: 'https://acme.zendesk.com/api/v2/tickets/7/comments.json?page[after]=x&page[size]=100' } }))
+      .on(at('/api/v2/tickets/7/comments.json', { 'page[after]': 'x' }), json({ comments: [commentFixture(2)], meta: { has_more: true }, links: { next: 'https://acme.zendesk.com/api/v2/tickets/7/comments.json?include_inline_images=true&page[after]=y' } }))
+      .on(at('/api/v2/tickets/7/comments.json', { 'page[after]': 'y' }), json({ comments: [commentFixture(3)], meta: { has_more: false }, links: { next: null } }));
+
+    const comments = (await client().comments(7)).unwrap();
+
+    expect(comments.map((comment) => comment.id)).toEqual([1, 2, 3]);
+    expect(zendesk.requestsTo('/api/v2/tickets/7/comments.json').map((request) => request.url.searchParams.getAll('include_inline_images'))).toEqual([['true'], ['true'], ['true']]);
+  });
+
   it('never follows a next page that leaves the account', async () => {
     zendesk.on(at('/api/v2/tickets/7/comments.json'), json({ comments: [], meta: { has_more: true }, links: { next: 'https://evil.example/steal' } }));
 
