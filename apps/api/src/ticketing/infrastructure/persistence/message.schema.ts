@@ -44,6 +44,8 @@ export interface MessageDoc extends VersionedDoc {
   externalId?: string;
   /** ADR-0078 §7: the `Message-ID`s the source help desk sent the imported comment with, which thread a customer's answer. Absent for every other message, and when none. */
   knownMessageIds?: string[];
+  /** ADR-0106 §4: the version of the importer that wrote the body of an imported message (a number, not personal data). Absent before it: the first. */
+  importVersion?: number;
 }
 
 export interface ReplyDoc {
@@ -150,6 +152,7 @@ export const MessageSchema = new Schema<MessageDoc>(
     pii: { type: PiiSchema, required: true },
     externalId: { type: String, required: false, default: undefined },
     knownMessageIds: { type: [String], required: false, default: undefined },
+    importVersion: { type: Number, required: false, default: undefined },
   },
   { collection: MESSAGES_COLLECTION, versionKey: false, timestamps: false },
 );

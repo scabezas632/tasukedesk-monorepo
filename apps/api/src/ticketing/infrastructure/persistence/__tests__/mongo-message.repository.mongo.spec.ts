@@ -246,6 +246,28 @@ describe('MongoMessageRepository', () => {
       expect((await repository.findById(message.id)).unwrap().toSnapshot().author).toEqual({ type: 'IMPORTED', displayName: '—' });
     });
 
+    // ADR-0106 §4: the version of the importer is an optional field, outside `pii`; a message stored before it reads as the first, with no migration.
+    it('stores the importer version outside `pii`, reads a message stored without it as the first, and a re-sync writes the body and the version back', async () => {
+      await reset();
+      const message = imported('zendesk:904');
+      expectOk(await repository.save(message));
+      const rawOf = async () => (await messages.collection.findOne({ _id: new mongo.UUID(message.id) } as never)) as unknown as MessageDoc & { importVersion?: unknown };
+      expect((await rawOf()).importVersion).toBe(2);
+      expect((await repository.findById(message.id)).unwrap().importVersion).toBe(2);
+
+      await messages.collection.updateOne({ _id: new mongo.UUID(message.id) } as never, { $unset: { importVersion: '' } });
+      const before = (await repository.findById(message.id)).unwrap();
+      expect(before.importVersion).toBe(1);
+      expect(before.toSnapshot()).not.toHaveProperty('importVersion');
+
+      expect(expectOk(before.reimportBody({ body: 'Answered there, in full', bodyFormat: 'PLAIN', addedAttachmentIds: [] }))).toBe('CHANGED');
+      expectOk(await repository.save(before));
+      const raw = await rawOf();
+      expect(raw).toMatchObject({ importVersion: 2, version: 2, externalId: 'zendesk:904', pii: { body: 'Answered there, in full' } });
+      expect((await repository.findById(message.id)).unwrap().toSnapshot()).toEqual({ ...before.toSnapshot(), version: 2 });
+      expect(await outbox.countDocuments({})).toBe(0); // silent (ADR-0106 §6)
+    });
+
     it('stores a source comment once per ticket: a second message with it on the same ticket is refused by the store, on another ticket it is not', async () => {
       await reset();
       expectOk(await repository.save(imported('zendesk:903')));

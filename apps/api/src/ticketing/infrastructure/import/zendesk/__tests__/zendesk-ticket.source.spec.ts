@@ -316,7 +316,8 @@ describe('ZendeskTicketSource', () => {
     const outcome = await read({ start: { startTime: new Date('2026-01-01T00:00:00Z') }, includeClosed: false });
 
     expect(tickets(outcome)[0]?.comments[0]?.attachments).toEqual(
-      [2, 4, 5, 1, 3].map((id) => ({ sourceId: String(id), fileName: `file-${id}.png`, contentType: 'image/png', size: 100 + id })),
+      // ADR-0106 §3: the inline ones say so, the only files a re-sync downloads (the others were imported before).
+      [2, 4, 5, 1, 3].map((id) => ({ sourceId: String(id), fileName: `file-${id}.png`, contentType: 'image/png', size: 100 + id, ...(id === 1 || id === 3 ? { inline: true } : {}) })),
     );
     expect([1, 2, 3, 4, 5].every((id) => attachments.knows(String(id)))).toBe(true); // each one downloaded like any other file
   });

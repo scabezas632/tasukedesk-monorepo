@@ -62,6 +62,21 @@ export interface MessageSnapshot {
    * one of them threads here. Absent for every other message, and when there are none.
    */
   knownMessageIds?: readonly string[];
+  /**
+   * ADR-0106 §4: the version of the importer that wrote the body of an imported message (`IMPORTER_VERSION` since ADR-0105), so a re-sync takes a message
+   * once. Absent on a message imported before it, which counts as the first, and on every message written here. Not personal data.
+   */
+  importVersion?: number;
+}
+
+/** ADR-0106 §4: the importer of comments since ADR-0105 (whitespace, `html_body` and the inline images in place); 1 is the one before it. */
+export const IMPORTER_VERSION = 2;
+
+/** What re-importing the body of a comment takes (ADR-0106 §3): the body as a new import computes it, its format, and the files added to the message. */
+export interface ReimportBodyInput {
+  readonly body: string;
+  readonly bodyFormat: MessageBodyFormat;
+  readonly addedAttachmentIds: readonly string[];
 }
 
 /** A snapshot as the store may hold it: a message stored before ADR-0087 has no `bodyFormat` (it is `PLAIN`). */
@@ -333,14 +348,15 @@ export const isAcceptableBodyWithFiles = (body: string, limit: number = MAX_MESS
 
 /**
  * A message of a ticket (docs/03): `PUBLIC` is what the customer sees, `INTERNAL` is a note that never leaves through a
- * customer channel (golden rule 2). Its own aggregate in its own collection; its body is never edited. Three kinds: the
+ * customer channel (golden rule 2). Its own aggregate in its own collection; its body is never edited, but for a file that
+ * expired (`forgetFiles`) and the re-sync of an imported comment (`reimportBody`). Three kinds: the
  * customer's own message (always public), an agent's internal note, and an agent's reply to the customer (`scheduleReply`,
  * built by `ReplyToCustomer` only, golden rule 1), the one message with a delivery state (ADR-0008, ADR-0048 §9).
  *
  * The body is personal data. The events it records carry ids, the visibility and closed sets, never a character of it.
  */
 export class Message extends AggregateRoot<string> {
-  /** The form `searchText` answers once derived, or the one the store brought: only `forgetFiles` changes a body, and it clears this. Not state: derived from it. */
+  /** The form `searchText` answers once derived, or the one the store brought: only `forgetFiles` and `reimportBody` change a body, and they clear this. Not state: derived from it. */
   private searchForm: string | undefined;
 
   private constructor(private readonly state: MessageSnapshot) {
@@ -484,6 +500,7 @@ export class Message extends AggregateRoot<string> {
     const created = message.unwrap();
     if (externalId !== undefined) created.state.externalId = externalId;
     if (knownMessageIds.length > 0) created.state.knownMessageIds = knownMessageIds;
+    created.state.importVersion = IMPORTER_VERSION;
     return Ok(created);
   }
 
@@ -513,6 +530,11 @@ export class Message extends AggregateRoot<string> {
   /** ADR-0078 §2: the id of the comment an imported message was in its source help desk; `undefined` for a message written here. */
   get externalId(): string | undefined {
     return this.state.externalId;
+  }
+
+  /** ADR-0106 §4: the version of the importer that wrote the body: the stored one, or the first for an imported message stored before it; `undefined` for one written here. */
+  get importVersion(): number | undefined {
+    return this.state.importVersion ?? (this.state.externalId === undefined ? undefined : 1);
   }
 
   /** The contact or agent who wrote it; `undefined` for an `IMPORTED` author, who is nobody here (ADR-0078 §4). */
@@ -582,6 +604,31 @@ export class Message extends AggregateRoot<string> {
     this.state.body = body;
     this.searchForm = undefined;
     return 'CHANGED';
+  }
+
+  /**
+   * ADR-0106 §3-§4, §6: the body of an imported comment, written again as a new import computes it now (ADR-0105 §1-§4): its body and format, and the files
+   * added (its inline images), after the ones it has and each once. The body is checked as any body being written (the limit of its format, the subset of a
+   * MARKDOWN one, which references only files of the message). Nothing else changes: not the visibility, the author, the instant, the Message-IDs or the
+   * files it had; and no event, so nothing reacts. Either way the message takes the current `IMPORTER_VERSION`, so a re-sync takes it once: `UNCHANGED`
+   * still has to be saved. Only an imported comment (its source id, never a reply nor an e-mail) is written again: anything else is the use case's bug.
+   */
+  reimportBody(input: ReimportBodyInput): Result<'CHANGED' | 'UNCHANGED', InvalidMessageDataError | InvalidMessageMarkdownError> {
+    if (this.state.externalId === undefined || this.state.reply !== null || this.state.email !== undefined) return invalid('externalId');
+    if (input.addedAttachmentIds.some((attachmentId) => !isCanonicalUuid(attachmentId))) return invalid('attachmentIds');
+    const attachmentIds = [...new Set([...this.state.attachmentIds, ...input.addedAttachmentIds])];
+    const limit = input.bodyFormat === 'MARKDOWN' ? MAX_MARKDOWN_BODY : MAX_MESSAGE_BODY;
+    if (!(attachmentIds.length > 0 ? isAcceptableBodyWithFiles(input.body, limit) : isAcceptableMessageBody(input.body, limit))) return invalid('body');
+    const markdown = markdownCheckOf(input.body, input.bodyFormat, attachmentIds);
+    if (markdown.isErr()) return markdown;
+    const changed = input.body !== this.state.body || input.bodyFormat !== this.state.bodyFormat || attachmentIds.length !== this.state.attachmentIds.length;
+    this.state.importVersion = IMPORTER_VERSION;
+    if (!changed) return Ok('UNCHANGED');
+    this.state.body = input.body;
+    this.state.bodyFormat = input.bodyFormat;
+    this.state.attachmentIds = attachmentIds;
+    this.searchForm = undefined;
+    return Ok('CHANGED');
   }
 
   private forgetMarkers(attachmentIds: ReadonlySet<string>, names: ReadonlySet<string>): 'CHANGED' | 'UNCHANGED' {

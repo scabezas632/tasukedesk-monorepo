@@ -33,7 +33,7 @@ const imported = (override: Partial<ImportMessageInput> = {}): Message => expect
 describe('Message.import (a comment brought from another help desk, ADR-0078)', () => {
   it('keeps the historic date, the visibility and the author, and nothing else rides along', () => {
     const message = imported();
-    expect(message.toSnapshot()).toEqual({ id: message.id, version: 0, ticketId: TICKET, visibility: 'PUBLIC', author: { type: 'CONTACT', id: CONTACT }, body: 'It still fails', bodyFormat: 'PLAIN', createdAt: WRITTEN, reply: null, attachmentIds: [] });
+    expect(message.toSnapshot()).toEqual({ id: message.id, version: 0, ticketId: TICKET, visibility: 'PUBLIC', author: { type: 'CONTACT', id: CONTACT }, body: 'It still fails', bodyFormat: 'PLAIN', createdAt: WRITTEN, reply: null, attachmentIds: [], importVersion: 2 });
   });
 
   it('says the id it had in the source help desk, and none for a message written here', () => {
