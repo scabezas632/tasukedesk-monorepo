@@ -184,6 +184,7 @@ describe('the profile page', () => {
     expect(wrapper.find('[data-part="connected-ais"] dialog[open]').exists()).toBe(false);
     expect(wrapper.find('[data-part="connected-ai"]').exists()).toBe(false);
     expect(wrapper.get('[data-part="connected-ais"] [data-part="saved"]').text()).toBe('Claude: esa conexión ya no existía. La lista se actualizó.');
+    expect(wrapper.find('[data-part="revoke-refused"]').exists()).toBe(false);
   });
 
   it('keeps the dialog open with the reason on any other refusal, and the list as it was', async () => {

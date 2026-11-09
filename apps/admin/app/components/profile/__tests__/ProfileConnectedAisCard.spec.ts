@@ -65,13 +65,33 @@ describe('the «IAs conectadas» card', () => {
     expect(wrapper.find('dialog[open]').exists()).toBe(false);
   });
 
-  it('keeps the dialog open with the reason when the revocation is refused', async () => {
-    const wrapper = card({ grants: [claude], revoke: () => Promise.resolve({ ok: false, code: 'UNKNOWN' } as const) });
+  it('keeps the dialog open with the reason when the revocation is refused, stays free and lets a second try go through', async () => {
+    const revoke = vi
+      .fn<(grant: OwnMcpGrant) => Promise<Outcome>>()
+      .mockResolvedValueOnce({ ok: false, code: 'CONCURRENT_MODIFICATION' })
+      .mockResolvedValueOnce({ ok: true });
+    const wrapper = card({ grants: [claude], revoke });
     await wrapper.get('[data-part="revoke-connected-ai"]').trigger('click');
     await flushPromises();
     await wrapper.get('dialog form').trigger('submit');
     await flushPromises();
-    expect(wrapper.get('[data-part="revoke-refused"]').text()).toContain('No se pudo revocar el acceso. Inténtalo de nuevo.');
+    expect(wrapper.get('[data-part="revoke-refused"]').text()).toBe('No se pudo revocar el acceso. Inténtalo de nuevo.');
+    expect(wrapper.find('dialog[open]').exists()).toBe(true);
+    expect(wrapper.get('dialog button[type="submit"]').attributes('aria-busy')).toBeUndefined();
+    await wrapper.get('dialog form').trigger('submit');
+    await flushPromises();
+    expect(revoke).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('dialog[open]').exists()).toBe(false);
+  });
+
+  it('never shows the failed notice for a revocation that went through', async () => {
+    const wrapper = card({ grants: [claude, code] });
+    await wrapper.get('[data-part="revoke-connected-ai"]').trigger('click');
+    await flushPromises();
+    await wrapper.get('dialog form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.find('dialog[open]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="revoke-refused"]').exists()).toBe(false);
   });
 
   it('is free again after a revocation that threw: it says it failed and a second try goes through', async () => {
