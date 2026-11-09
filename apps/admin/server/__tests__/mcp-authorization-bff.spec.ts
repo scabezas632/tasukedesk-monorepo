@@ -378,3 +378,10 @@ describe('the consent and error pages', () => {
     expect(response.headers.get('referrer-policy')).toBe('no-referrer');
   });
 });
+
+describe('the MCP address of the organization (ADR-0103 §9)', () => {
+  it('is the panel’s known origin plus /v1/mcp, for «Asistentes de IA» to share', async () => {
+    const response = await send(new Jar(), '/api/organization');
+    expect(await response.json()).toMatchObject({ mode: 'SINGLE', mcpUrl: `${panelOrigin()}/v1/mcp` });
+  });
+});

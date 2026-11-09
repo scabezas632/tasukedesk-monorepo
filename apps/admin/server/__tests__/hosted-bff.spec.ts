@@ -86,7 +86,7 @@ beforeEach(() => {
 
 describe('the organization of a subdomain (S9)', () => {
   it('serves an organization the API knows, and tells the SPA its slug and name', async () => {
-    expect(json(await hit('acme.desk.test', '/api/organization'))).toEqual({ mode: 'HOSTED', kind: 'ORGANIZATION', slug: 'acme', name: 'Acme Corp', oidcCallbackUrl: 'https://acme.desk.test/auth/oidc/callback' });
+    expect(json(await hit('acme.desk.test', '/api/organization'))).toEqual({ mode: 'HOSTED', kind: 'ORGANIZATION', slug: 'acme', name: 'Acme Corp', oidcCallbackUrl: 'https://acme.desk.test/auth/oidc/callback', mcpUrl: 'https://acme.desk.test/v1/mcp' });
     const login = await hit('acme.desk.test', '/login', { headers: page });
     expect(login.status).toBe(200);
     expect(login.body).toContain('<div id="__nuxt"');

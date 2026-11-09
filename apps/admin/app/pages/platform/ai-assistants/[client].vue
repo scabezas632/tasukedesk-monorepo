@@ -28,6 +28,9 @@ const entitled = computed(() => agent.value?.platformAdmin === true);
 
 const clients = useAsyncData('mcp-clients', () => (entitled.value ? api<McpClients>('/api/mcp-clients') : Promise.resolve(null)), { watch: [entitled] });
 const standing = computed(() => clients.data.value?.catalog.find((entry) => entry.client === client.value));
+// ADR-0103 §9: the organization's MCP address, as the BFF knows the panel's origin (never the browser's address). Shared with the workspace by its key.
+const organization = useFetch<{ mcpUrl?: string }>('/api/organization', { key: 'panel-organization', $fetch: api });
+const mcpUrl = computed(() => organization.data.value?.mcpUrl);
 
 const failure = (error: unknown): string | undefined => (error === undefined || error === null ? undefined : problemCode(error));
 const screen = computed(() =>
@@ -78,6 +81,7 @@ async function change(enabled: boolean): Promise<void> {
       :busy="saving"
       :self-hosted="selfHosted"
       :updated-at="clients.data.value?.updatedAt ?? null"
+      :mcp-url="mcpUrl"
       @enable="change(true)"
       @disable="change(false)"
     />

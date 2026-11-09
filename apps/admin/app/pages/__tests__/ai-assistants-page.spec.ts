@@ -48,6 +48,7 @@ beforeEach(() => {
     useApi: () => api,
     useHead: () => undefined,
     useRoute: () => route,
+    useFetch: (url: string) => ({ data: ref(url === '/api/organization' ? { mode: 'HOSTED', mcpUrl: 'https://acme.desk.example/v1/mcp' } : null) }),
     definePageMeta: () => undefined,
     useWorkspace: () => ({
       me: { status: ref('success'), error: ref(undefined), refresh: vi.fn(() => Promise.resolve()) },
@@ -121,6 +122,17 @@ describe('the «Asistentes de IA» page', () => {
 });
 
 describe('the page of one AI assistant', () => {
+  it('gives Claude, once enabled, the MCP address the BFF knows for the organization (ADR-0103 §9)', async () => {
+    route = { params: { client: 'claude' } };
+    view = { clients: [{ client: 'claude' }], updatedAt: null, catalog: [{ client: 'claude', enabled: true, available: true, unavailableReason: null }] };
+    const wrapper = mountClient();
+    await flushPromises();
+
+    expect(wrapper.get('h1').text()).toBe('Claude');
+    expect(wrapper.get<HTMLInputElement>('[data-part="assistant-mcp-url"] input').element.value).toBe('https://acme.desk.example/v1/mcp');
+    wrapper.unmount();
+  });
+
   it('has a way back to the catalog and the client as its title', async () => {
     const wrapper = mountClient();
     await flushPromises();

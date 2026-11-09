@@ -3931,6 +3931,13 @@
         "provider": "Slack",
         "description": "Consulta la mesa desde Slack con la identidad de Slack de cada agente.",
         "detail": "La IA de Slack responde preguntas sobre la mesa con la identidad de Slack de cada agente."
+      },
+      "claude": {
+        "name": "Claude",
+        "provider": "Anthropic",
+        "description": "Claude web, Desktop y Claude Code; cada agente lo conecta por su cuenta.",
+        "detail": "Claude web, Desktop y Claude Code. Cada agente lo conecta por su cuenta y lo autoriza con su identidad de la organización. No necesita Slack.",
+        "disable": "{client} deja de consultar Tasuke Desk desde su siguiente llamada y se revocan las autorizaciones de los agentes que lo conectaron. Si lo habilitas otra vez, cada agente tendrá que autorizarlo de nuevo."
       }
     },
     "allow": "Permitir que {client} consulte Tasuke Desk",
@@ -3972,6 +3979,10 @@
     "toast": {
       "enabled": "{client} quedó habilitado.",
       "disabled": "{client} quedó deshabilitado."
+    },
+    "mcpUrl": {
+      "label": "Dirección del servidor MCP",
+      "hint": "Compártela con los agentes: cada uno la agrega en su {client}."
     }
   },
   "firstSteps": {

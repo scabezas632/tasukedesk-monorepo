@@ -3931,6 +3931,13 @@
         "provider": "Slack",
         "description": "Queries the help desk from Slack with each agent's Slack identity.",
         "detail": "Slack's AI answers questions about the help desk with each agent's Slack identity."
+      },
+      "claude": {
+        "name": "Claude",
+        "provider": "Anthropic",
+        "description": "Claude web, Desktop and Claude Code; each agent connects it on their own.",
+        "detail": "Claude web, Desktop and Claude Code. Each agent connects it on their own and authorizes it with their organization identity. It does not need Slack.",
+        "disable": "{client} stops querying Tasuke Desk from its next call, and the authorizations of the agents who connected it are revoked. If you enable it again, each agent will have to authorize it again."
       }
     },
     "allow": "Allow {client} to query Tasuke Desk",
@@ -3972,6 +3979,10 @@
     "toast": {
       "enabled": "{client} is now enabled.",
       "disabled": "{client} is now disabled."
+    },
+    "mcpUrl": {
+      "label": "MCP server address",
+      "hint": "Share it with the agents: each one adds it to their {client}."
     }
   },
   "firstSteps": {

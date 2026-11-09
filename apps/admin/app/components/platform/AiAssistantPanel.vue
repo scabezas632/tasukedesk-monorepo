@@ -7,7 +7,8 @@ import UiDialog from '../ui/UiDialog.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import AiAssistantMark from './AiAssistantMark.vue';
 import AiAssistantState from './AiAssistantState.vue';
-import { aiAssistantDisplayState, aiAssistantText } from '../../utils/ai-assistants';
+import InstallationCopyField from '../installation/InstallationCopyField.vue';
+import { aiAssistantDisplayState, aiAssistantText, connectsByAddress } from '../../utils/ai-assistants';
 import { formatDate } from '../../utils/format';
 import type { AiAssistantText } from '../../utils/ai-assistants';
 
@@ -16,14 +17,22 @@ import type { AiAssistantText } from '../../utils/ai-assistants';
  * party, and only «Aceptar y habilitar» enables it (the change is recorded with who accepted it). Unchecking asks first in a dialog, «Deshabilitar y revocar»:
  * the client stops at its next call. Slackbot needs the organization's Slack app: without it the box is disabled and says why, with the way to connect it;
  * enabled while Slack is gone it stays enabled, says so, and can always be disabled. The page owns the calls; this panel says what was chosen.
+ * A client each agent connects by the organization's MCP address (Claude, ADR-0103 §9) shows that address to copy once it is enabled (`mcpUrl`, from the BFF's known
+ * origin of the panel, never the browser's address), and its disable dialog says that the agents' authorizations are revoked too (§6).
  */
-const props = defineProps<{ standing: McpClientStanding; busy: boolean; selfHosted: boolean; updatedAt: string | null }>();
+const props = defineProps<{ standing: McpClientStanding; busy: boolean; selfHosted: boolean; updatedAt: string | null; mcpUrl?: string }>();
 const emit = defineEmits<{ enable: []; disable: [] }>();
 const { t, te, locale } = useI18n();
 
 const text = (part: AiAssistantText): string => aiAssistantText(t, te, props.standing.client, part);
 const names = computed(() => ({ client: text('name'), provider: text('provider') }));
 const state = computed(() => aiAssistantDisplayState(props.standing));
+/** The dialog's sentence: the client's own when it has one (a client with grants revokes them), else the one of a client without grants. */
+const disableText = computed(() => {
+  const own = `aiAssistants.clients.${props.standing.client}.disable`;
+  return te(own) ? t(own, names.value) : t('aiAssistants.disable.text', names.value);
+});
+const address = computed(() => (connectsByAddress(props.standing.client) && props.standing.enabled && props.mcpUrl ? props.mcpUrl : undefined));
 
 /** The third-party notice is open: the box reads checked, nothing is enabled until it is accepted. */
 const accepting = ref(false);
@@ -172,6 +181,23 @@ function choose(value: boolean): void {
       </template>
     </UiNotice>
 
+    <div
+      v-if="address"
+      class="assistant__address"
+      data-part="assistant-mcp-url"
+    >
+      <p class="assistant__address-label">
+        {{ t('aiAssistants.mcpUrl.label') }}
+      </p>
+      <InstallationCopyField
+        :label="t('aiAssistants.mcpUrl.label')"
+        :value="address"
+      />
+      <p class="assistant__line">
+        {{ t('aiAssistants.mcpUrl.hint', names) }}
+      </p>
+    </div>
+
     <UiNotice
       v-if="updatedAt"
       tone="fact"
@@ -187,7 +213,7 @@ function choose(value: boolean): void {
       @close="disabling = false"
     >
       <p data-part="assistant-disable-text">
-        {{ t('aiAssistants.disable.text', names) }}
+        {{ disableText }}
       </p>
       <template #footer>
         <UiButton
@@ -241,5 +267,16 @@ function choose(value: boolean): void {
 .assistant__line {
   margin: 0;
   color: var(--color-ink-muted);
+}
+
+.assistant__address {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.assistant__address-label {
+  margin: 0;
+  font-weight: 700;
 }
 </style>

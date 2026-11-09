@@ -29,3 +29,10 @@ export function clientsAfter(view: McpClients, client: string, enabled: boolean)
   const others = view.clients.filter((entry) => entry.client !== client).map((entry) => ({ client: entry.client }));
   return enabled ? [...others, { client }] : others;
 }
+
+/**
+ * ADR-0103 §9: the clients each agent connects by writing the organization's MCP address in it (`<organization address>/v1/mcp`); Slackbot is called by Slack at its
+ * own address and has none to share.
+ */
+const CONNECTS_BY_ADDRESS: ReadonlySet<string> = new Set(['claude']);
+export const connectsByAddress = (client: string): boolean => CONNECTS_BY_ADDRESS.has(client);
