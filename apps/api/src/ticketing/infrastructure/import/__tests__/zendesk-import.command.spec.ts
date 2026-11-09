@@ -15,6 +15,8 @@ import type { TenantId } from '../../../../shared/kernel/tenant-id.js';
 import { IMPORT_REASON } from '../../../application/import-historical-ticket.js';
 import type { ImportHistoricalTicketCommand, ImportHistoricalTicketError, ImportHistoricalTicketOutcome, ImportHistoricalTicketPreview } from '../../../application/import-historical-ticket.js';
 import { QueueZendeskImportRun } from '../../../application/queue-zendesk-import-run.js';
+import type { ImportedTicketReader, ImportedTicketRow, ImportedTicketsQuery } from '../../../application/ports/imported-ticket.reader.js';
+import type { ResyncImportedTicketCommand, ResyncImportedTicketError, ResyncImportedTicketOutcome, ResyncImportedTicketPreview, ResyncPending } from '../../../application/resync-imported-ticket.js';
 import { ZendeskImportRunBatch } from '../zendesk-import-run.batch.js';
 import { runZendeskImportCommand, startGraceTimer } from '../zendesk-import.command.js';
 import type { ZendeskImportCommandIo } from '../zendesk-import.command.js';
@@ -48,6 +50,44 @@ class FakeImporter {
   }
 }
 
+type ResyncAnswer = Result<ResyncImportedTicketOutcome, ResyncImportedTicketError> | Error;
+
+/** The re-sync use case, played: every ticket pending and re-synced with two messages and one image, unless a test scripts another answer. */
+class FakeResyncer {
+  readonly executed: ResyncImportedTicketCommand[] = [];
+  readonly previewed: ResyncImportedTicketCommand[] = [];
+  readonly pendingOf = new Map<string, ResyncPending>();
+  answer: ResyncAnswer | undefined;
+  answers: ResyncAnswer[] = [];
+  onExecute: () => void = () => undefined;
+  pending(command: { readonly ticketId: string }): Promise<Result<ResyncPending, never>> {
+    return Promise.resolve(Ok(this.pendingOf.get(command.ticketId) ?? 'pending'));
+  }
+  execute(command: ResyncImportedTicketCommand): Promise<Result<ResyncImportedTicketOutcome, ResyncImportedTicketError>> {
+    this.executed.push(command);
+    this.onExecute();
+    const answer = this.answers.shift() ?? this.answer;
+    if (answer instanceof Error) return Promise.reject(answer);
+    const { sourceId } = command.record;
+    return Promise.resolve(answer ?? Ok({ outcome: 'resynced', ticketId: `t-${sourceId}`, number: `IBU-${sourceId}`, messages: 2, images: 1, commentsNotFound: [], attachmentsSkipped: [{ commentSourceId: '9', fileName: 'secret-scan.png', reason: 'too_many' }] }));
+  }
+  preview(command: ResyncImportedTicketCommand): Promise<Result<ResyncImportedTicketPreview, never>> {
+    this.previewed.push(command);
+    return Promise.resolve(Ok({ outcome: 'would_resync', ticketId: `t-${command.record.sourceId}`, number: `IBU-${command.record.sourceId}`, messages: 2, images: 1, commentsNotFound: [], attachmentsSkipped: [] }));
+  }
+}
+
+/** The imported tickets of the organization, played: pages of `rows` in their order, each query remembered. */
+class FakeImportedTickets implements ImportedTicketReader {
+  rows: ImportedTicketRow[] = [];
+  readonly queries: ImportedTicketsQuery[] = [];
+  modifiablePage(query: ImportedTicketsQuery): Promise<readonly ImportedTicketRow[]> {
+    this.queries.push(query);
+    const start = query.afterId === undefined ? 0 : this.rows.findIndex((each) => each.id === query.afterId) + 1;
+    return Promise.resolve(this.rows.slice(start, start + query.limit));
+  }
+}
+
 /** The process's signals, played: a test sends one when it wants. */
 class FakeSignals {
   readonly listeners = new Set<(signal: 'SIGINT' | 'SIGTERM') => void>();
@@ -67,6 +107,8 @@ describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-007
   let clock: FakeClock;
   let zendesk: FakeZendesk;
   let importer: FakeImporter;
+  let resyncer: FakeResyncer;
+  let importedTickets: FakeImportedTickets;
   let runs: InMemoryZendeskImportRunRepository;
   let items: InMemoryZendeskImportItemRepository;
   let queue: QueueZendeskImportRun;
@@ -98,6 +140,8 @@ describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-007
         engineOf(new ZendeskImportRunBatch({ runs, items, connections: fixedZendeskRunConnections(connection), importerFor: () => importer, unitOfWork, contexts, clock, logger, ...(fetching === undefined ? {} : { fetchImpl: fetching }), ...(wait === undefined ? {} : { sleep: wait }) })),
       findRun: (runId) => runs.findById(runId),
       items,
+      resyncerFor: () => resyncer,
+      importedTickets,
     };
   };
   const io = (env: NodeJS.ProcessEnv = ENV): ZendeskImportCommandIo => ({
@@ -139,6 +183,8 @@ describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-007
     clock = new FakeClock(new Date('2026-10-22T12:00:00Z'));
     zendesk = new FakeZendesk();
     importer = new FakeImporter();
+    resyncer = new FakeResyncer();
+    importedTickets = new FakeImportedTickets();
     runs = new InMemoryZendeskImportRunRepository();
     items = new InMemoryZendeskImportItemRepository();
     queue = new QueueZendeskImportRun(runs, new InMemoryScheduler(new FakeIdGenerator()), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, new FakeIdGenerator()));
@@ -501,6 +547,138 @@ describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-007
     expect(importer.previewed.map((command) => command.record.sourceId)).toEqual(['101']);
     expect(files.has('state.json')).toBe(false);
     expect(report()).toMatchObject({ dryRun: true, cursor: 'c1', cursorSaved: false, start: { from: 'date', startTime: '2026-01-01T11:30:00.000Z' }, counts: { wouldImport: 1 } });
+  });
+
+  // ADR-0106 §1: the re-sync of the comments already imported, with the connection of an import and no run of the engine.
+  describe('--resync', () => {
+    const resyncArgs = ['--resync', '--organization', 'acme', '--mapping', 'mapping.json', '--report', 'report.json'];
+    const row = (n: number): ImportedTicketRow => ({ id: `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`, number: `IBU-${n}`, sourceId: String(n) });
+    /** Zendesk ticket `id`, open, with one comment: every request reading it by id makes. */
+    const zendeskTicket = (id: number) =>
+      zendesk
+        .on(at(`/api/v2/tickets/${id}.json`), json({ ticket: zdTicket({ id, group_id: null }) }))
+        .on(at(`/api/v2/tickets/${id}/comments.json`), json(commentsPage([zdComment({ plain_body: 'SECRET-BODY' })])))
+        .on(at('/api/v2/email_notifications.json'), json(notificationsPage([])))
+        .on(at(`/api/v2/tickets/${id}/side_conversations.json`), json({ side_conversations: [] }))
+        .on(at('/api/v2/users/show_many.json'), json({ users: [REQUESTER, AGENT] }));
+
+    it.each([
+      ['a start date', ['--start', '2026-01-01']],
+      ['a state file', ['--state', 'state.json']],
+      ['a created-since cutoff', ['--created-since', '2026-01-01']],
+      ['the closed tickets', ['--include-closed']],
+    ])('answers a usage error (64) for %s, which a re-sync has no use for', async (_, extra) => {
+      expect(await run([...resyncArgs, ...extra])).toBe(64);
+      expect(opened).toBe(0);
+    });
+
+    it('re-syncs each imported ticket as the import command, with no run of the engine, writes the report and answers 0', async () => {
+      importedTickets.rows = [row(101), row(102)];
+      zendeskTicket(101);
+      zendeskTicket(102);
+      const queued = vi.spyOn(queue, 'execute');
+
+      expect(await run(resyncArgs)).toBe(0);
+
+      expect(resyncer.executed.map((command) => [command.record.sourceId, command.actor])).toEqual([['101', SYSTEM], ['102', SYSTEM]]);
+      expect(resyncer.executed[0]?.record.comments[0]?.body).toBe('SECRET-BODY');
+      expect(queued).not.toHaveBeenCalled(); // never a stored run: it counts as no import and moves no cursor
+      expect(ranIn).toEqual([TEST_TENANT_ID]);
+      expect(report()).toMatchObject({
+        mode: 'resync',
+        system: 'zendesk',
+        organization: TEST_TENANT_ID,
+        dryRun: false,
+        complete: true,
+        counts: { read: 2, resynced: 2, unchanged: 0, skipped: 0, wouldResync: 0, failed: 0, messages: 4, images: 2 },
+        tickets: [
+          { zendeskId: '101', number: 'IBU-101', outcome: 'resynced', messages: 2, images: 1 },
+          { zendeskId: '102', number: 'IBU-102', outcome: 'resynced', messages: 2, images: 1 },
+        ],
+        attachmentsSkipped: [{ zendeskId: '101', commentId: '9', fileName: 'secret-scan.png', reason: 'too_many' }, { zendeskId: '102', commentId: '9', fileName: 'secret-scan.png', reason: 'too_many' }],
+      });
+      expect(printed()).toMatch(/zendesk_resync_ticket zendeskId=101 number=IBU-101 outcome=resynced messages=2 images=1/);
+      expect(printed()).toMatch(/zendesk_resync_finished dryRun=false complete=true read=2 resynced=2/);
+      for (const secret of ['SECRET-BODY', 'secret-scan.png', REQUESTER.email, ENV.ZENDESK_API_TOKEN]) expect(printed()).not.toContain(secret);
+      expect(closed).toBe(1);
+    });
+
+    it('previews in a dry run: the use case downloads and writes nothing', async () => {
+      importedTickets.rows = [row(101)];
+      zendeskTicket(101);
+      expect(await run([...resyncArgs, '--dry-run'])).toBe(0);
+      expect(resyncer.executed).toEqual([]);
+      expect(resyncer.previewed.map((command) => command.record.sourceId)).toEqual(['101']);
+      expect(report()).toMatchObject({ dryRun: true, complete: true, counts: { read: 1, wouldResync: 1, messages: 2, images: 1 }, tickets: [{ zendeskId: '101', outcome: 'would_resync', messages: 2, images: 1 }] });
+    });
+
+    it('asks Zendesk nothing for a ticket that is up to date or that a re-sync leaves alone', async () => {
+      importedTickets.rows = [row(101), row(102)];
+      resyncer.pendingOf.set(row(101).id, 'up_to_date');
+      resyncer.pendingOf.set(row(102).id, 'answered_in_tasuke');
+      expect(await run(resyncArgs)).toBe(0);
+      expect(zendesk.requests).toEqual([]);
+      expect(report()['tickets']).toEqual([
+        { zendeskId: '101', number: 'IBU-101', outcome: 'unchanged', messages: 0, images: 0 },
+        { zendeskId: '102', number: 'IBU-102', outcome: 'skipped', reason: 'answered_in_tasuke', messages: 0, images: 0 },
+      ]);
+    });
+
+    it('reports a ticket Zendesk no longer has as not found, and the comments it no longer has', async () => {
+      importedTickets.rows = [row(101), row(102)];
+      zendesk.on(at('/api/v2/tickets/101.json'), json({ error: 'RecordNotFound' }, 404));
+      zendeskTicket(102);
+      resyncer.answer = Ok({ outcome: 'resynced', ticketId: 't-102', number: 'IBU-102', messages: 1, images: 0, commentsNotFound: ['7'], attachmentsSkipped: [] });
+      expect(await run(resyncArgs)).toBe(0);
+      expect(report()['tickets']).toEqual([
+        { zendeskId: '101', number: 'IBU-101', outcome: 'skipped', reason: 'not_found', messages: 0, images: 0 },
+        { zendeskId: '102', number: 'IBU-102', outcome: 'resynced', messages: 1, images: 0, commentsNotFound: ['7'] },
+      ]);
+    });
+
+    it('reports a failed ticket by its code, goes on with the next and answers 1', async () => {
+      importedTickets.rows = [row(101), row(102)];
+      zendeskTicket(101);
+      zendeskTicket(102);
+      resyncer.answers = [Err(new ConcurrencyError('Message', 'm-1')), new Error('connection to mongodb://user:secret@db lost')];
+      expect(await run(resyncArgs)).toBe(1);
+      expect(report()).toMatchObject({ complete: false, counts: { read: 2, failed: 2 } });
+      expect(report()['tickets']).toEqual([
+        { zendeskId: '101', number: 'IBU-101', outcome: 'failed', error: 'CONCURRENT_MODIFICATION', messages: 0, images: 0 },
+        { zendeskId: '102', number: 'IBU-102', outcome: 'failed', error: 'Error', messages: 0, images: 0 },
+      ]);
+      expect(printed()).not.toContain('secret@db');
+    });
+
+    it('stops at once when Zendesk refuses the credentials, and answers 1', async () => {
+      importedTickets.rows = [row(101), row(102)];
+      zendesk.on(at('/api/v2/tickets/101.json'), json({ error: 'Couldn\'t authenticate you' }, 401));
+      expect(await run(resyncArgs)).toBe(1);
+      expect(zendesk.requestsTo('/api/v2/tickets/102.json')).toEqual([]);
+      expect(report()).toMatchObject({ complete: false, stopped: 'ZENDESK_UNAUTHORIZED', counts: { read: 0 }, tickets: [] });
+    });
+
+    it('stops between tickets when interrupted, writes what it did and answers 1; running it again goes on', async () => {
+      importedTickets.rows = [row(101), row(102)];
+      zendeskTicket(101);
+      zendeskTicket(102);
+      resyncer.onExecute = () => signals.send('SIGINT');
+      expect(await run(resyncArgs)).toBe(1);
+      expect(resyncer.executed.map((command) => command.record.sourceId)).toEqual(['101']);
+      expect(report()).toMatchObject({ complete: false, stopped: 'INTERRUPTED', counts: { read: 1, resynced: 1 } });
+      expect(signals.listeners.size).toBe(0);
+    });
+
+    it('reads the imported tickets a page at a time, after the last one of the page before', async () => {
+      importedTickets.rows = Array.from({ length: 101 }, (_, index) => row(index + 1));
+      for (const each of importedTickets.rows) resyncer.pendingOf.set(each.id, 'up_to_date');
+      expect(await run(resyncArgs)).toBe(0);
+      expect(importedTickets.queries).toEqual([
+        { system: 'ZENDESK', limit: 100 },
+        { system: 'ZENDESK', limit: 100, afterId: row(100).id },
+      ]);
+      expect(report()).toMatchObject({ counts: { read: 101, unchanged: 101 } });
+    });
   });
 });
 

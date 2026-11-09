@@ -1,7 +1,7 @@
 # ADR-0106: Resincronización de los comentarios ya importados desde Zendesk
 
 - Estado: Aceptada (2026-11-09)
-- Implementación: Pendiente (en curso en `feat/zendesk-import-resync`)
+- Implementación: Completa
 - Decidida por: el dueño del producto, el 2026-11-09. Descartó borrar los tickets y volver a importarlos, y eligió
   resincronizar los comentarios ya importados (pregunta abierta 1 de ADR-0105). En la misma fecha decidió que la
   corra un operador por línea de comandos, por ser un arreglo de una sola vez (punto 1); que solo entren los tickets
