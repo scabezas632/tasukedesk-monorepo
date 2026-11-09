@@ -96,7 +96,8 @@ export class StartOidcSignIn {
 
   async execute(command: StartOidcSignInCommand): Promise<Result<StartedOidcSignIn, StartOidcSignInError>> {
     if (!this.sessionsEnabled) return Err(new TokenExchangeDisabledError());
-    if (command.mcpAuthorization !== undefined && (command.setupCode !== undefined || command.invitation !== undefined)) return Err(new AuthenticationFailedError('SIGN_IN_PURPOSE_MISMATCH'));
+    // An attempt has one purpose: a panel sign-in, the link of an identity (ADR-0102 §4.4) or an MCP authorization (ADR-0103 §2), never two.
+    if (command.mcpAuthorization !== undefined && (command.setupCode !== undefined || command.invitation !== undefined || command.linkAgentId !== undefined)) return Err(new AuthenticationFailedError('SIGN_IN_PURPOSE_MISMATCH'));
     const found = await this.providers.findBySlug(command.provider);
     const usable = found.isSome() && found.unwrap().isUsable() && found.unwrap().oidc() !== undefined ? found.unwrap() : undefined;
     if (usable === undefined) return Err(new AuthenticationFailedError('UNKNOWN_PROVIDER'));

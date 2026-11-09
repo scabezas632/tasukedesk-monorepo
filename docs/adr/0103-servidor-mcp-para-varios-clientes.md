@@ -157,6 +157,8 @@ emisor y una audiencia exclusivos del MCP. Los nombres marcados *(propuesto)* to
   3. La identidad se mapea a un agente **activo**: uno que ya existe, o el que el alta automática de ADR-0046 §13 crearía
      en un ingreso (sin roles ni equipos, así que las herramientas no le devuelven nada). Las invitaciones y los códigos
      de configuración no se aceptan en este flujo.
+     El ingreso del flujo MCP no sincroniza el nombre ni la foto del agente (ADR-0102 §3.2 vale para el ingreso al panel)
+     y nunca completa una vinculación de identidad.
   4. El panel muestra el consentimiento (punto 7), **siempre interactivo**: aunque el proveedor resuelva el ingreso sin
      pantalla (una sesión abierta en Google), el agente aprueba en el panel. La pantalla se sirve con
      `frame-ancestors 'none'` y su envío lleva un token CSRF atado a la transacción.

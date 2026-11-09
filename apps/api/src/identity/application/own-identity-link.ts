@@ -104,7 +104,8 @@ export class CompleteOwnIdentityLink {
     const consumed = await attempts.consume(secrets.digestOf(command.state), clock.now());
     if (consumed.isNone()) return this.refuse('UNKNOWN_SIGN_IN_ATTEMPT');
     const attempt = consumed.unwrap();
-    const mine = actor.type === 'AGENT' && attempt.linkAgentId !== undefined && attempt.tenantId === actor.tenantId && sameAgent(attempt.linkAgentId, actor.agentId);
+    // ADR-0103 §2: an attempt of an MCP authorization never completes a link, whatever else it carries.
+    const mine = actor.type === 'AGENT' && attempt.linkAgentId !== undefined && attempt.mcpAuthorization === undefined && attempt.tenantId === actor.tenantId && sameAgent(attempt.linkAgentId, actor.agentId);
     if (!mine) return this.refuse('UNKNOWN_SIGN_IN_ATTEMPT');
     const found = await providers.findById(attempt.providerId);
     const provider = found.isSome() && found.unwrap().isUsable() ? found.unwrap() : undefined;

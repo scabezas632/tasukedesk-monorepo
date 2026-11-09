@@ -886,5 +886,71 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       await anAgent('acme-entra', false);
       expect(expectErr(await complete.identify({ state: stateOf(await startedFor('ref-1')), code: 'c', mcpAuthorization: 'ref-1' }), AuthenticationFailedError).reason).toBe('AGENT_UNAVAILABLE');
     });
+
+    // User decision 2026-11-09 (ADR-0103 §2): an MCP sign-in only lends the identity to the authorization. ADR-0102 §3.2 is the panel's sign-in alone.
+    it.each([
+      ['OIDC', { kind: 'OIDC' as const }],
+      ['GOOGLE_WORKSPACE', { kind: 'GOOGLE_WORKSPACE' as const, slug: 'google', issuer: GOOGLE_ISSUER, allowedDomains: ['acme.example.com'] }],
+    ])('never takes the name nor the picture of a %s provider: the agent stays as it was and nobody is told of a rename', async (_, overrides) => {
+      await aProvider(overrides);
+      const slug = 'slug' in overrides ? overrides.slug : 'acme-entra';
+      const agentId = await anAgent(slug);
+      const before = (await agents.findById(agentId)).unwrap().toSnapshot();
+      idTokens.claims = { ...(overrides.kind === 'GOOGLE_WORKSPACE' ? { hostedDomain: 'acme.example.com' } : {}), name: 'Ada Lovelace', picture: 'https://lh3.example.com/a/ada.jpg' };
+      const url = new URL(expectOk(await start.execute({ tenantId: TEST_TENANT_ID, provider: slug, redirectUri: CALLBACK, mcpAuthorization: 'ref-1' })).authorizationUrl);
+      lastNonce = url.searchParams.get('nonce') ?? undefined;
+      expectOk(await complete.identify({ state: stateOf(url), code: 'c', mcpAuthorization: 'ref-1' }));
+      expect((await agents.findById(agentId)).unwrap().toSnapshot()).toEqual(before);
+      expect(agents.outbox.filter((event) => event.type === AGENT_RENAMED)).toEqual([]);
+      expect(sessions.snapshots()).toEqual([]); // the picture of the provider lives only on a panel session (ADR-0102 §9.1)
+      expect(await signIns.of(agentId)).toEqual([]); // nor is it a sign-in of the profile (§4.2)
+    });
+
+    describe('never mixed with the link of an identity (ADR-0102 §4.4): an attempt has one purpose', () => {
+      const actorOf = (agentId: string): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [], teamIds: [] });
+      const OTHER = { slug: 'other-sso', issuer: 'https://login.other.example.com' };
+      const linkStarted = async (agentId: string): Promise<URL> => {
+        const url = new URL(expectOk(await linkStart.execute({ actor: actorOf(agentId), provider: 'other-sso', redirectUri: CALLBACK })).authorizationUrl);
+        lastNonce = url.searchParams.get('nonce') ?? undefined;
+        return url;
+      };
+      const identitiesOf = async (agentId: string) => (await agents.findById(agentId)).unwrap().toSnapshot().identities;
+
+      it('refuses to start an attempt that would be both a link and an MCP authorization, and keeps nothing', async () => {
+        await aProvider();
+        const ada = await anAgent();
+        const refused = expectErr(await start.execute({ tenantId: TEST_TENANT_ID, provider: 'acme-entra', redirectUri: CALLBACK, mcpAuthorization: 'ref-1', linkAgentId: ada }), AuthenticationFailedError);
+        expect(refused.reason).toBe('SIGN_IN_PURPOSE_MISMATCH');
+        expect(attempts.attempts.size).toBe(0);
+      });
+
+      it('never binds an MCP authorization with the return of a link, nor completes a link with the return of an MCP sign-in', async () => {
+        await aProvider();
+        await aProvider(OTHER);
+        const ada = await anAgent();
+        idTokens.claims = { subject: 'subject-at-the-other-provider' };
+        expect(expectErr(await complete.identify({ state: stateOf(await linkStarted(ada)), code: 'c', mcpAuthorization: 'ref-1' }), AuthenticationFailedError).reason).toBe('UNKNOWN_SIGN_IN_ATTEMPT');
+        const mcp = new URL(expectOk(await start.execute({ tenantId: TEST_TENANT_ID, provider: 'other-sso', redirectUri: CALLBACK, mcpAuthorization: 'ref-1' })).authorizationUrl);
+        lastNonce = mcp.searchParams.get('nonce') ?? undefined;
+        expect(expectErr(await linkComplete.execute({ actor: actorOf(ada), state: stateOf(mcp), code: 'c' }), IdentityLinkRefusedError).reason).toBe('UNKNOWN_SIGN_IN_ATTEMPT');
+        expect(await identitiesOf(ada)).toEqual([{ provider: 'acme-entra', subject: SUBJECT }]);
+        expect(tokenClient.redeemed).toEqual([]);
+      });
+
+      it('refuses a stored attempt that somehow carries both purposes, at either door', async () => {
+        await aProvider();
+        await aProvider(OTHER);
+        const ada = await anAgent();
+        idTokens.claims = { subject: 'subject-at-the-other-provider' };
+        const both = async (): Promise<string> => {
+          const url = await linkStarted(ada);
+          for (const [key, attempt] of attempts.attempts) attempts.attempts.set(key, { ...attempt, mcpAuthorization: 'ref-1' });
+          return stateOf(url);
+        };
+        expectErr(await linkComplete.execute({ actor: actorOf(ada), state: await both(), code: 'c' }), IdentityLinkRefusedError);
+        expectErr(await complete.identify({ state: await both(), code: 'c', mcpAuthorization: 'ref-1' }), AuthenticationFailedError);
+        expect(await identitiesOf(ada)).toEqual([{ provider: 'acme-entra', subject: SUBJECT }]);
+      });
+    });
   });
 });

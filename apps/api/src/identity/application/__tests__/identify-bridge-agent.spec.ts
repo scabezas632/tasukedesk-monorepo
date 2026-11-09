@@ -9,7 +9,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
-import { Agent } from '../../domain/agent.js';
+import { Agent, AGENT_RENAMED } from '../../domain/agent.js';
 import { AuthenticationFailedError, RateLimitedError } from '../../domain/identity.errors.js';
 import type { IdentityProviderUnavailableError } from '../../domain/identity.errors.js';
 import { IdentifyBridgeAgent } from '../identify-bridge-agent.js';
@@ -54,5 +54,15 @@ describe('IdentifyBridgeAgent (ADR-0103 §2 step 2: the bridge signs in for an M
     const { agents } = await agentsWith(true);
     const identify = new IdentifyBridgeAgent(admissionOf({ verifier: verifierOf(Ok(IDENTITY), { count: 0 }), agents, identityLimiter: new BudgetRateLimiter(0) }));
     expectErr(await identify.execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }), RateLimitedError);
+  });
+
+  // User decision 2026-11-09 (ADR-0103 §2): ADR-0102 §3.2 is the panel's sign-in alone; an MCP sign-in only lends the identity to the authorization.
+  it('never takes the name of the hand-off: the agent stays as it was and nobody is told of a rename', async () => {
+    const { agents, agentId } = await agentsWith(true);
+    const before = (await agents.findById(agentId)).unwrap().toSnapshot();
+    const events = agents.outbox.length;
+    expectOk(await new IdentifyBridgeAgent(admissionOf({ verifier: verifierOf(Ok({ ...IDENTITY, name: 'Ada Lovelace' }), { count: 0 }), agents })).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' }));
+    expect((await agents.findById(agentId)).unwrap().toSnapshot()).toEqual(before);
+    expect(agents.outbox.slice(events).filter((event) => event.type === AGENT_RENAMED)).toEqual([]);
   });
 });

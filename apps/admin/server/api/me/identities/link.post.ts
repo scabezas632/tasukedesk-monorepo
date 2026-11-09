@@ -12,6 +12,6 @@ export default defineEventHandler(async (event) => {
   const { authorizationUrl } = await callApi(event, (client, options) => client.profileStartLink({ provider, redirectUri: oidcCallbackUrl(panelOrigin(event)) }, options));
   const state = authorizationState(authorizationUrl);
   if (state === undefined) return throwProblem(event, new TasukeApiError({ status: 502, code: 'UNKNOWN' }));
-  await (await oidcStateSession(event)).update({ state, returnTo: undefined, provider, invitation: undefined, link: true });
+  await (await oidcStateSession(event)).update({ state, returnTo: undefined, provider, invitation: undefined, link: true, mcp: undefined });
   return { authorizationUrl };
 });
