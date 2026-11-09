@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock, TTL_SAFE_EPOCH } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryMcpGrantRepository } from '../../../../test/in-memory/in-memory-mcp-grant.repository.js';
@@ -34,6 +34,10 @@ describe('ListOwnMcpGrants and RevokeOwnMcpGrant', () => {
     clock = new FakeClock(TTL_SAFE_EPOCH);
     contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
     grants = new InMemoryMcpGrantRepository();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('lists the live grants of the agent with the name of their client, when they were connected and last renewed', async () => {
@@ -90,7 +94,7 @@ describe('ListOwnMcpGrants and RevokeOwnMcpGrant', () => {
     const grant = await issue(ADA, CLAUDE_WEB_CLIENT_ID, 1);
     const save = grants.save.bind(grants);
     let raced = false;
-    grants.save = async (candidate) => {
+    vi.spyOn(grants, 'save').mockImplementation(async (candidate) => {
       if (!raced) {
         raced = true;
         const rotated = (await grants.findById(grant.id)).unwrap();
@@ -98,7 +102,7 @@ describe('ListOwnMcpGrants and RevokeOwnMcpGrant', () => {
         expectOk(await save(rotated));
       }
       return save(candidate);
-    };
+    });
     expectOk(await new RevokeOwnMcpGrant(grants, contexts).execute({ actor: actorOf(ADA), grantId: grant.id }));
     expect((await grants.findById(grant.id)).unwrap().toSnapshot().revokedReason).toBe('REVOKED_BY_AGENT');
   });
@@ -107,10 +111,10 @@ describe('ListOwnMcpGrants and RevokeOwnMcpGrant', () => {
     const grant = await issue(ADA, CLAUDE_WEB_CLIENT_ID, 1);
     const before = grants.snapshots();
     let saves = 0;
-    grants.save = () => {
+    vi.spyOn(grants, 'save').mockImplementation(() => {
       saves += 1;
       return Promise.resolve(Err(new ConcurrencyError('McpGrant', grant.id)));
-    };
+    });
     expectErr(await new RevokeOwnMcpGrant(grants, contexts).execute({ actor: actorOf(ADA), grantId: grant.id }), ConcurrencyError);
     expect([saves, grants.snapshots()]).toEqual([3, before]);
   });
@@ -119,10 +123,10 @@ describe('ListOwnMcpGrants and RevokeOwnMcpGrant', () => {
     const grant = await issue(ADA, CLAUDE_WEB_CLIENT_ID, 1);
     const failure = new InvalidMcpGrantDataError('agentId');
     let saves = 0;
-    grants.save = () => {
+    vi.spyOn(grants, 'save').mockImplementation(() => {
       saves += 1;
       return Promise.resolve(Err(failure as unknown as ConcurrencyError)); // the port promises a conflict only; the use case must not loop on anything else
-    };
+    });
     const result = await new RevokeOwnMcpGrant(grants, contexts).execute({ actor: actorOf(ADA), grantId: grant.id });
     expect([result.isErr() && result.unwrapErr(), saves]).toEqual([failure, 1]);
   });

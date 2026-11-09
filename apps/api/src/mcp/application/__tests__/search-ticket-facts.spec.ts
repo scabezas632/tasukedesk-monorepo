@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { InMemoryTicketFactsReader } from '../../../../test/in-memory/in-memory-ticket-facts.reader.js';
+import { expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { ListTicketsError, ListTicketsQuery, TicketListItem, TicketPage } from '../../../ticketing/application/list-tickets.js';
-import { TicketListNotAllowedError } from '../../../ticketing/domain/ticketing.errors.js';
+import { InvalidTicketQueryError, TicketListNotAllowedError } from '../../../ticketing/domain/ticketing.errors.js';
 import { SearchTicketFacts } from '../search-ticket-facts.js';
+import type { TicketSearchFilters, TicketSearchView } from '../search-ticket-facts.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
 const AGENT = '00000000-0000-7000-8000-0000000000a1';
@@ -51,6 +54,9 @@ describe('SearchTicketFacts', () => {
   let asked: ListTicketsQuery[];
   let prefixes: Record<string, string>;
   let query: SearchTicketFacts;
+  let logger: FakeAppLogger;
+  /** The search of an actor whose list answers: what a refusal of the actor or the scope also answers. */
+  const search = async (q: { actor: ActorRef; filters: TicketSearchFilters }): Promise<TicketSearchView> => expectOk(await query.execute(q));
 
   beforeEach(() => {
     facts = new InMemoryTicketFactsReader();
@@ -60,15 +66,17 @@ describe('SearchTicketFacts', () => {
     page = Ok({ items: [itemOf(1), itemOf(2)], nextCursor: null });
     asked = [];
     prefixes = { BIL: PRODUCT, OTH: '00000000-0000-7000-8000-0000000000b2' };
+    logger = new FakeAppLogger();
     query = new SearchTicketFacts({
       tickets: { execute: (q) => (asked.push(q), Promise.resolve(page)) },
       facts,
       products: { idOfPrefix: (prefix: string): Promise<Option<string>> => Promise.resolve(prefix in prefixes ? Some(prefixes[prefix] as string) : None) },
+      logger,
     });
   });
 
   it('asks the panel list as the agent, with the filters translated and at most 10 rows in the panel order', async () => {
-    await query.execute({ actor: agent, filters: { product: 'BIL', statusCategories: ['OPEN', 'ON_HOLD'], assignedToMe: true, number: 'BIL-1', priorities: ['URGENT'], breached: true, slaAtRisk: true } });
+    await search({ actor: agent, filters: { product: 'BIL', statusCategories: ['OPEN', 'ON_HOLD'], assignedToMe: true, number: 'BIL-1', priorities: ['URGENT'], breached: true, slaAtRisk: true } });
 
     expect(asked).toEqual([
       { actor: agent, sort: 'triage', limit: 10, productId: PRODUCT, statusCategories: ['OPEN', 'ON_HOLD'], assignees: ['me'], number: 'BIL-1', priorities: ['URGENT'], breached: true, slaAtRisk: true },
@@ -76,13 +84,13 @@ describe('SearchTicketFacts', () => {
   });
 
   it('asks without filters for no filters, and treats false flags as no filter', async () => {
-    await query.execute({ actor: agent, filters: { assignedToMe: false, breached: false, slaAtRisk: false } });
+    await search({ actor: agent, filters: { assignedToMe: false, breached: false, slaAtRisk: false } });
 
     expect(asked).toEqual([{ actor: agent, sort: 'triage', limit: 10 }]);
   });
 
   it('answers each row as facts, names in place of ids, with its SLA standing', async () => {
-    const view = await query.execute({ actor: agent, filters: {} });
+    const view = await search({ actor: agent, filters: {} });
 
     expect(view).toEqual({
       productId: null,
@@ -107,7 +115,7 @@ describe('SearchTicketFacts', () => {
   });
 
   it('names the product it filtered by, for the link', async () => {
-    expect((await query.execute({ actor: agent, filters: { product: 'BIL' } })).productId).toBe(PRODUCT);
+    expect((await search({ actor: agent, filters: { product: 'BIL' } })).productId).toBe(PRODUCT);
   });
 
   it('answers no SLA for a row without clocks, and leaves out a row whose facts are gone', async () => {
@@ -115,15 +123,15 @@ describe('SearchTicketFacts', () => {
     delete (withoutSla as { sla?: unknown }).sla;
     page = Ok({ items: [withoutSla, itemOf(3)], nextCursor: null });
 
-    const view = await query.execute({ actor: agent, filters: {} });
+    const view = await search({ actor: agent, filters: {} });
 
     expect(view.tickets.map((ticket) => [ticket.number, ticket.sla])).toEqual([['BIL-1', null]]);
   });
 
   it('answers an unknown prefix exactly like a search with no matches, without asking the list', async () => {
-    const unknown = await query.execute({ actor: agent, filters: { product: 'ZZZ' } });
+    const unknown = await search({ actor: agent, filters: { product: 'ZZZ' } });
     page = Ok({ items: [], nextCursor: null });
-    const empty = await query.execute({ actor: agent, filters: { product: 'BIL' } });
+    const empty = await search({ actor: agent, filters: { product: 'BIL' } });
 
     expect(unknown).toEqual({ productId: null, tickets: [] });
     expect(empty.tickets).toEqual(unknown.tickets);
@@ -131,21 +139,31 @@ describe('SearchTicketFacts', () => {
   });
 
   it('answers a product the agent has no role in exactly like an unknown prefix: nothing says it exists', async () => {
-    const elsewhere = await query.execute({ actor: agent, filters: { product: 'OTH' } });
-    const unknown = await query.execute({ actor: agent, filters: { product: 'ZZZ' } });
+    const elsewhere = await search({ actor: agent, filters: { product: 'OTH' } });
+    const unknown = await search({ actor: agent, filters: { product: 'ZZZ' } });
 
     expect(elsewhere).toEqual(unknown);
     expect(asked).toEqual([]);
   });
 
   it('answers nothing to anyone but an agent, before reading anything', async () => {
-    expect(await query.execute({ actor: customer, filters: {} })).toEqual({ productId: null, tickets: [] });
+    expect(await search({ actor: customer, filters: {} })).toEqual({ productId: null, tickets: [] });
     expect(asked).toEqual([]);
   });
 
-  it('answers nothing when the list refuses the actor', async () => {
+  it('answers nothing when the list refuses the actor, and logs nothing', async () => {
     page = Err(new TicketListNotAllowedError());
 
-    expect((await query.execute({ actor: agent, filters: {} })).tickets).toEqual([]);
+    expect(await search({ actor: agent, filters: {} })).toEqual({ productId: null, tickets: [] });
+    expect(logger.errors).toEqual([]);
+  });
+
+  it('fails when the list refuses the query for anything but the actor, with one log line that names only the error', async () => {
+    page = Err(new InvalidTicketQueryError('number'));
+
+    const result = await query.execute({ actor: agent, filters: { product: 'BIL', number: 'BIL-1' } });
+
+    expect(result.isErr() && result.unwrapErr()).toBeInstanceOf(InvalidTicketQueryError);
+    expect(logger.errors).toEqual([{ event: 'mcp_ticket_search_failed', fields: { errorName: 'InvalidTicketQueryError' } }]);
   });
 });

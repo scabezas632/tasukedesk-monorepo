@@ -1,10 +1,16 @@
-import { searchTicketsToolResultSchema } from '@tasuke/contracts';
+import { MCP_TOOL_ROWS, searchTicketsToolResultSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { InMemoryTicketFactsReader } from '../../../../../test/in-memory/in-memory-ticket-facts.reader.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../../shared/kernel/actor-ref.js';
-import type { TicketRowFactsView, TicketSearchFilters, TicketSearchView } from '../../../application/search-ticket-facts.js';
+import { Err, None, Ok, Some } from '../../../../shared/kernel/result.js';
+import type { Result } from '../../../../shared/kernel/result.js';
+import type { TicketListItem } from '../../../../ticketing/application/list-tickets.js';
+import { InvalidTicketQueryError } from '../../../../ticketing/domain/ticketing.errors.js';
+import { SearchTicketFacts } from '../../../application/search-ticket-facts.js';
+import type { SearchTicketFactsError, TicketRowFactsView, TicketSearchFilters, TicketSearchView } from '../../../application/search-ticket-facts.js';
 import { McpToolServer } from '../../protocol/mcp-server.js';
 import type { McpCallContext } from '../../protocol/mcp-tool.js';
 import { searchTicketsTool } from '../search-tickets.tool.js';
@@ -33,12 +39,12 @@ const row: TicketRowFactsView = {
 /** ADR-0077 §2–§3: `search_tickets` through the protocol core: closed arguments, facts only, at most 10 rows and the link «ver todo en el panel». */
 describe('the search_tickets tool', () => {
   let asked: { actor: ActorRef; filters: TicketSearchFilters }[];
-  let answer: TicketSearchView;
+  let answer: Result<TicketSearchView, SearchTicketFactsError>;
   let server: McpToolServer;
 
   beforeEach(() => {
     asked = [];
-    answer = { tickets: [row], productId: null };
+    answer = Ok({ tickets: [row], productId: null });
     server = new McpToolServer([searchTicketsTool({ execute: (q) => (asked.push(q), Promise.resolve(answer)) })], { clock: new FakeClock(), logger: new FakeAppLogger(), version: '1.0.0' });
   });
 
@@ -85,7 +91,7 @@ describe('the search_tickets tool', () => {
   });
 
   it('names the product in the link by its id, as the panel reads it', async () => {
-    answer = { tickets: [], productId: PRODUCT };
+    answer = Ok({ tickets: [], productId: PRODUCT });
 
     expect(searchTicketsToolResultSchema.parse((await call({ product: 'BIL' })).structuredContent).url).toBe(`https://desk.example.com/inbox?product=${PRODUCT}`);
   });
@@ -95,6 +101,34 @@ describe('the search_tickets tool', () => {
 
     expect(parsed.url).toBeNull();
     expect(parsed.tickets[0]?.url).toBeNull();
+  });
+
+  it('answers a search the list could not run as a tool error whose text names nothing', async () => {
+    answer = Err(new InvalidTicketQueryError('number'));
+
+    const result = await call({ number: 'BIL-7' });
+
+    expect(result).toEqual({ content: [{ type: 'text', text: 'The tool could not answer this time. Try again later.' }], isError: true });
+  });
+
+  it('caps the rows it asks with the cap of its own output schema, so a full page always fits', async () => {
+    const itemOf = (n: number) => ({ id: `ticket-${n}`, number: `BIL-${n}`, productId: PRODUCT, statusCategory: 'OPEN', priority: 'HIGH' }) as TicketListItem;
+    const facts = new InMemoryTicketFactsReader();
+    const items = Array.from({ length: MCP_TOOL_ROWS + 1 }, (_, n) => itemOf(n));
+    for (const item of items) facts.put({ ticketId: item.id, number: item.number, productName: 'Billing', subject: 'Invoice', contactName: 'Jane Doe', companyName: null, statusName: 'Abierto', topicName: null, assigneeName: null });
+    const limits: (number | undefined)[] = [];
+    const search = new SearchTicketFacts({
+      tickets: { execute: (q) => (limits.push(q.limit), Promise.resolve(Ok({ items: items.slice(0, q.limit), nextCursor: null }))) },
+      facts,
+      products: { idOfPrefix: (prefix) => Promise.resolve(prefix === 'BIL' ? Some(PRODUCT) : None) },
+      logger: new FakeAppLogger(),
+    });
+    server = new McpToolServer([searchTicketsTool(search)], { clock: new FakeClock(), logger: new FakeAppLogger(), version: '1.0.0' });
+
+    const result = await call({});
+
+    expect(result.isError).toBe(false);
+    expect([limits, searchTicketsToolResultSchema.parse(result.structuredContent).tickets.length]).toEqual([[MCP_TOOL_ROWS], MCP_TOOL_ROWS]);
   });
 
   it.each([[{ q: 'invoice' }], [{ product: 'Billing' }], [{ limit: 50 }]])('refuses %j before the query is asked', async (args) => {

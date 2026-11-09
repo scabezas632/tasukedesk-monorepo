@@ -1,6 +1,7 @@
 import { searchTicketsToolArgumentsSchema, searchTicketsToolResultSchema } from '@tasuke/contracts';
 import type { SearchTicketsToolArguments, SearchTicketsToolResult } from '@tasuke/contracts';
 import type { SearchTicketFacts, TicketSearchView } from '../../application/search-ticket-facts.js';
+import { MCP_TOOL_UNAVAILABLE_TEXT } from '../protocol/mcp-tool.js';
 import type { McpCallContext, McpTool, McpToolOutcome } from '../protocol/mcp-tool.js';
 import { panelLink, ticketFactsOutput } from './tool-output.js';
 
@@ -29,7 +30,9 @@ export function searchTicketsTool(query: Pick<SearchTicketFacts, 'execute'>): Mc
     output: searchTicketsToolResultSchema,
     async call(args: unknown, ctx: McpCallContext): Promise<McpToolOutcome> {
       const filters = args as SearchTicketsToolArguments; // parsed with `input` by the server before the call
-      const view = await query.execute({ actor: ctx.actor, filters });
+      const searched = await query.execute({ actor: ctx.actor, filters });
+      if (searched.isErr()) return { kind: 'refused', reason: 'unavailable', text: MCP_TOOL_UNAVAILABLE_TEXT }; // the use case logged it by its name
+      const view = searched.unwrap();
       const result: SearchTicketsToolResult = { tickets: view.tickets.map((row) => ticketFactsOutput(row, ctx.panelUrl)), url: seeAllOf(filters, view, ctx.panelUrl) };
       return { kind: 'ok', data: result };
     },

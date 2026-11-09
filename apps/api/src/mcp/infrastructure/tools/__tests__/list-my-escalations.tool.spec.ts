@@ -62,6 +62,12 @@ describe('the list_my_escalations tool', () => {
     expect(listMyEscalationsToolResultSchema.parse((await call(args)).structuredContent).url).toBe(url);
   });
 
+  it('links the plain queue page when the one team\'s queue is empty: the panel opens a team only in its own product, which no row names then', async () => {
+    answer = { escalations: [], queueTeamId: TEAM };
+
+    expect(listMyEscalationsToolResultSchema.parse((await call({ view: 'teams' })).structuredContent).url).toBe('https://desk.example.com/escalations');
+  });
+
   it('answers no links without the panel address', async () => {
     const parsed = listMyEscalationsToolResultSchema.parse((await call({}, { actor, client: 'slackbot' })).structuredContent);
 

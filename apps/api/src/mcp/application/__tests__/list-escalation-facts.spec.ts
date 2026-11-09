@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { EscalationSummaryRow, ListMyHelpDeskEscalationsQuery, ListTeamEscalationsQuery } from '../../../escalations/application/escalation-queries.js';
 import { EscalationQueueNotAllowedError } from '../../../escalations/domain/escalation.errors.js';
@@ -53,17 +54,28 @@ describe('ListEscalationFacts', () => {
   let helpDeskAsked: ListMyHelpDeskEscalationsQuery[];
   let queueAsked: ListTeamEscalationsQuery[];
   let query: ListEscalationFacts;
+  let logger: FakeAppLogger;
+  let failingQueues: Set<string>;
 
   beforeEach(() => {
+    logger = new FakeAppLogger();
+    failingQueues = new Set();
     helpDeskPage = Ok({ items: [rowOf('e1', SPECIALISTS)], nextCursor: null });
     queues = {};
     helpDeskAsked = [];
     queueAsked = [];
     query = new ListEscalationFacts({
       helpDesk: { execute: (q) => (helpDeskAsked.push(q), Promise.resolve(helpDeskPage)) },
-      teamQueue: { execute: (q) => (queueAsked.push(q), Promise.resolve(queues[q.teamId] ?? Err(new EscalationQueueNotAllowedError()))) },
+      teamQueue: {
+        execute: (q) => {
+          queueAsked.push(q);
+          if (failingQueues.has(q.teamId)) return Promise.reject(new TypeError(`${CANARY} store down for ${q.teamId}`));
+          return Promise.resolve(queues[q.teamId] ?? Err(new EscalationQueueNotAllowedError()));
+        },
+      },
       teams: names({ [SPECIALISTS]: 'Finance', [BACKEND]: 'Backend' }),
       agents: { displayNameOf: names({ [TAKER]: 'Tomás' }).nameOf },
+      logger,
     });
   });
 
@@ -101,6 +113,24 @@ describe('ListEscalationFacts', () => {
     expect(helpDeskAsked).toEqual([]);
     expect(view.escalations.map((row) => row.escalationId)).toEqual(['e1', 'e2', 's5', 's4', 's3', 's2', 's1', 's0', 'e9', 'e5']);
     expect(view.escalations.map((row) => row.teamName).slice(0, 2)).toEqual(['Backend', 'Finance']);
+  });
+
+  it('skips a queue whose read fails, as the other teams\' queues still answer, with one log line that names only the error', async () => {
+    queues[BACKEND] = Ok({ items: [rowOf('e3', BACKEND)], nextCursor: null });
+    failingQueues.add(SPECIALISTS);
+
+    const view = await query.execute({ actor: agent, view: 'teams' });
+
+    expect(view.escalations.map((row) => row.escalationId)).toEqual(['e3']);
+    expect(logger.errors).toEqual([{ event: 'mcp_escalation_queue_failed', fields: { errorName: 'TypeError' } }]);
+    expect(JSON.stringify(logger.errors)).not.toContain(SPECIALISTS);
+  });
+
+  it('logs nothing for a queue the agent may not read: it is skipped as empty', async () => {
+    queues[BACKEND] = Ok({ items: [rowOf('e3', BACKEND)], nextCursor: null });
+
+    expect((await query.execute({ actor: agent, view: 'teams' })).escalations.map((row) => row.escalationId)).toEqual(['e3']);
+    expect(logger.errors).toEqual([]);
   });
 
   it('names the team of the queue for the link when the agent is in exactly one team', async () => {

@@ -83,12 +83,17 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
     {
       provide: SearchTicketFacts,
       useFactory: (tickets: ListTickets, facts: TicketFactsReader, products: ProductRepository) =>
-        new SearchTicketFacts({ tickets, facts, products: { idOfPrefix: async (prefix) => (await products.findByPrefix(prefix)).map((product) => product.id) } }),
+        new SearchTicketFacts({
+          tickets,
+          facts,
+          products: { idOfPrefix: async (prefix) => (await products.findByPrefix(prefix)).map((product) => product.id) },
+          logger: new NestAppLogger('Mcp'),
+        }),
       inject: [ListTickets, TICKET_FACTS_READER, PRODUCT_REPOSITORY],
     },
     {
       provide: ListEscalationFacts,
-      useFactory: (helpDesk: ListMyHelpDeskEscalations, teamQueue: ListTeamEscalations, teams: TeamDirectory, agents: AgentDirectory) => new ListEscalationFacts({ helpDesk, teamQueue, teams, agents }),
+      useFactory: (helpDesk: ListMyHelpDeskEscalations, teamQueue: ListTeamEscalations, teams: TeamDirectory, agents: AgentDirectory) => new ListEscalationFacts({ helpDesk, teamQueue, teams, agents, logger: new NestAppLogger('Mcp') }),
       inject: [ListMyHelpDeskEscalations, ListTeamEscalations, TICKET_TEAM_DIRECTORY, TICKET_AGENT_DIRECTORY],
     },
     {

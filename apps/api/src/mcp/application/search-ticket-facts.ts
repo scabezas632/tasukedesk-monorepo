@@ -1,10 +1,13 @@
+import { MCP_TOOL_ROWS } from '@tasuke/contracts';
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { ListTicketsError, ListTicketsQuery, TicketListItem, TicketPage } from '../../ticketing/application/list-tickets.js';
 import type { TicketFactsReader } from '../../ticketing/application/ports/ticket-facts.reader.js';
 import type { TicketPriority } from '../../ticketing/domain/ticket-vocabulary.js';
-import { MAX_TOOL_ROWS } from './get-ticket-facts.js';
+import { TicketListNotAllowedError } from '../../ticketing/domain/ticketing.errors.js';
 import type { TicketFactsView } from './get-ticket-facts.js';
 
 /** The closed filters of `search_tickets` (ADR-0077 §2), already parsed by the tool's schema. The product is named by its ticket prefix (decided 2026-11-09). */
@@ -33,29 +36,34 @@ export interface SearchTicketFactsDeps {
   readonly facts: TicketFactsReader;
   /** The product of the organization with that exact ticket prefix. */
   readonly products: { idOfPrefix(prefix: string): Promise<Option<string>> };
+  readonly logger: AppLogger;
 }
+
+/** What the list may refuse besides the actor: a search the tool's schema let through and the list did not take (a bug), so the tool answers an error. */
+export type SearchTicketFactsError = Exclude<ListTicketsError, TicketListNotAllowedError>;
 
 const NOTHING: TicketSearchView = { tickets: [], productId: null };
 
 /**
  * The `search_tickets` tool of ADR-0077 §2 (`ListTickets`), as the agent who asks: «buscar» is filtering with closed filters, never text. The list decides
  * what the agent may see, inside the query, so a ticket the agent may not see is simply not a row. A prefix that names no product, and one that names a
- * product the agent has no role in, answer exactly like a search with no matches, without asking the list: nothing says which products exist. At most 10
- * rows, in the panel's default order (`triage`), so the link «ver todo en el panel» opens on the same first rows. It writes nothing.
+ * product the agent has no role in, answer exactly like a search with no matches, without asking the list: nothing says which products exist. So does a
+ * list that refuses the actor or its scope; any other refusal is returned, logged by its name only. At most `MCP_TOOL_ROWS` rows (the cap of the tool's
+ * output schema too), in the panel's default order (`triage`), so the link «ver todo en el panel» opens on the same first rows. It writes nothing.
  */
 export class SearchTicketFacts {
   constructor(private readonly deps: SearchTicketFactsDeps) {}
 
-  async execute(query: { readonly actor: ActorRef; readonly filters: TicketSearchFilters }): Promise<TicketSearchView> {
+  async execute(query: { readonly actor: ActorRef; readonly filters: TicketSearchFilters }): Promise<Result<TicketSearchView, SearchTicketFactsError>> {
     const { actor, filters } = query;
-    if (actor.type !== 'AGENT') return NOTHING;
+    if (actor.type !== 'AGENT') return Ok(NOTHING);
     const productId = filters.product === undefined ? undefined : await this.productOf(actor, filters.product);
-    if (productId === null) return NOTHING;
+    if (productId === null) return Ok(NOTHING);
 
     const listed = await this.deps.tickets.execute({
       actor,
       sort: 'triage',
-      limit: MAX_TOOL_ROWS,
+      limit: MCP_TOOL_ROWS,
       ...(productId === undefined ? {} : { productId }),
       ...(filters.statusCategories === undefined ? {} : { statusCategories: filters.statusCategories }),
       ...(filters.assignedToMe === true ? { assignees: ['me'] } : {}),
@@ -64,9 +72,14 @@ export class SearchTicketFacts {
       ...(filters.breached === true ? { breached: true } : {}),
       ...(filters.slaAtRisk === true ? { slaAtRisk: true } : {}),
     });
-    if (listed.isErr()) return NOTHING; // a list refuses only an actor who is no agent, or a filter the tool's schema already refused
-    const rows = await Promise.all(listed.unwrap().items.slice(0, MAX_TOOL_ROWS).map((item) => this.rowOf(item)));
-    return { tickets: rows.filter((row): row is TicketRowFactsView => row !== undefined), productId: productId ?? null };
+    if (listed.isErr()) {
+      const refused = listed.unwrapErr();
+      if (refused instanceof TicketListNotAllowedError) return Ok(NOTHING);
+      this.deps.logger.error('mcp_ticket_search_failed', { errorName: refused.name });
+      return Err(refused);
+    }
+    const rows = await Promise.all(listed.unwrap().items.slice(0, MCP_TOOL_ROWS).map((item) => this.rowOf(item)));
+    return Ok({ tickets: rows.filter((row): row is TicketRowFactsView => row !== undefined), productId: productId ?? null });
   }
 
   /** The id of the product with that prefix when the agent holds a role in it; `null` otherwise, whether it exists or not. */

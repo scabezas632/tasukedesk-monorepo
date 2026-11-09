@@ -1,3 +1,4 @@
+import { MCP_TOOL_ROWS } from '@tasuke/contracts';
 import type { EscalationSummaryRow } from '../../escalations/application/escalation-queries.js';
 import type { EscalatedTicketNotFoundError } from '../../escalations/domain/escalation.errors.js';
 import type { EscalationState } from '../../escalations/domain/escalation.js';
@@ -11,9 +12,6 @@ import type { AgentDirectory } from '../../ticketing/application/ports/agent.dir
 import type { TicketFactsReader } from '../../ticketing/application/ports/ticket-facts.reader.js';
 import type { TicketPriority } from '../../ticketing/domain/ticket-vocabulary.js';
 import { TicketNotFoundError } from '../../ticketing/domain/ticketing.errors.js';
-
-/** ADR-0077 §2: a tool answers at most 10 rows. */
-export const MAX_TOOL_ROWS = 10;
 
 /** ADR-0077 §3: an escalation as facts: never its reason, summary, questions, answers, notes or closing text, nor the subjects of its tickets. */
 export interface EscalationFactsView {
@@ -82,7 +80,7 @@ export class GetTicketFacts {
     if (found.isNone()) return Err(new TicketNotFoundError());
     const facts = found.unwrap();
     const listed = await this.deps.escalations.execute({ actor, ticketId });
-    const rows = listed.isOk() ? listed.unwrap().slice(0, MAX_TOOL_ROWS) : [];
+    const rows = listed.isOk() ? listed.unwrap().slice(0, MCP_TOOL_ROWS) : [];
     return Ok({
       ticketId,
       productId: view.productId,

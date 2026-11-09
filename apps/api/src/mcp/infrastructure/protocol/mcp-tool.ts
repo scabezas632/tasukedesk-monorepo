@@ -13,8 +13,14 @@ export interface McpCallContext {
   readonly panelUrl?: string | undefined;
 }
 
-/** Why a tool answered no data: a closed reason for the log and a fixed text for the assistant, never built from what the call carried. */
-export type McpToolRefusalReason = 'not_found';
+/**
+ * Why a tool answered no data: a closed reason for the log and a fixed text for the assistant, never built from what the call carried. `not_found` is a
+ * denial that answers like nothing; `unavailable` is a query the tool could not run, logged by the use case under its own event.
+ */
+export type McpToolRefusalReason = 'not_found' | 'unavailable';
+
+/** The text of `unavailable`: it names no argument, error, team or product, so nothing reaches the assistant but that it may try again. */
+export const MCP_TOOL_UNAVAILABLE_TEXT = 'The tool could not answer this time. Try again later.';
 
 export type McpToolOutcome =
   | { readonly kind: 'ok'; readonly data: Record<string, unknown> }

@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { McpToolServer } from '../src/mcp/infrastructure/protocol/mcp-server.js';
 import { GET_TICKET_NOT_FOUND_TEXT } from '../src/mcp/infrastructure/tools/get-ticket.tool.js';
 import { MCP_TOOL_SERVER } from '../src/mcp/mcp.tokens.js';
+import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
+import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { captureLogs } from './support/log-capture.js';
 import { inTenant, TEST_TENANT_ID } from './support/tenant.js';
@@ -142,6 +144,31 @@ describe('the MCP tool layer through the app', () => {
     expect(searchTicketsToolResultSchema.parse(nobody.structuredContent)).toEqual({ tickets: [], url: 'https://desk.example.com/inbox' });
   });
 
+  it('narrows the search to one exact ticket number, as the panel\'s list does', async () => {
+    const first = await aTicket();
+    const second = await aTicket();
+
+    const found = searchTicketsToolResultSchema.parse((await searchTickets(await agentOf(w.ada, w.productA), { number: first.number })).structuredContent);
+
+    expect(found.tickets.map((row) => row.number)).toEqual([first.number]);
+    expect(found.tickets.map((row) => row.number)).not.toContain(second.number);
+    expect(found.url).toBe('https://desk.example.com/inbox'); // the number never rides the link (the panel's `q` is its text box)
+  });
+
+  it('narrows the search to the tickets assigned to the agent who asks, and links «Asignados a mí»', async () => {
+    const mine = await aTicket();
+    const other = await aTicket();
+    await w.as(w.http.put(`/v1/tickets/${mine.id}/assignee`), w.agent(w.ada)).send({ agentId: w.ada }).expect(200);
+
+    const ada = await agentOf(w.ada, w.productA);
+    const assigned = searchTicketsToolResultSchema.parse((await searchTickets(ada, { assignedToMe: true })).structuredContent);
+    const everything = searchTicketsToolResultSchema.parse((await searchTickets(ada, {})).structuredContent);
+
+    expect(assigned.tickets.map((row) => [row.number, row.assignee])).toEqual([[mine.number, 'Ada Lovelace']]);
+    expect(assigned.url).toBe('https://desk.example.com/assigned');
+    expect(everything.tickets.map((row) => row.number).sort()).toEqual([mine.number, other.number].sort());
+  });
+
   it('refuses free text and unknown filters with the fixed text that repeats nothing', async () => {
     for (const args of [{ q: 'invoice' }, { subject: 'invoice' }, { product: 'Product AAA' }, { statusCategories: ['Abierto'] }]) {
       const refused = await searchTickets(await agentOf(w.ada, w.productA), args);
@@ -188,5 +215,32 @@ describe('the MCP tool layer through the app', () => {
     for (const view of ['all', 'assigned', 'opened', 'teams']) {
       expect(listMyEscalationsToolResultSchema.parse((await listMyEscalations(outsider, { view })).structuredContent).escalations).toEqual([]);
     }
+  });
+});
+
+/** ADR-0077 §2, ADR-0074 §1: «SLA en riesgo» of `search_tickets` is the panel's own `slaAtRisk`, so a ticket enters it when its at-risk notice runs. */
+describe('the search_tickets SLA filter through the app', () => {
+  const w = ticketingWorld({ scheduler: { enabled: false } }); // the runner is driven by hand, on the fake clock
+  const to = (iso: string) => w.clock.advance({ milliseconds: Date.parse(iso) - w.clock.now().getTime() });
+  const open = async (): Promise<{ id: string; number: string }> =>
+    (await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ subject: 'Invoice', body: SECRET_BODY }).expect(201)).body as { id: string; number: string };
+  const search = async (args: Record<string, unknown>) => {
+    const actor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, tenantAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) };
+    const server = w.app.get<McpToolServer>(MCP_TOOL_SERVER);
+    const answer = (await inTenant(TEST_TENANT_ID, () => server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'search_tickets', arguments: args } }, { actor, client: 'slackbot' }))) as unknown as {
+      result: { structuredContent?: unknown };
+    };
+    return searchTicketsToolResultSchema.parse(answer.result.structuredContent).tickets.map((row) => row.number);
+  };
+
+  it('answers only the tickets whose SLA is at risk or breached', async () => {
+    to('2036-06-02T14:00:00.000Z'); // Monday 10:00 in Santiago: first response (8 business hours) due 18:00 (22:00Z)
+    const late = await open();
+    to('2036-06-02T22:30:00.000Z'); // 18:30: `late` breached; `fresh` opens after hours, due the next business day
+    const fresh = await open();
+    await w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER).runDue(); // the at-risk notices run
+
+    expect(await search({ slaAtRisk: true })).toEqual([late.number]);
+    expect((await search({})).sort()).toEqual([late.number, fresh.number].sort());
   });
 });

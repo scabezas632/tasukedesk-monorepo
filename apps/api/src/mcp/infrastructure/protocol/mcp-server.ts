@@ -2,7 +2,7 @@ import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { z } from 'zod';
 import type { AppLogger, LogFields } from '../../../shared/application/app-logger.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
-import type { McpCallContext, McpTool } from './mcp-tool.js';
+import type { McpCallContext, McpTool, McpToolRefusalReason } from './mcp-tool.js';
 
 /** ADR-0103 §1: the protocol versions Claude uses, newest first. The server echoes a supported one and answers its latest to any other. */
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18'] as const;
@@ -48,7 +48,7 @@ export interface McpToolServerDeps {
   readonly version: string;
 }
 
-type Outcome = 'ok' | 'not_found' | 'invalid_arguments' | 'error';
+type Outcome = 'ok' | McpToolRefusalReason | 'invalid_arguments' | 'error';
 
 class ToolFault extends Error {
   constructor(readonly errorName: string) {

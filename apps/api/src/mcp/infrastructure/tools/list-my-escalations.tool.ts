@@ -6,13 +6,15 @@ import { escalationFactsOutput, panelLink } from './tool-output.js';
 
 /**
  * The link «ver todo en el panel» (ADR-0077 §2): «Mis derivaciones» in the view asked (its `scope`), or the queue of the agent's teams. The queue page shows
- * one team at a time: the link names it, and its product, as the Slack Home does, when the agent is in exactly one team; otherwise the panel opens the
+ * one team at a time, of the product in use, and ignores a `teamId` of another product: the link names the team, and its product, as the Slack Home does,
+ * when the agent is in exactly one team and a row names that product. Otherwise (several teams, or an empty queue) it is the plain page, which opens the
  * agent's first team of the product in use.
  */
 function seeAllOf(view: McpEscalationView, list: EscalationFactsList, panelUrl: string | undefined): string | null {
   if (view !== 'teams') return panelLink(panelUrl, '/my-escalations', view === 'all' ? [] : [['scope', view]]);
-  if (list.queueTeamId === null) return panelLink(panelUrl, '/escalations');
-  return panelLink(panelUrl, '/escalations', [['teamId', list.queueTeamId]], list.escalations[0]?.productId ?? null);
+  const productId = list.escalations[0]?.productId;
+  if (list.queueTeamId === null || productId === undefined) return panelLink(panelUrl, '/escalations');
+  return panelLink(panelUrl, '/escalations', [['teamId', list.queueTeamId]], productId);
 }
 
 /** `list_my_escalations` (ADR-0077 §2): the escalations that concern the agent, as facts (§3), read as the agent who asks. */
