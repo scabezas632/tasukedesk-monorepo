@@ -75,8 +75,14 @@ export class MongoIntegrationSettings implements IntegrationSettings {
     return { clients, updatedAt: setting.updatedAt, updatedBy: fromBinary(setting.updatedBy) };
   }
 
+  /**
+   * The list this build knows replaces its own entries; an entry of a client this build does not know (written by a newer build, before a rollback) is kept as
+   * it was, so a save here never erases what the newer build enabled (it stays off and invisible for this build). Read, then written: a change made in between
+   * by another save is lost to this one, the same last-change-wins as two saves of one build.
+   */
   async configureMcpClients(clients: readonly McpClientEntry[], at: Date, agentId: string): Promise<void> {
-    const value = clients.map((entry) => ({ client: entry.client }));
+    const unknown = ((await this.settings.findOne({}))?.mcpClients?.value ?? []).filter((entry) => !isMcpClientId(entry.client)).map((entry) => ({ client: entry.client }));
+    const value = [...clients.map((entry) => ({ client: entry.client })), ...unknown];
     await this.settings.updateOne({}, { $set: { mcpClients: { value, updatedAt: at, updatedBy: toBinary(agentId) } } }, { upsert: true });
   }
 }

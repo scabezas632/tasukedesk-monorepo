@@ -99,6 +99,20 @@ describe('MongoIntegrationSettings', () => {
       expect(await inTenant(TEST_TENANT_ID, () => store.mcpClients())).toEqual({ clients: [], updatedAt: FIRST, updatedBy: ADMIN });
     });
 
+    it('keeps the entries of a client this build does not know (written by a newer one) across its own save, without enabling them here', async () => {
+      // A newer build enabled a client this one does not know; the deployment was then rolled back to this build.
+      await model.collection.insertOne({ tenantId: toBinary(TEST_TENANT_ID), mcpClients: { value: [{ client: 'slackbot' }, { client: 'future-client' }], updatedAt: FIRST, updatedBy: toBinary(ADMIN) } });
+
+      await inTenant(TEST_TENANT_ID, async () => {
+        expect(await store.mcpClients()).toEqual({ clients: [{ client: 'slackbot' }], updatedAt: FIRST, updatedBy: ADMIN });
+        await store.configureMcpClients([{ client: 'claude' }], LATER, OTHER);
+        expect(await store.mcpClients()).toEqual({ clients: [{ client: 'claude' }], updatedAt: LATER, updatedBy: OTHER });
+      });
+
+      const raw = await model.collection.findOne({});
+      expect(raw?.['mcpClients']).toEqual({ value: [{ client: 'claude' }, { client: 'future-client' }], updatedAt: LATER, updatedBy: toBinary(OTHER) });
+    });
+
     it('keeps each organization apart', async () => {
       await inTenant(TEST_TENANT_ID, () => store.configureMcpClients([{ client: 'slackbot' }], FIRST, ADMIN));
 
