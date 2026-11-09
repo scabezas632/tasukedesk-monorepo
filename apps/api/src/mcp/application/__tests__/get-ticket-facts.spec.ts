@@ -123,7 +123,7 @@ describe('GetTicketFacts', () => {
       topicName: 'Invoices',
       assigneeName: 'Ana',
       sla: { firstResponse: 'BREACHED', resolution: 'AT_RISK' },
-      escalations: [{ escalationId: ESCALATION, state: 'IN_PROGRESS', teamName: 'Finance', level: 2, assigneeName: 'Tomás', sla: { take: 'ON_TIME', resolve: 'ON_TIME' }, linkedTickets: 2 }],
+      escalations: [{ escalationId: ESCALATION, productId: PRODUCT, state: 'IN_PROGRESS', teamName: 'Finance', level: 2, assigneeName: 'Tomás', sla: { take: 'ON_TIME', resolve: 'ON_TIME' }, linkedTickets: 2 }],
     });
     expect(JSON.stringify(view)).not.toContain(CANARY);
   });

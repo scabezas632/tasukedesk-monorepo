@@ -1,7 +1,7 @@
 # ADR-0077: Servidor MCP de solo lectura para consultar la mesa desde Slackbot
 
 - Estado: Aceptada
-- Implementación: Parcial (capa de herramientas y get_ticket según ADR-0103; la puerta de Slackbot en `/v1/mcp/slack` con el verificador del punto 5, el secreto de firma sellado (`PUT /v1/installation/slack/signing-secret`), el manifiesto con `mcp:connect` y `mcp_servers` mientras Slackbot está habilitado, el campo del secreto de firma en «Instalación › Slack» y el rechazo de habilitar Slackbot sin ese secreto; el OAuth por agente del punto 6, generalizado por ADR-0103, en la puerta `/v1/mcp` con sus metadatos de recurso protegido (RFC 9728) y las «IAs conectadas» del perfil del agente; los límites de ritmo por agente de las dos puertas se cuentan en Mongo, compartidos entre réplicas; faltan el spike de Slack y las otras dos herramientas)
+- Implementación: Parcial (capa de herramientas y get_ticket según ADR-0103; la puerta de Slackbot en `/v1/mcp/slack` con el verificador del punto 5, el secreto de firma sellado (`PUT /v1/installation/slack/signing-secret`), el manifiesto con `mcp:connect` y `mcp_servers` mientras Slackbot está habilitado, el campo del secreto de firma en «Instalación › Slack» y el rechazo de habilitar Slackbot sin ese secreto; el OAuth por agente del punto 6, generalizado por ADR-0103, en la puerta `/v1/mcp` con sus metadatos de recurso protegido (RFC 9728) y las «IAs conectadas» del perfil del agente; los límites de ritmo por agente de las dos puertas se cuentan en Mongo, compartidos entre réplicas; `search_tickets` y `list_my_escalations` según ADR-0103, en las dos puertas; falta el spike de Slack)
 - Decidida por: el dueño del producto (la dirección, el 2026-10-20, anotada en [11](../11-oportunidades-y-paridad.md):
   servidor MCP por agente, Slackbot como cliente preferido para el piloto, sin IA externa ni claves de API; las preguntas
   abiertas y la aceptación del ADR, el 2026-10-21, que entra en el piloto: ver «Preguntas abiertas»).
@@ -132,7 +132,7 @@ en la versión alojada, y no devuelve texto escrito por personas ni notas intern
 
 | Herramienta *(propuesta)* | Caso de uso | Argumentos | Devuelve |
 |---|---|---|---|
-| `search_tickets` | `ListTickets` | producto, categorías de estado, `assignedToMe`, número exacto, prioridad, `breached`, `slaAtRisk` | filas de la bandeja (punto 3) |
+| `search_tickets` | `ListTickets` | producto (por su prefijo de tickets, `IBU`; decidido por el dueño del producto el 2026-11-09), categorías de estado, `assignedToMe`, número exacto, prioridad, `breached`, `slaAtRisk` | filas de la bandeja (punto 3) |
 | `get_ticket` | `GetTicket`, más `ListTicketEscalations` | número del ticket (`IBU-1042`) | el ticket y sus derivaciones como hechos (punto 3) |
 | `list_my_escalations` | `ListMyHelpDeskEscalations` (mesa de ayuda) y `ListTeamEscalations` de cada equipo del agente | vista («Asignadas a mí», «Todas», «Derivé yo», o la cola de mis equipos) | filas de derivación (punto 3) |
 

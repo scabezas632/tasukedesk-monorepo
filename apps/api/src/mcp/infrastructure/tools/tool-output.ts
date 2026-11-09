@@ -1,3 +1,4 @@
+import type { EscalationFactsView } from '../../application/get-ticket-facts.js';
 import type { TicketRowFactsView } from '../../application/search-ticket-facts.js';
 
 /**
@@ -24,5 +25,18 @@ export function ticketFactsOutput(view: TicketRowFactsView, panelUrl: string | u
     assignee: view.assigneeName,
     sla: view.sla === null ? null : { firstResponse: view.sla.firstResponse, resolution: view.sla.resolution },
     url: panelLink(panelUrl, `/inbox/${encodeURIComponent(view.ticketId)}`, [], view.productId),
+  };
+}
+
+/** An escalation as the strict whitelist of ADR-0077 §3: each field named, nothing passed through. */
+export function escalationFactsOutput(view: EscalationFactsView, panelUrl: string | undefined) {
+  return {
+    state: view.state,
+    team: view.teamName,
+    level: view.level,
+    assignee: view.assigneeName,
+    sla: view.sla === null ? null : { take: view.sla.take, resolve: view.sla.resolve },
+    linkedTickets: view.linkedTickets,
+    url: panelLink(panelUrl, `/escalations/${encodeURIComponent(view.escalationId)}`, [], view.productId),
   };
 }

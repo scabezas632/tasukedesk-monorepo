@@ -1,4 +1,4 @@
-import { getTicketToolResultSchema, searchTicketsToolResultSchema } from '@tasuke/contracts';
+import { getTicketToolResultSchema, listMyEscalationsToolResultSchema, searchTicketsToolResultSchema } from '@tasuke/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { McpToolServer } from '../src/mcp/infrastructure/protocol/mcp-server.js';
 import { GET_TICKET_NOT_FOUND_TEXT } from '../src/mcp/infrastructure/tools/get-ticket.tool.js';
@@ -41,6 +41,7 @@ describe('the MCP tool layer through the app', () => {
     expect(answer.result.tools.map(({ name, title, annotations }) => ({ name, title, readOnly: annotations.readOnlyHint }))).toEqual([
       { name: 'get_ticket', title: 'Get a ticket', readOnly: true },
       { name: 'search_tickets', title: 'Search tickets', readOnly: true },
+      { name: 'list_my_escalations', title: 'List my escalations', readOnly: true },
     ]);
   });
 
@@ -146,6 +147,46 @@ describe('the MCP tool layer through the app', () => {
       const refused = await searchTickets(await agentOf(w.ada, w.productA), args);
       expect(refused.isError).toBe(true);
       expect(JSON.stringify(refused)).not.toMatch(/invoice|Product AAA|Abierto/u);
+    }
+  });
+
+  const listMyEscalations = async (actor: ActorRef, args: Record<string, unknown>) =>
+    ((await rpc(actor, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_my_escalations', arguments: args } })) as unknown as { result: { content: { text: string }[]; structuredContent?: unknown; isError: boolean } }).result;
+
+  it('lists the escalations that concern each agent as facts: the help desk\'s views and the queue of the receiving team, logging no argument', async () => {
+    const ticket = await aTicket();
+    const specialists = (await w.teamIdsOf(w.grace))[0] as string;
+    await w.as(w.http.post(`/v1/tickets/${ticket.id}/escalations`), w.agent(w.ada)).send({ teamId: specialists, reason: 'Canary reason', summary: 'Canary summary: card 4242' }).expect(201);
+    const ada = await agentOf(w.ada, w.productA);
+    const grace = await agentOf(w.grace, w.productA);
+    logs.start();
+
+    const asked = [await listMyEscalations(ada, {}), await listMyEscalations(ada, { view: 'opened' }), await listMyEscalations(grace, { view: 'teams' })];
+
+    for (const result of asked) {
+      expect(result.isError).toBe(false);
+      const listed = listMyEscalationsToolResultSchema.parse(result.structuredContent);
+      expect(listed.escalations).toHaveLength(1);
+      expect(listed.escalations[0]).toMatchObject({ state: 'PENDING', team: 'Facturación', level: 2, assignee: null, linkedTickets: 1 });
+      expect(listed.escalations[0]?.url).toMatch(new RegExp(`^https://desk\\.example\\.com/escalations/[0-9a-f-]+\\?product=${w.productA}$`, 'u'));
+      expect(JSON.stringify(result)).not.toMatch(/Canary reason|Canary summary|4242|Canary body|Canary internal note/u);
+      expect(JSON.stringify(result)).not.toContain(ticket.number);
+    }
+    expect(listMyEscalationsToolResultSchema.parse(asked[1]?.structuredContent).url).toBe('https://desk.example.com/my-escalations?scope=opened');
+    expect(listMyEscalationsToolResultSchema.parse((await listMyEscalations(grace, {})).structuredContent).escalations).toEqual([]); // no help desk team
+    logs.expectCaptured();
+    expect(logs.lines.find((entry) => entry.includes('tool=list_my_escalations'))).toContain('outcome=ok');
+    for (const secret of ['opened', 'teams', ticket.number, 'Canary']) expect(logs.lines.join('\n')).not.toContain(secret);
+  });
+
+  it('never lists an escalation of a product the agent has no role in, in any view', async () => {
+    const ticket = await aTicket();
+    const specialists = (await w.teamIdsOf(w.grace))[0] as string;
+    await w.as(w.http.post(`/v1/tickets/${ticket.id}/escalations`), w.agent(w.ada)).send({ teamId: specialists, reason: 'Canary reason', summary: 'Canary summary' }).expect(201);
+    const outsider = await agentOf(w.bob, w.productB);
+
+    for (const view of ['all', 'assigned', 'opened', 'teams']) {
+      expect(listMyEscalationsToolResultSchema.parse((await listMyEscalations(outsider, { view })).structuredContent).escalations).toEqual([]);
     }
   });
 });

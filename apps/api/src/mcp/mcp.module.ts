@@ -4,7 +4,7 @@ import type { CompanyRepository } from '../contacts/domain/company.repository.js
 import type { ContactRepository } from '../contacts/domain/contact.repository.js';
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { COMPANY_REPOSITORY, CONTACT_REPOSITORY } from '../contacts/contacts.tokens.js';
-import { ListTicketEscalations } from '../escalations/application/escalation-queries.js';
+import { ListMyHelpDeskEscalations, ListTeamEscalations, ListTicketEscalations } from '../escalations/application/escalation-queries.js';
 import { EscalationsModule } from '../escalations/escalations.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { TICKET_AGENT_DIRECTORY } from '../identity/identity.tokens.js';
@@ -38,6 +38,7 @@ import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
 import { TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
 import { GetTicketFacts } from './application/get-ticket-facts.js';
+import { ListEscalationFacts } from './application/list-escalation-facts.js';
 import { SearchTicketFacts } from './application/search-ticket-facts.js';
 import { McpSigningKeys } from './application/mcp-signing-keys.js';
 import type { McpSigningKeyRingRepository } from './domain/mcp-signing-key-ring.repository.js';
@@ -48,13 +49,14 @@ import type { McpSigningKeyRingDoc } from './infrastructure/persistence/mcp-sign
 import { MongoMcpSigningKeyRingRepository } from './infrastructure/persistence/mongo-mcp-signing-key-ring.repository.js';
 import { McpToolServer } from './infrastructure/protocol/mcp-server.js';
 import { getTicketTool } from './infrastructure/tools/get-ticket.tool.js';
+import { listMyEscalationsTool } from './infrastructure/tools/list-my-escalations.tool.js';
 import { searchTicketsTool } from './infrastructure/tools/search-tickets.tool.js';
 import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REPOSITORY, MCP_TOOL_SERVER, TICKET_FACTS_READER } from './mcp.tokens.js';
 
 /**
  * ADR-0103 §1, ADR-0077 §1: the common read-only tool layer of the MCP server, an inbound adapter that turns each tool call into a query of an existing use
  * case as the agent. No gate yet: `/v1/mcp/slack` (slice 2) and `/v1/mcp` (slice 3c) will authenticate the agent and hand the call to `MCP_TOOL_SERVER`.
- * `search_tickets` reads the panel's `ListTickets` (slice 4). The shared ticket facts reader is wired here until Slack reads it too (ADR-0104 §4). It also holds the MCP key ring of each organization (ADR-0103 §3, Firma)
+ * `search_tickets` reads the panel's `ListTickets` and `list_my_escalations` its «Mis derivaciones» and team queues (slice 4). The shared ticket facts reader is wired here until Slack reads it too (ADR-0104 §4). It also holds the MCP key ring of each organization (ADR-0103 §3, Firma)
  * and the access tokens signed with it, for the authorization server (slice 3b) and the `/v1/mcp` gate (slice 3c).
  */
 @Module({
@@ -85,10 +87,19 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
       inject: [ListTickets, TICKET_FACTS_READER, PRODUCT_REPOSITORY],
     },
     {
+      provide: ListEscalationFacts,
+      useFactory: (helpDesk: ListMyHelpDeskEscalations, teamQueue: ListTeamEscalations, teams: TeamDirectory, agents: AgentDirectory) => new ListEscalationFacts({ helpDesk, teamQueue, teams, agents }),
+      inject: [ListMyHelpDeskEscalations, ListTeamEscalations, TICKET_TEAM_DIRECTORY, TICKET_AGENT_DIRECTORY],
+    },
+    {
       provide: MCP_TOOL_SERVER,
-      useFactory: (clock: Clock, ticket: GetTicketFacts, search: SearchTicketFacts) =>
-        new McpToolServer([getTicketTool(ticket), searchTicketsTool(search)], { clock, logger: new NestAppLogger('Mcp'), version: parseMigrationsEnv(process.env).appVersion ?? '0.0.0' }),
-      inject: [CLOCK, GetTicketFacts, SearchTicketFacts],
+      useFactory: (clock: Clock, ticket: GetTicketFacts, search: SearchTicketFacts, escalations: ListEscalationFacts) =>
+        new McpToolServer([getTicketTool(ticket), searchTicketsTool(search), listMyEscalationsTool(escalations)], {
+          clock,
+          logger: new NestAppLogger('Mcp'),
+          version: parseMigrationsEnv(process.env).appVersion ?? '0.0.0',
+        }),
+      inject: [CLOCK, GetTicketFacts, SearchTicketFacts, ListEscalationFacts],
     },
     {
       provide: MCP_SIGNING_KEY_RING_MODEL,

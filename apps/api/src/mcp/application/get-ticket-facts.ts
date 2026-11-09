@@ -18,6 +18,8 @@ export const MAX_TOOL_ROWS = 10;
 /** ADR-0077 §3: an escalation as facts: never its reason, summary, questions, answers, notes or closing text, nor the subjects of its tickets. */
 export interface EscalationFactsView {
   readonly escalationId: string;
+  /** The product it belongs to, for its link. */
+  readonly productId: string;
   readonly state: EscalationState;
   readonly teamName: string | null;
   readonly level: number;
@@ -95,23 +97,31 @@ export class GetTicketFacts {
       topicName: facts.topicName,
       assigneeName: facts.assigneeName,
       sla: view.sla === undefined ? null : { firstResponse: view.sla.firstResponse.standing, resolution: view.sla.resolution.standing },
-      escalations: await Promise.all(rows.map((row) => this.escalationOf(row))),
+      escalations: await Promise.all(rows.map((row) => escalationFactsOf(row, this.deps))),
     });
   }
+}
 
-  private async escalationOf(row: EscalationSummaryRow): Promise<EscalationFactsView> {
-    const [teamName, assigneeName] = await Promise.all([
-      this.deps.teams.nameOf(row.teamId).then(nameOr),
-      row.takerId === null ? Promise.resolve(null) : this.deps.agents.displayNameOf(row.takerId).then(nameOr),
-    ]);
-    return {
-      escalationId: row.id,
-      state: row.state,
-      teamName,
-      level: row.level,
-      assigneeName,
-      sla: row.sla === null ? null : { take: row.sla.take.standing, resolve: row.sla.resolve.standing },
-      linkedTickets: row.ticketIds.length,
-    };
-  }
+/** The names an escalation's facts need. */
+export interface EscalationFactsNames {
+  readonly teams: { nameOf(teamId: string): Promise<Option<string>> };
+  readonly agents: AgentDirectory;
+}
+
+/** ADR-0077 §3: a row of a list of escalations as facts: names in place of ids, the count of its tickets and never a text a person wrote. */
+export async function escalationFactsOf(row: EscalationSummaryRow, names: EscalationFactsNames): Promise<EscalationFactsView> {
+  const [teamName, assigneeName] = await Promise.all([
+    names.teams.nameOf(row.teamId).then(nameOr),
+    row.takerId === null ? Promise.resolve(null) : names.agents.displayNameOf(row.takerId).then(nameOr),
+  ]);
+  return {
+    escalationId: row.id,
+    productId: row.productId,
+    state: row.state,
+    teamName,
+    level: row.level,
+    assigneeName,
+    sla: row.sla === null ? null : { take: row.sla.take.standing, resolve: row.sla.resolve.standing },
+    linkedTickets: row.ticketIds.length,
+  };
 }

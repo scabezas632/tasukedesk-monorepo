@@ -86,12 +86,17 @@ describe('the OAuth gate of the MCP, POST /v1/mcp, and its Protected Resource Me
     expect((listed.body as { result: { tools: Array<{ name: string; annotations: unknown }> } }).result.tools).toEqual([
       expect.objectContaining({ name: 'get_ticket', annotations: expect.objectContaining({ readOnlyHint: true, destructiveHint: false }) }),
       expect.objectContaining({ name: 'search_tickets', title: 'Search tickets', annotations: expect.objectContaining({ readOnlyHint: true, destructiveHint: false }) }),
+      expect.objectContaining({ name: 'list_my_escalations', title: 'List my escalations', annotations: expect.objectContaining({ readOnlyHint: true, destructiveHint: false }) }),
     ]);
     const called = await http.post('/v1/mcp').set(bearer(token)).send(rpc('tools/call', { name: 'get_ticket', arguments: { number: 'IBU-404' } })).expect(200);
     expect(called.body).toMatchObject({ id: 1, result: { isError: true } }); // Ada has no role: a ticket she cannot see is not found
     for (const args of [{}, { product: 'IBU', breached: true }]) {
       const searched = await http.post('/v1/mcp').set(bearer(token)).send(rpc('tools/call', { name: 'search_tickets', arguments: args })).expect(200);
       expect(searched.body).toMatchObject({ id: 1, result: { isError: false, structuredContent: { tickets: [] } } }); // nothing she may see
+    }
+    for (const view of ['all', 'teams']) {
+      const listed = await http.post('/v1/mcp').set(bearer(token)).send(rpc('tools/call', { name: 'list_my_escalations', arguments: { view } })).expect(200);
+      expect(listed.body).toMatchObject({ id: 1, result: { isError: false, structuredContent: { escalations: [] } } });
     }
     await http.post('/v1/mcp').set(bearer(token)).send(rpc('notifications/initialized', {}, null)).expect(202);
   });

@@ -151,6 +151,7 @@ describe('the Slackbot MCP gate: POST /v1/mcp/slack', () => {
       expect((list.body as { result: { tools: { name: string; annotations: { readOnlyHint: boolean } }[] } }).result.tools.map((tool) => [tool.name, tool.annotations.readOnlyHint])).toEqual([
         ['get_ticket', true],
         ['search_tickets', true],
+        ['list_my_escalations', true],
       ]);
 
       const call = await signed(rpc(3, 'tools/call', { name: 'get_ticket', arguments: { number: ticket.number } })).expect(200);
@@ -164,6 +165,9 @@ describe('the Slackbot MCP gate: POST /v1/mcp/slack', () => {
       const found = searchTicketsToolResultSchema.parse((searched.body as { result: { structuredContent: unknown } }).result.structuredContent);
       expect(found.tickets.map((row) => [row.number, row.subject])).toEqual([[ticket.number, "Write to [customer's e-mail] about the invoice"]]);
       for (const secret of [SECRET_EMAIL, SECRET_NOTE, SECRET_BODY, 'ada@acme.example.com']) expect(JSON.stringify(searched.body)).not.toContain(secret);
+
+      const escalations = await signed(rpc(5, 'tools/call', { name: 'list_my_escalations', arguments: { view: 'assigned' } })).expect(200);
+      expect((escalations.body as { result: { isError: boolean; structuredContent: unknown } }).result).toMatchObject({ isError: false, structuredContent: { escalations: [], url: `${PANEL}/my-escalations?scope=assigned` } });
 
       logs.expectCaptured();
       const line = logs.lines.find((entry) => entry.includes('mcp_tool_called'));
