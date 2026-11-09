@@ -17,6 +17,22 @@ export class Jar {
   header(): string {
     return [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
   }
+  /** A cookie another origin set on this browser (the API's binding cookie of an MCP authorization, ADR-0103 §2). */
+  set(name: string, value: string): void {
+    this.cookies.set(name, value);
+  }
+  /** A cookie the browser does not send with a request, e.g. a `SameSite=Lax` one on a cross-site form POST. */
+  without(name: string): Jar {
+    const copy = new Jar();
+    for (const [key, value] of this.cookies) if (key !== name) copy.set(key, value);
+    return copy;
+  }
+  has(name: string): boolean {
+    return this.cookies.has(name);
+  }
+  names(): string[] {
+    return [...this.cookies.keys()];
+  }
 }
 
 export const panelOrigin = (): string => new URL(url('/')).origin;

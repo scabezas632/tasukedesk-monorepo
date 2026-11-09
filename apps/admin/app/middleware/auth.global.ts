@@ -8,5 +8,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (to.path === '/login') return loggedIn.value ? navigateTo(signedInDestination(to.query.returnTo, to.hash)) : undefined;
   if (to.path === '/setup') return loggedIn.value ? navigateTo('/') : undefined; // ADR-0052: the setup screen is for nobody signed in yet
   if (to.path === '/invitation') return undefined; // ADR-0069 §6: whoever opens an invitation link signs in from it, with or without a session in this browser
+  if (to.path === '/oauth/consent' || to.path === '/oauth/error') return undefined; // ADR-0103 §2: an MCP authorization signs in through a provider anyway, with or without a session
   if (!loggedIn.value) return navigateTo(loginLocation(to.fullPath)); // T18: the sign-in lands back on this page, query and fragment included
 });

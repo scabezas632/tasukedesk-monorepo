@@ -1,4 +1,5 @@
 import type { H3Event } from 'h3';
+import type { McpSignInMarker } from './mcp-authorization';
 import { PANEL_COOKIES, panelCookieName, securePanel } from './session-tenant';
 
 /**
@@ -9,7 +10,8 @@ import { PANEL_COOKIES, panelCookieName, securePanel } from './session-tenant';
 export const oidcStateSession = (event: H3Event) =>
   // T4: also the slug of the provider the sign-in started with and whether it was an invitation, so a failed return knows where to land (never the invitation's value).
   // ADR-0102 §4.4: `link` marks the attempt of a signed-in agent linking another identity, which the callback finishes for that agent instead of opening a session.
-  useSession<{ state?: string; returnTo?: string; provider?: string; invitation?: boolean; link?: boolean }>(event, {
+  // ADR-0103 §2: a sign-in started for an MCP authorization also seals its marker (the transaction and this browser's binding), bound to its state (`mcpMarkerOf`).
+  useSession<{ state?: string; returnTo?: string; provider?: string; invitation?: boolean; link?: boolean; mcp?: McpSignInMarker }>(event, {
     // S9: `__Host-tasuke-oidc` on an https panel (Secure, on `/`, no Domain: no other subdomain can set or read it); today's name and path on local http.
     name: panelCookieName(PANEL_COOKIES.oidcState.name, useRuntimeConfig(event)),
     password: useRuntimeConfig(event).session.password,

@@ -44,6 +44,8 @@ export const PANEL_COOKIES = {
   loginState: { name: 'tasuke-login', path: '/api/auth' },
   /** The state of a code-flow sign-in (`oidcStateSession`). */
   oidcState: { name: 'tasuke-oidc', path: '/auth/oidc' },
+  /** The CSRF token of one MCP consent (`mcpConsentSession`, ADR-0103 §2), named after its transaction. */
+  mcpConsent: { name: 'tasuke-mcp-consent', path: '/' },
 } as const;
 
 /** The name of the panel's session cookie for this configuration: what the session plugin gives nuxt-auth-utils and what the auth gate takes out of a request. */

@@ -1,4 +1,5 @@
 import type { H3Event } from 'h3';
+import type { McpSignInMarker } from './mcp-authorization';
 import { PANEL_COOKIES, panelCookieName, securePanel } from './session-tenant';
 
 /**
@@ -7,7 +8,9 @@ import { PANEL_COOKIES, panelCookieName, securePanel } from './session-tenant';
  * for (`returnTo`, already checked); it grants nothing by itself (the callback still needs a token the provider signed) and it is cleared on first use.
  */
 export const loginStateSession = (event: H3Event) =>
-  useSession<{ state?: string; returnTo?: string }>(event, {
+  // ADR-0103 §2: a bridge sign-in started for an MCP authorization also seals its marker, bound to its state (`mcpMarkerOf`). The provider's form POST is cross-site, so the
+  // API's `SameSite=Lax` binding cookie does not come with it: the marker carries this browser's binding.
+  useSession<{ state?: string; returnTo?: string; mcp?: McpSignInMarker }>(event, {
     // S9: `__Host-tasuke-login` on an https panel (Secure, on `/`, no Domain: no other subdomain can set or read it); today's name and path on local http.
     name: panelCookieName(PANEL_COOKIES.loginState.name, useRuntimeConfig(event)),
     password: useRuntimeConfig(event).session.password,

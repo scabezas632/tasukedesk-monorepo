@@ -73,6 +73,10 @@ export default defineNuxtConfig({
   routeRules: {
     '/**': { headers: { 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'x-frame-options': 'DENY' } },
     '/api/**': { headers: { 'cache-control': 'no-store' } },
+    // ADR-0103 §2, §8: the consent of an MCP authorization and its one error page are never framed (clickjacking of «Permitir»), never cached and send no referrer
+    // (their address carries the transaction's reference), and so are the BFF routes behind them.
+    '/oauth/**': { headers: { 'content-security-policy': "frame-ancestors 'none'", 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } },
+    '/api/oauth/**': { headers: { 'referrer-policy': 'no-referrer' } },
   },
 
   i18n: {

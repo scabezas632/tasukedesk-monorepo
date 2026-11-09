@@ -314,3 +314,44 @@ describe('a session bound to its organization (S9)', () => {
     expect(page.headers.location).toBe('/login');
   });
 });
+
+/** ADR-0103 §2 in hosted mode: the consent works on the organization's subdomain, with its own return address and the `__Host-` cookies of an https panel. */
+describe('the consent of an MCP authorization on an organization subdomain', () => {
+  const T = 'hOsTeDtRaNsAcTiOn0123456789abcdefghijklmnopq';
+  const BINDING = 'h0st3dB1nd1ngh0st3dB1nd1ngh0st3dB1nd1ngXYZ1';
+  const base = `/v1/oauth/transactions/${T}`;
+  const consentJar = (): Jar => {
+    const jar = new Jar();
+    jar.absorb({ status: 200, body: '', headers: { 'set-cookie': [`__Host-tasuke-mcp-authorization-${T.slice(0, 12)}=${BINDING}; Path=/; Secure; HttpOnly; SameSite=Lax`] } });
+    return jar;
+  };
+  const post = (jar: Jar, path: string, body?: unknown): Promise<Answer> =>
+    browse(jar, 'acme.desk.test', path, {
+      method: 'POST',
+      headers: { origin: 'https://acme.desk.test', 'x-tasuke-csrf': '1', 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+
+  it('reads the consent, signs in with this organization’s return address, binds without a panel session and approves, forwarding the binding every time', async () => {
+    api.stub('GET', base, { status: 200, body: { status: 'AWAITING_SIGN_IN', clientName: 'Claude', redirectHost: 'claude.ai', organizationName: 'Acme Corp', agentName: null, scopes: ['mcp:tickets'], expiresAt: '2026-11-08T12:10:00.000Z' } });
+    api.stub('POST', `${base}/sign-in`, { status: 201, body: { authorizationUrl: 'https://idp.acme.example/authorize?state=mcp-hosted-1', expiresAt: '2026-11-08T12:10:00.000Z' } });
+    api.stub('POST', `${base}/identity`, { status: 200, body: { csrfToken: 'hosted-csrf-token' } });
+    api.stub('POST', `${base}/approval`, { status: 200, body: { redirectTo: 'https://claude.ai/api/mcp/auth_callback?code=c&state=s' } });
+    const jar = consentJar();
+
+    const consent = await browse(jar, 'acme.desk.test', `/api/oauth/transactions/${T}`);
+    expect(consent.status).toBe(200);
+    const started = await post(jar, `/api/oauth/transactions/${T}/sign-in`, { provider: 'dev-oidc' });
+    expect(json(started)).toEqual({ location: 'https://idp.acme.example/authorize?state=mcp-hosted-1' });
+    expect(api.calls.find((call) => call.path === `${base}/sign-in`)?.body).toEqual({ provider: 'dev-oidc', redirectUri: 'https://acme.desk.test/auth/oidc/callback' });
+    const back = await browse(jar, 'acme.desk.test', '/auth/oidc/callback?state=mcp-hosted-1&code=good', { headers: page });
+    expect(back.headers.location).toBe(`/oauth/consent?transaction=${T}`);
+    expect(api.count('/v1/auth/oidc/sessions')).toBe(0);
+    const approved = await post(jar, `/api/oauth/transactions/${T}/approval`);
+    expect(json(approved)).toEqual({ redirectTo: 'https://claude.ai/api/mcp/auth_callback?code=c&state=s' });
+    expect(api.calls.find((call) => call.path === `${base}/approval`)?.body).toEqual({ csrfToken: 'hosted-csrf-token' });
+    for (const path of [base, `${base}/sign-in`, `${base}/identity`, `${base}/approval`]) {
+      expect(api.calls.find((call) => call.path === path)?.headers['x-tasuke-mcp-browser'], path).toBe(BINDING);
+    }
+  });
+});
