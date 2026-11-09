@@ -23,6 +23,9 @@ const PAGE_SIZE = 100;
 /** Zendesk refused the credentials or could not answer after the client's retries: every ticket after would fail the same way, so the pass stops. */
 const ACCOUNT_FAILURES: ReadonlySet<ZendeskFailure['kind']> = new Set(['UNAUTHORIZED', 'FORBIDDEN', 'UNAVAILABLE']);
 
+/** Why a pass stops when the imported tickets cannot be read from the store: a code only, never the driver's message (it can echo a value). */
+const STORE_UNAVAILABLE = 'STORE_UNAVAILABLE';
+
 /** One line of the report per ticket taken: ids, codes and counts only. */
 export interface ZendeskResyncLine {
   readonly zendeskId: string;
@@ -49,7 +52,10 @@ export interface ZendeskResyncReport {
   readonly dryRun: boolean;
   /** Every imported ticket was taken and none failed: not interrupted, and Zendesk did not stop the pass. */
   readonly complete: boolean;
-  /** Why the pass stopped before the last ticket: `INTERRUPTED`, or Zendesk's code (`ZENDESK_UNAUTHORIZED`, ...). Absent when it reached the end. */
+  /**
+   * Why the pass stopped before the last ticket: `INTERRUPTED`, `STORE_UNAVAILABLE` (a page of the imported tickets could not be read), or Zendesk's code
+   * (`ZENDESK_UNAUTHORIZED`, ...). Absent when it reached the end.
+   */
   readonly stopped?: string;
   readonly counts: {
     readonly read: number;
@@ -94,7 +100,8 @@ function faultCodeOf(error: unknown): string {
  * 429 is waited out as Zendesk asks) and no stored run of the import engine, so it never counts as an import nor moves a cursor. For each ticket a re-sync
  * may take (`ImportedTicketReader`), the use case first says whether it has anything to take: only then is Zendesk asked for it (`ticketById`, closed ones
  * included) and the use case runs (or previews it, in a dry run). A ticket Zendesk no longer has is `not_found`. It stops between tickets when interrupted,
- * and at once when Zendesk refuses the credentials or cannot answer. Logs ids, codes and counts only (golden rule 7).
+ * and at once when Zendesk refuses the credentials or cannot answer, or when the store cannot read the next page; the report still holds every ticket taken.
+ * Logs ids, codes and counts only (golden rule 7).
  */
 export async function resyncZendeskTickets(input: ZendeskResyncInput): Promise<ZendeskResyncReport> {
   const client = new ZendeskClient(input.connection, { clock: input.clock, ...(input.sleep === undefined ? {} : { sleep: input.sleep }), ...(input.fetchImpl === undefined ? {} : { fetchImpl: input.fetchImpl }) });
@@ -146,7 +153,14 @@ export async function resyncZendeskTickets(input: ZendeskResyncInput): Promise<Z
       stopped = 'INTERRUPTED';
       break;
     }
-    const page = await input.tickets.modifiablePage({ system: ImportSystem.ZENDESK, limit: PAGE_SIZE, ...(afterId === undefined ? {} : { afterId }) });
+    let page: readonly ImportedTicketRow[];
+    try {
+      page = await input.tickets.modifiablePage({ system: ImportSystem.ZENDESK, limit: PAGE_SIZE, ...(afterId === undefined ? {} : { afterId }) });
+    } catch (error) {
+      stopped = STORE_UNAVAILABLE; // the next page would fail the same way: the report still says what the pages read so far did
+      input.log.error('zendesk_resync_stopped', { error: STORE_UNAVAILABLE, fault: faultCodeOf(error) });
+      break;
+    }
     for (const row of page) {
       if (input.interrupted()) {
         stopped = 'INTERRUPTED';

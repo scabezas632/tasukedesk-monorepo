@@ -650,12 +650,46 @@ describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-007
       expect(printed()).not.toContain('secret@db');
     });
 
-    it('stops at once when Zendesk refuses the credentials, and answers 1', async () => {
+    // Every ticket after would fail the same way: the account's failures stop the pass, after the client's own retries.
+    it.each([
+      ['refuses the credentials', json({ error: 'Couldn\'t authenticate you' }, 401), 'ZENDESK_UNAUTHORIZED', 1],
+      ['forbids the user', json({ error: 'Forbidden' }, 403), 'ZENDESK_FORBIDDEN', 1],
+      ['cannot answer after the client\'s retries', json({ error: 'Service Unavailable' }, 503), 'ZENDESK_UNAVAILABLE', 4],
+    ])('stops at once when Zendesk %s, and answers 1', async (_, answer, code, asked) => {
       importedTickets.rows = [row(101), row(102)];
-      zendesk.on(at('/api/v2/tickets/101.json'), json({ error: 'Couldn\'t authenticate you' }, 401));
+      zendesk.on(at('/api/v2/tickets/101.json'), answer);
       expect(await run(resyncArgs)).toBe(1);
+      expect(zendesk.requestsTo('/api/v2/tickets/101.json')).toHaveLength(asked);
       expect(zendesk.requestsTo('/api/v2/tickets/102.json')).toEqual([]);
-      expect(report()).toMatchObject({ complete: false, stopped: 'ZENDESK_UNAUTHORIZED', counts: { read: 0 }, tickets: [] });
+      expect(report()).toMatchObject({ complete: false, stopped: code, counts: { read: 0 }, tickets: [] });
+    });
+
+    it('fails a ticket Zendesk refuses for itself, by its code, and goes on with the next', async () => {
+      importedTickets.rows = [row(101), row(102)];
+      zendesk.on(at('/api/v2/tickets/101.json'), json({ error: 'Unprocessable' }, 422));
+      zendeskTicket(102);
+      expect(await run(resyncArgs)).toBe(1);
+      expect(resyncer.executed.map((command) => command.record.sourceId)).toEqual(['102']);
+      expect(report()).not.toHaveProperty('stopped');
+      expect(report()).toMatchObject({ complete: false, counts: { read: 2, resynced: 1, failed: 1 } });
+      expect((report()['tickets'] as unknown[])[0]).toEqual({ zendeskId: '101', number: 'IBU-101', outcome: 'failed', error: 'ZENDESK_REJECTED', messages: 0, images: 0 });
+    });
+
+    it('stops when the store cannot read the next page of imported tickets, still writes the report of the tickets it took, and answers 1', async () => {
+      importedTickets.rows = Array.from({ length: 101 }, (_, index) => row(index + 1));
+      for (const each of importedTickets.rows.slice(1)) resyncer.pendingOf.set(each.id, 'up_to_date');
+      zendeskTicket(1);
+      const pageOf = importedTickets.modifiablePage.bind(importedTickets);
+      const lost = Object.assign(new Error('connection to mongodb://user:secret@db lost'), { name: 'MongoNetworkError' });
+      vi.spyOn(importedTickets, 'modifiablePage').mockImplementationOnce(pageOf).mockRejectedValueOnce(lost);
+
+      expect(await run(resyncArgs)).toBe(1);
+      expect(report()).toMatchObject({ mode: 'resync', complete: false, stopped: 'STORE_UNAVAILABLE', counts: { read: 100, resynced: 1, unchanged: 99 } });
+      expect((report()['tickets'] as unknown[])[0]).toEqual({ zendeskId: '1', number: 'IBU-1', outcome: 'resynced', messages: 2, images: 1 });
+      expect(printed()).toMatch(/zendesk_resync_stopped error=STORE_UNAVAILABLE fault=MongoNetworkError\n/);
+      expect(printed()).toMatch(/zendesk_resync_finished dryRun=false complete=false stopped=STORE_UNAVAILABLE read=100 resynced=1 unchanged=99/);
+      expect(printed()).not.toContain('secret@db');
+      expect(closed).toBe(1);
     });
 
     it('stops between tickets when interrupted, writes what it did and answers 1; running it again goes on', async () => {

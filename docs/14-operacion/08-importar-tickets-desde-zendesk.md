@@ -399,8 +399,12 @@ import zendesk --resync --organization <id|slug> --mapping <archivo> [--dry-run]
 - **Lo que falta en Zendesk:** un ticket que ya no está queda igual y figura como `skipped` con `not_found`. Un
   comentario que ya no está deja su mensaje como estaba, figura en `commentsNotFound` y una pasada posterior lo vuelve
   a intentar.
-- **Si Zendesk rechaza las credenciales o no responde** después de los reintentos, la pasada se detiene y el informe lo
-  dice en `stopped`.
+- **Cuándo se detiene antes del final:** el informe lo dice en `stopped`. `INTERRUPTED` es Ctrl+C o `SIGTERM`;
+  `ZENDESK_UNAUTHORIZED` y `ZENDESK_FORBIDDEN`, que Zendesk rechazó las credenciales o los permisos;
+  `ZENDESK_UNAVAILABLE`, que Zendesk no respondió después de los reintentos; `STORE_UNAVAILABLE`, que la base de datos no
+  respondió al leer los tickets importados. Igual escribe el informe con los tickets que alcanzó a tratar y termina con
+  1; los cuatro últimos dejan además una línea `zendesk_resync_stopped` con el código. Una falla de Zendesk que es solo
+  de un ticket no la detiene: ese ticket figura como `failed` con su código y la pasada sigue con el siguiente.
 
 El informe (`--report`) tiene `mode: "resync"`, los totales (`counts`) y una línea por ticket con su id de Zendesk, su
 número en Tasuke, el resultado (`resynced`, `unchanged`, `skipped`, `would_resync` o `failed`), el motivo o el código de
