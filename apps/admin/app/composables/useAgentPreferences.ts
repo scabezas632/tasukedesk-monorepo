@@ -2,7 +2,7 @@ import { computed, nextTick, shallowRef, watch } from 'vue';
 import type { ComputedRef } from 'vue';
 import type { AgentMe, AgentPreferences } from '@tasuke/sdk';
 import { setDisplayTimeZone } from '../utils/format';
-import { browserLocaleOf, isMigrated, localPreferences, markMigrated, migrationOf, readStoredDensity, storeInboxCopy } from '../utils/agent-preferences';
+import { browserLocaleOf, isMigrated, localPreferences, markMigrated, migrationOf, readStoredDensity, readStoredLocale, storeInboxCopy } from '../utils/agent-preferences';
 import { readStoredLayout, storeLayout } from '../utils/inbox-layout';
 import { applyChange, mergeChanges, preferenceWrites } from '../utils/preference-writes';
 import type { PreferenceChange, PreferenceWrites } from '../utils/preference-writes';
@@ -35,12 +35,14 @@ interface Settler {
  * The changes made before `GET /v1/me` answered (the rail's theme or language, the inbox's layout), merged into one, and the `save`s waiting for them: shown at once on this
  * browser's copy, and sent as one change once the preferences load. Each of those `save`s settles as that send does; when no send can follow it is refused (the read failed
  * or answered without preferences) or `forgotten` (the preferences were let go: sign-out, another agent in this window). Either puts this browser's copy back as `before`
- * holds it: the copy as it was before the first of those changes.
+ * holds it: the copy as it was before the first of those changes, the panel's language included.
  */
 interface PendingEarly {
   readonly change: PreferenceChange;
   readonly settlers: readonly Settler[];
   readonly before: AgentPreferences;
+  /** How the panel's language changes: the i18n module's `setLocale`, which keeps its cookie too. The language goes back through it, as the rail's goes forward. */
+  readonly setLocale: (locale: PanelLocale) => Promise<unknown>;
 }
 let pendingEarly: PendingEarly | undefined;
 /** This browser's copy with the early changes applied; nothing while there are none (the copy is read as it is). */
@@ -51,12 +53,14 @@ const notLoaded = (): Error => new Error('preferences not loaded');
 
 /**
  * Puts this browser's stored copy back as it was before early changes no send will carry, for each value they touched that it still holds as they left it: a value stored
- * since by something else (another tab of the panel) stays. The theme goes back through its own preference, which applies it too.
+ * since by something else (another tab of the panel) stays. The theme goes back through its own preference, which applies it too; the language through the i18n module,
+ * which switches the panel and writes its cookie (this browser's copy of the language).
  */
-function putBackBrowserCopy({ change, before }: PendingEarly): void {
-  const stored = { theme: readStoredThemePreference(), inboxLayout: readStoredLayout(), inboxDensity: readStoredDensity() };
+function putBackBrowserCopy({ change, before, setLocale }: PendingEarly): void {
+  const stored = { theme: readStoredThemePreference(), locale: readStoredLocale(), inboxLayout: readStoredLayout(), inboxDensity: readStoredDensity() };
   const holdsEarly = (key: keyof typeof stored): boolean => change[key] !== undefined && stored[key] === change[key];
   if (holdsEarly('theme')) useThemePreference().choose(before.theme);
+  if (holdsEarly('locale') && before.locale !== null) void setLocale(before.locale);
   if (!holdsEarly('inboxLayout') && !holdsEarly('inboxDensity')) return;
   storeInboxCopy({
     inboxLayout: holdsEarly('inboxLayout') ? before.inboxLayout : (stored.inboxLayout ?? before.inboxLayout),
@@ -115,7 +119,7 @@ const answeredWithout = (signedIn: AgentMe | undefined, status: string | undefin
  */
 export function useAgentPreferences(): { readonly preferences: ComputedRef<AgentPreferences>; readonly save: (change: PreferenceChange) => Promise<SaveOutcome>; readonly writes: ComputedRef<PreferenceWrites | undefined> } {
   const { agent, me } = useWorkspace();
-  const { locale } = useI18n();
+  const { locale, setLocale } = useI18n();
   const readStatus = (): string | undefined => me?.status.value; // `me` may be left out by a caller's double of the workspace: then only the agent is followed
   watch(
     () => `${agent.value?.id ?? ''} ${String(agent.value?.preferences !== undefined)} ${readStatus() ?? ''}`, // one value: a read of the same agent that changes none of these is the layout's
@@ -133,7 +137,7 @@ export function useAgentPreferences(): { readonly preferences: ComputedRef<Agent
       local.value = applyChange(browserCopy(), change);
       storeInboxCopy(local.value); // this browser's copy at once, for the next first paint: a caller keeps nothing itself, so `before` is the copy this change replaces
       return new Promise((resolve, reject) => {
-        pendingEarly = { change: mergeChanges(pendingEarly?.change ?? {}, change), settlers: [...(pendingEarly?.settlers ?? []), { resolve, reject }], before };
+        pendingEarly = { change: mergeChanges(pendingEarly?.change ?? {}, change), settlers: [...(pendingEarly?.settlers ?? []), { resolve, reject }], before, setLocale };
       });
     },
     writes,

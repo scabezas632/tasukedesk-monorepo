@@ -17,6 +17,8 @@ export const DEFAULT_DENSITY: Density = 'comfortable';
 export const DENSITY_STORAGE_KEY = 'tasuke.inbox.density';
 /** Set, per agent, once this browser's older choices were handed to the API: they are never handed over again. */
 export const MIGRATED_STORAGE_KEY = 'tasuke.preferences.migrated';
+/** The cookie the i18n module keeps this browser's language in: `detectBrowserLanguage.cookieKey` in `nuxt.config.ts`, which writes it through its `setLocale`. */
+export const LOCALE_COOKIE_KEY = 'tasuke_locale';
 
 const isDensity = (value: unknown): value is Density => typeof value === 'string' && (DENSITIES as readonly string[]).includes(value);
 
@@ -27,6 +29,21 @@ export function readStoredDensity(storage: LayoutStorage | null = browserStorage
   } catch {
     return undefined;
   }
+}
+
+function documentCookies(): string {
+  try {
+    return globalThis.document?.cookie ?? '';
+  } catch {
+    return ''; // cookies blocked: there is no copy to read
+  }
+}
+
+/** This browser's copy of the panel's language, the i18n module's cookie, when it holds one the panel has. `cookies` is `document.cookie` as the browser gives it. */
+export function readStoredLocale(cookies: string = documentCookies()): 'es' | 'en' | undefined {
+  const pair = cookies.split(';').map((entry) => entry.trim()).find((entry) => entry.startsWith(`${LOCALE_COOKIE_KEY}=`));
+  const value = pair?.slice(LOCALE_COOKIE_KEY.length + 1);
+  return value === 'es' || value === 'en' ? value : undefined;
 }
 
 function write(storage: LayoutStorage | null, key: string, value: string): void {

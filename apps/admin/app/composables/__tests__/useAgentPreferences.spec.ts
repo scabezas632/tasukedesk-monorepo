@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { computed, effectScope, ref } from 'vue';
 import type { AgentMe, AgentPreferences } from '@tasuke/sdk';
 import { followAgentPreferences, forgetAgentPreferences, useAgentPreferences } from '../useAgentPreferences';
+import { LOCALE_COOKIE_KEY, readStoredLocale } from '../../utils/agent-preferences';
 import { displayTimeZone, setDisplayTimeZone } from '../../utils/format';
 import { LAYOUT_STORAGE_KEY } from '../../utils/inbox-layout';
 import { THEME_STORAGE_KEY } from '../../utils/theme-preference';
@@ -18,8 +19,13 @@ let locale: ReturnType<typeof ref<string>>;
 let api: ReturnType<typeof vi.fn<(url: string, options: { body: Partial<AgentPreferences> }) => Promise<AgentPreferences>>>;
 let scope: ReturnType<typeof effectScope>;
 
+/** This browser's copy of the language, the i18n module's cookie, as another tab of the panel (or the module itself) writes it. */
+const storeLocale = (code: string): void => void (document.cookie = `${LOCALE_COOKIE_KEY}=${code}; path=/`);
+const clearStoredLocale = (): void => void (document.cookie = `${LOCALE_COOKIE_KEY}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT`);
+
 beforeEach(() => {
   window.localStorage.clear();
+  clearStoredLocale();
   forgetAgentPreferences();
   vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['es-CL', 'es']);
   me = ref<AgentMe | undefined>();
@@ -28,13 +34,15 @@ beforeEach(() => {
   api = vi.fn((_url: string, options: { body: Partial<AgentPreferences> }) => Promise.resolve<AgentPreferences>({ ...(me.value?.preferences ?? defaults), ...options.body }));
   vi.stubGlobal('useApi', () => api);
   vi.stubGlobal('useWorkspace', () => ({ me: { status }, agent: computed(() => me.value) }));
-  vi.stubGlobal('useI18n', () => ({ locale, setLocale: (code: string) => Promise.resolve(void (locale.value = code)) }));
+  // As the i18n module's `setLocale`: the language of the panel and this browser's copy of it, the cookie.
+  vi.stubGlobal('useI18n', () => ({ locale, setLocale: (code: string) => Promise.resolve(void (storeLocale(code), (locale.value = code))) }));
   scope = effectScope();
 });
 afterEach(() => {
   scope.stop();
   setDisplayTimeZone(null); // a module-level zone: never left for the next test, even when an assertion failed
   window.localStorage.clear();
+  clearStoredLocale();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -267,6 +275,45 @@ describe('a change made before GET /v1/me answers (the rail, the inbox)', () => 
     await flushPromises();
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('system');
     expect(window.localStorage.getItem(LAYOUT_STORAGE_KEY)).toBe('table');
+  });
+
+  it.each([
+    ['the read fails', () => void (status.value = 'error')],
+    [
+      'the read answers without preferences',
+      () => {
+        me.value = { ...agentWith(defaults), preferences: undefined };
+        status.value = 'success';
+      },
+    ],
+    ['the preferences are let go (sign-out, another agent)', () => forgetAgentPreferences()],
+  ])('puts the language and its cookie back when %s after an early change of the language', async (_, endEarly) => {
+    storeLocale('es');
+    follow();
+    const { preferences, save } = scope.run(() => useAgentPreferences())!;
+    const saving = save({ locale: 'en' }).catch(() => undefined); // refused or forgotten: what each path answers is pinned above
+    await flushPromises();
+    expect(locale.value).toBe('en');
+    expect(readStoredLocale()).toBe('en'); // the layout applied it through the i18n module, on its cookie too
+    endEarly();
+    await saving;
+    await flushPromises();
+    expect(locale.value).toBe('es');
+    expect(readStoredLocale()).toBe('es');
+    expect(preferences.value.locale).toBe('es');
+  });
+
+  it('leaves a language chosen since by something else (another tab) when it puts this browser’s copy back', async () => {
+    storeLocale('es');
+    follow();
+    const saving = scope.run(() => useAgentPreferences())!.save({ locale: 'en' });
+    await flushPromises();
+    storeLocale('es'); // another tab of the panel chose Spanish after the early change: the cookie is no longer the early change's
+    status.value = 'error';
+    await expect(saving).rejects.toThrow('preferences not loaded');
+    await flushPromises();
+    expect(readStoredLocale()).toBe('es');
+    expect(locale.value).toBe('en'); // not switched by the refusal: the language is left as it is
   });
 
   it('settles an early change with the refusal of the API once it is sent', async () => {

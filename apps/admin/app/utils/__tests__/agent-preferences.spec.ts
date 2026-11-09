@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { AgentPreferences } from '@tasuke/sdk';
-import { browserLocaleOf, isMigrated, localPreferences, markMigrated, migrationOf, readStoredDensity, storeInboxCopy } from '../agent-preferences';
+import { browserLocaleOf, isMigrated, localPreferences, LOCALE_COOKIE_KEY, markMigrated, migrationOf, readStoredDensity, readStoredLocale, storeInboxCopy } from '../agent-preferences';
 import { LAYOUT_STORAGE_KEY } from '../inbox-layout';
 import { THEME_STORAGE_KEY } from '../theme-preference';
 
@@ -60,5 +62,18 @@ describe('this browser’s copy of the preferences', () => {
   it('reads the language the browser asks for, when the panel has it', () => {
     expect(browserLocaleOf(['fr-FR', 'en-GB', 'es'])).toBe('en');
     expect(browserLocaleOf(['de'])).toBeUndefined();
+  });
+
+  it('reads the language this browser keeps in the cookie of the i18n module, when the panel has it', () => {
+    expect(readStoredLocale('tasuke.other=1; tasuke_locale=en; theme=dark')).toBe('en');
+    expect(readStoredLocale('tasuke_locale=es')).toBe('es');
+    expect(readStoredLocale('tasuke_locale=fr')).toBeUndefined();
+    expect(readStoredLocale('my_tasuke_locale=en')).toBeUndefined();
+    expect(readStoredLocale('')).toBeUndefined();
+  });
+
+  it('names the cookie the i18n module is configured to keep the language in', () => {
+    const config = readFileSync(fileURLToPath(new URL('../../../nuxt.config.ts', import.meta.url)), 'utf8');
+    expect(config).toContain(`cookieKey: '${LOCALE_COOKIE_KEY}'`);
   });
 });
