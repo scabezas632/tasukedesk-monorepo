@@ -2,6 +2,7 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import AiAssistantCatalog from '../AiAssistantCatalog.vue';
+import { ICON_PATHS } from '../../ui/icons';
 
 type Standing = { client: 'slackbot'; enabled: boolean; available: boolean; unavailableReason: 'SLACK_NOT_CONNECTED' | null };
 const slackbot = (enabled: boolean, available: boolean): Standing => ({ client: 'slackbot', enabled, available, unavailableReason: available ? null : 'SLACK_NOT_CONNECTED' });
@@ -22,11 +23,12 @@ describe('the catalog of AI assistants', () => {
     expect(tile.get('[data-part="state-tag"]').attributes('data-state')).toBe('off');
   });
 
-  it('keeps the picture out of the accessible name: a neutral monogram, the name always in words', () => {
+  it('keeps the picture out of the accessible name: a generic icon, the name always in words', () => {
     const mark = make([slackbot(false, true)]).get('[data-part="assistant-mark"]');
 
     expect(mark.attributes('aria-hidden')).toBe('true');
-    expect(mark.get('[data-part="assistant-monogram"]').text()).toBe('S');
+    expect(mark.get('[data-part="assistant-icon"] path').attributes('d')).toBe(ICON_PATHS.message);
+    expect(mark.text()).toBe('');
     expect(mark.find('img').exists()).toBe(false);
   });
 

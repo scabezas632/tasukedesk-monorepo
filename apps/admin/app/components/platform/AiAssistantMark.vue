@@ -1,17 +1,24 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import UiIcon from '../ui/UiIcon.vue';
+import type { IconName } from '../ui/icons';
 
 /**
- * The picture of an AI assistant on its tile and its page: decorative (`aria-hidden`), because the name is always written next to it. The repository holds no
- * official mark of any provider, and a brand mark is never redrawn or approximated, so each client shows a neutral monogram from the design tokens.
- * OFFICIAL LOGO SLOT: put the provider's official asset (from its press kit, used as its guidelines say) in `OFFICIAL_LOGOS` under the client id, and it
- * replaces the monogram; nothing else changes.
+ * The picture of an AI assistant on its tile, its page and the «IAs conectadas» card: decorative (`aria-hidden`), because the name is always written next to
+ * it. By default each client shows a generic icon of the panel's own set (`CLIENT_ICONS`, `FALLBACK_ICON` for any other client): a brand mark is never
+ * redrawn or approximated.
+ * OFFICIAL LOGO SLOT: put the provider's official asset (from its press kit, used as its guidelines say and only with its owner's permission) in
+ * `OFFICIAL_LOGOS` under the client id, and it replaces the generic icon; nothing else changes.
  */
 const OFFICIAL_LOGOS: Readonly<Record<string, string | undefined>> = {};
 
+const CLIENT_ICONS: Readonly<Record<string, IconName | undefined>> = { slackbot: 'message', claude: 'sparkle' };
+const FALLBACK_ICON: IconName = 'plug';
+
+/** `name` is the client's name the caller writes next to the mark; the mark itself draws no text. */
 const props = defineProps<{ client: string; name: string }>();
 const logo = computed(() => OFFICIAL_LOGOS[props.client]);
-const initial = computed(() => props.name.trim().charAt(0).toLocaleUpperCase());
+const icon = computed(() => CLIENT_ICONS[props.client] ?? FALLBACK_ICON);
 </script>
 
 <template>
@@ -28,11 +35,12 @@ const initial = computed(() => props.name.trim().charAt(0).toLocaleUpperCase());
       :src="logo"
       alt=""
     >
-    <span
+    <UiIcon
       v-else
-      class="assistant-mark__initial"
-      data-part="assistant-monogram"
-    >{{ initial }}</span>
+      data-part="assistant-icon"
+      :name="icon"
+      :size="24"
+    />
   </span>
 </template>
 
@@ -48,12 +56,6 @@ const initial = computed(() => props.name.trim().charAt(0).toLocaleUpperCase());
   background: var(--color-surface-sunken);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
-}
-
-.assistant-mark__initial {
-  font-family: var(--font-display, inherit);
-  font-size: var(--text-lg, 1.125rem);
-  font-weight: 700;
 }
 
 .assistant-mark__logo {

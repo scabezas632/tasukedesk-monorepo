@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
 import AiAssistantCatalog from '../AiAssistantCatalog.vue';
 import AiAssistantPanel from '../AiAssistantPanel.vue';
+import { ICON_PATHS } from '../../ui/icons';
 
 /** ADR-0103 §6, §9: Claude in «Asistentes de IA»: its copy, Anthropic as the third party, the MCP address to share and a disable that revokes the agents' authorizations. */
 type Standing = { client: 'claude' | 'slackbot'; enabled: boolean; available: boolean; unavailableReason: null };
@@ -17,12 +18,12 @@ afterEach(() => {
 });
 
 describe('Claude in the catalog', () => {
-  it('has a tile with its name, its line and a neutral monogram (no official logo yet)', () => {
+  it('has a tile with its name, its line and a generic sparkle icon (no official logo)', () => {
     const wrapper = mount(AiAssistantCatalog, { props: { catalog: [claude(false)] }, global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } });
     expect(wrapper.text()).toContain('Claude');
     expect(wrapper.text()).toContain('Claude web, Desktop y Claude Code; cada agente lo conecta por su cuenta.');
     expect(wrapper.find('[data-part="assistant-logo"]').exists()).toBe(false);
-    expect(wrapper.get('[data-part="assistant-mark"]').text()).toBe('C');
+    expect(wrapper.get('[data-part="assistant-mark"] [data-part="assistant-icon"] path').attributes('d')).toBe(ICON_PATHS.sparkle);
     wrapper.unmount();
   });
 });

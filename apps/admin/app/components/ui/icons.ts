@@ -29,6 +29,10 @@ export const ICON_PATHS = {
   'swap-user': 'M8 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M2.5 20.5c0-3 2.4-5 5.5-5s5.5 2 5.5 5 M14 6h7.5 M18.5 3l3 3-3 3 M21.5 15H15 M18 12l-3 3 3 3',
   'triangle-alert': 'M12 4L3 19.5h18z M12 10v4.5 M12 17h.01',
   'octagon-x': 'M8.7 4h6.6L20 8.7v6.6L15.3 20H8.7L4 15.3V8.7z M9.5 9.5l5 5 M14.5 9.5l-5 5',
+  // The generic marks of the AI assistants (`AiAssistantMark`): plain shapes, never a provider's brand mark.
+  message: 'M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z',
+  sparkle: 'M12 4c.8 4.8 3.2 7.2 8 8-4.8.8-7.2 3.2-8 8-.8-4.8-3.2-7.2-8-8 4.8-.8 7.2-3.2 8-8z',
+  plug: 'M9 3v4 M15 3v4 M7 7h10v4a5 5 0 0 1-10 0z M12 16v5',
   // The tools of the rich-text editor's bar.
   bold: 'M7 5h6a3.5 3.5 0 0 1 0 7H7z M7 12h7a3.5 3.5 0 0 1 0 7H7z',
   italic: 'M10 5h8 M6 19h8 M14 5l-4 14',

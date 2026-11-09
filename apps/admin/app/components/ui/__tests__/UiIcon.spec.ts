@@ -104,6 +104,9 @@ describe('the icons of the rail', () => {
     ['triangle-alert', 'info'],
     ['octagon-x', 'info'],
     ['octagon-x', 'triangle-alert'],
+    ['message', 'note'],
+    ['sparkle', 'plus'],
+    ['plug', 'box'],
   ])('draws %s, unlike %s', (name, other) => {
     expect(drawing(name)).toBeTruthy();
     expect(drawing(name)).not.toBe(drawing(other));
@@ -142,7 +145,7 @@ describe('the icons of the rail', () => {
 
   it('keeps the whole drawing of the new icons on the 24 px grid', () => {
     // `strike` is left out: `reach` bounds an arc by its whole circle, and the two short arcs of its S reach past the grid only in that bound.
-    for (const name of ['funnel', 'swap-user', 'triangle-alert', 'octagon-x', ...EDITOR_TOOLS.filter((tool) => tool !== 'strike')] as const) {
+    for (const name of ['funnel', 'swap-user', 'triangle-alert', 'octagon-x', 'message', 'sparkle', 'plug', ...EDITOR_TOOLS.filter((tool) => tool !== 'strike')] as const) {
       const coordinates = reach(drawing(name)!).flat();
       expect(coordinates.length).toBeGreaterThan(0);
       for (const coordinate of coordinates) {
