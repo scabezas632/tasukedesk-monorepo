@@ -380,9 +380,10 @@ describe('the boot where MCP access tokens can be signed (a sealing key exists) 
 describe('the per-address limits of the MCP authorization server', () => {
   let testApp: TestApp;
   let http: ReturnType<typeof request>;
+  let clock: FakeClock;
 
   beforeAll(async () => {
-    const clock = new FakeClock(TTL_SAFE_EPOCH);
+    clock = new FakeClock(TTL_SAFE_EPOCH);
     testApp = await createTestApp({
       clock,
       agentAuth: { providers: [] },
@@ -395,6 +396,20 @@ describe('the per-address limits of the MCP authorization server', () => {
   afterAll(async () => {
     await testApp.close();
   });
+  beforeEach(() => {
+    clock.advance({ seconds: 61 }); // every test starts in a window of its own
+  });
+
+  const RFC_8414 = '/.well-known/oauth-authorization-server';
+  const PRM = '/.well-known/oauth-protected-resource/v1/mcp';
+  const readAll = async (paths: readonly string[]): Promise<number[]> => {
+    const statuses: number[] = [];
+    for (const path of paths) statuses.push((await http.get(path)).status);
+    return statuses;
+  };
+  const expectRateLimited = (res: request.Response): void => {
+    expect([res.status, problemDetailsSchema.parse(res.body).code, Number(res.headers['retry-after']) > 0]).toEqual([429, 'RATE_LIMITED', true]);
+  };
 
   it('lets one address read the metadata 600 times in a window and refuses the 601st with 429 and Retry-After', async () => {
     const statuses: number[] = [];
@@ -402,6 +417,18 @@ describe('the per-address limits of the MCP authorization server', () => {
     expect(statuses.filter((status) => status !== 200)).toEqual([]);
     const refused = await http.get('/.well-known/oauth-authorization-server');
     expect([refused.status, problemDetailsSchema.parse(refused.body).code, Number(refused.headers['retry-after']) > 0]).toEqual([429, 'RATE_LIMITED', true]);
+  });
+
+  it('lets one address read the Protected Resource Metadata 600 times in a window and refuses the 601st with 429 and Retry-After', async () => {
+    expect((await readAll(Array.from({ length: 600 }, () => PRM))).filter((status) => status !== 200)).toEqual([]);
+    expectRateLimited(await http.get(PRM));
+  });
+
+  it('counts both documents in ONE budget: reads of either spend it, and once it is spent both answer 429', async () => {
+    const alternated = Array.from({ length: 600 }, (_, read) => (read % 2 === 0 ? RFC_8414 : PRM));
+    expect((await readAll(alternated)).filter((status) => status !== 200)).toEqual([]);
+    expectRateLimited(await http.get(PRM));
+    expectRateLimited(await http.get(RFC_8414));
   });
 
   it('keeps 60 a minute for /v1/oauth/authorize, counted apart from the metadata: the 61st is the generic error', async () => {

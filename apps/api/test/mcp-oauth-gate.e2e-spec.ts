@@ -2,10 +2,13 @@ import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { SignJWT } from 'jose';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Logger } from '@nestjs/common';
+import { problemDetailsSchema } from '@tasuke/contracts';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MCP_OAUTH_GATE_RATE_LIMIT } from '../src/mcp/mcp-oauth-gate.module.js';
 import { InMemoryRateLimiter } from '../src/shared/infrastructure/in-memory-rate-limiter.js';
 import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import { TenancyMode } from '../src/shared/infrastructure/tenancy/tenancy.config.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { FakeClock, TTL_SAFE_EPOCH } from './fakes/fake-clock.js';
 import { createTestApp } from './support/app.js';
@@ -136,13 +139,16 @@ describe('the OAuth gate of the MCP, POST /v1/mcp, and its Protected Resource Me
 });
 
 /** ADR-0103 §8: the per-agent budget of `/v1/mcp`, with the module's own numbers. */
-describe('the per-agent limit of POST /v1/mcp', () => {
+describe('the per-agent limit of POST /v1/mcp, and a fault of its store', () => {
   let testApp: TestApp;
   let http: ReturnType<typeof request>;
   let flow: McpOAuthFlow;
+  /** Set by a test: the limiter's store fails, with the token in its message, as a driver error could carry what it was handed. */
+  let storeFault: string | undefined;
 
   beforeAll(async () => {
     const clock = new FakeClock(TTL_SAFE_EPOCH);
+    const limiter = new InMemoryRateLimiter(clock, { ...MCP_OAUTH_GATE_RATE_LIMIT, maxKeys: 10 });
     const idp = await OidcTestProvider.start(ISSUER, clock);
     testApp = await createTestApp({
       clock,
@@ -150,7 +156,10 @@ describe('the per-agent limit of POST /v1/mcp', () => {
       secretSealing: sealing,
       oidcFetch: idp.fetch,
       mcpAuthorization: { publicUrl: ORIGIN },
-      mcpOAuthGateRateLimiter: new InMemoryRateLimiter(clock, { ...MCP_OAUTH_GATE_RATE_LIMIT, maxKeys: 10 }),
+      mcpOAuthGateRateLimiter: {
+        consume: (key) => (storeFault === undefined ? limiter.consume(key) : Promise.reject(new Error(`store unavailable: ${storeFault}`))),
+        refund: (key) => limiter.refund(key),
+      },
     });
     http = request(testApp.app.getHttpServer());
     flow = new McpOAuthFlow(testApp, http, idp, ORIGIN, ISSUER);
@@ -158,6 +167,22 @@ describe('the per-agent limit of POST /v1/mcp', () => {
   });
   afterAll(async () => {
     await testApp.close();
+  });
+  afterEach(() => {
+    storeFault = undefined;
+    vi.restoreAllMocks();
+  });
+
+  it('answers a fault of the gate with the fixed JSON-RPC 500 that names nothing, not cached, and logs its class without the token', async () => {
+    const { access_token: token } = await flow.tokens();
+    const lines: string[] = [];
+    for (const level of ['log', 'warn', 'error'] as const) vi.spyOn(Logger.prototype, level).mockImplementation((message: unknown) => void lines.push(String(message)));
+    storeFault = token;
+    const res = await http.post('/v1/mcp').set(bearer(token)).send(rpc('tools/call', { name: 'get_ticket', arguments: { number: 'IBU-1' } }));
+    expect([res.status, res.headers['cache-control'], res.body]).toEqual([500, 'no-store', { jsonrpc: '2.0', id: null, error: { code: -32603, message: 'Internal error' } }]);
+    expect(res.text).not.toMatch(/store|unavailable|get_ticket|IBU/);
+    expect(lines).toContain('mcp_oauth_failed errorName=Error');
+    expect(lines.filter((line) => line.includes(token) || line.includes('store unavailable'))).toEqual([]);
   });
 
   it('lets an agent call 60 times in a window and refuses the 61st with 429 and Retry-After', async () => {
@@ -167,5 +192,42 @@ describe('the per-agent limit of POST /v1/mcp', () => {
     expect(statuses.filter((status) => status !== 200)).toEqual([]);
     const refused = await http.post('/v1/mcp').set(bearer(token)).send(rpc('ping'));
     expect([refused.status, refused.body, Number(refused.headers['retry-after']) > 0]).toEqual([429, { jsonrpc: '2.0', id: null, error: { code: -32029, message: 'Too many requests' } }, true]);
+  });
+});
+
+/**
+ * ADR-0103 §8, §9: a host that can be no organization's (outside the panel base, the base itself, a deeper subdomain) is not the MCP's to answer: `/v1/mcp` there
+ * is the plain 404 of any unknown route, never a JSON-RPC error. A free subdomain of the base still answers the 401 (§8: nothing tells whether it is taken).
+ */
+describe('POST /v1/mcp on a host that is no organization\'s', () => {
+  let testApp: TestApp;
+  let http: ReturnType<typeof request>;
+
+  beforeAll(async () => {
+    testApp = await createTestApp({ agentAuth: { providers: [] }, tenancy: { mode: TenancyMode.HOSTED, panelBaseUrl: 'https://desk.example.com' } });
+    http = request(testApp.app.getHttpServer());
+  });
+  afterAll(async () => {
+    await testApp.close();
+  });
+
+  /** The answer without what changes from one request to the next. */
+  const shapeOf = (res: request.Response) => {
+    const problem = { ...problemDetailsSchema.parse(res.body), instance: undefined, traceId: undefined };
+    return { status: res.status, contentType: res.headers['content-type'], wwwAuthenticate: res.headers['www-authenticate'], problem };
+  };
+
+  it.each([
+    ['post', 'evil.example.com'],
+    ['get', 'desk.example.com'],
+    ['delete', 'a.acme.desk.example.com'],
+  ] as const)('answers %s on %s exactly as an unknown route does, token or not', async (method, host) => {
+    const unknownRoute = shapeOf(await http[method]('/v1/no-such-route').set('Host', host));
+    expect(unknownRoute.status).toBe(404);
+    for (const headers of [{}, bearer('not-a-token')]) {
+      const res = await http[method]('/v1/mcp').set('Host', host).set(headers).send(method === 'post' ? rpc('ping') : undefined);
+      expect(res.body).not.toHaveProperty('jsonrpc');
+      expect(shapeOf(res)).toEqual(unknownRoute);
+    }
   });
 });
