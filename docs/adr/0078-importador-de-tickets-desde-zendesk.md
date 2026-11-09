@@ -10,6 +10,9 @@
   equipo dueño (§4); los archivos no importados solo figuran en el informe (§8); el alcance del modo de prueba (§1), el
   aviso de derivación en un ticket importado (§6) y la exportación en memoria (§10). Guía de operación en
   [Importar tickets desde Zendesk](../14-operacion/08-importar-tickets-desde-zendesk.md).
+- Modificada por: [ADR-0105](0105-cuerpo-e-imagenes-en-linea-de-los-comentarios-importados.md) (el cuerpo de los
+  comentarios se normaliza y sale de `plain_body`, `html_body` o `body`, en ese orden; §8: los adjuntos incluyen las
+  imágenes en línea)
 - Origen: [08](../08-roadmap.md) (Fase 6, «Importadores desde Zendesk, Freshdesk, Help Scout y Jira. Requieren un
   ADR») y [11](../11-oportunidades-y-paridad.md) (importadores, estado Nuevo: «el historial importado no pasa por
   `ReplyToCustomer`, tickets mapeados a categorías de estado, reglas de datos personales»).
