@@ -1,0 +1,171 @@
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { SignJWT } from 'jose';
+import type { Connection } from 'mongoose';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { MCP_OAUTH_GATE_RATE_LIMIT } from '../src/mcp/mcp-oauth-gate.module.js';
+import { InMemoryRateLimiter } from '../src/shared/infrastructure/in-memory-rate-limiter.js';
+import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { FakeClock, TTL_SAFE_EPOCH } from './fakes/fake-clock.js';
+import { createTestApp } from './support/app.js';
+import type { TestApp } from './support/app.js';
+import { McpOAuthFlow } from './support/mcp-oauth-flow.js';
+import type { McpOAuthWorld } from './support/mcp-oauth-flow.js';
+import { OidcTestProvider } from './support/oidc-test-provider.js';
+
+const ORIGIN = 'https://acme.desk.example.com';
+const ISSUER = 'https://login.acme.example.com';
+const PRM = `${ORIGIN}/.well-known/oauth-protected-resource/v1/mcp`;
+const CHALLENGE = `Bearer resource_metadata="${PRM}", scope="mcp:tickets"`;
+const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
+const sealing = { keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } };
+
+const rpc = (method: string, params: Record<string, unknown> = {}, id: number | null = 1): Record<string, unknown> => ({ jsonrpc: '2.0', method, params, ...(id === null ? {} : { id }) });
+const bearer = (token: string): Record<string, string> => ({ Authorization: `Bearer ${token}` });
+
+/** ADR-0103 §3, §4, §8, §9 end to end: `POST /v1/mcp` behind the OAuth gate, and the Protected Resource Metadata (RFC 9728) Claude discovers it with. */
+describe('the OAuth gate of the MCP, POST /v1/mcp, and its Protected Resource Metadata', () => {
+  let testApp: TestApp;
+  let http: ReturnType<typeof request>;
+  let flow: McpOAuthFlow;
+  let world: McpOAuthWorld;
+  let clock: FakeClock;
+
+  beforeAll(async () => {
+    clock = new FakeClock(TTL_SAFE_EPOCH);
+    const idp = await OidcTestProvider.start(ISSUER, clock);
+    testApp = await createTestApp({
+      clock,
+      agentAuth: { providers: [], tokenKey: { privateKeyPem: tasukePem, keyId: 'tasuke-agent-test' } },
+      secretSealing: sealing,
+      oidcFetch: idp.fetch,
+      mcpAuthorization: { publicUrl: ORIGIN },
+    });
+    http = request(testApp.app.getHttpServer());
+    flow = new McpOAuthFlow(testApp, http, idp, ORIGIN, ISSUER);
+  });
+  afterAll(async () => {
+    await testApp.close();
+  });
+  beforeEach(async () => {
+    clock.advance({ seconds: 3_600 });
+    world = await flow.reset();
+  });
+
+  const expectUniform401 = (res: request.Response): void => {
+    expect([res.status, res.headers['www-authenticate'], res.headers['cache-control'], res.body]).toEqual([401, CHALLENGE, 'no-store', { jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Unauthorized' } }]);
+    expect(res.headers['content-type']).toContain('application/json');
+  };
+
+  it('publishes the Protected Resource Metadata at the path its resource inserts, built from the configuration', async () => {
+    const res = await http.get('/.well-known/oauth-protected-resource/v1/mcp').set('Host', 'evil.example.com').expect(200);
+    expect(res.body).toEqual({
+      resource: `${ORIGIN}/v1/mcp`,
+      authorization_servers: [ORIGIN],
+      scopes_supported: ['mcp:tickets'],
+      bearer_methods_supported: ['header'],
+      resource_name: 'Tasuke Desk',
+    });
+    expect(res.headers['cache-control']).toBe('public, max-age=300');
+  });
+
+  it('answers a call without a token with the 401 that starts Claude\'s discovery', async () => {
+    expectUniform401(await http.post('/v1/mcp').send(rpc('initialize', { protocolVersion: '2025-06-18' })));
+  });
+
+  it('serves the common tool layer as the agent of the token: initialize, tools/list, tools/call and a notification', async () => {
+    const { access_token: token } = await flow.tokens();
+    const initialized = await http.post('/v1/mcp').set(bearer(token)).send(rpc('initialize', { protocolVersion: '2025-06-18' })).expect(200);
+    expect(initialized.body).toMatchObject({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-06-18', serverInfo: { name: 'tasuke-desk' } } });
+    expect(initialized.headers['cache-control']).toBe('no-store');
+    const listed = await http.post('/v1/mcp').set(bearer(token)).send(rpc('tools/list')).expect(200);
+    expect((listed.body as { result: { tools: Array<{ name: string; annotations: unknown }> } }).result.tools).toEqual([
+      expect.objectContaining({ name: 'get_ticket', annotations: expect.objectContaining({ readOnlyHint: true, destructiveHint: false }) }),
+    ]);
+    const called = await http.post('/v1/mcp').set(bearer(token)).send(rpc('tools/call', { name: 'get_ticket', arguments: { number: 'IBU-404' } })).expect(200);
+    expect(called.body).toMatchObject({ id: 1, result: { isError: true } }); // Ada has no role: a ticket she cannot see is not found
+    await http.post('/v1/mcp').set(bearer(token)).send(rpc('notifications/initialized', {}, null)).expect(202);
+  });
+
+  it('keeps the audiences apart (golden rule 10): a panel token, a bridge token or a customer token is the uniform 401', async () => {
+    expectUniform401(await http.post('/v1/mcp').set(world.adaPanel).send(rpc('tools/list')));
+    for (const audience of ['tasuke-agent', 'tasuke-contact', 'tasuke-api']) {
+      const key = generateKeyPairSync('ed25519').privateKey;
+      const forged = await new SignJWT({ tid: 'x' }).setProtectedHeader({ alg: 'EdDSA', typ: 'at+jwt', kid: 'k' }).setIssuer(ORIGIN).setAudience(audience).setSubject(world.adaId).setIssuedAt().setExpirationTime('5m').setJti('j').sign(key);
+      expectUniform401(await http.post('/v1/mcp').set(bearer(forged)).send(rpc('tools/list')));
+    }
+  });
+
+  it('reloads on every call: a revoked grant, a disabled client and a deactivated agent cut the next call although the token has not expired', async () => {
+    const data = testApp.get<Connection>(MONGO_CONNECTION);
+    const first = await flow.tokens();
+    await http.post('/v1/mcp').set(bearer(first.access_token)).send(rpc('ping')).expect(200);
+    await http.post('/v1/oauth/revoke').type('form').send({ token: first.refresh_token, client_id: 'https://claude.ai/oauth/mcp-oauth-client-metadata' }).expect(200);
+    expectUniform401(await http.post('/v1/mcp').set(bearer(first.access_token)).send(rpc('ping')));
+
+    const second = await flow.tokens();
+    await http.put('/v1/mcp-clients').set(world.admin).send({ clients: [] }).expect(200);
+    expectUniform401(await http.post('/v1/mcp').set(bearer(second.access_token)).send(rpc('ping')));
+    await http.put('/v1/mcp-clients').set(world.admin).send({ clients: [{ client: 'claude' }] }).expect(200);
+
+    const third = await flow.tokens();
+    await http.post('/v1/mcp').set(bearer(third.access_token)).send(rpc('ping')).expect(200);
+    await data.collection('agents').updateOne({ _id: toBinary(world.adaId) }, { $set: { active: false } });
+    expectUniform401(await http.post('/v1/mcp').set(bearer(third.access_token)).send(rpc('ping')));
+  });
+
+  it('refuses a body over 64 KiB with 413 before anything parses it', async () => {
+    const { access_token: token } = await flow.tokens();
+    const res = await http.post('/v1/mcp').set(bearer(token)).set('Content-Type', 'application/json').send(JSON.stringify(rpc('ping', { padding: 'x'.repeat(70 * 1024) })));
+    expect([res.status, res.body]).toEqual([413, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Request too large' } }]);
+  });
+
+  it('answers GET and DELETE with 405 once authenticated (no stream, no session), and the uniform 401 without a token', async () => {
+    const { access_token: token } = await flow.tokens();
+    for (const method of ['get', 'delete'] as const) {
+      const allowed = await http[method]('/v1/mcp').set(bearer(token));
+      expect([allowed.status, allowed.headers['allow']]).toEqual([405, 'POST']);
+      expectUniform401(await http[method]('/v1/mcp'));
+    }
+  });
+
+  it('leaves the Slackbot gate where it was: /v1/mcp/slack stays closed (404) while Slack is not connected', async () => {
+    await http.post('/v1/mcp/slack').send(rpc('ping')).expect(404);
+  });
+});
+
+/** ADR-0103 §8: the per-agent budget of `/v1/mcp`, with the module's own numbers. */
+describe('the per-agent limit of POST /v1/mcp', () => {
+  let testApp: TestApp;
+  let http: ReturnType<typeof request>;
+  let flow: McpOAuthFlow;
+
+  beforeAll(async () => {
+    const clock = new FakeClock(TTL_SAFE_EPOCH);
+    const idp = await OidcTestProvider.start(ISSUER, clock);
+    testApp = await createTestApp({
+      clock,
+      agentAuth: { providers: [], tokenKey: { privateKeyPem: tasukePem, keyId: 'tasuke-agent-test' } },
+      secretSealing: sealing,
+      oidcFetch: idp.fetch,
+      mcpAuthorization: { publicUrl: ORIGIN },
+      mcpOAuthGateRateLimiter: new InMemoryRateLimiter(clock, { ...MCP_OAUTH_GATE_RATE_LIMIT, maxKeys: 10 }),
+    });
+    http = request(testApp.app.getHttpServer());
+    flow = new McpOAuthFlow(testApp, http, idp, ORIGIN, ISSUER);
+    await flow.reset();
+  });
+  afterAll(async () => {
+    await testApp.close();
+  });
+
+  it('lets an agent call 60 times in a window and refuses the 61st with 429 and Retry-After', async () => {
+    const { access_token: token } = await flow.tokens();
+    const statuses: number[] = [];
+    for (let call = 0; call < 60; call += 1) statuses.push((await http.post('/v1/mcp').set(bearer(token)).send(rpc('ping'))).status);
+    expect(statuses.filter((status) => status !== 200)).toEqual([]);
+    const refused = await http.post('/v1/mcp').set(bearer(token)).send(rpc('ping'));
+    expect([refused.status, refused.body, Number(refused.headers['retry-after']) > 0]).toEqual([429, { jsonrpc: '2.0', id: null, error: { code: -32029, message: 'Too many requests' } }, true]);
+  });
+});

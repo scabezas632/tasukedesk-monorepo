@@ -113,9 +113,20 @@ export const oauthAuthorizationServerMetadataSchema = z.object({
 });
 export type OAuthAuthorizationServerMetadata = z.infer<typeof oauthAuthorizationServerMetadataSchema>;
 
+/** RFC 9728 Protected Resource Metadata of the organization's MCP resource (ADR-0103 §4): `resource` is exactly the URL the agent types. */
+export const oauthProtectedResourceMetadataSchema = z.object({
+  resource: z.string(),
+  authorization_servers: z.array(z.string()).length(1),
+  scopes_supported: z.array(z.string()),
+  bearer_methods_supported: z.array(z.literal('header')),
+  resource_name: z.string(),
+});
+export type OAuthProtectedResourceMetadata = z.infer<typeof oauthProtectedResourceMetadataSchema>;
+
 /**
  * `POST /v1/mcp-signing-keys/rotation` (ADR-0103 §3, Firma): the key that signs the organization's MCP access tokens next and from when. A rotation starts
  * signing after a 10-minute grace; the first key of an organization signs at once.
  */
 export const mcpSigningKeyRotationSchema = z.strictObject({ kid: z.string(), signsFrom: z.iso.datetime() }).meta({ id: 'McpSigningKeyRotation' });
 export type McpSigningKeyRotation = z.infer<typeof mcpSigningKeyRotationSchema>;
+

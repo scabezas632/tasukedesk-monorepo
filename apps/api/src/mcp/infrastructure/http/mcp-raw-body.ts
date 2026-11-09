@@ -67,7 +67,25 @@ interface UsesMiddleware {
   use(path: string, handler: (req: RequestWithMcpRawBody, res: unknown, next: Next) => void): unknown;
 }
 
-/** Mounts the raw body reader on the MCP gate's route; shared by main.ts and the e2e tests, before `init`. */
+/** ADR-0103 §4: the OAuth gate's route, `POST /v1/mcp`. */
+export const OAUTH_MCP_PATH = '/v1/mcp';
+
+/**
+ * Only the mount path itself: Express mounts by prefix, so `/v1/mcp` would also match `/v1/mcp/slack` (whose own reader ran first) and `/v1/mcp-clients` does
+ * not start with `/v1/mcp/`, but the stripped path tells them apart: it is `/` for the gate alone.
+ */
+function atMountPathOnly(reader: ReturnType<typeof mcpRawBody>): ReturnType<typeof mcpRawBody> {
+  return (req, res, next) => {
+    if ((req.url ?? '').split('?')[0] !== '/') {
+      next();
+      return;
+    }
+    reader(req, res, next);
+  };
+}
+
+/** Mounts the raw body reader on the MCP gates' routes; shared by main.ts and the e2e tests, before `init`. */
 export function useMcpRawBodies(app: UsesMiddleware): void {
   app.use(SLACKBOT_MCP_PATH, mcpRawBody());
+  app.use(OAUTH_MCP_PATH, atMountPathOnly(mcpRawBody()));
 }

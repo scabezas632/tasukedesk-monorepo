@@ -11,7 +11,7 @@ import { CUSTOMER_TOKEN_VERIFIER } from '../../src/contacts/contacts.tokens.js';
 import type { OpenEscalationsReader } from '../../src/ticketing/application/ports/open-escalations.reader.js';
 import { OPEN_ESCALATIONS_READER } from '../../src/ticketing/ticketing.tokens.js';
 import { useMcpRawBodies } from '../../src/mcp/infrastructure/http/mcp-raw-body.js';
-import { MCP_OAUTH_ADDRESS_RATE_LIMITER, MCP_OAUTH_METADATA_RATE_LIMITER, MCP_SLACK_RATE_LIMITER } from '../../src/mcp/mcp.tokens.js';
+import { MCP_OAUTH_ADDRESS_RATE_LIMITER, MCP_OAUTH_GATE_RATE_LIMITER, MCP_OAUTH_METADATA_RATE_LIMITER, MCP_SLACK_RATE_LIMITER } from '../../src/mcp/mcp.tokens.js';
 import { mcpAuthorizationConfig } from '../../src/mcp/infrastructure/mcp-authorization.config.js';
 import type { McpAuthorizationConfig } from '../../src/mcp/infrastructure/mcp-authorization.config.js';
 import { configureApp } from '../../src/configure-app.js';
@@ -179,6 +179,8 @@ export interface TestAppOptions {
   readonly mcpOAuthAddressRateLimiter?: RateLimiter;
   /** The per-address limiter of the authorization server's metadata. Left out: unlimited. */
   readonly mcpOAuthMetadataRateLimiter?: RateLimiter;
+  /** The per-agent limiter of `POST /v1/mcp`. Left out: unlimited. */
+  readonly mcpOAuthGateRateLimiter?: RateLimiter;
 }
 
 /** The URI of the shared replica set pointing at one database. */
@@ -229,6 +231,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(mcpAuthorizationConfig.KEY).useValue(options.mcpAuthorization ?? {});
   builder = builder.overrideProvider(MCP_OAUTH_ADDRESS_RATE_LIMITER).useValue(options.mcpOAuthAddressRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(MCP_OAUTH_METADATA_RATE_LIMITER).useValue(options.mcpOAuthMetadataRateLimiter ?? new UnlimitedRateLimiter());
+  builder = builder.overrideProvider(MCP_OAUTH_GATE_RATE_LIMITER).useValue(options.mcpOAuthGateRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(INSTALLATION_DIAGNOSIS).useValue(options.installation?.diagnosis ?? { run: () => Promise.resolve([]) });
   builder = builder.overrideProvider(INSTALLATION_RATE_LIMITER).useValue(options.installation?.rateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(INSTALLATION_ADDRESSES).useFactory({ factory: (client: InstallationGmailClient) => () => installationAddressesOf(options.installation?.publicUrl, client.current()), inject: [INSTALLATION_GMAIL_CLIENT] });

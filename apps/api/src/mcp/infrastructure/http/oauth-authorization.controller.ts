@@ -28,6 +28,7 @@ import type {
   McpSignInBound,
   McpTransactionPath,
   OAuthAuthorizationServerMetadata,
+  OAuthProtectedResourceMetadata,
   OidcAuthorization,
   StartMcpSignInRequest,
 } from '@tasuke/contracts';
@@ -46,6 +47,7 @@ import type { Result } from '../../../shared/kernel/result.js';
 import { MCP_AUTHORIZATION_TRANSACTION_TTL_SECONDS, McpAuthorization } from '../../application/mcp-authorization.js';
 import type { McpAuthorizationRequest } from '../../application/mcp-authorization.js';
 import { McpAuthorizationFailedError } from '../../domain/mcp-authorization.errors.js';
+import { mcpResourceOf } from '../../application/ports/mcp-authorization.js';
 import { HostMcpOrganizations } from './host-mcp-organizations.js';
 import { MCP_OAUTH_ADDRESS_RATE_LIMITER, MCP_OAUTH_METADATA_RATE_LIMITER } from '../../mcp.tokens.js';
 
@@ -86,11 +88,7 @@ export class OAuthMetadataController {
   @Get('oauth-authorization-server')
   @Header('Cache-Control', 'public, max-age=300')
   async metadata(@Req() request: HostRequest): Promise<OAuthAuthorizationServerMetadata> {
-    const budget = await this.limiter.consume(`metadata:${addressGroupOf(request.ip)}`);
-    if (!budget.allowed) throw new DomainProblemException(new RateLimitedError(budget.retryAfterSeconds), { 'Retry-After': String(budget.retryAfterSeconds) });
-    const named = this.organizations.originOf(hostOf(request));
-    if (named === undefined) throw new NotFoundException(); // a host that can be no organization's: the plain 404 of an unknown route
-    const { origin } = named;
+    const origin = await this.originWithinBudget(request);
     return {
       issuer: origin,
       authorization_endpoint: `${origin}/v1/oauth/authorize`,
@@ -105,6 +103,27 @@ export class OAuthMetadataController {
       client_id_metadata_document_supported: true,
       authorization_response_iss_parameter_supported: true,
     };
+  }
+
+  /**
+   * RFC 9728 Protected Resource Metadata of the MCP resource (ADR-0103 §4, slice 3c), at the path the resource inserts (`/v1/mcp`): Claude reads it from the
+   * `resource_metadata` of the gate's 401 and uses the first authorization server. `resource` is exactly the URL the agent types. The same answer whether an
+   * organization holds the subdomain or not (§8), within the metadata's budget (one budget for both documents).
+   */
+  @Get('oauth-protected-resource/v1/mcp')
+  @Header('Cache-Control', 'public, max-age=300')
+  async protectedResource(@Req() request: HostRequest): Promise<OAuthProtectedResourceMetadata> {
+    const origin = await this.originWithinBudget(request);
+    return { resource: mcpResourceOf(origin), authorization_servers: [origin], scopes_supported: [...MCP_OAUTH_SCOPES], bearer_methods_supported: ['header'], resource_name: 'Tasuke Desk' };
+  }
+
+  /** The address's budget first, then the origin the host would be an organization's: a host that can be no organization's is the plain 404 of an unknown route. */
+  private async originWithinBudget(request: HostRequest): Promise<string> {
+    const budget = await this.limiter.consume(`metadata:${addressGroupOf(request.ip)}`);
+    if (!budget.allowed) throw new DomainProblemException(new RateLimitedError(budget.retryAfterSeconds), { 'Retry-After': String(budget.retryAfterSeconds) });
+    const named = this.organizations.originOf(hostOf(request));
+    if (named === undefined) throw new NotFoundException();
+    return named.origin;
   }
 }
 

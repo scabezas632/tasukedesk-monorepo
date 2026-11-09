@@ -29,3 +29,7 @@ export const MCP_TOKEN_RATE_LIMITER = Symbol('McpTokenRateLimiter');
 
 /** ADR-0103 §8: the model of the windows of the rate limiters shared by the replicas (`rate_limit_windows`, directory database). */
 export const MCP_RATE_LIMIT_WINDOW_MODEL = Symbol('McpRateLimitWindowModel');
+/** `McpOAuthGate` (ADR-0103 §3, §4, §8): the gate of `POST /v1/mcp` for Claude and the OAuth clients to come. */
+export const MCP_OAUTH_GATE = Symbol('McpOAuthGate');
+/** `RateLimiter` of `POST /v1/mcp`, per agent (ADR-0103 §8), shared by every replica. */
+export const MCP_OAUTH_GATE_RATE_LIMITER = Symbol('McpOAuthGateRateLimiter');
