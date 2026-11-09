@@ -39,6 +39,8 @@ const attachmentSchema = z.object({
   content_type: z.string().nullish(),
   size: z.number().int().nonnegative(),
   content_url: z.string(),
+  /** The same file at the account's host-mapped domain; an `<img>` of `html_body` may point at either (ADR-0105 §4, unverified). */
+  mapped_content_url: z.string().nullish(),
   /** An image pasted in the comment's text, listed only with `include_inline_images` (ADR-0105 §3). */
   inline: z.boolean().nullish(),
 });

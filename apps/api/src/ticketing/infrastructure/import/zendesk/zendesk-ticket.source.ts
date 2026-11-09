@@ -1,13 +1,13 @@
 import { Err, Ok } from '../../../../shared/kernel/result.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../../shared/kernel/status-category.js';
-import type { ImportedCommentAuthor, ImportedCommentRecord, ImportedTicketRecord } from '../../../application/ports/ticket-import.source.js';
+import type { ImportedBodyPart, ImportedCommentAuthor, ImportedCommentRecord, ImportedTicketRecord } from '../../../application/ports/ticket-import.source.js';
 import type { CollectedZendeskTicket } from '../../../application/ports/zendesk-import-item.repository.js';
 import { DEFAULT_PRIORITY, ImportSystem } from '../../../domain/ticket-vocabulary.js';
 import type { ZendeskAttachmentSource } from './zendesk-attachment.source.js';
 import type { ZendeskMapping, ZendeskPriority } from './zendesk-mapping.js';
 import type { ExportPosition, ZendeskClient, ZendeskFailure } from './zendesk.client.js';
-import { htmlToText } from '../../../../shared/infrastructure/text/html-to-text.js';
+import { htmlToText, htmlToTextWithImages, IMAGE_PLACEHOLDER } from '../../../../shared/infrastructure/text/html-to-text.js';
 import type { ZendeskComment, ZendeskTicket, ZendeskUser } from './zendesk.schemas.js';
 
 /** Zendesk's status → Tasuke's category (ADR-0078 §3, golden rule 5). `deleted` and anything unknown are not here: they are never imported. */
@@ -106,6 +106,75 @@ export function zendeskCommentBody(comment: Pick<ZendeskComment, 'plain_body' | 
   const html = comment.html_body ?? '';
   if (html !== '') return normalizeWhitespace(htmlToText(html));
   return normalizeWhitespace(decodeEntities(comment.body ?? ''));
+}
+
+type ZendeskAttachment = NonNullable<ZendeskComment['attachments']>[number];
+
+/** The `{token}` of a Zendesk attachment address (`/attachments/token/{token}/`); none for any other address. */
+function attachmentTokenOf(url: string | null | undefined): string | undefined {
+  return url === null || url === undefined ? undefined : /\/attachments\/token\/([^/?#]+)/.exec(url)?.[1];
+}
+
+/** The `name` query parameter of an address, relative or absolute; none when it has none or does not parse. */
+function nameParameterOf(url: string): string | undefined {
+  try {
+    return new URL(url, 'https://zendesk.invalid/').searchParams.get('name') ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * ADR-0105 §4: the inline image of the comment an `<img>` shows, by the first rule that finds one: its `src` is the file's `content_url` or
+ * `mapped_content_url`; both carry the same attachment token; or the `name` of its `src` is the file's name and no other inline image of the comment has it.
+ */
+function inlineImageOf(src: string, inline: readonly ZendeskAttachment[]): ZendeskAttachment | undefined {
+  if (src === '') return undefined;
+  const sameAddress = inline.find((file) => file.content_url === src || file.mapped_content_url === src);
+  if (sameAddress !== undefined) return sameAddress;
+  const token = attachmentTokenOf(src);
+  const sameToken = token === undefined ? undefined : inline.find((file) => attachmentTokenOf(file.content_url) === token || attachmentTokenOf(file.mapped_content_url) === token);
+  if (sameToken !== undefined) return sameToken;
+  const name = nameParameterOf(src);
+  const named = name === undefined || name === '' ? [] : inline.filter((file) => file.file_name === name);
+  return named.length === 1 ? named[0] : undefined;
+}
+
+/** The text without the image placeholders `keep` does not keep: a gap closes to one space, and to none at the start of a line, as a removed image's does. */
+function withoutPlaceholders(text: string, keep: (index: number) => boolean): string {
+  const [first = '', ...rest] = text.split(IMAGE_PLACEHOLDER);
+  return rest.reduce((joined, piece, index) => {
+    if (keep(index)) return `${joined}${IMAGE_PLACEHOLDER}${piece}`;
+    const line = joined.slice(joined.lastIndexOf('\n') + 1);
+    return joined + (line.trim() === '' || /[^\S\n]$/.test(line) ? piece.replace(/^[^\S\n]+/, '') : piece);
+  }, first);
+}
+
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/**
+ * ADR-0105 §4: the text of a comment from its `html_body` with each `<img>` that shows one of its inline images where it stood, as the layout of its body;
+ * `undefined` when none does (no HTML, no inline image, no `<img>` that matches one), and its text then follows §1 and §2. An `<img>` that matches nothing
+ * leaves nothing. The alt of an image is the `<img>`'s, else the file's name. Whitespace is normalized with the images in place (§1), so an image alone on a
+ * line keeps it; `body` is the same text without the images, what the message says when it cannot show them.
+ */
+export function zendeskCommentLayout(comment: Pick<ZendeskComment, 'html_body' | 'attachments'>): { readonly body: string; readonly layout: readonly ImportedBodyPart[] } | undefined {
+  const inline = (comment.attachments ?? []).filter((file) => file.inline === true);
+  const html = comment.html_body ?? '';
+  if (html === '' || inline.length === 0) return undefined;
+  const { text, images } = htmlToTextWithImages(html);
+  const located = images.map(({ src, alt }) => {
+    const file = inlineImageOf(src, inline);
+    return file === undefined ? undefined : { kind: 'IMAGE' as const, sourceId: String(file.id), alt: oneLine(alt) === '' ? oneLine(file.file_name) : oneLine(alt) };
+  });
+  const placed = located.flatMap((image) => (image === undefined ? [] : [image]));
+  if (placed.length === 0) return undefined;
+  const withImages = normalizeWhitespace(withoutPlaceholders(text, (index) => located[index] !== undefined));
+  const layout = withImages.split(IMAGE_PLACEHOLDER).flatMap((piece, index): ImportedBodyPart[] => {
+    const image = placed[index];
+    return [...(piece === '' ? [] : [{ kind: 'TEXT' as const, text: piece }]), ...(image === undefined ? [] : [image])];
+  });
+  return { body: normalizeWhitespace(withoutPlaceholders(withImages, () => false)), layout };
 }
 
 /**
@@ -225,9 +294,10 @@ export class ZendeskTicketSource {
   }
 
   /**
-   * Message-IDs only for public comments: they are the e-mails the customer may answer (§7). Body: the plain text when Zendesk has it. Files: the ones the
-   * customer attached first and the inline images after them (ADR-0105 §3), each group in Zendesk's order, so the limits of a message drop an inline image
-   * (often a signature logo) before an attached file.
+   * Message-IDs only for public comments: they are the e-mails the customer may answer (§7). Body: the text of `html_body` with the place of its images when
+   * an `<img>` shows one of the comment's inline images (ADR-0105 §4), else the plain text when Zendesk has it. Files: the ones the customer attached first and
+   * the inline images after them (ADR-0105 §3), each group in Zendesk's order, so the limits of a message drop an inline image (often a signature logo) before
+   * an attached file.
    */
   private commentOf(comment: ZendeskComment, notificationMessageIds: readonly string[]): ImportedCommentRecord {
     const files = comment.attachments ?? [];
@@ -236,11 +306,13 @@ export class ZendeskTicketSource {
       this.deps.attachments.remember(sourceId, attachment.content_url);
       return { sourceId, fileName: attachment.file_name, contentType: attachment.content_type ?? 'application/octet-stream', size: attachment.size };
     });
+    const placed = zendeskCommentLayout(comment);
     return {
       sourceId: String(comment.id),
       public: comment.public,
       author: this.authorOf(comment.author_id),
-      body: zendeskCommentBody(comment),
+      body: placed?.body ?? zendeskCommentBody(comment),
+      ...(placed === undefined ? {} : { layout: placed.layout }),
       createdAt: new Date(comment.created_at),
       notificationMessageIds,
       attachments,

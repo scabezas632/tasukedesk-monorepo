@@ -7,7 +7,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { Message } from '../message.js';
 import type { ImportMessageInput } from '../message.js';
-import { InvalidMessageDataError, ReplyDeliveryStateError } from '../ticketing.errors.js';
+import { InvalidMessageDataError, InvalidMessageMarkdownError, ReplyDeliveryStateError } from '../ticketing.errors.js';
 
 const TICKET = '00000000-0000-7000-8000-0000000000a1';
 const CONTACT = '00000000-0000-7000-8000-0000000000cc';
@@ -67,6 +67,29 @@ describe('Message.import (a comment brought from another help desk, ADR-0078)', 
     const message = imported({ externalId: ' 987654 ', knownMessageIds: ['a1@zendesk.example.com', 'b2@zendesk.example.com', 'a1@zendesk.example.com'] });
     expect(message.toSnapshot()).toMatchObject({ externalId: '987654', knownMessageIds: ['a1@zendesk.example.com', 'b2@zendesk.example.com'] });
     expect(Message.fromSnapshot(message.toSnapshot()).toSnapshot()).toMatchObject({ externalId: '987654', knownMessageIds: ['a1@zendesk.example.com', 'b2@zendesk.example.com'] });
+  });
+
+  // ADR-0105 §4: a comment that shows its inline images in place is MARKDOWN, checked as any body being written; anything else stays PLAIN.
+  describe('a MARKDOWN body', () => {
+    const FILE = '00000000-0000-7000-8000-0000000000f1';
+    const OTHER = '00000000-0000-7000-8000-0000000000f2';
+
+    it('keeps one that shows the files the message carries, still recording no event and never a reply', () => {
+      const message = imported({ body: `Mira \\*esto\\*: ![captura](attachment:${FILE})`, bodyFormat: 'MARKDOWN', attachmentIds: [FILE] });
+      expect(message.toSnapshot()).toMatchObject({ bodyFormat: 'MARKDOWN', body: `Mira \\*esto\\*: ![captura](attachment:${FILE})`, attachmentIds: [FILE] });
+      expect(message.inlineReferences()).toEqual({ images: [FILE], files: [] });
+      expect(message.peekEvents()).toEqual([]);
+      expect(message.deliveryStatus).toBeUndefined();
+    });
+
+    it('is PLAIN unless the import says otherwise', () => {
+      expect(imported({ body: `**x** ![y](attachment:${FILE})` }).bodyFormat).toBe('PLAIN');
+    });
+
+    it('refuses one that shows a file the message does not carry, or that is outside the subset, naming the rule only', () => {
+      expect(expectErr(Message.import(input({ body: `![captura](attachment:${OTHER})`, bodyFormat: 'MARKDOWN', attachmentIds: [FILE] }), ctx()), InvalidMessageMarkdownError).reason).toBe('ATTACHMENT_NOT_LISTED');
+      expect(expectErr(Message.import(input({ body: '<b>x</b>', bodyFormat: 'MARKDOWN' }), ctx()), InvalidMessageMarkdownError).reason).toBe('HTML_NOT_ALLOWED');
+    });
   });
 
   it('leaves the Message-IDs out when there are none', () => {

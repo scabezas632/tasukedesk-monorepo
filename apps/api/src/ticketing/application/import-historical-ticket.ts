@@ -3,6 +3,8 @@ import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { checkMarkdownBody, literalMarkdownOf, MAX_MARKDOWN_BODY } from '../../shared/kernel/message-body.js';
+import type { LiteralBodyPart, MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import { isStatusCategory, StatusCategory } from '../../shared/kernel/status-category.js';
@@ -10,7 +12,7 @@ import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { Attachment, attachmentNameOf } from '../domain/attachment.js';
 import type { ScanStatus } from '../domain/attachment.js';
-import { classifyAttachment, MEDIA_TYPE_OF } from '../domain/attachment-type.js';
+import { classifyAttachment, INLINE_ATTACHMENT_TYPES, MEDIA_TYPE_OF } from '../domain/attachment-type.js';
 import type { AttachmentType } from '../domain/attachment-type.js';
 import { EmailConversation } from '../domain/email-conversation.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
@@ -22,7 +24,7 @@ import type { ImportRefreshInput, StatusMove } from '../domain/ticket.js';
 import { TicketNumber } from '../domain/ticket-number.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { MessageVisibility, TicketSource, TicketStateType } from '../domain/ticket-vocabulary.js';
-import { InvalidMessageDataError, InvalidTicketDataError, OpenTicketNotAllowedError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
+import { InvalidMessageDataError, InvalidMessageMarkdownError, InvalidTicketDataError, OpenTicketNotAllowedError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
 import type { RequesterConflictError, TicketAlreadyExistsError } from '../domain/ticketing.errors.js';
 import { expireTaskOf } from './attachment-expiry.js';
 import type { ContactDirectory } from './ports/contact.directory.js';
@@ -35,7 +37,7 @@ import type { ProductTeamDirectory } from './ports/product-team.directory.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TeamDirectory } from './ports/team.directory.js';
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
-import type { ImportedCommentRecord, ImportedTicketRecord } from './ports/ticket-import.source.js';
+import type { ImportedBodyPart, ImportedCommentRecord, ImportedTicketRecord } from './ports/ticket-import.source.js';
 import { NO_TEXT } from './receive-email.js';
 import type { InboundFileHandling } from './receive-email.js';
 import { sniffAttachment } from './sniff-attachment.js';
@@ -113,8 +115,9 @@ interface PreparedComment {
   readonly author: MessageAuthor;
 }
 
-/** A file whose bytes are in the store: what its row needs once its message is written. */
+/** A file whose bytes are in the store: what its row needs once its message is written, and its id at the source, which a comment's layout names it by. */
 interface KeptImportFile {
+  readonly sourceId: string;
   readonly id: string;
   readonly filename: string;
   readonly type: AttachmentType;
@@ -304,7 +307,7 @@ export class ImportHistoricalTicket {
     const stored = await this.storeFiles(actor.tenantId, prepared.unwrap(), ctx);
     const all = stored.comments;
     const first = all[0] as ReadyComment;
-    const saved = await this.forgettingOnFailure(actor.tenantId, stored, async (): Promise<Result<{ ticketId: string; number: string }, InvalidTicketDataError | InvalidMessageDataError | TicketAlreadyExistsError | ConcurrencyError>> => {
+    const saved = await this.forgettingOnFailure(actor.tenantId, stored, async (): Promise<Result<{ ticketId: string; number: string }, InvalidTicketDataError | InvalidMessageDataError | InvalidMessageMarkdownError | TicketAlreadyExistsError | ConcurrencyError>> => {
       const imported = Ticket.import(
         {
           number: number.unwrap(),
@@ -360,7 +363,7 @@ export class ImportHistoricalTicket {
     const ctx = this.contexts.create({ actor, correlationId });
     const stored = await this.storeFiles(actor.tenantId, prepared.unwrap(), ctx); // only the files of the comments added: a new pass never downloads one again
     const added = stored.comments;
-    const saved = await this.forgettingOnFailure(actor.tenantId, stored, async (): Promise<Result<boolean | 'open_escalations', InvalidTicketDataError | InvalidMessageDataError | TicketNotModifiableError | TicketAlreadyExistsError | ConcurrencyError>> => {
+    const saved = await this.forgettingOnFailure(actor.tenantId, stored, async (): Promise<Result<boolean | 'open_escalations', InvalidTicketDataError | InvalidMessageDataError | InvalidMessageMarkdownError | TicketNotModifiableError | TicketAlreadyExistsError | ConcurrencyError>> => {
       const ticket = Ticket.fromSnapshot(earlier.toSnapshot()); // built per attempt: the driver may run this again
       if (await this.solvesWithOpenEscalations(ticket, target)) return Ok('open_escalations'); // asked inside the transaction, as a move asks it
       const changed = ticket.refreshImport(refreshOf(record, target, added.length), ctx);
@@ -477,7 +480,7 @@ export class ImportHistoricalTicket {
           const scanStatus = await scanner.scan(content);
           stored.ids.push(id); // before the write: a fault while writing still deletes what it left
           const written = await store.put({ tenantId, attachmentId: id }, [content], { contentType: MEDIA_TYPE_OF[type.unwrap()] }); // the type its bytes show, never the one the source declares
-          kept.push({ id, filename, type: type.unwrap(), size: written.size, sha256: written.sha256, scanStatus });
+          kept.push({ sourceId: ref.sourceId, id, filename, type: type.unwrap(), size: written.size, sha256: written.sha256, scanStatus });
           total += content.length;
         }
       }
@@ -532,8 +535,9 @@ export class ImportHistoricalTicket {
     return (await this.teams.hasMember(ownerTeamId, agentId)) ? agentId : null;
   }
 
-  private invalidOr(externalId: string, error: InvalidTicketDataError | InvalidMessageDataError | TicketAlreadyExistsError | ConcurrencyError): ImportResult {
+  private invalidOr(externalId: string, error: InvalidTicketDataError | InvalidMessageDataError | InvalidMessageMarkdownError | TicketAlreadyExistsError | ConcurrencyError): ImportResult {
     if (error instanceof InvalidTicketDataError || error instanceof InvalidMessageDataError) return this.rejected(externalId, 'invalid_data', error.field);
+    if (error instanceof InvalidMessageMarkdownError) return this.rejected(externalId, 'invalid_data', 'body'); // `bodyOf` checked it first: unreachable unless the check drifts
     return Err(error);
   }
 
@@ -583,17 +587,17 @@ function lastWritten(comments: ReadonlyArray<{ readonly record: ImportedCommentR
 }
 
 /** The imported messages of the comments (ADR-0078 §2-§4, §7): PUBLIC or INTERNAL as the customer saw them, with their source ids and notification Message-IDs. */
-function buildMessages(ticketId: string, comments: readonly ReadyComment[], ctx: DomainContext): Result<Message[], InvalidMessageDataError> {
+function buildMessages(ticketId: string, comments: readonly ReadyComment[], ctx: DomainContext): Result<Message[], InvalidMessageDataError | InvalidMessageMarkdownError> {
   const built: Message[] = [];
   for (const { record, externalId, author, files } of comments) {
-    // ADR-0049 §7: a message with files may have no text; one whose files were all refused says so, as an e-mail's does. No text and no files at all is refused.
-    const body = record.body.trim() === '' && record.attachments.length > 0 && files.length === 0 ? NO_TEXT : record.body;
+    const { body, bodyFormat } = bodyOf(record, files);
     const message = Message.import(
       {
         ticketId,
         visibility: record.public ? MessageVisibility.PUBLIC : MessageVisibility.INTERNAL,
         author,
         body,
+        bodyFormat,
         createdAt: record.createdAt,
         externalId,
         knownMessageIds: record.notificationMessageIds,
@@ -605,4 +609,33 @@ function buildMessages(ticketId: string, comments: readonly ReadyComment[], ctx:
     built.push(message.unwrap());
   }
   return Ok(built);
+}
+
+/**
+ * The body of an imported comment. ADR-0105 §4: MARKDOWN when its layout places at least one image that was kept and that a browser draws inline (PNG, JPEG,
+ * GIF, WEBP), each where it stood and the text escaped to read literally; else, or when that markdown passes the limit of a MARKDOWN body or the check of the
+ * subset, its PLAIN text with the images listed under it: a ticket is never refused for it. ADR-0049 §7: a PLAIN body may have no text when files go with it;
+ * one whose files were all refused says so, as an e-mail's does. No text and no files at all is refused.
+ */
+function bodyOf(record: ImportedCommentRecord, files: readonly KeptImportFile[]): { readonly body: string; readonly bodyFormat: MessageBodyFormat } {
+  const markdown = record.layout === undefined ? undefined : markdownOf(record.layout, files);
+  if (markdown !== undefined) return { body: markdown, bodyFormat: 'MARKDOWN' };
+  return { body: record.body.trim() === '' && record.attachments.length > 0 && files.length === 0 ? NO_TEXT : record.body, bodyFormat: 'PLAIN' };
+}
+
+/**
+ * The layout as markdown, with only its images that were kept and that a browser draws inline (any other leaves nothing in the text and, when kept, stays
+ * listed under the message), each by the stored file's id and its alt, or its name when the alt is blank. `undefined` when no image is left, or when the
+ * markdown does not fit: what `Message.import` would refuse is never handed to it.
+ */
+function markdownOf(layout: readonly ImportedBodyPart[], files: readonly KeptImportFile[]): string | undefined {
+  const drawn = new Map(files.filter((file) => INLINE_ATTACHMENT_TYPES.includes(file.type)).map((file) => [file.sourceId, file]));
+  const parts = layout.flatMap((part): LiteralBodyPart[] => {
+    if (part.kind === 'TEXT') return [{ type: 'text', value: part.text }];
+    const file = drawn.get(part.sourceId);
+    return file === undefined ? [] : [{ type: 'image', attachmentId: file.id, alt: part.alt.trim() === '' ? file.filename : part.alt }];
+  });
+  if (!parts.some((part) => part.type === 'image')) return undefined;
+  const markdown = literalMarkdownOf(parts);
+  return markdown.length <= MAX_MARKDOWN_BODY && checkMarkdownBody(markdown, files.map((file) => file.id)).isOk() ? markdown : undefined;
 }

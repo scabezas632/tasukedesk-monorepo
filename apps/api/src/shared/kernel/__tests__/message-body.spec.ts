@@ -1,6 +1,7 @@
 import { parseMessageMarkdown } from '@tasuke/contracts/message-markdown';
 import { describe, expect, it } from 'vitest';
-import { checkMarkdownBody, documentOf, imageMarkerLabelOf, inlineReferencesOf, plainTextOf, plainTextWithoutReferencesOf, searchTextOf, withoutAttachmentReferences, withoutImageMarkers } from '../message-body.js';
+import { expectOk } from '../../../../test/support/result.js';
+import { checkMarkdownBody, documentOf, imageMarkerLabelOf, inlineReferencesOf, literalMarkdownOf, plainTextOf, plainTextWithoutReferencesOf, searchTextOf, withoutAttachmentReferences, withoutImageMarkers } from '../message-body.js';
 
 const FILE = '01900000-0000-7000-8000-00000000f001';
 
@@ -250,5 +251,45 @@ describe('the plain text of a stored body without its files, for a copy on anoth
 
   it('fails loudly on a stored body that does not parse: a broken store', () => {
     expect(() => plainTextWithoutReferencesOf('[x](https://a.b/c d)')).toThrow('INVALID_LINK');
+  });
+});
+
+describe('literal text with images in place, as markdown (ADR-0105 §4)', () => {
+  const IMAGE = '00000000-0000-7000-8000-0000000000f1';
+  const OTHER = '00000000-0000-7000-8000-0000000000f2';
+  const text = (value: string) => ({ type: 'text' as const, value });
+  const image = (attachmentId: string, alt: string) => ({ type: 'image' as const, attachmentId, alt });
+  const reads = (markdown: string) => plainTextOf(markdown, 'MARKDOWN', { image: (alt) => `<${alt}>` });
+
+  it('places each image where it stood, a line per line and a paragraph per empty line, and checks as a body being written', () => {
+    const markdown = literalMarkdownOf([text('Hola, mira:\n\n'), image(IMAGE, 'captura.png'), text('\nY esta '), image(OTHER, 'otra'), text(' también.\n\n\n\nGracias')]);
+    expect(markdown).toBe(`Hola, mira:\n\n![captura.png](attachment:${IMAGE})\nY esta ![otra](attachment:${OTHER}) también.\n\nGracias`);
+    expect(expectOk(checkMarkdownBody(markdown, [IMAGE, OTHER])).references).toEqual({ images: [IMAGE, OTHER], files: [] });
+  });
+
+  it('keeps what the writer typed literal: marks, headings, lists, links, HTML and entities read back as the same text', () => {
+    const typed = '# no title\n- no list\n1. no number\n**no bold** _no_ ~~no~~ `no code` [no](link) <b>no</b> &amp; | a | b |\n> no quote';
+    const markdown = literalMarkdownOf([text(typed), image(IMAGE, 'a*b [c]')]);
+    expect(reads(markdown)).toBe(`${typed}<a*b [c]>`);
+    expect(expectOk(checkMarkdownBody(markdown, [IMAGE])).references.images).toEqual([IMAGE]);
+  });
+
+  it('keeps a `!` right before an image as text', () => {
+    const markdown = literalMarkdownOf([text('¡Mira!'), image(IMAGE, 'captura')]);
+    expect(reads(markdown)).toBe('¡Mira!<captura>');
+    expect(expectOk(checkMarkdownBody(markdown, [IMAGE])).references.images).toEqual([IMAGE]);
+  });
+
+  it('closes the gap where two texts meet, to one space within a line and to none at its start', () => {
+    expect(reads(literalMarkdownOf([text('ver '), text(' aquí')]))).toBe('ver aquí');
+    expect(reads(literalMarkdownOf([text('ver'), text('aquí')]))).toBe('veraquí');
+    expect(reads(literalMarkdownOf([text('Hola\n'), text('  Chao')]))).toBe('Hola\nChao');
+    expect(reads(literalMarkdownOf([text('Hola\n\n'), text('\n\nChao')]))).toBe('Hola\n\nChao');
+  });
+
+  it('drops blank lines at either end and lines of blanks, and a body of images only is just them', () => {
+    expect(literalMarkdownOf([text('\n \n'), image(IMAGE, 'a'), text('  \n \n')])).toBe(`![a](attachment:${IMAGE})`);
+    expect(literalMarkdownOf([image(IMAGE, 'a'), image(OTHER, 'b')])).toBe(`![a](attachment:${IMAGE})![b](attachment:${OTHER})`);
+    expect(literalMarkdownOf([])).toBe('');
   });
 });

@@ -82,7 +82,7 @@ de nombres `tasuke`). Los valores entre `<…>` son de cada instalación.
 | Asignado | El agente con ese correo, solo si está **activo y es miembro del equipo dueño**; si no, el ticket queda sin asignar en la cola del equipo |
 | Solicitante y otros usuarios finales | Contactos, por correo. Un ticket cuyo solicitante no tiene correo no se importa: no se podría responder por correo |
 | Comentario público / privado | Mensaje público / nota interna, con su fecha original |
-| Adjuntos | Se descargan y se guardan en el almacén de adjuntos, con los límites de cantidad, tamaño y tipo de cualquier correo. Uno que no se pudo traer no impide importar el ticket: solo figura en el informe. Las imágenes en línea de un comentario también se importan como adjuntos y cuentan contra los límites después de los archivos que adjuntó el cliente |
+| Adjuntos | Se descargan y se guardan en el almacén de adjuntos, con los límites de cantidad, tamaño y tipo de cualquier correo. Uno que no se pudo traer no impide importar el ticket: solo figura en el informe. Las imágenes en línea de un comentario también se importan como adjuntos y cuentan contra los límites después de los archivos que adjuntó el cliente. Una imagen pegada en un comentario se muestra donde estaba; si no se puede ubicar, debajo del texto |
 
 ## Paso 2: el archivo de mapeo
 

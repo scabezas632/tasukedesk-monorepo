@@ -23,6 +23,12 @@ export interface ImportedAttachmentRef {
 }
 
 /**
+ * A piece of the text of a comment in reading order (ADR-0105 §4): text as the customer wrote it, or an image pasted there, named by the `sourceId` of one of
+ * the comment's `attachments` and with the text it reads as (never empty when the source has one). PERSONAL DATA: the text and the alt.
+ */
+export type ImportedBodyPart = { readonly kind: 'TEXT'; readonly text: string } | { readonly kind: 'IMAGE'; readonly sourceId: string; readonly alt: string };
+
+/**
  * One comment of a ticket of the source help desk, normalized by its adapter: its id there, whether the customer saw it, its author, its text, when it was
  * written, the `Message-ID`s of the e-mails the source sent with it (ADR-0078 §7; empty when there are none) and its files (empty when none). A comment with
  * files may have no text. PERSONAL DATA: the body and the file names.
@@ -32,6 +38,11 @@ export interface ImportedCommentRecord {
   readonly public: boolean;
   readonly author: ImportedCommentAuthor;
   readonly body: string;
+  /**
+   * ADR-0105 §4: where its images stood in its text, present only when the source says it for at least one of its files. `body` is then the text of these
+   * same parts without the images, so a message that cannot show them, and the ticket's excerpt, read the same text.
+   */
+  readonly layout?: readonly ImportedBodyPart[];
   readonly createdAt: Date;
   readonly notificationMessageIds: readonly string[];
   readonly attachments: readonly ImportedAttachmentRef[];

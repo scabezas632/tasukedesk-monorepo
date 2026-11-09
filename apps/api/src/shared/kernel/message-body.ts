@@ -265,3 +265,65 @@ export function withoutImageMarkers<M extends ImageMarker>(layout: PlainBodyLayo
   if (signatureStart !== null && (signatureStart >= ownEnd || body.slice(signatureStart, ownEnd).trim() === '')) signatureStart = null;
   return { body, quoteStart, signatureStart, markers };
 }
+
+/** A piece of a body written as literal text with images (ADR-0105 §4): text as it was written, or an image of the owner's files where it stood. */
+export type LiteralBodyPart = { readonly type: 'text'; readonly value: string } | { readonly type: 'image'; readonly attachmentId: string; readonly alt: string };
+
+const HORIZONTAL_SPACE_START = /^[^\S\n]+/;
+const HORIZONTAL_SPACE_END = /[^\S\n]+$/;
+
+/**
+ * ADR-0105 §4: markdown that reads back as the literal text of `parts`, each image where it stood. The text is escaped as `escapeMarkdownText` escapes it
+ * (ADR-0096 §3), so a `*`, a `#` or a `1.` the writer typed is never formatting; a line is a line and an empty line ends a paragraph. Where two texts meet (an
+ * image between them left out), the gap closes to one space, and to none at the start of a line. A line of blanks is empty, and runs of empty lines, or the
+ * ones at either end, go. The result is not checked: the caller checks it as any body being written (`checkMarkdownBody`) and measures it.
+ */
+export function literalMarkdownOf(parts: readonly LiteralBodyPart[]): string {
+  let line: MarkdownInline[] = [];
+  const lines: MarkdownInline[][] = [line];
+  let afterText = false;
+  for (const part of parts) {
+    if (part.type === 'image') {
+      line.push({ type: 'image', attachmentId: part.attachmentId, alt: part.alt });
+      afterText = false;
+      continue;
+    }
+    part.value
+      .replace(/\r\n?/g, '\n')
+      .split('\n')
+      .forEach((segment, index) => {
+        if (index > 0) {
+          line = [];
+          lines.push(line);
+        }
+        const last = line.at(-1);
+        if (index === 0 && afterText && last?.type === 'text') {
+          line[line.length - 1] = { type: 'text', value: last.value + (HORIZONTAL_SPACE_END.test(last.value) || last.value.trim() === '' ? segment.replace(HORIZONTAL_SPACE_START, '') : segment) };
+        } else {
+          const value = index === 0 && afterText && line.length === 0 ? segment.replace(HORIZONTAL_SPACE_START, '') : segment;
+          if (value !== '') line.push({ type: 'text', value });
+        }
+      });
+    afterText = true;
+  }
+  const blocks: MarkdownBlock[] = [];
+  let paragraph: MarkdownInline[] = [];
+  for (const nodes of lines.map(withoutTrailingSpace)) {
+    if (nodes.length > 0) paragraph = paragraph.length === 0 ? nodes : [...paragraph, { type: 'break' }, ...nodes];
+    else if (paragraph.length > 0) {
+      blocks.push({ type: 'paragraph', children: paragraph });
+      paragraph = [];
+    }
+  }
+  if (paragraph.length > 0) blocks.push({ type: 'paragraph', children: paragraph });
+  return toMessageMarkdown({ blocks });
+}
+
+/** A line without the blanks at its end: one of blanks only is empty. */
+function withoutTrailingSpace(nodes: readonly MarkdownInline[]): MarkdownInline[] {
+  const last = nodes.at(-1);
+  if (last?.type !== 'text') return [...nodes];
+  const value = last.value.replace(HORIZONTAL_SPACE_END, '');
+  const rest = nodes.slice(0, -1);
+  return value === '' ? rest : [...rest, { type: 'text', value }];
+}

@@ -167,6 +167,23 @@ describe('ImportHistoricalTicket on the Mongo store (ADR-0078 §2)', () => {
     expect(await messageRepository.findByTicket(first.ticketId)).toHaveLength(3);
   });
 
+  // ADR-0105 §4, ADR-0087 §9: an imported comment that shows its image in place reads back from the real store as the MARKDOWN it was written as.
+  it('reads back an imported comment that shows its inline image in place as MARKDOWN, referencing the file it carries', async () => {
+    const placed = comment('1', {
+      body: 'Me sale *esto*:\n\nGracias',
+      layout: [{ kind: 'TEXT', text: 'Me sale *esto*:\n\n' }, { kind: 'IMAGE', sourceId: 'f3', alt: 'Captura' }, { kind: 'TEXT', text: '\n\nGracias' }],
+      attachments: [{ sourceId: 'f3', fileName: 'image001.png', contentType: 'image/png', size: PNG.length }],
+    });
+    const outcome = expectOk(await useCase.execute({ actor: importer, record: record([placed], { sourceId: '67890' }), correlationId: 'pass-markdown' }));
+    if (outcome.outcome !== 'imported') throw new Error(`not imported: ${outcome.outcome}`);
+
+    const [message] = await messageRepository.findByTicket(outcome.ticketId);
+    const image = message?.attachmentIds[0] as string;
+    expect(message?.toSnapshot()).toMatchObject({ bodyFormat: 'MARKDOWN', body: `Me sale \\*esto\\*:\n\n![Captura](attachment:${image})\n\nGracias`, externalId: 'zendesk:1' });
+    expect(message?.inlineReferences()).toEqual({ images: [image], files: [] });
+    expect(message?.searchText()).toBe('Me sale *esto*:\n\nCaptura\n\nGracias');
+  });
+
   // ADR-0078 §8: the retention start a later pass sets reads back from the real store as the moment of that pass, and an open ticket keeps none.
   it('stores the moment of the pass that solves an imported open ticket as its retention start, and none while a pass keeps it open', async () => {
     const comments = [comment('1')];
