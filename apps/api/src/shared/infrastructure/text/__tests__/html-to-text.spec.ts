@@ -42,6 +42,11 @@ describe('htmlToTextWithImages (ADR-0105 §4)', () => {
     expect(htmlToTextWithImages(`<p>a${P}b &#57344; &#xE000 c <img src="x.png"></p>`)).toEqual({ text: `ab c ${P}`, images: [{ src: 'x.png', alt: '' }] });
   });
 
+  // No construct of html-to-text renders an image twice or drops it; what brings an extra placeholder is a reference the one-pass removal reassembles.
+  it('lists no image, and leaves no placeholder in the text, when the placeholders it finds are not the images it listed', () => {
+    expect(htmlToTextWithImages('<p>Hola&#5&#57344;7344; <img src="x.png" alt="logo">mundo</p>')).toEqual({ text: 'Hola mundo', images: [] });
+  });
+
   it('does not wrap long lines', () => {
     const line = 'word '.repeat(40).trim();
     expect(htmlToTextWithImages(`<p>${line}<img src="x.png"></p>`).text).toBe(`${line}${P}`);
