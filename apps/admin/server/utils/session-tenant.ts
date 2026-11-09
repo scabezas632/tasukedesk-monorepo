@@ -61,6 +61,15 @@ export function panelCookieName(name: string, config: PanelAddressConfig): strin
   return securePanel(config) ? `__Host-${name}` : name;
 }
 
+/**
+ * Whether a cookie of the panel is `Secure`, decided as the session cookie is: always on an https panel (its `__Host-` name requires it), else as the session's
+ * own setting says (`session.cookie.secure`: Secure in a production build, `NUXT_SESSION_COOKIE_SECURE` otherwise), so local http development keeps working.
+ */
+export function panelCookieSecure(config: PanelAddressConfig & { readonly session?: { readonly cookie?: false | { readonly secure?: unknown } } }): boolean {
+  const cookie = config.session?.cookie;
+  return securePanel(config) || (cookie !== undefined && cookie !== false && cookie.secure === true);
+}
+
 /** Whether the configured public address of the panel is https: the base URL, else the origin, else `PUBLIC_URL` (ADR-0052). */
 export function securePanel(config: PanelAddressConfig): boolean {
   const address = parsePanelBaseUrl(config.panelBaseUrl)?.origin ?? configuredPanelOrigin(config);

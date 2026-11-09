@@ -1,7 +1,7 @@
 import { TasukeApiError, TasukeNetworkError } from '@tasuke/sdk';
 import type { H3Event } from 'h3';
 import { newLoginReference } from './login-reference';
-import { PANEL_COOKIES, panelCookieName } from './session-tenant';
+import { PANEL_COOKIES, panelCookieName, panelCookieSecure } from './session-tenant';
 
 /**
  * ADR-0103 §2: the panel's face of an MCP authorization. The API's `/v1/oauth/authorize` sends the browser to `/oauth/consent?transaction=<reference>` and sets,
@@ -53,15 +53,21 @@ export function mcpCallOptions(event: H3Event, browser: string): { headers: Reco
 /**
  * The sealed cookie that keeps the CSRF token of ONE consent (ADR-0103 §2 step 4), named after its transaction like the API's binding cookie, so two
  * authorizations in one browser never overwrite each other. The token never reaches page JavaScript: the bind answer is read here and sealed; the decision reads it
- * back here. `SameSite=Lax`: only the panel's own fetches and navigations carry it. It lives as long as the transaction (10 minutes).
+ * back here. `SameSite=Lax`: only the panel's own fetches and navigations carry it. `Secure` as the session cookie decides it (`panelCookieSecure`). It lives
+ * as long as the transaction (10 minutes).
  */
-export const mcpConsentSession = (event: H3Event, transaction: string) =>
-  useSession<{ transaction?: string; csrfToken?: string }>(event, {
-    name: panelCookieName(`${PANEL_COOKIES.mcpConsent.name}-${transaction.slice(0, BROWSER_COOKIE_TAG_LENGTH)}`, useRuntimeConfig(event)),
-    password: useRuntimeConfig(event).session.password,
+export const mcpConsentSession = (event: H3Event, transaction: string) => {
+  const config = useRuntimeConfig(event);
+  return useSession<{ transaction?: string; csrfToken?: string }>(event, {
+    name: panelCookieName(`${PANEL_COOKIES.mcpConsent.name}-${transaction.slice(0, BROWSER_COOKIE_TAG_LENGTH)}`, config),
+    password: config.session.password,
     maxAge: 600,
-    cookie: { httpOnly: true, secure: true, sameSite: 'lax', path: PANEL_COOKIES.mcpConsent.path },
+    cookie: { httpOnly: true, secure: panelCookieSecure(config), sameSite: 'lax', path: PANEL_COOKIES.mcpConsent.path },
   });
+};
+
+/** The CSRF token of a consent as the API answers it when it binds the identity (contracts `mcpConsentDecisionRequestSchema`: what a decision sends back). */
+const isCsrfToken = (value: unknown): value is string => typeof value === 'string' && value.length >= 1 && value.length <= 256;
 
 /** The CSRF token sealed for this transaction, only when the cookie was sealed for the very same reference. */
 export async function sealedCsrfOf(event: H3Event, transaction: string): Promise<string | undefined> {
@@ -103,6 +109,38 @@ export function mcpRouteContext(event: H3Event, step: McpStep): { readonly trans
   return { transaction, browser };
 }
 
+/**
+ * Whether the API answered a refusal of its own (a 4xx other than its brake): the transaction is then decided, or never will be, and asking again cannot help.
+ * Anything else (the API unreachable, a fault of its own, its 429, a fault of the BFF) may pass if the person tries again.
+ */
+const isDefinitiveRefusal = (error: unknown): boolean => error instanceof TasukeApiError && error.status >= 400 && error.status < 500 && error.status !== 429;
+
+/**
+ * ADR-0103 §2 steps 4-5: one decision of the consent. The CSRF token sealed for the transaction is forgotten only once the API answered the decision (it allowed or
+ * denied it, or refused it for good); a failure that may pass keeps it, so «Permitir» or «Cancelar» can be pressed again. Answers only where to send the browser.
+ */
+export async function mcpDecision(
+  event: H3Event,
+  step: 'approval' | 'denial',
+  transaction: string,
+  sealed: boolean,
+  call: () => Promise<{ redirectTo?: unknown }>,
+): Promise<{ redirectTo: string }> {
+  const forget = async (): Promise<void> => {
+    if (sealed) await (await mcpConsentSession(event, transaction)).clear();
+  };
+  let answer: { redirectTo?: unknown };
+  try {
+    answer = await call();
+  } catch (error) {
+    if (isDefinitiveRefusal(error)) await forget();
+    return mcpRefusal(step, failureReasonOf(error));
+  }
+  await forget();
+  if (!isClientRedirect(answer.redirectTo)) return mcpRefusal(step, 'redirect_not_absolute');
+  return { redirectTo: answer.redirectTo };
+}
+
 /** Runs one call of the consent API; any failure is the generic refusal. */
 export async function mcpCall<T>(step: McpStep, call: () => Promise<T>): Promise<T> {
   try {
@@ -127,13 +165,15 @@ export function isClientRedirect(value: unknown): value is string {
  * The end of a sign-in started for an MCP authorization, in the panel's callback that the provider returned to: binds the identity to the transaction (no panel
  * session is opened), seals the consent's CSRF token for that transaction and sends the browser back to the consent page. Any failure: the generic error page.
  */
-export async function finishMcpSignIn(event: H3Event, marker: McpSignInMarker, step: 'sign_in' | 'bridge_sign_in', bind: (options: { headers: Record<string, string> }) => Promise<{ csrfToken: string }>): Promise<void> {
-  let csrfToken: string;
+export async function finishMcpSignIn(event: H3Event, marker: McpSignInMarker, step: 'sign_in' | 'bridge_sign_in', bind: (options: { headers: Record<string, string> }) => Promise<{ csrfToken?: unknown }>): Promise<void> {
+  let csrfToken: unknown;
   try {
     ({ csrfToken } = await bind(mcpCallOptions(event, marker.browser)));
   } catch (error) {
     return sendRedirect(event, mcpErrorPage(mcpFailure(step, failureReasonOf(error)).reference), 303);
   }
+  // An answer without a token a decision could send back is never sealed: the person would only meet the error at «Permitir».
+  if (!isCsrfToken(csrfToken)) return failMcpSignIn(event, step, 'bind_answer_malformed');
   const consent = await mcpConsentSession(event, marker.transaction);
   await consent.update({ transaction: marker.transaction, csrfToken });
   return sendRedirect(event, mcpConsentPage(marker.transaction), 303);

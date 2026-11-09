@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { panelCookieName, sessionBelongsHere, sessionTenantOf } from '../session-tenant';
+import { panelCookieName, panelCookieSecure, sessionBelongsHere, sessionTenantOf } from '../session-tenant';
 import type { PanelContext } from '../panel-context';
 
 const base = new URL('https://desk.example.com');
@@ -48,5 +48,16 @@ describe('panelCookieName (S9: __Host- cookies whenever they are Secure)', () =>
     ['a local http PUBLIC_URL (port-forward)', { panelBaseUrl: '', panelOrigin: '', publicUrl: 'http://localhost:3001' }, 'tasuke-login'],
   ])('names the cookie for %s', (_, config, name) => {
     expect(panelCookieName('tasuke-login', config)).toBe(name);
+  });
+});
+
+describe('panelCookieSecure (the panel’s cookies decide Secure as the session cookie does)', () => {
+  it.each([
+    ['an https panel, whatever the session setting', { panelBaseUrl: '', panelOrigin: 'https://desk.example.com', session: { cookie: { secure: false } } }, true],
+    ['local http with a Secure session cookie (a production build)', { panelBaseUrl: '', panelOrigin: '', session: { cookie: { secure: true } } }, true],
+    ['local http with a plain session cookie (development)', { panelBaseUrl: '', panelOrigin: 'http://localhost:3001', session: { cookie: { secure: false } } }, false],
+    ['local http without a session cookie setting', { panelBaseUrl: '', panelOrigin: '' }, false],
+  ])('is %s: %s', (_, config, secure) => {
+    expect(panelCookieSecure(config)).toBe(secure);
   });
 });

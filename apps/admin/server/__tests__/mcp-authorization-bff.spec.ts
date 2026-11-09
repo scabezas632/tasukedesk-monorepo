@@ -211,6 +211,22 @@ describe('signing in for the authorization through a provider of the code flow',
     for (const path of OPENED_A_SESSION) expect(callsTo(path)).toHaveLength(0);
   });
 
+  it.each([
+    ['no token', {}],
+    ['a token that is not text', { csrfToken: 42 }],
+    ['an empty token', { csrfToken: '' }],
+    ['a token longer than the API takes back', { csrfToken: 'x'.repeat(257) }],
+  ])('a bind that answers %s is the generic error page, and nothing is sealed for the decision', async (_label, body) => {
+    const jar = authorizingBrowser();
+    stubSignIn();
+    api.stub('POST', `${base}/identity`, { status: 200, body });
+    await mutate(jar, 'POST', `/api/oauth/transactions/${T}/sign-in`, { provider: 'dev-oidc' });
+    const response = await send(jar, `/auth/oidc/callback?${new URLSearchParams({ state: 'mcp-state-1', code: 'good' }).toString()}`);
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toMatch(/^\/oauth\/error\?reference=[0-9A-Z]{8}$/);
+    expect(jar.has(`tasuke-mcp-consent-${T.slice(0, 12)}`)).toBe(false);
+  });
+
   it('a query flag alone never makes a plain sign-in an MCP one: a panel login still opens its session', async () => {
     const jar = new Jar();
     const start = await send(jar, '/api/auth/login/dev-oidc');
@@ -353,6 +369,32 @@ describe('the decision', () => {
     const text = await response.text();
     expect(text).toContain('"reference"');
     expect(text).not.toContain('CSRF_MISMATCH');
+  });
+
+  it.each([
+    ['approval', 503],
+    ['approval', 429],
+    ['denial', 502],
+  ] as const)('keeps the CSRF token when the API could not decide the %s (%i), so the person can try again', async (step, status) => {
+    const jar = authorizingBrowser();
+    await signInWithOidc(jar);
+    api.stub('POST', `${base}/${step}`, { status, code: status === 429 ? 'RATE_LIMITED' : 'UNKNOWN' });
+    expect((await mutate(jar, 'POST', `/api/oauth/transactions/${T}/${step}`)).status).toBe(400);
+    api.clearCalls();
+    api.stub('POST', `${base}/${step}`, { status: 200, body: { redirectTo: CLAUDE } });
+    const again = await mutate(jar, 'POST', `/api/oauth/transactions/${T}/${step}`);
+    expect(again.status).toBe(200);
+    expect(callTo('POST', `${base}/${step}`)?.body).toEqual({ csrfToken: CSRF });
+  });
+
+  it('forgets the CSRF token once the API refused the decision: that transaction is decided', async () => {
+    const jar = authorizingBrowser();
+    await signInWithOidc(jar);
+    api.stub('POST', `${base}/approval`, { status: 400, code: 'MCP_AUTHORIZATION_FAILED' });
+    expect((await mutate(jar, 'POST', `/api/oauth/transactions/${T}/approval`)).status).toBe(400);
+    api.clearCalls();
+    expect((await mutate(jar, 'POST', `/api/oauth/transactions/${T}/approval`)).status).toBe(400);
+    expect(api.calls).toHaveLength(0);
   });
 
   it('needs the panel’s Origin and the CSRF header like every mutating route', async () => {

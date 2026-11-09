@@ -27,11 +27,9 @@ export class Jar {
     for (const [key, value] of this.cookies) if (key !== name) copy.set(key, value);
     return copy;
   }
+  /** Whether the browser holds a cookie, e.g. that nothing was sealed for a consent. */
   has(name: string): boolean {
     return this.cookies.has(name);
-  }
-  names(): string[] {
-    return [...this.cookies.keys()];
   }
 }
 
