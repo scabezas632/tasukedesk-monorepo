@@ -335,6 +335,7 @@ function openLink(): void {
   if (linked) current.chain().extendMarkRange('link').run();
   const { from, to } = current.state.selection;
   linking.value = { from, to, url: linked ? String(current.getAttributes('link').href ?? '') : '', text: current.state.doc.textBetween(from, to, ' ') };
+  opened('link');
 }
 function applyLink(): void {
   const current = editor.value;
@@ -364,6 +365,7 @@ function openImageAlt(): void {
   if (image === undefined) return;
   closePanels();
   describing.value = { ...image };
+  opened('imageAlt');
 }
 function applyImageAlt(): void {
   const current = editor.value;
@@ -389,16 +391,50 @@ function toggleEmojis(): void {
   closePanels();
   picking.value = open;
   emojiQuery.value = '';
+  if (open) opened('emoji');
 }
 function insertEmoji(char: string): void {
   editor.value?.chain().focus(undefined, quiet).insertContent(char).run();
   picking.value = false;
 }
+/**
+ * The panels (link, alternative text, emoji) and ⋯ are layers over the text that hang from the bar: opening one never moves the text. A panel takes the focus into its first field;
+ * Escape or Cancel closes it and gives the focus back to the tool that opened it, or to ⋯ when that tool lives in it. A press outside the editor closes them, the focus left where it went.
+ */
+const root = ref<HTMLElement>();
+const dock = ref<HTMLElement>();
+let opener: string | undefined;
+function opened(tool: string): void {
+  opener = tool;
+  void nextTick(() => dock.value?.querySelector<HTMLElement>('.rich__pop input, .rich__pop button')?.focus());
+}
+function dismiss(): void {
+  const tool = opener;
+  closePanels();
+  void nextTick(() => {
+    const trigger = tool === undefined ? null : root.value?.querySelector<HTMLElement>(`[role="toolbar"] [data-tool="${tool}"]`);
+    (trigger ?? moreButton.value)?.focus();
+  });
+}
+function onPopKey(event: KeyboardEvent): void {
+  if (event.key !== 'Escape') return;
+  event.preventDefault();
+  event.stopPropagation(); // a dialog the editor sits in stays open
+  dismiss();
+}
+const onOutside = (event: Event): void => {
+  if (event.target instanceof Node && root.value?.contains(event.target)) return;
+  if (linking.value !== undefined || describing.value !== undefined || picking.value || moreOpen.value) closePanels();
+};
+onMounted(() => document.addEventListener('pointerdown', onOutside));
+onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside));
+
 function closePanels(): void {
   linking.value = undefined;
   describing.value = undefined;
   picking.value = false;
   moreOpen.value = false;
+  opener = undefined;
 }
 
 function onChoose(event: Event, kind: 'auto' | 'file'): void {
@@ -464,147 +500,11 @@ defineExpose({
 
 <template>
   <div
+    ref="root"
     class="rich"
     :class="{ 'rich--disabled': disabled }"
     data-part="rich-text"
   >
-    <form
-      v-if="linking"
-      class="rich__panel"
-      data-part="link-form"
-      @submit.prevent="applyLink"
-    >
-      <label class="rich__panel-field">
-        <span>{{ t('tickets.editor.linkUrl') }}</span>
-        <input
-          v-model="linking.url"
-          type="url"
-          inputmode="url"
-          data-part="link-url"
-          @keydown.esc.prevent="closePanels(); editor?.commands.focus()"
-        >
-      </label>
-      <label class="rich__panel-field">
-        <span>{{ t('tickets.editor.linkText') }}</span>
-        <input
-          v-model="linking.text"
-          type="text"
-          data-part="link-text"
-          @keydown.esc.prevent="closePanels(); editor?.commands.focus()"
-        >
-      </label>
-      <p
-        v-if="linking.error"
-        class="rich__error"
-        role="alert"
-        data-part="link-error"
-      >
-        {{ linking.error }}
-      </p>
-      <div class="rich__panel-actions">
-        <button
-          type="submit"
-          class="rich__tool"
-          data-part="link-apply"
-        >
-          {{ t('tickets.editor.linkApply') }}
-        </button>
-        <button
-          v-if="linking.url !== ''"
-          type="button"
-          class="rich__tool"
-          data-part="link-remove"
-          @click="removeLink"
-        >
-          {{ t('tickets.editor.linkRemove') }}
-        </button>
-        <button
-          type="button"
-          class="rich__tool"
-          @click="closePanels(); editor?.commands.focus()"
-        >
-          {{ t('tickets.editor.linkCancel') }}
-        </button>
-      </div>
-    </form>
-    <form
-      v-if="describing"
-      class="rich__panel"
-      data-part="image-alt-form"
-      @submit.prevent="applyImageAlt"
-    >
-      <label class="rich__panel-field">
-        <span>{{ t('tickets.editor.imageAltText') }}</span>
-        <input
-          v-model="describing.alt"
-          type="text"
-          data-part="image-alt-text"
-          @keydown.esc.prevent="closePanels(); editor?.commands.focus()"
-        >
-      </label>
-      <p
-        v-if="describing.error"
-        class="rich__error"
-        role="alert"
-        data-part="image-alt-error"
-      >
-        {{ describing.error }}
-      </p>
-      <div class="rich__panel-actions">
-        <button
-          type="submit"
-          class="rich__tool"
-          data-part="image-alt-apply"
-        >
-          {{ t('tickets.editor.imageAltApply') }}
-        </button>
-        <button
-          type="button"
-          class="rich__tool"
-          @click="closePanels(); editor?.commands.focus()"
-        >
-          {{ t('tickets.editor.linkCancel') }}
-        </button>
-      </div>
-    </form>
-    <div
-      v-if="picking"
-      class="rich__panel"
-      data-part="emoji-picker"
-    >
-      <input
-        v-model="emojiQuery"
-        type="search"
-        class="rich__emoji-search"
-        :aria-label="t('tickets.editor.emojiSearch')"
-        :placeholder="t('tickets.editor.emojiSearch')"
-        data-part="emoji-search"
-        @keydown.esc.prevent="closePanels(); editor?.commands.focus()"
-      >
-      <p
-        v-if="emojis.length === 0"
-        class="rich__hint"
-      >
-        {{ t('tickets.editor.emojiNone') }}
-      </p>
-      <div
-        v-else
-        class="rich__emojis"
-      >
-        <button
-          v-for="emoji in emojis"
-          :key="emoji.name"
-          type="button"
-          class="rich__emoji"
-          :aria-label="t('tickets.editor.emojiInsert', { name: emoji.name })"
-          :title="`:${emoji.name}:`"
-          data-part="emoji"
-          @click="insertEmoji(emoji.char)"
-        >
-          {{ emoji.char }}
-        </button>
-      </div>
-    </div>
     <div
       class="rich__frame"
       data-part="rich-frame"
@@ -613,7 +513,11 @@ defineExpose({
         :editor="editor"
         class="rich__content"
       />
-      <div class="rich__dock">
+      <div
+        ref="dock"
+        class="rich__dock"
+        data-part="rich-dock"
+      >
         <div
           class="rich__bar"
           role="toolbar"
@@ -680,6 +584,142 @@ defineExpose({
             class="rich__send"
           >
             <slot name="send" />
+          </div>
+        </div>
+        <form
+          v-if="linking"
+          class="rich__pop rich__panel"
+          data-part="link-form"
+          @keydown="onPopKey"
+          @submit.prevent="applyLink"
+        >
+          <label class="rich__panel-field">
+            <span>{{ t('tickets.editor.linkUrl') }}</span>
+            <input
+              v-model="linking.url"
+              type="url"
+              inputmode="url"
+              data-part="link-url"
+            >
+          </label>
+          <label class="rich__panel-field">
+            <span>{{ t('tickets.editor.linkText') }}</span>
+            <input
+              v-model="linking.text"
+              type="text"
+              data-part="link-text"
+            >
+          </label>
+          <p
+            v-if="linking.error"
+            class="rich__error"
+            role="alert"
+            data-part="link-error"
+          >
+            {{ linking.error }}
+          </p>
+          <div class="rich__panel-actions">
+            <button
+              type="submit"
+              class="rich__tool"
+              data-part="link-apply"
+            >
+              {{ t('tickets.editor.linkApply') }}
+            </button>
+            <button
+              v-if="linking.url !== ''"
+              type="button"
+              class="rich__tool"
+              data-part="link-remove"
+              @click="removeLink"
+            >
+              {{ t('tickets.editor.linkRemove') }}
+            </button>
+            <button
+              type="button"
+              class="rich__tool"
+              @click="dismiss"
+            >
+              {{ t('tickets.editor.linkCancel') }}
+            </button>
+          </div>
+        </form>
+        <form
+          v-if="describing"
+          class="rich__pop rich__panel"
+          data-part="image-alt-form"
+          @keydown="onPopKey"
+          @submit.prevent="applyImageAlt"
+        >
+          <label class="rich__panel-field">
+            <span>{{ t('tickets.editor.imageAltText') }}</span>
+            <input
+              v-model="describing.alt"
+              type="text"
+              data-part="image-alt-text"
+            >
+          </label>
+          <p
+            v-if="describing.error"
+            class="rich__error"
+            role="alert"
+            data-part="image-alt-error"
+          >
+            {{ describing.error }}
+          </p>
+          <div class="rich__panel-actions">
+            <button
+              type="submit"
+              class="rich__tool"
+              data-part="image-alt-apply"
+            >
+              {{ t('tickets.editor.imageAltApply') }}
+            </button>
+            <button
+              type="button"
+              class="rich__tool"
+              @click="dismiss"
+            >
+              {{ t('tickets.editor.linkCancel') }}
+            </button>
+          </div>
+        </form>
+        <div
+          v-if="picking"
+          class="rich__pop rich__panel"
+          data-part="emoji-picker"
+          @keydown="onPopKey"
+        >
+          <input
+            v-model="emojiQuery"
+            type="search"
+            class="rich__emoji-search"
+            :aria-label="t('tickets.editor.emojiSearch')"
+            :placeholder="t('tickets.editor.emojiSearch')"
+            data-part="emoji-search"
+          >
+          <p
+            v-if="emojis.length === 0"
+            class="rich__hint"
+          >
+            {{ t('tickets.editor.emojiNone') }}
+          </p>
+          <div
+            v-else
+            class="rich__emojis"
+          >
+            <button
+              v-for="emoji in emojis"
+              :key="emoji.name"
+              type="button"
+              class="rich__emoji"
+              :aria-label="t('tickets.editor.emojiInsert', { name: emoji.name })"
+              :title="`:${emoji.name}:`"
+              data-part="emoji"
+              @click="insertEmoji(emoji.char)"
+            >
+              {{ emoji.char }}
+            </button>
           </div>
         </div>
         <div
@@ -923,10 +963,8 @@ defineExpose({
 .rich__panel {
   display: grid;
   gap: var(--space-2);
+  inline-size: min(calc(100% - 2 * var(--space-1)), 24rem);
   padding: var(--space-2);
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-md);
 }
 
 .rich__panel-field {

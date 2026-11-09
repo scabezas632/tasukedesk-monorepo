@@ -172,6 +172,61 @@ describe('the visual editor (ADR-0087 §4)', () => {
     wrapper.unmount();
   });
 
+  it.each([
+    ['link', 'link-form', 'link-url'],
+    ['emoji', 'emoji-picker', 'emoji-search'],
+  ])('opens the %s panel over the text from the bar, out of the flow, and Escape gives the focus back to its tool', async (tool, part, first) => {
+    const wrapper = make();
+    await flushPromises();
+    await wrapper.get(`[data-tool="${tool}"]`).trigger('click');
+    await flushPromises();
+    const panel = wrapper.get(`[data-part="${part}"]`);
+    const dock = wrapper.get('[data-part="rich-dock"]').element;
+    expect(dock.contains(panel.element)).toBe(true); // it hangs from the bar, inside the frame, never between the bar and the text
+    expect(panel.classes()).toContain('rich__pop');
+    expect(document.activeElement).toBe(wrapper.get(`[data-part="${first}"]`).element);
+    await wrapper.get(`[data-part="${first}"]`).trigger('keydown', { key: 'Escape' });
+    await flushPromises();
+    expect(wrapper.find(`[data-part="${part}"]`).exists()).toBe(false);
+    expect(document.activeElement).toBe(wrapper.get(`[data-tool="${tool}"]`).element);
+    wrapper.unmount();
+  });
+
+  it('gives the focus back to ⋯ when the tool that opened a panel lives in it', async () => {
+    const resized: ((entries: { contentRect: { width: number } }[]) => void)[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: (entries: { contentRect: { width: number } }[]) => void) {
+        resized.push(callback);
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    });
+    const wrapper = make({ upload: vi.fn() });
+    await flushPromises();
+    for (const callback of resized) callback([{ contentRect: { width: 32 + 4 + 32 } }]); // the link and ⋯
+    await flushPromises();
+    await wrapper.get('[data-tool="more"]').trigger('click');
+    await wrapper.get('[data-part="more-menu"] [data-tool="emoji"]').trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-part="emoji-search"]').trigger('keydown', { key: 'Escape' });
+    await flushPromises();
+    expect(wrapper.find('[data-part="emoji-picker"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(wrapper.get('[data-tool="more"]').element);
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
+
+  it('closes an open panel when the agent presses outside the editor', async () => {
+    const wrapper = make();
+    await flushPromises();
+    await wrapper.get('[data-tool="link"]').trigger('click');
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await flushPromises();
+    expect(wrapper.find('[data-part="link-form"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('counts the markdown against the limit and says when it is over', async () => {
     const wrapper = make({ max: 10 });
     type(editorOf(wrapper), 'Hola');
