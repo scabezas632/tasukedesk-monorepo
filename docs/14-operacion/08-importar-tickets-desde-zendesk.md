@@ -367,6 +367,62 @@ Una respuesta a un correo que no se pudo vincular abre un ticket nuevo, como cua
 relaciona con el original. Para mover cada conversación al hilo de Tasuke, un agente puede responder los tickets abiertos
 después del corte (una respuesta normal, o la respuesta común de [ADR-0076](../adr/0076-respuesta-comun-a-tickets-relacionados.md) entre tickets relacionados); el importador nunca envía nada.
 
+## Resincronizar los comentarios ya importados
+
+Un ticket importado antes de [ADR-0105](../adr/0105-cuerpo-e-imagenes-en-linea-de-los-comentarios-importados.md) muestra
+sus comentarios con el espacio en blanco tal como venía de Zendesk y sin las imágenes pegadas en el texto. Una nueva
+pasada de importación no lo corrige, porque solo agrega los comentarios que faltan. Para eso está `--resync`
+([ADR-0106](../adr/0106-resincronizacion-de-comentarios-ya-importados-desde-zendesk.md)): vuelve a escribir esos
+comentarios como los escribe hoy una importación, con sus imágenes en su lugar.
+
+```text
+import zendesk --resync --organization <id|slug> --mapping <archivo> [--dry-run] [--report <archivo>]
+```
+
+- **La conexión es la de la importación:** las variables `ZENDESK_*` y el archivo de mapeo. No usa el token guardado en
+  el panel ni crea una ejecución: no aparece en «Corridas», no cuenta como una importación completa ni mueve el cursor
+  del corte. También sirve después de «Terminar migración». No se combina con `--start`, `--created-since`, `--state`
+  ni `--include-closed` (termina con `64`).
+- **Qué tickets toma:** los importados desde Zendesk que nadie respondió en Tasuke (todos sus mensajes son importados) y
+  que no están cerrados, en triage ni descartados. Los demás quedan como están y el informe dice por qué
+  (`answered_in_tasuke`, `not_modifiable`). Las dos condiciones se vuelven a comprobar al escribir.
+- **Qué cambia:** solo el texto y el formato de los mensajes importados y sus imágenes en línea, que se descargan y
+  quedan como adjuntos del mensaje; su retención cuenta desde ese momento. Los archivos que el mensaje ya tenía cuentan
+  para el límite de archivos y de tamaño de un mensaje. Nunca cambia el estado, la prioridad, el asignado ni el resto del
+  ticket; el extracto sigue al primer mensaje. No registra eventos: ninguna integración, notificación ni automatización
+  reacciona.
+- **Primero, la prueba:** con `--dry-run` lee Zendesk y dice qué cambiaría (`would_resync`, cuántos mensajes y cuántas
+  imágenes intentaría descargar), sin descargar archivos ni escribir nada. Aplica los mismos límites de un mensaje que la
+  pasada real, con el tamaño que declara Zendesk: una imagen que no cabe figura en `attachmentsSkipped` (`too_many` o
+  `too_large`) y no cuenta como un cambio.
+- **Se puede volver a correr:** cada mensaje guarda la versión del importador que lo escribió y se toma una sola vez.
+  Otra pasada, o una después de un corte, no vuelve a pedir a Zendesk los tickets ya resincronizados, no descarga las
+  imágenes otra vez ni duplica adjuntos. Ctrl+C (`SIGINT`) o `SIGTERM` la detienen entre un ticket y el siguiente.
+- **Lo que falta en Zendesk:** un ticket que ya no está queda igual y figura como `skipped` con `not_found`. Un
+  comentario que ya no está deja su mensaje como estaba, figura en `commentsNotFound` y una pasada posterior lo vuelve
+  a intentar.
+- **Cuándo se detiene antes del final:** el informe lo dice en `stopped`. `INTERRUPTED` es Ctrl+C o `SIGTERM`;
+  `ZENDESK_UNAUTHORIZED` y `ZENDESK_FORBIDDEN`, que Zendesk rechazó las credenciales o los permisos;
+  `ZENDESK_UNAVAILABLE`, que Zendesk no respondió después de los reintentos; `STORE_UNAVAILABLE`, que la base de datos no
+  respondió al leer los tickets importados. Igual escribe el informe con los tickets que alcanzó a tratar y termina con
+  1; los cuatro últimos dejan además una línea `zendesk_resync_stopped` con el código. Una falla de Zendesk que es solo
+  de un ticket no la detiene: ese ticket figura como `failed` con su código y la pasada sigue con el siguiente. Lo
+  mismo pasa si la base de datos falla mientras se trata un ticket: ese ticket queda `failed` y la pasada sigue. Volver
+  a correrla es seguro, porque cada mensaje recuerda la versión del importador con que se escribió.
+
+El informe (`--report`) tiene `mode: "resync"`, los totales (`counts`) y una línea por ticket con su id de Zendesk, su
+número en Tasuke, el resultado (`resynced`, `unchanged`, `skipped`, `would_resync` o `failed`), el motivo o el código de
+error, cuántos mensajes se reescribieron y cuántas imágenes se agregaron. `attachmentsSkipped` lista los archivos que no
+se guardaron, con su motivo. Igual que el informe de la importación, solo lleva ids, códigos, cantidades y nombres de
+archivo: nunca una dirección, un asunto ni un texto. En la salida queda una línea por ticket (`zendesk_resync_ticket`) y
+otra con los totales (`zendesk_resync_finished`).
+
+| Código | Significado |
+|---|---|
+| `0` | Llegó al último ticket y ninguno falló (el informe lista los omitidos) |
+| `1` | Algún ticket falló, la pasada se interrumpió o Zendesk la detuvo. Volver a correrla sigue con lo que quedó pendiente |
+| `64` | Error de uso: falta una opción o se combinó con una opción de la importación |
+
 ## Límites
 
 - **Memoria:** la exportación no se lee entera en memoria; se guarda por páginas en la base de datos y los tickets se

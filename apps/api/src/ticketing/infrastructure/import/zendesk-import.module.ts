@@ -65,6 +65,7 @@ import type { TicketNumberSequence } from '../../application/ports/ticket-number
 import { TicketStoreModule } from '../../ticket-store.module.js';
 import { TicketingModule } from '../../ticketing.module.js';
 import {
+  TICKET_MODEL,
   ATTACHMENT_REPOSITORY,
   ATTACHMENT_STORE,
   EMAIL_CONVERSATION_REPOSITORY,
@@ -135,6 +136,11 @@ import { zendeskMappingShape } from './zendesk/zendesk-mapping.js';
 import type { ZendeskRunConnection, ZendeskRunConnections } from './zendesk-run-connections.js';
 import { attachmentsConfig } from '../attachments/attachments.config.js';
 import type { AttachmentsConfig } from '../attachments/attachments.config.js';
+import { ResyncImportedTicket } from '../../application/resync-imported-ticket.js';
+import type { ImportedTicketReader } from '../../application/ports/imported-ticket.reader.js';
+import { MongoImportedTicketReader } from '../persistence/mongo-imported-ticket.reader.js';
+import type { TicketDoc } from '../persistence/ticket.schema.js';
+import type { ZendeskResyncer } from './zendesk-resync.js';
 
 /** The engine of one run the `import zendesk` command drives in the foreground: the connection it was given, and where its log lines go. */
 export interface ZendeskForegroundRun {
@@ -160,6 +166,10 @@ export interface ZendeskImportServices {
   findRun(runId: string): Promise<Option<ZendeskImportRun>>;
   /** The items of a run, a page at a time (the report). */
   readonly items: ZendeskImportItemReader;
+  /** ADR-0106: `ResyncImportedTicket` with the source of this command's files (built per command: the source holds its credentials and the files it saw). */
+  resyncerFor(attachments: ImportAttachmentSource): ZendeskResyncer;
+  /** ADR-0106 §1-§2: the organization's imported tickets a re-sync may take, a page at a time. */
+  readonly importedTickets: ImportedTicketReader;
 }
 
 const CONNECTION_USE_CASES = [ConnectZendesk, GetZendeskConnection, TestZendeskConnection, DisconnectZendesk, GetZendeskCatalog] as const;
@@ -381,6 +391,7 @@ class ZendeskImportRunRegistration implements OnModuleInit {
         runs: ZendeskImportRunRepository,
         items: ZendeskImportItemRepository,
         itemModel: Model<ZendeskImportItemDoc>,
+        ticketModel: Model<TicketDoc>,
       ): ZendeskImportServices => {
         const agents = new IdentityImportAgentDirectory(new TenantScopedCollection(agentModel, tenantContext));
         const productTeams = new ProductsImportTeamDirectory(teamRepository);
@@ -413,12 +424,15 @@ class ZendeskImportRunRegistration implements OnModuleInit {
             return found.isSome() ? found.unwrap().id : undefined;
           },
           inOrganization: (tenantId, work) => tenantContext.run(tenantId, work),
+          resyncerFor: (source) => new ResyncImportedTicket({ tickets, messages, files, attachmentSource: source, unitOfWork, contexts }),
+          importedTickets: new MongoImportedTicketReader(new TenantScopedCollection(ticketModel, tenantContext)),
         };
       },
       inject: [
         TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_NUMBER_SEQUENCE, TICKET_INTAKE_DIRECTORY, TEAM_REPOSITORY, TICKET_TEAM_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_CONTACT_DIRECTORY, AGENT_MODEL,
         SUPPORT_MAILBOX_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, MALWARE_SCANNER, SCHEDULER, attachmentsConfig.KEY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY,
         TENANT_CONTEXT, TENANT_REPOSITORY, CLOCK, OPEN_ESCALATIONS_READER, ZENDESK_IMPORT_RUN_REPOSITORY, ZENDESK_IMPORT_ITEM_REPOSITORY, ZENDESK_IMPORT_ITEM_MODEL,
+        TICKET_MODEL,
       ],
     },
   ],
