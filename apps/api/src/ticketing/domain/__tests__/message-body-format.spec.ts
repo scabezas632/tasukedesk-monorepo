@@ -131,5 +131,11 @@ describe('the format of a message body (ADR-0087 §1, §3)', () => {
     it('leaves out a marker that reads as the label of a file of the thread, as a PLAIN body does', () => {
       expect(markdown('Otra cosa\n\\[image: Foto de Juan\\]', []).bodyForCopy(new Set(['Foto de Juan']))).toBe('Otra cosa');
     });
+
+    // A stored body is never re-checked on read (ADR-0087), so one outside the subset can only come from a broken store.
+    it('fails loudly on a stored MARKDOWN body that does not parse: a broken store, never copied as it is', () => {
+      const broken = markdown('[x](https://a.b/c d)', []);
+      expect(() => broken.bodyForCopy(new Set())).toThrow('INVALID_LINK');
+    });
   });
 });
