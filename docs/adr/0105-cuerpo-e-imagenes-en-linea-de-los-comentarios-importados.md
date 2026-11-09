@@ -1,10 +1,10 @@
 # ADR-0105: Cuerpo e imágenes en línea de los comentarios importados desde Zendesk
 
 - Estado: Aceptada (2026-11-09)
-- Implementación: Parcial (falta: confirmar la correspondencia de §4 con un comentario real; la pregunta abierta 1)
+- Implementación: Parcial (falta: confirmar la correspondencia de §4 con un comentario real)
 - Decidida por: el dueño del producto, el 2026-11-09, al pedir que se corrijan los espacios de más y la imagen que no se
   ve en un ticket importado (puntos 1 a 3). El mismo día decidió que la imagen se muestre en su lugar dentro del texto y
-  aceptó que esos comentarios se guarden como `MARKDOWN` (punto 4). La pregunta abierta sigue sin decidir.
+  aceptó que esos comentarios se guarden como `MARKDOWN` (punto 4). La pregunta abierta la resuelve ADR-0106.
 - Fecha: 2026-11-09
 - Modifica a: [ADR-0078](0078-importador-de-tickets-desde-zendesk.md) (el cuerpo de los comentarios, que se tomaba
   de `plain_body` tal cual; §8: los adjuntos de un comentario incluyen sus imágenes en línea),
@@ -114,6 +114,5 @@ No se toca nada más: ni la sangría al inicio de una línea, ni los espacios en
 - Lo ya importado no cambia con una nueva pasada (pregunta abierta 1).
 
 ## Preguntas abiertas
-1. **Tickets ya importados.** Los espacios se pueden corregir con una migración de datos sobre los mensajes con
-   `externalId` de Zendesk. Las imágenes que faltan requieren volver a leer cada comentario desde Zendesk, algo que el
-   importador no hace con los mensajes existentes.
+1. **Tickets ya importados.** Resuelta por [ADR-0106](0106-resincronizacion-de-comentarios-ya-importados-desde-zendesk.md)
+   (2026-11-09): un comando del operador resincroniza los comentarios de los tickets que nadie respondió en Tasuke.
