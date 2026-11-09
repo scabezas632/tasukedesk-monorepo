@@ -107,17 +107,21 @@ async function startLink(provider: string): Promise<{ ok: true } | { ok: false; 
   return { ok: true };
 }
 
-/** Revokes a grant at once, then reads the list again; one that no longer exists is said as gone and the list is read again too. */
+/**
+ * Revokes a grant at once, then reads the list again. One that was already gone (revoked from another tab, expired, replaced) settles it too: the dialog closes,
+ * the list is read again and the status line says the connection no longer existed. Any other refusal stays in the dialog, to try again.
+ */
 async function revokeGrant(grant: OwnMcpGrant): Promise<{ ok: true } | { ok: false; code: string }> {
+  let said = t('profile.connectedAis.revoke.done', { client: grant.clientName });
   try {
     await api(`/api/me/mcp-grants/${encodeURIComponent(grant.id)}`, { method: 'DELETE' });
   } catch (error) {
     const refused = problemCode(error);
-    if (refused === 'MCP_GRANT_NOT_FOUND') void grants.refresh();
-    return { ok: false, code: refused };
+    if (refused !== 'MCP_GRANT_NOT_FOUND') return { ok: false, code: refused };
+    said = t('profile.connectedAis.revoke.alreadyGone', { client: grant.clientName });
   }
   await grants.refresh();
-  store.value?.say('connectedAis', t('profile.connectedAis.revoke.done', { client: grant.clientName }));
+  store.value?.say('connectedAis', said);
   return { ok: true };
 }
 

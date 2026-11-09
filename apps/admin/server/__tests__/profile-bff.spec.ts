@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { setup } from '@nuxt/test-utils/e2e';
+import { fetch, setup } from '@nuxt/test-utils/e2e';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { login, mutate, panelOrigin, send } from './support/browser';
 import type { Jar } from './support/browser';
@@ -264,5 +264,53 @@ describe('the account notices', () => {
     api.stub('POST', `/v1/me/account-notices/${NOTICE}/read`, { status: 204 });
     expect((await mutate(jar, 'POST', `/api/me/account-notices/${NOTICE}/read`, {})).status).toBe(204);
     expect(callTo('POST', `/v1/me/account-notices/${NOTICE}/read`)).toBeDefined();
+  });
+});
+
+/** ADR-0103 §7, «IAs conectadas»: the agent's own OAuth grants of MCP clients, read and revoked through the SDK; which grant is the agent's is the API's to say. */
+describe('the connected AIs', () => {
+  const GRANT = '019a0000-0000-7000-8000-0000000000c1';
+  const grants = { items: [{ id: GRANT, client: 'claude', clientName: 'Claude', connectedAt: '2026-11-07T13:05:00.000Z', lastActiveAt: null }] };
+
+  it('reads the agent\'s grants from the API as the agent, and returns them as they are', async () => {
+    api.stub('GET', '/v1/me/mcp-grants', { status: 200, body: grants });
+    const response = await send(jar, '/api/me/mcp-grants');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(grants);
+    expect(callTo('GET', '/v1/me/mcp-grants')?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('revokes one through the API as the agent and answers 204 with no body', async () => {
+    api.stub('DELETE', `/v1/me/mcp-grants/${GRANT}`, { status: 204 });
+    const response = await mutate(jar, 'DELETE', `/api/me/mcp-grants/${GRANT}`);
+    expect([response.status, await response.text()]).toEqual([204, '']);
+    expect(callTo('DELETE', `/v1/me/mcp-grants/${GRANT}`)?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('forwards a 404 MCP_GRANT_NOT_FOUND of the API with its status and code', async () => {
+    api.stub('DELETE', `/v1/me/mcp-grants/${GRANT}`, { status: 404, code: 'MCP_GRANT_NOT_FOUND' });
+    const response = await mutate(jar, 'DELETE', `/api/me/mcp-grants/${GRANT}`);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ data: { code: 'MCP_GRANT_NOT_FOUND' } });
+  });
+
+  it.each([
+    ['a value that is not an id', 'not-an-id'],
+    ['an id with something after it', `${GRANT}x`],
+    ['an encoded path', encodeURIComponent('../profile')],
+  ])('refuses %s with 422 before it reaches the API', async (_label, grantId) => {
+    const response = await mutate(jar, 'DELETE', `/api/me/mcp-grants/${grantId}`);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ data: { code: 'VALIDATION_FAILED' } });
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ['GET', '/api/me/mcp-grants'],
+    ['DELETE', `/api/me/mcp-grants/${GRANT}`],
+  ])('%s %s answers 401 without a session and asks nothing of the API', async (method, path) => {
+    const response = await fetch(path, { method, headers: method === 'GET' ? {} : { origin: panelOrigin(), 'x-tasuke-csrf': '1' } });
+    expect(response.status).toBe(401);
+    expect(api.calls).toHaveLength(0);
   });
 });

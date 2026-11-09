@@ -42,8 +42,14 @@ async function confirmRevoke(): Promise<void> {
   if (grant === undefined) return;
   revoking.value = true;
   refusal.value = undefined;
-  const done = await props.revoke(grant);
-  revoking.value = false;
+  let done: Outcome;
+  try {
+    done = await props.revoke(grant);
+  } catch {
+    done = { ok: false, code: 'UNKNOWN' }; // a revocation that threw (it should answer an outcome) can be tried again, never leaves the dialog busy
+  } finally {
+    revoking.value = false;
+  }
   if (done.ok) {
     confirming.value = undefined;
     return;

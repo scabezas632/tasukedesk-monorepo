@@ -4932,6 +4932,7 @@
         "submit": "Revoke access",
         "done": "{client}: access revoked.",
         "gone": "That connection no longer exists. The list was refreshed.",
+        "alreadyGone": "{client}: that connection was already gone. The list was refreshed.",
         "failed": "The access could not be revoked. Try again."
       }
     },

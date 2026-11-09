@@ -29,9 +29,12 @@ const record = (value: unknown): Record<string, unknown> | undefined => (typeof 
 /** Whether the BFF said a failed decision may pass if the person tries again (`retryable: true`: it kept the CSRF token). Anything else is a failure for good. */
 export const isRetryableMcpFailure = (error: unknown): boolean => record(record(record(error)?.data)?.data)?.retryable === true;
 
+/** The reference the BFF answered a failure with (the one its log line carries), only when it has the right shape; `undefined` otherwise. */
+export const mcpFailureReferenceOf = (error: unknown): string | undefined => loginReferenceOf(record(record(record(error)?.data)?.data)?.reference);
+
 /** Where a failed step sends the browser: the one error page, with the reference the BFF answered when it gave one of the right shape. */
 export function mcpErrorLocation(error?: unknown): { path: '/oauth/error'; query: Record<string, string> } {
-  const reference = loginReferenceOf(record(record(record(error)?.data)?.data)?.reference);
+  const reference = mcpFailureReferenceOf(error);
   return { path: '/oauth/error', query: reference === undefined ? {} : { reference } };
 }
 

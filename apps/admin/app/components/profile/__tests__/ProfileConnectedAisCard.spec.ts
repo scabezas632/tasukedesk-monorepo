@@ -73,4 +73,19 @@ describe('the «IAs conectadas» card', () => {
     await flushPromises();
     expect(wrapper.get('[data-part="revoke-refused"]').text()).toContain('No se pudo revocar el acceso. Inténtalo de nuevo.');
   });
+
+  it('is free again after a revocation that threw: it says it failed and a second try goes through', async () => {
+    const revoke = vi.fn<(grant: OwnMcpGrant) => Promise<Outcome>>().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ok: true });
+    const wrapper = card({ grants: [claude], revoke });
+    await wrapper.get('[data-part="revoke-connected-ai"]').trigger('click');
+    await flushPromises();
+    await wrapper.get('dialog form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('dialog button[type="submit"]').attributes('aria-busy')).toBeUndefined();
+    expect(wrapper.get('[data-part="revoke-refused"]').text()).toContain('No se pudo revocar el acceso. Inténtalo de nuevo.');
+    await wrapper.get('dialog form').trigger('submit');
+    await flushPromises();
+    expect(revoke).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('dialog[open]').exists()).toBe(false);
+  });
 });

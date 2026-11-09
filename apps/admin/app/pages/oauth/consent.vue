@@ -5,7 +5,7 @@ import AuthFrame from '../../components/auth/AuthFrame.vue';
 import McpConsentFacts from '../../components/auth/McpConsentFacts.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiNotice from '../../components/ui/UiNotice.vue';
-import { isConsentRedirect, isRetryableMcpFailure, isSignInLocation, mcpErrorLocation, mcpTransactionOf } from '../../utils/mcp-consent';
+import { isConsentRedirect, isRetryableMcpFailure, isSignInLocation, mcpErrorLocation, mcpErrorReferenceOf, mcpFailureReferenceOf, mcpTransactionOf } from '../../utils/mcp-consent';
 import { providerWeight } from '../../utils/provider-weight';
 
 /**
@@ -15,7 +15,8 @@ import { providerWeight } from '../../utils/provider-weight';
  * organization, who signs in, the host the browser returns to) and what the AI may and may not do, with «Permitir» and «Cancelar». A decision is a full navigation to
  * the address the BFF answered, only when its host is the one the consent showed. Anything that fails, here or in the BFF, is the one error page (§8): this page never
  * says which check failed. The one exception is a decision the BFF says may pass if tried again (it kept the CSRF token): the page stays, says the decision did not go
- * through and offers its choices again. The CSRF token of the consent stays in the BFF.
+ * through, with the BFF's reference, and offers its choices again, up to the third such failure in a row, which is the error page too (never a loop). The CSRF
+ * token of the consent stays in the BFF.
  */
 definePageMeta({ layout: false });
 
@@ -34,15 +35,21 @@ const consent = ref<McpConsent>();
 const providers = ref<readonly Provider[]>([]);
 
 /**
- * Where the page stands: free to choose (`retry`: after a decision that may pass if tried again), a move under way (a sign-in with a provider, or a decision), or
- * failed (on its way to the error page). While it is not idle every choice waits, so a decision is sent once.
+ * Where the page stands: free to choose (`retry`: after a decision that may pass if tried again, with the reference the BFF answered), a move under way (a sign-in
+ * with a provider, or a decision), or failed (on its way to the error page). While it is not idle every choice waits, so a decision is sent once.
  */
-type Step = { readonly kind: 'idle'; readonly retry?: true } | { readonly kind: 'signingIn'; readonly provider: string } | { readonly kind: 'deciding'; readonly choice: 'allow' | 'cancel' } | { readonly kind: 'failed' };
+type Step = { readonly kind: 'idle'; readonly retry?: { readonly reference: string | undefined } } | { readonly kind: 'signingIn'; readonly provider: string } | { readonly kind: 'deciding'; readonly choice: 'allow' | 'cancel' } | { readonly kind: 'failed' };
 const step = ref<Step>({ kind: 'idle' });
 const busy = computed(() => step.value.kind !== 'idle');
 const signingInWith = (provider: string): boolean => step.value.kind === 'signingIn' && step.value.provider === provider;
 const deciding = (choice: 'allow' | 'cancel'): boolean => step.value.kind === 'deciding' && step.value.choice === choice;
-const retrying = computed(() => step.value.kind === 'idle' && step.value.retry === true);
+const retrying = computed(() => step.value.kind === 'idle' && step.value.retry !== undefined);
+/** The reference of the last decision that may pass, grouped as the error page shows it. */
+const retryReference = computed(() => (step.value.kind === 'idle' ? mcpErrorReferenceOf(step.value.retry?.reference) : undefined));
+
+/** A decision that may pass is offered again this many times in a row at most: the next such failure is the error page, with its reference. */
+const MAX_RETRYABLE_FAILURES = 3;
+let retryableFailures = 0;
 const awaitingSignIn = computed(() => consent.value?.status === 'AWAITING_SIGN_IN');
 const title = computed(() => (consent.value === undefined ? t('auth.mcp.consent.kicker') : t('auth.mcp.consent.title', { client: consent.value.clientName })));
 
@@ -76,7 +83,9 @@ async function decide(choice: 'allow' | 'cancel'): Promise<void> {
     const { redirectTo } = await api<{ redirectTo: string }>(`/api/oauth/transactions/${transaction}/${choice === 'allow' ? 'approval' : 'denial'}`, { method: 'POST' });
     await leave(redirectTo);
   } catch (error) {
-    if (isRetryableMcpFailure(error)) step.value = { kind: 'idle', retry: true };
+    const mayPass = isRetryableMcpFailure(error);
+    if (mayPass) retryableFailures += 1;
+    if (mayPass && retryableFailures < MAX_RETRYABLE_FAILURES) step.value = { kind: 'idle', retry: { reference: mcpFailureReferenceOf(error) } };
     else await fail(error);
   }
 }
@@ -121,6 +130,11 @@ onMounted(async () => {
         data-part="consent-retry"
       >
         {{ t('auth.mcp.consent.retry.text') }}
+        <span
+          v-if="retryReference"
+          class="consent__reference"
+          data-part="consent-retry-reference"
+        >{{ t('auth.login.reference', { reference: retryReference }) }}</span>
       </UiNotice>
       <template v-if="awaitingSignIn">
         <p
@@ -203,6 +217,12 @@ onMounted(async () => {
 
 .consent__loading {
   color: var(--color-ink-muted);
+}
+
+.consent__reference {
+  display: block;
+  margin-top: var(--space-1);
+  font-variant-numeric: tabular-nums;
 }
 
 .consent__providers {

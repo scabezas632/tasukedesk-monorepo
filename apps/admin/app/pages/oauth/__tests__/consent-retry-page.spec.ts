@@ -75,6 +75,46 @@ describe('a decision that may pass if tried again', () => {
   });
 });
 
+describe('the reference of a decision that may pass if tried again', () => {
+  it('is in the notice, in blocks of four as the error page shows it', async () => {
+    failures.push(refusal({ retryable: true }));
+    const wrapper = await open();
+    await wrapper.get('[data-part="consent-allow"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-part="consent-retry-reference"]').text()).toBe('Referencia: ABCD 2345');
+    wrapper.unmount();
+  });
+
+  it('is left out when the BFF answered none of the right shape', async () => {
+    failures.push(refusal({ retryable: true, reference: 'not a reference' }));
+    const wrapper = await open();
+    await wrapper.get('[data-part="consent-cancel"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="consent-retry"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="consent-retry-reference"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+describe('a decision that keeps failing', () => {
+  it('goes to the one error page with the reference after the third failure in a row that may pass, never looping', async () => {
+    failures.push(refusal({ retryable: true, reference: 'AAAA2222' }), refusal({ retryable: true, reference: 'BBBB3333' }), refusal({ retryable: true, reference: 'CCCC4444' }));
+    const wrapper = await open();
+    for (const button of ['[data-part="consent-allow"]', '[data-part="consent-cancel"]']) {
+      await wrapper.get(button).trigger('click');
+      await flushPromises();
+      expect(navigate).not.toHaveBeenCalled();
+    }
+    expect(wrapper.get('[data-part="consent-retry-reference"]').text()).toBe('Referencia: BBBB 3333');
+    await wrapper.get('[data-part="consent-allow"]').trigger('click');
+    await flushPromises();
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith({ path: '/oauth/error', query: { reference: 'CCCC4444' } }, { replace: true });
+    expect(enabled(wrapper)).toBe(false);
+    wrapper.unmount();
+  });
+});
+
 describe('a decision that failed for good', () => {
   it.each([
     ['a refusal without the mark', refusal({})],

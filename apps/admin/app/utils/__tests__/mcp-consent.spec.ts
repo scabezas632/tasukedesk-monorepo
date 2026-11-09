@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isConsentRedirect, isLoopbackHost, isRetryableMcpFailure, isSignInLocation, mcpErrorReferenceOf, mcpScopeKeyOf } from '../mcp-consent';
+import { isConsentRedirect, isLoopbackHost, isRetryableMcpFailure, isSignInLocation, mcpErrorLocation, mcpErrorReferenceOf, mcpFailureReferenceOf, mcpScopeKeyOf } from '../mcp-consent';
 
 /** ADR-0103 §2, §7, §8: what the consent page checks before it sends the browser anywhere, and what its error page shows. */
 describe('where a decision may send the browser (isConsentRedirect)', () => {
@@ -81,5 +81,23 @@ describe('whether a failed decision may be tried again (isRetryableMcpFailure)',
     ['nothing', undefined],
   ])('is false with %s', (_label, error) => {
     expect(isRetryableMcpFailure(error)).toBe(false);
+  });
+});
+
+describe('the reference of a failure the BFF answered (mcpFailureReferenceOf, mcpErrorLocation)', () => {
+  const failed = (data: unknown) => Object.assign(new Error('refused'), { data: { data } });
+
+  it('is the BFF\'s reference as its log carries it, and the error page gets it in its address', () => {
+    expect(mcpFailureReferenceOf(failed({ reference: 'ABCD2345', retryable: true }))).toBe('ABCD2345');
+    expect(mcpErrorLocation(failed({ reference: 'ABCD2345' }))).toEqual({ path: '/oauth/error', query: { reference: 'ABCD2345' } });
+  });
+
+  it.each([
+    ['a value of another shape', failed({ reference: 'ABCD 2345' })],
+    ['no reference', failed({ retryable: true })],
+    ['no data', new Error('offline')],
+  ])('is none with %s', (_label, error) => {
+    expect(mcpFailureReferenceOf(error)).toBeUndefined();
+    expect(mcpErrorLocation(error)).toEqual({ path: '/oauth/error', query: {} });
   });
 });

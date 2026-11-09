@@ -172,7 +172,7 @@ describe('the profile page', () => {
     expect(wrapper.get('[data-part="connected-ais"] [data-part="saved"]').text()).toBe('Claude: acceso revocado.');
   });
 
-  it('says a grant that no longer exists as gone and reads the list again', async () => {
+  it('closes the dialog on a grant that was already gone, reads the list again and says so on the card’s status line', async () => {
     let reads = 0;
     answers['GET /api/me/mcp-grants'] = () => Promise.resolve({ items: reads++ === 0 ? [GRANT] : [] });
     answers[`DELETE /api/me/mcp-grants/${GRANT.id}`] = () => Promise.reject(refusal(404, 'MCP_GRANT_NOT_FOUND'));
@@ -180,8 +180,21 @@ describe('the profile page', () => {
     await wrapper.get('[data-part="revoke-connected-ai"]').trigger('click');
     await wrapper.get('[data-part="connected-ais"] dialog form').trigger('submit');
     await flushPromises();
-    expect(wrapper.get('[data-part="revoke-refused"]').text()).toBe('Esa conexión ya no existe. La lista se actualizó.');
     expect(reads).toBe(2);
+    expect(wrapper.find('[data-part="connected-ais"] dialog[open]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="connected-ai"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="connected-ais"] [data-part="saved"]').text()).toBe('Claude: esa conexión ya no existía. La lista se actualizó.');
+  });
+
+  it('keeps the dialog open with the reason on any other refusal, and the list as it was', async () => {
+    answers['GET /api/me/mcp-grants'] = () => Promise.resolve({ items: [GRANT] });
+    answers[`DELETE /api/me/mcp-grants/${GRANT.id}`] = () => Promise.reject(refusal(409, 'CONCURRENT_MODIFICATION'));
+    const wrapper = await mountPage();
+    await wrapper.get('[data-part="revoke-connected-ai"]').trigger('click');
+    await wrapper.get('[data-part="connected-ais"] dialog form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('[data-part="revoke-refused"]').text()).toBe('No se pudo revocar el acceso. Inténtalo de nuevo.');
+    expect(wrapper.find('[data-part="connected-ais"] dialog[open]').exists()).toBe(true);
   });
 
   it('says the outcome of a link the browser came back with, once', async () => {
