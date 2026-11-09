@@ -7,6 +7,7 @@ import { createLookup } from '../../../utils/directory';
 import type { Directory } from '../../../utils/directory';
 import QueuePage from '../[[id]].vue';
 import { forgetAgentPreferences } from '../../../composables/useAgentPreferences';
+import { LAYOUT_STORAGE_KEY } from '../../../utils/inbox-layout';
 import { toasts } from '../../../utils/toasts';
 
 /**
@@ -37,6 +38,8 @@ const directory: Directory = { defaultNewStatusId: 's-new', statuses: [{ id: 's-
 
 let route: { params: Record<string, string>; query: Record<string, string>; path: string };
 let agent: ReturnType<typeof ref<unknown>>;
+/** How the read of `GET /v1/me` went: `useAgentPreferences` refuses the early changes when it fails. */
+let meStatus: ReturnType<typeof ref<'pending' | 'success' | 'error'>>;
 let api: ReturnType<typeof vi.fn>;
 let savePreferences: (body: unknown) => Promise<unknown>;
 
@@ -49,6 +52,7 @@ beforeEach(() => {
   window.localStorage.setItem('tasuke.preferences.migrated.a1', '1');
   route = reactive({ params: { view: 'inbox' }, query: {}, path: '/inbox' });
   agent = ref(undefined);
+  meStatus = ref<'pending' | 'success' | 'error'>('pending');
   savePreferences = (body) => Promise.resolve({ ...preferences, ...(body as object) });
   api = vi.fn((url: string, options?: { body?: unknown }) => {
     if (url === '/api/me/preferences') return savePreferences(options?.body);
@@ -72,12 +76,13 @@ beforeEach(() => {
       productId: ref('p'),
       view: ref('inbox'),
       agent,
+      me: { status: meStatus },
     }),
     useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: ref(true), error: ref(undefined), refresh: vi.fn() }),
   });
 });
 afterEach(async () => {
-  forgetAgentPreferences(); // the saves still waiting for GET /v1/me are refused here, not in the next test
+  forgetAgentPreferences(); // the saves still waiting for GET /v1/me end here, `forgotten` (never refused) with this browser's copy put back, not in the next test
   await flushPromises();
   document.body.innerHTML = '';
   window.localStorage.clear();
@@ -102,6 +107,21 @@ describe('the layout of the inbox', () => {
     expect(pressed(wrapper)).toBe('table');
     expect(route.query.layout).toBeUndefined();
     expect(api).not.toHaveBeenCalledWith('/api/me/preferences', expect.anything());
+    wrapper.unmount();
+  });
+
+  it('leaves this browser’s copy to the save when it is switched before GET /v1/me answers, so a failed read puts the layout it replaced back', async () => {
+    window.localStorage.setItem(LAYOUT_STORAGE_KEY, 'table');
+    const wrapper = mountPage();
+    await flushPromises();
+    await choose(wrapper, 'kanban');
+    expect(window.localStorage.getItem(LAYOUT_STORAGE_KEY)).toBe('kanban'); // the save keeps it at once, for the next first paint
+    meStatus.value = 'error';
+    await flushPromises();
+    // A page that wrote the layout before saving would have made the save take 'kanban' as the copy it replaced, and put that back instead.
+    expect(window.localStorage.getItem(LAYOUT_STORAGE_KEY)).toBe('table');
+    expect(toasts.value.map((toast) => toast.message)).toEqual([es.shell.preferenceNotSaved]);
+    expect(pressed(wrapper)).toBe('kanban'); // a refused save is said; the layout the agent sees stays
     wrapper.unmount();
   });
 
