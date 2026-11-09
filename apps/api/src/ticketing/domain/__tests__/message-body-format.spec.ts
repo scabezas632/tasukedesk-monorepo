@@ -113,4 +113,23 @@ describe('the format of a message body (ADR-0087 §1, §3)', () => {
       expect(expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body: '**x**' }, ctx())).searchText()).toBe('**x**');
     });
   });
+
+  // ADR-0035 §5, ADR-0105 §4: a copy on another ticket is a PLAIN body that carries no file, so a MARKDOWN body is copied as its plain text without its files.
+  describe('the body as a copy on another ticket says it', () => {
+    const markdown = (body: string, attachmentIds: readonly string[]) => Message.fromSnapshot({ ...expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body: 'x', attachmentIds }, ctx())).toSnapshot(), body, bodyFormat: 'MARKDOWN' });
+
+    it('is the plain text of a MARKDOWN body, without marks or escapes, and without its images and files or what they read as', () => {
+      const message = markdown(`## Paso\n\n**uno** \\*literal\\* \\# 2 ![captura.png](attachment:${FILE}) [factura.pdf](attachment:${OTHER_FILE})`, [FILE, OTHER_FILE]);
+      expect(message.bodyForCopy(new Set())).toBe('Paso\n\nuno *literal* # 2');
+    });
+
+    it('leaves out a paragraph that only showed an image', () => {
+      expect(markdown(`Hola\n\n![captura.png](attachment:${FILE})\n\nChao`, [FILE]).bodyForCopy(new Set())).toBe('Hola\n\nChao');
+      expect(markdown(`![captura.png](attachment:${FILE})`, [FILE]).bodyForCopy(new Set())).toBe('');
+    });
+
+    it('leaves out a marker that reads as the label of a file of the thread, as a PLAIN body does', () => {
+      expect(markdown('Otra cosa\n\\[image: Foto de Juan\\]', []).bodyForCopy(new Set(['Foto de Juan']))).toBe('Otra cosa');
+    });
+  });
 });

@@ -1,6 +1,6 @@
 import { parseMessageMarkdown } from '@tasuke/contracts/message-markdown';
 import { describe, expect, it } from 'vitest';
-import { checkMarkdownBody, documentOf, imageMarkerLabelOf, inlineReferencesOf, plainTextOf, searchTextOf, withoutAttachmentReferences, withoutImageMarkers } from '../message-body.js';
+import { checkMarkdownBody, documentOf, imageMarkerLabelOf, inlineReferencesOf, plainTextOf, plainTextWithoutReferencesOf, searchTextOf, withoutAttachmentReferences, withoutImageMarkers } from '../message-body.js';
 
 const FILE = '01900000-0000-7000-8000-00000000f001';
 
@@ -237,5 +237,18 @@ describe('a PLAIN body without the markers of its expired files (ADR-0072 §8, A
 
   it('answers a body without markers as it is', () => {
     expect(withoutImageMarkers(layoutOf('Hola', []), gone)).toEqual(layoutOf('Hola', []));
+  });
+});
+
+describe('the plain text of a stored body without its files, for a copy on another ticket (ADR-0035 §5, ADR-0105 §4)', () => {
+  const IMAGE = '00000000-0000-7000-8000-0000000000f1';
+  const FILE = '00000000-0000-7000-8000-0000000000f2';
+
+  it('drops every image and file with what it reads as, closes the gap they leave, and keeps the rest as plain text', () => {
+    expect(plainTextWithoutReferencesOf(`Mira ![captura](attachment:${IMAGE}) y \\*esto\\*\n\n- [factura.pdf](attachment:${FILE})\n- dos`)).toBe('Mira y *esto*\n\n- dos');
+  });
+
+  it('fails loudly on a stored body that does not parse: a broken store', () => {
+    expect(() => plainTextWithoutReferencesOf('[x](https://a.b/c d)')).toThrow('INVALID_LINK');
   });
 });

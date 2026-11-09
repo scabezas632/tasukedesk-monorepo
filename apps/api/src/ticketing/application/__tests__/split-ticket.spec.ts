@@ -158,6 +158,19 @@ describe('SplitTicket (ADR-0035 section 5: a new ticket from one public customer
         expect((await copyOf(created))?.body).toBe('Otra cosa\n> [image: logo remoto]');
       });
 
+      // ADR-0105 §4: an imported comment whose inline images stayed in place is MARKDOWN, and a contact's comment may be split.
+      it('copies a MARKDOWN message of the customer as plain text: no escapes, no image or file of the original, and no file with the copy', async () => {
+        const base = expectOk(Message.customerMessage({ ticketId, productId: PRODUCT, contactId: JANE, body: 'x', attachmentIds: [FILE, EARLIER] }, contexts.create({ actor: customer })));
+        const imported = Message.fromSnapshot({ ...base.toSnapshot(), bodyFormat: 'MARKDOWN', body: `Me sale este error \\*grave\\*:\n\n![captura.png](attachment:${FILE})\n\nVer [factura.pdf](attachment:${EARLIER})\n\nGracias` });
+        expectOk(await messages.save(imported));
+
+        const { ticketId: created } = expectOk(await run(ada, imported.id));
+
+        expect(await copyOf(created)).toMatchObject({ bodyFormat: 'PLAIN', body: 'Me sale este error *grave*:\n\nVer\n\nGracias', attachmentIds: [] });
+        expect(JSON.stringify(await copyOf(created))).not.toMatch(/attachment:|captura|factura/);
+        expect((await snapshot(created)).excerpt).toBe('Me sale este error *grave*: Ver Gracias');
+      });
+
       it('reads «(sin texto)» when the marker was all the message said: a copy without files needs a body', async () => {
         const message = await mail('[image: contrato-juan.png]', [{ text: '[image: contrato-juan.png]', attachmentId: FILE }], [FILE]);
 
