@@ -12,6 +12,7 @@ import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { Err, None, Ok } from '../../../../shared/kernel/result.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 import type { TenantId } from '../../../../shared/kernel/tenant-id.js';
+import type { SkippedImportAttachment } from '../../../application/import-files.js';
 import { IMPORT_REASON } from '../../../application/import-historical-ticket.js';
 import type { ImportHistoricalTicketCommand, ImportHistoricalTicketError, ImportHistoricalTicketOutcome, ImportHistoricalTicketPreview } from '../../../application/import-historical-ticket.js';
 import { QueueZendeskImportRun } from '../../../application/queue-zendesk-import-run.js';
@@ -59,6 +60,8 @@ class FakeResyncer {
   readonly pendingOf = new Map<string, ResyncPending>();
   answer: ResyncAnswer | undefined;
   answers: ResyncAnswer[] = [];
+  /** The inline images a preview says the real pass would skip. */
+  previewSkips: SkippedImportAttachment[] = [];
   onExecute: () => void = () => undefined;
   pending(command: { readonly ticketId: string }): Promise<Result<ResyncPending, never>> {
     return Promise.resolve(Ok(this.pendingOf.get(command.ticketId) ?? 'pending'));
@@ -73,7 +76,7 @@ class FakeResyncer {
   }
   preview(command: ResyncImportedTicketCommand): Promise<Result<ResyncImportedTicketPreview, never>> {
     this.previewed.push(command);
-    return Promise.resolve(Ok({ outcome: 'would_resync', ticketId: `t-${command.record.sourceId}`, number: `IBU-${command.record.sourceId}`, messages: 2, images: 1, commentsNotFound: [], attachmentsSkipped: [] }));
+    return Promise.resolve(Ok({ outcome: 'would_resync', ticketId: `t-${command.record.sourceId}`, number: `IBU-${command.record.sourceId}`, messages: 2, images: 1, commentsNotFound: [], attachmentsSkipped: this.previewSkips }));
   }
 }
 
@@ -603,13 +606,16 @@ describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-007
       expect(closed).toBe(1);
     });
 
-    it('previews in a dry run: the use case downloads and writes nothing', async () => {
+    it('previews in a dry run: the use case downloads and writes nothing, and the report lists the files the real pass would skip', async () => {
       importedTickets.rows = [row(101)];
       zendeskTicket(101);
+      resyncer.previewSkips = [{ commentSourceId: '9', fileName: 'secret-scan.png', reason: 'too_large' }];
       expect(await run([...resyncArgs, '--dry-run'])).toBe(0);
       expect(resyncer.executed).toEqual([]);
       expect(resyncer.previewed.map((command) => command.record.sourceId)).toEqual(['101']);
       expect(report()).toMatchObject({ dryRun: true, complete: true, counts: { read: 1, wouldResync: 1, messages: 2, images: 1 }, tickets: [{ zendeskId: '101', outcome: 'would_resync', messages: 2, images: 1 }] });
+      expect(report()['attachmentsSkipped']).toEqual([{ zendeskId: '101', commentId: '9', fileName: 'secret-scan.png', reason: 'too_large' }]);
+      expect(printed()).not.toContain('secret-scan.png');
     });
 
     it('asks Zendesk nothing for a ticket that is up to date or that a re-sync leaves alone', async () => {

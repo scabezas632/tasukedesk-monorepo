@@ -2,7 +2,7 @@ import type { AppLogger } from '../../../shared/application/app-logger.js';
 import { classifyError } from '../../../shared/infrastructure/safe-error-code.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
-import type { ImportAttachmentSkipReason } from '../../application/import-files.js';
+import type { ImportAttachmentSkipReason, SkippedImportAttachment } from '../../application/import-files.js';
 import { IMPORT_REASON } from '../../application/import-historical-ticket.js';
 import type { ImportAttachmentSource } from '../../application/ports/import-attachment.source.js';
 import type { ImportedTicketReader, ImportedTicketRow } from '../../application/ports/imported-ticket.reader.js';
@@ -44,8 +44,8 @@ export interface ZendeskResyncLine {
 }
 
 /**
- * The operator's report of `import zendesk --resync` (ADR-0106 §1). PERSONAL DATA: only the names of the files that were not stored (`attachmentsSkipped`),
- * never an address, a subject or a body. It never goes to a log.
+ * The operator's report of `import zendesk --resync` (ADR-0106 §1). PERSONAL DATA: only the names of the files that were not stored (`attachmentsSkipped`; in a
+ * dry run, the ones the real pass would skip), never an address, a subject or a body. It never goes to a log.
  */
 export interface ZendeskResyncReport {
   readonly mode: 'resync';
@@ -117,6 +117,9 @@ export async function resyncZendeskTickets(input: ZendeskResyncInput): Promise<Z
   /** One ticket: the line of the report, or why the whole pass stops. */
   const take = async (row: ImportedTicketRow): Promise<ZendeskResyncLine | { readonly stop: string }> => {
     const line = (outcome: ZendeskResyncLine['outcome'], facts: Partial<ZendeskResyncLine> = {}): ZendeskResyncLine => ({ zendeskId: row.sourceId, number: row.number, outcome, messages: 0, images: 0, ...facts });
+    const reportSkipped = (files: readonly SkippedImportAttachment[]): void => {
+      for (const file of files) attachmentsSkipped.push({ zendeskId: row.sourceId, commentId: file.commentSourceId, fileName: file.fileName, reason: file.reason });
+    };
     const pending = await resyncer.pending({ actor, ticketId: row.id });
     if (pending.isErr()) return line('failed', { error: pending.unwrapErr().code });
     if (pending.unwrap() === 'up_to_date') return line('unchanged');
@@ -136,13 +139,14 @@ export async function resyncZendeskTickets(input: ZendeskResyncInput): Promise<Z
       if (previewed.isErr()) return line('failed', { error: previewed.unwrapErr().code });
       const preview = previewed.unwrap();
       if (preview.outcome === 'skipped') return line('skipped', { reason: preview.reason });
+      reportSkipped(preview.attachmentsSkipped); // the inline images over the limits of a message, as the real pass would skip them
       return line(preview.outcome, { messages: preview.messages, images: preview.images, ...notFound(preview.commentsNotFound) });
     }
     const resynced = await resyncer.execute(command);
     if (resynced.isErr()) return line('failed', { error: resynced.unwrapErr().code });
     const outcome = resynced.unwrap();
     if (outcome.outcome === 'skipped') return line('skipped', { reason: outcome.reason });
-    for (const file of outcome.attachmentsSkipped) attachmentsSkipped.push({ zendeskId: row.sourceId, commentId: file.commentSourceId, fileName: file.fileName, reason: file.reason });
+    reportSkipped(outcome.attachmentsSkipped);
     return line(outcome.outcome, { messages: outcome.messages, images: outcome.images, ...notFound(outcome.commentsNotFound) });
   };
 

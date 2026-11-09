@@ -392,7 +392,9 @@ import zendesk --resync --organization <id|slug> --mapping <archivo> [--dry-run]
   ticket; el extracto sigue al primer mensaje. No registra eventos: ninguna integración, notificación ni automatización
   reacciona.
 - **Primero, la prueba:** con `--dry-run` lee Zendesk y dice qué cambiaría (`would_resync`, cuántos mensajes y cuántas
-  imágenes intentaría descargar), sin descargar archivos ni escribir nada.
+  imágenes intentaría descargar), sin descargar archivos ni escribir nada. Aplica los mismos límites de un mensaje que la
+  pasada real, con el tamaño que declara Zendesk: una imagen que no cabe figura en `attachmentsSkipped` (`too_many` o
+  `too_large`) y no cuenta como un cambio.
 - **Se puede volver a correr:** cada mensaje guarda la versión del importador que lo escribió y se toma una sola vez.
   Otra pasada, o una después de un corte, no vuelve a pedir a Zendesk los tickets ya resincronizados, no descarga las
   imágenes otra vez ni duplica adjuntos. Ctrl+C (`SIGINT`) o `SIGTERM` la detienen entre un ticket y el siguiente.
