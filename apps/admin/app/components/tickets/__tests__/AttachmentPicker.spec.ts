@@ -160,4 +160,17 @@ describe('the files of a message being written (ADR-0049)', () => {
     expect(chip.get('button').attributes('aria-label')).toBe('Quitar guia.pdf');
     click.mockRestore();
   });
+
+  it('takes files added to an empty draft (dropped on the editor frame) and says when it is full', async () => {
+    fetchMock.mockResolvedValueOnce(uploaded('a1', 'captura.png'));
+    const wrapper = mount(AttachmentPicker, { props: { ticketId: 't1' } });
+    const picker = wrapper.vm as unknown as Picker & { add: (files: File[]) => void; full: boolean };
+    expect(picker.full).toBe(false);
+    picker.add([new File(['png!'], 'captura.png', { type: 'image/png' })]);
+    await flushPromises();
+    expect(picker.attachmentIds()).toEqual(['a1']);
+    picker.seed(Array.from({ length: 9 }, (_, index) => ({ id: `c${String(index)}`, fileName: `f${String(index)}.pdf`, size: 1, scanStatus: 'CLEAN' })));
+    await flushPromises();
+    expect(picker.full).toBe(true);
+  });
 });

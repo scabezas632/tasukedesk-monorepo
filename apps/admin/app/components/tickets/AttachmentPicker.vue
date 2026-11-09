@@ -39,6 +39,8 @@ const dragging = ref(false);
 const input = ref<HTMLInputElement>();
 let counter = 0;
 
+/** The draft holds the most files a message carries: nothing more can be attached until one is removed. */
+const full = computed(() => items.value.filter((item) => item.state !== 'failed').length >= MAX_FILES);
 const uploading = computed(() => items.value.some((item) => item.state === 'uploading'));
 const ready = computed(() => items.value.filter((item) => item.state === 'ready'));
 
@@ -121,6 +123,9 @@ defineExpose({
   attachmentIds,
   /** Opens the file chooser: the attach tool of the editor's bar. */
   choose: (): void => input.value?.click(),
+  /** Takes files dropped on the editor's frame, as if they were chosen. */
+  add,
+  full,
   uploading,
   seed,
   upload: uploadForText,
@@ -144,7 +149,7 @@ defineExpose({
       type="file"
       multiple
       tabindex="-1"
-      :disabled="disabled || items.length >= MAX_FILES"
+      :disabled="disabled || full"
       :aria-label="t('tickets.attachments.choose')"
       data-part="attachment-input"
       @change="onPick"

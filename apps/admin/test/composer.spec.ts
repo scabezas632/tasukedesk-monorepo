@@ -35,6 +35,8 @@ async function expectOneRow(page: Page): Promise<void> {
  * or opening a panel never moves the text box, because a pressed tool never grows and a panel is a layer over the text.
  */
 test.describe('the composer bar', () => {
+  test.use({ viewport: { width: 1440, height: 900 } }); // the 460 px ticket pane of the design: one known width, one known path to every tool
+
   test('pressing a tool, switching with Aa or opening a panel leaves the text box where it is, on a bar of one row', async ({ page }) => {
     test.setTimeout(90_000);
     const world = await seedWorkspace();
@@ -82,18 +84,15 @@ test.describe('the composer bar', () => {
         await expect(tool(page, key)).toBeFocused();
       }
       await field(page).locator('img.rich__image').click(); // the image selected: its alternative text can be written
-      // In the 460 px pane, beside Send, the alternative text may live in ⋯: it opens from there, and Escape goes back to ⋯.
-      const inBar = (await tool(page, 'imageAlt').count()) === 1;
-      if (inBar) await tool(page, 'imageAlt').click();
-      else {
-        await tool(page, 'more').click();
-        await unmoved('with ⋯ open in the insert tools');
-        await composer(page).locator('[data-part="more-menu"] [data-tool="imageAlt"]').click();
-      }
+      // In the 460 px pane, beside Send, the alternative text does not fit the bar: it lives in ⋯, opens from there, and Escape goes back to ⋯.
+      await expect(tool(page, 'imageAlt')).toHaveCount(0);
+      await tool(page, 'more').click();
+      await unmoved('with ⋯ open in the insert tools');
+      await composer(page).locator('[data-part="more-menu"] [data-tool="imageAlt"]').click();
       await expect(composer(page).locator('[data-part="image-alt-form"]')).toBeVisible();
       await unmoved('with the alternative text panel open');
       await page.keyboard.press('Escape');
-      await expect(tool(page, inBar ? 'imageAlt' : 'more')).toBeFocused();
+      await expect(tool(page, 'more')).toBeFocused();
       await unmoved('at the end');
     });
   });

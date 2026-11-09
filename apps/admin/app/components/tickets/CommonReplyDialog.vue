@@ -57,7 +57,7 @@ const selected = ref<string[]>([]);
 const settings = ref<Pick<ReplySettings, 'signature' | 'undoWindowSeconds'>>();
 const body = ref<RichTextState>({ markdown: '', length: 0, over: false, blank: true });
 const files = ref<{ ids: string[]; uploading: boolean }>({ ids: [], uploading: false });
-const picker = useTemplateRef<{ choose: () => void; clear: () => void; upload: (file: File) => Promise<UploadedFile | undefined> }>('picker');
+const picker = useTemplateRef<{ choose: () => void; add: (files: readonly File[]) => void; full: boolean; clear: () => void; upload: (file: File) => Promise<UploadedFile | undefined> }>('picker');
 const field = useTemplateRef<{ clear: () => void; removeAttachment: (attachmentId: string) => void }>('field');
 const busy = ref(false);
 const errorKey = ref<string>();
@@ -375,6 +375,8 @@ const recipientLabel = (recipient: Recipient): string =>
           :image-source="imageSource"
           :upload="upload"
           :attach="() => picker?.choose()"
+          :attach-dropped="(dropped: File[]) => picker?.add(dropped)"
+          :attach-blocked="picker?.full ? t('errors.TOO_MANY_ATTACHMENTS') : undefined"
           :known-attachment="known"
           @change="body = $event"
         >

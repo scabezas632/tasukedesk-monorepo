@@ -68,6 +68,31 @@ describe('the reply composer (ADR-0008)', () => {
     wrapper.unmount();
   });
 
+  it('takes files dropped on the editor frame of an empty draft as files of the reply', async () => {
+    const fetch = vi.fn().mockResolvedValue({ id: 'a1', filename: 'factura.pdf', contentType: 'application/pdf', size: 3, scanStatus: 'NOT_SCANNED' });
+    (globalThis as Record<string, unknown>).$fetch = fetch;
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' }, attachTo: document.body });
+    await flushPromises();
+    expect(wrapper.find('[data-part="attachment-item"]').exists()).toBe(false);
+    await wrapper.get('[role="toolbar"]').trigger('drop', { dataTransfer: { types: ['Files'], files: [new File(['pdf'], 'factura.pdf')] } });
+    await flushPromises();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(wrapper.get('[data-part="attachment-item"]').attributes('data-state')).toBe('ready');
+    wrapper.unmount();
+  });
+
+  it('disables the attach tool once the draft holds the most files a message carries, and says why', async () => {
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' }, attachTo: document.body });
+    await flushPromises();
+    const picker = wrapper.findComponent({ name: 'AttachmentPicker' }).vm as unknown as { seed: (copies: { id: string; fileName: string; size: number; scanStatus: string }[]) => void };
+    picker.seed(Array.from({ length: 10 }, (_, index) => ({ id: `c${String(index)}`, fileName: `f${String(index)}.pdf`, size: 1, scanStatus: 'CLEAN' })));
+    await flushPromises();
+    const tool = wrapper.find('[data-tool="file"]').exists() ? wrapper.get('[data-tool="file"]') : undefined;
+    expect(tool?.attributes('disabled')).toBeDefined();
+    expect(tool?.attributes('title')).toBe('Un mensaje lleva como máximo 10 archivos.');
+    wrapper.unmount();
+  });
+
   // ADR-0061 §8: the warning never blocks the reply, and never shows the address.
   it('warns that an earlier e-mail to the contact bounced, with the reason and the date, and still sends', async () => {
     const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'MAILBOX_FULL' } } });

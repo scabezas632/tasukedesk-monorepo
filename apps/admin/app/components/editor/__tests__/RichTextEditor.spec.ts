@@ -2,7 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import type { Editor } from '@tiptap/core';
 import { Slice } from '@tiptap/pm/model';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import RichTextEditor from '../RichTextEditor.vue';
 import { contentOfMarkdown } from '../../../utils/rich-text';
 import type { RichTextState, UploadedFile } from '../../../utils/rich-text';
@@ -36,6 +36,8 @@ const paste = (editor: Editor, data: { files?: File[]; html?: string }): boolean
 };
 
 describe('the visual editor (ADR-0087 §4)', () => {
+  afterEach(() => vi.unstubAllGlobals()); // a failing case never leaves its ResizeObserver to the next
+
   it('is a labelled multi-line text box over a labelled bar of named icon tools, in the same frame', async () => {
     const wrapper = make();
     await flushPromises();
@@ -82,6 +84,33 @@ describe('the visual editor (ADR-0087 §4)', () => {
     wrapper.unmount();
   });
 
+  it('takes files dropped anywhere on its frame through its parent, and shows where they land while they are dragged over it', async () => {
+    const dropped = vi.fn();
+    const wrapper = make({ upload: vi.fn(), attach: vi.fn(), attachDropped: dropped });
+    await flushPromises();
+    const frame = wrapper.get('[data-part="rich-frame"]');
+    const file = new File(['pdf'], 'informe.pdf');
+    await frame.trigger('dragover', { dataTransfer: { types: ['Files'], files: [] } });
+    expect(frame.classes()).toContain('rich__frame--dropping');
+    await wrapper.get('[role="toolbar"]').trigger('drop', { dataTransfer: { types: ['Files'], files: [file] } });
+    expect(dropped).toHaveBeenCalledWith([file]);
+    expect(frame.classes()).not.toContain('rich__frame--dropping');
+    wrapper.unmount();
+  });
+
+  it('disables its attach tool with the reason its parent gives, when the draft cannot take another file', async () => {
+    const attach = vi.fn();
+    const wrapper = make({ upload: vi.fn(), attach, attachBlocked: 'Un mensaje lleva como máximo 10 archivos.' });
+    await flushPromises();
+    const tool = wrapper.get('[data-tool="file"]');
+    expect(tool.attributes('disabled')).toBeDefined();
+    expect(tool.attributes('title')).toBe('Un mensaje lleva como máximo 10 archivos.');
+    expect(document.getElementById(tool.attributes('aria-describedby') ?? '')?.textContent).toBe('Un mensaje lleva como máximo 10 archivos.');
+    await wrapper.setProps({ attachBlocked: undefined });
+    expect(wrapper.get('[data-tool="file"]').attributes('disabled')).toBeUndefined();
+    wrapper.unmount();
+  });
+
   it('switches the bar to the formatting tools with Aa, keeping the rest in ⋯, and back to the insert tools', async () => {
     const wrapper = make();
     await flushPromises();
@@ -125,7 +154,6 @@ describe('the visual editor (ADR-0087 §4)', () => {
     await wrapper.get('[data-tool="more"]').trigger('click');
     expect(menuOf(wrapper)).toEqual(['Archivo', 'Texto alternativo']);
     wrapper.unmount();
-    vi.unstubAllGlobals();
   });
 
   it('runs a tool without scrolling the page to the text', async () => {
@@ -244,7 +272,6 @@ describe('the visual editor (ADR-0087 §4)', () => {
     expect(wrapper.find('[data-part="emoji-picker"]').exists()).toBe(false);
     expect(document.activeElement).toBe(wrapper.get('[data-tool="more"]').element);
     wrapper.unmount();
-    vi.unstubAllGlobals();
   });
 
   it('closes an open panel when the agent presses outside the editor', async () => {

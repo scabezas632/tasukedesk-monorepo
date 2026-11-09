@@ -38,6 +38,10 @@ const props = withDefaults(
     upload?: (file: File) => Promise<UploadedFile | undefined>;
     /** Attaches files to the draft without putting them in the text (the composer's chips); without it the attach tool puts the file in the text. */
     attach?: () => void;
+    /** Files dropped on the frame outside the text (the bar, the chips, an empty draft): the parent attaches them like `attach` does. */
+    attachDropped?: (files: File[]) => void;
+    /** Why the draft cannot take another file (it holds the most a message carries): the attach tool is disabled and says so. */
+    attachBlocked?: string;
     /** Whether a file belongs to the draft: a pasted reference to any other is dropped (the API would refuse it, ADR-0087 §2). */
     knownAttachment?: (attachmentId: string) => boolean;
     /** The parent's keys first (send, the quick reply picker): `true` when it took the key. */
@@ -57,6 +61,8 @@ const props = withDefaults(
     max: MAX_MARKDOWN_MESSAGE_BODY,
     upload: undefined,
     attach: undefined,
+    attachDropped: undefined,
+    attachBlocked: undefined,
     knownAttachment: undefined,
     keydown: undefined,
     controls: undefined,
@@ -210,6 +216,8 @@ interface Tool {
   /** A tool that opens a panel: whether it is open. */
   readonly expanded?: boolean;
   readonly disabled: boolean;
+  /** Why a disabled tool cannot be used, as its title and its accessible description. */
+  readonly note?: string;
   readonly run: () => void;
 }
 /** The tools of one mode of the bar: `primary` in the bar while they fit, `extra` always in ⋯. */
@@ -261,7 +269,14 @@ const insertTools = computed((): ToolGroup => ({
       ? []
       : [
           { key: 'image', label: t('tickets.editor.image'), icon: 'image', disabled: !ready.value, run: () => imageInput.value?.click() },
-          { key: 'file', label: props.attach === undefined ? t('tickets.editor.file') : t('tickets.attachments.add'), icon: 'paperclip', disabled: !ready.value, run: () => (props.attach ?? (() => fileInput.value?.click()))() },
+          {
+            key: 'file',
+            label: props.attach === undefined ? t('tickets.editor.file') : t('tickets.attachments.add'),
+            icon: 'paperclip',
+            disabled: !ready.value || (props.attach !== undefined && props.attachBlocked !== undefined),
+            ...(props.attach !== undefined && props.attachBlocked !== undefined ? { note: props.attachBlocked } : {}),
+            run: () => (props.attach ?? (() => fileInput.value?.click()))(),
+          },
           { key: 'imageAlt', label: t('tickets.editor.imageAlt'), icon: 'image-text', expanded: describing.value !== undefined, disabled: !ready.value || selectedImage.value === undefined, run: openImageAlt },
         ] satisfies Tool[]),
   ],
@@ -433,6 +448,30 @@ const onOutside = (event: Event): void => {
 onMounted(() => document.addEventListener('pointerdown', onOutside));
 onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside));
 
+/**
+ * Files dragged over the frame: with `attachDropped` the whole frame takes them, so an empty draft (no chips yet) still has somewhere to drop them. A drop on the text is the
+ * editor's own (it puts the file where it fell) and is left to it; anything else goes to the parent.
+ */
+const dropping = ref(false);
+const frame = ref<HTMLElement>();
+const carriesFiles = (event: DragEvent): boolean => Array.from(event.dataTransfer?.types ?? []).includes('Files');
+function onFrameDragOver(event: DragEvent): void {
+  if (props.attachDropped === undefined || props.disabled || !carriesFiles(event)) return;
+  event.preventDefault();
+  dropping.value = true;
+}
+function onFrameDragLeave(event: DragEvent): void {
+  if (!(event.relatedTarget instanceof Node && frame.value?.contains(event.relatedTarget))) dropping.value = false;
+}
+function onFrameDrop(event: DragEvent): void {
+  dropping.value = false;
+  if (props.attachDropped === undefined || props.disabled || event.defaultPrevented) return;
+  const files = Array.from(event.dataTransfer?.files ?? []);
+  if (files.length === 0) return;
+  event.preventDefault();
+  props.attachDropped(files);
+}
+
 function closePanels(): void {
   linking.value = undefined;
   describing.value = undefined;
@@ -510,8 +549,13 @@ defineExpose({
     data-part="rich-text"
   >
     <div
+      ref="frame"
       class="rich__frame"
+      :class="{ 'rich__frame--dropping': dropping }"
       data-part="rich-frame"
+      @dragover="onFrameDragOver"
+      @dragleave="onFrameDragLeave"
+      @drop="onFrameDrop"
     >
       <EditorContent
         :editor="editor"
@@ -562,7 +606,8 @@ defineExpose({
               class="rich__tool"
               :data-tool="tool.key"
               :aria-label="tool.label"
-              :title="tool.label"
+              :title="tool.note ?? tool.label"
+              :aria-describedby="tool.note === undefined ? undefined : `${id}-note-${tool.key}`"
               :aria-pressed="tool.pressed"
               :aria-expanded="tool.expanded"
               :disabled="tool.disabled"
@@ -732,6 +777,12 @@ defineExpose({
             </button>
           </div>
         </div>
+        <span
+          v-for="tool in [...shown.bar, ...shown.more].filter((each) => each.note !== undefined)"
+          :id="`${id}-note-${tool.key}`"
+          :key="tool.key"
+          class="sr-only"
+        >{{ tool.note }}</span>
         <div
           v-if="moreOpen"
           :id="`${id}-more`"
@@ -750,6 +801,8 @@ defineExpose({
             :role="tool.pressed === undefined ? 'menuitem' : 'menuitemcheckbox'"
             :aria-checked="tool.pressed"
             :data-tool="tool.key"
+            :title="tool.note"
+            :aria-describedby="tool.note === undefined ? undefined : `${id}-note-${tool.key}`"
             :disabled="tool.disabled"
             tabindex="-1"
             @mousedown.prevent
@@ -816,6 +869,12 @@ defineExpose({
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-md);
+}
+
+/* Files dragged over the frame: it shows it takes them, in the line and the sunken ground of the palette. */
+.rich__frame--dropping {
+  background: var(--color-surface-sunken);
+  border-style: dashed;
 }
 
 .rich--disabled .rich__frame {
