@@ -13,8 +13,37 @@ export { attachmentRetentionPreviewQuerySchema, attachmentRetentionPreviewSchema
 export type { AttachmentRetention, AttachmentRetentionPreview, AttachmentRetentionPreviewQuery, AttachmentRetentionStartsFrom, ConfigureAttachmentRetentionRequest, ConfigureGmailClientRequest, ConfigureIntegrationContentRequest, EnableJustInTimeRequest, FirstSteps, GmailClient, GmailClientConfigured, InstallationFinding, InstallationSetup, InstallationStatus, IntegrationContent, JustInTimeEnabled } from './installation.js';
 export { installationEventSchemas } from './installation-events.js';
 export { mcpEventSchemas, type McpEventType } from './mcp-events.js';
-export { configureMcpClientsRequestSchema, getTicketToolArgumentsSchema, getTicketToolResultSchema, MCP_CLIENT_IDS, MCP_CLIENT_UNAVAILABLE_REASONS, mcpClientIdSchema, mcpClientsConfiguredPayloadSchema, mcpClientsSchema, mcpClientStandingSchema } from './mcp.js';
-export type { ConfigureMcpClientsRequest, GetTicketToolArguments, GetTicketToolResult, McpClientId, McpClients, McpClientStanding, McpClientUnavailableReason } from './mcp.js';
+export {
+  configureMcpClientsRequestSchema,
+  getTicketToolArgumentsSchema,
+  getTicketToolResultSchema,
+  listMyEscalationsToolArgumentsSchema,
+  listMyEscalationsToolResultSchema,
+  MCP_CLIENT_IDS,
+  MCP_CLIENT_UNAVAILABLE_REASONS,
+  MCP_ESCALATION_VIEWS,
+  MCP_TOOL_ROWS,
+  mcpClientIdSchema,
+  mcpClientsConfiguredPayloadSchema,
+  mcpClientsSchema,
+  mcpClientStandingSchema,
+  searchTicketsToolArgumentsSchema,
+  searchTicketsToolResultSchema,
+} from './mcp.js';
+export type {
+  ConfigureMcpClientsRequest,
+  GetTicketToolArguments,
+  GetTicketToolResult,
+  ListMyEscalationsToolArguments,
+  ListMyEscalationsToolResult,
+  McpClientId,
+  McpClients,
+  McpClientStanding,
+  McpClientUnavailableReason,
+  McpEscalationView,
+  SearchTicketsToolArguments,
+  SearchTicketsToolResult,
+} from './mcp.js';
 export {
   bindMcpBridgeSignInRequestSchema,
   bindMcpSignInRequestSchema,

@@ -1,4 +1,4 @@
-import { getTicketToolResultSchema } from '@tasuke/contracts';
+import { getTicketToolResultSchema, searchTicketsToolResultSchema } from '@tasuke/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { McpToolServer } from '../src/mcp/infrastructure/protocol/mcp-server.js';
 import { GET_TICKET_NOT_FOUND_TEXT } from '../src/mcp/infrastructure/tools/get-ticket.tool.js';
@@ -35,10 +35,13 @@ describe('the MCP tool layer through the app', () => {
     return opened;
   };
 
-  it('lists get_ticket only, read-only, with a title', async () => {
+  it('lists its read-only tools, each with a title', async () => {
     const answer = (await rpc(await agentOf(w.ada, w.productA), { jsonrpc: '2.0', id: 1, method: 'tools/list' })) as unknown as { result: { tools: { name: string; title: string; annotations: { readOnlyHint: boolean } }[] } };
 
-    expect(answer.result.tools.map(({ name, title, annotations }) => ({ name, title, readOnly: annotations.readOnlyHint }))).toEqual([{ name: 'get_ticket', title: 'Get a ticket', readOnly: true }]);
+    expect(answer.result.tools.map(({ name, title, annotations }) => ({ name, title, readOnly: annotations.readOnlyHint }))).toEqual([
+      { name: 'get_ticket', title: 'Get a ticket', readOnly: true },
+      { name: 'search_tickets', title: 'Search tickets', readOnly: true },
+    ]);
   });
 
   it('answers the facts of a ticket to its help desk agent, with the working subject redacted and nothing else a person wrote', async () => {
@@ -94,5 +97,55 @@ describe('the MCP tool layer through the app', () => {
 
     expect(refused).toEqual({ content: [{ type: 'text', text: GET_TICKET_NOT_FOUND_TEXT }], isError: true });
     expect(missing).toEqual(refused);
+  });
+
+  const searchTickets = async (actor: ActorRef, args: Record<string, unknown>) =>
+    ((await rpc(actor, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'search_tickets', arguments: args } })) as unknown as { result: { content: { text: string }[]; structuredContent?: unknown; isError: boolean } }).result;
+
+  it('searches the agent\'s tickets with closed filters (the product by its prefix) and answers facts only, logging no argument', async () => {
+    const ticket = await aTicket();
+    logs.start();
+
+    const result = await searchTickets(await agentOf(w.ada, w.productA), { product: 'AAA', statusCategories: ['NEW'], priorities: ['NORMAL'] });
+
+    expect(result.isError).toBe(false);
+    const found = searchTicketsToolResultSchema.parse(result.structuredContent);
+    expect(found.tickets).toHaveLength(1);
+    expect(found.tickets[0]).toMatchObject({
+      number: ticket.number,
+      product: 'Product AAA',
+      subject: "Write to [customer's e-mail] about the invoice",
+      contact: { name: SECRET_NAME, company: null },
+      status: { category: 'NEW' },
+      url: `https://desk.example.com/inbox/${ticket.id}?product=${w.productA}`,
+    });
+    expect(found.url).toBe(`https://desk.example.com/inbox?status=NEW&priority=NORMAL&product=${w.productA}`);
+    const wire = JSON.stringify(result);
+    for (const secret of [SECRET_EMAIL, SECRET_NOTE, SECRET_BODY, 'Canary body', 'Canary internal note', '+56 9']) expect(wire).not.toContain(secret);
+    logs.expectCaptured();
+    const line = logs.lines.find((entry) => entry.includes('tool=search_tickets'));
+    expect(line).toContain('outcome=ok');
+    for (const secret of [SECRET_EMAIL, SECRET_NAME, ticket.number, 'AAA', 'NORMAL', 'invoice']) expect(logs.lines.join('\n')).not.toContain(secret);
+  });
+
+  it('never answers a ticket the agent may not see, and answers a product it has no role in exactly like a prefix nobody has', async () => {
+    const ticket = await aTicket();
+    const outsider = await agentOf(w.bob, w.productB);
+
+    const everything = searchTicketsToolResultSchema.parse((await searchTickets(outsider, {})).structuredContent);
+    const elsewhere = await searchTickets(outsider, { product: 'AAA' });
+    const nobody = await searchTickets(outsider, { product: 'ZZZ' });
+
+    expect(everything.tickets.map((row) => row.number)).not.toContain(ticket.number);
+    expect(elsewhere).toEqual(nobody);
+    expect(searchTicketsToolResultSchema.parse(nobody.structuredContent)).toEqual({ tickets: [], url: 'https://desk.example.com/inbox' });
+  });
+
+  it('refuses free text and unknown filters with the fixed text that repeats nothing', async () => {
+    for (const args of [{ q: 'invoice' }, { subject: 'invoice' }, { product: 'Product AAA' }, { statusCategories: ['Abierto'] }]) {
+      const refused = await searchTickets(await agentOf(w.ada, w.productA), args);
+      expect(refused.isError).toBe(true);
+      expect(JSON.stringify(refused)).not.toMatch(/invoice|Product AAA|Abierto/u);
+    }
   });
 });

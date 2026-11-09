@@ -1,5 +1,5 @@
 import { createHmac, randomBytes } from 'node:crypto';
-import { getTicketToolResultSchema } from '@tasuke/contracts';
+import { getTicketToolResultSchema, searchTicketsToolResultSchema } from '@tasuke/contracts';
 import type request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Connection } from 'mongoose';
@@ -148,7 +148,10 @@ describe('the Slackbot MCP gate: POST /v1/mcp/slack', () => {
       expect(initialized.text).toBe('');
 
       const list = await signed(rpc(2, 'tools/list')).expect(200);
-      expect((list.body as { result: { tools: { name: string; annotations: { readOnlyHint: boolean } }[] } }).result.tools.map((tool) => [tool.name, tool.annotations.readOnlyHint])).toEqual([['get_ticket', true]]);
+      expect((list.body as { result: { tools: { name: string; annotations: { readOnlyHint: boolean } }[] } }).result.tools.map((tool) => [tool.name, tool.annotations.readOnlyHint])).toEqual([
+        ['get_ticket', true],
+        ['search_tickets', true],
+      ]);
 
       const call = await signed(rpc(3, 'tools/call', { name: 'get_ticket', arguments: { number: ticket.number } })).expect(200);
       const result = (call.body as { result: { structuredContent: unknown; isError: boolean } }).result;
@@ -156,6 +159,11 @@ describe('the Slackbot MCP gate: POST /v1/mcp/slack', () => {
       const facts = getTicketToolResultSchema.parse(result.structuredContent);
       expect(facts).toMatchObject({ number: ticket.number, subject: "Write to [customer's e-mail] about the invoice", url: `${PANEL}/inbox/${ticket.id}?product=${w.productA}` });
       for (const secret of [SECRET_EMAIL, SECRET_NOTE, SECRET_BODY, 'ada@acme.example.com']) expect(JSON.stringify(call.body)).not.toContain(secret);
+
+      const searched = await signed(rpc(4, 'tools/call', { name: 'search_tickets', arguments: { product: 'AAA', statusCategories: ['NEW'] } })).expect(200);
+      const found = searchTicketsToolResultSchema.parse((searched.body as { result: { structuredContent: unknown } }).result.structuredContent);
+      expect(found.tickets.map((row) => [row.number, row.subject])).toEqual([[ticket.number, "Write to [customer's e-mail] about the invoice"]]);
+      for (const secret of [SECRET_EMAIL, SECRET_NOTE, SECRET_BODY, 'ada@acme.example.com']) expect(JSON.stringify(searched.body)).not.toContain(secret);
 
       logs.expectCaptured();
       const line = logs.lines.find((entry) => entry.includes('mcp_tool_called'));

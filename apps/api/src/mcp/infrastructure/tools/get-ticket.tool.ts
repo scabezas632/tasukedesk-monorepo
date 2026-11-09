@@ -2,27 +2,18 @@ import { getTicketToolArgumentsSchema, getTicketToolResultSchema } from '@tasuke
 import type { GetTicketToolArguments, GetTicketToolResult } from '@tasuke/contracts';
 import type { GetTicketFacts, TicketFactsView } from '../../application/get-ticket-facts.js';
 import type { McpCallContext, McpTool, McpToolOutcome } from '../protocol/mcp-tool.js';
+import { panelLink, ticketFactsOutput } from './tool-output.js';
 
 /** ADR-0077 §2: one text for a ticket that does not exist and for one the agent may not see, so the answer reveals nothing. */
 export const GET_TICKET_NOT_FOUND_TEXT = 'No ticket with that number is visible to you.';
 
 /** The panel's link of a path in the ticket's product (ADR-0074 §2, as the Slack Home links it); `null` without the panel's address. */
-const linkOf = (panelUrl: string | undefined, path: string, productId: string): string | null =>
-  panelUrl === undefined ? null : `${panelUrl}${path}?product=${encodeURIComponent(productId)}`;
+const linkOf = (panelUrl: string | undefined, path: string, productId: string): string | null => panelLink(panelUrl, path, [], productId);
 
 /** The strict whitelist of ADR-0077 §3: each field named, nothing passed through. */
 function resultOf(view: TicketFactsView, panelUrl: string | undefined): GetTicketToolResult {
   return {
-    number: view.number,
-    product: view.productName,
-    subject: view.subject,
-    contact: { name: view.contactName, company: view.companyName },
-    status: { name: view.statusName, category: view.statusCategory },
-    priority: view.priority,
-    topic: view.topicName,
-    assignee: view.assigneeName,
-    sla: view.sla === null ? null : { firstResponse: view.sla.firstResponse, resolution: view.sla.resolution },
-    url: linkOf(panelUrl, `/inbox/${encodeURIComponent(view.ticketId)}`, view.productId),
+    ...ticketFactsOutput(view, panelUrl),
     escalations: view.escalations.map((escalation) => ({
       state: escalation.state,
       team: escalation.teamName,

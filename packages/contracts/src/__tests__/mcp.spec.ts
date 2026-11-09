@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { configureMcpClientsRequestSchema, getTicketToolArgumentsSchema, MCP_CLIENT_IDS, mcpClientsSchema } from '../index.js';
+import {
+  configureMcpClientsRequestSchema,
+  getTicketToolArgumentsSchema,
+  listMyEscalationsToolArgumentsSchema,
+  listMyEscalationsToolResultSchema,
+  MCP_CLIENT_IDS,
+  MCP_TOOL_ROWS,
+  mcpClientsSchema,
+  searchTicketsToolArgumentsSchema,
+  searchTicketsToolResultSchema,
+} from '../index.js';
 
 describe('the MCP clients setting (ADR-0103 §6)', () => {
   it('knows the Slackbot client only, for now', () => {
@@ -51,5 +61,68 @@ describe('the get_ticket tool arguments (ADR-0077 §2)', () => {
     ['anything else beside it', { number: 'IBU-1042', email: 'jane@example.com' }],
   ])('refuses %s', (_, args) => {
     expect(getTicketToolArgumentsSchema.safeParse(args).success).toBe(false);
+  });
+});
+
+describe('the search_tickets tool arguments (ADR-0077 §2): closed filters, never text', () => {
+  it('takes every filter of the ADR, and none at all', () => {
+    const all = { product: 'IBU', statusCategories: ['OPEN', 'WAITING_CUSTOMER'], assignedToMe: true, number: 'IBU-1042', priorities: ['URGENT'], breached: true, slaAtRisk: false };
+    expect(searchTicketsToolArgumentsSchema.parse(all)).toEqual(all);
+    expect(searchTicketsToolArgumentsSchema.parse({})).toEqual({});
+  });
+
+  it.each([
+    ['free text', { q: 'invoice' }],
+    ['a subject', { subject: 'invoice' }],
+    ['a product by name', { product: 'iBuilder' }],
+    ['a product in lower case', { product: 'ibu' }],
+    ['a status name instead of a category', { statusCategories: ['Esperando al cliente'] }],
+    ['an empty list of categories', { statusCategories: [] }],
+    ['a category twice', { statusCategories: ['OPEN', 'OPEN'] }],
+    ['an unknown priority', { priorities: ['CRITICAL'] }],
+    ['a priority twice', { priorities: ['LOW', 'LOW'] }],
+    ['a number in lower case', { number: 'ibu-1042' }],
+    ['a flag as text', { breached: 'true' }],
+    ['a page size', { limit: 50 }],
+    ['a cursor', { cursor: 'abc' }],
+  ])('refuses %s', (_, args) => {
+    expect(searchTicketsToolArgumentsSchema.safeParse(args).success).toBe(false);
+  });
+
+  const row = {
+    number: 'IBU-1', product: 'iBuilder', subject: null, contact: { name: 'Jane', company: null }, status: { name: 'Abierto', category: 'OPEN' }, priority: 'HIGH',
+    topic: null, assignee: null, sla: null, url: null,
+  };
+
+  it('answers at most the rows of the ADR, as facts: anything else is stripped', () => {
+    const parsed = searchTicketsToolResultSchema.parse({ tickets: [{ ...row, email: 'jane@example.com', excerpt: 'secret' }], url: null });
+    expect(parsed).toEqual({ tickets: [row], url: null });
+    expect(MCP_TOOL_ROWS).toBe(10);
+    expect(searchTicketsToolResultSchema.safeParse({ tickets: Array.from({ length: MCP_TOOL_ROWS + 1 }, () => row), url: null }).success).toBe(false);
+  });
+});
+
+describe('the list_my_escalations tool arguments (ADR-0077 §2): one view', () => {
+  it.each(['all', 'assigned', 'opened', 'teams'])('takes the view %s', (view) => {
+    expect(listMyEscalationsToolArgumentsSchema.parse({ view })).toEqual({ view });
+  });
+
+  it('takes no view (the panel default, «Todas»)', () => {
+    expect(listMyEscalationsToolArgumentsSchema.parse({})).toEqual({});
+  });
+
+  it.each([
+    ['an unknown view', { view: 'mine' }],
+    ['a state', { view: 'opened', state: 'closed' }],
+    ['a team id', { view: 'teams', teamId: '00000000-0000-7000-8000-000000000001' }],
+  ])('refuses %s', (_, args) => {
+    expect(listMyEscalationsToolArgumentsSchema.safeParse(args).success).toBe(false);
+  });
+
+  const row = { state: 'PENDING', team: 'Facturación', level: 2, assignee: null, sla: null, linkedTickets: 1, url: null };
+
+  it('answers at most the rows of the ADR, as facts: anything else is stripped', () => {
+    expect(listMyEscalationsToolResultSchema.parse({ escalations: [{ ...row, reason: 'secret' }], url: null })).toEqual({ escalations: [row], url: null });
+    expect(listMyEscalationsToolResultSchema.safeParse({ escalations: Array.from({ length: MCP_TOOL_ROWS + 1 }, () => row), url: null }).success).toBe(false);
   });
 });

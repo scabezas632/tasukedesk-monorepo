@@ -49,40 +49,96 @@ export type ConfigureMcpClientsRequest = z.infer<typeof configureMcpClientsReque
 /** The payload of `installation.mcp-clients-configured` (ADR-0103 §6): the list as it is after the change; the actor rides on the envelope. */
 export const mcpClientsConfiguredPayloadSchema = z.strictObject({ clients: mcpClientListSchema });
 
+/** ADR-0077 §2: a tool answers at most 10 rows, and a link to see them all in the panel. */
+export const MCP_TOOL_ROWS = 10;
+
+/** The exact number people use (`IBU-1042`, in capitals), never free text. */
+const ticketNumberSchema = z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/);
+
 /** ADR-0077 §2: the arguments of the `get_ticket` tool, a closed schema: the exact number people use (`IBU-1042`, in capitals), never free text. */
 export const getTicketToolArgumentsSchema = z.strictObject({
-  number: z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/).meta({ description: 'The exact ticket number, for example IBU-1042' }),
+  number: ticketNumberSchema.meta({ description: 'The exact ticket number, for example IBU-1042' }),
 });
 export type GetTicketToolArguments = z.infer<typeof getTicketToolArgumentsSchema>;
+
+const STATUS_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'] as const;
+const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const;
+
+/** A non-empty list of values of a closed set, each once. */
+const distinctOf = <const T extends readonly [string, ...string[]]>(values: T) =>
+  z
+    .array(z.enum(values))
+    .min(1)
+    .max(values.length)
+    .refine((asked) => new Set(asked).size === asked.length, { error: 'validation.duplicates' });
+
+/**
+ * ADR-0077 §2: the arguments of `search_tickets`, closed filters only (strict: an unknown key is refused). «Buscar» is filtering: there is no text of any
+ * kind, no page size and no cursor (at most `MCP_TOOL_ROWS` rows and a link to the panel). The product is named by its ticket prefix (decided 2026-11-09).
+ */
+export const searchTicketsToolArgumentsSchema = z.strictObject({
+  product: z.string().regex(/^[A-Z]{2,5}$/).optional().meta({ description: 'The ticket prefix of a product, as in its ticket numbers (IBU for IBU-1042)' }),
+  statusCategories: distinctOf(STATUS_CATEGORIES).optional().meta({ description: 'Only tickets whose status is in one of these categories' }),
+  assignedToMe: z.boolean().optional().meta({ description: 'Only the tickets assigned to the signed-in agent' }),
+  number: ticketNumberSchema.optional().meta({ description: 'The exact ticket number, for example IBU-1042' }),
+  priorities: distinctOf(PRIORITIES).optional().meta({ description: 'Only tickets with one of these priorities' }),
+  breached: z.boolean().optional().meta({ description: 'Only tickets with a breached SLA target now' }),
+  slaAtRisk: z.boolean().optional().meta({ description: 'Only tickets with an SLA target at risk or breached now' }),
+});
+export type SearchTicketsToolArguments = z.infer<typeof searchTicketsToolArgumentsSchema>;
+
+/** ADR-0077 §2, ADR-0062 §1: the views of `list_my_escalations`: «Todas» (the default), «Asignadas a mí», «Derivé yo» and the queue of the agent's teams. */
+export const MCP_ESCALATION_VIEWS = ['all', 'assigned', 'opened', 'teams'] as const;
+export type McpEscalationView = (typeof MCP_ESCALATION_VIEWS)[number];
+
+/** ADR-0077 §2: the arguments of `list_my_escalations`, one closed view (strict). */
+export const listMyEscalationsToolArgumentsSchema = z.strictObject({
+  view: z
+    .enum(MCP_ESCALATION_VIEWS)
+    .optional()
+    .meta({ description: 'all: the escalations of your help desk teams (the default); assigned: of the tickets assigned to you; opened: the ones you opened; teams: the queue of your teams' }),
+});
+export type ListMyEscalationsToolArguments = z.infer<typeof listMyEscalationsToolArgumentsSchema>;
 
 const standing = z.enum(['ON_TIME', 'AT_RISK', 'BREACHED', 'PAUSED', 'MET', 'STOPPED']);
 
 /**
- * ADR-0077 §3: what `get_ticket` answers, facts only, as an allowlist (`z.object` strips anything else). Never the customer's e-mail or phone, never a message,
- * an internal note, an excerpt, the subject the customer opened with, an attachment or its name, nor the text of an escalation. The working subject is the only
- * text a person wrote, with the contact's exact e-mail replaced. A link is `null` when the panel's address is not known.
+ * ADR-0077 §3: a ticket as facts, as an allowlist (`z.object` strips anything else). Never the customer's e-mail or phone, never a message, an internal note,
+ * an excerpt, the subject the customer opened with, an attachment or its name. The working subject is the only text a person wrote, with the contact's exact
+ * e-mail replaced. A link is `null` when the panel's address is not known.
  */
-export const getTicketToolResultSchema = z.object({
+const ticketFactsSchema = z.object({
   number: z.string(),
   product: z.string().nullable(),
   subject: z.string().nullable(),
   contact: z.object({ name: z.string(), company: z.string().nullable() }),
-  status: z.object({ name: z.string().nullable(), category: z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']) }),
-  priority: z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']),
+  status: z.object({ name: z.string().nullable(), category: z.enum(STATUS_CATEGORIES) }),
+  priority: z.enum(PRIORITIES),
   topic: z.string().nullable(),
   assignee: z.string().nullable(),
   sla: z.object({ firstResponse: standing, resolution: standing }).nullable(),
   url: z.string().nullable(),
-  escalations: z.array(
-    z.object({
-      state: z.enum(['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION', 'RESOLVED', 'RETURNED']),
-      team: z.string().nullable(),
-      level: z.number().int(),
-      assignee: z.string().nullable(),
-      sla: z.object({ take: standing, resolve: standing }).nullable(),
-      linkedTickets: z.number().int().min(1),
-      url: z.string().nullable(),
-    }),
-  ),
 });
+
+/** ADR-0077 §3: an escalation as facts, never its reason, summary, questions, answers, notes or closing text, nor the subjects of its tickets. */
+const escalationFactsSchema = z.object({
+  state: z.enum(['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION', 'RESOLVED', 'RETURNED']),
+  team: z.string().nullable(),
+  level: z.number().int(),
+  assignee: z.string().nullable(),
+  sla: z.object({ take: standing, resolve: standing }).nullable(),
+  linkedTickets: z.number().int().min(1),
+  url: z.string().nullable(),
+});
+
+/** ADR-0077 §3: what `get_ticket` answers, the ticket and its escalations as facts. */
+export const getTicketToolResultSchema = ticketFactsSchema.extend({ escalations: z.array(escalationFactsSchema) });
 export type GetTicketToolResult = z.infer<typeof getTicketToolResultSchema>;
+
+/** ADR-0077 §2–§3: what `search_tickets` answers: at most `MCP_TOOL_ROWS` tickets as facts and the link «ver todo en el panel» (`null` without the panel's address). */
+export const searchTicketsToolResultSchema = z.object({ tickets: z.array(ticketFactsSchema).max(MCP_TOOL_ROWS), url: z.string().nullable() });
+export type SearchTicketsToolResult = z.infer<typeof searchTicketsToolResultSchema>;
+
+/** ADR-0077 §2–§3: what `list_my_escalations` answers: at most `MCP_TOOL_ROWS` escalations as facts and the link «ver todo en el panel». */
+export const listMyEscalationsToolResultSchema = z.object({ escalations: z.array(escalationFactsSchema).max(MCP_TOOL_ROWS), url: z.string().nullable() });
+export type ListMyEscalationsToolResult = z.infer<typeof listMyEscalationsToolResultSchema>;

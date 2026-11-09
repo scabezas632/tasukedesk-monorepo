@@ -75,7 +75,17 @@ export class MongoProductRepository implements ProductRepository {
 
   async findById(id: string): Promise<Option<Product>> {
     const doc = await this.products.findOne({ _id: toBinary(id) });
-    return doc === null ? None : Some(Product.fromSnapshot({
+    return doc === null ? None : Some(this.productOf(doc));
+  }
+
+  /** On the unique `{ tenantId, prefix }` index (`PREFIX_INDEX_KEY`): at most one document. */
+  async findByPrefix(prefix: string): Promise<Option<Product>> {
+    const doc = await this.products.findOne({ prefix });
+    return doc === null ? None : Some(this.productOf(doc));
+  }
+
+  private productOf(doc: ProductDoc): Product {
+    return Product.fromSnapshot({
       id: fromBinary(doc._id),
       version: doc.version,
       name: doc.name,
@@ -99,7 +109,7 @@ export class MongoProductRepository implements ProductRepository {
       sla: slaOf(doc.sla),
       slaTimeline: doc.slaTimeline === null || doc.slaTimeline === undefined ? null : copySlaTimeline({ enabledAt: doc.slaTimeline.enabledAt ?? null, calendarHistory: doc.slaTimeline.calendarHistory ?? [] }),
       slaPolicies: slaPoliciesOf(doc.slaPolicies),
-    }));
+    });
   }
 
   async save(product: Product): Promise<Result<void, ConcurrencyError | ProductPrefixTakenError | CustomerIssuerTakenError>> {

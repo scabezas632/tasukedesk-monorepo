@@ -1,0 +1,151 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { InMemoryTicketFactsReader } from '../../../../test/in-memory/in-memory-ticket-facts.reader.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
+import type { Option, Result } from '../../../shared/kernel/result.js';
+import type { ListTicketsError, ListTicketsQuery, TicketListItem, TicketPage } from '../../../ticketing/application/list-tickets.js';
+import { TicketListNotAllowedError } from '../../../ticketing/domain/ticketing.errors.js';
+import { SearchTicketFacts } from '../search-ticket-facts.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
+const AGENT = '00000000-0000-7000-8000-0000000000a1';
+const CANARY = 'CANARY';
+const at = new Date('2026-11-09T10:00:00Z');
+const clock = (standing: 'ON_TIME' | 'AT_RISK' | 'BREACHED') => ({ state: 'RUNNING' as const, standing, dueAt: at, breachedAt: null, metAt: null });
+
+const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: AGENT, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] };
+const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: '00000000-0000-7000-8000-0000000000c9', productId: PRODUCT, companyScope: false };
+
+const ticketId = (n: number): string => `00000000-0000-7000-8000-00000000e${String(n).padStart(3, '0')}`;
+
+/** A row of the panel's list, with a canary in every text a person wrote: none of it may reach a tool's answer except through the facts reader. */
+const itemOf = (n: number): TicketListItem => ({
+  id: ticketId(n),
+  number: `BIL-${n}`,
+  productId: PRODUCT,
+  ownerTeamId: '00000000-0000-7000-8000-0000000000d1',
+  assigneeId: AGENT,
+  statusId: '00000000-0000-7000-8000-0000000000s1',
+  statusCategory: 'OPEN',
+  priority: 'URGENT',
+  topicId: null,
+  source: 'EMAIL',
+  contact: { contactId: '00000000-0000-7000-8000-0000000000c9', displayName: `${CANARY} jane@acme.example.com`, companyId: null },
+  createdAt: at,
+  lastMessageAt: at,
+  messageCount: 1,
+  subject: `${CANARY} raw subject`,
+  excerpt: `${CANARY} excerpt`,
+  discard: null,
+  workflowVersion: 1,
+  tagIds: [],
+  companyTagIds: [],
+  sla: { firstResponse: clock('BREACHED'), resolution: clock('AT_RISK') },
+});
+
+/** ADR-0077 §2–§3, ADR-0103 §1: `search_tickets` is the panel's `ListTickets` as the agent who asks, with closed filters, answering facts only. */
+describe('SearchTicketFacts', () => {
+  let facts: InMemoryTicketFactsReader;
+  let page: Result<TicketPage, ListTicketsError>;
+  let asked: ListTicketsQuery[];
+  let prefixes: Record<string, string>;
+  let query: SearchTicketFacts;
+
+  beforeEach(() => {
+    facts = new InMemoryTicketFactsReader();
+    for (const n of [1, 2]) {
+      facts.put({ ticketId: ticketId(n), number: `BIL-${n}`, productName: 'Billing', subject: "Invoice for [customer's e-mail]", contactName: 'Jane Doe', companyName: 'Acme', statusName: 'Abierto', topicName: null, assigneeName: 'Ana' });
+    }
+    page = Ok({ items: [itemOf(1), itemOf(2)], nextCursor: null });
+    asked = [];
+    prefixes = { BIL: PRODUCT, OTH: '00000000-0000-7000-8000-0000000000b2' };
+    query = new SearchTicketFacts({
+      tickets: { execute: (q) => (asked.push(q), Promise.resolve(page)) },
+      facts,
+      products: { idOfPrefix: (prefix: string): Promise<Option<string>> => Promise.resolve(prefix in prefixes ? Some(prefixes[prefix] as string) : None) },
+    });
+  });
+
+  it('asks the panel list as the agent, with the filters translated and at most 10 rows in the panel order', async () => {
+    await query.execute({ actor: agent, filters: { product: 'BIL', statusCategories: ['OPEN', 'ON_HOLD'], assignedToMe: true, number: 'BIL-1', priorities: ['URGENT'], breached: true, slaAtRisk: true } });
+
+    expect(asked).toEqual([
+      { actor: agent, sort: 'triage', limit: 10, productId: PRODUCT, statusCategories: ['OPEN', 'ON_HOLD'], assignees: ['me'], number: 'BIL-1', priorities: ['URGENT'], breached: true, slaAtRisk: true },
+    ]);
+  });
+
+  it('asks without filters for no filters, and treats false flags as no filter', async () => {
+    await query.execute({ actor: agent, filters: { assignedToMe: false, breached: false, slaAtRisk: false } });
+
+    expect(asked).toEqual([{ actor: agent, sort: 'triage', limit: 10 }]);
+  });
+
+  it('answers each row as facts, names in place of ids, with its SLA standing', async () => {
+    const view = await query.execute({ actor: agent, filters: {} });
+
+    expect(view).toEqual({
+      productId: null,
+      tickets: [1, 2].map((n) => ({
+        ticketId: ticketId(n),
+        productId: PRODUCT,
+        number: `BIL-${n}`,
+        productName: 'Billing',
+        subject: "Invoice for [customer's e-mail]",
+        contactName: 'Jane Doe',
+        companyName: 'Acme',
+        statusName: 'Abierto',
+        statusCategory: 'OPEN',
+        priority: 'URGENT',
+        topicName: null,
+        assigneeName: 'Ana',
+        sla: { firstResponse: 'BREACHED', resolution: 'AT_RISK' },
+      })),
+    });
+    expect(JSON.stringify(view)).not.toContain(CANARY);
+    expect(JSON.stringify(view)).not.toContain('acme.example.com');
+  });
+
+  it('names the product it filtered by, for the link', async () => {
+    expect((await query.execute({ actor: agent, filters: { product: 'BIL' } })).productId).toBe(PRODUCT);
+  });
+
+  it('answers no SLA for a row without clocks, and leaves out a row whose facts are gone', async () => {
+    const withoutSla: TicketListItem = { ...itemOf(1) };
+    delete (withoutSla as { sla?: unknown }).sla;
+    page = Ok({ items: [withoutSla, itemOf(3)], nextCursor: null });
+
+    const view = await query.execute({ actor: agent, filters: {} });
+
+    expect(view.tickets.map((ticket) => [ticket.number, ticket.sla])).toEqual([['BIL-1', null]]);
+  });
+
+  it('answers an unknown prefix exactly like a search with no matches, without asking the list', async () => {
+    const unknown = await query.execute({ actor: agent, filters: { product: 'ZZZ' } });
+    page = Ok({ items: [], nextCursor: null });
+    const empty = await query.execute({ actor: agent, filters: { product: 'BIL' } });
+
+    expect(unknown).toEqual({ productId: null, tickets: [] });
+    expect(empty.tickets).toEqual(unknown.tickets);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('answers a product the agent has no role in exactly like an unknown prefix: nothing says it exists', async () => {
+    const elsewhere = await query.execute({ actor: agent, filters: { product: 'OTH' } });
+    const unknown = await query.execute({ actor: agent, filters: { product: 'ZZZ' } });
+
+    expect(elsewhere).toEqual(unknown);
+    expect(asked).toEqual([]);
+  });
+
+  it('answers nothing to anyone but an agent, before reading anything', async () => {
+    expect(await query.execute({ actor: customer, filters: {} })).toEqual({ productId: null, tickets: [] });
+    expect(asked).toEqual([]);
+  });
+
+  it('answers nothing when the list refuses the actor', async () => {
+    page = Err(new TicketListNotAllowedError());
+
+    expect((await query.execute({ actor: agent, filters: {} })).tickets).toEqual([]);
+  });
+});

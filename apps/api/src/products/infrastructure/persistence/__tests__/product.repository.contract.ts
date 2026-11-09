@@ -313,6 +313,16 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       expectOk(await world.repository.save(aProduct('FIN')));
     });
 
+    it('finds a product by its exact ticket prefix (ADR-0077 §2), and nothing for a prefix no product has', async () => {
+      const [ibu, fin] = [aProduct('IBU'), aProduct('FIN', 'Finanzas')];
+      expectOk(await world.repository.save(ibu));
+      expectOk(await world.repository.save(fin));
+
+      expect((await world.repository.findByPrefix('FIN')).unwrap().id).toBe(fin.id);
+      expect((await world.repository.findByPrefix('IBU')).unwrap().toSnapshot()).toEqual({ ...ibu.toSnapshot(), version: 1 });
+      for (const missing of ['ZZZ', 'ibu', 'IB']) expect((await world.repository.findByPrefix(missing)).isNone()).toBe(true);
+    });
+
   describe('ProductRepository isolation between tenants (ADR-0030)', () => {
     it('never reads or updates a product of another tenant', async () => {
       const product = aProduct();
@@ -327,6 +337,12 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
         ConcurrencyError,
       );
       expect((await stored(product)).toSnapshot()).toMatchObject({ customerIdentity: null, version: 1 });
+    });
+
+    it('never finds a product of another tenant by its prefix', async () => {
+      const product = aProduct('IBU');
+      expectOk(await world.repository.save(product));
+      expect((await inTenant(OTHER_TENANT_ID, () => world.repository.findByPrefix('IBU'))).isNone()).toBe(true);
     });
 
     it('keeps the prefix unique per tenant: another tenant may use it, the same tenant still may not', async () => {

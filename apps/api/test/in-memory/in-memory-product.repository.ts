@@ -18,6 +18,11 @@ export class InMemoryProductRepository implements ProductRepository {
     return Promise.resolve(row === undefined ? None : Some(Product.fromSnapshot(row)));
   }
 
+  findByPrefix(prefix: string): Promise<Option<Product>> {
+    const row = [...this.rows.values()].find((candidate) => candidate.prefix === prefix);
+    return Promise.resolve(row === undefined ? None : Some(Product.fromSnapshot(row)));
+  }
+
   save(product: Product): Promise<Result<void, ConcurrencyError | ProductPrefixTakenError | CustomerIssuerTakenError>> {
     const snapshot = product.toSnapshot();
     if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('Product', snapshot.id)));
