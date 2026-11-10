@@ -1,5 +1,6 @@
 import type { H3Event } from 'h3';
 import { loginPageFor } from '../../shared/utils/return-to';
+import { isOAuthDiscoveryPath } from '../utils/oauth-discovery';
 import { panelSessionCookieName, sessionBelongsHere } from '../utils/session-tenant';
 
 /**
@@ -23,7 +24,8 @@ const PUBLIC_API = [
 ];
 /**
  * The login page, the setup screen (ADR-0052: nobody can sign in yet), the invitation page (ADR-0069 §6: whoever opens it has no account yet), the page a provider of the code flow
- * sends the browser back to (a server route protected by its own sealed `state`), and the consent and error pages of an MCP authorization (ADR-0103 §2, §8).
+ * sends the browser back to (a server route protected by its own sealed `state`), and the consent and error pages of an MCP authorization (ADR-0103 §2, §8). The OAuth
+ * discovery documents the panel forwards to the API (`isOAuthDiscoveryPath`, ADR-0103 §8) are public metadata too: a browser that opens one reads it.
  */
 const PUBLIC_PAGES = new Set(['/login', '/setup', '/invitation', '/auth/oidc/callback', '/oauth/consent', '/oauth/error']);
 
@@ -55,7 +57,7 @@ export default defineEventHandler(async (event) => {
     return;
   }
   const navigation = event.method === 'GET' && getRequestHeader(event, 'sec-fetch-mode') === 'navigate' && (getRequestHeader(event, 'accept') ?? '').includes('text/html');
-  if (!navigation || PUBLIC_PAGES.has(pathname)) return;
+  if (!navigation || PUBLIC_PAGES.has(pathname) || isOAuthDiscoveryPath(pathname)) return;
   // T18: the login page names the page asked for (a Slack link, a bookmark), so the sign-in lands back there; the browser keeps the fragment across the redirect.
   if ((await getUserSession(event)).user === undefined) return sendRedirect(event, loginPageFor(`${pathname}${search}`), 302);
 });

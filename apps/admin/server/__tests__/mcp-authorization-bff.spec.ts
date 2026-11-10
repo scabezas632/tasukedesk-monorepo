@@ -427,3 +427,98 @@ describe('the MCP address of the organization (ADR-0103 §9)', () => {
     expect(await response.json()).toMatchObject({ mode: 'SINGLE', mcpUrl: `${panelOrigin()}/v1/mcp` });
   });
 });
+
+/**
+ * ADR-0103 §8: the proxy in front of every deployment sends only `/v1` to the API, so the two discovery documents an MCP client reads at the root reach the
+ * panel, which forwards them to the same path of the API and answers what the API answered, untouched. Nothing else under `/.well-known` goes to the API.
+ */
+describe('the OAuth discovery documents (ADR-0103 §8)', () => {
+  const DOCUMENTS = ['/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource/v1/mcp'];
+  const METADATA = JSON.stringify({ issuer: 'https://desk.example.com', authorization_servers: ['https://desk.example.com'] });
+  const stubDocument = (path: string): void =>
+    api.stub('GET', path, { status: 200, contentType: 'application/json; charset=utf-8', body: METADATA, headers: { 'cache-control': 'public, max-age=300', etag: 'W/"4f-doc"' } });
+
+  it.each(DOCUMENTS)('%s is the API’s document, with its status, content type, cache headers and body, and the panel’s security headers', async (path) => {
+    stubDocument(path);
+    const response = await send(new Jar(), path, { headers: { accept: 'application/json' } });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
+    expect(response.headers.get('cache-control')).toBe('public, max-age=300');
+    expect(response.headers.get('etag')).toBe('W/"4f-doc"');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('x-frame-options')).toBe('DENY');
+    expect(await response.text()).toBe(METADATA);
+    expect(callsTo(path)).toHaveLength(1);
+  });
+
+  it('names the visitor’s host and address to the API, and never their cookies or a token, even with a panel session', async () => {
+    const path = '/.well-known/oauth-protected-resource/v1/mcp';
+    stubDocument(path);
+    const jar = await login();
+    api.clearCalls();
+    expect((await send(jar, path)).status).toBe(200);
+    const call = callTo('GET', path);
+    expect(call?.headers['x-forwarded-host']).toBe(new URL(panelOrigin()).host);
+    expect(call?.headers['x-forwarded-for']).toBe('127.0.0.1'); // no trusted proxy hops here: the socket's address
+    expect(call?.headers.cookie).toBeUndefined();
+    expect(call?.headers.authorization).toBeUndefined();
+    expect(api.calls).toHaveLength(1);
+  });
+
+  it('passes a refusal of the API through as it is, with its Retry-After', async () => {
+    const path = '/.well-known/oauth-authorization-server';
+    api.stub('GET', path, { status: 429, code: 'RATE_LIMITED', headers: { 'retry-after': '7' } });
+    const response = await send(new Jar(), path);
+    expect(response.status).toBe(429);
+    expect(response.headers.get('content-type')).toBe('application/problem+json');
+    expect(response.headers.get('retry-after')).toBe('7');
+    expect(await response.json()).toMatchObject({ status: 429, code: 'RATE_LIMITED' });
+  });
+
+  it('answers 503 API_UNREACHABLE when the API cannot answer, without naming where the API is', async () => {
+    const path = '/.well-known/oauth-authorization-server';
+    api.stub('GET', path, { status: 200, drop: true });
+    const response = await send(new Jar(), path, { headers: { accept: 'application/json' } });
+    expect(response.status).toBe(503);
+    const body = await response.text();
+    expect(JSON.parse(body)).toMatchObject({ data: { code: 'API_UNREACHABLE' } });
+    expect(body).not.toContain(new URL(api.url).host);
+  });
+
+  it('answers a HEAD with the API’s headers, asking the API with HEAD', async () => {
+    const path = '/.well-known/oauth-authorization-server';
+    api.stub('HEAD', path, { status: 200, contentType: 'application/json; charset=utf-8', body: '', headers: { 'cache-control': 'public, max-age=300' } });
+    const response = await send(new Jar(), path, { method: 'HEAD' });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('public, max-age=300');
+    expect(callsTo(path).map((call) => call.method)).toEqual(['HEAD']);
+  });
+
+  it('is read by a browser that opens it without a panel session, never sent to the login page', async () => {
+    const path = '/.well-known/oauth-protected-resource/v1/mcp';
+    stubDocument(path);
+    const opened = await navigate(path);
+    expect(opened.status).toBe(200);
+    expect(opened.headers.location).toBeUndefined();
+  });
+
+  it.each([
+    '/.well-known/openid-configuration',
+    '/.well-known/oauth-protected-resource',
+    '/.well-known/oauth-protected-resource/v1/mcp/slack',
+    '/.well-known/jwks.json',
+  ])('never forwards %s', async (path) => {
+    api.stub('GET', path, { status: 200, body: { leaked: true } });
+    const response = await send(new Jar(), path);
+    expect(await response.text()).not.toContain('leaked');
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('forwards only reads: any other method is refused without asking the API', async () => {
+    const path = '/.well-known/oauth-authorization-server';
+    api.stub('POST', path, { status: 200, body: { leaked: true } });
+    const response = await send(new Jar(), path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    expect(response.status).toBe(405);
+    expect(api.calls).toHaveLength(0);
+  });
+});

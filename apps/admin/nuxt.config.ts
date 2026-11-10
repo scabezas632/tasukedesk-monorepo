@@ -48,6 +48,13 @@ export default defineNuxtConfig({
   devServer: { port: 3001 }, // 3000 is the API's default port
   typescript: { strict: true },
 
+  // ADR-0103 §8: the two OAuth discovery documents of the MCP server, which the proxy sends here with everything that is not /v1; the panel forwards them to the
+  // API (server/utils/oauth-discovery.ts). Registered here because a route file under `server/routes/.well-known/` is out of reach of the lint's TypeScript project.
+  serverHandlers: [
+    { route: '/.well-known/oauth-authorization-server', handler: '~~/server/handlers/oauth-authorization-server.ts' },
+    { route: '/.well-known/oauth-protected-resource/v1/mcp', handler: '~~/server/handlers/oauth-protected-resource.ts' },
+  ],
+
   runtimeConfig: {
     // Private (server only). Environment overrides use the NUXT_ prefix, for example NUXT_TASUKE_API_URL.
     /** Base URL of the Tasuke Desk API that the BFF calls. */

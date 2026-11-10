@@ -28,7 +28,10 @@ Qué instala el kit de `deploy/compose` y qué necesita el servidor antes de emp
 - Todo lo demás va al panel. El navegador de un agente solo habla con el panel; su servidor (BFF) llama a la API dentro
   de la red de Compose (`http://api:3000`), nunca por la dirección pública, y no expone tokens al navegador
   ([09](../09-autenticacion.md#panel-nuxt-como-bff)). Las rutas propias del BFF viven bajo `/api/*` y nunca chocan con
-  `/v1/*`.
+  `/v1/*`. Los dos documentos con los que un cliente MCP como Claude descubre el servidor de autorización
+  (`/.well-known/oauth-authorization-server` y `/.well-known/oauth-protected-resource/v1/mcp`) también llegan al panel,
+  que los pide a la API ([ADR-0103](../adr/0103-servidor-mcp-para-varios-clientes.md) §8): el proxy no necesita reglas
+  para ellos.
 
 Caddy conserva el encabezado `Host` y agrega `X-Forwarded-For` con la dirección del visitante. La API confía en la
 subred interna `edge` (Caddy y el panel) como proxies (`TRUSTED_PROXIES`, [07](../07-requisitos-no-funcionales.md)), y

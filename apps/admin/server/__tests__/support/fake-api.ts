@@ -36,8 +36,11 @@ export interface FakeApi {
   close(): Promise<void>;
 }
 
-/** A stubbed answer; `field` and `reason` are the structured members of a field-scoped refusal (ADR-0014). */
-interface StubAnswer { status: number; body?: unknown; code?: string; detail?: string; field?: string; reason?: string; contentType?: string; delayMs?: number }
+/**
+ * A stubbed answer; `field` and `reason` are the structured members of a field-scoped refusal (ADR-0014). `headers` go with a problem or a `contentType` answer;
+ * `drop` closes the connection without answering (an API that cannot be reached).
+ */
+interface StubAnswer { status: number; body?: unknown; code?: string; detail?: string; field?: string; reason?: string; contentType?: string; delayMs?: number; headers?: Record<string, string>; drop?: boolean }
 
 const problem = (response: ServerResponse, status: number, code: string, headers: Record<string, string> = {}, detail?: string, members: { field?: string; reason?: string } = {}): void => {
   response.writeHead(status, { 'content-type': 'application/problem+json', ...headers });
@@ -150,13 +153,14 @@ export async function startFakeApi(): Promise<FakeApi> {
       if (stubbed !== undefined) {
         if (stubbed.delayMs !== undefined) await new Promise((resolve) => setTimeout(resolve, stubbed.delayMs));
         if (request.socket.destroyed) return undefined; // the BFF gave up on this call
-        if (stubbed.status >= 400) return problem(response, stubbed.status, stubbed.code ?? 'UNKNOWN', {}, stubbed.detail, { ...(stubbed.field === undefined ? {} : { field: stubbed.field }), ...(stubbed.reason === undefined ? {} : { reason: stubbed.reason }) });
+        if (stubbed.drop === true) return request.socket.destroy();
+        if (stubbed.status >= 400) return problem(response, stubbed.status, stubbed.code ?? 'UNKNOWN', stubbed.headers ?? {}, stubbed.detail, { ...(stubbed.field === undefined ? {} : { field: stubbed.field }), ...(stubbed.reason === undefined ? {} : { reason: stubbed.reason }) });
         if (stubbed.body === undefined) {
           response.writeHead(stubbed.status);
           return response.end();
         }
         if (stubbed.contentType !== undefined) {
-          response.writeHead(stubbed.status, { 'content-type': stubbed.contentType });
+          response.writeHead(stubbed.status, { 'content-type': stubbed.contentType, ...stubbed.headers });
           return response.end(typeof stubbed.body === 'string' || Buffer.isBuffer(stubbed.body) ? stubbed.body : JSON.stringify(stubbed.body));
         }
         return json(response, stubbed.status, stubbed.body);
