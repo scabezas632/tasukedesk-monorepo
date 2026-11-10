@@ -380,6 +380,10 @@ emisor y una audiencia exclusivos del MCP. Los nombres marcados *(propuesto)* to
 1. **Spike:** conectar claude.ai, Desktop y Claude Code a un servidor de autorización en staging. Confirmar el
    descubrimiento con la PRM de camino insertado, las URLs de CIMD (o el plan B del punto 5), las versiones del
    protocolo, el comportamiento de `readOnlyHint` en conectores propios y el del refresh.
+   - **Verificado el 2026-11-10:** con 0.8.1 en staging, el dueño del producto conectó Claude de verdad. El cliente
+     descubrió el servidor de autorización por la PRM de camino insertado y entró por los metadatos de cliente de la
+     lista cerrada (punto 5), sin `MCP_CLAUDE_CLIENT_ID`. Siguen por confirmar los demás puntos del spike, cliente por
+     cliente (versiones del protocolo, `readOnlyHint` y el refresh), y la prueba con Slackbot.
 2. **Slice 1:** capa común de herramientas, el ajuste `mcpClients` (con `slackbot`), su evento, la página «Asistentes de
    IA» y `get_ticket`.
 3. Después, la puerta de Slackbot y el camino OAuth avanzan por separado:
