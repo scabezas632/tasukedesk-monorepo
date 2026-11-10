@@ -303,8 +303,9 @@ emisor y una audiencia exclusivos del MCP. Los nombres marcados *(propuesto)* to
   - **Modificado durante la implementación (2026-11-09):** el proxy no tiene reglas para los dos documentos de la raíz:
     van al panel con todo lo demás, y el panel los pide a la API en la misma ruta (solo `GET` y `HEAD`). Manda el `Host`
     del visitante en `X-Forwarded-Host`, del que la API saca el slug en `hosted` (en `single` usa `PUBLIC_URL`), y su
-    dirección en `X-Forwarded-For`, para el presupuesto de los metadatos. Responde lo que la API respondió: el estado,
-    el tipo, los encabezados de caché, `Retry-After` y el cuerpo. No reenvía cookies ni tokens, ni ninguna otra ruta de
+    dirección en `X-Forwarded-For`, para el presupuesto de los metadatos; si el cliente revalida, también su
+    `If-None-Match`. Responde lo que la API respondió: el estado (un `304` sin cuerpo, si el documento no cambió), el
+    tipo, los encabezados de caché (`ETag` incluido), `Retry-After` y el cuerpo. No reenvía cookies ni tokens, ni ninguna otra ruta de
     `/.well-known`. Si la API no responde, contesta `503` (`API_UNREACHABLE`) sin nombrar la dirección de la API.
 
   - Modifica la pregunta abierta 1 de ADR-0077, que abría solo `/mcp/slack`: estas son las rutas que el ingress del
