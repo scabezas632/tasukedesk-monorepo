@@ -12,6 +12,56 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.8.1 — 2026-11-09
+
+Publicada desde la etiqueta `v0.8.1` (commit `edb19552`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+Corrige la conexión de Claude: en 0.8.0, los dos documentos con los que Claude descubre el servidor de autorización
+llegaban al panel, que respondía 404. Solo cambia el panel: sin migraciones, sin variables nuevas y sin cambios en la
+API ni en el chart.
+
+### Qué trae
+
+- **Claude se conecta sin tocar el proxy** ([ADR-0103](adr/0103-servidor-mcp-para-varios-clientes.md) §8). El panel
+  reenvía a la API `/.well-known/oauth-authorization-server` y `/.well-known/oauth-protected-resource/v1/mcp`, que el
+  `Caddyfile` del kit de Compose, el Ingress del chart y cualquier proxy que solo envía `/v1` a la API mandan al panel.
+  - Solo esas dos rutas, solo `GET` y `HEAD`, y nunca cookies ni tokens. No piden sesión: son metadatos públicos.
+  - La respuesta es la de la API, con su `ETag`; si el cliente revalida, un `304` sin cuerpo.
+  - Si la API no responde, el panel contesta `503` (`API_UNREACHABLE`) sin nombrar la dirección de la API.
+
+### Cambios que rompen
+
+Ninguno.
+
+### Actualizar desde 0.8.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)).
+
+- **Sin migraciones, sin variables nuevas** y sin cambios en los valores del chart, salvo su versión.
+- **Kubernetes:** se puede desplegar con `RollingUpdate`. La API de 0.8.1 es la misma que la de 0.8.0, así que no
+  aplica el aviso del outbox de 0.8.0.
+- **Las dos rutas a mano** que pedía «Actualizar desde 0.7.0» para Claude ya no hacen falta: se pueden quitar del proxy
+  o dejar, porque llegan a la misma API.
+- **Para Claude** sigue haciendo falta una sola dirección: `PUBLIC_URL` (en el chart, `publicUrl`).
+- **Volver a 0.8.0** es volver a sus imágenes. Claude deja de encontrar el servidor de autorización, salvo que el proxy
+  tenga las dos rutas.
+- **Desde 0.7.0:** vale lo de [«Actualizar desde 0.7.0»](#actualizar-desde-070) y sus «Cambios que rompen», sin las dos
+  rutas a mano.
+
+### Limitaciones conocidas (0.8.1)
+
+- Siguen las [limitaciones de 0.8.0](#limitaciones-conocidas-080), salvo la de Claude en el kit y en el chart.
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.8.1` (`sha256:4a6eee70a1611858e7f2ea952df611d3ab09abc33670104038ed60f325b1ac12`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.8.1` (`sha256:af227a2ee0a6d34d45626db1bf1a93bc2124d271bfcf7950fab9cc8fba0cf880`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.8.1` (`sha256:bef573c4af8ffc54988f7e26a83d15b7872b0d3fd69c98b4abbab03de4bc9aaa`) |
+
 ## 0.8.0 — 2026-11-09
 
 Publicada desde la etiqueta `v0.8.0` (commit `65cc3a82`). Las referencias de las imágenes y del chart están en
