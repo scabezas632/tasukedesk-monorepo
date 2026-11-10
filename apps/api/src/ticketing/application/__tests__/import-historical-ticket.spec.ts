@@ -611,7 +611,8 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
       expect(second?.attachmentIds).toEqual([]);
       const jane = await contactOf(SECRET_EMAIL);
       expect(await filesOf(first?.id as string)).toEqual([
-        expect.objectContaining({ id: first?.attachmentIds[0], ticketId: outcome.ticketId, messageId: first?.id, state: 'LINKED', filename: SECRET_FILE, type: 'png', size: PNG.length, uploadedBy: jane, uploadedAt: NOW }),
+        // ADR-0109 §1: its row remembers its id in Zendesk, so a later `--resync --files` knows the message has it
+        expect.objectContaining({ id: first?.attachmentIds[0], ticketId: outcome.ticketId, messageId: first?.id, state: 'LINKED', filename: SECRET_FILE, type: 'png', size: PNG.length, uploadedBy: jane, uploadedAt: NOW, externalId: 'zendesk:f1' }),
       ]);
       expect(store.has({ tenantId: TEST_TENANT_ID, attachmentId: first?.attachmentIds[0] as string })).toBe(true);
       expect([...store.contentTypes.values()]).toEqual(['image/png']); // the type its bytes show, not the one the source declared

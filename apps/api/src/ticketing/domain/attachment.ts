@@ -5,6 +5,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { INLINE_ATTACHMENT_TYPES, MEDIA_TYPE_OF } from './attachment-type.js';
 import type { AttachmentType } from './attachment-type.js';
+import { cleanExternalId } from './ticket.js';
 import { AttachmentNotAvailableError, AttachmentTooLargeError, InvalidAttachmentError, TooManyAttachmentsError } from './ticketing.errors.js';
 
 export { SCAN_STATUSES, ScanStatus } from '../../shared/kernel/attachment-file.js';
@@ -63,6 +64,12 @@ interface AttachmentFacts {
    * to the customer. Absent (false) for every other file.
    */
   readonly derived?: boolean;
+  /**
+   * ADR-0109 §1: the id an imported file had in the help desk it came from, namespaced by it (`zendesk:<id>`, as an imported message keeps its comment's), so
+   * a re-sync knows which files of a comment its message has. Kept once the file expired: its retention is never undone. Not personal data, but never logged
+   * with the file's name. Absent for every other file, and for the files imported before ADR-0109.
+   */
+  readonly externalId?: string;
 }
 
 /** A file whose bytes are (or, while `EXPIRING`, may still be) in the store: it has its name and its SHA-256. */
@@ -137,19 +144,40 @@ export class Attachment {
   }
 
   /**
-   * A file that came with a customer's e-mail (ADR-0048 §6): it joins its message as the message is written, so it is `LINKED` at once; the contact is who
-   * sent it. `derived`: a file Tasuke made from the e-mail (agents only). The per-file limit holds; the type was checked by the caller (a derived one is text).
+   * A file that came with a customer's e-mail (ADR-0048 §6), or with a comment an import brought (ADR-0078 §8): it joins its message as the message is
+   * written, so it is `LINKED` at once; the contact is who sent it. `derived`: a file Tasuke made from the e-mail (agents only). `externalId`: an imported
+   * file's id at its source (ADR-0109 §1), an id as a ticket keeps one. The per-file limit holds; the type was checked by the caller (a derived one is text).
    */
   static received(
-    input: { id: string; ticketId: string; messageId: string; contactId: string; filename: string; type: AttachmentType; size: number; sha256: string; scanStatus: ScanStatus; receivedAt: Date; derived: boolean },
+    input: {
+      id: string;
+      ticketId: string;
+      messageId: string;
+      contactId: string;
+      filename: string;
+      type: AttachmentType;
+      size: number;
+      sha256: string;
+      scanStatus: ScanStatus;
+      receivedAt: Date;
+      derived: boolean;
+      externalId?: string | undefined;
+    },
     limits: AttachmentLimitsConfig,
   ): Result<Attachment, InvalidAttachmentError | AttachmentTooLargeError> {
     const uploaded = Attachment.upload({ id: input.id, ticketId: input.ticketId, agentId: input.contactId, filename: input.filename, type: input.type, size: input.size, sha256: input.sha256, scanStatus: input.scanStatus, uploadedAt: input.receivedAt }, limits);
     if (uploaded.isErr()) return uploaded;
     if (!isCanonicalUuid(input.messageId)) return Err(new InvalidAttachmentError('ID'));
+    const { externalId } = input;
+    if (externalId !== undefined && cleanExternalId(externalId) !== externalId) return Err(new InvalidAttachmentError('ID'));
     const pending = uploaded.unwrap().state;
     if (pending.state === AttachmentState.EXPIRED) throw new Error('A new upload is never expired');
-    return Ok(new Attachment({ ...pending, state: AttachmentState.LINKED, messageId: input.messageId, ...(input.derived ? { derived: true } : {}) }));
+    return Ok(new Attachment({ ...pending, state: AttachmentState.LINKED, messageId: input.messageId, ...(input.derived ? { derived: true } : {}), ...(externalId === undefined ? {} : { externalId }) }));
+  }
+
+  /** ADR-0109 §1: the id this file had at the source an import brought it from (`zendesk:<id>`); `undefined` for any other file and the ones imported before. */
+  get externalId(): string | undefined {
+    return this.state.externalId;
   }
 
   static fromSnapshot(snapshot: AttachmentSnapshot): Attachment {

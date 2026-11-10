@@ -8,6 +8,8 @@ import { Attachment, attachmentNameOf } from '../domain/attachment.js';
 import type { ScanStatus } from '../domain/attachment.js';
 import { classifyAttachment, INLINE_ATTACHMENT_TYPES, MEDIA_TYPE_OF } from '../domain/attachment-type.js';
 import type { AttachmentType } from '../domain/attachment-type.js';
+import { importedExternalId } from '../domain/ticket.js';
+import type { ImportSystem } from '../domain/ticket-vocabulary.js';
 import { expireTaskOf } from './attachment-expiry.js';
 import type { ImportAttachmentSource } from './ports/import-attachment.source.js';
 import type { ImportedAttachmentRef, ImportedBodyPart, ImportedCommentRecord } from './ports/ticket-import.source.js';
@@ -128,13 +130,17 @@ export class ImportFiles {
     return { kept, skipped };
   }
 
-  /** The rows of the stored files, each LINKED to its message as it is written (ADR-0049, as an e-mail's), and the organization's daily expiry (ADR-0072 §7). */
-  async link(ticketId: string, links: readonly ImportedFileLink[], ctx: DomainContext): Promise<void> {
+  /**
+   * The rows of the stored files, each LINKED to its message as it is written (ADR-0049, as an e-mail's), and the organization's daily expiry (ADR-0072 §7).
+   * Each row remembers the file's id at the source `system`, namespaced by it (ADR-0109 §1: `zendesk:<id>`), so a re-sync knows which files a message has.
+   */
+  async link(ticketId: string, system: ImportSystem, links: readonly ImportedFileLink[], ctx: DomainContext): Promise<void> {
     let linked = 0;
     for (const { messageId, uploaderId, files } of links) {
       for (const file of files) {
         // ADR-0078 §8, ADR-0106 §7: the retention of a file counts from when it is stored, not from when the comment was written.
-        const row = Attachment.received({ ...file, ticketId, messageId, contactId: uploaderId, receivedAt: ctx.now, derived: false }, this.files.limits);
+        const externalId = importedExternalId(system, file.sourceId);
+        const row = Attachment.received({ ...file, ticketId, messageId, contactId: uploaderId, receivedAt: ctx.now, derived: false, externalId }, this.files.limits);
         if (row.isErr()) throw row.unwrapErr(); // checked before storing: a bug of ours
         await this.files.attachments.add(row.unwrap());
         linked += 1;

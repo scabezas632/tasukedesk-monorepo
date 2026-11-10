@@ -58,6 +58,22 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
       expect((await world.repository.findByMessages([MESSAGE])).map((file) => file.isDerived)).toEqual([false, true]);
     });
 
+    it('persists the id an imported file had at its source, and keeps it once the file expired (ADR-0109 §1)', async () => {
+      const imported = expectOk(
+        Attachment.received(
+          { id: `00000000-0000-7000-8000-${String((next += 1)).padStart(12, '0')}`, ticketId: TICKET, messageId: MESSAGE, contactId: ADA, filename: 'captura.png', type: 'png', size: 10, sha256: 'c'.repeat(64), scanStatus: ScanStatus.NOT_SCANNED, receivedAt: T0, derived: false, externalId: 'zendesk:9001' },
+          AttachmentLimits.DEFAULTS,
+        ),
+      );
+      await world.repository.add(imported);
+      expect((await world.repository.findById(imported.id)).unwrap().toSnapshot()).toEqual(imported.toSnapshot());
+      expect((await world.repository.findByMessages([MESSAGE])).map((file) => file.toSnapshot().externalId)).toEqual(['zendesk:9001']);
+      expect(await world.repository.claimForExpiry(imported.id)).toBe(true);
+      expect(await world.repository.markExpired(imported.id, at(60))).toBe(true);
+      expect((await world.repository.findByIds([imported.id]))[0]?.toSnapshot()).toMatchObject({ state: AttachmentState.EXPIRED, filename: null, externalId: 'zendesk:9001' });
+      expect('externalId' in (await added()).toSnapshot()).toBe(false); // an upload has none
+    });
+
     it('persists and reloads every field, the name included', async () => {
       const attachment = await added();
       expect((await world.repository.findById(attachment.id)).unwrap().toSnapshot()).toEqual(attachment.toSnapshot());

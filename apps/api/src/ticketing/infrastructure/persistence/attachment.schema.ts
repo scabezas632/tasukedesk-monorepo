@@ -30,6 +30,11 @@ export interface AttachmentDoc {
   pii?: { filename: string };
   /** ADR-0072 §8: when its retention ran out and its bytes, its name and its SHA-256 were deleted. Absent on every other file. */
   expiredAt?: Date;
+  /**
+   * ADR-0109 §1: an imported file's id at its source (`zendesk:<id>`), kept once it expired. Not personal data. Absent on every other file and on the ones
+   * imported before ADR-0109 (no migration).
+   */
+  externalId?: string;
 }
 
 export const AttachmentSchema = new Schema<AttachmentDoc>(
@@ -48,6 +53,7 @@ export const AttachmentSchema = new Schema<AttachmentDoc>(
     scanStatus: { type: String, required: true },
     pii: { type: new Schema<NonNullable<AttachmentDoc['pii']>>({ filename: { type: String, required: true } }, { _id: false }), required: false },
     expiredAt: { type: Date, required: false, default: undefined },
+    externalId: { type: String, required: false, default: undefined },
   },
   { collection: ATTACHMENTS_COLLECTION, versionKey: false, timestamps: false },
 );

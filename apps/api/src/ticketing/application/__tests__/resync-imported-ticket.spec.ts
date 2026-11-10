@@ -198,7 +198,7 @@ describe('ResyncImportedTicket (ADR-0106 §2-§7)', () => {
       expect(source.asked).toEqual(['88']); // only the inline image: the other files were imported before
 
       const row = (await attachments.findById(image)).unwrap().toSnapshot();
-      expect(row).toMatchObject({ ticketId, messageId: first?.id, uploadedAt: NOW, filename: 'image001.png' }); // its retention counts from now (§7)
+      expect(row).toMatchObject({ ticketId, messageId: first?.id, uploadedAt: NOW, filename: 'image001.png', externalId: 'zendesk:88' }); // its retention counts from now (§7); its id in Zendesk (ADR-0109 §1)
       expect(store.has({ tenantId: TEST_TENANT_ID, attachmentId: image })).toBe(true);
       expect(scheduler.pending().map((task) => task.type)).toContain(EXPIRE_ATTACHMENTS_TASK);
       expect([...messages.outbox, ...tickets.outbox]).toEqual([]); // no event: nothing reacts (§6)

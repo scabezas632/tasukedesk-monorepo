@@ -129,6 +129,20 @@ describe('a file that came with an e-mail (ADR-0048 §6, ADR-0049)', () => {
   it('keeps the per-file limit', () => {
     expect(expectErr(received({ size: limits.maxFileBytes + 1 }), AttachmentTooLargeError).scope).toBe('FILE');
   });
+
+  it('keeps the id an imported file had at its source, namespaced, also once its retention ran out (ADR-0109 §1)', () => {
+    const imported = expectOk(received({ externalId: 'zendesk:9001' }));
+    expect(imported.toSnapshot().externalId).toBe('zendesk:9001');
+    expectOk(imported.claimForExpiry());
+    expectOk(imported.expire(new Date('2027-01-11T03:00:00.000Z')));
+    expect(imported.toSnapshot()).toMatchObject({ state: AttachmentState.EXPIRED, filename: null, sha256: null, externalId: 'zendesk:9001' });
+    expect(Attachment.fromSnapshot(imported.toSnapshot()).toSnapshot().externalId).toBe('zendesk:9001');
+    expect('externalId' in expectOk(received()).toSnapshot()).toBe(false); // an e-mail's file has none
+  });
+
+  it.each(['', ' zendesk:1', 'zendesk:1\n', `zendesk:${'9'.repeat(200)}`])('refuses an id at the source that cannot be one (%j)', (externalId) => {
+    expect(expectErr(received({ externalId }), InvalidAttachmentError).reason).toBe('ID');
+  });
 });
 
 describe('the expiry of a file (ADR-0072 §7, §8)', () => {

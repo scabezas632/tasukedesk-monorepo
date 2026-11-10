@@ -14,6 +14,7 @@ import { importedExternalId } from '../domain/ticket.js';
 import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { TicketSource, TicketStateType } from '../domain/ticket-vocabulary.js';
+import type { ImportSystem } from '../domain/ticket-vocabulary.js';
 import type { InvalidMessageDataError, InvalidMessageMarkdownError, TicketAlreadyExistsError } from '../domain/ticketing.errors.js';
 import { OpenTicketNotAllowedError } from '../domain/ticketing.errors.js';
 import { IMPORT_REASON } from './import-historical-ticket.js';
@@ -128,7 +129,7 @@ export class ResyncImportedTicket {
     const ctx = this.deps.contexts.create({ actor, ...(command.correlationId === undefined ? {} : { correlationId: command.correlationId }) });
     const stored: StoredImportFiles = { skipped: [], ids: [] };
     const rewrites = await this.prepare(actor, pairings, stored, ctx);
-    const saved = await this.importFiles.forgettingOnFailure(actor.tenantId, stored, () => this.write(ticket.id, rewrites, ctx));
+    const saved = await this.importFiles.forgettingOnFailure(actor.tenantId, stored, () => this.write(ticket.id, record.system, rewrites, ctx));
     if (saved.isErr()) return saved;
     const written = saved.unwrap();
     if ('outcome' in written) {
@@ -232,7 +233,7 @@ export class ResyncImportedTicket {
    * Step 5, inside the transaction: §2 asked again on what is stored now (an agent may have written since the checks); a message another run took since is a
    * lost race. Messages first, then the rows of their images, then the excerpt.
    */
-  private async write(ticketId: string, rewrites: readonly Rewrite[], ctx: DomainContext): Promise<Result<ResyncSkipped | { readonly messages: number; readonly images: number }, ResyncImportedTicketError>> {
+  private async write(ticketId: string, system: ImportSystem, rewrites: readonly Rewrite[], ctx: DomainContext): Promise<Result<ResyncSkipped | { readonly messages: number; readonly images: number }, ResyncImportedTicketError>> {
     const found = await this.deps.tickets.findById(ticketId);
     if (found.isNone()) return Ok(SKIPPED('not_imported'));
     const ticket = found.unwrap();
@@ -255,7 +256,7 @@ export class ResyncImportedTicket {
       images += rewrite.files.length;
       if (message.id === thread[0]?.id && changed.unwrap() === 'CHANGED') first = { before, comment: rewrite.comment };
     }
-    await this.importFiles.link(ticketId, rewrites.map(({ message, files }) => ({ messageId: message.id, uploaderId: message.authorId ?? IMPORTED_UPLOADER, files })), ctx);
+    await this.importFiles.link(ticketId, system, rewrites.map(({ message, files }) => ({ messageId: message.id, uploaderId: message.authorId ?? IMPORTED_UPLOADER, files })), ctx);
     // The excerpt reads the first message (ADR-0039), as an import computes it: it follows a body it came from, as when a file expires (ADR-0072 §8).
     if (first !== undefined && ticket.excerptFollows(first.before, importedExcerptSourceOf(first.comment))) {
       const savedTicket = await this.deps.tickets.save(ticket);

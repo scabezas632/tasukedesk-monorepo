@@ -20,6 +20,7 @@ function snapshotOf(doc: AttachmentDoc): AttachmentSnapshot {
     scanStatus: doc.scanStatus as ScanStatus,
     messageId: doc.messageId === null || doc.messageId === undefined ? null : fromBinary(doc.messageId),
     ...(doc.derived === true ? { derived: true } : {}),
+    ...(typeof doc.externalId === 'string' ? { externalId: doc.externalId } : {}),
   };
   if (doc.state === AttachmentState.EXPIRED) {
     if (doc.expiredAt === undefined) throw new Error('An expired attachment row has no expiredAt');
@@ -61,6 +62,7 @@ export class MongoAttachmentRepository implements AttachmentRepository {
         sha256: s.sha256,
         scanStatus: s.scanStatus,
         ...(s.derived === true ? { derived: true } : {}),
+        ...(s.externalId === undefined ? {} : { externalId: s.externalId }),
         pii: { filename: s.filename },
       },
     ]);
