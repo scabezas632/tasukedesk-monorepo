@@ -58,6 +58,8 @@ export interface ProductDoc extends VersionedDoc {
   escalationNotice?: AcknowledgementDoc | null;
   /** ADR-0086: CSAT survey settings; absent or `null` until configured (off). */
   satisfactionSurvey?: SatisfactionSurveyDoc | null;
+  /** ADR-0107 §17, §22: the product's own widget options; absent or `null` until configured (and on a product stored before ADR-0107): everything inherits. */
+  widgetAppearance?: WidgetAppearanceDoc | null;
   /** ADR-0058: the SLA of the product, as the domain normalized it; absent or `null` on a product stored before ADR-0058 (off). Configuration, not personal data. */
   sla?: SlaDoc | null;
   /** ADR-0059: when the SLA was last enabled and the calendar its last change replaced; absent or `null` on a product stored before (none of either). */
@@ -175,6 +177,35 @@ const SatisfactionSurveySchema = new Schema<SatisfactionSurveyDoc>(
   { _id: false },
 );
 
+/**
+ * ADR-0107 §15, §21: one level of the widget appearance as the kernel parser normalised it; a field left out inherits. The colour and logo groups are small,
+ * fixed and written only from parsed options: mixed values, so their members stay exactly as written. The repository parses it again on read.
+ */
+export interface WidgetAppearanceDoc {
+  colors?: { light?: Record<string, string>; dark?: Record<string, string> };
+  radius?: number;
+  font?: string;
+  variant?: string;
+  tasu?: boolean;
+  seal?: boolean;
+  theme?: string;
+  logo?: { light?: string; dark?: string };
+}
+
+const WidgetAppearanceSchema = new Schema<WidgetAppearanceDoc>(
+  {
+    colors: { type: Schema.Types.Mixed, required: false },
+    radius: { type: Number, required: false },
+    font: { type: String, required: false },
+    variant: { type: String, required: false },
+    tasu: { type: Boolean, required: false },
+    seal: { type: Boolean, required: false },
+    theme: { type: String, required: false },
+    logo: { type: Schema.Types.Mixed, required: false },
+  },
+  { _id: false },
+);
+
 export interface ReplySettingsDoc {
   undoWindowSeconds: number;
   senderName: string;
@@ -234,6 +265,7 @@ export const ProductSchema = new Schema<ProductDoc>(
     acknowledgement: { type: AcknowledgementSchema, required: false, default: null },
     escalationNotice: { type: AcknowledgementSchema, required: false, default: null },
     satisfactionSurvey: { type: SatisfactionSurveySchema, required: false, default: null },
+    widgetAppearance: { type: WidgetAppearanceSchema, required: false, default: null },
     sla: { type: SlaSchema, required: false, default: null },
     slaPolicies: { type: SlaPoliciesSchema, required: false, default: null },
     slaTimeline: {

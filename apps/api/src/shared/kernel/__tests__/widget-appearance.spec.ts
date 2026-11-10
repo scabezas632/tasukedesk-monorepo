@@ -1,3 +1,4 @@
+import { resolvedWidgetAppearanceSchema, widgetAppearanceOptionsSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { InvalidWidgetAppearanceError } from '../../../products/domain/product.errors.js';
 import { contrastRatio, parseHexColor } from '../color-contrast.js';
@@ -108,6 +109,15 @@ describe('widget appearance (ADR-0107 §15, §19–22)', () => {
     it('meets every contrast pair in both themes', () => {
       expect(contrastViolations(DEFAULT_WIDGET_APPEARANCE)).toEqual([]);
     });
+
+    it('cannot be changed, not even in its nested groups', () => {
+      const groups = [DEFAULT_WIDGET_APPEARANCE, DEFAULT_WIDGET_APPEARANCE.colors, DEFAULT_WIDGET_APPEARANCE.colors.light, DEFAULT_WIDGET_APPEARANCE.colors.dark, DEFAULT_WIDGET_APPEARANCE.logo];
+      expect(groups.every((group) => Object.isFrozen(group))).toBe(true);
+      expect(() => {
+        (DEFAULT_WIDGET_APPEARANCE.colors.light as { accent: string }).accent = '#000000';
+      }).toThrow(TypeError);
+      expect(resolveWidgetAppearance(none).colors.light.accent).toBe('#1e3a8a');
+    });
   });
 
   describe('resolveWidgetAppearance', () => {
@@ -182,6 +192,27 @@ describe('widget appearance (ADR-0107 §15, §19–22)', () => {
       expect(pairs).toContainEqual(['dark', WidgetContrastPair.INK_ON_SURFACE, 4.5]);
       expect(pairs).toContainEqual(['dark', WidgetContrastPair.INK_ON_STATUS_TINT, 4.5]);
       expect(pairs.every(([theme]) => theme === 'dark')).toBe(true);
+    });
+  });
+
+  describe('the contract shapes (packages/contracts)', () => {
+    it('describes the defaults and an inherited resolution exactly as the domain resolves them', () => {
+      const inherited = resolveWidgetAppearance({
+        product: options({ radius: 4, theme: 'auto', colors: { light: { accent: '#0f766e' } }, logo: { light: 'product-light' } }),
+        organization: options({ variant: 'chat', font: 'host', tasu: false, seal: false, colors: { dark: { edge: '#6b7280', headerBackground: '#000000' } }, logo: { dark: 'org-dark' } }),
+      });
+      for (const resolved of [DEFAULT_WIDGET_APPEARANCE, inherited]) expect(resolvedWidgetAppearanceSchema.parse(resolved)).toEqual(resolved);
+    });
+
+    it.each([
+      ['empty colour groups', { colors: { light: {}, dark: {} } }],
+      ['an empty colours object', { colors: {} }],
+      ['an empty logo group', { logo: {} }],
+      ['an empty group beside a set option', { radius: 3, colors: { light: { accent: '#0F766E' }, dark: {} }, logo: {} }],
+      ['every option', { colors: { light: { accent: '#0F766E' } }, radius: 0, font: 'host', variant: 'chat', tasu: false, seal: true, theme: 'dark', logo: { light: 'a-1', dark: 'b_2' } }],
+    ])('parses %s like the admin body schema does', (_, input) => {
+      expect(widgetAppearanceOptionsSchema.parse(input)).toEqual(options(input));
+      expect(Object.keys(widgetAppearanceOptionsSchema.parse(input))).toEqual(Object.keys(options(input)));
     });
   });
 });

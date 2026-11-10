@@ -35,6 +35,12 @@ describe('widget appearance (ADR-0107 §15, §22)', () => {
       expect(parsed.radius).toBe(24);
     });
 
+    it('drops empty colour and logo groups, as the API does: an empty group sets nothing', () => {
+      expect(widgetAppearanceOptionsSchema.parse({ colors: { light: {}, dark: {} }, logo: {} })).toStrictEqual({});
+      expect(widgetAppearanceOptionsSchema.parse({ colors: {} })).toStrictEqual({});
+      expect(widgetAppearanceOptionsSchema.parse({ radius: 3, colors: { light: { accent: '#0F766E' }, dark: {} } })).toStrictEqual({ radius: 3, colors: { light: { accent: '#0f766e' } } });
+    });
+
     it.each([
       { radius: 25 },
       { radius: 2.5 },

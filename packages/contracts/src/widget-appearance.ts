@@ -28,10 +28,18 @@ const widgetColorOptionsSchema = z.strictObject(colorsShape(hexColorInput.option
 
 const resolvedWidgetColorsSchema = z.object(colorsShape(hexColor)).meta({ id: 'ResolvedWidgetColors' });
 
+/** The entries of a group that are set; `undefined` when none is, so an empty group sets nothing (the API's parser drops it the same way). */
+function setEntriesOf<T extends object>(group: T | undefined): T | undefined {
+  if (group === undefined) return undefined;
+  const entries = Object.entries(group).filter(([, value]) => value !== undefined);
+  return entries.length === 0 ? undefined : (Object.fromEntries(entries) as T);
+}
+
 /**
  * One level of the widget appearance (ADR-0107 §15, §21, §22): the body that replaces the organization's or a product's. STRICT. Every field may be left
  * out, and a left-out field inherits (product from the organization, organization from the Tasuke defaults). A left-out edge derives from the ink and the
- * surface; a left-out header from the accent and its ink. Contrast is checked on the resolved pairs (422 `INVALID_WIDGET_APPEARANCE` for the shape).
+ * surface; a left-out header from the accent and its ink. An empty colour or logo group is dropped: it sets nothing. Contrast is checked on the resolved
+ * pairs (422 `INVALID_WIDGET_APPEARANCE` for the shape).
  */
 export const widgetAppearanceOptionsSchema = z
   .strictObject({
@@ -43,6 +51,11 @@ export const widgetAppearanceOptionsSchema = z
     seal: z.boolean().optional(),
     theme: widgetThemeSchema.optional(),
     logo: z.strictObject({ light: widgetLogoRef.optional(), dark: widgetLogoRef.optional() }).optional(),
+  })
+  .transform((parsed): typeof parsed => {
+    const { colors, logo, ...options } = parsed;
+    const palettes = setEntriesOf({ light: setEntriesOf(colors?.light), dark: setEntriesOf(colors?.dark) });
+    return setEntriesOf({ colors: palettes, ...options, logo: setEntriesOf(logo) }) ?? {};
   })
   .meta({ id: 'WidgetAppearanceOptions' });
 export type WidgetAppearanceOptions = z.infer<typeof widgetAppearanceOptionsSchema>;

@@ -224,7 +224,13 @@ export function resolveWidgetAppearance(levels: Levels): ResolvedWidgetAppearanc
   };
 }
 
-export const DEFAULT_WIDGET_APPEARANCE: ResolvedWidgetAppearance = Object.freeze(resolveWidgetAppearance({ product: {}, organization: {} }));
+/** Freezes a plain value and every object inside it: a shared constant no caller can change by reaching into a group. */
+function deepFreeze<T extends object>(value: T): T {
+  for (const nested of Object.values(value)) if (typeof nested === 'object' && nested !== null) deepFreeze(nested as object);
+  return Object.freeze(value);
+}
+
+export const DEFAULT_WIDGET_APPEARANCE: ResolvedWidgetAppearance = deepFreeze(resolveWidgetAppearance({ product: {}, organization: {} }));
 
 /** The pairs checked on save (ADR-0107 §20), foreground on background. */
 export const WidgetContrastPair = {
