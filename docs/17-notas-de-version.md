@@ -12,6 +12,261 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.8.0 — 2026-11-09
+
+Publicada desde la etiqueta `v0.8.0` (commit `65cc3a82`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+Trae el perfil del agente, la consulta de la mesa desde asistentes de IA (Slackbot y Claude), el cuerpo y las imágenes
+en línea de los comentarios importados desde Zendesk, un marco común para las pantallas previas al ingreso y una paleta
+oscura nueva. Sin migraciones; dos cambios aceptados en `/v1` (ver «Cambios que rompen»), una variable opcional nueva y
+un campo opcional en `AGENT_IDENTITY_PROVIDERS`.
+
+### Qué trae
+
+**Perfil del agente** ([ADR-0102](adr/0102-perfil-del-agente.md))
+
+- **«Mi perfil»** se abre desde el nombre del agente, al pie del riel, con cuatro secciones: «Identidad», «Acceso»,
+  «Preferencias» y «Notificaciones». Solo el propio agente lo edita; roles, equipos y la marca de administrador siguen
+  en la administración de agentes.
+- **Imagen:** el agente sube una PNG, JPEG o WebP (hasta 5 MB y 4096 px por lado, al menos 128 px) y la recorta en
+  cuadrado, también solo con el teclado, o usa una vez la foto de su cuenta si ingresó con Google Workspace o con un
+  OIDC que la envía. La API la vuelve a codificar como WebP sin metadatos y nunca guarda el original. La imagen es solo
+  para agentes: no llega a Slack, a los correos, al widget ni a la encuesta. Sin imagen se ven las iniciales, con un
+  color que sale del agente y es el mismo en todas las listas y en los dos temas.
+- **Nombre visible:** lo manda el proveedor. Se actualiza en cada ingreso por Google Workspace, OIDC o el puente de
+  usuarios del producto, y el agente recibe en la campana «Tu nombre visible cambió». Los correos ya enviados conservan
+  el nombre anterior. Con Google personal no se sincroniza: queda el nombre del alta o de la invitación.
+- **Quitar la imagen de otro agente:** un `TENANT_ADMIN` puede «Quitar imagen» en «Agentes», con un motivo
+  («Contenido inapropiado», «Suplantación de identidad» u «Otro motivo») que queda en la auditoría. El agente recibe
+  «Un administrador quitó tu imagen de perfil» con el motivo, sin saber quién fue. Nadie sube ni cambia la imagen de
+  otro.
+- **Acceso:** las cuentas vinculadas, cada una con su «Último ingreso»; «Vincular otra cuenta» de otro proveedor activo
+  de la organización; «Desvincular…», nunca la última ni la de la sesión en curso; y el enlace para gestionar la cuenta
+  en el proveedor (`accountManagementUrl`, ver «Actualizar desde 0.7.0»; el de Google viene incluido). Tasuke Desk sigue
+  sin guardar contraseñas.
+- **Preferencias que siguen al agente** en cualquier navegador: «Tema», «Idioma», «Zona horaria», «Vista inicial»,
+  «Densidad de la bandeja» («Cómoda», o «Compacta», con filas de 36 px y solo número y asunto) y «Vista de la bandeja»
+  («Tabla» o «Tablero por estado»). Resuelve la limitación de 0.7.0 del tema que no acompañaba al agente. El idioma y el
+  tema del pie del riel escriben la misma preferencia; las pantallas previas al ingreso siguen con la copia del
+  navegador.
+- **Fechas en la zona del agente:** todas las fechas y horas del panel siguen su zona horaria. Los SLA se siguen
+  calculando con el calendario del producto: cuando las dos zonas difieren, el encabezado del ticket agrega, junto a la
+  insignia, la hora en la zona del producto.
+- **Notificaciones:** todo sigue quedando en la campana; el agente elige qué tipos además suenan y aparecen como aviso.
+  «Te asignaron un ticket» y «Un SLA venció» suenan siempre. El correo y Slack como canales de aviso llegarán más
+  adelante.
+- **Al desactivar un agente** se borran su imagen y sus preferencias; si se reactiva, vuelve con sus iniciales y los
+  valores por defecto. El nombre y las cuentas vinculadas se conservan.
+
+**Asistentes de IA: Slackbot y Claude** ([ADR-0103](adr/0103-servidor-mcp-para-varios-clientes.md);
+[ADR-0077](adr/0077-servidor-mcp-de-solo-lectura-para-slackbot.md))
+
+- **Un servidor MCP de solo lectura** con tres herramientas, que responden con los permisos del agente que pregunta:
+  `search_tickets` (por producto, con su prefijo de tickets; categoría de estado; asignados a él; número; prioridad; SLA
+  vencido o en riesgo), `get_ticket` (un ticket y sus derivaciones) y `list_my_escalations` (las derivaciones de su mesa
+  de ayuda o de sus equipos). Devuelven hasta 10 filas como hechos y un enlace para ver todo en el panel. Nunca el texto
+  que escriben las personas, el contenido interno ni el correo o el teléfono de un cliente.
+- **«Asistentes de IA»**, en «Organización», es donde un `TENANT_ADMIN` habilita cada cliente por separado; todos
+  empiezan deshabilitados. Habilitar uno muestra el aviso de tercero («Claude es una IA de Anthropic, un tercero») y
+  pide «Aceptar y habilitar». Deshabilitarlo corta la siguiente llamada y, en Claude, revoca las autorizaciones de los
+  agentes («Deshabilitar y revocar»).
+- **Slackbot** consulta la mesa desde Slack con la identidad de Slack de cada agente, en `/v1/mcp/slack`. Necesita Slack
+  conectado y el signing secret de la app, que se pega en el campo nuevo «Signing secret de la app» de
+  «Instalación › Slack» y no se vuelve a mostrar. Mientras Slackbot está habilitado, el manifiesto de esa página suma
+  `mcp:connect` y el bloque `mcp_servers`.
+- **Claude** (claude.ai, Claude Desktop y Claude Code) no necesita Slack. Cada agente agrega en su Claude la «Dirección
+  del servidor MCP» (la de la organización más `/v1/mcp`, para copiar en «Asistentes de IA» y en «Mi perfil») y lo
+  autoriza en una pantalla del panel («Claude quiere consultar Tasuke Desk como tú»), después de entrar con un
+  proveedor de la organización, con «Permitir» o «Cancelar». Tasuke Desk emite su propio token, de 15 minutos, que se
+  renueva solo hasta 30 días sin uso o 90 en total.
+- **«IAs conectadas»**, en «Mi perfil», lista las IAs que el agente conectó (cuándo, y su última actividad, que es la
+  última renovación del acceso) y las revoca al instante con «Revocar…». Slackbot no aparece: lo deshabilita la
+  organización.
+- **La clave que firma los tokens del MCP** se rota a mano: un `TENANT_ADMIN` llama a
+  `POST /v1/mcp-signing-keys/rotation`. El panel todavía no tiene un botón.
+- Los límites de ritmo de estas rutas se cuentan en MongoDB, compartidos entre réplicas.
+
+**Importación desde Zendesk** ([ADR-0105](adr/0105-cuerpo-e-imagenes-en-linea-de-los-comentarios-importados.md);
+[ADR-0106](adr/0106-resincronizacion-de-comentarios-ya-importados-desde-zendesk.md))
+
+Vale para el comando `import zendesk` y para la importación desde el panel.
+
+- **Sin espacios de más:** el cuerpo de cada comentario unifica los finales de línea, pierde los espacios al final de
+  cada línea y deja una sola línea vacía donde había varias. La sangría y lo que escribió el cliente no cambian.
+- **El texto sale de `plain_body`**, si falta de `html_body` y por último de `body`.
+- **Las imágenes pegadas en un comentario se importan** como adjuntos del mensaje, con los límites de siempre. Si un
+  comentario los supera, se pierden primero las imágenes en línea (suelen ser logos de firma) y no lo que el cliente
+  adjuntó.
+- **Y se ven en su lugar dentro del texto:** ese mensaje se guarda como markdown, con el texto del cliente escapado y
+  cada imagen donde estaba. Del HTML solo se toman el texto y la posición de las imágenes: ni negritas, ni listas, ni
+  tablas. Una imagen que no se puede ubicar se ve debajo del mensaje, como cualquier adjunto. Al dividir el ticket, la
+  copia de ese mensaje va como texto plano, sin las imágenes.
+- **Para los tickets ya importados**, quien opera corre
+  `import zendesk --resync --organization <id|slug> --mapping <archivo> [--dry-run] [--report <archivo>]`
+  ([guía](14-operacion/08-importar-tickets-desde-zendesk.md#resincronizar-los-comentarios-ya-importados)). Solo toma los
+  tickets que nadie respondió en Tasuke y que no están cerrados, en triage ni descartados, y solo reescribe el texto, el
+  formato y las imágenes en línea de sus mensajes importados: nada más del ticket. Es silencioso (sin eventos,
+  notificaciones ni automatizaciones), `--dry-run` dice qué cambiaría sin descargar ni escribir nada, y se puede volver
+  a correr sin duplicar adjuntos.
+
+**Pantallas antes de entrar** ([ADR-0101](adr/0101-selector-de-tema-en-todas-las-pantallas-previas-al-ingreso.md))
+
+- **Un mismo marco, «Agenda abierta»,** para el inicio de sesión, la invitación, la configuración inicial y las
+  pantallas de la organización, con el selector de tema en todas. Tasu dice el saludo de la hora en un globo.
+- **El inicio de sesión dice cómo está:** «Cargando las formas de entrar…», un error con su reintento si Tasuke Desk no
+  responde y un aviso si todavía no hay una forma de entrar.
+- **Un ingreso rechazado ayuda sin revelar la cuenta:** «No pudimos iniciar tu sesión», a quién pedir ayuda, una
+  referencia para soporte y, con un proveedor del flujo de código, «Probar con otra cuenta», que le pide al proveedor
+  elegir la cuenta. Una invitación cuya cuenta ya es de otro agente explica cómo usarla con otra.
+- **Página de error propia:** «No encontramos esta página» o «Algo falló al mostrar esta página», en el idioma y el tema
+  del agente, con «Ir a la bandeja» o «Ir a iniciar sesión». No muestra detalles técnicos.
+- **Al cerrar sesión,** la pantalla de inicio dice «Cerraste sesión».
+- **La configuración inicial** dice si no pudo leer la instalación (con «Reintentar»), si falta un proveedor del flujo
+  de código para terminar o si la instalación ya tiene administrador.
+
+**Paleta oscura «Sumi y añil»** ([ADR-0100](adr/0100-paleta-oscura-sumi-y-anil-del-panel.md))
+
+- El tema oscuro del panel deja el azul marino y el lavanda: fondos de tinta cálida, texto en un blanco cálido y el
+  índigo solo para el riel, la fila elegida y lo que se puede presionar. El botón de acción es un índigo lleno con texto
+  blanco. El tema claro y el widget no cambian.
+
+**Redactor de respuestas y notas**
+
+- **Las herramientas van en una sola barra bajo el texto,** con botones de tamaño fijo; lo que no cabe pasa a «Más
+  herramientas». Presionar una ya no mueve el texto ni desplaza la página.
+- **Los paneles de enlace, texto alternativo y emojis se abren sobre el texto,** sin empujarlo.
+- **Enviar queda al final de la barra,** el atajo Ctrl+Enter debajo del redactor y «Respuestas rápidas · /» junto a su
+  título.
+- **Los archivos del borrador son fichas dentro del redactor** y se pueden soltar en cualquier parte de su marco. Al
+  llegar al máximo, adjuntar se desactiva y dice por qué.
+
+**Slack**
+
+- **Un nombre que es un correo ya no sale:** si el nombre de un contacto o de una empresa es la dirección de correo del
+  cliente, los mensajes de Slack muestran «[correo del cliente]» en su lugar (regla de oro 7). Las herramientas del MCP
+  también la reemplazan.
+
+### Cambios que rompen
+
+- **Cambios en las respuestas de `/v1`** (aceptados para 0.x según [ADR-0016](adr/0016-api-first-y-consumidores.md) por
+  el dueño del producto el 2026-11-09, listados en `.github/oasdiff/accepted-breaks-v0.7.0.txt`). Un cliente que valida
+  las respuestas de forma estricta, o que genera sus tipos desde `openapi.json`, debe aceptarlos:
+  - `GET /v1/me/notifications`: el tipo `AGENT_RENAMED`, el nombre visible del agente cambió
+    ([ADR-0102](adr/0102-perfil-del-agente.md) §3.6).
+  - `GET /v1/me/notifications`: el tipo `AGENT_AVATAR_REMOVED`, un administrador quitó la imagen del agente
+    (ADR-0102 §2.10).
+
+  **Qué hacer:** aceptar cualquier valor de `kind`, también uno que el cliente no conozca, sin que falle la lista:
+  ignorar ese aviso o mostrarlo como uno genérico. En esta versión la API no pone esos dos en esa lista, porque son
+  avisos sobre el propio agente y no traen ticket: llegan por `GET /v1/me/account-notices` (con `.../unread-count` y
+  `POST .../{id}/read`), que la campana del panel junta con los avisos de tickets. Un cliente que muestra los avisos de
+  un agente lee las dos listas.
+
+### Actualizar desde 0.7.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)) y respaldo previo. No hay pasos manuales
+obligatorios; los de Slackbot y Claude hacen falta solo para usarlos.
+
+- **Sin migraciones nuevas.** La API crea al arrancar las colecciones y los índices nuevos. No se midió cuánto tardan;
+  todas las colecciones empiezan vacías, salvo `agent_notifications`:
+
+  | Colección | Índice |
+  |---|---|
+  | `agent_notifications` | `{ tenantId, recipientId, ticketId, _id: -1 }` |
+  | `agent_sign_ins` | `{ tenantId, agentId, provider, subject }` único |
+  | `agent_avatar_cleanups` | `{ tenantId, agentId, version, storageId }` único, `{ tenantId, notedAt }` |
+  | `mcp_grants` | `{ tenantId, tokenHash }` único, `{ tenantId, retiredHashes }`, uno sin revocar por agente y cliente, `{ tenantId, mcpClient, revokedAt }`, `{ tenantId, provider, revokedAt }` |
+  | `mcp_signing_key_rings` | uno por organización |
+  | `mcp_authorization_transactions`, `mcp_authorization_codes` | con vencimiento |
+  | `rate_limit_windows` | `{ endsAt }`, con vencimiento |
+- **Datos nuevos:** el agente guarda `avatar` y `preferences`; el mensaje importado, la versión del importador que lo
+  escribió (`importVersion`); `integration_settings`, los clientes MCP habilitados (`mcpClients`). Las imágenes de los
+  agentes van al almacén de adjuntos vigente, en un espacio propio (el bucket `agent_avatars` en GridFS, o
+  `<prefijo>/<organización>/avatars/` en S3), y la retención de adjuntos no las alcanza.
+- **Variables de la API**, ninguna obligatoria nueva:
+  - `MCP_CLAUDE_CLIENT_ID` (opcional, sin valor por defecto): el plan B de
+    [ADR-0103](adr/0103-servidor-mcp-para-varios-clientes.md) §5, un client id público que cada agente escribe en la
+    configuración avanzada de Claude si los metadatos de cliente de claude.ai no sirven. Sin ella, solo entran los
+    clientes de la lista cerrada. Un valor inválido impide arrancar y el error nombra solo la variable.
+  - `accountManagementUrl` (opcional) en cada entrada de `AGENT_IDENTITY_PROVIDERS`: dónde gestiona el agente su cuenta
+    en el proveedor; su perfil lo enlaza. `https`, sin usuario ni contraseña y de 2048 caracteres como máximo; vacío
+    equivale a no tenerlo. Sin él, ninguno en `OIDC` y `https://myaccount.google.com` en `GOOGLE_WORKSPACE` y `GOOGLE`
+    ([Configuración](13-instalacion/03-configuracion.md)). Un valor inválido impide arrancar. Conviene agregarlo con el
+    despliegue ya terminado (ver más abajo).
+  - `AGENT_SESSION_TOKEN_SECRET` pasa a ser obligatoria también donde hay `SECRET_SEALING_KEYS`, porque de ella salen
+    los refresh tokens del MCP: sin ella la API no arranca y el error la nombra. El kit de Compose y el chart generan
+    las dos, así que solo afecta a un archivo armado a mano.
+- **Sin cambios** en `panel.env`, en `.env` ni en los valores del chart, salvo su versión.
+- **Para Claude:**
+  - Hace falta una sola dirección: `PUBLIC_URL` (en el chart, `publicUrl`). Con dos nombres (`hosts.*`) no hay servidor
+    de autorización y Claude no se puede conectar.
+  - **Dos rutas de la raíz tienen que llegar a la API:** `/.well-known/oauth-authorization-server` y
+    `/.well-known/oauth-protected-resource/v1/mcp`. Ni el `Caddyfile` del kit de Compose ni el Ingress del chart las
+    llevan en esta versión (solo `/v1`), así que hay que agregarlas a mano en el proxy; sin ellas, Claude no encuentra
+    el servidor de autorización. `/v1/mcp` y `/v1/oauth/*` ya van a la API con el resto de `/v1`.
+- **Para Slackbot:** guardar el signing secret en «Instalación › Slack», habilitar Slackbot en «Asistentes de IA» y
+  después editar el manifiesto de la app de Slack existente con el que muestra esa página, y reinstalarla. Nunca crear
+  una app nueva.
+- **Docker Compose:** [Actualizar](14-operacion/01-actualizar.md) ya detiene `api` y `panel` en el paso 6, así que las
+  dos versiones no conviven.
+- **Kubernetes: se puede desplegar con `RollingUpdate`.** Una réplica de 0.7.0 no borra los datos nuevos del agente:
+  lo guarda campo por campo, sin tocar su imagen ni sus preferencias. Lo que sí puede pasar mientras conviven: una
+  réplica de 0.7.0 que toma del outbox un evento nuevo (`identity.agent-renamed`, que sale de un ingreso con un nombre
+  distinto; los demás `identity.*` del perfil; `installation.mcp-clients-configured`; los `mcp.*`; o un
+  `identity.identity-provider-updated` que nombra `accountManagementUrl`) no conoce su forma y lo deja en `failed`, sin
+  reintento. Se pierden ese aviso y su entrada de auditoría. Para evitarlo, detener la API antes de `helm upgrade`, con
+  los pasos de «Cambios que rompen» de 0.6.0. En los dos casos, comprobar después que `tasuke_outbox_failed_events` no
+  subió. No se probó una convivencia real de las dos versiones.
+- **Volver a 0.7.0** es volver a sus imágenes, sin restaurar: no hay migraciones. Quedan sin usar las imágenes y las
+  preferencias de los agentes, las IAs conectadas y los asistentes habilitados; los eventos nuevos que el outbox no
+  alcanzó a despachar quedan en `failed`. Una excepción: en una organización que habilitó un asistente de IA sin haber
+  guardado nunca «Mostrar el contenido de los mensajes en las integraciones», 0.7.0 no puede leer ese ajuste y falla al
+  leerlo, también al armar los mensajes de Slack. Antes de volver, guardarlo una vez en 0.8.0; si no, restaurar el
+  respaldo. Nada de esto se probó.
+- **Cambios en `/v1` y en `@tasuke/sdk`:** fuera de los dos de «Cambios que rompen», solo suman. Rutas nuevas: el perfil
+  (`GET /v1/me/profile`; imagen, preferencias y cuentas vinculadas bajo `/v1/me`), `GET /v1/agents/{id}/avatar` y su
+  `DELETE` para el administrador, los avisos de cuenta (`/v1/me/account-notices`), las IAs conectadas
+  (`/v1/me/mcp-grants`), `GET` y `PUT /v1/mcp-clients`, `POST /v1/mcp-signing-keys/rotation`,
+  `PUT /v1/installation/slack/signing-secret` y el consentimiento bajo `/v1/oauth/transactions`. `GET /v1/me` suma
+  `avatar` y `preferences`, y las listas de agentes, `avatar`.
+- **El widget no cambia** en esta versión.
+- **Saltar versiones:** 0.7.0 no tiene pasos manuales, así que desde 0.6.0 se puede pasar directo a 0.8.0 con lo de esta
+  sección y lo de [«Actualizar desde 0.6.0»](#actualizar-desde-060). Desde 0.5.0 vale además lo de
+  [«Actualizar desde 0.5.0»](#actualizar-desde-050) y sus «Cambios que rompen».
+
+### Limitaciones conocidas (0.8.0)
+
+- Siguen las [limitaciones de 0.7.0](#limitaciones-conocidas-070), salvo la del tema del panel, que ahora acompaña al
+  agente.
+- **Imágenes en línea de Zendesk** ([ADR-0105](adr/0105-cuerpo-e-imagenes-en-linea-de-los-comentarios-importados.md)
+  §4): falta confirmar con un comentario real de Zendesk cómo corresponde cada `<img>` con su adjunto, porque Zendesk no
+  documenta la forma de su `src`. Una imagen que no se puede ubicar no se pierde: queda en la lista de archivos, debajo
+  del mensaje. Conviene revisar un ticket importado con una imagen pegada antes de la próxima importación en producción.
+- **Asistentes de IA sin probar con los clientes reales:** faltan las pruebas con Slack y con Claude de
+  [ADR-0077](adr/0077-servidor-mcp-de-solo-lectura-para-slackbot.md) y
+  [ADR-0103](adr/0103-servidor-mcp-para-varios-clientes.md) («Rollout»). La dirección de los metadatos de cliente de
+  claude.ai no está verificada; si no sirve, queda `MCP_CLAUDE_CLIENT_ID`.
+- **Claude en el kit y en el chart** no se conecta sin las dos rutas de «Actualizar desde 0.7.0».
+- **Solo lectura y solo hechos:** las herramientas no escriben, no leen la conversación y no buscan por texto libre. La
+  conversación pública en los clientes MCP es una propuesta
+  ([ADR-0104](adr/0104-conversacion-publica-en-los-clientes-mcp.md)), sin implementar. El enlace para ver todo en el
+  panel no lleva los filtros de número ni de SLA en riesgo.
+- **Versión alojada:** todavía no conecta Slack, así que no tiene Slackbot.
+- **Sin logos oficiales:** Slackbot y Claude se muestran con iconos genéricos del panel, hasta tener el permiso de Slack
+  y de Anthropic. La rotación de la clave del MCP solo se hace por la API.
+- **Perfil:** las cuentas vinculadas antes de esta versión dicen «Sin ingresos registrados» hasta su próximo ingreso. El
+  correo y Slack como canales de aviso todavía no existen.
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.8.0` (`sha256:61f65501bda0c034700d764f2cedbea6818137dc0753f3c760234b0de8625afd`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.8.0` (`sha256:6d47e35849d4906a61e08eb3cb2a29078358679091f6df2220f7ea366eb091b5`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.8.0` (`sha256:c6e3375e5ecc36784ff8e342eace307126cd6f2a7d56b48bed863284c598e0ab`) |
+
 ## 0.7.0 — 2026-11-05
 
 Publicada desde la etiqueta `v0.7.0` (commit `070e657f`). Las referencias de las imágenes y del chart están en
