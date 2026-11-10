@@ -160,9 +160,11 @@ describe('an API too slow to answer a discovery document', () => {
     ['in the middle of its body', { stallBodyMs: SLOW_MS }],
   ])('answers 503 API_UNREACHABLE when the API stalls %s', async (_, slowness) => {
     api.stub('GET', PATH, { status: 200, contentType: 'application/json; charset=utf-8', body: METADATA, ...slowness });
-    const answering = serveOAuthDiscovery(event, PATH, { fetch: (input, init) => globalThis.fetch(input, init), timeoutMs: BUDGET_MS });
+    const relay = vi.fn((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => globalThis.fetch(input, init));
+    const answering = serveOAuthDiscovery(event, PATH, { fetch: relay, timeoutMs: BUDGET_MS });
     await expect(answering).rejects.toMatchObject({ statusCode: 503, data: { code: 'API_UNREACHABLE' } });
-    expect(api.count(PATH)).toBe(1);
+    // No retry: counted where the request leaves, since a request aborted under load may reach the fake API late or never.
+    expect(relay).toHaveBeenCalledTimes(1);
     expect(console.warn).toHaveBeenCalledWith('oauth_discovery_unreachable');
   });
 });
