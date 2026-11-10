@@ -7,7 +7,7 @@ import { runZendeskImportCommand } from '../src/ticketing/infrastructure/import/
 import type { ZendeskImportCommandIo } from '../src/ticketing/infrastructure/import/zendesk-import.command.js';
 import { ZendeskImportModule } from '../src/ticketing/infrastructure/import/zendesk-import.module.js';
 import type { ZendeskImportServices } from '../src/ticketing/infrastructure/import/zendesk-import.module.js';
-import { AGENT, BRAND_ID, FakeZendesk, REQUESTER, at, bytes, commentsPage, incrementalPage, json, notificationsPage, zdComment, zdTicket } from '../src/ticketing/infrastructure/import/zendesk/__tests__/fake-zendesk.js';
+import { AGENT, BRAND_ID, FakeZendesk, REQUESTER, at, cdnFile, commentsPage, incrementalPage, json, notificationsPage, redirect, zdComment, zdTicket } from '../src/ticketing/infrastructure/import/zendesk/__tests__/fake-zendesk.js';
 import { ZENDESK_IMPORT_SERVICES } from '../src/ticketing/ticketing.tokens.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { FakeGoogle } from './support/fake-google-server.js';
@@ -75,7 +75,8 @@ describe('import zendesk --resync through the app', () => {
       .on(at('/api/v2/email_notifications.json'), json(notificationsPage([])))
       .on(at('/api/v2/tickets/101/side_conversations.json'), json({ side_conversations: [] }))
       .on(at('/api/v2/users/show_many.json'), json({ users: [REQUESTER, AGENT] }))
-      .on(at('/attachments/token/img/'), bytes(PNG));
+      .on(at('/attachments/token/img/'), redirect('https://p13.zdusercontent.com/attachment/88/img')) // a file's content_url answers from the CDN, as Zendesk's does
+      .on(at('/attachment/88/img', {}, 'p13.zdusercontent.com'), cdnFile(PNG));
   };
   const screenshotComment = () =>
     zdComment({

@@ -3,7 +3,7 @@ import { FakeClock } from '../../../../../../test/fakes/fake-clock.js';
 import { ImportAttachmentUnavailableError } from '../../../../application/ports/import-attachment.source.js';
 import { ZendeskAttachmentSource } from '../zendesk-attachment.source.js';
 import { ZendeskClient } from '../zendesk.client.js';
-import { CONNECTION, EXPECTED_AUTHORIZATION, FakeZendesk, at, brokenBody, bytes, fakeSleeper, json, redirect } from './fake-zendesk.js';
+import { CONNECTION, EXPECTED_AUTHORIZATION, FakeZendesk, at, brokenBody, bytes, cdnFile, fakeSleeper, json, redirect } from './fake-zendesk.js';
 
 const OWN_URL = 'https://acme.zendesk.com/attachments/token/abc/?name=screen.png';
 const CDN_URL = 'https://cdn.zdusercontent.example/files/abc';
@@ -31,7 +31,7 @@ describe('ZendeskAttachmentSource', () => {
   });
 
   it('follows a redirect to another host without the credentials', async () => {
-    zendesk.on(at('/attachments/token/abc/'), redirect(CDN_URL)).on(at('/files/abc', {}, 'cdn.zdusercontent.example'), bytes(CONTENT));
+    zendesk.on(at('/attachments/token/abc/'), redirect(CDN_URL)).on(at('/files/abc', {}, 'cdn.zdusercontent.example'), cdnFile(CONTENT));
     source.remember('77', OWN_URL);
 
     const result = await source.open(ref());
@@ -44,7 +44,7 @@ describe('ZendeskAttachmentSource', () => {
   });
 
   it('never sends the credentials to a file that lives on another host', async () => {
-    zendesk.on(at('/files/abc', {}, 'cdn.zdusercontent.example'), bytes(CONTENT));
+    zendesk.on(at('/files/abc', {}, 'cdn.zdusercontent.example'), cdnFile(CONTENT));
     source.remember('77', CDN_URL);
 
     expect((await source.open(ref())).isOk()).toBe(true);

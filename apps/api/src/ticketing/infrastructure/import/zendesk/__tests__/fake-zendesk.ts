@@ -6,7 +6,7 @@ export interface SeenRequest {
   readonly headers: Headers;
 }
 
-type Respond = (url: URL) => Response;
+type Respond = (url: URL, headers: Headers) => Response;
 type Match = (url: URL) => boolean;
 
 /** Matches a path of the account and, when given, the query parameters that must be present with these values. */
@@ -18,6 +18,23 @@ export const at =
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}): Respond => () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 export const bytes = (content: Uint8Array, status = 200, headers: Record<string, string> = {}): Respond => () => new Response(content, { status, headers });
 export const redirect = (location: string): Respond => () => new Response(null, { status: 302, headers: { location } });
+
+/** Whether an `accept` header admits a media type: no header, the any-type wildcard, `<type>/*` or the type itself (parameters such as `q` are ignored). */
+function admits(accept: string | null, mediaType: string): boolean {
+  if (accept === null) return true;
+  const ranges = accept.split(',').map((range) => (range.split(';')[0] ?? '').trim().toLowerCase());
+  return ranges.some((range) => range === '*/*' || range === `${mediaType.split('/')[0] ?? ''}/*` || range === mediaType);
+}
+
+/**
+ * A file on Zendesk's CDN (`pNN.zdusercontent.com`, where an account's `content_url` redirects): it negotiates the content type, answering 406 to a request
+ * whose `accept` does not admit the file, as the real one answers `Accept: application/json` (seen 2026-11-10), and the bytes otherwise.
+ */
+export const cdnFile =
+  (content: Uint8Array, contentType = 'image/png'): Respond =>
+  (_url, headers) =>
+    admits(headers.get('accept'), contentType) ? new Response(content, { status: 200, headers: { 'content-type': contentType } }) : new Response(null, { status: 406 });
+
 /** A response whose body breaks after its first bytes, as a reset connection or a timeout while reading does. */
 export const brokenBody = (status = 200): Respond => () =>
   new Response(
@@ -47,13 +64,14 @@ export class FakeZendesk {
 
   private answer(input: Parameters<typeof fetch>[0], init: RequestInit | undefined): Response {
     const url = new URL(input instanceof Request ? input.url : String(input));
-    this.requests.push({ url, headers: new Headers(init?.headers) });
+    const headers = new Headers(init?.headers);
+    this.requests.push({ url, headers });
     const route = this.routes.find((candidate) => candidate.match(url));
     if (route === undefined) return new Response(`no route for ${url.pathname}`, { status: 599 });
     const respond = route.responses[Math.min(route.served, route.responses.length - 1)];
     route.served += 1;
     if (respond === undefined) throw new Error('route without responses');
-    return respond(url);
+    return respond(url, headers);
   }
 
   requestsTo(pathname: string): SeenRequest[] {
