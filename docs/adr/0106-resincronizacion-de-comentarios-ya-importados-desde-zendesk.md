@@ -9,6 +9,8 @@
 - Fecha: 2026-11-09
 - Resuelve: la pregunta abierta 1 de [ADR-0105](0105-cuerpo-e-imagenes-en-linea-de-los-comentarios-importados.md)
   (tickets ya importados)
+- Modificada por: [ADR-0109](0109-recuperacion-de-los-archivos-de-los-comentarios-importados-desde-zendesk.md) (§4: con
+  `--files`, un mensaje ya resincronizado se vuelve a revisar y se descargan los archivos que le faltan)
 - Relacionada con: [ADR-0078](0078-importador-de-tickets-desde-zendesk.md) (§1: el comando `import zendesk`; §2: un
   ticket ya respondido en Tasuke no se vuelve a tocar; §8: adjuntos y retención),
   [ADR-0079](0079-importacion-desde-zendesk-en-el-panel.md) (corridas del panel, que este comando no usa),
