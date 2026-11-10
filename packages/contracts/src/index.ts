@@ -568,3 +568,12 @@ export {
 export type { AutomationNoticePlaceholder } from './automation-notice-placeholders.js';
 export { MESSAGE_BODY_FORMATS } from './message-markdown.js';
 export type { MessageBodyFormat } from './message-markdown.js';
+export {
+  MAX_WIDGET_RADIUS,
+  resolvedWidgetAppearanceSchema,
+  widgetAppearanceOptionsSchema,
+  widgetFontSchema,
+  widgetThemeSchema,
+  widgetVariantSchema,
+} from './widget-appearance.js';
+export type { ResolvedWidgetAppearance, WidgetAppearanceOptions, WidgetFont, WidgetTheme, WidgetVariant } from './widget-appearance.js';

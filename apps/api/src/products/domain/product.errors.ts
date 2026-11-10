@@ -2,6 +2,7 @@ import type { BusinessCalendarProblem } from '../../shared/kernel/business-calen
 import { DomainError } from '../../shared/kernel/domain-error.js';
 import type { SignatureTemplateProblem } from '../../shared/kernel/reply-signature.js';
 import type { SatisfactionSurveySettingsField } from '../../shared/kernel/satisfaction-survey-settings.js';
+import type { WidgetAppearanceProblem, WidgetAppearanceProblemReason } from '../../shared/kernel/widget-appearance.js';
 
 // Messages name fields, ids and prefixes only: never a rejected value or a free-text name (golden rule 7).
 
@@ -91,6 +92,21 @@ export class InvalidSatisfactionSurveySettingsError extends DomainError {
     readonly reason: string,
   ) {
     super(`Invalid satisfaction survey settings: ${field} (${reason})`, { problemField: { field, reason } });
+  }
+}
+
+/**
+ * ADR-0107 §15, §21: a widget appearance (of a product or of the organization) breaks a rule: an unknown field, a colour that is not `#rrggbb`, a radius
+ * outside 0–24, a value outside its list or a malformed logo reference. `field` is the dotted path (`colors.light.accent`); never the value sent.
+ */
+export class InvalidWidgetAppearanceError extends DomainError {
+  readonly code = 'INVALID_WIDGET_APPEARANCE';
+  readonly field: string;
+  readonly reason: WidgetAppearanceProblemReason;
+  constructor({ field, reason }: WidgetAppearanceProblem) {
+    super(`Invalid widget appearance: ${field} (${reason})`, { problemField: { field, reason } });
+    this.field = field;
+    this.reason = reason;
   }
 }
 
