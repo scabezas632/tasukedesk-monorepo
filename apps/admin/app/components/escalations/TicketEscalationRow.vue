@@ -7,6 +7,7 @@ import { composerModes, escalationCapabilities, isOpenEscalation, pendingQuestio
 import type { DialogActionKind, EscalationAction } from '../../utils/escalations';
 import { formatDateTime } from '../../utils/format';
 import SlaBadge from '../sla/SlaBadge.vue';
+import LinkedText from '../tickets/LinkedText.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import EscalationComposer from './EscalationComposer.vue';
 import EscalationInternalText from './EscalationInternalText.vue';
@@ -108,7 +109,7 @@ const holder = computed(() => {
           class="internal__time"
           :datetime="asked.askedAt"
         >{{ date(asked.askedAt) }}</time>
-        <p class="internal__text">{{ asked.question }}</p>
+        <p class="internal__text"><LinkedText :text="asked.question" /></p>
       </EscalationInternalText>
       <TicketEscalationRowFacts
         v-if="!capabilities.provideInformation"

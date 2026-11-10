@@ -40,6 +40,18 @@ describe('an escalation as the panel shows it', () => {
     wrapper.unmount();
   });
 
+  it('opens a bare address of its reason and of its summary through the redirect page (ADR-0108 §2)', () => {
+    const written = 'Ver https://logs.example.com/run/42.\nDesde ayer';
+    const wrapper = card(escalation({ reason: written, summary: written }));
+    for (const name of ['reason', 'summary']) {
+      const part = wrapper.get(`[data-part="${name}"]`);
+      expect(part.element.textContent).toBe(written);
+      expect(part.get('a').text()).toBe('https://logs.example.com/run/42');
+      expect(part.get('a').attributes()).toMatchObject({ href: '/redirect?url=https%3A%2F%2Flogs.example.com%2Frun%2F42', target: '_blank', rel: 'noopener noreferrer nofollow' });
+    }
+    wrapper.unmount();
+  });
+
   // ADR-0058 §6: the most urgent level clock, and the target met once none runs; no clocks (SLA off) shows nothing.
   it('says how it stands against its level target, as the ticket says it of its own', () => {
     const paused = card(escalation({ state: 'AWAITING_INFORMATION', sla: { take: { state: 'STOPPED', standing: 'MET', metAt: '2026-10-15T09:00:00.000Z' }, resolve: { state: 'PAUSED', standing: 'PAUSED' } } }));

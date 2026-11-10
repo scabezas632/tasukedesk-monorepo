@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+// @vitest-environment-options { "url": "https://desk.example.test/inbox/t-1" }
+// (the panel is served over https, as the subset's links are: a link to its own pages is one of them)
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import MessageMarkdown from '../MessageMarkdown.vue';
@@ -28,10 +30,39 @@ describe('a message written in the subset (ADR-0087 §8)', () => {
     expect(wrapper.findAll('p br')).toHaveLength(1);
   });
 
-  it('opens a link, with its visible words, in a new tab that cannot reach back to the panel', () => {
-    const link = make('[la guía](https://example.com/guia)').get('a');
+  it('opens a link, with its visible words, through the redirect page in a new tab that cannot reach back to the panel (ADR-0108 §2)', () => {
+    const link = make('[la guía](https://example.com/guia?a=1)').get('a');
     expect(link.text()).toBe('la guía');
-    expect(link.attributes()).toMatchObject({ href: 'https://example.com/guia', target: '_blank', rel: 'noopener noreferrer' });
+    expect(link.attributes()).toMatchObject({ href: '/redirect?url=https%3A%2F%2Fexample.com%2Fguia%3Fa%3D1', target: '_blank', rel: 'noopener noreferrer nofollow' });
+  });
+
+  it('opens a link to a page of the panel itself directly', () => {
+    const own = `${window.location.origin}/inbox/t-2`;
+    expect(make(`[el otro ticket](${own})`).get('a').attributes('href')).toBe(own);
+  });
+
+  it('keeps a mailto link as it was: the mail program, not a web page', () => {
+    expect(make('[escríbenos](mailto:ayuda@example.com)').get('a').attributes()).toMatchObject({ href: 'mailto:ayuda@example.com', target: '_blank', rel: 'noopener noreferrer' });
+  });
+
+  it('turns a bare address of the text into a link through the redirect page, without the punctuation that follows it', () => {
+    const wrapper = make('Revisa https://example.com/a. Y **http://example.org/b**, por favor\n\n- (https://example.com/c)');
+    const links = wrapper.findAll('a');
+    expect(links.map((link) => [link.text(), link.attributes('href'), link.attributes('rel')])).toEqual([
+      ['https://example.com/a', '/redirect?url=https%3A%2F%2Fexample.com%2Fa', 'noopener noreferrer nofollow'],
+      ['http://example.org/b', '/redirect?url=http%3A%2F%2Fexample.org%2Fb', 'noopener noreferrer nofollow'],
+      ['https://example.com/c', '/redirect?url=https%3A%2F%2Fexample.com%2Fc', 'noopener noreferrer nofollow'],
+    ]);
+    expect(links.every((link) => link.attributes('target') === '_blank')).toBe(true);
+    expect(wrapper.get('p').text()).toBe('Revisa https://example.com/a. Y http://example.org/b, por favor');
+    expect(wrapper.get('strong a').text()).toBe('http://example.org/b');
+  });
+
+  it('never puts a link inside a link, nor in code', () => {
+    const wrapper = make('[ver https://example.com/a](https://example.com/b) `https://example.com/c`\n\n```\nhttps://example.com/d\n```');
+    expect(wrapper.findAll('a')).toHaveLength(1);
+    expect(wrapper.get('a').text()).toBe('ver https://example.com/a');
+    expect(wrapper.find('code a').exists()).toBe(false);
   });
 
   it('shows an inline image through the source it is given, with its alt, and a file as a download chip', () => {

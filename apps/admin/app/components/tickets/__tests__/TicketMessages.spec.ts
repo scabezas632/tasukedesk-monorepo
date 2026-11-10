@@ -77,6 +77,18 @@ describe('the conversation', () => {
     expect(parts).toEqual(['body', 'customer-signature', 'quoted']);
   });
 
+  // ADR-0108 §2: every part of a PLAIN e-mail links its bare addresses the same way, the folded signature and quote included.
+  it('opens the bare addresses of the text, the signature and the quote of an e-mail through the redirect page', () => {
+    const body = 'Ver https://example.com/a\n\nAna · https://acme.example\n\nEl lunes Ana escribió:\n> https://example.com/old';
+    const email = { senderAuthenticated: true, quoteStart: body.indexOf('El lunes'), signatureStart: body.indexOf('Ana ·'), inlineImages: [], truncated: false, rejectedAttachments: [] };
+    const article = make({ messages: [{ ...ticket().messages[0]!, body, email }] }).find('article');
+    const linkOf = (part: string) => article.get(`[data-part="${part}"] a`).attributes();
+    expect(linkOf('body')).toMatchObject({ href: '/redirect?url=https%3A%2F%2Fexample.com%2Fa', rel: 'noopener noreferrer nofollow', target: '_blank' });
+    expect(linkOf('customer-signature')).toMatchObject({ href: '/redirect?url=https%3A%2F%2Facme.example%2F' });
+    expect(linkOf('quoted')).toMatchObject({ href: '/redirect?url=https%3A%2F%2Fexample.com%2Fold' });
+    expect(article.get('[data-part="quoted"] .message__body').text()).toBe('El lunes Ana escribió:\n> https://example.com/old');
+  });
+
   it('shows a message without a detected signature as before, with no «Firma»', () => {
     const body = 'Gracias!\n\nEl lunes Ana escribió:\n> hola';
     const email = { senderAuthenticated: true, quoteStart: 10, signatureStart: null, inlineImages: [], truncated: false, rejectedAttachments: [] };
@@ -210,6 +222,12 @@ describe('the delivery of a reply (ADR-0008, ADR-0048 §9)', () => {
     expect(reply.get('[data-part="delivery"]').attributes('data-status')).toBe('SENT');
     expect(reply.get('[data-part="delivery"]').text()).toContain('Enviada');
     expect(reply.get('[data-part="signature"]').text()).toBe('Ana · Acme');
+  });
+
+  it('opens the bare address of a PLAIN signature through the redirect page (ADR-0108 §2)', () => {
+    const signature = replyOf(withReply({ status: 'SENT', signature: 'Ana · https://acme.example/ayuda' })).get('[data-part="signature"]');
+    expect(signature.text()).toBe('Ana · https://acme.example/ayuda');
+    expect(signature.get('a').attributes('href')).toBe('/redirect?url=https%3A%2F%2Facme.example%2Fayuda');
   });
 
   it('says why a reply failed and offers the resend to the owner team only', async () => {

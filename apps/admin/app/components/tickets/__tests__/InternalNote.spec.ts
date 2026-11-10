@@ -34,6 +34,12 @@ describe('the internal note surface', () => {
     expect(wrapper.get('time').text()).toBe('8 oct 2026, 12:00');
   });
 
+  it('opens a bare address of a PLAIN note through the redirect page (ADR-0108 §2)', () => {
+    const wrapper = mount(InternalNote, { props: { ...props, body: 'Logs en https://logs.example.com/run/42.\nRevisar' } });
+    expect(wrapper.get('[data-part="body"]').text()).toBe('Logs en https://logs.example.com/run/42.\nRevisar');
+    expect(wrapper.get('[data-part="body"] a').attributes()).toMatchObject({ href: '/redirect?url=https%3A%2F%2Flogs.example.com%2Frun%2F42', target: '_blank', rel: 'noopener noreferrer nofollow' });
+  });
+
   it('keeps the body as text, line breaks included, and never as markup', () => {
     const wrapper = mount(InternalNote, { props: { ...props, body: '<img src=x onerror=alert(1)>\nsegunda línea' } });
     expect(wrapper.find('img').exists()).toBe(false);

@@ -271,6 +271,21 @@ describe('each escalation as a row that opens', () => {
     wrapper.unmount();
   });
 
+  it('opens a bare address of the reason and of the latest entry through the redirect page (ADR-0108 §2)', async () => {
+    const written = 'Ver https://logs.example.com/run/42.\nDesde ayer';
+    stored = [escalation({ state: 'IN_PROGRESS', takerId: 'tomas', reason: written, notes: [{ id: 'n1', authorId: 'tomas', body: written, createdAt: '2026-10-13T12:00:00.000Z' }] })];
+    const wrapper = panel(deskTicket());
+    await flushPromises();
+    await toggleOf(wrapper, 'e1').trigger('click');
+    const body = wrapper.get('[data-part="escalation-body"]');
+    for (const part of [body.get('[data-part="reason"]'), body.get('[data-part="last-activity"] .row__text')]) {
+      expect(part.element.textContent).toBe(written);
+      expect(part.get('a').text()).toBe('https://logs.example.com/run/42');
+      expect(part.get('a').attributes()).toMatchObject({ href: '/redirect?url=https%3A%2F%2Flogs.example.com%2Frun%2F42', target: '_blank', rel: 'noopener noreferrer nofollow' });
+    }
+    wrapper.unmount();
+  });
+
   it('has no latest entry to show on an escalation nobody wrote in', async () => {
     stored = [escalation()];
     const wrapper = panel(deskTicket());
@@ -298,6 +313,17 @@ describe('the question waiting for the help desk', () => {
     expect(order[1]).toBe(body.get('[data-part="composer"]').element);
     expect(order.indexOf(body.get('[data-part="ownership"]').element)).toBeGreaterThan(1);
     expect(body.find('[data-part="last-activity"]').exists()).toBe(false); // the latest entry is that question: it is not said twice
+    wrapper.unmount();
+  });
+
+  it('opens a bare address of the question through the redirect page (ADR-0108 §2)', async () => {
+    const written = 'Ver https://logs.example.com/run/42.\n¿Qué versión?';
+    stored = [escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [{ ...question, question: written }] })];
+    const wrapper = panel(deskTicket(), helpDesk, false, true);
+    await flushPromises();
+    const asked = wrapper.get('[data-part="pending-question"] .internal__text');
+    expect(asked.element.textContent).toBe(written);
+    expect(asked.get('a').attributes()).toMatchObject({ href: '/redirect?url=https%3A%2F%2Flogs.example.com%2Frun%2F42', target: '_blank', rel: 'noopener noreferrer nofollow' });
     wrapper.unmount();
   });
 

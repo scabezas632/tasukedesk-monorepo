@@ -59,6 +59,23 @@ describe('a ticket in triage', () => {
     expect(wrapper.get('[data-part="discarded"]').text()).toBe('Descartado: Spam');
   });
 
+  it('opens a bare address of a message through the redirect page, every other character as written (ADR-0108 §2)', () => {
+    const body = 'Mi pantalla: https://shots.example.com/a/1.\nGracias';
+    const wrapper = mountPanel({ ticket: { ...ticket, messages: [{ ...ticket.messages[0], body }] } });
+    const part = wrapper.get('.ticket__body');
+    expect(part.element.textContent).toBe(body);
+    expect(part.get('a').text()).toBe('https://shots.example.com/a/1');
+    expect(part.get('a').attributes()).toMatchObject({ href: '/redirect?url=https%3A%2F%2Fshots.example.com%2Fa%2F1', target: '_blank', rel: 'noopener noreferrer nofollow' });
+  });
+
+  it('keeps a message without an address as text, and never reads it as markup', () => {
+    const body = '<img src=x onerror=alert(1)> sin enlace';
+    const part = mountPanel({ ticket: { ...ticket, messages: [{ ...ticket.messages[0], body }] } }).get('.ticket__body');
+    expect(part.element.textContent).toBe(body);
+    expect(part.find('a').exists()).toBe(false);
+    expect(part.find('img').exists()).toBe(false);
+  });
+
   it('says why an action failed', () => {
     expect(mountPanel({ error: 'Este ticket ya no está en triage' }).get('[role="alert"]').text()).toBe('Este ticket ya no está en triage');
   });

@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import type { TriageProductList, TriageTicketView } from '@tasuke/sdk';
 import { formatDateTime } from '../../utils/format';
+import LinkedText from '../tickets/LinkedText.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
@@ -11,7 +12,7 @@ type Reason = (typeof REASONS)[number];
 /**
  * A ticket in triage (ADR-0018) as the triage team works it: what it is about, the conversation, and the two ways out of the queue: «Asignar» to a product (its help desk takes it over,
  * the `TRI-` number stays) or «Descartar» for a reason (ADR-0024). There is no reply to the customer here: the ticket has no help desk yet (golden rule 1). Presentational: the page sends
- * what the agent chose and shows the outcome.
+ * what the agent chose and shows the outcome. A bare web address of a message is a link through `/redirect` (ADR-0108 §2, `LinkedText`).
  */
 const props = defineProps<{ ticket: TriageTicketView; products: TriageProductList['items']; classifying: boolean; discarding: boolean; error?: string }>();
 const emit = defineEmits<{ classify: [productId: string]; discard: [reason: Reason] }>();
@@ -128,7 +129,7 @@ function discard(): void {
             {{ authorOf(message) }} · {{ formatDateTime(message.createdAt, locale) }}
           </p>
           <p class="ticket__body">
-            {{ message.body }}
+            <LinkedText :text="message.body" />
           </p>
         </li>
       </ol>

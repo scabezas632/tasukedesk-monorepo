@@ -86,6 +86,9 @@ export default defineNuxtConfig({
     // (their address carries the transaction's reference), and so are the BFF routes behind them.
     '/oauth/**': { headers: { 'content-security-policy': "frame-ancestors 'none'", 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } },
     '/api/oauth/**': { headers: { 'referrer-policy': 'no-referrer' } },
+    // ADR-0108 §1: the page every link of a ticket to another site opens. Its address carries the destination, personal data: never cached, never sent on as a referrer
+    // (to the destination or anywhere else) and never indexed. It is not public: the auth gate sends an anonymous visit to the sign-in like any other page.
+    '/redirect': { headers: { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex' } },
   },
 
   i18n: {
