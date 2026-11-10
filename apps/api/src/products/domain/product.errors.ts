@@ -247,3 +247,53 @@ export class NoticeSettingsMovedToAutomationRulesError extends DomainError {
     super("This notice is configured in the product's automation rules now (GET /v1/products/{productId}/automation-rules, ADR-0085); this setting is gone");
   }
 }
+
+// ADR-0107 §21: the refusals of a widget logo upload. Each names the rule, never a file name, a size or a dimension the client sent.
+
+/** 413: the upload is over 256 KB (cut while it streams in). */
+export class WidgetLogoTooLargeError extends DomainError {
+  readonly code = 'WIDGET_LOGO_TOO_LARGE';
+  constructor() {
+    super('The logo is over 256 KB');
+  }
+}
+
+/** 415: the bytes are not PNG, WebP or JPEG (SVG is never accepted), whatever the file name or the declared type said. */
+export class UnsupportedWidgetLogoTypeError extends DomainError {
+  readonly code = 'UNSUPPORTED_WIDGET_LOGO_TYPE';
+  constructor() {
+    super('The logo must be PNG, WebP or JPEG');
+  }
+}
+
+/** 422: the longer side of the image is over 1024 px. Refused rather than shrunk, so the administrator knows what the widget shows. */
+export class WidgetLogoDimensionsTooLargeError extends DomainError {
+  readonly code = 'WIDGET_LOGO_DIMENSIONS_TOO_LARGE';
+  constructor() {
+    super('The logo is over 1024 px on its longer side');
+  }
+}
+
+/** 422: an animated image (or one of several frames): a logo is a still image. */
+export class AnimatedWidgetLogoError extends DomainError {
+  readonly code = 'WIDGET_LOGO_ANIMATED';
+  constructor() {
+    super('The logo must not be animated');
+  }
+}
+
+/** 422: no file, or bytes that cannot be decoded as the image their signature says. */
+export class InvalidWidgetLogoImageError extends DomainError {
+  readonly code = 'INVALID_WIDGET_LOGO_IMAGE';
+  constructor() {
+    super('The logo is not a readable image');
+  }
+}
+
+/** 404: no logo is served for that address (another reference, no logo, an unknown or inactive product): the same answer for all of them. */
+export class WidgetLogoNotFoundError extends DomainError {
+  readonly code = 'WIDGET_LOGO_NOT_FOUND';
+  constructor() {
+    super('Widget logo not found');
+  }
+}

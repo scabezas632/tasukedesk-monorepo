@@ -219,6 +219,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     reason: 'GridFS needs the raw database of the location (ADR-0102 §2.4); every avatar file carries metadata.tenantId and every read and delete filters on it.',
   },
   {
+    file: 'products/infrastructure/widget-logos/gridfs-widget-logo.store.ts',
+    classes: ['GridFsWidgetLogoStore'],
+    reason: 'GridFS needs the raw database of the location (ADR-0107 §21); every logo file carries metadata.tenantId and every read and delete filters on it.',
+  },
+  {
     file: 'ticketing/infrastructure/persistence/mongo-search-index-catalog.ts',
     classes: ['MongoSearchIndexCatalog'],
     reason: 'Atlas Search index DDL (ADR-0082 §2, §6) on the tickets and messages collections of the tenant location: lists, creates and updates search indexes; reads and writes no document.',
