@@ -90,6 +90,9 @@ const MAX_PAGES = 10_000;
 /** A catalog (brands, groups, custom statuses) of more pages than this is not one the mapping editor can show: refused as malformed. */
 const MAX_CATALOG_PAGES = 100;
 const MAX_REDIRECTS = 5;
+/** The API answers JSON. A file is whatever type it is, and the CDN its `content_url` redirects to answers 406 to a file asked as `application/json`. */
+const API_ACCEPT = 'application/json';
+const DOWNLOAD_ACCEPT = '*/*';
 
 const sleepFor = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -250,8 +253,8 @@ export class ZendeskClient {
   }
 
   /**
-   * The bytes of a file, at most `maxBytes`. Redirects are followed by hand: each hop gets the credentials only if it is the account's own host, so a
-   * redirect to a CDN never carries them; a URL that is not https is refused.
+   * The bytes of a file, at most `maxBytes`, asked for as any content type on every hop. Redirects are followed by hand: each hop gets the credentials only
+   * if it is the account's own host, so a redirect to a CDN never carries them; a URL that is not https is refused.
    */
   async download(location: string, maxBytes: number): Promise<Result<Uint8Array, ZendeskFailure>> {
     let target: URL;
@@ -263,7 +266,7 @@ export class ZendeskClient {
     for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
       if (target.protocol !== 'https:') return Err({ kind: 'REJECTED', endpoint: 'attachment', status: 0 });
       const own = this.isAccountUrl(target);
-      const answer = await this.request('attachment', target, { windows: own ? [this.general] : [], authorize: own, redirect: 'manual', timeoutMs: DOWNLOAD_TIMEOUT_MS });
+      const answer = await this.request('attachment', target, { windows: own ? [this.general] : [], authorize: own, accept: DOWNLOAD_ACCEPT, redirect: 'manual', timeoutMs: DOWNLOAD_TIMEOUT_MS });
       if (answer.isErr()) return answer;
       const response = answer.unwrap();
       if (response.status >= 300 && response.status < 400) {
@@ -347,7 +350,7 @@ export class ZendeskClient {
    */
   private async getJson<S extends z.ZodType>(endpoint: ZendeskEndpoint, url: URL, schema: S, windows: readonly RequestWindow[]): Promise<Result<z.infer<S>, ZendeskFailure>> {
     for (let broken = 0; ; broken += 1) {
-      const answer = await this.request(endpoint, url, { windows, authorize: true, redirect: 'error', timeoutMs: API_TIMEOUT_MS });
+      const answer = await this.request(endpoint, url, { windows, authorize: true, accept: API_ACCEPT, redirect: 'error', timeoutMs: API_TIMEOUT_MS });
       if (answer.isErr()) return answer;
       let text: string;
       try {
@@ -373,9 +376,15 @@ export class ZendeskClient {
   private async request(
     endpoint: ZendeskEndpoint,
     url: URL,
-    options: { readonly windows: readonly RequestWindow[]; readonly authorize: boolean; readonly redirect: 'error' | 'manual'; readonly timeoutMs: number },
+    options: {
+      readonly windows: readonly RequestWindow[];
+      readonly authorize: boolean;
+      readonly accept: typeof API_ACCEPT | typeof DOWNLOAD_ACCEPT;
+      readonly redirect: 'error' | 'manual';
+      readonly timeoutMs: number;
+    },
   ): Promise<Result<Response, ZendeskFailure>> {
-    const headers: Record<string, string> = { accept: 'application/json' };
+    const headers: Record<string, string> = { accept: options.accept };
     if (options.authorize && this.isAccountUrl(url)) headers['authorization'] = this.authorization;
     let transient = 0;
     let rateLimited = 0;

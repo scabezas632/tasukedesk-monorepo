@@ -14,7 +14,7 @@ import type { ZendeskImportCommandIo } from '../src/ticketing/infrastructure/imp
 import { openZendeskImportContext } from '../src/ticketing/infrastructure/import/zendesk-import.context.js';
 import { ZendeskImportModule } from '../src/ticketing/infrastructure/import/zendesk-import.module.js';
 import type { ZendeskImportServices } from '../src/ticketing/infrastructure/import/zendesk-import.module.js';
-import { AGENT, BRAND_ID, FakeZendesk, REQUESTER, at, bytes, commentsPage, incrementalPage, json, notificationsPage, zdComment, zdTicket } from '../src/ticketing/infrastructure/import/zendesk/__tests__/fake-zendesk.js';
+import { AGENT, BRAND_ID, FakeZendesk, REQUESTER, at, cdnFile, commentsPage, incrementalPage, json, notificationsPage, redirect, zdComment, zdTicket } from '../src/ticketing/infrastructure/import/zendesk/__tests__/fake-zendesk.js';
 import { ZENDESK_IMPORT_SERVICES } from '../src/ticketing/ticketing.tokens.js';
 import { uriFor } from './support/app.js';
 import { configurationWorld } from './support/configuration-world.js';
@@ -86,7 +86,8 @@ describe('import zendesk through the app', () => {
       .on(at('/api/v2/email_notifications.json'), json(notificationsPage([{ message_id: '<zd-5002-a@acme.zendesk.com>', comment_id: 5002 }, { message_id: '<zd-5002-b@acme.zendesk.com>', comment_id: 5002 }])))
       .on(at(`/api/v2/tickets/${String(ticket['id'])}/side_conversations.json`), json({ side_conversations: [{}] }))
       .on(at('/api/v2/users/show_many.json'), json({ users: [REQUESTER, AGENT] }))
-      .on(at('/attachments/token/abc/'), bytes(PNG));
+      .on(at('/attachments/token/abc/'), redirect('https://p13.zdusercontent.com/attachment/77/abc')) // a file's content_url answers from the CDN, as Zendesk's does
+      .on(at('/attachment/77/abc', {}, 'p13.zdusercontent.com'), cdnFile(PNG));
   };
   const firstPass = async (): Promise<string> => {
     zendeskHas(comments);

@@ -13,7 +13,7 @@ describe('JoseSatisfactionSurveyTokenIssuer (ADR-0086 §3)', () => {
     createSatisfactionSurveyTokenIssuer({ keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: KEY }] } });
 
   it('issues and verifies a token for one survey until expiry', async () => {
-    const expiresAt = new Date('2026-11-10T12:00:00.000Z');
+    const expiresAt = new Date('2099-01-01T00:00:00.000Z');
     const tokens = issuer();
     const token = await tokens.issue({ surveyId: SURVEY, tenantId: TEST_TENANT_ID, expiresAt });
     const verified = await tokens.verify(token);
@@ -31,7 +31,7 @@ describe('JoseSatisfactionSurveyTokenIssuer (ADR-0086 §3)', () => {
 
   it('refuses a tampered token', async () => {
     const tokens = issuer();
-    const token = await tokens.issue({ surveyId: SURVEY, tenantId: TEST_TENANT_ID, expiresAt: new Date('2026-11-10T12:00:00.000Z') });
+    const token = await tokens.issue({ surveyId: SURVEY, tenantId: TEST_TENANT_ID, expiresAt: new Date('2099-01-01T00:00:00.000Z') });
     const claims = await tokens.verify(`${token}x`);
     expect(claims).toBeUndefined();
   });
@@ -42,7 +42,7 @@ describe('JoseSatisfactionSurveyTokenIssuer (ADR-0086 §3)', () => {
     await expect(tokens.issue({ surveyId: SURVEY, tenantId: TEST_TENANT_ID, expiresAt: new Date() })).rejects.toThrow();
   });
   it('names the signing key in the kid header and keeps verifying a link after the sealing key rotates', async () => {
-    const expiresAt = new Date('2026-11-10T12:00:00.000Z');
+    const expiresAt = new Date('2099-01-01T00:00:00.000Z');
     const token = await issuer().issue({ surveyId: SURVEY, tenantId: TEST_TENANT_ID, expiresAt });
     expect(decodeProtectedHeader(token).kid).toBe('k1');
     const rotated = createSatisfactionSurveyTokenIssuer({ keyring: { activeKeyId: 'k2', keys: [{ id: 'k1', key: KEY }, { id: 'k2', key: NEXT_KEY }] } });
@@ -52,7 +52,7 @@ describe('JoseSatisfactionSurveyTokenIssuer (ADR-0086 §3)', () => {
   });
 
   it('refuses a token whose kid names a key the keyring does not hold', async () => {
-    const token = await issuer().issue({ surveyId: SURVEY, tenantId: TEST_TENANT_ID, expiresAt: new Date('2026-11-10T12:00:00.000Z') });
+    const token = await issuer().issue({ surveyId: SURVEY, tenantId: TEST_TENANT_ID, expiresAt: new Date('2099-01-01T00:00:00.000Z') });
     const withoutK1 = createSatisfactionSurveyTokenIssuer({ keyring: { activeKeyId: 'k2', keys: [{ id: 'k2', key: NEXT_KEY }] } });
     expect(await withoutK1.verify(token)).toBeUndefined();
   });
@@ -63,7 +63,7 @@ describe('JoseSatisfactionSurveyTokenIssuer (ADR-0086 §3)', () => {
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(SURVEY)
       .setAudience(SATISFACTION_SURVEY_TOKEN_AUDIENCE)
-      .setExpirationTime(new Date('2026-11-10T12:00:00.000Z'))
+      .setExpirationTime(new Date('2099-01-01T00:00:00.000Z'))
       .sign(derived);
     expect((await issuer().verify(legacy))?.status).toBe('active');
   });

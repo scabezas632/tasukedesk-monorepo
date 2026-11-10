@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../../test/fakes/fake-clock.js';
 import { ZendeskClient } from '../zendesk.client.js';
 import type { ZendeskFailure } from '../zendesk.client.js';
-import { CONNECTION, EXPECTED_AUTHORIZATION, FakeZendesk, at, brokenBody, fakeSleeper, incrementalPage, json, zdTicket } from './fake-zendesk.js';
+import { CONNECTION, EXPECTED_AUTHORIZATION, FakeZendesk, at, brokenBody, cdnFile, fakeSleeper, incrementalPage, json, redirect, zdTicket } from './fake-zendesk.js';
 
 const INCREMENTAL = '/api/v2/incremental/tickets/cursor.json';
 
@@ -130,6 +130,29 @@ describe('ZendeskClient', () => {
 
     expect(failureOf(await client().incrementalTickets({ cursor: 'c0' }, 100))).toMatchObject({ kind: 'MALFORMED', issues: ['body: invalid_json'] });
     expect(zendesk.requests).toHaveLength(1);
+  });
+
+  it('asks the API for JSON', async () => {
+    zendesk.on(at(INCREMENTAL), json(incrementalPage([], 'c2', true)));
+
+    expect((await client().incrementalTickets({ cursor: 'c0' }, 100)).isOk()).toBe(true);
+    expect(zendesk.requests[0]?.headers.get('accept')).toBe('application/json');
+  });
+
+  // Seen 2026-11-10: the CDN a file's content_url redirects to answers 406 to `Accept: application/json` and the bytes to `Accept: */*`.
+  it('downloads a file through its redirect to the CDN accepting any content type, with the credentials only on the account hop', async () => {
+    const content = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    zendesk
+      .on(at('/attachments/token/abc/'), redirect('https://p13.zdusercontent.com/attachment/77/abc?token=t1'))
+      .on(at('/attachment/77/abc', {}, 'p13.zdusercontent.com'), cdnFile(content, 'image/png'));
+
+    const result = await client().download('https://acme.zendesk.com/attachments/token/abc/?name=screen.png', 1000);
+
+    expect(result.isOk() ? result.unwrap() : result.unwrapErr()).toEqual(content);
+    expect(zendesk.requests.map((request) => [request.url.host, request.headers.get('accept'), request.headers.get('authorization')])).toEqual([
+      ['acme.zendesk.com', '*/*', EXPECTED_AUTHORIZATION],
+      ['p13.zdusercontent.com', '*/*', null],
+    ]);
   });
 
   it('answers a download whose body breaks while it is read as unavailable, never as a thrown fault', async () => {
