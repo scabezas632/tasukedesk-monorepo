@@ -70,7 +70,7 @@ async function send(jar: Jar, path: string, init: RequestInit = {}): Promise<Res
 }
 
 /** Node's fetch drops the `Sec-Fetch-*` headers a browser sends on a navigation, so those requests go through `node:http`. */
-function navigate(path: string, cookie = ''): Promise<{ status: number; location: string | undefined; body: string }> {
+function navigate(path: string, cookie = ''): Promise<{ status: number; location: string | undefined; body: string; headers: Record<string, string | string[] | undefined> }> {
   return new Promise((resolve, reject) => {
     const target = new URL(url(path));
     const req = request(
@@ -78,7 +78,7 @@ function navigate(path: string, cookie = ''): Promise<{ status: number; location
       (response) => {
         const chunks: Buffer[] = [];
         response.on('data', (chunk: Buffer) => chunks.push(chunk));
-        response.on('end', () => resolve({ status: response.statusCode ?? 0, location: response.headers.location, body: Buffer.concat(chunks).toString('utf8') }));
+        response.on('end', () => resolve({ status: response.statusCode ?? 0, location: response.headers.location, body: Buffer.concat(chunks).toString('utf8'), headers: response.headers }));
       },
     );
     req.on('error', reject);
@@ -819,6 +819,33 @@ describe('returning to the requested page after signing in (T18)', () => {
     const location = new URL(response.headers.get('location') ?? '', panelOrigin());
     expect(location.searchParams.get('error')).toBe('RATE_LIMITED');
     expect(location.searchParams.get('returnTo')).toBe(DESTINATION);
+  });
+});
+
+// ADR-0108 §1: the page every link of a ticket to another site opens is a page of the panel like any other, never a public one, so nobody can lend Tasuke's domain to a link
+// in a phishing e-mail. Its address carries the destination, personal data: never cached, never sent on as a referrer, never indexed.
+describe('the redirect page of the links of a ticket (ADR-0108 §1)', () => {
+  const PAGE = `/redirect?url=${encodeURIComponent('https://example.com/factura?id=42')}`;
+
+  it('sends an anonymous visit to the sign-in, naming the page so the sign-in comes back to it', async () => {
+    const page = await navigate(PAGE);
+    expect(page.status).toBe(302);
+    const location = new URL(page.location ?? '', panelOrigin());
+    expect([location.pathname, location.searchParams.get('returnTo')]).toEqual(['/login', PAGE]);
+    const jar = new Jar();
+    const start = await send(jar, `/api/auth/login/dev-idp?${new URLSearchParams({ returnTo: PAGE }).toString()}`);
+    const state = new URL(start.headers.get('location') ?? '').searchParams.get('state') ?? '';
+    expect((await callback(jar, { state, subject_token: 'good' })).headers.get('location')).toBe(PAGE);
+  });
+
+  it('is served to an agent with a session, never cached, with no referrer and out of search engines', async () => {
+    const jar = await login();
+    const page = await navigate(PAGE, jar.header());
+    expect(page.status).toBe(200);
+    expect(page.headers['cache-control']).toBe('no-store');
+    expect(page.headers['referrer-policy']).toBe('no-referrer');
+    expect(page.headers['x-robots-tag']).toBe('noindex');
+    expect(page.headers['x-frame-options']).toBe('DENY');
   });
 });
 

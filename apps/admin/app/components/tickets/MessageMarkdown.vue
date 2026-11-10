@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { parseMessageMarkdown } from '@tasuke/sdk';
 import type { MarkdownBlock, MarkdownInline, MarkdownList } from '@tasuke/sdk';
-import { computed, h, reactive } from 'vue';
+import { Fragment, computed, h, reactive } from 'vue';
 import type { VNode, VNodeArrayChildren } from 'vue';
 import { downloadAttachment } from '../../utils/attachments';
 import { problemMessageKey } from '../../utils/problem';
+import { MESSAGE_LINK_REL, linkedParts, outboundHref, webAddressOf } from '../../utils/outbound-links';
 import { isAllowedLink } from '../../utils/rich-text';
 
 /**
  * A body written in the closed markdown subset (ADR-0087 §8): parsed with the SDK's parser and drawn as Vue nodes, one per element of the subset, so no HTML
  * is ever interpreted. Headings are real headings, below the ticket's own outline (`#` is an `h4`); lists, quotes and code are the elements a screen reader
- * expects; a link shows its words and opens in a new tab with no way back to the panel. An inline image takes its address from `imageSource`, an inline file is
+ * expects; a link shows its words and opens in a new tab with no way back to the panel, through `/redirect` when it leads to another site (ADR-0108 §2), and a bare
+ * web address of the text is such a link too (never inside another link, nor in code). An inline image takes its address from `imageSource`, an inline file is
  * a download chip through `fileHref`; without one (a file the message does not carry, or a signature image where the product is not known) the image shows its alt in
  * words and the file its name. A body that does not parse (it never should: the API refuses one) is shown as its plain text.
  */
@@ -43,17 +45,38 @@ const MARK_TAGS = { strong: 'strong', emphasis: 'em', underline: 'u', strike: 's
 
 const imageLabel = (alt: string): VNode => h('span', { class: 'markdown__image-label', 'data-part': 'inline-image-label' }, t('tickets.markdown.image', { alt }));
 
-function inline(node: MarkdownInline, key: number): VNode | string {
+/** ADR-0108 §2: words with their bare web addresses as links, each one as written and without the punctuation that follows it. */
+function words(value: string, key: number): VNode | string {
+  const parts = linkedParts(value, window.location.origin);
+  if (parts.every((part) => part.kind === 'text')) return value;
+  return h(
+    Fragment,
+    { key },
+    parts.map((part, index) => (part.kind === 'text' ? part.text : h('a', { key: index, href: part.href, target: '_blank', rel: MESSAGE_LINK_REL, 'data-part': 'message-link' }, part.text))),
+  );
+}
+
+/** A link of the subset: a web address leaves through the redirect page (a page of the panel directly), a mailto opens the mail program as before, anything else is its words. */
+function link(written: string, children: VNodeArrayChildren, key: number): VNode {
+  const href = written.trim();
+  // The parser takes only https and mailto; a link is drawn only for those, whatever reached this component.
+  if (!isAllowedLink(href)) return h('span', { key }, children);
+  const address = webAddressOf(href);
+  if (address !== undefined) return h('a', { key, href: outboundHref(address, window.location.origin), target: '_blank', rel: MESSAGE_LINK_REL }, children);
+  return /^mailto:/i.test(href) ? h('a', { key, href, target: '_blank', rel: 'noopener noreferrer' }, children) : h('span', { key }, children);
+}
+
+/** `insideLink`: the words of a link are never links of their own. */
+function inline(node: MarkdownInline, key: number, insideLink: boolean): VNode | string {
   switch (node.type) {
     case 'text':
-      return node.value;
+      return insideLink ? node.value : words(node.value, key);
     case 'break':
       return h('br', { key });
     case 'code':
       return h('code', { key, class: 'markdown__code' }, node.value);
     case 'link':
-      // The parser takes only https and mailto; a link is drawn only for those, whatever reached this component.
-      return isAllowedLink(node.href) ? h('a', { key, href: node.href, target: '_blank', rel: 'noopener noreferrer' }, inlines(node.children)) : h('span', { key }, inlines(node.children));
+      return link(node.href, inlines(node.children, true), key);
     case 'image': {
       const source = props.imageSource(node.attachmentId);
       if (source === undefined || broken.has(node.attachmentId)) return imageLabel(node.alt);
@@ -90,11 +113,11 @@ function inline(node: MarkdownInline, key: number): VNode | string {
       return failure === undefined ? h('span', { key }, [chip]) : h('span', { key }, [chip, ' ', h('span', { class: 'markdown__error', role: 'alert' }, failure)]);
     }
     default:
-      return h(MARK_TAGS[node.type], { key }, inlines(node.children));
+      return h(MARK_TAGS[node.type], { key }, inlines(node.children, insideLink));
   }
 }
 
-const inlines = (nodes: readonly MarkdownInline[]): VNodeArrayChildren => nodes.map(inline);
+const inlines = (nodes: readonly MarkdownInline[], insideLink = false): VNodeArrayChildren => nodes.map((node, key) => inline(node, key, insideLink));
 
 const list = (node: MarkdownList, key: number): VNode =>
   h(
@@ -120,7 +143,7 @@ function block(node: MarkdownBlock, key: number): VNode {
   }
 }
 
-const Body = (): VNode | VNode[] => (document.value === undefined ? h('p', { class: 'markdown__plain' }, props.body) : document.value.blocks.map(block));
+const Body = (): VNode | VNode[] => (document.value === undefined ? h('p', { class: 'markdown__plain' }, [words(props.body, 0)]) : document.value.blocks.map(block));
 </script>
 
 <template>

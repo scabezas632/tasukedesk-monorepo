@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { formatDateTime } from '../../utils/format';
+import LinkedText from './LinkedText.vue';
 
 /**
  * An internal note: a pale amber card pinned by a blank strip of amber tape (no letters, straight ends: the zig-zag cut is the priority tape's alone) and headed by one sentence-case line that says it
  * does not reach the customer. It is the only place the panel draws private content, so it can never be taken for a message the customer reads.
- * A note written in the markdown subset (ADR-0087 §8) gives its drawn body in the default slot; a PLAIN one is its text, as before.
+ * A note written in the markdown subset (ADR-0087 §8) gives its drawn body in the default slot; a PLAIN one is its text, as before, with its bare web addresses as links (ADR-0108 §2).
  */
 const props = defineProps<{ author: string; createdAt: string; body: string; timeZone?: string }>();
 const { t, locale } = useI18n();
@@ -36,7 +37,7 @@ const { t, locale } = useI18n();
       v-else
       class="note__body"
       data-part="body"
-    >{{ props.body }}</p>
+    ><LinkedText :text="props.body" /></p>
     <footer class="note__foot">
       <span data-part="author">{{ props.author }}</span>
       <time :datetime="props.createdAt">{{ formatDateTime(props.createdAt, locale, props.timeZone) }}</time>

@@ -338,6 +338,21 @@
     "toInbox": "Go to the inbox",
     "toLogin": "Go to sign in"
   },
+  "redirect": {
+    "title": "You are leaving Tasuke Desk",
+    "text": "This link comes from the content of a ticket and leads to another site. Check where it leads before you go on.",
+    "host": "Domain",
+    "asciiHost": "ASCII form of the domain",
+    "address": "Full address",
+    "idn": "This domain uses letters outside the basic Latin alphabet. Compare it with its ASCII form: a domain can imitate another one with look-alike letters.",
+    "go": "Go to the page",
+    "close": "Close",
+    "closeRefused": "The browser did not let this tab close. You can close it from the browser.",
+    "invalid": {
+      "title": "This link cannot be opened",
+      "text": "Only web addresses that start with http:// or https:// are opened. The address of this link is not one of them, or cannot be read."
+    }
+  },
   "tickets": {
     "priority": {
       "URGENT": "Urgent",

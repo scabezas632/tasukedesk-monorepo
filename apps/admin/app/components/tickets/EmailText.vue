@@ -2,10 +2,12 @@
 import { ref } from 'vue';
 import { attachmentUrl } from '../../utils/attachments';
 import type { BodySegment } from '../../utils/email-message';
+import LinkedText from './LinkedText.vue';
 
 /**
  * A part of a customer's e-mail (ADR-0073 §1): its words as text, never HTML, and each inline image the adapter registered in its place. An image that does not
- * load gives its place back to the words of its marker, `[image: X]`, as if it had never been shown.
+ * load gives its place back to the words of its marker, `[image: X]`, as if it had never been shown. A bare web address of the words is a link (ADR-0108 §2, `LinkedText`); the
+ * words of a marker never are.
  */
 defineProps<{
   ticketId: string;
@@ -24,7 +26,10 @@ const fail = (start: number): void => {
     v-for="(segment, index) in segments"
     :key="index"
   >
-    <template v-if="segment.kind === 'text'">{{ segment.text }}</template>
+    <LinkedText
+      v-if="segment.kind === 'text'"
+      :text="segment.text"
+    />
     <template v-else-if="broken.has(segment.start)">{{ segment.marker }}</template>
     <img
       v-else

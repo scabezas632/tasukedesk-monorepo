@@ -18,6 +18,7 @@ import UiIcon from '../ui/UiIcon.vue';
 import ActivityFact from './ActivityFact.vue';
 import EmailText from './EmailText.vue';
 import InternalNote from './InternalNote.vue';
+import LinkedText from './LinkedText.vue';
 import MessageAttachments from './MessageAttachments.vue';
 import MessageMarkdown from './MessageMarkdown.vue';
 
@@ -281,7 +282,7 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
           data-part="quoted"
         >
           <summary>{{ t('tickets.email.showQuoted') }}</summary>
-          <p class="message__body">{{ bodyText(item.message).quote }}</p>
+          <p class="message__body"><LinkedText :text="bodyText(item.message).quote" /></p>
         </details>
         <p
           v-if="item.message.email?.truncated"
@@ -323,7 +324,7 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
           class="message__signature"
           data-part="signature"
           :aria-label="t('tickets.delivery.signature')"
-        >{{ item.message.reply.signature }}</p>
+        ><LinkedText :text="item.message.reply.signature" /></p>
         <div
           v-if="item.message.reply"
           class="delivery"
