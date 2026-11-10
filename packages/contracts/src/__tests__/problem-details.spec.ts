@@ -52,8 +52,17 @@ describe('problemDetailsSchema', () => {
     expect(problemDetailsSchema.parse(scoped)).toEqual(scoped);
   });
 
+  it('accepts a dotted path of names as the field (a nested input: ADR-0107 `colors.light.accent`)', () => {
+    const scoped = { ...validProblem, code: 'INVALID_WIDGET_APPEARANCE', field: 'colors.light.accent', reason: 'INVALID_COLOR' };
+    expect(problemDetailsSchema.parse(scoped)).toEqual(scoped);
+  });
+
   it.each([
     ['a field that is not a name', { ...validProblem, field: 'time zone' }],
+    ['a field with an empty segment', { ...validProblem, field: 'colors..accent' }],
+    ['a field that starts with a dot', { ...validProblem, field: '.colors' }],
+    ['a field that ends with a dot', { ...validProblem, field: 'colors.' }],
+    ['a segment that is not a name', { ...validProblem, field: 'colors.1st' }],
     ['a field that looks like a value', { ...validProblem, field: 'ana@example.com' }],
     ['an empty field', { ...validProblem, field: '' }],
     ['a reason that is not a code', { ...validProblem, field: 'calendar', reason: 'Invalid holiday' }],

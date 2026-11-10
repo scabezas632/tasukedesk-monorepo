@@ -151,6 +151,8 @@ import {
   InvalidEscalationNoticeSettingsError,
   InvalidSatisfactionSurveySettingsError,
   InvalidWidgetAppearanceError,
+  WidgetAppearanceBreaksProductsError,
+  WidgetAppearanceContrastInsufficientError,
   InvalidProductDataError,
   ProductAdministrationNotAllowedError,
   ProductNotFoundError,
@@ -361,6 +363,9 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [InvalidEscalationNoticeSettingsError, 422, 'Invalid escalation notice settings'],
   [InvalidSatisfactionSurveySettingsError, 422, 'Invalid satisfaction survey settings'],
   [InvalidWidgetAppearanceError, 422, 'Invalid widget appearance'],
+  // ADR-0107 §20, §22: the resolved pairs of a widget appearance miss their contrast, for the appearance itself or for products inheriting it.
+  [WidgetAppearanceContrastInsufficientError, 422, 'Widget appearance contrast insufficient'],
+  [WidgetAppearanceBreaksProductsError, 422, 'Widget appearance breaks products'],
   [SatisfactionReasonRemovalNotAllowedError, 422, 'Satisfaction reason removal not allowed'],
   [CustomerIssuerTakenError, 409, 'Customer issuer taken'],
   [ProductPrefixTakenError, 409, 'Product prefix taken'],

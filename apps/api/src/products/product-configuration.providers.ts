@@ -21,6 +21,8 @@ import { ConfigureReplySettings, GetReplySettings } from './application/reply-se
 import { ConfigureAcknowledgement, GetAcknowledgement } from './application/acknowledgement-settings.js';
 import { ConfigureEscalationNotice, GetEscalationNotice } from './application/escalation-notice-settings.js';
 import { ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings } from './application/satisfaction-survey-settings.js';
+import { ConfigureProductWidgetAppearance, GetProductWidgetAppearance } from './application/product-widget-appearance.js';
+import type { OrganizationWidgetAppearanceReader } from './application/product-widget-appearance.js';
 import { GetProductSla, UpdateProductSla } from './application/product-sla.js';
 import { ProductReadPolicy } from './application/product-read.policy.js';
 import { GetStatusCatalog } from './application/get-status-catalog.js';
@@ -64,6 +66,7 @@ import type { WorkflowDoc } from './infrastructure/persistence/workflow.schema.j
 import {
   COMPANY_TAG_ASSIGNMENT_MODEL,
   COMPANY_TAG_ASSIGNMENTS,
+  ORGANIZATION_WIDGET_APPEARANCE_READER,
   PRODUCT_REPOSITORY,
   STATUS_CATALOG_MODEL,
   STATUS_CATALOG_REPOSITORY,
@@ -181,6 +184,18 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
     inject: [PRODUCT_REPOSITORY, TOPIC_TREE_REPOSITORY, ...COMMON],
   },
   { provide: GetSatisfactionSurveySettings, useFactory: (products: ProductRepository) => new GetSatisfactionSurveySettings(products, new ProductReadPolicy()), inject: [PRODUCT_REPOSITORY] },
+  // ADR-0107 §17, §22: the product's widget appearance, resolved over the organization's (read through installation's store).
+  {
+    provide: ConfigureProductWidgetAppearance,
+    useFactory: (products: ProductRepository, organization: OrganizationWidgetAppearanceReader, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) =>
+      new ConfigureProductWidgetAppearance(products, organization, policy, uow, contexts),
+    inject: [PRODUCT_REPOSITORY, ORGANIZATION_WIDGET_APPEARANCE_READER, ...COMMON],
+  },
+  {
+    provide: GetProductWidgetAppearance,
+    useFactory: (products: ProductRepository, organization: OrganizationWidgetAppearanceReader) => new GetProductWidgetAppearance(products, organization, new ProductReadPolicy()),
+    inject: [PRODUCT_REPOSITORY, ORGANIZATION_WIDGET_APPEARANCE_READER],
+  },
   {
     provide: UpdateProductSla,
     useFactory: (products: ProductRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new UpdateProductSla(products, policy, uow, contexts),
@@ -222,7 +237,7 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
 
 /** Exported for the admin endpoints of a later slice and for the ticketing slices, which read statuses, workflow versions and topics. */
 export const PRODUCT_CONFIGURATION_EXPORTS = [
-  AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, AddTopic, RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic, ConfigureCustomerIdentity, ConfigureReplySettings, GetReplySettings, ConfigureAcknowledgement, GetAcknowledgement, ConfigureEscalationNotice, GetEscalationNotice, ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings, UpdateProductSla, GetProductSla,
+  AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, AddTopic, RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic, ConfigureCustomerIdentity, ConfigureReplySettings, GetReplySettings, ConfigureAcknowledgement, GetAcknowledgement, ConfigureEscalationNotice, GetEscalationNotice, ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings, ConfigureProductWidgetAppearance, GetProductWidgetAppearance, UpdateProductSla, GetProductSla,
   GetStatusCatalog, GetWorkflowCanvas, MoveWorkflowCanvasNode, StyleWorkflowCanvasEdge,
   AddTag, RenameTag, RecolorTag, ArchiveTag, RestoreTag, ListTags,
   STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, TOPIC_TREE_REPOSITORY, TAG_CATALOG_REPOSITORY, COMPANY_TAG_ASSIGNMENTS,

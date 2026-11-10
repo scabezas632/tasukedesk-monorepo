@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { resolvedWidgetAppearanceSchema, widgetAppearanceOptionsSchema } from '../widget-appearance.js';
+import { z } from 'zod';
+import {
+  organizationWidgetAppearanceSchema,
+  productWidgetAppearanceSchema,
+  resolvedWidgetAppearanceSchema,
+  widgetAppearanceBreaksProductsProblemSchema,
+  widgetAppearanceContrastProblemSchema,
+  widgetAppearanceLevelSchema,
+  widgetAppearanceOptionsSchema,
+} from '../widget-appearance.js';
 
 const colors = { accent: '#1e3a8a', accentInk: '#ffffff', ink: '#111827', surface: '#ffffff', edge: '#868991', headerBackground: '#1e3a8a', headerInk: '#ffffff' };
 const resolved = {
@@ -71,6 +80,60 @@ describe('widget appearance (ADR-0107 §15, §22)', () => {
 
     it('carries a logo reference or null per theme', () => {
       expect(resolvedWidgetAppearanceSchema.parse({ ...resolved, logo: { light: 'abc', dark: 'abc' } }).logo).toEqual({ light: 'abc', dark: 'abc' });
+    });
+  });
+
+  describe('the admin views (ADR-0107 §17, §22)', () => {
+    const level = { colors: { light: { accent: '#0f766e' } }, radius: 4 };
+
+    it('reads a product: its own options, the organization options and the resolved appearance', () => {
+      const view = { options: level, organization: { variant: 'chat' }, resolved };
+      expect(productWidgetAppearanceSchema.parse(view)).toEqual(view);
+      expect(productWidgetAppearanceSchema.parse({ options: {}, organization: {}, resolved })).toEqual({ options: {}, organization: {}, resolved });
+    });
+
+    it('reads the organization: its options and the resolved appearance', () => {
+      expect(organizationWidgetAppearanceSchema.parse({ options: level, resolved })).toEqual({ options: level, resolved });
+    });
+
+    it('keeps a level as stored: lower-case colours only and no unknown option', () => {
+      expect(widgetAppearanceLevelSchema.safeParse({ colors: { light: { accent: '#0F766E' } } }).success).toBe(false);
+      expect(widgetAppearanceLevelSchema.safeParse({ size: 3 }).success).toBe(false);
+    });
+
+    it('describes a level without a transform, so the output side can be documented', () => {
+      expect(() => z.toJSONSchema(widgetAppearanceLevelSchema, { io: 'output' })).not.toThrow();
+      expect(() => z.toJSONSchema(productWidgetAppearanceSchema, { io: 'output' })).not.toThrow();
+    });
+
+    it('describes the PUT body by its input side: the options object', () => {
+      const document = z.toJSONSchema(widgetAppearanceOptionsSchema, { io: 'input' }) as { $ref?: string; $defs?: Record<string, { type?: string; properties?: Record<string, unknown> }> };
+      expect(document.$ref).toBe('#/$defs/WidgetAppearanceOptions');
+      const body = document.$defs?.['WidgetAppearanceOptions'];
+      expect(body?.type).toBe('object');
+      expect(Object.keys(body?.properties ?? {}).sort()).toEqual(['colors', 'font', 'logo', 'radius', 'seal', 'tasu', 'theme', 'variant']);
+    });
+  });
+
+  describe('the contrast refusals (ADR-0107 §20, §22)', () => {
+    const problem = { type: 'https://desk.example.com/problems/x', title: 'T', status: 422, detail: 'D', instance: '/v1/x' };
+    const violation = { theme: 'dark', pair: 'ink/surface', ratio: 2.1, required: 4.5 };
+
+    it('lists the violations of the resolved pairs', () => {
+      const body = { ...problem, code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [violation] };
+      expect(widgetAppearanceContrastProblemSchema.parse(body)).toEqual(body);
+    });
+
+    it('lists the products an organization change would break', () => {
+      const body = { ...problem, code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products: [{ productId: '019a0000-0000-7000-8000-0000000000a1', productName: 'iBuilder', violations: [violation] }] };
+      expect(widgetAppearanceBreaksProductsProblemSchema.parse(body)).toEqual(body);
+    });
+
+    it.each([
+      ['an unknown pair', { ...violation, pair: 'ink/accent' }],
+      ['an unknown theme', { ...violation, theme: 'auto' }],
+    ])('rejects %s', (_, bad) => {
+      expect(widgetAppearanceContrastProblemSchema.safeParse({ ...problem, code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [bad] }).success).toBe(false);
     });
   });
 });

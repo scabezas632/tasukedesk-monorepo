@@ -2,7 +2,7 @@ import type { BusinessCalendarProblem } from '../../shared/kernel/business-calen
 import { DomainError } from '../../shared/kernel/domain-error.js';
 import type { SignatureTemplateProblem } from '../../shared/kernel/reply-signature.js';
 import type { SatisfactionSurveySettingsField } from '../../shared/kernel/satisfaction-survey-settings.js';
-import type { WidgetAppearanceProblem, WidgetAppearanceProblemReason } from '../../shared/kernel/widget-appearance.js';
+import type { WidgetAppearanceProblem, WidgetAppearanceProblemReason, WidgetContrastViolation } from '../../shared/kernel/widget-appearance.js';
 
 // Messages name fields, ids and prefixes only: never a rejected value or a free-text name (golden rule 7).
 
@@ -107,6 +107,46 @@ export class InvalidWidgetAppearanceError extends DomainError {
     super(`Invalid widget appearance: ${field} (${reason})`, { problemField: { field, reason } });
     this.field = field;
     this.reason = reason;
+  }
+}
+
+/** A violation as a problem member: the ratio rounded DOWN to two decimals, so a refused pair never reads as passing (4.49, not 4.5). */
+const violationMember = ({ theme, pair, ratio, required }: WidgetContrastViolation): WidgetContrastViolation => ({ theme, pair, ratio: Math.floor(ratio * 100) / 100, required });
+
+/**
+ * ADR-0107 §20, §22: a widget appearance whose resolved pairs (product, then organization, then the Tasuke defaults) miss their contrast: 4.5:1 for the text
+ * pairs, 3:1 for the edge, in each theme. Nothing is saved. The problem lists every violation (`violations`: theme, pair, ratio, required), never a colour sent.
+ */
+export class WidgetAppearanceContrastInsufficientError extends DomainError {
+  readonly code = 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT';
+  readonly violations: readonly WidgetContrastViolation[];
+  constructor(violations: readonly WidgetContrastViolation[]) {
+    const members = violations.map(violationMember);
+    super(`The widget appearance misses the contrast of ${members.length} colour pair(s)`, { problemMembers: { violations: members.map((v) => ({ ...v })) } });
+    this.violations = members;
+  }
+}
+
+/** One product an organization change would leave without contrast: its id, its name (configuration, not personal data) and its violations. */
+export interface ProductContrastBreak {
+  readonly productId: string;
+  readonly productName: string;
+  readonly violations: readonly WidgetContrastViolation[];
+}
+
+/**
+ * ADR-0107 §22: the organization's widget appearance would leave products that inherit from it without contrast (their own options over the new organization
+ * options). Nothing is saved. The problem lists them (`products`: productId, productName, violations).
+ */
+export class WidgetAppearanceBreaksProductsError extends DomainError {
+  readonly code = 'WIDGET_APPEARANCE_BREAKS_PRODUCTS';
+  readonly products: readonly ProductContrastBreak[];
+  constructor(products: readonly ProductContrastBreak[]) {
+    const members = products.map((product) => ({ productId: product.productId, productName: product.productName, violations: product.violations.map(violationMember) }));
+    super(`The widget appearance would leave ${members.length} product(s) without contrast`, {
+      problemMembers: { products: members.map((product) => ({ ...product, violations: product.violations.map((v) => ({ ...v })) })) },
+    });
+    this.products = members;
   }
 }
 

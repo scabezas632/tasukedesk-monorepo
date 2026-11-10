@@ -11,6 +11,13 @@ import type { Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { AgentStoreModule } from '../identity/agent-store.module.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
+import type { WidgetAppearanceSettings } from '../installation/application/ports/widget-appearance-settings.js';
+import type { ProductWidgetAppearances } from '../installation/application/ports/product-widget-appearances.js';
+import { WIDGET_APPEARANCE_SETTINGS } from '../installation/installation.tokens.js';
+import { WidgetAppearanceSettingsModule } from '../installation/widget-appearance-settings.module.js';
+import { InstallationWidgetAppearanceReader } from './infrastructure/installation-widget-appearance.reader.js';
+import { MongoProductWidgetAppearances } from './infrastructure/product-widget-appearances.js';
+import { ORGANIZATION_WIDGET_APPEARANCE_READER, PRODUCT_WIDGET_APPEARANCES } from './products.tokens.js';
 import { TICKET_SIGNATURE_FILES_IN_USE_READER, TICKET_TEAM_OWNERSHIP_READER } from '../ticketing/ticketing.tokens.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
@@ -148,7 +155,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
  * (`TEAM_TICKET_OWNERSHIP_READER`, from `TicketStoreModule`); no context imports another's domain.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, TicketStoreModule],
+  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, TicketStoreModule, WidgetAppearanceSettingsModule],
   providers: [
     { provide: PRODUCT_MODEL, useFactory: (models: TenantModels) => models.model<ProductDoc>('Product', ProductSchema), inject: [TENANT_MODELS] },
     { provide: TEAM_MODEL, useFactory: (models: TenantModels) => models.model<TeamDoc>('Team', TeamSchema), inject: [TENANT_MODELS] },
@@ -163,6 +170,18 @@ class ProductsHandlerRegistration implements OnModuleInit {
       provide: SIGNATURE_FILE_EXPIRY_PREVIEW,
       useFactory: (files: SignatureAttachmentRepository, inUse: SignatureFilesInUseReader): SignatureFileExpiryPreview => new ProductsSignatureFileExpiryPreview(new CountExpirableSignatureFiles(files, inUse)),
       inject: [SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILES_IN_USE_READER],
+    },
+    // ADR-0107 §22: the organization's widget options every product inherits (installation's store, from `WidgetAppearanceSettingsModule`), and what products
+    // offers installation back: every product's own options, checked on an organization change.
+    {
+      provide: ORGANIZATION_WIDGET_APPEARANCE_READER,
+      useFactory: (settings: WidgetAppearanceSettings) => new InstallationWidgetAppearanceReader(settings),
+      inject: [WIDGET_APPEARANCE_SETTINGS],
+    },
+    {
+      provide: PRODUCT_WIDGET_APPEARANCES,
+      useFactory: (model: Model<ProductDoc>, tenants: TenantContext): ProductWidgetAppearances => new MongoProductWidgetAppearances(new TenantScopedCollection(model, tenants)),
+      inject: [PRODUCT_MODEL, TENANT_CONTEXT],
     },
     // Implemented by the ticketing context (its `TicketStoreModule`): a signature file an unsent reply shows is not purged yet (decision D3).
     { provide: SIGNATURE_FILES_IN_USE_READER, useExisting: TICKET_SIGNATURE_FILES_IN_USE_READER },
@@ -292,7 +311,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
   ],
   exports: [
     CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, RenameProduct, RenameTeam,
-    TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_EXPIRY_PREVIEW, SIGNATURE_FILES_IN_USE_READER,
+    TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_EXPIRY_PREVIEW, SIGNATURE_FILES_IN_USE_READER, PRODUCT_WIDGET_APPEARANCES,
     TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,
     ...PRODUCT_CONFIGURATION_EXPORTS,
     ...PRODUCT_READ_EXPORTS,

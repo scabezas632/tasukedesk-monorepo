@@ -1,0 +1,149 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { DEFAULT_WIDGET_APPEARANCE, parseWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
+import type { WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
+import { InvalidWidgetAppearanceError, ProductAdministrationNotAllowedError, ProductNotFoundError, WidgetAppearanceContrastInsufficientError } from '../../domain/product.errors.js';
+import { Product } from '../../domain/product.js';
+import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
+import { ProductReadPolicy } from '../product-read.policy.js';
+import { ConfigureProductWidgetAppearance, GetProductWidgetAppearance } from '../product-widget-appearance.js';
+import type { OrganizationWidgetAppearanceReader } from '../product-widget-appearance.js';
+
+const ADA = '00000000-0000-7000-8000-00000000ad02';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
+const GHOST = '00000000-0000-7000-8000-0000000000ee';
+
+/** Valid alone: a lighter ink with an edge that keeps its 3:1. */
+const ORGANIZATION: WidgetAppearanceOptions = expectOk(parseWidgetAppearance({ colors: { light: { ink: '#666666', edge: '#767676' } }, variant: 'chat' }));
+/** Valid over the Tasuke defaults, but the organization's lighter ink on it misses 4.5:1. */
+const GREY_SURFACE = { colors: { light: { surface: '#dddddd' } } };
+
+const member = (productId: string, role: ProductRole | null, tenantAdmin = false): ActorRef => ({
+  type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
+  agentId: ADA,
+  tenantAdmin,
+  memberships: role === null ? [] : [{ productId, role }],
+  teamIds: [],
+});
+
+class FakeOrganizationAppearance implements OrganizationWidgetAppearanceReader {
+  options: WidgetAppearanceOptions = {};
+  organizationOptions(): Promise<WidgetAppearanceOptions> {
+    return Promise.resolve(this.options);
+  }
+}
+
+describe('the widget appearance of a product (ADR-0107 §17, §20, §22): GetProductWidgetAppearance and ConfigureProductWidgetAppearance', () => {
+  let products: InMemoryProductRepository;
+  let organization: FakeOrganizationAppearance;
+  let get: GetProductWidgetAppearance;
+  let configure: ConfigureProductWidgetAppearance;
+  let productId: string;
+  const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+
+  beforeEach(async () => {
+    products = new InMemoryProductRepository();
+    organization = new FakeOrganizationAppearance();
+    get = new GetProductWidgetAppearance(products, organization, new ProductReadPolicy());
+    configure = new ConfigureProductWidgetAppearance(products, organization, new ProductConfigurationPolicy(), new InMemoryUnitOfWork(), contexts);
+    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })));
+    expectOk(await products.save(product));
+    productId = product.id;
+    products.outbox.length = 0;
+  });
+
+  describe('reading it', () => {
+    it('shows a never-configured product inheriting everything: no own option, the Tasuke defaults resolved', async () => {
+      const view = expectOk(await get.execute({ actor: member(productId, 'AGENT'), productId }));
+      expect(view).toEqual({ options: {}, organization: {}, resolved: DEFAULT_WIDGET_APPEARANCE });
+    });
+
+    it('shows the organization options next to the product options, and resolves product over organization option by option', async () => {
+      organization.options = ORGANIZATION;
+      expectOk(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, options: { variant: 'case', radius: 4 } }));
+      const view = expectOk(await get.execute({ actor: member(productId, 'SUPERVISOR'), productId: productId.toUpperCase() }));
+      expect(view.options).toEqual({ variant: 'case', radius: 4 });
+      expect(view.organization).toEqual(ORGANIZATION);
+      expect(view.resolved).toMatchObject({ variant: 'case', radius: 4, font: 'brand' });
+      expect(view.resolved.colors.light).toMatchObject({ ink: '#666666', edge: '#767676', surface: '#ffffff' });
+    });
+
+    it('is read by the tenant admin, and refused to an agent without a role in the product', async () => {
+      expectOk(await get.execute({ actor: member(OTHER_PRODUCT, null, true), productId }));
+      expectErr(await get.execute({ actor: member(OTHER_PRODUCT, 'PRODUCT_ADMIN'), productId }), ProductAdministrationNotAllowedError);
+      expectErr(await get.execute({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' }, productId }), ProductAdministrationNotAllowedError);
+    });
+
+    it('answers not found for a product that does not exist', async () => {
+      expectErr(await get.execute({ actor: member(GHOST, 'AGENT'), productId: GHOST }), ProductNotFoundError);
+    });
+  });
+
+  describe('saving it', () => {
+    it('lets the PRODUCT_ADMIN save the options, recording the change, and answers the new view', async () => {
+      const view = expectOk(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId: productId.toUpperCase(), options: GREY_SURFACE, correlationId: 'corr-1' }));
+      expect(view.options).toEqual(GREY_SURFACE);
+      expect(view.resolved.colors.light.surface).toBe('#dddddd');
+      expect((await products.findById(productId)).unwrap().widgetAppearance).toEqual(GREY_SURFACE);
+      expect(products.outbox.map((e) => [e.type, e.payload, e.correlationId])).toEqual([['products.widget-appearance-configured', { productId }, 'corr-1']]);
+    });
+
+    it.each([
+      ['an AGENT of the product', (id: string) => member(id, 'AGENT')],
+      ['a PRODUCT_ADMIN of another product', () => member(OTHER_PRODUCT, 'PRODUCT_ADMIN')],
+      ['the tenant admin without a role in it', () => member(OTHER_PRODUCT, null, true)],
+    ])('refuses %s, writing nothing', async (_, actorFor) => {
+      expectErr(await configure.execute({ actor: actorFor(productId), productId, options: GREY_SURFACE }), ProductAdministrationNotAllowedError);
+      expect(products.outbox).toEqual([]);
+    });
+
+    it('rejects an invalid body naming the field, writing nothing', async () => {
+      const refused = expectErr(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, options: { colors: { light: { accent: 'red' } } } }), InvalidWidgetAppearanceError);
+      expect({ field: refused.field, reason: refused.reason }).toEqual({ field: 'colors.light.accent', reason: 'INVALID_COLOR' });
+      expect(products.outbox).toEqual([]);
+    });
+
+    it('rejects options whose resolved pairs miss their contrast, listing the violations, writing nothing', async () => {
+      const refused = expectErr(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, options: { colors: { light: { ink: '#ffff00' } } } }), WidgetAppearanceContrastInsufficientError);
+      expect(refused.violations).toContainEqual(expect.objectContaining({ theme: 'light', pair: 'ink/surface', required: 4.5 }));
+      expect(refused.problemMembers).toEqual({ violations: refused.violations.map((v) => ({ ...v })) });
+      expect((await products.findById(productId)).unwrap().widgetAppearance).toEqual({});
+      expect(products.outbox).toEqual([]);
+    });
+
+    it('checks the contrast on the pairs resolved with the organization options', async () => {
+      organization.options = ORGANIZATION;
+      const refused = expectErr(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, options: GREY_SURFACE }), WidgetAppearanceContrastInsufficientError);
+      expect(refused.violations.map((v) => [v.theme, v.pair])).toContainEqual(['light', 'ink/surface']);
+      // Rounded down: never a ratio on the wire that reads as passing.
+      for (const violation of refused.violations) expect(violation.ratio).toBe(Math.floor(violation.ratio * 100) / 100);
+    });
+
+    it('records nothing when the options do not change, and nothing for an empty body on a never-configured product', async () => {
+      expectOk(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, options: {} }));
+      expect(products.outbox).toEqual([]);
+      expectOk(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, options: GREY_SURFACE }));
+      products.outbox.length = 0;
+      expectOk(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, options: { colors: { light: { surface: '#DDDDDD' } } } }));
+      expect(products.outbox).toEqual([]);
+    });
+
+    it('goes back to inheriting everything with an empty body', async () => {
+      expectOk(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, options: GREY_SURFACE }));
+      const view = expectOk(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, options: {} }));
+      expect(view).toEqual({ options: {}, organization: {}, resolved: DEFAULT_WIDGET_APPEARANCE });
+    });
+
+    it('answers not found for a product that does not exist', async () => {
+      expectErr(await configure.execute({ actor: member(GHOST, 'PRODUCT_ADMIN'), productId: GHOST, options: {} }), ProductNotFoundError);
+    });
+  });
+});

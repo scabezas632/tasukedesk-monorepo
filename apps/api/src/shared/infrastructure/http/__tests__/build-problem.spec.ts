@@ -16,6 +16,7 @@ import {
   InvalidProductDataError,
   InvalidReplySettingsError,
   InvalidSlaSettingsError,
+  InvalidWidgetAppearanceError,
 } from '../../../../products/domain/product.errors.js';
 import { InvalidStatusDataError } from '../../../../products/domain/status.errors.js';
 import { InvalidTeamDataError } from '../../../../products/domain/team.errors.js';
@@ -24,7 +25,7 @@ import { InvalidWorkflowDataError } from '../../../../products/domain/workflow.e
 import { InvalidSlackTokensError, SlackTokensRejectedError } from '../../../../slack/domain/slack.errors.js';
 import { InvalidTenantDataError } from '../../../../tenancy/domain/tenant.errors.js';
 import { InvalidMessageDataError, InvalidTicketDataError, InvalidTicketQueryError, TicketAlreadyExistsError, TransitionValidationFailedError } from '../../../../ticketing/domain/ticketing.errors.js';
-import { buildProblem } from '../build-problem.js';
+import { buildProblem, RESERVED_PROBLEM_MEMBERS } from '../build-problem.js';
 import type { ProblemContext } from '../build-problem.js';
 
 const ctx: ProblemContext = { baseUri: 'https://desk.example.com/problems', instance: '/v1/tickets/t-1' };
@@ -96,6 +97,7 @@ describe('buildProblem', () => {
       [new InvalidIdentityProviderDataError('issuer', 'Use the issuer of the provider.'), { field: 'issuer' }],
       [new InvalidApiKeyDataError('scopes'), { field: 'scopes' }],
       [new InvalidGmailClientDataError('clientSecret'), { field: 'clientSecret' }],
+      [new InvalidWidgetAppearanceError({ field: 'colors.light.accent', reason: 'INVALID_COLOR' }), { field: 'colors.light.accent', reason: 'INVALID_COLOR' }],
     ] as const;
 
     it.each(INVENTORY)('%s names its field as a structured member', (error, members) => {
@@ -115,6 +117,7 @@ describe('buildProblem', () => {
       ['a field with a space', { field: 'time zone' }],
       ['a field that is a value', { field: 'ana@example.com' }],
       ['an empty field', { field: '' }],
+      ['a field with an empty segment', { field: 'colors..accent' }],
       ['a reason that is not a code', { field: 'calendar', reason: 'Invalid holiday' }],
     ])('drops members that break the contract (%s) and says so for the log, never the value', (_, problemField) => {
       // A mapped 422 (INVALID_PRODUCT_DATA) whose opted-in member a future change got wrong.
@@ -231,6 +234,56 @@ describe('buildProblem', () => {
       expect(buildProblem({ kind: 'unknown' }, ctx).problem).not.toHaveProperty('traceId');
       const withTrace = buildProblem({ kind: 'unknown' }, { ...ctx, traceId: '4bf92f3577b34da6a3ce929d0e0e4736' });
       expect(withTrace.problem.traceId).toBe('4bf92f3577b34da6a3ce929d0e0e4736');
+    });
+  });
+
+  describe('problem members of a domain error', () => {
+    // An error that refuses a whole value (ADR-0107: the contrast of a widget appearance) opts into extension members that say why: ids, fixed codes and numbers.
+    class MembersError extends InvalidProductDataError {
+      constructor(members: Record<string, unknown>) {
+        super('name');
+        Object.defineProperty(this, 'problemMembers', { value: members });
+      }
+    }
+    class ServerMembersError extends DomainError {
+      readonly code = 'BROKEN_MEMBERS_FOR_TEST';
+      constructor() {
+        super('Broken members', { problemMembers: { violations: [{ ratio: 1.2 }] } });
+      }
+    }
+
+    it('writes the members an error opted into on a 4xx problem, after the standard ones', () => {
+      const violations = [{ theme: 'light', pair: 'ink/surface', ratio: 2.1, required: 4.5 }];
+      const { problem } = buildProblem({ kind: 'domain', error: new MembersError({ violations }) }, ctx);
+      expect(problem).toMatchObject({ status: 422, code: 'INVALID_PRODUCT_DATA', field: 'name', violations });
+      expect(problemDetailsSchema.parse(problem)).toMatchObject({ code: 'INVALID_PRODUCT_DATA' });
+    });
+
+    it('never lets a member override a standard member', () => {
+      const overrides = Object.fromEntries(RESERVED_PROBLEM_MEMBERS.map((name) => [name, 'forged']));
+      const { problem } = buildProblem({ kind: 'domain', error: new MembersError({ ...overrides, products: [] }) }, { ...ctx, traceId: 'trace-1' });
+      expect(problem).toMatchObject({ type: 'https://desk.example.com/problems/invalid-product-data', title: 'Invalid product data', status: 422, code: 'INVALID_PRODUCT_DATA', field: 'name', instance: '/v1/tickets/t-1', traceId: 'trace-1', products: [] });
+      expect(problem).not.toHaveProperty('errors');
+      expect(problem).not.toHaveProperty('reason');
+    });
+
+    it('refuses, as a programming error, an error that names a member like a standard one', () => {
+      class ShadowingError extends DomainError {
+        readonly code = 'SHADOWING_FOR_TEST';
+        constructor() {
+          super('Shadowing', { problemMembers: { detail: 'forged' } });
+        }
+      }
+      expect(() => new ShadowingError()).toThrow('A problem member cannot be named detail');
+    });
+
+    it('leaves the members out of a 5xx, which stays generic', () => {
+      const { problem } = buildProblem({ kind: 'domain', error: new ServerMembersError() }, ctx);
+      expect(problem).not.toHaveProperty('violations');
+    });
+
+    it('adds nothing for an error without members', () => {
+      expect(Object.keys(buildProblem({ kind: 'domain', error: new ConcurrencyError('Ticket', 't-1') }, ctx).problem).sort()).toEqual(['code', 'detail', 'instance', 'status', 'title', 'type']);
     });
   });
 });

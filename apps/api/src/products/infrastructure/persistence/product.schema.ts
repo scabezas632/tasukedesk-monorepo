@@ -203,7 +203,7 @@ const WidgetAppearanceSchema = new Schema<WidgetAppearanceDoc>(
     theme: { type: String, required: false },
     logo: { type: Schema.Types.Mixed, required: false },
   },
-  { _id: false },
+  { _id: false, minimize: false },
 );
 
 export interface ReplySettingsDoc {

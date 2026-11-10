@@ -39,6 +39,28 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
     }
   });
 
+  // ADR-0107 §17, §22 (R3-002): the options schema is a zod pipe with a transform, so the PUT bodies must be documented by its INPUT side, as the options
+  // object; the 422 says which problems a client reads (the validation one, the contrast violations and, for the organization, the products it would break).
+  it.each([
+    ['/v1/products/{productId}/widget-appearance', 'ProductWidgetAppearance', ['ValidationProblemDetails', 'WidgetAppearanceContrastProblem']],
+    ['/v1/installation/widget-appearance', 'OrganizationWidgetAppearance', ['ValidationProblemDetails', 'WidgetAppearanceContrastProblem', 'WidgetAppearanceBreaksProductsProblem']],
+  ])('documents the widget appearance at %s: the options object as the PUT body, the named view, and its contrast problems', async (path, view, problems) => {
+    type Media = Record<string, { schema: { $ref?: string; anyOf?: Array<{ $ref: string }> } }>;
+    const document = JSON.parse(await generateOpenApi()) as {
+      paths: Record<string, Record<'get' | 'put', { requestBody?: { content: Media }; responses: Record<string, { content?: Media }> }>>;
+      components: { schemas: Record<string, { type?: string; properties?: Record<string, unknown>; required?: string[] }> };
+    };
+    const operations = document.paths[path];
+    expect(operations?.put.requestBody?.content['application/json']?.schema).toEqual({ $ref: '#/components/schemas/WidgetAppearanceOptions' });
+    const options = document.components.schemas['WidgetAppearanceOptions'];
+    expect(options?.type).toBe('object');
+    expect(Object.keys(options?.properties ?? {}).sort()).toEqual(['colors', 'font', 'logo', 'radius', 'seal', 'tasu', 'theme', 'variant']);
+    expect(options?.required ?? []).toEqual([]);
+    for (const method of ['get', 'put'] as const) expect(operations?.[method].responses['200']?.content?.['application/json']?.schema).toEqual({ $ref: `#/components/schemas/${view}` });
+    expect(operations?.put.responses['422']?.content?.['application/problem+json']?.schema.anyOf?.map((s) => s.$ref)).toEqual(problems.map((name) => `#/components/schemas/${name}`));
+    expect(Object.keys(document.components.schemas['WidgetAppearanceContrastProblem']?.properties ?? {})).toContain('violations');
+  });
+
   // ADR-0016: inside /v1 the API only grows (oasdiff checks it against the base commit in CI). What the ticket operations promise is pinned here.
   describe('the ticket operations (ADR-0016, ADR-0013)', () => {
     interface Operation {

@@ -13,7 +13,7 @@ import type { AgentRepository } from '../identity/domain/agent.repository.js';
 import { AGENT_REPOSITORY } from '../identity/identity.tokens.js';
 import { ListProducts } from '../products/application/list-products.js';
 import { ProductsModule } from '../products/products.module.js';
-import { SIGNATURE_FILE_EXPIRY_PREVIEW, TEAM_MEMBERSHIP_DIRECTORY } from '../products/products.tokens.js';
+import { PRODUCT_WIDGET_APPEARANCES, SIGNATURE_FILE_EXPIRY_PREVIEW, TEAM_MEMBERSHIP_DIRECTORY } from '../products/products.tokens.js';
 import { TENANT_MODELS } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
@@ -38,6 +38,20 @@ import { SingleModeGuard } from './infrastructure/http/single-mode.guard.js';
 import { IntegrationSettingsModule } from './integration-settings.module.js';
 import { McpClientsController } from './infrastructure/http/mcp-clients.controller.js';
 import { RetentionSettingsModule } from './retention-settings.module.js';
+import { WidgetAppearanceSettingsModule } from './widget-appearance-settings.module.js';
+import { ConfigureOrganizationWidgetAppearance } from './application/organization-widget-appearance.js';
+import type { ProductWidgetAppearances } from './application/ports/product-widget-appearances.js';
+import type { WidgetAppearanceSettings } from './application/ports/widget-appearance-settings.js';
+import { OrganizationWidgetAppearanceController } from './infrastructure/http/organization-widget-appearance.controller.js';
+import { WIDGET_APPEARANCE_SETTINGS } from './installation.tokens.js';
+import type { EventRecorder } from '../shared/application/event-recorder.js';
+import type { UnitOfWork } from '../shared/application/unit-of-work.js';
+import { EventingModule } from '../shared/infrastructure/eventing.module.js';
+import { EVENT_RECORDER } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
+import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
+import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { PreviewAttachmentRetention } from './application/attachment-retention.js';
 import type { AttachmentExpiryPreview } from './application/ports/attachment-expiry-preview.js';
 import type { SignatureFileExpiryPreview } from './application/ports/signature-file-expiry-preview.js';
@@ -58,11 +72,12 @@ const STATUS_READS_PER_MINUTE = 20;
 
 /**
  * The settings of a self-hosted installation (ADR-0052 §5): its «Instalación» page. Single mode only (`SingleModeGuard`); the organization's administrator only (the use
- * cases). The diagnosis is the one of `doctor`, run in this process on the API's own environment.
+ * cases). The diagnosis is the one of `doctor`, run in this process on the API's own environment. The organization's widget appearance (ADR-0107 §22) is the exception:
+ * its controller answers in both install modes, and its save checks every product of the organization.
  */
 @Module({
-  imports: [SharedModule, IdentityModule, ProductsModule, EmailModule, IntegrationSettingsModule, RetentionSettingsModule, TicketingModule, ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(gmailConfig)],
-  controllers: [InstallationSettingsController, McpClientsController],
+  imports: [SharedModule, MongoModule, EventingModule, IdentityModule, ProductsModule, EmailModule, IntegrationSettingsModule, RetentionSettingsModule, WidgetAppearanceSettingsModule, TicketingModule, ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(gmailConfig)],
+  controllers: [InstallationSettingsController, McpClientsController, OrganizationWidgetAppearanceController],
   providers: [
     SingleModeGuard,
     { provide: INSTALLATION_DIAGNOSIS, useFactory: (client: InstallationGmailClient): InstallationDiagnosis => new DoctorInstallationDiagnosis(process.env, () => client.current()), inject: [INSTALLATION_GMAIL_CLIENT] },
@@ -112,6 +127,13 @@ const STATUS_READS_PER_MINUTE = 20;
       provide: PreviewAttachmentRetention,
       useFactory: (preview: AttachmentExpiryPreview, signatureFiles: SignatureFileExpiryPreview, clock: Clock) => new PreviewAttachmentRetention(preview, signatureFiles, clock),
       inject: [ATTACHMENT_EXPIRY_PREVIEW, SIGNATURE_FILE_EXPIRY_PREVIEW, CLOCK],
+    },
+    // ADR-0107 §22: the organization's widget appearance, checked against the own options of every product (products offers them).
+    {
+      provide: ConfigureOrganizationWidgetAppearance,
+      useFactory: (settings: WidgetAppearanceSettings, products: ProductWidgetAppearances, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new ConfigureOrganizationWidgetAppearance(settings, products, events, uow, contexts),
+      inject: [WIDGET_APPEARANCE_SETTINGS, PRODUCT_WIDGET_APPEARANCES, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     { provide: DismissFirstSteps, useFactory: (dismissal: FirstStepsDismissal, clock: Clock) => new DismissFirstSteps(dismissal, clock), inject: [FIRST_STEPS_DISMISSAL, CLOCK] },
   ],

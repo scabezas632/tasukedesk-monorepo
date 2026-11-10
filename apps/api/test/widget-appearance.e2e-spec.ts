@@ -1,0 +1,188 @@
+import { generateKeyPairSync } from 'node:crypto';
+import {
+  organizationWidgetAppearanceSchema,
+  problemDetailsSchema,
+  productWidgetAppearanceSchema,
+  validationProblemDetailsSchema,
+  widgetAppearanceBreaksProductsProblemSchema,
+  widgetAppearanceContrastProblemSchema,
+} from '@tasuke/contracts';
+import type { Connection } from 'mongoose';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
+import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
+import { RegisterAgent } from '../src/identity/application/register-agent.js';
+import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
+import { CreateProduct } from '../src/products/application/create-product.js';
+import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import { TenancyMode } from '../src/shared/infrastructure/tenancy/tenancy.config.js';
+import type { TenantContext } from '../src/shared/infrastructure/tenancy/tenant-context.js';
+import { TENANT_CONTEXT } from '../src/shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
+import { TenantId } from '../src/shared/kernel/tenant-id.js';
+import { DEFAULT_WIDGET_APPEARANCE } from '../src/shared/kernel/widget-appearance.js';
+import { Tenant } from '../src/tenancy/domain/tenant.js';
+import type { ReservedTenantSlugs } from '../src/tenancy/domain/tenant.js';
+import type { TenantRepository } from '../src/tenancy/domain/tenant.repository.js';
+import { RESERVED_TENANT_SLUGS, TENANT_REPOSITORY } from '../src/tenancy/tenancy.tokens.js';
+import { createTestApp } from './support/app.js';
+import type { TestApp } from './support/app.js';
+import { expectOk } from './support/result.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
+
+type Headers = Record<string, string>;
+const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
+const agentAuth = { providers: [], tokenKey: { privateKeyPem: tasukePem, keyId: 'tasuke-agent-test' } };
+const root = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
+
+/** The two events of a saved appearance; the seeding of each test records others (agents, the product). */
+const WIDGET_EVENTS = ['products.widget-appearance-configured', 'installation.widget-appearance-configured'];
+
+/** Valid alone: a lighter ink with an edge that keeps its 3:1. */
+const LIGHTER_INK = { colors: { light: { ink: '#666666', edge: '#767676' } } };
+/** A product's own surface: fine over the Tasuke defaults, below 4.5:1 under the lighter ink. */
+const GREY_SURFACE = { colors: { light: { surface: '#DDDDDD' } } };
+
+/** ADR-0107 §17, §20, §22 through the real app: the organization and product levels of the widget appearance, their inheritance and the contrast checks. */
+describe('the widget appearance: /v1/installation/widget-appearance and /v1/products/{productId}/widget-appearance', () => {
+  let app: TestApp;
+  let http: ReturnType<typeof request>;
+  let admin: Headers;
+  let productAdmin: Headers;
+  let member: Headers;
+  let productId: string;
+
+  beforeAll(async () => {
+    app = await createTestApp({ agentAuth });
+    http = request(app.app.getHttpServer());
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  const connection = (): Connection => app.get<Connection>(MONGO_CONNECTION);
+  const tokenOf = async (agentId: string): Promise<Headers> => ({ Authorization: `Bearer ${(await app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` });
+  const anAgent = async (displayName: string): Promise<string> => expectOk(await app.get(RegisterAgent).execute({ actor: root, displayName })).agentId;
+  const productPath = (): string => `/v1/products/${productId}/widget-appearance`;
+
+  beforeEach(async () => {
+    await Promise.all(['agents', 'products', 'teams', 'widget_appearance_settings', 'outbox'].map((name) => connection().collection(name).deleteMany({})));
+    const adminId = await anAgent('Installer');
+    await connection().collection('agents').updateOne({ displayName: 'Installer' }, { $set: { tenantAdmin: true } });
+    admin = await tokenOf(adminId);
+    ({ productId } = expectOk(await app.get(CreateProduct).execute({ actor: root, name: 'Billing', prefix: 'BIL', ownerMembership: false, timeZone: 'America/Santiago' })));
+    const productAdminId = await anAgent('Product admin');
+    expectOk(await app.get(GrantProductRole).execute({ actor: root, agentId: productAdminId, productId, role: 'PRODUCT_ADMIN' }));
+    productAdmin = await tokenOf(productAdminId);
+    const memberId = await anAgent('Member');
+    expectOk(await app.get(GrantProductRole).execute({ actor: root, agentId: memberId, productId, role: 'AGENT' }));
+    member = await tokenOf(memberId);
+  });
+
+  it('shows the Tasuke defaults on both levels while nothing was saved', async () => {
+    const organization = await http.get('/v1/installation/widget-appearance').set(admin).expect(200);
+    expect(organizationWidgetAppearanceSchema.parse(organization.body)).toEqual({ options: {}, resolved: DEFAULT_WIDGET_APPEARANCE });
+    expect(organization.headers['cache-control']).toBe('no-store');
+    expect(productWidgetAppearanceSchema.parse((await http.get(productPath()).set(member).expect(200)).body)).toEqual({ options: {}, organization: {}, resolved: DEFAULT_WIDGET_APPEARANCE });
+  });
+
+  it('lets the organization administrator save its level, audited without the options, and products inherit it option by option', async () => {
+    const saved = await http.put('/v1/installation/widget-appearance').set(admin).send({ ...LIGHTER_INK, variant: 'chat' }).expect(200);
+    expect(organizationWidgetAppearanceSchema.parse(saved.body).options).toEqual({ ...LIGHTER_INK, variant: 'chat' });
+    const stored = await connection().collection('widget_appearance_settings').findOne({});
+    expect(stored?.['configuredAt']).toBeInstanceOf(Date);
+    const events = await connection().collection('outbox').find({ type: 'installation.widget-appearance-configured' }).toArray();
+    expect(events.map((event): unknown => event['payload'])).toEqual([{}]);
+
+    const product = productWidgetAppearanceSchema.parse((await http.put(productPath()).set(productAdmin).send({ variant: 'case', radius: 4 }).expect(200)).body);
+    expect(product.options).toEqual({ variant: 'case', radius: 4 });
+    expect(product.organization).toEqual({ ...LIGHTER_INK, variant: 'chat' });
+    expect(product.resolved).toMatchObject({ variant: 'case', radius: 4 });
+    expect(product.resolved.colors.light).toMatchObject({ ink: '#666666', surface: '#ffffff' });
+    expect(productWidgetAppearanceSchema.parse((await http.get(productPath()).set(member).expect(200)).body)).toEqual(product);
+    expect(await connection().collection('outbox').countDocuments({ type: 'products.widget-appearance-configured' })).toBe(1);
+  });
+
+  it('refuses the organization level to a product administrator (403) and the product level to a member (403)', async () => {
+    expect(problemDetailsSchema.parse((await http.get('/v1/installation/widget-appearance').set(productAdmin).expect(403)).body).code).toBe('INSUFFICIENT_ROLE');
+    expect(problemDetailsSchema.parse((await http.put('/v1/installation/widget-appearance').set(productAdmin).send(LIGHTER_INK).expect(403)).body).code).toBe('INSUFFICIENT_ROLE');
+    expect(problemDetailsSchema.parse((await http.put(productPath()).set(member).send(GREY_SURFACE).expect(403)).body).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+    await http.get('/v1/installation/widget-appearance').expect(401);
+  });
+
+  it.each([
+    ['/v1/installation/widget-appearance', 'admin'],
+    ['product', 'productAdmin'],
+  ])('answers 422 VALIDATION_FAILED for an invalid body at %s, pointing at the field and never echoing it (R3-003)', async (path, who) => {
+    const res = await http
+      .put(path === 'product' ? productPath() : path)
+      .set(who === 'admin' ? admin : productAdmin)
+      .send({ colors: { light: { accent: 'javascript:alert(1)' } }, radius: 99 })
+      .expect(422);
+    const problem = validationProblemDetailsSchema.parse(res.body);
+    expect(problem.errors.map((error) => error.pointer).sort()).toEqual(['#/colors/light/accent', '#/radius']);
+    expect(JSON.stringify(res.body)).not.toContain('javascript');
+    expect(await connection().collection('outbox').countDocuments({ type: { $in: WIDGET_EVENTS } })).toBe(0);
+  });
+
+  it('rejects a product appearance below its contrast with 422 WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT listing the violations, saving nothing (R3-003)', async () => {
+    const res = await http.put(productPath()).set(productAdmin).send({ colors: { light: { ink: '#FFFF00' } } }).expect(422);
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    const problem = widgetAppearanceContrastProblemSchema.parse(res.body);
+    expect(problem.violations).toContainEqual(expect.objectContaining({ theme: 'light', pair: 'ink/surface', required: 4.5 }));
+    expect(JSON.stringify(res.body)).not.toContain('#ffff00');
+    expect(productWidgetAppearanceSchema.parse((await http.get(productPath()).set(member).expect(200)).body).options).toEqual({});
+    expect(await connection().collection('outbox').countDocuments({ type: { $in: WIDGET_EVENTS } })).toBe(0);
+  });
+
+  it('checks a product on the pairs it resolves with the organization level', async () => {
+    await http.put('/v1/installation/widget-appearance').set(admin).send(LIGHTER_INK).expect(200);
+    const problem = widgetAppearanceContrastProblemSchema.parse((await http.put(productPath()).set(productAdmin).send(GREY_SURFACE).expect(422)).body);
+    expect(problem.violations.map((violation) => violation.pair)).toContain('ink/surface');
+  });
+
+  it('rejects an organization change that would break an inheriting product with 422 WIDGET_APPEARANCE_BREAKS_PRODUCTS listing it, saving nothing', async () => {
+    await http.put(productPath()).set(productAdmin).send(GREY_SURFACE).expect(200);
+    const res = await http.put('/v1/installation/widget-appearance').set(admin).send(LIGHTER_INK).expect(422);
+    const problem = widgetAppearanceBreaksProductsProblemSchema.parse(res.body);
+    expect(problem.products.map((product) => [product.productId, product.productName])).toEqual([[productId, 'Billing']]);
+    expect(problem.products[0]?.violations).toContainEqual(expect.objectContaining({ theme: 'light', pair: 'ink/surface' }));
+    expect(await connection().collection('widget_appearance_settings').countDocuments({})).toBe(0);
+    expect(await connection().collection('outbox').countDocuments({ type: 'installation.widget-appearance-configured' })).toBe(0);
+  });
+
+  it('records nothing when a level is saved unchanged, and goes back to inheriting with an empty body', async () => {
+    await http.put(productPath()).set(productAdmin).send(GREY_SURFACE).expect(200);
+    await http.put(productPath()).set(productAdmin).send({ colors: { light: { surface: '#dddddd' } } }).expect(200);
+    expect(await connection().collection('outbox').countDocuments({ type: 'products.widget-appearance-configured' })).toBe(1);
+    expect(productWidgetAppearanceSchema.parse((await http.put(productPath()).set(productAdmin).send({}).expect(200)).body).options).toEqual({});
+    expect(productWidgetAppearanceSchema.parse((await http.get(productPath()).set(member).expect(200)).body).resolved).toEqual(DEFAULT_WIDGET_APPEARANCE);
+  });
+});
+
+/** ADR-0107 §22: each organization styles its own widget, so its level answers in the hosted version too, where the «Instalación» pages answer 404. */
+describe('the organization widget appearance in the hosted version', () => {
+  let app: TestApp;
+
+  beforeAll(async () => {
+    app = await createTestApp({ agentAuth, tenancy: { mode: TenancyMode.HOSTED, panelBaseUrl: 'https://desk.example.com' } });
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('is read and saved by the organization administrator, while the installation pages answer 404', async () => {
+    const http = request(app.app.getHttpServer());
+    await http.get('/v1/installation/attachment-retention').expect(404);
+    const tenantId = TenantId('00000000-0000-7000-a000-0000000000e7');
+    expectOk(await app.get<TenantRepository>(TENANT_REPOSITORY).save(expectOk(Tenant.create({ id: tenantId, slug: 'acme-widget', name: 'Acme' }, app.get<ReservedTenantSlugs>(RESERVED_TENANT_SLUGS)))));
+    const actor: ActorRef = { ...root, tenantId };
+    const { agentId } = await app.get<TenantContext>(TENANT_CONTEXT).run(tenantId, async () => expectOk(await app.get(RegisterAgent).execute({ actor, displayName: 'Hosted admin' })));
+    await app.get<Connection>(MONGO_CONNECTION).collection('agents').updateOne({ displayName: 'Hosted admin' }, { $set: { tenantAdmin: true } });
+    const admin = { Authorization: `Bearer ${(await app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, tenantId)).accessToken}` };
+
+    expect(organizationWidgetAppearanceSchema.parse((await http.get('/v1/installation/widget-appearance').set(admin).expect(200)).body).options).toEqual({});
+    expect(organizationWidgetAppearanceSchema.parse((await http.put('/v1/installation/widget-appearance').set(admin).send({ radius: 16 }).expect(200)).body).resolved.radius).toBe(16);
+  });
+});

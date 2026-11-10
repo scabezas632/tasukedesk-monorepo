@@ -7,8 +7,22 @@ export interface ProblemField {
   readonly reason?: string;
 }
 
+/** A JSON value: what an extension member of a problem may carry (ids, fixed codes, numbers), never an object of a class. */
+export type ProblemMemberValue = string | number | boolean | null | readonly ProblemMemberValue[] | { readonly [key: string]: ProblemMemberValue };
+
+/**
+ * Extension members of a 4xx problem (RFC 9457 §3.2) that say why a whole value was refused, such as the contrast violations of a widget appearance (ADR-0107
+ * §20). Opt-in, JSON values only, and never a value of the request beyond fixed codes and ids (golden rule 7). The HTTP adapter writes them after the standard
+ * members, which they never replace, and leaves them out of every 5xx.
+ */
+export type ProblemMembers = { readonly [name: string]: ProblemMemberValue };
+
+/** The standard members of a problem: an error's own members never take one of these names. */
+const STANDARD_PROBLEM_MEMBERS: ReadonlySet<string> = new Set(['type', 'title', 'status', 'detail', 'instance', 'code', 'traceId', 'field', 'reason', 'errors']);
+
 export interface DomainErrorOptions extends ErrorOptions {
   readonly problemField?: ProblemField;
+  readonly problemMembers?: ProblemMembers;
 }
 
 /** Base of every expected business failure. Returned inside `Err`, never thrown (ADR-0014). */
@@ -17,12 +31,20 @@ export abstract class DomainError extends Error {
   abstract readonly code: string;
   /** Set only by an error that names the input it refused (opt-in, never derived from a `field` or `reason` property). */
   declare readonly problemField?: ProblemField;
+  /** Set only by an error that explains a refusal with extension members (opt-in). */
+  declare readonly problemMembers?: ProblemMembers;
 
   constructor(message: string, options?: DomainErrorOptions) {
-    const { problemField, ...errorOptions } = options ?? {};
+    const { problemField, problemMembers, ...errorOptions } = options ?? {};
     super(message, errorOptions);
     this.name = new.target.name;
     if (problemField !== undefined) this.problemField = problemField;
+    if (problemMembers !== undefined) {
+      // A programming error, not a business outcome: a member would hide a standard one.
+      const taken = Object.keys(problemMembers).find((name) => STANDARD_PROBLEM_MEMBERS.has(name));
+      if (taken !== undefined) throw new Error(`A problem member cannot be named ${taken}`);
+      this.problemMembers = problemMembers;
+    }
   }
 }
 

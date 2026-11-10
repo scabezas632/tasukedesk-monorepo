@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { problemDetailsSchema } from './problem-details.js';
 
 /** ADR-0107 §15: `#rrggbb` only; the API stores it in lower case. */
 const hexColorInput = z.string().regex(/^#[0-9a-fA-F]{6}$/).toLowerCase();
@@ -77,3 +78,60 @@ export const resolvedWidgetAppearanceSchema = z
   })
   .meta({ id: 'ResolvedWidgetAppearance' });
 export type ResolvedWidgetAppearance = z.infer<typeof resolvedWidgetAppearanceSchema>;
+
+/**
+ * One level of the widget appearance as the API keeps it (ADR-0107 §22): what a GET answers for the organization's or a product's own options. The same fields
+ * as the PUT body, already normalised (lower-case colours, no empty group), without a transform: an option left out is not set at this level and inherits.
+ */
+export const widgetAppearanceLevelSchema = z
+  .strictObject({
+    colors: z.strictObject({ light: z.strictObject(colorsShape(hexColor.optional())).optional(), dark: z.strictObject(colorsShape(hexColor.optional())).optional() }).optional(),
+    radius: radius.optional(),
+    font: widgetFontSchema.optional(),
+    variant: widgetVariantSchema.optional(),
+    tasu: z.boolean().optional(),
+    seal: z.boolean().optional(),
+    theme: widgetThemeSchema.optional(),
+    logo: z.strictObject({ light: widgetLogoRef.optional(), dark: widgetLogoRef.optional() }).optional(),
+  })
+  .meta({ id: 'WidgetAppearanceLevel' });
+export type WidgetAppearanceLevel = z.infer<typeof widgetAppearanceLevelSchema>;
+
+/**
+ * ADR-0107 §17, §22: a product's widget appearance for the panel: its own options (empty: it inherits everything), the organization's options (so the panel can
+ * say «Heredado de la organización» with the value) and the appearance resolved product > organization > Tasuke defaults.
+ */
+export const productWidgetAppearanceSchema = z
+  .object({ options: widgetAppearanceLevelSchema, organization: widgetAppearanceLevelSchema, resolved: resolvedWidgetAppearanceSchema })
+  .meta({ id: 'ProductWidgetAppearance' });
+export type ProductWidgetAppearance = z.infer<typeof productWidgetAppearanceSchema>;
+
+/** ADR-0107 §22: the organization's widget appearance for the panel: its options and the appearance they resolve to over the Tasuke defaults. */
+export const organizationWidgetAppearanceSchema = z
+  .object({ options: widgetAppearanceLevelSchema, resolved: resolvedWidgetAppearanceSchema })
+  .meta({ id: 'OrganizationWidgetAppearance' });
+export type OrganizationWidgetAppearance = z.infer<typeof organizationWidgetAppearanceSchema>;
+
+/** ADR-0107 §20: the pairs checked on save, foreground on background. */
+export const widgetContrastPairSchema = z.enum(['ink/surface', 'accentInk/accent', 'accent/surface', 'headerInk/headerBackground', 'ink/statusTint', 'edge/surface']).meta({ id: 'WidgetContrastPair' });
+
+/** One resolved pair that misses its ratio (4.5 for text, 3 for the edge), in one theme. The ratio is rounded down to two decimals. */
+export const widgetContrastViolationSchema = z
+  .object({ theme: z.enum(['light', 'dark']), pair: widgetContrastPairSchema, ratio: z.number().min(1).max(21), required: z.number() })
+  .meta({ id: 'WidgetContrastViolation' });
+export type WidgetContrastViolation = z.infer<typeof widgetContrastViolationSchema>;
+
+/** 422 `WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT` (ADR-0107 §20): the saved appearance, resolved, has pairs below their ratio; nothing was saved. */
+export const widgetAppearanceContrastProblemSchema = problemDetailsSchema
+  .extend({ code: z.literal('WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT'), violations: z.array(widgetContrastViolationSchema).min(1) })
+  .meta({ id: 'WidgetAppearanceContrastProblem' });
+export type WidgetAppearanceContrastProblem = z.infer<typeof widgetAppearanceContrastProblemSchema>;
+
+/** 422 `WIDGET_APPEARANCE_BREAKS_PRODUCTS` (ADR-0107 §22): the organization's appearance would leave these inheriting products without contrast; nothing was saved. */
+export const widgetAppearanceBreaksProductsProblemSchema = problemDetailsSchema
+  .extend({
+    code: z.literal('WIDGET_APPEARANCE_BREAKS_PRODUCTS'),
+    products: z.array(z.object({ productId: z.string(), productName: z.string(), violations: z.array(widgetContrastViolationSchema).min(1) })).min(1),
+  })
+  .meta({ id: 'WidgetAppearanceBreaksProductsProblem' });
+export type WidgetAppearanceBreaksProductsProblem = z.infer<typeof widgetAppearanceBreaksProductsProblemSchema>;

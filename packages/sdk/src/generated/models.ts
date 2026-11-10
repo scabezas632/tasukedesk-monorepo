@@ -3737,6 +3737,147 @@ export interface OpenTicketRequest {
   topicId?: string;
 }
 
+export type WidgetFont = typeof WidgetFont[keyof typeof WidgetFont];
+
+
+export const WidgetFont = {
+  brand: 'brand',
+  host: 'host',
+} as const;
+
+export type WidgetTheme = typeof WidgetTheme[keyof typeof WidgetTheme];
+
+
+export const WidgetTheme = {
+  light: 'light',
+  dark: 'dark',
+  auto: 'auto',
+} as const;
+
+export type WidgetVariant = typeof WidgetVariant[keyof typeof WidgetVariant];
+
+
+export const WidgetVariant = {
+  case: 'case',
+  chat: 'chat',
+} as const;
+
+export type WidgetAppearanceLevelColorsDark = {
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accent?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accentInk?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  edge?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerBackground?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerInk?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  ink?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  surface?: string;
+};
+
+export type WidgetAppearanceLevelColorsLight = {
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accent?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accentInk?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  edge?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerBackground?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerInk?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  ink?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  surface?: string;
+};
+
+export type WidgetAppearanceLevelColors = {
+  dark?: WidgetAppearanceLevelColorsDark;
+  light?: WidgetAppearanceLevelColorsLight;
+};
+
+export type WidgetAppearanceLevelLogo = {
+  /** @pattern ^[A-Za-z0-9_-]{1,128}$ */
+  dark?: string;
+  /** @pattern ^[A-Za-z0-9_-]{1,128}$ */
+  light?: string;
+};
+
+export interface WidgetAppearanceLevel {
+  colors?: WidgetAppearanceLevelColors;
+  font?: WidgetFont;
+  logo?: WidgetAppearanceLevelLogo;
+  /**
+     * @minimum 0
+     * @maximum 24
+     */
+  radius?: number;
+  seal?: boolean;
+  tasu?: boolean;
+  theme?: WidgetTheme;
+  variant?: WidgetVariant;
+}
+
+export interface ResolvedWidgetColors {
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accent: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accentInk: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  edge: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerBackground: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerInk: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  ink: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  surface: string;
+}
+
+export type ResolvedWidgetAppearanceColors = {
+  dark: ResolvedWidgetColors;
+  light: ResolvedWidgetColors;
+};
+
+export type ResolvedWidgetAppearanceLogo = {
+  /**
+     * @nullable
+     * @pattern ^[A-Za-z0-9_-]{1,128}$
+     */
+  dark: string | null;
+  /**
+     * @nullable
+     * @pattern ^[A-Za-z0-9_-]{1,128}$
+     */
+  light: string | null;
+};
+
+export interface ResolvedWidgetAppearance {
+  colors: ResolvedWidgetAppearanceColors;
+  font: WidgetFont;
+  logo: ResolvedWidgetAppearanceLogo;
+  /**
+     * @minimum 0
+     * @maximum 24
+     */
+  radius: number;
+  seal: boolean;
+  tasu: boolean;
+  theme: WidgetTheme;
+  variant: WidgetVariant;
+}
+
+export interface OrganizationWidgetAppearance {
+  options: WidgetAppearanceLevel;
+  resolved: ResolvedWidgetAppearance;
+}
+
 export type OwnMcpGrantClient = typeof OwnMcpGrantClient[keyof typeof OwnMcpGrantClient];
 
 
@@ -3765,7 +3906,7 @@ export interface OwnMcpGrants {
 export interface ProblemDetails {
   code?: string;
   detail: string;
-  /** @pattern ^[A-Za-z][A-Za-z0-9]*$ */
+  /** @pattern ^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$ */
   field?: string;
   instance: string;
   /** @pattern ^[A-Z][A-Z0-9_]*$ */
@@ -4109,6 +4250,12 @@ export interface ProductSla {
   /** @maxItems 20 */
   levelTargets: ProductSlaLevelTargetsItem[];
   pauseOnHold: boolean;
+}
+
+export interface ProductWidgetAppearance {
+  options: WidgetAppearanceLevel;
+  organization: WidgetAppearanceLevel;
+  resolved: ResolvedWidgetAppearance;
 }
 
 export interface ProvideEscalationInformationRequest {
@@ -7010,7 +7157,7 @@ export interface ValidationProblemDetails {
   detail: string;
   /** @minItems 1 */
   errors: ValidationProblemDetailsErrorsItem[];
-  /** @pattern ^[A-Za-z][A-Za-z0-9]*$ */
+  /** @pattern ^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$ */
   field?: string;
   instance: string;
   /** @pattern ^[A-Z][A-Z0-9_]*$ */
@@ -7023,6 +7170,142 @@ export interface ValidationProblemDetails {
   title: string;
   traceId?: string;
   type: string;
+}
+
+export type WidgetAppearanceBreaksProductsProblemCode = typeof WidgetAppearanceBreaksProductsProblemCode[keyof typeof WidgetAppearanceBreaksProductsProblemCode];
+
+
+export const WidgetAppearanceBreaksProductsProblemCode = {
+  WIDGET_APPEARANCE_BREAKS_PRODUCTS: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS',
+} as const;
+
+export type WidgetContrastPair = typeof WidgetContrastPair[keyof typeof WidgetContrastPair];
+
+
+export const WidgetContrastPair = {
+  'ink/surface': 'ink/surface',
+  'accentInk/accent': 'accentInk/accent',
+  'accent/surface': 'accent/surface',
+  'headerInk/headerBackground': 'headerInk/headerBackground',
+  'ink/statusTint': 'ink/statusTint',
+  'edge/surface': 'edge/surface',
+} as const;
+
+export type WidgetContrastViolationTheme = typeof WidgetContrastViolationTheme[keyof typeof WidgetContrastViolationTheme];
+
+
+export const WidgetContrastViolationTheme = {
+  light: 'light',
+  dark: 'dark',
+} as const;
+
+export interface WidgetContrastViolation {
+  pair: WidgetContrastPair;
+  /**
+     * @minimum 1
+     * @maximum 21
+     */
+  ratio: number;
+  required: number;
+  theme: WidgetContrastViolationTheme;
+}
+
+export type WidgetAppearanceBreaksProductsProblemProductsItem = {
+  productId: string;
+  productName: string;
+  /** @minItems 1 */
+  violations: WidgetContrastViolation[];
+};
+
+export interface WidgetAppearanceBreaksProductsProblem {
+  code: WidgetAppearanceBreaksProductsProblemCode;
+  detail: string;
+  /** @pattern ^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$ */
+  field?: string;
+  instance: string;
+  /** @minItems 1 */
+  products: WidgetAppearanceBreaksProductsProblemProductsItem[];
+  /** @pattern ^[A-Z][A-Z0-9_]*$ */
+  reason?: string;
+  /**
+     * @minimum 400
+     * @maximum 599
+     */
+  status: number;
+  title: string;
+  traceId?: string;
+  type: string;
+}
+
+export type WidgetAppearanceContrastProblemCode = typeof WidgetAppearanceContrastProblemCode[keyof typeof WidgetAppearanceContrastProblemCode];
+
+
+export const WidgetAppearanceContrastProblemCode = {
+  WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT',
+} as const;
+
+export interface WidgetAppearanceContrastProblem {
+  code: WidgetAppearanceContrastProblemCode;
+  detail: string;
+  /** @pattern ^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$ */
+  field?: string;
+  instance: string;
+  /** @pattern ^[A-Z][A-Z0-9_]*$ */
+  reason?: string;
+  /**
+     * @minimum 400
+     * @maximum 599
+     */
+  status: number;
+  title: string;
+  traceId?: string;
+  type: string;
+  /** @minItems 1 */
+  violations: WidgetContrastViolation[];
+}
+
+export interface WidgetColorOptions {
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  accent?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  accentInk?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  edge?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  headerBackground?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  headerInk?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  ink?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  surface?: string;
+}
+
+export type WidgetAppearanceOptionsColors = {
+  dark?: WidgetColorOptions;
+  light?: WidgetColorOptions;
+};
+
+export type WidgetAppearanceOptionsLogo = {
+  /** @pattern ^[A-Za-z0-9_-]{1,128}$ */
+  dark?: string;
+  /** @pattern ^[A-Za-z0-9_-]{1,128}$ */
+  light?: string;
+};
+
+export interface WidgetAppearanceOptions {
+  colors?: WidgetAppearanceOptionsColors;
+  font?: WidgetFont;
+  logo?: WidgetAppearanceOptionsLogo;
+  /**
+     * @minimum 0
+     * @maximum 24
+     */
+  radius?: number;
+  seal?: boolean;
+  tasu?: boolean;
+  theme?: WidgetTheme;
+  variant?: WidgetVariant;
 }
 
 export type WorkflowCanvasEdgesItem = {

@@ -1,0 +1,27 @@
+import type { ProductWidgetAppearanceRow, ProductWidgetAppearances } from '../../installation/application/ports/product-widget-appearances.js';
+import type { TenantScopedCollection } from '../../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { fromBinary } from '../../shared/infrastructure/persistence/uuid-binary.js';
+import { parseWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
+import type { WidgetAppearanceOptions } from '../../shared/kernel/widget-appearance.js';
+import type { ProductDoc, WidgetAppearanceDoc } from './persistence/product.schema.js';
+
+/** Stored options are what the kernel parser produced; parsed again on read, so anything else is corruption, not a business outcome. */
+function optionsOf(doc: WidgetAppearanceDoc | null | undefined): WidgetAppearanceOptions {
+  if (doc === null || doc === undefined) return {};
+  const parsed = parseWidgetAppearance(doc);
+  if (parsed.isErr()) throw new Error('The product has a corrupt widget appearance');
+  return parsed.unwrap();
+}
+
+/**
+ * Implements installation's `ProductWidgetAppearances` (ADR-0107 §22) behind the tenant chokepoint: the id, name and own widget options of every product of the
+ * organization of the request (a few dozen at most), nothing else of them. Oldest first, the order of their ids.
+ */
+export class MongoProductWidgetAppearances implements ProductWidgetAppearances {
+  constructor(private readonly products: TenantScopedCollection<ProductDoc>) {}
+
+  async all(): Promise<readonly ProductWidgetAppearanceRow[]> {
+    const docs = await this.products.find({}, { projection: { _id: 1, name: 1, widgetAppearance: 1 }, sort: { _id: 1 } });
+    return docs.map((doc) => ({ productId: fromBinary(doc._id), productName: doc.name, options: optionsOf(doc.widgetAppearance) }));
+  }
+}

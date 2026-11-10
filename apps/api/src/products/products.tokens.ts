@@ -71,3 +71,7 @@ export const SIGNATURE_FILE_STORE = Symbol('SignatureFileStore');
 export const SIGNATURE_ATTACHMENT_DEPS = Symbol('SignatureAttachmentDeps');
 /** What products offers installation: an implementation of its `SignatureFileExpiryPreview` (ADR-0072 §10: the signature files the retention preview counts). */
 export const SIGNATURE_FILE_EXPIRY_PREVIEW = Symbol('SignatureFileExpiryPreview');
+/** What products offers installation: an implementation of its `ProductWidgetAppearances` (ADR-0107 §22: every product's own options, checked on an organization change). */
+export const PRODUCT_WIDGET_APPEARANCES = Symbol('ProductWidgetAppearances');
+/** `OrganizationWidgetAppearanceReader` (ADR-0107 §22): the organization's widget options, over installation's `WidgetAppearanceSettings`. */
+export const ORGANIZATION_WIDGET_APPEARANCE_READER = Symbol('OrganizationWidgetAppearanceReader');
