@@ -4,8 +4,9 @@ export const MCP_SCOPES = [MCP_TICKETS_SCOPE] as const;
 export type McpScope = (typeof MCP_SCOPES)[number];
 
 /**
- * Claude web and Desktop (ADR-0103 §5). The exact URL of claude.ai's client metadata document is UNVERIFIED («Lo verificado»: the spike confirms it); if it
- * differs, this constant is the one line to change, and plan B (a pre-registered client id, `MCP_CLAUDE_CLIENT_ID`) enters the same entry meanwhile.
+ * Claude web and Desktop (ADR-0103 §5). The URL of claude.ai's client metadata document was verified on 2026-11-10: Claude Desktop connected to the
+ * staging pilot through it, with no `MCP_CLAUDE_CLIENT_ID`. If it ever changes, this constant is the one line to change, and plan B (a pre-registered
+ * client id, `MCP_CLAUDE_CLIENT_ID`) enters the same entry meanwhile.
  */
 export const CLAUDE_WEB_CLIENT_ID = 'https://claude.ai/oauth/mcp-oauth-client-metadata';
 /** Claude Code's client metadata document (ADR-0103 §5, verified in its documentation). */

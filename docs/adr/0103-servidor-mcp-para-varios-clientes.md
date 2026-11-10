@@ -65,7 +65,7 @@ Se consultaron las fuentes oficiales el 2026-11-07; lo que no dicen queda marcad
 | Claude: herramientas | Las herramientas necesitan `title` y `readOnlyHint` o `destructiveHint`; las de solo lectura pueden ejecutarse sin confirmación por llamada (criterio de revisión del directorio; para conectores propios, **sin verificar**). Unos 150 000 caracteres por resultado y 240 s por llamada | [review-criteria](https://claude.com/docs/connectors/building/review-criteria.md), [building](https://claude.com/docs/connectors/building/index.md) |
 | Claude Code | `claude mcp add --transport http <name> <url>` y luego `/mcp`. Detecta CIMD con los metadatos en `https://claude.ai/oauth/claude-code-client-metadata`; si no, DCR; o un `--client-id` prerregistrado. Redirección por loopback `http://localhost:<port>/callback` con puerto aleatorio: el servidor de autorización debe aceptar `http://localhost/callback` y `http://127.0.0.1/callback` sin mirar el puerto. Resultados recortados a 25 000 tokens (`MAX_MCP_OUTPUT_TOKENS`). El tráfico sale de la máquina del usuario (deducido, **sin verificar**) | [Claude Code MCP](https://code.claude.com/docs/en/mcp) |
 | Datos en Anthropic | Retención y uso para entrenamiento de los resultados de las herramientas: **sin verificar** en fuentes primarias | — |
-| CIMD de claude.ai | La URL exacta de los metadatos del cliente que usa claude.ai web: **sin verificar** (se confirma en el spike) | — |
+| CIMD de claude.ai | La URL de los metadatos del cliente que usan claude.ai web y Claude Desktop, `https://claude.ai/oauth/mcp-oauth-client-metadata`: **verificada el 2026-11-10** con Claude Desktop contra el piloto de staging (0.8.1), sin `MCP_CLAUDE_CLIENT_ID` | — |
 
 ### Lo que hay hoy en el código (verificado en main, 2026-11-07)
 - **Tokens propios de los agentes:** Tasuke ya firma sus tokens de acceso
@@ -247,7 +247,7 @@ emisor y una audiencia exclusivos del MCP. Los nombres marcados *(propuesto)* to
   - **Sin SSRF:** el servidor no busca URLs arbitrarias; la lista basta para validar. Si busca el documento para
     confirmarlo, solo una URL de la lista, por el cliente HTTP protegido de ADR-0046 §9, con tope de tamaño, tiempo de
     espera y caché.
-  - **Plan B**, si el CIMD de claude.ai no sirve (sin verificar, «Lo verificado»): un client id público prerregistrado,
+  - **Plan B**, si el CIMD de claude.ai deja de servir (se verificó el 2026-11-10, «Lo verificado»): un client id público prerregistrado,
     que el agente escribe en la configuración avanzada de Claude (Claude admite un client id manual). Es otra forma de
     entrar a la misma lista, no un registro abierto.
   - Sumar un cliente de IA es sumar una entrada a la lista (código o configuración).
@@ -380,7 +380,7 @@ emisor y una audiencia exclusivos del MCP. Los nombres marcados *(propuesto)* to
 1. **Spike:** conectar claude.ai, Desktop y Claude Code a un servidor de autorización en staging. Confirmar el
    descubrimiento con la PRM de camino insertado, las URLs de CIMD (o el plan B del punto 5), las versiones del
    protocolo, el comportamiento de `readOnlyHint` en conectores propios y el del refresh.
-   - **Verificado el 2026-11-10:** con 0.8.1 en staging, el dueño del producto conectó Claude de verdad. El cliente
+   - **Verificado el 2026-11-10:** con 0.8.1 en staging, el dueño del producto conectó Claude Desktop de verdad. El cliente
      descubrió el servidor de autorización por la PRM de camino insertado y entró por los metadatos de cliente de la
      lista cerrada (punto 5), sin `MCP_CLAUDE_CLIENT_ID`. Siguen por confirmar los demás puntos del spike, cliente por
      cliente (versiones del protocolo, `readOnlyHint` y el refresh), y la prueba con Slackbot.

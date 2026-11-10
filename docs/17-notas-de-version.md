@@ -53,8 +53,9 @@ Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actu
 ### Limitaciones conocidas (0.8.1)
 
 - Siguen las [limitaciones de 0.8.0](#limitaciones-conocidas-080), salvo la de Claude en el kit y en el chart.
-- **Claude, probado con el cliente real** (2026-11-10, después de publicar): en staging, una conexión real de Claude
-  funcionó sin `MCP_CLAUDE_CLIENT_ID`, así que la dirección de los metadatos de cliente de claude.ai sirve. Siguen
+- **Claude, probado con el cliente real** (2026-11-10, después de publicar): en staging, Claude Desktop se conectó sin
+  `MCP_CLAUDE_CLIENT_ID`, así que la dirección de los metadatos de cliente de claude.ai, que comparten claude.ai web y
+  Desktop, sirve. Claude Code no se probó. Siguen
   pendientes la prueba con Slack de [ADR-0077](adr/0077-servidor-mcp-de-solo-lectura-para-slackbot.md) y los demás
   puntos del «Rollout» de [ADR-0103](adr/0103-servidor-mcp-para-varios-clientes.md).
 
