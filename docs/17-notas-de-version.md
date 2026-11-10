@@ -12,6 +12,55 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.8.2 — 2026-11-10
+
+Publicada desde la etiqueta `v0.8.2` (commit `42665fa2`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+Corrige la descarga de los adjuntos del importador de Zendesk: ninguna funcionaba. Solo cambia la API: sin migraciones,
+sin variables nuevas y sin cambios en el panel ni en el chart.
+
+### Qué trae
+
+- **Los adjuntos de Zendesk se descargan** ([ADR-0078](adr/0078-importador-de-tickets-desde-zendesk.md) §8). El
+  importador pedía cada archivo con `Accept: application/json`. Zendesk redirige la descarga a su red de contenidos
+  (`*.zdusercontent.com`), que responde `406` a ese encabezado, así que todos los archivos quedaban en el informe como
+  `unavailable`. Ahora las descargas piden `Accept: */*` en cada salto, y las llamadas a la API de Zendesk siguen
+  pidiendo JSON. Vale para la importación desde el panel, para `import zendesk` y para `import zendesk --resync`.
+- **Una prueba con fecha fija** vencía el 2026-11-10 a las 12:00 UTC y desde entonces fallaba siempre: ahora usa un
+  vencimiento lejano. No cambia el producto.
+
+### Cambios que rompen
+
+Ninguno.
+
+### Actualizar desde 0.8.1
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)).
+
+- **Sin migraciones ni variables nuevas.** En Kubernetes se puede desplegar con `RollingUpdate`: la 0.8.2 no agrega
+  tipos de evento.
+- **Los archivos que no se importaron antes siguen sin estar.** Una nueva pasada de importación no vuelve a pedir los
+  comentarios ya importados, y `import zendesk --resync` toma cada mensaje una sola vez
+  ([ADR-0106](adr/0106-resincronizacion-de-comentarios-ya-importados-desde-zendesk.md) §4). El informe de cada corrida
+  lista esos archivos en `attachmentsSkipped`, con su comentario.
+- **Desde 0.8.0 o 0.7.0:** vale lo de [«Actualizar desde 0.8.0»](#actualizar-desde-080) y, desde 0.7.0, lo de
+  [«Actualizar desde 0.7.0»](#actualizar-desde-070) y sus «Cambios que rompen».
+
+### Limitaciones conocidas (0.8.2)
+
+- Siguen las [limitaciones de 0.8.1](#limitaciones-conocidas-081).
+- Los adjuntos que una importación o una resincronización anterior dejó como `unavailable` no se recuperan solos.
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.8.2` (`sha256:2c5a4659ccfe02c647271b5cfff3e9ee09c9954d986c32b9b47f49d059e94ec3`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.8.2` (`sha256:5d760d44575bb56605ac405c1b71ea39b151283264def58f4d298b33527ab6a5`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.8.2` (`sha256:ed20939ecfdd62f04e11e5d4e08658724cea9c2f00b6f048797b69f1ade01d99`) |
+
 ## 0.8.1 — 2026-11-09
 
 Publicada desde la etiqueta `v0.8.1` (commit `edb19552`). Las referencias de las imágenes y del chart están en
