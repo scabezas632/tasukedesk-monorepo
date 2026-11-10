@@ -1,0 +1,10 @@
+# Breaking changes of /v1 accepted against the v0.7.0 release (ADR-0016).
+# Applied by the openapi-compatibility job of ci.yml only when the comparison base is the v0.7.0 tag.
+# oasdiff ignores an ERR finding when one line holds its method, its path and its full text.
+# Every line must be reviewed in the next release commit and listed in docs/17 under "Cambios que rompen".
+# Do not add lines to this file for a later base: a later break needs its own file for its own base tag.
+# ADR-0102 §6: an agent is told when their display name changed (on a sign-in or by an administrator) or an administrator
+# removed their picture. Two more kinds of notification in the agent's own inbox, which the panel of the same release
+# shows. Accepted by the product owner on 2026-11-09.
+GET /v1/me/notifications added the new `AGENT_AVATAR_REMOVED` enum value to the `items/items/kind` response property for the response status `200`
+GET /v1/me/notifications added the new `AGENT_RENAMED` enum value to the `items/items/kind` response property for the response status `200`
