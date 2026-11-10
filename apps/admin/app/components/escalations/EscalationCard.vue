@@ -9,6 +9,7 @@ import { formatDateTime } from '../../utils/format';
 import { LEVEL_SLA_TITLES, slaBadgeTitle, takenLateAt } from '../../utils/sla-badge';
 import SlaBadge from '../sla/SlaBadge.vue';
 import SlaPolicy from '../sla/SlaPolicy.vue';
+import LinkedText from '../tickets/LinkedText.vue';
 import UiButton from '../ui/UiButton.vue';
 import EscalationComposer from './EscalationComposer.vue';
 import EscalationStateChip from './EscalationStateChip.vue';
@@ -250,14 +251,14 @@ const hasTickets = (slots: Record<string, unknown>): boolean => slots.ticket !==
           <dd
             class="escalation__text"
             data-part="reason"
-          >{{ escalation.reason }}</dd>
+          ><LinkedText :text="escalation.reason" /></dd>
         </div>
         <div class="escalation__fact">
           <dt class="label-caps">{{ t('escalations.card.summary') }}</dt>
           <dd
             class="escalation__text"
             data-part="summary"
-          >{{ escalation.summary }}</dd>
+          ><LinkedText :text="escalation.summary" /></dd>
         </div>
       </dl>
 

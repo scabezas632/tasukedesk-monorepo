@@ -6,6 +6,7 @@ import { cellText } from '../../utils/directory';
 import { REDIRECT_LIMIT, escalationCapabilities, escalationTimeline } from '../../utils/escalations';
 import type { DialogActionKind } from '../../utils/escalations';
 import { formatDateTime } from '../../utils/format';
+import LinkedText from '../tickets/LinkedText.vue';
 import UiButton from '../ui/UiButton.vue';
 import EscalationInternalText from './EscalationInternalText.vue';
 
@@ -71,7 +72,7 @@ const anyAction = computed(() => capabilities.value.take || capabilities.value.r
       <dd
         class="row__text"
         data-part="reason"
-      >{{ escalation.reason }}</dd>
+      ><LinkedText :text="escalation.reason" /></dd>
     </div>
     <div
       v-if="latest !== undefined"
@@ -88,7 +89,7 @@ const anyAction = computed(() => capabilities.value.take || capabilities.value.r
           <p
             v-if="latest.text !== null"
             class="row__text row__text--clamped"
-          >{{ latest.text }}</p>
+          ><LinkedText :text="latest.text" /></p>
         </component>
       </dd>
     </div>

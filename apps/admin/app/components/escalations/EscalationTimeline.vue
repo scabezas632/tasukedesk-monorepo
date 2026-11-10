@@ -6,12 +6,14 @@ import { cellText } from '../../utils/directory';
 import { escalationTimeline } from '../../utils/escalations';
 import type { EscalationTimelineItem } from '../../utils/escalations';
 import { formatDateTime } from '../../utils/format';
+import LinkedText from '../tickets/LinkedText.vue';
 
 /**
  * The activity of an escalation as one conversation, oldest first (`escalationTimeline`), read like the ticket's: the team it is at speaks in the first column, the help desk in its own
  * indented one (its answers, its notes); a note is an internal-note card, a redirect and the closure are quiet lines of the history. The question waiting for the help desk sits in its
  * place in the thread, on the same internal-note card, saying in words that it stays inside (`pending-question`, golden rules 1 and 2). The default slot is the foot of the activity (the composer); with it the activity shows even
  * before anyone wrote. Each entry names its kind: `questions` (a question or its answer), `notes`, `legs` (a redirect), `closure`. Nothing of the customer is shown (golden rule 7).
+ * What people wrote (questions, answers, notes, the reason of a redirect, the closing words) shows its bare web addresses as links through `/redirect` (ADR-0108 §2, `LinkedText`).
  */
 const props = defineProps<{ escalation: Pick<Escalation, 'state' | 'ownerTeamId' | 'legs' | 'informationRequests' | 'notes' | 'closure'>; lookup: Lookup; headingLevel: number }>();
 defineSlots<{ default?: () => unknown }>();
@@ -79,7 +81,7 @@ watch(
                 :datetime="item.at"
               >{{ date(item.at) }}</time>
             </header>
-            <p class="message__body">{{ item.request.question }}</p>
+            <p class="message__body"><LinkedText :text="item.request.question" /></p>
             <p class="note__waiting">{{ t('escalations.card.awaitingAnswer') }}</p>
           </article>
           <article
@@ -94,7 +96,7 @@ watch(
                 :datetime="item.at"
               >{{ date(item.at) }}</time>
             </header>
-            <p class="message__body">{{ item.request.question }}</p>
+            <p class="message__body"><LinkedText :text="item.request.question" /></p>
             <p
               v-if="item.request.answer === null"
               class="message__waiting"
@@ -118,7 +120,7 @@ watch(
             <p
               class="message__body"
               data-part="answer"
-            >{{ item.request.answer }}</p>
+            ><LinkedText :text="item.request.answer ?? ''" /></p>
           </article>
           <article
             v-else-if="item.kind === 'note'"
@@ -136,7 +138,7 @@ watch(
                 :datetime="item.at"
               >{{ date(item.at) }}</time>
             </header>
-            <p class="message__body">{{ item.note.body }}</p>
+            <p class="message__body"><LinkedText :text="item.note.body" /></p>
           </article>
           <div
             v-else-if="item.kind === 'redirect'"
@@ -150,7 +152,7 @@ watch(
               v-if="item.leg.reason"
               class="fact__text"
             >
-              {{ t('escalations.card.redirectReason', { reason: item.leg.reason }) }}
+              <LinkedText :text="t('escalations.card.redirectReason', { reason: item.leg.reason })" />
             </p>
           </div>
           <div
@@ -158,7 +160,7 @@ watch(
             class="fact fact--closure"
           >
             <p class="fact__lead">{{ t(`escalations.card.closure.${item.closure.kind}`, { agent: agent(item.closure.by), date: date(item.closure.at) }) }}</p>
-            <p class="fact__text fact__text--ink">{{ item.closure.text }}</p>
+            <p class="fact__text fact__text--ink"><LinkedText :text="item.closure.text" /></p>
           </div>
         </li>
       </ol>
