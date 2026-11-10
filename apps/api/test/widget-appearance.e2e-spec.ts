@@ -148,7 +148,8 @@ describe('the widget appearance: /v1/installation/widget-appearance and /v1/prod
     const problem = widgetAppearanceBreaksProductsProblemSchema.parse(res.body);
     expect(problem.products.map((product) => [product.productId, product.productName])).toEqual([[productId, 'Billing']]);
     expect(problem.products[0]?.violations).toContainEqual(expect.objectContaining({ theme: 'light', pair: 'ink/surface' }));
-    expect(await connection().collection('widget_appearance_settings').countDocuments({})).toBe(0);
+    // The product's own save bumped the per-tenant revision (its document holds only that); the organization's options were never saved.
+    expect(await connection().collection('widget_appearance_settings').countDocuments({ appearance: { $exists: true } })).toBe(0);
     expect(await connection().collection('outbox').countDocuments({ type: 'installation.widget-appearance-configured' })).toBe(0);
   });
 

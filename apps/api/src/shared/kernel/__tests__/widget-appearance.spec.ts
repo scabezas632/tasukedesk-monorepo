@@ -4,10 +4,12 @@ import { InvalidWidgetAppearanceError } from '../../../products/domain/product.e
 import { contrastRatio, parseHexColor } from '../color-contrast.js';
 import type { WidgetAppearanceOptions } from '../widget-appearance.js';
 import {
+  canonicalJson,
   contrastViolations,
   DEFAULT_WIDGET_APPEARANCE,
   parseWidgetAppearance,
   resolveWidgetAppearance,
+  sameWidgetAppearance,
   WidgetContrastPair,
   WidgetLogoRef,
 } from '../widget-appearance.js';
@@ -192,6 +194,32 @@ describe('widget appearance (ADR-0107 §15, §19–22)', () => {
       expect(pairs).toContainEqual(['dark', WidgetContrastPair.INK_ON_SURFACE, 4.5]);
       expect(pairs).toContainEqual(['dark', WidgetContrastPair.INK_ON_STATUS_TINT, 4.5]);
       expect(pairs.every(([theme]) => theme === 'dark')).toBe(true);
+    });
+  });
+
+  describe('sameWidgetAppearance', () => {
+    const reordered = {
+      logo: { dark: 'b-2', light: 'a-1' },
+      theme: 'dark',
+      colors: { dark: { ink: '#e8eaf4' }, light: { headerInk: '#ffffff', accent: '#0f766e' } },
+      radius: 4,
+    } as unknown as WidgetAppearanceOptions;
+    const ordered = { colors: { light: { accent: '#0f766e', headerInk: '#ffffff' }, dark: { ink: '#e8eaf4' } }, radius: 4, theme: 'dark', logo: { light: 'a-1', dark: 'b-2' } } as unknown as WidgetAppearanceOptions;
+
+    it('is true for the same options written in another key order, at every depth', () => {
+      expect(JSON.stringify(reordered)).not.toBe(JSON.stringify(ordered));
+      expect(sameWidgetAppearance(reordered, ordered)).toBe(true);
+    });
+
+    it('is false when one value differs, or when an option is set on one side only', () => {
+      expect(sameWidgetAppearance(ordered, { ...ordered, radius: 5 })).toBe(false);
+      expect(sameWidgetAppearance({}, { radius: 4 })).toBe(false);
+      expect(sameWidgetAppearance({}, {})).toBe(true);
+    });
+
+    it('writes canonical JSON: keys sorted at every depth, arrays kept in order', () => {
+      expect(canonicalJson({ b: 1, a: { d: [2, { z: 1, y: null }], c: 'x' } })).toBe('{"a":{"c":"x","d":[2,{"y":null,"z":1}]},"b":1}');
+      expect(canonicalJson(reordered)).toBe(canonicalJson(ordered));
     });
   });
 

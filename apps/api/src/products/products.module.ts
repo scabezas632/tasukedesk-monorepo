@@ -15,9 +15,12 @@ import type { WidgetAppearanceSettings } from '../installation/application/ports
 import type { ProductWidgetAppearances } from '../installation/application/ports/product-widget-appearances.js';
 import { WIDGET_APPEARANCE_SETTINGS } from '../installation/installation.tokens.js';
 import { WidgetAppearanceSettingsModule } from '../installation/widget-appearance-settings.module.js';
-import { InstallationWidgetAppearanceReader } from './infrastructure/installation-widget-appearance.reader.js';
+import { InstallationWidgetAppearanceReader, InstallationWidgetAppearanceRevision } from './infrastructure/installation-widget-appearance.reader.js';
 import { MongoProductWidgetAppearances } from './infrastructure/product-widget-appearances.js';
-import { ORGANIZATION_WIDGET_APPEARANCE_READER, PRODUCT_WIDGET_APPEARANCES } from './products.tokens.js';
+import { ProductsPublicWidgetAppearanceDirectory } from './infrastructure/public-widget-appearance.directory.js';
+import { GetPublicWidgetAppearance } from './application/public-widget-appearance.js';
+import type { OrganizationWidgetAppearanceReader } from './application/product-widget-appearance.js';
+import { ORGANIZATION_WIDGET_APPEARANCE_READER, PRODUCT_WIDGET_APPEARANCES, WIDGET_APPEARANCE_REVISION } from './products.tokens.js';
 import { TICKET_SIGNATURE_FILES_IN_USE_READER, TICKET_TEAM_OWNERSHIP_READER } from '../ticketing/ticketing.tokens.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
@@ -178,6 +181,14 @@ class ProductsHandlerRegistration implements OnModuleInit {
       useFactory: (settings: WidgetAppearanceSettings) => new InstallationWidgetAppearanceReader(settings),
       inject: [WIDGET_APPEARANCE_SETTINGS],
     },
+    // ADR-0107 §18: the public read of the resolved appearance by the widget's product-key (the tenant of the key stamped before anything is read).
+    {
+      provide: GetPublicWidgetAppearance,
+      useFactory: (products: ProductRepository, tenants: TenantResolver, organization: OrganizationWidgetAppearanceReader) =>
+        new GetPublicWidgetAppearance(new ProductsPublicWidgetAppearanceDirectory(products, tenants), organization),
+      inject: [PRODUCT_REPOSITORY, TENANT_RESOLVER, ORGANIZATION_WIDGET_APPEARANCE_READER],
+    },
+    { provide: WIDGET_APPEARANCE_REVISION, useFactory: (settings: WidgetAppearanceSettings) => new InstallationWidgetAppearanceRevision(settings), inject: [WIDGET_APPEARANCE_SETTINGS] },
     {
       provide: PRODUCT_WIDGET_APPEARANCES,
       useFactory: (model: Model<ProductDoc>, tenants: TenantContext): ProductWidgetAppearances => new MongoProductWidgetAppearances(new TenantScopedCollection(model, tenants)),
@@ -310,6 +321,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
     ProductsHandlerRegistration,
   ],
   exports: [
+    GetPublicWidgetAppearance,
     CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, RenameProduct, RenameTeam,
     TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_EXPIRY_PREVIEW, SIGNATURE_FILES_IN_USE_READER, PRODUCT_WIDGET_APPEARANCES,
     TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,

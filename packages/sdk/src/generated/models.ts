@@ -4271,6 +4271,37 @@ export interface PublicTenant {
   slug: string;
 }
 
+export type PublicWidgetAppearanceColors = {
+  dark: ResolvedWidgetColors;
+  light: ResolvedWidgetColors;
+};
+
+/**
+ * The public URL of the logo for each theme, or null when there is none. Always null until the API serves logos.
+ */
+export type PublicWidgetAppearanceLogo = {
+  /** @nullable */
+  dark: string | null;
+  /** @nullable */
+  light: string | null;
+};
+
+export interface PublicWidgetAppearance {
+  colors: PublicWidgetAppearanceColors;
+  font: WidgetFont;
+  /** The public URL of the logo for each theme, or null when there is none. Always null until the API serves logos. */
+  logo: PublicWidgetAppearanceLogo;
+  /**
+     * @minimum 0
+     * @maximum 24
+     */
+  radius: number;
+  seal: boolean;
+  tasu: boolean;
+  theme: WidgetTheme;
+  variant: WidgetVariant;
+}
+
 /**
  * @nullable
  */

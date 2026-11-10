@@ -75,3 +75,7 @@ export const SIGNATURE_FILE_EXPIRY_PREVIEW = Symbol('SignatureFileExpiryPreview'
 export const PRODUCT_WIDGET_APPEARANCES = Symbol('ProductWidgetAppearances');
 /** `OrganizationWidgetAppearanceReader` (ADR-0107 §22): the organization's widget options, over installation's `WidgetAppearanceSettings`. */
 export const ORGANIZATION_WIDGET_APPEARANCE_READER = Symbol('OrganizationWidgetAppearanceReader');
+/** `WidgetAppearanceRevision` (ADR-0107 §22): the per-tenant revision a product's save bumps, kept on installation's `WidgetAppearanceSettings` document. */
+export const WIDGET_APPEARANCE_REVISION = Symbol('WidgetAppearanceRevision');
+/** The flood guard of the public widget appearance read (ADR-0107 §18), per client address: a `RateLimiter` of its own. */
+export const WIDGET_APPEARANCE_RATE_LIMITER = Symbol('WidgetAppearanceRateLimiter');

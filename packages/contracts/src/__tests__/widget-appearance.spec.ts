@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   organizationWidgetAppearanceSchema,
   productWidgetAppearanceSchema,
+  publicWidgetAppearanceSchema,
   resolvedWidgetAppearanceSchema,
   widgetAppearanceBreaksProductsProblemSchema,
   widgetAppearanceContrastProblemSchema,
@@ -134,6 +135,21 @@ describe('widget appearance (ADR-0107 §15, §22)', () => {
       ['an unknown theme', { ...violation, theme: 'auto' }],
     ])('rejects %s', (_, bad) => {
       expect(widgetAppearanceContrastProblemSchema.safeParse({ ...problem, code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [bad] }).success).toBe(false);
+    });
+  });
+
+  describe('publicWidgetAppearanceSchema (ADR-0107 §18)', () => {
+    const body = { ...resolved, logo: { light: null, dark: null } };
+
+    it('is the resolved appearance with a logo URL or null per theme', () => {
+      expect(publicWidgetAppearanceSchema.parse(body)).toEqual(body);
+      const withLogo = { ...body, logo: { light: 'https://desk.example.com/v1/widget/logos/abc.png', dark: null } };
+      expect(publicWidgetAppearanceSchema.parse(withLogo)).toEqual(withLogo);
+    });
+
+    it('never carries an internal logo reference, an id or anything undeclared', () => {
+      expect(publicWidgetAppearanceSchema.safeParse({ ...body, logo: { light: 'logo-ref-1', dark: null } }).success).toBe(false);
+      expect(publicWidgetAppearanceSchema.parse({ ...body, productId: '019a0000-0000-7000-8000-0000000000a1', configuredBy: 'x' })).toEqual(body);
     });
   });
 });

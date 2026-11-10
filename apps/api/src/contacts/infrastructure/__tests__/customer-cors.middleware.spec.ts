@@ -81,4 +81,39 @@ describe('CustomerCorsMiddleware (ADR-0044)', () => {
     expect(left.product.unwrap()).toEqual(identity);
     expect(lookup.findByProductKey).toHaveBeenCalledTimes(1);
   });
+
+  // ADR-0107 §18: the public read of the widget appearance answers across origins like the customer routes, and its ETag is revalidated by the widget.
+  describe('the widget appearance (GET /v1/widget/appearance)', () => {
+    const appearance = (origin: string) => ({ method: 'GET', path: '/v1/widget/appearance', headers: { origin, 'product-key': PRODUCT } });
+
+    it('is a customer route: the preflight allows GET from an allowed origin, with if-none-match among the headers', async () => {
+      const { headers } = await run(lookupOf(), { method: 'OPTIONS', path: '/v1/widget/appearance', headers: { origin: ALLOWED, 'access-control-request-method': 'GET' } });
+      expect(headers['access-control-allow-origin']).toBe(ALLOWED);
+      expect(headers['access-control-allow-methods']).toBe('GET');
+      expect(headers['access-control-allow-headers']).toBe('authorization, content-type, product-key, if-none-match');
+    });
+
+    it('serves an origin of its product, exposing the ETag to the page and varying by Origin', async () => {
+      const { headers, next } = await run(lookupOf(), appearance(ALLOWED));
+      expect(next).toHaveBeenCalledWith();
+      expect(headers['access-control-allow-origin']).toBe(ALLOWED);
+      expect(headers['access-control-expose-headers']).toBe('ETag');
+      expect(headers['vary']).toBe('Origin');
+    });
+
+    it('refuses an origin its product does not allow, exposing nothing', async () => {
+      const { headers, next } = await run(lookupOf(), appearance('https://evil.example.org'));
+      expect((next.mock.calls[0]?.[0] as DomainProblemException).domainError).toBeInstanceOf(OriginNotAllowedError);
+      expect(headers['access-control-expose-headers']).toBeUndefined();
+    });
+
+    it('takes no other method', async () => {
+      const { headers } = await run(lookupOf(), { method: 'OPTIONS', path: '/v1/widget/appearance', headers: { origin: ALLOWED, 'access-control-request-method': 'PUT' } });
+      expect(headers['access-control-allow-origin']).toBeUndefined();
+    });
+  });
+
+  it('exposes the ETag on every customer route it serves, so the page can read it', async () => {
+    expect((await run(lookupOf(), real(ALLOWED))).headers['access-control-expose-headers']).toBe('ETag');
+  });
 });

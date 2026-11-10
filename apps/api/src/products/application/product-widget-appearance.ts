@@ -28,6 +28,15 @@ export interface OrganizationWidgetAppearanceReader {
   organizationOptions(): Promise<WidgetAppearanceOptions>;
 }
 
+/**
+ * Application port: the per-tenant revision of the widget appearance (ADR-0107 §22), one document of the organization that every save of either level writes
+ * in its own unit of work. The organization's save checks every product and a product's save checks the organization, on different documents: writing this
+ * one too makes two concurrent saves conflict, so one of them runs again on fresh reads instead of both passing on stale ones (a write skew).
+ */
+export interface WidgetAppearanceRevision {
+  bump(): Promise<void>;
+}
+
 /** What the panel reads (ADR-0107 §22): the product's own options (empty: it inherits everything), the organization's, and the appearance they resolve to. */
 export interface ProductWidgetAppearanceView {
   readonly options: WidgetAppearanceOptions;
@@ -79,12 +88,14 @@ export class GetProductWidgetAppearance {
 /**
  * ADR-0107 §17, §20, §22: the PRODUCT_ADMIN of the product replaces its own widget options (an option left out inherits from the organization). Policy first.
  * Before saving, the product is resolved over the organization's options and every resolved pair must reach its contrast, or nothing is saved (422
- * `WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT` with the violations). Options that do not change record nothing. Answers the view as it is now.
+ * `WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT` with the violations). Options that do not change record nothing. A save bumps the organization's appearance
+ * revision in the same unit of work, which serializes it with a concurrent organization save. Answers the view as it is now.
  */
 export class ConfigureProductWidgetAppearance {
   constructor(
     private readonly products: ProductRepository,
     private readonly organization: OrganizationWidgetAppearanceReader,
+    private readonly revision: WidgetAppearanceRevision,
     private readonly policy: ProductConfigurationPolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
@@ -105,6 +116,7 @@ export class ConfigureProductWidgetAppearance {
       const violations = contrastViolations(view.resolved);
       if (violations.length > 0) return Err(new WidgetAppearanceContrastInsufficientError(violations));
       if (product.peekEvents().length === 0) return Ok(view);
+      await this.revision.bump(); // in this unit of work: a concurrent organization save conflicts on it
       const saved = await this.products.save(product);
       if (saved.isErr()) return saved;
       return Ok(view);

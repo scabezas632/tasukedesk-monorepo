@@ -14,4 +14,10 @@ export interface OrganizationWidgetAppearanceSetting {
 export interface WidgetAppearanceSettings {
   widgetAppearance(): Promise<OrganizationWidgetAppearanceSetting | undefined>;
   configureWidgetAppearance(setting: OrganizationWidgetAppearanceSetting): Promise<void>;
+  /**
+   * Increments the organization's appearance revision, kept on the same document (created when missing, still with no options: the organization stays
+   * unsaved). Every save of the organization's or a product's appearance calls it in its unit of work, so two concurrent saves write one document and
+   * conflict: one transaction runs again on fresh reads (ADR-0107 §22, the write skew between the two levels).
+   */
+  bumpRevision(): Promise<void>;
 }

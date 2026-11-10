@@ -22,7 +22,7 @@ import { ConfigureAcknowledgement, GetAcknowledgement } from './application/ackn
 import { ConfigureEscalationNotice, GetEscalationNotice } from './application/escalation-notice-settings.js';
 import { ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings } from './application/satisfaction-survey-settings.js';
 import { ConfigureProductWidgetAppearance, GetProductWidgetAppearance } from './application/product-widget-appearance.js';
-import type { OrganizationWidgetAppearanceReader } from './application/product-widget-appearance.js';
+import type { OrganizationWidgetAppearanceReader, WidgetAppearanceRevision } from './application/product-widget-appearance.js';
 import { GetProductSla, UpdateProductSla } from './application/product-sla.js';
 import { ProductReadPolicy } from './application/product-read.policy.js';
 import { GetStatusCatalog } from './application/get-status-catalog.js';
@@ -68,6 +68,7 @@ import {
   COMPANY_TAG_ASSIGNMENTS,
   ORGANIZATION_WIDGET_APPEARANCE_READER,
   PRODUCT_REPOSITORY,
+  WIDGET_APPEARANCE_REVISION,
   STATUS_CATALOG_MODEL,
   STATUS_CATALOG_REPOSITORY,
   TAG_CATALOG_MODEL,
@@ -187,9 +188,9 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
   // ADR-0107 §17, §22: the product's widget appearance, resolved over the organization's (read through installation's store).
   {
     provide: ConfigureProductWidgetAppearance,
-    useFactory: (products: ProductRepository, organization: OrganizationWidgetAppearanceReader, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) =>
-      new ConfigureProductWidgetAppearance(products, organization, policy, uow, contexts),
-    inject: [PRODUCT_REPOSITORY, ORGANIZATION_WIDGET_APPEARANCE_READER, ...COMMON],
+    useFactory: (products: ProductRepository, organization: OrganizationWidgetAppearanceReader, revision: WidgetAppearanceRevision, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) =>
+      new ConfigureProductWidgetAppearance(products, organization, revision, policy, uow, contexts),
+    inject: [PRODUCT_REPOSITORY, ORGANIZATION_WIDGET_APPEARANCE_READER, WIDGET_APPEARANCE_REVISION, ...COMMON],
   },
   {
     provide: GetProductWidgetAppearance,

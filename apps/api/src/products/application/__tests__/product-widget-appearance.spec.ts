@@ -14,7 +14,7 @@ import { Product } from '../../domain/product.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
 import { ProductReadPolicy } from '../product-read.policy.js';
 import { ConfigureProductWidgetAppearance, GetProductWidgetAppearance } from '../product-widget-appearance.js';
-import type { OrganizationWidgetAppearanceReader } from '../product-widget-appearance.js';
+import type { OrganizationWidgetAppearanceReader, WidgetAppearanceRevision } from '../product-widget-appearance.js';
 
 const ADA = '00000000-0000-7000-8000-00000000ad02';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -41,9 +41,19 @@ class FakeOrganizationAppearance implements OrganizationWidgetAppearanceReader {
   }
 }
 
+/** Counts the bumps of the organization's appearance revision (the per-tenant document both levels' saves write, so two concurrent saves conflict). */
+class CountingRevision implements WidgetAppearanceRevision {
+  bumps = 0;
+  bump(): Promise<void> {
+    this.bumps += 1;
+    return Promise.resolve();
+  }
+}
+
 describe('the widget appearance of a product (ADR-0107 §17, §20, §22): GetProductWidgetAppearance and ConfigureProductWidgetAppearance', () => {
   let products: InMemoryProductRepository;
   let organization: FakeOrganizationAppearance;
+  let revision: CountingRevision;
   let get: GetProductWidgetAppearance;
   let configure: ConfigureProductWidgetAppearance;
   let productId: string;
@@ -52,8 +62,9 @@ describe('the widget appearance of a product (ADR-0107 §17, §20, §22): GetPro
   beforeEach(async () => {
     products = new InMemoryProductRepository();
     organization = new FakeOrganizationAppearance();
+    revision = new CountingRevision();
     get = new GetProductWidgetAppearance(products, organization, new ProductReadPolicy());
-    configure = new ConfigureProductWidgetAppearance(products, organization, new ProductConfigurationPolicy(), new InMemoryUnitOfWork(), contexts);
+    configure = new ConfigureProductWidgetAppearance(products, organization, revision, new ProductConfigurationPolicy(), new InMemoryUnitOfWork(), contexts);
     const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })));
     expectOk(await products.save(product));
     productId = product.id;
@@ -134,6 +145,21 @@ describe('the widget appearance of a product (ADR-0107 §17, §20, §22): GetPro
       products.outbox.length = 0;
       expectOk(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, options: { colors: { light: { surface: '#DDDDDD' } } } }));
       expect(products.outbox).toEqual([]);
+    });
+
+    it('bumps the organization appearance revision once per save, so a concurrent organization save conflicts with it (ADR-0107 §22)', async () => {
+      expectOk(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, options: GREY_SURFACE }));
+      expect(revision.bumps).toBe(1);
+      expectOk(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, options: { radius: 2 } }));
+      expect(revision.bumps).toBe(2);
+    });
+
+    it('does not bump the revision when nothing is saved: a no-op, a refusal or an invalid body', async () => {
+      expectOk(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, options: {} }));
+      expectErr(await configure.execute({ actor: member(productId, 'AGENT'), productId, options: GREY_SURFACE }), ProductAdministrationNotAllowedError);
+      expectErr(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, options: { radius: 99 } }), InvalidWidgetAppearanceError);
+      expectErr(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, options: { colors: { light: { ink: '#ffff00' } } } }), WidgetAppearanceContrastInsufficientError);
+      expect(revision.bumps).toBe(0);
     });
 
     it('goes back to inheriting everything with an empty body', async () => {

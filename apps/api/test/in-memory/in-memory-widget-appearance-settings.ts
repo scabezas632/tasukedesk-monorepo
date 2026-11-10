@@ -13,6 +13,7 @@ const copyOf = (setting: OrganizationWidgetAppearanceSetting): OrganizationWidge
 /** `WidgetAppearanceSettings` in memory: one setting per organization of the test context, the last save winning, as the Mongo upsert does. */
 export class InMemoryWidgetAppearanceSettings implements WidgetAppearanceSettings {
   private readonly rows = new TenantRows<OrganizationWidgetAppearanceSetting>();
+  private readonly revisions = new TenantRows<number>();
 
   widgetAppearance(): Promise<OrganizationWidgetAppearanceSetting | undefined> {
     const row = this.rows.get(testTenants.current());
@@ -24,7 +25,18 @@ export class InMemoryWidgetAppearanceSettings implements WidgetAppearanceSetting
     return Promise.resolve();
   }
 
+  bumpRevision(): Promise<void> {
+    this.revisions.set(testTenants.current(), this.revision() + 1);
+    return Promise.resolve();
+  }
+
+  /** The revision of the organization of the test context: how many saves of either level bumped it. */
+  revision(): number {
+    return this.revisions.get(testTenants.current()) ?? 0;
+  }
+
   clear(): void {
     this.rows.clear();
+    this.revisions.clear();
   }
 }

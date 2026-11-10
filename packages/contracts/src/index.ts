@@ -572,6 +572,7 @@ export {
   MAX_WIDGET_RADIUS,
   organizationWidgetAppearanceSchema,
   productWidgetAppearanceSchema,
+  publicWidgetAppearanceSchema,
   resolvedWidgetAppearanceSchema,
   widgetAppearanceBreaksProductsProblemSchema,
   widgetAppearanceContrastProblemSchema,
@@ -586,6 +587,7 @@ export {
 export type {
   OrganizationWidgetAppearance,
   ProductWidgetAppearance,
+  PublicWidgetAppearance,
   ResolvedWidgetAppearance,
   WidgetAppearanceBreaksProductsProblem,
   WidgetAppearanceContrastProblem,

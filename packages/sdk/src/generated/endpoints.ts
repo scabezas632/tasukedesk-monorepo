@@ -182,6 +182,7 @@ import type {
   PublicSatisfactionSurveyPostBody,
   PublicSatisfactionSurveyShowParams,
   PublicTenant,
+  PublicWidgetAppearance,
   PublishWorkflowVersionRequest,
   ReadinessStatus,
   RecolorTagRequest,
@@ -8028,5 +8029,26 @@ return tasukeFetch<TriagedTicket>(getTriageClassifyUrl(id),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(triageTicketRequest)
+  }
+);}
+
+
+
+export const getPublicWidgetAppearanceReadUrl = () => {
+
+
+
+
+  return `/v1/widget/appearance`
+}
+
+export const publicWidgetAppearanceRead = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<PublicWidgetAppearance> => {
+
+  return tasukeFetch<PublicWidgetAppearance>(getPublicWidgetAppearanceReadUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}

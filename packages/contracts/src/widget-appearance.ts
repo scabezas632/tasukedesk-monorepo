@@ -80,6 +80,27 @@ export const resolvedWidgetAppearanceSchema = z
 export type ResolvedWidgetAppearance = z.infer<typeof resolvedWidgetAppearanceSchema>;
 
 /**
+ * `GET /v1/widget/appearance` (ADR-0107 §18, §22): what the widget reads by its `product-key` before anyone signs in. The appearance already resolved
+ * (product, then organization, then the Tasuke defaults): no id, no author, nothing about a person. Each logo is the public URL of the image for that theme,
+ * or `null` when there is none; the API does not serve logos yet, so both are `null` for now. An internal logo reference never appears here.
+ */
+export const publicWidgetAppearanceSchema = z
+  .object({
+    colors: z.object({ light: resolvedWidgetColorsSchema, dark: resolvedWidgetColorsSchema }),
+    radius,
+    font: widgetFontSchema,
+    variant: widgetVariantSchema,
+    tasu: z.boolean(),
+    seal: z.boolean(),
+    theme: widgetThemeSchema,
+    logo: z
+      .object({ light: z.url({ protocol: /^https?$/ }).nullable(), dark: z.url({ protocol: /^https?$/ }).nullable() })
+      .meta({ description: 'The public URL of the logo for each theme, or null when there is none. Always null until the API serves logos.' }),
+  })
+  .meta({ id: 'PublicWidgetAppearance' });
+export type PublicWidgetAppearance = z.infer<typeof publicWidgetAppearanceSchema>;
+
+/**
  * One level of the widget appearance as the API keeps it (ADR-0107 §22): what a GET answers for the organization's or a product's own options. The same fields
  * as the PUT body, already normalised (lower-case colours, no empty group), without a transform: an option left out is not set at this level and inherits.
  */

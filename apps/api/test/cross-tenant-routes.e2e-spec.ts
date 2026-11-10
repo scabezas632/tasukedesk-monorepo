@@ -279,6 +279,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'DELETE /v1/agents/{id}/avatar': (_, b) => [probe('attacker', 'DELETE', `/v1/agents/${b.bossId}/avatar`, NOT_FOUND, { reason: 'OTHER' })],
   'GET /v1/me/tickets': () => [probe('customer', 'GET', '/v1/me/tickets', 200)],
   'GET /v1/me/topics': () => [probe('customer', 'GET', '/v1/me/topics', 200)],
+  // ADR-0107 §18: public by the product-key: A's customer headers name A's product, whose appearance it reads; without a key nothing is found.
+  'GET /v1/widget/appearance': () => [probe('customer', 'GET', '/v1/widget/appearance', 200), probe('anonymous', 'GET', '/v1/widget/appearance', NOT_FOUND)],
   // SP-17: the attacker's own notices; an id of B is no notice of theirs, and reading all marks only A's.
   'GET /v1/me/notifications': () => [probe('attacker', 'GET', '/v1/me/notifications', 200)],
   'GET /v1/me/notifications/unread-count': () => [probe('attacker', 'GET', '/v1/me/notifications/unread-count', 200)],

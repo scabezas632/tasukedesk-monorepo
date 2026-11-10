@@ -75,6 +75,13 @@ describe('the widget appearance of a product (ADR-0107 §17, §22)', () => {
     expect(p.peekEvents()).toEqual([]);
   });
 
+  it('records nothing when the stored options come back with their keys in another order, at any depth', () => {
+    const stored = { theme: 'dark', radius: 4, colors: { light: { headerInk: '#ffffff', accent: '#0f766e' } }, logo: { dark: 'logo-dark-1', light: 'logo-light-1' } };
+    const p = Product.fromSnapshot({ ...product().toSnapshot(), widgetAppearance: stored as never });
+    expectOk(p.configureWidgetAppearance({ radius: 4, theme: 'dark', colors: { light: { accent: '#0f766e', headerInk: '#ffffff' } }, logo: { light: 'logo-light-1', dark: 'logo-dark-1' } }, ctx));
+    expect(p.peekEvents()).toEqual([]);
+  });
+
   it('records nothing for an empty appearance on a product that never had one: both inherit everything', () => {
     const p = product();
     expectOk(p.configureWidgetAppearance({ colors: { light: {} }, logo: {} }, ctx));

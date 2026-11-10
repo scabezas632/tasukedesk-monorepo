@@ -71,6 +71,14 @@ export function widgetAppearanceSettingsContract(make: () => Promise<WidgetAppea
       });
     });
 
+    it('keeps an organization unsaved when only its revision was bumped, and keeps a saved appearance through a bump', async () => {
+      await inTenant(TEST_TENANT_ID, () => world.store.bumpRevision());
+      expect(await inTenant(TEST_TENANT_ID, () => world.store.widgetAppearance())).toBeUndefined();
+      await inTenant(TEST_TENANT_ID, () => world.store.configureWidgetAppearance({ options: EVERY_OPTION, configuredAt: FIRST, configuredBy: ADMIN }));
+      await inTenant(TEST_TENANT_ID, () => world.store.bumpRevision());
+      expect(await inTenant(TEST_TENANT_ID, () => world.store.widgetAppearance())).toEqual({ options: EVERY_OPTION, configuredAt: FIRST, configuredBy: ADMIN });
+    });
+
     it('keeps each organization apart', async () => {
       await inTenant(TEST_TENANT_ID, () => world.store.configureWidgetAppearance({ options: EVERY_OPTION, configuredAt: FIRST, configuredBy: ADMIN }));
       expect(await inTenant(OTHER_TENANT_ID, () => world.store.widgetAppearance())).toBeUndefined();

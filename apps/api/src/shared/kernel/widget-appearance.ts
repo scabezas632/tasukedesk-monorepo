@@ -224,6 +224,26 @@ export function resolveWidgetAppearance(levels: Levels): ResolvedWidgetAppearanc
   };
 }
 
+/**
+ * JSON with the keys of every object sorted, at every depth (arrays keep their order): two values that differ only in the order their keys were written
+ * give the same text. For plain JSON values (no `undefined` inside arrays, no cycles).
+ */
+export function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item)).join(',')}]`;
+  if (typeof value === 'object' && value !== null) {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, item]) => item !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonicalJson(item)}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/** Whether two levels of the appearance set the same options to the same values, whatever the order of their keys: a save of the same options is a no-op. */
+export function sameWidgetAppearance(a: WidgetAppearanceOptions, b: WidgetAppearanceOptions): boolean {
+  return canonicalJson(a) === canonicalJson(b);
+}
+
 /** Freezes a plain value and every object inside it: a shared constant no caller can change by reaching into a group. */
 function deepFreeze<T extends object>(value: T): T {
   for (const nested of Object.values(value)) if (typeof nested === 'object' && nested !== null) deepFreeze(nested as object);

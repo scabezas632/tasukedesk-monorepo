@@ -1,6 +1,6 @@
 import type { WidgetAppearanceSettings } from '../../installation/application/ports/widget-appearance-settings.js';
 import type { WidgetAppearanceOptions } from '../../shared/kernel/widget-appearance.js';
-import type { OrganizationWidgetAppearanceReader } from '../application/product-widget-appearance.js';
+import type { OrganizationWidgetAppearanceReader, WidgetAppearanceRevision } from '../application/product-widget-appearance.js';
 
 /** `OrganizationWidgetAppearanceReader` over installation's `WidgetAppearanceSettings`, in the organization of the request: no options while it was never saved. */
 export class InstallationWidgetAppearanceReader implements OrganizationWidgetAppearanceReader {
@@ -8,5 +8,14 @@ export class InstallationWidgetAppearanceReader implements OrganizationWidgetApp
 
   async organizationOptions(): Promise<WidgetAppearanceOptions> {
     return (await this.settings.widgetAppearance())?.options ?? {};
+  }
+}
+
+/** `WidgetAppearanceRevision` over the same store: the bump writes the organization's one document, in the unit of work of the product's save. */
+export class InstallationWidgetAppearanceRevision implements WidgetAppearanceRevision {
+  constructor(private readonly settings: Pick<WidgetAppearanceSettings, 'bumpRevision'>) {}
+
+  bump(): Promise<void> {
+    return this.settings.bumpRevision();
   }
 }

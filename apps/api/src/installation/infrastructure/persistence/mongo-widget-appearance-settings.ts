@@ -20,12 +20,16 @@ export interface WidgetAppearanceDoc {
   logo?: { light?: string; dark?: string };
 }
 
-/** One document per organization, in a collection of its own (no existing document changes shape). Options, ids and an instant: no personal data. */
+/**
+ * One document per organization, in a collection of its own (no existing document changes shape). Options, ids, an instant and a counter: no personal data.
+ * `revision` counts the saves of either level (`bumpRevision`); a document a product save created before the organization ever saved holds only that.
+ */
 export interface WidgetAppearanceSettingDoc {
   tenantId: Binary;
-  appearance: WidgetAppearanceDoc;
-  configuredAt: Date;
-  configuredBy: Binary;
+  appearance?: WidgetAppearanceDoc;
+  configuredAt?: Date;
+  configuredBy?: Binary;
+  revision?: number;
 }
 
 // The colour and logo groups are small, fixed and written only from parsed options: mixed values, so their members stay exactly as written.
@@ -46,9 +50,11 @@ const WidgetAppearanceSchema = new Schema<WidgetAppearanceDoc>(
 export const WidgetAppearanceSettingSchema = new Schema<WidgetAppearanceSettingDoc>(
   {
     tenantId: { type: Schema.Types.UUID, required: true },
-    appearance: { type: WidgetAppearanceSchema, required: true },
-    configuredAt: { type: Date, required: true },
-    configuredBy: { type: Schema.Types.UUID, required: true },
+    // Absent together while only the revision was written (a product saved first): the organization is still unsaved.
+    appearance: { type: WidgetAppearanceSchema, required: false },
+    configuredAt: { type: Date, required: false },
+    configuredBy: { type: Schema.Types.UUID, required: false },
+    revision: { type: Number, required: false },
   },
   { collection: WIDGET_APPEARANCE_SETTINGS_COLLECTION, versionKey: false, timestamps: false, minimize: false },
 );
@@ -62,17 +68,23 @@ function optionsOf(doc: WidgetAppearanceDoc): WidgetAppearanceOptions {
   return parsed.unwrap();
 }
 
-/** `WidgetAppearanceSettings` behind the tenant chokepoint: an upsert of the organization's one document, the last save winning. */
+/** `WidgetAppearanceSettings` behind the tenant chokepoint: upserts of the organization's one document, the last save winning; saves are serialized by `revision`. */
 export class MongoWidgetAppearanceSettings implements WidgetAppearanceSettings {
   constructor(private readonly settings: TenantScopedCollection<WidgetAppearanceSettingDoc>) {}
 
   async widgetAppearance(): Promise<OrganizationWidgetAppearanceSetting | undefined> {
     const doc = await this.settings.findOne({});
-    return doc === null ? undefined : { options: optionsOf(doc.appearance), configuredAt: doc.configuredAt, configuredBy: fromBinary(doc.configuredBy) };
+    if (doc?.appearance === undefined || doc.configuredAt === undefined || doc.configuredBy === undefined) return undefined; // never saved: only a revision, or nothing
+    return { options: optionsOf(doc.appearance), configuredAt: doc.configuredAt, configuredBy: fromBinary(doc.configuredBy) };
   }
 
   async configureWidgetAppearance(setting: OrganizationWidgetAppearanceSetting): Promise<void> {
     const appearance = JSON.parse(JSON.stringify(setting.options)) as WidgetAppearanceDoc; // plain nested values: colours and logo references as text
     await this.settings.updateOne({}, { $set: { appearance, configuredAt: setting.configuredAt, configuredBy: toBinary(setting.configuredBy) } }, { upsert: true });
+  }
+
+  /** A write of the organization's one document (upserted): inside a transaction, a second one of a concurrent transaction is a write conflict. */
+  async bumpRevision(): Promise<void> {
+    await this.settings.updateOne({}, { $inc: { revision: 1 } }, { upsert: true });
   }
 }

@@ -1,0 +1,78 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { None, Some } from '../../../shared/kernel/result.js';
+import type { Option } from '../../../shared/kernel/result.js';
+import { DEFAULT_WIDGET_APPEARANCE, parseWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
+import type { WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
+import { ProductNotFoundError } from '../../domain/product.errors.js';
+import type { OrganizationWidgetAppearanceReader } from '../product-widget-appearance.js';
+import { GetPublicWidgetAppearance } from '../public-widget-appearance.js';
+import type { PublicWidgetAppearanceDirectory } from '../public-widget-appearance.js';
+
+const KEY = '019a0000-0000-7000-8000-0000000000a1';
+const options = (input: unknown): WidgetAppearanceOptions => expectOk(parseWidgetAppearance(input));
+
+/** The products the widget can name: an active product's own options by its key; anything else (unknown, inactive, suspended organization) is None. */
+class FakeDirectory implements PublicWidgetAppearanceDirectory {
+  readonly asked: string[] = [];
+  products = new Map<string, WidgetAppearanceOptions>();
+  ownOptionsOf(productKey: string): Promise<Option<WidgetAppearanceOptions>> {
+    this.asked.push(productKey);
+    const found = this.products.get(productKey);
+    return Promise.resolve(found === undefined ? None : Some(found));
+  }
+}
+
+class FakeOrganization implements OrganizationWidgetAppearanceReader {
+  reads = 0;
+  options: WidgetAppearanceOptions = {};
+  organizationOptions(): Promise<WidgetAppearanceOptions> {
+    this.reads += 1;
+    return Promise.resolve(this.options);
+  }
+}
+
+describe('GetPublicWidgetAppearance (ADR-0107 §18, §22): the resolved appearance the widget reads by its product-key', () => {
+  let directory: FakeDirectory;
+  let organization: FakeOrganization;
+  let get: GetPublicWidgetAppearance;
+
+  beforeEach(() => {
+    directory = new FakeDirectory();
+    organization = new FakeOrganization();
+    get = new GetPublicWidgetAppearance(directory, organization);
+  });
+
+  it('answers the Tasuke defaults for a product and an organization that set nothing', async () => {
+    directory.products.set(KEY, {});
+    expect(expectOk(await get.execute({ productKey: KEY }))).toEqual(DEFAULT_WIDGET_APPEARANCE);
+  });
+
+  it('resolves the product over the organization over the defaults, option by option', async () => {
+    directory.products.set(KEY, options({ radius: 4, colors: { light: { accent: '#0f766e' } } }));
+    organization.options = options({ radius: 16, variant: 'chat', colors: { light: { ink: '#222222' } } });
+    const resolved = expectOk(await get.execute({ productKey: KEY }));
+    expect([resolved.radius, resolved.variant, resolved.font]).toEqual([4, 'chat', 'brand']);
+    expect([resolved.colors.light.accent, resolved.colors.light.ink]).toEqual(['#0f766e', '#222222']);
+  });
+
+  it.each([
+    ['a key that names no product (or an inactive one, or one of a suspended organization)', 'other-key'],
+    ['a blank key', '  '],
+  ])('answers not found for %s, without reading any organization and without repeating the key', async (_, productKey) => {
+    const refused = expectErr(await get.execute({ productKey }), ProductNotFoundError);
+    expect(refused.message).not.toContain(productKey.trim() === '' ? 'undefined' : productKey);
+    expect(organization.reads).toBe(0);
+  });
+
+  it('answers not found for a request without a product-key, asking nobody', async () => {
+    const refused = expectErr(await get.execute({ productKey: undefined }), ProductNotFoundError);
+    expect(refused.message).toBe('Product for this product-key does not exist');
+    expect(directory.asked).toEqual([]);
+  });
+
+  it('answers the same not found whatever the key, so the answer tells no product or organization apart', async () => {
+    const messages = [(await get.execute({ productKey: undefined })).unwrapErr().message, (await get.execute({ productKey: KEY })).unwrapErr().message, (await get.execute({ productKey: 'x' })).unwrapErr().message];
+    expect(new Set(messages).size).toBe(1);
+  });
+});

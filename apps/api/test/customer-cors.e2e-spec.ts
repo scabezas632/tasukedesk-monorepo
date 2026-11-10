@@ -28,12 +28,14 @@ describe('CORS of the customer routes (ADR-0044)', () => {
       // ADR-0049 §4: the widget downloads a file of the conversation through the API with the customer's token (ADR-0087 §8: and shows its images).
       ['/v1/tickets/00000000-0000-7000-8000-0000000000ee/attachments/00000000-0000-7000-8000-0000000000ef', 'GET'],
       ['/v1/me/topics', 'GET'],
+      // ADR-0107 §18: the appearance the widget reads by its product-key before anyone signs in, revalidated with If-None-Match.
+      ['/v1/widget/appearance', 'GET'],
     ])('allows %s %s from an origin a product allows, with the headers the widget sends and for ten minutes', async (path, method) => {
       await w.allowOrigins(w.productA, [APP]);
       const res = await preflight(path, method).expect(204);
       expect(res.headers['access-control-allow-origin']).toBe(APP);
       expect(res.headers['access-control-allow-methods']).toContain(method);
-      expect(res.headers['access-control-allow-headers']).toBe('authorization, content-type, product-key');
+      expect(res.headers['access-control-allow-headers']).toBe('authorization, content-type, product-key, if-none-match');
       expect(res.headers['access-control-max-age']).toBe('600');
       expect(res.headers['vary']).toMatch(/Origin/);
       expect(res.headers['access-control-allow-credentials']).toBeUndefined();
@@ -58,6 +60,7 @@ describe('CORS of the customer routes (ADR-0044)', () => {
       await w.allowOrigins(w.productA, [APP]);
       const res = await w.as(w.http.get('/v1/me/tickets'), await w.customer()).set('Origin', APP).expect(200);
       expect(res.headers['access-control-allow-origin']).toBe(APP);
+      expect(res.headers['access-control-expose-headers']).toBe('ETag'); // the page may read the ETag it revalidates with
       expect(res.headers['vary']).toMatch(/Origin/);
       expect(res.headers['access-control-allow-credentials']).toBeUndefined();
     });

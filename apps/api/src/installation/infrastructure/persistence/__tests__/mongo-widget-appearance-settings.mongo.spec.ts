@@ -5,6 +5,8 @@ import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { inTenant, scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { MongoWidgetAppearanceSettings, WIDGET_APPEARANCE_SETTINGS_COLLECTION, WidgetAppearanceSettingSchema } from '../mongo-widget-appearance-settings.js';
 import type { WidgetAppearanceSettingDoc } from '../mongo-widget-appearance-settings.js';
+import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
+import { Ok } from '../../../../shared/kernel/result.js';
 import { parseWidgetAppearance } from '../../../../shared/kernel/widget-appearance.js';
 import { widgetAppearanceSettingsContract } from './widget-appearance-settings.contract.js';
 
@@ -61,5 +63,52 @@ describe('MongoWidgetAppearanceSettings', () => {
     await inTenant(TEST_TENANT_ID, () => store.configureWidgetAppearance({ options: { radius: 2 }, configuredAt: AT, configuredBy: ADMIN }));
     await model.collection.updateOne({}, { $set: { 'appearance.radius': 99 } });
     await expect(inTenant(TEST_TENANT_ID, () => store.widgetAppearance())).rejects.toThrow('corrupt widget appearance');
+  });
+
+  it('keeps the revision on the organization\'s one document, counting every bump', async () => {
+    await reset();
+    await inTenant(TEST_TENANT_ID, async () => {
+      await store.bumpRevision();
+      await store.configureWidgetAppearance({ options: { radius: 2 }, configuredAt: AT, configuredBy: ADMIN });
+      await store.bumpRevision();
+    });
+    expect(await model.countDocuments()).toBe(1);
+    expect((await model.collection.findOne({}))?.['revision']).toBe(2);
+  });
+
+  // ADR-0107 §22, the write skew between the two levels: both saves bump the revision in their own transaction, so the second writer of the one document
+  // conflicts while the first is open, and the driver runs its work again once the first committed, on fresh reads.
+  it('serializes two transactions that bump the revision at once: the second one runs again after the first commits', async () => {
+    await reset();
+    const runner = new MongoTransactionRunner(db.connection);
+    let releaseFirst!: () => void;
+    const firstMayCommit = new Promise<void>((resolve) => (releaseFirst = resolve));
+    let firstBumped!: () => void;
+    const firstHasBumped = new Promise<void>((resolve) => (firstBumped = resolve));
+    let secondAttempts = 0;
+
+    const first = inTenant(TEST_TENANT_ID, () =>
+      runner.run(async () => {
+        await store.bumpRevision();
+        firstBumped();
+        await firstMayCommit;
+        return Ok(undefined);
+      }),
+    );
+    await firstHasBumped;
+    const second = inTenant(TEST_TENANT_ID, () =>
+      runner.run(async () => {
+        secondAttempts += 1;
+        if (secondAttempts > 1) releaseFirst(); // the first attempt met the open write of the first transaction and was aborted
+        await store.bumpRevision();
+        return Ok(undefined);
+      }),
+    );
+    // Should the second never conflict, it commits at once and the first is released after it: the attempts below then prove the test wrong.
+    void second.then(releaseFirst, releaseFirst);
+
+    await Promise.all([first, second]);
+    expect(secondAttempts).toBeGreaterThan(1);
+    expect((await model.collection.findOne({}))?.['revision']).toBe(2);
   });
 });

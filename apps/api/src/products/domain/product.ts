@@ -13,7 +13,7 @@ import { DEFAULT_ESCALATION_NOTICE_SETTINGS, parseEscalationNoticeTemplate } fro
 import type { EscalationNoticeSettings } from '../../shared/kernel/escalation-notice-template.js';
 import { DEFAULT_SATISFACTION_SURVEY_SETTINGS, fieldOfSatisfactionSettingsProblem, parseSatisfactionSurveySettings } from '../../shared/kernel/satisfaction-survey-settings.js';
 import type { SatisfactionSurveySettings, SatisfactionSurveySettingsInput } from '../../shared/kernel/satisfaction-survey-settings.js';
-import { parseWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
+import { parseWidgetAppearance, sameWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
 import type { WidgetAppearanceOptions } from '../../shared/kernel/widget-appearance.js';
 import { parseCustomerIdentity } from './customer-identity.js';
 import type { CustomerIdentity, CustomerIdentityInput, CustomerPublicKey } from './customer-identity.js';
@@ -85,7 +85,7 @@ export interface StoredCustomerIdentity {
 }
 
 const copyFiles = (files: readonly SignatureFileRef[]): SignatureFileRef[] => files.map((file) => ({ id: file.id, size: file.size }));
-/** A deep copy of a level of the widget appearance, in the order the kernel parser writes its keys (the no-op check compares them as JSON). */
+/** A deep copy of a level of the widget appearance (the no-op check compares levels whatever the order of their keys). */
 const copyAppearance = ({ colors, logo, ...options }: WidgetAppearanceOptions): WidgetAppearanceOptions => ({
   ...(colors === undefined ? {} : { colors: { ...(colors.light === undefined ? {} : { light: { ...colors.light } }), ...(colors.dark === undefined ? {} : { dark: { ...colors.dark } }) } }),
   ...options,
@@ -356,7 +356,7 @@ export class Product extends AggregateRoot<string> {
     const parsed = parseWidgetAppearance(input);
     if (parsed.isErr()) return Err(new InvalidWidgetAppearanceError(parsed.unwrapErr()));
     const next = parsed.unwrap();
-    if (JSON.stringify(this.widgetAppearance) === JSON.stringify(next)) return Ok(undefined);
+    if (sameWidgetAppearance(this.widgetAppearance, next)) return Ok(undefined);
     this.state = { ...this.state, widgetAppearance: next };
     this.record(eventOf(WIDGET_APPEARANCE_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
     return Ok(undefined);

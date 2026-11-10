@@ -9,7 +9,7 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { contrastViolations, parseWidgetAppearance, resolveWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
+import { contrastViolations, parseWidgetAppearance, resolveWidgetAppearance, sameWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
 import type { ResolvedWidgetAppearance, WidgetAppearanceOptions } from '../../shared/kernel/widget-appearance.js';
 import type { ProductWidgetAppearances } from './ports/product-widget-appearances.js';
 import type { WidgetAppearanceSettings } from './ports/widget-appearance-settings.js';
@@ -52,6 +52,7 @@ export class GetOrganizationWidgetAppearance {
  * reach every contrast over the defaults (422 `WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT`), and so must every product of the organization with its own options
  * over the new ones (422 `WIDGET_APPEARANCE_BREAKS_PRODUCTS`, listing them); otherwise nothing is saved. A change is kept with its instant and author and
  * recorded for the audit trail (`installation.widget-appearance-configured`, no option in it), in one unit of work; options that do not change record nothing.
+ * A save bumps the per-tenant appearance revision in that unit of work, which every product save writes too, so the two never both pass on stale reads.
  */
 export class ConfigureOrganizationWidgetAppearance {
   constructor(
@@ -75,7 +76,8 @@ export class ConfigureOrganizationWidgetAppearance {
     return this.unitOfWork.run(async (): Promise<Result<OrganizationWidgetAppearanceView, ConfigureOrganizationWidgetAppearanceError>> => {
       const broken = await this.productsBrokenBy(options);
       if (broken.length > 0) return Err(new WidgetAppearanceBreaksProductsError(broken));
-      if (JSON.stringify(await currentOptions(this.settings)) === JSON.stringify(options)) return Ok(view);
+      if (sameWidgetAppearance(await currentOptions(this.settings), options)) return Ok(view);
+      await this.settings.bumpRevision(); // in this unit of work: a concurrent product save conflicts on it
       await this.settings.configureWidgetAppearance({ options, configuredAt: ctx.now, configuredBy: actor.agentId });
       await this.events.record([eventOf(ORGANIZATION_WIDGET_APPEARANCE_CONFIGURED, { type: 'WidgetAppearanceSettings', id: ctx.tenantId, productId: null }, {}, ctx)]);
       return Ok(view);

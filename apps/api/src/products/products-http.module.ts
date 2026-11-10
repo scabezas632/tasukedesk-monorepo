@@ -32,7 +32,10 @@ import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.j
 import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import { SharedModule } from '../shared/shared.module.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
-import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import type { RateLimiter } from '../shared/application/rate-limiter.js';
+import { InMemoryRateLimiter } from '../shared/infrastructure/in-memory-rate-limiter.js';
+import type { Clock } from '../shared/kernel/clock.js';
 import { AssignCompanySlaPolicy, GetCompanySlaPolicies, ListCompanySlaAssignments } from './application/company-sla-policies.js';
 import { GetCompanyTags, ListCompanyTagAssignments, SetCompanyTags } from './application/company-tags.js';
 import type { CompanySlaAssignments } from './application/ports/company-sla-assignments.js';
@@ -65,8 +68,13 @@ import { CompanyTagsController } from './infrastructure/http/company-tags.contro
 import { TagsController } from './infrastructure/http/tags.controller.js';
 import { TopicsController } from './infrastructure/http/topics.controller.js';
 import { TeamsController } from './infrastructure/http/teams.controller.js';
+import { PublicWidgetAppearanceController } from './infrastructure/http/public-widget-appearance.controller.js';
+import { WidgetAppearanceAddressGuard } from './infrastructure/http/widget-appearance-address.guard.js';
 import { ProductsModule } from './products.module.js';
-import { COMPANY_SLA_ASSIGNMENTS, COMPANY_TAG_ASSIGNMENTS, PRODUCT_REPOSITORY, SIGNATURE_ATTACHMENT_DEPS, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_STORE, SLA_COMPANY_DIRECTORY, TAG_CATALOG_REPOSITORY, SIGNATURE_FILES_IN_USE_READER } from './products.tokens.js';
+import { COMPANY_SLA_ASSIGNMENTS, COMPANY_TAG_ASSIGNMENTS, PRODUCT_REPOSITORY, SIGNATURE_ATTACHMENT_DEPS, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_STORE, SLA_COMPANY_DIRECTORY, TAG_CATALOG_REPOSITORY, SIGNATURE_FILES_IN_USE_READER, WIDGET_APPEARANCE_RATE_LIMITER } from './products.tokens.js';
+
+/** ADR-0107 §18: a flood guard only, generous enough for the page views behind one office's address (each widget start reads it once). */
+const WIDGET_APPEARANCE_RATE_LIMIT = { limit: 600, windowSeconds: 60, maxKeys: 10_000 };
 
 /**
  * ADR-0072 §7, §10 for the signature files (ADR-0087 §5): the daily purge of the detached ones, brought forward when the retention is saved. Registered
@@ -98,8 +106,10 @@ class SignatureFileExpiryRegistration implements OnModuleInit {
   // ContactsModule: the customer guard of `MyTopicsController` and the company registry; TicketingModule: the attachment store and the scanner of the signature's files
   // SchedulingModule, EventingModule: the purge of the detached signature files, its task and its audit event
   imports: [IdentityModule, ProductsModule, AnalyticsModule, ContactsModule, TicketingModule, MongoModule, SharedModule, SchedulingModule, EventingModule, ConfigModule.forFeature(attachmentsConfig)],
-  controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, SlaPoliciesController, SignatureAttachmentsController, TagsController, CompanyTagsController],
+  controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, SlaPoliciesController, SignatureAttachmentsController, TagsController, CompanyTagsController, PublicWidgetAppearanceController],
   providers: [
+    { provide: WIDGET_APPEARANCE_RATE_LIMITER, useFactory: (clock: Clock): RateLimiter => new InMemoryRateLimiter(clock, WIDGET_APPEARANCE_RATE_LIMIT), inject: [CLOCK] },
+    WidgetAppearanceAddressGuard,
     // ADR-0087 §5, assumption A6: the checks of an upload of ADR-0049 (type sniffed from the content, scanner), only the raster types a browser draws, 1 MiB each.
     {
       provide: SIGNATURE_FILE_STORE,

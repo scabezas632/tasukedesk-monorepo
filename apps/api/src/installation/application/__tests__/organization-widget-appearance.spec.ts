@@ -130,6 +130,29 @@ describe('the widget appearance of the organization (ADR-0107 §22): GetOrganiza
       expect((await settings.widgetAppearance())?.configuredAt).toEqual(new Date('2026-11-10T12:00:00.000Z'));
     });
 
+    it('records nothing when the stored options come back with their keys in another order', async () => {
+      const stored = { theme: 'dark', radius: 4, colors: { light: { edge: '#767676', ink: '#666666' } } } as never;
+      await settings.configureWidgetAppearance({ options: stored, configuredAt: new Date('2026-11-01T00:00:00.000Z'), configuredBy: ADA });
+      expectOk(await configure.execute({ actor: admin(true), options: { colors: { light: { ink: '#666666', edge: '#767676' } }, radius: 4, theme: 'dark' } }));
+      expect(events.events).toEqual([]);
+      expect((await settings.widgetAppearance())?.configuredAt).toEqual(new Date('2026-11-01T00:00:00.000Z'));
+    });
+
+    it('bumps the per-tenant appearance revision once per save, so a concurrent product save conflicts with it', async () => {
+      expectOk(await configure.execute({ actor: admin(true), options: LIGHTER_INK }));
+      expect(settings.revision()).toBe(1);
+      expectOk(await configure.execute({ actor: admin(true), options: {} }));
+      expect(settings.revision()).toBe(2);
+    });
+
+    it('does not bump the revision when nothing is saved: a no-op, a refusal or a change that breaks a product', async () => {
+      expectOk(await configure.execute({ actor: admin(true), options: {} }));
+      expectErr(await configure.execute({ actor: admin(false), options: LIGHTER_INK }), InsufficientRoleError);
+      await seedProduct('Grey', 'GRY', GREY_SURFACE);
+      expectErr(await configure.execute({ actor: admin(true), options: LIGHTER_INK }), WidgetAppearanceBreaksProductsError);
+      expect(settings.revision()).toBe(0);
+    });
+
     it('goes back to the defaults with an empty body once saved', async () => {
       expectOk(await configure.execute({ actor: admin(true), options: LIGHTER_INK }));
       expect(expectOk(await configure.execute({ actor: admin(true), options: {} }))).toEqual({ options: {}, resolved: DEFAULT_WIDGET_APPEARANCE });
