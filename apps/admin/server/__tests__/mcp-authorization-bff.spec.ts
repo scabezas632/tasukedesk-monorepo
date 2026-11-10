@@ -465,6 +465,17 @@ describe('the OAuth discovery documents (ADR-0103 §8)', () => {
     expect(api.calls).toHaveLength(1);
   });
 
+  it('asks the API with the visitor’s If-None-Match, and passes its 304 back with the cache headers and no body', async () => {
+    const path = '/.well-known/oauth-protected-resource/v1/mcp';
+    api.stub('GET', path, { status: 304, headers: { etag: 'W/"4f-doc"', 'cache-control': 'public, max-age=300' } });
+    const response = await send(new Jar(), path, { headers: { 'if-none-match': 'W/"4f-doc"' } });
+    expect(response.status).toBe(304);
+    expect(response.headers.get('etag')).toBe('W/"4f-doc"');
+    expect(response.headers.get('cache-control')).toBe('public, max-age=300');
+    expect(await response.text()).toBe('');
+    expect(callTo('GET', path)?.headers['if-none-match']).toBe('W/"4f-doc"');
+  });
+
   it('passes a refusal of the API through as it is, with its Retry-After', async () => {
     const path = '/.well-known/oauth-authorization-server';
     api.stub('GET', path, { status: 429, code: 'RATE_LIMITED', headers: { 'retry-after': '7' } });

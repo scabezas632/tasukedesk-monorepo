@@ -1,6 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
-import { OAUTH_DISCOVERY_PATHS, isOAuthDiscoveryPath, relayOAuthDiscovery } from '../oauth-discovery';
+import type { H3Event } from 'h3';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { startFakeApi } from '../../__tests__/support/fake-api';
+import type { FakeApi } from '../../__tests__/support/fake-api';
+import { relayOAuthDiscovery, serveOAuthDiscovery } from '../oauth-discovery';
 import type { OAuthDiscoveryRequest } from '../oauth-discovery';
+import { OAUTH_DISCOVERY_PATHS, isOAuthDiscoveryPath } from '../oauth-discovery-paths';
 
 const API = 'http://api:3000';
 const METADATA = JSON.stringify({ issuer: 'https://acme.desk.example.com', authorization_endpoint: 'https://acme.desk.example.com/v1/oauth/authorize' });
@@ -12,6 +16,7 @@ const asking = (overrides: Partial<OAuthDiscoveryRequest> = {}): OAuthDiscoveryR
   method: 'GET',
   host: 'acme.desk.example.com',
   clientAddress: '203.0.113.9',
+  ifNoneMatch: undefined,
   ...overrides,
 });
 
@@ -57,6 +62,14 @@ describe('the OAuth discovery documents the panel forwards to the API (ADR-0103 
     const fetch = apiAnswering(metadataResponse);
     await relayOAuthDiscovery(asking({ host: undefined, clientAddress: undefined }), { fetch });
     expect(sentHeaders(fetch)).toEqual({});
+  });
+
+  it('asks with the visitor’s If-None-Match, and passes the API’s 304 back with its cache headers and no body', async () => {
+    const fetch = apiAnswering(() => new Response(null, { status: 304, headers: { etag: 'W/"1a-abc"', 'cache-control': 'public, max-age=300' } }));
+    const answer = await relayOAuthDiscovery(asking({ ifNoneMatch: 'W/"1a-abc"' }), { fetch });
+    // the validator of a copy the client already has, which carries no credential
+    expect(sentHeaders(fetch)).toEqual({ 'x-forwarded-host': 'acme.desk.example.com', 'x-forwarded-for': '203.0.113.9', 'if-none-match': 'W/"1a-abc"' });
+    expect(answer).toEqual({ kind: 'ANSWERED', status: 304, headers: { etag: 'W/"1a-abc"', 'cache-control': 'public, max-age=300' }, body: new Uint8Array() });
   });
 
   it('answers with the API’s status, content type, cache headers and body as they are, and nothing else of its answer', async () => {
@@ -107,6 +120,50 @@ describe('the OAuth discovery documents the panel forwards to the API (ADR-0103 
   ])('says the API is unreachable when %s', async (_, answer) => {
     const fetch = vi.fn<typeof globalThis.fetch>(answer);
     expect(await relayOAuthDiscovery(asking(), { fetch })).toEqual({ kind: 'UNREACHABLE' });
+  });
+});
+
+/**
+ * The time the API has to answer, the body included, tripped for real: a stand-in for the API that is slow over HTTP, and a budget shortened through the deps. The
+ * stand-in is slow by far more than that budget and far less than the real one, so only the budget given can make the panel give up.
+ */
+describe('an API too slow to answer a discovery document', () => {
+  const PATH = OAUTH_DISCOVERY_PATHS.authorizationServer;
+  const SLOW_MS = 1000;
+  const BUDGET_MS = 50;
+  const event = { method: 'GET', node: { req: { socket: { remoteAddress: '203.0.113.9' } } } } as unknown as H3Event;
+  let api: FakeApi;
+
+  beforeAll(async () => {
+    api = await startFakeApi();
+  });
+  afterAll(() => api.close());
+
+  beforeEach(() => {
+    api.reset();
+    // the route runs outside Nitro here, so its auto-imports are globals
+    vi.stubGlobal('assertMethod', () => undefined);
+    vi.stubGlobal('useRuntimeConfig', () => ({ tasukeApiUrl: api.url, trustedProxyHops: 0 }));
+    vi.stubGlobal('getRequestHeader', () => undefined);
+    vi.stubGlobal('setResponseStatus', vi.fn());
+    vi.stubGlobal('setResponseHeader', vi.fn());
+    vi.stubGlobal('createError', (input: { statusCode: number; data: unknown }) => Object.assign(new Error('refused'), input));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['before its headers', { delayMs: SLOW_MS }],
+    ['in the middle of its body', { stallBodyMs: SLOW_MS }],
+  ])('answers 503 API_UNREACHABLE when the API stalls %s', async (_, slowness) => {
+    api.stub('GET', PATH, { status: 200, contentType: 'application/json; charset=utf-8', body: METADATA, ...slowness });
+    const answering = serveOAuthDiscovery(event, PATH, { fetch: (input, init) => globalThis.fetch(input, init), timeoutMs: BUDGET_MS });
+    await expect(answering).rejects.toMatchObject({ statusCode: 503, data: { code: 'API_UNREACHABLE' } });
+    expect(api.count(PATH)).toBe(1);
+    expect(console.warn).toHaveBeenCalledWith('oauth_discovery_unreachable');
   });
 });
 

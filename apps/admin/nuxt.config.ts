@@ -2,6 +2,7 @@
 // Only @tasuke/sdk may be imported from the workspace (ADR-0009, enforced by lint and `pnpm check:boundaries`).
 import type { NuxtModule } from 'nuxt/schema';
 import { themeHeadScript } from './app/utils/theme-preference';
+import { OAUTH_DISCOVERY_PATHS } from './server/utils/oauth-discovery-paths';
 
 const production = process.env.NODE_ENV === 'production';
 
@@ -50,9 +51,10 @@ export default defineNuxtConfig({
 
   // ADR-0103 §8: the two OAuth discovery documents of the MCP server, which the proxy sends here with everything that is not /v1; the panel forwards them to the
   // API (server/utils/oauth-discovery.ts). Registered here because a route file under `server/routes/.well-known/` is out of reach of the lint's TypeScript project.
+  // The routes come from the same list the auth gate exempts (server/utils/oauth-discovery-paths.ts), so the two cannot drift apart.
   serverHandlers: [
-    { route: '/.well-known/oauth-authorization-server', handler: '~~/server/handlers/oauth-authorization-server.ts' },
-    { route: '/.well-known/oauth-protected-resource/v1/mcp', handler: '~~/server/handlers/oauth-protected-resource.ts' },
+    { route: OAUTH_DISCOVERY_PATHS.authorizationServer, handler: '~~/server/handlers/oauth-authorization-server.ts' },
+    { route: OAUTH_DISCOVERY_PATHS.protectedResource, handler: '~~/server/handlers/oauth-protected-resource.ts' },
   ],
 
   runtimeConfig: {

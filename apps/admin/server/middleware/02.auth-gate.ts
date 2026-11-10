@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3';
 import { loginPageFor } from '../../shared/utils/return-to';
-import { isOAuthDiscoveryPath } from '../utils/oauth-discovery';
+import { isOAuthDiscoveryPath } from '../utils/oauth-discovery-paths';
 import { panelSessionCookieName, sessionBelongsHere } from '../utils/session-tenant';
 
 /**

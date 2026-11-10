@@ -37,10 +37,11 @@ export interface FakeApi {
 }
 
 /**
- * A stubbed answer; `field` and `reason` are the structured members of a field-scoped refusal (ADR-0014). `headers` go with a problem or a `contentType` answer;
- * `drop` closes the connection without answering (an API that cannot be reached).
+ * A stubbed answer; `field` and `reason` are the structured members of a field-scoped refusal (ADR-0014). `headers` go with a problem, a `contentType` answer or one
+ * without a body (a `304`); `drop` closes the connection without answering (an API that cannot be reached); `stallBodyMs` sends the head and half of a `contentType`
+ * body, then waits that long before the rest (an API that stalls in the middle of its answer).
  */
-interface StubAnswer { status: number; body?: unknown; code?: string; detail?: string; field?: string; reason?: string; contentType?: string; delayMs?: number; headers?: Record<string, string>; drop?: boolean }
+interface StubAnswer { status: number; body?: unknown; code?: string; detail?: string; field?: string; reason?: string; contentType?: string; delayMs?: number; headers?: Record<string, string>; drop?: boolean; stallBodyMs?: number }
 
 const problem = (response: ServerResponse, status: number, code: string, headers: Record<string, string> = {}, detail?: string, members: { field?: string; reason?: string } = {}): void => {
   response.writeHead(status, { 'content-type': 'application/problem+json', ...headers });
@@ -156,12 +157,18 @@ export async function startFakeApi(): Promise<FakeApi> {
         if (stubbed.drop === true) return request.socket.destroy();
         if (stubbed.status >= 400) return problem(response, stubbed.status, stubbed.code ?? 'UNKNOWN', stubbed.headers ?? {}, stubbed.detail, { ...(stubbed.field === undefined ? {} : { field: stubbed.field }), ...(stubbed.reason === undefined ? {} : { reason: stubbed.reason }) });
         if (stubbed.body === undefined) {
-          response.writeHead(stubbed.status);
+          response.writeHead(stubbed.status, stubbed.headers ?? {});
           return response.end();
         }
         if (stubbed.contentType !== undefined) {
           response.writeHead(stubbed.status, { 'content-type': stubbed.contentType, ...stubbed.headers });
-          return response.end(typeof stubbed.body === 'string' || Buffer.isBuffer(stubbed.body) ? stubbed.body : JSON.stringify(stubbed.body));
+          const payload = Buffer.from(typeof stubbed.body === 'string' || Buffer.isBuffer(stubbed.body) ? stubbed.body : JSON.stringify(stubbed.body));
+          if (stubbed.stallBodyMs === undefined) return response.end(payload);
+          const half = Math.floor(payload.length / 2);
+          response.write(payload.subarray(0, half));
+          await new Promise((resolve) => setTimeout(resolve, stubbed.stallBodyMs));
+          if (request.socket.destroyed) return undefined; // the BFF gave up in the middle of the body
+          return response.end(payload.subarray(half));
         }
         return json(response, stubbed.status, stubbed.body);
       }
