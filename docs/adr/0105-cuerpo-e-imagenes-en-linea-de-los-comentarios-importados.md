@@ -10,6 +10,8 @@
   de `plain_body` tal cual; §8: los adjuntos de un comentario incluyen sus imágenes en línea),
   [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) (§3: un comentario importado que conserva imágenes
   en línea se guarda como `MARKDOWN`; el resto de la importación sigue siendo `PLAIN`)
+- Modificada por: [ADR-0108](0108-enlaces-del-panel-con-pagina-de-redireccion.md) (§5: el importador registra también
+  los enlaces de `html_body`)
 - Relacionada con: [ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md) (§3: el mismo escapado del texto que
   las respuestas escritas en Slack), [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (§5: la copia
   de un mensaje al dividir un ticket), [ADR-0049](0049-adjuntos.md) y [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) (límites y

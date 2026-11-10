@@ -19,7 +19,8 @@
   se marca dónde empieza la firma; §8: la cita del último mensaje del cliente es configurable por producto, por defecto
   sin cita), [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) (§8: la firma pasa a markdown del
   subconjunto, con imágenes propias; una respuesta `MARKDOWN` sale como `multipart/alternative`, y una `PLAIN` guardada
-  antes sigue solo en `text/plain`)
+  antes sigue solo en `text/plain`), [ADR-0108](0108-enlaces-del-panel-con-pagina-de-redireccion.md) (§6: el enlace se
+  sigue guardando como texto visible con su URL, pero el panel lo muestra con su texto y sale por `/redirect`)
 - Resuelve: conflicto C9 de [11](../11-oportunidades-y-paridad.md) para el buzón de correo de este adaptador, y
   conflicto C10
 - Fecha: 2026-10-11

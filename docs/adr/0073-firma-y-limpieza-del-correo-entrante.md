@@ -2,7 +2,9 @@
 
 - Estado: Aceptada
 - Implementación: Completa
-- Modificada por: [ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md) (§1: la marca de un archivo expirado sale del cuerpo)
+- Modificada por: [ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md) (§1: la marca de un archivo expirado sale del cuerpo),
+  [ADR-0108](0108-enlaces-del-panel-con-pagina-de-redireccion.md) (§1: el correo entrante registra dónde está cada
+  enlace, para que el panel lo muestre con su texto)
 - Modifica a: [ADR-0048](0048-canal-de-correo.md) (§6: el cuerpo se limpia de artefactos de Gmail y se marca dónde
   empieza la firma; §8: la cita del último mensaje del cliente pasa a ser configurable por producto, por defecto sin
   cita)

@@ -14,7 +14,9 @@
   §8 y «Fuera de alcance»; §3, §7 y §10: una respuesta escrita en Slack sale con formato; §5: la purga espera a las
   respuestas sin enviar; §6: una respuesta rápida con un campo vacío);
   [ADR-0105](0105-cuerpo-e-imagenes-en-linea-de-los-comentarios-importados.md) (§3: un comentario importado que
-  conserva imágenes en línea se guarda como `MARKDOWN`, con el texto escapado y cada imagen en su lugar)
+  conserva imágenes en línea se guarda como `MARKDOWN`, con el texto escapado y cada imagen en su lugar);
+  [ADR-0108](0108-enlaces-del-panel-con-pagina-de-redireccion.md) (los enlaces del subconjunto se abren en el panel a
+  través de `/redirect`, y las URLs sueltas del texto también son enlaces)
 - Origen: tickets importados desde Zendesk que muestran entidades HTML literales (`&nbsp;`) en el panel; expectativa de «texto enriquecido» al migrar desde otras mesas de ayuda
 - Ampliación (2026-10-29, pedido del dueño del producto): el alcance incluye la **firma del producto** y las
   **respuestas rápidas**, además de respuestas y notas internas, y el formato pedido suma títulos, subrayado, emojis e
