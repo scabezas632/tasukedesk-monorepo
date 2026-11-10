@@ -355,3 +355,22 @@ describe('the consent of an MCP authorization on an organization subdomain', () 
     }
   });
 });
+
+/**
+ * ADR-0103 §8, §9 in hosted mode: the panel forwards the discovery documents with the visitor's `Host` as `X-Forwarded-Host`, from which the API picks the organization's
+ * slug (the panel trusts no `X-Forwarded-Host` of its own). The API answers alike for a subdomain that is nobody's (§8), so the panel forwards those too and adds nothing.
+ */
+describe('the OAuth discovery documents on an organization subdomain', () => {
+  const PATH = '/.well-known/oauth-protected-resource/v1/mcp';
+  const DOCUMENT = { resource: 'https://acme.desk.test/v1/mcp', authorization_servers: ['https://acme.desk.test'] };
+
+  it.each(['acme.desk.test', 'nobody.desk.test'])('forwards the document of %s with that host, and answers what the API answered', async (host) => {
+    api.stub('GET', PATH, { status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify(DOCUMENT), headers: { 'cache-control': 'public, max-age=300' } });
+    const answer = await hit(host, PATH, { headers: { 'x-forwarded-host': 'evil.example' } });
+    expect(answer.status).toBe(200);
+    expect(answer.headers['cache-control']).toBe('public, max-age=300');
+    expect(json(answer)).toEqual(DOCUMENT);
+    const forwarded = api.calls.filter((call) => call.path === PATH);
+    expect(forwarded.map((call) => call.headers['x-forwarded-host'])).toEqual([host]);
+  });
+});
