@@ -2982,6 +2982,8 @@
         "light": "Claro",
         "dark": "Oscuro",
         "reset": "Restablecer la paleta Tasuke",
+        "customize": "Personalizar colores",
+        "customizeOf": "Personalizar colores del tema {theme}",
         "role": {
           "accent": {
             "label": "Acento",

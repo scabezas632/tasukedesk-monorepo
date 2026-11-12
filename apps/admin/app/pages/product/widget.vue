@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import type { ProductWidgetAppearance, WidgetAppearanceOptions } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import WidgetAppearancePanel from '../../components/config/WidgetAppearancePanel.vue';
@@ -19,9 +19,17 @@ const appearance = useAsyncData(
   { watch: [productId] },
 );
 
-const failed = computed(() => appearance.error.value);
+/** A retry of the workspace that rejected: the page stays in its error state until a later retry answers. */
+const retryFailure = ref<unknown>();
+const failed = computed(() => retryFailure.value ?? appearance.error.value);
 const state = computed(() => (baseState.value !== 'ready' ? baseState.value : failed.value ? 'error' : !appearance.data.value ? 'loading' : 'ready'));
 const code = computed(() => baseCode.value ?? (failed.value ? problemCode(failed.value) : undefined));
+
+/** «Reintentar» reads the workspace and the view again, each on its own: one failing never stops the other, and a rejection shows as the error state. */
+async function retryAll(): Promise<void> {
+  const [workspace] = await Promise.allSettled([retry(), appearance.refresh()]);
+  retryFailure.value = workspace.status === 'rejected' ? workspace.reason : undefined;
+}
 
 const save = (body: WidgetAppearanceOptions): Promise<ProductWidgetAppearance> => api<ProductWidgetAppearance>(route(), { method: 'PUT', body });
 function uploadLogo(theme: 'light' | 'dark', file: File): Promise<ProductWidgetAppearance> {
@@ -43,7 +51,7 @@ useHead({ title: () => t('config.widget.title') });
     :product-name="productName"
     :state="state"
     :code="code"
-    @retry="retry().then(() => appearance.refresh())"
+    @retry="retryAll"
   >
     <WidgetAppearancePanel
       v-if="appearance.data.value"

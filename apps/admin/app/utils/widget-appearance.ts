@@ -100,6 +100,18 @@ export function customizeOption(draft: WidgetAppearanceDraft, key: WidgetOptionK
   return draft[key] === undefined ? setOption(draft, key, resolvedValue(resolvedPreview(draft, view), key)) : draft;
 }
 
+/**
+ * «Personalizar colores»: every colour of one theme joins the draft at the value the preview shows now, all read from the same preview, so a derived header or
+ * edge keeps the value it showed and nothing on screen changes. Custom colours and the other theme stay as they are.
+ */
+export function customizePalette(draft: WidgetAppearanceDraft, palette: WidgetPalette, view: ProductWidgetAppearance): WidgetAppearanceDraft {
+  const shown = resolvedPreview(draft, view).colors[palette];
+  return WIDGET_COLOR_ROLES.reduce<WidgetAppearanceDraft>((next, role) => {
+    const key: WidgetColorKey = `colors.${palette}.${role}`;
+    return next[key] === undefined ? setOption(next, key, shown[role]) : next;
+  }, draft);
+}
+
 /** The value an option shows: its own as typed when custom, else the value it resolves to. */
 export function optionValue<K extends WidgetOptionKey>(draft: WidgetAppearanceDraft, view: ProductWidgetAppearance, key: K): WidgetDraftValue<K> {
   return (draft[key] as WidgetDraftValue<K> | undefined) ?? resolvedValue(resolvedPreview(draft, view), key);

@@ -6,10 +6,14 @@ import UiTabs from '../ui/UiTabs.vue';
 /**
  * The live preview of the product «Widget» page (ADR-0107 §17): the B′ widget in miniature, drawn here because the panel cannot import the widget. It paints the
  * appearance it is given (the draft resolved over the organization, so unsaved changes show) in one theme: the header colours, the radius, the font, the logo and
- * the variant (case cards or chat bubbles; in chat no mark sits beside Support's bubbles, a user decision of 2026-11-12). The drawing is decorative, inert and
- * hidden from assistive technology; a sentence says what it shows. Only the tabs «Inicio» and «Consulta» are controls.
+ * the variant (case cards or chat bubbles; in chat no mark sits beside Support's bubbles, a user decision of 2026-11-12). The header's mark follows the widget
+ * (ADR-0107 point 21): the product's logo, else the Tasuke mark (the widget's speech-bubble icon, `packages/widget/src/elements/icons.ts`) beside the product's
+ * name while the brand layer is on, else the name alone. The drawing is decorative, inert and hidden from assistive technology; a sentence says what it shows.
+ * Only the tabs «Inicio» and «Consulta» are controls.
  */
-const props = defineProps<{ appearance: ResolvedWidgetAppearance; theme: 'light' | 'dark'; logoUrl: string | null; productName: string }>();
+const props = withDefaults(defineProps<{ appearance: ResolvedWidgetAppearance; theme: 'light' | 'dark'; logoUrl: string | null; productName: string; brand?: boolean }>(), { brand: true });
+/** The widget's `speech` icon, the same path on its 20 grid: the Tasuke mark of the header. */
+const SPEECH = 'M4 4.5h12a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H9l-4 3v-3H4A1.5 1.5 0 0 1 2.5 13V6A1.5 1.5 0 0 1 4 4.5z';
 const { t } = useI18n();
 const view = ref<'home' | 'thread'>('home');
 const tabs = computed(() => [
@@ -83,7 +87,23 @@ const selectView = (id: string): void => {
               alt=""
             >
             <template v-else>
-              <span class="w-brand__mark">助</span>
+              <span
+                v-if="brand"
+                class="w-brand__mark"
+                data-part="preview-mark"
+              >
+                <svg
+                  viewBox="0 0 20 20"
+                  width="20"
+                  height="20"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  focusable="false"
+                ><path :d="SPEECH" /></svg>
+              </span>
               <span class="w-brand__name">{{ productName || sample('support') }}</span>
             </template>
           </span>
@@ -232,15 +252,21 @@ const selectView = (id: string): void => {
   object-fit: contain;
 }
 
+/* The widget's mark: the speech bubble in the header's ink on its hover fill (the widget's `--_header-hover`), at the control radius. */
 .w-brand__mark {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  font-weight: 700;
-  color: var(--w-header-bg);
-  background: var(--w-header-ink);
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--w-header-ink);
+  background: color-mix(in srgb, var(--w-header-ink) 16%, var(--w-header-bg));
   border-radius: var(--w-control-radius);
+}
+
+.w-brand__mark svg {
+  width: 1rem;
+  height: 1rem;
 }
 
 .w-close {

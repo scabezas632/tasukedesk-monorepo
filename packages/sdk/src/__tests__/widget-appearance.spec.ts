@@ -50,6 +50,20 @@ describe('resolving the widget appearance as the API does (ADR-0107 §22)', () =
     expect(light).toMatchObject({ edge: '#555555', headerBackground: '#ffffff', headerInk: '#111111' });
   });
 
+  it.each(['light', 'dark'] as const)('paints an unset %s header with the accent and its ink, at whichever level the accent is set (ADR-0107 point 2)', (theme) => {
+    const fromProduct = resolveWidgetAppearance({ product: { colors: { [theme]: { accent: '#0f766e', accentInk: '#fefefe' } } }, organization: {} }).colors[theme];
+    expect(fromProduct).toMatchObject({ headerBackground: '#0f766e', headerInk: '#fefefe' });
+    const fromOrganization = resolveWidgetAppearance({ product: {}, organization: { colors: { [theme]: { accent: '#b91c1c', accentInk: '#000000' } } } }).colors[theme];
+    expect(fromOrganization).toMatchObject({ headerBackground: '#b91c1c', headerInk: '#000000' });
+  });
+
+  it.each(['light', 'dark'] as const)('keeps a %s header that is set, at any level, when the accent changes', (theme) => {
+    const own = resolveWidgetAppearance({ product: { colors: { [theme]: { accent: '#0f766e', accentInk: '#fefefe', headerBackground: '#222222', headerInk: '#eeeeee' } } }, organization: {} }).colors[theme];
+    expect(own).toMatchObject({ accent: '#0f766e', headerBackground: '#222222', headerInk: '#eeeeee' });
+    const inherited = resolveWidgetAppearance({ product: { colors: { [theme]: { accent: '#0f766e', accentInk: '#fefefe' } } }, organization: { colors: { [theme]: { headerBackground: '#333333', headerInk: '#dddddd' } } } }).colors[theme];
+    expect(inherited).toMatchObject({ headerBackground: '#333333', headerInk: '#dddddd' });
+  });
+
   it('writes every colour in lower case, as the API stores it', () => {
     expect(resolveWidgetAppearance({ product: { colors: { dark: { accent: '#ABCDEF' } } }, organization: {} }).colors.dark.accent).toBe('#abcdef');
   });

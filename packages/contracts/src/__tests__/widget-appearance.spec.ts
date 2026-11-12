@@ -161,5 +161,13 @@ describe('widget appearance (ADR-0107 §15, §22)', () => {
       expect(publicWidgetAppearanceSchema.safeParse({ ...body, productName: undefined }).success).toBe(false);
       expect(publicWidgetAppearanceSchema.safeParse({ ...body, productName: '' }).success).toBe(false);
     });
+
+    it('bounds the name at 100 characters counted as the domain counts them, in code points, so a name of emoji fits', () => {
+      const emoji = '\u{1F600}'; // one code point, two UTF-16 units
+      expect(publicWidgetAppearanceSchema.safeParse({ ...body, productName: emoji.repeat(100) }).success).toBe(true);
+      expect(publicWidgetAppearanceSchema.safeParse({ ...body, productName: `${'a'.repeat(99)}${emoji}` }).success).toBe(true);
+      expect(publicWidgetAppearanceSchema.safeParse({ ...body, productName: emoji.repeat(101) }).success).toBe(false);
+      expect(publicWidgetAppearanceSchema.safeParse({ ...body, productName: 'a'.repeat(101) }).success).toBe(false);
+    });
   });
 });

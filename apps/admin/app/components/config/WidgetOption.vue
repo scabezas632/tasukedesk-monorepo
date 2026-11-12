@@ -3,9 +3,10 @@ import { nextTick, useTemplateRef } from 'vue';
 import UiButton from '../ui/UiButton.vue';
 
 /**
- * One option of the product «Widget» page and its inheritance (ADR-0107 §22). Inherited, it shows its value read-only, where the value comes from («Heredado de la
- * organización» or «Valor de Tasuke») and «Personalizar»; the `problem` slot says a refusal of the API about it there too. Customized, it shows the control of the
- * caller (the default slot) and «Volver a heredar». The focus follows the change, to the control or back to «Personalizar».
+ * One option of the product «Widget» page and its inheritance (ADR-0107 §22). Inherited, it is one quiet line under its label: the value, where it comes from
+ * («Heredado de la organización» or «Valor de Tasuke») and a quiet «Personalizar» named after the option; the `problem` slot says a refusal of the API about it
+ * there too. Customized, it shows the control of the caller (the default slot) and a quiet «Volver a heredar». The focus follows the change, to the control or
+ * back to «Personalizar».
  */
 const props = withDefaults(defineProps<{ optionKey: string; label: string; state: 'inherited' | 'custom'; source: 'organization' | 'default'; value: string; swatch?: string }>(), { swatch: undefined });
 const emit = defineEmits<{ customize: []; inherit: [] }>();
@@ -32,7 +33,7 @@ async function change(event: 'customize' | 'inherit'): Promise<void> {
       <p class="wopt__label">
         {{ label }}
       </p>
-      <p class="wopt__value">
+      <div class="wopt__line">
         <span
           v-if="swatch"
           class="wopt__swatch"
@@ -40,19 +41,19 @@ async function change(event: 'customize' | 'inherit'): Promise<void> {
           aria-hidden="true"
         />
         <span
+          class="wopt__value"
+          data-part="inherited-line"
+        ><span
           class="wopt__text"
           :class="{ 'wopt__text--code': swatch }"
           data-part="inherited-value"
-        >{{ value }}</span>
-        <span
+        >{{ value }}</span> <span
           class="wopt__source"
           data-part="inherit-source"
-        >· {{ t(`config.widget.inherit.${source}`) }}</span>
-      </p>
-      <slot name="problem" />
-      <div>
+        >· {{ t(`config.widget.inherit.${source}`) }}</span></span>
         <UiButton
-          variant="secondary"
+          variant="quiet"
+          class="wopt__action"
           data-part="customize"
           :aria-label="t('config.widget.inherit.customizeOf', { label })"
           @click="change('customize')"
@@ -60,12 +61,14 @@ async function change(event: 'customize' | 'inherit'): Promise<void> {
           {{ t('config.widget.inherit.customize') }}
         </UiButton>
       </div>
+      <slot name="problem" />
     </template>
     <template v-else>
       <slot />
       <div>
         <UiButton
           variant="quiet"
+          class="wopt__action"
           data-part="inherit"
           :aria-label="t('config.widget.inherit.resetOf', { label })"
           @click="change('inherit')"
@@ -80,9 +83,13 @@ async function change(event: 'customize' | 'inherit'): Promise<void> {
 <style scoped>
 .wopt {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-1);
   align-content: start;
   min-width: 0;
+}
+
+.wopt[data-state='custom'] {
+  gap: var(--space-2);
 }
 
 .wopt__label {
@@ -90,26 +97,47 @@ async function change(event: 'customize' | 'inherit'): Promise<void> {
   font-weight: 600;
 }
 
-.wopt__value {
+/* The inherited value and its source on one line, the quiet action at its end; on a narrow column the action wraps under the value. */
+.wopt__line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  column-gap: var(--space-2);
+  min-width: 0;
+}
+
+.wopt__value {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .wopt__swatch {
-  width: 1.5rem;
-  height: 1.5rem;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-sm);
 }
 
 .wopt__text--code {
   font-family: var(--font-mono);
+  font-size: var(--text-sm);
 }
 
 .wopt__source {
   font-size: var(--text-sm);
   color: var(--color-ink-muted);
+}
+
+/* The quiet button as a link: the 44 px target stays, the padding shrinks so it sits with the text, and the pointer underlines it instead of a wash. */
+.wopt .wopt__action {
+  margin-inline-start: calc(var(--space-2) * -1);
+  padding-inline: var(--space-2);
+}
+
+.wopt .wopt__action:hover:not(:disabled) {
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 </style>

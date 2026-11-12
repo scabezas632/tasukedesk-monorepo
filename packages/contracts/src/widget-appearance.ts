@@ -98,6 +98,8 @@ export const publicWidgetAppearanceSchema = z
     logo: z
       .object({ light: z.url({ protocol: /^https?$/ }).nullable(), dark: z.url({ protocol: /^https?$/ }).nullable() })
       .meta({ description: 'The absolute public URL of the logo for each theme (a missing dark logo is the light one), or null when there is none.' }),
+    // The domain's bound (`MAX_NAME` in apps/api/src/products/domain/product.ts): 1 to 100 characters counted in code points. Zod 4 `.min()`/`.max()` count
+    // code points too, so a name of 100 emoji passes both. Contracts cannot import the API, so the two numbers are kept equal by hand, pinned by a test.
     productName: z
       .string()
       .min(1)

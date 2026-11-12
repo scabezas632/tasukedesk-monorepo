@@ -21,6 +21,8 @@ test.describe('the «Widget» page of a product', () => {
     await expect(page.getByRole('heading', { level: 1, name: message('config.widget.title') })).toBeVisible();
     await expect(accentOption(page)).toContainText(message('config.widget.inherit.default'));
     await expect(save(page)).toBeDisabled();
+    const inheritedAccent = /--w-accent: (#[0-9a-f]{6})/.exec((await drawing(page).getAttribute('style')) ?? '')?.[1];
+    expect(inheritedAccent).toBeDefined();
 
     await test.step('the preview follows the unsaved accent', async () => {
       await accentOption(page).getByRole('button', { name: message('config.widget.inherit.customizeOf', { label: ACCENT }) }).click();
@@ -48,7 +50,7 @@ test.describe('the «Widget» page of a product', () => {
       await expect(page.getByRole('status').filter({ hasText: message('config.widget.saved') })).toBeVisible();
       await page.reload();
       await expect(accentOption(page)).toContainText(message('config.widget.inherit.default'));
-      await expect(drawing(page)).toHaveAttribute('style', /--w-accent: #1e3a8a/);
+      await expect(drawing(page)).toHaveAttribute('style', new RegExp(`--w-accent: ${inheritedAccent ?? 'none'}`));
     });
   });
 

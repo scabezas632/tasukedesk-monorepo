@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   WIDGET_OPTION_KEYS,
   customizeOption,
+  customizePalette,
   draftErrors,
   draftOf,
   inheritOption,
@@ -62,6 +63,19 @@ describe('the draft of the product widget page (ADR-0107 §22)', () => {
     const back = inheritOption(draft, 'colors.light.headerBackground');
     expect(optionState(back, 'colors.light.headerBackground')).toBe('inherited');
     expect(back).toEqual(draftOf(VIEW));
+  });
+
+  it('customizes every colour of one theme at once, from the values the preview shows, keeping the custom ones and the other theme', () => {
+    const draft = setOption(draftOf(VIEW), 'colors.light.surface', '#fafafa');
+    const all = customizePalette(draft, 'light', VIEW);
+    const preview = resolvedPreview(draft, VIEW).colors.light;
+    expect(all['colors.light.accent']).toBe('#0f766e');
+    expect(all['colors.light.ink']).toBe('#000000');
+    expect(all['colors.light.surface']).toBe('#fafafa');
+    expect(all['colors.light.headerBackground']).toBe(preview.headerBackground);
+    expect(all['colors.light.edge']).toBe(preview.edge);
+    expect(resolvedPreview(all, VIEW).colors.light).toEqual(preview); // nothing on screen changes
+    expect(optionState(all, 'colors.dark.accent')).toBe('inherited');
   });
 
   it('keeps a custom value when asked to customize it again', () => {

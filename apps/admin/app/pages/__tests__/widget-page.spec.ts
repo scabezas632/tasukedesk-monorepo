@@ -5,6 +5,7 @@ import type { ProductWidgetAppearance } from '@tasuke/sdk';
 import { resolveWidgetAppearance } from '@tasuke/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
+import type { Ref } from 'vue';
 import { i18n } from '../../test-support/setup';
 import { toasts } from '../../utils/toasts';
 import WidgetPage from '../product/widget.vue';
@@ -22,11 +23,18 @@ const INITIAL = viewOf({ radius: 4, logo: { light: 'own-light' } }, { colors: { 
 let view: ProductWidgetAppearance;
 let api: ReturnType<typeof vi.fn>;
 let answer: (url: string, options: { method?: string; body?: unknown }) => unknown;
+let retry: ReturnType<typeof vi.fn>;
+let baseState: Ref<string>;
+/** The read of the view, as the page's `useAsyncData` holds it: a test refreshes it to answer a new view for the same product. */
+let read: { refresh: () => Promise<void> } | undefined;
 
 beforeEach(() => {
   view = INITIAL;
   toasts.value = [];
   answer = () => undefined;
+  retry = vi.fn(() => Promise.resolve());
+  baseState = ref('ready');
+  read = undefined;
   api = vi.fn((url: string, options: { method?: string; body?: unknown } = {}) => {
     const answered = answer(url, options);
     if (answered instanceof Error) return Promise.reject(answered);
@@ -37,18 +45,21 @@ beforeEach(() => {
   Object.assign(globalThis, {
     useApi: () => api,
     useHead: () => undefined,
-    useConfigScreen: () => ({ productId: ref(PRODUCT), productName: ref('Billing'), state: ref('ready'), code: ref(undefined), retry: vi.fn(() => Promise.resolve()) }),
+    useConfigScreen: () => ({ productId: ref(PRODUCT), productName: ref('Billing'), state: baseState, code: ref(undefined), retry }),
     useAsyncData: (_key: unknown, handler: () => Promise<unknown>) => {
       const data = ref<unknown>(null);
       const error = ref<unknown>();
+      // As Nuxt's: a refresh that answers clears the error, one that fails keeps the data it had and never rejects.
       const refresh = async (): Promise<void> => {
         try {
           data.value = await handler();
+          error.value = undefined;
         } catch (failure) {
           error.value = failure;
         }
       };
       void refresh();
+      read = { refresh };
       return { data, error, refresh };
     },
   });
@@ -69,6 +80,7 @@ const saveButton = (): HTMLButtonElement => {
   if (button === undefined) throw new Error('no save button');
   return button;
 };
+const retryButton = (): HTMLButtonElement | undefined => [...document.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.trim() === t('common.retry'));
 const putCalls = () => api.mock.calls.filter(([url, options]) => url === ROUTE && (options as { method?: string } | undefined)?.method === 'PUT');
 
 describe('the «Widget» page of a product', () => {
@@ -221,6 +233,84 @@ describe('the «Widget» page of a product', () => {
     const wrapper = await mountPage();
     await wrapper.get('[data-part="colors-reset"]').trigger('click');
     expect(option(wrapper, 'colors.light.ink').text()).toContain(t('config.widget.inherit.default'));
+    expect(saveButton().disabled).toBe(false);
+    wrapper.unmount();
+  });
+  it('shows an inherited option as one quiet line: its value, where it comes from and a «Personalizar» link named after the option', async () => {
+    const wrapper = await mountPage();
+    const accent = option(wrapper, 'colors.light.accent');
+    const customize = accent.get('[data-part="customize"]');
+    expect(customize.classes()).toContain('btn--quiet');
+    expect(customize.attributes('aria-label')).toBe(t('config.widget.inherit.customizeOf', { label: t('config.widget.colors.role.accent.label') }));
+    expect(accent.get('[data-part="inherited-line"]').text()).toBe(`#0f766e · ${t('config.widget.inherit.organization')}`);
+    expect(wrapper.findAll('[data-part="customize"]').every((button) => button.classes().includes('btn--quiet'))).toBe(true);
+    expect(option(wrapper, 'radius').get('[data-part="inherit"]').classes()).toContain('btn--quiet');
+    wrapper.unmount();
+  });
+
+  it('customizes every colour of the open theme at once from what the preview shows, offered only while one of them inherits', async () => {
+    const wrapper = await mountPage();
+    const before = wrapper.get('[data-part="preview-drawing"]').attributes('style');
+    await wrapper.get('[data-part="colors-customize"]').trigger('click');
+    for (const role of ['accent', 'ink', 'headerBackground']) expect(option(wrapper, `colors.light.${role}`).attributes('data-state')).toBe('custom');
+    expect(option(wrapper, 'colors.light.accent').get<HTMLInputElement>('input[data-part="color-text"]').element.value).toBe('#0f766e');
+    expect(wrapper.get('[data-part="preview-drawing"]').attributes('style')).toBe(before);
+    expect(wrapper.find('[data-part="colors-customize"]').exists()).toBe(false);
+    expect(saveButton().disabled).toBe(false);
+
+    await wrapper.get('[data-part="color-tabs"] [role="tab"]:last-child').trigger('click');
+    expect(option(wrapper, 'colors.dark.accent').attributes('data-state')).toBe('inherited'); // the other theme is left as it was
+    expect(wrapper.find('[data-part="colors-customize"]').exists()).toBe(true);
+    await wrapper.get('[data-part="colors-reset"]').trigger('click');
+    await wrapper.get('[data-part="color-tabs"] [role="tab"]:first-child').trigger('click');
+    expect(option(wrapper, 'colors.light.accent').attributes('data-state')).toBe('inherited');
+    wrapper.unmount();
+  });
+
+  it('retries both reads after a failure, and shows the panel once they answer', async () => {
+    let fail = true;
+    answer = (url, options) => (url === ROUTE && options.method === undefined && fail ? problem(503, { code: 'UPSTREAM_UNAVAILABLE' }) : undefined);
+    const wrapper = await mountPage();
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(false);
+    fail = false;
+    retryButton()?.click();
+    await flushPromises();
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('still reads the view again when the workspace retry fails, and keeps showing the error instead of an unhandled rejection', async () => {
+    let fail = true;
+    answer = (url, options) => (url === ROUTE && options.method === undefined && fail ? problem(503, { code: 'UPSTREAM_UNAVAILABLE' }) : undefined);
+    const wrapper = await mountPage();
+    fail = false;
+    retry.mockReturnValueOnce(Promise.reject(new Error('offline')));
+    retryButton()?.click();
+    await flushPromises();
+    expect(api.mock.calls.filter(([url, options]) => url === ROUTE && (options as { method?: string } | undefined)?.method === undefined)).toHaveLength(2);
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(false);
+    expect(retryButton()).toBeDefined();
+
+    retryButton()?.click(); // a later retry that answers clears it
+    await flushPromises();
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('follows a new view of the same product while nothing is unsaved, and never drops an unsaved edit', async () => {
+    const wrapper = await mountPage();
+    view = viewOf({ radius: 12, logo: { light: 'own-light' } }, INITIAL.organization);
+    await read?.refresh();
+    await flushPromises();
+    expect(option(wrapper, 'radius').get<HTMLInputElement>('input').element.value).toBe('12');
+
+    await option(wrapper, 'radius').get('input').setValue('8');
+    view = viewOf({ radius: 20, logo: { light: 'own-light' } }, { colors: { light: { accent: '#b91c1c' } } });
+    await read?.refresh();
+    await flushPromises();
+    expect(option(wrapper, 'radius').get<HTMLInputElement>('input').element.value).toBe('8');
+    expect(option(wrapper, 'colors.light.accent').text()).toContain('#b91c1c'); // what it inherits is the new view's
     expect(saveButton().disabled).toBe(false);
     wrapper.unmount();
   });

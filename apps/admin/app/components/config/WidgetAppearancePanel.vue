@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { ProductWidgetAppearance, WidgetAppearanceOptions } from '@tasuke/sdk';
 import { WIDGET_COLOR_ROLES } from '@tasuke/sdk';
 import type { WidgetColorRole, WidgetPalette } from '@tasuke/sdk';
@@ -8,6 +8,7 @@ import { pushToast } from '../../utils/toasts';
 import {
   WIDGET_COLOR_KEYS,
   customizeOption,
+  customizePalette,
   draftErrors,
   draftOf,
   inheritOption,
@@ -69,6 +70,19 @@ const logoErrors = ref<Partial<Record<Theme, string>>>({});
 
 const preview = computed(() => resolvedPreview(draft.value, current.value));
 const dirty = computed(() => isDraftDirty(draft.value, current.value));
+
+/**
+ * A new view of the same product (the page read it again): with nothing unsaved the draft follows it; with unsaved edits only what the product inherits and has
+ * saved follows, and the edits stay, so a read never throws away what the admin typed.
+ */
+watch(
+  () => props.view,
+  (view) => {
+    const keep = dirty.value;
+    current.value = view;
+    if (!keep) draft.value = draftOf(view);
+  },
+);
 const invalid = computed(() => (attempted.value ? draftErrors(draft.value) : {}));
 
 const stateOf = (key: WidgetOptionKey) => optionState(draft.value, key);
@@ -99,6 +113,11 @@ function useSuggestion(key: WidgetColorKey, color: string): void {
 }
 function restorePalette(): void {
   for (const key of WIDGET_COLOR_KEYS) inherit(key);
+}
+/** «Personalizar colores»: every colour of the open tab becomes the product's own, at the value the preview shows. Offered while one of them still inherits. */
+const tabInherits = computed(() => WIDGET_COLOR_ROLES.some((role) => stateOf(colorKey(role)) === 'inherited'));
+function customizeTab(): void {
+  draft.value = customizePalette(draft.value, colorTab.value, current.value);
 }
 
 /**
@@ -291,6 +310,7 @@ const fixFirst = computed(() => Object.keys(invalid.value).length > 0);
           :state="colorsState"
         >
           <UiTabs
+            data-part="color-tabs"
             :model-value="colorTab"
             :label="t('config.widget.colors.themes')"
             :tabs="[{ id: 'light', label: t('config.widget.colors.light') }, { id: 'dark', label: t('config.widget.colors.dark') }]"
@@ -357,6 +377,15 @@ const fixFirst = computed(() => Object.keys(invalid.value).length > 0);
             {{ t('config.widget.colors.recheck') }}
           </p>
           <div class="cfg-card__foot">
+            <UiButton
+              v-if="tabInherits"
+              variant="quiet"
+              data-part="colors-customize"
+              :aria-label="t('config.widget.colors.customizeOf', { theme: t(`config.widget.colors.${colorTab}`).toLowerCase() })"
+              @click="customizeTab"
+            >
+              {{ t('config.widget.colors.customize') }}
+            </UiButton>
             <UiButton
               variant="quiet"
               data-part="colors-reset"
