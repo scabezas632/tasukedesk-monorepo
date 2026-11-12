@@ -30,14 +30,19 @@ const code = computed(() => baseCode.value ?? (failed.value ? problemCode(failed
 const retries = latestWidgetRetry(retry, appearance.refresh, (failure) => (retryFailure.value = failure));
 const retryAll = retries.run;
 /**
- * A workspace that answered by another read drops a failed retry, so its error does not stick. It watches the reads themselves, not the screen state: a retry
- * can fail while that state stays `ready`, and every read that answers goes through `pending` to `success`. Synchronous, so no read is missed between flushes.
+ * A workspace that answered by another read drops a settled failed retry, so its error does not stick. It watches the reads themselves, not the screen state: a
+ * retry can fail while that state stays `ready`, and every read that answers goes through `pending` to `success`. The workspace has answered once no read is
+ * pending or failing and one of them succeeded, so a read never run (`idle`) does not hold a stale error. Synchronous, so no read is missed between flushes.
  */
 const { me, products } = useWorkspace();
+const workspaceAnswered = computed(() => {
+  const statuses = [me.status.value, products.status.value];
+  return statuses.every((status) => status !== 'pending' && status !== 'error') && statuses.includes('success');
+});
 watch(
-  [me.status, products.status],
-  ([meStatus, productsStatus]) => {
-    if (meStatus === 'success' && productsStatus === 'success') retries.forget();
+  workspaceAnswered,
+  (answered) => {
+    if (answered) retries.forget();
   },
   { flush: 'sync' },
 );

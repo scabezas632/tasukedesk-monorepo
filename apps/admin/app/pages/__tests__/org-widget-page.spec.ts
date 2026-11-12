@@ -4,6 +4,7 @@ import type { VueWrapper } from '@vue/test-utils';
 import type { OrganizationWidgetAppearance } from '@tasuke/sdk';
 import { resolveWidgetAppearance } from '@tasuke/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import { ref } from 'vue';
 import type { Ref } from 'vue';
 import { i18n } from '../../test-support/setup';
@@ -26,7 +27,7 @@ let view: OrganizationWidgetAppearance;
 let api: ReturnType<typeof vi.fn>;
 let answer: (url: string, options: { method?: string; body?: unknown }) => unknown;
 let agent: { platformAdmin: boolean; memberships: { productId: string; role: string }[] };
-let refreshWorkspace: ReturnType<typeof vi.fn>;
+let refreshWorkspace: Mock<() => Promise<unknown>>;
 /** The workspace read's error, as `useWorkspace().me` holds it: a test sets and clears it as another read of the workspace would. */
 let workspaceError: Ref<unknown>;
 /** The workspace read's status, as `useWorkspace().me` holds it: a test runs another read of the workspace by taking it through `pending`. */
@@ -315,6 +316,38 @@ describe('the «Apariencia del widget» page of the organization', () => {
     await workspaceAnswers();
     expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
     expect(findRetryButton()).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('shows the view failure of a retry whose own workspace read answered', async () => {
+    answer = (url, options) => (url === ROUTE && options.method === undefined ? problem(503, { code: 'UPSTREAM_UNAVAILABLE' }) : undefined);
+    const wrapper = await mountPage();
+    refreshWorkspace.mockImplementationOnce(() => {
+      workspaceStatus.value = 'pending';
+      workspaceStatus.value = 'success';
+      return Promise.resolve();
+    });
+    retryButton().click();
+    await flushPromises();
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(false);
+    expect(findRetryButton()).toBeDefined();
+    wrapper.unmount();
+  });
+
+  it('keeps the failure of a retry whose own workspace read went through success and then rejected', async () => {
+    const wrapper = await mountPage();
+    workspaceError.value = problem(503, { code: 'UPSTREAM_UNAVAILABLE' });
+    await flushPromises();
+    refreshWorkspace.mockImplementationOnce(() => {
+      workspaceStatus.value = 'pending';
+      workspaceStatus.value = 'success';
+      workspaceError.value = undefined;
+      return Promise.reject(new Error('offline'));
+    });
+    retryButton().click();
+    await flushPromises();
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(false);
+    expect(findRetryButton()).toBeDefined();
     wrapper.unmount();
   });
 });

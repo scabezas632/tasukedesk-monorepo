@@ -40,14 +40,15 @@ export async function retryWidgetReads(workspace: () => Promise<unknown>, view: 
   return settled.status === 'rejected' ? settled.reason : undefined;
 }
 
-/** The «Reintentar» of a widget page: `run` retries both reads, `forget` is for a workspace that answered by another read. */
+/** The «Reintentar» of a widget page: `run` retries both reads, `forget` drops a settled failure once the workspace answered by another read. */
 export interface LatestWidgetRetry {
   readonly run: () => Promise<void>;
   readonly forget: () => void;
 }
 /**
  * Retries that overlap settle last-wins: only the latest one hands `settle` its workspace failure (or `undefined`), so an earlier retry that rejects late never
- * brings back an error a later one cleared. `forget` settles `undefined` at once and drops every retry still in flight.
+ * brings back an error a later one cleared. `forget` settles `undefined` at once, clearing a failure already settled; a retry still in flight keeps its outcome,
+ * since its own workspace reads may answer before another of them fails.
  */
 export function latestWidgetRetry(workspace: () => Promise<unknown>, view: () => Promise<unknown> | undefined, settle: (failure: unknown) => void): LatestWidgetRetry {
   let latest = 0;
@@ -58,7 +59,6 @@ export function latestWidgetRetry(workspace: () => Promise<unknown>, view: () =>
       if (mine === latest) settle(failure);
     },
     forget() {
-      latest += 1;
       settle(undefined);
     },
   };

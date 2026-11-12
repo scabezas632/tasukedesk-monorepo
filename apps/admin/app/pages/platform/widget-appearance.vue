@@ -40,7 +40,7 @@ const screen = computed(() =>
 const retries = latestWidgetRetry(me.refresh, () => (entitled.value ? appearance.refresh() : undefined), (failure) => (retryFailure.value = failure));
 const retry = retries.run;
 /**
- * A workspace that answered by another read drops a failed retry, so its error does not stick. It watches the read itself, not its error: a retry can fail while
+ * A workspace that answered by another read drops a settled failed retry, so its error does not stick; a retry in flight keeps its outcome. It watches the read itself, not its error: a retry can fail while
  * that error stays empty, and every read that answers goes through `pending` to `success`. Synchronous, so no read is missed between flushes.
  */
 watch(

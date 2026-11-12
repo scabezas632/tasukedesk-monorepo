@@ -4,6 +4,7 @@ import type { VueWrapper } from '@vue/test-utils';
 import type { ProductWidgetAppearance } from '@tasuke/sdk';
 import { resolveWidgetAppearance } from '@tasuke/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import { ref } from 'vue';
 import type { Ref } from 'vue';
 import { i18n } from '../../test-support/setup';
@@ -23,7 +24,7 @@ const INITIAL = viewOf({ radius: 4, logo: { light: 'own-light' } }, { colors: { 
 let view: ProductWidgetAppearance;
 let api: ReturnType<typeof vi.fn>;
 let answer: (url: string, options: { method?: string; body?: unknown }) => unknown;
-let retry: ReturnType<typeof vi.fn>;
+let retry: Mock<() => Promise<unknown>>;
 let baseState: Ref<string>;
 /** The statuses of the workspace reads, as `useWorkspace()` holds them: a test runs another read of the workspace by taking one through `pending`. */
 let meStatus: Ref<string>;
@@ -93,12 +94,19 @@ const retryButton = (): HTMLButtonElement => {
   if (button === undefined) throw new Error('no retry button');
   return button;
 };
-/** Another read of the workspace that answers, as Nuxt runs it: through `pending` to `success`. */
-const workspaceAnswers = async (): Promise<void> => {
-  meStatus.value = 'pending';
+/** A read of the workspace that answers, as Nuxt runs it: through `pending` to `success`. */
+const readAnswers = async (status: Ref<string>): Promise<void> => {
+  status.value = 'pending';
   await flushPromises();
-  meStatus.value = 'success';
+  status.value = 'success';
   await flushPromises();
+};
+/** Another read of the agent that answers. */
+const workspaceAnswers = (): Promise<void> => readAnswers(meStatus);
+/** A read that answers inside a retry, before the retry itself settles. */
+const readAnswersAtOnce = (status: Ref<string>): void => {
+  status.value = 'pending';
+  status.value = 'success';
 };
 const putCalls = () => api.mock.calls.filter(([url, options]) => url === ROUTE && (options as { method?: string } | undefined)?.method === 'PUT');
 
@@ -369,6 +377,84 @@ describe('the «Widget» page of a product', () => {
     expect(baseState.value).toBe('ready');
     expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
     expect(findRetryButton()).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('shows the view failure of a retry whose own workspace read answered', async () => {
+    answer = (url, options) => (url === ROUTE && options.method === undefined ? problem(503, { code: 'UPSTREAM_UNAVAILABLE' }) : undefined);
+    const wrapper = await mountPage();
+    retry.mockImplementationOnce(() => {
+      readAnswersAtOnce(meStatus);
+      return Promise.resolve();
+    });
+    retryButton().click();
+    await flushPromises();
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(false);
+    expect(findRetryButton()).toBeDefined();
+    wrapper.unmount();
+  });
+
+  it('keeps the failure of a retry whose own workspace reads answered while another of its reads failed', async () => {
+    const wrapper = await mountPage();
+    baseState.value = 'error';
+    await flushPromises();
+    retry.mockImplementationOnce(() => {
+      readAnswersAtOnce(meStatus);
+      readAnswersAtOnce(productsStatus);
+      return Promise.reject(new Error('offline')); // the directory read of the same retry failed
+    });
+    retryButton().click();
+    await flushPromises();
+    baseState.value = 'ready';
+    await flushPromises();
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(false);
+    expect(findRetryButton()).toBeDefined();
+    wrapper.unmount();
+  });
+
+  it('drops a failed retry once the products read answers by another read', async () => {
+    baseState.value = 'error';
+    const wrapper = await mountPage();
+    retry.mockReturnValueOnce(Promise.reject(new Error('offline')));
+    retryButton().click();
+    await flushPromises();
+    expect(findRetryButton()).toBeDefined();
+
+    baseState.value = 'ready';
+    await readAnswers(productsStatus);
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
+    expect(findRetryButton()).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('drops a failed retry once the agent read answers while the products read was never run', async () => {
+    productsStatus.value = 'idle';
+    baseState.value = 'error';
+    const wrapper = await mountPage();
+    retry.mockReturnValueOnce(Promise.reject(new Error('offline')));
+    retryButton().click();
+    await flushPromises();
+    expect(findRetryButton()).toBeDefined();
+
+    baseState.value = 'ready';
+    await workspaceAnswers();
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
+    expect(findRetryButton()).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('keeps a failed retry while the other workspace read is still failing', async () => {
+    productsStatus.value = 'error';
+    baseState.value = 'error';
+    const wrapper = await mountPage();
+    retry.mockReturnValueOnce(Promise.reject(new Error('offline')));
+    retryButton().click();
+    await flushPromises();
+
+    baseState.value = 'ready';
+    await workspaceAnswers();
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(false);
+    expect(findRetryButton()).toBeDefined();
     wrapper.unmount();
   });
 

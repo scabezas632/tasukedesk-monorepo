@@ -240,15 +240,38 @@ describe('the latest retry of the widget pages', () => {
     expect(settle.mock.calls).toEqual([[undefined]]);
   });
 
-  it('forgets every retry in flight once the workspace answers by another read', async () => {
+  it('clears a settled failure once the workspace answers by another read', async () => {
+    const settle = vi.fn();
+    const retries = latestWidgetRetry(() => Promise.reject(new Error('offline')), () => undefined, settle);
+    await retries.run();
+    retries.forget();
+    expect(settle.mock.calls).toEqual([[expect.any(Error)], [undefined]]);
+  });
+
+  it('keeps a retry in flight when forgetting: its outcome still applies', async () => {
     let rejectInFlight: (reason: unknown) => void = () => undefined;
     const pending = new Promise((_resolve, reject) => (rejectInFlight = reject));
     const settle = vi.fn();
     const retries = latestWidgetRetry(() => pending, () => undefined, settle);
     const inFlight = retries.run();
     retries.forget();
-    rejectInFlight(new Error('offline'));
+    const offline = new Error('offline');
+    rejectInFlight(offline);
     await inFlight;
-    expect(settle.mock.calls).toEqual([[undefined]]);
+    expect(settle.mock.calls).toEqual([[undefined], [offline]]);
   });
+
+  it('still settles only the latest of overlapping retries after a forget', async () => {
+    let rejectFirst: (reason: unknown) => void = () => undefined;
+    const workspace = vi.fn<() => Promise<unknown>>().mockReturnValueOnce(new Promise((_resolve, reject) => (rejectFirst = reject))).mockResolvedValueOnce(undefined);
+    const settle = vi.fn();
+    const retries = latestWidgetRetry(workspace, () => undefined, settle);
+    const first = retries.run();
+    retries.forget();
+    await retries.run();
+    rejectFirst(new Error('offline'));
+    await first;
+    expect(settle.mock.calls).toEqual([[undefined], [undefined]]);
+  });
+
 });
