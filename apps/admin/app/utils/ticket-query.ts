@@ -3,24 +3,29 @@ import type { View } from './navigation';
 
 export const STATUS_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'] as const;
 export const PRIORITIES = ['URGENT', 'HIGH', 'NORMAL', 'LOW'] as const;
+/** Where a ticket came from (`Ticket.source`): the widget, an e-mail or the API of a product. */
+export const SOURCES = ['WEB', 'EMAIL', 'API'] as const;
 /** The orders of the inbox, in the order the select lists them: the one it opens by first. */
 export const SORTS = ['triage', 'newest', 'oldest', 'priority'] as const;
 
 export type StatusCategoryName = (typeof STATUS_CATEGORIES)[number];
 export type PriorityName = (typeof PRIORITIES)[number];
+export type SourceName = (typeof SOURCES)[number];
 export type Sort = (typeof SORTS)[number];
 
 /** The most values one filter takes: what the API takes (`MAX_LIST_FILTER_VALUES` of the contracts). */
 export const MAX_FILTER_VALUES = 20;
 
 /**
- * What the filter bar holds. Status, assignee, priority, topic, team and the two tag filters take several values each: a ticket with any of the values of a filter, and every filter given (the API
+ * What the filter bar holds. Status, assignee, priority, source, topic, team and the two tag filters take several values each: a ticket with any of the values of a filter, and every filter given (the API
  * decides). A filter that is off is absent, never an empty list. An assignee is `me`, `unassigned` or an agent id; the ids of the rest are the ones of the directory.
  */
 export interface Filters {
   readonly statuses?: readonly StatusCategoryName[];
   readonly assignees?: readonly string[];
   readonly priorities?: readonly PriorityName[];
+  /** Where the tickets came from: any of these sources. Kept in the address as `source`. */
+  readonly sources?: readonly SourceName[];
   readonly topicIds?: readonly string[];
   /** ADR-0042: `subtree` also lists the tickets of every topic under each of `topicIds`. Only meaningful with a topic. */
   readonly topicScope?: 'subtree';
@@ -95,6 +100,7 @@ export function filtersFromRoute(query: Record<string, unknown>, view?: View): F
   const statuses = many(query.status, (value) => oneOf(value, STATUS_CATEGORIES));
   const assignees = many(query.assignee, assignee);
   const priorities = many(query.priority, (value) => oneOf(value, PRIORITIES));
+  const sources = many(query.source, (value) => oneOf(value, SOURCES));
   const topicIds = many(query.topic, id);
   const topicScope = topicIds === undefined ? undefined : oneOf(query.topicScope, ['subtree'] as const);
   const teamIds = many(query.team, id);
@@ -108,6 +114,7 @@ export function filtersFromRoute(query: Record<string, unknown>, view?: View): F
     ...(statuses === undefined ? {} : { statuses }),
     ...(assignees === undefined ? {} : { assignees }),
     ...(priorities === undefined ? {} : { priorities }),
+    ...(sources === undefined ? {} : { sources }),
     ...(topicIds === undefined ? {} : { topicIds }),
     ...(topicScope === undefined ? {} : { topicScope }),
     ...(teamIds === undefined ? {} : { teamIds }),
@@ -130,6 +137,7 @@ export function filtersToRoute(filters: Filters): Record<string, string | string
     ...routeValue('status', filters.statuses),
     ...routeValue('assignee', filters.assignees),
     ...routeValue('priority', filters.priorities),
+    ...routeValue('source', filters.sources),
     ...routeValue('topic', filters.topicIds),
     ...(!on(filters.topicIds) || filters.topicScope === undefined ? {} : { topicScope: filters.topicScope }),
     ...routeValue('team', filters.teamIds),
@@ -164,6 +172,7 @@ export function listParams(view: View, filters: Filters, productId: string, curs
     ...(on(filters.statuses) ? { statusCategory: [...filters.statuses] } : {}),
     ...(on(assignees) ? { assignee: [...assignees] } : {}),
     ...(on(filters.priorities) ? { priority: [...filters.priorities] } : {}),
+    ...(on(filters.sources) ? { source: [...filters.sources] } : {}),
     ...(on(filters.topicIds) ? { topicId: [...filters.topicIds] } : {}),
     ...(!on(filters.topicIds) || filters.topicScope === undefined ? {} : { topicScope: filters.topicScope }),
     ...(on(filters.teamIds) ? { ownerTeamId: [...filters.teamIds] } : {}),
@@ -209,6 +218,7 @@ export function searchBody(view: View, filters: Filters, productId: string, text
     ...(on(filters.statuses) ? { statusCategory: [...filters.statuses] } : {}),
     ...(on(assignees) ? { assignee: [...assignees] } : {}),
     ...(on(filters.priorities) ? { priority: [...filters.priorities] } : {}),
+    ...(on(filters.sources) ? { source: [...filters.sources] } : {}),
     ...(on(filters.topicIds) ? { topicId: [...filters.topicIds] } : {}),
     ...(!on(filters.topicIds) || filters.topicScope === undefined ? {} : { topicScope: filters.topicScope }),
     ...(on(filters.teamIds) ? { ownerTeamId: [...filters.teamIds] } : {}),

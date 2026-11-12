@@ -1112,6 +1112,11 @@
         "NOT_AVAILABLE": "el archivo ya no está disponible",
         "UNKNOWN": "no se pudo agregar"
       }
+    },
+    "source": {
+      "WEB": "Widget",
+      "EMAIL": "Correo",
+      "API": "API"
     }
   },
   "common": {
@@ -1303,7 +1308,8 @@
     "row": {
       "noTopic": "Sin tema",
       "unassigned": "Sin asignar",
-      "inactive": "(inactivo)"
+      "inactive": "(inactivo)",
+      "source": "Canal: {source}"
     },
     "sort": {
       "newest": "Creación: más nuevos primero",
@@ -1321,6 +1327,7 @@
       "status": "Estado",
       "assignee": "Asignado a",
       "priority": "Prioridad",
+      "source": "Canal",
       "topic": "Tema",
       "team": "Equipo",
       "sort": "Orden",
@@ -1331,6 +1338,7 @@
       "statusAll": "Estado",
       "assigneeAll": "Asignado",
       "priorityAll": "Prioridad",
+      "sourceAll": "Canal",
       "topicAll": "Tema",
       "teamAll": "Equipo",
       "active": "Filtros activos",

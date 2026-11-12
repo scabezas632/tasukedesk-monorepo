@@ -109,6 +109,15 @@ describe('the header of a ticket', () => {
     expect(wrapper.get('[data-part="status"]').text()).toBe('Nuevo');
   });
 
+  // Where the ticket came from: an icon and its word beside the number, next to the Zendesk number of an imported ticket.
+  it('shows the source of the ticket in words, beside the Zendesk number of an imported one', () => {
+    expect(header({ source: 'WEB' }).get('[data-part="source"]').text()).toBe('Widget');
+    const imported = header({ source: 'EMAIL', importedFrom: 'ZENDESK', externalNumber: '12345' });
+    expect(imported.get('[data-part="source"]').text()).toBe('Correo');
+    expect(imported.get('[data-part="source"] svg').attributes('aria-hidden')).toBe('true');
+    expect(imported.get('[data-part="imported"]').text()).toBe('Zendesk #12345');
+  });
+
   // ADR-0078 §5: an imported ticket shows the number it had in Zendesk beside its own; any other ticket shows nothing of it.
   it('shows the Zendesk number of an imported ticket beside its own number', () => {
     expect(header({ source: 'EMAIL', importedFrom: 'ZENDESK', externalNumber: '12345' }).get('[data-part="imported"]').text()).toBe('Zendesk #12345');

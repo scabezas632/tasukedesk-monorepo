@@ -96,6 +96,13 @@ describe('a row of the inbox', () => {
     expect(row().find('[data-part="item-tags"]').exists()).toBe(false);
   });
 
+  // Where the ticket came from, compact: an icon named for assistive technology, with the same words as its tooltip.
+  it.each([['WEB', 'Widget'], ['EMAIL', 'Correo'], ['API', 'API']] as const)('shows the source %s as an icon named «Canal: %s»', (source, words) => {
+    const mark = row({ source }).get('[data-part="source"]');
+    expect(mark.get('svg').attributes('aria-label')).toBe(`Canal: ${words}`);
+    expect(mark.attributes('title')).toBe(`Canal: ${words}`);
+  });
+
   it('leaves the company out when the page is already about it, and the contact leads', () => {
     const wrapper = row({}, { hideCompany: true });
     expect(wrapper.find('[data-part="company"]').exists()).toBe(false);

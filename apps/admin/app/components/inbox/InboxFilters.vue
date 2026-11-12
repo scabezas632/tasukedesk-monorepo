@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { MAX_FILTER_VALUES, MAX_SEARCH_TEXT, PRIORITIES, STATUS_CATEGORIES, hasFilters, searchOf } from '../../utils/ticket-query';
+import { MAX_FILTER_VALUES, MAX_SEARCH_TEXT, PRIORITIES, SOURCES, STATUS_CATEGORIES, hasFilters, searchOf } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
 import type { View } from '../../utils/navigation';
 import UiButton from '../ui/UiButton.vue';
@@ -47,7 +47,7 @@ const tooShort = ref(false);
 watch([() => props.filters.number, () => props.searchText], ([number, text]) => (typed.value = number ?? text ?? ''));
 
 /** The filters that take several values, and the single ones. */
-type ListKey = 'statuses' | 'assignees' | 'priorities' | 'topicIds' | 'teamIds' | 'tagIds' | 'companyTagIds';
+type ListKey = 'statuses' | 'assignees' | 'priorities' | 'sources' | 'topicIds' | 'teamIds' | 'tagIds' | 'companyTagIds';
 type Key = ListKey | 'number' | 'contactId' | 'breached' | 'text';
 const showAssignee = computed(() => props.view !== 'assigned' && props.view !== 'unassigned');
 /** No clock runs on a discarded ticket, so the discarded list does not offer «Vencidos». */
@@ -79,6 +79,7 @@ const chips = computed(() => {
   each('statuses', f.statuses, t('inbox.filters.status'), (value) => t(`tickets.category.${value}`));
   if (showAssignee.value) each('assignees', f.assignees, t('inbox.filters.assignee'), assigneeName);
   each('priorities', f.priorities, t('inbox.filters.priority'), (value) => t(`tickets.priority.${value}`));
+  each('sources', f.sources, t('inbox.filters.source'), (value) => t(`tickets.source.${value}`));
   each('topicIds', f.topicIds, t('inbox.filters.topic'), (value) => {
     const topic = topicOf(value);
     const name = topic?.name ?? '—';
@@ -247,6 +248,15 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
           :options="options(PRIORITIES, (value) => t(`tickets.priority.${value}`))"
           :max="MAX_FILTER_VALUES"
           @update:model-value="change('priorities', $event)"
+        />
+        <UiMultiSelect
+          id="filter-source"
+          :label="t('inbox.filters.source')"
+          :placeholder="t('inbox.filters.sourceAll')"
+          :model-value="filters.sources ?? []"
+          :options="options(SOURCES, (value) => t(`tickets.source.${value}`))"
+          :max="MAX_FILTER_VALUES"
+          @update:model-value="change('sources', $event)"
         />
         <UiMultiSelect
           id="filter-topic"

@@ -14,6 +14,7 @@ import StatusSeal from './StatusSeal.vue';
 import SlaBadge from '../sla/SlaBadge.vue';
 import SlaPolicy from '../sla/SlaPolicy.vue';
 import UiNotice from '../ui/UiNotice.vue';
+import { SOURCE_ICONS } from '../../utils/ticket-source';
 
 /**
  * The top of an open ticket: the number in rounded heavy with the priority tape, the big hanko of the current status at the top right, the subject (or the start of the first message when there is none)
@@ -111,6 +112,13 @@ defineExpose({ settle });
           class="head__imported"
           data-part="imported"
         >{{ imported }}</span>
+        <span
+          class="head__source"
+          data-part="source"
+        ><UiIcon
+          :name="SOURCE_ICONS[ticket.source]"
+          :size="14"
+        />{{ t(`tickets.source.${ticket.source}`) }}</span>
         <PriorityTape
           class="head__tape"
           :priority="ticket.priority"
@@ -341,6 +349,15 @@ defineExpose({ settle });
   color: var(--color-ink-muted);
   font-size: var(--text-sm);
   font-weight: 600;
+  white-space: nowrap;
+}
+
+.head__source {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
   white-space: nowrap;
 }
 

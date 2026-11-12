@@ -19,6 +19,8 @@ import StatusPicker from './StatusPicker.vue';
 import TicketCheckbox from './TicketCheckbox.vue';
 import TicketContextMenu from './TicketContextMenu.vue';
 import ListItemTags from '../tags/ListItemTags.vue';
+import UiIcon from '../ui/UiIcon.vue';
+import { SOURCE_ICONS } from '../../utils/ticket-source';
 
 /**
  * One ticket in the inbox, one line of the planner (its tags and its company's under the client, ADR-0091 §4), on the shell of a queue row (`QueueRow`): the tape leads (priority and waiting time), then the number (the link that opens the ticket, its hit area stretches over the row) with the subject, one
@@ -75,6 +77,8 @@ const deadlineTitle = computed(() => {
   return t(window.expired ? 'tickets.discard.expired' : 'tickets.discard.restoreBy', { date: formatDate(window.deadline, locale.value) });
 });
 const categoryText = computed(() => t(`tickets.category.${props.item.statusCategory}`));
+/** Where the ticket came from, compact: an icon closing the client line, after the contact (which gives way first), named for assistive technology and in its tooltip. */
+const sourceText = computed(() => t('inbox.row.source', { source: t(`tickets.source.${props.item.source}`) }));
 /** The pickers of the cells: in the inbox (`menu`), with the table's moves and assignments, for a ticket that can still change. */
 const statusPicker = computed(() => (props.menu && props.moves?.still(props.item) === undefined ? props.moves : undefined));
 const assigneePicker = computed(() => (props.menu && props.assignments?.still(props.item) === undefined ? props.assignments : undefined));
@@ -146,6 +150,15 @@ const rowListeners = computed(() =>
           data-part="contact"
           :title="item.contact.displayName"
         >{{ item.contact.displayName }}</span>
+        <span
+          class="row__source"
+          data-part="source"
+          :title="sourceText"
+        ><UiIcon
+          :name="SOURCE_ICONS[item.source]"
+          :label="sourceText"
+          :size="14"
+        /></span>
       </div>
       <ListItemTags
         :tag-ids="item.tagIds"
@@ -248,6 +261,14 @@ const rowListeners = computed(() =>
   align-items: baseline;
   min-width: 0;
   line-height: 1.25rem; /* a whole pixel count taller than the glyphs of the face: a wrapped name is never clipped by rounding */
+}
+
+.row__source {
+  flex: none;
+  align-self: center;
+  display: inline-flex;
+  margin-inline-start: var(--space-1);
+  color: var(--color-ink-muted);
 }
 
 .row__company {

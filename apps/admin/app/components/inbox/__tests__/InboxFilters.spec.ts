@@ -176,6 +176,16 @@ describe('the filter bar', () => {
   });
 
   // The API takes several values per filter (OR within, AND across): the bar combines them.
+  // Where the tickets came from (`Ticket.source`), in the words of the panel.
+  it('filters by source, in words, with a chip per source that takes it off', async () => {
+    const wrapper = make({ filters: { sort: 'triage' } });
+    expect(await openFilter(wrapper, 'source')).toEqual(['Widget', 'Correo', 'API']);
+    await pick(wrapper, 'source', 'Correo');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', sources: ['EMAIL'] });
+    await wrapper.setProps({ filters: { sort: 'triage', sources: ['EMAIL', 'WEB'] } });
+    expect(wrapper.findAll('[data-part="chip"]').map((chip) => chip.text())).toEqual(expect.arrayContaining([expect.stringContaining('Canal: Correo'), expect.stringContaining('Canal: Widget')]));
+  });
+
   it('combines several values of several filters in one search', async () => {
     const wrapper = make({ filters: { sort: 'triage', priorities: ['URGENT'] } });
     await pick(wrapper, 'priority', 'Alta');

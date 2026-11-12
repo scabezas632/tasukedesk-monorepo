@@ -48,6 +48,10 @@ describe('the Ui sections of the catalog', () => {
     expect(section(mount(DesignUi), 'ui-icon').find(`[data-icon="${name}"] svg`).exists()).toBe(true);
   });
 
+  it('lists the mail icon of the source of a ticket with the others', () => {
+    expect(section(mount(DesignUi), 'ui-icon').find('[data-icon="mail"] svg').exists()).toBe(true);
+  });
+
   it.each(['funnel', 'swap-user'])('lists the %s icon of the rail with the others', (name) => {
     expect(section(mount(DesignUi), 'ui-icon').find(`[data-icon="${name}"] svg`).exists()).toBe(true);
   });

@@ -11,6 +11,7 @@ export const uuid = z.string().regex(UUID);
 
 export const STATUS_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'] as const;
 export const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const;
+export const SOURCES = ['WEB', 'EMAIL', 'API'] as const;
 export const DISCARD_REASONS = ['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const;
 
 /** A filter of the list that takes several values: the parameter repeated (`?priority=HIGH&priority=URGENT`), one value read as a list of one. The API bounds how many. */
@@ -30,6 +31,8 @@ export const ticketListQuery = z
     /** ADR-0078 §5: the number an imported ticket had in Zendesk. */
     zendeskNumber: z.string().regex(/^[1-9][0-9]{0,18}$/).optional(),
     priority: oneOrMany(z.enum(PRIORITIES)).optional(),
+    /** Where the tickets came from: any of these sources. */
+    source: oneOrMany(z.enum(SOURCES)).optional(),
     topicId: oneOrMany(uuid).optional(),
     topicScope: z.enum(['topic', 'subtree']).optional(),
     /** ADR-0091 §4: tickets with any of these tags, and tickets whose company has any of these tags in the product. */
@@ -267,6 +270,7 @@ export const ticketSearchBody = z
     statusId: uuid.optional(),
     assignee: manyOf(z.union([z.enum(['me', 'unassigned']), uuid])).optional(),
     priority: manyOf(z.enum(PRIORITIES)).optional(),
+    source: manyOf(z.enum(SOURCES)).optional(),
     topicId: manyOf(uuid).optional(),
     topicScope: z.enum(['topic', 'subtree']).optional(),
     tagId: manyOf(uuid).optional(),

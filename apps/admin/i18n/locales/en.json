@@ -1112,6 +1112,11 @@
         "NOT_AVAILABLE": "the file is no longer available",
         "UNKNOWN": "it could not be added"
       }
+    },
+    "source": {
+      "WEB": "Widget",
+      "EMAIL": "Email",
+      "API": "API"
     }
   },
   "common": {
@@ -1303,7 +1308,8 @@
     "row": {
       "noTopic": "No topic",
       "unassigned": "Unassigned",
-      "inactive": "(inactive)"
+      "inactive": "(inactive)",
+      "source": "Channel: {source}"
     },
     "sort": {
       "newest": "Created: newest first",
@@ -1321,6 +1327,7 @@
       "status": "Status",
       "assignee": "Assigned to",
       "priority": "Priority",
+      "source": "Channel",
       "topic": "Topic",
       "team": "Team",
       "sort": "Sort",
@@ -1331,6 +1338,7 @@
       "statusAll": "Status",
       "assigneeAll": "Assignee",
       "priorityAll": "Priority",
+      "sourceAll": "Channel",
       "topicAll": "Topic",
       "teamAll": "Team",
       "active": "Active filters",

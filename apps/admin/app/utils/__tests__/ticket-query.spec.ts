@@ -264,3 +264,21 @@ describe('the tag filters', () => {
     expect(listParams('inbox', { sort: 'triage' }, 'p1')).not.toHaveProperty('tagId');
   });
 });
+
+// Where the tickets came from (`Ticket.source`): a filter of several values like the priority, kept in the address as `source`.
+describe('the source filter', () => {
+  it('reads the sources from the address, each once and only the known ones, and writes them back', () => {
+    const filters = filtersFromRoute({ source: ['EMAIL', 'SLACK', 'WEB', 'EMAIL'] });
+    expect(filters.sources).toEqual(['EMAIL', 'WEB']);
+    expect(filtersToRoute(filters)).toEqual({ source: ['EMAIL', 'WEB'] });
+    expect(filtersToRoute(filtersFromRoute({ source: 'API' }))).toEqual({ source: 'API' });
+    expect(hasFilters({ sort: 'triage', sources: ['API'] })).toBe(true);
+  });
+
+  it('asks the API for any of the sources, the list and the search alike', () => {
+    const filters = { sort: 'triage' as const, sources: ['WEB', 'API'] as const };
+    expect(listParams('inbox', filters, 'p1')).toMatchObject({ source: ['WEB', 'API'] });
+    expect(searchBody('inbox', filters, 'p1', 'factura')).toMatchObject({ source: ['WEB', 'API'] });
+    expect(listParams('inbox', { sort: 'triage', sources: [] }, 'p1')).not.toHaveProperty('source');
+  });
+});

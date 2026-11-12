@@ -42,6 +42,15 @@ describe('the query of the ticket list', () => {
     expect(ticketListQuery.safeParse({ priority: [] }).success).toBe(false);
   });
 
+  it('accepts one source or several, and refuses one that is not an intake source', () => {
+    expect(ticketListQuery.parse({ source: 'EMAIL' })).toMatchObject({ source: ['EMAIL'] });
+    expect(ticketListQuery.parse({ source: ['WEB', 'API'] })).toMatchObject({ source: ['WEB', 'API'] });
+    expect(ticketListQuery.safeParse({ source: 'SLACK' }).success).toBe(false);
+    expect(ticketStatusCountsQuery.parse({ productId: ID, source: 'WEB' })).toMatchObject({ source: ['WEB'] });
+    expect(ticketSearchBody.parse({ q: 'login', source: ['EMAIL'] })).toMatchObject({ source: ['EMAIL'] });
+    expect(ticketSearchBody.safeParse({ q: 'login', source: ['email'] }).success).toBe(false);
+  });
+
   it('accepts the scope of a topic filter (ADR-0042) and refuses one the API does not have', () => {
     expect(ticketListQuery.parse({ topicId: ID, topicScope: 'subtree' })).toEqual({ topicId: [ID], topicScope: 'subtree' });
     expect(ticketListQuery.safeParse({ topicId: ID, topicScope: 'children' }).success).toBe(false);
