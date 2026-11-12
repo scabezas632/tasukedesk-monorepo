@@ -84,6 +84,7 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
         lastMessageAt: clock.now(),
         statusChangedAt: clock.now(),
         retentionStartsAt: null,
+        solvedAt: null,
         messageCount: 1,
         origin: null,
         subject: null,

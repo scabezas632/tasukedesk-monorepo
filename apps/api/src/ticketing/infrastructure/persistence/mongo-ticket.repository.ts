@@ -95,6 +95,7 @@ const toAggregate = (doc: TicketDoc): Ticket =>
     // A ticket stored before P18 has no instant of its last change of status: its creation is the earliest it can be, so no later move looks newer than it is not.
     statusChangedAt: doc.statusChangedAt ?? doc.createdAt,
     retentionStartsAt: doc.retentionStartsAt ?? null, // a ticket stored before ADR-0072 has no field: no start known
+    solvedAt: doc.solvedAt ?? null, // a ticket stored before ADR-0107 §15 has no field: none known
     messageCount: doc.messageCount,
     origin: originOf(doc),
     subject: doc.pii?.subject ?? null, // a ticket of before ADR-0039 has no `pii`
@@ -141,6 +142,7 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> 
     lastMessageAt: s.lastMessageAt,
     statusChangedAt: s.statusChangedAt,
     retentionStartsAt: s.retentionStartsAt, // null, never absent: a reopening is an update that must clear it
+    solvedAt: s.solvedAt, // null, never absent, for the same reason
     messageCount: s.messageCount,
     // Null, never absent: an update that left the field out would keep what the document had.
     origin: originDocOf(s.origin),
