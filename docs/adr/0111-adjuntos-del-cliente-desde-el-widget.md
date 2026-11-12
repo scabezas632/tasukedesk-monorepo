@@ -1,7 +1,7 @@
 # ADR-0111: Adjuntos del cliente desde el widget
 
-- Estado: Propuesta
-- Implementación: Pendiente (propuesta en revisión)
+- Estado: Aceptada
+- Implementación: Pendiente (aceptada, por implementar)
 - Decidida por: pendiente de aceptación. El dueño del producto decidió el 2026-11-12 el alcance: el cliente adjunta
   archivos desde el widget al abrir una consulta y al responder, con los mismos límites, tipos, antivirus y retención
   que los adjuntos del correo entrante. Este ADR propone cómo.
@@ -179,12 +179,12 @@ Dos rasgos del flujo del cliente impiden copiar tal cual la subida de los agente
 - **Límite de ritmo por dirección de red** (como los guards de las rutas públicas sin autenticación): el cliente ya
   está identificado y varias personas pueden compartir una dirección. La clave del contacto es más justa.
 
-## Preguntas abiertas
-1. **Valores del limitador y del cupo:** ¿30 subidas cada 10 minutos y 20 pendientes por contacto son razonables, o
-   prefiere otros valores por defecto?
-2. **Respuesta solo con archivos:** este ADR permite responder sin texto si hay al menos un archivo (ADR-0049 §7), y
-   pide texto al abrir una consulta. ¿Se mantiene así?
-3. **Límite por producto:** ¿hace falta además un tope por producto, para un producto cuyo backend firme tokens para
-   muchos `sub` distintos?
-4. **Servicios con clave de API:** ¿se deja para un ADR posterior la subida de archivos por un servicio, como propone
-   el punto 2?
+## Preguntas resueltas
+Resueltas con el usuario el 2026-11-12:
+
+1. **Valores del limitador y del cupo:** se mantienen 30 subidas cada 10 minutos y 20 subidas pendientes por contacto.
+2. **Respuesta solo con archivos:** se mantiene. Una respuesta puede llevar solo archivos; abrir una consulta sigue
+   pidiendo texto.
+3. **Límite por producto:** no se agrega. Los límites por contacto bastan por ahora; se revisará si aparece un caso real.
+4. **Servicios con clave de API:** quedan para un ADR posterior. Mientras tanto, un servicio que envíe archivos recibe
+   403.
