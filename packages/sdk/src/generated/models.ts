@@ -4292,6 +4292,12 @@ export interface PublicWidgetAppearance {
   /** The absolute public URL of the logo for each theme (a missing dark logo is the light one), or null when there is none. */
   logo: PublicWidgetAppearanceLogo;
   /**
+     * The product's current name: the logo's alt text, and the header's text when there is no logo and no Tasuke brand.
+     * @minLength 1
+     * @maxLength 100
+     */
+  productName: string;
+  /**
      * @minimum 0
      * @maximum 24
      */

@@ -9,6 +9,7 @@ import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { ConfigureCustomerIdentity } from '../src/products/application/configure-customer-identity.js';
 import { CreateProduct } from '../src/products/application/create-product.js';
+import { RenameProduct } from '../src/products/application/rename-product.js';
 import { ConfigureProductWidgetAppearance } from '../src/products/application/product-widget-appearance.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
@@ -69,9 +70,9 @@ describe('the public widget appearance: GET /v1/widget/appearance', () => {
   });
 
   describe('the answer', () => {
-    it('is the Tasuke defaults while nobody configured anything, with logos as null URLs', async () => {
+    it('is the Tasuke defaults while nobody configured anything, with logos as null URLs and the product\'s name', async () => {
       const res = await read().expect(200);
-      expect(res.body).toEqual({ ...DEFAULT_WIDGET_APPEARANCE, logo: { light: null, dark: null } });
+      expect(res.body).toEqual({ ...DEFAULT_WIDGET_APPEARANCE, logo: { light: null, dark: null }, productName: 'Billing' });
     });
 
     it('is resolved product over organization over the defaults, with no id, author or logo reference in it', async () => {
@@ -125,6 +126,14 @@ describe('the public widget appearance: GET /v1/widget/appearance', () => {
       // A save that changes nothing resolved keeps the tag: the widget keeps its 304.
       expectOk(await app.get(ConfigureProductWidgetAppearance).execute({ actor: productAdminOf(productId), productId, options: { radius: 2 } }));
       await read({ 'product-key': productId, 'If-None-Match': third }).expect(304);
+    });
+
+    it('changes the ETag after the product is renamed, and answers the new name to the old tag (ADR-0107 §21)', async () => {
+      const first = String((await read().expect(200)).headers['etag']);
+      expectOk(await app.get(RenameProduct).execute({ actor: root, productId, name: 'Cobranza' }));
+      const renamed = await read({ 'product-key': productId, 'If-None-Match': first }).expect(200);
+      expect(renamed.body.productName).toBe('Cobranza');
+      expect(String(renamed.headers['etag'])).not.toBe(first);
     });
   });
 

@@ -13,10 +13,11 @@ import type { OrganizationWidgetAppearanceReader } from './product-widget-appear
  */
 const UNKNOWN_PRODUCT_KEY = 'for this product-key';
 
-/** The active product a widget's key names: its organization, its canonical id and its own widget options. */
+/** The active product a widget's key names: its organization, its canonical id, its current name and its own widget options. */
 export interface PublicWidgetProduct {
   readonly tenantId: TenantId;
   readonly productId: string;
+  readonly name: string;
   readonly options: WidgetAppearanceOptions;
 }
 
@@ -28,9 +29,13 @@ export interface PublicWidgetAppearanceDirectory {
   productOf(productKey: string): Promise<Option<PublicWidgetProduct>>;
 }
 
-/** The public read: the product's canonical id (its logo URLs carry it) and the appearance it resolves to. */
+/**
+ * The public read: the product's canonical id (its logo URLs carry it), its current name (the logo's alt text, and the header's text without a logo, ADR-0107
+ * §21; customers already see it, and it is no personal data) and the appearance it resolves to.
+ */
 export interface PublicWidgetAppearanceView {
   readonly productId: string;
+  readonly productName: string;
   readonly resolved: ResolvedWidgetAppearance;
 }
 
@@ -50,8 +55,8 @@ export class GetPublicWidgetAppearance {
     if (key === undefined || key === '') return Err(new ProductNotFoundError(UNKNOWN_PRODUCT_KEY));
     const found = await this.products.productOf(key);
     if (found.isNone()) return Err(new ProductNotFoundError(UNKNOWN_PRODUCT_KEY));
-    const { productId, options } = found.unwrap();
-    return Ok({ productId, resolved: resolveWidgetAppearance({ product: options, organization: await this.organization.organizationOptions() }) });
+    const { productId, name, options } = found.unwrap();
+    return Ok({ productId, productName: name, resolved: resolveWidgetAppearance({ product: options, organization: await this.organization.organizationOptions() }) });
   }
 }
 

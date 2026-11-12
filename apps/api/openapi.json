@@ -8048,6 +8048,12 @@
             ],
             "type": "object"
           },
+          "productName": {
+            "description": "The product's current name: the logo's alt text, and the header's text when there is no logo and no Tasuke brand.",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
           "radius": {
             "maximum": 24,
             "minimum": 0,
@@ -8074,7 +8080,8 @@
           "tasu",
           "seal",
           "theme",
-          "logo"
+          "logo",
+          "productName"
         ],
         "type": "object"
       },

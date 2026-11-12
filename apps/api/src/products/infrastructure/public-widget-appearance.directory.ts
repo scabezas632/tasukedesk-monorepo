@@ -24,6 +24,7 @@ export class ProductsPublicWidgetAppearanceDirectory implements PublicWidgetAppe
     if (tenant.isNone()) return None;
     const found = await this.products.findById(id);
     if (found.isNone() || !found.unwrap().active) return None;
-    return Some({ tenantId: tenant.unwrap(), productId: id, options: found.unwrap().widgetAppearance });
+    const product = found.unwrap();
+    return Some({ tenantId: tenant.unwrap(), productId: id, name: product.name, options: product.widgetAppearance });
   }
 }

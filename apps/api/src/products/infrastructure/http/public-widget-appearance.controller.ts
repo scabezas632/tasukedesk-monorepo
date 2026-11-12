@@ -18,9 +18,10 @@ type AppearanceResponse = { status(code: number): unknown; setHeader(name: strin
 
 /**
  * The public form of a resolved appearance: logo references are internal, so each theme's logo is the absolute URL that serves it (ADR-0107 §21), or `null`. The
- * URL carries the product id the widget already sends as its key, and the content hash: the ETag changes with the logo.
+ * URL carries the product id the widget already sends as its key, and the content hash: the ETag changes with the logo. The product's name is in the body, so the
+ * ETag changes with a rename too.
  */
-const toPublic = ({ productId, resolved }: PublicWidgetAppearanceView, urls: WidgetLogoUrls): PublicWidgetAppearance => ({
+const toPublic = ({ productId, productName, resolved }: PublicWidgetAppearanceView, urls: WidgetLogoUrls): PublicWidgetAppearance => ({
   colors: { light: { ...resolved.colors.light }, dark: { ...resolved.colors.dark } },
   radius: resolved.radius,
   font: resolved.font,
@@ -29,6 +30,7 @@ const toPublic = ({ productId, resolved }: PublicWidgetAppearanceView, urls: Wid
   seal: resolved.seal,
   theme: resolved.theme,
   logo: { light: urls.urlOf(productId, resolved.logo.light), dark: urls.urlOf(productId, resolved.logo.dark) },
+  productName,
 });
 
 /**

@@ -144,7 +144,7 @@ describe('widget appearance (ADR-0107 §15, §22)', () => {
   });
 
   describe('publicWidgetAppearanceSchema (ADR-0107 §18)', () => {
-    const body = { ...resolved, logo: { light: null, dark: null } };
+    const body = { ...resolved, logo: { light: null, dark: null }, productName: 'Billing' };
 
     it('is the resolved appearance with a logo URL or null per theme', () => {
       expect(publicWidgetAppearanceSchema.parse(body)).toEqual(body);
@@ -155,6 +155,11 @@ describe('widget appearance (ADR-0107 §15, §22)', () => {
     it('never carries an internal logo reference, an id or anything undeclared', () => {
       expect(publicWidgetAppearanceSchema.safeParse({ ...body, logo: { light: 'logo-ref-1', dark: null } }).success).toBe(false);
       expect(publicWidgetAppearanceSchema.parse({ ...body, productId: '019a0000-0000-7000-8000-0000000000a1', configuredBy: 'x' })).toEqual(body);
+    });
+
+    it('names the product (the logo\'s alt text, the header without a logo, ADR-0107 §21): required and never blank', () => {
+      expect(publicWidgetAppearanceSchema.safeParse({ ...body, productName: undefined }).success).toBe(false);
+      expect(publicWidgetAppearanceSchema.safeParse({ ...body, productName: '' }).success).toBe(false);
     });
   });
 });

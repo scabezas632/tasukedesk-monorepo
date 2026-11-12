@@ -18,11 +18,12 @@ const options = (input: unknown): WidgetAppearanceOptions => expectOk(parseWidge
 class FakeDirectory implements PublicWidgetAppearanceDirectory {
   readonly asked: string[] = [];
   products = new Map<string, WidgetAppearanceOptions>();
+  names = new Map<string, string>();
   tenantId = TEST_TENANT_ID;
   productOf(productKey: string): Promise<Option<PublicWidgetProduct>> {
     this.asked.push(productKey);
     const found = this.products.get(productKey);
-    return Promise.resolve(found === undefined ? None : Some({ tenantId: this.tenantId, productId: productKey, options: found }));
+    return Promise.resolve(found === undefined ? None : Some({ tenantId: this.tenantId, productId: productKey, name: this.names.get(productKey) ?? 'Billing', options: found }));
   }
 }
 
@@ -48,7 +49,13 @@ describe('GetPublicWidgetAppearance (ADR-0107 §18, §22): the resolved appearan
 
   it('answers the Tasuke defaults for a product and an organization that set nothing', async () => {
     directory.products.set(KEY, {});
-    expect(expectOk(await get.execute({ productKey: KEY }))).toEqual({ productId: KEY, resolved: DEFAULT_WIDGET_APPEARANCE });
+    expect(expectOk(await get.execute({ productKey: KEY }))).toEqual({ productId: KEY, productName: 'Billing', resolved: DEFAULT_WIDGET_APPEARANCE });
+  });
+
+  it('names the product by its current name, for the logo\'s alt text and the header without a logo (ADR-0107 §21)', async () => {
+    directory.products.set(KEY, {});
+    directory.names.set(KEY, 'Cobranza');
+    expect(expectOk(await get.execute({ productKey: KEY })).productName).toBe('Cobranza');
   });
 
   it('resolves the product over the organization over the defaults, option by option', async () => {
