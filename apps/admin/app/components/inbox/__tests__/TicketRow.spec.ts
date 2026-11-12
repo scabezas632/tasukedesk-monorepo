@@ -97,7 +97,7 @@ describe('a row of the inbox', () => {
   });
 
   // Where the ticket came from, compact: an icon named for assistive technology, with the same words as its tooltip.
-  it.each([['WEB', 'Widget'], ['EMAIL', 'Correo'], ['API', 'API']] as const)('shows the source %s as an icon named «Canal: %s»', (source, words) => {
+  it.each([['WEB', 'Widget'], ['EMAIL', 'Correo'], ['API', 'API'], ['INTERNAL', 'Solicitud interna']] as const)('shows the source %s as an icon named «Canal: %s»', (source, words) => {
     const mark = row({ source }).get('[data-part="source"]');
     expect(mark.get('svg').attributes('aria-label')).toBe(`Canal: ${words}`);
     expect(mark.attributes('title')).toBe(`Canal: ${words}`);

@@ -40,7 +40,7 @@ export type AutomationTrigger = z.infer<typeof automationTriggerSchema>;
  */
 export const automationConditionSchema = z
   .discriminatedUnion('field', [
-    z.strictObject({ field: z.literal('CHANNEL'), operator, value: z.enum(['WEB', 'EMAIL', 'API']) }),
+    z.strictObject({ field: z.literal('CHANNEL'), operator, value: z.enum(['WEB', 'EMAIL', 'API', 'INTERNAL']) }),
     z.strictObject({ field: z.literal('ORIGIN'), operator, value: z.enum(['NEW', 'FOLLOW_UP', 'SPLIT', 'IMPORTED']) }),
     z.strictObject({ field: z.literal('TOPIC'), operator, value: id.nullable() }),
     z.strictObject({ field: z.literal('PRIORITY'), operator, value: priority }),

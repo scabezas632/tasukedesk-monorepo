@@ -231,6 +231,8 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(await ofIds({ sources: ['WEB', 'API'] })).toEqual(new Set([web, api]));
         expect(await ofIds({ sources: ['WEB', 'EMAIL'], assignees: ['UNASSIGNED'] })).toEqual(new Set([email]));
         expect(await page({ sources: [] })).toEqual([]);
+        const internal = await seed({ source: 'INTERNAL', assigneeId: null }); // ADR-0110 §2: the agents list an internal request like any other ticket
+        expect(await ofIds({ sources: ['INTERNAL', 'EMAIL'] })).toEqual(new Set([internal, email]));
       });
 
       it('pages a list filtered by several values with the cursor, every ticket once and in order', async () => {
@@ -887,6 +889,13 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(rows.find((row) => row.id === titled)).toMatchObject({ subject: 'No puedo entrar', statusCategory: 'NEW' });
         expect(rows.find((row) => row.id === untitled)).toMatchObject({ subject: 'My invoice is wrong', statusCategory: 'SOLVED' });
         expect(JSON.stringify(rows)).not.toMatch(/SSO|Reescrito/);
+      });
+
+      // ADR-0110 §2: an internal request is in no view of the customer, even of the contact it was opened with, though the agents list it like any other.
+      it('never lists an internal request', async () => {
+        const own = await seed({ minutes: 1 });
+        await seed({ minutes: 2, source: 'INTERNAL' });
+        expect(await idsOf()).toEqual([own]);
       });
 
       // ADR-0024, ADR-0043: a discarded ticket is in no list of the customer, and a ticket in triage has no product; neither can reach a row, which always has a category.

@@ -11,7 +11,8 @@ export const uuid = z.string().regex(UUID);
 
 export const STATUS_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'] as const;
 export const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const;
-export const SOURCES = ['WEB', 'EMAIL', 'API'] as const;
+/** `INTERNAL`: an internal request opened from another ticket (ADR-0110 §2). */
+export const SOURCES = ['WEB', 'EMAIL', 'API', 'INTERNAL'] as const;
 export const DISCARD_REASONS = ['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const;
 
 /** A filter of the list that takes several values: the parameter repeated (`?priority=HIGH&priority=URGENT`), one value read as a list of one. The API bounds how many. */

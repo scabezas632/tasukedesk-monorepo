@@ -66,7 +66,7 @@ const tagOperatorOptions = [
 const isTagField = (field: string): boolean => field === 'TICKET_TAG' || field === 'COMPANY_TAG';
 const tagOptions = computed(() => props.lookup.activeTags().map((tag) => ({ value: tag.id, label: tag.name })));
 
-const channelOptions = ['WEB', 'EMAIL', 'API'].map((value) => ({ value, label: t(`tickets.activity.source.${value}`) }));
+const channelOptions = ['WEB', 'EMAIL', 'API', 'INTERNAL'].map((value) => ({ value, label: t(`tickets.activity.source.${value}`) }));
 const originOptions = ['NEW', 'FOLLOW_UP', 'SPLIT', 'IMPORTED'].map((value) => ({ value, label: t(`config.automations.conditions.origin.${value}`) }));
 const priorityOptions = ['LOW', 'NORMAL', 'HIGH', 'URGENT'].map((value) => ({ value, label: t(`tickets.priority.${value}`), mark: priorityMark(value) }));
 const categoryOptions = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'].map((value) => ({
@@ -154,7 +154,7 @@ const rowKey = (group: 'all' | 'any', index: number): string => `${group}-${inde
           :model-value="condition.value"
           :label="t('config.automations.conditions.valueLabel')"
           :options="channelOptions"
-          @update:model-value="(value) => replace(group, index, { ...condition, value: value as 'WEB' | 'EMAIL' | 'API' })"
+          @update:model-value="(value) => replace(group, index, { ...condition, value: value as 'WEB' | 'EMAIL' | 'API' | 'INTERNAL' })"
         />
         <UiSelect
           v-else-if="condition.field === 'ORIGIN'"

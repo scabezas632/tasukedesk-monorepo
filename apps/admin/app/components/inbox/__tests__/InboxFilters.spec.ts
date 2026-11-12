@@ -179,7 +179,7 @@ describe('the filter bar', () => {
   // Where the tickets came from (`Ticket.source`), in the words of the panel.
   it('filters by source, in words, with a chip per source that takes it off', async () => {
     const wrapper = make({ filters: { sort: 'triage' } });
-    expect(await openFilter(wrapper, 'source')).toEqual(['Widget', 'Correo', 'API']);
+    expect(await openFilter(wrapper, 'source')).toEqual(['Widget', 'Correo', 'API', 'Solicitud interna']);
     await pick(wrapper, 'source', 'Correo');
     expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', sources: ['EMAIL'] });
     await wrapper.setProps({ filters: { sort: 'triage', sources: ['EMAIL', 'WEB'] } });

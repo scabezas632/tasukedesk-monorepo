@@ -3,7 +3,7 @@ import { satisfactionScaleSchema } from './satisfaction-survey-settings.js';
 
 const id = z.uuid();
 
-/** The channel of the ticket a survey was sent for (the survey's `source`, ADR-0086 §3). */
+/** The channel of the ticket a survey was sent for (the survey's `source`, ADR-0086 §3). An internal request (`INTERNAL`, ADR-0110) is never surveyed. */
 export const satisfactionSurveySourceSchema = z.enum(['EMAIL', 'WEB', 'API']);
 export type SatisfactionSurveySource = z.infer<typeof satisfactionSurveySourceSchema>;
 

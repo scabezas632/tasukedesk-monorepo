@@ -362,6 +362,11 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
       return { skipped, noticeSent: notices.execute.mock.calls.length > 0, payloads: events.events.map((e) => e.payload) };
     };
 
+    // ADR-0086 §4, ADR-0110 §2: the survey goes by e-mail only, so a ticket of another channel, an internal request included, is never surveyed.
+    it.each(['WEB', 'API', 'INTERNAL'] as const)('skips the survey of a %s ticket with CHANNEL_WITHOUT_SURVEY, sending nothing', async (source) => {
+      expect(await run({ source }, {})).toMatchObject({ skipped: ['CHANNEL_WITHOUT_SURVEY'], noticeSent: false });
+    });
+
     it('skips the survey with EXCLUDED_COMPANY when the company of the contact is on the list, opening no survey', async () => {
       const surveys = new InMemorySatisfactionSurveyRepository();
       const outcome = await run({ companyId: COMPANY }, { excludedCompanyIds: [OTHER_COMPANY, COMPANY] }, surveys);

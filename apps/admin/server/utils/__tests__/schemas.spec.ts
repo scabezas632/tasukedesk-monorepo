@@ -45,6 +45,7 @@ describe('the query of the ticket list', () => {
   it('accepts one source or several, and refuses one that is not an intake source', () => {
     expect(ticketListQuery.parse({ source: 'EMAIL' })).toMatchObject({ source: ['EMAIL'] });
     expect(ticketListQuery.parse({ source: ['WEB', 'API'] })).toMatchObject({ source: ['WEB', 'API'] });
+    expect(ticketListQuery.parse({ source: 'INTERNAL' })).toMatchObject({ source: ['INTERNAL'] }); // ADR-0110 §2
     expect(ticketListQuery.safeParse({ source: 'SLACK' }).success).toBe(false);
     expect(ticketStatusCountsQuery.parse({ productId: ID, source: 'WEB' })).toMatchObject({ source: ['WEB'] });
     expect(ticketSearchBody.parse({ q: 'login', source: ['EMAIL'] })).toMatchObject({ source: ['EMAIL'] });

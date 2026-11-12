@@ -366,6 +366,31 @@ describe('AddCustomerMessage on a CLOSED or a DISCARDED ticket (ADR-0035 section
     });
   });
 
+  // ADR-0110 §2: an internal request takes no message through a customer channel, not even from the contact it was opened with: only its interlocutor writes,
+  // from the panel. The customer is told it does not exist, like any ticket that is not theirs, and nothing is stored.
+  describe('an internal request (ADR-0110 §2): no customer channel writes on it', () => {
+    it.each(['NEW', 'SOLVED', 'CLOSED'] as const)('tells the contact it was opened with that a %s internal request does not exist, and writes nothing', async (state) => {
+      const internal = await store(state, { source: 'INTERNAL' });
+      expectErr(await write(customer(), internal.id), TicketNotFoundError);
+      nothingWritten();
+      expect(everything()).toHaveLength(1); // no follow-up was opened
+    });
+
+    it('refuses an e-mail on an internal request too, and writes nothing', async () => {
+      const internal = await store('NEW', { source: 'INTERNAL' });
+      const received = await addCustomerMessage.receiveEmail({
+        ctx: new DefaultDomainContextFactory(clock, ids).create({ actor: customer() }),
+        contactId: JANE,
+        ticketId: internal.id,
+        body: 'Still broken',
+        email: { messageId: 'reply-1@mail.example.com', senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [], signatureStart: null, inlineImages: [] },
+        files: { attachmentIds: [], link: () => Promise.resolve() },
+      });
+      expectErr(received, TicketNotFoundError);
+      nothingWritten();
+    });
+  });
+
   describe('who may write (golden rules 3 and 9): only the contact who owns the ticket', () => {
     it('tells another contact that the closed ticket does not exist, and writes nothing', async () => {
       const closed = await store('CLOSED');

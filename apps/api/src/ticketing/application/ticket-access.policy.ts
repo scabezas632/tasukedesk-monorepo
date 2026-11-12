@@ -3,6 +3,7 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
 import type { Ticket } from '../domain/ticket.js';
+import { TicketSource } from '../domain/ticket-vocabulary.js';
 import type { TicketVisibilityScope } from './ports/ticket-list.reader.js';
 import type { TransitionConditions } from './ports/workflow.directory.js';
 
@@ -20,7 +21,8 @@ export type TicketReader = TicketViewer | 'SPECIALIST' | 'PRODUCT_AGENT';
  * `ActorRef` the guards build), never from a token. It always asks about the ticket's own `ownerTeamId`, never "the help desk of
  * the product" looked up now (so it does not change when a product has several), and a role in one product grants nothing in another.
  *
- * - A CONTACT sees the tickets they opened, in the product of their token (the token of one product opens nothing of another).
+ * - A CONTACT sees the tickets they opened, in the product of their token (the token of one product opens nothing of another), never an internal request
+ *   (`INTERNAL`, ADR-0110 §2).
  *   `companyScope` does not widen it yet: the actor does not carry its company, and looking it up is the next slice's.
  * - An AGENT WORKS a ticket of their product (`viewerOf`) when they belong to its owner team or are `SUPERVISOR` or more, who work every team of it.
  *   A tenant admin without a membership sees nothing. A specialist works on escalations, not on the ticket.
@@ -38,7 +40,11 @@ export class TicketAccessPolicy {
   viewerOf(actor: ActorRef, ticket: Ticket): Option<TicketViewer> {
     const { productId, ownerTeamId } = ticket;
     if (productId === null || ownerTeamId === null) return None;
-    if (actor.type === 'CONTACT') return actor.contactId === ticket.contactId && actor.productId === productId ? Some('CONTACT') : None;
+    if (actor.type === 'CONTACT') {
+      // ADR-0110 §2: an internal request is in no view of a customer, not even of the contact it was opened with; it is "not found" for them.
+      if (ticket.source === TicketSource.INTERNAL) return None;
+      return actor.contactId === ticket.contactId && actor.productId === productId ? Some('CONTACT') : None;
+    }
     if (actor.type !== 'AGENT') return None;
     const role = roleIn(actor, productId);
     if (role.isNone()) return None;

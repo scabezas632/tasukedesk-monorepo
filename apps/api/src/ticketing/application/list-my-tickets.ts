@@ -29,7 +29,7 @@ export type ListMyTicketsError = TicketListNotAllowedError | InvalidTicketQueryE
 /**
  * "Mis tickets" (ADR-0035 section 6): a customer lists their own tickets, newest first, a page at a time, with the pages of the agents' list (`pageOf`). Their scope
  * is the contact AND the product of their token, both from the actor and both in the query (a company scope does not widen it, a cursor of one's own cannot); a
- * discarded ticket is in no list (ADR-0024). Nothing they typed but the size of the page and the cursor reaches the store. A row is what the customer reads of a
+ * discarded ticket is in no list (ADR-0024), nor an internal request (ADR-0110 §2, in the query of the reader). Nothing they typed but the size of the page and the cursor reaches the store. A row is what the customer reads of a
  * ticket, without its messages (ADR-0034 section 6): the id, the number, when it was opened and where it came from by the id of the ticket; no status (conflict C14
  * is open), assignee, team, counter or last activity. It has no filters: the filters are the agents', and a status category would reveal what the view hides.
  * An agent, a service and the system have no "my tickets" (golden rule 9: the policy is here, and the route only authenticates). It writes nothing.

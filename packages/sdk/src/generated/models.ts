@@ -717,6 +717,7 @@ export const AgentTicketViewSource = {
   WEB: 'WEB',
   EMAIL: 'EMAIL',
   API: 'API',
+  INTERNAL: 'INTERNAL',
 } as const;
 
 export type AgentTicketViewStatusCategory = typeof AgentTicketViewStatusCategory[keyof typeof AgentTicketViewStatusCategory];
@@ -1045,7 +1046,7 @@ export type AutomationAction = {
 export type AutomationCondition = {
   field: 'CHANNEL';
   operator: 'IS' | 'IS_NOT';
-  value: 'WEB' | 'EMAIL' | 'API';
+  value: 'WEB' | 'EMAIL' | 'API' | 'INTERNAL';
 } | {
   field: 'ORIGIN';
   operator: 'IS' | 'IS_NOT';
@@ -4834,6 +4835,7 @@ export const SearchTicketsRequestSourceItem = {
   WEB: 'WEB',
   EMAIL: 'EMAIL',
   API: 'API',
+  INTERNAL: 'INTERNAL',
 } as const;
 
 export type SearchTicketsRequestStatusCategoryItem = typeof SearchTicketsRequestStatusCategoryItem[keyof typeof SearchTicketsRequestStatusCategoryItem];
@@ -5480,7 +5482,7 @@ export type TicketActivityEntry = {
      * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   originTicketId: string | null;
-  source: 'WEB' | 'EMAIL' | 'API';
+  source: 'WEB' | 'EMAIL' | 'API' | 'INTERNAL';
   type: 'TICKET_OPENED';
 } | {
   actor: TicketActivityActor;
@@ -6074,6 +6076,7 @@ export const TicketListItemSource = {
   WEB: 'WEB',
   EMAIL: 'EMAIL',
   API: 'API',
+  INTERNAL: 'INTERNAL',
 } as const;
 
 export type TicketListItemStatusCategory = typeof TicketListItemStatusCategory[keyof typeof TicketListItemStatusCategory];
@@ -6366,6 +6369,7 @@ export const TriageTicketListItemSource = {
   WEB: 'WEB',
   EMAIL: 'EMAIL',
   API: 'API',
+  INTERNAL: 'INTERNAL',
 } as const;
 
 export type TriageTicketListItemContact = {
@@ -6500,6 +6504,7 @@ export const TriageTicketViewSource = {
   WEB: 'WEB',
   EMAIL: 'EMAIL',
   API: 'API',
+  INTERNAL: 'INTERNAL',
 } as const;
 
 export interface TriageTicketView {
@@ -8486,6 +8491,7 @@ export const TicketsListSourceItem = {
   WEB: 'WEB',
   EMAIL: 'EMAIL',
   API: 'API',
+  INTERNAL: 'INTERNAL',
 } as const;
 
 export type TicketsListTopicScope = typeof TicketsListTopicScope[keyof typeof TicketsListTopicScope];
@@ -8634,6 +8640,7 @@ export const TicketsStatusCountsSourceItem = {
   WEB: 'WEB',
   EMAIL: 'EMAIL',
   API: 'API',
+  INTERNAL: 'INTERNAL',
 } as const;
 
 export type TicketsStatusCountsTopicScope = typeof TicketsStatusCountsTopicScope[keyof typeof TicketsStatusCountsTopicScope];

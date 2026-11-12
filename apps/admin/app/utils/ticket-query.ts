@@ -3,8 +3,8 @@ import type { View } from './navigation';
 
 export const STATUS_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'] as const;
 export const PRIORITIES = ['URGENT', 'HIGH', 'NORMAL', 'LOW'] as const;
-/** Where a ticket came from (`Ticket.source`): the widget, an e-mail or the API of a product. */
-export const SOURCES = ['WEB', 'EMAIL', 'API'] as const;
+/** Where a ticket came from (`Ticket.source`): the widget, an e-mail, the API of a product or an internal request from another ticket (ADR-0110 §2). */
+export const SOURCES = ['WEB', 'EMAIL', 'API', 'INTERNAL'] as const;
 /** The orders of the inbox, in the order the select lists them: the one it opens by first. */
 export const SORTS = ['triage', 'newest', 'oldest', 'priority'] as const;
 

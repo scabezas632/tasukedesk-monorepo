@@ -130,7 +130,8 @@ describe('DeliverReply (the delivery task of a reply: ADR-0008, ADR-0048 §9, go
     expect(JSON.stringify(channel.handed)).not.toContain('INTERNAL');
   });
 
-  it.each<TicketSource>(['WEB', 'API'])('delivers a reply on a %s ticket without any external send: the customer reads it where they wrote', async (source) => {
+  // ADR-0110 §2: an internal request is answered in the panel, never by e-mail.
+  it.each<TicketSource>(['WEB', 'API', 'INTERNAL'])('delivers a reply on a %s ticket without any external send: the customer reads it where they wrote', async (source) => {
     ticketId = await openTicket(source);
     const messageId = await scheduledReply();
 

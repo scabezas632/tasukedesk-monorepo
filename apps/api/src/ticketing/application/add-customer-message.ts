@@ -12,7 +12,7 @@ import type { MessageRepository } from '../domain/message.repository.js';
 import { Ticket } from '../domain/ticket.js';
 import { TicketNumber } from '../domain/ticket-number.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { DiscardReason, TicketOriginKind, TicketStateType } from '../domain/ticket-vocabulary.js';
+import { DiscardReason, TicketOriginKind, TicketSource, TicketStateType } from '../domain/ticket-vocabulary.js';
 import type { Scheduler } from '../../shared/application/scheduler.js';
 import { systemNoticeTaskOf } from './system-notice-task.js';
 import { SystemNoticeKind } from './system-notice.policy.js';
@@ -189,6 +189,8 @@ export class AddCustomerMessage {
     const loaded = await loadTicket(this.tickets, command.ticketId);
     if (loaded.isErr()) return loaded;
     const ticket = loaded.unwrap();
+    // ADR-0110 §2: an internal request takes no message through a customer channel, e-mail included; it is "not found" for the mail too.
+    if (ticket.source === TicketSource.INTERNAL) return Err(new TicketNotFoundError());
     const contact = { contactId: command.contactId, productId: ticket.productId };
     if (ticket.ticketState.type === TicketStateType.DISCARDED) return this.storeOnDiscarded(ticket, contact.contactId, command.body, extras, ctx);
     const category = await categoryOfTicket(this.statuses, ticket);

@@ -119,6 +119,24 @@ describe('tickets through the app: the list', () => {
       for (const leaked of ['statusId', 'assigneeId', 'ownerTeamId', 'messageCount', 'lastMessageAt', 'messages', 'contact', 'priority', 'topicId', 'excerpt', SECRET_EMAIL, 'Canary internal note']) expect(text).not.toContain(leaked);
     });
 
+    // ADR-0110 §2: an internal request is in no view of the customer, even of the contact it was opened with: not listed, not read, not written on, and "not
+    // found" rather than refused, so its existence is not told. The agents keep listing it. (The source is set in the store: opening one is ADR-0110 §2's use case.)
+    it('keeps an internal request out of every view of the customer: not in the list, a 404 to read it or to write on it', async () => {
+      const own = await openAsCustomer();
+      w.clock.advance({ minutes: 1 });
+      const internal = await openAsCustomer();
+      await w.connection.collection('tickets').updateOne({ _id: toBinary(internal) }, { $set: { source: 'INTERNAL' } });
+      expect((await ownPage()).items.map((i) => i.id)).toEqual([own]);
+      for (const res of [
+        await w.as(w.http.get(`/v1/tickets/${internal}`), await w.customer()).expect(404),
+        await w.as(w.http.post(`/v1/tickets/${internal}/messages`), await w.customer()).send({ body: 'Still broken' }).expect(404),
+      ]) {
+        expect(res.headers['content-type']).toContain('application/problem+json');
+        expect(problemDetailsSchema.parse(res.body).code).toBe('TICKET_NOT_FOUND');
+      }
+      expect(idsOf(await pageOf(w.agent(w.ada), '?source=INTERNAL'))).toEqual([internal]);
+    });
+
     it('lists only their own: not the tickets of another customer, and not their own in another product (the token of a product opens nothing of another)', async () => {
       const own = await openAsCustomer();
       await openAsCustomer(await w.customer(JOHN)); // another customer of the same product

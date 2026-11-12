@@ -609,6 +609,11 @@ export class Ticket extends AggregateRoot<string> {
     return this.state.importedFrom;
   }
 
+  /** Where the ticket came from (docs/03); `INTERNAL` for an internal request opened from another ticket (ADR-0110 §2). */
+  get source(): TicketSource {
+    return this.state.source;
+  }
+
   /** `{PREFIX}-{sequence}`: for people, never a reference between aggregates. */
   get number(): string {
     return this.state.number;

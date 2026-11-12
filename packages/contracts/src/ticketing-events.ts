@@ -4,8 +4,8 @@ import { zendeskImportRunFailureReasonSchema } from './zendesk-import.js';
 const id = z.uuid();
 /** The fixed priorities (ADR-0020): not configurable per product, because SLA targets are set per priority (ADR-0019). */
 const priority = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
-/** Where a ticket came from (docs/03). Slack is not an intake source: ADR-0033 is only a proposal. */
-const source = z.enum(['WEB', 'EMAIL', 'API']);
+/** Where a ticket came from (docs/03; `INTERNAL`: an internal request opened from another ticket, ADR-0110 §2). Slack is not an intake source: ADR-0033 is only a proposal. */
+const source = z.enum(['WEB', 'EMAIL', 'API', 'INTERNAL']);
 
 /** The categories of status (ADR-0002, golden rule 5): what an event says of a status, never its name. */
 const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']);

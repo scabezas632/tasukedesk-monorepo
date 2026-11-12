@@ -91,6 +91,12 @@ describe('ticketActivityEntrySchema (ADR-0067)', () => {
     expect(ticketActivityEntrySchema.safeParse(entry('PRIORITY_CHANGED', { actor: { type: 'AUTOMATION', id: 'Close solved tickets' } })).success).toBe(false);
   });
 
+  // ADR-0110 §2: an internal request opened from another ticket.
+  it('tells a ticket opened as an internal request, and no source outside the set', () => {
+    expect(ticketActivityEntrySchema.parse(entry('TICKET_OPENED', { source: 'INTERNAL' }))).toMatchObject({ source: 'INTERNAL' });
+    expect(ticketActivityEntrySchema.safeParse(entry('TICKET_OPENED', { source: 'SLACK' })).success).toBe(false);
+  });
+
   it('keeps the origin of a ticket born from a split (ADR-0035)', () => {
     expect(ticketActivityEntrySchema.parse(entry('TICKET_OPENED', { originKind: 'SPLIT', originTicketId: TICKET }))).toMatchObject({ originKind: 'SPLIT', originTicketId: TICKET });
   });

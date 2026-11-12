@@ -196,7 +196,7 @@ export class InMemoryTicketListReader implements TicketListReader {
     if (contact === undefined || product === undefined || (after !== undefined && canonicalUuid(after.id) === undefined)) return Promise.resolve([]);
     const rows = this.tickets
       .snapshots()
-      .filter((s): s is TicketSnapshot & { state: { type: 'PRODUCT' } } => s.state.type === 'PRODUCT' && s.contactId === contact && s.productId === product)
+      .filter((s): s is TicketSnapshot & { state: { type: 'PRODUCT' } } => s.state.type === 'PRODUCT' && s.contactId === contact && s.productId === product && s.source !== 'INTERNAL') // ADR-0110 §2
       .filter((s) => after === undefined || s.createdAt.getTime() < after.createdAt.getTime() || (s.createdAt.getTime() === after.createdAt.getTime() && s.id < after.id))
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
       .slice(0, criteria.limit);

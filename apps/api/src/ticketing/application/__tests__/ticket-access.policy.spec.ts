@@ -85,6 +85,16 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     expect(policy.viewerOf(actor, ticket()).match({ Some: (viewer) => viewer, None: () => undefined })).toBe(expected);
   });
 
+  // ADR-0110 §2: an internal request is in no view of the customer, not even of the contact it was opened with; the agents keep working and reading it.
+  it('hides an internal request from every contact, the one it was opened with included, and keeps it for the agents', () => {
+    const internal = ticket({ source: 'INTERNAL' });
+    expect(policy.viewerOf(contact(CONTACT), internal).isNone()).toBe(true);
+    expect(policy.readerOf(contact(CONTACT), internal, []).isNone()).toBe(true);
+    expect(policy.canRead(contact(CONTACT), internal)).toBe(false);
+    expect(policy.viewerOf(helpDeskAgent, internal).match({ Some: (viewer) => viewer, None: () => undefined })).toBe('AGENT');
+    expect(policy.readerOf(specialist, internal, []).match({ Some: (reader) => reader, None: () => undefined })).toBe('PRODUCT_AGENT');
+  });
+
   // ADR-0063 §1: reading is wider than working. Every agent with a role in the ticket's product reads it; `viewerOf` above stays who WORKS it.
   it.each([
     ['an AGENT of the owner team', helpDeskAgent, [], 'AGENT'],

@@ -1088,7 +1088,8 @@
             "enum": [
               "WEB",
               "EMAIL",
-              "API"
+              "API",
+              "INTERNAL"
             ],
             "type": "string"
           },
@@ -1789,7 +1790,8 @@
                 "enum": [
                   "WEB",
                   "EMAIL",
-                  "API"
+                  "API",
+                  "INTERNAL"
                 ],
                 "type": "string"
               }
@@ -9333,7 +9335,8 @@
               "enum": [
                 "WEB",
                 "EMAIL",
-                "API"
+                "API",
+                "INTERNAL"
               ],
               "type": "string"
             },
@@ -10520,7 +10523,8 @@
                 "enum": [
                   "WEB",
                   "EMAIL",
-                  "API"
+                  "API",
+                  "INTERNAL"
                 ],
                 "type": "string"
               },
@@ -12669,7 +12673,8 @@
             "enum": [
               "WEB",
               "EMAIL",
-              "API"
+              "API",
+              "INTERNAL"
             ],
             "type": "string"
           },
@@ -13308,7 +13313,8 @@
             "enum": [
               "WEB",
               "EMAIL",
-              "API"
+              "API",
+              "INTERNAL"
             ],
             "type": "string"
           },
@@ -13512,7 +13518,8 @@
             "enum": [
               "WEB",
               "EMAIL",
-              "API"
+              "API",
+              "INTERNAL"
             ],
             "type": "string"
           },
@@ -36884,7 +36891,8 @@
                 "enum": [
                   "WEB",
                   "EMAIL",
-                  "API"
+                  "API",
+                  "INTERNAL"
                 ],
                 "type": "string"
               },
@@ -37394,7 +37402,8 @@
                 "enum": [
                   "WEB",
                   "EMAIL",
-                  "API"
+                  "API",
+                  "INTERNAL"
                 ],
                 "type": "string"
               },

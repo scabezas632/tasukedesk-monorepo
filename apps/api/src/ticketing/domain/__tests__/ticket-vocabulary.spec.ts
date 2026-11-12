@@ -8,8 +8,9 @@ describe('the vocabulary of a ticket (docs/03, ADR-0020)', () => {
     expect(DEFAULT_PRIORITY).toBe(TicketPriority.NORMAL);
   });
 
-  it('has the three intake sources of docs/03: Slack is not one (ADR-0033 is only a proposal)', () => {
-    expect([...TICKET_SOURCES]).toEqual(['WEB', 'EMAIL', 'API']);
+  // ADR-0110 §2: INTERNAL is a ticket opened from another ticket as an internal request, not an intake channel of a customer.
+  it('has the three intake sources of docs/03 and INTERNAL: Slack is not one (ADR-0033 is only a proposal)', () => {
+    expect([...TICKET_SOURCES]).toEqual(['WEB', 'EMAIL', 'API', 'INTERNAL']);
     expect(isTicketSource('SLACK')).toBe(false);
   });
 
@@ -27,7 +28,7 @@ describe('the vocabulary of a ticket (docs/03, ADR-0020)', () => {
 
   it.each([
     [isTicketPriority, ['LOW', 'NORMAL', 'HIGH', 'URGENT'], ['low', 'CRITICAL', '', 'NORMAL ']],
-    [isTicketSource, ['WEB', 'EMAIL', 'API'], ['web', 'SLACK', '', 'API ']],
+    [isTicketSource, ['WEB', 'EMAIL', 'API', 'INTERNAL'], ['web', 'SLACK', '', 'API ', 'internal']],
     [isImportSystem, ['ZENDESK'], ['zendesk', 'FRESHDESK', '', 'ZENDESK ']],
     [isMessageVisibility, ['PUBLIC', 'INTERNAL'], ['public', 'PRIVATE', '', 'INTERNAL ']],
     [isDiscardReason, ['SPAM', 'AUTOMATED', 'NOT_SUPPORT'], ['spam', 'OTHER', '', 'SPAM ']],

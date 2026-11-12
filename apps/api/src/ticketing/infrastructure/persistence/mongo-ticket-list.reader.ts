@@ -242,8 +242,11 @@ export function contactTicketListFilter(criteria: ContactTicketListCriteria): Cl
   const [contactId, productId] = [canonicalUuid(criteria.contactId), canonicalUuid(criteria.productId)];
   if (contactId === undefined || productId === undefined) return undefined;
   // In a workflow, with the category and the id of a status: a discarded ticket is in no list (ADR-0024), every row says its category (ADR-0043), and a
-  // document bent by hand without its status is left out rather than failing the whole page.
-  const clauses: Clause[] = [{ contactId: toBinary(contactId), productId: toBinary(productId), state: 'PRODUCT', statusCategory: { $type: 'string' }, statusId: { $type: 'binData' } }];
+  // document bent by hand without its status is left out rather than failing the whole page. An internal request is in no view of the customer (ADR-0110 §2): a
+  // residual clause on the contact's own tickets, which the contact index already narrowed.
+  const clauses: Clause[] = [
+    { contactId: toBinary(contactId), productId: toBinary(productId), state: 'PRODUCT', statusCategory: { $type: 'string' }, statusId: { $type: 'binData' }, source: { $ne: 'INTERNAL' } },
+  ];
   if (criteria.after !== undefined) {
     const { createdAt } = criteria.after;
     const id = canonicalUuid(criteria.after.id);

@@ -126,6 +126,7 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
   describe('the conditions (§2)', () => {
     it.each<AutomationCondition>([
       { field: 'CHANNEL', operator: 'IS', value: 'EMAIL' },
+      { field: 'CHANNEL', operator: 'IS_NOT', value: 'INTERNAL' }, // ADR-0110 §2: an internal request
       { field: 'ORIGIN', operator: 'IS', value: 'NEW' },
       { field: 'ORIGIN', operator: 'IS_NOT', value: 'SPLIT' },
       { field: 'ORIGIN', operator: 'IS', value: 'FOLLOW_UP' },

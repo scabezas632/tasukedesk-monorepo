@@ -6,7 +6,8 @@ const id = z.uuid();
 
 const instant = z.iso.datetime();
 const priority = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
-const source = z.enum(['WEB', 'EMAIL', 'API']);
+/** The sources of a ticket (`ticketing-events`); an internal request (ADR-0110) always has a product, so it is never in triage, but the set stays the same. */
+const source = z.enum(['WEB', 'EMAIL', 'API', 'INTERNAL']);
 const subject = z.string().min(1).max(200);
 const excerpt = z.string().max(140);
 /** What the triage team reads of the requester: never an address (golden rule 7). */

@@ -32,7 +32,7 @@ const slaMark = { clock: z.enum(['FIRST_RESPONSE', 'RESOLUTION']), targetMinutes
 export const ticketActivityEntrySchema = z
   .discriminatedUnion('type', [
     /** The ticket was opened: by which channel and for which contact (by id); `originKind`/`originTicketId` when it was born from another one (ADR-0035). */
-    fact('TICKET_OPENED', { source: z.enum(['WEB', 'EMAIL', 'API']), contactId: id, originKind: z.enum(['FOLLOW_UP', 'SPLIT']).nullable(), originTicketId: id.nullable() }),
+    fact('TICKET_OPENED', { source: z.enum(['WEB', 'EMAIL', 'API', 'INTERNAL']), contactId: id, originKind: z.enum(['FOLLOW_UP', 'SPLIT']).nullable(), originTicketId: id.nullable() }),
     /** On the original ticket: a message of it was split into `newTicketId` (ADR-0035). */
     fact('TICKET_SPLIT', { newTicketId: id, messageId: id }),
     /** A move of the workflow, or the reopening by a customer message (actor SYSTEM): the two statuses by id and their categories. */

@@ -112,6 +112,7 @@ describe('the header of a ticket', () => {
   // Where the ticket came from: an icon and its word beside the number, next to the Zendesk number of an imported ticket.
   it('shows the source of the ticket in words, beside the Zendesk number of an imported one', () => {
     expect(header({ source: 'WEB' }).get('[data-part="source"]').text()).toBe('Widget');
+    expect(header({ source: 'INTERNAL' }).get('[data-part="source"]').text()).toBe('Solicitud interna'); // ADR-0110 §2
     const imported = header({ source: 'EMAIL', importedFrom: 'ZENDESK', externalNumber: '12345' });
     expect(imported.get('[data-part="source"]').text()).toBe('Correo');
     expect(imported.get('[data-part="source"] svg').attributes('aria-hidden')).toBe('true');

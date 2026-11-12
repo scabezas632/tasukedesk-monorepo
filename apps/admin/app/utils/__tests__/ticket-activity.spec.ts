@@ -38,6 +38,7 @@ const text = (message: { key: string; params: Record<string, string> }): string 
 describe('the line and the detail of each fact (ADR-0067 §2)', () => {
   it.each<[string, Record<string, unknown>, string, string]>([
     ['an opened ticket', { type: 'TICKET_OPENED', source: 'EMAIL', contactId: 'ct1', originKind: null, originTicketId: null }, 'Samuel abrió el ticket', 'Canal: correo. Contacto: Jane Customer.'],
+    ['an internal request (ADR-0110 §2)', { type: 'TICKET_OPENED', source: 'INTERNAL', contactId: 'ct1', originKind: null, originTicketId: null }, 'Samuel abrió el ticket', 'Canal: solicitud interna. Contacto: Jane Customer.'],
     ['a split', { type: 'TICKET_SPLIT', newTicketId: 'tk9', messageId: 'm1' }, 'Samuel separó un mensaje en un ticket nuevo', 'El mensaje pasó a ser el primero de un ticket nuevo.'],
     ['a status change', { type: 'STATUS_CHANGED', fromStatusId: 's-new', toStatusId: 's-prog', fromCategory: 'NEW', toCategory: 'OPEN' }, 'Samuel cambió el estado a En progreso', 'Nuevo (Nuevo) → En progreso (Abierto)'],
     ['an assignment', { type: 'TICKET_ASSIGNED', fromAgentId: null, toAgentId: 'a2' }, 'Samuel asignó el ticket a Bruno', 'Sin asignar → Bruno'],

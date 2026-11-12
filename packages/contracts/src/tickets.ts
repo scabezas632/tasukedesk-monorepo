@@ -28,8 +28,8 @@ const excerpt = z.string().max(140);
 const customerSubject = z.string().max(200);
 
 const priority = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
-/** Slack is not an intake source: ADR-0033 is only a proposal. */
-const source = z.enum(['WEB', 'EMAIL', 'API']);
+/** Slack is not an intake source: ADR-0033 is only a proposal. `INTERNAL`: an internal request opened from another ticket (ADR-0110 §2). */
+const source = z.enum(['WEB', 'EMAIL', 'API', 'INTERNAL']);
 const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']);
 /** Why a ticket is discarded (ADR-0024): the same closed set as the event. */
 const discardReason = z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']);
@@ -543,7 +543,7 @@ export const listTicketsQuerySchema = z.strictObject({
    */
   zendeskNumber: z.string().regex(/^[1-9][0-9]{0,18}$/).optional(),
   priority: oneOrMany(priority).optional(),
-  /** Where the tickets came from (`WEB`: the widget, `EMAIL`, `API`): any of these sources. Optional: a client that does not send it lists as before. */
+  /** Where the tickets came from (`WEB`: the widget, `EMAIL`, `API`, `INTERNAL`: an internal request, ADR-0110): any of these sources. Optional: a client that does not send it lists as before. */
   source: oneOrMany(source).optional(),
   topicId: oneOrMany(id).optional(),
   /**

@@ -272,6 +272,7 @@ describe('the source filter', () => {
     expect(filters.sources).toEqual(['EMAIL', 'WEB']);
     expect(filtersToRoute(filters)).toEqual({ source: ['EMAIL', 'WEB'] });
     expect(filtersToRoute(filtersFromRoute({ source: 'API' }))).toEqual({ source: 'API' });
+    expect(filtersFromRoute({ source: 'INTERNAL' }).sources).toEqual(['INTERNAL']); // ADR-0110 §2
     expect(hasFilters({ sort: 'triage', sources: ['API'] })).toBe(true);
   });
 

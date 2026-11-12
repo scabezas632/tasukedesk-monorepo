@@ -58,8 +58,8 @@ export type AutomationTimeTrigger = Extract<AutomationTrigger, { readonly type: 
 export const ConditionOperator = { IS: 'IS', IS_NOT: 'IS_NOT' } as const;
 export type ConditionOperator = (typeof ConditionOperator)[keyof typeof ConditionOperator];
 
-/** The channel a ticket came in by (the ticketing vocabulary, kept here: a context does not import another's domain). */
-export const AutomationChannel = { WEB: 'WEB', EMAIL: 'EMAIL', API: 'API' } as const;
+/** The channel a ticket came in by (the ticketing vocabulary, kept here: a context does not import another's domain); `INTERNAL`: an internal request (ADR-0110 §2). */
+export const AutomationChannel = { WEB: 'WEB', EMAIL: 'EMAIL', API: 'API', INTERNAL: 'INTERNAL' } as const;
 export type AutomationChannel = (typeof AutomationChannel)[keyof typeof AutomationChannel];
 
 /**

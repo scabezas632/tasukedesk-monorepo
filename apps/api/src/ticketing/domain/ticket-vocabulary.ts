@@ -23,15 +23,18 @@ export const isTicketPriority = (value: string): value is TicketPriority => (TIC
 
 /**
  * Where a ticket came from (docs/03, `TicketSource`). Slack is not an intake source: ADR-0033 would add one and it is only a
- * proposal, so nothing here knows about it. `EMAIL` has no adapter yet (Phase 2); the set is the model's, not the adapters'.
+ * proposal, so nothing here knows about it. The set is the model's, not the adapters'. `INTERNAL` is not a channel of a customer: a ticket opened from
+ * another ticket as an internal request (ADR-0110 §2), which no customer view shows and no customer channel writes on (`TicketAccessPolicy`,
+ * `AddCustomerMessage`); an import never produces it.
  */
 export const TicketSource = {
   WEB: 'WEB',
   EMAIL: 'EMAIL',
   API: 'API',
+  INTERNAL: 'INTERNAL',
 } as const;
 export type TicketSource = (typeof TicketSource)[keyof typeof TicketSource];
-export const TICKET_SOURCES: readonly TicketSource[] = Object.freeze([TicketSource.WEB, TicketSource.EMAIL, TicketSource.API]);
+export const TICKET_SOURCES: readonly TicketSource[] = Object.freeze([TicketSource.WEB, TicketSource.EMAIL, TicketSource.API, TicketSource.INTERNAL]);
 export const isTicketSource = (value: string): value is TicketSource => (TICKET_SOURCES as readonly string[]).includes(value);
 
 /** The help desks a ticket can be imported from (ADR-0078 §1), kept on the imported ticket (`importedFrom`) so that it can say «Zendesk #12345». */

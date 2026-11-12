@@ -740,7 +740,8 @@
       "source": {
         "WEB": "web",
         "EMAIL": "correo",
-        "API": "API"
+        "API": "API",
+        "INTERNAL": "solicitud interna"
       },
       "clock": {
         "FIRST_RESPONSE": "primera respuesta",
@@ -1116,7 +1117,8 @@
     "source": {
       "WEB": "Widget",
       "EMAIL": "Correo",
-      "API": "API"
+      "API": "API",
+      "INTERNAL": "Solicitud interna"
     }
   },
   "common": {
