@@ -110,12 +110,23 @@ export class InvalidWidgetAppearanceError extends DomainError {
   }
 }
 
-/** A violation as a problem member: the ratio rounded DOWN to two decimals, so a refused pair never reads as passing (4.49, not 4.5). */
-const violationMember = ({ theme, pair, ratio, required }: WidgetContrastViolation): WidgetContrastViolation => ({ theme, pair, ratio: Math.floor(ratio * 100) / 100, required });
+/**
+ * A violation as a problem member: the ratio rounded DOWN to two decimals, so a refused pair never reads as passing (4.49, not 4.5), with the editable field of the
+ * pair and the suggested colour for it.
+ */
+const violationMember = ({ theme, pair, ratio, required, field, suggestion }: WidgetContrastViolation): WidgetContrastViolation => ({
+  theme,
+  pair,
+  ratio: Math.floor(ratio * 100) / 100,
+  required,
+  field,
+  suggestion,
+});
 
 /**
  * ADR-0107 §20, §22: a widget appearance whose resolved pairs (product, then organization, then the Tasuke defaults) miss their contrast: 4.5:1 for the text
- * pairs, 3:1 for the edge, in each theme. Nothing is saved. The problem lists every violation (`violations`: theme, pair, ratio, required), never a colour sent.
+ * pairs, 3:1 for the edge, in each theme. Nothing is saved. The problem lists every violation (`violations`: theme, pair, ratio, required, field, suggestion);
+ * the suggestion is a colour the kernel computed, never one sent.
  */
 export class WidgetAppearanceContrastInsufficientError extends DomainError {
   readonly code = 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT';

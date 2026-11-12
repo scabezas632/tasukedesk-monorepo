@@ -118,7 +118,7 @@ describe('widget appearance (ADR-0107 §15, §22)', () => {
 
   describe('the contrast refusals (ADR-0107 §20, §22)', () => {
     const problem = { type: 'https://desk.example.com/problems/x', title: 'T', status: 422, detail: 'D', instance: '/v1/x' };
-    const violation = { theme: 'dark', pair: 'ink/surface', ratio: 2.1, required: 4.5 };
+    const violation = { theme: 'dark', pair: 'ink/surface', ratio: 2.1, required: 4.5, field: 'colors.dark.ink', suggestion: '#9ca3af' };
 
     it('lists the violations of the resolved pairs', () => {
       const body = { ...problem, code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [violation] };
@@ -133,6 +133,11 @@ describe('widget appearance (ADR-0107 §15, §22)', () => {
     it.each([
       ['an unknown pair', { ...violation, pair: 'ink/accent' }],
       ['an unknown theme', { ...violation, theme: 'auto' }],
+      ['a field that is not an editable colour', { ...violation, field: 'colors.dark.surface' }],
+      ['a field outside the colours', { ...violation, field: 'radius' }],
+      ['a suggestion that is not #rrggbb in lower case', { ...violation, suggestion: '#9CA3AF' }],
+      ['no field', { theme: 'dark', pair: 'ink/surface', ratio: 2.1, required: 4.5, suggestion: '#9ca3af' }],
+      ['no suggestion', { theme: 'dark', pair: 'ink/surface', ratio: 2.1, required: 4.5, field: 'colors.dark.ink' }],
     ])('rejects %s', (_, bad) => {
       expect(widgetAppearanceContrastProblemSchema.safeParse({ ...problem, code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [bad] }).success).toBe(false);
     });

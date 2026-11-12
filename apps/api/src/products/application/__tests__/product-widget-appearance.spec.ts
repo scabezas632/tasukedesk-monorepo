@@ -6,6 +6,7 @@ import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { closestPassingColor, parseHexColor } from '../../../shared/kernel/color-contrast.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { DEFAULT_WIDGET_APPEARANCE, parseWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
 import type { WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
@@ -124,7 +125,11 @@ describe('the widget appearance of a product (ADR-0107 §17, §20, §22): GetPro
 
     it('rejects options whose resolved pairs miss their contrast, listing the violations, writing nothing', async () => {
       const refused = expectErr(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, options: { colors: { light: { ink: '#ffff00' } } } }), WidgetAppearanceContrastInsufficientError);
-      expect(refused.violations).toContainEqual(expect.objectContaining({ theme: 'light', pair: 'ink/surface', required: 4.5 }));
+      const yellow = parseHexColor('#ffff00').unwrap();
+      const white = parseHexColor('#ffffff').unwrap();
+      expect(refused.violations).toContainEqual(
+        expect.objectContaining({ theme: 'light', pair: 'ink/surface', required: 4.5, field: 'colors.light.ink', suggestion: closestPassingColor(yellow, white, 4.5) }),
+      );
       expect(refused.problemMembers).toEqual({ violations: refused.violations.map((v) => ({ ...v })) });
       expect((await products.findById(productId)).unwrap().widgetAppearance).toEqual({});
       expect(products.outbox).toEqual([]);

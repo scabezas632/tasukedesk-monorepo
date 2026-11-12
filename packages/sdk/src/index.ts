@@ -1,5 +1,5 @@
 export { createClient } from './client.js';
-export type { AttachmentsOpenParams, StreamingCalls, TasukeClient, ZendeskImportReportOpenParams } from './client.js';
+export type { AttachmentsOpenParams, StreamingCalls, TasukeClient, WidgetAppearanceLoadParams, WidgetAppearanceLoadResult, ZendeskImportReportOpenParams } from './client.js';
 export {
   AUTOMATION_NOTICE_CREATION_EVENT,
   AUTOMATION_NOTICE_CREATION_PLACEHOLDERS,
@@ -30,7 +30,7 @@ export type {
   MarkdownRejection,
   PlainTextOptions,
 } from './message-markdown.js';
-export { TasukeApiError, TasukeNetworkError } from './errors.js';
+export { TasukeApiError, TasukeNetworkError, widgetContrastBreaksOf, widgetContrastViolationsOf } from './errors.js';
 export type { FieldProblem, TasukeApiErrorInit } from './errors.js';
 export type { TasukeAuth, TasukeClientOptions } from './http/client-context.js';
 export { TagColor } from './generated/models.js';

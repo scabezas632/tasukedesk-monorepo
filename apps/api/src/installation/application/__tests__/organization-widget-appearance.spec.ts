@@ -114,7 +114,9 @@ describe('the widget appearance of the organization (ADR-0107 §22): GetOrganiza
       await seedProduct('Own ink', 'INK', { colors: { light: { surface: '#dddddd', ink: '#111111' } } });
       const refused = expectErr(await configure.execute({ actor: admin(true), options: LIGHTER_INK }), WidgetAppearanceBreaksProductsError);
       expect(refused.products.map((p) => [p.productId, p.productName])).toEqual([[grey, 'Grey']]);
-      expect(refused.products[0]?.violations).toContainEqual(expect.objectContaining({ theme: 'light', pair: 'ink/surface', required: 4.5 }));
+      expect(refused.products[0]?.violations).toContainEqual(
+        expect.objectContaining({ theme: 'light', pair: 'ink/surface', required: 4.5, field: 'colors.light.ink', suggestion: expect.stringMatching(/^#[0-9a-f]{6}$/) }),
+      );
       expect(refused.problemMembers).toEqual({ products: refused.products.map((p) => ({ ...p, violations: p.violations.map((v) => ({ ...v })) })) });
       expect(await settings.widgetAppearance()).toBeUndefined();
       expect(events.events).toEqual([]);

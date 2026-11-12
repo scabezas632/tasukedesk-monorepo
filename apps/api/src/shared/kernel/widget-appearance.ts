@@ -1,5 +1,5 @@
 import type { HexColor } from './color-contrast.js';
-import { contrastRatio, mix, parseHexColor } from './color-contrast.js';
+import { closestPassingColor, contrastRatio, mix, parseHexColor } from './color-contrast.js';
 import type { Result } from './result.js';
 import { Err, Ok } from './result.js';
 
@@ -267,31 +267,47 @@ export type WidgetContrastPair = (typeof WidgetContrastPair)[keyof typeof Widget
 const TEXT_CONTRAST = 4.5;
 const UI_CONTRAST = 3;
 
+/** The colour a violation names as its field: the one of the pair the panel offers to change. */
+export type WidgetContrastField = `colors.${WidgetPalette}.${'ink' | 'accentInk' | 'accent' | 'headerInk' | 'edge'}`;
+
 export interface WidgetContrastViolation {
   readonly theme: WidgetPalette;
   readonly pair: WidgetContrastPair;
   readonly ratio: number;
   readonly required: number;
+  /** The editable colour of the pair (`colors.<theme>.<role>`). */
+  readonly field: WidgetContrastField;
+  /** The closest colour to the field's that reaches `required` on the other colour of the pair (`closestPassingColor`); it fixes this pair only. */
+  readonly suggestion: HexColor;
 }
 
-function pairsOf(colors: ResolvedWidgetColors): readonly (readonly [WidgetContrastPair, HexColor, HexColor, number])[] {
+type EditableRole = 'ink' | 'accentInk' | 'accent' | 'headerInk' | 'edge';
+
+/**
+ * Each pair as [pair, editable role, foreground, background, required]. The editable side is the foreground the panel suggests a change for: the edge, the ink,
+ * the accent ink and the header ink over their backgrounds, the ink over the status tint (the tint follows the accent and the surface), and the accent for the
+ * links on the surface. A suggestion for the accent fixes the link pair only: the accent also paints the header background and the status tint.
+ */
+function pairsOf(colors: ResolvedWidgetColors): readonly (readonly [WidgetContrastPair, EditableRole, HexColor, HexColor, number])[] {
   const statusTint = mix(colors.accent, colors.surface, STATUS_TINT_ACCENT_WEIGHT);
   return [
-    [WidgetContrastPair.INK_ON_SURFACE, colors.ink, colors.surface, TEXT_CONTRAST],
-    [WidgetContrastPair.ACCENT_INK_ON_ACCENT, colors.accentInk, colors.accent, TEXT_CONTRAST],
-    [WidgetContrastPair.ACCENT_ON_SURFACE, colors.accent, colors.surface, TEXT_CONTRAST],
-    [WidgetContrastPair.HEADER_INK_ON_HEADER, colors.headerInk, colors.headerBackground, TEXT_CONTRAST],
-    [WidgetContrastPair.INK_ON_STATUS_TINT, colors.ink, statusTint, TEXT_CONTRAST],
-    [WidgetContrastPair.EDGE_ON_SURFACE, colors.edge, colors.surface, UI_CONTRAST],
+    [WidgetContrastPair.INK_ON_SURFACE, 'ink', colors.ink, colors.surface, TEXT_CONTRAST],
+    [WidgetContrastPair.ACCENT_INK_ON_ACCENT, 'accentInk', colors.accentInk, colors.accent, TEXT_CONTRAST],
+    [WidgetContrastPair.ACCENT_ON_SURFACE, 'accent', colors.accent, colors.surface, TEXT_CONTRAST],
+    [WidgetContrastPair.HEADER_INK_ON_HEADER, 'headerInk', colors.headerInk, colors.headerBackground, TEXT_CONTRAST],
+    [WidgetContrastPair.INK_ON_STATUS_TINT, 'ink', colors.ink, statusTint, TEXT_CONTRAST],
+    [WidgetContrastPair.EDGE_ON_SURFACE, 'edge', colors.edge, colors.surface, UI_CONTRAST],
   ];
 }
 
-/** ADR-0107 §20, §22: the resolved pairs that miss their ratio, light palette first; empty when the appearance can be saved. */
+/** ADR-0107 §20, §22: the resolved pairs that miss their ratio, light palette first, each with its editable field and a passing suggestion; empty when the appearance can be saved. */
 export function contrastViolations(resolved: ResolvedWidgetAppearance): WidgetContrastViolation[] {
   return PALETTES.flatMap((theme) =>
-    pairsOf(resolved.colors[theme]).flatMap(([pair, foreground, background, required]) => {
+    pairsOf(resolved.colors[theme]).flatMap(([pair, role, foreground, background, required]) => {
       const ratio = contrastRatio(foreground, background);
-      return ratio >= required ? [] : [{ theme, pair, ratio, required }];
+      if (ratio >= required) return [];
+      const field: WidgetContrastField = `colors.${theme}.${role}`;
+      return [{ theme, pair, ratio, required, field, suggestion: closestPassingColor(foreground, background, required) }];
     }),
   );
 }

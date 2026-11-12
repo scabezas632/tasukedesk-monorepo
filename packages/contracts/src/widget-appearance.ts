@@ -138,9 +138,26 @@ export type OrganizationWidgetAppearance = z.infer<typeof organizationWidgetAppe
 /** ADR-0107 §20: the pairs checked on save, foreground on background. */
 export const widgetContrastPairSchema = z.enum(['ink/surface', 'accentInk/accent', 'accent/surface', 'headerInk/headerBackground', 'ink/statusTint', 'edge/surface']).meta({ id: 'WidgetContrastPair' });
 
-/** One resolved pair that misses its ratio (4.5 for text, 3 for the edge), in one theme. The ratio is rounded down to two decimals. */
+/** ADR-0107 §20: the colour of a pair the panel offers to change, `colors.<theme>.<role>`. */
+export const widgetContrastFieldSchema = z
+  .string()
+  .regex(/^colors\.(light|dark)\.(ink|accentInk|accent|headerInk|edge)$/)
+  .meta({ id: 'WidgetContrastField' });
+
+/**
+ * One resolved pair that misses its ratio (4.5 for text, 3 for the edge), in one theme. The ratio is rounded down to two decimals. `field` names the editable colour
+ * of the pair (the edge, the ink, the accent ink, the header ink, or the accent for the links) and `suggestion` the closest colour to it, same hue, that reaches the
+ * ratio on the other colour of the pair; it fixes this pair only.
+ */
 export const widgetContrastViolationSchema = z
-  .object({ theme: z.enum(['light', 'dark']), pair: widgetContrastPairSchema, ratio: z.number().min(1).max(21), required: z.number() })
+  .object({
+    theme: z.enum(['light', 'dark']),
+    pair: widgetContrastPairSchema,
+    ratio: z.number().min(1).max(21),
+    required: z.number(),
+    field: widgetContrastFieldSchema,
+    suggestion: hexColor,
+  })
   .meta({ id: 'WidgetContrastViolation' });
 export type WidgetContrastViolation = z.infer<typeof widgetContrastViolationSchema>;
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TasukeApiError, TasukeNetworkError, toApiError } from '../errors.js';
+import { TasukeApiError, TasukeNetworkError, toApiError, widgetContrastBreaksOf, widgetContrastViolationsOf } from '../errors.js';
 
 const problemResponse = (body: unknown, status: number, contentType = 'application/problem+json') =>
   new Response(typeof body === 'string' ? body : JSON.stringify(body), {
@@ -227,5 +227,49 @@ describe('TasukeNetworkError', () => {
     expect(error.name).toBe('TasukeNetworkError');
     expect(error.cause).toBe(cause);
     expect(error).not.toBeInstanceOf(TasukeApiError);
+  });
+});
+
+describe('the extension members of a problem', () => {
+  const standard = { type: 'https://desk.example.com/problems/x', title: 'T', status: 422, detail: 'D', instance: '/v1/x' };
+  const violation = { theme: 'light', pair: 'edge/surface', ratio: 1.6, required: 3, field: 'colors.light.edge', suggestion: '#8d95a8' };
+
+  it('keeps every member outside the RFC 9457 standard ones, read-only', async () => {
+    const error = await toApiError(problemResponse({ ...standard, code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', traceId: 'abc', violations: [violation], extra: { nested: [1] } }, 422));
+    expect(error.members).toEqual({ code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', traceId: 'abc', violations: [violation], extra: { nested: [1] } });
+    expect(Object.isFrozen(error.members)).toBe(true);
+  });
+
+  it('is empty for a body that is not a problem, and when built without members', async () => {
+    expect((await toApiError(new Response('<html>', { status: 502, headers: { 'content-type': 'text/html' } }))).members).toEqual({});
+    expect(new TasukeApiError({ status: 500 }).members).toEqual({});
+  });
+
+  it('reads the contrast violations of WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT, with their field and suggestion', async () => {
+    const error = await toApiError(problemResponse({ ...standard, code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [violation] }, 422));
+    expect(widgetContrastViolationsOf(error)).toEqual([violation]);
+    expect(widgetContrastBreaksOf(error)).toBeUndefined();
+  });
+
+  it('reads the products of WIDGET_APPEARANCE_BREAKS_PRODUCTS', async () => {
+    const products = [{ productId: 'p-1', productName: 'Billing', violations: [violation] }];
+    const error = await toApiError(problemResponse({ ...standard, code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products }, 422));
+    expect(widgetContrastBreaksOf(error)).toEqual(products);
+    expect(widgetContrastViolationsOf(error)).toBeUndefined();
+  });
+
+  it.each([
+    ['another code', { code: 'VALIDATION_FAILED', violations: [violation] }],
+    ['no violations', { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT' }],
+    ['violations that are not a list', { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: 'x' }],
+    ['a malformed violation', { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [{ ...violation, suggestion: 3 }] }],
+    ['a suggestion that is not a colour', { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [{ ...violation, suggestion: 'red' }] }],
+  ])('reads no contrast violations for %s', async (_label, members) => {
+    expect(widgetContrastViolationsOf(await toApiError(problemResponse({ ...standard, ...members }, 422)))).toBeUndefined();
+  });
+
+  it('reads no products when one of them is malformed', async () => {
+    const error = await toApiError(problemResponse({ ...standard, code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products: [{ productId: 'p-1', violations: [violation] }] }, 422));
+    expect(widgetContrastBreaksOf(error)).toBeUndefined();
   });
 });

@@ -122,6 +122,12 @@ describe('the public widget logos: GET /v1/widget/logos/{productId}/{ref}', () =
     await uploadProduct(10);
     for (const ref of ['a.b', '..%2Favatars', 'x'.repeat(200)]) expectNotServed(await http.get(`/v1/widget/logos/${productId}/${ref}`));
   });
+
+  it('answers the same 404, never a validation problem, for a product or a reference longer than any can be', async () => {
+    const current = await uploadProduct(10);
+    expectNotServed(await http.get(`/v1/widget/logos/${'a'.repeat(101)}/${current}`));
+    expectNotServed(await http.get(`/v1/widget/logos/${productId}/${'x'.repeat(201)}`));
+  });
 });
 
 /** ADR-0030 §3: in the hosted version the product names its organization; another organization's logo is never reachable through it. */

@@ -53,3 +53,56 @@ export function mix(a: HexColor, b: HexColor, weightOfA: number): HexColor {
   const at = (x: number, y: number): number => Math.round(x * weightOfA + y * (1 - weightOfA));
   return hexOf([at(ar, br), at(ag, bg), at(ab, bb)]);
 }
+
+type Hsl = readonly [hue: number, saturation: number, lightness: number];
+
+function hslOf(color: HexColor): Hsl {
+  const [r, g, b] = channelsOf(color).map((channel) => channel / 255) as [number, number, number];
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const lightness = (max + min) / 2;
+  const delta = max - min;
+  if (delta === 0) return [0, 0, lightness];
+  const saturation = delta / (1 - Math.abs(2 * lightness - 1));
+  const sector = max === r ? ((g - b) / delta + 6) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+  return [sector * 60, saturation, lightness];
+}
+
+function hexOfHsl([hue, saturation, lightness]: Hsl): HexColor {
+  const amplitude = saturation * Math.min(lightness, 1 - lightness);
+  const at = (n: number): number => {
+    const k = (n + hue / 30) % 12;
+    return Math.round((lightness - amplitude * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 255);
+  };
+  return hexOf([at(0), at(8), at(4)]);
+}
+
+const LIGHTNESS_STEP = 1 / 1000;
+const BLACK = '#000000' as HexColor;
+const WHITE = '#ffffff' as HexColor;
+
+/** The first colour of the same hue and saturation, stepping the lightness from `start` towards `end` (0 or 1), that reaches `required` on `background`. */
+function firstPassing(hsl: Hsl, end: 0 | 1, background: HexColor, required: number): { color: HexColor; change: number } | undefined {
+  const [hue, saturation, lightness] = hsl;
+  const steps = Math.ceil(Math.abs(end - lightness) / LIGHTNESS_STEP);
+  for (let step = 1; step <= steps; step++) {
+    const next = step === steps ? end : lightness + Math.sign(end - lightness) * step * LIGHTNESS_STEP;
+    const color = hexOfHsl([hue, saturation, next]);
+    if (contrastRatio(color, background) >= required) return { color, change: Math.abs(next - lightness) };
+  }
+  return undefined;
+}
+
+/**
+ * ADR-0107 §20: the closest `#rrggbb` to `foreground` that reaches `required` on `background`, keeping its hue and moving only its lightness, towards black or
+ * white, whichever passes with the smaller change. A colour that already passes is its own answer; when no lightness can reach the ratio, black or white, whichever
+ * contrasts more. The answer is rounded to whole channels and checked after rounding, so it always passes when any colour can.
+ */
+export function closestPassingColor(foreground: HexColor, background: HexColor, required: number): HexColor {
+  if (contrastRatio(foreground, background) >= required) return foreground;
+  const hsl = hslOf(foreground);
+  const candidates = [firstPassing(hsl, 0, background, required), firstPassing(hsl, 1, background, required)].filter((candidate) => candidate !== undefined);
+  const closest = candidates.sort((a, b) => a.change - b.change)[0];
+  if (closest !== undefined) return closest.color;
+  return contrastRatio(BLACK, background) >= contrastRatio(WHITE, background) ? BLACK : WHITE;
+}

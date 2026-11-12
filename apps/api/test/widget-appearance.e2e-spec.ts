@@ -20,6 +20,7 @@ import { TenancyMode } from '../src/shared/infrastructure/tenancy/tenancy.config
 import type { TenantContext } from '../src/shared/infrastructure/tenancy/tenant-context.js';
 import { TENANT_CONTEXT } from '../src/shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
+import { contrastRatio, parseHexColor } from '../src/shared/kernel/color-contrast.js';
 import { TenantId } from '../src/shared/kernel/tenant-id.js';
 import { DEFAULT_WIDGET_APPEARANCE } from '../src/shared/kernel/widget-appearance.js';
 import { Tenant } from '../src/tenancy/domain/tenant.js';
@@ -130,7 +131,11 @@ describe('the widget appearance: /v1/installation/widget-appearance and /v1/prod
     const res = await http.put(productPath()).set(productAdmin).send({ colors: { light: { ink: '#FFFF00' } } }).expect(422);
     expect(res.headers['content-type']).toContain('application/problem+json');
     const problem = widgetAppearanceContrastProblemSchema.parse(res.body);
-    expect(problem.violations).toContainEqual(expect.objectContaining({ theme: 'light', pair: 'ink/surface', required: 4.5 }));
+    expect(problem.violations).toContainEqual(expect.objectContaining({ theme: 'light', pair: 'ink/surface', required: 4.5, field: 'colors.light.ink' }));
+    // The suggestion is computed: a darker yellow that passes on white, never the colour that was sent.
+    const ink = problem.violations.find((violation) => violation.pair === 'ink/surface' && violation.theme === 'light');
+    expect(ink?.suggestion).toMatch(/^#[0-9a-f]{6}$/);
+    expect(contrastRatio(parseHexColor(ink?.suggestion ?? '').unwrap(), parseHexColor('#ffffff').unwrap())).toBeGreaterThanOrEqual(4.5);
     expect(JSON.stringify(res.body)).not.toContain('#ffff00');
     expect(productWidgetAppearanceSchema.parse((await http.get(productPath()).set(member).expect(200)).body).options).toEqual({});
     expect(await connection().collection('outbox').countDocuments({ type: { $in: WIDGET_EVENTS } })).toBe(0);
@@ -147,7 +152,7 @@ describe('the widget appearance: /v1/installation/widget-appearance and /v1/prod
     const res = await http.put('/v1/installation/widget-appearance').set(admin).send(LIGHTER_INK).expect(422);
     const problem = widgetAppearanceBreaksProductsProblemSchema.parse(res.body);
     expect(problem.products.map((product) => [product.productId, product.productName])).toEqual([[productId, 'Billing']]);
-    expect(problem.products[0]?.violations).toContainEqual(expect.objectContaining({ theme: 'light', pair: 'ink/surface' }));
+    expect(problem.products[0]?.violations).toContainEqual(expect.objectContaining({ theme: 'light', pair: 'ink/surface', field: 'colors.light.ink' }));
     // The product's own save bumped the per-tenant revision (its document holds only that); the organization's options were never saved.
     expect(await connection().collection('widget_appearance_settings').countDocuments({ appearance: { $exists: true } })).toBe(0);
     expect(await connection().collection('outbox').countDocuments({ type: 'installation.widget-appearance-configured' })).toBe(0);

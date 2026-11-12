@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { problemCode, problemField, problemMessageKey, problemReason } from '../problem';
+import { problemCode, problemContrastBreaks, problemContrastViolations, problemField, problemMessageKey, problemReason } from '../problem';
 
 const catalog = new Set(['errors.TICKET_NOT_FOUND', 'errors.UNKNOWN', 'errors.VALIDATION_FAILED']);
 const has = (key: string): boolean => catalog.has(key);
@@ -70,5 +70,34 @@ describe('problemField', () => {
     expect(problemField({ data: { data: { code: 'X' } } })).toBeUndefined();
     expect(problemField({ data: { data: { field: '/title' } } })).toBeUndefined();
     expect(problemField(new Error('offline'))).toBeUndefined();
+  });
+});
+
+describe('the contrast refusals of a failed call (ADR-0107 §20, §22)', () => {
+  const violation = { theme: 'light', pair: 'edge/surface', ratio: 1.6, required: 3, field: 'colors.light.edge', suggestion: '#8d95a8' };
+
+  it('reads the violations of WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT, where the code is read', () => {
+    expect(problemContrastViolations({ data: { data: { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [violation] } } })).toEqual([violation]);
+    expect(problemContrastViolations({ data: { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [violation] } })).toEqual([violation]);
+  });
+
+  it('reads the products of WIDGET_APPEARANCE_BREAKS_PRODUCTS', () => {
+    const products = [{ productId: 'p-1', productName: 'Billing', violations: [violation] }];
+    expect(problemContrastBreaks({ data: { data: { code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products } } })).toEqual(products);
+  });
+
+  it.each([
+    ['another code', { code: 'VALIDATION_FAILED', violations: [violation] }],
+    ['no list', { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT' }],
+    ['an empty list', { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [] }],
+    ['a suggestion that is not a colour', { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [{ ...violation, suggestion: 'red;background:url(x)' }] }],
+    ['a field outside the colours', { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [{ ...violation, field: 'radius' }] }],
+  ])('reads no violations for %s', (_label, problem) => {
+    expect(problemContrastViolations({ data: { data: problem } })).toBeUndefined();
+  });
+
+  it('reads no products when one is malformed, or for another error', () => {
+    expect(problemContrastBreaks({ data: { data: { code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products: [{ productId: 'p-1', violations: [violation] }] } } })).toBeUndefined();
+    expect(problemContrastBreaks(new Error('offline'))).toBeUndefined();
   });
 });

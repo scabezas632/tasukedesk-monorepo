@@ -14980,6 +14980,10 @@
         },
         "type": "object"
       },
+      "WidgetContrastField": {
+        "pattern": "^colors\\.(light|dark)\\.(ink|accentInk|accent|headerInk|edge)$",
+        "type": "string"
+      },
       "WidgetContrastPair": {
         "enum": [
           "ink/surface",
@@ -14994,6 +14998,9 @@
       "WidgetContrastViolation": {
         "additionalProperties": false,
         "properties": {
+          "field": {
+            "$ref": "#/components/schemas/WidgetContrastField"
+          },
           "pair": {
             "$ref": "#/components/schemas/WidgetContrastPair"
           },
@@ -15004,6 +15011,10 @@
           },
           "required": {
             "type": "number"
+          },
+          "suggestion": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "type": "string"
           },
           "theme": {
             "enum": [
@@ -15017,7 +15028,9 @@
           "theme",
           "pair",
           "ratio",
-          "required"
+          "required",
+          "field",
+          "suggestion"
         ],
         "type": "object"
       },
@@ -40558,8 +40571,6 @@
             "name": "productId",
             "required": true,
             "schema": {
-              "maxLength": 100,
-              "minLength": 1,
               "type": "string"
             }
           },
@@ -40568,8 +40579,6 @@
             "name": "ref",
             "required": true,
             "schema": {
-              "maxLength": 200,
-              "minLength": 1,
               "type": "string"
             }
           }

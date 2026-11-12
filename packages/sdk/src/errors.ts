@@ -1,3 +1,5 @@
+import type { WidgetAppearanceBreaksProductsProblemProductsItem, WidgetContrastViolation } from './generated/models.js';
+
 /** One invalid field of a validation problem: `pointer` is a JSON Pointer in URI-fragment form. */
 export interface FieldProblem {
   readonly pointer: string;
@@ -17,6 +19,7 @@ export interface TasukeApiErrorInit {
   field?: string | undefined;
   reason?: string | undefined;
   retryAfterSeconds?: number | undefined;
+  members?: Readonly<Record<string, unknown>> | undefined;
 }
 
 /**
@@ -39,6 +42,11 @@ export class TasukeApiError extends Error {
   readonly reason: string | undefined;
   /** Seconds to wait, from a `Retry-After` header in delay-seconds form (a 429 or a 503), at most a day; `undefined` when absent or in any other form. */
   readonly retryAfterSeconds: number | undefined;
+  /**
+   * Every member of the problem body outside the RFC 9457 standard ones (`type`, `title`, `status`, `detail`, `instance`), as parsed JSON: `code`, `traceId`, and
+   * the extensions a problem carries, such as the `violations` of a widget appearance. Read a known one through its reader (`widgetContrastViolationsOf`).
+   */
+  readonly members: Readonly<Record<string, unknown>>;
 
   constructor(init: TasukeApiErrorInit) {
     super(init.detail ?? init.title ?? `HTTP ${init.status}`);
@@ -54,6 +62,7 @@ export class TasukeApiError extends Error {
     this.field = init.field;
     this.reason = init.reason;
     this.retryAfterSeconds = init.retryAfterSeconds;
+    this.members = Object.freeze({ ...init.members });
   }
 }
 
@@ -131,5 +140,45 @@ export async function toApiError(response: Response): Promise<TasukeApiError> {
     field: str(body['field']),
     reason: str(body['reason']),
     retryAfterSeconds,
+    members: membersOf(body),
   });
+}
+
+const STANDARD_MEMBERS: ReadonlySet<string> = new Set(['type', 'title', 'status', 'detail', 'instance']);
+
+function membersOf(body: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(body).filter(([name]) => !STANDARD_MEMBERS.has(name)));
+}
+
+const isViolation = (value: unknown): value is WidgetContrastViolation =>
+  isRecord(value) &&
+  (value['theme'] === 'light' || value['theme'] === 'dark') &&
+  typeof value['pair'] === 'string' &&
+  typeof value['ratio'] === 'number' &&
+  typeof value['required'] === 'number' &&
+  typeof value['field'] === 'string' &&
+  typeof value['suggestion'] === 'string' &&
+  /^#[0-9a-f]{6}$/.test(value['suggestion']);
+
+const violationsIn = (value: unknown): readonly WidgetContrastViolation[] | undefined =>
+  Array.isArray(value) && value.length > 0 && value.every(isViolation) ? value : undefined;
+
+const isProductBreak = (value: unknown): value is WidgetAppearanceBreaksProductsProblemProductsItem =>
+  isRecord(value) && typeof value['productId'] === 'string' && typeof value['productName'] === 'string' && violationsIn(value['violations']) !== undefined;
+
+/**
+ * The contrast violations of a 422 `WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT` (ADR-0107 §20): per pair, its theme, ratio, requirement, the editable `field` and a
+ * passing `suggestion`. `undefined` for any other error, or when the list is missing or malformed.
+ */
+export function widgetContrastViolationsOf(error: TasukeApiError): readonly WidgetContrastViolation[] | undefined {
+  return error.code === 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT' ? violationsIn(error.members['violations']) : undefined;
+}
+
+/**
+ * The products a 422 `WIDGET_APPEARANCE_BREAKS_PRODUCTS` names (ADR-0107 §22), each with its violations. `undefined` for any other error, or when the list is
+ * missing or malformed.
+ */
+export function widgetContrastBreaksOf(error: TasukeApiError): readonly WidgetAppearanceBreaksProductsProblemProductsItem[] | undefined {
+  const products = error.code === 'WIDGET_APPEARANCE_BREAKS_PRODUCTS' ? error.members['products'] : undefined;
+  return Array.isArray(products) && products.length > 0 && products.every(isProductBreak) ? products : undefined;
 }

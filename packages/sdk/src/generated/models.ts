@@ -7210,6 +7210,11 @@ export const WidgetAppearanceBreaksProductsProblemCode = {
   WIDGET_APPEARANCE_BREAKS_PRODUCTS: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS',
 } as const;
 
+/**
+ * @pattern ^colors\.(light|dark)\.(ink|accentInk|accent|headerInk|edge)$
+ */
+export type WidgetContrastField = string;
+
 export type WidgetContrastPair = typeof WidgetContrastPair[keyof typeof WidgetContrastPair];
 
 
@@ -7231,6 +7236,7 @@ export const WidgetContrastViolationTheme = {
 } as const;
 
 export interface WidgetContrastViolation {
+  field: WidgetContrastField;
   pair: WidgetContrastPair;
   /**
      * @minimum 1
@@ -7238,6 +7244,8 @@ export interface WidgetContrastViolation {
      */
   ratio: number;
   required: number;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  suggestion: string;
   theme: WidgetContrastViolationTheme;
 }
 

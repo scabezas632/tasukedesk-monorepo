@@ -1,3 +1,5 @@
+import type { WidgetAppearanceBreaksProductsProblemProductsItem, WidgetContrastViolation } from '@tasuke/sdk';
+
 const record = (value: unknown): Record<string, unknown> | undefined => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined);
 
 /**
@@ -53,6 +55,48 @@ const FIELD = /^[a-zA-Z][a-zA-Z0-9]*$/;
 export function problemField(error: unknown): string | undefined {
   const field = problemMember(error, 'field');
   return typeof field === 'string' && FIELD.test(field) ? field : undefined;
+}
+
+const CONTRAST_FIELD = /^colors\.(light|dark)\.(ink|accentInk|accent|headerInk|edge)$/;
+const HEX_COLOR = /^#[0-9a-f]{6}$/;
+
+/** Only a violation whose field is an editable colour and whose suggestion is `#rrggbb`: the panel paints the suggestion, so nothing else is ever taken for one. */
+const isViolation = (value: unknown): value is WidgetContrastViolation => {
+  const entry = record(value);
+  return (
+    (entry?.theme === 'light' || entry?.theme === 'dark') &&
+    typeof entry.pair === 'string' &&
+    typeof entry.ratio === 'number' &&
+    typeof entry.required === 'number' &&
+    typeof entry.field === 'string' &&
+    CONTRAST_FIELD.test(entry.field) &&
+    typeof entry.suggestion === 'string' &&
+    HEX_COLOR.test(entry.suggestion)
+  );
+};
+
+const violationsIn = (value: unknown): WidgetContrastViolation[] | undefined => (Array.isArray(value) && value.length > 0 && value.every(isViolation) ? value : undefined);
+
+/**
+ * The `violations` of a failed BFF call refused as `WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT` (ADR-0107 §20): per pair, the colour to change (`field`) and a passing
+ * `suggestion`. `undefined` for any other refusal, or when the list is missing or malformed.
+ */
+export function problemContrastViolations(error: unknown): WidgetContrastViolation[] | undefined {
+  return problemMember(error, 'code') === 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT' ? violationsIn(problemMember(error, 'violations')) : undefined;
+}
+
+/**
+ * The `products` of a failed BFF call refused as `WIDGET_APPEARANCE_BREAKS_PRODUCTS` (ADR-0107 §22), each with its violations. `undefined` for any other refusal,
+ * or when the list is missing or malformed.
+ */
+export function problemContrastBreaks(error: unknown): WidgetAppearanceBreaksProductsProblemProductsItem[] | undefined {
+  if (problemMember(error, 'code') !== 'WIDGET_APPEARANCE_BREAKS_PRODUCTS') return undefined;
+  const products = problemMember(error, 'products');
+  const valid = (value: unknown): value is WidgetAppearanceBreaksProductsProblemProductsItem => {
+    const entry = record(value);
+    return typeof entry?.productId === 'string' && typeof entry.productName === 'string' && violationsIn(entry.violations) !== undefined;
+  };
+  return Array.isArray(products) && products.length > 0 && products.every(valid) ? products : undefined;
 }
 
 /** `errors.<code>` when the catalog has copy for it, else `errors.UNKNOWN`. Only an API code shape can build a key, so a message of the catalog (`retryAfter`) is never taken for a reason. */

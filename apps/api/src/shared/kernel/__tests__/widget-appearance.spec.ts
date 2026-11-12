@@ -195,6 +195,43 @@ describe('widget appearance (ADR-0107 §15, §19–22)', () => {
       expect(pairs).toContainEqual(['dark', WidgetContrastPair.INK_ON_STATUS_TINT, 4.5]);
       expect(pairs.every(([theme]) => theme === 'dark')).toBe(true);
     });
+
+    it('names the editable colour of each pair as its field', () => {
+      const resolved = resolveWidgetAppearance({
+        product: options({ colors: { light: { accent: '#93c5fd' }, dark: { edge: '#2a3045', ink: '#5b6170' } } }),
+        organization: {},
+      });
+      const fields = Object.fromEntries(contrastViolations(resolved).map((v) => [`${v.theme} ${v.pair}`, v.field]));
+      expect(fields).toEqual({
+        [`light ${WidgetContrastPair.ACCENT_INK_ON_ACCENT}`]: 'colors.light.accentInk',
+        [`light ${WidgetContrastPair.ACCENT_ON_SURFACE}`]: 'colors.light.accent',
+        [`light ${WidgetContrastPair.HEADER_INK_ON_HEADER}`]: 'colors.light.headerInk',
+        [`dark ${WidgetContrastPair.INK_ON_SURFACE}`]: 'colors.dark.ink',
+        [`dark ${WidgetContrastPair.INK_ON_STATUS_TINT}`]: 'colors.dark.ink',
+        [`dark ${WidgetContrastPair.EDGE_ON_SURFACE}`]: 'colors.dark.edge',
+      });
+    });
+
+    it('suggests for each violation the closest colour of its field that reaches the ratio of the pair', () => {
+      const resolved = resolveWidgetAppearance({
+        product: options({ colors: { light: { accent: '#93c5fd', edge: '#c9cdd6' }, dark: { edge: '#2a3045', ink: '#5b6170' } } }),
+        organization: {},
+      });
+      const violations = contrastViolations(resolved);
+      expect(violations.length).toBeGreaterThan(0);
+      for (const violation of violations) {
+        const [, theme, name] = violation.field.split('.') as [string, 'light' | 'dark', keyof typeof resolved.colors.light];
+        expect(theme).toBe(violation.theme);
+        const after = resolveWidgetAppearance({
+          product: options({ colors: { ...resolved.colors, [theme]: { ...resolved.colors[theme], [name]: violation.suggestion } } }),
+          organization: {},
+        });
+        expect(contrastViolations(after).some((v) => v.theme === theme && v.pair === violation.pair)).toBe(false);
+      }
+      const edge = violations.find((v) => v.theme === 'light' && v.pair === WidgetContrastPair.EDGE_ON_SURFACE);
+      expect(edge?.field).toBe('colors.light.edge');
+      expect(contrastRatio(parseHexColor(edge?.suggestion ?? '').unwrap(), parseHexColor('#ffffff').unwrap())).toBeGreaterThanOrEqual(3);
+    });
   });
 
   describe('sameWidgetAppearance', () => {
