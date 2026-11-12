@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PublicWidgetAppearance } from '@tasuke/sdk';
 import { parseAppearance, readAppearance, resetAppearances, watchAppearance } from '../appearance.js';
+import type { WidgetAppearance } from '../appearance.js';
 import { anAppearance, paletteOf as colors } from '../../elements/__tests__/support.js';
 
 const SOURCE = { apiUrl: 'https://desk.example.test', productKey: 'prod-1' } as const;
@@ -25,7 +25,7 @@ function fetchAnswering(...answers: Array<Response | Error>) {
   return { calls, fetch };
 }
 
-const fresh = (appearance: PublicWidgetAppearance, etag: string | null = '"v1"'): Response =>
+const fresh = (appearance: WidgetAppearance, etag: string | null = '"v1"'): Response =>
   new Response(JSON.stringify(appearance), { status: 200, headers: { 'content-type': 'application/json', ...(etag === null ? {} : { etag }) } });
 const notModified = (etag = '"v1"'): Response => new Response(null, { status: 304, headers: { etag } });
 const refused = (): Response =>
@@ -51,7 +51,7 @@ afterEach(() => {
 describe('the appearance of a product (ADR-0107 point 18)', () => {
   it('reads it with the product key alone, without asking the host for a token, and hands it to the watcher', async () => {
     const { calls } = fetchAnswering(fresh(anAppearance()));
-    const seen: PublicWidgetAppearance[] = [];
+    const seen: WidgetAppearance[] = [];
     watchAppearance(SOURCE, (appearance) => seen.push(appearance));
     await settled();
     expect(calls).toHaveLength(1);
@@ -72,7 +72,7 @@ describe('the appearance of a product (ADR-0107 point 18)', () => {
     resetAppearances(); // a new page: nothing in memory
     expect(readAppearance(SOURCE)).toEqual(anAppearance()); // before any request: no flash of the defaults
     const { calls } = fetchAnswering(notModified('"v1"'));
-    const seen: PublicWidgetAppearance[] = [];
+    const seen: WidgetAppearance[] = [];
     watchAppearance(SOURCE, (appearance) => seen.push(appearance));
     await settled();
     expect(calls[0]?.headers.get('if-none-match')).toBe('"v1"');
@@ -84,7 +84,7 @@ describe('the appearance of a product (ADR-0107 point 18)', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ etag: '"v1"', appearance: anAppearance() }));
     const changed = anAppearance({ radius: 0, tasu: false });
     fetchAnswering(fresh(changed, '"v2"'));
-    const seen: PublicWidgetAppearance[] = [];
+    const seen: WidgetAppearance[] = [];
     watchAppearance(SOURCE, (appearance) => seen.push(appearance));
     await settled();
     expect(seen).toEqual([changed]);
@@ -101,7 +101,7 @@ describe('the appearance of a product (ADR-0107 point 18)', () => {
     resetAppearances();
     localStorage.clear();
     fetchAnswering(refused());
-    const seen: PublicWidgetAppearance[] = [];
+    const seen: WidgetAppearance[] = [];
     watchAppearance(SOURCE, (appearance) => seen.push(appearance));
     await settled();
     expect(seen).toEqual([]);
@@ -110,8 +110,8 @@ describe('the appearance of a product (ADR-0107 point 18)', () => {
 
   it('reads once per product for every element of the page', async () => {
     const { calls } = fetchAnswering(fresh(anAppearance()));
-    const one: PublicWidgetAppearance[] = [];
-    const two: PublicWidgetAppearance[] = [];
+    const one: WidgetAppearance[] = [];
+    const two: WidgetAppearance[] = [];
     watchAppearance(SOURCE, (appearance) => one.push(appearance));
     watchAppearance(SOURCE, (appearance) => two.push(appearance));
     await settled();
@@ -124,9 +124,9 @@ describe('the appearance of a product (ADR-0107 point 18)', () => {
 
   // A failed read does not stick for the page: the next watcher (a later mount, an attribute change back to this product) reads again.
   it('reads again after a failed or unreadable read, and every watcher still there hears the answer', async () => {
-    const unreadable = fresh({ ...anAppearance(), radius: 'big' } as unknown as PublicWidgetAppearance);
+    const unreadable = fresh({ ...anAppearance(), radius: 'big' } as unknown as WidgetAppearance);
     const { calls } = fetchAnswering(new TypeError('offline'), refused(), unreadable, fresh(anAppearance()));
-    const first: PublicWidgetAppearance[] = [];
+    const first: WidgetAppearance[] = [];
     watchAppearance(SOURCE, (appearance) => first.push(appearance));
     await settled();
     watchAppearance(SOURCE, () => undefined);
@@ -169,7 +169,7 @@ describe('the appearance of a product (ADR-0107 point 18)', () => {
 
   it('stops telling a watcher that has left', async () => {
     fetchAnswering(fresh(anAppearance()));
-    const seen: PublicWidgetAppearance[] = [];
+    const seen: WidgetAppearance[] = [];
     const stop = watchAppearance(SOURCE, (appearance) => seen.push(appearance));
     stop();
     await settled();
@@ -192,7 +192,7 @@ describe('the appearance of a product (ADR-0107 point 18)', () => {
       throw new DOMException('denied', 'QuotaExceededError');
     });
     fetchAnswering(fresh(anAppearance()));
-    const seen: PublicWidgetAppearance[] = [];
+    const seen: WidgetAppearance[] = [];
     watchAppearance(SOURCE, (appearance) => seen.push(appearance));
     await settled();
     expect(seen).toEqual([anAppearance()]);
@@ -205,7 +205,7 @@ describe('the appearance of a product (ADR-0107 point 18)', () => {
     expect(readAppearance(SOURCE)).toBeUndefined();
 
     const { calls } = fetchAnswering(fresh({ ...anAppearance(), colors: { light: colors('red; background: url(x)'), dark: colors('#000000') } }));
-    const seen: PublicWidgetAppearance[] = [];
+    const seen: WidgetAppearance[] = [];
     watchAppearance(SOURCE, (appearance) => seen.push(appearance));
     await settled();
     expect(calls[0]?.headers.has('if-none-match')).toBe(false); // the unreadable copy sent no ETag
@@ -267,7 +267,7 @@ describe('the product name (ADR-0107 point 21: the text of the logo)', () => {
   });
 
   it('keeps it in the copy for the next page', async () => {
-    fetchAnswering(fresh({ ...anAppearance(), productName: 'Obralia' } as PublicWidgetAppearance));
+    fetchAnswering(fresh({ ...anAppearance(), productName: 'Obralia' }));
     watchAppearance(SOURCE, () => undefined);
     await settled();
     resetAppearances();

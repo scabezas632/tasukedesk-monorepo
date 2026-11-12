@@ -1,8 +1,8 @@
 import { copy, expect, test } from './support/fixtures.ts';
 import type { WidgetHost } from './support/fixtures.ts';
 import type { Page, Route } from '@playwright/test';
-import type { PublicWidgetAppearance } from '@tasuke/sdk';
 import { DEFAULT_APPEARANCE } from '../dev/fake-api.ts';
+import type { FakeAppearance } from '../dev/fake-api.ts';
 import { widgetUrl } from './support/ports.ts';
 
 // ADR-0107 points 15, 18, 19 and 21: the product's appearance, read by the widget on connect, between the host and the defaults.
@@ -11,7 +11,7 @@ const TEAL_DARK = 'rgb(94, 234, 212)';
 const INDIGO = 'rgb(30, 58, 138)';
 const DARK_SURFACE = 'rgb(18, 23, 43)';
 
-const teal = (overrides: Partial<PublicWidgetAppearance> = {}): PublicWidgetAppearance => ({
+const teal = (overrides: Partial<FakeAppearance> = {}): FakeAppearance => ({
   ...DEFAULT_APPEARANCE,
   colors: {
     light: { ...DEFAULT_APPEARANCE.colors.light, accent: '#0f766e', headerBackground: '#0f766e' },
@@ -26,7 +26,7 @@ const logoSvg = (fill: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="100" viewBox="0 0 400 100"><rect width="400" height="100" rx="12" fill="${fill}"/></svg>`;
 
 /** The product appearance of this page, answered in place of the fake's defaults; `hold` keeps the read waiting until it is released. */
-async function serveAppearance(page: Page, appearance: PublicWidgetAppearance, options: { hold?: Promise<void> } = {}): Promise<void> {
+async function serveAppearance(page: Page, appearance: FakeAppearance, options: { hold?: Promise<void> } = {}): Promise<void> {
   await page.route('**/v1/widget/appearance', async (route: Route) => {
     await options.hold;
     await route.fulfill({ status: 200, contentType: 'application/json', headers: { etag: '"teal"', 'cache-control': 'no-cache' }, body: JSON.stringify(appearance) });

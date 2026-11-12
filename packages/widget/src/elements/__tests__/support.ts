@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
-import type { CustomerTicketListItem, CustomerTicketView, PublicWidgetAppearance } from '@tasuke/sdk';
+import type { CustomerTicketListItem, CustomerTicketView } from '@tasuke/sdk';
+import type { WidgetAppearance } from '../../api/appearance.js';
 
 export interface StubbedCall {
   readonly method: string;
@@ -115,8 +116,11 @@ export function recordEvents(...names: string[]): Array<{ type: string; detail: 
 /** One palette of a resolved appearance, with the header on the accent and the default edge. */
 export const paletteOf = (accent: string) => ({ accent, accentInk: '#ffffff', ink: '#111827', surface: '#ffffff', edge: '#868991', headerBackground: accent, headerInk: '#ffffff' });
 
-/** A resolved appearance as `GET /v1/widget/appearance` answers it (ADR-0107 point 18): a teal accent, everything else the Tasuke default. */
-export const anAppearance = (overrides: Partial<PublicWidgetAppearance> = {}): PublicWidgetAppearance => ({
+/**
+ * A resolved appearance as `GET /v1/widget/appearance` answers it (ADR-0107 point 18): a teal accent, everything else the Tasuke default. It leaves out
+ * `productName`, as an older API does, so the unnamed fallback is the default; a test that needs the name passes it.
+ */
+export const anAppearance = (overrides: Partial<WidgetAppearance> = {}): WidgetAppearance => ({
   colors: {
     light: paletteOf('#0f766e'),
     dark: { ...paletteOf('#5eead4'), accentInk: '#12172b', headerInk: '#12172b', ink: '#e8eaf4', surface: '#12172b', edge: '#7f8392' },

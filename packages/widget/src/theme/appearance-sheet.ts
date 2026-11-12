@@ -47,7 +47,7 @@ function palette(colors: ResolvedWidgetColors, reset: boolean): string {
  * The dark palette goes under the selectors of ADR-0097 (`theme="dark"`, `theme="auto"` on a dark system). The product's own theme applies only to an element
  * without a `theme` attribute: an explicit attribute wins.
  */
-export function appearanceCss(appearance: PublicWidgetAppearance): string {
+export function appearanceCss(appearance: Pick<PublicWidgetAppearance, 'colors' | 'radius' | 'theme'>): string {
   const light = `${palette(appearance.colors.light, false)} --_product-radius: ${appearance.radius}px;`;
   const dark = palette(appearance.colors.dark, true);
   const rules = [

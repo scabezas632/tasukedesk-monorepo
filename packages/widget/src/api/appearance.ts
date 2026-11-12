@@ -8,10 +8,11 @@ export interface AppearanceSource {
 }
 
 /**
- * The appearance as the widget keeps it: the SDK's, plus the product's name when the API sends it (ADR-0107 point 21: the text of the logo, and the header's
- * fallback). Read as optional: an API that does not send it yet leaves it out.
+ * The appearance as the widget keeps it: the SDK's `PublicWidgetAppearance`, with the product's name (ADR-0107 point 21: the text of the logo, and the header's
+ * fallback) read as optional. The current API always sends it, but an older API, or a copy kept in browser storage before it did, leaves it out, and the
+ * widget then falls back as if the product had no name.
  */
-export type WidgetAppearance = PublicWidgetAppearance & { readonly productName?: string };
+export type WidgetAppearance = Omit<PublicWidgetAppearance, 'productName'> & { readonly productName?: string };
 
 type Listener = (appearance: WidgetAppearance) => void;
 

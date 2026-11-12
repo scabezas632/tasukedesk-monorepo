@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { PublicWidgetAppearance } from '@tasuke/sdk';
+import type { WidgetAppearance } from '../../api/appearance.js';
 import '../launcher.js';
 import '../my-tickets.js';
 import '../ticket-thread.js';
@@ -65,7 +65,7 @@ describe('the product appearance in an element (ADR-0107 points 18 and 19)', () 
   });
 });
 
-type Reply = PublicWidgetAppearance | 'fail' | Promise<PublicWidgetAppearance>;
+type Reply = WidgetAppearance | 'fail' | Promise<WidgetAppearance>;
 
 /** A fetch for the appearance read alone, answered per `origin|product-key`, each in order (the last repeats); a promise holds the read until it settles. */
 function appearanceByProduct(replies: Record<string, Reply[]>) {
@@ -86,9 +86,9 @@ function appearanceByProduct(replies: Record<string, Reply[]>) {
   return calls;
 }
 
-function held(): { readonly reply: Promise<PublicWidgetAppearance>; release(appearance: PublicWidgetAppearance): void } {
-  let release: (appearance: PublicWidgetAppearance) => void = () => undefined;
-  const reply = new Promise<PublicWidgetAppearance>((resolve) => (release = resolve));
+function held(): { readonly reply: Promise<WidgetAppearance>; release(appearance: WidgetAppearance): void } {
+  let release: (appearance: WidgetAppearance) => void = () => undefined;
+  const reply = new Promise<WidgetAppearance>((resolve) => (release = resolve));
   return { reply, release };
 }
 
@@ -236,7 +236,7 @@ describe('the logo in the header (ADR-0107 point 21)', () => {
 
 describe('the product name in the header (ADR-0107 point 21)', () => {
   const brand = (element: TasukeLauncher) => dialog(element).querySelector('[part~="panel-header"] [part~="brand"]');
-  const named = (overrides: Partial<PublicWidgetAppearance> = {}) => ({ ...anAppearance(overrides), productName: 'Obralia' });
+  const named = (overrides: Partial<WidgetAppearance> = {}) => ({ ...anAppearance(overrides), productName: 'Obralia' });
 
   it('names the product logo with the product name, so the mark is read', async () => {
     stubApi({ ...noTickets, 'GET /v1/widget/appearance': respond.json(named({ logo: { light: LOGO, dark: DARK_LOGO } })) });

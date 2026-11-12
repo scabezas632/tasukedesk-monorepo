@@ -59,15 +59,15 @@ export interface FakeApiOptions {
 }
 
 /**
- * The public appearance as the API answers it once it names the product (`productName`, ADR-0107 point 21: the text of the logo). The SDK of this branch does
- * not type it yet and the widget reads it as optional, so the fake answers with or without it: the defaults leave it out, `withProductName` adds it.
+ * The public appearance the fake answers: the SDK's, with `productName` (ADR-0107 point 21: the text of the logo) optional. The current API always sends the
+ * name, but the widget also reads an older API that does not, so the fake answers with or without it: the defaults leave it out, `withProductName` adds it.
  */
-export type FakeAppearance = PublicWidgetAppearance & { readonly productName?: string };
+export type FakeAppearance = Omit<PublicWidgetAppearance, 'productName'> & { readonly productName?: string };
 
 /** The fictional product of the demo and the tests. */
 export const PRODUCT_NAME = 'Obralia';
 
-export const withProductName = (appearance: PublicWidgetAppearance, productName: string = PRODUCT_NAME): FakeAppearance => ({ ...appearance, productName });
+export const withProductName = (appearance: FakeAppearance, productName: string = PRODUCT_NAME): FakeAppearance => ({ ...appearance, productName });
 
 /** `color-mix(in srgb, a 51%, b)` per channel, as the API derives the default edge. */
 const edgeOf = (ink: string, surface: string): string => {
@@ -78,7 +78,7 @@ const edgeOf = (ink: string, surface: string): string => {
 const palette = (accent: string, accentInk: string, ink: string, surface: string) => ({ accent, accentInk, ink, surface, edge: edgeOf(ink, surface), headerBackground: accent, headerInk: accentInk });
 
 /** What the API resolves for a product and an organization that set nothing: the Tasuke palette of src/theme/theme.ts. */
-export const DEFAULT_APPEARANCE: PublicWidgetAppearance = {
+export const DEFAULT_APPEARANCE: FakeAppearance = {
   colors: { light: palette('#1e3a8a', '#ffffff', '#111827', '#ffffff'), dark: palette('#a5b4fc', '#12172b', '#e8eaf4', '#12172b') },
   font: 'brand',
   logo: { light: null, dark: null },
