@@ -29,10 +29,18 @@ const code = computed(() => baseCode.value ?? (failed.value ? problemCode(failed
 /** «Reintentar» reads the workspace and the view again; a rejection of the workspace shows as the error state. The latest retry wins. */
 const retries = latestWidgetRetry(retry, appearance.refresh, (failure) => (retryFailure.value = failure));
 const retryAll = retries.run;
-/** A workspace that answered by another read drops a failed retry, so its error does not stick. */
-watch(baseState, (now) => {
-  if (now === 'ready') retries.forget();
-});
+/**
+ * A workspace that answered by another read drops a failed retry, so its error does not stick. It watches the reads themselves, not the screen state: a retry
+ * can fail while that state stays `ready`, and every read that answers goes through `pending` to `success`. Synchronous, so no read is missed between flushes.
+ */
+const { me, products } = useWorkspace();
+watch(
+  [me.status, products.status],
+  ([meStatus, productsStatus]) => {
+    if (meStatus === 'success' && productsStatus === 'success') retries.forget();
+  },
+  { flush: 'sync' },
+);
 
 const save = (body: WidgetAppearanceOptions): Promise<ProductWidgetAppearance> => api<ProductWidgetAppearance>(route(), { method: 'PUT', body });
 function uploadLogo(theme: 'light' | 'dark', file: File): Promise<ProductWidgetAppearance> {

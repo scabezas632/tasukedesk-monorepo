@@ -25,6 +25,9 @@ let api: ReturnType<typeof vi.fn>;
 let answer: (url: string, options: { method?: string; body?: unknown }) => unknown;
 let retry: ReturnType<typeof vi.fn>;
 let baseState: Ref<string>;
+/** The statuses of the workspace reads, as `useWorkspace()` holds them: a test runs another read of the workspace by taking one through `pending`. */
+let meStatus: Ref<string>;
+let productsStatus: Ref<string>;
 /** The read of the view, as the page's `useAsyncData` holds it: a test refreshes it to answer a new view for the same product. */
 let read: { refresh: () => Promise<void> } | undefined;
 
@@ -34,6 +37,8 @@ beforeEach(() => {
   answer = () => undefined;
   retry = vi.fn(() => Promise.resolve());
   baseState = ref('ready');
+  meStatus = ref('success');
+  productsStatus = ref('success');
   read = undefined;
   api = vi.fn((url: string, options: { method?: string; body?: unknown } = {}) => {
     const answered = answer(url, options);
@@ -45,6 +50,7 @@ beforeEach(() => {
   Object.assign(globalThis, {
     useApi: () => api,
     useHead: () => undefined,
+    useWorkspace: () => ({ me: { status: meStatus }, products: { status: productsStatus } }),
     useConfigScreen: () => ({ productId: ref(PRODUCT), productName: ref('Billing'), state: baseState, code: ref(undefined), retry }),
     useAsyncData: (_key: unknown, handler: () => Promise<unknown>) => {
       const data = ref<unknown>(null);
@@ -80,7 +86,20 @@ const saveButton = (): HTMLButtonElement => {
   if (button === undefined) throw new Error('no save button');
   return button;
 };
-const retryButton = (): HTMLButtonElement | undefined => [...document.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.trim() === t('common.retry'));
+const findRetryButton = (): HTMLButtonElement | undefined => [...document.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.trim() === t('common.retry'));
+/** «Reintentar», which must be on screen: a test that clicks it never passes because it is missing. */
+const retryButton = (): HTMLButtonElement => {
+  const button = findRetryButton();
+  if (button === undefined) throw new Error('no retry button');
+  return button;
+};
+/** Another read of the workspace that answers, as Nuxt runs it: through `pending` to `success`. */
+const workspaceAnswers = async (): Promise<void> => {
+  meStatus.value = 'pending';
+  await flushPromises();
+  meStatus.value = 'success';
+  await flushPromises();
+};
 const putCalls = () => api.mock.calls.filter(([url, options]) => url === ROUTE && (options as { method?: string } | undefined)?.method === 'PUT');
 
 describe('the «Widget» page of a product', () => {
@@ -275,7 +294,7 @@ describe('the «Widget» page of a product', () => {
     const wrapper = await mountPage();
     expect(wrapper.find('[data-card="colors"]').exists()).toBe(false);
     fail = false;
-    retryButton()?.click();
+    retryButton().click();
     await flushPromises();
     expect(retry).toHaveBeenCalledTimes(1);
     expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
@@ -288,13 +307,13 @@ describe('the «Widget» page of a product', () => {
     const wrapper = await mountPage();
     fail = false;
     retry.mockReturnValueOnce(Promise.reject(new Error('offline')));
-    retryButton()?.click();
+    retryButton().click();
     await flushPromises();
     expect(api.mock.calls.filter(([url, options]) => url === ROUTE && (options as { method?: string } | undefined)?.method === undefined)).toHaveLength(2);
     expect(wrapper.find('[data-card="colors"]').exists()).toBe(false);
-    expect(retryButton()).toBeDefined();
+    expect(findRetryButton()).toBeDefined();
 
-    retryButton()?.click(); // a later retry that answers clears it
+    retryButton().click(); // a later retry that answers clears it
     await flushPromises();
     expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
     wrapper.unmount();
@@ -308,15 +327,15 @@ describe('the «Widget» page of a product', () => {
     let rejectFirst: (reason: unknown) => void = () => undefined;
     retry.mockReturnValueOnce(new Promise((_resolve, reject) => (rejectFirst = reject)));
     const button = retryButton();
-    button?.click(); // the first retry waits on the workspace
-    button?.click(); // the second answers first
+    button.click(); // the first retry waits on the workspace
+    button.click(); // the second answers first
     await flushPromises();
     expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
 
     rejectFirst(new Error('offline'));
     await flushPromises();
     expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
-    expect(retryButton()).toBeUndefined();
+    expect(findRetryButton()).toBeUndefined();
     wrapper.unmount();
   });
 
@@ -324,14 +343,32 @@ describe('the «Widget» page of a product', () => {
     baseState.value = 'error';
     const wrapper = await mountPage();
     retry.mockReturnValueOnce(Promise.reject(new Error('offline')));
-    retryButton()?.click();
+    retryButton().click();
     await flushPromises();
-    expect(retryButton()).toBeDefined();
+    expect(findRetryButton()).toBeDefined();
 
     baseState.value = 'ready'; // another read of the workspace answered
-    await flushPromises();
+    await workspaceAnswers();
     expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
-    expect(retryButton()).toBeUndefined();
+    expect(findRetryButton()).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('drops a failed retry once the workspace answers by another read, while the workspace state never left ready', async () => {
+    let fail = true;
+    answer = (url, options) => (url === ROUTE && options.method === undefined && fail ? problem(503, { code: 'UPSTREAM_UNAVAILABLE' }) : undefined);
+    const wrapper = await mountPage(); // the view failed; the workspace is ready
+    fail = false;
+    retry.mockReturnValueOnce(Promise.reject(new Error('offline')));
+    retryButton().click();
+    await flushPromises();
+    expect(baseState.value).toBe('ready');
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(false);
+
+    await workspaceAnswers();
+    expect(baseState.value).toBe('ready');
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
+    expect(findRetryButton()).toBeUndefined();
     wrapper.unmount();
   });
 

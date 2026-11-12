@@ -39,12 +39,16 @@ const screen = computed(() =>
 /** «Reintentar» reads the workspace and the view again; a rejection of the workspace shows as the error state. The latest retry wins. */
 const retries = latestWidgetRetry(me.refresh, () => (entitled.value ? appearance.refresh() : undefined), (failure) => (retryFailure.value = failure));
 const retry = retries.run;
-/** A workspace that answered by another read drops a failed retry, so its error does not stick. */
+/**
+ * A workspace that answered by another read drops a failed retry, so its error does not stick. It watches the read itself, not its error: a retry can fail while
+ * that error stays empty, and every read that answers goes through `pending` to `success`. Synchronous, so no read is missed between flushes.
+ */
 watch(
-  () => me.error.value,
-  (error) => {
-    if (error === undefined || error === null) retries.forget();
+  () => me.status.value,
+  (status) => {
+    if (status === 'success') retries.forget();
   },
+  { flush: 'sync' },
 );
 
 const save = (body: WidgetAppearanceOptions): Promise<WidgetAppearanceView> => read(api<OrganizationWidgetAppearance>(ROUTE, { method: 'PUT', body }));

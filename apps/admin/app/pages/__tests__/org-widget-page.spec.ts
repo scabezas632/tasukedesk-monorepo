@@ -29,6 +29,8 @@ let agent: { platformAdmin: boolean; memberships: { productId: string; role: str
 let refreshWorkspace: ReturnType<typeof vi.fn>;
 /** The workspace read's error, as `useWorkspace().me` holds it: a test sets and clears it as another read of the workspace would. */
 let workspaceError: Ref<unknown>;
+/** The workspace read's status, as `useWorkspace().me` holds it: a test runs another read of the workspace by taking it through `pending`. */
+let workspaceStatus: Ref<string>;
 
 beforeEach(() => {
   view = INITIAL;
@@ -37,6 +39,7 @@ beforeEach(() => {
   agent = { platformAdmin: true, memberships: [] };
   refreshWorkspace = vi.fn(() => Promise.resolve());
   workspaceError = ref<unknown>();
+  workspaceStatus = ref('success');
   api = vi.fn((url: string, options: { method?: string; body?: unknown } = {}) => {
     const answered = answer(url, options);
     if (answered instanceof Error) return Promise.reject(answered);
@@ -48,7 +51,7 @@ beforeEach(() => {
     useApi: () => api,
     useHead: () => undefined,
     useWorkspace: () => ({
-      me: { status: ref('success'), error: workspaceError, refresh: refreshWorkspace },
+      me: { status: workspaceStatus, error: workspaceError, refresh: refreshWorkspace },
       agent: ref(agent),
       selfHosted: ref(false),
       organizationPending: ref(false),
@@ -86,7 +89,21 @@ const saveButton = (): HTMLButtonElement => {
   if (button === undefined) throw new Error('no save button');
   return button;
 };
-const retryButton = (): HTMLButtonElement | undefined => [...document.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.trim() === t('common.retry'));
+const findRetryButton = (): HTMLButtonElement | undefined => [...document.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.trim() === t('common.retry'));
+/** «Reintentar», which must be on screen: a test that clicks it never passes because it is missing. */
+const retryButton = (): HTMLButtonElement => {
+  const button = findRetryButton();
+  if (button === undefined) throw new Error('no retry button');
+  return button;
+};
+/** Another read of the workspace that answers, as Nuxt runs it: through `pending` to `success`, its error cleared. */
+const workspaceAnswers = async (): Promise<void> => {
+  workspaceStatus.value = 'pending';
+  await flushPromises();
+  workspaceError.value = undefined;
+  workspaceStatus.value = 'success';
+  await flushPromises();
+};
 const getCalls = () => api.mock.calls.filter(([url, options]) => url === ROUTE && (options as { method?: string } | undefined)?.method === undefined);
 const putCalls = () => api.mock.calls.filter(([url, options]) => url === ROUTE && (options as { method?: string } | undefined)?.method === 'PUT');
 
@@ -226,7 +243,7 @@ describe('the «Apariencia del widget» page of the organization', () => {
     const wrapper = await mountPage();
     expect(wrapper.find('[data-card="colors"]').exists()).toBe(false);
     fail = false;
-    retryButton()?.click();
+    retryButton().click();
     await flushPromises();
     expect(refreshWorkspace).toHaveBeenCalledTimes(1);
     expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
@@ -239,13 +256,13 @@ describe('the «Apariencia del widget» page of the organization', () => {
     const wrapper = await mountPage();
     fail = false;
     refreshWorkspace.mockReturnValueOnce(Promise.reject(new Error('offline')));
-    retryButton()?.click();
+    retryButton().click();
     await flushPromises();
     expect(getCalls()).toHaveLength(2);
     expect(wrapper.find('[data-card="colors"]').exists()).toBe(false);
-    expect(retryButton()).toBeDefined();
+    expect(findRetryButton()).toBeDefined();
 
-    retryButton()?.click(); // a later retry that answers clears it
+    retryButton().click(); // a later retry that answers clears it
     await flushPromises();
     expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
     wrapper.unmount();
@@ -258,15 +275,15 @@ describe('the «Apariencia del widget» page of the organization', () => {
     let rejectFirst: (reason: unknown) => void = () => undefined;
     refreshWorkspace.mockReturnValueOnce(new Promise((_resolve, reject) => (rejectFirst = reject)));
     const button = retryButton();
-    button?.click(); // the first retry waits on the workspace
-    button?.click(); // the second answers first
+    button.click(); // the first retry waits on the workspace
+    button.click(); // the second answers first
     await flushPromises();
     expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
 
     rejectFirst(new Error('offline'));
     await flushPromises();
     expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
-    expect(retryButton()).toBeUndefined();
+    expect(findRetryButton()).toBeUndefined();
     wrapper.unmount();
   });
 
@@ -274,14 +291,30 @@ describe('the «Apariencia del widget» page of the organization', () => {
     workspaceError.value = problem(503, { code: 'UPSTREAM_UNAVAILABLE' });
     const wrapper = await mountPage();
     refreshWorkspace.mockReturnValueOnce(Promise.reject(new Error('offline')));
-    retryButton()?.click();
+    retryButton().click();
     await flushPromises();
-    expect(retryButton()).toBeDefined();
+    expect(findRetryButton()).toBeDefined();
 
-    workspaceError.value = undefined; // another read of the workspace answered
-    await flushPromises();
+    await workspaceAnswers();
     expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
-    expect(retryButton()).toBeUndefined();
+    expect(findRetryButton()).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('drops a failed retry once the workspace answers by another read, while the workspace never had an error', async () => {
+    let fail = true;
+    answer = (url, options) => (url === ROUTE && options.method === undefined && fail ? problem(503, { code: 'UPSTREAM_UNAVAILABLE' }) : undefined);
+    const wrapper = await mountPage(); // the view failed; the workspace answered
+    fail = false;
+    refreshWorkspace.mockReturnValueOnce(Promise.reject(new Error('offline')));
+    retryButton().click();
+    await flushPromises();
+    expect(workspaceError.value).toBeUndefined();
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(false);
+
+    await workspaceAnswers();
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
+    expect(findRetryButton()).toBeUndefined();
     wrapper.unmount();
   });
 });
