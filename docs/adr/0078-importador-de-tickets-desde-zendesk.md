@@ -12,7 +12,8 @@
   [Importar tickets desde Zendesk](../14-operacion/08-importar-tickets-desde-zendesk.md).
 - Modificada por: [ADR-0105](0105-cuerpo-e-imagenes-en-linea-de-los-comentarios-importados.md) (el cuerpo de los
   comentarios se normaliza y sale de `plain_body`, `html_body` o `body`, en ese orden; §8: los adjuntos incluyen las
-  imágenes en línea)
+  imágenes en línea), [ADR-0109](0109-recuperacion-de-los-archivos-de-los-comentarios-importados-desde-zendesk.md) (§8: un
+  archivo importado recuerda su id de Zendesk)
 - Origen: [08](../08-roadmap.md) (Fase 6, «Importadores desde Zendesk, Freshdesk, Help Scout y Jira. Requieren un
   ADR») y [11](../11-oportunidades-y-paridad.md) (importadores, estado Nuevo: «el historial importado no pasa por
   `ReplyToCustomer`, tickets mapeados a categorías de estado, reglas de datos personales»).

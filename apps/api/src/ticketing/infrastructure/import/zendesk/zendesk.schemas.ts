@@ -3,6 +3,10 @@ import { z } from 'zod';
 // The wire shapes of the Zendesk Support API the importer reads (ADR-0078 «Lo verificado de Zendesk»). `z.object` strips what is not declared, so a field
 // Zendesk adds never reaches the importer; what the documentation does not promise is optional or nullable. Ids are integers at Zendesk.
 
+/**
+ * Zod 4's `int` takes safe integers only, so the decimal text of an id is always one Tasuke keeps namespaced (`zendesk:<id>`) for a ticket, a comment and a
+ * file (ADR-0109 §1); a larger number would read `1e+21`.
+ */
 const id = z.number().int();
 const timestamp = z.iso.datetime({ offset: true });
 /** Cursor pagination of the Support API: `links.next` is an absolute URL, `meta.has_more` says whether to follow it. */

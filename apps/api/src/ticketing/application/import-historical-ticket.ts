@@ -18,6 +18,7 @@ import type { ImportRefreshInput, StatusMove } from '../domain/ticket.js';
 import { TicketNumber } from '../domain/ticket-number.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { MessageVisibility, TicketSource, TicketStateType } from '../domain/ticket-vocabulary.js';
+import type { ImportSystem } from '../domain/ticket-vocabulary.js';
 import { InvalidMessageDataError, InvalidMessageMarkdownError, InvalidTicketDataError, OpenTicketNotAllowedError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
 import type { RequesterConflictError, TicketAlreadyExistsError } from '../domain/ticketing.errors.js';
 import { IMPORTED_UPLOADER, ImportFiles, importedBodyOf, importedExcerptSourceOf } from './import-files.js';
@@ -314,7 +315,7 @@ export class ImportHistoricalTicket {
         const savedMessage = await this.messages.save(message);
         if (savedMessage.isErr()) return savedMessage;
       }
-      await this.linkFiles(ticket.id, built.unwrap(), all, ctx);
+      await this.linkFiles(ticket.id, record.system, built.unwrap(), all, ctx);
       const conversation = await this.conversations.save(EmailConversation.imported({ ticketId: ticket.id }));
       if (conversation.isErr()) return conversation;
       return Ok({ ticketId: ticket.id, number: ticket.number });
@@ -351,7 +352,7 @@ export class ImportHistoricalTicket {
         const savedMessage = await this.messages.save(message);
         if (savedMessage.isErr()) return savedMessage;
       }
-      await this.linkFiles(ticket.id, built.unwrap(), added, ctx);
+      await this.linkFiles(ticket.id, record.system, built.unwrap(), added, ctx);
       return Ok(true);
     });
     if (saved.isErr()) {
@@ -431,13 +432,13 @@ export class ImportHistoricalTicket {
     return stored;
   }
 
-  /** The rows of the stored files, each linked to its message as it is written, by its author (ADR-0049, ADR-0072 §7). */
-  private linkFiles(ticketId: string, messages: readonly Message[], comments: readonly ReadyComment[], ctx: DomainContext): Promise<void> {
+  /** The rows of the stored files, each linked to its message as it is written, by its author, with its id at `system` (ADR-0049, ADR-0072 §7, ADR-0109 §1). */
+  private linkFiles(ticketId: string, system: ImportSystem, messages: readonly Message[], comments: readonly ReadyComment[], ctx: DomainContext): Promise<void> {
     const links = messages.map((message, index) => {
       const { author, files } = comments[index] as ReadyComment;
       return { messageId: message.id, uploaderId: author.type === 'IMPORTED' ? IMPORTED_UPLOADER : author.id, files };
     });
-    return this.importFiles.link(ticketId, links, ctx);
+    return this.importFiles.link(ticketId, system, links, ctx);
   }
 
   /** Runs the transaction; the stored bytes no message took (an `Err` or a fault) are deleted. */

@@ -28,8 +28,8 @@ import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
-import { ScanStatus } from '../../domain/attachment.js';
-import type { AttachmentLimitsConfig } from '../../domain/attachment.js';
+import { Attachment, ScanStatus } from '../../domain/attachment.js';
+import type { AttachmentLimitsConfig, AttachmentSnapshot } from '../../domain/attachment.js';
 import { DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
 import { Message } from '../../domain/message.js';
 import { excerptOf, Ticket } from '../../domain/ticket.js';
@@ -159,9 +159,12 @@ describe('ResyncImportedTicket (ADR-0106 §2-§7)', () => {
     resync = new ResyncImportedTicket({ tickets, messages, files, attachmentSource: source, unitOfWork, contexts });
   });
 
-  /** Imports `old` as the importer before ADR-0105 did: its messages then carry no importer version. Answers the ticket's id. */
-  const importedBefore = async (old: ImportedTicketRecord = OLD): Promise<string> => {
-    for (const ref of old.comments.flatMap((each) => each.attachments)) source.files.set(ref.sourceId, ref.size === BIG_PNG.length ? BIG_PNG : PNG);
+  /**
+   * Imports `old` as the importer before ADR-0105 did: its messages then carry no importer version. Answers the ticket's id. `withFiles: false`: every
+   * download failed, as Zendesk's 406 made them fail until 0.8.2 (ADR-0109).
+   */
+  const importedBefore = async (old: ImportedTicketRecord = OLD, withFiles = true): Promise<string> => {
+    if (withFiles) for (const ref of old.comments.flatMap((each) => each.attachments)) source.files.set(ref.sourceId, ref.size === BIG_PNG.length ? BIG_PNG : PNG);
     const outcome = expectOk(await imports.execute({ actor: importer, record: old }));
     if (outcome.outcome !== 'imported') throw new Error(`not imported: ${outcome.outcome}`);
     for (const message of await messages.findByTicket(outcome.ticketId)) {
@@ -198,7 +201,7 @@ describe('ResyncImportedTicket (ADR-0106 §2-§7)', () => {
       expect(source.asked).toEqual(['88']); // only the inline image: the other files were imported before
 
       const row = (await attachments.findById(image)).unwrap().toSnapshot();
-      expect(row).toMatchObject({ ticketId, messageId: first?.id, uploadedAt: NOW, filename: 'image001.png' }); // its retention counts from now (§7)
+      expect(row).toMatchObject({ ticketId, messageId: first?.id, uploadedAt: NOW, filename: 'image001.png', externalId: 'zendesk:88' }); // its retention counts from now (§7); its id in Zendesk (ADR-0109 §1)
       expect(store.has({ tenantId: TEST_TENANT_ID, attachmentId: image })).toBe(true);
       expect(scheduler.pending().map((task) => task.type)).toContain(EXPIRE_ATTACHMENTS_TASK);
       expect([...messages.outbox, ...tickets.outbox]).toEqual([]); // no event: nothing reacts (§6)
@@ -390,6 +393,234 @@ describe('ResyncImportedTicket (ADR-0106 §2-§7)', () => {
       expect(expectOk(await resync.pending({ actor: importer, ticketId }))).toBe('not_modifiable');
       expect(expectOk(await resync.pending({ actor: importer, ticketId: '00000000-0000-7000-8000-00000000dead' }))).toBe('not_imported');
       expect(expectOk(await resync.pending({ actor: importer, ticketId: 'not-an-id' }))).toBe('not_imported');
+    });
+  });
+
+  // ADR-0109: with `files`, the re-sync brings back the files the imported messages lost while every download failed (Zendesk's 406 until 0.8.2), by
+  // their id in Zendesk: only the missing ones, never a second copy.
+  describe('the files the imported messages lost (ADR-0109)', () => {
+    /**
+     * Imports `now` as the importer since ADR-0105 does, while only the files `available` could be downloaded: its messages are current and lack the rest.
+     * Then Zendesk hands every file over. Answers the ticket's id.
+     */
+    const importedLosingFiles = async (available: readonly string[] = [], now: ImportedTicketRecord = NOW_IN_ZENDESK): Promise<string> => {
+      for (const sourceId of available) source.files.set(sourceId, PNG);
+      const outcome = expectOk(await imports.execute({ actor: importer, record: now }));
+      if (outcome.outcome !== 'imported') throw new Error(`not imported: ${outcome.outcome}`);
+      for (const ref of now.comments.flatMap((each) => each.attachments)) source.files.set(ref.sourceId, PNG);
+      source.asked.length = 0;
+      tickets.outbox.length = 0;
+      messages.outbox.length = 0;
+      clock.advance({ milliseconds: NOW.getTime() - clock.now().getTime() });
+      return outcome.ticketId;
+    };
+    const runFiles = (now: ImportedTicketRecord = NOW_IN_ZENDESK) => resync.execute({ actor: importer, record: now, correlationId: 'resync-files', files: true });
+    const previewFiles = (now: ImportedTicketRecord = NOW_IN_ZENDESK) => resync.preview({ actor: importer, record: now, files: true });
+    const sourceIdsOf = (ids: readonly string[]) => ids.map((id) => attachments.snapshots().find((row) => row.id === id)?.externalId);
+    /** The rows of a message as 0.8.2 stored them before ADR-0109: without their id in Zendesk. */
+    const forgetSourceIds = async () => {
+      for (const row of attachments.snapshots()) {
+        await attachments.remove(row.id);
+        await attachments.add(Attachment.fromSnapshot(Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'externalId')) as AttachmentSnapshot));
+      }
+    };
+    const REGULAR = { commentSourceId: '1', fileName: 'file-77.png', inline: false };
+    const SCREENSHOT = { commentSourceId: '1', fileName: 'image001.png', inline: true };
+
+    it('downloads the files each imported message lacks, attached first and pasted after, and writes its body as an import computes it, silently', async () => {
+      const ticketId = await importedLosingFiles();
+      const [first, second, third] = await threadOf(ticketId);
+      expect(first).toMatchObject({ bodyFormat: 'PLAIN', attachmentIds: [], importVersion: 2 });
+
+      const outcome = expectOk(await runFiles());
+      expect(outcome).toEqual({ outcome: 'resynced', ticketId, number: 'IBU-1', messages: 1, images: 1, commentsNotFound: [], attachmentsSkipped: [], files: { added: [REGULAR, SCREENSHOT], untracked: [] } });
+      expect(source.asked).toEqual(['77', '88']);
+      const [one, two, three] = await threadOf(ticketId);
+      const [regular, image] = one?.attachmentIds as [string, string];
+      expect(one).toEqual({ ...first, version: (first?.version as number) + 1, bodyFormat: 'MARKDOWN', body: `Me sale esto:\n\n![Captura](attachment:${image})\n\nGracias`, attachmentIds: [regular, image] });
+      expect([two, three]).toEqual([second, third]); // nothing missing: not even written
+      expect(sourceIdsOf([regular, image])).toEqual(['zendesk:77', 'zendesk:88']);
+      expect(scheduler.pending().map((task) => task.type)).toContain(EXPIRE_ATTACHMENTS_TASK);
+      expect([...messages.outbox, ...tickets.outbox]).toEqual([]); // no event: nothing reacts (ADR-0106 §6)
+    });
+
+    it('finds nothing missing on a run after a complete one: it downloads nothing, writes nothing and never stores a file twice', async () => {
+      const ticketId = await importedLosingFiles();
+      expectOk(await runFiles());
+      const after = await threadOf(ticketId);
+      source.asked.length = 0;
+
+      expect(expectOk(await runFiles())).toEqual({ outcome: 'unchanged', ticketId, number: 'IBU-1', messages: 0, images: 0, commentsNotFound: [], attachmentsSkipped: [], files: { added: [], untracked: [] } });
+      expect(source.asked).toEqual([]);
+      expect(await threadOf(ticketId)).toEqual(after);
+      expect(attachments.snapshots()).toHaveLength(2);
+    });
+
+    it('downloads only what a message lacks: a file the import stored is never asked for again', async () => {
+      const ticketId = await importedLosingFiles(['77']);
+      const [first] = await threadOf(ticketId);
+      expect(first?.attachmentIds).toHaveLength(1);
+
+      expect(expectOk(await runFiles())).toMatchObject({ outcome: 'resynced', messages: 1, images: 1, files: { added: [SCREENSHOT], untracked: [] } });
+      expect(source.asked).toEqual(['88']);
+      expect((await threadOf(ticketId))[0]?.attachmentIds).toEqual([first?.attachmentIds[0], expect.any(String)]);
+      expect(attachments.snapshots()).toHaveLength(2);
+    });
+
+    it('counts the files a message has for the limit of files of a message', async () => {
+      const lookAt = record([comment('1', { body: 'Look', layout: [TEXT('Look'), IMAGE('88', 'x')], attachments: [file('71'), file('72'), file('73'), inlineImage('88')] })]);
+      await importedLosingFiles(['71', '72'], lookAt);
+
+      expect(expectOk(await runFiles(lookAt))).toMatchObject({ messages: 1, images: 0, attachmentsSkipped: [{ commentSourceId: '1', fileName: 'image001.png', reason: 'too_many' }], files: { added: [{ commentSourceId: '1', fileName: 'file-73.png', inline: false }] } });
+      expect(source.asked).toEqual(['73']); // the image is over the count: never downloaded
+    });
+
+    it('counts an expired file as present: it is never downloaded again, and it never comes back to the text', async () => {
+      const ticketId = await importedLosingFiles(['88']);
+      const [first] = await threadOf(ticketId);
+      const image = first?.attachmentIds[0] as string;
+      expect(first?.bodyFormat).toBe('MARKDOWN');
+      // Its retention ran out (ADR-0072 §8): the row expired and the body stopped showing it.
+      expect(await attachments.claimForExpiry(image)).toBe(true);
+      expect(await attachments.markExpired(image, NOW)).toBe(true);
+      const message = (await messages.findById(first?.id as string)).unwrap();
+      expect(message.forgetFiles(new Set([image]))).toBe('CHANGED');
+      expectOk(await messages.save(message));
+
+      expect(expectOk(await runFiles())).toMatchObject({ messages: 1, images: 0, files: { added: [REGULAR] } });
+      expect(source.asked).toEqual(['77']);
+      expect((await threadOf(ticketId))[0]).toMatchObject({ bodyFormat: 'PLAIN', body: 'Me sale esto:\n\nGracias', attachmentIds: [image, expect.any(String)] });
+    });
+
+    /**
+     * The first message of ticket 12345 holding the screenshot whose expiry is pending (claimed: `EXPIRING`), made outdated; `body`: the body it had then (the
+     * import's, which shows the screenshot, unless a test says otherwise). Answers the message's id and the screenshot's.
+     */
+    const outdatedWithExpiringImage = async (body?: { readonly body: string; readonly bodyFormat: 'PLAIN' }): Promise<{ readonly ticketId: string; readonly image: string }> => {
+      const ticketId = await importedLosingFiles(['88']);
+      const [first] = await messages.findByTicket(ticketId);
+      const snapshot = { ...(first as Message).toSnapshot(), ...body };
+      delete snapshot.importVersion;
+      expectOk(await messages.save(Message.fromSnapshot(snapshot)));
+      const image = snapshot.attachmentIds[0] as string;
+      expect(await attachments.claimForExpiry(image)).toBe(true);
+      return { ticketId, image };
+    };
+
+    it('draws a file whose expiry is pending as present: never downloaded again, and its reference stays until the expiry forgets it (ADR-0072 §8)', async () => {
+      const { ticketId, image } = await outdatedWithExpiringImage();
+
+      expect(expectOk(await runFiles())).toMatchObject({ outcome: 'resynced', messages: 1, images: 0, files: { added: [REGULAR], untracked: [] } });
+      expect(source.asked).toEqual(['77']);
+      const [one] = await threadOf(ticketId);
+      expect(one).toMatchObject({ bodyFormat: 'MARKDOWN', body: `Me sale esto:\n\n![Captura](attachment:${image})\n\nGracias`, attachmentIds: [image, expect.any(String)], importVersion: 2 });
+      // Completing the expiry forgets the reference in the body written now, as it would have in the one before.
+      const message = (await messages.findById(one?.id as string)).unwrap();
+      expect(message.forgetFiles(new Set([image]))).toBe('CHANGED');
+      expect(message.toSnapshot().body).not.toContain(image);
+    });
+
+    it('hands back a lost race when a file it draws expired while the files downloaded, and deletes their bytes', async () => {
+      const { ticketId, image } = await outdatedWithExpiringImage({ body: 'Me sale esto:   \n\n\n\nGracias', bodyFormat: 'PLAIN' }); // a body that never showed it
+      const before = await threadOf(ticketId);
+      const real = unitOfWork.run.bind(unitOfWork);
+      vi.spyOn(unitOfWork, 'run').mockImplementationOnce(async (work) => {
+        expect(await attachments.markExpired(image, NOW)).toBe(true); // the expiry finished meanwhile: no body named the file, so it rewrote none
+        return real(work);
+      });
+
+      expectErr(await runFiles(), ConcurrencyError);
+      expect(store.deleted).toHaveLength(1); // the file added, never linked
+      expect(attachments.snapshots().map((row) => row.id)).toEqual([image]);
+      expect(await threadOf(ticketId)).toEqual(before);
+    });
+
+    it('never takes for files a message holding a file stored without its id in Zendesk, and names its comment (§3)', async () => {
+      const ticketId = await importedLosingFiles(['77']);
+      await forgetSourceIds();
+      const before = await threadOf(ticketId);
+
+      expect(expectOk(await runFiles())).toEqual({ outcome: 'unchanged', ticketId, number: 'IBU-1', messages: 0, images: 0, commentsNotFound: [], attachmentsSkipped: [], files: { added: [], untracked: ['1'] } });
+      expect(source.asked).toEqual([]);
+      expect(await threadOf(ticketId)).toEqual(before);
+    });
+
+    it('still re-syncs an outdated message holding such a file as a re-sync without files does: only its inline images (§3)', async () => {
+      await importedBefore();
+      await forgetSourceIds();
+
+      expect(expectOk(await runFiles())).toMatchObject({ outcome: 'resynced', messages: 2, images: 1, files: { added: [SCREENSHOT], untracked: ['1'] } });
+      expect(source.asked).toEqual(['88']);
+    });
+
+    it('re-syncs an outdated message as a re-sync without files does, and brings back every file its comment lost (a superset)', async () => {
+      const ticketId = await importedBefore(OLD, false);
+      source.files.set('77', PNG);
+
+      expect(expectOk(await runFiles())).toMatchObject({ outcome: 'resynced', messages: 2, images: 1, files: { added: [REGULAR, SCREENSHOT], untracked: [] } });
+      expect(source.asked).toEqual(['77', '88']);
+      const [one, , three] = await threadOf(ticketId);
+      expect(one).toMatchObject({ bodyFormat: 'MARKDOWN', attachmentIds: [expect.any(String), expect.any(String)], importVersion: 2 });
+      expect(three).toMatchObject({ body: 'Billing bug', importVersion: 2 });
+    });
+
+    it('without files, takes nothing of a current message that lost its files (§4)', async () => {
+      const ticketId = await importedLosingFiles();
+      expect(expectOk(await run())).toEqual({ outcome: 'unchanged', ticketId, number: 'IBU-1', messages: 0, images: 0, commentsNotFound: [], attachmentsSkipped: [] });
+      expect(expectOk(await resync.pending({ actor: importer, ticketId }))).toBe('up_to_date');
+      expect(source.asked).toEqual([]);
+    });
+
+    it('leaves alone a ticket somebody wrote in from Tasuke, asking nothing', async () => {
+      const ticketId = await importedLosingFiles();
+      const contexts = new DefaultDomainContextFactory(clock, ids);
+      expectOk(await messages.save(expectOk(Message.internalNote({ ticketId, productId: PRODUCT, agentId: ADA, body: 'Our note' }, contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA } as ActorRef })))));
+
+      expect(expectOk(await runFiles())).toEqual({ outcome: 'skipped', ticketId, number: 'IBU-1', reason: 'answered_in_tasuke' });
+      expect(expectOk(await resync.pending({ actor: importer, ticketId, files: true }))).toBe('answered_in_tasuke');
+      expect(source.asked).toEqual([]);
+    });
+
+    it('is pending for every ticket a re-sync does not leave alone: what a message lacks is only known from Zendesk', async () => {
+      const ticketId = await importedLosingFiles();
+      expectOk(await runFiles());
+      expect(expectOk(await resync.pending({ actor: importer, ticketId, files: true }))).toBe('pending');
+      await moveTo(ticketId, { type: 'PRODUCT', statusId: CLOSED_STATUS, statusCategory: 'CLOSED', workflowVersion: 3 });
+      expect(expectOk(await resync.pending({ actor: importer, ticketId, files: true }))).toBe('not_modifiable');
+    });
+
+    it('hands back a lost race when a message was written while its files downloaded, and deletes their bytes', async () => {
+      const ticketId = await importedLosingFiles();
+      const real = unitOfWork.run.bind(unitOfWork);
+      vi.spyOn(unitOfWork, 'run').mockImplementationOnce(async (work) => {
+        const [first] = await messages.findByTicket(ticketId);
+        expectOk(await messages.save(first as Message)); // another run wrote it meanwhile
+        return real(work);
+      });
+
+      expectErr(await runFiles(), ConcurrencyError);
+      expect(store.deleted).toHaveLength(2);
+      expect(attachments.snapshots()).toEqual([]);
+    });
+
+    describe('the dry run (§6)', () => {
+      it('lists the files it would add, on the sizes Zendesk declares, downloading and writing nothing; the real pass gives the same answer', async () => {
+        const ticketId = await importedLosingFiles();
+        const before = await threadOf(ticketId);
+        const expected = { ticketId, number: 'IBU-1', messages: 1, images: 1, commentsNotFound: [], attachmentsSkipped: [], files: { added: [REGULAR, SCREENSHOT], untracked: [] } };
+
+        expect(expectOk(await previewFiles())).toEqual({ outcome: 'would_resync', ...expected });
+        expect(source.asked).toEqual([]);
+        expect(await threadOf(ticketId)).toEqual(before);
+        expect(attachments.snapshots()).toEqual([]);
+        expect(expectOk(await runFiles())).toEqual({ outcome: 'resynced', ...expected });
+      });
+
+      it('reports a file over the limits as the real pass would skip it, and names a message it cannot take', async () => {
+        const big = record([comment('1', { body: 'Look', attachments: [file('71', { size: LIMITS.maxFileBytes + 1 })] })]);
+        const ticketId = await importedLosingFiles([], big);
+        expect(expectOk(await previewFiles(big))).toEqual({ outcome: 'unchanged', ticketId, number: 'IBU-1', messages: 0, images: 0, commentsNotFound: [], attachmentsSkipped: [{ commentSourceId: '1', fileName: 'file-71.png', reason: 'too_large' }], files: { added: [], untracked: [] } });
+      });
     });
   });
 });

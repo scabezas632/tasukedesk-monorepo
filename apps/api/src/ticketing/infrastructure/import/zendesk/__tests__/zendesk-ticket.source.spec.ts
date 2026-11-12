@@ -7,7 +7,9 @@ import { ZendeskTicketSource, zendeskCommentBody, zendeskCommentLayout } from '.
 import type { ZendeskReadOptions, ZendeskTicketItem } from '../zendesk-ticket.source.js';
 import { ZendeskClient } from '../zendesk.client.js';
 import type { ExportPosition, ZendeskFailure } from '../zendesk.client.js';
+import { zendeskCommentSchema } from '../zendesk.schemas.js';
 import type { ZendeskComment } from '../zendesk.schemas.js';
+import { importedExternalId } from '../../../../domain/ticket.js';
 import {
   AGENT,
   BRAND_ID,
@@ -143,6 +145,21 @@ describe('zendeskCommentLayout', () => {
 
   it('may be images only, and then the body has no text', () => {
     expect(layoutOf(`<img src="${url('t1', 'image1.png')}"><img src="${url('t1', 'image1.png')}">`, [inlineFile(1)])).toEqual({ body: '', layout: [image('1', 'image1.png'), image('1', 'image1.png')] });
+  });
+});
+
+// ADR-0109 §1: the source hands over a file by `String(attachment.id)`, and its row keeps that id namespaced (`zendesk:<id>`). The schema takes an id only as
+// a safe integer, whose decimal text is always one; a number beyond them would read `1e+21`, which `importedExternalId` refuses.
+describe('the id of a Zendesk attachment', () => {
+  const commentWith = (id: number) => zendeskCommentSchema.safeParse(zdComment({ attachments: [{ id, file_name: 'a.png', content_type: 'image/png', size: 1, content_url: 'https://acme.zendesk.com/attachments/token/a/?name=a.png' }] }));
+
+  it.each([1, 37_453_210_987_654, Number.MAX_SAFE_INTEGER])('takes %d, whose text an imported file keeps as its id', (id) => {
+    expect(commentWith(id).success).toBe(true);
+    expect(importedExternalId('ZENDESK', String(id))).toBe(`zendesk:${id}`);
+  });
+
+  it.each([1e21, 2 ** 53, 1.5])('refuses %d: a file could not be told by it', (id) => {
+    expect(commentWith(id).success).toBe(false);
   });
 });
 

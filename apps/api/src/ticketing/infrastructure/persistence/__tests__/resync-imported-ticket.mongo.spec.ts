@@ -98,6 +98,7 @@ const NOW = [
 describe('ResyncImportedTicket on the Mongo store (ADR-0106 §3)', () => {
   let db: TestDatabase;
   let messages: Model<MessageDoc>;
+  let attachmentDocs: Model<AttachmentDoc>;
   let messageRepository: MongoMessageRepository;
   let attachments: MongoAttachmentRepository;
   let imports: ImportHistoricalTicket;
@@ -105,6 +106,9 @@ describe('ResyncImportedTicket on the Mongo store (ADR-0106 §3)', () => {
   const store = new InMemoryAttachmentStore();
   /** What happens while the source hands over an image: before the transaction that writes, as a concurrent run would. */
   let whileDownloading: () => Promise<void> = () => Promise.resolve();
+  /** The files the source hands over (the screenshot, unless a test says otherwise), and the ones it was asked for. */
+  let available: ReadonlySet<string> = new Set(['88']);
+  const asked: string[] = [];
 
   beforeAll(async () => {
     db = await openTestDatabase();
@@ -112,7 +116,7 @@ describe('ResyncImportedTicket on the Mongo store (ADR-0106 §3)', () => {
     messages = db.connection.model<MessageDoc>('Message', MessageSchema);
     const outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
     const conversationDocs = db.connection.model<EmailConversationDoc>('EmailConversation', EmailConversationSchema);
-    const attachmentDocs = db.connection.model<AttachmentDoc>('Attachment', AttachmentSchema);
+    attachmentDocs = db.connection.model<AttachmentDoc>('Attachment', AttachmentSchema);
     await Promise.all([tickets.init(), messages.init(), outbox.init(), conversationDocs.init(), attachmentDocs.init()]);
     attachments = new MongoAttachmentRepository(scoped(attachmentDocs));
     const schemas = new EventSchemaRegistry();
@@ -134,8 +138,9 @@ describe('ResyncImportedTicket on the Mongo store (ADR-0106 §3)', () => {
     const files = { attachments, store, scanner: { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) }, limits: AttachmentLimits.DEFAULTS, allowedTypes: DEFAULT_ATTACHMENT_TYPES, scheduler: new InMemoryScheduler(ids) };
     const source = {
       open: async (ref: ImportedAttachmentRef) => {
+        asked.push(ref.sourceId);
         await whileDownloading();
-        return ref.sourceId === '88' ? Ok(PNG) : Err(new ImportAttachmentUnavailableError());
+        return available.has(ref.sourceId) ? Ok(PNG) : Err(new ImportAttachmentUnavailableError());
       },
     };
     const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-11-09T12:00:00.000Z')), ids);
@@ -193,5 +198,28 @@ describe('ResyncImportedTicket on the Mongo store (ADR-0106 §3)', () => {
     expect(store.has(deleted[0] as (typeof deleted)[number])).toBe(false);
     expect(await attachments.findByMessages([first])).toEqual([]);
     expect((await messageRepository.findByTicket(ticketId)).map((message) => message.toSnapshot().body)).toEqual(['Me sale esto:   \n\n\n\nGracias', 'Billing   bug']);
+  });
+
+  // ADR-0109 §1-§2: on the real store, the row of a file a files run brings back keeps its id in Zendesk, so a later run finds nothing missing.
+  it('brings back once a file an import lost: its row keeps its Zendesk id, and a second run downloads nothing', async () => {
+    available = new Set(); // every download failed, as Zendesk's 406 made them fail until 0.8.2
+    const outcome = expectOk(await imports.execute({ actor: importer, record: record('601', NOW) }));
+    if (outcome.outcome !== 'imported') throw new Error(`not imported: ${outcome.outcome}`);
+    const [first] = await messageRepository.findByTicket(outcome.ticketId);
+    expect(first?.attachmentIds).toEqual([]);
+    available = new Set(['88']);
+    asked.length = 0;
+
+    expect(expectOk(await resync.execute({ actor: importer, record: record('601', NOW), files: true }))).toMatchObject({ outcome: 'resynced', messages: 1, images: 1, files: { added: [{ commentSourceId: '1', fileName: 'image001.png', inline: true }], untracked: [] } });
+    expect(asked).toEqual(['88']);
+    const rewritten = (await messageRepository.findById(first?.id as string)).unwrap();
+    const [image] = rewritten.attachmentIds;
+    expect(rewritten.bodyFormat).toBe('MARKDOWN');
+    expect(await attachmentDocs.collection.findOne({ _id: new mongo.UUID(image as string) } as never)).toMatchObject({ state: 'LINKED', externalId: 'zendesk:88' });
+
+    asked.length = 0;
+    expect(expectOk(await resync.execute({ actor: importer, record: record('601', NOW), files: true }))).toMatchObject({ outcome: 'unchanged', messages: 0, images: 0, files: { added: [], untracked: [] } });
+    expect(asked).toEqual([]);
+    expect(await attachments.findByMessages([first?.id as string])).toHaveLength(1);
   });
 });

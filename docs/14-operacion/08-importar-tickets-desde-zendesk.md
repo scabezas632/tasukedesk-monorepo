@@ -421,7 +421,44 @@ otra con los totales (`zendesk_resync_finished`).
 |---|---|
 | `0` | Llegó al último ticket y ninguno falló (el informe lista los omitidos) |
 | `1` | Algún ticket falló, la pasada se interrumpió o Zendesk la detuvo. Volver a correrla sigue con lo que quedó pendiente |
-| `64` | Error de uso: falta una opción o se combinó con una opción de la importación |
+| `64` | Error de uso: falta una opción, se combinó con una opción de la importación o se usó `--files` sin `--resync` |
+
+### Recuperar los archivos que no se descargaron (`--files`)
+
+Hasta la 0.8.2 ninguna descarga de un archivo de Zendesk funcionó: Zendesk respondía `406` y cada archivo quedó en el
+informe como `unavailable`. La importación y `--resync` no los vuelven a pedir, porque dan cada mensaje por terminado.
+`--files` los recupera ([ADR-0109](../adr/0109-recuperacion-de-los-archivos-de-los-comentarios-importados-desde-zendesk.md)).
+
+```text
+import zendesk --resync --files --organization <id|slug> --mapping <archivo> [--dry-run] [--report <archivo>]
+```
+
+- **Cuándo usarla:** después de actualizar desde una versión anterior a la 0.8.2, si con esa versión se corrió una
+  importación (desde el panel o con `import zendesk`) o una resincronización. Basta con una corrida completa; volver a
+  correrla solo reintenta lo que siguió sin estar disponible.
+- **Qué tickets toma:** los mismos que `--resync`, y deja fuera los mismos (`answered_in_tasuke`, `not_modifiable`). A
+  diferencia de `--resync`, pide a Zendesk cada ticket que toma, porque solo Zendesk sabe qué archivos tiene cada
+  comentario: tarda más.
+- **Qué cambia:** a cada mensaje importado, de cualquier versión del importador, le agrega los archivos de su comentario
+  que no tiene, primero los adjuntos y después las imágenes en línea. Cada archivo guardado recuerda su id de Zendesk, y
+  así se sabe cuáles tiene un mensaje. Los archivos que el mensaje ya tiene cuentan para el límite de archivos y de tamaño
+  de un mensaje. El texto se vuelve a escribir como lo escribe hoy una importación, con las imágenes en su lugar. Un
+  archivo vencido cuenta como presente: no se vuelve a descargar ni vuelve al texto. Un mensaje al que no le falta nada
+  no cambia. Un mensaje de una versión anterior del importador se resincroniza además como con `--resync`. No registra
+  eventos, igual que `--resync`.
+- **Un mensaje que no toma:** si tiene algún archivo guardado sin su id de Zendesk (los que guardó la 0.8.2 antes de este
+  cambio), no hay forma de saber cuáles tiene. Queda como está y su comentario figura en `commentsWithUntrackedFiles`. Así
+  nunca se duplica un archivo; lo que le falte se recupera a mano.
+- **Primero, la prueba:** con `--dry-run` lista en `attachmentsAdded` los archivos que agregaría, sin descargar ni
+  escribir nada. Aplica los límites con el tamaño que declara Zendesk: un archivo que no cabe figura en
+  `attachmentsSkipped`.
+- **Se puede volver a correr:** un archivo que sigue sin estar disponible figura en `attachmentsSkipped` y la corrida
+  siguiente lo vuelve a intentar. Una corrida después de otra completa no descarga nada.
+
+El informe es el de `--resync` con estos agregados: `files: true`; `counts.files`; en cada ticket, `files` (los archivos
+adjuntos agregados; `images` cuenta las imágenes en línea) y `commentsWithUntrackedFiles`; y `attachmentsAdded`, con el id
+de Zendesk del ticket y del comentario y el nombre de cada archivo agregado. Igual que el resto del informe, solo lleva
+ids, códigos, cantidades y nombres de archivo. Los códigos de salida son los de la tabla anterior.
 
 ## Límites
 

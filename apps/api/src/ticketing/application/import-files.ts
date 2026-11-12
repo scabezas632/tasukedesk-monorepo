@@ -8,6 +8,8 @@ import { Attachment, attachmentNameOf } from '../domain/attachment.js';
 import type { ScanStatus } from '../domain/attachment.js';
 import { classifyAttachment, INLINE_ATTACHMENT_TYPES, MEDIA_TYPE_OF } from '../domain/attachment-type.js';
 import type { AttachmentType } from '../domain/attachment-type.js';
+import { importedExternalId } from '../domain/ticket.js';
+import type { ImportSystem } from '../domain/ticket-vocabulary.js';
 import { expireTaskOf } from './attachment-expiry.js';
 import type { ImportAttachmentSource } from './ports/import-attachment.source.js';
 import type { ImportedAttachmentRef, ImportedBodyPart, ImportedCommentRecord } from './ports/ticket-import.source.js';
@@ -108,39 +110,46 @@ export class ImportFiles {
   }
 
   /**
-   * The dry run of `storeOf` (ADR-0106 §1): the same limits of a message on the sizes the source declares, downloading nothing. A file within them counts as
-   * kept, since its bytes and its type are only known once downloaded; one over them is reported as `storeOf` reports it.
+   * The dry run of `storeOf` (ADR-0106 §1, ADR-0109 §6): the same limits of a message on the sizes the source declares, downloading nothing. A file within
+   * them counts as kept, since its bytes and its type are only known once downloaded; one over them is reported as `storeOf` reports it.
    */
-  previewOf(commentSourceId: string, refs: readonly ImportedAttachmentRef[], carried: CarriedFiles = NOTHING_CARRIED): { readonly kept: number; readonly skipped: readonly SkippedImportAttachment[] } {
+  previewOf(commentSourceId: string, refs: readonly ImportedAttachmentRef[], carried: CarriedFiles = NOTHING_CARRIED): { readonly kept: readonly ImportedAttachmentRef[]; readonly skipped: readonly SkippedImportAttachment[] } {
     const { limits } = this.files;
     const skipped: SkippedImportAttachment[] = [];
-    let kept = 0;
+    const kept: ImportedAttachmentRef[] = [];
     let total = carried.bytes;
     for (const ref of refs) {
       const skip = (reason: ImportAttachmentSkipReason): void => void skipped.push({ commentSourceId, fileName: ref.fileName, reason });
-      if (carried.files + kept >= limits.maxFilesPerMessage) skip('too_many');
+      if (carried.files + kept.length >= limits.maxFilesPerMessage) skip('too_many');
       else if (ref.size > limits.maxFileBytes || total + ref.size > limits.maxInboundMessageBytes) skip('too_large');
       else {
-        kept += 1;
+        kept.push(ref);
         total += ref.size;
       }
     }
     return { kept, skipped };
   }
 
-  /** The rows of the stored files, each LINKED to its message as it is written (ADR-0049, as an e-mail's), and the organization's daily expiry (ADR-0072 §7). */
-  async link(ticketId: string, links: readonly ImportedFileLink[], ctx: DomainContext): Promise<void> {
-    let linked = 0;
+  /**
+   * The rows of the stored files, each LINKED to its message as it is written (ADR-0049, as an e-mail's), and the organization's daily expiry (ADR-0072 §7).
+   * Each row remembers the file's id at the source `system`, namespaced by it (ADR-0109 §1: `zendesk:<id>`), so a re-sync knows which files a message has. A
+   * file whose id cannot be one is never stored: a row without it would leave its message out of every re-sync of files. The source never hands one over
+   * (an id of Zendesk is a safe integer), so it is a bug of ours, thrown before any row is written; the unit of work rolls the ticket back.
+   */
+  async link(ticketId: string, system: ImportSystem, links: readonly ImportedFileLink[], ctx: DomainContext): Promise<void> {
+    const rows: Attachment[] = [];
     for (const { messageId, uploaderId, files } of links) {
       for (const file of files) {
+        const externalId = importedExternalId(system, file.sourceId);
+        if (externalId === undefined) throw new Error('An imported file has no id at its source'); // never its id nor its name in the message
         // ADR-0078 §8, ADR-0106 §7: the retention of a file counts from when it is stored, not from when the comment was written.
-        const row = Attachment.received({ ...file, ticketId, messageId, contactId: uploaderId, receivedAt: ctx.now, derived: false }, this.files.limits);
+        const row = Attachment.received({ ...file, ticketId, messageId, contactId: uploaderId, receivedAt: ctx.now, derived: false, externalId }, this.files.limits);
         if (row.isErr()) throw row.unwrapErr(); // checked before storing: a bug of ours
-        await this.files.attachments.add(row.unwrap());
-        linked += 1;
+        rows.push(row.unwrap());
       }
     }
-    if (linked > 0) await this.files.scheduler.schedule(expireTaskOf(ctx.now)); // joins the unit of work of the messages
+    for (const row of rows) await this.files.attachments.add(row);
+    if (rows.length > 0) await this.files.scheduler.schedule(expireTaskOf(ctx.now)); // joins the unit of work of the messages
   }
 
   /** Runs the transaction; the stored bytes no message took (an `Err` or a fault) are deleted. */

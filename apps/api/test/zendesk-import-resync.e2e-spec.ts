@@ -139,6 +139,78 @@ describe('import zendesk --resync through the app', () => {
     expect((await w.stored(ticketId))?.['messageCount']).toBe(2); // nothing else of the ticket changes
   });
 
+  // ADR-0109: every download failed until 0.8.2 (Zendesk's CDN answered 406 to `Accept: application/json`); `--resync --files` brings those files back.
+  describe('--resync --files', () => {
+    const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34]);
+    const INVOICE = 'https://acme.zendesk.com/attachments/token/pdf/?name=factura.pdf';
+    const notAcceptable = () => new Response(null, { status: 406 });
+    /** Ticket 101 whose customer attached an invoice and pasted the screenshot; `refusing`: the CDN answers 406 to both, as it did before 0.8.2. */
+    const zendeskHasFiles = (refusing: boolean) => {
+      zendeskHas(
+        zdComment({
+          id: 5001,
+          author_id: 1,
+          plain_body: 'Me sale esto:\n\n[image001.png]\n\nGracias',
+          html_body: `<p>Me sale esto:</p><p><img src="${SCREENSHOT}" alt="Captura"></p><p>Gracias</p>`,
+          created_at: '2026-09-01T10:00:00Z',
+          attachments: [
+            { id: 77, file_name: 'factura.pdf', content_type: 'application/pdf', size: PDF.length, content_url: INVOICE, inline: false },
+            { id: 88, file_name: 'image001.png', content_type: 'image/png', size: PNG.length, content_url: SCREENSHOT, inline: true },
+          ],
+        }),
+      );
+      zendesk.on(at('/attachments/token/pdf/'), redirect('https://p13.zdusercontent.com/attachment/77/pdf')).on(at('/attachment/77/pdf', {}, 'p13.zdusercontent.com'), refusing ? notAcceptable : cdnFile(PDF, 'application/pdf'));
+      if (refusing) zendesk.on(at('/attachment/88/img', {}, 'p13.zdusercontent.com'), notAcceptable);
+    };
+    const downloads = () => [...zendesk.requestsTo('/attachments/token/pdf/'), ...zendesk.requestsTo('/attachments/token/img/')];
+
+    it('brings back once the files an import lost, after a dry run that downloads nothing; a re-sync without --files takes nothing', async () => {
+      zendeskHasFiles(true);
+      expect(await command('--start', '2026-01-01', '--state', 'state.json')).toBe(0);
+      const ticket = await w.connection.collection('tickets').findOne({ externalId: 'zendesk:101' });
+      const messages = () => w.connection.collection('messages').find({ ticketId: ticket?._id }).sort({ createdAt: 1 }).toArray();
+      const rows = async (): Promise<Array<[string, unknown, unknown]>> =>
+        (await w.connection.collection('attachments').find({ ticketId: ticket?._id }).toArray())
+          .map((row): [string, unknown, unknown] => [fromBinary(row['_id'] as never), row['externalId'], row['state']])
+          .sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+      expect(await rows()).toEqual([]);
+
+      // Without --files the messages are current: nothing to take, and Zendesk is not even asked (ADR-0109 §4).
+      zendeskHasFiles(false);
+      expect(await command('--resync', '--report', 'report.json')).toBe(0);
+      expect(report()['tickets']).toEqual([{ zendeskId: '101', number: 'AAA-1', outcome: 'unchanged', messages: 0, images: 0 }]);
+      expect(zendesk.requests).toEqual([]);
+
+      // The dry run: what it would add, nothing downloaded or written (§6).
+      expect(await command('--resync', '--files', '--dry-run', '--report', 'report.json')).toBe(0);
+      expect(report()).toMatchObject({ mode: 'resync', files: true, dryRun: true, complete: true, counts: { read: 1, wouldResync: 1, messages: 1, images: 1, files: 1, failed: 0 } });
+      expect(report()['attachmentsAdded']).toEqual([{ zendeskId: '101', commentId: '5001', fileName: 'factura.pdf' }, { zendeskId: '101', commentId: '5001', fileName: 'image001.png' }]);
+      expect(downloads()).toEqual([]);
+      expect(await rows()).toEqual([]);
+
+      // The real pass: both files, each row with its Zendesk id, the screenshot in place; silent.
+      expect(await command('--resync', '--files', '--report', 'report.json')).toBe(0);
+      expect(report()).toMatchObject({ files: true, dryRun: false, complete: true, counts: { read: 1, resynced: 1, messages: 1, images: 1, files: 1, failed: 0 }, attachmentsSkipped: [] });
+      expect(report()['tickets']).toEqual([{ zendeskId: '101', number: 'AAA-1', outcome: 'resynced', messages: 1, images: 1, files: 1 }]);
+      const [customer, agent] = await messages();
+      const [invoice, image] = ((customer?.['attachmentIds'] as unknown[] | undefined) ?? []).map((id) => fromBinary(id as never));
+      expect(customer).toMatchObject({ bodyFormat: 'MARKDOWN', importVersion: 2, pii: { markdown: `Me sale esto:\n\n![Captura](attachment:${image})\n\nGracias` } });
+      expect(await rows()).toEqual([[invoice, 'zendesk:77', 'LINKED'], [image, 'zendesk:88', 'LINKED']]);
+      expect(await w.connection.collection('outbox').countDocuments({ aggregateId: { $in: [customer?._id, agent?._id] } })).toBe(0);
+      expect(output).toMatch(/zendesk_resync_finished .*resynced=1 .*files=1\n/);
+      for (const secret of [REQUESTER.email, 'factura.pdf', 'image001.png', 'Me sale esto', ENV.ZENDESK_API_TOKEN]) expect(output).not.toContain(secret);
+
+      // Again: nothing is missing, so nothing is downloaded and nothing changes.
+      const after = await messages();
+      zendeskHasFiles(false);
+      expect(await command('--resync', '--files', '--report', 'report.json')).toBe(0);
+      expect(report()['tickets']).toEqual([{ zendeskId: '101', number: 'AAA-1', outcome: 'unchanged', messages: 0, images: 0, files: 0 }]);
+      expect(downloads()).toEqual([]);
+      expect(await messages()).toEqual(after);
+      expect(await rows()).toHaveLength(2);
+    });
+  });
+
   it('reports a ticket Zendesk no longer has as not found and leaves it as it is', async () => {
     const { messages } = await importedBeforeAdr0105();
     const before = await messages();
@@ -153,6 +225,7 @@ describe('import zendesk --resync through the app', () => {
     for (const extra of [['--start', '2026-01-01'], ['--state', 'state.json'], ['--created-since', '2026-01-01'], ['--include-closed']]) {
       expect(await command('--resync', ...extra)).toBe(64);
     }
+    expect(await command('--files', '--start', '2026-01-01')).toBe(64); // ADR-0109: a mode of the re-sync only
     expect(zendesk.requests).toEqual([]);
   });
 });

@@ -32,7 +32,7 @@ export type InterruptSignal = 'SIGINT' | 'SIGTERM';
 
 export const ZENDESK_IMPORT_USAGE = [
   'usage: import zendesk --organization <id|slug> --mapping <file> (--start <ISO date> | --created-since <ISO date> | --state <file>) [--state <file>] [--include-closed] [--dry-run] [--report <file>]',
-  '       import zendesk --resync --organization <id|slug> --mapping <file> [--dry-run] [--report <file>]',
+  '       import zendesk --resync --organization <id|slug> --mapping <file> [--files] [--dry-run] [--report <file>]',
   '  --organization  the organization the tickets go to: its id, or its slug ("default" in a single-organization installation)',
   '  --mapping       JSON file: Zendesk brands -> product and support mailbox; optionally groups -> team (else the product\'s help desk), customStatuses, priorities',
   '  --start         first pass: read the tickets Zendesk changed since this date (ISO 8601, e.g. 2025-01-01 or 2025-01-01T00:00:00Z)',
@@ -45,6 +45,8 @@ export const ZENDESK_IMPORT_USAGE = [
   '  --resync        writes again the comments of the tickets imported before ADR-0105 (ADR-0106): their text as an import writes it now and',
   '                  their inline images, once per message; only tickets nobody answered in Tasuke that are not closed. No run is stored; with',
   '                  --dry-run it downloads and writes nothing. SIGINT or SIGTERM stops it between tickets (exits with 1); a new run continues',
+  '  --files         with --resync only (ADR-0109): also downloads the files each imported message lacks, by their Zendesk id, at any importer',
+  '                  version; asks Zendesk for every ticket it takes. A message with a file stored without its Zendesk id is listed, not taken',
   'Each import pass (not --resync) is a stored run of the import engine, driven here until it ends; an organization has one run in progress at a time.',
   'SIGINT or SIGTERM (Ctrl+C) lets the batch in flight finish (up to 30 s), cancels the run and exits with 1.',
   'environment: ZENDESK_SUBDOMAIN, ZENDESK_EMAIL, ZENDESK_API_TOKEN, ZENDESK_REQUESTS_PER_MINUTE (default 200), plus the API\'s own (MONGODB_URI, ...)',
@@ -80,6 +82,8 @@ interface CommandArgs {
   readonly dryRun: boolean;
   /** ADR-0106: re-sync the comments already imported instead of an import pass. */
   readonly resync: boolean;
+  /** ADR-0109: with `resync`, the files the imported messages lost too. */
+  readonly files: boolean;
 }
 
 /** A wait that can be called off: `done` settles when it ends, `cancel` stops it (and frees what holds the process). */
@@ -133,7 +137,7 @@ function parseArgs(args: readonly string[]): CommandArgs | 'help' | undefined {
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index] as string;
     if (arg === '--help' || arg === '-h') return 'help';
-    if (arg === '--include-closed' || arg === '--dry-run' || arg === '--resync') {
+    if (arg === '--include-closed' || arg === '--dry-run' || arg === '--resync' || arg === '--files') {
       flags.add(arg);
       continue;
     }
@@ -153,8 +157,9 @@ function parseArgs(args: readonly string[]): CommandArgs | 'help' | undefined {
   if (flags.has('--resync')) {
     // ADR-0106 §1: it takes the tickets imported before, never the export: a start, a cutoff, a state file or the closed tickets mean nothing to it.
     if (startText !== undefined || createdSinceText !== undefined || state !== undefined || flags.has('--include-closed')) return undefined;
-    return { organization, mapping, ...(report === undefined ? {} : { report }), includeClosed: false, dryRun: flags.has('--dry-run'), resync: true };
+    return { organization, mapping, ...(report === undefined ? {} : { report }), includeClosed: false, dryRun: flags.has('--dry-run'), resync: true, files: flags.has('--files') };
   }
+  if (flags.has('--files')) return undefined; // ADR-0109: a mode of the re-sync, meaningless to an import pass
   if (startText === undefined && createdSinceText === undefined && state === undefined) return undefined;
   // The cutoff is the start of a first pass: both at once would say two different places to begin.
   if (startText !== undefined && createdSinceText !== undefined) return undefined;
@@ -171,6 +176,7 @@ function parseArgs(args: readonly string[]): CommandArgs | 'help' | undefined {
     includeClosed: flags.has('--include-closed'),
     dryRun: flags.has('--dry-run'),
     resync: false,
+    files: false,
   };
 }
 
@@ -343,8 +349,9 @@ export async function runZendeskImportCommand(args: readonly string[], io: Zende
 
 /**
  * `import zendesk --resync` (ADR-0106 §1): with the same connection and mapping as an import, writes again the comments of the organization's imported
- * tickets (`resyncZendeskTickets`), storing no run of the import engine. Writes the report and one summary line; answers 0 when it reached the last ticket
- * and none failed, 1 otherwise (interrupted, stopped by Zendesk, a ticket failed). Prints ids, codes and counts only (golden rule 7).
+ * tickets (`resyncZendeskTickets`), storing no run of the import engine; with `--files`, also the files their messages lost (ADR-0109). Writes the report
+ * and one summary line; answers 0 when it reached the last ticket and none failed, 1 otherwise (interrupted, stopped by Zendesk, a ticket failed). Prints
+ * ids, codes and counts only (golden rule 7).
  */
 async function runResync(io: ZendeskImportCommandIo, args: CommandArgs, connection: ZendeskConnection, mapping: ZendeskMapping): Promise<number> {
   let opened: Awaited<ReturnType<ZendeskImportCommandIo['open']>>;
@@ -368,6 +375,7 @@ async function runResync(io: ZendeskImportCommandIo, args: CommandArgs, connecti
       resyncZendeskTickets({
         tenantId,
         dryRun: args.dryRun,
+        files: args.files,
         connection,
         mapping,
         clock: services.clock,
