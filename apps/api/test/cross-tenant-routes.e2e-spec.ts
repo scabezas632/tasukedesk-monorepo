@@ -285,6 +285,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/topics': () => [probe('customer', 'GET', '/v1/me/topics', 200)],
   // ADR-0107 §18: public by the product-key: A's customer headers name A's product, whose appearance it reads; without a key nothing is found.
   'GET /v1/widget/appearance': () => [probe('customer', 'GET', '/v1/widget/appearance', 200), probe('anonymous', 'GET', '/v1/widget/appearance', NOT_FOUND)],
+  // ADR-0107 §21: public by the product in the path; a reference that is not the product's current logo is the same 404, B's product included.
+  'GET /v1/widget/logos/{productId}/{ref}': (_, b) => [probe('anonymous', 'GET', `/v1/widget/logos/${b.productId}/${'a'.repeat(32)}-${'b'.repeat(16)}`, NOT_FOUND)],
   // SP-17: the attacker's own notices; an id of B is no notice of theirs, and reading all marks only A's.
   'GET /v1/me/notifications': () => [probe('attacker', 'GET', '/v1/me/notifications', 200)],
   'GET /v1/me/notifications/unread-count': () => [probe('attacker', 'GET', '/v1/me/notifications/unread-count', 200)],

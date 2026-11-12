@@ -82,8 +82,9 @@ export type ResolvedWidgetAppearance = z.infer<typeof resolvedWidgetAppearanceSc
 
 /**
  * `GET /v1/widget/appearance` (ADR-0107 §18, §22): what the widget reads by its `product-key` before anyone signs in. The appearance already resolved
- * (product, then organization, then the Tasuke defaults): no id, no author, nothing about a person. Each logo is the public URL of the image for that theme,
- * or `null` when there is none; the API does not serve logos yet, so both are `null` for now. An internal logo reference never appears here.
+ * (product, then organization, then the Tasuke defaults): no author, nothing about a person. Each logo is the absolute public URL of the image for that theme
+ * (`/v1/widget/logos/{productId}/{ref}` on the API's public URL, content-addressed, so it changes with the image), or `null` when there is none; a missing dark
+ * logo is the light one.
  */
 export const publicWidgetAppearanceSchema = z
   .object({
@@ -96,7 +97,7 @@ export const publicWidgetAppearanceSchema = z
     theme: widgetThemeSchema,
     logo: z
       .object({ light: z.url({ protocol: /^https?$/ }).nullable(), dark: z.url({ protocol: /^https?$/ }).nullable() })
-      .meta({ description: 'The public URL of the logo for each theme, or null when there is none. Always null until the API serves logos.' }),
+      .meta({ description: 'The absolute public URL of the logo for each theme (a missing dark logo is the light one), or null when there is none.' }),
   })
   .meta({ id: 'PublicWidgetAppearance' });
 export type PublicWidgetAppearance = z.infer<typeof publicWidgetAppearanceSchema>;

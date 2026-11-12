@@ -4277,7 +4277,7 @@ export type PublicWidgetAppearanceColors = {
 };
 
 /**
- * The public URL of the logo for each theme, or null when there is none. Always null until the API serves logos.
+ * The absolute public URL of the logo for each theme (a missing dark logo is the light one), or null when there is none.
  */
 export type PublicWidgetAppearanceLogo = {
   /** @nullable */
@@ -4289,7 +4289,7 @@ export type PublicWidgetAppearanceLogo = {
 export interface PublicWidgetAppearance {
   colors: PublicWidgetAppearanceColors;
   font: WidgetFont;
-  /** The public URL of the logo for each theme, or null when there is none. Always null until the API serves logos. */
+  /** The absolute public URL of the logo for each theme (a missing dark logo is the light one), or null when there is none. */
   logo: PublicWidgetAppearanceLogo;
   /**
      * @minimum 0

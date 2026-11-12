@@ -2,8 +2,7 @@ import type { TenantResolver } from '../../shared/infrastructure/tenancy/tenant-
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import type { WidgetAppearanceOptions } from '../../shared/kernel/widget-appearance.js';
-import type { PublicWidgetAppearanceDirectory } from '../application/public-widget-appearance.js';
+import type { PublicWidgetAppearanceDirectory, PublicWidgetProduct } from '../application/public-widget-appearance.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 
 /**
@@ -18,13 +17,13 @@ export class ProductsPublicWidgetAppearanceDirectory implements PublicWidgetAppe
     private readonly tenants: Pick<TenantResolver, 'stampFromProduct'>,
   ) {}
 
-  async ownOptionsOf(productKey: string): Promise<Option<WidgetAppearanceOptions>> {
+  async productOf(productKey: string): Promise<Option<PublicWidgetProduct>> {
     const id = canonicalUuid(productKey);
     if (id === undefined) return None; // never reaches the store, whose BSON conversion would throw on it
     const tenant = await this.tenants.stampFromProduct(id);
     if (tenant.isNone()) return None;
     const found = await this.products.findById(id);
     if (found.isNone() || !found.unwrap().active) return None;
-    return Some(found.unwrap().widgetAppearance);
+    return Some({ tenantId: tenant.unwrap(), productId: id, options: found.unwrap().widgetAppearance });
   }
 }

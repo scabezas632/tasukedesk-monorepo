@@ -81,7 +81,7 @@ describe('the public widget appearance: GET /v1/widget/appearance', () => {
       const body = publicWidgetAppearanceSchema.parse(res.body);
       expect(res.body).toEqual(body); // nothing beyond the public schema
       expect([body.radius, body.variant, body.tasu, body.font, body.colors.light.accent, body.colors.light.headerBackground]).toEqual([4, 'chat', false, 'brand', '#0f766e', '#0f766e']);
-      expect(body.logo).toEqual({ light: null, dark: null }); // the organization has a logo reference, which is internal: no URL until logos are served
+      expect(body.logo).toEqual({ light: null, dark: null }); // a logo in the options body is ignored: logos are uploaded (public-widget-logo.e2e-spec.ts)
       expect(JSON.stringify(res.body)).not.toMatch(new RegExp(`${productId}|${root.agentId}|org-logo-1`));
     });
 

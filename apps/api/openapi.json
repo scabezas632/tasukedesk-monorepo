@@ -8029,7 +8029,7 @@
           },
           "logo": {
             "additionalProperties": false,
-            "description": "The public URL of the logo for each theme, or null when there is none. Always null until the API serves logos.",
+            "description": "The absolute public URL of the logo for each theme (a missing dark logo is the light one), or null when there is none.",
             "properties": {
               "dark": {
                 "format": "uri",
@@ -40546,6 +40546,88 @@
         },
         "tags": [
           "PublicWidgetAppearance"
+        ]
+      }
+    },
+    "/v1/widget/logos/{productId}/{ref}": {
+      "get": {
+        "operationId": "publicWidgetLogoRead",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The logo, as WebP"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "The seconds to wait before trying again (RFC 9110)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "PublicWidgetLogo"
         ]
       }
     }

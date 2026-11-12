@@ -8,19 +8,24 @@ import type { WidgetAppearanceSettings } from '../../../installation/application
 import { WIDGET_APPEARANCE_SETTINGS } from '../../../installation/installation.tokens.js';
 import type { EventRecorder } from '../../../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../../../shared/application/unit-of-work.js';
+import { TENANT_RESOLVER } from '../../../shared/infrastructure/directory/directory.tokens.js';
 import { EVENT_RECORDER } from '../../../shared/infrastructure/messaging/messaging.tokens.js';
 import { NestAppLogger } from '../../../shared/infrastructure/nest-app-logger.js';
 import { TENANT_MODELS, UNIT_OF_WORK } from '../../../shared/infrastructure/persistence/persistence.tokens.js';
 import type { TenantModels } from '../../../shared/infrastructure/persistence/tenant-models.js';
+import type { TenantResolver } from '../../../shared/infrastructure/tenancy/tenant-resolver.js';
 import type { DomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../../../shared/shared.tokens.js';
 import { attachmentsConfig } from '../../../ticketing/infrastructure/attachments/attachments.config.js';
 import type { WidgetLogoNormalizer, WidgetLogoStore } from '../../application/ports/widget-logos.js';
 import { ProductConfigurationPolicy } from '../../application/product-configuration.policy.js';
 import { ConfigureProductWidgetAppearance, GetProductWidgetAppearance } from '../../application/product-widget-appearance.js';
+import type { OrganizationWidgetAppearanceReader } from '../../application/product-widget-appearance.js';
 import { ChangeProductWidgetLogo, GetProductWidgetLogo } from '../../application/product-widget-logo.js';
+import { GetPublicWidgetLogo } from '../../application/public-widget-appearance.js';
 import type { ProductRepository } from '../../domain/product.repository.js';
-import { PRODUCT_REPOSITORY, PRODUCT_WIDGET_APPEARANCES, WIDGET_LOGO_NORMALIZER, WIDGET_LOGO_STORE } from '../../products.tokens.js';
+import { ORGANIZATION_WIDGET_APPEARANCE_READER, PRODUCT_REPOSITORY, PRODUCT_WIDGET_APPEARANCES, WIDGET_LOGO_NORMALIZER, WIDGET_LOGO_STORE } from '../../products.tokens.js';
+import { ProductsPublicWidgetAppearanceDirectory } from '../public-widget-appearance.directory.js';
 import { GridFsWidgetLogoStore } from './gridfs-widget-logo.store.js';
 import { S3WidgetLogoStore } from './s3-widget-logo.store.js';
 import { SharpWidgetLogoNormalizer } from './sharp-widget-logo.normalizer.js';
@@ -54,6 +59,12 @@ export const WIDGET_LOGO_PROVIDERS: readonly Provider[] = [
   },
   { provide: GetProductWidgetLogo, useFactory: (appearance: GetProductWidgetAppearance, store: WidgetLogoStore) => new GetProductWidgetLogo(appearance, store), inject: [GetProductWidgetAppearance, WIDGET_LOGO_STORE] },
   {
+    provide: GetPublicWidgetLogo,
+    useFactory: (products: ProductRepository, tenants: TenantResolver, organization: OrganizationWidgetAppearanceReader, store: WidgetLogoStore) =>
+      new GetPublicWidgetLogo(new ProductsPublicWidgetAppearanceDirectory(products, tenants), organization, store),
+    inject: [PRODUCT_REPOSITORY, TENANT_RESOLVER, ORGANIZATION_WIDGET_APPEARANCE_READER, WIDGET_LOGO_STORE],
+  },
+  {
     provide: ChangeOrganizationWidgetLogo,
     useFactory: (
       settings: WidgetAppearanceSettings,
@@ -77,4 +88,4 @@ export const WIDGET_LOGO_PROVIDERS: readonly Provider[] = [
   },
 ];
 
-export const WIDGET_LOGO_EXPORTS = [WIDGET_LOGO_STORE, ChangeProductWidgetLogo, GetProductWidgetLogo, ChangeOrganizationWidgetLogo, GetOrganizationWidgetLogo];
+export const WIDGET_LOGO_EXPORTS = [WIDGET_LOGO_STORE, ChangeProductWidgetLogo, GetProductWidgetLogo, GetPublicWidgetLogo, ChangeOrganizationWidgetLogo, GetOrganizationWidgetLogo];

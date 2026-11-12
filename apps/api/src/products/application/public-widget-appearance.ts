@@ -1,8 +1,10 @@
 import type { Option, Result } from '../../shared/kernel/result.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { resolveWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
 import type { ResolvedWidgetAppearance, WidgetAppearanceOptions } from '../../shared/kernel/widget-appearance.js';
-import { ProductNotFoundError } from '../domain/product.errors.js';
+import { ProductNotFoundError, WidgetLogoNotFoundError } from '../domain/product.errors.js';
+import type { WidgetLogoImage, WidgetLogoStore } from './ports/widget-logos.js';
 import type { OrganizationWidgetAppearanceReader } from './product-widget-appearance.js';
 
 /**
@@ -11,12 +13,25 @@ import type { OrganizationWidgetAppearanceReader } from './product-widget-appear
  */
 const UNKNOWN_PRODUCT_KEY = 'for this product-key';
 
+/** The active product a widget's key names: its organization, its canonical id and its own widget options. */
+export interface PublicWidgetProduct {
+  readonly tenantId: TenantId;
+  readonly productId: string;
+  readonly options: WidgetAppearanceOptions;
+}
+
 /**
- * Application port: the own widget options of the ACTIVE product a widget's `product-key` names, `None` for anything else. The adapter resolves the tenant
- * of the key through the global directory and stamps it before it reads (ADR-0030 §3), so the organization's options are read in that tenant afterwards.
+ * Application port: the ACTIVE product a widget's `product-key` names, `None` for anything else. The adapter resolves the tenant of the key through the global
+ * directory and stamps it before it reads (ADR-0030 §3), so the organization's options are read in that tenant afterwards.
  */
 export interface PublicWidgetAppearanceDirectory {
-  ownOptionsOf(productKey: string): Promise<Option<WidgetAppearanceOptions>>;
+  productOf(productKey: string): Promise<Option<PublicWidgetProduct>>;
+}
+
+/** The public read: the product's canonical id (its logo URLs carry it) and the appearance it resolves to. */
+export interface PublicWidgetAppearanceView {
+  readonly productId: string;
+  readonly resolved: ResolvedWidgetAppearance;
 }
 
 /**
@@ -30,11 +45,36 @@ export class GetPublicWidgetAppearance {
     private readonly organization: OrganizationWidgetAppearanceReader,
   ) {}
 
-  async execute(query: { readonly productKey: string | undefined }): Promise<Result<ResolvedWidgetAppearance, ProductNotFoundError>> {
+  async execute(query: { readonly productKey: string | undefined }): Promise<Result<PublicWidgetAppearanceView, ProductNotFoundError>> {
     const key = query.productKey?.trim();
     if (key === undefined || key === '') return Err(new ProductNotFoundError(UNKNOWN_PRODUCT_KEY));
-    const found = await this.products.ownOptionsOf(key);
+    const found = await this.products.productOf(key);
     if (found.isNone()) return Err(new ProductNotFoundError(UNKNOWN_PRODUCT_KEY));
-    return Ok(resolveWidgetAppearance({ product: found.unwrap(), organization: await this.organization.organizationOptions() }));
+    const { productId, options } = found.unwrap();
+    return Ok({ productId, resolved: resolveWidgetAppearance({ product: options, organization: await this.organization.organizationOptions() }) });
+  }
+}
+
+/**
+ * ADR-0107 §21: a logo by its public address (the product and the reference), for an `<img>` on any page: no actor, rate limited per address. Served only while
+ * that reference is a logo the product's widget shows now (its own, or the organization's it inherits, in either theme), so no other bytes of the store are ever
+ * reachable. Anything else (an unknown, inactive or suspended product, another reference, a replaced logo) is the same 404.
+ */
+export class GetPublicWidgetLogo {
+  constructor(
+    private readonly products: PublicWidgetAppearanceDirectory,
+    private readonly organization: OrganizationWidgetAppearanceReader,
+    private readonly store: WidgetLogoStore,
+  ) {}
+
+  async execute(query: { readonly productId: string; readonly ref: string }): Promise<Result<WidgetLogoImage, WidgetLogoNotFoundError>> {
+    const found = await this.products.productOf(query.productId);
+    if (found.isNone()) return Err(new WidgetLogoNotFoundError());
+    const { tenantId, options } = found.unwrap();
+    const { logo } = resolveWidgetAppearance({ product: options, organization: await this.organization.organizationOptions() });
+    const current = [logo.light, logo.dark].find((ref) => ref !== null && ref === query.ref);
+    if (current === undefined || current === null) return Err(new WidgetLogoNotFoundError());
+    const image = await this.store.open(tenantId, current);
+    return image.isSome() ? Ok(image.unwrap()) : Err(new WidgetLogoNotFoundError());
   }
 }

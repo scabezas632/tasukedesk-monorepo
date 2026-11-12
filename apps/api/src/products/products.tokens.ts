@@ -83,3 +83,7 @@ export const WIDGET_APPEARANCE_RATE_LIMITER = Symbol('WidgetAppearanceRateLimite
 export const WIDGET_LOGO_STORE = Symbol('WidgetLogoStore');
 /** `WidgetLogoNormalizer` (ADR-0107 §21): the checks and the re-encoding of an uploaded logo. */
 export const WIDGET_LOGO_NORMALIZER = Symbol('WidgetLogoNormalizer');
+/** The flood guard of the public widget logos (ADR-0107 §21), per client address: a `RateLimiter` of its own. */
+export const WIDGET_LOGO_RATE_LIMITER = Symbol('WidgetLogoRateLimiter');
+/** `WidgetLogoUrls` (ADR-0107 §21): the public URL of a logo, on the API's public URL. */
+export const WIDGET_LOGO_URLS = Symbol('WidgetLogoUrls');

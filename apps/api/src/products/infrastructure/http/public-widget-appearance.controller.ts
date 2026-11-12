@@ -1,4 +1,4 @@
-import { Controller, Get, Headers, Res, UseGuards } from '@nestjs/common';
+import { Controller, Get, Headers, Inject, Res, UseGuards } from '@nestjs/common';
 import { ApiHeader } from '@nestjs/swagger';
 import { publicWidgetAppearanceSchema } from '@tasuke/contracts';
 import type { PublicWidgetAppearance } from '@tasuke/contracts';
@@ -7,15 +7,20 @@ import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { ApiRateLimited } from '../../../shared/infrastructure/http/openapi/api-rate-limited.decorator.js';
-import type { ResolvedWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
 import { GetPublicWidgetAppearance } from '../../application/public-widget-appearance.js';
+import type { PublicWidgetAppearanceView } from '../../application/public-widget-appearance.js';
+import { WIDGET_LOGO_URLS } from '../../products.tokens.js';
 import { WidgetAppearanceAddressGuard } from './widget-appearance-address.guard.js';
 import { matchesIfNoneMatch, widgetAppearanceEtagOf } from './widget-appearance-etag.js';
+import type { WidgetLogoUrls } from './widget-logo-urls.js';
 
 type AppearanceResponse = { status(code: number): unknown; setHeader(name: string, value: string): unknown };
 
-/** The public form of a resolved appearance: logo references are internal, so each theme's logo is its public URL, or `null` (ADR-0107 §21: not served yet). */
-const toPublic = (resolved: ResolvedWidgetAppearance): PublicWidgetAppearance => ({
+/**
+ * The public form of a resolved appearance: logo references are internal, so each theme's logo is the absolute URL that serves it (ADR-0107 §21), or `null`. The
+ * URL carries the product id the widget already sends as its key, and the content hash: the ETag changes with the logo.
+ */
+const toPublic = ({ productId, resolved }: PublicWidgetAppearanceView, urls: WidgetLogoUrls): PublicWidgetAppearance => ({
   colors: { light: { ...resolved.colors.light }, dark: { ...resolved.colors.dark } },
   radius: resolved.radius,
   font: resolved.font,
@@ -23,7 +28,7 @@ const toPublic = (resolved: ResolvedWidgetAppearance): PublicWidgetAppearance =>
   tasu: resolved.tasu,
   seal: resolved.seal,
   theme: resolved.theme,
-  logo: { light: null, dark: null },
+  logo: { light: urls.urlOf(productId, resolved.logo.light), dark: urls.urlOf(productId, resolved.logo.dark) },
 });
 
 /**
@@ -34,7 +39,10 @@ const toPublic = (resolved: ResolvedWidgetAppearance): PublicWidgetAppearance =>
  */
 @Controller({ path: 'widget', version: '1' })
 export class PublicWidgetAppearanceController {
-  constructor(private readonly appearance: GetPublicWidgetAppearance) {}
+  constructor(
+    private readonly appearance: GetPublicWidgetAppearance,
+    @Inject(WIDGET_LOGO_URLS) private readonly urls: WidgetLogoUrls,
+  ) {}
 
   @Get('appearance')
   @UseGuards(WidgetAppearanceAddressGuard)
@@ -48,7 +56,7 @@ export class PublicWidgetAppearanceController {
     @Headers('if-none-match') ifNoneMatch: string | undefined,
     @Res({ passthrough: true }) response: AppearanceResponse,
   ): Promise<PublicWidgetAppearance | undefined> {
-    const body = toPublic(orProblem(await this.appearance.execute({ productKey })));
+    const body = toPublic(orProblem(await this.appearance.execute({ productKey })), this.urls);
     const etag = widgetAppearanceEtagOf(body);
     response.setHeader('ETag', etag);
     response.setHeader('Cache-Control', 'no-cache');

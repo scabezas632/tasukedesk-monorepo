@@ -8192,3 +8192,26 @@ export const publicWidgetAppearanceRead = async ( options?: Parameters<typeof ta
 
   }
 );}
+
+
+
+export const getPublicWidgetLogoReadUrl = (productId: string,
+    ref: string,) => {
+
+
+
+
+  return `/v1/widget/logos/${encodeURIComponent(String(productId))}/${encodeURIComponent(String(ref))}`
+}
+
+export const publicWidgetLogoRead = async (productId: string,
+    ref: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
+
+  return tasukeFetch<Blob>(getPublicWidgetLogoReadUrl(productId,ref),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
