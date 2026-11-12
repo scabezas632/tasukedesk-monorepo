@@ -120,6 +120,7 @@ export class MongoProductRepository implements ProductRepository {
       escalationNotice: doc.escalationNotice === null || doc.escalationNotice === undefined ? null : { enabled: doc.escalationNotice.enabled, template: doc.escalationNotice.template ?? null },
       satisfactionSurvey: doc.satisfactionSurvey === null || doc.satisfactionSurvey === undefined ? null : satisfactionSurveyOf(doc.satisfactionSurvey),
       widgetAppearance: widgetAppearanceOf(doc.widgetAppearance),
+      receivesInternalRequests: doc.receivesInternalRequests ?? false, // stored before ADR-0110: off
       sla: slaOf(doc.sla),
       slaTimeline: doc.slaTimeline === null || doc.slaTimeline === undefined ? null : copySlaTimeline({ enabledAt: doc.slaTimeline.enabledAt ?? null, calendarHistory: doc.slaTimeline.calendarHistory ?? [] }),
       slaPolicies: slaPoliciesOf(doc.slaPolicies),
@@ -155,6 +156,7 @@ export class MongoProductRepository implements ProductRepository {
                     excludedTopicIds: s.satisfactionSurvey.excludedTopicIds.map((id) => toBinary(id)),
                   },
             widgetAppearance: widgetAppearanceDocOf(s.widgetAppearance),
+            receivesInternalRequests: s.receivesInternalRequests,
             sla: slaDocOf(s.sla),
             slaTimeline: s.slaTimeline === null ? null : copySlaTimeline(s.slaTimeline),
             slaPolicies: slaPoliciesDocOf(s.slaPolicies),

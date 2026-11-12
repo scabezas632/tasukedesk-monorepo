@@ -233,6 +233,20 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       expect((await stored(configured)).toSnapshot().widgetAppearance).toEqual({ tasu: true, logo: { light: 'logo_light-3' } });
     });
 
+    it('persists whether a product receives internal requests (ADR-0110 §1), turns it off again, and keeps a product that never set it off', async () => {
+      const [receiving, plain] = [aProduct('TI', 'TI'), aProduct('FIN')];
+      receiving.configureInternalRequests(true, ctx);
+      expectOk(await world.repository.save(receiving));
+      expectOk(await world.repository.save(plain));
+      expect((await stored(receiving)).receivesInternalRequests).toBe(true);
+      expect((await stored(plain)).receivesInternalRequests).toBe(false);
+
+      const reloaded = await stored(receiving);
+      reloaded.configureInternalRequests(false, ctx);
+      expectOk(await world.repository.save(reloaded));
+      expect((await stored(receiving)).receivesInternalRequests).toBe(false);
+    });
+
     it('reads a product stored before ADR-0107, without a widget appearance, as inheriting everything', async () => {
       const { widgetAppearance: neverConfigured, ...legacy } = aProduct('IBU').toSnapshot();
       expect(neverConfigured).toBeNull();

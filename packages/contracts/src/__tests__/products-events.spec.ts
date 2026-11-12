@@ -23,6 +23,7 @@ const valid = {
   'products.escalation-notice-configured': { productId: ID },
   'products.satisfaction-survey-configured': { productId: ID },
   'products.widget-appearance-configured': { productId: ID },
+  'products.internal-requests-configured': { productId: ID },
   'products.sla-configured': { productId: ID },
   'products.sla-policy-created': { productId: ID, policyId: POLICY },
   'products.sla-policy-updated': { productId: ID, policyId: POLICY },

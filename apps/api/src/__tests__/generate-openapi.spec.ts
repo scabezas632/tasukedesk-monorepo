@@ -300,6 +300,10 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
       ['/v1/products/{productId}/sla/companies', 'get', 'slaPoliciesCompanies', '200', 'CompanySlaAssignmentList', ['401', '403', '404', '422', '500']],
       ['/v1/products/{productId}/sla/companies/{companyId}', 'put', 'slaPoliciesAssign', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/companies/{companyId}/sla-policies', 'get', 'slaPoliciesOfCompany', '200', 'CompanySlaPolicies', ['401', '403', '404', '422', '500']],
+      // ADR-0110 §1, §2: whether a product receives internal requests, and the products an agent may send one to.
+      ['/v1/products/{productId}/internal-requests', 'get', 'productsInternalRequests', '200', 'InternalRequestSettings', ['401', '403', '404', '500']],
+      ['/v1/products/{productId}/internal-requests', 'put', 'productsConfigureInternalRequests', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/internal-request-targets', 'get', 'internalRequestTargetsList', '200', 'InternalRequestTargetList', ['401', '403', '500']],
     ])('documents %s %s as %s: it answers %s (%s) and promises exactly the failures %j, all of them problems', async (path, method, operationId, status, schema, failures) => {
       const { paths, components } = await documentOf();
       const operation = paths[path]?.[method] as Operation;
@@ -315,7 +319,7 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
 
     it('names the request bodies and refuses unknown keys in them', async () => {
       const { components } = await documentOf();
-      for (const name of ['CreateProductRequest', 'ConfigureCustomerIdentityRequest', 'CreateTeamRequest', 'AddTeamMemberRequest', 'ChangeTeamLevelRequest', 'RenameProductRequest', 'RenameTeamRequest', 'AddStatusRequest', 'RenameStatusRequest', 'SetDefaultNewStatusRequest', 'PublishWorkflowVersionRequest', 'AddTopicRequest', 'RenameTopicRequest', 'CreateCompanyRequest', 'AddCompanyDomainRequest', 'LinkContactCompanyRequest', 'CreateSlaPolicyRequest', 'UpdateSlaPolicyRequest', 'SetDefaultSlaPolicyRequest', 'AssignCompanySlaPolicyRequest']) expect(components.schemas[name]?.additionalProperties, name).toBe(false);
+      for (const name of ['CreateProductRequest', 'ConfigureCustomerIdentityRequest', 'CreateTeamRequest', 'AddTeamMemberRequest', 'ChangeTeamLevelRequest', 'RenameProductRequest', 'RenameTeamRequest', 'AddStatusRequest', 'RenameStatusRequest', 'SetDefaultNewStatusRequest', 'PublishWorkflowVersionRequest', 'AddTopicRequest', 'RenameTopicRequest', 'CreateCompanyRequest', 'AddCompanyDomainRequest', 'LinkContactCompanyRequest', 'CreateSlaPolicyRequest', 'UpdateSlaPolicyRequest', 'SetDefaultSlaPolicyRequest', 'AssignCompanySlaPolicyRequest', 'ConfigureInternalRequestsRequest']) expect(components.schemas[name]?.additionalProperties, name).toBe(false);
     });
 
     // R3 (ADR-0044): every route under the origin check can answer 403 ORIGIN_NOT_ALLOWED, so the document says so for each.

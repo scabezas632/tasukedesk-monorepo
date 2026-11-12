@@ -369,6 +369,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   ],
   'PUT /v1/products/{productId}/satisfaction-survey': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/satisfaction-survey`, NOT_FOUND, SATISFACTION_SURVEY_PUT)],
   'GET /v1/products/{productId}/widget-appearance': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/widget-appearance`, NOT_FOUND)],
+  // ADR-0110 §1, §2: B's product receives internal requests (set up below), yet it is never a target in A, and its flag is nobody's to read or change from A.
+  'GET /v1/products/{productId}/internal-requests': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/internal-requests`, NOT_FOUND)],
+  'PUT /v1/products/{productId}/internal-requests': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/internal-requests`, NOT_FOUND, { receivesInternalRequests: false })],
+  'GET /v1/internal-request-targets': () => [answering(probe('attacker', 'GET', '/v1/internal-request-targets', 200), { items: [] })],
   'PUT /v1/products/{productId}/widget-appearance': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/widget-appearance`, NOT_FOUND, { radius: 4 })],
   // ADR-0107 §21: B's product is not found before any upload is decoded.
   'PUT /v1/products/{productId}/widget-appearance/logos/{theme}': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/widget-appearance/logos/light`, NOT_FOUND)],
@@ -750,6 +754,9 @@ describe.each<[string, WorldLocation]>([
       expect(own.items.map((item) => item.id)).toEqual([b.ticketId]);
     }
     expect(((await b.http.get(`/v1/products/${b.productId}/company-tags`).set(bossOfB).expect(200)).body as { items: unknown[] }).items).toHaveLength(1);
+    // B's product receives internal requests and is B's own target: A's empty list of targets is the tenancy, never a product that does not receive them.
+    await b.http.put(`/v1/products/${b.productId}/internal-requests`).set(bossOfB).send({ receivesInternalRequests: true }).expect(204);
+    expect(((await b.http.get('/v1/internal-request-targets').set(bossOfB).expect(200)).body as { items: Array<{ id: string }> }).items.map((item) => item.id)).toEqual([b.productId]);
     expect((await b.http.get('/v1/installation/attachment-retention/preview?days=30&startsFrom=UPLOADED').set(bossOfB).expect(200)).body).toEqual(ONE_SIGNATURE_FILE);
     attacker = await world.tokenOf('a', a.bossId);
     ROUTES['POST /v1/auth/exchange'] = () => [probe('anonymous', 'POST', '/v1/auth/exchange', 401, { subjectToken: subjectTokens.exchange })];

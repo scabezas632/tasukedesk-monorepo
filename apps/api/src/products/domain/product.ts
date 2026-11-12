@@ -54,6 +54,8 @@ export interface ProductSnapshot {
    * (and on a product stored before ADR-0107): everything inherits from the organization. Configuration, not personal data.
    */
   widgetAppearance: WidgetAppearanceOptions | null;
+  /** ADR-0110 §1: whether the product is a target of internal requests from the tickets of the other products. Off for a new product and one stored before. */
+  receivesInternalRequests: boolean;
   /**
    * The SLA of the product (ADR-0058): calendar, targets and flags. Seeded ON with the defaults by `CreateProduct`; `null` for a product stored before
    * ADR-0058, whose SLA is off until a PRODUCT_ADMIN configures it. Configuration, not personal data.
@@ -110,6 +112,7 @@ export const ACKNOWLEDGEMENT_CONFIGURED = 'products.acknowledgement-configured';
 export const ESCALATION_NOTICE_CONFIGURED = 'products.escalation-notice-configured';
 export const SATISFACTION_SURVEY_CONFIGURED = 'products.satisfaction-survey-configured';
 export const WIDGET_APPEARANCE_CONFIGURED = 'products.widget-appearance-configured';
+export const INTERNAL_REQUESTS_CONFIGURED = 'products.internal-requests-configured';
 export const SLA_CONFIGURED = 'products.sla-configured';
 export const SLA_POLICY_CREATED = 'products.sla-policy-created';
 export const SLA_POLICY_UPDATED = 'products.sla-policy-updated';
@@ -149,17 +152,18 @@ export class Product extends AggregateRoot<string> {
     const id = ctx.nextId();
     // ADR-0060 §8.1: born with one policy, «Estándar», the default, with the default targets; it takes the product's id, as a product stored before the policies does.
     const slaPolicies = initialSlaPolicySet(id, sla.unwrap());
-    const product = new Product({ id, version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, signatureFiles: [], acknowledgement: null, escalationNotice: null, satisfactionSurvey: null, widgetAppearance: null, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarHistory: [] }, slaPolicies });
+    const product = new Product({ id, version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, signatureFiles: [], acknowledgement: null, escalationNotice: null, satisfactionSurvey: null, widgetAppearance: null, receivesInternalRequests: false, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarHistory: [] }, slaPolicies });
     product.record(eventOf(PRODUCT_CREATED, { type: 'Product', id: product.id, productId: product.id }, { productId: product.id, prefix: input.prefix }, ctx));
     return Ok(product);
   }
 
   /**
-   * `replySettings`, `acknowledgement`, `escalationNotice`, `widgetAppearance` and `sla` may be left out: a product that never configured them (and the stores and
-   * fixtures of before ADR-0048, ADR-0050, ADR-0053, ADR-0058 and ADR-0107) use the defaults, with the SLA off and the widget appearance inherited.
+   * `replySettings`, `acknowledgement`, `escalationNotice`, `widgetAppearance`, `receivesInternalRequests` and `sla` may be left out: a product that never configured them
+   * (and the stores and fixtures of before ADR-0048, ADR-0050, ADR-0053, ADR-0058, ADR-0107 and ADR-0110) use the defaults, with the SLA off, the widget appearance
+   * inherited and no internal requests.
    */
   static fromSnapshot(
-    snapshot: Omit<ProductSnapshot, 'replySettings' | 'signatureFiles' | 'acknowledgement' | 'escalationNotice' | 'satisfactionSurvey' | 'widgetAppearance' | 'sla' | 'slaTimeline' | 'slaPolicies'> & {
+    snapshot: Omit<ProductSnapshot, 'replySettings' | 'signatureFiles' | 'acknowledgement' | 'escalationNotice' | 'satisfactionSurvey' | 'widgetAppearance' | 'receivesInternalRequests' | 'sla' | 'slaTimeline' | 'slaPolicies'> & {
       readonly sla?: ProductSlaSettings | null;
       readonly slaPolicies?: SlaPolicySet | null;
       readonly slaTimeline?: SlaTimeline | null;
@@ -169,6 +173,7 @@ export class Product extends AggregateRoot<string> {
       readonly escalationNotice?: EscalationNoticeSettings | null;
       readonly satisfactionSurvey?: SatisfactionSurveySettings | null;
       readonly widgetAppearance?: WidgetAppearanceOptions | null;
+      readonly receivesInternalRequests?: boolean;
     },
   ): Product {
     return new Product({
@@ -180,6 +185,7 @@ export class Product extends AggregateRoot<string> {
       escalationNotice: snapshot.escalationNotice === null || snapshot.escalationNotice === undefined ? null : { ...snapshot.escalationNotice },
       satisfactionSurvey: snapshot.satisfactionSurvey === null || snapshot.satisfactionSurvey === undefined ? null : { ...snapshot.satisfactionSurvey, lowRatingReasons: [...snapshot.satisfactionSurvey.lowRatingReasons] },
       widgetAppearance: snapshot.widgetAppearance === null || snapshot.widgetAppearance === undefined ? null : copyAppearance(snapshot.widgetAppearance),
+      receivesInternalRequests: snapshot.receivesInternalRequests ?? false,
       sla: snapshot.sla === null || snapshot.sla === undefined ? null : copySlaSettings(snapshot.sla),
       slaTimeline: snapshot.slaTimeline === null || snapshot.slaTimeline === undefined ? null : copySlaTimeline(snapshot.slaTimeline),
       slaPolicies: snapshot.slaPolicies === null || snapshot.slaPolicies === undefined ? null : copySlaPolicySet(snapshot.slaPolicies),
@@ -360,6 +366,21 @@ export class Product extends AggregateRoot<string> {
     this.state = { ...this.state, widgetAppearance: next };
     this.record(eventOf(WIDGET_APPEARANCE_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
     return Ok(undefined);
+  }
+
+  /** ADR-0110 §1: whether the product appears among the targets of an internal request. Off until a PRODUCT_ADMIN turns it on. */
+  get receivesInternalRequests(): boolean {
+    return this.state.receivesInternalRequests;
+  }
+
+  /**
+   * ADR-0110 §1: turns on or off whether the product receives internal requests; independent of whether it takes tickets of customers. The same value changes
+   * nothing and records nothing. The event says that it changed (the id only), as every setting of a product.
+   */
+  configureInternalRequests(receives: boolean, ctx: DomainContext): void {
+    if (this.state.receivesInternalRequests === receives) return;
+    this.state = { ...this.state, receivesInternalRequests: receives };
+    this.record(eventOf(INTERNAL_REQUESTS_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
   }
 
   /**

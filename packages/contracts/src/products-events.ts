@@ -32,6 +32,8 @@ export const productsEventSchemas = {
   'products.satisfaction-survey-configured': z.strictObject({ productId: id }),
   /** ADR-0107 §17: a PRODUCT_ADMIN changed the product's widget appearance (colours, radius, font, variant, flags, theme, logos): that it changed, never the values. */
   'products.widget-appearance-configured': z.strictObject({ productId: id }),
+  /** ADR-0110 §1: a PRODUCT_ADMIN turned on or off whether the product receives internal requests: that it changed, as every setting of a product. */
+  'products.internal-requests-configured': z.strictObject({ productId: id }),
   /** ADR-0058: a PRODUCT_ADMIN changed the SLA of the product (on/off, calendar, targets, ON_HOLD pause): that it changed, never what it is. */
   'products.sla-configured': z.strictObject({ productId: id }),
   /** ADR-0060: SLA policies of a product. Ids only: the name of a policy and its targets are configuration the audit trail does not keep. */

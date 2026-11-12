@@ -60,6 +60,8 @@ export interface ProductDoc extends VersionedDoc {
   satisfactionSurvey?: SatisfactionSurveyDoc | null;
   /** ADR-0107 §17, §22: the product's own widget options; absent or `null` until configured (and on a product stored before ADR-0107): everything inherits. */
   widgetAppearance?: WidgetAppearanceDoc | null;
+  /** ADR-0110 §1: whether the product receives internal requests; absent on a product stored before it, which reads as off (no migration). */
+  receivesInternalRequests?: boolean;
   /** ADR-0058: the SLA of the product, as the domain normalized it; absent or `null` on a product stored before ADR-0058 (off). Configuration, not personal data. */
   sla?: SlaDoc | null;
   /** ADR-0059: when the SLA was last enabled and the calendar its last change replaced; absent or `null` on a product stored before (none of either). */
@@ -266,6 +268,7 @@ export const ProductSchema = new Schema<ProductDoc>(
     escalationNotice: { type: AcknowledgementSchema, required: false, default: null },
     satisfactionSurvey: { type: SatisfactionSurveySchema, required: false, default: null },
     widgetAppearance: { type: WidgetAppearanceSchema, required: false, default: null },
+    receivesInternalRequests: { type: Boolean, required: false, default: false },
     sla: { type: SlaSchema, required: false, default: null },
     slaPolicies: { type: SlaPoliciesSchema, required: false, default: null },
     slaTimeline: {

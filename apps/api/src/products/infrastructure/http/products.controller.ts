@@ -2,6 +2,8 @@ import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nest
 import { productSlaSchema, updateProductSlaRequestSchema, acknowledgementSettingsSchema, configureAcknowledgementRequestSchema, configureEscalationNoticeRequestSchema, escalationNoticeSettingsSchema, configureSatisfactionSurveyRequestSchema, satisfactionSurveySettingsSchema, satisfactionSurveyMetricsQuerySchema, satisfactionSurveyMetricsSchema, satisfactionSurveyBreakdownQuerySchema, satisfactionSurveyBreakdownSchema, configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, replySettingsSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema, renameProductRequestSchema } from '@tasuke/contracts';
 import type { ProductSla, UpdateProductSlaRequest, AcknowledgementSettings, EscalationNoticeSettings, ConfigureSatisfactionSurveyRequest, SatisfactionSurveySettings, SatisfactionSurveyMetrics, SatisfactionSurveyMetricsQuery, SatisfactionSurveyBreakdown, SatisfactionSurveyBreakdownQuery, ConfigureCustomerIdentityRequest, ConfigureReplySettingsRequest, CreateProductRequest, ReplySettings, ListProductsQuery, Product, ProductCreated, ProductList, RenameProductRequest } from '@tasuke/contracts';
 import { ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { configureInternalRequestsRequestSchema, internalRequestSettingsSchema } from '@tasuke/contracts';
+import type { ConfigureInternalRequestsRequest, InternalRequestSettings } from '@tasuke/contracts';
 import { productWidgetAppearanceSchema, validationProblemDetailsSchema, widgetAppearanceContrastProblemSchema, widgetAppearanceOptionsSchema } from '@tasuke/contracts';
 import type { ProductWidgetAppearance, WidgetAppearanceOptions } from '@tasuke/contracts';
 import { z } from 'zod';
@@ -18,6 +20,7 @@ import { GetEscalationNotice } from '../../application/escalation-notice-setting
 import { NoticeSettingsMovedToAutomationRulesError } from '../../domain/product.errors.js';
 import { Err } from '../../../shared/kernel/result.js';
 import { ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings } from '../../application/satisfaction-survey-settings.js';
+import { ConfigureInternalRequests, GetInternalRequestSettings } from '../../application/internal-request-settings.js';
 import { ConfigureProductWidgetAppearance, GetProductWidgetAppearance } from '../../application/product-widget-appearance.js';
 import type { ProductWidgetAppearanceView } from '../../application/product-widget-appearance.js';
 import { GetSatisfactionSurveyBreakdown } from '../../../analytics/application/get-satisfaction-survey-breakdown.js';
@@ -85,6 +88,8 @@ export class ProductsController {
     private readonly renameProduct: RenameProduct,
     private readonly getWidgetAppearance: GetProductWidgetAppearance,
     private readonly configureWidgetAppearanceOf: ConfigureProductWidgetAppearance,
+    private readonly configureInternalRequestsOf: ConfigureInternalRequests,
+    private readonly getInternalRequestSettings: GetInternalRequestSettings,
   ) {}
 
   /**
@@ -272,6 +277,31 @@ export class ProductsController {
     @CurrentActor() actor: AgentActorRef,
   ): Promise<void> {
     orProblem(await this.configureSatisfactionSurveyOf.execute({ actor, productId: path.productId, ...body }));
+  }
+
+  /** ADR-0110 §1: whether the product receives internal requests from the tickets of the other products, read by every agent with a role in it (off until turned on). */
+  @Get(':productId/internal-requests')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(internalRequestSettingsSchema)
+  @ApiProblems(401, 403, 404, 500)
+  async internalRequests(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<InternalRequestSettings> {
+    return { ...orProblem(await this.getInternalRequestSettings.execute({ actor, productId: path.productId })) };
+  }
+
+  /**
+   * ADR-0110 §1: the PRODUCT_ADMIN of the product turns «Recibe solicitudes internas» on or off; only then does it appear among the targets of an internal request
+   * (`GET /v1/internal-request-targets`). The same value writes nothing. Audited.
+   */
+  @Put(':productId/internal-requests')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The product receives internal requests, or no longer does' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async configureInternalRequests(
+    @Param({ schema: productPath }) path: ProductPath,
+    @Body({ schema: configureInternalRequestsRequestSchema }) body: ConfigureInternalRequestsRequest,
+    @CurrentActor() actor: AgentActorRef,
+  ): Promise<void> {
+    orProblem(await this.configureInternalRequestsOf.execute({ actor, productId: path.productId, receivesInternalRequests: body.receivesInternalRequests }));
   }
 
   /**

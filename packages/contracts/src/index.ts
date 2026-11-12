@@ -231,6 +231,8 @@ export { CANVAS_ANCHOR_VALUES, CANVAS_EDGE_SHAPE_VALUES, moveWorkflowCanvasNodeR
 export type {
   MoveWorkflowCanvasNodeRequest, StyleWorkflowCanvasEdgeRequest, WorkflowCanvas, WorkflowCanvasAnchor, WorkflowCanvasEdge, WorkflowCanvasEdgeShape,
 } from './workflow-canvas.js';
+export { configureInternalRequestsRequestSchema, internalRequestSettingsSchema, internalRequestTargetListSchema, internalRequestTargetSchema, internalRequestTargetTopicSchema } from './internal-requests.js';
+export type { ConfigureInternalRequestsRequest, InternalRequestSettings, InternalRequestTarget, InternalRequestTargetList, InternalRequestTargetTopic } from './internal-requests.js';
 export { addTopicRequestSchema, customerTopicListSchema, customerTopicSchema, listTopicsQuerySchema, MAX_TOPIC_DEPTH, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema } from './topics.js';
 export type { AddTopicRequest, CustomerTopic, CustomerTopicList, ListTopicsQuery, MoveTopicRequest, RenameTopicRequest, Topic, TopicCreated, TopicList } from './topics.js';
 export {
