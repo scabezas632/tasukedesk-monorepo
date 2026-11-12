@@ -3,9 +3,10 @@ import { css } from 'lit';
 /**
  * The dark defaults (ADR-0097), shared by `theme="dark"` and by `theme="auto"` on a dark system. Only the `--_default-*` names change, so the
  * host's `--tasuke-*` still win; `--_danger`, `--_seal` and the shadow are private. Contrast of every pair: `__tests__/themes.spec.ts`.
- * It must not declare `--_edge`: the launcher reuses that name for its own spacing, and this selector would beat it.
+ * It must not declare `--_edge`: the launcher reuses that name for its own spacing, and this selector would beat it. A product whose appearance asks for a
+ * dark or auto theme reuses it for an element without a `theme` attribute (`appearance-sheet.ts`). It also swaps which header logo shows (ADR-0107 point 21).
  */
-const dark = css`
+export const darkDefaults = css`
   --_default-accent: #a5b4fc;
   --_default-accent-ink: #12172b;
   --_default-ink: #e8eaf4;
@@ -13,8 +14,11 @@ const dark = css`
   --_danger: #fda29b;
   --_seal: #f0705f;
   --_shadow-ink: #000000;
+  --_logo-light: none;
+  --_logo-dark: block;
   color-scheme: dark;
 `;
+const dark = darkDefaults;
 
 /**
  * The only place where the widget writes colours, fonts and radii. The `theme` attribute picks the defaults (`light` when absent or unknown, `dark`, or `auto`, which
@@ -33,6 +37,9 @@ const dark = css`
  * - `--tasuke-header-bg` / `--tasuke-header-ink`: the fill and the text of the panel header (ADR-0107 points 2 and 15), the accent and its ink by default. A plain
  *   header is `--tasuke-header-bg: var(--tasuke-surface)` with the ink as `--tasuke-header-ink`.
  *
+ * Between the host's value and the default sits the product's appearance (ADR-0107 points 19 and 22): `appearance-sheet.ts` writes it as private
+ * `--_product-*` names on `:host`, so a public property set anywhere by the host still wins.
+ *
  * The private `--_*` names are internal and may change; hosts style through the public ones and `::part`.
  */
 export const theme = css`
@@ -43,23 +50,27 @@ export const theme = css`
     --_default-surface: #ffffff;
     --_shadow-ink: var(--_ink);
 
-    --_accent: var(--tasuke-accent, var(--_default-accent));
-    --_accent-ink: var(--tasuke-accent-ink, var(--_default-accent-ink));
-    --_ink: var(--tasuke-ink, var(--_default-ink));
-    --_surface: var(--tasuke-surface, var(--_default-surface));
+    /* ADR-0107 points 19 and 22: the host's --tasuke-*, then the product's appearance (--_product-*, appearance-sheet.ts), then the Tasuke default. */
+    --_accent: var(--tasuke-accent, var(--_product-accent, var(--_default-accent)));
+    --_accent-ink: var(--tasuke-accent-ink, var(--_product-accent-ink, var(--_default-accent-ink)));
+    --_ink: var(--tasuke-ink, var(--_product-ink, var(--_default-ink)));
+    --_surface: var(--tasuke-surface, var(--_product-surface, var(--_default-surface)));
     --_font: var(--tasuke-font);
     --_font-heading: var(--tasuke-font-heading, var(--tasuke-font));
-    --_radius: var(--tasuke-radius, 10px);
+    --_radius: var(--tasuke-radius, var(--_product-radius, 10px));
     --_radius-sm: min(var(--_radius), 6px);
     --_radius-card: min(var(--_radius) * 1.6, var(--_radius) + 6px);
     --_radius-control: min(var(--_radius) * 1.2, var(--_radius) + 2px);
-    --_header-bg: var(--tasuke-header-bg, var(--_accent));
-    --_header-ink: var(--tasuke-header-ink, var(--_accent-ink));
+    --_header-bg: var(--tasuke-header-bg, var(--_product-header-bg, var(--_accent)));
+    --_header-ink: var(--tasuke-header-ink, var(--_product-header-ink, var(--_accent-ink)));
+    /* Which of the product's two header logos shows; the dark defaults swap them. */
+    --_logo-light: block;
+    --_logo-dark: none;
 
     --_muted: color-mix(in srgb, var(--_ink) 70%, var(--_surface));
     --_line: color-mix(in srgb, var(--_ink) 13%, var(--_surface));
     /* The edge of fields, selects and status labels (WCAG 1.4.11: 3:1 against the surface). 51% ink is the least share at 3.4:1 on the Tasuke pair: 3.5:1. */
-    --_edge: var(--tasuke-edge, color-mix(in srgb, var(--_ink) 51%, var(--_surface)));
+    --_edge: var(--tasuke-edge, var(--_product-edge, color-mix(in srgb, var(--_ink) 51%, var(--_surface))));
     --_sunken: color-mix(in srgb, var(--_ink) 4%, var(--_surface));
     /* The ground of the panel, under its cards: mixed from ink and surface like every neutral, never a grey of its own. */
     --_ground: color-mix(in srgb, var(--_ink) 5%, var(--_surface));

@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { CustomerTicketListItem, CustomerTicketView } from '@tasuke/sdk';
+import type { CustomerTicketListItem, CustomerTicketView, PublicWidgetAppearance } from '@tasuke/sdk';
 
 export interface StubbedCall {
   readonly method: string;
@@ -20,17 +20,22 @@ export const respond = {
   problem,
 };
 
+const APPEARANCE_PATH = '/v1/widget/appearance';
+
 /**
  * Replaces `fetch` for one test. `routes` maps "METHOD /path" (query included when it matters, else matched on the path) to
- * an answer; each route answers in order and repeats its last answer. Unknown routes answer 404.
+ * an answer; each route answers in order and repeats its last answer. Unknown routes answer 404. The appearance read is recorded in
+ * `appearanceCalls`, not in `calls`.
  */
 export function stubApi(routes: Record<string, Answer | Answer[]>) {
   const calls: StubbedCall[] = [];
+  const appearanceCalls: StubbedCall[] = [];
   const queues = new Map(Object.entries(routes).map(([key, answer]) => [key, Array.isArray(answer) ? [...answer] : [answer]]));
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
     const call: StubbedCall = { method: init?.method ?? 'GET', path: `${url.pathname}${url.search}`, body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined };
-    calls.push(call);
+    // Every element reads its product's appearance on connect (ADR-0107 point 18): kept apart, so the calls of a view stay what the view asks for.
+    (url.pathname === APPEARANCE_PATH ? appearanceCalls : calls).push(call);
     const queue = queues.get(`${call.method} ${call.path}`) ?? queues.get(`${call.method} ${url.pathname}`);
     if (queue === undefined || queue.length === 0) return problem(404, 'NOT_FOUND');
     const answer = queue.length > 1 ? queue.shift() : queue[0];
@@ -38,7 +43,7 @@ export function stubApi(routes: Record<string, Answer | Answer[]>) {
     return Promise.resolve(typeof answer === 'function' ? answer(call) : answer.clone());
   });
   vi.stubGlobal('fetch', fetch);
-  return { calls, fetch };
+  return { calls, appearanceCalls, fetch };
 }
 
 export const ids = {
@@ -106,3 +111,22 @@ export function recordEvents(...names: string[]): Array<{ type: string; detail: 
   for (const name of names) document.addEventListener(name, (event) => seen.push({ type: event.type, detail: (event as CustomEvent).detail }));
   return seen;
 }
+
+/** One palette of a resolved appearance, with the header on the accent and the default edge. */
+export const paletteOf = (accent: string) => ({ accent, accentInk: '#ffffff', ink: '#111827', surface: '#ffffff', edge: '#868991', headerBackground: accent, headerInk: '#ffffff' });
+
+/** A resolved appearance as `GET /v1/widget/appearance` answers it (ADR-0107 point 18): a teal accent, everything else the Tasuke default. */
+export const anAppearance = (overrides: Partial<PublicWidgetAppearance> = {}): PublicWidgetAppearance => ({
+  colors: {
+    light: paletteOf('#0f766e'),
+    dark: { ...paletteOf('#5eead4'), accentInk: '#12172b', headerInk: '#12172b', ink: '#e8eaf4', surface: '#12172b', edge: '#7f8392' },
+  },
+  font: 'brand',
+  logo: { light: null, dark: null },
+  radius: 10,
+  seal: true,
+  tasu: true,
+  theme: 'light',
+  variant: 'case',
+  ...overrides,
+});

@@ -672,10 +672,10 @@ export class TasukeTicketThread extends TasukeElement {
 
   /**
    * ADR-0043 and ADR-0107 point 3: the number and the opening day, the customer's own subject as the title, then the status block: the label of the status
-   * category and what it means for the customer. The seal stamps a solved request (brand layer).
+   * category and what it means for the customer. The seal stamps a solved request (brand layer and `seal` on); without it, the label and the line still say it is solved.
    */
   private renderCase(ticket: CustomerTicketView): TemplateResult {
-    const solved = ticket.statusCategory === 'SOLVED' && this.brandOn;
+    const solved = ticket.statusCategory === 'SOLVED' && this.sealOn;
     return html`<header class="card raised case" part="header case-card">
       <div class="case-top">
         <div class="case-head">

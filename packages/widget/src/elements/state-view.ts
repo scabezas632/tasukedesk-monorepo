@@ -37,7 +37,7 @@ const bones = (shape: SkeletonShape): TemplateResult => {
 
 /**
  * Loading, empty and error states. Loading is a skeleton with the shape of the view, hidden from assistive technology, which hears «Cargando…». Tasu appears only
- * in the empty and error states, and only with the brand layer on; the sentence always says the moment, so the art is decorative (`alt=""`).
+ * in the empty and error states, and only with the brand layer and `tasu` on; the sentence always says the moment, so the art is decorative (`alt=""`).
  */
 export function renderState(element: TasukeElement, view: StateView): TemplateResult {
   if (view.kind === 'loading') {
@@ -47,7 +47,7 @@ export function renderState(element: TasukeElement, view: StateView): TemplateRe
       <div class="skeleton" aria-hidden="true">${bones(shape)}</div>
     </div>`;
   }
-  const pose = element.brandOn ? poseOf(view) : undefined;
+  const pose = element.tasuOn ? poseOf(view) : undefined;
   const art = pose === undefined ? nothing : html`<img part="tasu" class="tasu" src=${TASU_ART[pose]} alt="" width="96" height="96" />`;
   if (view.kind === 'empty') {
     return html`<div class="state" part="state">

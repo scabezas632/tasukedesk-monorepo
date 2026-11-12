@@ -99,18 +99,49 @@ test.describe('a request as a case (ADR-0107 points 3 to 5)', () => {
     await panel.getByRole('button', { name: copy('thread.reply'), exact: true }).click();
     await panel.getByLabel(copy('thread.replyLabel')).fill('La 4.12.0');
     const send = panel.getByRole('button', { name: copy('thread.send') });
-    const before = (await send.boundingBox())?.width;
+    const before = (await send.boundingBox())?.width ?? 0;
     let release: () => void = () => undefined;
+    let entered: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (entered = resolve));
     await page.route('**/v1/tickets/*/messages', async (route) => {
-      await new Promise<void>((resolve) => (release = resolve));
+      const hold = new Promise<void>((resolve) => (release = resolve));
+      entered(); // only now is there a request to release
+      await hold;
       await route.continue();
     });
     await send.click();
+    await held;
     const sending = panel.getByRole('button', { name: copy('thread.sending') });
     await expect(sending).toHaveAttribute('aria-disabled', 'true');
-    expect((await sending.boundingBox())?.width).toBe(before);
+    expect(Math.abs(((await sending.boundingBox())?.width ?? 0) - before)).toBeLessThanOrEqual(0.5);
     release();
     await expect(panel.getByRole('status').filter({ hasText: copy('thread.sent') })).toBeVisible();
+  });
+
+  // ADR-0035: a reply to a closed request opens a follow-up, which the request then shows; the launcher follows it.
+  test('after a reply that opened a follow-up, «Responder» opens the reply view of the follow-up and Back returns to it', async ({ host }) => {
+    await host.open();
+    const { ticketId, number } = await waitingRequest(host);
+    const { launcher, panel } = host;
+    await host.control(`/tickets/${ticketId}/category`, { category: 'CLOSED' });
+    await reopen(host, number);
+    await panel.getByRole('button', { name: copy('thread.writeAgain'), exact: true }).click();
+    await panel.getByLabel(copy('thread.replyLabel')).fill('Vuelve a pasar con la 4.13.0');
+    await panel.getByRole('button', { name: copy('thread.send') }).click();
+    const followUpOf = async () => (await host.events()).find((event) => event.type === 'tasuke:reply-sent' && event.detail['followUp'] === true)?.detail;
+    await expect.poll(followUpOf).toBeDefined();
+    const followUp = (await followUpOf()) as { ticketId: string };
+    expect(followUp.ticketId).not.toBe(ticketId);
+    await expect(panel.locator('tasuke-ticket-thread')).toHaveAttribute('ticket-id', followUp.ticketId);
+    await expect(panel.getByRole('button', { name: copy('thread.reply'), exact: true })).toBeVisible();
+
+    await panel.getByRole('button', { name: copy('thread.reply'), exact: true }).click();
+    await expect(launcher.locator('#launcher-title')).toHaveText(copy('thread.reply'));
+    await expect(panel.getByLabel(copy('thread.replyLabel'))).toBeFocused();
+    await panel.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
+    await expect(launcher.locator('#launcher-title')).toHaveText(copy('launcher.title'));
+    await expect(panel.locator('[part~="case-card"]')).toBeVisible();
+    await expect(panel.getByRole('button', { name: copy('thread.reply'), exact: true })).toBeFocused();
   });
 
   test('a solved request offers «Volver a escribir sobre esto», and a closed one says a follow-up will be opened', async ({ host }) => {

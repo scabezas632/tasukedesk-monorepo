@@ -135,6 +135,7 @@ describe('themes', () => {
     ]);
   });
 
+  // ADR-0107 point 19: the product's appearance sits between the two (appearance-sheet.ts), so the host's value still wins over it.
   it('let the public properties win in every theme: a theme changes only the defaults', () => {
     for (const [token, fallback] of [
       ['--_accent', '--tasuke-accent'],
@@ -142,7 +143,8 @@ describe('themes', () => {
       ['--_ink', '--tasuke-ink'],
       ['--_surface', '--tasuke-surface'],
     ] as const) {
-      expect(value(light, token)).toBe(`var(${fallback}, var(--_default-${fallback.replace('--tasuke-', '')}))`);
+      const role = fallback.replace('--tasuke-', '');
+      expect(value(light, token)).toBe(`var(${fallback}, var(--_product-${role}, var(--_default-${role})))`);
       expect(dark, token).not.toMatch(new RegExp(`${token}:`));
     }
     expect(dark).not.toContain('--tasuke-');
@@ -150,14 +152,14 @@ describe('themes', () => {
 
   // ADR-0107 point 15: two public properties for the header, defaulting to the accent and its ink; a plain header is `--tasuke-header-bg: var(--tasuke-surface)`.
   it('fill the header with the accent and its ink unless the host sets --tasuke-header-bg and --tasuke-header-ink', () => {
-    expect(value(light, '--_header-bg')).toBe('var(--tasuke-header-bg, var(--_accent))');
-    expect(value(light, '--_header-ink')).toBe('var(--tasuke-header-ink, var(--_accent-ink))');
+    expect(value(light, '--_header-bg')).toBe('var(--tasuke-header-bg, var(--_product-header-bg, var(--_accent)))');
+    expect(value(light, '--_header-ink')).toBe('var(--tasuke-header-ink, var(--_product-header-ink, var(--_accent-ink)))');
     expect(dark).not.toMatch(/--_header-/);
   });
 
   // ADR-0107 point 7: cards 16 and controls 12 on the Tasuke radius of 10, both derived from --tasuke-radius, so a square host (0) stays square.
   it('derive the radius of cards and controls from --tasuke-radius', () => {
-    expect(value(light, '--_radius')).toBe('var(--tasuke-radius, 10px)');
+    expect(value(light, '--_radius')).toBe('var(--tasuke-radius, var(--_product-radius, 10px))');
     expect(value(light, '--_radius-card')).toBe('min(var(--_radius) * 1.6, var(--_radius) + 6px)');
     expect(value(light, '--_radius-control')).toBe('min(var(--_radius) * 1.2, var(--_radius) + 2px)');
   });

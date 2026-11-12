@@ -1,13 +1,14 @@
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { copy, expect, test } from './support/fixtures.ts';
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
+import { DEFAULT_APPEARANCE } from '../dev/fake-api.ts';
 
 /**
  * Pictures for design review, not assertions about behavior: `E2E_SCREENSHOTS=1 corepack pnpm turbo run test:e2e
  * --filter=@tasuke/widget` writes them to packages/widget/.impeccable/review/ (git-ignored), or to WIDGET_SHOTS_DIR. They use
  * the demo host page and its seeded demo customer (dev/demo-seed.ts): Tasuke defaults, and the fictional «Ruta Cargo» theme
- * with the brand layer off.
+ * with the brand layer off, and a fictional product appearance (ADR-0107 points 18 and 21: an accent of its own and a logo per theme).
  */
 test.skip(process.env['E2E_SCREENSHOTS'] !== '1', 'screenshots are taken on request (E2E_SCREENSHOTS=1)');
 const directory = process.env['WIDGET_SHOTS_DIR'] ?? fileURLToPath(new URL('../.impeccable/review/', import.meta.url));
@@ -90,5 +91,45 @@ test('desktop and phone, default: a new request with the path of its topic, and 
     await launcher.getByRole('button', { name: copy('newTicket.submit') }).click();
     await expect(launcher.locator('[part~="sent"]')).toBeVisible();
     await page.screenshot({ path: `${directory}/${device}-default-sent.png` });
+  }
+});
+
+/** A fictional wordmark, light and dark, as the product would upload it (here an SVG: the real API only serves re-encoded raster logos). */
+const wordmark = (ink: string, mark: string): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="72" viewBox="0 0 300 72"><rect x="4" y="12" width="48" height="48" rx="12" fill="${mark}"/><text x="66" y="48" font-family="Georgia, serif" font-size="34" font-weight="700" fill="${ink}">Obralia</text></svg>`;
+
+test('desktop and phone, product appearance: an accent and a logo of the product, in light and dark', async ({ page }) => {
+  await page.route('**/v1/widget/appearance', (route: Route) => {
+    const base = new URL(route.request().url()).origin;
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ...DEFAULT_APPEARANCE,
+        colors: {
+          light: { ...DEFAULT_APPEARANCE.colors.light, accent: '#0f766e', headerBackground: '#ffffff', headerInk: '#111827' },
+          dark: { ...DEFAULT_APPEARANCE.colors.dark, accent: '#5eead4', headerBackground: '#5eead4' },
+        },
+        radius: 6,
+        theme: 'auto', // the product's own theme: the demo page sets no theme attribute
+        logo: { light: `${base}/v1/widget/logos/demo/light`, dark: `${base}/v1/widget/logos/demo/dark` },
+      }),
+    });
+  });
+  await page.route('**/v1/widget/logos/**', (route: Route) =>
+    route.fulfill({ status: 200, contentType: 'image/svg+xml', body: route.request().url().endsWith('dark') ? wordmark('#12172b', '#12172b') : wordmark('#111827', '#0f766e') }),
+  );
+  for (const [device, viewport] of Object.entries(viewports)) {
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.setViewportSize(viewport);
+      await page.emulateMedia({ colorScheme: scheme });
+      await openLauncher(page, '');
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `${directory}/${device}-product-${scheme}-home.png` });
+      const launcher = page.locator('tasuke-launcher');
+      await launcher.getByRole('button', { name: /No puedo subir el libro/ }).click();
+      await expect(launcher.locator('[part~="letter"]')).toHaveCount(6);
+      await page.screenshot({ path: `${directory}/${device}-product-${scheme}-thread.png` });
+    }
   }
 });

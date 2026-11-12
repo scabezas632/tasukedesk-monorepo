@@ -4,7 +4,7 @@ import { theme } from '../theme/theme.js';
 import { back, close, speech } from './icons.js';
 import type { TicketSelectedDetail } from './my-tickets.js';
 import { TasukeElement } from './tasuke-element.js';
-import type { TasukeTicketThread } from './ticket-thread.js';
+import type { ReplySentDetail, TasukeTicketThread } from './ticket-thread.js';
 import './my-tickets.js';
 import './new-ticket.js';
 import './ticket-thread.js';
@@ -27,7 +27,9 @@ type FocusTarget = 'title' | 'back' | 'form' | undefined;
  * with the brand mark, and on the home a greeting (ADR-0107 point 2); then the views: the home, all the requests, a request, «Nueva consulta» (the header then says
  * «Nueva consulta»). A sent request stays on its confirmation, which opens the request or goes back to the home (ADR-0107 point 9); the header then says «Consulta
  * enviada». A request's reply view names the header «Responder», and Back returns from it to the request (ADR-0107 point 5). It passes its own
- * connection (`api-url`, `product-key`, `getToken`, `lang`, `brand`, `theme`) to the views, and their `tasuke:*` events still reach the host.
+ * connection (`api-url`, `product-key`, `getToken`, `lang`, `brand`, `tasu`, `seal`, `variant`, `font`, `theme`) to the views, and their `tasuke:*` events
+ * still reach the host. The header's mark is the product's logo of the current theme when the appearance has one (ADR-0107 point 21; `brand="off"` keeps it,
+ * `::part(logo)` hides it), else the Tasuke mark with the brand layer on, else nothing.
  *
  * The count is read from the first page of the customer's requests when the launcher is configured and again whenever the panel closes; when it cannot be read,
  * the pill shows none.
@@ -35,7 +37,7 @@ type FocusTarget = 'title' | 'back' | 'form' | undefined;
  * Keyboard: the panel is a modal dialog (the page behind is inert, focus stays inside), Escape closes it and focus returns
  * to the button. Once opened, the views stay mounted while the panel is closed: reopening shows where the customer left off,
  * and a request still being sent when the panel closes completes, reaches the host (`tasuke:ticket-created`) and shows its confirmation on reopening. Parts: `launcher-button`, `launcher-count`,
- * `panel`, `panel-header`, `brand`, `title`, `greeting`, `expectation`, `close`, `back`, `panel-body`, plus the parts of the views (their own shadow roots: style
+ * `panel`, `panel-header`, `brand` (with `logo` when it is the product's), `title`, `greeting`, `expectation`, `close`, `back`, `panel-body`, plus the parts of the views (their own shadow roots: style
  * them through the views' tags).
  */
 export class TasukeLauncher extends TasukeElement {
@@ -170,6 +172,28 @@ export class TasukeLauncher extends TasukeElement {
       .brand svg {
         width: 1.125rem;
         height: 1.125rem;
+      }
+      /* ADR-0107 point 21: the product's logo on the header's fill, at most 32 px tall and 160 px wide, never cropped or stretched. */
+      .logo {
+        display: flex;
+        align-items: center;
+        flex: none;
+        min-width: 0;
+        max-width: 10rem;
+        height: 2rem;
+      }
+      .logo img {
+        width: auto;
+        height: auto;
+        max-width: 10rem;
+        max-height: 2rem;
+        object-fit: contain;
+      }
+      .logo .logo-light {
+        display: var(--_logo-light);
+      }
+      .logo .logo-dark {
+        display: var(--_logo-dark);
       }
       .greeting {
         padding-inline-end: var(--_space-3);
@@ -381,6 +405,25 @@ export class TasukeLauncher extends TasukeElement {
     }
   }
 
+  /** A reply to a closed request opened a follow-up, which the request now shows: the launcher follows it, so its reply view keeps naming the header. */
+  private followed(detail: ReplySentDetail): void {
+    const view = this.view;
+    if (detail.followUp && view.kind === 'thread' && view.ticketId !== detail.ticketId) this.view = { ...view, ticketId: detail.ticketId };
+  }
+
+  /** The mark of the header (ADR-0107 point 21): the product's logo, else the Tasuke mark with the brand layer on, else nothing. Decorative beside the title. */
+  private renderMark(): TemplateResult | typeof nothing {
+    const logo = this.logo;
+    if (logo !== undefined) {
+      const pictures =
+        logo.light === logo.dark
+          ? html`<img src=${logo.light} alt="" decoding="async" />`
+          : html`<img class="logo-light" src=${logo.light} alt="" decoding="async" /><img class="logo-dark" src=${logo.dark} alt="" decoding="async" />`;
+      return html`<span class="logo" part="brand logo" aria-hidden="true">${pictures}</span>`;
+    }
+    return this.brandOn ? html`<span class="brand" part="brand" aria-hidden="true">${speech('')}</span>` : nothing;
+  }
+
   /** The reply view of the request shown opened or closed: only the header follows, focus is the request's. */
   private replying(ticketId: string, replying: boolean): void {
     const view = this.view;
@@ -393,7 +436,7 @@ export class TasukeLauncher extends TasukeElement {
       <div class="bar ${home ? 'home' : ''}" part="panel-header">
         <div class="bar-row">
           ${home ? nothing : html`<button type="button" class="back" part="back" @click=${() => this.back()}>${back('')}${this.t('launcher.back')}</button>`}
-          ${this.brandOn ? html`<span class="brand" part="brand" aria-hidden="true">${speech('')}</span>` : nothing}
+          ${this.renderMark()}
           <h2 id="launcher-title" part="title" tabindex="-1">${this.titleOf(this.view)}</h2>
           <button type="button" class="icon-button" part="close" aria-label=${this.t('common.close')} autofocus @click=${() => this.hide()}>${close('')}</button>
         </div>
@@ -407,7 +450,17 @@ export class TasukeLauncher extends TasukeElement {
   }
 
   private renderView(): TemplateResult {
-    const connection = { apiUrl: this.apiUrl ?? nothing, productKey: this.productKey ?? nothing, lang: this.locale ?? nothing, brand: this.brand ?? nothing, theme: this.theme ?? nothing };
+    const connection = {
+      apiUrl: this.apiUrl ?? nothing,
+      productKey: this.productKey ?? nothing,
+      lang: this.locale ?? nothing,
+      brand: this.brand ?? nothing,
+      tasu: this.tasu ?? nothing,
+      seal: this.seal ?? nothing,
+      variant: this.variant ?? nothing,
+      font: this.font ?? nothing,
+      theme: this.theme ?? nothing,
+    };
     const view = this.view;
     switch (view.kind) {
       case 'home':
@@ -418,6 +471,10 @@ export class TasukeLauncher extends TasukeElement {
           product-key=${connection.productKey}
           lang=${connection.lang}
           brand=${connection.brand}
+          tasu=${connection.tasu}
+          seal=${connection.seal}
+          variant=${connection.variant}
+          font=${connection.font}
           theme=${connection.theme}
           layout=${from === 'home' ? 'home' : nothing}
           .getToken=${this.getToken}
@@ -432,6 +489,10 @@ export class TasukeLauncher extends TasukeElement {
           product-key=${connection.productKey}
           lang=${connection.lang}
           brand=${connection.brand}
+          tasu=${connection.tasu}
+          seal=${connection.seal}
+          variant=${connection.variant}
+          font=${connection.font}
           theme=${connection.theme}
           layout="panel"
           .getToken=${this.getToken}
@@ -445,10 +506,15 @@ export class TasukeLauncher extends TasukeElement {
           product-key=${connection.productKey}
           lang=${connection.lang}
           brand=${connection.brand}
+          tasu=${connection.tasu}
+          seal=${connection.seal}
+          variant=${connection.variant}
+          font=${connection.font}
           theme=${connection.theme}
           ticket-id=${view.ticketId}
           layout="panel"
           .getToken=${this.getToken}
+          @tasuke:reply-sent=${(event: CustomEvent<ReplySentDetail>) => this.followed(event.detail)}
           @tasuke:reply-opened=${(event: CustomEvent<{ ticketId: string }>) => this.replying(event.detail.ticketId, true)}
           @tasuke:reply-closed=${(event: CustomEvent<{ ticketId: string }>) => this.replying(event.detail.ticketId, false)}
         ></tasuke-ticket-thread>`;

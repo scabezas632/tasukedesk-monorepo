@@ -47,7 +47,7 @@ describe('colours', () => {
   // keeps a margin (3.5:1); a host that changes ink or surface sets --tasuke-edge to keep its own (README, Styling).
   it('default the field edge to a mix that reads at 3:1 or more on the Tasuke ink and surface', () => {
     const theme = readFileSync(join(src, THEME), 'utf8');
-    const share = /--_edge: var\(--tasuke-edge, color-mix\(in srgb, var\(--_ink\) (\d+)%, var\(--_surface\)\)\);/.exec(theme)?.[1];
+    const share = /--_edge: var\(--tasuke-edge, var\(--_product-edge, color-mix\(in srgb, var\(--_ink\) (\d+)%, var\(--_surface\)\)\)\);/.exec(theme)?.[1];
     expect(share).toBeDefined();
     const [ink, surface]: [Rgb, Rgb] = [[17, 24, 39], [255, 255, 255]];
     expect(contrast(mix(ink, surface, Number(share) / 100), surface)).toBeGreaterThanOrEqual(3.4);

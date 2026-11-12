@@ -1,8 +1,9 @@
 // @vitest-environment node
-import { TasukeApiError } from '@tasuke/sdk';
+import { createClient, TasukeApiError } from '@tasuke/sdk';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { WidgetApi } from '../../src/api/widget-api.ts';
 import { startDevServer } from '../dev-server.ts';
+import { DEFAULT_APPEARANCE } from '../fake-api.ts';
 import type { DevServer } from '../dev-server.ts';
 
 let server: DevServer;
@@ -35,6 +36,17 @@ describe('the development server', () => {
 });
 
 describe('the fake customer API', () => {
+  it('answers the appearance of its product without a token, with an ETag that revalidates, and a 404 for another product', async () => {
+    const client = (productKey: string) => createClient({ baseUrl: server.url, productKey, auth: { type: 'bearer', getToken: () => Promise.reject(new Error('no token')) } });
+    const first = await client(server.productKey).widgetAppearanceLoad();
+    expect(first).toMatchObject({ status: 'modified', appearance: DEFAULT_APPEARANCE });
+    const etag = first.etag ?? '';
+    expect(etag).toMatch(/^".+"$/);
+    expect(await client(server.productKey).widgetAppearanceLoad({ etag })).toEqual({ status: 'not-modified', etag });
+    expect(DEFAULT_APPEARANCE.colors.light.edge).toBe('#868991'); // the theme's color-mix(ink 51%, surface)
+    await expect(client('another-product').widgetAppearanceLoad()).rejects.toMatchObject({ status: 404, code: 'PRODUCT_NOT_FOUND' });
+  });
+
   it('opens a ticket and lists it for its customer only', async () => {
     const ana = apiAs('ana');
     const opened = await ana.openTicket({ body: 'No puedo subir el libro de obra', subject: 'Libro de obra' });
