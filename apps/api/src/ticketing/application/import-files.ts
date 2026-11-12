@@ -110,20 +110,20 @@ export class ImportFiles {
   }
 
   /**
-   * The dry run of `storeOf` (ADR-0106 §1): the same limits of a message on the sizes the source declares, downloading nothing. A file within them counts as
-   * kept, since its bytes and its type are only known once downloaded; one over them is reported as `storeOf` reports it.
+   * The dry run of `storeOf` (ADR-0106 §1, ADR-0109 §6): the same limits of a message on the sizes the source declares, downloading nothing. A file within
+   * them counts as kept, since its bytes and its type are only known once downloaded; one over them is reported as `storeOf` reports it.
    */
-  previewOf(commentSourceId: string, refs: readonly ImportedAttachmentRef[], carried: CarriedFiles = NOTHING_CARRIED): { readonly kept: number; readonly skipped: readonly SkippedImportAttachment[] } {
+  previewOf(commentSourceId: string, refs: readonly ImportedAttachmentRef[], carried: CarriedFiles = NOTHING_CARRIED): { readonly kept: readonly ImportedAttachmentRef[]; readonly skipped: readonly SkippedImportAttachment[] } {
     const { limits } = this.files;
     const skipped: SkippedImportAttachment[] = [];
-    let kept = 0;
+    const kept: ImportedAttachmentRef[] = [];
     let total = carried.bytes;
     for (const ref of refs) {
       const skip = (reason: ImportAttachmentSkipReason): void => void skipped.push({ commentSourceId, fileName: ref.fileName, reason });
-      if (carried.files + kept >= limits.maxFilesPerMessage) skip('too_many');
+      if (carried.files + kept.length >= limits.maxFilesPerMessage) skip('too_many');
       else if (ref.size > limits.maxFileBytes || total + ref.size > limits.maxInboundMessageBytes) skip('too_large');
       else {
-        kept += 1;
+        kept.push(ref);
         total += ref.size;
       }
     }

@@ -1,8 +1,8 @@
 # ADR-0109: Recuperación de los archivos de los comentarios importados desde Zendesk
 
 - Estado: Aceptada (2026-11-10)
-- Implementación: Pendiente (se implementa en la misma rama: el id de Zendesk de cada archivo importado y el modo
-  `--files`)
+- Implementación: Completa. Guía de operación en
+  [Recuperar los archivos que no se descargaron](../14-operacion/08-importar-tickets-desde-zendesk.md#recuperar-los-archivos-que-no-se-descargaron---files)
 - Decidida por: el dueño del producto, el 2026-11-10, al pedir recuperar las imágenes y archivos perdidos y decidir que los
   tickets respondidos en Tasuke sigan fuera
 - Fecha: 2026-11-10

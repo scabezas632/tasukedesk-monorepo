@@ -53,17 +53,24 @@ class FakeImporter {
 
 type ResyncAnswer = Result<ResyncImportedTicketOutcome, ResyncImportedTicketError> | Error;
 
+/** ADR-0109: what the use case answers with `files`: a file the customer attached and the screenshot added, and a comment whose message it cannot take. */
+const FILES_ANSWER = {
+  files: { added: [{ commentSourceId: '9', fileName: 'secret-invoice.pdf', inline: false }, { commentSourceId: '9', fileName: 'secret-scan.png', inline: true }], untracked: ['8'] },
+} as const;
+
 /** The re-sync use case, played: every ticket pending and re-synced with two messages and one image, unless a test scripts another answer. */
 class FakeResyncer {
   readonly executed: ResyncImportedTicketCommand[] = [];
   readonly previewed: ResyncImportedTicketCommand[] = [];
+  readonly pendingAsked: Array<{ readonly ticketId: string; readonly files?: boolean }> = [];
   readonly pendingOf = new Map<string, ResyncPending>();
   answer: ResyncAnswer | undefined;
   answers: ResyncAnswer[] = [];
   /** The inline images a preview says the real pass would skip. */
   previewSkips: SkippedImportAttachment[] = [];
   onExecute: () => void = () => undefined;
-  pending(command: { readonly ticketId: string }): Promise<Result<ResyncPending, never>> {
+  pending(command: { readonly ticketId: string; readonly files?: boolean }): Promise<Result<ResyncPending, never>> {
+    this.pendingAsked.push({ ticketId: command.ticketId, ...(command.files === undefined ? {} : { files: command.files }) });
     return Promise.resolve(Ok(this.pendingOf.get(command.ticketId) ?? 'pending'));
   }
   execute(command: ResyncImportedTicketCommand): Promise<Result<ResyncImportedTicketOutcome, ResyncImportedTicketError>> {
@@ -72,11 +79,13 @@ class FakeResyncer {
     const answer = this.answers.shift() ?? this.answer;
     if (answer instanceof Error) return Promise.reject(answer);
     const { sourceId } = command.record;
-    return Promise.resolve(answer ?? Ok({ outcome: 'resynced', ticketId: `t-${sourceId}`, number: `IBU-${sourceId}`, messages: 2, images: 1, commentsNotFound: [], attachmentsSkipped: [{ commentSourceId: '9', fileName: 'secret-scan.png', reason: 'too_many' }] }));
+    const files = command.files === true ? FILES_ANSWER : {};
+    return Promise.resolve(answer ?? Ok({ outcome: 'resynced', ticketId: `t-${sourceId}`, number: `IBU-${sourceId}`, messages: 2, images: 1, commentsNotFound: [], attachmentsSkipped: [{ commentSourceId: '9', fileName: 'secret-scan.png', reason: 'too_many' }], ...files }));
   }
   preview(command: ResyncImportedTicketCommand): Promise<Result<ResyncImportedTicketPreview, never>> {
     this.previewed.push(command);
-    return Promise.resolve(Ok({ outcome: 'would_resync', ticketId: `t-${command.record.sourceId}`, number: `IBU-${command.record.sourceId}`, messages: 2, images: 1, commentsNotFound: [], attachmentsSkipped: this.previewSkips }));
+    const files = command.files === true ? FILES_ANSWER : {};
+    return Promise.resolve(Ok({ outcome: 'would_resync', ticketId: `t-${command.record.sourceId}`, number: `IBU-${command.record.sourceId}`, messages: 2, images: 1, commentsNotFound: [], attachmentsSkipped: this.previewSkips, ...files }));
   }
 }
 
@@ -616,6 +625,60 @@ describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-007
       expect(report()).toMatchObject({ dryRun: true, complete: true, counts: { read: 1, wouldResync: 1, messages: 2, images: 1 }, tickets: [{ zendeskId: '101', outcome: 'would_resync', messages: 2, images: 1 }] });
       expect(report()['attachmentsSkipped']).toEqual([{ zendeskId: '101', commentId: '9', fileName: 'secret-scan.png', reason: 'too_large' }]);
       expect(printed()).not.toContain('secret-scan.png');
+    });
+
+    // ADR-0109: `--files` brings back the files the imported messages lost, by their id in Zendesk.
+    describe('--files', () => {
+      const ADDED = [{ zendeskId: '101', commentId: '9', fileName: 'secret-invoice.pdf' }, { zendeskId: '101', commentId: '9', fileName: 'secret-scan.png' }];
+
+      it.each([
+        ['an import pass', ['--files', '--organization', 'acme', '--mapping', 'mapping.json', '--start', '2026-01-01']],
+        ['no mode at all', ['--files', '--organization', 'acme', '--mapping', 'mapping.json']],
+      ])('answers a usage error (64) without --resync (%s)', async (_, args) => {
+        expect(await run(args)).toBe(64);
+        expect(opened).toBe(0);
+      });
+
+      it('asks the use case for the files of every ticket it takes, and the report lists the files added and the messages it cannot take', async () => {
+        importedTickets.rows = [row(101), row(102)];
+        zendeskTicket(101);
+        resyncer.pendingOf.set(row(102).id, 'answered_in_tasuke');
+
+        expect(await run([...resyncArgs, '--files'])).toBe(0);
+
+        expect(resyncer.pendingAsked).toEqual([{ ticketId: row(101).id, files: true }, { ticketId: row(102).id, files: true }]);
+        expect(resyncer.executed.map((command) => [command.record.sourceId, command.files])).toEqual([['101', true]]);
+        expect(report()).toMatchObject({ mode: 'resync', files: true, dryRun: false, complete: true, counts: { read: 2, resynced: 1, skipped: 1, messages: 2, images: 1, files: 1 }, attachmentsAdded: ADDED });
+        expect(report()['tickets']).toEqual([
+          { zendeskId: '101', number: 'IBU-101', outcome: 'resynced', messages: 2, images: 1, files: 1, commentsWithUntrackedFiles: ['8'] },
+          { zendeskId: '102', number: 'IBU-102', outcome: 'skipped', reason: 'answered_in_tasuke', messages: 0, images: 0, files: 0 },
+        ]);
+        expect(printed()).toMatch(/zendesk_resync_ticket zendeskId=101 number=IBU-101 outcome=resynced messages=2 images=1 files=1\n/);
+        expect(printed()).toMatch(/zendesk_resync_finished dryRun=false complete=true read=2 resynced=1 .*files=1\n/);
+        for (const secret of ['SECRET-BODY', 'secret-scan.png', 'secret-invoice.pdf']) expect(printed()).not.toContain(secret);
+      });
+
+      it('previews in a dry run: the use case is asked for the files too, and the report lists the ones it would add', async () => {
+        importedTickets.rows = [row(101)];
+        zendeskTicket(101);
+        expect(await run([...resyncArgs, '--files', '--dry-run'])).toBe(0);
+        expect(resyncer.executed).toEqual([]);
+        expect(resyncer.previewed.map((command) => command.files)).toEqual([true]);
+        expect(report()).toMatchObject({ files: true, dryRun: true, counts: { wouldResync: 1, messages: 2, images: 1, files: 1 }, attachmentsAdded: ADDED });
+        expect(report()['tickets']).toEqual([{ zendeskId: '101', number: 'IBU-101', outcome: 'would_resync', messages: 2, images: 1, files: 1, commentsWithUntrackedFiles: ['8'] }]);
+      });
+
+      it('leaves the re-sync of ADR-0106 as it was without it: nothing of the files is asked for nor reported', async () => {
+        importedTickets.rows = [row(101)];
+        zendeskTicket(101);
+        expect(await run(resyncArgs)).toBe(0);
+        expect(resyncer.pendingAsked).toEqual([{ ticketId: row(101).id }]);
+        expect(resyncer.executed.map((command) => 'files' in command)).toEqual([false]);
+        expect(Object.keys(report())).not.toEqual(expect.arrayContaining(['files']));
+        expect(Object.keys(report())).not.toEqual(expect.arrayContaining(['attachmentsAdded']));
+        expect(report()['counts']).not.toHaveProperty('files');
+        expect(report()['tickets']).toEqual([{ zendeskId: '101', number: 'IBU-101', outcome: 'resynced', messages: 2, images: 1 }]);
+      });
     });
 
     it('asks Zendesk nothing for a ticket that is up to date or that a re-sync leaves alone', async () => {
