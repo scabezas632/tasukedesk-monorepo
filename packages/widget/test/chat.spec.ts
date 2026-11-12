@@ -53,13 +53,12 @@ test.describe('the chat variant (ADR-0107 point 16)', () => {
     const body = await panel.locator('[part~="letters"]').boundingBox();
     const [mine, theirs] = [await customer.boundingBox(), await support.first().boundingBox()];
     expect(Math.round((mine?.x ?? 0) + (mine?.width ?? 0))).toBe(Math.round((body?.x ?? 0) + (body?.width ?? 0))); // on the right
-    expect(theirs?.x ?? 0).toBeGreaterThan(body?.x ?? 0); // on the left, after the mark
-    expect((theirs?.x ?? 0) - (body?.x ?? 0)).toBeLessThan(48);
+    expect(Math.round(theirs?.x ?? 0)).toBe(Math.round(body?.x ?? 0)); // on the left, with no mark beside it
     await expect(panel.locator('[part~="day"]')).toHaveCount(1);
     await expect(panel.locator('[part~="bubble-time"]')).toHaveCount(3);
     await expect(panel.locator('[part~="bubble-time"]').first()).toHaveText(/^\d{2}:\d{2}$/);
-    // One mark beside Support's run, the Tasuke mark: never a person, never a name, never presence.
-    await expect(panel.locator('[part~="bubble-mark"]')).toHaveCount(1);
+    // No mark beside Support's bubbles (it lives in the header): never a person, never a name, never presence.
+    await expect(panel.locator('[part~="bubble-mark"], [part~="letters"] svg')).toHaveCount(0);
     await expect(panel.locator('[part~="letters"] img')).toHaveCount(0);
     await expect(panel.locator('[part~="letters"]')).not.toContainText(/escribiendo|en línea/i);
     // The case card stays.
@@ -122,11 +121,12 @@ test.describe('the chat variant (ADR-0107 point 16)', () => {
     await expect(host.panel.locator('[part~="bubble"], [part~="composer"]')).toHaveCount(0);
   });
 
-  test('the product logo sits beside Support, named by the product', async ({ host }) => {
+  test('the product logo sits in the header only, named by the product, never beside Support', async ({ host }) => {
     await serveAppearance(host.page, withProductName({ ...DEFAULT_APPEARANCE, variant: 'chat', logo: { light: `${widgetUrl}/v1/widget/logos/p/light`, dark: null } }));
     await host.open();
     await answeredRequest(host);
-    await expect(host.panel.locator('[part~="bubble-mark"]').getByRole('img', { name: PRODUCT_NAME })).toHaveCount(1); // one run of Support, one mark
+    await expect(host.panel.locator('[part~="bubble-support"]')).toHaveCount(2);
+    await expect(host.panel.locator('[part~="letters"]').getByRole('img')).toHaveCount(0);
     await expect(host.launcher.locator('[part~="panel-header"]').getByRole('img', { name: PRODUCT_NAME })).toBeVisible();
   });
 });

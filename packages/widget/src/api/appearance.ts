@@ -32,8 +32,8 @@ const ROLES = ['accent', 'accentInk', 'ink', 'surface', 'edge', 'headerBackgroun
 const THEMES = ['light', 'dark', 'auto'] as const;
 const VARIANTS = ['case', 'chat'] as const;
 const FONTS = ['brand', 'host'] as const;
-/** A product name longer than this is not one the API sends (products are named in one line). */
-const MAX_PRODUCT_NAME = 200;
+/** A product name longer than this is not one the API sends: it caps `productName` at 1 to 100 characters. */
+const MAX_PRODUCT_NAME = 100;
 
 const entries = new Map<string, Entry>();
 

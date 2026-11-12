@@ -8,7 +8,7 @@ import { formatDay, formatDayTime, formatShortDay, formatTime } from '../format/
 import { es } from '../i18n/messages.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { theme } from '../theme/theme.js';
-import { send as sendIcon, speech } from './icons.js';
+import { send as sendIcon } from './icons.js';
 import { inlineIdsOf, inlineImageIdsOf, markdownOf, renderMarkdown } from './message-body.js';
 import { renderSeal } from './seal.js';
 import { renderState } from './state-view.js';
@@ -43,11 +43,11 @@ const MAX_REPLY = 20_000;
  * `state`, `tasu`.
  *
  * `variant="chat"` (ADR-0107 point 16; the attribute, then the product, then `case`) changes only the messages and the reply: the messages are bubbles, the
- * customer's on the right in the accent and Support's on the left on the surface, each with its time under it and a pill for each day; Support's last bubble of
- * a run carries the product's logo (named by the product's name) or the Tasuke mark, only with the brand layer on, never a person. The reply is a composer always
- * open at the foot: a labelled box and one send button named «Enviar respuesta» (no attachments: the customer attaches none). Everything else is as in `case`.
- * Chat parts: `bubble-row`, `bubble`, `bubble-customer`, `bubble-support`, `bubble-body`, `bubble-time`, `bubble-mark` (with `logo` when it is the product's),
- * `day`, `composer`, `composer-input`, and `notice` and `send` as in `case`.
+ * customer's on the right in the accent and Support's on the left on the surface, each with its time under it and a pill for each day; no mark or person sits
+ * beside Support's bubbles (the product's mark lives in the header only). The reply is a composer always open at the foot: a labelled box and one send button
+ * named «Enviar respuesta» (no attachments: the customer attaches none). Everything else is as in `case`.
+ * Chat parts: `bubble-row`, `bubble`, `bubble-customer`, `bubble-support`, `bubble-body`, `bubble-time`, `day`, `composer`, `composer-input`, and `notice` and
+ * `send` as in `case`.
  *
  * Each letter lists its files (ADR-0049 §4), downloaded through the API with the customer's token. An agent's MARKDOWN reply (ADR-0087 §8, Phase 8d) is
  * drawn from the subset with Lit templates only; its inline images are loaded the same way, as object URLs let go when the request changes or the element
@@ -466,38 +466,6 @@ export class TasukeTicketThread extends TasukeElement {
         font-size: 0.75rem;
         font-variant-numeric: tabular-nums;
       }
-      .bubble-mark,
-      .mark-space {
-        flex: none;
-        width: 1.75rem;
-        height: 1.75rem;
-        /* level with the bubble, not with the time under it */
-        margin-bottom: calc(0.75rem * 1.5 + var(--_space-1));
-      }
-      /* On the header's fill: the logo the product made for its header reads here too, in either theme. */
-      .bubble-mark {
-        display: grid;
-        place-items: center;
-        overflow: hidden;
-        border-radius: 50%;
-        background: var(--_header-bg);
-        color: var(--_header-ink);
-      }
-      .bubble-mark svg {
-        width: 1rem;
-        height: 1rem;
-      }
-      .bubble-mark img {
-        max-width: 1.5rem;
-        max-height: 1.5rem;
-        object-fit: contain;
-      }
-      .bubble-mark .logo-light {
-        display: var(--_logo-light);
-      }
-      .bubble-mark .logo-dark {
-        display: var(--_logo-dark);
-      }
       /* The composer, always open at the foot; docked in the launcher, as the foot of a case is. */
       .composer {
         display: grid;
@@ -697,7 +665,8 @@ export class TasukeTicketThread extends TasukeElement {
       }
       this.state = { kind: 'ready', ticket };
       this.loadImages(ticket);
-      if (!force) this.revealLast = ticket.statusCategory === 'WAITING_CUSTOMER'; // a reload keeps what the reply asked for
+      // A reload keeps what the reply asked for; a follow-up a chat reply opened shows the bubble just sent, whatever the follow-up waits for.
+      if (!force) this.revealLast = ticket.statusCategory === 'WAITING_CUSTOMER' || (this.chat && this.pendingFollowUp === ticket.id);
       if (this.pendingFollowUp === ticket.id) this.notice = { kind: 'follow-up', number: ticket.number };
     } catch (error) {
       if (request === this.request) {
@@ -794,7 +763,7 @@ export class TasukeTicketThread extends TasukeElement {
       const followUp = created.ticketId !== state.ticket.id;
       if (this.chat) {
         this.focusAfterUpdate = 'box'; // the composer stays open: the customer may write again
-        this.revealLast = true; // and the bubble just sent shows
+        this.revealLast = true; // and the bubble just sent shows (on a follow-up, once its load ends)
       } else this.closeReply(); // back on the request, with focus on «Responder» and the notice beside it
       if (followUp) {
         this.pendingFollowUp = created.ticketId;
@@ -897,11 +866,9 @@ export class TasukeTicketThread extends TasukeElement {
               const day = formatDay(message.createdAt, this.language);
               const previous = messages[index - 1];
               const newDay = previous === undefined || formatDay(previous.createdAt, this.language) !== day;
-              const next = messages[index + 1];
-              const lastOfRun = next === undefined || next.author !== message.author;
               return html`${newDay
                 ? html`<p class="day" part="day"><time datetime=${message.createdAt}>${formatShortDay(message.createdAt, this.language, now)}</time></p>`
-                : nothing}${this.renderBubble(ticket.id, message, lastOfRun)}`;
+                : nothing}${this.renderBubble(ticket.id, message)}`;
             })}
       </section>
       ${this.renderComposer(ticket)}
@@ -909,15 +876,13 @@ export class TasukeTicketThread extends TasukeElement {
   }
 
   /** One message as a bubble, its author said to assistive technology only (no names shown, ADR-0107 point 10), and its time under it. */
-  private renderBubble(ticketId: string, message: CustomerTicketViewMessagesItem, lastOfRun: boolean): TemplateResult {
+  private renderBubble(ticketId: string, message: CustomerTicketViewMessagesItem): TemplateResult {
     const support = message.author === 'SUPPORT';
     const headingId = `letter-${message.id}`;
     const inline = inlineIdsOf(markdownOf(message));
     const listed = (message.attachments ?? []).filter((file) => !inline.has(file.id));
     const failure = (attachmentId: string): string | undefined => this.failureOf(attachmentId);
-    const mark = support && this.brandOn ? (lastOfRun ? this.renderBubbleMark() : html`<span class="mark-space" aria-hidden="true"></span>`) : nothing;
     return html`<div class="bubble-row ${support ? 'support' : 'customer'}" part="bubble-row">
-      ${mark}
       <div class="bubble-stack">
         <article class="bubble ${support ? 'support' : 'customer'}" part="bubble ${support ? 'bubble-support' : 'bubble-customer'}" aria-labelledby=${headingId}>
           <h4 id=${headingId} class="visually-hidden">${support ? this.t('thread.support') : this.t('thread.you')}</h4>
@@ -926,22 +891,6 @@ export class TasukeTicketThread extends TasukeElement {
         <time class="bubble-time" part="bubble-time" datetime=${message.createdAt}>${formatTime(message.createdAt, this.language)}</time>
       </div>
     </div>`;
-  }
-
-  /**
-   * The mark beside Support's bubbles (ADR-0107 point 16), drawn only with the brand layer on: the product's logo of the current theme, named by the product's
-   * name when the API sends it, else the Tasuke mark. Never a person.
-   */
-  private renderBubbleMark(): TemplateResult {
-    const logo = this.logo;
-    if (logo === undefined) return html`<span class="bubble-mark" part="bubble-mark" aria-hidden="true">${speech('')}</span>`;
-    const name = this.productName;
-    const alt = name ?? '';
-    const pictures =
-      logo.light === logo.dark
-        ? html`<img src=${logo.light} alt=${alt} decoding="async" />`
-        : html`<img class="logo-light" src=${logo.light} alt=${alt} decoding="async" /><img class="logo-dark" src=${logo.dark} alt=${alt} decoding="async" />`;
-    return html`<span class="bubble-mark" part="bubble-mark logo" aria-hidden=${name === undefined ? 'true' : nothing}>${pictures}</span>`;
   }
 
   /**

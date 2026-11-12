@@ -253,6 +253,12 @@ describe('the product name (ADR-0107 point 21: the text of the logo)', () => {
     expect(parsed !== undefined && 'productName' in parsed).toBe(false);
   });
 
+  it('keeps a name of 100 characters and drops one of 101, as the API caps it', () => {
+    expect(parseAppearance({ ...anAppearance(), productName: 'a'.repeat(100) })?.productName).toBe('a'.repeat(100));
+    const parsed = parseAppearance({ ...anAppearance(), productName: 'a'.repeat(101) });
+    expect(parsed).toEqual(anAppearance());
+  });
+
   it('keeps it in the copy for the next page', async () => {
     fetchAnswering(fresh({ ...anAppearance(), productName: 'Obralia' } as PublicWidgetAppearance));
     watchAppearance(SOURCE, () => undefined);

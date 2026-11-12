@@ -119,43 +119,24 @@ describe('the chat messages (ADR-0107 point 16)', () => {
     const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a, variant: 'chat' });
     const words = text(root(element).querySelector('[part~="letters"]'));
     expect(words).not.toMatch(/escribiendo|en línea|conectad/i);
-    expect(root(element).querySelectorAll('[part~="letters"] img')).toHaveLength(0); // no avatar: without a logo, the Tasuke mark is an icon
+    expect(root(element).querySelectorAll('[part~="letters"] img')).toHaveLength(0); // no avatar, and no mark beside the bubbles
   });
 
-  it('puts the Tasuke mark beside the last bubble of each run of Support, and nothing with brand="off"', async () => {
-    stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(twoDays) });
-    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a, variant: 'chat' });
-    const marks = [...root(element).querySelectorAll('[part~="bubble-mark"]')];
-    expect(marks).toHaveLength(1);
-    expect(marks[0]?.getAttribute('aria-hidden')).toBe('true');
-    expect(marks[0]?.querySelector('svg')).not.toBeNull();
-    expect(bubbles(element)[2]?.closest('[part~="bubble-row"]')?.contains(marks[0] ?? null)).toBe(true);
-    element.setAttribute('brand', 'off');
-    await settle(element);
-    expect(root(element).querySelectorAll('[part~="bubble-mark"]')).toHaveLength(0);
-  });
-
-  it('puts the product logo beside Support with the product name as its text, per theme', async () => {
+  it.each([
+    ['on, without a logo', 'on', {}],
+    ['on, with a named product logo', 'on', { ...anAppearance({ logo: { light: LOGO, dark: DARK_LOGO } }), productName: 'Obralia' }],
+    ['off, without a logo', 'off', {}],
+    ['off, with a named product logo', 'off', { ...anAppearance({ logo: { light: LOGO, dark: DARK_LOGO } }), productName: 'Obralia' }],
+  ])('puts no mark beside the bubbles with brand %s: the mark lives in the header only', async (_, brand, appearance) => {
     stubApi({
       [`GET /v1/tickets/${ids.a}`]: respond.json(twoDays),
-      'GET /v1/widget/appearance': respond.json({ ...anAppearance({ logo: { light: LOGO, dark: DARK_LOGO } }), productName: 'Obralia' }),
+      ...('logo' in appearance ? { 'GET /v1/widget/appearance': respond.json(appearance) } : {}),
     });
-    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a, variant: 'chat' });
-    const mark = root(element).querySelector('[part~="bubble-mark"]');
-    expect(mark?.getAttribute('part')).toBe('bubble-mark logo');
-    expect([...(mark?.querySelectorAll('img') ?? [])].map((image) => [image.getAttribute('src'), image.getAttribute('alt')])).toEqual([
-      [LOGO, 'Obralia'],
-      [DARK_LOGO, 'Obralia'],
-    ]);
-    expect(mark?.getAttribute('aria-hidden')).toBeNull();
-  });
-
-  it('hides a product logo without a name from assistive technology, as decoration', async () => {
-    stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(twoDays), 'GET /v1/widget/appearance': respond.json(anAppearance({ logo: { light: LOGO, dark: LOGO } })) });
-    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a, variant: 'chat' });
-    const mark = root(element).querySelector('[part~="bubble-mark"]');
-    expect(mark?.getAttribute('aria-hidden')).toBe('true');
-    expect(mark?.querySelector('img')?.getAttribute('alt')).toBe('');
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a, variant: 'chat', brand });
+    const letters = root(element).querySelector('[part~="letters"]');
+    expect(bubbles(element).filter((bubble) => bubble.matches('[part~="bubble-support"]'))).toHaveLength(2);
+    expect(letters?.querySelectorAll('[part~="bubble-mark"], .mark-space, img, svg')).toHaveLength(0);
+    for (const row of letters?.querySelectorAll('[part~="bubble-row"]') ?? []) expect([...row.children].map((child) => child.className)).toEqual(['bubble-stack']);
   });
 });
 
@@ -245,6 +226,26 @@ describe('the chat composer (ADR-0107 point 16)', () => {
     expect(element.getAttribute('ticket-id')).toBe(ids.b);
     expect(text(root(element).querySelector('[part~="notice"]'))).toBe('Esa consulta estaba cerrada, así que tu respuesta abrió la consulta OBR-1050. Seguimos aquí.');
     expect(events).toEqual([{ type: 'tasuke:reply-sent', detail: { ticketId: ids.b, followUp: true } }]);
+  });
+
+  it('shows the bubble just sent when the reply opens a follow-up, whatever the follow-up waits for', async () => {
+    stubApi({
+      [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView({ statusCategory: 'CLOSED' })),
+      [`POST /v1/tickets/${ids.a}/messages`]: respond.json({ id: ids.m3, ticketId: ids.b }, 201),
+      [`GET /v1/tickets/${ids.b}`]: respond.json(
+        ticketView({ id: ids.b, number: 'OBR-1050', statusCategory: 'NEW', messages: [{ id: ids.m3, author: 'CUSTOMER', body: 'Sigue igual', createdAt: '2026-10-20T10:00:00.000Z' }] }),
+      ),
+    });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a, variant: 'chat' });
+    await write(element, 'Sigue igual');
+    const reveal = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+    composer(element).send.click();
+    await settle(element);
+    expect(element.getAttribute('ticket-id')).toBe(ids.b);
+    const rows = [...root(element).querySelectorAll('[part~="bubble-row"]')];
+    expect(rows).toHaveLength(1);
+    expect(reveal.mock.contexts.at(-1)).toBe(rows.at(-1));
+    expect(reveal.mock.calls.at(-1)).toEqual([{ block: 'start' }]);
   });
 
   it('keeps the draft when the thread switches to case and back', async () => {
