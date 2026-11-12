@@ -4,6 +4,7 @@ import { theme } from '../theme/theme.js';
 import { back, close, speech } from './icons.js';
 import type { TicketSelectedDetail } from './my-tickets.js';
 import { TasukeElement } from './tasuke-element.js';
+import type { TasukeTicketThread } from './ticket-thread.js';
 import './my-tickets.js';
 import './new-ticket.js';
 import './ticket-thread.js';
@@ -12,8 +13,10 @@ import './ticket-thread.js';
 type Entry = 'home' | 'list';
 type View =
   | { readonly kind: Entry }
-  | { readonly kind: 'new'; readonly from: Entry }
-  | { readonly kind: 'thread'; readonly ticketId: string; readonly from: Entry };
+  /** `sent` while the form shows the confirmation of the request it sent. */
+  | { readonly kind: 'new'; readonly from: Entry; readonly sent: boolean }
+  /** `replying` while the request shows its reply view (ADR-0107 point 5). */
+  | { readonly kind: 'thread'; readonly ticketId: string; readonly from: Entry; readonly replying: boolean };
 
 /** Where focus goes after the view changes, so keyboard and screen reader users land where the new view starts. */
 type FocusTarget = 'title' | 'back' | 'form' | undefined;
@@ -22,7 +25,8 @@ type FocusTarget = 'title' | 'back' | 'form' | undefined;
  * The optional floating entry point: a pill «Ayuda» in the corner of the host page, with the count of the requests waiting for the customer (ADR-0107 point 8),
  * that opens «Soporte» as a modal panel of about 380 px (full screen below 480 px). The panel has a header filled with `--tasuke-header-bg` (the accent by default)
  * with the brand mark, and on the home a greeting (ADR-0107 point 2); then the views: the home, all the requests, a request, «Nueva consulta» (the header then says
- * «Nueva consulta»). A sent request stays on its confirmation, which opens the request or goes back to the home (ADR-0107 point 9). It passes its own
+ * «Nueva consulta»). A sent request stays on its confirmation, which opens the request or goes back to the home (ADR-0107 point 9); the header then says «Consulta
+ * enviada». A request's reply view names the header «Responder», and Back returns from it to the request (ADR-0107 point 5). It passes its own
  * connection (`api-url`, `product-key`, `getToken`, `lang`, `brand`, `theme`) to the views, and their `tasuke:*` events still reach the host.
  *
  * The count is read from the first page of the customer's requests when the launcher is configured and again whenever the panel closes; when it cannot be read,
@@ -358,7 +362,29 @@ export class TasukeLauncher extends TasukeElement {
 
   private back(): void {
     const view = this.view;
+    if (view.kind === 'thread' && view.replying) {
+      // Back from the reply view returns to the request, which moves focus to its «Responder» and tells the launcher (`tasuke:reply-closed`).
+      this.renderRoot.querySelector<TasukeTicketThread>('tasuke-ticket-thread')?.closeReply();
+      return;
+    }
     this.go({ kind: view.kind === 'new' || view.kind === 'thread' ? view.from : 'home' }, 'title');
+  }
+
+  private titleOf(view: View): string {
+    switch (view.kind) {
+      case 'new':
+        return view.sent ? this.t('launcher.sentTitle') : this.t('newTicket.title');
+      case 'thread':
+        return view.replying ? this.t('thread.reply') : this.t('launcher.title');
+      default:
+        return this.t('launcher.title');
+    }
+  }
+
+  /** The reply view of the request shown opened or closed: only the header follows, focus is the request's. */
+  private replying(ticketId: string, replying: boolean): void {
+    const view = this.view;
+    if (view.kind === 'thread' && view.ticketId === ticketId) this.view = { ...view, replying };
   }
 
   private renderPanel(): TemplateResult {
@@ -368,7 +394,7 @@ export class TasukeLauncher extends TasukeElement {
         <div class="bar-row">
           ${home ? nothing : html`<button type="button" class="back" part="back" @click=${() => this.back()}>${back('')}${this.t('launcher.back')}</button>`}
           ${this.brandOn ? html`<span class="brand" part="brand" aria-hidden="true">${speech('')}</span>` : nothing}
-          <h2 id="launcher-title" part="title" tabindex="-1">${this.view.kind === 'new' ? this.t('newTicket.title') : this.t('launcher.title')}</h2>
+          <h2 id="launcher-title" part="title" tabindex="-1">${this.titleOf(this.view)}</h2>
           <button type="button" class="icon-button" part="close" aria-label=${this.t('common.close')} autofocus @click=${() => this.hide()}>${close('')}</button>
         </div>
         ${home
@@ -395,8 +421,8 @@ export class TasukeLauncher extends TasukeElement {
           theme=${connection.theme}
           layout=${from === 'home' ? 'home' : nothing}
           .getToken=${this.getToken}
-          @tasuke:ticket-selected=${(event: CustomEvent<TicketSelectedDetail>) => this.go({ kind: 'thread', ticketId: event.detail.ticketId, from }, 'back')}
-          @tasuke:new-ticket-requested=${() => this.go({ kind: 'new', from }, 'form')}
+          @tasuke:ticket-selected=${(event: CustomEvent<TicketSelectedDetail>) => this.go({ kind: 'thread', ticketId: event.detail.ticketId, from, replying: false }, 'back')}
+          @tasuke:new-ticket-requested=${() => this.go({ kind: 'new', from, sent: false }, 'form')}
           @tasuke:all-tickets-requested=${() => this.go({ kind: 'list' }, 'back')}
         ></tasuke-my-tickets>`;
       }
@@ -409,7 +435,8 @@ export class TasukeLauncher extends TasukeElement {
           theme=${connection.theme}
           layout="panel"
           .getToken=${this.getToken}
-          @tasuke:ticket-selected=${(event: CustomEvent<TicketSelectedDetail>) => this.go({ kind: 'thread', ticketId: event.detail.ticketId, from: view.from }, 'back')}
+          @tasuke:ticket-created=${() => (this.view = { ...view, sent: true })}
+          @tasuke:ticket-selected=${(event: CustomEvent<TicketSelectedDetail>) => this.go({ kind: 'thread', ticketId: event.detail.ticketId, from: view.from, replying: false }, 'back')}
           @tasuke:home-requested=${() => this.go({ kind: 'home' }, 'title')}
         ></tasuke-new-ticket>`;
       case 'thread':
@@ -420,7 +447,10 @@ export class TasukeLauncher extends TasukeElement {
           brand=${connection.brand}
           theme=${connection.theme}
           ticket-id=${view.ticketId}
+          layout="panel"
           .getToken=${this.getToken}
+          @tasuke:reply-opened=${(event: CustomEvent<{ ticketId: string }>) => this.replying(event.detail.ticketId, true)}
+          @tasuke:reply-closed=${(event: CustomEvent<{ ticketId: string }>) => this.replying(event.detail.ticketId, false)}
         ></tasuke-ticket-thread>`;
     }
   }

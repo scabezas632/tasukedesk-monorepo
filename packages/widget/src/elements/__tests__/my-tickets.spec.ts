@@ -23,7 +23,7 @@ describe('<tasuke-my-tickets>', () => {
     expect(rows.map((row) => text(row.querySelector('[part~="ticket-number"]')))).toEqual(['OBR-1045', 'OBR-1042']);
     expect(text(rows[0])).toContain('Consulta del 14 oct 2026');
     expect(text(rows[1])).toContain('Sigue una consulta cerrada');
-    expect(text(shadow(element).querySelector('h2'))).toBe('Mis consultas');
+    expect(text(shadow(element).querySelector('h2'))).toBe('Tus consultas');
   });
 
   it('says it is loading until the first page arrives', async () => {
@@ -100,7 +100,7 @@ describe('<tasuke-my-tickets>', () => {
   it('reads in English with lang="en"', async () => {
     stubApi({ 'GET /v1/me/tickets': page([listItem(ids.a, 'OBR-1', '2026-10-14T10:00:00.000Z', null, { subject: '' })]) });
     const element = await mount<TasukeMyTickets>('tasuke-my-tickets', { lang: 'en' });
-    expect(text(shadow(element).querySelector('h2'))).toBe('My requests');
+    expect(text(shadow(element).querySelector('h2'))).toBe('Your requests');
     expect(text(shadow(element).querySelector('[part~="ticket"]'))).toContain('Request of Oct 14, 2026');
   });
 
@@ -225,6 +225,26 @@ describe('<tasuke-my-tickets>', () => {
     expect(more()).toBeNull();
     // With no more pages the control is gone: focus lands on the first request it brought.
     expect(shadow(element).activeElement).toBe([...(section?.querySelectorAll('[part~="ticket-button"]') ?? [])][2]);
+  });
+
+  it('keeps focus on a request when the last older page brings only requests already listed', async () => {
+    stubApi({
+      'GET /v1/me/tickets?limit=20': page(
+        [listItem(ids.a, 'OBR-9', '2026-10-14T10:00:00.000Z', null, { statusCategory: 'OPEN' }), listItem(ids.b, 'OBR-8', '2026-10-13T10:00:00.000Z', null, { statusCategory: 'SOLVED' })],
+        'page-2',
+      ),
+      'GET /v1/me/tickets?limit=20&cursor=page-2': page([listItem(ids.b, 'OBR-8', '2026-10-13T10:00:00.000Z', null, { statusCategory: 'SOLVED' })]),
+    });
+    const element = await mount<TasukeMyTickets>('tasuke-my-tickets');
+    const more = shadow(element).querySelector<HTMLButtonElement>('[part~="load-more"]');
+    more?.focus();
+    more?.click();
+    await settle(element);
+    expect(shadow(element).querySelector('[part~="load-more"]')).toBeNull();
+    // The pressed control is gone and nothing new came: focus lands on the last request of the list, never on the document.
+    const rows = [...shadow(element).querySelectorAll('[part~="ticket-button"]')];
+    expect(shadow(element).activeElement).toBe(rows.at(-1));
+    expect(document.activeElement).toBe(element);
   });
 
   it('leaves out a group with no requests', async () => {

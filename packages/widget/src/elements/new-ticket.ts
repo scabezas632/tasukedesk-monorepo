@@ -265,10 +265,14 @@ export class TasukeNewTicket extends TasukeElement {
     this.emit<TicketSelectedDetail>('tasuke:ticket-selected', { ticketId: sent.ticketId });
   }
 
-  /** «Volver al inicio»: the launcher goes to its home; a form on a host's page is offered empty again. */
+  /**
+   * «Volver al inicio»: the launcher goes to its home and moves focus itself (to its header title), so the form takes none; a form on a host's page is offered
+   * empty again, with focus on its first field.
+   */
   private async goHome(): Promise<void> {
     this.sent = undefined;
     this.emit('tasuke:home-requested', {});
+    if (this.inPanel) return;
     await this.updateComplete;
     this.focus();
   }

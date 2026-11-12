@@ -11,8 +11,8 @@ function keysOf(catalog: object, prefix = ''): string[] {
 
 describe('translate', () => {
   it('speaks Spanish by default and English on request', () => {
-    expect(translate('es', 'thread.you')).toBe('Tú');
-    expect(translate('en', 'thread.you')).toBe('You');
+    expect(translate('es', 'thread.you')).toBe('Tú escribiste');
+    expect(translate('en', 'thread.you')).toBe('You wrote');
   });
 
   it('fills named parameters', () => {

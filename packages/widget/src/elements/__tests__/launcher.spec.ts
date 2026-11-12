@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../launcher.js';
 import type { TasukeLauncher } from '../launcher.js';
-import { ids, listItem, mount, respond, settle, shadow, stubApi, text } from './support.js';
+import { ids, listItem, mount, respond, settle, shadow, stubApi, text, ticketView } from './support.js';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -295,5 +295,55 @@ describe('<tasuke-launcher>', () => {
     await settle(element);
     expect(view(element)?.getAttribute('layout')).toBe('home');
     expect(dialog(element).querySelector('[part~="back"]')).toBeNull();
+  });
+
+  it('names the header «Consulta enviada» on the confirmation, and focuses the header title when it goes home', async () => {
+    stubApi({ 'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }), 'POST /v1/tickets': respond.json({ id: ids.b, number: 'OBR-9' }, 201) });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    await open(element);
+    await fire(element, 'tasuke:new-ticket-requested', {});
+    const form = view(element) as HTMLElement;
+    const message = form.shadowRoot?.querySelector('textarea') as HTMLTextAreaElement;
+    message.value = 'Hola';
+    message.dispatchEvent(new Event('input'));
+    await settle(element);
+    form.shadowRoot?.querySelector<HTMLButtonElement>('[part~="submit"]')?.click();
+    await settle(element);
+    expect(text(dialog(element).querySelector('#launcher-title'))).toBe('Consulta enviada');
+    form.shadowRoot?.querySelector<HTMLButtonElement>('[part~="home"]')?.click();
+    await settle(element);
+    await settle(form as unknown as { updateComplete: Promise<boolean> });
+    expect(view(element)?.tagName).toBe('TASUKE-MY-TICKETS');
+    expect(text(dialog(element).querySelector('#launcher-title'))).toBe('Soporte');
+    // The launcher owns focus: it lands on the header title, and the form it left does not pull it back.
+    expect(shadow(element).activeElement).toBe(dialog(element).querySelector('#launcher-title'));
+    await fire(element, 'tasuke:new-ticket-requested', {});
+    expect(text(dialog(element).querySelector('#launcher-title'))).toBe('Nueva consulta'); // a new form is named again
+  });
+
+  // ADR-0107 point 5: «Responder» opens a view of its own; the header names it, and Back returns to the request, draft kept.
+  it('names the header «Responder» while the customer replies, and Back returns to the request', async () => {
+    stubApi({ 'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }), [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView()) });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    await open(element);
+    await fire(element, 'tasuke:ticket-selected', { ticketId: ids.a });
+    const thread = view(element) as HTMLElement;
+    expect(thread.getAttribute('layout')).toBe('panel');
+    thread.shadowRoot?.querySelector<HTMLButtonElement>('[part~="reply-button"]')?.click();
+    await settle(element);
+    expect(text(dialog(element).querySelector('#launcher-title'))).toBe('Responder');
+    const box = thread.shadowRoot?.querySelector('textarea') as HTMLTextAreaElement;
+    box.value = 'Tengo la 4.12.0';
+    box.dispatchEvent(new Event('input'));
+    dialog(element).querySelector<HTMLButtonElement>('[part~="back"]')?.click();
+    await settle(element);
+    await settle(thread as unknown as { updateComplete: Promise<boolean> });
+    expect(view(element)).toBe(thread); // still the request
+    expect(text(dialog(element).querySelector('#launcher-title'))).toBe('Soporte');
+    expect(thread.shadowRoot?.querySelector('textarea')).toBeNull();
+    expect(thread.shadowRoot?.activeElement).toBe(thread.shadowRoot?.querySelector('[part~="reply-button"]'));
+    thread.shadowRoot?.querySelector<HTMLButtonElement>('[part~="reply-button"]')?.click();
+    await settle(element);
+    expect((thread.shadowRoot?.querySelector('textarea') as HTMLTextAreaElement).value).toBe('Tengo la 4.12.0');
   });
 });

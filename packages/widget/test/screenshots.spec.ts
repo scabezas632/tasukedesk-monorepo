@@ -31,7 +31,7 @@ test.beforeAll(() => mkdirSync(directory, { recursive: true }));
 
 for (const [device, viewport] of Object.entries(viewports)) {
   for (const [look, query] of Object.entries(looks)) {
-    test(`${device}, ${look}: the list with every status, and a solved request`, async ({ page }) => {
+    test(`${device}, ${look}: the list with every status, a solved request, a request and its reply view`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await openLauncher(page, query);
       await page.waitForTimeout(300); // the opening animation; a picture, not an assertion
@@ -42,10 +42,13 @@ for (const [device, viewport] of Object.entries(viewports)) {
       await expect(page.locator('tasuke-launcher [part~="letter-support"]')).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await page.screenshot({ path: `${directory}/${device}-${look}-solved.png` });
-      await page.locator('tasuke-launcher').getByRole('button', { name: copy('launcher.back') }).click();
+      await page.locator('tasuke-launcher').getByRole('button', { name: copy('launcher.back'), exact: true }).click();
       await page.locator('tasuke-launcher').getByRole('button', { name: /No puedo subir el libro/ }).click();
       await expect(page.locator('tasuke-launcher [part~="letter"]')).toHaveCount(6); // waits for the customer: it opens on its last letter
       await page.screenshot({ path: `${directory}/${device}-${look}-thread.png` });
+      await page.locator('tasuke-launcher').getByRole('button', { name: copy('thread.reply'), exact: true }).click();
+      await expect(page.locator('tasuke-launcher').getByLabel(copy('thread.replyLabel'))).toBeFocused();
+      await page.screenshot({ path: `${directory}/${device}-${look}-reply.png` });
     });
   }
 }
@@ -61,7 +64,7 @@ test('320 px, default: the list, the request waiting for the customer, and a new
   await launcher.getByRole('button', { name: /No puedo subir el libro/ }).click();
   await expect(launcher.locator('[part~="letter"]')).toHaveCount(6);
   await page.screenshot({ path: `${directory}/narrow-default-thread.png` });
-  await launcher.getByRole('button', { name: copy('launcher.back') }).click();
+  await launcher.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
   await launcher.getByRole('button', { name: copy('myTickets.newTicket') }).click();
   await launcher.getByLabel(copy('newTicket.topic')).selectOption({ label: 'Aplicación móvil' }); // the topics have loaded
   await launcher.getByLabel(copy('newTicket.subtopic', { name: 'Aplicación móvil' })).selectOption({ label: 'Problema de inicio de sesión' });

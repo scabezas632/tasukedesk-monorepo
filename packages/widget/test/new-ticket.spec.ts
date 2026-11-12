@@ -97,6 +97,7 @@ test.describe('the confirmation of a sent request', () => {
     await expect(sent).toContainText(copy('newTicket.sent.text'));
     await expect(sent).not.toHaveCSS('box-shadow', 'none'); // a raised card
     await expect(panel.getByRole('heading', { name: copy('newTicket.sent.title', { number }) })).toBeFocused();
+    await expect(host.launcher.locator('#launcher-title')).toHaveText(copy('launcher.sentTitle')); // the header no longer says «Nueva consulta»
     const summary = panel.locator('[part~="sent-summary"]');
     await expect(summary.getByRole('heading', { name: copy('newTicket.sent.summary') })).toBeVisible();
     await expect(summary.locator('dd')).toHaveText(['Aplicación móvil › Problema de inicio de sesión', 'No puedo entrar a la app', 'Desde ayer la app me pide iniciar sesión de nuevo.']);
@@ -116,6 +117,7 @@ test.describe('the confirmation of a sent request', () => {
     await panel.getByRole('button', { name: copy('newTicket.sent.home') }).click();
     await expect(panel.locator('[part~="home-card"]')).toBeVisible();
     await expect(launcher.locator('#launcher-title')).toHaveText(copy('launcher.title'));
+    await expect(launcher.locator('#launcher-title')).toBeFocused(); // the launcher owns focus; the form it left does not pull it back
     await expect(panel.getByRole('button', { name: new RegExp(number) })).toBeVisible();
   });
 });

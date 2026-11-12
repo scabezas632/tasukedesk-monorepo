@@ -58,7 +58,7 @@ const HOW_IT_WORKS: ReadonlyArray<readonly [MessageKey, MessageKey]> = [
 ];
 
 /**
- * «Mis consultas»: the customer's requests in this product. Two layouts (ADR-0107 point 6):
+ * «Tus consultas»: the customer's requests in this product. Two layouts (ADR-0107 point 6):
  *
  * - the full list (default): the first page grouped in «Esperan tu respuesta», «En curso» and «Resueltas y cerradas», each request a flat card (a closed one dashed),
  *   newest first inside its group; older pages load on request with the API's cursor and go below, in «Consultas anteriores», in the API's order and never
@@ -319,10 +319,15 @@ export class TasukeMyTickets extends TasukeElement {
       const seen = new Set([...state.items, ...state.older].map((item) => item.id));
       const added = page.items.filter((item) => !seen.has(item.id));
       this.state = { ...state, older: [...state.older, ...added], nextCursor: page.nextCursor, loadingMore: false, moreError: undefined };
-      // Focus stays on «Ver consultas anteriores»; when it is gone (no more pages), it lands on the first request it brought.
-      if (pressed && page.nextCursor === null && added.length > 0) {
+      // Focus stays on «Ver consultas anteriores»; when it is gone (no more pages), it lands on the first request it brought, or, when the page brought only
+      // requests already listed, on the last request of the list, so it never falls to the document.
+      if (pressed && page.nextCursor === null) {
         await this.updateComplete;
-        this.renderRoot.querySelectorAll<HTMLElement>('[part~="older-tickets"] [part~="ticket-button"]')[state.older.length]?.focus();
+        const target =
+          added.length > 0
+            ? this.renderRoot.querySelectorAll<HTMLElement>('[part~="older-tickets"] [part~="ticket-button"]')[state.older.length]
+            : [...this.renderRoot.querySelectorAll<HTMLElement>('[part~="ticket-button"]')].at(-1);
+        target?.focus();
       }
     } catch (error) {
       if (request === this.request) this.state = { ...state, loadingMore: false, moreError: errorKeyOf(error) };

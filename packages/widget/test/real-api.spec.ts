@@ -24,8 +24,9 @@ test.describe('the widget against the real API', () => {
     const { number } = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { number: string };
     expect(number).toMatch(new RegExp(`^${realStack.prefix}-\\d+$`));
 
-    await panel.getByRole('button', { name: copy('launcher.back') }).click();
+    await panel.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
     await panel.getByRole('button', { name: new RegExp(number) }).click();
+    await panel.getByRole('button', { name: copy('thread.reply'), exact: true }).click();
     await panel.getByLabel(copy('thread.replyLabel')).fill('La 4.12.0 en Android.');
     await panel.getByRole('button', { name: copy('thread.send') }).click();
     await expect(panel.locator('[part~="letter"]')).toHaveCount(2);
@@ -44,7 +45,7 @@ test.describe('the widget against the real API', () => {
     const { ticketId, number } = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { ticketId: string; number: string };
     const agent = createClient({ baseUrl: realStack.apiUrl, auth: { type: 'bearer', getToken: () => realStack.agentToken } });
     await agent.ticketsAddNote(ticketId, { body: 'Nota interna: revisar los registros' });
-    await host.panel.getByRole('button', { name: copy('launcher.back') }).click();
+    await host.panel.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
     await host.panel.getByRole('button', { name: new RegExp(number) }).click();
     await expect(host.panel.locator('[part~="letter"]')).toHaveCount(1);
     await expect(host.launcher).not.toContainText('Nota interna');
@@ -90,7 +91,7 @@ test.describe('the widget against the real API', () => {
     const agent = createClient({ baseUrl: realStack.apiUrl, auth: { type: 'bearer', getToken: () => realStack.agentToken } });
     expect(await agent.ticketsGet(ticketId)).toMatchObject({ topicId: realStack.topics.login, subject: 'No puedo entrar con mi correo' });
 
-    await panel.getByRole('button', { name: copy('launcher.back') }).click();
+    await panel.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
     const row = panel.locator('[part~="ticket"]').filter({ hasText: number });
     await expect(row.locator('[part~="ticket-subject"]')).toHaveText('No puedo entrar con mi correo');
     await expect(row.locator('[part~="status"]')).toHaveText(copy('status.NEW'));

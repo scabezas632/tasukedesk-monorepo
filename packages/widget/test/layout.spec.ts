@@ -21,7 +21,7 @@ async function requestWithLetters(host: WidgetHost, letters: number, subject = '
     await host.control(`/tickets/${created.ticketId}/support-reply`, { body: `Gracias por el detalle. Revisamos el registro ${index} y necesitamos un dato más:\n¿qué versión de la aplicación tienes?` });
   }
   await host.control(`/tickets/${created.ticketId}/category`, { category: 'WAITING_CUSTOMER' });
-  await panel.getByRole('button', { name: copy('launcher.back') }).click();
+  await panel.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
   return created.number;
 }
 
@@ -57,13 +57,16 @@ const contrast = (foreground: string, background: string): number => {
 
 test.describe('the panel at every size', () => {
   for (const [device, viewport] of Object.entries({ desktop, phone })) {
-    test(`${device}: a long correspondence keeps the reply box and its button on screen`, async ({ host }) => {
+    test(`${device}: a long history keeps «Responder» on screen, and the reply view its box and its send button`, async ({ host }) => {
       await host.page.setViewportSize(viewport);
       await host.open();
       const number = await requestWithLetters(host, 6);
       await openRequest(host.panel, number, 6);
-      await expect(host.panel.getByRole('button', { name: copy('thread.send') })).toBeInViewport({ ratio: 1 });
+      await expect(host.panel.getByRole('button', { name: copy('thread.reply'), exact: true })).toBeInViewport({ ratio: 1 });
+      await host.panel.getByRole('button', { name: copy('thread.reply'), exact: true }).click();
       await expect(host.panel.getByLabel(copy('thread.replyLabel'))).toBeInViewport();
+      await expect(host.panel.getByLabel(copy('thread.replyLabel'))).toBeFocused();
+      await expect(host.panel.getByRole('button', { name: copy('thread.send') })).toBeVisible();
     });
   }
 
@@ -75,17 +78,19 @@ test.describe('the panel at every size', () => {
     await expect(host.panel.locator('[part~="letter"]')).toHaveCount(6);
     await expect(host.panel.locator('[part~="letter"]').last()).toBeInViewport();
     await expect(host.panel.locator('[part~="letter"]').first()).not.toBeInViewport();
-    await expect(host.panel.getByRole('button', { name: copy('launcher.back') })).toBeFocused();
+    await expect(host.panel.getByRole('button', { name: copy('launcher.back'), exact: true })).toBeFocused();
   });
 
-  test('the reply box starts at two lines and grows with what is written', async ({ host }) => {
+  test('the reply box is wide, writes at 16 px and grows with what is written', async ({ host }) => {
     await host.open();
     const number = await requestWithLetters(host, 2);
     await openRequest(host.panel, number, 2);
+    await host.panel.getByRole('button', { name: copy('thread.reply'), exact: true }).click();
     const box = host.panel.getByLabel(copy('thread.replyLabel'));
-    await expect(box).toHaveAttribute('rows', '2');
+    await expect(box).toHaveAttribute('rows', '6');
+    await expect(box).toHaveCSS('font-size', '16px'); // ADR-0107 point 13: no zoom on iOS
     const before = (await box.boundingBox())?.height ?? 0;
-    await box.fill('Línea uno\nLínea dos\nLínea tres\nLínea cuatro\nLínea cinco');
+    await box.fill(Array.from({ length: 12 }, (_, index) => `Línea ${index + 1}`).join('\n'));
     await expect.poll(async () => (await box.boundingBox())?.height ?? 0).toBeGreaterThan(before + 20);
   });
 
@@ -99,7 +104,11 @@ test.describe('the panel at every size', () => {
       await expectNoSidewaysScroll(host.page);
       await openRequest(host.panel, number, 3);
       await expectNoSidewaysScroll(host.page);
-      await host.panel.getByRole('button', { name: copy('launcher.back') }).click();
+      await host.panel.getByRole('button', { name: copy('thread.reply'), exact: true }).click();
+      await expect(host.panel.getByLabel(copy('thread.replyLabel'))).toBeVisible();
+      await expectNoSidewaysScroll(host.page);
+      await host.panel.getByRole('button', { name: copy('launcher.back'), exact: true }).click(); // back from the reply view to the request
+      await host.panel.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
       await host.panel.getByRole('button', { name: copy('myTickets.newTicket') }).click();
       await expect(host.panel.getByLabel(copy('newTicket.subject'))).toBeVisible();
       await expectNoSidewaysScroll(host.page);
@@ -176,7 +185,7 @@ test.describe('the panel at every size', () => {
     await expect(row).toHaveCSS('border-top-style', 'dashed');
     await expect(row).toHaveCSS('border-top-left-radius', '16px'); // a flat card: an edge, no shadow
     await expect(row).toHaveCSS('box-shadow', 'none');
-    await panel.getByRole('button', { name: copy('launcher.back') }).click();
+    await panel.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
     await expect(panel.getByText(copy('launcher.greeting'))).toBeVisible();
   });
 
@@ -199,7 +208,9 @@ test.describe('the panel at every size', () => {
     await host.panel.getByLabel(copy('newTicket.message')).fill('Quiero cambiar el administrador de la cuenta.');
     await host.panel.getByRole('button', { name: copy('newTicket.submit') }).click();
     await host.panel.getByRole('button', { name: copy('newTicket.sent.view') }).click(); // from the confirmation (ADR-0107 point 9)
-    return { ...fields, status: await edge(host.panel.locator('[part~="header"] [part~="status"]')), reply: await edge(host.panel.getByLabel(copy('thread.replyLabel'))) };
+    const status = await edge(host.panel.locator('[part~="header"] [part~="status"]'));
+    await host.panel.getByRole('button', { name: copy('thread.reply'), exact: true }).click();
+    return { ...fields, status, reply: await edge(host.panel.getByLabel(copy('thread.replyLabel'))) };
   }
 
   test('the default look: the edges of fields, selects and status labels read at 3:1 against the surface (WCAG 1.4.11)', async ({ host }) => {

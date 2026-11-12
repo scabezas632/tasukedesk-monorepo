@@ -81,6 +81,18 @@ describe('<tasuke-new-ticket>', () => {
     expect(shadow(element).querySelector('[part~="sent"]')).toBeNull();
     expect(field(element, 'Asunto').value).toBe('');
     expect(field(element, 'Mensaje').value).toBe('');
+    // On a host's page the empty form takes focus again, on its first field.
+    expect(shadow(element).activeElement).toBe(field(element, 'Asunto'));
+  });
+
+  it('in the launcher, leaves focus to the launcher when the confirmation goes home', async () => {
+    stubApi({ 'POST /v1/tickets': respond.json({ id: ids.a, number: 'OBR-1050' }, 201) });
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket', { layout: 'panel' });
+    await fill(element, { message: 'Hola' });
+    await submit(element);
+    shadow(element).querySelector<HTMLButtonElement>('[part~="home"]')?.click();
+    await settle(element);
+    expect(shadow(element).activeElement).toBeNull();
   });
 
   it('summarizes only the start of a long message', async () => {

@@ -1,0 +1,134 @@
+import { copy, expect, test } from './support/fixtures.ts';
+import type { WidgetHost } from './support/fixtures.ts';
+
+/** The accent's tint on the default look: #1e3a8a 10% into white, as Chromium serializes a color-mix(). */
+const TINT = 'color(srgb 0.911765 0.922745 0.954118)';
+
+/** Opens the launcher, sends a request, has Support ask something and leaves it waiting for the customer; the thread is left open. */
+async function waitingRequest(host: WidgetHost): Promise<{ ticketId: string; number: string }> {
+  const { panel } = host;
+  await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
+  await panel.getByRole('button', { name: copy('myTickets.newTicket') }).click();
+  await panel.getByLabel(copy('newTicket.subject')).fill('No puedo subir el libro de obra');
+  await panel.getByLabel(copy('newTicket.message')).fill('Desde el celular se queda cargando.');
+  await panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+  await panel.getByRole('button', { name: copy('newTicket.sent.view') }).click();
+  const created = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { ticketId: string; number: string };
+  await host.control(`/tickets/${created.ticketId}/support-reply`, { body: '¿Qué versión de la aplicación tienes?' });
+  await host.control(`/tickets/${created.ticketId}/category`, { category: 'WAITING_CUSTOMER' });
+  await reopen(host, created.number);
+  return created;
+}
+
+async function reopen(host: WidgetHost, number: string): Promise<void> {
+  await host.panel.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
+  await host.panel.getByRole('button', { name: new RegExp(number) }).first().click();
+  await expect(host.panel.locator('[part~="case-card"]')).toBeVisible();
+}
+
+test.describe('a request as a case (ADR-0107 points 3 to 5)', () => {
+  test('a raised case card on the header, a tinted status block, and the history as message cards', async ({ host }) => {
+    await host.open();
+    const { number } = await waitingRequest(host);
+    const { launcher, panel } = host;
+    const card = panel.locator('[part~="case-card"]');
+    await expect(card).not.toHaveCSS('box-shadow', 'none');
+    await expect(card.locator('[part~="case-meta"]')).toContainText(`${copy('thread.case')} ${number}`);
+    await expect(card.getByRole('heading', { level: 2 })).toHaveText('No puedo subir el libro de obra');
+    // The header's fill reaches behind the top of the card, so the card sits on it (at the top of the request; a waiting one opens on its last letter).
+    await panel.locator('[part~="panel-body"]').evaluate((body) => body.scrollTo({ top: 0 }));
+    const header = await launcher.locator('[part~="panel-header"]').boundingBox();
+    const cardBox = await card.boundingBox();
+    expect(Math.abs((cardBox?.y ?? 0) - ((header?.y ?? 0) + (header?.height ?? 0)))).toBeLessThan(2);
+    const band = await panel.locator('tasuke-ticket-thread').evaluate((element) => getComputedStyle(element.shadowRoot?.querySelector('.case-view') as Element).backgroundImage);
+    expect(band).toContain('linear-gradient');
+    // «Esperamos tu respuesta» on the accent's tint (10% into the surface), with the clock and its line.
+    const block = card.locator('[part~="case-status"]');
+    await expect(block).toHaveCSS('background-color', TINT);
+    await expect(block.locator('svg.clock')).toBeVisible();
+    await expect(block).toContainText(copy('thread.caseStatus.WAITING_CUSTOMER'));
+    // «Tú escribiste» outlined on the ground, «Soporte respondió» raised with the name in the accent; no bubbles, no avatars.
+    await expect(panel.getByRole('heading', { name: copy('thread.letters') })).toBeVisible();
+    const customer = panel.locator('[part~="letter-customer"]');
+    const support = panel.locator('[part~="letter-support"]');
+    await expect(customer).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(support).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(support.getByRole('heading', { name: copy('thread.support') })).toHaveCSS('color', 'rgb(30, 58, 138)');
+    const [customerBox, supportBox] = [await customer.boundingBox(), await support.boundingBox()];
+    expect(customerBox?.width).toBe(supportBox?.width); // full width, both
+    expect(customerBox?.x).toBe(supportBox?.x); // never alternating sides
+    await expect(panel.locator('[part~="letter"] img')).toHaveCount(0);
+    await expect(panel.locator('[part~="thread-foot"]')).toContainText(copy('thread.footHint'));
+  });
+
+  test('«Responder» opens the reply view: the header says so, Support\'s question is the context, and Back returns with the draft', async ({ host }) => {
+    await host.open();
+    const { number } = await waitingRequest(host);
+    const { launcher, panel } = host;
+    await panel.getByRole('button', { name: copy('thread.reply'), exact: true }).click();
+    await expect(launcher.locator('#launcher-title')).toHaveText(copy('thread.reply'));
+    await expect(panel.locator('[part~="reply-context"]')).toHaveText(`${number} · No puedo subir el libro de obra`);
+    await expect(panel.locator('[part~="reply-context"]')).toHaveCSS('color', 'rgb(255, 255, 255)'); // it continues the header, in its ink
+    await expect(panel.locator('[part~="reply-quote-head"]')).toContainText(copy('thread.supportAsked'));
+    await expect(panel.locator('[part~="reply-quote"] blockquote')).toHaveText('¿Qué versión de la aplicación tienes?');
+    const box = panel.getByLabel(copy('thread.replyLabel'));
+    await expect(box).toBeFocused();
+    await expect(box).toHaveAccessibleDescription(copy('thread.replyHint'));
+    await expect(panel.getByRole('button', { name: copy('thread.cancel') })).toBeVisible();
+    await box.fill('La 4.12.0');
+
+    // The draft survives a close of the panel: it opens again on the reply view.
+    await launcher.getByRole('button', { name: copy('common.close'), exact: true }).click();
+    await launcher.getByRole('button', { name: copy('launcher.open') }).click();
+    await expect(panel.getByLabel(copy('thread.replyLabel'))).toHaveValue('La 4.12.0');
+
+    await panel.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
+    await expect(launcher.locator('#launcher-title')).toHaveText(copy('launcher.title'));
+    await expect(panel.locator('[part~="case-card"]')).toBeVisible();
+    await expect(panel.getByRole('button', { name: copy('thread.reply'), exact: true })).toBeFocused();
+    await panel.getByRole('button', { name: copy('thread.reply'), exact: true }).click();
+    await expect(panel.getByLabel(copy('thread.replyLabel'))).toHaveValue('La 4.12.0');
+    await panel.getByRole('button', { name: copy('thread.cancel') }).click();
+    await expect(panel.getByRole('button', { name: copy('thread.reply'), exact: true })).toBeFocused();
+  });
+
+  test('the send button keeps its width while it sends', async ({ host }) => {
+    await host.open();
+    await waitingRequest(host);
+    const { page, panel } = host;
+    await panel.getByRole('button', { name: copy('thread.reply'), exact: true }).click();
+    await panel.getByLabel(copy('thread.replyLabel')).fill('La 4.12.0');
+    const send = panel.getByRole('button', { name: copy('thread.send') });
+    const before = (await send.boundingBox())?.width;
+    let release: () => void = () => undefined;
+    await page.route('**/v1/tickets/*/messages', async (route) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      await route.continue();
+    });
+    await send.click();
+    const sending = panel.getByRole('button', { name: copy('thread.sending') });
+    await expect(sending).toHaveAttribute('aria-disabled', 'true');
+    expect((await sending.boundingBox())?.width).toBe(before);
+    release();
+    await expect(panel.getByRole('status').filter({ hasText: copy('thread.sent') })).toBeVisible();
+  });
+
+  test('a solved request offers «Volver a escribir sobre esto», and a closed one says a follow-up will be opened', async ({ host }) => {
+    await host.open();
+    const { ticketId, number } = await waitingRequest(host);
+    const { panel } = host;
+    await host.control(`/tickets/${ticketId}/category`, { category: 'SOLVED' });
+    await reopen(host, number);
+    await expect(panel.locator('[part~="case-status"]')).not.toHaveCSS('background-color', TINT); // neutral
+    await expect(panel.locator('[part~="case-status-text"]')).toHaveText(copy('thread.caseStatus.SOLVED'));
+    await expect(panel.getByRole('button', { name: copy('thread.writeAgain'), exact: true })).toBeVisible();
+    await expect(panel.getByRole('button', { name: copy('thread.reply'), exact: true })).toHaveCount(0);
+
+    await host.control(`/tickets/${ticketId}/category`, { category: 'CLOSED' });
+    await reopen(host, number);
+    await expect(panel.locator('[part~="case-status-text"]')).toHaveText(copy('thread.caseStatus.CLOSED'));
+    await expect(panel.locator('[part~="thread-foot"]')).toContainText(copy('thread.followUpHint'));
+    await panel.getByRole('button', { name: copy('thread.writeAgain'), exact: true }).click();
+    await expect(panel.getByLabel(copy('thread.replyLabel'))).toHaveAccessibleDescription(copy('thread.followUpHint'));
+  });
+});

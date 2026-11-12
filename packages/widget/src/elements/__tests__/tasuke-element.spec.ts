@@ -29,15 +29,15 @@ afterEach(() => document.body.replaceChildren());
 describe('TasukeElement', () => {
   it('renders in an open shadow root, in Spanish by default', async () => {
     const element = await mount();
-    expect(shadow(element).querySelector('p')?.textContent).toBe('Tú');
+    expect(shadow(element).querySelector('p')?.textContent).toBe('Tú escribiste');
   });
 
   it('follows its lang attribute, also when it changes', async () => {
     const element = await mount({ lang: 'en' });
-    expect(shadow(element).querySelector('p')?.textContent).toBe('You');
+    expect(shadow(element).querySelector('p')?.textContent).toBe('You wrote');
     element.setAttribute('lang', 'es');
     await element.updateComplete;
-    expect(shadow(element).querySelector('p')?.textContent).toBe('Tú');
+    expect(shadow(element).querySelector('p')?.textContent).toBe('Tú escribiste');
   });
 
   it('shows Tasu in the brand layer and drops it with brand="off"', async () => {
