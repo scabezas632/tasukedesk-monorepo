@@ -139,3 +139,58 @@ test.describe('Tasu, the seal and the logo (ADR-0107 points 15 and 21)', () => {
     await expect(logo).toBeHidden();
   });
 });
+
+// ADR-0107 point 1: the bundled Plus Jakarta Sans, registered as 'Tasuke Sans', is the default; `font="host"` or the product's `host` inherits the page's font
+// (the test host writes in Courier New); a host --tasuke-font always wins.
+test.describe('the typeface (ADR-0107 point 1)', () => {
+  const BRAND = '"Tasuke Sans", system-ui, sans-serif';
+  const PAGE = '"Courier New", monospace';
+
+  /** Whether the bundled face is in the document's font set, and loaded. */
+  const brandFace = (host: WidgetHost) =>
+    host.page.evaluate(async () => {
+      await document.fonts.ready;
+      const faces = [...document.fonts].filter((face) => face.family.replace(/"/g, '') === 'Tasuke Sans');
+      return { faces: faces.length, loaded: faces.every((face) => face.status === 'loaded'), check: document.fonts.check('800 16px "Tasuke Sans"') };
+    });
+
+  test('writes in the bundled face by default, titles included, and the face loads from the bundle', async ({ host }) => {
+    const requests: string[] = [];
+    host.page.on('request', (request) => requests.push(request.url()));
+    await host.open();
+    const action = await openPanel(host);
+    await expect(action).toHaveCSS('font-family', BRAND);
+    await expect(host.panel.getByRole('heading', { name: copy('launcher.title') })).toHaveCSS('font-family', BRAND);
+    await expect(host.panel.getByRole('heading', { name: copy('myTickets.howItWorks') })).toHaveCSS('font-family', BRAND);
+    expect(await brandFace(host)).toEqual({ faces: 1, loaded: true, check: true });
+    expect(requests.filter((url) => /fonts\.(googleapis|gstatic)\.com|\.woff2?(\?|$)/.test(url))).toEqual([]); // nothing fetched: the bytes are in the bundle
+    await expect(host.page.locator('body')).toHaveCSS('font-family', PAGE); // the page keeps its own
+  });
+
+  test('font="host" inherits the page\'s font and registers no face', async ({ host }) => {
+    await host.open({ font: 'host' });
+    const action = await openPanel(host);
+    await expect(action).toHaveCSS('font-family', PAGE);
+    await expect(host.panel.getByRole('heading', { name: copy('launcher.title') })).toHaveCSS('font-family', PAGE);
+    expect((await brandFace(host)).faces).toBe(0);
+  });
+
+  test('a product that asks for the page\'s font gets it, and font="brand" beats the product', async ({ host }) => {
+    await serveAppearance(host.page, teal({ font: 'host' }));
+    await host.open();
+    const action = await openPanel(host);
+    await expect(action).toHaveCSS('font-family', PAGE);
+
+    await host.open({ font: 'brand' });
+    await openPanel(host);
+    await expect(action).toHaveCSS('font-family', BRAND);
+    expect(await brandFace(host)).toEqual({ faces: 1, loaded: true, check: true });
+  });
+
+  test('a host --tasuke-font wins over the bundled face, whatever the attribute says', async ({ host }) => {
+    await host.open({ theme: true, font: 'brand' }); // html.themed sets --tasuke-font and --tasuke-font-heading to Georgia
+    const action = await openPanel(host);
+    await expect(action).toHaveCSS('font-family', 'Georgia, serif');
+    await expect(host.panel.getByRole('heading', { name: copy('launcher.title') })).toHaveCSS('font-family', 'Georgia, serif');
+  });
+});

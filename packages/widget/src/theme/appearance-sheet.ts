@@ -1,5 +1,5 @@
 import { supportsAdoptingStyleSheets } from 'lit';
-import type { PublicWidgetAppearance, ResolvedWidgetColors } from '@tasuke/sdk';
+import type { PublicWidgetAppearance, ResolvedWidgetColors, WidgetFont } from '@tasuke/sdk';
 import { darkDefaults } from './theme.js';
 
 /** Each colour of a palette and the private name the theme reads it from, between the host's `--tasuke-*` and the default (theme.ts). */
@@ -61,6 +61,14 @@ export function appearanceCss(appearance: PublicWidgetAppearance): string {
     rules.push(`:host(:not([theme])) { color-scheme: light; }`, `@media (prefers-color-scheme: dark) { :host(:not([theme])) { ${darkTheme} } }`);
   }
   return rules.join('\n');
+}
+
+/**
+ * The rule that writes in the page's font (ADR-0107 point 1): it unsets the bundled face, so `font-family` inherits from the page unless the host set
+ * `--tasuke-font`. Nothing for `brand`, the theme's default.
+ */
+export function fontCss(font: WidgetFont): string {
+  return font === 'host' ? ':host { --_brand-font: initial; }' : '';
 }
 
 interface Applied {

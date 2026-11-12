@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { BRAND_FONT_FAMILY } from '../brand-font.js';
 
 const src = fileURLToPath(new URL('../../', import.meta.url));
 const THEME = 'theme/theme.ts';
@@ -60,10 +61,12 @@ describe('colours', () => {
     expect(defined.filter((token) => !everything.includes(`var(${token})`))).toEqual([]);
   });
 
-  // The widget loads no interface font, so it names none: unset, the fonts are inherited from the page (test/layout.spec.ts proves it in a browser).
-  it('name no default font face', () => {
+  // ADR-0107 point 1 (it replaces the Borrowed Voice Rule): the default face is the bundled Plus Jakarta Sans, registered as 'Tasuke Sans', behind the host's
+  // --tasuke-font. With font="host" the product sheet unsets --_brand-font and the fonts are inherited from the page (test/layout.spec.ts proves both in a browser).
+  it('default the faces to the bundled Tasuke Sans, behind the host\'s --tasuke-font and --tasuke-font-heading', () => {
     const theme = readFileSync(join(src, THEME), 'utf8');
-    expect(theme).toMatch(/--_font: var\(--tasuke-font\);/);
-    expect(theme).toMatch(/--_font-heading: var\(--tasuke-font-heading, var\(--tasuke-font\)\);/);
+    expect(theme).toMatch(/--_font: var\(--tasuke-font, var\(--_brand-font\)\);/);
+    expect(theme).toMatch(/--_font-heading: var\(--tasuke-font-heading, var\(--_font\)\);/);
+    expect(theme).toMatch(new RegExp(`--_brand-font: '${BRAND_FONT_FAMILY}', `));
   });
 });

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PublicWidgetAppearance } from '@tasuke/sdk';
 import '../launcher.js';
 import '../my-tickets.js';
 import '../ticket-thread.js';
@@ -6,7 +7,7 @@ import type { TasukeLauncher } from '../launcher.js';
 import type { TasukeTicketThread } from '../ticket-thread.js';
 import { resetAppearances } from '../../api/appearance.js';
 import { appearanceCssOf } from '../../theme/appearance-sheet.js';
-import { anAppearance, ids, mount, respond, settle, shadow, stubApi, text, ticketView } from './support.js';
+import { anAppearance, ids, mount, paletteOf, respond, settle, shadow, stubApi, text, ticketView } from './support.js';
 
 const STORAGE_KEY = 'tasuke.widget.appearance:https://desk.example.test|prod-1';
 const LOGO = 'https://desk.example.test/v1/widget/logos/p1/aaaa-light';
@@ -61,6 +62,91 @@ describe('the product appearance in an element (ADR-0107 points 18 and 19)', () 
     const element = await mount('tasuke-my-tickets');
     expect(appearanceCssOf(shadow(element))).toBeUndefined();
     expect(shadow(element).querySelector('img[part~="tasu"]')).not.toBeNull();
+  });
+});
+
+type Reply = PublicWidgetAppearance | 'fail' | Promise<PublicWidgetAppearance>;
+
+/** A fetch for the appearance read alone, answered per `origin|product-key`, each in order (the last repeats); a promise holds the read until it settles. */
+function appearanceByProduct(replies: Record<string, Reply[]>) {
+  const calls: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input.toString());
+      if (url.pathname !== '/v1/widget/appearance') return respond.problem(404, 'NOT_FOUND');
+      const key = `${url.origin}|${new Headers(input instanceof Request ? input.headers : init?.headers).get('product-key') ?? ''}`;
+      calls.push(key);
+      const queue = replies[key] ?? ['fail'];
+      const reply = queue.length > 1 ? queue.shift() : queue[0];
+      if (reply === undefined || reply === 'fail') return respond.problem(404, 'PRODUCT_NOT_FOUND');
+      return respond.json(await reply);
+    }),
+  );
+  return calls;
+}
+
+function held(): { readonly reply: Promise<PublicWidgetAppearance>; release(appearance: PublicWidgetAppearance): void } {
+  let release: (appearance: PublicWidgetAppearance) => void = () => undefined;
+  const reply = new Promise<PublicWidgetAppearance>((resolve) => (release = resolve));
+  return { reply, release };
+}
+
+const DESK = 'https://desk.example.test';
+const purple = anAppearance({ colors: { light: paletteOf('#7c3aed'), dark: paletteOf('#a78bfa') } });
+
+describe('following the product as the element changes (ADR-0107 point 18)', () => {
+  it('a new product-key stops the old watcher and paints the new product, and clearing it drops the product sheet', async () => {
+    const first = held();
+    appearanceByProduct({ [`${DESK}|prod-1`]: [first.reply], [`${DESK}|prod-2`]: [purple] });
+    const element = await mount('tasuke-my-tickets');
+    expect(appearanceCssOf(shadow(element))).toBeUndefined(); // prod-1 is still on its way
+
+    element.setAttribute('product-key', 'prod-2');
+    await settle(element);
+    expect(appearanceCssOf(shadow(element))).toContain('--_product-accent: #7c3aed;');
+    first.release(anAppearance()); // prod-1 answers late: it no longer concerns this element
+    await settle(element);
+    expect(appearanceCssOf(shadow(element))).toContain('--_product-accent: #7c3aed;');
+
+    element.removeAttribute('product-key');
+    await settle(element);
+    expect(appearanceCssOf(shadow(element))).toBeUndefined();
+  });
+
+  it('a new api-url reads that API: a product it does not know there leaves the defaults', async () => {
+    const calls = appearanceByProduct({ [`${DESK}|prod-1`]: [anAppearance()] });
+    const element = await mount('tasuke-my-tickets');
+    expect(appearanceCssOf(shadow(element))).toContain('--_product-accent: #0f766e;');
+    element.setAttribute('api-url', 'https://other.example.test');
+    await settle(element);
+    expect(calls).toEqual([`${DESK}|prod-1`, 'https://other.example.test|prod-1']);
+    expect(appearanceCssOf(shadow(element))).toBeUndefined();
+  });
+
+  it('a detached element hears nothing, and back in the page it takes what the page learnt meanwhile', async () => {
+    const read = held();
+    const calls = appearanceByProduct({ [`${DESK}|prod-1`]: [read.reply] });
+    const element = await mount('tasuke-my-tickets');
+    element.remove();
+    read.release(anAppearance());
+    await settle(element);
+    expect(appearanceCssOf(shadow(element))).toBeUndefined();
+    document.body.append(element);
+    await settle(element);
+    expect(appearanceCssOf(shadow(element))).toContain('--_product-accent: #0f766e;');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('back in the page after a failed read, it reads again and paints the answer', async () => {
+    const calls = appearanceByProduct({ [`${DESK}|prod-1`]: ['fail', anAppearance()] });
+    const element = await mount('tasuke-my-tickets');
+    expect(appearanceCssOf(shadow(element))).toBeUndefined();
+    element.remove();
+    document.body.append(element);
+    await settle(element);
+    expect(calls).toHaveLength(2);
+    expect(appearanceCssOf(shadow(element))).toContain('--_product-accent: #0f766e;');
   });
 });
 

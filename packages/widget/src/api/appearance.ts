@@ -106,22 +106,24 @@ function entryOf(source: AppearanceSource): Entry {
   return entry;
 }
 
-async function revalidate(source: AppearanceSource, entry: Entry): Promise<void> {
+/** Reads the product's appearance; `false` when the read failed or answered something that is not an appearance. */
+async function revalidate(source: AppearanceSource, entry: Entry): Promise<boolean> {
   // The read needs no customer token (ADR-0107 point 18): the client's bearer is never asked for, so this one has none to give.
   const client = createClient({ baseUrl: source.apiUrl, productKey: source.productKey, auth: { type: 'bearer', getToken: () => Promise.reject(new Error('The appearance read takes no token')) } });
   const etag = entry.kept?.etag;
   try {
     const result = await client.widgetAppearanceLoad(etag === undefined ? {} : { etag });
-    if (result.status === 'not-modified') return; // what was applied stays
+    if (result.status === 'not-modified') return true; // what was applied stays
     const appearance = parseAppearance(result.appearance);
-    if (appearance === undefined) return;
+    if (appearance === undefined) return false;
     const kept: Kept = { appearance, etag: result.etag ?? undefined };
     const changed = JSON.stringify(entry.kept?.appearance) !== JSON.stringify(appearance);
     entry.kept = kept;
     store(keyOf(source), kept);
     if (changed) for (const listener of entry.listeners) listener(appearance);
+    return true;
   } catch {
-    // ADR-0107 point 18: a failed read keeps the cached copy, or the Tasuke defaults
+    return false; // ADR-0107 point 18: a failed read keeps the cached copy, or the Tasuke defaults
   }
 }
 
@@ -131,13 +133,20 @@ export function readAppearance(source: AppearanceSource): PublicWidgetAppearance
 }
 
 /**
- * Calls `listener` whenever the appearance of the product changes. The first watcher of a product revalidates it, once per page (`If-None-Match` with the kept
- * ETag); the others share that read. Returns the function that stops watching.
+ * Calls `listener` whenever the appearance of the product changes. The first watcher of a product revalidates it (`If-None-Match` with the kept ETag); the
+ * others share that read, so there is at most one in flight per product. A read that answers is kept for the page. A failed one (offline, an error, an answer
+ * that is not an appearance) is forgotten once it settles, so it does not stick for the page: the next watcher (a later mount, or an attribute change back to
+ * this product) reads again, and every watcher still there hears the answer. Returns the function that stops watching.
  */
 export function watchAppearance(source: AppearanceSource, listener: Listener): () => void {
   const entry = entryOf(source);
   entry.listeners.add(listener);
-  entry.revalidation ??= revalidate(source, entry);
+  if (entry.revalidation === undefined) {
+    const revalidation = revalidate(source, entry).then((answered) => {
+      if (!answered && entry.revalidation === revalidation) entry.revalidation = undefined;
+    });
+    entry.revalidation = revalidation;
+  }
   return () => entry.listeners.delete(listener);
 }
 

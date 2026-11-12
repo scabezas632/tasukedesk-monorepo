@@ -115,8 +115,9 @@ test.describe('the panel at every size', () => {
     });
   }
 
-  test('without --tasuke-font the widget writes in the font of the host page, titles included', async ({ host }) => {
-    await host.open(); // the test host sets `font-family: 'Courier New', monospace` on its body and no --tasuke-* variable
+  // ADR-0107 point 1: the bundled face is the default (test/appearance.spec.ts); font="host" keeps the inherit-the-page behaviour of the Borrowed Voice Rule.
+  test('with font="host" and no --tasuke-font the widget writes in the font of the host page, titles included', async ({ host }) => {
+    await host.open({ font: 'host' }); // the test host sets `font-family: 'Courier New', monospace` on its body and no --tasuke-* variable
     await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
     await expect(host.panel.getByRole('button', { name: copy('myTickets.newTicket') })).toHaveCSS('font-family', '"Courier New", monospace');
     await expect(host.panel.getByRole('heading', { name: copy('launcher.title') })).toHaveCSS('font-family', '"Courier New", monospace');

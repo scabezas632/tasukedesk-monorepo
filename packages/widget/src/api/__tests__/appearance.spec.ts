@@ -122,6 +122,51 @@ describe('the appearance of a product (ADR-0107 point 18)', () => {
     expect(two).toEqual([anAppearance()]);
   });
 
+  // A failed read does not stick for the page: the next watcher (a later mount, an attribute change back to this product) reads again.
+  it('reads again after a failed or unreadable read, and every watcher still there hears the answer', async () => {
+    const unreadable = fresh({ ...anAppearance(), radius: 'big' } as unknown as PublicWidgetAppearance);
+    const { calls } = fetchAnswering(new TypeError('offline'), refused(), unreadable, fresh(anAppearance()));
+    const first: PublicWidgetAppearance[] = [];
+    watchAppearance(SOURCE, (appearance) => first.push(appearance));
+    await settled();
+    watchAppearance(SOURCE, () => undefined);
+    await settled();
+    watchAppearance(SOURCE, () => undefined);
+    await settled();
+    expect(calls).toHaveLength(3);
+    expect(readAppearance(SOURCE)).toBeUndefined();
+
+    watchAppearance(SOURCE, () => undefined);
+    await settled();
+    expect(calls).toHaveLength(4);
+    expect(first).toEqual([anAppearance()]); // the element that saw the failure is painted too
+    watchAppearance(SOURCE, () => undefined); // an answer is kept for the page: no more reads
+    await settled();
+    expect(calls).toHaveLength(4);
+  });
+
+  it('keeps one read in flight per product, also while it is failing', async () => {
+    const calls: string[] = [];
+    let fail: () => void = () => undefined;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        calls.push(input instanceof Request ? input.url : input.toString());
+        return new Promise<Response>((_, reject) => (fail = () => reject(new TypeError('offline'))));
+      }),
+    );
+    watchAppearance(SOURCE, () => undefined);
+    watchAppearance(SOURCE, () => undefined);
+    await settled();
+    expect(calls).toHaveLength(1);
+    fail();
+    await settled();
+    watchAppearance(SOURCE, () => undefined);
+    watchAppearance(SOURCE, () => undefined);
+    await settled();
+    expect(calls).toHaveLength(2);
+  });
+
   it('stops telling a watcher that has left', async () => {
     fetchAnswering(fresh(anAppearance()));
     const seen: PublicWidgetAppearance[] = [];

@@ -7,7 +7,8 @@ import type { WidgetApi } from '../api/widget-api.js';
 import type { GetToken } from '../api/token-source.js';
 import { resolveLocale, translate } from '../i18n/translate.js';
 import type { Locale, MessageKey } from '../i18n/messages.js';
-import { appearanceCss, applyAppearanceCss } from '../theme/appearance-sheet.js';
+import { appearanceCss, applyAppearanceCss, fontCss } from '../theme/appearance-sheet.js';
+import { registerBrandFont } from '../theme/brand-font.js';
 import { theme } from '../theme/theme.js';
 
 /** Properties that decide which API, product and customer an element talks to. */
@@ -107,7 +108,7 @@ export abstract class TasukeElement extends LitElement {
     return choiceOf(['case', 'chat'] as const, this.variant) ?? this.appearance?.variant ?? 'case';
   }
 
-  /** The typeface to write in (ADR-0107 point 15): the attribute, then the product, then `brand`. */
+  /** The typeface to write in (ADR-0107 point 1): the attribute, then the product, then `brand` (the bundled face); `host` inherits the page's font. */
   get fontOf(): WidgetFont {
     return choiceOf(['brand', 'host'] as const, this.font) ?? this.appearance?.font ?? 'brand';
   }
@@ -165,9 +166,19 @@ export abstract class TasukeElement extends LitElement {
     if (next !== undefined) this.configured();
   }
 
+  /**
+   * Writes the element's sheet when the product or the font changes: the product's appearance, then the font rule (`fontCss`), after the theme. The bundled face
+   * is registered only when this element writes in it, and once it knows its product: a host that sets `font="host"` in the same script as `api-url` and
+   * `product-key`, but after the element was defined, never makes the page decode a face it does not use.
+   */
   protected override updated(changed: PropertyValues<this>): void {
     super.updated(changed);
-    if ((changed as PropertyValues).has('appearance') && this.renderRoot instanceof ShadowRoot) applyAppearanceCss(this.renderRoot, this.appearance === undefined ? undefined : appearanceCss(this.appearance));
+    const font = this.fontOf;
+    if (font === 'brand' && this.appearanceKey !== undefined) registerBrandFont();
+    if (!(changed as PropertyValues).has('appearance') && !changed.has('font')) return; // `appearance` is protected: not a key of `this` from outside
+    if (!(this.renderRoot instanceof ShadowRoot)) return;
+    const css = [this.appearance === undefined ? '' : appearanceCss(this.appearance), fontCss(font)].filter((rule) => rule !== '').join('\n');
+    applyAppearanceCss(this.renderRoot, css === '' ? undefined : css);
   }
 
   /** Dispatches a `tasuke:*` event the host can listen to on the document: it bubbles and crosses shadow roots. */

@@ -23,13 +23,14 @@ const dark = darkDefaults;
 /**
  * The only place where the widget writes colours, fonts and radii. The `theme` attribute picks the defaults (`light` when absent or unknown, `dark`, or `auto`, which
  * follows the system), with CSS alone. The host themes it through ten public custom properties, which win in every theme;
- * the colours, the edge and the radius have a Tasuke default as their `var()` fallback (PRODUCT.md palette), the fonts the page's own:
+ * the colours, the edge, the radius and the fonts have a Tasuke default as their `var()` fallback (PRODUCT.md palette, ADR-0107 point 1):
  *
  * - `--tasuke-accent`: the colour of things that can be pressed (actions, links, focus). Never used for status.
  * - `--tasuke-accent-ink`: the text on the accent: white in light, dark ink in dark. A host that sets its accent sets this too when the pair needs it.
- * - `--tasuke-font` / `--tasuke-font-heading`: interface and title faces. Unset, the widget writes in the font of the page around it: the widget
- *   loads no interface font, so it names none; a `var()` with nothing to resolve is invalid when computed, and `font-family` then inherits
- *   through the shadow boundary. The heading face falls back to `--tasuke-font`.
+ * - `--tasuke-font` / `--tasuke-font-heading`: interface and title faces. Unset, the widget writes in the bundled Plus Jakarta Sans, registered as
+ *   'Tasuke Sans' (`brand-font.ts`; it replaces the Borrowed Voice Rule). With `font="host"` (or a product that asks for it), the element's sheet unsets
+ *   `--_brand-font`: a `var()` with nothing to resolve is invalid when computed, and `font-family` then inherits the page's font through the shadow boundary.
+ *   The heading face falls back to `--tasuke-font`, then to the same default.
  * - `--tasuke-radius`: the corner radius every other one derives from (ADR-0107 point 7): cards and the panel take 16 and controls 12 on the Tasuke 10, and a
  *   square host (0) stays square.
  * - `--tasuke-ink` / `--tasuke-surface`: text and background. Every other neutral is mixed from these two.
@@ -55,8 +56,10 @@ export const theme = css`
     --_accent-ink: var(--tasuke-accent-ink, var(--_product-accent-ink, var(--_default-accent-ink)));
     --_ink: var(--tasuke-ink, var(--_product-ink, var(--_default-ink)));
     --_surface: var(--tasuke-surface, var(--_product-surface, var(--_default-surface)));
-    --_font: var(--tasuke-font);
-    --_font-heading: var(--tasuke-font-heading, var(--tasuke-font));
+    /* ADR-0107 point 1: the host's --tasuke-font, then the bundled face (unset by font="host", so the page's font is inherited). */
+    --_brand-font: 'Tasuke Sans', system-ui, sans-serif;
+    --_font: var(--tasuke-font, var(--_brand-font));
+    --_font-heading: var(--tasuke-font-heading, var(--_font));
     --_radius: var(--tasuke-radius, var(--_product-radius, 10px));
     --_radius-sm: min(var(--_radius), 6px);
     --_radius-card: min(var(--_radius) * 1.6, var(--_radius) + 6px);
