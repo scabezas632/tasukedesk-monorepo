@@ -2928,6 +2928,145 @@
       "restoreTitle": "Restore {tag}",
       "restoreText": "The tag is offered again, with its name and color.",
       "restoreSubmit": "Restore tag"
+    },
+    "widget": {
+      "title": "Widget",
+      "description": "How support looks inside your site. Whatever your site sets with CSS or attributes takes precedence over what you choose here.",
+      "save": "Save changes",
+      "unsaved": "Unsaved changes",
+      "saved": "Widget appearance saved.",
+      "fixFirst": "Check the marked fields: they cannot be saved as they are.",
+      "inherit": {
+        "organization": "Inherited from the organization",
+        "default": "Tasuke value",
+        "customize": "Customize",
+        "customizeOf": "Customize: {label}",
+        "reset": "Inherit again",
+        "resetOf": "Inherit again: {label}",
+        "custom": "Customized for this product"
+      },
+      "brand": {
+        "title": "Brand",
+        "purpose": "The logo in the header and the pieces of the Tasuke brand.",
+        "logoHint": "PNG, WebP or JPEG, up to 256 KB. Shown at most 32 px high. SVG is not accepted.",
+        "logo": {
+          "light": "Logo for the light theme",
+          "dark": "Logo for the dark theme",
+          "darkFallback": "If you do not upload one, the light theme logo is used.",
+          "none": "No logo: the header shows the product name.",
+          "alt": "{label}, as it looks in the header",
+          "upload": "Upload logo",
+          "uploadOf": "Upload logo: {label}",
+          "replace": "Replace",
+          "replaceOf": "Replace: {label}",
+          "remove": "Remove",
+          "removeOf": "Remove: {label}",
+          "uploaded": "Logo saved.",
+          "removed": "Logo removed."
+        },
+        "tasu": {
+          "label": "Show Tasu",
+          "hint": "In the empty and error states."
+        },
+        "seal": {
+          "label": "Show the 済 seal",
+          "hint": "On solved requests; the status still says it in words."
+        },
+        "shown": "Shown",
+        "hidden": "Hidden"
+      },
+      "colors": {
+        "title": "Colours",
+        "purpose": "Each pair is checked on save: 4.5:1 for text and 3:1 for edges.",
+        "themes": "Theme of the colours",
+        "light": "Light",
+        "dark": "Dark",
+        "reset": "Restore the Tasuke palette",
+        "role": {
+          "accent": {
+            "label": "Accent",
+            "hint": "Buttons, links and focus."
+          },
+          "accentInk": {
+            "label": "Ink on the accent",
+            "hint": "The text of the buttons."
+          },
+          "headerBackground": {
+            "label": "Header background",
+            "hint": "Unless customized, the accent."
+          },
+          "headerInk": {
+            "label": "Header ink",
+            "hint": "Unless customized, the ink on the accent."
+          },
+          "ink": {
+            "label": "Ink",
+            "hint": "The main text."
+          },
+          "surface": {
+            "label": "Surface",
+            "hint": "The ground of cards and fields."
+          },
+          "edge": {
+            "label": "Edge",
+            "hint": "Fields and status tags."
+          }
+        },
+        "pass": "Meets the contrast",
+        "pending": "Checked on save.",
+        "fail": "{ratio}:1, needs {required}:1",
+        "refused": "Not enough contrast: {pairs}.",
+        "pair": {
+          "ink/surface": "the ink on the surface",
+          "accentInk/accent": "the ink on the accent",
+          "accent/surface": "the accent on the surface",
+          "headerInk/headerBackground": "the header ink on its background",
+          "ink/statusTint": "the ink on the status tint",
+          "edge/surface": "the edge on the surface"
+        },
+        "recheck": "Saving checks every pair again: the accent also paints the header and the status tint."
+      },
+      "shape": {
+        "title": "Shape and type",
+        "purpose": "Corners and typeface of the widget.",
+        "radius": "Corner radius",
+        "radiusHint": "In px, from 0 to 24.",
+        "radiusValue": "{value} px",
+        "radiusInvalid": "Enter a whole number from 0 to 24.",
+        "font": "Typeface",
+        "fontOption": {
+          "brand": {
+            "label": "Tasuke",
+            "hint": "Plus Jakarta Sans, bundled with the widget."
+          },
+          "host": {
+            "label": "Your site's",
+            "hint": "The typeface of the page that shows the widget."
+          }
+        },
+        "fontSample": "Aa · Support"
+      },
+      "mode": {
+        "title": "Mode",
+        "purpose": "How the messages of a request are shown and which theme the widget opens with.",
+        "variant": "Messages of a request",
+        "variantOption": {
+          "case": {
+            "label": "Case",
+            "hint": "Cards and “Reply”."
+          },
+          "chat": {
+            "label": "Chat",
+            "hint": "Bubbles and an open field."
+          }
+        },
+        "theme": "Default theme",
+        "themeOption": {
+          "light": "Light",
+          "dark": "Dark",
+          "auto": "Automatic (follows the visitor's system)"
+        }
+      }
     }
   },
   "platform": {

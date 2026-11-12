@@ -2928,6 +2928,145 @@
       "restoreTitle": "Restaurar {tag}",
       "restoreText": "La etiqueta vuelve a ofrecerse con su nombre y su color.",
       "restoreSubmit": "Restaurar etiqueta"
+    },
+    "widget": {
+      "title": "Widget",
+      "description": "Cómo se ve el soporte dentro de tu sitio. Lo que tu sitio defina con CSS o atributos tiene prioridad sobre lo que elijas aquí.",
+      "save": "Guardar cambios",
+      "unsaved": "Cambios sin guardar",
+      "saved": "Apariencia del widget guardada.",
+      "fixFirst": "Revisa los campos marcados: así no se pueden guardar.",
+      "inherit": {
+        "organization": "Heredado de la organización",
+        "default": "Valor de Tasuke",
+        "customize": "Personalizar",
+        "customizeOf": "Personalizar: {label}",
+        "reset": "Volver a heredar",
+        "resetOf": "Volver a heredar: {label}",
+        "custom": "Personalizado para este producto"
+      },
+      "brand": {
+        "title": "Marca",
+        "purpose": "El logotipo que aparece en el encabezado y las piezas de la marca Tasuke.",
+        "logoHint": "PNG, WebP o JPEG, hasta 256 KB. Se muestra a 32 px de alto como máximo. No se aceptan SVG.",
+        "logo": {
+          "light": "Logotipo para tema claro",
+          "dark": "Logotipo para tema oscuro",
+          "darkFallback": "Si no subes uno, se usa el del tema claro.",
+          "none": "Sin logotipo: el encabezado muestra el nombre del producto.",
+          "alt": "{label}, como se ve en el encabezado",
+          "upload": "Subir logotipo",
+          "uploadOf": "Subir logotipo: {label}",
+          "replace": "Reemplazar",
+          "replaceOf": "Reemplazar: {label}",
+          "remove": "Quitar",
+          "removeOf": "Quitar: {label}",
+          "uploaded": "Logotipo guardado.",
+          "removed": "Logotipo quitado."
+        },
+        "tasu": {
+          "label": "Mostrar a Tasu",
+          "hint": "En los estados vacío y de error."
+        },
+        "seal": {
+          "label": "Mostrar el sello 済",
+          "hint": "En las consultas resueltas; el estado lo sigue diciendo con texto."
+        },
+        "shown": "Se muestra",
+        "hidden": "No se muestra"
+      },
+      "colors": {
+        "title": "Colores",
+        "purpose": "Cada par se comprueba al guardar: 4,5:1 para el texto y 3:1 para los bordes.",
+        "themes": "Tema de los colores",
+        "light": "Claro",
+        "dark": "Oscuro",
+        "reset": "Restablecer la paleta Tasuke",
+        "role": {
+          "accent": {
+            "label": "Acento",
+            "hint": "Botones, enlaces y foco."
+          },
+          "accentInk": {
+            "label": "Tinta sobre el acento",
+            "hint": "El texto de los botones."
+          },
+          "headerBackground": {
+            "label": "Fondo del encabezado",
+            "hint": "Sin personalizar, es el acento."
+          },
+          "headerInk": {
+            "label": "Tinta del encabezado",
+            "hint": "Sin personalizar, es la tinta sobre el acento."
+          },
+          "ink": {
+            "label": "Tinta",
+            "hint": "El texto principal."
+          },
+          "surface": {
+            "label": "Superficie",
+            "hint": "El fondo de tarjetas y campos."
+          },
+          "edge": {
+            "label": "Borde",
+            "hint": "Campos y etiquetas de estado."
+          }
+        },
+        "pass": "Cumple el contraste",
+        "pending": "Se comprueba al guardar.",
+        "fail": "{ratio}:1, necesita {required}:1",
+        "refused": "No tiene contraste suficiente: {pairs}.",
+        "pair": {
+          "ink/surface": "la tinta sobre la superficie",
+          "accentInk/accent": "la tinta sobre el acento",
+          "accent/surface": "el acento sobre la superficie",
+          "headerInk/headerBackground": "la tinta del encabezado sobre su fondo",
+          "ink/statusTint": "la tinta sobre el tinte de estado",
+          "edge/surface": "el borde sobre la superficie"
+        },
+        "recheck": "Al guardar se vuelven a comprobar todos los pares: el acento también pinta el encabezado y el tinte de estado."
+      },
+      "shape": {
+        "title": "Forma y texto",
+        "purpose": "Esquinas y tipografía del widget.",
+        "radius": "Radio de las esquinas",
+        "radiusHint": "En px, de 0 a 24.",
+        "radiusValue": "{value} px",
+        "radiusInvalid": "Escribe un número entero de 0 a 24.",
+        "font": "Tipografía",
+        "fontOption": {
+          "brand": {
+            "label": "Tasuke",
+            "hint": "Plus Jakarta Sans, incluida en el widget."
+          },
+          "host": {
+            "label": "La de tu sitio",
+            "hint": "La tipografía de la página que muestra el widget."
+          }
+        },
+        "fontSample": "Aa · Soporte"
+      },
+      "mode": {
+        "title": "Modo",
+        "purpose": "Cómo se muestran los mensajes de una consulta y con qué tema se abre el widget.",
+        "variant": "Mensajes de una consulta",
+        "variantOption": {
+          "case": {
+            "label": "Caso",
+            "hint": "Tarjetas y «Responder»."
+          },
+          "chat": {
+            "label": "Chat",
+            "hint": "Burbujas y campo abierto."
+          }
+        },
+        "theme": "Tema por defecto",
+        "themeOption": {
+          "light": "Claro",
+          "dark": "Oscuro",
+          "auto": "Automático (según el sistema del visitante)"
+        }
+      }
     }
   },
   "platform": {

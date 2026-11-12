@@ -31,4 +31,12 @@ describe('the widget logos an admin previews (ADR-0107 §21)', () => {
     await expect(client.productWidgetLogosRemove('p1', 'light')).resolves.toEqual({ options: {}, organization: {}, resolved: {} });
     await expect(client.productsWidgetAppearance('p1')).resolves.toEqual({ options: {}, organization: {}, resolved: {} });
   });
+
+  it('reads the answer of a logo upload (a PUT to the same address as the file read) as the JSON view, never as a Blob', async () => {
+    const { client, fetch } = clientAnswering(VIEW, 'application/json');
+    const file = new File([webp], 'logo', { type: 'image/webp' });
+    await expect(client.productWidgetLogosUpload('p1', 'dark', { file })).resolves.toEqual({ options: {}, organization: {}, resolved: {} });
+    expect(fetch.mock.calls[0]?.[1]?.method).toBe('PUT');
+    await expect(client.organizationWidgetAppearanceUploadLogo('light', { file })).resolves.toEqual({ options: {}, organization: {}, resolved: {} });
+  });
 });

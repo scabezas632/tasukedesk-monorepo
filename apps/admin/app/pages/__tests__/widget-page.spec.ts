@@ -1,0 +1,226 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils';
+import type { VueWrapper } from '@vue/test-utils';
+import type { ProductWidgetAppearance } from '@tasuke/sdk';
+import { resolveWidgetAppearance } from '@tasuke/sdk';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ref } from 'vue';
+import { i18n } from '../../test-support/setup';
+import { toasts } from '../../utils/toasts';
+import WidgetPage from '../product/widget.vue';
+
+/** The product «Widget» page outside Nuxt (ADR-0107 §17, §20–§22): the options and their inheritance, the save and its refusals, the logos. */
+const PRODUCT = 'p1';
+const ROUTE = `/api/products/${PRODUCT}/widget-appearance`;
+const t = (key: string, values: Record<string, unknown> = {}): string => i18n.global.t(key, values);
+
+function viewOf(options: ProductWidgetAppearance['options'], organization: ProductWidgetAppearance['organization'] = {}): ProductWidgetAppearance {
+  return { options, organization, resolved: resolveWidgetAppearance({ product: options, organization }) };
+}
+
+const INITIAL = viewOf({ radius: 4, logo: { light: 'own-light' } }, { colors: { light: { accent: '#0f766e' } } });
+let view: ProductWidgetAppearance;
+let api: ReturnType<typeof vi.fn>;
+let answer: (url: string, options: { method?: string; body?: unknown }) => unknown;
+
+beforeEach(() => {
+  view = INITIAL;
+  toasts.value = [];
+  answer = () => undefined;
+  api = vi.fn((url: string, options: { method?: string; body?: unknown } = {}) => {
+    const answered = answer(url, options);
+    if (answered instanceof Error) return Promise.reject(answered);
+    if (answered !== undefined) return Promise.resolve(answered);
+    if (url === ROUTE && options.method === undefined) return Promise.resolve(view);
+    return Promise.reject(new Error(`unexpected ${options.method ?? 'GET'} ${url}`));
+  });
+  Object.assign(globalThis, {
+    useApi: () => api,
+    useHead: () => undefined,
+    useConfigScreen: () => ({ productId: ref(PRODUCT), productName: ref('Billing'), state: ref('ready'), code: ref(undefined), retry: vi.fn(() => Promise.resolve()) }),
+    useAsyncData: (_key: unknown, handler: () => Promise<unknown>) => {
+      const data = ref<unknown>(null);
+      const error = ref<unknown>();
+      const refresh = async (): Promise<void> => {
+        try {
+          data.value = await handler();
+        } catch (failure) {
+          error.value = failure;
+        }
+      };
+      void refresh();
+      return { data, error, refresh };
+    },
+  });
+});
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+const problem = (status: number, data: Record<string, unknown>): Error => Object.assign(new Error('refused'), { statusCode: status, data });
+const mountPage = async (): Promise<VueWrapper> => {
+  const wrapper = mount(WidgetPage, { attachTo: document.body });
+  await flushPromises();
+  return wrapper;
+};
+const option = (wrapper: VueWrapper, key: string) => wrapper.get(`[data-option="${key}"]`);
+const saveButton = (): HTMLButtonElement => {
+  const button = [...document.querySelectorAll<HTMLButtonElement>('[data-part="actions"] button')].find((candidate) => candidate.textContent?.includes(t('config.widget.save')));
+  if (button === undefined) throw new Error('no save button');
+  return button;
+};
+const putCalls = () => api.mock.calls.filter(([url, options]) => url === ROUTE && (options as { method?: string } | undefined)?.method === 'PUT');
+
+describe('the «Widget» page of a product', () => {
+  it('shows the four cards with their state', async () => {
+    const wrapper = await mountPage();
+    expect(wrapper.get('h1').text()).toBe(t('config.widget.title'));
+    expect(wrapper.text()).toContain(t('config.widget.description'));
+    for (const card of ['brand', 'colors', 'shape', 'mode']) expect(wrapper.find(`[data-card="${card}"]`).exists()).toBe(true);
+    expect(wrapper.get('[data-card="shape"] [data-part="state-tag"]').attributes('data-state')).toBe('configured');
+    expect(wrapper.find('[data-card="mode"] [data-part="state-tag"]').exists()).toBe(false); // it inherits everything
+    expect(wrapper.text()).toContain(t('config.widget.brand.logoHint'));
+    wrapper.unmount();
+  });
+
+  it('says where an inherited option comes from, with its value, and offers to customize it', async () => {
+    const wrapper = await mountPage();
+    const accent = option(wrapper, 'colors.light.accent');
+    expect(accent.text()).toContain(t('config.widget.inherit.organization'));
+    expect(accent.text()).toContain('#0f766e');
+    expect(accent.find('input[data-part="color-text"]').exists()).toBe(false);
+    expect(option(wrapper, 'colors.light.ink').text()).toContain(t('config.widget.inherit.default'));
+    expect(option(wrapper, 'radius').text()).toContain(t('config.widget.inherit.reset'));
+    wrapper.unmount();
+  });
+
+  it('customizes an option at the value it shows, and inherits it back', async () => {
+    const wrapper = await mountPage();
+    await option(wrapper, 'colors.light.accent').get('[data-part="customize"]').trigger('click');
+    const field = option(wrapper, 'colors.light.accent').get<HTMLInputElement>('input[data-part="color-text"]');
+    expect(field.element.value).toBe('#0f766e');
+    expect(saveButton().disabled).toBe(false); // the product now keeps the value as its own, apart from the organization's
+
+    await option(wrapper, 'radius').get('[data-part="inherit"]').trigger('click');
+    expect(option(wrapper, 'radius').text()).toContain(t('config.widget.inherit.default'));
+    expect(saveButton().disabled).toBe(false);
+    expect(wrapper.text()).toContain(t('config.widget.unsaved'));
+    wrapper.unmount();
+  });
+
+  it('keeps the save disabled while nothing changed, and saves the product options, then says so', async () => {
+    const saved = viewOf({ radius: 4, logo: { light: 'own-light' }, colors: { light: { accent: '#111111' } } }, INITIAL.organization);
+    answer = (url, options) => (url === ROUTE && options.method === 'PUT' ? saved : undefined);
+    const wrapper = await mountPage();
+    expect(saveButton().disabled).toBe(true);
+
+    await option(wrapper, 'colors.light.accent').get('[data-part="customize"]').trigger('click');
+    await option(wrapper, 'colors.light.accent').get('input[data-part="color-text"]').setValue('#111111');
+    saveButton().click();
+    await flushPromises();
+
+    expect(putCalls()).toHaveLength(1);
+    expect(putCalls()[0]?.[1]).toMatchObject({ method: 'PUT', body: { radius: 4, colors: { light: { accent: '#111111' } } } });
+    expect(toasts.value.map((toast) => toast.message)).toContain(t('config.widget.saved'));
+    expect(saveButton().disabled).toBe(true);
+    expect(wrapper.text()).not.toContain(t('config.widget.unsaved'));
+    wrapper.unmount();
+  });
+
+  it('never sends a colour or a radius it cannot save, and says which', async () => {
+    const wrapper = await mountPage();
+    await option(wrapper, 'radius').get('input').setValue('30');
+    saveButton().click();
+    await flushPromises();
+    expect(putCalls()).toHaveLength(0);
+    expect(option(wrapper, 'radius').text()).toContain(t('config.widget.shape.radiusInvalid'));
+    wrapper.unmount();
+  });
+
+  it('puts each contrast refusal beside its colour, with the suggestion, and keeps the re-check note after applying it', async () => {
+    const violations = [{ theme: 'dark', pair: 'accent/surface', ratio: 1.6, required: 4.5, field: 'colors.dark.accent', suggestion: '#8d95a8' }];
+    answer = (url, options) => (url === ROUTE && options.method === 'PUT' ? problem(422, { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations }) : undefined);
+    const wrapper = await mountPage();
+    await option(wrapper, 'radius').get('input').setValue('6');
+    saveButton().click();
+    await flushPromises();
+
+    const accent = option(wrapper, 'colors.dark.accent'); // the tab of the refused theme opens
+    expect(accent.text()).toContain('1,6:1');
+    expect(accent.text()).toContain(t('config.widget.colors.pair.accent/surface'));
+    await accent.get('[data-part="suggest"]').trigger('click');
+    expect(option(wrapper, 'colors.dark.accent').get<HTMLInputElement>('input[data-part="color-text"]').element.value).toBe('#8d95a8');
+    expect(wrapper.find('[data-part="widget-recheck"]').text()).toBe(t('config.widget.colors.recheck'));
+    expect(wrapper.find('[data-part="widget-refusal"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('says a refusal it cannot place on a field in a notice', async () => {
+    const violations = [{ theme: 'light', pair: 'ink/statusTint', ratio: 2, required: 4.5, field: 'colors.light.unknownRole', suggestion: '#000000' }];
+    answer = (url, options) => (url === ROUTE && options.method === 'PUT' ? problem(422, { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations }) : undefined);
+    const wrapper = await mountPage();
+    await option(wrapper, 'radius').get('input').setValue('6');
+    saveButton().click();
+    await flushPromises();
+    expect(wrapper.get('[data-part="widget-refusal"]').text()).toContain(t('errors.WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT'));
+    wrapper.unmount();
+  });
+
+  it('turns Tasu off through its switch once customized', async () => {
+    const wrapper = await mountPage();
+    await option(wrapper, 'tasu').get('[data-part="customize"]').trigger('click');
+    const toggle = option(wrapper, 'tasu').get('[role="switch"]');
+    expect(toggle.attributes('aria-checked')).toBe('true');
+    await toggle.trigger('click');
+    expect(option(wrapper, 'tasu').get('[role="switch"]').attributes('aria-checked')).toBe('false');
+    expect(saveButton().disabled).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('uploads a dark logo, keeps the unsaved options, and shows the new logo', async () => {
+    const uploaded = viewOf({ radius: 4, logo: { light: 'own-light', dark: 'own-dark' } }, INITIAL.organization);
+    answer = (url, options) => (url === `${ROUTE}/logos/dark` && options.method === 'PUT' ? uploaded : undefined);
+    const wrapper = await mountPage();
+    await option(wrapper, 'radius').get('input').setValue('8');
+    const input = wrapper.get<HTMLInputElement>('[data-logo="dark"] input[type="file"]');
+    Object.defineProperty(input.element, 'files', { value: [new File([new Uint8Array([1, 2, 3])], 'logo.png', { type: 'image/png' })] });
+    await input.trigger('change');
+    await flushPromises();
+
+    const call = api.mock.calls.find(([url]) => url === `${ROUTE}/logos/dark`);
+    expect((call?.[1] as { body?: unknown } | undefined)?.body).toBeInstanceOf(FormData);
+    expect(wrapper.get('[data-logo="dark"] img').attributes('src')).toBe(`${ROUTE}/logos/dark?v=own-dark`);
+    expect(option(wrapper, 'radius').get<HTMLInputElement>('input').element.value).toBe('8');
+    wrapper.unmount();
+  });
+
+  it('removes the own light logo, and says a refused upload beside the logo', async () => {
+    const removed = viewOf({ radius: 4 }, INITIAL.organization);
+    answer = (url, options) => {
+      if (url === `${ROUTE}/logos/light` && options.method === 'DELETE') return removed;
+      if (url === `${ROUTE}/logos/light` && options.method === 'PUT') return problem(415, { code: 'UNSUPPORTED_WIDGET_LOGO_TYPE' });
+      return undefined;
+    };
+    const wrapper = await mountPage();
+    const input = wrapper.get<HTMLInputElement>('[data-logo="light"] input[type="file"]');
+    Object.defineProperty(input.element, 'files', { value: [new File([new Uint8Array([1])], 'logo.svg', { type: 'image/svg+xml' })] });
+    await input.trigger('change');
+    await flushPromises();
+    expect(wrapper.get('[data-logo="light"] [data-part="logo-error"]').text()).toBe(t('errors.UNSUPPORTED_WIDGET_LOGO_TYPE'));
+
+    await wrapper.get('[data-logo="light"] [data-part="logo-remove"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-logo="light"] img').exists()).toBe(false);
+    expect(wrapper.find('[data-logo="light"] [data-part="logo-remove"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('restores the Tasuke palette: every colour inherits again', async () => {
+    view = viewOf({ colors: { light: { ink: '#222222' }, dark: { surface: '#000000' } } });
+    const wrapper = await mountPage();
+    await wrapper.get('[data-part="colors-reset"]').trigger('click');
+    expect(option(wrapper, 'colors.light.ink').text()).toContain(t('config.widget.inherit.default'));
+    expect(saveButton().disabled).toBe(false);
+    wrapper.unmount();
+  });
+});

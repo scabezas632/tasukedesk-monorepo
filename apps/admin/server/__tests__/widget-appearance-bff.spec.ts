@@ -112,6 +112,18 @@ describe('the logos of a product widget', () => {
     expect(String(call?.body)).toContain('name="file"');
   });
 
+  it('keeps the bytes and the type of the file when it wraps it again for the API', async () => {
+    api.stub('PUT', `${UPSTREAM}/logos/light`, { status: 200, body: VIEW });
+    // ASCII bytes: the stand-in records a multipart body as text, so the forwarded file can be found in it whole.
+    const bytes = new TextEncoder().encode('PNG-BYTES-0123456789-intact');
+    const form = new FormData();
+    form.append('file', new Blob([bytes], { type: 'image/webp' }), 'logo.webp');
+    const response = await send(jar, `${ROUTE}/logos/light`, { method: 'PUT', headers: { origin: panelOrigin(), 'x-tasuke-csrf': '1' }, body: form });
+    expect(response.status).toBe(200);
+    const forwarded = String(callTo('PUT', `${UPSTREAM}/logos/light`)?.body);
+    expect(forwarded).toMatch(/Content-Type: image\/webp\r\n\r\nPNG-BYTES-0123456789-intact\r\n/);
+  });
+
   it('refuses a theme it does not know, no file, more than one part, and a file over 256 KB, without asking the API', async () => {
     expect((await upload('auto', [{ name: 'file', filename: 'a.png', bytes: WEBP }])).status).toBe(422);
     expect((await upload('light', [{ name: 'other', filename: 'a.png', bytes: WEBP }])).status).toBe(422);
@@ -163,6 +175,13 @@ describe('the logos of a product widget', () => {
     expect(response.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(Buffer.from(await response.arrayBuffer())).toEqual(WEBP);
+  });
+
+  it('answers 502 instead of passing on an answer of the API that is no file', async () => {
+    api.stub('GET', `${UPSTREAM}/logos/light`, { status: 204 });
+    const response = await send(jar, `${ROUTE}/logos/light`);
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ data: { code: 'UNKNOWN' } });
   });
 
   it('forwards a missing logo as the API answers it', async () => {

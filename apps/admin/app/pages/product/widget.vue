@@ -1,15 +1,59 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+import type { ProductWidgetAppearance, WidgetAppearanceOptions } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
+import WidgetAppearancePanel from '../../components/config/WidgetAppearancePanel.vue';
+import { problemCode } from '../../utils/problem';
 
 /**
- * ADR-0107 §17: the product «Widget» page. A placeholder so the rail's entry leads to a page while the editor is built (T8c2 of the widget appearance feature
- * replaces it with the options, their inheritance and the preview, from `utils/widget-appearance.ts`).
+ * ADR-0107 §17, §21, §22: the product «Widget» page (Producto › Canales). It reads the product's view (its own options, the organization's and the result) and
+ * hands the panel the calls to the BFF: the save of the options and the change of a logo, each answering the new view. The API decides who may do either.
  */
 const { t } = useI18n();
-const { productName, state, code, retry } = useConfigScreen();
-useHead({ title: () => t('shell.product.widget') });
+const api = useApi();
+const { productId, productName, state: baseState, code: baseCode, retry } = useConfigScreen();
+const route = (): string => `/api/products/${productId.value ?? ''}/widget-appearance`;
+const appearance = useAsyncData(
+  () => `widget-appearance-${productId.value ?? 'none'}`,
+  () => (productId.value === undefined ? Promise.resolve(null) : api<ProductWidgetAppearance>(route())),
+  { watch: [productId] },
+);
+
+const failed = computed(() => appearance.error.value);
+const state = computed(() => (baseState.value !== 'ready' ? baseState.value : failed.value ? 'error' : !appearance.data.value ? 'loading' : 'ready'));
+const code = computed(() => baseCode.value ?? (failed.value ? problemCode(failed.value) : undefined));
+
+const save = (body: WidgetAppearanceOptions): Promise<ProductWidgetAppearance> => api<ProductWidgetAppearance>(route(), { method: 'PUT', body });
+function uploadLogo(theme: 'light' | 'dark', file: File): Promise<ProductWidgetAppearance> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  return api<ProductWidgetAppearance>(`${route()}/logos/${theme}`, { method: 'PUT', body: form });
+}
+const removeLogo = (theme: 'light' | 'dark'): Promise<ProductWidgetAppearance> => api<ProductWidgetAppearance>(`${route()}/logos/${theme}`, { method: 'DELETE' });
+/** The BFF serves the logo uncached at one address per theme; the ref in the query makes a new logo a new image for the browser. */
+const logoUrl = (theme: 'light' | 'dark', ref: string): string => `${route()}/logos/${theme}?v=${encodeURIComponent(ref)}`;
+useHead({ title: () => t('config.widget.title') });
 </script>
 
 <template>
-  <ConfigPage section="channels" :title="t('shell.product.widget')" :product-name="productName" :state="state" :code="code" @retry="retry()" />
+  <ConfigPage
+    section="channels"
+    :title="t('config.widget.title')"
+    :description="t('config.widget.description')"
+    :product-name="productName"
+    :state="state"
+    :code="code"
+    @retry="retry().then(() => appearance.refresh())"
+  >
+    <WidgetAppearancePanel
+      v-if="appearance.data.value"
+      :key="productId"
+      :product-name="productName"
+      :view="appearance.data.value"
+      :logo-url="logoUrl"
+      :save="save"
+      :upload-logo="uploadLogo"
+      :remove-logo="removeLogo"
+    />
+  </ConfigPage>
 </template>
