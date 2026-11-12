@@ -31,6 +31,15 @@ export type WidgetAppearanceView = ProductWidgetAppearance;
 /** The organization's view (`{ options, resolved }`) as the page state reads it: nothing above it, so every option it leaves out is the Tasuke default. */
 export const organizationWidgetView = (view: OrganizationWidgetAppearance): WidgetAppearanceView => ({ options: view.options, organization: {}, resolved: view.resolved });
 
+/**
+ * «Reintentar» on a widget appearance page reads the workspace and the view again, each on its own: one failing never stops the other. It never rejects; it
+ * answers the workspace's rejection, which the page keeps as its error until a later retry answers, or `undefined` once the workspace answered.
+ */
+export async function retryWidgetReads(workspace: () => Promise<unknown>, view: () => Promise<unknown> | undefined): Promise<unknown> {
+  const [settled] = await Promise.allSettled([Promise.resolve().then(workspace), Promise.resolve().then(view)]);
+  return settled.status === 'rejected' ? settled.reason : undefined;
+}
+
 /** A colour of one theme, keyed as the contrast violations name it (`colors.light.accent`). */
 export type WidgetColorKey = `colors.${WidgetPalette}.${WidgetColorRole}`;
 export const WIDGET_SCALAR_KEYS = ['theme', 'variant', 'font', 'radius', 'tasu', 'seal'] as const;

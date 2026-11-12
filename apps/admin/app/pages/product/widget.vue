@@ -4,6 +4,7 @@ import type { ProductWidgetAppearance, WidgetAppearanceOptions } from '@tasuke/s
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import WidgetAppearancePanel from '../../components/config/WidgetAppearancePanel.vue';
 import { problemCode } from '../../utils/problem';
+import { retryWidgetReads } from '../../utils/widget-appearance';
 
 /**
  * ADR-0107 §17, §21, §22: the product «Widget» page (Producto › Canales). It reads the product's view (its own options, the organization's and the result) and
@@ -25,10 +26,9 @@ const failed = computed(() => retryFailure.value ?? appearance.error.value);
 const state = computed(() => (baseState.value !== 'ready' ? baseState.value : failed.value ? 'error' : !appearance.data.value ? 'loading' : 'ready'));
 const code = computed(() => baseCode.value ?? (failed.value ? problemCode(failed.value) : undefined));
 
-/** «Reintentar» reads the workspace and the view again, each on its own: one failing never stops the other, and a rejection shows as the error state. */
+/** «Reintentar» reads the workspace and the view again; a rejection of the workspace shows as the error state. */
 async function retryAll(): Promise<void> {
-  const [workspace] = await Promise.allSettled([retry(), appearance.refresh()]);
-  retryFailure.value = workspace.status === 'rejected' ? workspace.reason : undefined;
+  retryFailure.value = await retryWidgetReads(retry, appearance.refresh);
 }
 
 const save = (body: WidgetAppearanceOptions): Promise<ProductWidgetAppearance> => api<ProductWidgetAppearance>(route(), { method: 'PUT', body });
@@ -56,6 +56,7 @@ useHead({ title: () => t('config.widget.title') });
     <WidgetAppearancePanel
       v-if="appearance.data.value"
       :key="productId"
+      :subject="`product:${productId ?? ''}`"
       :product-name="productName"
       :view="appearance.data.value"
       :logo-url="logoUrl"

@@ -25,12 +25,14 @@ let view: OrganizationWidgetAppearance;
 let api: ReturnType<typeof vi.fn>;
 let answer: (url: string, options: { method?: string; body?: unknown }) => unknown;
 let agent: { platformAdmin: boolean; memberships: { productId: string; role: string }[] };
+let refreshWorkspace: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   view = INITIAL;
   toasts.value = [];
   answer = () => undefined;
   agent = { platformAdmin: true, memberships: [] };
+  refreshWorkspace = vi.fn(() => Promise.resolve());
   api = vi.fn((url: string, options: { method?: string; body?: unknown } = {}) => {
     const answered = answer(url, options);
     if (answered instanceof Error) return Promise.reject(answered);
@@ -42,7 +44,7 @@ beforeEach(() => {
     useApi: () => api,
     useHead: () => undefined,
     useWorkspace: () => ({
-      me: { status: ref('success'), error: ref(undefined), refresh: vi.fn(() => Promise.resolve()) },
+      me: { status: ref('success'), error: ref(undefined), refresh: refreshWorkspace },
       agent: ref(agent),
       selfHosted: ref(false),
       organizationPending: ref(false),
@@ -80,6 +82,8 @@ const saveButton = (): HTMLButtonElement => {
   if (button === undefined) throw new Error('no save button');
   return button;
 };
+const retryButton = (): HTMLButtonElement | undefined => [...document.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.trim() === t('common.retry'));
+const getCalls = () => api.mock.calls.filter(([url, options]) => url === ROUTE && (options as { method?: string } | undefined)?.method === undefined);
 const putCalls = () => api.mock.calls.filter(([url, options]) => url === ROUTE && (options as { method?: string } | undefined)?.method === 'PUT');
 
 describe('the «Apariencia del widget» page of the organization', () => {
@@ -209,6 +213,37 @@ describe('the «Apariencia del widget» page of the organization', () => {
     const wrapper = await mountPage();
     expect(wrapper.find('[data-card="brand"]').exists()).toBe(false);
     expect(api).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('retries both reads after a failure, and shows the panel once they answer', async () => {
+    let fail = true;
+    answer = (url, options) => (url === ROUTE && options.method === undefined && fail ? problem(503, { code: 'UPSTREAM_UNAVAILABLE' }) : undefined);
+    const wrapper = await mountPage();
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(false);
+    fail = false;
+    retryButton()?.click();
+    await flushPromises();
+    expect(refreshWorkspace).toHaveBeenCalledTimes(1);
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('still reads the view again when the workspace retry fails, and keeps showing the error instead of an unhandled rejection', async () => {
+    let fail = true;
+    answer = (url, options) => (url === ROUTE && options.method === undefined && fail ? problem(503, { code: 'UPSTREAM_UNAVAILABLE' }) : undefined);
+    const wrapper = await mountPage();
+    fail = false;
+    refreshWorkspace.mockReturnValueOnce(Promise.reject(new Error('offline')));
+    retryButton()?.click();
+    await flushPromises();
+    expect(getCalls()).toHaveLength(2);
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(false);
+    expect(retryButton()).toBeDefined();
+
+    retryButton()?.click(); // a later retry that answers clears it
+    await flushPromises();
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
     wrapper.unmount();
   });
 });

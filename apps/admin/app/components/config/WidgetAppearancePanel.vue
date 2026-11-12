@@ -51,6 +51,8 @@ interface ContrastLine {
  * contrast.
  */
 const props = defineProps<{
+  /** Whose appearance this is (a product, or the organization): a view of another one replaces the draft instead of merging into it. */
+  subject: string;
   /** The name the preview shows: the product's, or a generic one on the organization's page. */
   productName: string;
   view: WidgetAppearanceView;
@@ -77,15 +79,22 @@ const preview = computed(() => resolvedPreview(draft.value, current.value));
 const dirty = computed(() => isDraftDirty(draft.value, current.value));
 
 /**
- * A new view of the same product (the page read it again): with nothing unsaved the draft follows it; with unsaved edits only what the product inherits and has
- * saved follows, and the edits stay, so a read never throws away what the admin typed.
+ * A new view of the same subject (the page read it again): with nothing unsaved the draft follows it; with unsaved edits only what the subject inherits and has
+ * saved follows, and the edits stay, so a read never throws away what the admin typed. A view of another subject (another product, or the organization) starts
+ * over from that view: the old edits, refusal and logo errors were about something else.
  */
 watch(
-  () => props.view,
-  (view) => {
-    const keep = dirty.value;
+  () => [props.subject, props.view] as const,
+  ([subject, view], [previous]) => {
+    const keep = subject === previous && dirty.value;
     current.value = view;
-    if (!keep) draft.value = widgetDraftOf(view);
+    if (keep) return;
+    draft.value = widgetDraftOf(view);
+    if (subject === previous) return;
+    attempted.value = false;
+    refusal.value = undefined;
+    suggested.value = false;
+    logoErrors.value = {};
   },
 );
 const invalid = computed(() => (attempted.value ? draftErrors(draft.value) : {}));

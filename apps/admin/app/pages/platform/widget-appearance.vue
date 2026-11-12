@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import type { OrganizationWidgetAppearance, WidgetAppearanceOptions } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import WidgetAppearancePanel from '../../components/config/WidgetAppearancePanel.vue';
 import { platformScreenState } from '../../utils/platform-screen';
 import { problemCode } from '../../utils/problem';
-import { organizationWidgetView } from '../../utils/widget-appearance';
+import { organizationWidgetView, retryWidgetReads } from '../../utils/widget-appearance';
 import type { WidgetAppearanceView } from '../../utils/widget-appearance';
 
 /**
@@ -24,17 +24,22 @@ const entitled = computed(() => agent.value?.platformAdmin === true);
 const read = (request: Promise<OrganizationWidgetAppearance>): Promise<WidgetAppearanceView> => request.then(organizationWidgetView);
 const appearance = useAsyncData('organization-widget-appearance', () => (entitled.value ? read(api<OrganizationWidgetAppearance>(ROUTE)) : Promise.resolve(null)), { watch: [entitled] });
 
+/** A retry of the workspace that rejected: the page stays in its error state until a later retry answers. */
+const retryFailure = ref<unknown>();
 const failure = (error: unknown): string | undefined => (error === undefined || error === null ? undefined : problemCode(error));
 const screen = computed(() =>
   platformScreenState({
     workspaceLoading: (me.status.value === 'pending' && agent.value === undefined) || organizationPending.value,
-    workspaceError: failure(me.error.value),
+    workspaceError: failure(retryFailure.value ?? me.error.value),
     entitled: entitled.value,
     dataError: failure(appearance.error.value),
     dataReady: appearance.data.value !== null && appearance.data.value !== undefined,
   }),
 );
-const retry = (): Promise<unknown> => Promise.all([me.refresh(), entitled.value ? appearance.refresh() : undefined]);
+/** «Reintentar» reads the workspace and the view again; a rejection of the workspace shows as the error state. */
+async function retry(): Promise<void> {
+  retryFailure.value = await retryWidgetReads(me.refresh, () => (entitled.value ? appearance.refresh() : undefined));
+}
 
 const save = (body: WidgetAppearanceOptions): Promise<WidgetAppearanceView> => read(api<OrganizationWidgetAppearance>(ROUTE, { method: 'PUT', body }));
 function uploadLogo(theme: 'light' | 'dark', file: File): Promise<WidgetAppearanceView> {
@@ -60,6 +65,8 @@ const logoUrl = (theme: 'light' | 'dark', ref: string): string => `${ROUTE}/logo
   >
     <WidgetAppearancePanel
       v-if="appearance.data.value"
+      key="organization"
+      subject="organization"
       level="organization"
       :product-name="t('config.orgWidget.previewName')"
       :view="appearance.data.value"

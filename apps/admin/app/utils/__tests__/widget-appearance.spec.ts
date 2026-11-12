@@ -1,6 +1,6 @@
 import type { ProductWidgetAppearance } from '@tasuke/sdk';
 import { resolveWidgetAppearance } from '@tasuke/sdk';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   WIDGET_OPTION_KEYS,
   customizeOption,
@@ -14,6 +14,7 @@ import {
   optionState,
   optionValue,
   resolvedPreview,
+  retryWidgetReads,
   saveBodyOf,
   setOption,
   widgetAppearanceRefusal,
@@ -208,5 +209,19 @@ describe('the organization view, read by the same page state (ADR-0107 §22)', (
     expect(inheritedSource(view, 'colors.dark.accent')).toBe('default');
     expect(inheritedSource(view, 'font')).toBe('default');
     expect(resolvedPreview(inheritOption(widgetDraftOf(view), 'radius'), view).radius).toBe(10);
+  });
+});
+
+describe('the retry of a widget appearance page', () => {
+  it('reads the view again even when the workspace rejects, and answers that rejection instead of rejecting', async () => {
+    const offline = new Error('offline');
+    const view = vi.fn(() => Promise.resolve());
+    await expect(retryWidgetReads(() => Promise.reject(offline), view)).resolves.toBe(offline);
+    expect(view).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers nothing once the workspace answers, whatever the view does', async () => {
+    await expect(retryWidgetReads(() => Promise.resolve(), () => Promise.reject(new Error('down')))).resolves.toBeUndefined();
+    await expect(retryWidgetReads(() => Promise.resolve(), () => undefined)).resolves.toBeUndefined();
   });
 });
