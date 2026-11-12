@@ -323,7 +323,16 @@
     "TICKET_TAG_LIMIT_REACHED": "A ticket has at most 50 tags.",
     "COMPANY_TAG_NOT_AVAILABLE": "Only active tags of the product can be added.",
     "COMPANY_TAG_LIMIT_REACHED": "A company has at most 50 tags in each product.",
-    "AUTOMATION_RULE_TAG_UNAVAILABLE": "The rule names a tag that is no longer active. Choose an active tag."
+    "AUTOMATION_RULE_TAG_UNAVAILABLE": "The rule names a tag that is no longer active. Choose an active tag.",
+    "WIDGET_LOGO_TOO_LARGE": "The logo is too heavy: up to 256 KB.",
+    "UNSUPPORTED_WIDGET_LOGO_TYPE": "That format cannot be used for the logo: use PNG, WebP or JPEG.",
+    "WIDGET_LOGO_DIMENSIONS_TOO_LARGE": "The logo is too big: up to 1024 px on its longer side.",
+    "WIDGET_LOGO_ANIMATED": "The logo cannot be animated: upload a still image.",
+    "INVALID_WIDGET_LOGO_IMAGE": "We could not read that image. Try another PNG, WebP or JPEG file.",
+    "WIDGET_LOGO_NOT_FOUND": "That logo is no longer there. Reload the page.",
+    "LENGTH_REQUIRED": "The file could not be sent. Try again.",
+    "WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT": "Some colours do not have enough contrast. Fix them or use the colour suggested beside each one.",
+    "WIDGET_APPEARANCE_BREAKS_PRODUCTS": "This change leaves products that inherit these colours without enough contrast. Fix the colour or customize those products first."
   },
   "errorPage": {
     "notFound": {
@@ -1146,6 +1155,7 @@
       "automations": "Automations",
       "mailbox": "Mailbox",
       "slack": "Slack",
+      "widget": "Widget",
       "quickReplies": "Quick replies",
       "tags": "Tags"
     },

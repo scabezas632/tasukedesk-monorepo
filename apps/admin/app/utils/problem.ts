@@ -60,7 +60,10 @@ export function problemField(error: unknown): string | undefined {
 const CONTRAST_FIELD = /^colors\.(light|dark)\.(ink|accentInk|accent|headerInk|edge)$/;
 const HEX_COLOR = /^#[0-9a-f]{6}$/;
 
-/** Only a violation whose field is an editable colour and whose suggestion is `#rrggbb`: the panel paints the suggestion, so nothing else is ever taken for one. */
+/**
+ * Only a violation whose field is an editable colour of its own theme and whose suggestion is `#rrggbb`: the panel paints the suggestion beside that field, so nothing
+ * else is ever taken for one.
+ */
 const isViolation = (value: unknown): value is WidgetContrastViolation => {
   const entry = record(value);
   return (
@@ -69,34 +72,40 @@ const isViolation = (value: unknown): value is WidgetContrastViolation => {
     typeof entry.ratio === 'number' &&
     typeof entry.required === 'number' &&
     typeof entry.field === 'string' &&
-    CONTRAST_FIELD.test(entry.field) &&
+    CONTRAST_FIELD.exec(entry.field)?.[1] === entry.theme &&
     typeof entry.suggestion === 'string' &&
     HEX_COLOR.test(entry.suggestion)
   );
 };
 
-const violationsIn = (value: unknown): WidgetContrastViolation[] | undefined => (Array.isArray(value) && value.length > 0 && value.every(isViolation) ? value : undefined);
+/** The violations of a list that can be read, item by item (one of a newer API, or malformed, is left out); `undefined` when the value is not a list. */
+const violationsIn = (value: unknown): WidgetContrastViolation[] | undefined => (Array.isArray(value) ? value.filter(isViolation) : undefined);
+
+/** A product named in full with a list of violations, kept with the ones that can be read: it may end with none, and it still breaks. */
+const productBreakOf = (value: unknown): WidgetAppearanceBreaksProductsProblemProductsItem[] => {
+  const entry = record(value);
+  const violations = violationsIn(entry?.violations);
+  return typeof entry?.productId === 'string' && typeof entry.productName === 'string' && violations !== undefined
+    ? [{ productId: entry.productId, productName: entry.productName, violations }]
+    : [];
+};
 
 /**
  * The `violations` of a failed BFF call refused as `WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT` (ADR-0107 §20): per pair, the colour to change (`field`) and a passing
- * `suggestion`. `undefined` for any other refusal, or when the list is missing or malformed.
+ * `suggestion`. A violation that cannot be read is left out and the others kept. `undefined` for any other refusal, or when `violations` is not a list.
  */
 export function problemContrastViolations(error: unknown): WidgetContrastViolation[] | undefined {
   return problemMember(error, 'code') === 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT' ? violationsIn(problemMember(error, 'violations')) : undefined;
 }
 
 /**
- * The `products` of a failed BFF call refused as `WIDGET_APPEARANCE_BREAKS_PRODUCTS` (ADR-0107 §22), each with its violations. `undefined` for any other refusal,
- * or when the list is missing or malformed.
+ * The `products` of a failed BFF call refused as `WIDGET_APPEARANCE_BREAKS_PRODUCTS` (ADR-0107 §22), each with the violations that can be read; a product without
+ * its id, name or list is left out. `undefined` for any other refusal, or when `products` is not a list.
  */
 export function problemContrastBreaks(error: unknown): WidgetAppearanceBreaksProductsProblemProductsItem[] | undefined {
   if (problemMember(error, 'code') !== 'WIDGET_APPEARANCE_BREAKS_PRODUCTS') return undefined;
   const products = problemMember(error, 'products');
-  const valid = (value: unknown): value is WidgetAppearanceBreaksProductsProblemProductsItem => {
-    const entry = record(value);
-    return typeof entry?.productId === 'string' && typeof entry.productName === 'string' && violationsIn(entry.violations) !== undefined;
-  };
-  return Array.isArray(products) && products.length > 0 && products.every(valid) ? products : undefined;
+  return Array.isArray(products) ? products.flatMap(productBreakOf) : undefined;
 }
 
 /** `errors.<code>` when the catalog has copy for it, else `errors.UNKNOWN`. Only an API code shape can build a key, so a message of the catalog (`retryAfter`) is never taken for a reason. */

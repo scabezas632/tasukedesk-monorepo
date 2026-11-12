@@ -35,3 +35,5 @@ export type { FieldProblem, TasukeApiErrorInit } from './errors.js';
 export type { TasukeAuth, TasukeClientOptions } from './http/client-context.js';
 export { TagColor } from './generated/models.js';
 export type * from './generated/models.js';
+export { DEFAULT_WIDGET_APPEARANCE, MAX_WIDGET_RADIUS, MIN_WIDGET_RADIUS, WIDGET_COLOR_ROLES, WIDGET_PALETTES, resolveWidgetAppearance } from './widget-appearance.js';
+export type { WidgetAppearanceLevels, WidgetColorRole, WidgetPalette } from './widget-appearance.js';

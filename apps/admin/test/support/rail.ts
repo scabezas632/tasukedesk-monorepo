@@ -11,7 +11,7 @@ export const sectionNav = (page: Page): Locator => page.locator('[data-part="sec
 const SECTION_OF: Readonly<Record<string, string>> = {
   statuses: 'tickets', workflow: 'tickets', topics: 'tickets', sla: 'tickets', automations: 'tickets',
   replies: 'replies', quickReplies: 'replies',
-  mailbox: 'channels', slack: 'channels',
+  mailbox: 'channels', slack: 'channels', widget: 'channels',
   satisfactionSurvey: 'satisfaction', satisfactionReport: 'satisfaction',
   identityProviders: 'access', apiKeys: 'access',
   mailboxes: 'integrations',

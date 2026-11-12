@@ -155,6 +155,7 @@ function membersOf(body: Record<string, unknown>): Record<string, unknown> {
 const CONTRAST_FIELD = /^colors\.(light|dark)\.(ink|accentInk|accent|headerInk|edge)$/;
 const CONTRAST_PAIRS: ReadonlySet<unknown> = new Set(Object.values(WidgetContrastPair));
 
+/** A violation in full, whose `field` names a colour of its own theme: `colors.dark.ink` on a violation of the light theme is not one. */
 const isViolation = (value: unknown): value is WidgetContrastViolation =>
   isRecord(value) &&
   (value['theme'] === 'light' || value['theme'] === 'dark') &&
@@ -162,29 +163,36 @@ const isViolation = (value: unknown): value is WidgetContrastViolation =>
   typeof value['ratio'] === 'number' &&
   typeof value['required'] === 'number' &&
   typeof value['field'] === 'string' &&
-  CONTRAST_FIELD.test(value['field']) &&
+  CONTRAST_FIELD.exec(value['field'])?.[1] === value['theme'] &&
   typeof value['suggestion'] === 'string' &&
   /^#[0-9a-f]{6}$/.test(value['suggestion']);
 
-const violationsIn = (value: unknown): readonly WidgetContrastViolation[] | undefined =>
-  Array.isArray(value) && value.length > 0 && value.every(isViolation) ? value : undefined;
+/**
+ * The violations of a list that can be read, item by item: one of a pair this client does not know yet (a newer API), or malformed, is left out and the others are
+ * kept. `undefined` when the value is not a list.
+ */
+const violationsIn = (value: unknown): readonly WidgetContrastViolation[] | undefined => (Array.isArray(value) ? value.filter(isViolation) : undefined);
 
-const isProductBreak = (value: unknown): value is WidgetAppearanceBreaksProductsProblemProductsItem =>
-  isRecord(value) && typeof value['productId'] === 'string' && typeof value['productName'] === 'string' && violationsIn(value['violations']) !== undefined;
+/** A product named in full with a list of violations, kept with only the violations that can be read (it may end with none: it still breaks). */
+const productBreakOf = (value: unknown): WidgetAppearanceBreaksProductsProblemProductsItem[] => {
+  if (!isRecord(value) || typeof value['productId'] !== 'string' || typeof value['productName'] !== 'string') return [];
+  const violations = violationsIn(value['violations']);
+  return violations === undefined ? [] : [{ productId: value['productId'], productName: value['productName'], violations: [...violations] }];
+};
 
 /**
  * The contrast violations of a 422 `WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT` (ADR-0107 §20): per pair, its theme, ratio, requirement, the editable `field` and a
- * passing `suggestion`. `undefined` for any other error, or when the list is missing or malformed.
+ * passing `suggestion`. A violation that cannot be read is left out, the others kept. `undefined` for any other error, or when `violations` is not a list.
  */
 export function widgetContrastViolationsOf(error: TasukeApiError): readonly WidgetContrastViolation[] | undefined {
   return error.code === 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT' ? violationsIn(error.members['violations']) : undefined;
 }
 
 /**
- * The products a 422 `WIDGET_APPEARANCE_BREAKS_PRODUCTS` names (ADR-0107 §22), each with its violations. `undefined` for any other error, or when the list is
- * missing or malformed.
+ * The products a 422 `WIDGET_APPEARANCE_BREAKS_PRODUCTS` names (ADR-0107 §22), each with the violations that can be read. A product without its id, name or list
+ * is left out, the others kept. `undefined` for any other error, or when `products` is not a list.
  */
 export function widgetContrastBreaksOf(error: TasukeApiError): readonly WidgetAppearanceBreaksProductsProblemProductsItem[] | undefined {
   const products = error.code === 'WIDGET_APPEARANCE_BREAKS_PRODUCTS' ? error.members['products'] : undefined;
-  return Array.isArray(products) && products.length > 0 && products.every(isProductBreak) ? products : undefined;
+  return Array.isArray(products) ? products.flatMap(productBreakOf) : undefined;
 }

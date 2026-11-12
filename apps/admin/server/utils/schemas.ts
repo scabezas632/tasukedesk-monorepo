@@ -357,6 +357,34 @@ export const MAX_UPLOAD_REQUEST_BYTES = 11 * 1024 * 1024;
 export const splitParams = z.object({ id: uuid, messageId: uuid });
 export const replyParams = splitParams;
 export const productParams = z.object({ productId: uuid });
+/** ADR-0107 §15: one colour of a theme of the widget, `#rrggbb` in either case (the API stores it in lower case). */
+const widgetColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+const widgetColors = z
+  .object({ accent: widgetColor, accentInk: widgetColor, ink: widgetColor, surface: widgetColor, edge: widgetColor, headerBackground: widgetColor, headerInk: widgetColor })
+  .partial()
+  .strict();
+/**
+ * ADR-0107 §17, §22: the product's own widget options, as the API takes them; an option left out inherits from the organization (`null` is not "inherit": refused).
+ * No `logo`: the logos change only through their own routes. Whether the colours keep their contrast is the API's to judge (§20).
+ */
+export const widgetAppearanceBody = z
+  .object({
+    colors: z.object({ light: widgetColors, dark: widgetColors }).partial().strict(),
+    radius: z.number().int().min(0).max(24),
+    font: z.enum(['brand', 'host']),
+    variant: z.enum(['case', 'chat']),
+    tasu: z.boolean(),
+    seal: z.boolean(),
+    theme: z.enum(['light', 'dark', 'auto']),
+  })
+  .partial()
+  .strict();
+/** ADR-0107 §21: the logo of one theme of a product's widget. */
+export const widgetLogoParams = z.object({ productId: uuid, theme: z.enum(['light', 'dark']) });
+/** The BFF refuses a logo far over the API's limit (256 KB, plus room for the multipart envelope) before reading it; the API enforces the real limit. */
+export const MAX_WIDGET_LOGO_REQUEST_BYTES = 256 * 1024 + 16 * 1024;
+/** The largest logo file the API keeps (ADR-0107 §21): a part over it is refused before it is passed on. */
+export const MAX_WIDGET_LOGO_BYTES = 256 * 1024;
 /** ADR-0087 §5: one of the signature's own files, by its product. */
 export const signatureFileParams = z.object({ productId: uuid, attachmentId: uuid });
 /** `GET /api/products/:productId/satisfaction-survey/metrics`: the period of the CSAT report, two ISO instants (`to` excluded); whether `from` comes first is the API's to judge. */

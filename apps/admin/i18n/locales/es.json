@@ -323,7 +323,16 @@
     "TICKET_TAG_LIMIT_REACHED": "Un ticket tiene como máximo 50 etiquetas.",
     "COMPANY_TAG_NOT_AVAILABLE": "Solo se agregan etiquetas activas del producto.",
     "COMPANY_TAG_LIMIT_REACHED": "Una empresa tiene como máximo 50 etiquetas en cada producto.",
-    "AUTOMATION_RULE_TAG_UNAVAILABLE": "La regla nombra una etiqueta que ya no está activa. Elige una etiqueta activa."
+    "AUTOMATION_RULE_TAG_UNAVAILABLE": "La regla nombra una etiqueta que ya no está activa. Elige una etiqueta activa.",
+    "WIDGET_LOGO_TOO_LARGE": "El logotipo pesa demasiado: hasta 256 KB.",
+    "UNSUPPORTED_WIDGET_LOGO_TYPE": "Ese formato no sirve para el logotipo: usa PNG, WebP o JPEG.",
+    "WIDGET_LOGO_DIMENSIONS_TOO_LARGE": "El logotipo es demasiado grande: hasta 1024 px en el lado mayor.",
+    "WIDGET_LOGO_ANIMATED": "El logotipo no puede ser animado: sube una imagen fija.",
+    "INVALID_WIDGET_LOGO_IMAGE": "No pudimos leer esa imagen. Prueba con otro archivo PNG, WebP o JPEG.",
+    "WIDGET_LOGO_NOT_FOUND": "Ese logotipo ya no está. Recarga la página.",
+    "LENGTH_REQUIRED": "No se pudo enviar el archivo. Inténtalo de nuevo.",
+    "WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT": "Algunos colores no tienen contraste suficiente. Corrígelos o usa el color sugerido junto a cada uno.",
+    "WIDGET_APPEARANCE_BREAKS_PRODUCTS": "Este cambio deja sin contraste suficiente a productos que heredan estos colores. Corrige el color o personaliza esos productos primero."
   },
   "errorPage": {
     "notFound": {
@@ -1146,6 +1155,7 @@
       "automations": "Automatizaciones",
       "mailbox": "Casilla de correo",
       "slack": "Slack",
+      "widget": "Widget",
       "quickReplies": "Respuestas rápidas",
       "tags": "Etiquetas"
     },

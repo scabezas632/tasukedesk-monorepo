@@ -36,10 +36,13 @@ export interface FakeApi {
   close(): Promise<void>;
 }
 
-/** A stubbed answer; `field` and `reason` are the structured members of a field-scoped refusal (ADR-0014). */
-interface StubAnswer { status: number; body?: unknown; code?: string; detail?: string; field?: string; reason?: string; contentType?: string; delayMs?: number }
+/**
+ * A stubbed answer; `field` and `reason` are the structured members of a field-scoped refusal (ADR-0014), and `members` any other extension member of a refusal
+ * (the `violations` or `products` of a widget contrast refusal, ADR-0107 §20, §22; the `errors` of a VALIDATION_FAILED).
+ */
+interface StubAnswer { status: number; body?: unknown; code?: string; detail?: string; field?: string; reason?: string; members?: Record<string, unknown>; contentType?: string; delayMs?: number }
 
-const problem = (response: ServerResponse, status: number, code: string, headers: Record<string, string> = {}, detail?: string, members: { field?: string; reason?: string } = {}): void => {
+const problem = (response: ServerResponse, status: number, code: string, headers: Record<string, string> = {}, detail?: string, members: Record<string, unknown> = {}): void => {
   response.writeHead(status, { 'content-type': 'application/problem+json', ...headers });
   response.end(JSON.stringify({ type: 'about:blank', title: code, status, code, ...(detail === undefined ? {} : { detail }), ...members }));
 };
@@ -150,7 +153,7 @@ export async function startFakeApi(): Promise<FakeApi> {
       if (stubbed !== undefined) {
         if (stubbed.delayMs !== undefined) await new Promise((resolve) => setTimeout(resolve, stubbed.delayMs));
         if (request.socket.destroyed) return undefined; // the BFF gave up on this call
-        if (stubbed.status >= 400) return problem(response, stubbed.status, stubbed.code ?? 'UNKNOWN', {}, stubbed.detail, { ...(stubbed.field === undefined ? {} : { field: stubbed.field }), ...(stubbed.reason === undefined ? {} : { reason: stubbed.reason }) });
+        if (stubbed.status >= 400) return problem(response, stubbed.status, stubbed.code ?? 'UNKNOWN', {}, stubbed.detail, { ...stubbed.members, ...(stubbed.field === undefined ? {} : { field: stubbed.field }), ...(stubbed.reason === undefined ? {} : { reason: stubbed.reason }) });
         if (stubbed.body === undefined) {
           response.writeHead(stubbed.status);
           return response.end();
