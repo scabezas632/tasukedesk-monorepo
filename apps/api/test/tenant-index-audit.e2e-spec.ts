@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { Connection } from 'mongoose';
 import type { TenantId } from '../src/shared/kernel/tenant-id.js';
 import type { AgentAvatarStore } from '../src/identity/application/ports/agent-avatars.js';
+import type { WidgetLogoStore } from '../src/products/application/ports/widget-logos.js';
+import { WIDGET_LOGO_STORE } from '../src/products/products.tokens.js';
 import { AGENT_AVATAR_STORE } from '../src/identity/identity.tokens.js';
 import type { AttachmentStore } from '../src/ticketing/application/ports/attachment.store.js';
 import { ATTACHMENT_STORE } from '../src/ticketing/ticketing.tokens.js';
@@ -43,7 +45,7 @@ const idIndexOf = (collection: string): AllowedIndex => ({ collection, key: ID_K
  * missing here fails the audit, and an entry whose index no longer exists fails it too, so the list never outlives the reasons.
  */
 const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
-  ...['agent_avatar_cleanups', 'agent_identity_providers', 'agent_notifications', 'agent_sign_ins', 'agents', 'api_keys', 'attachments', 'automation_rule_orders', 'automation_rule_runs', 'automation_rule_tombstones', 'automation_rules', 'automation_example_seeds', 'automation_notice_rule_seeds', 'automation_ticket_tallies', 'automation_time_rule_applications', 'canned_response_attachments', 'canned_responses', 'common_replies', 'companies', 'company_sla_policies', 'company_tags', 'company_suggestions', 'contacts', 'csat_survey_facts', 'email_conversations', 'email_intake_failures', 'escalations', 'email_sent_replies', 'installation_settings', 'integration_settings', 'mailbox_connection_attempts', 'mailbox_sync', 'mcp_grants', 'mcp_signing_key_rings', 'messages', 'product_signature_attachments', 'products', 'retention_settings', 'satisfaction_surveys', 'slack_channel_bindings', 'slack_home_views', 'slack_inbox', 'slack_note_echoes', 'slack_thread_cursors', 'slack_threads', 'status_catalogs', 'support_mailboxes', 'system_notice_quotas', 'system_notices', 'tag_catalogs', 'teams', 'ticket_activity', 'ticket_event_counters', 'ticket_relations', 'ticket_search_settings', 'tickets', 'topic_trees', 'workflow_canvas_layouts', 'workflows', 'zendesk_import_connections', 'zendesk_import_runs', 'zendesk_import_setups'].map(idIndexOf),
+  ...['agent_avatar_cleanups', 'agent_identity_providers', 'agent_notifications', 'agent_sign_ins', 'agents', 'api_keys', 'attachments', 'automation_rule_orders', 'automation_rule_runs', 'automation_rule_tombstones', 'automation_rules', 'automation_example_seeds', 'automation_notice_rule_seeds', 'automation_ticket_tallies', 'automation_time_rule_applications', 'canned_response_attachments', 'canned_responses', 'common_replies', 'companies', 'company_sla_policies', 'company_tags', 'company_suggestions', 'contacts', 'csat_survey_facts', 'email_conversations', 'email_intake_failures', 'escalations', 'email_sent_replies', 'installation_settings', 'integration_settings', 'mailbox_connection_attempts', 'mailbox_sync', 'mcp_grants', 'mcp_signing_key_rings', 'messages', 'product_signature_attachments', 'products', 'retention_settings', 'satisfaction_surveys', 'slack_channel_bindings', 'slack_home_views', 'slack_inbox', 'slack_note_echoes', 'slack_thread_cursors', 'slack_threads', 'status_catalogs', 'support_mailboxes', 'system_notice_quotas', 'system_notices', 'tag_catalogs', 'teams', 'ticket_activity', 'ticket_event_counters', 'ticket_relations', 'ticket_search_settings', 'tickets', 'topic_trees', 'widget_appearance_settings', 'workflow_canvas_layouts', 'workflows', 'zendesk_import_connections', 'zendesk_import_runs', 'zendesk_import_setups'].map(idIndexOf),
   // The GridFS content of the attachments (ADR-0049 §1): the driver creates these indexes itself; every file carries metadata.tenantId and the adapter (a listed
   // exception of the chokepoint) asks for it with the attachment id on every read and delete.
   ...['attachment_contents.files', 'attachment_contents.chunks'].map(idIndexOf),
@@ -54,6 +56,9 @@ const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
   ...['agent_avatars.files', 'agent_avatars.chunks'].map(idIndexOf),
   { collection: 'agent_avatars.files', key: '{"filename":1,"uploadDate":1}', reason: 'Created by the GridFS driver; the file name is ids only, never read without the tenant.' },
   { collection: 'agent_avatars.chunks', key: '{"files_id":1,"n":1}', reason: 'Created by the GridFS driver to read a file in order; reached only through a file of the tenant.' },
+  ...['widget_logos.files', 'widget_logos.chunks'].map(idIndexOf),
+  { collection: 'widget_logos.files', key: '{"filename":1,"uploadDate":1}', reason: 'Created by the GridFS driver; the file name is a content hash and an id, never read without the tenant.' },
+  { collection: 'widget_logos.chunks', key: '{"files_id":1,"n":1}', reason: 'Created by the GridFS driver to read a file in order; reached only through a file of the tenant.' },
   // ADR-0079 §4: an item of a Zendesk import run keeps the driver's ObjectId; it is reached by its run and Zendesk id, through indexes that lead with tenantId.
   { collection: 'zendesk_import_items', key: ID_KEY, reason: 'The _id index MongoDB creates: an item is never read by its own id, only by tenant, run and Zendesk id.' },
   { collection: 'counters', key: ID_KEY, reason: 'The key of a ticket counter is the string `{tenantId}:{prefix}` (counterKey): it embeds the tenant first.' },
@@ -136,6 +141,8 @@ describe.each<[string, 'SHARED' | 'DATABASE']>([
       const avatar = { tenantId, agentId: randomUUID(), version: 1, storageId: randomUUID() };
       await avatars.put(avatar, { webp256: Uint8Array.of(1), webp64: Uint8Array.of(2) });
       await avatars.delete(avatar);
+      const logos = testApp.app.get<WidgetLogoStore>(WIDGET_LOGO_STORE, { strict: false });
+      await logos.delete(tenantId, await logos.put(tenantId, { bytes: Uint8Array.of(1), contentType: 'image/webp' }));
     };
     if (location === 'SHARED') {
       await storeOnce(TEST_TENANT_ID);

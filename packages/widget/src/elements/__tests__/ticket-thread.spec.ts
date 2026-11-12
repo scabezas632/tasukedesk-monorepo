@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../ticket-thread.js';
 import type { TasukeTicketThread } from '../ticket-thread.js';
 import { ids, mount, recordEvents, respond, settle, shadow, stubApi, text, ticketView } from './support.js';
@@ -6,7 +6,12 @@ import { ids, mount, recordEvents, respond, settle, shadow, stubApi, text, ticke
 beforeAll(() => {
   process.env['TZ'] = 'UTC';
 });
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] }); // «abierta el 12 oct»: the year shows only when it is not the current one
+  vi.setSystemTime(new Date('2026-11-11T09:00:00.000Z'));
+});
 afterEach(() => {
+  vi.useRealTimers();
   document.body.replaceChildren();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -16,7 +21,14 @@ const reply = (element: TasukeTicketThread) => ({
   box: shadow(element).querySelector<HTMLTextAreaElement>('textarea') as HTMLTextAreaElement,
   send: shadow(element).querySelector<HTMLButtonElement>('[part~="send"]') as HTMLButtonElement,
 });
+const replyButton = (element: TasukeTicketThread) => shadow(element).querySelector<HTMLButtonElement>('[part~="reply-button"]');
+/** «Responder»: the reply view of ADR-0107 point 5. */
+async function openReply(element: TasukeTicketThread): Promise<void> {
+  replyButton(element)?.click();
+  await settle(element);
+}
 async function write(element: TasukeTicketThread, body: string): Promise<void> {
+  if (shadow(element).querySelector('textarea') === null) await openReply(element);
   const { box } = reply(element);
   box.value = body;
   box.dispatchEvent(new Event('input'));
@@ -24,13 +36,19 @@ async function write(element: TasukeTicketThread, body: string): Promise<void> {
 }
 
 describe('<tasuke-ticket-thread>', () => {
-  it('shows the request as letters from «Tú» and «Soporte», each with a quiet date and time', async () => {
+  // ADR-0107 point 4: full-width cards headed «Tú escribiste» or «Soporte respondió», the full date on the right; no bubbles, no avatars.
+  it('shows the history as message cards from «Tú escribiste» and «Soporte respondió», each with its full date', async () => {
     stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView()) });
     const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
     expect(text(shadow(element).querySelector('[part~="ticket-number"]'))).toBe('OBR-1042');
-    expect(text(shadow(element).querySelector('[part~="header"]'))).toContain('Abierta el 12 oct 2026');
+    expect(text(shadow(element).querySelector('[part~="case-meta"]'))).toBe('Consulta OBR-1042 · abierta el 12 oct');
+    const history = shadow(element).querySelector('[part~="letters"]');
+    expect(text(history?.querySelector('h3'))).toBe('Historial de la consulta');
+    expect(history?.getAttribute('aria-labelledby')).toBe(history?.querySelector('h3')?.id);
     const letters = [...shadow(element).querySelectorAll('[part~="letter"]')];
-    expect(letters.map((letter) => text(letter.querySelector('h3')))).toEqual(['Tú', 'Soporte']);
+    expect(letters.map((letter) => text(letter.querySelector('h4')))).toEqual(['Tú escribiste', 'Soporte respondió']);
+    expect(letters.map((letter) => letter.classList.contains('raised'))).toEqual([false, true]); // the customer's outlined on the ground, Support's raised
+    expect(shadow(element).querySelector('[part~="letter"] img')).toBeNull(); // no avatar
     expect(letters.map((letter) => letter.getAttribute('part'))).toEqual(['letter letter-customer', 'letter letter-support']);
     expect(text(letters[1]?.querySelector('time'))).toBe('13 oct 2026, 11:02');
     expect(letters[1]?.querySelector('time')?.getAttribute('datetime')).toBe('2026-10-13T11:02:00.000Z');
@@ -56,10 +74,74 @@ describe('<tasuke-ticket-thread>', () => {
     expect(reveal).not.toHaveBeenCalled();
   });
 
-  it('starts the reply box at two lines', async () => {
+  // ADR-0107 point 5: no reply box always open; «Responder» at the foot opens a view of its own.
+  it('ends the request with «Responder» and where the answer will be, and no reply box', async () => {
     stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView()) });
     const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
-    expect(reply(element).box.getAttribute('rows')).toBe('2');
+    expect(shadow(element).querySelector('textarea')).toBeNull();
+    const foot = shadow(element).querySelector('[part~="thread-foot"]');
+    expect(foot?.querySelector('[part~="reply-button"]')?.className).toBe('action wide');
+    expect(text(foot?.querySelector('[part~="reply-button"]'))).toBe('Responder');
+    expect(text(foot?.querySelector('.hint'))).toBe('Puedes cerrar esta ventana; la respuesta quedará aquí.');
+  });
+
+  it('opens the reply view with Support\'s last question as context, a labelled box and two actions', async () => {
+    stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView()) });
+    const events = recordEvents('tasuke:reply-opened', 'tasuke:reply-closed');
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    await openReply(element);
+    const view = shadow(element).querySelector('[part~="reply"]');
+    expect(text(view?.querySelector('h2'))).toBe('Responder');
+    expect(text(view?.querySelector('[part~="reply-context"]'))).toBe('OBR-1042 · No puedo subir el libro de obra');
+    const quote = view?.querySelector('[part~="reply-quote"]');
+    expect(text(quote?.querySelector('[part~="reply-quote-head"]'))).toBe('Soporte preguntó · 13 oct 2026, 11:02');
+    expect(quote?.querySelector('blockquote')?.textContent).toBe('¿Qué versión tienes?\nLa ves en Perfil.');
+    expect(text(view?.querySelector('label'))).toBe('Tu respuesta');
+    expect(reply(element).box.getAttribute('aria-describedby')).toContain('reply-hint');
+    expect(text(shadow(element).getElementById('reply-hint'))).toBe('Soporte la verá en esta consulta.');
+    const said = (button: Element) => text(button.querySelector('span span:not([aria-hidden])') ?? button); // the send button holds both of its words
+    expect([...(view?.querySelectorAll('[part~="reply-actions"] button') ?? [])].map((button) => [said(button), button.className])).toEqual([
+      ['Cancelar', 'secondary'],
+      ['Enviar respuesta', 'action'],
+    ]);
+    expect(shadow(element).activeElement).toBe(reply(element).box);
+    expect(shadow(element).querySelector('[part~="thread-foot"]')?.closest('[hidden]')).not.toBeNull(); // the request waits behind the view
+    expect(events).toEqual([{ type: 'tasuke:reply-opened', detail: { ticketId: ids.a } }]);
+  });
+
+  it('cancels back to the request, keeping the draft, and returns focus to «Responder»', async () => {
+    stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView()) });
+    const events = recordEvents('tasuke:reply-closed');
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    await write(element, 'Tengo la');
+    shadow(element).querySelector<HTMLButtonElement>('[part~="cancel"]')?.click();
+    await settle(element);
+    expect(shadow(element).querySelector('textarea')).toBeNull();
+    expect(shadow(element).activeElement).toBe(replyButton(element));
+    expect(events).toEqual([{ type: 'tasuke:reply-closed', detail: { ticketId: ids.a } }]);
+    await openReply(element);
+    expect(reply(element).box.value).toBe('Tengo la');
+  });
+
+  it('keeps the send button as wide while it sends as before', async () => {
+    let release: (response: Response) => void = () => undefined;
+    stubApi({
+      [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView()),
+      [`POST /v1/tickets/${ids.a}/messages`]: () => new Promise<Response>((resolve) => (release = resolve)) as unknown as Response,
+    });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    await write(element, 'Hola');
+    reply(element).send.click();
+    await settle(element);
+    const labels = () => [...reply(element).send.querySelectorAll('span span')].map((label) => [text(label), label.getAttribute('aria-hidden')]);
+    // Both words take the same cell, so the button never changes width; only the one that applies is heard.
+    expect(labels()).toEqual([
+      ['Enviar respuesta', 'true'],
+      ['Enviando…', null],
+    ]);
+    expect(reply(element).send.getAttribute('aria-disabled')).toBe('true');
+    release(respond.json({ id: ids.m3, ticketId: ids.a }, 201));
+    await settle(element);
   });
 
   it('writes message bodies as text, never as markup', async () => {
@@ -84,8 +166,15 @@ describe('<tasuke-ticket-thread>', () => {
     await settle(element);
     expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({ body: 'Tengo la 4.12.0' });
     expect(shadow(element).querySelectorAll('[part~="letter"]')).toHaveLength(3);
+    // Back on the request: the notice beside «Responder», which has focus and is described by it.
+    expect(shadow(element).querySelector('textarea')).toBeNull();
+    const notice = shadow(element).querySelector('[part~="notice"]');
+    expect(notice?.getAttribute('role')).toBe('status');
+    expect(text(notice)).toBe('Enviamos tu respuesta.');
+    expect(shadow(element).activeElement).toBe(replyButton(element));
+    expect(replyButton(element)?.getAttribute('aria-describedby')).toBe(notice?.id);
+    await openReply(element);
     expect(reply(element).box.value).toBe('');
-    expect(text(shadow(element).querySelector('[part~="reply"] [role="status"]'))).toBe('Enviamos tu respuesta.');
     expect(events).toEqual([{ type: 'tasuke:reply-sent', detail: { ticketId: ids.a, followUp: false } }]);
   });
 
@@ -135,7 +224,7 @@ describe('<tasuke-ticket-thread>', () => {
     const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
     expect(text(shadow(element).querySelector('[role="alert"]'))).toContain('No encontramos esta consulta');
     expect(shadow(element).querySelector('img[part~="tasu"]')).not.toBeNull();
-    expect(shadow(element).querySelector('textarea')).toBeNull();
+    expect(replyButton(element)).toBeNull();
   });
 
   it('opens another request when its ticket-id changes', async () => {
@@ -152,9 +241,11 @@ describe('<tasuke-ticket-thread>', () => {
   it('labels the reply box and its letters in English with lang="en"', async () => {
     stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView()) });
     const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a, lang: 'en' });
-    expect([...shadow(element).querySelectorAll('[part~="letter"] h3')].map(text)).toEqual(['You', 'Support']);
+    expect([...shadow(element).querySelectorAll('[part~="letter"] h4')].map(text)).toEqual(['You wrote', 'Support replied']);
+    expect(text(replyButton(element))).toBe('Reply');
+    await openReply(element);
     expect(text(shadow(element).querySelector('label'))).toBe('Your reply');
-    expect(text(reply(element).send)).toBe('Send reply');
+    expect(text(reply(element).send.querySelector('span span:not([aria-hidden])'))).toBe('Send reply'); // the word heard; the other keeps the width
   });
 
   it('goes back to an empty, idle state when its ticket-id is removed or emptied', async () => {
@@ -163,7 +254,7 @@ describe('<tasuke-ticket-thread>', () => {
     for (const clear of [() => element.removeAttribute('ticket-id'), () => element.setAttribute('ticket-id', '  ')]) {
       element.setAttribute('ticket-id', ids.a);
       await settle(element);
-      expect(shadow(element).querySelector('textarea')).not.toBeNull();
+      expect(replyButton(element)).not.toBeNull();
       clear();
       await settle(element);
       expect(shadow(element).querySelector('textarea')).toBeNull();
@@ -251,8 +342,28 @@ describe('<tasuke-ticket-thread>', () => {
     expect(header?.querySelector('[part~="seal"]')).toBeNull();
   });
 
-  // The one stamp of the system: the hanko seal, in the header of a SOLVED request only, and only with the brand layer on.
-  it('stamps the solved seal in the header of a solved request, and drops it with brand="off"', async () => {
+  // ADR-0107 point 3: the case card's status block says what happens and what is expected; only «Esperamos tu respuesta» sits on the accent's tint, with a clock.
+  it('says in the status block what is happening, on the tint only when Support waits for the customer', async () => {
+    const lines: Array<[string, string]> = [
+      ['WAITING_CUSTOMER', 'Soporte te pidió un dato para seguir con tu consulta.'],
+      ['NEW', 'Soporte la revisará y te responderá aquí.'],
+      ['OPEN', 'Soporte está trabajando en tu consulta.'],
+      ['ON_HOLD', 'Tu consulta está en pausa; te contaremos aquí cuando siga.'],
+    ];
+    for (const [category, line] of lines) {
+      stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView({ statusCategory: category as never })) });
+      const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+      const block = shadow(element).querySelector('[part~="header"] [part~="case-status"]');
+      expect(block?.getAttribute('data-category'), category).toBe(category);
+      expect(text(block?.querySelector('[part~="case-status-text"]')), category).toBe(line);
+      expect(block?.querySelector('svg.clock') !== null, category).toBe(category === 'WAITING_CUSTOMER');
+      element.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // The one stamp of the system: the hanko seal, in the case card of a SOLVED request only, and only with the brand layer on.
+  it('stamps the solved seal in the case card of a solved request, and drops it with brand="off"', async () => {
     stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView({ statusCategory: 'SOLVED' })) });
     const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
     const seal = shadow(element).querySelector('[part~="header"] [part~="seal"]');
@@ -263,5 +374,35 @@ describe('<tasuke-ticket-thread>', () => {
     await settle(element);
     expect(shadow(element).querySelector('[part~="seal"]')).toBeNull();
     expect(text(shadow(element).querySelector('[part~="status"]'))).toBe('Resuelto');
+  });
+
+  // ADR-0107 point 14 and ADR-0035: a solved request is taken up again by writing in it.
+  it('offers «Volver a escribir sobre esto» on a solved request, and says how to take it up again', async () => {
+    stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView({ statusCategory: 'SOLVED' })) });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    expect(text(shadow(element).querySelector('[part~="case-status-text"]'))).toBe('Si vuelve a pasar, respóndenos aquí y la retomamos.');
+    expect(text(replyButton(element))).toBe('Volver a escribir sobre esto');
+    expect(text(shadow(element).querySelector('[part~="thread-foot"] .hint'))).toBe('Puedes cerrar esta ventana; la respuesta quedará aquí.');
+    await openReply(element);
+    expect(text(shadow(element).getElementById('reply-hint'))).toBe('Soporte la verá en esta consulta.');
+  });
+
+  // ADR-0035 §2: writing in a closed request opens a follow-up, and the customer is told before sending.
+  it('says before writing in a closed request that a follow-up will be opened', async () => {
+    stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView({ statusCategory: 'CLOSED' })) });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    expect(text(shadow(element).querySelector('[part~="case-status-text"]'))).toBe('Esta consulta está cerrada. Si nos escribes, abriremos una de seguimiento.');
+    expect(text(replyButton(element))).toBe('Volver a escribir sobre esto');
+    expect(text(shadow(element).querySelector('[part~="thread-foot"] .hint'))).toBe('Abriremos una consulta de seguimiento con lo que escribas.');
+    await openReply(element);
+    expect(text(shadow(element).getElementById('reply-hint'))).toBe('Abriremos una consulta de seguimiento con lo que escribas.');
+  });
+
+  it('quotes no question when Support has not written yet', async () => {
+    stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView({ statusCategory: 'NEW', messages: [ticketView().messages[0] as never] })) });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    await openReply(element);
+    expect(shadow(element).querySelector('[part~="reply-quote"]')).toBeNull();
+    expect(reply(element).box).not.toBeNull();
   });
 });

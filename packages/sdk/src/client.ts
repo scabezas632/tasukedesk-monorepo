@@ -1,5 +1,7 @@
+import { TasukeNetworkError, toApiError } from './errors.js';
 import * as endpoints from './generated/endpoints.js';
-import { runWithClient } from './http/client-context.js';
+import type { PublicWidgetAppearance } from './generated/models.js';
+import { PRODUCT_KEY_HEADER, runWithClient } from './http/client-context.js';
 import { tasukeResponse } from './http/tasuke-fetch.js';
 import type { ClientContext, TasukeClientOptions } from './http/client-context.js';
 
@@ -17,7 +19,21 @@ export interface ZendeskImportReportOpenParams {
   readonly format?: 'json' | 'csv';
 }
 
-/** Hand-written beside the generated calls: what a generated function cannot do because it reads the whole body. */
+export interface WidgetAppearanceLoadParams {
+  /** The `ETag` of the appearance the caller holds: an unchanged appearance answers `not-modified` without a body. */
+  readonly etag?: string;
+  /** The product whose widget asks; the client's `productKey` when left out. */
+  readonly productKey?: string;
+}
+
+/** What `widgetAppearanceLoad` answers: the fresh appearance with its ETag, or `not-modified` when the ETag sent is still current. */
+export type WidgetAppearanceLoadResult =
+  | { readonly status: 'modified'; readonly appearance: PublicWidgetAppearance; readonly etag: string | null }
+  | { readonly status: 'not-modified'; readonly etag: string };
+
+const isAbort = (error: unknown): boolean => error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError');
+
+/** Hand-written beside the generated calls: what a generated function cannot do, because it reads the whole body or treats a 304 as an error. */
 export interface StreamingCalls {
   /**
    * `GET /v1/tickets/{id}/attachments/{attachmentId}` (ADR-0049 §4), answered as the raw `Response`, unread: a server (the panel's BFF) streams its body and
@@ -35,6 +51,12 @@ export interface StreamingCalls {
    * as a ticket's file, for a server to stream through. Refusals are a `TasukeApiError`. `cannedResponsesDownloadAttachment` reads the same file as a `Blob`.
    */
   cannedResponseAttachmentsOpen(cannedResponseId: string, attachmentId: string, params?: AttachmentsOpenParams, options?: RequestInit): Promise<Response>;
+  /**
+   * `GET /v1/widget/appearance` (ADR-0107 §18): the resolved appearance a widget paints before anyone signs in. It sends the `product-key` alone, whatever the
+   * client's auth (no token is asked for), and revalidates: with `etag`, an unchanged appearance is `{ status: 'not-modified' }` instead of the generated call's
+   * error on a 304. Refusals are a `TasukeApiError` like any call. `publicWidgetAppearanceRead` is the same read without the product-key or the 304.
+   */
+  widgetAppearanceLoad(params?: WidgetAppearanceLoadParams, options?: RequestInit): Promise<WidgetAppearanceLoadResult>;
 }
 
 export type TasukeClient = GeneratedClient & StreamingCalls;
@@ -72,6 +94,29 @@ export function createClient(options: TasukeClientOptions): TasukeClient {
   client['zendeskImportReportOpen'] = (runId: string, params: ZendeskImportReportOpenParams = {}, options: RequestInit = {}) => {
     const query = params.format === undefined ? '' : `?format=${encodeURIComponent(params.format)}`;
     return runWithClient(context, () => tasukeResponse(`/v1/imports/zendesk/runs/${encodeURIComponent(runId)}/report${query}`, { ...options, method: 'GET' }));
+  };
+  client['widgetAppearanceLoad'] = async (params: WidgetAppearanceLoadParams = {}, options: RequestInit = {}): Promise<WidgetAppearanceLoadResult> => {
+    const productKey = params.productKey ?? context.productKey;
+    if (productKey === undefined || productKey.trim() === '') throw new TypeError('widgetAppearanceLoad needs a productKey: the client\'s or the call\'s');
+    const headers = new Headers(options.headers);
+    headers.set(PRODUCT_KEY_HEADER, productKey);
+    if (params.etag !== undefined) headers.set('If-None-Match', params.etag);
+    let response: Response;
+    try {
+      response = await context.fetch(`${context.baseUrl.replace(/\/+$/, '')}/v1/widget/appearance`, { ...options, method: 'GET', headers });
+    } catch (error) {
+      if (isAbort(error)) throw error; // the caller cancelled: not a network failure
+      throw new TasukeNetworkError(error);
+    }
+    if (response.status === 304 && params.etag !== undefined) return { status: 'not-modified', etag: response.headers.get('etag') ?? params.etag };
+    if (!response.ok) throw await toApiError(response);
+    try {
+      return { status: 'modified', appearance: (await response.json()) as PublicWidgetAppearance, etag: response.headers.get('etag') };
+    } catch (error) {
+      if (isAbort(error)) throw error;
+      // The parser's message echoes part of the body: it is not kept as the cause.
+      throw new TasukeNetworkError(new Error('Response body is not valid JSON'), 'The response from Tasuke Desk could not be read', response.status);
+    }
   };
   return client as unknown as TasukeClient;
 }

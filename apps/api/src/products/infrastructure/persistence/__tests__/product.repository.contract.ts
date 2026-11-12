@@ -208,6 +208,39 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       expect((await stored(plain)).toSnapshot().satisfactionSurvey).toBeNull();
     });
 
+    it('persists the widget appearance of a product (ADR-0107 §17, §22), replaces it, and keeps a product that never set it inheriting everything', async () => {
+      const [configured, plain] = [aProduct('IBU'), aProduct('FIN')];
+      const appearance = {
+        colors: { light: { accent: '#0f766e', accentInk: '#ffffff', ink: '#111827', surface: '#fafafa', edge: '#6b7280', headerBackground: '#0f766e', headerInk: '#ffffff' }, dark: { accent: '#5eead4' } },
+        radius: 0,
+        font: 'host',
+        variant: 'chat',
+        tasu: false,
+        seal: false,
+        theme: 'auto',
+        logo: { light: 'logo_light-1', dark: 'logo_dark-2' },
+      };
+      expectOk(configured.configureWidgetAppearance(appearance, ctx));
+      expectOk(await world.repository.save(configured));
+      expectOk(await world.repository.save(plain));
+      expect((await stored(configured)).toSnapshot().widgetAppearance).toEqual(appearance);
+      expect((await stored(plain)).toSnapshot().widgetAppearance).toBeNull();
+      expect((await stored(plain)).widgetAppearance).toEqual({});
+
+      const reloaded = await stored(configured);
+      expectOk(reloaded.configureWidgetAppearance({ tasu: true, logo: { light: 'logo_light-3' } }, ctx));
+      expectOk(await world.repository.save(reloaded));
+      expect((await stored(configured)).toSnapshot().widgetAppearance).toEqual({ tasu: true, logo: { light: 'logo_light-3' } });
+    });
+
+    it('reads a product stored before ADR-0107, without a widget appearance, as inheriting everything', async () => {
+      const { widgetAppearance: neverConfigured, ...legacy } = aProduct('IBU').toSnapshot();
+      expect(neverConfigured).toBeNull();
+      const product = Product.fromSnapshot(legacy);
+      expectOk(await world.repository.save(product));
+      expect((await stored(product)).toSnapshot().widgetAppearance).toBeNull();
+    });
+
     it('persists the escalation notice of a product (ADR-0053) apart from its acknowledgement, and keeps a product that never set it off', async () => {
       const [configured, plain] = [aProduct('IBU'), aProduct('FIN')];
       expectOk(configured.configureEscalationNotice({ enabled: true, template: 'Hola {{contact.firstName}}\n{{ticket.number}}' }, ctx));

@@ -3,27 +3,43 @@ import type { PropertyValues, TemplateResult } from 'lit';
 import { theme } from '../theme/theme.js';
 import { back, close, speech } from './icons.js';
 import type { TicketSelectedDetail } from './my-tickets.js';
-import type { TicketCreatedDetail } from './new-ticket.js';
 import { TasukeElement } from './tasuke-element.js';
+import type { ReplySentDetail, TasukeTicketThread } from './ticket-thread.js';
 import './my-tickets.js';
 import './new-ticket.js';
 import './ticket-thread.js';
 
-type View = { readonly kind: 'list' } | { readonly kind: 'new' } | { readonly kind: 'thread'; readonly ticketId: string };
+/** The entry views: the home and the full list. A request or a new request goes back to the one it was opened from. */
+type Entry = 'home' | 'list';
+type View =
+  | { readonly kind: Entry }
+  /** `sent` while the form shows the confirmation of the request it sent. */
+  | { readonly kind: 'new'; readonly from: Entry; readonly sent: boolean }
+  /** `replying` while the request shows its reply view (ADR-0107 point 5). */
+  | { readonly kind: 'thread'; readonly ticketId: string; readonly from: Entry; readonly replying: boolean };
 
 /** Where focus goes after the view changes, so keyboard and screen reader users land where the new view starts. */
 type FocusTarget = 'title' | 'back' | 'form' | undefined;
 
 /**
- * The optional floating entry point: a button in the corner of the host page that opens «Soporte» as a modal panel of
- * about 380 px (full screen below 480 px) with the three views: «Mis consultas», a request, «Nueva consulta». It passes its
- * own connection (`api-url`, `product-key`, `getToken`, `lang`, `brand`, `theme`) to the views, and their `tasuke:*` events still
- * reach the host.
+ * The optional floating entry point: a pill «Ayuda» in the corner of the host page, with the count of the requests waiting for the customer (ADR-0107 point 8),
+ * that opens «Soporte» as a modal panel of about 380 px (full screen below 480 px). The panel has a header filled with `--tasuke-header-bg` (the accent by default)
+ * with the brand mark, and on the home a greeting (ADR-0107 point 2); then the views: the home, all the requests, a request, «Nueva consulta» (the header then says
+ * «Nueva consulta»). A sent request stays on its confirmation, which opens the request or goes back to the home (ADR-0107 point 9); the header then says «Consulta
+ * enviada». A request's reply view names the header «Responder», and Back returns from it to the request (ADR-0107 point 5). It passes its own
+ * connection (`api-url`, `product-key`, `getToken`, `lang`, `brand`, `tasu`, `seal`, `variant`, `font`, `theme`) to the views, and their `tasuke:*` events
+ * still reach the host. The header's mark is the product's logo of the current theme when the appearance has one (ADR-0107 point 21; `brand="off"` keeps it,
+ * `::part(logo)` hides it; its text is the product's name when the API sends one), else the Tasuke mark with the brand layer on, else the product's name as
+ * text (`product-name`), else nothing.
+ *
+ * The count is read from the first page of the customer's requests when the launcher is configured and again whenever the panel closes; when it cannot be read,
+ * the pill shows none.
  *
  * Keyboard: the panel is a modal dialog (the page behind is inert, focus stays inside), Escape closes it and focus returns
  * to the button. Once opened, the views stay mounted while the panel is closed: reopening shows where the customer left off,
- * and a request still being sent when the panel closes completes and reaches the host (`tasuke:ticket-created`). Parts: `launcher-button`, `panel`, `panel-header`, `title`, `close`, `back`, `panel-body`, plus the parts
- * of the views (their own shadow roots: style them through the views' tags).
+ * and a request still being sent when the panel closes completes, reaches the host (`tasuke:ticket-created`) and shows its confirmation on reopening. Parts: `launcher-button`, `launcher-count`,
+ * `panel`, `panel-header`, `brand` (with `logo` when it is the product's, `product-name` when it is its name), `title`, `greeting`, `expectation`, `close`, `back`, `panel-body`, plus the parts of the views (their own shadow roots: style
+ * them through the views' tags).
  */
 export class TasukeLauncher extends TasukeElement {
   static override styles = [
@@ -31,23 +47,27 @@ export class TasukeLauncher extends TasukeElement {
     css`
       :host {
         --_panel-width: 23.75rem;
-        --_fab: 3.5rem;
+        --_fab: 3rem;
         --_edge: 1.5rem;
+        /* How far the home's card climbs over the header (ADR-0107: a raised card overlapping it). */
+        --_overlap: 2.5rem;
       }
       .fab {
         position: fixed;
         right: var(--_edge);
         bottom: var(--_edge);
         z-index: 2147483000;
-        display: grid;
-        place-items: center;
-        width: var(--_fab);
+        display: inline-flex;
+        align-items: center;
+        gap: var(--_space-2);
+        min-width: var(--_tap);
         height: var(--_fab);
-        padding: 0;
+        padding: 0 var(--_space-4) 0 var(--_space-3);
         border: 0;
-        border-radius: 50%;
+        border-radius: 999px;
         background: var(--_accent);
         color: var(--_accent-ink);
+        font-weight: 700;
         box-shadow: var(--_shadow);
         cursor: pointer;
         transition: background-color 150ms var(--_ease);
@@ -56,8 +76,22 @@ export class TasukeLauncher extends TasukeElement {
         background: var(--_accent-hover);
       }
       .fab svg {
-        width: 1.5rem;
+        flex: none;
+        width: 1.25rem;
+        height: 1.25rem;
+      }
+      .count {
+        display: grid;
+        place-items: center;
+        min-width: 1.5rem;
         height: 1.5rem;
+        padding: 0 var(--_space-1);
+        border-radius: 999px;
+        background: var(--_accent-ink);
+        color: var(--_accent);
+        font-size: 0.8125rem;
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
       }
       dialog {
         position: fixed;
@@ -70,14 +104,14 @@ export class TasukeLauncher extends TasukeElement {
         padding: 0;
         overflow: hidden;
         border: 1px solid var(--_line);
-        border-radius: var(--_radius);
+        border-radius: var(--_radius-card);
         background: var(--_surface);
         color: var(--_ink);
         box-shadow: var(--_shadow);
       }
       dialog[open] {
         display: grid;
-        grid-template-rows: auto auto minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr);
         animation: panel-in 200ms var(--_ease);
       }
       dialog::backdrop {
@@ -99,19 +133,90 @@ export class TasukeLauncher extends TasukeElement {
           border-radius: 0;
         }
       }
+      /* ADR-0107 point 2: the header is filled (the accent and its ink unless the host says otherwise) and carries the only brand mark of the panel. */
       .bar {
+        display: grid;
+        gap: var(--_space-1);
+        padding: var(--_space-1) var(--_space-1) var(--_space-2) var(--_space-3);
+        background: var(--_header-bg);
+        color: var(--_header-ink);
+      }
+      .bar.home {
+        padding-bottom: calc(var(--_space-4) + var(--_overlap));
+      }
+      .bar :focus-visible {
+        outline-color: var(--_header-ink);
+      }
+      .bar-row {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        justify-content: space-between;
         gap: var(--_space-2);
-        padding: var(--_space-1) var(--_space-1) var(--_space-1) var(--_space-4);
-        border-bottom: 1px solid var(--_line);
       }
       .bar h2 {
+        flex: 1;
+        min-width: 0;
         font-size: 1rem;
       }
       .bar h2:focus {
         outline: none;
+      }
+      .brand {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 2rem;
+        height: 2rem;
+        border-radius: var(--_radius-control);
+        background: var(--_header-hover);
+      }
+      .brand svg {
+        width: 1.125rem;
+        height: 1.125rem;
+      }
+      /* ADR-0107 point 21: the product's logo on the header's fill, at most 32 px tall and 160 px wide, never cropped or stretched. */
+      .logo {
+        display: flex;
+        align-items: center;
+        flex: none;
+        min-width: 0;
+        max-width: 10rem;
+        height: 2rem;
+      }
+      .logo img {
+        width: auto;
+        height: auto;
+        max-width: 10rem;
+        max-height: 2rem;
+        object-fit: contain;
+      }
+      .logo .logo-light {
+        display: var(--_logo-light);
+      }
+      .logo .logo-dark {
+        display: var(--_logo-dark);
+      }
+      /* The product's name in place of a logo: one line on the header's fill, cut with an ellipsis rather than pushing the title away. */
+      .product-name {
+        flex: none;
+        max-width: 10rem;
+        overflow: hidden;
+        font-family: var(--_font-heading);
+        font-weight: 800;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .greeting {
+        padding-inline-end: var(--_space-3);
+        font-family: var(--_font-heading);
+        font-size: 1.375rem;
+        font-weight: 800;
+        line-height: 1.25;
+        text-wrap: balance;
+      }
+      .expectation {
+        padding-inline-end: var(--_space-3);
+        font-size: 0.875rem;
       }
       .icon-button {
         display: grid;
@@ -120,33 +225,34 @@ export class TasukeLauncher extends TasukeElement {
         height: var(--_tap);
         padding: 0;
         border: 0;
-        border-radius: var(--_radius-sm);
+        border-radius: var(--_radius-control);
         background: none;
-        color: var(--_muted);
+        color: var(--_header-ink);
         cursor: pointer;
       }
       .icon-button:hover {
-        background: var(--_hover);
-        color: var(--_ink);
+        background: var(--_header-hover);
       }
       .icon-button svg {
         width: 1.25rem;
         height: 1.25rem;
       }
-      .nav {
-        display: flex;
-        min-height: 0;
-        padding: 0 var(--_space-2);
-        border-bottom: 1px solid var(--_line);
-        background: var(--_sunken);
-      }
-      .nav:empty {
-        display: none;
-      }
       .back {
-        min-height: 2.5rem;
+        display: inline-flex;
+        align-items: center;
+        gap: var(--_space-1);
+        min-height: var(--_tap);
+        padding: 0 var(--_space-2) 0 var(--_space-1);
+        border: 0;
+        border-radius: var(--_radius-control);
+        background: none;
+        color: var(--_header-ink);
         font-size: 0.875rem;
-        text-decoration: none;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .back:hover {
+        background: var(--_header-hover);
       }
       .back svg {
         width: 1rem;
@@ -155,6 +261,12 @@ export class TasukeLauncher extends TasukeElement {
       .body {
         overflow: auto;
         overscroll-behavior: contain;
+        background: var(--_ground);
+      }
+      /* The home's card climbs over the header: the body starts inside it, and paints the header's fill behind its first stretch (it scrolls with the content). */
+      .body.home {
+        margin-top: calc(-1 * var(--_overlap));
+        background: linear-gradient(var(--_header-bg) var(--_overlap), transparent var(--_overlap)) local, var(--_ground);
       }
     `,
   ];
@@ -163,31 +275,35 @@ export class TasukeLauncher extends TasukeElement {
     open: { state: true },
     mounted: { state: true },
     view: { state: true },
+    waiting: { state: true },
   };
 
   declare private open: boolean;
   /** The views exist from the first opening on, so closing the panel never drops a request in flight. */
   declare private mounted: boolean;
   declare private view: View;
+  /** How many of the customer's requests wait for their reply, for the pill. */
+  declare private waiting: number;
   private focusAfterUpdate: FocusTarget;
+  private countRequest = 0;
 
   constructor() {
     super();
     this.open = false;
     this.mounted = false;
-    this.view = { kind: 'list' };
+    this.view = { kind: 'home' };
+    this.waiting = 0;
   }
 
   /**
-   * Opens the panel where the customer left it («Mis consultas» the first time). Reopened on the list, the list is read again, so it shows the requests as they are now; a
-   * request or a form left open is kept as it was, draft included.
+   * Opens the panel where the customer left it (the home the first time). Reopened on the home or the list, the requests are read again, so they show as they are
+   * now; a request or a form left open is kept as it was, draft included.
    */
   show(): void {
-    if (this.mounted && this.view.kind === 'list') void this.renderRoot.querySelector('tasuke-my-tickets')?.reload();
+    if (this.mounted && (this.view.kind === 'home' || this.view.kind === 'list')) void this.renderRoot.querySelector('tasuke-my-tickets')?.reload();
     this.mounted = true;
     this.open = true;
   }
-
   /** Closes the panel; focus returns to the launcher button. */
   hide(): void {
     this.dialog?.close();
@@ -219,9 +335,33 @@ export class TasukeLauncher extends TasukeElement {
     this.focusAfterUpdate = this.open ? focus : undefined; // a view that changes while the panel is closed takes no focus
   }
 
+  protected override configured(): void {
+    void this.readCount();
+  }
+
+  /** ADR-0107 point 8: the requests in WAITING_CUSTOMER, from the first page of the list the API already exposes. A failure keeps the pill as it was. */
+  private async readCount(): Promise<void> {
+    const api = this.api;
+    if (api === undefined) return;
+    const request = ++this.countRequest;
+    try {
+      const page = await api.listMyTickets();
+      if (request === this.countRequest) this.waiting = page.items.filter((item) => item.statusCategory === 'WAITING_CUSTOMER').length;
+    } catch {
+      // the pill keeps the count it had: a count is a hint, and the panel shows the requests as they are
+    }
+  }
+
   private onClosed(): void {
     this.open = false;
     this.renderRoot.querySelector<HTMLElement>('[part~="launcher-button"]')?.focus();
+    void this.readCount(); // the customer may have answered what was waiting
+  }
+
+  private pillLabel(): string {
+    if (this.open) return this.t('launcher.close');
+    if (this.waiting === 0) return this.t('launcher.open');
+    return this.waiting === 1 ? this.t('launcher.openWaitingOne') : this.t('launcher.openWaitingMany', { count: String(this.waiting) });
   }
 
   /** A click on the backdrop (outside the panel's box) closes it, like the button under it would. */
@@ -239,13 +379,15 @@ export class TasukeLauncher extends TasukeElement {
         type="button"
         class="fab"
         part="launcher-button"
-        aria-label=${this.open ? this.t('launcher.close') : this.t('launcher.open')}
+        aria-label=${this.pillLabel()}
         aria-haspopup="dialog"
         aria-expanded=${this.open ? 'true' : 'false'}
         aria-controls="panel"
         @click=${() => (this.open ? this.hide() : this.show())}
       >
-        ${this.open ? close('') : speech('')}
+        ${this.open ? close('') : speech('')}<span>${this.open ? this.t('common.close') : this.t('launcher.pill')}</span>${!this.open && this.waiting > 0
+          ? html`<span class="count" part="launcher-count" aria-hidden="true">${this.waiting}</span>`
+          : nothing}
       </button>
       <dialog id="panel" part="panel" aria-labelledby="launcher-title" @close=${() => this.onClosed()} @click=${(event: MouseEvent) => this.onDialogClick(event)}>
         ${this.mounted ? this.renderPanel() : nothing}
@@ -253,40 +395,127 @@ export class TasukeLauncher extends TasukeElement {
     `;
   }
 
+  private back(): void {
+    const view = this.view;
+    if (view.kind === 'thread' && view.replying) {
+      // Back from the reply view returns to the request, which moves focus to its «Responder» and tells the launcher (`tasuke:reply-closed`).
+      this.renderRoot.querySelector<TasukeTicketThread>('tasuke-ticket-thread')?.closeReply();
+      return;
+    }
+    this.go({ kind: view.kind === 'new' || view.kind === 'thread' ? view.from : 'home' }, 'title');
+  }
+
+  private titleOf(view: View): string {
+    switch (view.kind) {
+      case 'new':
+        return view.sent ? this.t('launcher.sentTitle') : this.t('newTicket.title');
+      case 'thread':
+        return view.replying ? this.t('thread.reply') : this.t('launcher.title');
+      default:
+        return this.t('launcher.title');
+    }
+  }
+
+  /** A reply to a closed request opened a follow-up, which the request now shows: the launcher follows it, so its reply view keeps naming the header. */
+  private followed(detail: ReplySentDetail): void {
+    const view = this.view;
+    if (detail.followUp && view.kind === 'thread' && view.ticketId !== detail.ticketId) this.view = { ...view, ticketId: detail.ticketId };
+  }
+
+  /**
+   * The mark of the header (ADR-0107 point 21): the product's logo, named by the product's name when the API sends it (else decorative beside the title); else
+   * the Tasuke mark with the brand layer on; else the product's name as text; else nothing.
+   */
+  private renderMark(): TemplateResult | typeof nothing {
+    const logo = this.logo;
+    const name = this.productName;
+    if (logo !== undefined) {
+      const alt = name ?? '';
+      const pictures =
+        logo.light === logo.dark
+          ? html`<img src=${logo.light} alt=${alt} decoding="async" />`
+          : html`<img class="logo-light" src=${logo.light} alt=${alt} decoding="async" /><img class="logo-dark" src=${logo.dark} alt=${alt} decoding="async" />`;
+      return html`<span class="logo" part="brand logo" aria-hidden=${name === undefined ? 'true' : nothing}>${pictures}</span>`;
+    }
+    if (this.brandOn) return html`<span class="brand" part="brand" aria-hidden="true">${speech('')}</span>`;
+    return name === undefined ? nothing : html`<span class="product-name" part="brand product-name">${name}</span>`;
+  }
+
+  /** The reply view of the request shown opened or closed: only the header follows, focus is the request's. */
+  private replying(ticketId: string, replying: boolean): void {
+    const view = this.view;
+    if (view.kind === 'thread' && view.ticketId === ticketId) this.view = { ...view, replying };
+  }
+
   private renderPanel(): TemplateResult {
+    const home = this.view.kind === 'home';
     return html`
-      <div class="bar" part="panel-header">
-        <h2 id="launcher-title" part="title" tabindex="-1">${this.t('launcher.title')}</h2>
-        <button type="button" class="icon-button" part="close" aria-label=${this.t('common.close')} autofocus @click=${() => this.hide()}>${close('')}</button>
+      <div class="bar ${home ? 'home' : ''}" part="panel-header">
+        <div class="bar-row">
+          ${home ? nothing : html`<button type="button" class="back" part="back" @click=${() => this.back()}>${back('')}${this.t('launcher.back')}</button>`}
+          ${this.renderMark()}
+          <h2 id="launcher-title" part="title" tabindex="-1">${this.titleOf(this.view)}</h2>
+          <button type="button" class="icon-button" part="close" aria-label=${this.t('common.close')} autofocus @click=${() => this.hide()}>${close('')}</button>
+        </div>
+        ${home
+          ? html`<p class="greeting" part="greeting">${this.t('launcher.greeting')}</p>
+              <p class="expectation" part="expectation">${this.t('launcher.expectation')}</p>`
+          : nothing}
       </div>
-      <div class="nav">${this.view.kind === 'list' ? nothing : html`<button type="button" class="quiet back" part="back" @click=${() => this.go({ kind: 'list' }, 'title')}>${back('')}${this.t('launcher.back')}</button>`}</div>
-      <div class="body" part="panel-body">${this.renderView()}</div>
+      <div class="body ${home ? 'home' : ''}" part="panel-body">${this.renderView()}</div>
     `;
   }
 
   private renderView(): TemplateResult {
-    const connection = { apiUrl: this.apiUrl ?? nothing, productKey: this.productKey ?? nothing, lang: this.locale ?? nothing, brand: this.brand ?? nothing, theme: this.theme ?? nothing };
-    switch (this.view.kind) {
-      case 'list':
+    const connection = {
+      apiUrl: this.apiUrl ?? nothing,
+      productKey: this.productKey ?? nothing,
+      lang: this.locale ?? nothing,
+      brand: this.brand ?? nothing,
+      tasu: this.tasu ?? nothing,
+      seal: this.seal ?? nothing,
+      variant: this.variant ?? nothing,
+      font: this.font ?? nothing,
+      theme: this.theme ?? nothing,
+    };
+    const view = this.view;
+    switch (view.kind) {
+      case 'home':
+      case 'list': {
+        const from = view.kind;
         return html`<tasuke-my-tickets
           api-url=${connection.apiUrl}
           product-key=${connection.productKey}
           lang=${connection.lang}
           brand=${connection.brand}
+          tasu=${connection.tasu}
+          seal=${connection.seal}
+          variant=${connection.variant}
+          font=${connection.font}
           theme=${connection.theme}
+          layout=${from === 'home' ? 'home' : nothing}
           .getToken=${this.getToken}
-          @tasuke:ticket-selected=${(event: CustomEvent<TicketSelectedDetail>) => this.go({ kind: 'thread', ticketId: event.detail.ticketId }, 'back')}
-          @tasuke:new-ticket-requested=${() => this.go({ kind: 'new' }, 'form')}
+          @tasuke:ticket-selected=${(event: CustomEvent<TicketSelectedDetail>) => this.go({ kind: 'thread', ticketId: event.detail.ticketId, from, replying: false }, 'back')}
+          @tasuke:new-ticket-requested=${() => this.go({ kind: 'new', from, sent: false }, 'form')}
+          @tasuke:all-tickets-requested=${() => this.go({ kind: 'list' }, 'back')}
         ></tasuke-my-tickets>`;
+      }
       case 'new':
         return html`<tasuke-new-ticket
           api-url=${connection.apiUrl}
           product-key=${connection.productKey}
           lang=${connection.lang}
           brand=${connection.brand}
+          tasu=${connection.tasu}
+          seal=${connection.seal}
+          variant=${connection.variant}
+          font=${connection.font}
           theme=${connection.theme}
+          layout="panel"
           .getToken=${this.getToken}
-          @tasuke:ticket-created=${(event: CustomEvent<TicketCreatedDetail>) => this.go({ kind: 'thread', ticketId: event.detail.ticketId }, 'back')}
+          @tasuke:ticket-created=${() => (this.view = { ...view, sent: true })}
+          @tasuke:ticket-selected=${(event: CustomEvent<TicketSelectedDetail>) => this.go({ kind: 'thread', ticketId: event.detail.ticketId, from: view.from, replying: false }, 'back')}
+          @tasuke:home-requested=${() => this.go({ kind: 'home' }, 'title')}
         ></tasuke-new-ticket>`;
       case 'thread':
         return html`<tasuke-ticket-thread
@@ -294,9 +523,17 @@ export class TasukeLauncher extends TasukeElement {
           product-key=${connection.productKey}
           lang=${connection.lang}
           brand=${connection.brand}
+          tasu=${connection.tasu}
+          seal=${connection.seal}
+          variant=${connection.variant}
+          font=${connection.font}
           theme=${connection.theme}
-          ticket-id=${this.view.ticketId}
+          ticket-id=${view.ticketId}
+          layout="panel"
           .getToken=${this.getToken}
+          @tasuke:reply-sent=${(event: CustomEvent<ReplySentDetail>) => this.followed(event.detail)}
+          @tasuke:reply-opened=${(event: CustomEvent<{ ticketId: string }>) => this.replying(event.detail.ticketId, true)}
+          @tasuke:reply-closed=${(event: CustomEvent<{ ticketId: string }>) => this.replying(event.detail.ticketId, false)}
         ></tasuke-ticket-thread>`;
     }
   }

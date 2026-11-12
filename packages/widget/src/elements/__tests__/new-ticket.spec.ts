@@ -37,7 +37,7 @@ describe('<tasuke-new-ticket>', () => {
     expect(text(shadow(element).querySelector('[part~="submit"]'))).toBe('Enviar consulta');
   });
 
-  it('opens the request, tells the host its id and number only, and clears the form', async () => {
+  it('opens the request, tells the host its id and number only, and confirms it in place of the form', async () => {
     const api = stubApi({ 'POST /v1/tickets': respond.json({ id: ids.a, number: 'OBR-1050' }, 201) });
     const events = recordEvents('tasuke:ticket-created');
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
@@ -45,9 +45,99 @@ describe('<tasuke-new-ticket>', () => {
     await submit(element);
     expect(api.calls.filter((call) => call.method === 'POST')).toEqual([{ method: 'POST', path: '/v1/tickets', body: { subject: 'No puedo entrar', body: 'Me dice «Usuario no encontrado».' } }]);
     expect(events).toEqual([{ type: 'tasuke:ticket-created', detail: { ticketId: ids.a, number: 'OBR-1050' } }]);
-    expect(text(shadow(element).querySelector('[role="status"]'))).toBe('Enviamos tu consulta OBR-1050.');
+    // ADR-0107 point 9: a confirmation with the number and a summary, announced as a status, with focus on its heading.
+    const sent = shadow(element).querySelector('[part~="sent"]');
+    expect(sent?.getAttribute('role')).toBe('status');
+    expect(sent?.classList.contains('raised')).toBe(true);
+    const heading = sent?.querySelector('h2');
+    expect(text(heading)).toBe('Enviamos tu consulta OBR-1050');
+    expect(shadow(element).activeElement).toBe(heading);
+    expect(text(sent?.querySelector('[part~="sent-text"]'))).toBe('Soporte la revisará y te responderá aquí. Puedes cerrar esta ventana; nada se pierde.');
+    expect(sent?.querySelector('[part~="sent-check"] svg')).not.toBeNull();
+    const summary = shadow(element).querySelector('[part~="sent-summary"]');
+    expect(text(summary?.querySelector('h3'))).toBe('Lo que nos enviaste');
+    expect([...(summary?.querySelectorAll('dt') ?? [])].map(text)).toEqual(['Asunto', 'Mensaje']); // no topic was chosen
+    expect([...(summary?.querySelectorAll('dd') ?? [])].map(text)).toEqual(['No puedo entrar', 'Me dice «Usuario no encontrado».']);
+    expect(shadow(element).querySelector('form')).toBeNull();
+    expect([...shadow(element).querySelectorAll('[part~="sent-actions"] button')].map((button) => [text(button), button.className])).toEqual([
+      ['Ver la consulta', 'action wide'],
+      ['Volver al inicio', 'secondary wide'],
+    ]);
+  });
+
+  it('opens the request from the confirmation, or goes home and offers an empty form again', async () => {
+    stubApi({ 'POST /v1/tickets': respond.json({ id: ids.a, number: 'OBR-1050' }, 201) });
+    const events = recordEvents('tasuke:ticket-selected', 'tasuke:home-requested');
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    await fill(element, { subject: 'No puedo entrar', message: 'Hola' });
+    await submit(element);
+    shadow(element).querySelector<HTMLButtonElement>('[part~="view-ticket"]')?.click();
+    shadow(element).querySelector<HTMLButtonElement>('[part~="home"]')?.click();
+    await settle(element);
+    expect(events).toEqual([
+      { type: 'tasuke:ticket-selected', detail: { ticketId: ids.a } },
+      { type: 'tasuke:home-requested', detail: {} },
+    ]);
+    expect(shadow(element).querySelector('[part~="sent"]')).toBeNull();
     expect(field(element, 'Asunto').value).toBe('');
     expect(field(element, 'Mensaje').value).toBe('');
+    // On a host's page the empty form takes focus again, on its first field.
+    expect(shadow(element).activeElement).toBe(field(element, 'Asunto'));
+  });
+
+  it('in the launcher, leaves focus to the launcher when the confirmation goes home', async () => {
+    stubApi({ 'POST /v1/tickets': respond.json({ id: ids.a, number: 'OBR-1050' }, 201) });
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket', { layout: 'panel' });
+    await fill(element, { message: 'Hola' });
+    await submit(element);
+    shadow(element).querySelector<HTMLButtonElement>('[part~="home"]')?.click();
+    await settle(element);
+    expect(shadow(element).activeElement).toBeNull();
+  });
+
+  it('summarizes only the start of a long message', async () => {
+    stubApi({ 'POST /v1/tickets': respond.json({ id: ids.a, number: 'OBR-1050' }, 201) });
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    await fill(element, { message: `${'palabra '.repeat(60)}final` });
+    await submit(element);
+    const excerpt = text(shadow(element).querySelector('[part~="sent-summary"] dd'));
+    expect(excerpt.length).toBeLessThanOrEqual(161);
+    expect(excerpt.endsWith('…')).toBe(true);
+    expect(excerpt).not.toContain('final');
+  });
+
+  it('confirms in English with lang="en"', async () => {
+    stubApi({ 'POST /v1/tickets': respond.json({ id: ids.a, number: 'OBR-1050' }, 201) });
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket', { lang: 'en' });
+    const message = field(element, 'Message');
+    message.value = 'Hello';
+    message.dispatchEvent(new Event('input'));
+    await submit(element);
+    expect(text(shadow(element).querySelector('[part~="sent"] h2'))).toBe('We sent your request OBR-1050');
+    expect([...shadow(element).querySelectorAll('[part~="sent-actions"] button')].map(text)).toEqual(['View the request', 'Back to the start']);
+  });
+
+  // ADR-0107: the form as cards, the topic in one and what the customer writes in the other, the submit at the foot with where the reply will be.
+  it('lays the form out as two cards with the submit and where the reply will appear at its foot', async () => {
+    stubApi({ 'GET /v1/me/topics': respond.json({ items: [{ id: ids.a, name: 'Facturación', parentTopicId: null, depth: 1 }] }) });
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    const cards = [...shadow(element).querySelectorAll('form > .card')];
+    expect(cards.map((card) => card.getAttribute('part'))).toEqual(['topic-card', 'message-card']);
+    expect(cards[0]?.querySelector('#topic-1')).not.toBeNull();
+    expect(text(cards[0]?.querySelector('#topic-hint'))).toBe('Elige el más cercano a tu consulta.');
+    expect(cards[1]?.querySelector('#subject')).not.toBeNull();
+    expect(cards[1]?.querySelector('#message')).not.toBeNull();
+    const foot = shadow(element).querySelector('[part~="foot"]');
+    expect([...(foot?.children ?? [])].map((child) => child.getAttribute('part') ?? child.className)).toEqual(['submit', 'hint']);
+    expect(text(foot?.querySelector('.hint'))).toBe('Verás la respuesta en Tus consultas.');
+  });
+
+  it('keeps its own heading for a host page, and leaves the naming to the launcher\'s header in layout="panel"', async () => {
+    const page = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    expect(shadow(page).querySelector('h2')?.classList.contains('visually-hidden')).toBe(false);
+    const panel = await mount<TasukeNewTicket>('tasuke-new-ticket', { layout: 'panel' });
+    expect(shadow(panel).querySelector('h2')?.classList.contains('visually-hidden')).toBe(true);
+    expect(shadow(panel).querySelector('form')?.getAttribute('aria-labelledby')).toBe('title');
   });
 
   it('sends no subject when the customer left it blank', async () => {
@@ -151,6 +241,10 @@ describe('<tasuke-new-ticket>', () => {
       await fill(element, { message: 'Hola' });
       await submit(element);
       expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({ body: 'Hola', topicId: ids.c });
+      expect([...(shadow(element).querySelectorAll('[part~="sent-summary"] dd') ?? [])].map(text)).toEqual(['Aplicación móvil › Inicio de sesión', 'Hola']);
+      expect(text(shadow(element).querySelector('[part~="sent-summary"] dt'))).toBe('Tema');
+      shadow(element).querySelector<HTMLButtonElement>('[part~="home"]')?.click();
+      await settle(element);
       await fill(element, { message: 'Otra' });
       await submit(element);
       expect(api.calls.filter((call) => call.method === 'POST').at(-1)?.body).toEqual({ body: 'Otra' }); // the form was cleared, the topic too

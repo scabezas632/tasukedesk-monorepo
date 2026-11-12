@@ -11,7 +11,7 @@ afterEach(() => {
 const page = (items: ReturnType<typeof listItem>[], nextCursor: string | null = null) => respond.json({ items, nextCursor });
 
 describe('<tasuke-my-tickets>', () => {
-  it('lists the customer\'s requests in a spine: a fixed number column, then what each one is', async () => {
+  it('lists the customer\'s requests as cards: the number, then what each one is', async () => {
     stubApi({
       'GET /v1/me/tickets': page([
         listItem(ids.a, 'OBR-1045', '2026-10-14T10:00:00.000Z', null, { subject: '' }), // a request whose subject is empty is named by its day
@@ -23,7 +23,7 @@ describe('<tasuke-my-tickets>', () => {
     expect(rows.map((row) => text(row.querySelector('[part~="ticket-number"]')))).toEqual(['OBR-1045', 'OBR-1042']);
     expect(text(rows[0])).toContain('Consulta del 14 oct 2026');
     expect(text(rows[1])).toContain('Sigue una consulta cerrada');
-    expect(text(shadow(element).querySelector('h2'))).toBe('Mis consultas');
+    expect(text(shadow(element).querySelector('h2'))).toBe('Tus consultas');
   });
 
   it('says it is loading until the first page arrives', async () => {
@@ -31,6 +31,10 @@ describe('<tasuke-my-tickets>', () => {
     stubApi({ 'GET /v1/me/tickets': () => new Promise<Response>((resolve) => (release = resolve)) as unknown as Response });
     const element = await mount<TasukeMyTickets>('tasuke-my-tickets');
     expect(text(shadow(element).querySelector('[role="status"]'))).toBe('Cargando…');
+    // ADR-0107 point 9: a skeleton with the shape of the list, hidden from assistive technology, which hears «Cargando…».
+    const skeleton = shadow(element).querySelector('[part~="skeleton"]');
+    expect(skeleton?.getAttribute('data-shape')).toBe('list');
+    expect(skeleton?.querySelector('[aria-hidden="true"]')?.children.length).toBeGreaterThan(1);
     release(page([]));
     await settle(element);
     expect(shadow(element).querySelector('[role="status"]')).toBeNull();
@@ -43,11 +47,23 @@ describe('<tasuke-my-tickets>', () => {
     expect(shadow(element).querySelector('img[part~="tasu"]')).not.toBeNull();
   });
 
+  // ADR-0107 point 9: the empty state explains the channel in three steps, with no promise of a response time.
+  it('explains how it works in three steps when there are no requests yet', async () => {
+    stubApi({ 'GET /v1/me/tickets': page([]) });
+    const element = await mount<TasukeMyTickets>('tasuke-my-tickets');
+    const how = shadow(element).querySelector('[part~="how-it-works"]');
+    expect(text(how?.querySelector('h2'))).toBe('Cómo funciona');
+    expect([...(how?.querySelectorAll('li') ?? [])].map((step) => text(step.querySelector('strong')))).toEqual(['Escribe tu consulta', 'Soporte la revisa', 'Sigue el caso']);
+    expect(text(how)).not.toMatch(/\b(hora|horas|minuto|minutos|enseguida|inmediat)/i);
+  });
+
   it('explains a failure by its code and loads again on request', async () => {
     const api = stubApi({ 'GET /v1/me/tickets': [respond.problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE'), page([listItem(ids.a, 'OBR-1', '2026-10-14T10:00:00.000Z')])] });
     const element = await mount<TasukeMyTickets>('tasuke-my-tickets');
     const alert = shadow(element).querySelector('[role="alert"]');
+    expect(text(alert?.querySelector('.state-title'))).toBe('No pudimos completar esto');
     expect(text(alert)).toContain('No pudimos confirmar tu sesión en este momento');
+    expect(alert?.querySelector('button')?.className).toBe('action');
     alert?.querySelector('button')?.click();
     await settle(element);
     expect(api.calls).toHaveLength(2);
@@ -84,7 +100,7 @@ describe('<tasuke-my-tickets>', () => {
   it('reads in English with lang="en"', async () => {
     stubApi({ 'GET /v1/me/tickets': page([listItem(ids.a, 'OBR-1', '2026-10-14T10:00:00.000Z', null, { subject: '' })]) });
     const element = await mount<TasukeMyTickets>('tasuke-my-tickets', { lang: 'en' });
-    expect(text(shadow(element).querySelector('h2'))).toBe('My requests');
+    expect(text(shadow(element).querySelector('h2'))).toBe('Your requests');
     expect(text(shadow(element).querySelector('[part~="ticket"]'))).toContain('Request of Oct 14, 2026');
   });
 
@@ -125,10 +141,14 @@ describe('<tasuke-my-tickets>', () => {
     });
     const element = await mount<TasukeMyTickets>('tasuke-my-tickets');
     const rows = [...shadow(element).querySelectorAll('[part~="ticket"]')];
-    expect(rows.map((row) => text(row.querySelector('[part~="ticket-subject"]')))).toEqual(['Cambio de administrador de la cuenta', 'No puedo subir el libro de obra', 'Las fotos del avance no aparecen']);
-    expect(rows.map((row) => text(row.querySelector('[part~="status"]')))).toEqual(['Recibido', 'Esperamos tu respuesta', 'Resuelto']);
-    expect(rows.map((row) => row.querySelector('[part~="status"]')?.getAttribute('part'))).toEqual(['status status-new', 'status status-waiting-customer', 'status status-solved']);
-    expect(text(rows[0]?.querySelector('[part~="ticket-meta"]'))).toContain('14 oct');
+    // Grouped by what they ask of the customer (ADR-0107 point 6): the one waiting for them first.
+    expect(rows.map((row) => text(row.querySelector('[part~="ticket-subject"]')))).toEqual(['No puedo subir el libro de obra', 'Cambio de administrador de la cuenta', 'Las fotos del avance no aparecen']);
+    expect(rows.map((row) => text(row.querySelector('[part~="status"]')))).toEqual(['Esperamos tu respuesta', 'Recibido', 'Resuelto']);
+    expect(rows.map((row) => row.querySelector('[part~="status"]')?.getAttribute('part'))).toEqual(['status status-waiting-customer', 'status status-new', 'status status-solved']);
+    expect(text(rows[1]?.querySelector('[part~="ticket-meta"]'))).toContain('14 oct');
+    // ADR-0107 point 3: the status that asks something of the customer carries a clock as well as its words, never colour alone.
+    expect(rows[0]?.querySelector('[part~="status"] svg.clock')).not.toBeNull();
+    expect(rows[1]?.querySelector('[part~="status"] svg')).toBeNull();
     expect(shadow(element).querySelector('[part~="seal"]')).toBeNull(); // the seal is the thread header's only
   });
 
@@ -136,6 +156,173 @@ describe('<tasuke-my-tickets>', () => {
     const categories = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'] as const;
     stubApi({ 'GET /v1/me/tickets': page(categories.map((statusCategory, i) => listItem(`0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1e0${i}`, `OBR-${i}`, '2026-10-14T10:00:00.000Z', null, { statusCategory }))) });
     const element = await mount<TasukeMyTickets>('tasuke-my-tickets', { lang: 'en' });
-    expect([...shadow(element).querySelectorAll('[part~="status"]')].map(text)).toEqual(['Received', 'In progress', 'Waiting for your reply', 'On hold', 'Solved', 'Closed']);
+    expect([...shadow(element).querySelectorAll('[part~="status"]')].map(text)).toEqual(['Waiting for your reply', 'Received', 'In progress', 'On hold', 'Solved', 'Closed']);
+    expect([...shadow(element).querySelectorAll('[part~="ticket-group"] h3')].map(text)).toEqual(['Waiting for your reply', 'In progress', 'Solved and closed']);
+  });
+
+  // ADR-0107 point 6: the full list groups by what each request asks of the customer; a closed one keeps its dashed edge.
+  it('groups the full list in «Esperan tu respuesta», «En curso» and «Resueltas y cerradas», closed ones dashed', async () => {
+    stubApi({
+      'GET /v1/me/tickets': page([
+        listItem(ids.a, 'OBR-5', '2026-10-14T10:00:00.000Z', null, { statusCategory: 'CLOSED' }),
+        listItem(ids.b, 'OBR-4', '2026-10-13T10:00:00.000Z', null, { statusCategory: 'OPEN' }),
+        listItem(ids.c, 'OBR-3', '2026-10-12T10:00:00.000Z', null, { statusCategory: 'WAITING_CUSTOMER' }),
+        listItem('0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1c04', 'OBR-2', '2026-10-11T10:00:00.000Z', null, { statusCategory: 'ON_HOLD' }),
+      ]),
+    });
+    const element = await mount<TasukeMyTickets>('tasuke-my-tickets');
+    const groups = [...shadow(element).querySelectorAll('[part~="ticket-group"]')];
+    expect(groups.map((group) => text(group.querySelector('h3')))).toEqual(['Esperan tu respuesta', 'En curso', 'Resueltas y cerradas']);
+    expect(groups.map((group) => [...group.querySelectorAll('[part~="ticket-number"]')].map(text))).toEqual([['OBR-3'], ['OBR-4', 'OBR-2'], ['OBR-5']]);
+    expect(groups.map((group) => group.querySelector('ol')?.getAttribute('aria-labelledby'))).toEqual(groups.map((group) => group.querySelector('h3')?.id));
+    expect([...shadow(element).querySelectorAll('[part~="ticket"]')].map((row) => row.getAttribute('data-category'))).toEqual(['WAITING_CUSTOMER', 'OPEN', 'ON_HOLD', 'CLOSED']);
+  });
+
+  // T10a review: regrouping an older page would insert requests above what the customer is reading. The groups cover the first page only; older pages go below.
+  it('appends older pages below the groups, in «Consultas anteriores» and in the API\'s order, leaving the groups as they were', async () => {
+    const older = (n: number) => `0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f0${n}`;
+    stubApi({
+      'GET /v1/me/tickets?limit=20': page(
+        [
+          listItem(ids.a, 'OBR-9', '2026-10-14T10:00:00.000Z', null, { statusCategory: 'OPEN' }),
+          listItem(ids.b, 'OBR-8', '2026-10-13T10:00:00.000Z', null, { statusCategory: 'WAITING_CUSTOMER' }),
+        ],
+        'page-2',
+      ),
+      'GET /v1/me/tickets?limit=20&cursor=page-2': page(
+        [
+          listItem(older(1), 'OBR-7', '2026-10-01T10:00:00.000Z', null, { statusCategory: 'SOLVED' }),
+          listItem(older(2), 'OBR-6', '2026-09-30T10:00:00.000Z', null, { statusCategory: 'WAITING_CUSTOMER' }),
+          listItem(ids.a, 'OBR-9', '2026-10-14T10:00:00.000Z', null, { statusCategory: 'OPEN' }), // listed twice: pages are not a snapshot
+        ],
+        'page-3',
+      ),
+      'GET /v1/me/tickets?limit=20&cursor=page-3': page([listItem(older(3), 'OBR-5', '2026-09-29T10:00:00.000Z', null, { statusCategory: 'OPEN' })]),
+    });
+    const element = await mount<TasukeMyTickets>('tasuke-my-tickets');
+    const groupsOf = () => [...shadow(element).querySelectorAll('[part~="ticket-group"]')].map((group) => [text(group.querySelector('h3')), [...group.querySelectorAll('[part~="ticket-number"]')].map(text)]);
+    const before = groupsOf();
+    expect(before).toEqual([
+      ['Esperan tu respuesta', ['OBR-8']],
+      ['En curso', ['OBR-9']],
+    ]);
+    const more = () => shadow(element).querySelector<HTMLButtonElement>('[part~="load-more"]');
+    more()?.focus();
+    more()?.click();
+    await settle(element);
+    expect(groupsOf()).toEqual(before);
+    const section = shadow(element).querySelector('[part~="older-tickets"]');
+    expect(text(section?.querySelector('h3'))).toBe('Consultas anteriores');
+    expect(section?.querySelector('ol')?.getAttribute('aria-labelledby')).toBe(section?.querySelector('h3')?.id);
+    expect([...(section?.querySelectorAll('[part~="ticket-number"]') ?? [])].map(text)).toEqual(['OBR-7', 'OBR-6']);
+    // Everything in reading order: the groups, then the older requests, then the way to more.
+    expect([...shadow(element).querySelectorAll('[part~="ticket-number"], [part~="load-more"]')].map((node) => (node.matches('[part~="load-more"]') ? 'more' : text(node)))).toEqual(['OBR-8', 'OBR-9', 'OBR-7', 'OBR-6', 'more']);
+    expect(shadow(element).activeElement).toBe(more()); // focus stays on the control the customer pressed
+    more()?.click();
+    await settle(element);
+    expect(groupsOf()).toEqual(before);
+    expect([...(section?.querySelectorAll('[part~="ticket-number"]') ?? [])].map(text)).toEqual(['OBR-7', 'OBR-6', 'OBR-5']);
+    expect(more()).toBeNull();
+    // With no more pages the control is gone: focus lands on the first request it brought.
+    expect(shadow(element).activeElement).toBe([...(section?.querySelectorAll('[part~="ticket-button"]') ?? [])][2]);
+  });
+
+  it('keeps focus on a request when the last older page brings only requests already listed', async () => {
+    stubApi({
+      'GET /v1/me/tickets?limit=20': page(
+        [listItem(ids.a, 'OBR-9', '2026-10-14T10:00:00.000Z', null, { statusCategory: 'OPEN' }), listItem(ids.b, 'OBR-8', '2026-10-13T10:00:00.000Z', null, { statusCategory: 'SOLVED' })],
+        'page-2',
+      ),
+      'GET /v1/me/tickets?limit=20&cursor=page-2': page([listItem(ids.b, 'OBR-8', '2026-10-13T10:00:00.000Z', null, { statusCategory: 'SOLVED' })]),
+    });
+    const element = await mount<TasukeMyTickets>('tasuke-my-tickets');
+    const more = shadow(element).querySelector<HTMLButtonElement>('[part~="load-more"]');
+    more?.focus();
+    more?.click();
+    await settle(element);
+    expect(shadow(element).querySelector('[part~="load-more"]')).toBeNull();
+    // The pressed control is gone and nothing new came: focus lands on the last request of the list, never on the document.
+    const rows = [...shadow(element).querySelectorAll('[part~="ticket-button"]')];
+    expect(shadow(element).activeElement).toBe(rows.at(-1));
+    expect(document.activeElement).toBe(element);
+  });
+
+  it('leaves out a group with no requests', async () => {
+    stubApi({ 'GET /v1/me/tickets': page([listItem(ids.a, 'OBR-1', '2026-10-14T10:00:00.000Z', null, { statusCategory: 'SOLVED' })]) });
+    const element = await mount<TasukeMyTickets>('tasuke-my-tickets');
+    expect([...shadow(element).querySelectorAll('[part~="ticket-group"] h3')].map(text)).toEqual(['Resueltas y cerradas']);
+  });
+});
+
+// ADR-0107 point 6: the home of the launcher. The greeting is the launcher's header; the view brings the request waiting for the customer first, then «Nueva consulta», then the recent ones.
+describe('<tasuke-my-tickets layout="home">', () => {
+  const mountHome = () => mount<TasukeMyTickets>('tasuke-my-tickets', { layout: 'home' });
+
+  it('highlights the request waiting for the customer first, then «Nueva consulta», then the recent ones', async () => {
+    stubApi({
+      'GET /v1/me/tickets': page([
+        listItem(ids.a, 'OBR-1045', '2026-10-14T10:00:00.000Z', null, { subject: 'Cambio de administrador', statusCategory: 'NEW' }),
+        listItem(ids.b, 'OBR-1042', '2026-10-13T10:00:00.000Z', null, { subject: 'No puedo subir el libro de obra', statusCategory: 'WAITING_CUSTOMER' }),
+        listItem(ids.c, 'OBR-1031', '2026-10-06T10:00:00.000Z', null, { subject: 'Las fotos no aparecen', statusCategory: 'SOLVED' }),
+      ]),
+    });
+    const element = await mountHome();
+    const card = shadow(element).querySelector('[part~="home-card"]');
+    const waiting = card?.querySelector('[part~="waiting-ticket"]');
+    expect(text(waiting)).toContain('OBR-1042');
+    expect(text(waiting)).toContain('No puedo subir el libro de obra');
+    expect(text(waiting?.querySelector('[part~="status"]'))).toBe('Esperamos tu respuesta');
+    expect(card?.querySelector('[part~="new-ticket"]')?.compareDocumentPosition(waiting as Node)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+    // The highlighted request is not listed twice.
+    expect([...shadow(element).querySelectorAll('[part~="ticket"] [part~="ticket-number"]')].map(text)).toEqual(['OBR-1045', 'OBR-1031']);
+    expect(text(shadow(element).querySelector('[part~="recent"] h2'))).toBe('Tus consultas recientes');
+    expect(shadow(element).querySelector('[part~="ticket-group"]')).toBeNull();
+  });
+
+  it('opens the highlighted request, asks for a new one, and asks for all of them', async () => {
+    stubApi({ 'GET /v1/me/tickets': page([listItem(ids.b, 'OBR-1042', '2026-10-13T10:00:00.000Z', null, { statusCategory: 'WAITING_CUSTOMER' })]) });
+    const events = recordEvents('tasuke:ticket-selected', 'tasuke:new-ticket-requested', 'tasuke:all-tickets-requested');
+    const element = await mountHome();
+    shadow(element).querySelector<HTMLButtonElement>('[part~="waiting-ticket"]')?.click();
+    shadow(element).querySelector<HTMLButtonElement>('[part~="new-ticket"]')?.click();
+    const all = shadow(element).querySelector<HTMLButtonElement>('[part~="all-tickets"]');
+    expect(text(all)).toBe('Ver todas tus consultas');
+    all?.click();
+    expect(events).toEqual([
+      { type: 'tasuke:ticket-selected', detail: { ticketId: ids.b } },
+      { type: 'tasuke:new-ticket-requested', detail: {} },
+      { type: 'tasuke:all-tickets-requested', detail: {} },
+    ]);
+  });
+
+  it('shows at most three recent requests, and no highlight when nothing waits for the customer', async () => {
+    stubApi({ 'GET /v1/me/tickets': page([1, 2, 3, 4, 5].map((n) => listItem(`0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1c1${n}`, `OBR-${n}`, '2026-10-14T10:00:00.000Z', null, { statusCategory: 'OPEN' }))) });
+    const element = await mountHome();
+    expect(shadow(element).querySelector('[part~="waiting-ticket"]')).toBeNull();
+    expect(shadow(element).querySelector('[part~="home-card"] [part~="new-ticket"]')).not.toBeNull();
+    expect([...shadow(element).querySelectorAll('[part~="ticket-number"]')].map(text)).toEqual(['OBR-1', 'OBR-2', 'OBR-3']);
+    expect(shadow(element).querySelector('[part~="load-more"]')).toBeNull();
+  });
+
+  it('with no requests yet, offers «Nueva consulta» and explains how it works', async () => {
+    stubApi({ 'GET /v1/me/tickets': page([]) });
+    const element = await mountHome();
+    expect(text(shadow(element).querySelector('[part~="state"]'))).toContain('Todavía no tienes consultas');
+    expect(shadow(element).querySelector('[part~="new-ticket"]')).not.toBeNull();
+    expect(shadow(element).querySelectorAll('[part~="how-it-works"] li')).toHaveLength(3);
+    expect(shadow(element).querySelector('[part~="all-tickets"]')).toBeNull();
+  });
+
+  it('loads as a skeleton with the shape of the home', async () => {
+    stubApi({ 'GET /v1/me/tickets': () => new Promise<Response>(() => undefined) as unknown as Response });
+    const element = await mountHome();
+    expect(shadow(element).querySelector('[part~="skeleton"]')?.getAttribute('data-shape')).toBe('home');
+  });
+
+  it('reads in English with lang="en"', async () => {
+    stubApi({ 'GET /v1/me/tickets': page([listItem(ids.b, 'OBR-1042', '2026-10-13T10:00:00.000Z', null, { statusCategory: 'OPEN' })]) });
+    const element = await mount<TasukeMyTickets>('tasuke-my-tickets', { layout: 'home', lang: 'en' });
+    expect(text(shadow(element).querySelector('[part~="recent"] h2'))).toBe('Your recent requests');
+    expect(text(shadow(element).querySelector('[part~="new-ticket"]'))).toBe('New request');
   });
 });

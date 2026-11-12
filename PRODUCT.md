@@ -110,8 +110,10 @@ Stated in `docs/10-analisis-competitivo.md`, `docs/11-oportunidades-y-paridad.md
   English; functional docs are in Spanish.
 - **Technical boundaries.** The admin panel is a Nuxt 4.5 SPA (`ssr: false`) with a BFF that holds
   the agent session in an `httpOnly` cookie; it may import only `@tasuke/sdk`. The widget is Lit
-  Web Components in Shadow DOM, themed by the host product through CSS custom properties and
-  `::part`. The company backoffice (iBuilder) is a separate application and not part of this panel.
+  Web Components in Shadow DOM. Its appearance (colours, logo, font, variant, theme, Tasu and seal)
+  is set per organization and per product in the panel and read by the widget from the API; the
+  host page can still override it through attributes, CSS custom properties and `::part`
+  (ADR-0107). The company backoffice (iBuilder) is a separate application and not part of this panel.
 - **Glossary** (Spanish docs → product term): mesa de ayuda → help desk; derivación →
   escalation; estado → status; categoría de estado → status category; tema → topic; flujo →
   workflow; descartar → discard; administrador de plataforma → platform admin.
@@ -140,6 +142,11 @@ Stated in `docs/10-analisis-competitivo.md`, `docs/11-oportunidades-y-paridad.md
 - Type: heavy rounded titles (M PLUS Rounded 1c), a calm Japanese-designed sans for the interface
   (Zen Kaku Gothic New), and a handwritten face only for the planner date and the kanji of a seal
   (Klee One).
+- Customer widget: its own brand with the rhythm of a case (ADR-0107, `packages/widget/DESIGN.md`).
+  It writes in a bundled Plus Jakarta Sans (registered as Tasuke Sans, never fetched from a CDN),
+  heads every request with a case card, and shows the product's logo, or the Tasuke mark, only in
+  its header. Each product chooses the `case` or `chat` variant; neither shows agent names,
+  presence or typing.
 - Japanese inspiration is subtle and felt, not costumed: washi tape for priority, hanko seals for
   status, graph paper, a few kanji. No Fuji, sakura or torii as decoration.
 - Tone: a serious tool with warmth. Plain, direct copy; friendly at the key moments, never

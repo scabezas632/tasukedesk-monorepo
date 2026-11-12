@@ -46,8 +46,19 @@ function generic(status: number, base: Base): ProblemDetails {
   };
 }
 
-// The patterns of the `field` and `reason` members in the ProblemDetails contract: an identifier and a SCREAMING_SNAKE_CASE code, never a value.
-const FIELD_MEMBER = /^[A-Za-z][A-Za-z0-9]*$/;
+// The patterns of the `field` and `reason` members in the ProblemDetails contract: identifiers (a dotted path for a nested input) and a SCREAMING_SNAKE_CASE
+// code, never a value.
+const FIELD_MEMBER = /^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$/;
+
+/** The members RFC 9457 and this API define: an error's own members never take one of these names. */
+export const RESERVED_PROBLEM_MEMBERS = ['type', 'title', 'status', 'detail', 'instance', 'code', 'traceId', 'field', 'reason', 'errors'] as const;
+
+/** The extension members an error opted into (ADR-0107: the contrast violations of a widget appearance), without any standard name. */
+function extensionMembers(error: DomainError): Readonly<Record<string, unknown>> {
+  const members = error.problemMembers;
+  if (members === undefined) return {};
+  return Object.fromEntries(Object.entries(members).filter(([name]) => !(RESERVED_PROBLEM_MEMBERS as readonly string[]).includes(name)));
+}
 const REASON_MEMBER = /^[A-Z][A-Z0-9_]*$/;
 
 /**
@@ -79,6 +90,7 @@ export function buildProblem(source: ProblemSource, ctx: ProblemContext): Proble
         logCode: source.error.code,
         ...(scoped.dropped && { droppedProblemField: true as const }),
         problem: {
+          ...(!is5xx && extensionMembers(source.error)),
           type: typeOf(ctx.baseUri, source.error.code),
           title: row.title,
           status: row.status,

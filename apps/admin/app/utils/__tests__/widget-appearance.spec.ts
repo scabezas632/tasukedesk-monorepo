@@ -1,0 +1,277 @@
+import type { ProductWidgetAppearance } from '@tasuke/sdk';
+import { resolveWidgetAppearance } from '@tasuke/sdk';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  WIDGET_OPTION_KEYS,
+  customizeOption,
+  customizePalette,
+  draftErrors,
+  widgetDraftOf,
+  inheritOption,
+  inheritedSource,
+  isDraftDirty,
+  organizationWidgetView,
+  optionState,
+  optionValue,
+  resolvedPreview,
+  latestWidgetRetry,
+  retryWidgetReads,
+  saveBodyOf,
+  setOption,
+  widgetAppearanceRefusal,
+  widgetFieldProblems,
+} from '../widget-appearance';
+
+/** A view as `GET /api/products/:productId/widget-appearance` answers it: the product's own options, the organization's and the result. */
+function viewOf(options: ProductWidgetAppearance['options'], organization: ProductWidgetAppearance['organization'] = {}): ProductWidgetAppearance {
+  return { options, organization, resolved: resolveWidgetAppearance({ product: options, organization }) };
+}
+
+const VIEW = viewOf(
+  { radius: 4, tasu: false, colors: { light: { accent: '#0f766e' } }, logo: { light: 'logo-light' } },
+  { font: 'host', colors: { light: { ink: '#000000' }, dark: { accent: '#fbbf24' } }, logo: { dark: 'org-dark' } },
+);
+
+describe('the draft of the product widget page (ADR-0107 §22)', () => {
+  it('holds only the options the product sets itself, one key per option, the logos left out', () => {
+    expect(widgetDraftOf(VIEW)).toEqual({ radius: '4', tasu: false, 'colors.light.accent': '#0f766e' });
+  });
+
+  it('lists every option the page edits: six scalars and seven colours per theme', () => {
+    expect(WIDGET_OPTION_KEYS).toHaveLength(6 + 14);
+    expect(WIDGET_OPTION_KEYS).toContain('colors.dark.headerInk');
+    expect(WIDGET_OPTION_KEYS).not.toContain('logo');
+  });
+
+  it('says whether each option is inherited or custom', () => {
+    const draft = widgetDraftOf(VIEW);
+    expect(optionState(draft, 'radius')).toBe('custom');
+    expect(optionState(draft, 'font')).toBe('inherited');
+    expect(optionState(draft, 'colors.light.ink')).toBe('inherited');
+  });
+
+  it('says where an inherited option comes from: the organization when it sets it, else the Tasuke default', () => {
+    expect(inheritedSource(VIEW, 'font')).toBe('organization');
+    expect(inheritedSource(VIEW, 'colors.dark.accent')).toBe('organization');
+    expect(inheritedSource(VIEW, 'variant')).toBe('default');
+    expect(inheritedSource(VIEW, 'colors.light.edge')).toBe('default');
+  });
+
+  it('customizes an option from the value it shows now, so nothing jumps, and inherits it back', () => {
+    const draft = customizeOption(widgetDraftOf(VIEW), 'colors.light.headerBackground', VIEW);
+    // The header follows the product's own accent until it is customized: that is the value it starts from.
+    expect(draft['colors.light.headerBackground']).toBe('#0f766e');
+    expect(customizeOption(widgetDraftOf(VIEW), 'font', VIEW).font).toBe('host');
+    expect(customizeOption(widgetDraftOf(VIEW), 'radius', VIEW).radius).toBe('4');
+    const back = inheritOption(draft, 'colors.light.headerBackground');
+    expect(optionState(back, 'colors.light.headerBackground')).toBe('inherited');
+    expect(back).toEqual(widgetDraftOf(VIEW));
+  });
+
+  it('customizes every colour of one theme at once, from the values the preview shows, keeping the custom ones and the other theme', () => {
+    const draft = setOption(widgetDraftOf(VIEW), 'colors.light.surface', '#fafafa');
+    const all = customizePalette(draft, 'light', VIEW);
+    const preview = resolvedPreview(draft, VIEW).colors.light;
+    expect(all['colors.light.accent']).toBe('#0f766e');
+    expect(all['colors.light.ink']).toBe('#000000');
+    expect(all['colors.light.surface']).toBe('#fafafa');
+    expect(all['colors.light.headerBackground']).toBe(preview.headerBackground);
+    expect(all['colors.light.edge']).toBe(preview.edge);
+    expect(resolvedPreview(all, VIEW).colors.light).toEqual(preview); // nothing on screen changes
+    expect(optionState(all, 'colors.dark.accent')).toBe('inherited');
+  });
+
+  it('keeps a custom value when asked to customize it again', () => {
+    const draft = setOption(widgetDraftOf(VIEW), 'colors.light.accent', '#123456');
+    expect(customizeOption(draft, 'colors.light.accent', VIEW)['colors.light.accent']).toBe('#123456');
+  });
+
+  it('changes nothing in the draft it was given', () => {
+    const draft = widgetDraftOf(VIEW);
+    setOption(draft, 'seal', false);
+    inheritOption(draft, 'radius');
+    expect(draft).toEqual(widgetDraftOf(VIEW));
+  });
+
+  it('reads the value an option shows, custom or inherited', () => {
+    const draft = setOption(widgetDraftOf(VIEW), 'colors.dark.ink', '#FFFFFF');
+    expect(optionValue(draft, VIEW, 'colors.dark.ink')).toBe('#FFFFFF');
+    expect(optionValue(draft, VIEW, 'font')).toBe('host');
+    expect(optionValue(draft, VIEW, 'seal')).toBe(true);
+    expect(optionValue(draft, VIEW, 'radius')).toBe('4');
+  });
+});
+
+describe('the preview of the draft', () => {
+  it('resolves the draft over the organization over the Tasuke defaults, as the API does', () => {
+    expect(resolvedPreview(widgetDraftOf(VIEW), VIEW)).toEqual(VIEW.resolved);
+    const preview = resolvedPreview(setOption(inheritOption(widgetDraftOf(VIEW), 'tasu'), 'colors.light.surface', '#F5F5F4'), VIEW);
+    expect(preview.tasu).toBe(true);
+    expect(preview.colors.light).toMatchObject({ surface: '#f5f5f4', ink: '#000000', accent: '#0f766e', headerBackground: '#0f766e' });
+    expect(preview.font).toBe('host');
+  });
+
+  it('keeps the logos as saved, which change only through their own routes', () => {
+    expect(resolvedPreview(widgetDraftOf(VIEW), VIEW).logo).toEqual({ light: 'logo-light', dark: 'org-dark' });
+  });
+
+  it('shows the inherited value of a colour or radius still being typed', () => {
+    const preview = resolvedPreview(setOption(setOption(widgetDraftOf(VIEW), 'colors.light.accent', '#0f7'), 'radius', '3.5'), VIEW);
+    expect(preview.colors.light.accent).toBe('#1e3a8a');
+    expect(preview.radius).toBe(10);
+  });
+});
+
+describe('saving the draft', () => {
+  it('is clean as loaded, and compares canonically: case, spaces and key order do not count', () => {
+    expect(isDraftDirty(widgetDraftOf(VIEW), VIEW)).toBe(false);
+    expect(isDraftDirty(setOption(widgetDraftOf(VIEW), 'colors.light.accent', ' #0F766E '), VIEW)).toBe(false);
+    expect(isDraftDirty(setOption(widgetDraftOf(VIEW), 'radius', ' 4'), VIEW)).toBe(false);
+    const reordered = { 'colors.light.accent': '#0f766e', tasu: false, radius: '4' } as const;
+    expect(isDraftDirty(reordered, VIEW)).toBe(false);
+  });
+
+  it('is dirty when an option changes, is customized at its current value or goes back to inheriting', () => {
+    expect(isDraftDirty(setOption(widgetDraftOf(VIEW), 'radius', '5'), VIEW)).toBe(true);
+    expect(isDraftDirty(customizeOption(widgetDraftOf(VIEW), 'font', VIEW), VIEW)).toBe(true);
+    expect(isDraftDirty(inheritOption(widgetDraftOf(VIEW), 'tasu'), VIEW)).toBe(true);
+  });
+
+  it('checks every colour is #rrggbb and the radius a whole number from 0 to 24 before the PUT', () => {
+    const draft = setOption(setOption(setOption(widgetDraftOf(VIEW), 'colors.dark.edge', 'red'), 'radius', '25'), 'colors.light.ink', '#12345');
+    expect(draftErrors(draft)).toEqual({ 'colors.dark.edge': 'INVALID_COLOR', 'colors.light.ink': 'INVALID_COLOR', radius: 'INVALID_RADIUS' });
+    expect(saveBodyOf(draft)).toEqual({ ok: false, errors: draftErrors(draft) });
+    expect(draftErrors(setOption(widgetDraftOf(VIEW), 'radius', '-1'))).toEqual({ radius: 'INVALID_RADIUS' });
+    expect(draftErrors(setOption(widgetDraftOf(VIEW), 'radius', ''))).toEqual({ radius: 'INVALID_RADIUS' });
+    expect(draftErrors(setOption(widgetDraftOf(VIEW), 'radius', '0'))).toEqual({});
+  });
+
+  it('builds the body the API takes: nested, colours in lower case, the radius a number, inherited options left out', () => {
+    const draft = setOption(setOption(inheritOption(widgetDraftOf(VIEW), 'tasu'), 'colors.dark.headerInk', ' #ABCDEF'), 'variant', 'chat');
+    expect(saveBodyOf(draft)).toEqual({ ok: true, body: { radius: 4, variant: 'chat', colors: { light: { accent: '#0f766e' }, dark: { headerInk: '#abcdef' } } } });
+    expect(saveBodyOf({})).toEqual({ ok: true, body: {} });
+  });
+});
+
+describe('a refused save, mapped to its fields', () => {
+  const violation = { theme: 'light', pair: 'accent/surface', ratio: 2.1, required: 4.5, field: 'colors.light.accent', suggestion: '#0b5c56' } as const;
+  const tint = { theme: 'light', pair: 'ink/statusTint', ratio: 4.2, required: 4.5, field: 'colors.light.ink', suggestion: '#0a0a0a' } as const;
+
+  it('puts each contrast violation on the colour it names, with its suggestion', () => {
+    const second = { ...violation, pair: 'accentInk/accent', field: 'colors.light.accent', suggestion: '#0a4f4a' } as const;
+    expect(widgetFieldProblems({ violations: [violation, tint, second] })).toEqual({
+      fields: {
+        'colors.light.accent': { kind: 'contrast', violations: [violation, second], suggestion: '#0b5c56' },
+        'colors.light.ink': { kind: 'contrast', violations: [tint], suggestion: '#0a0a0a' },
+      },
+      unplaced: false,
+    });
+  });
+
+  it('puts each VALIDATION_FAILED pointer on the same keys, and says when one names no option of the page', () => {
+    expect(
+      widgetFieldProblems({ fieldErrors: [{ pointer: '#/colors/dark/accent', code: 'invalid_format' }, { pointer: '#/radius', code: 'too_big' }, { pointer: '#/logo' }] }),
+    ).toEqual({
+      fields: { 'colors.dark.accent': { kind: 'invalid', code: 'invalid_format' }, radius: { kind: 'invalid', code: 'too_big' } },
+      unplaced: true,
+    });
+    expect(widgetFieldProblems({ fieldErrors: [{ pointer: '/radius' }] }).fields).toEqual({ radius: { kind: 'invalid' } });
+  });
+
+  it('reads a refusal the BFF forwarded: its code, and its violations or pointers', () => {
+    const contrast = { data: { data: { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [violation] } } };
+    expect(widgetAppearanceRefusal(contrast)).toEqual({
+      code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT',
+      fields: { 'colors.light.accent': { kind: 'contrast', violations: [violation], suggestion: '#0b5c56' } },
+      unplaced: false,
+    });
+    const invalid = { data: { data: { code: 'VALIDATION_FAILED', errors: [{ pointer: '#/colors/light/edge', detail: 'x' }] } } };
+    expect(widgetAppearanceRefusal(invalid)).toEqual({ code: 'VALIDATION_FAILED', fields: { 'colors.light.edge': { kind: 'invalid' } }, unplaced: false });
+    expect(widgetAppearanceRefusal(new Error('offline'))).toEqual({ code: 'UNKNOWN', fields: {}, unplaced: false });
+  });
+
+  it('says a contrast refusal whose violations it cannot place is not placed, so the page can say why the save failed', () => {
+    expect(widgetAppearanceRefusal({ data: { data: { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [] } } })?.unplaced).toBe(true);
+  });
+
+  it('keeps the products an organization change would break, with their violations, and places none of them on the organization\'s fields', () => {
+    const products = [{ productId: 'p-1', productName: 'Billing', violations: [violation] }];
+    expect(widgetAppearanceRefusal({ data: { data: { code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products } } })).toEqual({ code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', fields: {}, unplaced: false, products });
+  });
+});
+
+describe('the organization view, read by the same page state (ADR-0107 §22)', () => {
+  const organization = { options: { radius: 6, colors: { dark: { accent: '#c4b5fd' } } }, resolved: resolveWidgetAppearance({ product: { radius: 6, colors: { dark: { accent: '#c4b5fd' } } }, organization: {} }) };
+
+  it('has nothing above it but the Tasuke defaults, so every option it leaves out is the default', () => {
+    const view = organizationWidgetView(organization);
+    expect(view).toEqual({ options: organization.options, organization: {}, resolved: organization.resolved });
+    expect(widgetDraftOf(view)).toEqual({ radius: '6', 'colors.dark.accent': '#c4b5fd' });
+    expect(inheritedSource(view, 'colors.dark.accent')).toBe('default');
+    expect(inheritedSource(view, 'font')).toBe('default');
+    expect(resolvedPreview(inheritOption(widgetDraftOf(view), 'radius'), view).radius).toBe(10);
+  });
+});
+
+describe('the retry of a widget appearance page', () => {
+  it('reads the view again even when the workspace rejects, and answers that rejection instead of rejecting', async () => {
+    const offline = new Error('offline');
+    const view = vi.fn(() => Promise.resolve());
+    await expect(retryWidgetReads(() => Promise.reject(offline), view)).resolves.toBe(offline);
+    expect(view).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers nothing once the workspace answers, whatever the view does', async () => {
+    await expect(retryWidgetReads(() => Promise.resolve(), () => Promise.reject(new Error('down')))).resolves.toBeUndefined();
+    await expect(retryWidgetReads(() => Promise.resolve(), () => undefined)).resolves.toBeUndefined();
+  });
+});
+
+describe('the latest retry of the widget pages', () => {
+  it('settles only the latest retry, whatever order they answer in', async () => {
+    let rejectFirst: (reason: unknown) => void = () => undefined;
+    const workspace = vi.fn<() => Promise<unknown>>().mockReturnValueOnce(new Promise((_resolve, reject) => (rejectFirst = reject))).mockResolvedValueOnce(undefined);
+    const settle = vi.fn();
+    const retries = latestWidgetRetry(workspace, () => undefined, settle);
+    const first = retries.run();
+    await retries.run();
+    rejectFirst(new Error('offline'));
+    await first;
+    expect(settle.mock.calls).toEqual([[undefined]]);
+  });
+
+  it('clears a settled failure once the workspace answers by another read', async () => {
+    const settle = vi.fn();
+    const retries = latestWidgetRetry(() => Promise.reject(new Error('offline')), () => undefined, settle);
+    await retries.run();
+    retries.forget();
+    expect(settle.mock.calls).toEqual([[expect.any(Error)], [undefined]]);
+  });
+
+  it('keeps a retry in flight when forgetting: its outcome still applies', async () => {
+    let rejectInFlight: (reason: unknown) => void = () => undefined;
+    const pending = new Promise((_resolve, reject) => (rejectInFlight = reject));
+    const settle = vi.fn();
+    const retries = latestWidgetRetry(() => pending, () => undefined, settle);
+    const inFlight = retries.run();
+    retries.forget();
+    const offline = new Error('offline');
+    rejectInFlight(offline);
+    await inFlight;
+    expect(settle.mock.calls).toEqual([[undefined], [offline]]);
+  });
+
+  it('still settles only the latest of overlapping retries after a forget', async () => {
+    let rejectFirst: (reason: unknown) => void = () => undefined;
+    const workspace = vi.fn<() => Promise<unknown>>().mockReturnValueOnce(new Promise((_resolve, reject) => (rejectFirst = reject))).mockResolvedValueOnce(undefined);
+    const settle = vi.fn();
+    const retries = latestWidgetRetry(workspace, () => undefined, settle);
+    const first = retries.run();
+    retries.forget();
+    await retries.run();
+    rejectFirst(new Error('offline'));
+    await first;
+    expect(settle.mock.calls).toEqual([[undefined], [undefined]]);
+  });
+
+});

@@ -2,7 +2,8 @@
 
 Customer Web Components of Tasuke Desk. A product embeds them so its signed-in users can open requests, follow them and
 reply to Support, without leaving the product. They are Lit elements in Shadow DOM: they work in any page (plain HTML,
-Vue, React, Angular), and they take the host's look through CSS custom properties and `::part`.
+Vue, React, Angular). Their look comes from the product's widget appearance, set in the admin panel, and the host page can
+override it with attributes, CSS custom properties and `::part`. Design reference: [DESIGN.md](DESIGN.md) (ADR-0107).
 
 Functional description (Spanish): [docs/06-integraciones.md](../../docs/06-integraciones.md#widget-para-clientes).
 
@@ -41,15 +42,15 @@ What the page must provide:
 
 | Element | What it is |
 |---|---|
-| `<tasuke-launcher>` | A floating button that opens «Soporte» as a modal panel (about 380 px; the whole screen below 480 px) with the three views below. Escape or the close button closes it and focus returns to the button. |
-| `<tasuke-my-tickets>` | «Mis consultas»: the customer's requests in the product, newest first, each with its subject and status label, with older pages on request. Reopening the launcher reads it again. |
-| `<tasuke-ticket-thread ticket-id="…">` | One request as letters from «Tú» and «Soporte», headed by its number, status label and subject (the hanko seal when solved), and the reply box. Shows only what the API returns to the customer (public messages, never agent names). Each letter lists its files (name and size; an expired file is named «Adjunto expirado» and offers no download), downloaded through the API with the customer's token. A reply that Support wrote with formatting (ADR-0087) is drawn with its headings, lists, quotes, code, emphasis, links (`https` and `mailto` only, in a new tab) and inline images; a reference to a file the letter does not carry shows its words. |
-| `<tasuke-new-ticket>` | «Nueva consulta»: an optional topic of the product (a cascade of up to three levels, any level may be chosen), an optional one-line subject and the message. |
+| `<tasuke-launcher>` | A floating pill «Ayuda» (with the count of requests waiting for the customer) that opens «Soporte» as a modal panel (about 380 px; the whole screen below 480 px): a header in the product's colours with its logo, then the home, the full list, a request, its reply view, «Nueva consulta» and its confirmation. Escape, a click outside or the close button closes it and focus returns to the pill. |
+| `<tasuke-my-tickets>` | «Tus consultas»: the first page grouped in «Esperan tu respuesta», «En curso» and «Resueltas y cerradas», older pages below in «Consultas anteriores». With `layout="home"` (the launcher's home): a card with the request waiting for the customer and «Nueva consulta», then up to three recent requests. Reopening the launcher reads it again. |
+| `<tasuke-ticket-thread ticket-id="…">` | One request as a case: a case card (number, opening day, subject, a status block that says what is expected of the customer, the hanko seal when solved), then the messages and «Responder». In `variant="case"` the messages are cards («Tú escribiste», «Soporte respondió») and «Responder» opens a reply view; in `variant="chat"` they are bubbles with a reply box always open. Shows only what the API returns to the customer (public messages, never agent names). Each message lists its files (name and size; an expired file is named «Adjunto expirado» and offers no download), downloaded through the API with the customer's token. A reply that Support wrote with formatting (ADR-0087) is drawn with its headings, lists, quotes, code, emphasis, links (`https` and `mailto` only, in a new tab) and inline images. |
+| `<tasuke-new-ticket>` | «Nueva consulta»: an optional topic of the product (a cascade of up to three levels, any level may be chosen), an optional one-line subject and the message; once sent, a confirmation with the number, «Ver la consulta» and «Volver al inicio». |
 
 The status label is fixed per status category (ADR-0043): Recibido, En curso, Esperamos tu respuesta, En pausa, Resuelto,
-Cerrado (English: Received, In progress, Waiting for your reply, On hold, Solved, Closed). It is neutral: the accent colour is
-kept for actions. «Esperamos tu respuesta», the one status that asks something of the customer, is inverted (surface text on ink);
-the others are outlined. A request in that status opens on its last letter, and the reply box stays at the foot of the panel.
+Cerrado (English: Received, In progress, Waiting for your reply, On hold, Solved, Closed). «Esperamos tu respuesta», the one
+status that asks something of the customer, sits on a tint of the accent with a clock icon; the others are neutral, and a
+closed one is dashed. A request in that status opens on its last message.
 
 The standalone elements do not navigate by themselves: the host listens to their events and decides (for example, a
 `tasuke:ticket-selected` from the list sets `ticket-id` on a thread). The launcher does this wiring itself.
@@ -62,12 +63,20 @@ The standalone elements do not navigate by themselves: the host listens to their
 | `product-key` | attribute | The product the customer talks to. |
 | `getToken` | property | `({ forceRefresh }) => string \| Promise<string>`, see above. |
 | `lang` | attribute | `es` (default) or `en`. Any `en-*` value is English; anything else is Spanish. |
-| `brand` | attribute | `off` removes the Tasuke brand layer: Tasu in empty and error states and the solved seal. |
-| `theme` | attribute and property | `light`, `dark` or `auto`; see [Theme](#theme). Absent or unknown is `light`. |
+| `theme` | attribute and property | `light`, `dark` or `auto`; see [Theme](#theme). Absent: the product's theme, else `light`. |
+| `brand` | attribute | `off` removes the Tasuke brand layer: the Tasuke mark in the header, Tasu in empty and error states and the solved seal. The product's own logo stays. |
+| `tasu` | attribute | `off` removes Tasu only. Absent: the product decides. |
+| `seal` | attribute | `off` removes the solved seal only (the status still says «Resuelto»). Absent: the product decides. |
+| `variant` | attribute | `case` or `chat` (messages and reply only). Absent: the product decides, else `case`. |
+| `font` | attribute | `brand` (the bundled Tasuke Sans) or `host` (the page's font). Absent: the product decides, else `brand`. |
+| `layout` | attribute | `home` on `<tasuke-my-tickets>`, `panel` on `<tasuke-new-ticket>` and `<tasuke-ticket-thread>`: the layouts the launcher uses. Absent: the standalone layout. |
 | `ticket-id` | attribute | `<tasuke-ticket-thread>` only: the request shown. After a reply that opened a follow-up it changes to the follow-up. |
 
+An attribute the host sets wins over the product's appearance. The launcher passes its attributes to the views it renders.
+
 Methods: `TasukeMyTickets.reload()` loads the list again; `TasukeNewTicket.focus()` focuses the first field;
-`TasukeLauncher.show()` / `hide()` open and close the panel.
+`TasukeLauncher.show()` / `hide()` open and close the panel; `TasukeTicketThread.closeReply()` leaves the reply view and keeps
+the draft.
 
 ### Events
 
@@ -77,17 +86,30 @@ what the customer wrote or who they are.
 | Event | Fired by | `detail` |
 |---|---|---|
 | `tasuke:ticket-created` | `<tasuke-new-ticket>` | `{ ticketId, number }` |
-| `tasuke:ticket-selected` | `<tasuke-my-tickets>` | `{ ticketId }` |
+| `tasuke:ticket-selected` | `<tasuke-my-tickets>` (a request); `<tasuke-new-ticket>` («Ver la consulta») | `{ ticketId }` |
 | `tasuke:new-ticket-requested` | `<tasuke-my-tickets>` («Nueva consulta») | `{}` |
+| `tasuke:all-tickets-requested` | `<tasuke-my-tickets layout="home">` («Ver todas tus consultas») | `{}` |
+| `tasuke:home-requested` | `<tasuke-new-ticket>` («Volver al inicio») | `{}` |
 | `tasuke:reply-sent` | `<tasuke-ticket-thread>` | `{ ticketId, followUp }`: `followUp` is true when the request was closed and the reply opened a new one (ADR-0035) |
+| `tasuke:reply-opened` / `tasuke:reply-closed` | `<tasuke-ticket-thread>` (the reply view of `case`) | `{ ticketId }` |
 
 ## Styling
 
+### Product appearance
+
+Each product (or, by inheritance, the organization) sets its widget appearance in the admin panel: colours for light and
+dark, radius, font, variant, theme, Tasu, seal and a logo per theme (ADR-0107). The widget reads it on start with
+`GET /v1/widget/appearance`, using `api-url` and `product-key` and no customer token, so it can paint before sign-in. It keeps
+the last appearance per product in `localStorage` and paints it at once, then revalidates once per page with its `ETag`. A
+failed read keeps the copy it has, or the Tasuke defaults.
+
+**Precedence:** what the host sets (attributes and `--tasuke-*` properties, on the element or any ancestor) wins over the
+product's appearance, which wins over the Tasuke defaults. A host that styles by CSS today keeps its look.
+
 ### Theme
 
-`theme` picks the widget's palette; your page decides it. `light` is today's look and the value when the attribute is absent or
-unknown, so an existing integration does not change. `dark` is Tasuke's dark palette. `auto` follows the visitor's
-`prefers-color-scheme`, also while the page is open.
+`theme` picks the widget's palette. With no attribute the product's theme applies, else `light`. `dark` is the dark
+palette (the product's or Tasuke's). `auto` follows the visitor's `prefers-color-scheme`, also while the page is open.
 
 ```html
 <tasuke-launcher theme="dark" api-url="…" product-key="…"></tasuke-launcher>
@@ -98,30 +120,32 @@ It works as an attribute or a property (the property reflects to the attribute, 
 selector: a page with its own theme switch changes the attribute when its theme changes; `auto` only suits a page that follows the
 operating system.
 
-**Precedence:** the `--tasuke-*` properties below win in every theme; `theme` only changes their defaults. A page that sets its own
-ink and surface keeps those colours in `dark` too, and answers for their contrast. Danger and the seal have a value per theme and are
+The `--tasuke-*` properties below win in every theme; `theme` only changes the defaults. A page that sets its own ink and
+surface keeps those colours in `dark` too, and answers for their contrast. Danger and the seal have a value per theme and are
 not public. `light`, `dark` and `auto` also set `color-scheme` for native controls and scrollbars; with no attribute it stays your page's.
 
 ### Custom properties
 
-Set them on the element or any ancestor. The colours and the radius have a Tasuke default; the fonts default to the page's own,
-so a page that sets nothing gets the Tasuke colours in its own type.
+Set them on the element or any ancestor.
 
 | Property | Default | Used for |
 |---|---|---|
-| `--tasuke-accent` | `#1e3a8a`; dark: `#a5b4fc` | Everything that can be pressed: actions, links, focus. Never status. `--tasuke-accent-ink` sits on it and it is link text on the surface, so pick a colour with at least 4.5:1 against both. |
+| `--tasuke-accent` | `#1e3a8a`; dark: `#a5b4fc` | Everything that can be pressed (actions, links, focus), the customer's chat bubble and the waiting status. `--tasuke-accent-ink` sits on it and it is link text on the surface, so pick a colour with at least 4.5:1 against both. |
 | `--tasuke-accent-ink` | `#ffffff`; dark: `#12172b` | Text and icons on the accent. If you set your own accent in `dark`, set this too. |
-| `--tasuke-font` | the font of the page around the widget (inherited) | Interface text. |
-| `--tasuke-font-heading` | `--tasuke-font`, else the font of the page | Titles. |
-| `--tasuke-radius` | `10px` | Corners of controls and the panel. |
-| `--tasuke-ink` | `#111827`; dark: `#e8eaf4` | Text. Muted text and lines are mixed from ink and surface. |
-| `--tasuke-surface` | `#ffffff`; dark: `#12172b` | Background. |
+| `--tasuke-header-bg` | the accent | Fill of the panel header. `var(--tasuke-surface)` gives a plain header. |
+| `--tasuke-header-ink` | the accent ink | Text and icons in the header. Keep 4.5:1 against its fill. |
+| `--tasuke-font` | the bundled Tasuke Sans | Interface text. |
+| `--tasuke-font-heading` | `--tasuke-font`, else Tasuke Sans | Titles. |
+| `--tasuke-radius` | `10px` | The base radius: cards and the panel take `min(r × 1.6, r + 6px)`, controls `min(r × 1.2, r + 2px)`; 0 squares them. |
+| `--tasuke-ink` | `#111827`; dark: `#e8eaf4` | Text. Muted text, lines and the ground are mixed from ink and surface. |
+| `--tasuke-surface` | `#ffffff`; dark: `#12172b` | Cards. |
 | `--tasuke-edge` | 51% ink on surface (`#868991`, 3.5:1 on white; dark: `#7f8392`, 4.7:1) | Edges of fields, selects and status labels. If you change ink or surface, set it so it keeps at least 3:1 against your surface (WCAG 1.4.11). |
 
-The widget loads no interface font and names none: unset, `--tasuke-font` leaves `font-family` to inherit from the page, also
-through the shadow root. Set it to a face the page already loads to use another. The one exception is
-the kanji of the solved seal (brand layer): one character of Klee One (SIL OFL 1.1) travels inside the bundle and is added to
-the page under the family name `Tasuke Seal`, which no page uses.
+**Fonts.** By default the widget writes in Tasuke Sans: Plus Jakarta Sans (SIL OFL 1.1), weights 400 to 800, cut to Latin,
+which travels inside the bundle (about 16 KB) and is added to the page with `document.fonts.add` under the family name
+`Tasuke Sans`, which no page uses. Nothing is fetched from Google Fonts or any CDN. `font="host"` writes in the page's font
+instead, inherited through the shadow root, and `--tasuke-font` names any face the page already loads. The kanji of the solved
+seal is one character of Klee One (SIL OFL 1.1), added the same way as `Tasuke Seal`.
 
 ### Parts
 
@@ -129,13 +153,15 @@ Style what the properties do not reach with `::part(...)` on the element that ow
 
 | Element | Parts |
 |---|---|
-| `tasuke-launcher` | `launcher-button`, `panel`, `panel-header`, `title`, `close`, `back`, `panel-body` |
-| `tasuke-my-tickets` | `header`, `new-ticket`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`, `ticket-subject`, `ticket-meta`, `status`, `load-more`, `state`, `error`, `tasu` |
-| `tasuke-ticket-thread` | `header`, `ticket-number`, `status`, `seal`, `notice`, `letters`, `letter`, `letter-customer`, `letter-support`, `letter-body`, `letter-files`, `letter-file`, `file-download`, `file-size`, `file-expired`, `file-error`, `link`, `inline-image`, `inline-image-label`, `inline-file`, `reply`, `reply-input`, `send`, `state`, `error`, `tasu` |
-| `tasuke-new-ticket` | `form`, `topic`, `topic-1`, `topic-2`, `topic-3`, `topic-path`, `subject`, `message`, `submit`, `status` |
+| `tasuke-launcher` | `launcher-button`, `launcher-count`, `panel`, `panel-header`, `brand`, `logo`, `product-name`, `title`, `greeting`, `expectation`, `close`, `back`, `panel-body` |
+| `tasuke-my-tickets` | `header`, `new-ticket`, `home-card`, `waiting-ticket`, `recent`, `all-tickets`, `ticket-group`, `older-tickets`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`, `ticket-subject`, `ticket-meta`, `status`, `load-more`, `how-it-works`, `state`, `skeleton`, `error`, `tasu` |
+| `tasuke-ticket-thread` | `header`, `case-card`, `case-meta`, `ticket-number`, `case-status`, `case-status-text`, `status`, `seal`, `letters`, `notice`, `send`, `letter-files`, `letter-file`, `file-download`, `file-size`, `file-expired`, `file-error`, `link`, `inline-image`, `inline-image-label`, `inline-file`, `state`, `skeleton`, `error`, `tasu`; in `case`: `letter`, `letter-customer`, `letter-support`, `letter-body`, `thread-foot`, `reply-button`, `reply`, `reply-head`, `reply-context`, `reply-quote`, `reply-quote-head`, `reply-quote-body`, `reply-input`, `reply-actions`, `cancel`; in `chat`: `bubble-row`, `bubble`, `bubble-customer`, `bubble-support`, `bubble-body`, `bubble-time`, `day`, `composer`, `composer-input` |
+| `tasuke-new-ticket` | `form`, `topic-card`, `topic`, `topic-1`, `topic-2`, `topic-3`, `topic-path`, `message-card`, `subject`, `message`, `foot`, `submit`, `sent`, `sent-check`, `sent-text`, `sent-summary`, `sent-actions`, `view-ticket`, `home` |
 
 Each status label also has a part of its category (`status-new`, `status-open`, `status-waiting-customer`, `status-on-hold`,
 `status-solved`, `status-closed`), so a host can style one category: `tasuke-my-tickets::part(status-waiting-customer) { … }`.
+The header's mark carries `brand` plus `logo` (the product's logo) or `product-name` (its name as text): `::part(logo)` hides
+the logo.
 
 ```css
 tasuke-launcher { --tasuke-accent: #0f766e; --tasuke-radius: 6px; }
@@ -145,6 +171,45 @@ tasuke-launcher::part(launcher-button) { bottom: 5rem; }
 The views inside the launcher have their own shadow roots: their parts are not reachable through the launcher, but the
 custom properties are inherited by them.
 
+### Content Security Policy
+
+A page with a CSP allows:
+
+- `connect-src` for the API origin;
+- `img-src` for the API's public origin, where the product's logos are served (`/v1/widget/logos/…`);
+- `img-src data: blob:` for Tasu's art and the inline images of a reply.
+
+The fonts come from the bundle's own bytes.
+
+## Changes for host pages (ADR-0107)
+
+The B′ redesign is a visible change; check these before upgrading.
+
+- **Default font.** The widget now writes in the bundled Tasuke Sans instead of inheriting the page's font. To keep the
+  page's font, set `font="host"` or `--tasuke-font`.
+- **Launcher.** The round button is now a pill «Ayuda» with a count. Its accessible name is «Abrir ayuda» (with the count when
+  requests wait), «Cerrar ayuda» while open. The back button says «Volver», and the list is «Tus consultas».
+- **Ticket created.** The launcher no longer jumps to the new request on `tasuke:ticket-created`: it shows a confirmation with
+  «Ver la consulta» and «Volver al inicio».
+- **Headings.** Message headings went from `h3` to `h4` and now read «Tú escribiste» / «Soporte respondió».
+- **Removed.**
+  - the `status` part of `<tasuke-new-ticket>` (the confirmation view replaces it);
+  - the i18n keys `newTicket.created` and `myTickets.listLabel`.
+- **Changed parts.**
+  - `reply` and `reply-input` now belong to the reply view that «Responder» opens, not to a box at the foot;
+  - `header` of the thread is the case card (also `case-card`).
+- **New parts:** listed in the table above, among them `launcher-count`, `brand`, `logo`, `product-name`, `greeting`, the
+  case, reply, chat and confirmation parts, and `skeleton`.
+- **New events:** `tasuke:all-tickets-requested`, `tasuke:home-requested`, `tasuke:reply-opened`, `tasuke:reply-closed`;
+  `<tasuke-new-ticket>` also fires `tasuke:ticket-selected`.
+- **New attributes and properties:**
+  - `tasu`, `seal`, `variant`, `font`, `layout`;
+  - `--tasuke-header-bg`, `--tasuke-header-ink`;
+  - `TasukeTicketThread.closeReply()`.
+- **Product appearance.** Without any change in the page, the widget now takes the colours, logo and options the product sets
+  in the panel. Anything the page sets still wins.
+- **CSP.** Allow `img-src` for the API's public origin, or the product's logo does not load.
+
 ## Limits
 
 - **Allowed origins (ADR-0044).** The API answers CORS on the customer routes only for the origins the product lists. A
@@ -152,7 +217,7 @@ custom properties are inherited by them.
   origin of another product is refused (403 `ORIGIN_NOT_ALLOWED`).
 - **Keys.** A product verifies the tokens with its key set URL (public `https`) or with public keys configured in the panel
   (ADR-0023, ADR-0044), which suits a local or test environment.
-- Not yet: Support's public replies from the API (`ReplyToCustomer` arrives in a later phase), attaching files from the widget (the letters only list the files they carry), and formatting in what the customer writes.
+- Not yet: Support's public replies from the API (`ReplyToCustomer` arrives in a later phase), attaching files from the widget (the API takes files from agents only, ADR-0049; messages only list the files they carry), formatting in what the customer writes, the solved date in a solved request's status block (the API sends none), and a «new reply» notice on the launcher.
 
 ## Development
 

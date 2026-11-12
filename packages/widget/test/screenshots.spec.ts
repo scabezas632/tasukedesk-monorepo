@@ -1,13 +1,14 @@
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { copy, expect, test } from './support/fixtures.ts';
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
+import { DEFAULT_APPEARANCE } from '../dev/fake-api.ts';
 
 /**
  * Pictures for design review, not assertions about behavior: `E2E_SCREENSHOTS=1 corepack pnpm turbo run test:e2e
  * --filter=@tasuke/widget` writes them to packages/widget/.impeccable/review/ (git-ignored), or to WIDGET_SHOTS_DIR. They use
  * the demo host page and its seeded demo customer (dev/demo-seed.ts): Tasuke defaults, and the fictional «Ruta Cargo» theme
- * with the brand layer off.
+ * with the brand layer off, and a fictional product appearance (ADR-0107 points 18 and 21: an accent of its own and a logo per theme).
  */
 test.skip(process.env['E2E_SCREENSHOTS'] !== '1', 'screenshots are taken on request (E2E_SCREENSHOTS=1)');
 const directory = process.env['WIDGET_SHOTS_DIR'] ?? fileURLToPath(new URL('../.impeccable/review/', import.meta.url));
@@ -18,6 +19,12 @@ const looks = { default: '', themed: '&theme=cargo&brand=off' } as const;
 async function openLauncher(page: Page, query: string): Promise<void> {
   await page.goto(`/?customer=demo-customer${query}`);
   await page.locator('tasuke-launcher').getByRole('button', { name: copy('launcher.open') }).click();
+  await expect(page.locator('tasuke-launcher [part~="home-card"]')).toBeVisible();
+}
+
+/** From the home to the full list, grouped by state. */
+async function openAll(page: Page): Promise<void> {
+  await page.locator('tasuke-launcher').getByRole('button', { name: copy('myTickets.all') }).click();
   await expect(page.locator('tasuke-launcher [part~="ticket"]')).toHaveCount(6);
 }
 
@@ -25,19 +32,24 @@ test.beforeAll(() => mkdirSync(directory, { recursive: true }));
 
 for (const [device, viewport] of Object.entries(viewports)) {
   for (const [look, query] of Object.entries(looks)) {
-    test(`${device}, ${look}: the list with every status, and a solved request`, async ({ page }) => {
+    test(`${device}, ${look}: the list with every status, a solved request, a request and its reply view`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await openLauncher(page, query);
       await page.waitForTimeout(300); // the opening animation; a picture, not an assertion
+      await page.screenshot({ path: `${directory}/${device}-${look}-home.png` });
+      await openAll(page);
       await page.screenshot({ path: `${directory}/${device}-${look}-list.png` });
       await page.locator('tasuke-launcher').getByRole('button', { name: /Las fotos del avance/ }).click();
       await expect(page.locator('tasuke-launcher [part~="letter-support"]')).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await page.screenshot({ path: `${directory}/${device}-${look}-solved.png` });
-      await page.locator('tasuke-launcher').getByRole('button', { name: copy('launcher.back') }).click();
+      await page.locator('tasuke-launcher').getByRole('button', { name: copy('launcher.back'), exact: true }).click();
       await page.locator('tasuke-launcher').getByRole('button', { name: /No puedo subir el libro/ }).click();
       await expect(page.locator('tasuke-launcher [part~="letter"]')).toHaveCount(6); // waits for the customer: it opens on its last letter
       await page.screenshot({ path: `${directory}/${device}-${look}-thread.png` });
+      await page.locator('tasuke-launcher').getByRole('button', { name: copy('thread.reply'), exact: true }).click();
+      await expect(page.locator('tasuke-launcher').getByLabel(copy('thread.replyLabel'))).toBeFocused();
+      await page.screenshot({ path: `${directory}/${device}-${look}-reply.png` });
     });
   }
 }
@@ -46,12 +58,14 @@ test('320 px, default: the list, the request waiting for the customer, and a new
   await page.setViewportSize({ width: 320, height: 640 });
   await openLauncher(page, '');
   await page.waitForTimeout(300);
+  await page.screenshot({ path: `${directory}/narrow-default-home.png` });
+  await openAll(page);
   await page.screenshot({ path: `${directory}/narrow-default-list.png` });
   const launcher = page.locator('tasuke-launcher');
   await launcher.getByRole('button', { name: /No puedo subir el libro/ }).click();
   await expect(launcher.locator('[part~="letter"]')).toHaveCount(6);
   await page.screenshot({ path: `${directory}/narrow-default-thread.png` });
-  await launcher.getByRole('button', { name: copy('launcher.back') }).click();
+  await launcher.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
   await launcher.getByRole('button', { name: copy('myTickets.newTicket') }).click();
   await launcher.getByLabel(copy('newTicket.topic')).selectOption({ label: 'Aplicación móvil' }); // the topics have loaded
   await launcher.getByLabel(copy('newTicket.subtopic', { name: 'Aplicación móvil' })).selectOption({ label: 'Problema de inicio de sesión' });
@@ -59,10 +73,10 @@ test('320 px, default: the list, the request waiting for the customer, and a new
   await page.screenshot({ path: `${directory}/narrow-default-new.png` });
 });
 
-test('desktop and phone, default: a new request with the path of its topic', async ({ page }) => {
+test('desktop and phone, default: a new request with the path of its topic, and its confirmation', async ({ page }) => {
   for (const [device, viewport] of Object.entries(viewports)) {
     await page.setViewportSize(viewport);
-    await page.goto('/?customer=nobody-yet');
+    await page.goto(`/?customer=nobody-yet-${device}`); // a customer per device: the first one sends a request
     const launcher = page.locator('tasuke-launcher');
     await launcher.getByRole('button', { name: copy('launcher.open') }).click();
     await expect(launcher.getByText(copy('myTickets.emptyTitle'))).toBeVisible();
@@ -74,5 +88,73 @@ test('desktop and phone, default: a new request with the path of its topic', asy
     await launcher.getByLabel(copy('newTicket.subject')).fill('No puedo entrar a la app con mi correo');
     await launcher.getByLabel(copy('newTicket.message')).fill('Desde ayer la app me pide iniciar sesión de nuevo y al poner mi clave dice «Usuario no encontrado».');
     await page.screenshot({ path: `${directory}/${device}-default-new.png` });
+    await launcher.getByRole('button', { name: copy('newTicket.submit') }).click();
+    await expect(launcher.locator('[part~="sent"]')).toBeVisible();
+    await page.screenshot({ path: `${directory}/${device}-default-sent.png` });
+  }
+});
+
+/** A fictional wordmark, light and dark, as the product would upload it (here an SVG: the real API only serves re-encoded raster logos). */
+const wordmark = (ink: string, mark: string): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="72" viewBox="0 0 300 72"><rect x="4" y="12" width="48" height="48" rx="12" fill="${mark}"/><text x="66" y="48" font-family="Georgia, serif" font-size="34" font-weight="700" fill="${ink}">Obralia</text></svg>`;
+
+/** The product appearance of the pictures: a teal accent, a white header and a wordmark per theme, on the product's own theme; `variant` as given. */
+async function serveProduct(page: Page, extra: Record<string, unknown> = {}): Promise<void> {
+  await page.route('**/v1/widget/appearance', (route: Route) => {
+    const base = new URL(route.request().url()).origin;
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ...DEFAULT_APPEARANCE,
+        colors: {
+          light: { ...DEFAULT_APPEARANCE.colors.light, accent: '#0f766e', headerBackground: '#ffffff', headerInk: '#111827' },
+          dark: { ...DEFAULT_APPEARANCE.colors.dark, accent: '#5eead4', headerBackground: '#5eead4' },
+        },
+        radius: 6,
+        theme: 'auto', // the product's own theme: the demo page sets no theme attribute
+        logo: { light: `${base}/v1/widget/logos/demo/light`, dark: `${base}/v1/widget/logos/demo/dark` },
+        ...extra,
+      }),
+    });
+  });
+  await page.route('**/v1/widget/logos/**', (route: Route) =>
+    route.fulfill({ status: 200, contentType: 'image/svg+xml', body: route.request().url().endsWith('dark') ? wordmark('#12172b', '#12172b') : wordmark('#111827', '#0f766e') }),
+  );
+}
+
+test('desktop and phone, product appearance: an accent and a logo of the product, in light and dark', async ({ page }) => {
+  await serveProduct(page);
+  for (const [device, viewport] of Object.entries(viewports)) {
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.setViewportSize(viewport);
+      await page.emulateMedia({ colorScheme: scheme });
+      await openLauncher(page, '');
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `${directory}/${device}-product-${scheme}-home.png` });
+      const launcher = page.locator('tasuke-launcher');
+      await launcher.getByRole('button', { name: /No puedo subir el libro/ }).click();
+      await expect(launcher.locator('[part~="letter"]')).toHaveCount(6);
+      await page.screenshot({ path: `${directory}/${device}-product-${scheme}-thread.png` });
+    }
+  }
+});
+
+test('desktop and phone, chat variant: the thread as bubbles and the composer, with the product logo, in light and dark', async ({ page }) => {
+  await serveProduct(page, { variant: 'chat', productName: 'Obralia' }); // ADR-0107 point 16
+  for (const [device, viewport] of Object.entries(viewports)) {
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.setViewportSize(viewport);
+      await page.emulateMedia({ colorScheme: scheme });
+      await openLauncher(page, '');
+      const launcher = page.locator('tasuke-launcher');
+      await launcher.getByRole('button', { name: /No puedo subir el libro/ }).click();
+      await expect(launcher.locator('[part~="bubble"]')).toHaveCount(6);
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({ path: `${directory}/${device}-chat-${scheme}-thread.png` });
+      await launcher.getByLabel(copy('thread.replyLabel')).fill('Tengo la versión 4.12.0 en el celular. Ya probé cerrando sesión y vuelve a quedarse cargando.');
+      await launcher.getByLabel(copy('thread.replyLabel')).focus();
+      await page.screenshot({ path: `${directory}/${device}-chat-${scheme}-reply.png` });
+    }
   }
 });

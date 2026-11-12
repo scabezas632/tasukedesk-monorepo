@@ -14,12 +14,14 @@ import type { ProductSlaSettings } from '../../domain/product-sla.js';
 import type { SlaPolicySet } from '../../domain/sla-policy.js';
 import type { ProductRepository } from '../../domain/product.repository.js';
 import { PREFIX_INDEX_KEY } from './product.schema.js';
-import type { ProductDoc, SatisfactionSurveyDoc, SlaDoc, SlaPoliciesDoc } from './product.schema.js';
+import type { ProductDoc, SatisfactionSurveyDoc, SlaDoc, SlaPoliciesDoc, WidgetAppearanceDoc } from './product.schema.js';
 import { QuoteMode } from '../../../shared/kernel/reply-settings.js';
 import type { CustomerLanguage, SenderNameOption } from '../../../shared/kernel/reply-settings.js';
 import { isSatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
 import type { SatisfactionSurveySettings } from '../../../shared/kernel/satisfaction-survey-settings.js';
 import { isProductRole, ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { parseWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
+import type { WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
 
 /** The identity of a stored product; a document of before ADR-0044 has a key set URL and no keys. Only the public members of each key are read back. */
 const identityOf = (doc: ProductDoc['customerIdentity'] | undefined): StoredCustomerIdentity | null =>
@@ -65,6 +67,17 @@ const satisfactionSurveyOf = (doc: SatisfactionSurveyDoc): SatisfactionSurveySet
   };
 };
 
+/** ADR-0107: stored options are what the kernel parser produced; parsed again on read, so anything else is corruption, not a business outcome. */
+const widgetAppearanceOf = (doc: WidgetAppearanceDoc | null | undefined): WidgetAppearanceOptions | null => {
+  if (doc === null || doc === undefined) return null;
+  const parsed = parseWidgetAppearance(doc);
+  if (parsed.isErr()) throw new Error('The product has a corrupt widget appearance');
+  return parsed.unwrap();
+};
+
+/** The parsed options as plain nested values: colours as `#rrggbb` text, logos as their reference text. */
+const widgetAppearanceDocOf = (options: WidgetAppearanceOptions | null): WidgetAppearanceDoc | null => (options === null ? null : (JSON.parse(JSON.stringify(options)) as WidgetAppearanceDoc));
+
 export class MongoProductRepository implements ProductRepository {
   constructor(
     private readonly products: TenantScopedCollection<ProductDoc>,
@@ -106,6 +119,7 @@ export class MongoProductRepository implements ProductRepository {
       acknowledgement: doc.acknowledgement === null || doc.acknowledgement === undefined ? null : { enabled: doc.acknowledgement.enabled, template: doc.acknowledgement.template ?? null },
       escalationNotice: doc.escalationNotice === null || doc.escalationNotice === undefined ? null : { enabled: doc.escalationNotice.enabled, template: doc.escalationNotice.template ?? null },
       satisfactionSurvey: doc.satisfactionSurvey === null || doc.satisfactionSurvey === undefined ? null : satisfactionSurveyOf(doc.satisfactionSurvey),
+      widgetAppearance: widgetAppearanceOf(doc.widgetAppearance),
       sla: slaOf(doc.sla),
       slaTimeline: doc.slaTimeline === null || doc.slaTimeline === undefined ? null : copySlaTimeline({ enabledAt: doc.slaTimeline.enabledAt ?? null, calendarHistory: doc.slaTimeline.calendarHistory ?? [] }),
       slaPolicies: slaPoliciesOf(doc.slaPolicies),
@@ -140,6 +154,7 @@ export class MongoProductRepository implements ProductRepository {
                     excludedCompanyIds: s.satisfactionSurvey.excludedCompanyIds.map((id) => toBinary(id)),
                     excludedTopicIds: s.satisfactionSurvey.excludedTopicIds.map((id) => toBinary(id)),
                   },
+            widgetAppearance: widgetAppearanceDocOf(s.widgetAppearance),
             sla: slaDocOf(s.sla),
             slaTimeline: s.slaTimeline === null ? null : copySlaTimeline(s.slaTimeline),
             slaPolicies: slaPoliciesDocOf(s.slaPolicies),

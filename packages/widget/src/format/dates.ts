@@ -35,3 +35,10 @@ export const formatDay = (iso: string, locale: Locale, timeZone?: string): strin
 
 /** A day and a time such as «12 oct 2026, 09:14». */
 export const formatDayTime = (iso: string, locale: Locale, timeZone?: string): string => format(iso, locale, timeZone, true);
+
+/** A time of day such as «09:14», in the reader's time zone unless one is given: under a chat bubble, whose day the separator above says. */
+export function formatTime(iso: string, locale: Locale, timeZone?: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat(TAGS[locale], { hour: '2-digit', minute: '2-digit', ...(timeZone === undefined ? {} : { timeZone }) }).format(date);
+}

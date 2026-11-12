@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { message } from './support/messages';
-import { productSection, sectionNav } from './support/rail';
+import { platformAdminClient } from './support/admin-api';
+import { platformSection, productSection, sectionNav } from './support/rail';
 import { seedWorkspace, signIn } from './support/seed';
 
 /**
@@ -27,6 +28,23 @@ test.describe('the sections of the panel', () => {
     await expect(tickets).toHaveAttribute('aria-current', 'page'); // the section stays current while the agent moves inside it
     await expect(page.locator('[data-part="section-name"]')).toHaveText(message('shell.product.sections.tickets'));
     await expect(page.locator('[data-part="context"]')).toHaveCount(0);
+  });
+
+  // ADR-0107 §22: «Apariencia del widget» joins «Productos», which gets its first sub-navigation.
+  test('the organization\'s Productos section moves between its products and the widget appearance they inherit', async ({ page }) => {
+    const world = await seedWorkspace();
+    await (await platformAdminClient()).agentsMarkPlatformAdmin(world.agent.id);
+    await signIn(page, world.agent);
+    const products = platformSection(page).getByRole('link', { name: message('shell.platform.products'), exact: true });
+
+    await products.click();
+    await expect(page).toHaveURL(/\/platform\/products$/);
+    await expect(sectionNav(page).getByRole('link')).toHaveText([message('shell.platform.products'), message('shell.platform.widgetAppearance')]);
+    await sectionNav(page).getByRole('link', { name: message('shell.platform.widgetAppearance') }).click();
+    await expect(page).toHaveURL(/\/platform\/widget-appearance$/);
+    await expect(page.getByRole('heading', { level: 1, name: message('config.orgWidget.title') })).toBeVisible();
+    await expect(sectionNav(page).getByRole('link', { name: message('shell.platform.widgetAppearance') })).toHaveAttribute('aria-current', 'page');
+    await expect(products).toHaveAttribute('aria-current', 'page');
   });
 
   test('a section with one page has no sub-navigation', async ({ page }) => {

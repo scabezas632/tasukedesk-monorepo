@@ -18,7 +18,7 @@ export interface NavItem {
 }
 
 /** The entries of the Product and Platform areas that have a screen. Each is added here when its screen lands (B5 to B8): the rail never names a screen that is not there. */
-export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'companies', 'contacts', 'products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation', 'retention', 'zendeskImport', 'search', 'aiAssistants']);
+export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'widget', 'companies', 'contacts', 'products', 'widgetAppearance', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation', 'retention', 'zendeskImport', 'search', 'aiAssistants']);
 
 /** What the rail knows of the installation besides the agent: a self-hosted one (single mode) has an «Instalación» page (ADR-0052 §5) and a «Retención de datos» page (ADR-0072 §5). */
 export interface NavigationOptions {
@@ -73,14 +73,15 @@ export function entitledEntries(me: AgentMe, productId: string | undefined, opti
     // one is its owner's; the product's scope is its administrator's). The CSAT report is for
     // the roles that reach the product's minimum (ADR-0089 §3).
     product: administersProduct(me, productId)
-      ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack'])
+      ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'widget'])
       : memberOfProduct(me, productId)
         ? items('product', ['sla', ...(seesSatisfactionReport(me, productId, options.satisfactionReportMinimumRole) ? ['satisfactionReport'] : []), 'quickReplies'])
         : [],
     platform: [
       // ADR-0079 §1: «Importar desde Zendesk» belongs to the organization, so it is there in single and hosted mode alike; so do «Búsqueda de tickets» (ADR-0082 §2)
-      // and «Asistentes de IA» (ADR-0103 §6: Claude needs no Slack and works in the hosted version).
-      ...(me.platformAdmin ? items('platform', ['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', 'aiAssistants', ...(options.installation === true ? ['installation'] : [])]) : []),
+      // and «Asistentes de IA» (ADR-0103 §6: Claude needs no Slack and works in the hosted version), and «Apariencia del widget» (ADR-0107 §22), which every product
+      // inherits.
+      ...(me.platformAdmin ? items('platform', ['products', 'widgetAppearance', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', 'aiAssistants', ...(options.installation === true ? ['installation'] : [])]) : []),
       // ADR-0072 §5: the organization's attachment retention, saved by its administrator and read by the admin of any product (who never changes it).
       ...(options.installation === true && (me.platformAdmin || administersAnyProduct(me)) ? items('platform', ['retention']) : []),
     ],
@@ -102,11 +103,11 @@ export const SECTIONS = {
     { id: 'identity', labelKey: 'shell.product.identity', entries: ['identity'] },
     { id: 'tickets', labelKey: 'shell.product.sections.tickets', entries: ['statuses', 'workflow', 'topics', 'tags', 'sla', 'automations'] },
     { id: 'replies', labelKey: 'shell.product.sections.replies', entries: ['replies', 'quickReplies'] },
-    { id: 'channels', labelKey: 'shell.product.sections.channels', entries: ['mailbox', 'slack'] },
+    { id: 'channels', labelKey: 'shell.product.sections.channels', entries: ['mailbox', 'slack', 'widget'] },
     { id: 'satisfaction', labelKey: 'shell.product.sections.satisfaction', entries: ['satisfactionSurvey', 'satisfactionReport'] },
   ],
   platform: [
-    { id: 'products', labelKey: 'shell.platform.products', entries: ['products'] },
+    { id: 'products', labelKey: 'shell.platform.products', entries: ['products', 'widgetAppearance'] },
     { id: 'agents', labelKey: 'shell.platform.agents', entries: ['agents'] },
     { id: 'access', labelKey: 'shell.platform.sections.access', entries: ['identityProviders', 'apiKeys'] },
     // «Instalación» (self-hosted only) splits around the mailboxes: its diagnosis first, then the mailboxes and «Asistentes de IA» (both modes), then its Slack and Gmail pages.

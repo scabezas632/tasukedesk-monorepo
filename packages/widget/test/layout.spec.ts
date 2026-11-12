@@ -14,13 +14,14 @@ async function requestWithLetters(host: WidgetHost, letters: number, subject = '
   await panel.getByLabel(copy('newTicket.subject')).fill(subject);
   await panel.getByLabel(copy('newTicket.message')).fill('Desde el celular se queda cargando y después dice «No se pudo guardar».');
   await panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+  await panel.getByRole('button', { name: copy('newTicket.sent.view') }).click(); // from the confirmation (ADR-0107 point 9)
   await expect(panel.locator('[part~="letter-customer"]')).toHaveCount(1);
   const created = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { ticketId: string; number: string };
   for (let index = 1; index < letters; index += 1) {
     await host.control(`/tickets/${created.ticketId}/support-reply`, { body: `Gracias por el detalle. Revisamos el registro ${index} y necesitamos un dato más:\n¿qué versión de la aplicación tienes?` });
   }
   await host.control(`/tickets/${created.ticketId}/category`, { category: 'WAITING_CUSTOMER' });
-  await panel.getByRole('button', { name: copy('launcher.back') }).click();
+  await panel.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
   return created.number;
 }
 
@@ -56,13 +57,16 @@ const contrast = (foreground: string, background: string): number => {
 
 test.describe('the panel at every size', () => {
   for (const [device, viewport] of Object.entries({ desktop, phone })) {
-    test(`${device}: a long correspondence keeps the reply box and its button on screen`, async ({ host }) => {
+    test(`${device}: a long history keeps «Responder» on screen, and the reply view its box and its send button`, async ({ host }) => {
       await host.page.setViewportSize(viewport);
       await host.open();
       const number = await requestWithLetters(host, 6);
       await openRequest(host.panel, number, 6);
-      await expect(host.panel.getByRole('button', { name: copy('thread.send') })).toBeInViewport({ ratio: 1 });
+      await expect(host.panel.getByRole('button', { name: copy('thread.reply'), exact: true })).toBeInViewport({ ratio: 1 });
+      await host.panel.getByRole('button', { name: copy('thread.reply'), exact: true }).click();
       await expect(host.panel.getByLabel(copy('thread.replyLabel'))).toBeInViewport();
+      await expect(host.panel.getByLabel(copy('thread.replyLabel'))).toBeFocused();
+      await expect(host.panel.getByRole('button', { name: copy('thread.send') })).toBeVisible();
     });
   }
 
@@ -74,17 +78,19 @@ test.describe('the panel at every size', () => {
     await expect(host.panel.locator('[part~="letter"]')).toHaveCount(6);
     await expect(host.panel.locator('[part~="letter"]').last()).toBeInViewport();
     await expect(host.panel.locator('[part~="letter"]').first()).not.toBeInViewport();
-    await expect(host.panel.getByRole('button', { name: copy('launcher.back') })).toBeFocused();
+    await expect(host.panel.getByRole('button', { name: copy('launcher.back'), exact: true })).toBeFocused();
   });
 
-  test('the reply box starts at two lines and grows with what is written', async ({ host }) => {
+  test('the reply box is wide, writes at 16 px and grows with what is written', async ({ host }) => {
     await host.open();
     const number = await requestWithLetters(host, 2);
     await openRequest(host.panel, number, 2);
+    await host.panel.getByRole('button', { name: copy('thread.reply'), exact: true }).click();
     const box = host.panel.getByLabel(copy('thread.replyLabel'));
-    await expect(box).toHaveAttribute('rows', '2');
+    await expect(box).toHaveAttribute('rows', '6');
+    await expect(box).toHaveCSS('font-size', '16px'); // ADR-0107 point 13: no zoom on iOS
     const before = (await box.boundingBox())?.height ?? 0;
-    await box.fill('Línea uno\nLínea dos\nLínea tres\nLínea cuatro\nLínea cinco');
+    await box.fill(Array.from({ length: 12 }, (_, index) => `Línea ${index + 1}`).join('\n'));
     await expect.poll(async () => (await box.boundingBox())?.height ?? 0).toBeGreaterThan(before + 20);
   });
 
@@ -98,39 +104,91 @@ test.describe('the panel at every size', () => {
       await expectNoSidewaysScroll(host.page);
       await openRequest(host.panel, number, 3);
       await expectNoSidewaysScroll(host.page);
-      await host.panel.getByRole('button', { name: copy('launcher.back') }).click();
+      await host.panel.getByRole('button', { name: copy('thread.reply'), exact: true }).click();
+      await expect(host.panel.getByLabel(copy('thread.replyLabel'))).toBeVisible();
+      await expectNoSidewaysScroll(host.page);
+      await host.panel.getByRole('button', { name: copy('launcher.back'), exact: true }).click(); // back from the reply view to the request
+      await host.panel.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
       await host.panel.getByRole('button', { name: copy('myTickets.newTicket') }).click();
       await expect(host.panel.getByLabel(copy('newTicket.subject'))).toBeVisible();
       await expectNoSidewaysScroll(host.page);
     });
   }
 
-  test('without --tasuke-font the widget writes in the font of the host page, titles included', async ({ host }) => {
-    await host.open(); // the test host sets `font-family: 'Courier New', monospace` on its body and no --tasuke-* variable
+  // ADR-0107 point 1: the bundled face is the default (test/appearance.spec.ts); font="host" keeps the inherit-the-page behaviour of the Borrowed Voice Rule.
+  test('with font="host" and no --tasuke-font the widget writes in the font of the host page, titles included', async ({ host }) => {
+    await host.open({ font: 'host' }); // the test host sets `font-family: 'Courier New', monospace` on its body and no --tasuke-* variable
     await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
     await expect(host.panel.getByRole('button', { name: copy('myTickets.newTicket') })).toHaveCSS('font-family', '"Courier New", monospace');
     await expect(host.panel.getByRole('heading', { name: copy('launcher.title') })).toHaveCSS('font-family', '"Courier New", monospace');
-    await expect(host.panel.getByRole('heading', { name: copy('myTickets.title') })).toHaveCSS('font-family', '"Courier New", monospace');
+    await expect(host.panel.getByRole('heading', { name: copy('myTickets.howItWorks') })).toHaveCSS('font-family', '"Courier New", monospace');
   });
 
+  // ADR-0107 point 3 supersedes the inverted label: «waiting for you» sits on a tint of the accent (10% into the surface), with a clock and its words, never colour alone.
   for (const themed of [false, true]) {
-    test(`${themed ? 'a themed host' : 'the default look'}: «waiting for you» is the one inverted label, in the list and in the request, and it reads at AA`, async ({ host }) => {
+    test(`${themed ? 'a themed host' : 'the default look'}: «waiting for you» is the one tinted label, with a clock, in the home, the list and the request, and it reads at AA`, async ({ host }) => {
       await host.open({ theme: themed });
       const number = await requestWithLetters(host, 2);
       const ink = themed ? 'rgb(28, 25, 23)' : 'rgb(17, 24, 39)';
-      const surface = themed ? 'rgb(255, 253, 248)' : 'rgb(255, 255, 255)';
-      const inListOrThread = async (): Promise<void> => {
+      // The accent 10% into the surface, per channel: Tasuke indigo on white, or the themed host's orange on its cream.
+      const [accent, paper] = themed ? [[194, 65, 12], [255, 253, 248]] : [[30, 58, 138], [255, 255, 255]];
+      const tint = accent.map((channel, index) => (channel * 0.1 + (paper[index] ?? 0) * 0.9) / 255);
+      const tinted = async (): Promise<void> => {
         const label = host.panel.locator('[part~="status-waiting-customer"]').first();
-        await expect(label).toHaveCSS('background-color', ink);
-        await expect(label).toHaveCSS('color', surface);
+        await expect(label).toHaveCSS('color', ink);
         const [color, background] = await label.evaluate((element) => [getComputedStyle(element).color, getComputedStyle(element).backgroundColor]);
+        const scale = background?.startsWith('color(srgb') ? 1 : 255;
+        const channels = (background ?? '').replace('color(srgb', '').match(/[\d.]+/g)?.slice(0, 3).map((channel) => Number(channel) / scale) ?? [];
+        channels.forEach((channel, index) => expect(Math.abs(channel - (tint[index] ?? 0)), `channel ${index} of ${background}`).toBeLessThan(0.01));
         expect(contrast(color ?? '', background ?? '')).toBeGreaterThanOrEqual(4.5);
+        await expect(label.locator('svg')).toBeVisible();
       };
-      await inListOrThread();
+      await tinted(); // the home's highlight
+      await host.panel.getByRole('button', { name: copy('myTickets.all') }).click();
+      await expect(host.panel.getByRole('heading', { name: copy('myTickets.groups.waiting') })).toBeVisible();
+      await tinted(); // the full list
       await openRequest(host.panel, number, 2);
-      await inListOrThread();
+      await tinted();
     });
   }
+
+  // ADR-0107 points 2 and 7: an accent header; below it, a raised card overlapping it on a ground mixed from ink and surface; cards 16 and controls 12.
+  test('the home: an accent header, and a raised card that overlaps it on the ground of the panel', async ({ host }) => {
+    await host.page.setViewportSize(desktop);
+    await host.open();
+    await requestWithLetters(host, 2);
+    const header = host.panel.locator('[part~="panel-header"]');
+    await expect(header).toHaveCSS('background-color', 'rgb(30, 58, 138)');
+    await expect(header.getByText(copy('launcher.greeting'))).toHaveCSS('color', 'rgb(255, 255, 255)');
+    const card = host.panel.locator('tasuke-my-tickets [part~="home-card"]');
+    await expect(card).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(card).toHaveCSS('border-top-left-radius', '16px');
+    await expect(card).not.toHaveCSS('box-shadow', 'none');
+    await expect(card.getByRole('button', { name: copy('myTickets.newTicket') })).toHaveCSS('border-top-left-radius', '12px');
+    const [headerBox, cardBox] = await Promise.all([header.boundingBox(), card.boundingBox()]);
+    expect(cardBox?.y ?? 0).toBeLessThan((headerBox?.y ?? 0) + (headerBox?.height ?? 0)); // it overlaps the header
+    const ground = await host.panel.locator('[part~="panel-body"]').evaluate((body) => getComputedStyle(body).backgroundColor);
+    expect(ground).not.toBe('rgb(255, 255, 255)');
+    expect(contrast('rgb(17, 24, 39)', ground)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test('the full list groups by what each request asks of the customer, and a closed request is dashed', async ({ host }) => {
+    await host.open();
+    const { panel } = host;
+    const number = await requestWithLetters(host, 1, 'Ya no la necesito');
+    const created = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { ticketId: string };
+    await host.control(`/tickets/${created.ticketId}/category`, { category: 'CLOSED' });
+    await host.launcher.getByRole('button', { name: copy('common.close'), exact: true }).click();
+    await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
+    await panel.getByRole('button', { name: copy('myTickets.all') }).click();
+    await expect(panel.getByRole('heading', { level: 3 })).toHaveText([copy('myTickets.groups.done')]);
+    const row = panel.getByRole('button', { name: new RegExp(number) });
+    await expect(row).toHaveCSS('border-top-style', 'dashed');
+    await expect(row).toHaveCSS('border-top-left-radius', '16px'); // a flat card: an edge, no shadow
+    await expect(row).toHaveCSS('box-shadow', 'none');
+    await panel.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
+    await expect(panel.getByText(copy('launcher.greeting'))).toBeVisible();
+  });
 
   /** The edges of the new-request fields, then of the request's status label and reply box, as computed colours. */
   async function edgesOf(host: WidgetHost): Promise<Record<string, string>> {
@@ -150,7 +208,10 @@ test.describe('the panel at every size', () => {
     await host.panel.getByLabel(copy('newTicket.subject')).fill('Cambio de administrador');
     await host.panel.getByLabel(copy('newTicket.message')).fill('Quiero cambiar el administrador de la cuenta.');
     await host.panel.getByRole('button', { name: copy('newTicket.submit') }).click();
-    return { ...fields, status: await edge(host.panel.locator('[part~="header"] [part~="status"]')), reply: await edge(host.panel.getByLabel(copy('thread.replyLabel'))) };
+    await host.panel.getByRole('button', { name: copy('newTicket.sent.view') }).click(); // from the confirmation (ADR-0107 point 9)
+    const status = await edge(host.panel.locator('[part~="header"] [part~="status"]'));
+    await host.panel.getByRole('button', { name: copy('thread.reply'), exact: true }).click();
+    return { ...fields, status, reply: await edge(host.panel.getByLabel(copy('thread.replyLabel'))) };
   }
 
   test('the default look: the edges of fields, selects and status labels read at 3:1 against the surface (WCAG 1.4.11)', async ({ host }) => {
@@ -170,6 +231,7 @@ test.describe('the panel at every size', () => {
     await host.panel.getByLabel(copy('newTicket.subject')).fill('Cambio de administrador');
     await host.panel.getByLabel(copy('newTicket.message')).fill('Quiero cambiar el administrador de la cuenta.');
     await host.panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+    await host.panel.getByRole('button', { name: copy('newTicket.sent.view') }).click(); // from the confirmation (ADR-0107 point 9)
     const label = host.panel.locator('[part~="header"] [part~="status"]');
     await expect(label).toBeVisible();
     await expect(label).not.toHaveCSS('background-color', 'rgb(17, 24, 39)');

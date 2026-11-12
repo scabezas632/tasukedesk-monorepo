@@ -323,7 +323,16 @@
     "TICKET_TAG_LIMIT_REACHED": "A ticket has at most 50 tags.",
     "COMPANY_TAG_NOT_AVAILABLE": "Only active tags of the product can be added.",
     "COMPANY_TAG_LIMIT_REACHED": "A company has at most 50 tags in each product.",
-    "AUTOMATION_RULE_TAG_UNAVAILABLE": "The rule names a tag that is no longer active. Choose an active tag."
+    "AUTOMATION_RULE_TAG_UNAVAILABLE": "The rule names a tag that is no longer active. Choose an active tag.",
+    "WIDGET_LOGO_TOO_LARGE": "The logo is too heavy: up to 256 KB.",
+    "UNSUPPORTED_WIDGET_LOGO_TYPE": "That format cannot be used for the logo: use PNG, WebP or JPEG.",
+    "WIDGET_LOGO_DIMENSIONS_TOO_LARGE": "The logo is too big: up to 1024 px on its longer side.",
+    "WIDGET_LOGO_ANIMATED": "The logo cannot be animated: upload a still image.",
+    "INVALID_WIDGET_LOGO_IMAGE": "We could not read that image. Try another PNG, WebP or JPEG file.",
+    "WIDGET_LOGO_NOT_FOUND": "That logo is no longer there. Reload the page.",
+    "LENGTH_REQUIRED": "The file could not be sent. Try again.",
+    "WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT": "Some colours do not have enough contrast. Fix them or use the colour suggested beside each one.",
+    "WIDGET_APPEARANCE_BREAKS_PRODUCTS": "This change leaves products that inherit these colours without enough contrast. Fix the colour or customize those products first."
   },
   "errorPage": {
     "notFound": {
@@ -1123,6 +1132,11 @@
       "off": "Off",
       "configured": "Configured",
       "unavailable": "Unavailable"
+    },
+    "colorField": {
+      "picker": "Pick {label} with the color picker",
+      "invalid": "Enter a color as #rrggbb, for example #1e3a8a.",
+      "suggest": "Use {value}"
     }
   },
   "shell": {
@@ -1156,6 +1170,7 @@
       "automations": "Automations",
       "mailbox": "Mailbox",
       "slack": "Slack",
+      "widget": "Widget",
       "quickReplies": "Quick replies",
       "tags": "Tags"
     },
@@ -1167,6 +1182,7 @@
         "migration": "Migration"
       },
       "products": "Products",
+      "widgetAppearance": "Widget appearance",
       "agents": "Agents",
       "apiKeys": "API keys",
       "identityProviders": "Identity providers",
@@ -2928,6 +2944,186 @@
       "restoreTitle": "Restore {tag}",
       "restoreText": "The tag is offered again, with its name and color.",
       "restoreSubmit": "Restore tag"
+    },
+    "widget": {
+      "title": "Widget",
+      "description": "How support looks inside your site. Whatever your site sets with CSS or attributes takes precedence over what you choose here.",
+      "save": "Save changes",
+      "unsaved": "Unsaved changes",
+      "saved": "Widget appearance saved.",
+      "fixFirst": "Check the marked fields: they cannot be saved as they are.",
+      "inherit": {
+        "organization": "Inherited from the organization",
+        "default": "Tasuke value",
+        "customize": "Customize",
+        "customizeOf": "Customize: {label}",
+        "reset": "Inherit again",
+        "resetOf": "Inherit again: {label}",
+        "useDefault": "Use the Tasuke value",
+        "useDefaultOf": "Use the Tasuke value: {label}",
+        "custom": "Customized for this product"
+      },
+      "brand": {
+        "title": "Brand",
+        "purpose": "The logo in the header and the pieces of the Tasuke brand.",
+        "logoHint": "PNG, WebP or JPEG, up to 256 KB. Shown at most 32 px high. SVG is not accepted.",
+        "logo": {
+          "light": "Logo for the light theme",
+          "dark": "Logo for the dark theme",
+          "darkFallback": "If you do not upload one, the light theme logo is used.",
+          "none": "No logo: the header shows the product name.",
+          "alt": "{label}, as it looks in the header",
+          "upload": "Upload logo",
+          "uploadOf": "Upload logo: {label}",
+          "replace": "Replace",
+          "replaceOf": "Replace: {label}",
+          "remove": "Remove",
+          "removeOf": "Remove: {label}",
+          "uploaded": "Logo saved.",
+          "removed": "Logo removed."
+        },
+        "tasu": {
+          "label": "Show Tasu",
+          "hint": "In the empty and error states."
+        },
+        "seal": {
+          "label": "Show the 済 seal",
+          "hint": "On solved requests; the status still says it in words."
+        },
+        "shown": "Shown",
+        "hidden": "Hidden"
+      },
+      "colors": {
+        "title": "Colours",
+        "purpose": "Each pair is checked on save: 4.5:1 for text and 3:1 for edges.",
+        "themes": "Theme of the colours",
+        "light": "Light",
+        "dark": "Dark",
+        "reset": "Restore the Tasuke palette",
+        "customize": "Customize colors",
+        "customizeOf": "Customize colors for the {theme} theme",
+        "role": {
+          "accent": {
+            "label": "Accent",
+            "hint": "Buttons, links and focus."
+          },
+          "accentInk": {
+            "label": "Ink on the accent",
+            "hint": "The text of the buttons."
+          },
+          "headerBackground": {
+            "label": "Header background",
+            "hint": "Unless customized, the accent."
+          },
+          "headerInk": {
+            "label": "Header ink",
+            "hint": "Unless customized, the ink on the accent."
+          },
+          "ink": {
+            "label": "Ink",
+            "hint": "The main text."
+          },
+          "surface": {
+            "label": "Surface",
+            "hint": "The ground of cards and fields."
+          },
+          "edge": {
+            "label": "Edge",
+            "hint": "Fields and status tags."
+          }
+        },
+        "pass": "Meets the contrast",
+        "pending": "Checked on save.",
+        "fail": "{ratio}:1, needs {required}:1",
+        "refused": "Not enough contrast: {pairs}.",
+        "pair": {
+          "ink/surface": "the ink on the surface",
+          "accentInk/accent": "the ink on the accent",
+          "accent/surface": "the accent on the surface",
+          "headerInk/headerBackground": "the header ink on its background",
+          "ink/statusTint": "the ink on the status tint",
+          "edge/surface": "the edge on the surface"
+        },
+        "recheck": "Saving checks every pair again: the accent also paints the header and the status tint."
+      },
+      "shape": {
+        "title": "Shape and type",
+        "purpose": "Corners and typeface of the widget.",
+        "radius": "Corner radius",
+        "radiusHint": "In px, from 0 to 24.",
+        "radiusValue": "{value} px",
+        "radiusInvalid": "Enter a whole number from 0 to 24.",
+        "font": "Typeface",
+        "fontOption": {
+          "brand": {
+            "label": "Tasuke",
+            "hint": "Plus Jakarta Sans, bundled with the widget."
+          },
+          "host": {
+            "label": "Your site's",
+            "hint": "The typeface of the page that shows the widget."
+          }
+        },
+        "fontSample": "Aa · Support"
+      },
+      "mode": {
+        "title": "Mode",
+        "purpose": "How the messages of a request are shown and which theme the widget opens with.",
+        "variant": "Messages of a request",
+        "variantOption": {
+          "case": {
+            "label": "Case",
+            "hint": "Cards and “Reply”."
+          },
+          "chat": {
+            "label": "Chat",
+            "hint": "Bubbles and an open field."
+          }
+        },
+        "theme": "Default theme",
+        "themeOption": {
+          "light": "Light",
+          "dark": "Dark",
+          "auto": "Automatic (follows the visitor's system)"
+        }
+      },
+      "preview": {
+        "title": "Preview",
+        "purpose": "How your customers will see it, with the unsaved changes. Tasu and the seal show in the empty, error and solved states.",
+        "views": "Screen of the preview",
+        "home": "Home",
+        "thread": "Request",
+        "summary": "Preview of the {view} screen in the {theme} theme and {variant} mode: header {header} with ink {headerInk}, accent {accent}, corners of {radius} px.",
+        "sample": {
+          "support": "Support",
+          "greeting": "Hi, how can we help you?",
+          "expectation": "Write to us any time; the answers stay here.",
+          "waiting": "Waiting for your answer",
+          "subject": "I cannot download the October invoice",
+          "asked": "Support asked you for something · 3 Nov",
+          "open": "View and reply",
+          "new": "New request",
+          "recent": "Your requests",
+          "recentSubject": "Change the billing e-mail",
+          "recentMeta": "#1039 · In progress · 1 Nov",
+          "case": "Request #1042",
+          "status": "Waiting for your answer",
+          "customer": "You wrote · 3 Nov, 10:12",
+          "customerText": "The October invoice button does nothing.",
+          "agent": "Support answered · 3 Nov, 11:40",
+          "agentText": "Could you tell us which browser you are using?",
+          "reply": "Reply",
+          "composer": "Write your answer"
+        }
+      }
+    },
+    "orgWidget": {
+      "title": "Widget appearance",
+      "description": "The appearance every product inherits. Each product can customize its own in Channels › Widget.",
+      "previewName": "Your product",
+      "breaks": {
+        "pair": "{pair} in the {theme} theme"
+      }
     }
   },
   "platform": {
@@ -3382,6 +3578,10 @@
         "title": "UiInput",
         "text": "A field with its label above it; the error is a sentence tied to the control, not a color."
       },
+      "ui-color-field": {
+        "title": "UiColorField",
+        "text": "A color as hex text (#rrggbb), the accessible source, with a swatch that opens the browser's picker. Leaving the field writes it in lower case; the contrast line has words and a mark, and a suggestion writes the passing color."
+      },
       "ui-select": {
         "title": "UiSelect",
         "text": "A native list with its label; the compact variant hides the label visually and keeps it for screen readers. An option can be disabled, the list can be described by a text and, controlled, it goes back to its value until the model changes."
@@ -3393,6 +3593,10 @@
       "ui-checkbox": {
         "title": "UiCheckbox",
         "text": "A native checkbox with its label."
+      },
+      "ui-switch": {
+        "title": "UiSwitch",
+        "text": "An option that is on or off and shows at once: a button with the switch role, its visible label and a 44 px target. The state is said by the position, a mark and aria-checked, never by color alone."
       },
       "ui-dialog": {
         "title": "UiDialog",
@@ -3529,7 +3733,11 @@
       "controlled": "Controlled: goes back to its value",
       "severalChosen": "Several chosen",
       "maxReached": "With the maximum chosen",
-      "linkForm": "A link in a button’s shape: a full navigation"
+      "linkForm": "A link in a button’s shape: a full navigation",
+      "passes": "Meets contrast",
+      "withSuggestion": "No contrast, with a suggestion",
+      "switchOn": "On",
+      "switchOff": "Off"
     },
     "button": {
       "label": "Save changes",
@@ -3562,6 +3770,19 @@
     },
     "checkbox": {
       "label": "Include other open tickets"
+    },
+    "colorField": {
+      "label": "Accent",
+      "hint": "The color of the widget's buttons and links.",
+      "edgeLabel": "Edge",
+      "pass": "Meets 4.5:1",
+      "fail": "1.6:1, needs 3:1",
+      "error": "The edge does not stand out from the surface."
+    },
+    "switch": {
+      "label": "Show Tasu",
+      "sealLabel": "済 seal on solved requests",
+      "hint": "When off, the status still says in words that the request is solved."
     },
     "dialog": {
       "open": "Open the dialog",

@@ -11,12 +11,16 @@ export const sectionNav = (page: Page): Locator => page.locator('[data-part="sec
 const SECTION_OF: Readonly<Record<string, string>> = {
   statuses: 'tickets', workflow: 'tickets', topics: 'tickets', sla: 'tickets', automations: 'tickets',
   replies: 'replies', quickReplies: 'replies',
-  mailbox: 'channels', slack: 'channels',
+  mailbox: 'channels', slack: 'channels', widget: 'channels',
   satisfactionSurvey: 'satisfaction', satisfactionReport: 'satisfaction',
   identityProviders: 'access', apiKeys: 'access',
   mailboxes: 'integrations',
   zendeskImport: 'migration',
+  widgetAppearance: 'products',
 };
+
+/** The sections named as their first page is («Productos»), not under `shell.<area>.sections`. */
+const SECTION_LABEL: Readonly<Record<string, string>> = { products: 'shell.platform.products' };
 
 /**
  * Goes to a configuration page from the rail: its section's link, then the page in the section's sub-navigation. For an agent who sees one page of the section there is no
@@ -25,7 +29,7 @@ const SECTION_OF: Readonly<Record<string, string>> = {
 export async function openFromRail(page: Page, area: 'product' | 'platform', entry: string, { single = false }: { single?: boolean } = {}): Promise<void> {
   const section = SECTION_OF[entry];
   const rail = area === 'product' ? productSection(page) : platformSection(page);
-  await rail.getByRole('link', { name: message(section === undefined ? `shell.${area}.${entry}` : `shell.${area}.sections.${section}`), exact: true }).click();
+  await rail.getByRole('link', { name: message(section === undefined ? `shell.${area}.${entry}` : (SECTION_LABEL[section] ?? `shell.${area}.sections.${section}`)), exact: true }).click();
   if (section === undefined || single) return;
   await sectionNav(page).getByRole('link', { name: message(`shell.${area}.${entry}`), exact: true }).click();
 }

@@ -14,12 +14,13 @@ for (const lang of ['es', 'en'] as const satisfies readonly Locale[]) {
         await expect(panel.getByText(t('myTickets.emptyTitle'))).toBeVisible();
       });
 
-      await test.step('the customer opens a request and lands on it', async () => {
+      await test.step('the customer opens a request and opens it from the confirmation', async () => {
         await panel.getByRole('button', { name: t('myTickets.newTicket') }).click();
         await expect(panel.getByLabel(t('newTicket.subject'))).toBeFocused();
         await panel.getByLabel(t('newTicket.subject')).fill('No puedo subir el libro de obra');
         await panel.getByLabel(t('newTicket.message')).fill('Desde el celular se queda cargando.');
         await panel.getByRole('button', { name: t('newTicket.submit') }).click();
+        await panel.getByRole('button', { name: t('newTicket.sent.view') }).click(); // from the confirmation (ADR-0107 point 9)
         await expect(panel.locator('[part~="letter-customer"]')).toContainText('Desde el celular se queda cargando.');
         await expect(panel.getByRole('heading', { name: t('thread.you') })).toBeVisible();
       });
@@ -30,25 +31,30 @@ for (const lang of ['es', 'en'] as const satisfies readonly Locale[]) {
 
       await test.step('Support answers and the customer reads it from the list', async () => {
         await host.control(`/tickets/${ticketId}/support-reply`, { body: '¿Qué versión de la aplicación tienes?' });
-        await panel.getByRole('button', { name: t('launcher.back') }).click();
+        await panel.getByRole('button', { name: t('launcher.back'), exact: true }).click();
         await panel.getByRole('button', { name: new RegExp(number) }).click();
         await expect(panel.locator('[part~="letter-support"]')).toContainText('¿Qué versión de la aplicación tienes?');
-        await expect(panel.locator('[part~="letter"] h3')).toHaveText([t('thread.you'), t('thread.support')]);
+        await expect(panel.locator('[part~="letter"] h4')).toHaveText([t('thread.you'), t('thread.support')]);
       });
 
-      await test.step('the customer replies in place', async () => {
+      await test.step('the customer replies from the reply view, and is back on the request', async () => {
+        await panel.getByRole('button', { name: t('thread.reply'), exact: true }).click();
+        await expect(launcher.locator('#launcher-title')).toHaveText(t('thread.reply'));
         await panel.getByLabel(t('thread.replyLabel')).fill('La 4.12.0 en Android.');
         await panel.getByRole('button', { name: t('thread.send') }).click();
         await expect(panel.locator('[part~="letter"]')).toHaveCount(3);
         await expect(panel.locator('[part~="letter"]').last()).toContainText('La 4.12.0 en Android.');
         await expect(panel.getByRole('status').filter({ hasText: t('thread.sent') })).toBeVisible();
-        await expect(panel.getByLabel(t('thread.replyLabel'))).toHaveValue('');
+        await expect(panel.getByLabel(t('thread.replyLabel'))).toHaveCount(0);
+        await expect(panel.getByRole('button', { name: t('thread.reply'), exact: true })).toBeFocused();
+        await expect(launcher.locator('#launcher-title')).toHaveText(t('launcher.title'));
       });
 
       expect((await host.events()).map((event) => event.type)).toEqual([
         'tasuke:new-ticket-requested',
         'tasuke:ticket-created',
-        'tasuke:ticket-selected',
+        'tasuke:ticket-selected', // «Ver la consulta» on the confirmation
+        'tasuke:ticket-selected', // the request, from the list
         'tasuke:reply-sent',
       ]);
     });

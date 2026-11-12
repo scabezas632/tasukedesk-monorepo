@@ -568,3 +568,33 @@ export {
 export type { AutomationNoticePlaceholder } from './automation-notice-placeholders.js';
 export { MESSAGE_BODY_FORMATS } from './message-markdown.js';
 export type { MessageBodyFormat } from './message-markdown.js';
+export {
+  MAX_WIDGET_RADIUS,
+  organizationWidgetAppearanceSchema,
+  productWidgetAppearanceSchema,
+  publicWidgetAppearanceSchema,
+  resolvedWidgetAppearanceSchema,
+  widgetAppearanceBreaksProductsProblemSchema,
+  widgetAppearanceContrastProblemSchema,
+  widgetAppearanceLevelSchema,
+  widgetAppearanceOptionsSchema,
+  widgetContrastPairSchema,
+  widgetContrastViolationSchema,
+  widgetFontSchema,
+  widgetThemeSchema,
+  widgetVariantSchema,
+} from './widget-appearance.js';
+export type {
+  OrganizationWidgetAppearance,
+  ProductWidgetAppearance,
+  PublicWidgetAppearance,
+  ResolvedWidgetAppearance,
+  WidgetAppearanceBreaksProductsProblem,
+  WidgetAppearanceContrastProblem,
+  WidgetAppearanceLevel,
+  WidgetAppearanceOptions,
+  WidgetContrastViolation,
+  WidgetFont,
+  WidgetTheme,
+  WidgetVariant,
+} from './widget-appearance.js';

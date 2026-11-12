@@ -323,7 +323,16 @@
     "TICKET_TAG_LIMIT_REACHED": "Un ticket tiene como máximo 50 etiquetas.",
     "COMPANY_TAG_NOT_AVAILABLE": "Solo se agregan etiquetas activas del producto.",
     "COMPANY_TAG_LIMIT_REACHED": "Una empresa tiene como máximo 50 etiquetas en cada producto.",
-    "AUTOMATION_RULE_TAG_UNAVAILABLE": "La regla nombra una etiqueta que ya no está activa. Elige una etiqueta activa."
+    "AUTOMATION_RULE_TAG_UNAVAILABLE": "La regla nombra una etiqueta que ya no está activa. Elige una etiqueta activa.",
+    "WIDGET_LOGO_TOO_LARGE": "El logotipo pesa demasiado: hasta 256 KB.",
+    "UNSUPPORTED_WIDGET_LOGO_TYPE": "Ese formato no sirve para el logotipo: usa PNG, WebP o JPEG.",
+    "WIDGET_LOGO_DIMENSIONS_TOO_LARGE": "El logotipo es demasiado grande: hasta 1024 px en el lado mayor.",
+    "WIDGET_LOGO_ANIMATED": "El logotipo no puede ser animado: sube una imagen fija.",
+    "INVALID_WIDGET_LOGO_IMAGE": "No pudimos leer esa imagen. Prueba con otro archivo PNG, WebP o JPEG.",
+    "WIDGET_LOGO_NOT_FOUND": "Ese logotipo ya no está. Recarga la página.",
+    "LENGTH_REQUIRED": "No se pudo enviar el archivo. Inténtalo de nuevo.",
+    "WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT": "Algunos colores no tienen contraste suficiente. Corrígelos o usa el color sugerido junto a cada uno.",
+    "WIDGET_APPEARANCE_BREAKS_PRODUCTS": "Este cambio deja sin contraste suficiente a productos que heredan estos colores. Corrige el color o personaliza esos productos primero."
   },
   "errorPage": {
     "notFound": {
@@ -1123,6 +1132,11 @@
       "off": "Apagado",
       "configured": "Configurado",
       "unavailable": "No disponible"
+    },
+    "colorField": {
+      "picker": "Elegir {label} en el selector de color",
+      "invalid": "Escribe un color en formato #rrggbb, por ejemplo #1e3a8a.",
+      "suggest": "Usar {value}"
     }
   },
   "shell": {
@@ -1156,6 +1170,7 @@
       "automations": "Automatizaciones",
       "mailbox": "Casilla de correo",
       "slack": "Slack",
+      "widget": "Widget",
       "quickReplies": "Respuestas rápidas",
       "tags": "Etiquetas"
     },
@@ -1167,6 +1182,7 @@
         "migration": "Migración"
       },
       "products": "Productos",
+      "widgetAppearance": "Apariencia del widget",
       "agents": "Agentes",
       "apiKeys": "Claves de API",
       "identityProviders": "Proveedores de identidad",
@@ -2928,6 +2944,186 @@
       "restoreTitle": "Restaurar {tag}",
       "restoreText": "La etiqueta vuelve a ofrecerse con su nombre y su color.",
       "restoreSubmit": "Restaurar etiqueta"
+    },
+    "widget": {
+      "title": "Widget",
+      "description": "Cómo se ve el soporte dentro de tu sitio. Lo que tu sitio defina con CSS o atributos tiene prioridad sobre lo que elijas aquí.",
+      "save": "Guardar cambios",
+      "unsaved": "Cambios sin guardar",
+      "saved": "Apariencia del widget guardada.",
+      "fixFirst": "Revisa los campos marcados: así no se pueden guardar.",
+      "inherit": {
+        "organization": "Heredado de la organización",
+        "default": "Valor de Tasuke",
+        "customize": "Personalizar",
+        "customizeOf": "Personalizar: {label}",
+        "reset": "Volver a heredar",
+        "resetOf": "Volver a heredar: {label}",
+        "useDefault": "Usar el valor de Tasuke",
+        "useDefaultOf": "Usar el valor de Tasuke: {label}",
+        "custom": "Personalizado para este producto"
+      },
+      "brand": {
+        "title": "Marca",
+        "purpose": "El logotipo que aparece en el encabezado y las piezas de la marca Tasuke.",
+        "logoHint": "PNG, WebP o JPEG, hasta 256 KB. Se muestra a 32 px de alto como máximo. No se aceptan SVG.",
+        "logo": {
+          "light": "Logotipo para tema claro",
+          "dark": "Logotipo para tema oscuro",
+          "darkFallback": "Si no subes uno, se usa el del tema claro.",
+          "none": "Sin logotipo: el encabezado muestra el nombre del producto.",
+          "alt": "{label}, como se ve en el encabezado",
+          "upload": "Subir logotipo",
+          "uploadOf": "Subir logotipo: {label}",
+          "replace": "Reemplazar",
+          "replaceOf": "Reemplazar: {label}",
+          "remove": "Quitar",
+          "removeOf": "Quitar: {label}",
+          "uploaded": "Logotipo guardado.",
+          "removed": "Logotipo quitado."
+        },
+        "tasu": {
+          "label": "Mostrar a Tasu",
+          "hint": "En los estados vacío y de error."
+        },
+        "seal": {
+          "label": "Mostrar el sello 済",
+          "hint": "En las consultas resueltas; el estado lo sigue diciendo con texto."
+        },
+        "shown": "Se muestra",
+        "hidden": "No se muestra"
+      },
+      "colors": {
+        "title": "Colores",
+        "purpose": "Cada par se comprueba al guardar: 4,5:1 para el texto y 3:1 para los bordes.",
+        "themes": "Tema de los colores",
+        "light": "Claro",
+        "dark": "Oscuro",
+        "reset": "Restablecer la paleta Tasuke",
+        "customize": "Personalizar colores",
+        "customizeOf": "Personalizar colores del tema {theme}",
+        "role": {
+          "accent": {
+            "label": "Acento",
+            "hint": "Botones, enlaces y foco."
+          },
+          "accentInk": {
+            "label": "Tinta sobre el acento",
+            "hint": "El texto de los botones."
+          },
+          "headerBackground": {
+            "label": "Fondo del encabezado",
+            "hint": "Sin personalizar, es el acento."
+          },
+          "headerInk": {
+            "label": "Tinta del encabezado",
+            "hint": "Sin personalizar, es la tinta sobre el acento."
+          },
+          "ink": {
+            "label": "Tinta",
+            "hint": "El texto principal."
+          },
+          "surface": {
+            "label": "Superficie",
+            "hint": "El fondo de tarjetas y campos."
+          },
+          "edge": {
+            "label": "Borde",
+            "hint": "Campos y etiquetas de estado."
+          }
+        },
+        "pass": "Cumple el contraste",
+        "pending": "Se comprueba al guardar.",
+        "fail": "{ratio}:1, necesita {required}:1",
+        "refused": "No tiene contraste suficiente: {pairs}.",
+        "pair": {
+          "ink/surface": "la tinta sobre la superficie",
+          "accentInk/accent": "la tinta sobre el acento",
+          "accent/surface": "el acento sobre la superficie",
+          "headerInk/headerBackground": "la tinta del encabezado sobre su fondo",
+          "ink/statusTint": "la tinta sobre el tinte de estado",
+          "edge/surface": "el borde sobre la superficie"
+        },
+        "recheck": "Al guardar se vuelven a comprobar todos los pares: el acento también pinta el encabezado y el tinte de estado."
+      },
+      "shape": {
+        "title": "Forma y texto",
+        "purpose": "Esquinas y tipografía del widget.",
+        "radius": "Radio de las esquinas",
+        "radiusHint": "En px, de 0 a 24.",
+        "radiusValue": "{value} px",
+        "radiusInvalid": "Escribe un número entero de 0 a 24.",
+        "font": "Tipografía",
+        "fontOption": {
+          "brand": {
+            "label": "Tasuke",
+            "hint": "Plus Jakarta Sans, incluida en el widget."
+          },
+          "host": {
+            "label": "La de tu sitio",
+            "hint": "La tipografía de la página que muestra el widget."
+          }
+        },
+        "fontSample": "Aa · Soporte"
+      },
+      "mode": {
+        "title": "Modo",
+        "purpose": "Cómo se muestran los mensajes de una consulta y con qué tema se abre el widget.",
+        "variant": "Mensajes de una consulta",
+        "variantOption": {
+          "case": {
+            "label": "Caso",
+            "hint": "Tarjetas y «Responder»."
+          },
+          "chat": {
+            "label": "Chat",
+            "hint": "Burbujas y campo abierto."
+          }
+        },
+        "theme": "Tema por defecto",
+        "themeOption": {
+          "light": "Claro",
+          "dark": "Oscuro",
+          "auto": "Automático (según el sistema del visitante)"
+        }
+      },
+      "preview": {
+        "title": "Vista previa",
+        "purpose": "Así lo verán tus clientes, con los cambios sin guardar. Tasu y el sello se ven en los estados vacío, error y resuelta.",
+        "views": "Pantalla de la vista previa",
+        "home": "Inicio",
+        "thread": "Consulta",
+        "summary": "Vista previa de la pantalla {view} en tema {theme} y modo {variant}: encabezado {header} con tinta {headerInk}, acento {accent}, esquinas de {radius} px.",
+        "sample": {
+          "support": "Soporte",
+          "greeting": "Hola, ¿en qué te podemos ayudar?",
+          "expectation": "Escríbenos cuando quieras; las respuestas quedan guardadas aquí.",
+          "waiting": "Espera tu respuesta",
+          "subject": "No puedo descargar la factura de octubre",
+          "asked": "Soporte te pidió un dato · 3 nov",
+          "open": "Ver y responder",
+          "new": "Nueva consulta",
+          "recent": "Tus consultas",
+          "recentSubject": "Cambiar el correo de facturación",
+          "recentMeta": "#1039 · En curso · 1 nov",
+          "case": "Consulta #1042",
+          "status": "Esperamos tu respuesta",
+          "customer": "Tú escribiste · 3 nov, 10:12",
+          "customerText": "El botón de la factura de octubre no hace nada.",
+          "agent": "Soporte respondió · 3 nov, 11:40",
+          "agentText": "¿Nos confirmas desde qué navegador lo intentas?",
+          "reply": "Responder",
+          "composer": "Escribe tu respuesta"
+        }
+      }
+    },
+    "orgWidget": {
+      "title": "Apariencia del widget",
+      "description": "La apariencia que heredan todos los productos. Cada producto puede personalizar lo suyo en Canales › Widget.",
+      "previewName": "Tu producto",
+      "breaks": {
+        "pair": "{pair} en el tema {theme}"
+      }
     }
   },
   "platform": {
@@ -3382,6 +3578,10 @@
         "title": "UiInput",
         "text": "Un campo con su etiqueta encima; el error es una frase atada al control, no un color."
       },
+      "ui-color-field": {
+        "title": "UiColorField",
+        "text": "Un color como texto hexadecimal (#rrggbb), que es la fuente accesible, con una muestra que abre el selector del navegador. Al salir del campo se escribe en minúsculas; la línea de contraste lleva palabras y una marca, y una sugerencia escribe el color que cumple."
+      },
       "ui-select": {
         "title": "UiSelect",
         "text": "Una lista nativa con su etiqueta; la variante compacta oculta la etiqueta a la vista y la deja a los lectores de pantalla. Una opción puede estar desactivada, la lista puede estar descrita por un texto y, controlada, vuelve a su valor hasta que el modelo cambie."
@@ -3393,6 +3593,10 @@
       "ui-checkbox": {
         "title": "UiCheckbox",
         "text": "Una casilla nativa con su etiqueta."
+      },
+      "ui-switch": {
+        "title": "UiSwitch",
+        "text": "Una opción encendida o apagada que se ve al instante: un botón con el rol de interruptor, su etiqueta visible y un objetivo de 44 px. El estado se dice con la posición, una marca y aria-checked, nunca solo con color."
       },
       "ui-dialog": {
         "title": "UiDialog",
@@ -3529,7 +3733,11 @@
       "controlled": "Controlada: vuelve a su valor",
       "severalChosen": "Varias elegidas",
       "maxReached": "Con el máximo elegido",
-      "linkForm": "Enlace con forma de botón: una navegación completa"
+      "linkForm": "Enlace con forma de botón: una navegación completa",
+      "passes": "Cumple el contraste",
+      "withSuggestion": "Sin contraste, con una sugerencia",
+      "switchOn": "Encendido",
+      "switchOff": "Apagado"
     },
     "button": {
       "label": "Guardar cambios",
@@ -3562,6 +3770,19 @@
     },
     "checkbox": {
       "label": "Incluir otros tickets abiertos"
+    },
+    "colorField": {
+      "label": "Acento",
+      "hint": "El color de los botones y enlaces del widget.",
+      "edgeLabel": "Borde",
+      "pass": "Cumple 4,5:1",
+      "fail": "1,6:1, necesita 3:1",
+      "error": "El borde no se distingue de la superficie."
+    },
+    "switch": {
+      "label": "Mostrar a Tasu",
+      "sealLabel": "Sello 済 en las consultas resueltas",
+      "hint": "Si lo apagas, el estado sigue diciendo con texto que la consulta está resuelta."
     },
     "dialog": {
       "open": "Abrir el diálogo",

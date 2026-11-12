@@ -66,6 +66,13 @@ function palette(block: string, fixedFrom: string) {
     edge: neutral('--_edge'),
     sunken: neutral('--_sunken'),
     hover: neutral('--_hover'),
+    ground: neutral('--_ground'),
+    // ADR-0107 point 3: the tint of the one status that asks something of the customer, the accent mixed into the surface.
+    statusTint: mix(accent, surface, share(value(base, '--_status-tint'), '--_accent', '--_surface')),
+    // ADR-0107 point 2: with no --tasuke-header-* the header is the accent with its ink.
+    headerBg: accent,
+    headerInk: accentInk,
+    headerHover: mix(accentInk, accent, share(value(base, '--_header-hover'), '--_header-ink', '--_header-bg')),
     accentHover: mix(accent, ink, share(value(base, '--_accent-hover'), '--_accent', '--_ink')),
     selection: mix(accent, surface, share(value(declarations('::selection'), 'background'), '--_accent', '--_surface')),
   };
@@ -80,9 +87,10 @@ const PAIRS: ReadonlyArray<readonly [keyof Palette, keyof Palette, string, numbe
   ['ink', 'surface', 'text', TEXT],
   ['ink', 'sunken', 'text in a sunken block', TEXT],
   ['ink', 'hover', 'text on a hovered row', TEXT],
-  ['surface', 'ink', 'the inverted status label', TEXT],
+  ['ink', 'ground', 'text on the ground of the panel', TEXT],
+  ['ink', 'statusTint', 'the status that waits for the customer', TEXT],
   ['accent', 'surface', 'a link', TEXT],
-  ['accent', 'sunken', 'the back link in the launcher', TEXT],
+  ['accent', 'ground', 'a link on the ground of the panel', TEXT],
   ['accent', 'hover', 'a link on a hovered row', TEXT],
   ['accentInk', 'accent', 'text on an action', TEXT],
   ['accentInk', 'accentHover', 'text on a hovered action', TEXT],
@@ -91,8 +99,14 @@ const PAIRS: ReadonlyArray<readonly [keyof Palette, keyof Palette, string, numbe
   ['muted', 'surface', 'muted text', TEXT],
   ['muted', 'sunken', 'muted text in a sunken block', TEXT],
   ['muted', 'hover', 'muted text on a hovered row', TEXT],
+  ['muted', 'ground', 'muted text on the ground of the panel', TEXT],
+  ['headerInk', 'headerBg', 'the text of the header', TEXT],
+  ['headerInk', 'headerHover', 'a hovered button in the header', TEXT],
+  ['headerInk', 'headerBg', 'the focus ring in the header', GRAPHIC],
   ['ink', 'selection', 'selected text', TEXT],
   ['edge', 'surface', 'the edge of a field', GRAPHIC],
+  ['edge', 'ground', 'the edge of a field on the ground of the panel', GRAPHIC],
+  ['accent', 'statusTint', 'the edge of the status that waits for the customer', GRAPHIC],
   ['seal', 'surface', 'the solved seal', GRAPHIC],
   ['accent', 'surface', 'the focus ring', GRAPHIC],
 ];
@@ -121,6 +135,7 @@ describe('themes', () => {
     ]);
   });
 
+  // ADR-0107 point 19: the product's appearance sits between the two (appearance-sheet.ts), so the host's value still wins over it.
   it('let the public properties win in every theme: a theme changes only the defaults', () => {
     for (const [token, fallback] of [
       ['--_accent', '--tasuke-accent'],
@@ -128,10 +143,31 @@ describe('themes', () => {
       ['--_ink', '--tasuke-ink'],
       ['--_surface', '--tasuke-surface'],
     ] as const) {
-      expect(value(light, token)).toBe(`var(${fallback}, var(--_default-${fallback.replace('--tasuke-', '')}))`);
+      const role = fallback.replace('--tasuke-', '');
+      expect(value(light, token)).toBe(`var(${fallback}, var(--_product-${role}, var(--_default-${role})))`);
       expect(dark, token).not.toMatch(new RegExp(`${token}:`));
     }
     expect(dark).not.toContain('--tasuke-');
+  });
+
+  // ADR-0107 point 15: two public properties for the header, defaulting to the accent and its ink; a plain header is `--tasuke-header-bg: var(--tasuke-surface)`.
+  it('fill the header with the accent and its ink unless the host sets --tasuke-header-bg and --tasuke-header-ink', () => {
+    expect(value(light, '--_header-bg')).toBe('var(--tasuke-header-bg, var(--_product-header-bg, var(--_accent)))');
+    expect(value(light, '--_header-ink')).toBe('var(--tasuke-header-ink, var(--_product-header-ink, var(--_accent-ink)))');
+    expect(dark).not.toMatch(/--_header-/);
+  });
+
+  // ADR-0107 point 7: cards 16 and controls 12 on the Tasuke radius of 10, both derived from --tasuke-radius, so a square host (0) stays square.
+  it('derive the radius of cards and controls from --tasuke-radius', () => {
+    expect(value(light, '--_radius')).toBe('var(--tasuke-radius, var(--_product-radius, 10px))');
+    expect(value(light, '--_radius-card')).toBe('min(var(--_radius) * 1.6, var(--_radius) + 6px)');
+    expect(value(light, '--_radius-control')).toBe('min(var(--_radius) * 1.2, var(--_radius) + 2px)');
+  });
+
+  // ADR-0107 point 7: two levels of depth, a raised card (the home card, the case card) and a flat one; both cast the shadow ink of the theme.
+  it('give cards two levels of depth, raised and flat', () => {
+    expect(value(light, '--_elevation-raised')).toMatch(/--_shadow-ink/);
+    expect(value(light, '--_elevation-flat')).toBe('0 0 0 1px var(--_line)');
   });
 
   it('share one dark fragment between theme="dark" and theme="auto" on a dark system, with no other dark rule', () => {

@@ -71,3 +71,19 @@ export const SIGNATURE_FILE_STORE = Symbol('SignatureFileStore');
 export const SIGNATURE_ATTACHMENT_DEPS = Symbol('SignatureAttachmentDeps');
 /** What products offers installation: an implementation of its `SignatureFileExpiryPreview` (ADR-0072 §10: the signature files the retention preview counts). */
 export const SIGNATURE_FILE_EXPIRY_PREVIEW = Symbol('SignatureFileExpiryPreview');
+/** What products offers installation: an implementation of its `ProductWidgetAppearances` (ADR-0107 §22: every product's own options, checked on an organization change). */
+export const PRODUCT_WIDGET_APPEARANCES = Symbol('ProductWidgetAppearances');
+/** `OrganizationWidgetAppearanceReader` (ADR-0107 §22): the organization's widget options, over installation's `WidgetAppearanceSettings`. */
+export const ORGANIZATION_WIDGET_APPEARANCE_READER = Symbol('OrganizationWidgetAppearanceReader');
+/** `WidgetAppearanceRevision` (ADR-0107 §22): the per-tenant revision a product's save bumps, kept on installation's `WidgetAppearanceSettings` document. */
+export const WIDGET_APPEARANCE_REVISION = Symbol('WidgetAppearanceRevision');
+/** The flood guard of the public widget appearance read (ADR-0107 §18), per client address: a `RateLimiter` of its own. */
+export const WIDGET_APPEARANCE_RATE_LIMITER = Symbol('WidgetAppearanceRateLimiter');
+/** `WidgetLogoStore` (ADR-0107 §21): the widget logos, in the attachments' file store, in a space of their own. */
+export const WIDGET_LOGO_STORE = Symbol('WidgetLogoStore');
+/** `WidgetLogoNormalizer` (ADR-0107 §21): the checks and the re-encoding of an uploaded logo. */
+export const WIDGET_LOGO_NORMALIZER = Symbol('WidgetLogoNormalizer');
+/** The flood guard of the public widget logos (ADR-0107 §21), per client address: a `RateLimiter` of its own. */
+export const WIDGET_LOGO_RATE_LIMITER = Symbol('WidgetLogoRateLimiter');
+/** `WidgetLogoUrls` (ADR-0107 §21): the public URL of a logo, on the API's public URL. */
+export const WIDGET_LOGO_URLS = Symbol('WidgetLogoUrls');

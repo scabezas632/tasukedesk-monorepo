@@ -5,7 +5,7 @@ import { errorKeyOf } from '../api/error-copy.js';
 import { formatDay, formatShortDay } from '../format/dates.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { theme } from '../theme/theme.js';
-import { chevron } from './icons.js';
+import { chevron, plus } from './icons.js';
 import { renderState } from './state-view.js';
 import { renderStatus } from './status-label.js';
 import { TasukeElement } from './tasuke-element.js';
@@ -20,7 +20,10 @@ type ListState =
   | { readonly kind: 'error'; readonly key: MessageKey }
   | {
       readonly kind: 'ready';
+      /** The first page: the one the groups are made of. */
       readonly items: readonly CustomerTicketListItem[];
+      /** The older pages, in the API's order, shown below the groups and never regrouped, so what the customer is reading never moves. */
+      readonly older: readonly CustomerTicketListItem[];
       readonly nextCursor: string | null;
       readonly loadingMore: boolean;
       readonly moreError: MessageKey | undefined;
@@ -28,13 +31,45 @@ type ListState =
 
 const ORIGIN_KEYS: Readonly<Record<string, MessageKey>> = { FOLLOW_UP: 'myTickets.followUp', SPLIT: 'myTickets.split' };
 
+type Category = CustomerTicketListItem['statusCategory'];
+type Group = 'waiting' | 'inProgress' | 'done';
+const GROUPS: readonly Group[] = ['waiting', 'inProgress', 'done'];
+
+/** ADR-0107 point 6: what a request asks of the customer. A category this version does not know reads as in progress (clients tolerate new enum values). */
+function groupOf(category: Category): Group {
+  switch (category) {
+    case 'WAITING_CUSTOMER':
+      return 'waiting';
+    case 'SOLVED':
+    case 'CLOSED':
+      return 'done';
+    default:
+      return 'inProgress';
+  }
+}
+
+/** How many recent requests the home shows, apart from the one it highlights. */
+const RECENT = 3;
+
+const HOW_IT_WORKS: ReadonlyArray<readonly [MessageKey, MessageKey]> = [
+  ['myTickets.steps.writeTitle', 'myTickets.steps.writeText'],
+  ['myTickets.steps.reviewTitle', 'myTickets.steps.reviewText'],
+  ['myTickets.steps.followTitle', 'myTickets.steps.followText'],
+];
+
 /**
- * «Mis consultas»: the customer's requests in this product, newest first, as a spine list: the ticket number in a fixed
- * tabular column, then what each request is. Older pages load on request with the API's cursor.
+ * «Tus consultas»: the customer's requests in this product. Two layouts (ADR-0107 point 6):
  *
- * Events: `tasuke:ticket-selected` ({ ticketId }) when a request is opened, `tasuke:new-ticket-requested` ({}) from
- * «Nueva consulta». Parts: `header`, `new-ticket`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`,
- * `ticket-subject`, `ticket-meta`, `load-more`, `state`, `tasu`.
+ * - the full list (default): the first page grouped in «Esperan tu respuesta», «En curso» and «Resueltas y cerradas», each request a flat card (a closed one dashed),
+ *   newest first inside its group; older pages load on request with the API's cursor and go below, in «Consultas anteriores», in the API's order and never
+ *   regrouped, so nothing above them moves.
+ * - `layout="home"`, the launcher's home: a raised card with the request waiting for the customer, if any, and «Nueva consulta», then up to three recent requests and
+ *   a way to all of them.
+ *
+ * With no requests yet, both explain how it works in three steps. Events: `tasuke:ticket-selected` ({ ticketId }) when a request is opened,
+ * `tasuke:new-ticket-requested` ({}) from «Nueva consulta», `tasuke:all-tickets-requested` ({}) from the home's «Ver todas tus consultas». Parts: `header`,
+ * `new-ticket`, `home-card`, `waiting-ticket`, `recent`, `all-tickets`, `ticket-group`, `older-tickets`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`, `ticket-subject`,
+ * `ticket-meta`, `load-more`, `how-it-works`, `state`, `skeleton`, `tasu`.
  */
 export class TasukeMyTickets extends TasukeElement {
   static override styles = [
@@ -47,35 +82,99 @@ export class TasukeMyTickets extends TasukeElement {
         gap: var(--_space-3);
         flex-wrap: wrap;
         padding: var(--_space-4);
-        border-bottom: 1px solid var(--_line);
       }
       .head h2 {
         font-size: 1.25rem;
       }
+      /* One column that never grows past the panel (reflow at 320 px and at 200% text). */
+      .home,
+      .home-card,
+      .groups,
+      .foot {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .home {
+        display: grid;
+        gap: var(--_space-4);
+        padding: 0 var(--_space-4) var(--_space-4);
+      }
+      .home-card {
+        display: grid;
+        gap: var(--_space-3);
+        padding: var(--_space-4);
+      }
+      .home-card .state {
+        padding: var(--_space-2) 0;
+      }
+      .wide {
+        width: 100%;
+        text-align: center;
+      }
+      .foot .quiet {
+        max-width: 100%;
+        justify-self: center;
+        text-align: center;
+      }
+      .wide svg {
+        width: 1.125rem;
+        height: 1.125rem;
+      }
+      .waiting {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        justify-items: start;
+        gap: var(--_space-1);
+        width: 100%;
+        min-height: var(--_tap);
+        padding: var(--_space-3);
+        border: 1px solid var(--_line);
+        border-radius: var(--_radius-control);
+        background: var(--_card);
+        text-align: start;
+        cursor: pointer;
+        transition: background-color 150ms var(--_ease);
+      }
+      .waiting:hover {
+        background: var(--_hover);
+      }
+      .waiting-hint {
+        color: var(--_muted);
+        font-size: 0.8125rem;
+      }
+      .section-title {
+        margin-bottom: var(--_space-2);
+        font-size: 0.875rem;
+        font-weight: 800;
+      }
+      .groups {
+        display: grid;
+        gap: var(--_space-4);
+        padding: 0 var(--_space-4) var(--_space-4);
+      }
+      .group h3 {
+        margin-bottom: var(--_space-2);
+        color: var(--_muted);
+        font-size: 0.8125rem;
+        font-weight: 800;
+      }
       ol {
         display: grid;
-        grid-template-columns: [number] max-content [main] minmax(0, 1fr) [chevron] auto;
+        gap: var(--_space-2);
         margin: 0;
         padding: 0;
         list-style: none;
       }
-      li {
-        display: grid;
-        grid-column: 1 / -1;
-        grid-template-columns: subgrid;
-        border-bottom: 1px solid var(--_line);
-      }
       .row {
         display: grid;
-        grid-column: 1 / -1;
-        grid-template-columns: subgrid;
+        grid-template-columns: max-content minmax(0, 1fr) auto;
         align-items: baseline;
-        column-gap: var(--_space-4);
+        column-gap: var(--_space-3);
         width: 100%;
         min-height: var(--_tap);
-        padding: var(--_space-3) var(--_space-4);
-        border: 0;
-        background: none;
+        padding: var(--_space-3);
+        border: 1px solid var(--_line);
+        border-radius: var(--_radius-card);
+        background: var(--_card);
         text-align: start;
         cursor: pointer;
         transition: background-color 150ms var(--_ease);
@@ -83,8 +182,10 @@ export class TasukeMyTickets extends TasukeElement {
       .row:hover {
         background: var(--_hover);
       }
-      .row:focus-visible {
-        outline-offset: -3px;
+      li[data-category='CLOSED'] .row {
+        border-style: dashed;
+        border-color: var(--_edge);
+        background: transparent;
       }
       .number {
         font-family: var(--_font-heading);
@@ -124,18 +225,55 @@ export class TasukeMyTickets extends TasukeElement {
         display: grid;
         justify-items: center;
         gap: var(--_space-2);
-        padding: var(--_space-3) var(--_space-4);
+        padding: var(--_space-1) var(--_space-4) var(--_space-3);
       }
       .foot .field-error {
         text-align: center;
+      }
+      .how {
+        display: grid;
+        gap: var(--_space-3);
+        padding: var(--_space-4);
+      }
+      .how h2 {
+        font-size: 1rem;
+      }
+      .how ol {
+        gap: var(--_space-3);
+        counter-reset: step;
+      }
+      .how li {
+        display: grid;
+        grid-template-columns: 2rem minmax(0, 1fr);
+        column-gap: var(--_space-3);
+        counter-increment: step;
+      }
+      .how li::before {
+        content: counter(step);
+        grid-row: span 2;
+        display: grid;
+        place-items: center;
+        width: 2rem;
+        height: 2rem;
+        border-radius: 50%;
+        background: var(--_status-tint);
+        color: var(--_ink);
+        font-weight: 800;
+      }
+      .how span {
+        color: var(--_muted);
+        font-size: 0.875rem;
       }
     `,
   ];
 
   static override properties = {
+    layout: {},
     state: { state: true },
   };
 
+  /** `home` for the launcher's home; anything else, or nothing, is the full list. */
+  declare layout: string | undefined;
   declare private state: ListState;
   private request = 0;
 
@@ -161,7 +299,7 @@ export class TasukeMyTickets extends TasukeElement {
     try {
       const page = await api.listMyTickets();
       if (request !== this.request) return;
-      this.state = { kind: 'ready', items: page.items, nextCursor: page.nextCursor, loadingMore: false, moreError: undefined };
+      this.state = { kind: 'ready', items: page.items, older: [], nextCursor: page.nextCursor, loadingMore: false, moreError: undefined };
     } catch (error) {
       if (request === this.request) this.state = { kind: 'error', key: errorKeyOf(error) };
     }
@@ -172,26 +310,47 @@ export class TasukeMyTickets extends TasukeElement {
     const state = this.state;
     if (api === undefined || state.kind !== 'ready' || state.nextCursor === null || state.loadingMore) return;
     const request = this.request;
+    const pressed = (this.renderRoot as ShadowRoot).activeElement?.matches('[part~="load-more"]') === true;
     this.state = { ...state, loadingMore: true, moreError: undefined };
     try {
       const page = await api.listMyTickets(state.nextCursor);
       if (request !== this.request) return;
       // A request listed twice (pages are not a snapshot) is shown once, by its id.
-      const seen = new Set(state.items.map((item) => item.id));
-      this.state = { kind: 'ready', items: [...state.items, ...page.items.filter((item) => !seen.has(item.id))], nextCursor: page.nextCursor, loadingMore: false, moreError: undefined };
+      const seen = new Set([...state.items, ...state.older].map((item) => item.id));
+      const added = page.items.filter((item) => !seen.has(item.id));
+      this.state = { ...state, older: [...state.older, ...added], nextCursor: page.nextCursor, loadingMore: false, moreError: undefined };
+      // Focus stays on «Ver consultas anteriores»; when it is gone (no more pages), it lands on the first request it brought, or, when the page brought only
+      // requests already listed, on the last request of the list, so it never falls to the document.
+      if (pressed && page.nextCursor === null) {
+        await this.updateComplete;
+        const target =
+          added.length > 0
+            ? this.renderRoot.querySelectorAll<HTMLElement>('[part~="older-tickets"] [part~="ticket-button"]')[state.older.length]
+            : [...this.renderRoot.querySelectorAll<HTMLElement>('[part~="ticket-button"]')].at(-1);
+        target?.focus();
+      }
     } catch (error) {
       if (request === this.request) this.state = { ...state, loadingMore: false, moreError: errorKeyOf(error) };
     }
   }
 
+  private get home(): boolean {
+    return this.layout?.trim().toLowerCase() === 'home';
+  }
+
   override render(): TemplateResult {
+    if (this.home) return this.renderBody();
     return html`
       <div class="head" part="header">
         <h2>${this.t('myTickets.title')}</h2>
-        <button type="button" class="action" part="new-ticket" @click=${() => this.emit('tasuke:new-ticket-requested', {})}>${this.t('myTickets.newTicket')}</button>
+        <button type="button" class="action" part="new-ticket" @click=${() => this.requestNew()}>${this.t('myTickets.newTicket')}</button>
       </div>
       ${this.renderBody()}
     `;
+  }
+
+  private requestNew(): void {
+    this.emit('tasuke:new-ticket-requested', {});
   }
 
   private renderBody(): TemplateResult {
@@ -199,30 +358,102 @@ export class TasukeMyTickets extends TasukeElement {
     if (this.api === undefined) return renderState(this, { kind: 'error', textKey: 'errors.CONFIG' });
     switch (state.kind) {
       case 'loading':
-        return renderState(this, { kind: 'loading' });
+        return renderState(this, { kind: 'loading', shape: this.home ? 'home' : 'list' });
       case 'error':
         return renderState(this, { kind: 'error', textKey: state.key, retry: () => void this.loadFirstPage() });
       case 'ready':
-        if (state.items.length === 0) return renderState(this, { kind: 'empty', titleKey: 'myTickets.emptyTitle', textKey: 'myTickets.emptyText' });
-        return html`
-          <ol part="ticket-list" aria-label=${this.t('myTickets.listLabel')}>
-            ${state.items.map((item) => this.renderRow(item))}
-          </ol>
-          ${this.renderFoot(state)}
-        `;
+        if (state.items.length === 0) return this.renderEmpty();
+        return this.home ? this.renderHome(state.items) : this.renderGroups(state);
     }
   }
 
+  private renderEmpty(): TemplateResult {
+    const empty = renderState(this, { kind: 'empty', titleKey: 'myTickets.emptyTitle', textKey: 'myTickets.emptyText' });
+    if (!this.home) return html`${empty}${this.renderHowItWorks()}`;
+    return html`<div class="home">
+      <section class="card raised home-card" part="home-card">${empty}${this.renderNewTicket()}</section>
+      ${this.renderHowItWorks()}
+    </div>`;
+  }
+
+  private renderHowItWorks(): TemplateResult {
+    return html`<section class="how" part="how-it-works" aria-labelledby="how-title">
+      <h2 id="how-title">${this.t('myTickets.howItWorks')}</h2>
+      <ol>
+        ${HOW_IT_WORKS.map(([title, text]) => html`<li><strong>${this.t(title)}</strong><span>${this.t(text)}</span></li>`)}
+      </ol>
+    </section>`;
+  }
+
+  private renderNewTicket(): TemplateResult {
+    return html`<button type="button" class="action wide" part="new-ticket" @click=${() => this.requestNew()}>${plus('')}${this.t('myTickets.newTicket')}</button>`;
+  }
+
+  private renderHome(items: readonly CustomerTicketListItem[]): TemplateResult {
+    const waiting = items.find((item) => item.statusCategory === 'WAITING_CUSTOMER');
+    const recent = items.filter((item) => item !== waiting).slice(0, RECENT);
+    return html`<div class="home">
+      <section class="card raised home-card" part="home-card">${waiting === undefined ? nothing : this.renderWaiting(waiting)}${this.renderNewTicket()}</section>
+      ${recent.length === 0
+        ? nothing
+        : html`<section part="recent" aria-labelledby="recent-title">
+            <h2 id="recent-title" class="section-title">${this.t('myTickets.recent')}</h2>
+            <ol part="ticket-list" aria-labelledby="recent-title">${recent.map((item) => this.renderRow(item))}</ol>
+          </section>`}
+      <div class="foot">
+        <button type="button" class="quiet" part="all-tickets" @click=${() => this.emit('tasuke:all-tickets-requested', {})}>${this.t('myTickets.all')}</button>
+      </div>
+    </div>`;
+  }
+
+  /** The request that asks something of the customer, first and on its own (ADR-0107 point 6). */
+  private renderWaiting(item: CustomerTicketListItem): TemplateResult {
+    return html`<button type="button" class="waiting" part="waiting-ticket" @click=${() => this.select(item)}>
+      ${renderStatus(this, item.statusCategory)}
+      <span class="subject" part="ticket-subject">${this.subjectOf(item)}</span>
+      <span class="meta"><span class="number" part="ticket-number">${item.number}</span><time datetime=${item.createdAt}>${formatShortDay(item.createdAt, this.language, new Date())}</time></span>
+      <span class="waiting-hint">${this.t('myTickets.waitingHint')}</span>
+    </button>`;
+  }
+
+  private renderGroups(state: Extract<ListState, { kind: 'ready' }>): TemplateResult {
+    const groups = GROUPS.map((group) => [group, state.items.filter((item) => groupOf(item.statusCategory) === group)] as const).filter(([, items]) => items.length > 0);
+    return html`
+      <div class="groups">
+        ${groups.map(
+          ([group, items]) => html`<section class="group" part="ticket-group">
+            <h3 id=${`group-${group}`}>${this.t(`myTickets.groups.${group}`)}</h3>
+            <ol part="ticket-list" aria-labelledby=${`group-${group}`}>${items.map((item) => this.renderRow(item))}</ol>
+          </section>`,
+        )}
+        ${state.older.length === 0
+          ? nothing
+          : html`<section class="group" part="older-tickets">
+              <h3 id="group-older">${this.t('myTickets.older')}</h3>
+              <ol part="ticket-list" aria-labelledby="group-older">${state.older.map((item) => this.renderRow(item))}</ol>
+            </section>`}
+      </div>
+      ${this.renderFoot(state)}
+    `;
+  }
+
+  private subjectOf(item: CustomerTicketListItem): string {
+    // ADR-0043: the customer's own subject names the request (the opening day when it is empty).
+    return item.subject.trim() === '' ? this.t('myTickets.untitled', { date: formatDay(item.createdAt, this.language) }) : item.subject;
+  }
+
+  private select(item: CustomerTicketListItem): void {
+    this.emit<TicketSelectedDetail>('tasuke:ticket-selected', { ticketId: item.id });
+  }
+
   private renderRow(item: CustomerTicketListItem): TemplateResult {
-    const day = formatDay(item.createdAt, this.language);
     const originKey = item.origin === null ? undefined : ORIGIN_KEYS[item.origin.kind];
-    // ADR-0043: the customer's own subject names the request (the opening day when it is empty), then the label of its status category and the day it was opened.
-    const subject = item.subject.trim() === '' ? this.t('myTickets.untitled', { date: day }) : item.subject;
-    return html`<li part="ticket">
-      <button type="button" class="row" part="ticket-button" @click=${() => this.emit<TicketSelectedDetail>('tasuke:ticket-selected', { ticketId: item.id })}>
+    // ADR-0043: then the label of its status category and the day it was opened.
+    return html`<li part="ticket" data-category=${item.statusCategory}>
+      <button type="button" class="row" part="ticket-button" @click=${() => this.select(item)}>
         <span class="number" part="ticket-number">${item.number}</span>
         <span class="main">
-          <span class="subject" part="ticket-subject">${subject}</span>
+          <span class="subject" part="ticket-subject">${this.subjectOf(item)}</span>
           <span class="meta" part="ticket-meta"
             >${renderStatus(this, item.statusCategory)}<time class="day" datetime=${item.createdAt}>${formatShortDay(item.createdAt, this.language, new Date())}</time>${originKey === undefined ? nothing : html`<span>${this.t(originKey)}</span>`}</span
           >

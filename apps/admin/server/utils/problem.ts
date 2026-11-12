@@ -30,6 +30,8 @@ export interface BffProblem {
     /** The input a field-scoped refusal names, and its fixed reason code: what the panel reads instead of `detail`. */
     readonly field?: string;
     readonly reason?: string;
+    /** The other extension members of the problem (the `violations` or `products` of a widget appearance refusal, ADR-0107), JSON-safe values only. */
+    readonly [member: string]: unknown;
   };
   readonly headers?: Record<string, string>;
 }
@@ -51,6 +53,11 @@ export function problemOf(error: unknown): BffProblem | undefined {
   if (error.errors.length > 0) data.errors = error.errors;
   if (error.field !== undefined) data.field = error.field;
   if (error.reason !== undefined) data.reason = error.reason;
+  for (const [member, value] of Object.entries(error.members)) {
+    if (member in data || PARSED_MEMBERS.has(member) || INTERNAL_MEMBERS.has(member)) continue;
+    const safe = jsonSafe(value, 0);
+    if (safe !== undefined) data[member] = safe;
+  }
   return {
     statusCode: error.status,
     data,
@@ -59,3 +66,27 @@ export function problemOf(error: unknown): BffProblem | undefined {
 }
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
+/** Members the SDK already parsed into its own properties: forwarded from those, never again from the raw body. */
+const PARSED_MEMBERS: ReadonlySet<string> = new Set(['code', 'title', 'detail', 'instance', 'type', 'status', 'traceId', 'errors', 'field', 'reason']);
+/** Names that would carry the internals of a fault rather than a refusal: never forwarded, whatever the API sent. */
+const INTERNAL_MEMBERS: ReadonlySet<string> = new Set(['stack', 'cause']);
+const MAX_MEMBER_DEPTH = 8;
+
+/** A copy with only what JSON can carry (strings, finite numbers, booleans, null, arrays and plain objects), nested at most 8 levels; `undefined` for anything else. */
+function jsonSafe(value: unknown, depth: number): unknown {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
+  if (depth >= MAX_MEMBER_DEPTH || typeof value !== 'object') return undefined;
+  if (Array.isArray(value)) return value.flatMap((item) => {
+    const safe = jsonSafe(item, depth + 1);
+    return safe === undefined ? [] : [safe];
+  });
+  if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) return undefined;
+  const entries = Object.entries(value).flatMap(([key, item]) => {
+    if (INTERNAL_MEMBERS.has(key)) return [];
+    const safe = jsonSafe(item, depth + 1);
+    return safe === undefined ? [] : [[key, safe] as const];
+  });
+  return Object.fromEntries(entries);
+}

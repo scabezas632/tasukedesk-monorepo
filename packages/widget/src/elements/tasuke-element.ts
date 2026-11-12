@@ -1,19 +1,38 @@
 import { LitElement } from 'lit';
 import type { PropertyDeclarations, PropertyValues } from 'lit';
+import type { WidgetFont, WidgetVariant } from '@tasuke/sdk';
+import { readAppearance, watchAppearance } from '../api/appearance.js';
+import type { WidgetAppearance } from '../api/appearance.js';
 import { widgetApiFor } from '../api/widget-api.js';
 import type { WidgetApi } from '../api/widget-api.js';
 import type { GetToken } from '../api/token-source.js';
 import { resolveLocale, translate } from '../i18n/translate.js';
 import type { Locale, MessageKey } from '../i18n/messages.js';
+import { appearanceCss, applyAppearanceCss, fontCss } from '../theme/appearance-sheet.js';
+import { registerBrandFont } from '../theme/brand-font.js';
 import { theme } from '../theme/theme.js';
 
 /** Properties that decide which API, product and customer an element talks to. */
 const CONNECTION = ['apiUrl', 'productKey', 'getToken'] as const;
 
+/** An attribute that turns a piece on or off: `off` is off, any other value given is on, and absent leaves it to the product. */
+function switchOf(attribute: string | undefined): boolean | undefined {
+  if (attribute === undefined || attribute === null) return undefined;
+  return attribute.trim().toLowerCase() !== 'off';
+}
+
+function choiceOf<T extends string>(options: readonly T[], attribute: string | undefined): T | undefined {
+  const value = attribute?.trim().toLowerCase();
+  return (options as readonly string[]).includes(value ?? '') ? (value as T) : undefined;
+}
+
 /**
  * What every Tasuke element shares: the connection (`api-url`, `product-key` and the host's `getToken` property), the language
- * (`lang`, Spanish by default), the brand layer (`brand="off"` removes Tasu and the seal) and the theme (`theme`, read by the CSS). Elements are configured in any
- * order: `configured()` runs once the connection is complete, and again whenever it changes.
+ * (`lang`, Spanish by default), the brand layer (`brand="off"` removes Tasu, the seal and the Tasuke mark; `tasu="off"` and `seal="off"` remove one each), the
+ * theme (`theme`, read by the CSS), and the product's appearance (ADR-0107 point 18), read with `api-url` and `product-key` alone, before any token, and
+ * written into the shadow root as the layer between the host's `--tasuke-*` and the defaults. An explicit attribute (`theme`, `tasu`, `seal`, `variant`,
+ * `font`) wins over the product's value (point 19). Elements are configured in any order: `configured()` runs once the connection is complete, and again
+ * whenever it changes.
  */
 export abstract class TasukeElement extends LitElement {
   static override styles = [theme];
@@ -24,7 +43,12 @@ export abstract class TasukeElement extends LitElement {
     getToken: { attribute: false },
     locale: { attribute: 'lang' },
     brand: {},
+    tasu: {},
+    seal: {},
+    variant: {},
+    font: {},
     theme: { reflect: true },
+    appearance: { state: true },
   };
 
   /** Origin of the Tasuke Desk API (attribute `api-url`). */
@@ -35,12 +59,29 @@ export abstract class TasukeElement extends LitElement {
   declare getToken: GetToken | undefined;
   /** `lang` attribute as read by the widget: `en…` is English, anything else Spanish. */
   declare locale: string | undefined;
-  /** `off` removes the Tasuke brand layer (Tasu in empty and error states, the solved seal). */
+  /** `off` removes the Tasuke brand layer (Tasu in empty and error states, the solved seal, the Tasuke mark), whatever `tasu` and `seal` say. */
   declare brand: string | undefined;
-  /** `dark`, `auto` (follows the system) or `light`; absent or anything else is light. Reflected, because the CSS alone decides from the attribute (ADR-0097). */
+  /** `off` removes Tasu from the empty and error states; absent, the product decides (ADR-0107 point 15). */
+  declare tasu: string | undefined;
+  /** `off` removes the solved seal; absent, the product decides. The status still says «Resuelto» in words. */
+  declare seal: string | undefined;
+  /** `case` or `chat` (ADR-0107 point 16); absent or unknown, the product decides. */
+  declare variant: string | undefined;
+  /** `brand` or `host` (ADR-0107 point 15); absent or unknown, the product decides. */
+  declare font: string | undefined;
+  /**
+   * `dark`, `auto` (follows the system) or `light`; absent, the product's theme, and anything else is light. Reflected, because the CSS alone decides from the
+   * attribute (ADR-0097).
+   */
   declare theme: string | undefined;
+  /** The resolved appearance of the product, once known (from this page, an earlier visit, or the read). */
+  declare protected appearance: WidgetAppearance | undefined;
 
+  /** The bundled face was asked for in this mount: a face the document refused is asked for again on a later mount, never on every render. */
+  private brandFontAsked = false;
   private connectedApi: WidgetApi | undefined;
+  private appearanceKey: string | undefined;
+  private stopWatching: (() => void) | undefined;
 
   /** The client of the current connection, or `undefined` while the host has not given all of it. */
   get api(): WidgetApi | undefined {
@@ -55,6 +96,39 @@ export abstract class TasukeElement extends LitElement {
     return this.brand?.trim().toLowerCase() !== 'off';
   }
 
+  /** Tasu in the empty and error states: the brand layer on, and `tasu` (or, without it, the product) not off. */
+  get tasuOn(): boolean {
+    return this.brandOn && (switchOf(this.tasu) ?? this.appearance?.tasu ?? true);
+  }
+
+  /** The seal of a solved request: the brand layer on, and `seal` (or, without it, the product) not off. */
+  get sealOn(): boolean {
+    return this.brandOn && (switchOf(this.seal) ?? this.appearance?.seal ?? true);
+  }
+
+  /** The variant to draw (ADR-0107 point 16): the attribute, then the product, then `case`. */
+  get variantOf(): WidgetVariant {
+    return choiceOf(['case', 'chat'] as const, this.variant) ?? this.appearance?.variant ?? 'case';
+  }
+
+  /** The typeface to write in (ADR-0107 point 1): the attribute, then the product, then `brand` (the bundled face); `host` inherits the page's font. */
+  get fontOf(): WidgetFont {
+    return choiceOf(['brand', 'host'] as const, this.font) ?? this.appearance?.font ?? 'brand';
+  }
+
+  /** The product's header logo per theme, a missing one being the other (ADR-0107 point 21); `undefined` without a logo. */
+  get logo(): { readonly light: string; readonly dark: string } | undefined {
+    const light = this.appearance?.logo.light ?? null;
+    const dark = this.appearance?.logo.dark ?? light;
+    if (dark === null) return undefined;
+    return { light: light ?? dark, dark };
+  }
+
+  /** The product's name, when the API sends it (ADR-0107 point 21): the text of its logo, and the header's mark when there is neither logo nor brand layer. */
+  get productName(): string | undefined {
+    return this.appearance?.productName;
+  }
+
   t(key: MessageKey, params?: Readonly<Record<string, string>>): string {
     return translate(this.language, key, params);
   }
@@ -62,8 +136,36 @@ export abstract class TasukeElement extends LitElement {
   /** Runs when the connection becomes complete or changes: load data here. */
   protected configured(): void {}
 
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.brandFontAsked = false;
+    if (this.hasUpdated) this.watchAppearance(); // back in the page: the first update watches otherwise
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.stopWatching?.();
+    this.stopWatching = undefined;
+    this.appearanceKey = undefined;
+  }
+
+  /** Follows the appearance of the current product: the one known at once (no flash of the defaults), then whatever the read brings. */
+  private watchAppearance(): void {
+    const apiUrl = this.apiUrl?.trim();
+    const productKey = this.productKey?.trim();
+    const source = apiUrl && productKey ? { apiUrl, productKey } : undefined;
+    const key = source === undefined ? undefined : `${source.apiUrl}|${source.productKey}`;
+    if (key === this.appearanceKey) return;
+    this.stopWatching?.();
+    this.stopWatching = undefined;
+    this.appearanceKey = key;
+    this.appearance = source === undefined ? undefined : readAppearance(source);
+    if (source !== undefined) this.stopWatching = watchAppearance(source, (appearance) => (this.appearance = appearance));
+  }
+
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
+    if (changed.has('apiUrl') || changed.has('productKey')) this.watchAppearance();
     if (!CONNECTION.some((name) => changed.has(name))) return;
     const apiUrl = this.apiUrl?.trim();
     const productKey = this.productKey?.trim();
@@ -71,6 +173,24 @@ export abstract class TasukeElement extends LitElement {
     if (next === this.connectedApi) return;
     this.connectedApi = next;
     if (next !== undefined) this.configured();
+  }
+
+  /**
+   * Writes the element's sheet when the product or the font changes: the product's appearance, then the font rule (`fontCss`), after the theme. The bundled face
+   * is registered only when this element writes in it, and once it knows its product: a host that sets `font="host"` in the same script as `api-url` and
+   * `product-key`, but after the element was defined, never makes the page decode a face it does not use.
+   */
+  protected override updated(changed: PropertyValues<this>): void {
+    super.updated(changed);
+    const font = this.fontOf;
+    if (font === 'brand' && this.appearanceKey !== undefined && !this.brandFontAsked) {
+      this.brandFontAsked = true;
+      registerBrandFont();
+    }
+    if (!(changed as PropertyValues).has('appearance') && !changed.has('font')) return; // `appearance` is protected: not a key of `this` from outside
+    if (!(this.renderRoot instanceof ShadowRoot)) return;
+    const css = [this.appearance === undefined ? '' : appearanceCss(this.appearance), fontCss(font)].filter((rule) => rule !== '').join('\n');
+    applyAppearanceCss(this.renderRoot, css === '' ? undefined : css);
   }
 
   /** Dispatches a `tasuke:*` event the host can listen to on the document: it bubbles and crosses shadow roots. */

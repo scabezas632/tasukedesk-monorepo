@@ -1,9 +1,9 @@
 // An in-memory stand-in for the customer side of the Tasuke Desk API, for the demo host page and the browser tests. DEVELOPMENT
-// AND TESTS ONLY: it never ships (dev/ is outside the package's `files`). It answers the four customer calls of the widget with
+// AND TESTS ONLY: it never ships (dev/ is outside the package's `files`). It answers the customer calls of the widget (and the public appearance read) with
 // the shapes of @tasuke/sdk (each answer is checked with `satisfies`), the Problem Details of the real API, and the rules the
 // customer can observe: only PUBLIC messages, follow-up on a CLOSED ticket, CONVERSATION_CLOSED on a discarded one (ADR-0035).
 // The real API is the authority; when one of its customer contracts changes, this file changes with it.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type {
   CustomerMessageCreated,
@@ -13,6 +13,7 @@ import type {
   CustomerTopic,
   CustomerTopicList,
   ProblemDetails,
+  PublicWidgetAppearance,
   TicketOpened,
 } from '@tasuke/sdk';
 
@@ -53,7 +54,40 @@ export interface FakeApiOptions {
   readonly now?: () => Date;
   /** The active topics of the product, by level and name (ADR-0042), as `GET /v1/me/topics` answers them. */
   readonly topics?: readonly CustomerTopic[];
+  /** The resolved appearance `GET /v1/widget/appearance` answers (ADR-0107 point 18); the Tasuke defaults when left out. */
+  readonly appearance?: FakeAppearance;
 }
+
+/**
+ * The public appearance the fake answers: the SDK's, with `productName` (ADR-0107 point 21: the text of the logo) optional. The current API always sends the
+ * name, but the widget also reads an older API that does not, so the fake answers with or without it: the defaults leave it out, `withProductName` adds it.
+ */
+export type FakeAppearance = Omit<PublicWidgetAppearance, 'productName'> & { readonly productName?: string };
+
+/** The fictional product of the demo and the tests. */
+export const PRODUCT_NAME = 'Obralia';
+
+export const withProductName = (appearance: FakeAppearance, productName: string = PRODUCT_NAME): FakeAppearance => ({ ...appearance, productName });
+
+/** `color-mix(in srgb, a 51%, b)` per channel, as the API derives the default edge. */
+const edgeOf = (ink: string, surface: string): string => {
+  const channels = (hex: string) => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+  const [a, b] = [channels(ink), channels(surface)];
+  return `#${a.map((channel, index) => Math.round(channel * 0.51 + (b[index] ?? 0) * 0.49).toString(16).padStart(2, '0')).join('')}`;
+};
+const palette = (accent: string, accentInk: string, ink: string, surface: string) => ({ accent, accentInk, ink, surface, edge: edgeOf(ink, surface), headerBackground: accent, headerInk: accentInk });
+
+/** What the API resolves for a product and an organization that set nothing: the Tasuke palette of src/theme/theme.ts. */
+export const DEFAULT_APPEARANCE: FakeAppearance = {
+  colors: { light: palette('#1e3a8a', '#ffffff', '#111827', '#ffffff'), dark: palette('#a5b4fc', '#12172b', '#e8eaf4', '#12172b') },
+  font: 'brand',
+  logo: { light: null, dark: null },
+  radius: 10,
+  seal: true,
+  tasu: true,
+  theme: 'light',
+  variant: 'case',
+};
 
 const MAX_BODY = 20_000;
 const MAX_SUBJECT = 200;
@@ -126,8 +160,9 @@ export class FakeApi {
   /** Answers a `/v1/...` request of the widget. */
   async handle(request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> {
     try {
-      const customer = await this.authenticate(request);
       const route = `${request.method ?? 'GET'} ${url.pathname}`;
+      if (route === 'GET /v1/widget/appearance') return this.appearance(request, response);
+      const customer = await this.authenticate(request);
       let match: RegExpMatchArray | null;
       if (route === 'GET /v1/me/tickets') return send(response, 200, this.list(customer, url.searchParams));
       if (route === 'GET /v1/me/topics') return send(response, 200, { items: [...(this.options.topics ?? [])] } satisfies CustomerTopicList);
@@ -141,6 +176,16 @@ export class FakeApi {
       if (error instanceof Problem) return sendProblem(response, url.pathname, error);
       throw error;
     }
+  }
+
+  /** ADR-0107 point 18: no token, the product key alone; one 404 for a key it does not know; a strong ETag that answers 304 when it still holds. */
+  private appearance(request: IncomingMessage, response: ServerResponse): void {
+    if (request.headers['product-key'] !== this.options.productKey) throw new Problem(404, 'PRODUCT_NOT_FOUND');
+    const body = JSON.stringify(this.options.appearance ?? DEFAULT_APPEARANCE);
+    const etag = `"${createHash('sha256').update(body).digest('base64url').slice(0, 27)}"`;
+    const headers = { etag, 'cache-control': 'no-cache' };
+    if (request.headers['if-none-match'] === etag) return send(response, 304, undefined, headers);
+    response.writeHead(200, { 'content-type': 'application/json', ...headers }).end(body);
   }
 
   /** Test and demo controls under `/__fake/...`: what an agent or the passing of time would do in the real system. */

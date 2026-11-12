@@ -7176,6 +7176,22 @@
         ],
         "type": "object"
       },
+      "OrganizationWidgetAppearance": {
+        "additionalProperties": false,
+        "properties": {
+          "options": {
+            "$ref": "#/components/schemas/WidgetAppearanceLevel"
+          },
+          "resolved": {
+            "$ref": "#/components/schemas/ResolvedWidgetAppearance"
+          }
+        },
+        "required": [
+          "options",
+          "resolved"
+        ],
+        "type": "object"
+      },
       "OwnMcpGrant": {
         "additionalProperties": false,
         "properties": {
@@ -7239,7 +7255,7 @@
             "type": "string"
           },
           "field": {
-            "pattern": "^[A-Za-z][A-Za-z0-9]*$",
+            "pattern": "^[A-Za-z][A-Za-z0-9]*(\\.[A-Za-z][A-Za-z0-9]*)*$",
             "type": "string"
           },
           "instance": {
@@ -7939,6 +7955,26 @@
         ],
         "type": "object"
       },
+      "ProductWidgetAppearance": {
+        "additionalProperties": false,
+        "properties": {
+          "options": {
+            "$ref": "#/components/schemas/WidgetAppearanceLevel"
+          },
+          "organization": {
+            "$ref": "#/components/schemas/WidgetAppearanceLevel"
+          },
+          "resolved": {
+            "$ref": "#/components/schemas/ResolvedWidgetAppearance"
+          }
+        },
+        "required": [
+          "options",
+          "organization",
+          "resolved"
+        ],
+        "type": "object"
+      },
       "ProvideEscalationInformationRequest": {
         "additionalProperties": false,
         "properties": {
@@ -7966,6 +8002,86 @@
         "required": [
           "slug",
           "name"
+        ],
+        "type": "object"
+      },
+      "PublicWidgetAppearance": {
+        "additionalProperties": false,
+        "properties": {
+          "colors": {
+            "additionalProperties": false,
+            "properties": {
+              "dark": {
+                "$ref": "#/components/schemas/ResolvedWidgetColors"
+              },
+              "light": {
+                "$ref": "#/components/schemas/ResolvedWidgetColors"
+              }
+            },
+            "required": [
+              "light",
+              "dark"
+            ],
+            "type": "object"
+          },
+          "font": {
+            "$ref": "#/components/schemas/WidgetFont"
+          },
+          "logo": {
+            "additionalProperties": false,
+            "description": "The absolute public URL of the logo for each theme (a missing dark logo is the light one), or null when there is none.",
+            "properties": {
+              "dark": {
+                "format": "uri",
+                "nullable": true,
+                "type": "string"
+              },
+              "light": {
+                "format": "uri",
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "light",
+              "dark"
+            ],
+            "type": "object"
+          },
+          "productName": {
+            "description": "The product's current name: the logo's alt text, and the header's text when there is no logo and no Tasuke brand.",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "radius": {
+            "maximum": 24,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seal": {
+            "type": "boolean"
+          },
+          "tasu": {
+            "type": "boolean"
+          },
+          "theme": {
+            "$ref": "#/components/schemas/WidgetTheme"
+          },
+          "variant": {
+            "$ref": "#/components/schemas/WidgetVariant"
+          }
+        },
+        "required": [
+          "colors",
+          "radius",
+          "font",
+          "variant",
+          "tasu",
+          "seal",
+          "theme",
+          "logo",
+          "productName"
         ],
         "type": "object"
       },
@@ -8714,6 +8830,121 @@
         },
         "required": [
           "resolution"
+        ],
+        "type": "object"
+      },
+      "ResolvedWidgetAppearance": {
+        "additionalProperties": false,
+        "properties": {
+          "colors": {
+            "additionalProperties": false,
+            "properties": {
+              "dark": {
+                "$ref": "#/components/schemas/ResolvedWidgetColors"
+              },
+              "light": {
+                "$ref": "#/components/schemas/ResolvedWidgetColors"
+              }
+            },
+            "required": [
+              "light",
+              "dark"
+            ],
+            "type": "object"
+          },
+          "font": {
+            "$ref": "#/components/schemas/WidgetFont"
+          },
+          "logo": {
+            "additionalProperties": false,
+            "properties": {
+              "dark": {
+                "nullable": true,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "type": "string"
+              },
+              "light": {
+                "nullable": true,
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "light",
+              "dark"
+            ],
+            "type": "object"
+          },
+          "radius": {
+            "maximum": 24,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seal": {
+            "type": "boolean"
+          },
+          "tasu": {
+            "type": "boolean"
+          },
+          "theme": {
+            "$ref": "#/components/schemas/WidgetTheme"
+          },
+          "variant": {
+            "$ref": "#/components/schemas/WidgetVariant"
+          }
+        },
+        "required": [
+          "colors",
+          "radius",
+          "font",
+          "variant",
+          "tasu",
+          "seal",
+          "theme",
+          "logo"
+        ],
+        "type": "object"
+      },
+      "ResolvedWidgetColors": {
+        "additionalProperties": false,
+        "properties": {
+          "accent": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "type": "string"
+          },
+          "accentInk": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "type": "string"
+          },
+          "edge": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "type": "string"
+          },
+          "headerBackground": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "type": "string"
+          },
+          "headerInk": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "type": "string"
+          },
+          "ink": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "type": "string"
+          },
+          "surface": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accent",
+          "accentInk",
+          "ink",
+          "surface",
+          "edge",
+          "headerBackground",
+          "headerInk"
         ],
         "type": "object"
       },
@@ -14355,7 +14586,7 @@
             "type": "array"
           },
           "field": {
-            "pattern": "^[A-Za-z][A-Za-z0-9]*$",
+            "pattern": "^[A-Za-z][A-Za-z0-9]*(\\.[A-Za-z][A-Za-z0-9]*)*$",
             "type": "string"
           },
           "instance": {
@@ -14390,6 +14621,447 @@
           "errors"
         ],
         "type": "object"
+      },
+      "WidgetAppearanceBreaksProductsProblem": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "WIDGET_APPEARANCE_BREAKS_PRODUCTS"
+            ],
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "field": {
+            "pattern": "^[A-Za-z][A-Za-z0-9]*(\\.[A-Za-z][A-Za-z0-9]*)*$",
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "products": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "productId": {
+                  "type": "string"
+                },
+                "productName": {
+                  "type": "string"
+                },
+                "violations": {
+                  "items": {
+                    "$ref": "#/components/schemas/WidgetContrastViolation"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "productId",
+                "productName",
+                "violations"
+              ],
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "reason": {
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "type": "string"
+          },
+          "status": {
+            "maximum": 599,
+            "minimum": 400,
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "products"
+        ],
+        "type": "object"
+      },
+      "WidgetAppearanceContrastProblem": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT"
+            ],
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "field": {
+            "pattern": "^[A-Za-z][A-Za-z0-9]*(\\.[A-Za-z][A-Za-z0-9]*)*$",
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "reason": {
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "type": "string"
+          },
+          "status": {
+            "maximum": 599,
+            "minimum": 400,
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "violations": {
+            "items": {
+              "$ref": "#/components/schemas/WidgetContrastViolation"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "violations"
+        ],
+        "type": "object"
+      },
+      "WidgetAppearanceLevel": {
+        "additionalProperties": false,
+        "properties": {
+          "colors": {
+            "additionalProperties": false,
+            "properties": {
+              "dark": {
+                "additionalProperties": false,
+                "properties": {
+                  "accent": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "accentInk": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "edge": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "headerBackground": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "headerInk": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "ink": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "surface": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "light": {
+                "additionalProperties": false,
+                "properties": {
+                  "accent": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "accentInk": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "edge": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "headerBackground": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "headerInk": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "ink": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "surface": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "font": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WidgetFont"
+              }
+            ]
+          },
+          "logo": {
+            "additionalProperties": false,
+            "properties": {
+              "dark": {
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "type": "string"
+              },
+              "light": {
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "radius": {
+            "maximum": 24,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seal": {
+            "type": "boolean"
+          },
+          "tasu": {
+            "type": "boolean"
+          },
+          "theme": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WidgetTheme"
+              }
+            ]
+          },
+          "variant": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WidgetVariant"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "WidgetAppearanceOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "colors": {
+            "additionalProperties": false,
+            "properties": {
+              "dark": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WidgetColorOptions"
+                  }
+                ]
+              },
+              "light": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WidgetColorOptions"
+                  }
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "font": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WidgetFont"
+              }
+            ]
+          },
+          "logo": {
+            "additionalProperties": false,
+            "properties": {
+              "dark": {
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "type": "string"
+              },
+              "light": {
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "radius": {
+            "maximum": 24,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seal": {
+            "type": "boolean"
+          },
+          "tasu": {
+            "type": "boolean"
+          },
+          "theme": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WidgetTheme"
+              }
+            ]
+          },
+          "variant": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WidgetVariant"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "WidgetColorOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "accent": {
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          },
+          "accentInk": {
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          },
+          "edge": {
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          },
+          "headerBackground": {
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          },
+          "headerInk": {
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          },
+          "ink": {
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          },
+          "surface": {
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "WidgetContrastField": {
+        "pattern": "^colors\\.(light|dark)\\.(ink|accentInk|accent|headerInk|edge)$",
+        "type": "string"
+      },
+      "WidgetContrastPair": {
+        "enum": [
+          "ink/surface",
+          "accentInk/accent",
+          "accent/surface",
+          "headerInk/headerBackground",
+          "ink/statusTint",
+          "edge/surface"
+        ],
+        "type": "string"
+      },
+      "WidgetContrastViolation": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/WidgetContrastField"
+          },
+          "pair": {
+            "$ref": "#/components/schemas/WidgetContrastPair"
+          },
+          "ratio": {
+            "maximum": 21,
+            "minimum": 1,
+            "type": "number"
+          },
+          "required": {
+            "type": "number"
+          },
+          "suggestion": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "type": "string"
+          },
+          "theme": {
+            "enum": [
+              "light",
+              "dark"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "theme",
+          "pair",
+          "ratio",
+          "required",
+          "field",
+          "suggestion"
+        ],
+        "type": "object"
+      },
+      "WidgetFont": {
+        "enum": [
+          "brand",
+          "host"
+        ],
+        "type": "string"
+      },
+      "WidgetTheme": {
+        "enum": [
+          "light",
+          "dark",
+          "auto"
+        ],
+        "type": "string"
+      },
+      "WidgetVariant": {
+        "enum": [
+          "case",
+          "chat"
+        ],
+        "type": "string"
       },
       "WorkflowCanvas": {
         "additionalProperties": false,
@@ -24902,6 +25574,415 @@
         ]
       }
     },
+    "/v1/installation/widget-appearance": {
+      "get": {
+        "operationId": "organizationWidgetAppearanceRead",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationWidgetAppearance"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "OrganizationWidgetAppearance"
+        ]
+      },
+      "put": {
+        "operationId": "organizationWidgetAppearanceConfigure",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WidgetAppearanceOptions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationWidgetAppearance"
+                }
+              }
+            },
+            "description": "The widget appearance of the organization as it is now"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WidgetAppearanceContrastProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WidgetAppearanceBreaksProductsProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "OrganizationWidgetAppearance"
+        ]
+      }
+    },
+    "/v1/installation/widget-appearance/logos/{theme}": {
+      "delete": {
+        "operationId": "organizationWidgetAppearanceRemoveLogo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "theme",
+            "required": true,
+            "schema": {
+              "enum": [
+                "light",
+                "dark"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationWidgetAppearance"
+                }
+              }
+            },
+            "description": "The widget appearance of the organization as it is now"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "OrganizationWidgetAppearance"
+        ]
+      },
+      "get": {
+        "operationId": "organizationWidgetAppearanceReadLogo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "theme",
+            "required": true,
+            "schema": {
+              "enum": [
+                "light",
+                "dark"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The logo, as WebP"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "OrganizationWidgetAppearance"
+        ]
+      },
+      "put": {
+        "operationId": "organizationWidgetAppearanceUploadLogo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "theme",
+            "required": true,
+            "schema": {
+              "enum": [
+                "light",
+                "dark"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "description": "The logo (PNG, WebP or JPEG; never SVG), at most 256 KB and 1024 px on its longer side",
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationWidgetAppearance"
+                }
+              }
+            },
+            "description": "The widget appearance of the organization as it is now"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Payload Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "OrganizationWidgetAppearance"
+        ]
+      }
+    },
     "/v1/mailbox-connections": {
       "post": {
         "operationId": "mailboxesComplete",
@@ -32842,6 +33923,534 @@
         ]
       }
     },
+    "/v1/products/{productId}/widget-appearance": {
+      "get": {
+        "operationId": "productsWidgetAppearance",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductWidgetAppearance"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Products"
+        ]
+      },
+      "put": {
+        "operationId": "productsConfigureWidgetAppearance",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WidgetAppearanceOptions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductWidgetAppearance"
+                }
+              }
+            },
+            "description": "The widget appearance of the product as it is now"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WidgetAppearanceContrastProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Products"
+        ]
+      }
+    },
+    "/v1/products/{productId}/widget-appearance/logos/{theme}": {
+      "delete": {
+        "operationId": "productWidgetLogosRemove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "theme",
+            "required": true,
+            "schema": {
+              "enum": [
+                "light",
+                "dark"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductWidgetAppearance"
+                }
+              }
+            },
+            "description": "The widget appearance of the product as it is now"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "ProductWidgetLogos"
+        ]
+      },
+      "get": {
+        "operationId": "productWidgetLogosRead",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "theme",
+            "required": true,
+            "schema": {
+              "enum": [
+                "light",
+                "dark"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The logo, as WebP"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "ProductWidgetLogos"
+        ]
+      },
+      "put": {
+        "operationId": "productWidgetLogosUpload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "theme",
+            "required": true,
+            "schema": {
+              "enum": [
+                "light",
+                "dark"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "description": "The logo (PNG, WebP or JPEG; never SVG), at most 256 KB and 1024 px on its longer side",
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductWidgetAppearance"
+                }
+              }
+            },
+            "description": "The widget appearance of the product as it is now"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Payload Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "ProductWidgetLogos"
+        ]
+      }
+    },
     "/v1/products/{productId}/workflow-canvas": {
       "get": {
         "operationId": "workflowCanvasRead",
@@ -38868,6 +40477,173 @@
         },
         "tags": [
           "Triage"
+        ]
+      }
+    },
+    "/v1/widget/appearance": {
+      "get": {
+        "operationId": "publicWidgetAppearanceRead",
+        "parameters": [
+          {
+            "description": "The ETag of the appearance the widget holds: a 304 without a body when it is still current",
+            "in": "header",
+            "name": "If-None-Match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The key of the product whose widget asks (for now, the product id)",
+            "in": "header",
+            "name": "product-key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicWidgetAppearance"
+                }
+              }
+            },
+            "description": "The appearance resolved product > organization > Tasuke defaults, with its ETag. 304 without a body when If-None-Match names it"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "The seconds to wait before trying again (RFC 9110)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "PublicWidgetAppearance"
+        ]
+      }
+    },
+    "/v1/widget/logos/{productId}/{ref}": {
+      "get": {
+        "operationId": "publicWidgetLogoRead",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The logo, as WebP"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "The seconds to wait before trying again (RFC 9110)",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "PublicWidgetLogo"
         ]
       }
     }

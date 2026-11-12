@@ -3737,6 +3737,147 @@ export interface OpenTicketRequest {
   topicId?: string;
 }
 
+export type WidgetFont = typeof WidgetFont[keyof typeof WidgetFont];
+
+
+export const WidgetFont = {
+  brand: 'brand',
+  host: 'host',
+} as const;
+
+export type WidgetTheme = typeof WidgetTheme[keyof typeof WidgetTheme];
+
+
+export const WidgetTheme = {
+  light: 'light',
+  dark: 'dark',
+  auto: 'auto',
+} as const;
+
+export type WidgetVariant = typeof WidgetVariant[keyof typeof WidgetVariant];
+
+
+export const WidgetVariant = {
+  case: 'case',
+  chat: 'chat',
+} as const;
+
+export type WidgetAppearanceLevelColorsDark = {
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accent?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accentInk?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  edge?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerBackground?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerInk?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  ink?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  surface?: string;
+};
+
+export type WidgetAppearanceLevelColorsLight = {
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accent?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accentInk?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  edge?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerBackground?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerInk?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  ink?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  surface?: string;
+};
+
+export type WidgetAppearanceLevelColors = {
+  dark?: WidgetAppearanceLevelColorsDark;
+  light?: WidgetAppearanceLevelColorsLight;
+};
+
+export type WidgetAppearanceLevelLogo = {
+  /** @pattern ^[A-Za-z0-9_-]{1,128}$ */
+  dark?: string;
+  /** @pattern ^[A-Za-z0-9_-]{1,128}$ */
+  light?: string;
+};
+
+export interface WidgetAppearanceLevel {
+  colors?: WidgetAppearanceLevelColors;
+  font?: WidgetFont;
+  logo?: WidgetAppearanceLevelLogo;
+  /**
+     * @minimum 0
+     * @maximum 24
+     */
+  radius?: number;
+  seal?: boolean;
+  tasu?: boolean;
+  theme?: WidgetTheme;
+  variant?: WidgetVariant;
+}
+
+export interface ResolvedWidgetColors {
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accent: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  accentInk: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  edge: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerBackground: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  headerInk: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  ink: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  surface: string;
+}
+
+export type ResolvedWidgetAppearanceColors = {
+  dark: ResolvedWidgetColors;
+  light: ResolvedWidgetColors;
+};
+
+export type ResolvedWidgetAppearanceLogo = {
+  /**
+     * @nullable
+     * @pattern ^[A-Za-z0-9_-]{1,128}$
+     */
+  dark: string | null;
+  /**
+     * @nullable
+     * @pattern ^[A-Za-z0-9_-]{1,128}$
+     */
+  light: string | null;
+};
+
+export interface ResolvedWidgetAppearance {
+  colors: ResolvedWidgetAppearanceColors;
+  font: WidgetFont;
+  logo: ResolvedWidgetAppearanceLogo;
+  /**
+     * @minimum 0
+     * @maximum 24
+     */
+  radius: number;
+  seal: boolean;
+  tasu: boolean;
+  theme: WidgetTheme;
+  variant: WidgetVariant;
+}
+
+export interface OrganizationWidgetAppearance {
+  options: WidgetAppearanceLevel;
+  resolved: ResolvedWidgetAppearance;
+}
+
 export type OwnMcpGrantClient = typeof OwnMcpGrantClient[keyof typeof OwnMcpGrantClient];
 
 
@@ -3765,7 +3906,7 @@ export interface OwnMcpGrants {
 export interface ProblemDetails {
   code?: string;
   detail: string;
-  /** @pattern ^[A-Za-z][A-Za-z0-9]*$ */
+  /** @pattern ^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$ */
   field?: string;
   instance: string;
   /** @pattern ^[A-Z][A-Z0-9_]*$ */
@@ -4111,6 +4252,12 @@ export interface ProductSla {
   pauseOnHold: boolean;
 }
 
+export interface ProductWidgetAppearance {
+  options: WidgetAppearanceLevel;
+  organization: WidgetAppearanceLevel;
+  resolved: ResolvedWidgetAppearance;
+}
+
 export interface ProvideEscalationInformationRequest {
   /**
      * @minLength 1
@@ -4122,6 +4269,43 @@ export interface ProvideEscalationInformationRequest {
 export interface PublicTenant {
   name: string;
   slug: string;
+}
+
+export type PublicWidgetAppearanceColors = {
+  dark: ResolvedWidgetColors;
+  light: ResolvedWidgetColors;
+};
+
+/**
+ * The absolute public URL of the logo for each theme (a missing dark logo is the light one), or null when there is none.
+ */
+export type PublicWidgetAppearanceLogo = {
+  /** @nullable */
+  dark: string | null;
+  /** @nullable */
+  light: string | null;
+};
+
+export interface PublicWidgetAppearance {
+  colors: PublicWidgetAppearanceColors;
+  font: WidgetFont;
+  /** The absolute public URL of the logo for each theme (a missing dark logo is the light one), or null when there is none. */
+  logo: PublicWidgetAppearanceLogo;
+  /**
+     * The product's current name: the logo's alt text, and the header's text when there is no logo and no Tasuke brand.
+     * @minLength 1
+     * @maxLength 100
+     */
+  productName: string;
+  /**
+     * @minimum 0
+     * @maximum 24
+     */
+  radius: number;
+  seal: boolean;
+  tasu: boolean;
+  theme: WidgetTheme;
+  variant: WidgetVariant;
 }
 
 /**
@@ -7010,7 +7194,7 @@ export interface ValidationProblemDetails {
   detail: string;
   /** @minItems 1 */
   errors: ValidationProblemDetailsErrorsItem[];
-  /** @pattern ^[A-Za-z][A-Za-z0-9]*$ */
+  /** @pattern ^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$ */
   field?: string;
   instance: string;
   /** @pattern ^[A-Z][A-Z0-9_]*$ */
@@ -7023,6 +7207,150 @@ export interface ValidationProblemDetails {
   title: string;
   traceId?: string;
   type: string;
+}
+
+export type WidgetAppearanceBreaksProductsProblemCode = typeof WidgetAppearanceBreaksProductsProblemCode[keyof typeof WidgetAppearanceBreaksProductsProblemCode];
+
+
+export const WidgetAppearanceBreaksProductsProblemCode = {
+  WIDGET_APPEARANCE_BREAKS_PRODUCTS: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS',
+} as const;
+
+/**
+ * @pattern ^colors\.(light|dark)\.(ink|accentInk|accent|headerInk|edge)$
+ */
+export type WidgetContrastField = string;
+
+export type WidgetContrastPair = typeof WidgetContrastPair[keyof typeof WidgetContrastPair];
+
+
+export const WidgetContrastPair = {
+  'ink/surface': 'ink/surface',
+  'accentInk/accent': 'accentInk/accent',
+  'accent/surface': 'accent/surface',
+  'headerInk/headerBackground': 'headerInk/headerBackground',
+  'ink/statusTint': 'ink/statusTint',
+  'edge/surface': 'edge/surface',
+} as const;
+
+export type WidgetContrastViolationTheme = typeof WidgetContrastViolationTheme[keyof typeof WidgetContrastViolationTheme];
+
+
+export const WidgetContrastViolationTheme = {
+  light: 'light',
+  dark: 'dark',
+} as const;
+
+export interface WidgetContrastViolation {
+  field: WidgetContrastField;
+  pair: WidgetContrastPair;
+  /**
+     * @minimum 1
+     * @maximum 21
+     */
+  ratio: number;
+  required: number;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  suggestion: string;
+  theme: WidgetContrastViolationTheme;
+}
+
+export type WidgetAppearanceBreaksProductsProblemProductsItem = {
+  productId: string;
+  productName: string;
+  /** @minItems 1 */
+  violations: WidgetContrastViolation[];
+};
+
+export interface WidgetAppearanceBreaksProductsProblem {
+  code: WidgetAppearanceBreaksProductsProblemCode;
+  detail: string;
+  /** @pattern ^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$ */
+  field?: string;
+  instance: string;
+  /** @minItems 1 */
+  products: WidgetAppearanceBreaksProductsProblemProductsItem[];
+  /** @pattern ^[A-Z][A-Z0-9_]*$ */
+  reason?: string;
+  /**
+     * @minimum 400
+     * @maximum 599
+     */
+  status: number;
+  title: string;
+  traceId?: string;
+  type: string;
+}
+
+export type WidgetAppearanceContrastProblemCode = typeof WidgetAppearanceContrastProblemCode[keyof typeof WidgetAppearanceContrastProblemCode];
+
+
+export const WidgetAppearanceContrastProblemCode = {
+  WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT',
+} as const;
+
+export interface WidgetAppearanceContrastProblem {
+  code: WidgetAppearanceContrastProblemCode;
+  detail: string;
+  /** @pattern ^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$ */
+  field?: string;
+  instance: string;
+  /** @pattern ^[A-Z][A-Z0-9_]*$ */
+  reason?: string;
+  /**
+     * @minimum 400
+     * @maximum 599
+     */
+  status: number;
+  title: string;
+  traceId?: string;
+  type: string;
+  /** @minItems 1 */
+  violations: WidgetContrastViolation[];
+}
+
+export interface WidgetColorOptions {
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  accent?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  accentInk?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  edge?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  headerBackground?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  headerInk?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  ink?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  surface?: string;
+}
+
+export type WidgetAppearanceOptionsColors = {
+  dark?: WidgetColorOptions;
+  light?: WidgetColorOptions;
+};
+
+export type WidgetAppearanceOptionsLogo = {
+  /** @pattern ^[A-Za-z0-9_-]{1,128}$ */
+  dark?: string;
+  /** @pattern ^[A-Za-z0-9_-]{1,128}$ */
+  light?: string;
+};
+
+export interface WidgetAppearanceOptions {
+  colors?: WidgetAppearanceOptionsColors;
+  font?: WidgetFont;
+  logo?: WidgetAppearanceOptionsLogo;
+  /**
+     * @minimum 0
+     * @maximum 24
+     */
+  radius?: number;
+  seal?: boolean;
+  tasu?: boolean;
+  theme?: WidgetTheme;
+  variant?: WidgetVariant;
 }
 
 export type WorkflowCanvasEdgesItem = {
@@ -7593,6 +7921,11 @@ days: number;
 startsFrom: AttachmentRetentionStartsFrom;
 };
 
+export type OrganizationWidgetAppearanceUploadLogoBody = {
+  /** The logo (PNG, WebP or JPEG; never SVG), at most 256 KB and 1024 px on its longer side */
+  file: Blob | File;
+};
+
 export type MyAccountNoticesListParams = {
 /**
  * @minimum 1
@@ -7922,6 +8255,11 @@ limit?: number;
  * @maxLength 200
  */
 cursor?: string;
+};
+
+export type ProductWidgetLogosUploadBody = {
+  /** The logo (PNG, WebP or JPEG; never SVG), at most 256 KB and 1024 px on its longer side */
+  file: Blob | File;
 };
 
 export type WorkflowsListParams = {

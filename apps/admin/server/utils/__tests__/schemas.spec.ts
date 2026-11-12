@@ -1,7 +1,7 @@
 import { TagColor } from '@tasuke/sdk';
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { addTagBody, addTopicBody, companyTagsBody, tagColorBody, ticketSearchBody, ticketTagsBody, assigneeBody, commonReplyBody, signatureFileParams, escalateBody, escalationQueueQuery, escalationRedirectBody, companyBody, companySuggestionParams, companySuggestionsQuery, myEscalationsQuery, nameBody, noteBody, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, workflowParams } from '../schemas';
+import { addTagBody, addTopicBody, companyTagsBody, tagColorBody, ticketSearchBody, ticketTagsBody, assigneeBody, commonReplyBody, signatureFileParams, escalateBody, escalationQueueQuery, escalationRedirectBody, companyBody, companySuggestionParams, companySuggestionsQuery, myEscalationsQuery, nameBody, noteBody, organizationWidgetLogoParams, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, widgetAppearanceBody, widgetLogoParams, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 
@@ -342,5 +342,39 @@ describe('the tags (ADR-0091)', () => {
     expect(ticketTagsBody.safeParse({ add: ['VIP'], remove: [] }).success).toBe(false);
     expect(companyTagsBody.parse({ tagIds: [] })).toEqual({ tagIds: [] });
     expect(companyTagsBody.safeParse({ tagIds: Array.from({ length: 51 }, () => ID) }).success).toBe(false);
+  });
+});
+
+describe('the widget appearance of a product (ADR-0107 §17)', () => {
+  it('takes the options the API takes, every one optional, and passes them on as they are', () => {
+    const body = { theme: 'auto', variant: 'chat', font: 'host', radius: 0, tasu: false, seal: true, colors: { light: { accent: '#0F766E', headerInk: '#ffffff' }, dark: {} } };
+    expect(widgetAppearanceBody.parse(body)).toEqual(body);
+    expect(widgetAppearanceBody.parse({})).toEqual({});
+  });
+
+  it.each([
+    ['a logo, which changes through its own routes', { logo: { light: 'abc' } }],
+    ['an unknown option', { shadow: true }],
+    ['an unknown colour role', { colors: { light: { link: '#000000' } } }],
+    ['an unknown theme of colours', { colors: { sepia: { ink: '#000000' } } }],
+    ['a colour that is not #rrggbb', { colors: { light: { ink: '#000' } } }],
+    ['a radius that is not whole', { radius: 2.5 }],
+    ['a radius over 24', { radius: 25 }],
+    ['a null option, since only an absent one inherits', { font: null }],
+    ['a theme the widget does not have', { theme: 'sepia' }],
+    ['a list', []],
+  ])('refuses %s', (_label, body) => {
+    expect(widgetAppearanceBody.safeParse(body).success).toBe(false);
+  });
+
+  it('names a logo by its product and one of the two themes', () => {
+    expect(widgetLogoParams.parse({ productId: ID, theme: 'dark' })).toEqual({ productId: ID, theme: 'dark' });
+    expect(widgetLogoParams.safeParse({ productId: ID, theme: 'auto' }).success).toBe(false);
+    expect(widgetLogoParams.safeParse({ productId: 'x', theme: 'light' }).success).toBe(false);
+  });
+
+  it('names a logo of the organization by one of the two themes only', () => {
+    expect(organizationWidgetLogoParams.parse({ theme: 'light' })).toEqual({ theme: 'light' });
+    expect(organizationWidgetLogoParams.safeParse({ theme: 'auto' }).success).toBe(false);
   });
 });

@@ -253,6 +253,13 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/installation/attachment-retention': () => [probe('attacker', 'GET', '/v1/installation/attachment-retention', 200)],
   'GET /v1/installation/attachment-retention/preview': () => [answering(probe('attacker', 'GET', '/v1/installation/attachment-retention/preview?days=30&startsFrom=UPLOADED', 200), ONE_SIGNATURE_FILE)],
   'PUT /v1/installation/attachment-retention': () => [probe('attacker', 'PUT', '/v1/installation/attachment-retention', 200, { days: 90, startsFrom: 'TICKET_RESOLVED', confirmedCount: 0 })],
+  // ADR-0107 §22: the organization's widget appearance; its save checks every product of A, never one of B.
+  'GET /v1/installation/widget-appearance': () => [probe('attacker', 'GET', '/v1/installation/widget-appearance', 200)],
+  'PUT /v1/installation/widget-appearance': () => [probe('attacker', 'PUT', '/v1/installation/widget-appearance', 200, { radius: 12 })],
+  // ADR-0107 §21: the organization's logos are A's own: no file is 422 INVALID_WIDGET_LOGO_IMAGE, A has no logo to stream, removing none is a no-op.
+  'PUT /v1/installation/widget-appearance/logos/{theme}': () => [probe('attacker', 'PUT', '/v1/installation/widget-appearance/logos/light', 422)],
+  'DELETE /v1/installation/widget-appearance/logos/{theme}': () => [probe('attacker', 'DELETE', '/v1/installation/widget-appearance/logos/light', 200)],
+  'GET /v1/installation/widget-appearance/logos/{theme}': () => [probe('attacker', 'GET', '/v1/installation/widget-appearance/logos/light', NOT_FOUND)],
   'POST /v1/installation/first-steps/dismissal': () => [probe('attacker', 'POST', '/v1/installation/first-steps/dismissal', 204)],
   'POST /v1/installation/first-steps/just-in-time': (_, b) => [probe('attacker', 'POST', '/v1/installation/first-steps/just-in-time', NOT_FOUND, { providerId: b.providerId })],
   // Health: no tenant data at all.
@@ -276,6 +283,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'DELETE /v1/agents/{id}/avatar': (_, b) => [probe('attacker', 'DELETE', `/v1/agents/${b.bossId}/avatar`, NOT_FOUND, { reason: 'OTHER' })],
   'GET /v1/me/tickets': () => [probe('customer', 'GET', '/v1/me/tickets', 200)],
   'GET /v1/me/topics': () => [probe('customer', 'GET', '/v1/me/topics', 200)],
+  // ADR-0107 §18: public by the product-key: A's customer headers name A's product, whose appearance it reads; without a key nothing is found.
+  'GET /v1/widget/appearance': () => [probe('customer', 'GET', '/v1/widget/appearance', 200), probe('anonymous', 'GET', '/v1/widget/appearance', NOT_FOUND)],
+  // ADR-0107 §21: public by the product in the path; a reference that is not the product's current logo is the same 404, B's product included.
+  'GET /v1/widget/logos/{productId}/{ref}': (_, b) => [probe('anonymous', 'GET', `/v1/widget/logos/${b.productId}/${'a'.repeat(32)}-${'b'.repeat(16)}`, NOT_FOUND)],
   // SP-17: the attacker's own notices; an id of B is no notice of theirs, and reading all marks only A's.
   'GET /v1/me/notifications': () => [probe('attacker', 'GET', '/v1/me/notifications', 200)],
   'GET /v1/me/notifications/unread-count': () => [probe('attacker', 'GET', '/v1/me/notifications/unread-count', 200)],
@@ -357,6 +368,12 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'GET', `/v1/products/${b.productId}/satisfaction-survey/metrics/breakdown?from=2026-01-01T00:00:00.000Z&to=2026-02-01T00:00:00.000Z&dimension=topic`, NOT_FOUND),
   ],
   'PUT /v1/products/{productId}/satisfaction-survey': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/satisfaction-survey`, NOT_FOUND, SATISFACTION_SURVEY_PUT)],
+  'GET /v1/products/{productId}/widget-appearance': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/widget-appearance`, NOT_FOUND)],
+  'PUT /v1/products/{productId}/widget-appearance': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/widget-appearance`, NOT_FOUND, { radius: 4 })],
+  // ADR-0107 §21: B's product is not found before any upload is decoded.
+  'PUT /v1/products/{productId}/widget-appearance/logos/{theme}': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/widget-appearance/logos/light`, NOT_FOUND)],
+  'DELETE /v1/products/{productId}/widget-appearance/logos/{theme}': (_, b) => [probe('attacker', 'DELETE', `/v1/products/${b.productId}/widget-appearance/logos/light`, NOT_FOUND)],
+  'GET /v1/products/{productId}/widget-appearance/logos/{theme}': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/widget-appearance/logos/light`, NOT_FOUND)],
   'PUT /v1/products/{productId}/default-new-status': (a, b) => [
     probe('attacker', 'PUT', `/v1/products/${b.productId}/default-new-status`, NOT_FOUND, { statusId: b.statusId }),
     probe('attacker', 'PUT', `/v1/products/${a.productId}/default-new-status`, NOT_FOUND, { statusId: b.statusId }),

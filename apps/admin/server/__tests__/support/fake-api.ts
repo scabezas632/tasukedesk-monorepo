@@ -37,13 +37,14 @@ export interface FakeApi {
 }
 
 /**
- * A stubbed answer; `field` and `reason` are the structured members of a field-scoped refusal (ADR-0014). `headers` go with a problem, a `contentType` answer or one
- * without a body (a `304`); `drop` closes the connection without answering (an API that cannot be reached); `stallBodyMs` sends the head and half of a `contentType`
- * body, then waits that long before the rest (an API that stalls in the middle of its answer).
+ * A stubbed answer; `field` and `reason` are the structured members of a field-scoped refusal (ADR-0014), and `members` any other extension member of a refusal
+ * (the `violations` or `products` of a widget contrast refusal, ADR-0107 §20, §22; the `errors` of a VALIDATION_FAILED). `headers` go with a problem, a `contentType`
+ * answer or one without a body (a `304`); `drop` closes the connection without answering (an API that cannot be reached); `stallBodyMs` sends the head and half of a
+ * `contentType` body, then waits that long before the rest (an API that stalls in the middle of its answer).
  */
-interface StubAnswer { status: number; body?: unknown; code?: string; detail?: string; field?: string; reason?: string; contentType?: string; delayMs?: number; headers?: Record<string, string>; drop?: boolean; stallBodyMs?: number }
+interface StubAnswer { status: number; body?: unknown; code?: string; detail?: string; field?: string; reason?: string; members?: Record<string, unknown>; contentType?: string; delayMs?: number; headers?: Record<string, string>; drop?: boolean; stallBodyMs?: number }
 
-const problem = (response: ServerResponse, status: number, code: string, headers: Record<string, string> = {}, detail?: string, members: { field?: string; reason?: string } = {}): void => {
+const problem = (response: ServerResponse, status: number, code: string, headers: Record<string, string> = {}, detail?: string, members: Record<string, unknown> = {}): void => {
   response.writeHead(status, { 'content-type': 'application/problem+json', ...headers });
   response.end(JSON.stringify({ type: 'about:blank', title: code, status, code, ...(detail === undefined ? {} : { detail }), ...members }));
 };
@@ -155,7 +156,7 @@ export async function startFakeApi(): Promise<FakeApi> {
         if (stubbed.delayMs !== undefined) await new Promise((resolve) => setTimeout(resolve, stubbed.delayMs));
         if (request.socket.destroyed) return undefined; // the BFF gave up on this call
         if (stubbed.drop === true) return request.socket.destroy();
-        if (stubbed.status >= 400) return problem(response, stubbed.status, stubbed.code ?? 'UNKNOWN', stubbed.headers ?? {}, stubbed.detail, { ...(stubbed.field === undefined ? {} : { field: stubbed.field }), ...(stubbed.reason === undefined ? {} : { reason: stubbed.reason }) });
+        if (stubbed.status >= 400) return problem(response, stubbed.status, stubbed.code ?? 'UNKNOWN', stubbed.headers ?? {}, stubbed.detail, { ...stubbed.members, ...(stubbed.field === undefined ? {} : { field: stubbed.field }), ...(stubbed.reason === undefined ? {} : { reason: stubbed.reason }) });
         if (stubbed.body === undefined) {
           response.writeHead(stubbed.status, stubbed.headers ?? {});
           return response.end();

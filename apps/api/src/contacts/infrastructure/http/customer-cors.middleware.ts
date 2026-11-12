@@ -14,7 +14,7 @@ interface CustomerRoute {
   readonly methods: readonly string[];
 }
 
-/** The customer routes of ADR-0044: open a ticket, my tickets, read a ticket, write in it, download its files, and the customer topics. */
+/** The customer routes of ADR-0044: open a ticket, my tickets, read a ticket, write in it, download its files, the customer topics, and the widget's appearance. */
 export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
   { path: /^\/v1\/tickets\/?$/, methods: ['POST'] },
   { path: /^\/v1\/me\/tickets\/?$/, methods: ['GET'] },
@@ -23,10 +23,14 @@ export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
   { path: /^\/v1\/tickets\/[^/]+\/messages\/?$/, methods: ['POST'] },
   // A file of the conversation, downloaded by the widget with the customer's token (ADR-0049 §4) and shown inline when it is an image (ADR-0087 §8).
   { path: /^\/v1\/tickets\/[^/]+\/attachments\/[^/]+\/?$/, methods: ['GET'] },
+  // The appearance the widget paints before anyone signs in, by its product-key alone (ADR-0107 §18): public, but only to the product's own origins.
+  { path: /^\/v1\/widget\/appearance\/?$/, methods: ['GET'] },
 ];
 
-/** What the widget sends: its token, a JSON body and the key of its product. Nothing else is allowed across origins. */
-const ALLOWED_HEADERS = 'authorization, content-type, product-key';
+/** What the widget sends: its token, a JSON body, the key of its product and the ETag it revalidates (ADR-0107 §18). Nothing else is allowed across origins. */
+const ALLOWED_HEADERS = 'authorization, content-type, product-key, if-none-match';
+/** What a page may read of a customer answer besides the safe-listed headers: the ETag it sends back in `If-None-Match`. */
+const EXPOSED_HEADERS = 'ETag';
 /** Ten minutes (ADR-0044): a browser asks again at most this often for a route. */
 const MAX_AGE_SECONDS = '600';
 
@@ -123,6 +127,7 @@ export class CustomerCorsMiddleware implements NestMiddleware {
     const allowed = normalized !== undefined && product.isSome() && (product.unwrap().config?.allowedOrigins.includes(normalized) ?? false);
     if (!allowed) return next(new DomainProblemException(new OriginNotAllowedError()));
     response.setHeader('Access-Control-Allow-Origin', origin);
+    response.setHeader('Access-Control-Expose-Headers', EXPOSED_HEADERS);
     next();
   }
 }

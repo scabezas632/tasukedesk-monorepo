@@ -21,7 +21,10 @@ test.describe('the theme of the widget', () => {
     await expect(host.launcher).toHaveCSS('color-scheme', 'dark');
     const action = await openPanel(host);
     await expect(host.panel).toHaveCSS('background-color', DARK.surface);
-    await expect(host.panel.getByRole('heading', { name: copy('launcher.title') })).toHaveCSS('color', DARK.ink);
+    // ADR-0107 point 2: the title sits on the filled header, in the accent's ink; the views write in the ink.
+    await expect(host.panel.getByRole('heading', { name: copy('launcher.title') })).toHaveCSS('color', DARK.accentInk);
+    await expect(host.panel.locator('[part~="panel-header"]')).toHaveCSS('background-color', DARK.accent);
+    await expect(host.panel.getByRole('heading', { name: copy('myTickets.howItWorks') })).toHaveCSS('color', DARK.ink);
     await expect(action).toHaveCSS('background-color', DARK.accent); // inside the shadow root of <tasuke-my-tickets>: the launcher passed it down
     await expect(action).toHaveCSS('color', DARK.accentInk);
     await expect(host.launcher.locator('tasuke-my-tickets')).toHaveCSS('color-scheme', 'dark');
@@ -67,7 +70,8 @@ test.describe('the theme of the widget', () => {
     const action = await openPanel(host);
     await expect(action).toHaveCSS('background-color', 'rgb(194, 65, 12)');
     await expect(host.panel).toHaveCSS('background-color', 'rgb(255, 253, 248)');
-    await expect(host.panel.getByRole('heading', { name: copy('launcher.title') })).toHaveCSS('color', 'rgb(28, 25, 23)');
+    await expect(host.panel.getByRole('heading', { name: copy('myTickets.howItWorks') })).toHaveCSS('color', 'rgb(28, 25, 23)');
+    await expect(host.panel.locator('[part~="panel-header"]')).toHaveCSS('background-color', 'rgb(194, 65, 12)'); // the header follows the host's accent
     // A host that sets its own accent in dark sets its ink too: nothing else decides it, in either theme.
     await expect(action).toHaveCSS('color', DARK.accentInk);
     await host.page.locator('html').evaluate((root) => root.style.setProperty('--tasuke-accent-ink', 'rgb(1, 2, 3)'));
@@ -100,7 +104,7 @@ test.describe('styling the widget from the host', () => {
     await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
     const action = host.panel.getByRole('button', { name: copy('myTickets.newTicket') });
     await expect(action).toHaveCSS('background-color', 'rgb(30, 58, 138)'); // Tasuke indigo
-    await expect(action).toHaveCSS('border-radius', '10px');
+    await expect(action).toHaveCSS('border-radius', '12px'); // ADR-0107 point 7: controls 12 on the Tasuke radius of 10
 
     await host.open({ theme: true });
     await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
@@ -108,8 +112,26 @@ test.describe('styling the widget from the host', () => {
     await expect(action).toHaveCSS('border-radius', '0px');
     await expect(action).toHaveCSS('font-family', 'Georgia, serif');
     await expect(host.panel).toHaveCSS('background-color', 'rgb(255, 253, 248)');
-    await expect(host.panel.getByRole('heading', { name: copy('launcher.title') })).toHaveCSS('color', 'rgb(28, 25, 23)');
+    await expect(host.panel.getByRole('heading', { name: copy('myTickets.howItWorks') })).toHaveCSS('color', 'rgb(28, 25, 23)');
+    await expect(host.panel.locator('[part~="panel-header"]')).toHaveCSS('background-color', 'rgb(194, 65, 12)');
     await expect(host.launcher.locator('[part~="launcher-button"]')).toHaveCSS('border-radius', '8px'); // ::part(launcher-button)
+  });
+
+  // ADR-0107 point 15: the header defaults to the accent and its ink; --tasuke-header-bg and --tasuke-header-ink change it, even to a plain header.
+  test('the header takes the accent and its ink, and --tasuke-header-bg / --tasuke-header-ink restyle it', async ({ host }) => {
+    await host.open();
+    await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
+    const header = host.panel.locator('[part~="panel-header"]');
+    const title = host.panel.getByRole('heading', { name: copy('launcher.title') });
+    await expect(header).toHaveCSS('background-color', 'rgb(30, 58, 138)');
+    await expect(title).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await host.page.locator('html').evaluate((root) => {
+      root.style.setProperty('--tasuke-header-bg', 'var(--tasuke-surface, rgb(255, 255, 255))');
+      root.style.setProperty('--tasuke-header-ink', 'rgb(17, 24, 39)');
+    });
+    await expect(header).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(title).toHaveCSS('color', 'rgb(17, 24, 39)');
+    await expect(host.panel.getByRole('button', { name: copy('common.close'), exact: true })).toHaveCSS('color', 'rgb(17, 24, 39)');
   });
 
   test('Tasu belongs to the brand layer: brand="off" removes it and keeps the words', async ({ host }) => {

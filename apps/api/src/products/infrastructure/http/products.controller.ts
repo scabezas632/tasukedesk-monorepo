@@ -1,7 +1,9 @@
 import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { productSlaSchema, updateProductSlaRequestSchema, acknowledgementSettingsSchema, configureAcknowledgementRequestSchema, configureEscalationNoticeRequestSchema, escalationNoticeSettingsSchema, configureSatisfactionSurveyRequestSchema, satisfactionSurveySettingsSchema, satisfactionSurveyMetricsQuerySchema, satisfactionSurveyMetricsSchema, satisfactionSurveyBreakdownQuerySchema, satisfactionSurveyBreakdownSchema, configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, replySettingsSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema, renameProductRequestSchema } from '@tasuke/contracts';
 import type { ProductSla, UpdateProductSlaRequest, AcknowledgementSettings, EscalationNoticeSettings, ConfigureSatisfactionSurveyRequest, SatisfactionSurveySettings, SatisfactionSurveyMetrics, SatisfactionSurveyMetricsQuery, SatisfactionSurveyBreakdown, SatisfactionSurveyBreakdownQuery, ConfigureCustomerIdentityRequest, ConfigureReplySettingsRequest, CreateProductRequest, ReplySettings, ListProductsQuery, Product, ProductCreated, ProductList, RenameProductRequest } from '@tasuke/contracts';
-import { ApiOperation } from '@nestjs/swagger';
+import { ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { productWidgetAppearanceSchema, validationProblemDetailsSchema, widgetAppearanceContrastProblemSchema, widgetAppearanceOptionsSchema } from '@tasuke/contracts';
+import type { ProductWidgetAppearance, WidgetAppearanceOptions } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -16,6 +18,8 @@ import { GetEscalationNotice } from '../../application/escalation-notice-setting
 import { NoticeSettingsMovedToAutomationRulesError } from '../../domain/product.errors.js';
 import { Err } from '../../../shared/kernel/result.js';
 import { ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings } from '../../application/satisfaction-survey-settings.js';
+import { ConfigureProductWidgetAppearance, GetProductWidgetAppearance } from '../../application/product-widget-appearance.js';
+import type { ProductWidgetAppearanceView } from '../../application/product-widget-appearance.js';
 import { GetSatisfactionSurveyBreakdown } from '../../../analytics/application/get-satisfaction-survey-breakdown.js';
 import { GetSatisfactionSurveyMetrics } from '../../../analytics/application/get-satisfaction-survey-metrics.js';
 import { CreateProduct } from '../../application/create-product.js';
@@ -39,6 +43,9 @@ const toWire = (row: ProductRow): Product => ({
       ? null
       : { ...row.customerIdentity, publicKeyIds: [...row.customerIdentity.publicKeyIds], algorithms: [...row.customerIdentity.algorithms], allowedOrigins: [...row.customerIdentity.allowedOrigins] },
 });
+
+/** The widget appearance on the wire (ADR-0107): plain JSON values (colours and logo references as text), deep-copied. The response schema is an allowlist. */
+const widgetAppearanceToWire = (view: ProductWidgetAppearanceView): ProductWidgetAppearance => JSON.parse(JSON.stringify(view)) as ProductWidgetAppearance;
 
 /** The SLA on the wire (ADR-0058): every weekday, a closed one as no intervals. The response schema is an allowlist. */
 const slaToWire = (sla: ProductSlaSettings): ProductSla => ({
@@ -76,6 +83,8 @@ export class ProductsController {
     private readonly updateProductSla: UpdateProductSla,
     private readonly getProductSla: GetProductSla,
     private readonly renameProduct: RenameProduct,
+    private readonly getWidgetAppearance: GetProductWidgetAppearance,
+    private readonly configureWidgetAppearanceOf: ConfigureProductWidgetAppearance,
   ) {}
 
   /**
@@ -263,6 +272,37 @@ export class ProductsController {
     @CurrentActor() actor: AgentActorRef,
   ): Promise<void> {
     orProblem(await this.configureSatisfactionSurveyOf.execute({ actor, productId: path.productId, ...body }));
+  }
+
+  /**
+   * ADR-0107 §17, §22: the widget appearance of the product, read by every agent with a role in it and the tenant admin: its own options (empty: it inherits
+   * everything), the organization's options (so the panel can say what each inherited option is) and the appearance resolved product > organization > defaults.
+   */
+  @Get(':productId/widget-appearance')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(productWidgetAppearanceSchema)
+  @ApiProblems(401, 403, 404, 500)
+  async widgetAppearance(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<ProductWidgetAppearance> {
+    return widgetAppearanceToWire(orProblem(await this.getWidgetAppearance.execute({ actor, productId: path.productId })));
+  }
+
+  /**
+   * ADR-0107 §17, §20, §22: the PRODUCT_ADMIN replaces the product's own widget options (an option left out inherits from the organization). The product is
+   * resolved over the organization's options before it is saved: a pair below its contrast is 422 `WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT` with the
+   * `violations`, and nothing is saved. Audited without the options. The logos are not set here (ADR-0107 §21): a `logo` in the body is ignored and the stored
+   * ones are kept; they change through `PUT`/`DELETE .../widget-appearance/logos/{theme}`.
+   */
+  @Put(':productId/widget-appearance')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(productWidgetAppearanceSchema, { description: 'The widget appearance of the product as it is now' })
+  @ApiProblems(401, 403, 404, 409, 500)
+  @ApiResponse({ status: 422, description: 'Unprocessable Content', standardSchema: z.union([validationProblemDetailsSchema, widgetAppearanceContrastProblemSchema]) })
+  async configureWidgetAppearance(
+    @Param({ schema: productPath }) path: ProductPath,
+    @Body({ schema: widgetAppearanceOptionsSchema }) body: WidgetAppearanceOptions,
+    @CurrentActor() actor: AgentActorRef,
+  ): Promise<ProductWidgetAppearance> {
+    return widgetAppearanceToWire(orProblem(await this.configureWidgetAppearanceOf.execute({ actor, productId: path.productId, options: body })));
   }
 
   /**

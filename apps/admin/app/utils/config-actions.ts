@@ -1,8 +1,8 @@
 import type { IdentityRequest } from './product-config';
 import type { ConfigureReplySettingsRequest, ConfigureSatisfactionSurveyRequest } from '@tasuke/sdk';
 import type { ProviderRequest } from './identity-providers';
-import type { MailboxMode, RemoveAgentAvatarRequestReason, StatusCategory, TagColor } from '@tasuke/sdk';
-import { problemCode, problemReason } from './problem';
+import type { MailboxMode, RemoveAgentAvatarRequestReason, StatusCategory, TagColor, WidgetAppearanceBreaksProductsProblemProductsItem, WidgetContrastViolation } from '@tasuke/sdk';
+import { problemCode, problemContrastBreaks, problemContrastViolations, problemReason } from './problem';
 
 /** Everything a product administrator can change on the configuration screens. Each one is a request to the BFF and a sentence that says it worked. */
 export type ConfigAction =
@@ -197,8 +197,19 @@ export function requestOf(action: ConfigAction): ConfigRequest {
   }
 }
 
-/** A refusal's code, and its fixed `reason` when the API names one (why a signature was refused, ADR-0087 §5). */
-export type ConfigOutcome = { readonly ok: true } | { readonly ok: false; readonly code: string; readonly reason?: string };
+/**
+ * A refusal's code, its fixed `reason` when the API names one (why a signature was refused, ADR-0087 §5), and the contrast refusals of a widget appearance
+ * (ADR-0107 §20, §22): the `violations` of the saved level, or the `products` an organization change would break.
+ */
+export type ConfigOutcome =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly code: string;
+      readonly reason?: string;
+      readonly violations?: readonly WidgetContrastViolation[];
+      readonly products?: readonly WidgetAppearanceBreaksProductsProblemProductsItem[];
+    };
 
 export interface ConfigDeps {
   readonly api: (url: string, options: { method: string; body?: unknown }) => Promise<unknown>;
@@ -218,7 +229,15 @@ export async function runConfigAction(action: ConfigAction, { api, refresh, noti
     await api(request.url, request.body === undefined ? { method: request.method } : { method: request.method, body: request.body });
   } catch (error) {
     const reason = problemReason(error);
-    return { ok: false, code: problemCode(error), ...(reason === undefined ? {} : { reason }) };
+    const violations = problemContrastViolations(error);
+    const products = problemContrastBreaks(error);
+    return {
+      ok: false,
+      code: problemCode(error),
+      ...(reason === undefined ? {} : { reason }),
+      ...(violations === undefined ? {} : { violations }),
+      ...(products === undefined ? {} : { products }),
+    };
   }
   try {
     await refresh();

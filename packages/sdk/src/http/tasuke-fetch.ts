@@ -54,7 +54,7 @@ export const tasukeResponse = async (path: string, options: RequestInit = {}): P
 
 /**
  * The operations whose answer is a file (ADR-0049: `GET /v1/tickets/{id}/attachments/{attachmentId}`, `attachmentsDownload`; ADR-0080 §7: a quick reply's own file,
- * `cannedResponsesDownloadAttachment`; ADR-0087 §5: a signature image; ADR-0102 §2.5: an agent's image, `agentAvatarsGet`): their body is read as a `Blob`,
+ * `cannedResponsesDownloadAttachment`; ADR-0087 §5: a signature image; ADR-0102 §2.5: an agent's image, `agentAvatarsGet`; ADR-0107 §21: a widget logo): their body is read as a `Blob`,
  * whatever its type, so the bytes come back intact. Every other operation keeps the rule it always had: JSON parsed, anything else as text.
  */
 const BINARY_OPERATIONS: ReadonlyArray<{ readonly method: string; readonly path: RegExp }> = [
@@ -65,6 +65,8 @@ const BINARY_OPERATIONS: ReadonlyArray<{ readonly method: string; readonly path:
   { method: 'GET', path: /^\/v1\/products\/[^/?#]+\/reply-settings\/signature-attachments\/[^/?#]+(?:\?.*)?$/ },
   // ADR-0102 §2.5: the image of an agent (`agentAvatarsGet`).
   { method: 'GET', path: /^\/v1\/agents\/[^/?#]+\/avatar(?:\?.*)?$/ },
+  // ADR-0107 §21: a widget logo of a product or of the organization, for the panel's preview (`productWidgetLogosRead`, `organizationWidgetAppearanceReadLogo`).
+  { method: 'GET', path: /^\/v1\/(?:products\/[^/?#]+|installation)\/widget-appearance\/logos\/[^/?#]+(?:\?.*)?$/ },
 ];
 
 const answersAFile = (path: string, method: string | undefined): boolean => BINARY_OPERATIONS.some((operation) => operation.method === (method ?? 'GET').toUpperCase() && operation.path.test(path));

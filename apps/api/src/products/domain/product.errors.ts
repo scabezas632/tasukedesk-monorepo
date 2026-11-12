@@ -2,6 +2,7 @@ import type { BusinessCalendarProblem } from '../../shared/kernel/business-calen
 import { DomainError } from '../../shared/kernel/domain-error.js';
 import type { SignatureTemplateProblem } from '../../shared/kernel/reply-signature.js';
 import type { SatisfactionSurveySettingsField } from '../../shared/kernel/satisfaction-survey-settings.js';
+import type { WidgetAppearanceProblem, WidgetAppearanceProblemReason, WidgetContrastViolation } from '../../shared/kernel/widget-appearance.js';
 
 // Messages name fields, ids and prefixes only: never a rejected value or a free-text name (golden rule 7).
 
@@ -91,6 +92,72 @@ export class InvalidSatisfactionSurveySettingsError extends DomainError {
     readonly reason: string,
   ) {
     super(`Invalid satisfaction survey settings: ${field} (${reason})`, { problemField: { field, reason } });
+  }
+}
+
+/**
+ * ADR-0107 §15, §21: a widget appearance (of a product or of the organization) breaks a rule: an unknown field, a colour that is not `#rrggbb`, a radius
+ * outside 0–24, a value outside its list or a malformed logo reference. `field` is the dotted path (`colors.light.accent`); never the value sent.
+ */
+export class InvalidWidgetAppearanceError extends DomainError {
+  readonly code = 'INVALID_WIDGET_APPEARANCE';
+  readonly field: string;
+  readonly reason: WidgetAppearanceProblemReason;
+  constructor({ field, reason }: WidgetAppearanceProblem) {
+    super(`Invalid widget appearance: ${field} (${reason})`, { problemField: { field, reason } });
+    this.field = field;
+    this.reason = reason;
+  }
+}
+
+/**
+ * A violation as a problem member: the ratio rounded DOWN to two decimals, so a refused pair never reads as passing (4.49, not 4.5), with the editable field of the
+ * pair and the suggested colour for it.
+ */
+const violationMember = ({ theme, pair, ratio, required, field, suggestion }: WidgetContrastViolation): WidgetContrastViolation => ({
+  theme,
+  pair,
+  ratio: Math.floor(ratio * 100) / 100,
+  required,
+  field,
+  suggestion,
+});
+
+/**
+ * ADR-0107 §20, §22: a widget appearance whose resolved pairs (product, then organization, then the Tasuke defaults) miss their contrast: 4.5:1 for the text
+ * pairs, 3:1 for the edge, in each theme. Nothing is saved. The problem lists every violation (`violations`: theme, pair, ratio, required, field, suggestion);
+ * the suggestion is a colour the kernel computed, never one sent.
+ */
+export class WidgetAppearanceContrastInsufficientError extends DomainError {
+  readonly code = 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT';
+  readonly violations: readonly WidgetContrastViolation[];
+  constructor(violations: readonly WidgetContrastViolation[]) {
+    const members = violations.map(violationMember);
+    super(`The widget appearance misses the contrast of ${members.length} colour pair(s)`, { problemMembers: { violations: members.map((v) => ({ ...v })) } });
+    this.violations = members;
+  }
+}
+
+/** One product an organization change would leave without contrast: its id, its name (configuration, not personal data) and its violations. */
+export interface ProductContrastBreak {
+  readonly productId: string;
+  readonly productName: string;
+  readonly violations: readonly WidgetContrastViolation[];
+}
+
+/**
+ * ADR-0107 §22: the organization's widget appearance would leave products that inherit from it without contrast (their own options over the new organization
+ * options). Nothing is saved. The problem lists them (`products`: productId, productName, violations).
+ */
+export class WidgetAppearanceBreaksProductsError extends DomainError {
+  readonly code = 'WIDGET_APPEARANCE_BREAKS_PRODUCTS';
+  readonly products: readonly ProductContrastBreak[];
+  constructor(products: readonly ProductContrastBreak[]) {
+    const members = products.map((product) => ({ productId: product.productId, productName: product.productName, violations: product.violations.map(violationMember) }));
+    super(`The widget appearance would leave ${members.length} product(s) without contrast`, {
+      problemMembers: { products: members.map((product) => ({ ...product, violations: product.violations.map((v) => ({ ...v })) })) },
+    });
+    this.products = members;
   }
 }
 
@@ -189,5 +256,55 @@ export class NoticeSettingsMovedToAutomationRulesError extends DomainError {
   readonly code = 'NOTICE_SETTINGS_MOVED_TO_AUTOMATION_RULES';
   constructor() {
     super("This notice is configured in the product's automation rules now (GET /v1/products/{productId}/automation-rules, ADR-0085); this setting is gone");
+  }
+}
+
+// ADR-0107 §21: the refusals of a widget logo upload. Each names the rule, never a file name, a size or a dimension the client sent.
+
+/** 413: the upload is over 256 KB (cut while it streams in). */
+export class WidgetLogoTooLargeError extends DomainError {
+  readonly code = 'WIDGET_LOGO_TOO_LARGE';
+  constructor() {
+    super('The logo is over 256 KB');
+  }
+}
+
+/** 415: the bytes are not PNG, WebP or JPEG (SVG is never accepted), whatever the file name or the declared type said. */
+export class UnsupportedWidgetLogoTypeError extends DomainError {
+  readonly code = 'UNSUPPORTED_WIDGET_LOGO_TYPE';
+  constructor() {
+    super('The logo must be PNG, WebP or JPEG');
+  }
+}
+
+/** 422: the longer side of the image is over 1024 px. Refused rather than shrunk, so the administrator knows what the widget shows. */
+export class WidgetLogoDimensionsTooLargeError extends DomainError {
+  readonly code = 'WIDGET_LOGO_DIMENSIONS_TOO_LARGE';
+  constructor() {
+    super('The logo is over 1024 px on its longer side');
+  }
+}
+
+/** 422: an animated image (or one of several frames): a logo is a still image. */
+export class AnimatedWidgetLogoError extends DomainError {
+  readonly code = 'WIDGET_LOGO_ANIMATED';
+  constructor() {
+    super('The logo must not be animated');
+  }
+}
+
+/** 422: no file, or bytes that cannot be decoded as the image their signature says. */
+export class InvalidWidgetLogoImageError extends DomainError {
+  readonly code = 'INVALID_WIDGET_LOGO_IMAGE';
+  constructor() {
+    super('The logo is not a readable image');
+  }
+}
+
+/** 404: no logo is served for that address (another reference, no logo, an unknown or inactive product): the same answer for all of them. */
+export class WidgetLogoNotFoundError extends DomainError {
+  readonly code = 'WIDGET_LOGO_NOT_FOUND';
+  constructor() {
+    super('Widget logo not found');
   }
 }

@@ -163,6 +163,8 @@ import type {
   OidcAuthorization,
   OpenSessionRequest,
   OpenTicketRequest,
+  OrganizationWidgetAppearance,
+  OrganizationWidgetAppearanceUploadLogoBody,
   OwnMcpGrants,
   Product,
   ProductAgentList,
@@ -170,6 +172,8 @@ import type {
   ProductCreated,
   ProductList,
   ProductSla,
+  ProductWidgetAppearance,
+  ProductWidgetLogosUploadBody,
   ProductsListParams,
   ProductsSatisfactionSurveyBreakdown200,
   ProductsSatisfactionSurveyBreakdownParams,
@@ -180,6 +184,7 @@ import type {
   PublicSatisfactionSurveyPostBody,
   PublicSatisfactionSurveyShowParams,
   PublicTenant,
+  PublicWidgetAppearance,
   PublishWorkflowVersionRequest,
   ReadinessStatus,
   RecolorTagRequest,
@@ -281,6 +286,7 @@ import type {
   UpdateMailboxRequest,
   UpdateProductSlaRequest,
   UpdateSlaPolicyRequest,
+  WidgetAppearanceOptions,
   WorkflowCanvas,
   WorkflowVersion,
   WorkflowVersionList,
@@ -3422,6 +3428,128 @@ export const installationSettingsStatus = async ( options?: Parameters<typeof ta
 
 
 
+export const getOrganizationWidgetAppearanceReadUrl = () => {
+
+
+
+
+  return `/v1/installation/widget-appearance`
+}
+
+export const organizationWidgetAppearanceRead = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<OrganizationWidgetAppearance> => {
+
+  return tasukeFetch<OrganizationWidgetAppearance>(getOrganizationWidgetAppearanceReadUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getOrganizationWidgetAppearanceConfigureUrl = () => {
+
+
+
+
+  return `/v1/installation/widget-appearance`
+}
+
+export const organizationWidgetAppearanceConfigure = async (widgetAppearanceOptions: WidgetAppearanceOptions, options?: Parameters<typeof tasukeFetch>[1]): Promise<OrganizationWidgetAppearance> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<OrganizationWidgetAppearance>(getOrganizationWidgetAppearanceConfigureUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(widgetAppearanceOptions)
+  }
+);}
+
+
+
+export const getOrganizationWidgetAppearanceRemoveLogoUrl = (theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/installation/widget-appearance/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const organizationWidgetAppearanceRemoveLogo = async (theme: 'light' | 'dark', options?: Parameters<typeof tasukeFetch>[1]): Promise<OrganizationWidgetAppearance> => {
+
+  return tasukeFetch<OrganizationWidgetAppearance>(getOrganizationWidgetAppearanceRemoveLogoUrl(theme),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getOrganizationWidgetAppearanceReadLogoUrl = (theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/installation/widget-appearance/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const organizationWidgetAppearanceReadLogo = async (theme: 'light' | 'dark', options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
+
+  return tasukeFetch<Blob>(getOrganizationWidgetAppearanceReadLogoUrl(theme),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getOrganizationWidgetAppearanceUploadLogoUrl = (theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/installation/widget-appearance/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const organizationWidgetAppearanceUploadLogo = async (theme: 'light' | 'dark',
+    organizationWidgetAppearanceUploadLogoBody: OrganizationWidgetAppearanceUploadLogoBody, options?: Parameters<typeof tasukeFetch>[1]): Promise<OrganizationWidgetAppearance> => {
+    const formData = new FormData();
+formData.append(`file`, organizationWidgetAppearanceUploadLogoBody.file);
+
+  return tasukeFetch<OrganizationWidgetAppearance>(getOrganizationWidgetAppearanceUploadLogoUrl(theme),
+  {
+    ...options,
+    method: 'PUT'
+    ,
+    body: formData
+  }
+);}
+
+
+
 export const getMailboxesCompleteUrl = () => {
 
 
@@ -6037,6 +6165,135 @@ return tasukeFetch<TopicCreated>(getTopicsAddUrl(productId),
 
 
 
+export const getProductsWidgetAppearanceUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/widget-appearance`
+}
+
+export const productsWidgetAppearance = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductWidgetAppearance> => {
+
+  return tasukeFetch<ProductWidgetAppearance>(getProductsWidgetAppearanceUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductsConfigureWidgetAppearanceUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/widget-appearance`
+}
+
+export const productsConfigureWidgetAppearance = async (productId: string,
+    widgetAppearanceOptions: WidgetAppearanceOptions, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductWidgetAppearance> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ProductWidgetAppearance>(getProductsConfigureWidgetAppearanceUrl(productId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(widgetAppearanceOptions)
+  }
+);}
+
+
+
+export const getProductWidgetLogosRemoveUrl = (productId: string,
+    theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/widget-appearance/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const productWidgetLogosRemove = async (productId: string,
+    theme: 'light' | 'dark', options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductWidgetAppearance> => {
+
+  return tasukeFetch<ProductWidgetAppearance>(getProductWidgetLogosRemoveUrl(productId,theme),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getProductWidgetLogosReadUrl = (productId: string,
+    theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/widget-appearance/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const productWidgetLogosRead = async (productId: string,
+    theme: 'light' | 'dark', options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
+
+  return tasukeFetch<Blob>(getProductWidgetLogosReadUrl(productId,theme),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductWidgetLogosUploadUrl = (productId: string,
+    theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/widget-appearance/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const productWidgetLogosUpload = async (productId: string,
+    theme: 'light' | 'dark',
+    productWidgetLogosUploadBody: ProductWidgetLogosUploadBody, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductWidgetAppearance> => {
+    const formData = new FormData();
+formData.append(`file`, productWidgetLogosUploadBody.file);
+
+  return tasukeFetch<ProductWidgetAppearance>(getProductWidgetLogosUploadUrl(productId,theme),
+  {
+    ...options,
+    method: 'PUT'
+    ,
+    body: formData
+  }
+);}
+
+
+
 export const getWorkflowCanvasReadUrl = (productId: string,) => {
 
 
@@ -7912,5 +8169,49 @@ return tasukeFetch<TriagedTicket>(getTriageClassifyUrl(id),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(triageTicketRequest)
+  }
+);}
+
+
+
+export const getPublicWidgetAppearanceReadUrl = () => {
+
+
+
+
+  return `/v1/widget/appearance`
+}
+
+export const publicWidgetAppearanceRead = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<PublicWidgetAppearance> => {
+
+  return tasukeFetch<PublicWidgetAppearance>(getPublicWidgetAppearanceReadUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getPublicWidgetLogoReadUrl = (productId: string,
+    ref: string,) => {
+
+
+
+
+  return `/v1/widget/logos/${encodeURIComponent(String(productId))}/${encodeURIComponent(String(ref))}`
+}
+
+export const publicWidgetLogoRead = async (productId: string,
+    ref: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
+
+  return tasukeFetch<Blob>(getPublicWidgetLogoReadUrl(productId,ref),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}

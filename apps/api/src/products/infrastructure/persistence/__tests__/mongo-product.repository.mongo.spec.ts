@@ -19,6 +19,7 @@ import { Product } from '../../../domain/product.js';
 import { ProductSchema } from '../product.schema.js';
 import type { ProductDoc } from '../product.schema.js';
 import { MongoProductRepository } from '../mongo-product.repository.js';
+import { MongoProductWidgetAppearances } from '../../product-widget-appearances.js';
 import { productRepositoryContract } from './product.repository.contract.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID, inTenant, scoped, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 import { testDirectory } from '../../../../../test/support/directory.js';
@@ -75,7 +76,7 @@ describe('MongoProductRepository', () => {
     expectOk(await repository.save(product));
     const raw = await products.collection.findOne({});
     expect((raw?._id as unknown as { sub_type: number }).sub_type).toBe(4); // Binary subtype 4: UUID, never text (ADR-0018)
-    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'acknowledgement', 'active', 'customerIdentity', 'escalationNotice', 'name', 'prefix', 'replySettings', 'satisfactionSurvey', 'signatureFiles', 'sla', 'slaPolicies', 'slaTimeline', 'tenantId', 'version']); // the configuration of the customer token verification, of the replies, of the notices, of the CSAT survey and of the SLA is not personal data
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'acknowledgement', 'active', 'customerIdentity', 'escalationNotice', 'name', 'prefix', 'replySettings', 'satisfactionSurvey', 'signatureFiles', 'sla', 'slaPolicies', 'slaTimeline', 'tenantId', 'version', 'widgetAppearance']); // the configuration of the customer token verification, of the replies, of the notices, of the CSAT survey, of the SLA and of the widget appearance is not personal data
     expect(raw?.['customerIdentity']).toBeNull();
     // ADR-0060: the ids of the SLA policies are BSON UUIDs too.
     const policies = raw?.['slaPolicies'] as { defaultPolicyId: { sub_type: number }; policies: { id: { sub_type: number }; name: string }[] };
@@ -121,6 +122,59 @@ describe('MongoProductRepository', () => {
     expect((await repository.findById(product.id)).unwrap().satisfactionSurvey).toMatchObject({ excludedCompanyIds: [company], excludedTopicIds: [topic] });
     await products.collection.updateOne({}, { $unset: { 'satisfactionSurvey.excludedCompanyIds': '', 'satisfactionSurvey.excludedTopicIds': '' } });
     expect((await repository.findById(product.id)).unwrap().satisfactionSurvey).toMatchObject({ excludedCompanyIds: [], excludedTopicIds: [] });
+  });
+
+  it('reads a product document stored before ADR-0107, without a widget appearance, as inheriting everything, without a migration', async () => {
+    await reset();
+    const product = aProduct('IBU');
+    expectOk(product.configureWidgetAppearance({ radius: 4 }, system()));
+    expectOk(await repository.save(product));
+    await products.collection.updateOne({}, { $unset: { widgetAppearance: '' } });
+    expect(Object.keys((await products.collection.findOne({})) ?? {})).not.toContain('widgetAppearance');
+    const reloaded = (await repository.findById(product.id)).unwrap();
+    expect(reloaded.toSnapshot().widgetAppearance).toBeNull();
+    expect(reloaded.widgetAppearance).toEqual({});
+  });
+
+  it('keeps an empty widget appearance when a product goes back to inheriting everything (R3-001: minimize off)', async () => {
+    await reset();
+    const product = aProduct('IBU');
+    expectOk(product.configureWidgetAppearance({ radius: 4 }, system()));
+    expectOk(await repository.save(product));
+    const configured = (await repository.findById(product.id)).unwrap();
+    expectOk(configured.configureWidgetAppearance({}, system()));
+    expectOk(await repository.save(configured));
+    expect((await products.collection.findOne({}))?.['widgetAppearance']).toEqual({});
+    const reloaded = (await repository.findById(product.id)).unwrap();
+    expect(reloaded.toSnapshot().widgetAppearance).toEqual({});
+    expect(reloaded.widgetAppearance).toEqual({});
+  });
+
+  it('lists the own widget options of every product of the organization, and only of it, for an organization change (ADR-0107 §22)', async () => {
+    await reset();
+    const styled = aProduct('IBU', 'Styled');
+    expectOk(styled.configureWidgetAppearance({ colors: { light: { surface: '#dddddd' } }, radius: 4 }, system()));
+    expectOk(await repository.save(styled));
+    const plain = aProduct('PLN', 'Plain');
+    expectOk(await repository.save(plain));
+    await inTenant(OTHER_TENANT_ID, async () => {
+      const foreign = expectOk(Product.create({ name: 'Foreign', prefix: 'FOR', timeZone: 'America/Santiago' }, contextOfCurrentTenant(contexts.create({ actor: { type: 'SYSTEM', tenantId: OTHER_TENANT_ID, reason: 'test' } }))));
+      expectOk(await repository.save(foreign));
+    });
+    const rows = await new MongoProductWidgetAppearances(scoped(products)).all();
+    expect(rows).toEqual([
+      { productId: styled.id, productName: 'Styled', options: { colors: { light: { surface: '#dddddd' } }, radius: 4 } },
+      { productId: plain.id, productName: 'Plain', options: {} },
+    ]);
+  });
+
+  it('refuses to read a stored widget appearance the parser would not accept: corruption, not inheritance', async () => {
+    await reset();
+    const product = aProduct('IBU');
+    expectOk(product.configureWidgetAppearance({ radius: 4 }, system()));
+    expectOk(await repository.save(product));
+    await products.collection.updateOne({}, { $set: { 'widgetAppearance.radius': 99 } });
+    await expect(repository.findById(product.id)).rejects.toThrow('corrupt widget appearance');
   });
 
   it('reads the satisfaction survey settings stored before ADR-0089 as showing the report to PRODUCT_ADMIN only, without a migration', async () => {

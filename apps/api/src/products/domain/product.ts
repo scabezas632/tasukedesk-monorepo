@@ -13,9 +13,11 @@ import { DEFAULT_ESCALATION_NOTICE_SETTINGS, parseEscalationNoticeTemplate } fro
 import type { EscalationNoticeSettings } from '../../shared/kernel/escalation-notice-template.js';
 import { DEFAULT_SATISFACTION_SURVEY_SETTINGS, fieldOfSatisfactionSettingsProblem, parseSatisfactionSurveySettings } from '../../shared/kernel/satisfaction-survey-settings.js';
 import type { SatisfactionSurveySettings, SatisfactionSurveySettingsInput } from '../../shared/kernel/satisfaction-survey-settings.js';
+import { parseWidgetAppearance, sameWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
+import type { WidgetAppearanceOptions } from '../../shared/kernel/widget-appearance.js';
 import { parseCustomerIdentity } from './customer-identity.js';
 import type { CustomerIdentity, CustomerIdentityInput, CustomerPublicKey } from './customer-identity.js';
-import { InvalidAcknowledgementSettingsError, InvalidEscalationNoticeSettingsError, InvalidSatisfactionSurveySettingsError, SatisfactionReasonRemovalNotAllowedError, InvalidCustomerIdentityError, InvalidProductDataError, InvalidReplySettingsError } from './product.errors.js';
+import { InvalidAcknowledgementSettingsError, InvalidEscalationNoticeSettingsError, InvalidSatisfactionSurveySettingsError, SatisfactionReasonRemovalNotAllowedError, InvalidCustomerIdentityError, InvalidProductDataError, InvalidReplySettingsError, InvalidWidgetAppearanceError } from './product.errors.js';
 import { DefaultSlaPolicyNotDeletableError, SlaCompanyNotFoundError, SlaPolicyLimitReachedError, SlaPolicyNameTakenError, SlaPolicyNotFoundError } from './product.errors.js';
 import type { InvalidSlaPolicyNameError, InvalidSlaSettingsError } from './product.errors.js';
 import { copySlaSettings, copySlaTargets, copySlaTimeline, defaultSlaSettings, nextSlaTimeline, NO_SLA_TIMELINE, parseSlaSettings, parseSlaTargets, unconfiguredSlaSettings } from './product-sla.js';
@@ -48,6 +50,11 @@ export interface ProductSnapshot {
   /** ADR-0086 §1: CSAT survey after resolution; `null` until configured (off by default). Configuration, not personal data. */
   satisfactionSurvey: SatisfactionSurveySettings | null;
   /**
+   * ADR-0107 §17, §22: the product's own options of the customer widget, as the kernel parser normalised them. `null` until a PRODUCT_ADMIN configures them
+   * (and on a product stored before ADR-0107): everything inherits from the organization. Configuration, not personal data.
+   */
+  widgetAppearance: WidgetAppearanceOptions | null;
+  /**
    * The SLA of the product (ADR-0058): calendar, targets and flags. Seeded ON with the defaults by `CreateProduct`; `null` for a product stored before
    * ADR-0058, whose SLA is off until a PRODUCT_ADMIN configures it. Configuration, not personal data.
    */
@@ -78,6 +85,12 @@ export interface StoredCustomerIdentity {
 }
 
 const copyFiles = (files: readonly SignatureFileRef[]): SignatureFileRef[] => files.map((file) => ({ id: file.id, size: file.size }));
+/** A deep copy of a level of the widget appearance (the no-op check compares levels whatever the order of their keys). */
+const copyAppearance = ({ colors, logo, ...options }: WidgetAppearanceOptions): WidgetAppearanceOptions => ({
+  ...(colors === undefined ? {} : { colors: { ...(colors.light === undefined ? {} : { light: { ...colors.light } }), ...(colors.dark === undefined ? {} : { dark: { ...colors.dark } }) } }),
+  ...options,
+  ...(logo === undefined ? {} : { logo: { ...logo } }),
+});
 
 const copyIdentity = (identity: StoredCustomerIdentity | null): StoredCustomerIdentity | null =>
   identity === null ? null : { ...identity, publicKeys: identity.publicKeys.map((key) => ({ ...key })), algorithms: [...identity.algorithms], allowedOrigins: [...identity.allowedOrigins] };
@@ -96,6 +109,7 @@ export const REPLY_SETTINGS_CONFIGURED = 'products.reply-settings-configured';
 export const ACKNOWLEDGEMENT_CONFIGURED = 'products.acknowledgement-configured';
 export const ESCALATION_NOTICE_CONFIGURED = 'products.escalation-notice-configured';
 export const SATISFACTION_SURVEY_CONFIGURED = 'products.satisfaction-survey-configured';
+export const WIDGET_APPEARANCE_CONFIGURED = 'products.widget-appearance-configured';
 export const SLA_CONFIGURED = 'products.sla-configured';
 export const SLA_POLICY_CREATED = 'products.sla-policy-created';
 export const SLA_POLICY_UPDATED = 'products.sla-policy-updated';
@@ -135,17 +149,17 @@ export class Product extends AggregateRoot<string> {
     const id = ctx.nextId();
     // ADR-0060 §8.1: born with one policy, «Estándar», the default, with the default targets; it takes the product's id, as a product stored before the policies does.
     const slaPolicies = initialSlaPolicySet(id, sla.unwrap());
-    const product = new Product({ id, version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, signatureFiles: [], acknowledgement: null, escalationNotice: null, satisfactionSurvey: null, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarHistory: [] }, slaPolicies });
+    const product = new Product({ id, version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, signatureFiles: [], acknowledgement: null, escalationNotice: null, satisfactionSurvey: null, widgetAppearance: null, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarHistory: [] }, slaPolicies });
     product.record(eventOf(PRODUCT_CREATED, { type: 'Product', id: product.id, productId: product.id }, { productId: product.id, prefix: input.prefix }, ctx));
     return Ok(product);
   }
 
   /**
-   * `replySettings`, `acknowledgement`, `escalationNotice` and `sla` may be left out: a product that never configured them (and the stores and fixtures of
-   * before ADR-0048, ADR-0050, ADR-0053 and ADR-0058) use the defaults, with the SLA off.
+   * `replySettings`, `acknowledgement`, `escalationNotice`, `widgetAppearance` and `sla` may be left out: a product that never configured them (and the stores and
+   * fixtures of before ADR-0048, ADR-0050, ADR-0053, ADR-0058 and ADR-0107) use the defaults, with the SLA off and the widget appearance inherited.
    */
   static fromSnapshot(
-    snapshot: Omit<ProductSnapshot, 'replySettings' | 'signatureFiles' | 'acknowledgement' | 'escalationNotice' | 'satisfactionSurvey' | 'sla' | 'slaTimeline' | 'slaPolicies'> & {
+    snapshot: Omit<ProductSnapshot, 'replySettings' | 'signatureFiles' | 'acknowledgement' | 'escalationNotice' | 'satisfactionSurvey' | 'widgetAppearance' | 'sla' | 'slaTimeline' | 'slaPolicies'> & {
       readonly sla?: ProductSlaSettings | null;
       readonly slaPolicies?: SlaPolicySet | null;
       readonly slaTimeline?: SlaTimeline | null;
@@ -154,6 +168,7 @@ export class Product extends AggregateRoot<string> {
       readonly acknowledgement?: AcknowledgementSettings | null;
       readonly escalationNotice?: EscalationNoticeSettings | null;
       readonly satisfactionSurvey?: SatisfactionSurveySettings | null;
+      readonly widgetAppearance?: WidgetAppearanceOptions | null;
     },
   ): Product {
     return new Product({
@@ -164,6 +179,7 @@ export class Product extends AggregateRoot<string> {
       acknowledgement: snapshot.acknowledgement === null || snapshot.acknowledgement === undefined ? null : { ...snapshot.acknowledgement },
       escalationNotice: snapshot.escalationNotice === null || snapshot.escalationNotice === undefined ? null : { ...snapshot.escalationNotice },
       satisfactionSurvey: snapshot.satisfactionSurvey === null || snapshot.satisfactionSurvey === undefined ? null : { ...snapshot.satisfactionSurvey, lowRatingReasons: [...snapshot.satisfactionSurvey.lowRatingReasons] },
+      widgetAppearance: snapshot.widgetAppearance === null || snapshot.widgetAppearance === undefined ? null : copyAppearance(snapshot.widgetAppearance),
       sla: snapshot.sla === null || snapshot.sla === undefined ? null : copySlaSettings(snapshot.sla),
       slaTimeline: snapshot.slaTimeline === null || snapshot.slaTimeline === undefined ? null : copySlaTimeline(snapshot.slaTimeline),
       slaPolicies: snapshot.slaPolicies === null || snapshot.slaPolicies === undefined ? null : copySlaPolicySet(snapshot.slaPolicies),
@@ -326,6 +342,26 @@ export class Product extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
+  /** ADR-0107 §22: the product's own widget options; empty (inherit everything from the organization) until a PRODUCT_ADMIN configures them. A copy. */
+  get widgetAppearance(): WidgetAppearanceOptions {
+    return copyAppearance(this.state.widgetAppearance ?? {});
+  }
+
+  /**
+   * ADR-0107 §17, §22: replaces the product's own widget options with the input, parsed by the kernel (an option left out inherits again). Contrast is checked
+   * by the use case on the resolved pairs, which mix this level with the organization's. Saving the same options, or none on a product that never had any,
+   * changes nothing. The event carries the id only (golden rule 7).
+   */
+  configureWidgetAppearance(input: unknown, ctx: DomainContext): Result<void, InvalidWidgetAppearanceError> {
+    const parsed = parseWidgetAppearance(input);
+    if (parsed.isErr()) return Err(new InvalidWidgetAppearanceError(parsed.unwrapErr()));
+    const next = parsed.unwrap();
+    if (sameWidgetAppearance(this.widgetAppearance, next)) return Ok(undefined);
+    this.state = { ...this.state, widgetAppearance: next };
+    this.record(eventOf(WIDGET_APPEARANCE_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
+    return Ok(undefined);
+  }
+
   /**
    * The SLA of the product (ADR-0058); for a product that never stored one, the defaults OFF over a placeholder zone (no clock runs on it). Since ADR-0060 its
    * targets are the default policy's: what `GET /sla` reads and the clocks of a ticket without a company use.
@@ -484,6 +520,6 @@ export class Product extends AggregateRoot<string> {
   }
 
   toSnapshot(): ProductSnapshot {
-    return { ...this.state, version: this.version, customerIdentity: copyIdentity(this.state.customerIdentity), replySettings: this.state.replySettings === null ? null : { ...this.state.replySettings }, signatureFiles: copyFiles(this.state.signatureFiles), acknowledgement: this.state.acknowledgement === null ? null : { ...this.state.acknowledgement }, escalationNotice: this.state.escalationNotice === null ? null : { ...this.state.escalationNotice }, sla: this.state.sla === null ? null : this.sla, slaTimeline: this.state.slaTimeline === null ? null : copySlaTimeline(this.state.slaTimeline), slaPolicies: this.state.slaPolicies === null ? null : copySlaPolicySet(this.state.slaPolicies) };
+    return { ...this.state, version: this.version, customerIdentity: copyIdentity(this.state.customerIdentity), replySettings: this.state.replySettings === null ? null : { ...this.state.replySettings }, signatureFiles: copyFiles(this.state.signatureFiles), acknowledgement: this.state.acknowledgement === null ? null : { ...this.state.acknowledgement }, escalationNotice: this.state.escalationNotice === null ? null : { ...this.state.escalationNotice }, widgetAppearance: this.state.widgetAppearance === null ? null : copyAppearance(this.state.widgetAppearance), sla: this.state.sla === null ? null : this.sla, slaTimeline: this.state.slaTimeline === null ? null : copySlaTimeline(this.state.slaTimeline), slaPolicies: this.state.slaPolicies === null ? null : copySlaPolicySet(this.state.slaPolicies) };
   }
 }

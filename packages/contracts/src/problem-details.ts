@@ -11,10 +11,11 @@ export const fieldProblemSchema = z.object({
 export type FieldProblem = z.infer<typeof fieldProblemSchema>;
 
 /**
- * Extension members of a field-scoped refusal (a domain error that names the input it refused): the name of the field as the API calls it and, when the
- * error has one, a fixed reason code. Never a value: the patterns only admit an identifier and a SCREAMING_SNAKE_CASE code (golden rule 7).
+ * Extension members of a field-scoped refusal (a domain error that names the input it refused): the name of the field as the API calls it (a dotted path of
+ * names for a nested input, `colors.light.accent`) and, when the error has one, a fixed reason code. Never a value: the patterns only admit identifiers and
+ * a SCREAMING_SNAKE_CASE code (golden rule 7).
  */
-const problemFieldSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9]*$/);
+const problemFieldSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$/);
 const problemReasonSchema = z.string().regex(/^[A-Z][A-Z0-9_]*$/);
 
 /** RFC 9457 problem returned as application/problem+json for every 4xx/5xx (ADR-0014). */

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiChip from '../ui/UiChip.vue';
+import UiColorField from '../ui/UiColorField.vue';
 import UiDialog from '../ui/UiDialog.vue';
 import UiFieldHelp from '../ui/UiFieldHelp.vue';
 import UiIcon from '../ui/UiIcon.vue';
@@ -14,6 +15,7 @@ import UiMultiSelect from '../ui/UiMultiSelect.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import { agentMark, priorityMark, statusMark } from '../../utils/select-marks';
 import UiSortHeader from '../ui/UiSortHeader.vue';
+import UiSwitch from '../ui/UiSwitch.vue';
 import UiState from '../ui/UiState.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiTabs from '../ui/UiTabs.vue';
@@ -36,6 +38,8 @@ const note = ref('');
 const select = ref('');
 const chosen = ref('billing');
 const checks = ref({ on: true, off: false });
+const colors = ref({ plain: '#1e3a8a', hinted: '#1E3A8A', passing: '#111827', failing: '#c9cdd6', wrong: '#c9cdd6' });
+const switches = ref({ on: true, off: false });
 const density = ref<'comfortable' | 'compact'>('comfortable');
 const densityOptions = computed(() => [
   { value: 'comfortable' as const, label: t('design.optionCards.a'), hint: t('design.optionCards.aHint') },
@@ -166,6 +170,38 @@ const cycle = (): void => {
     </DesignRow>
   </DesignSection>
 
+  <DesignSection id="ui-color-field">
+    <DesignRow>
+      <DesignSpecimen :caption="t('design.caption.default')"><UiColorField
+        v-model="colors.plain"
+        :label="t('design.colorField.label')"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.withHint')"><UiColorField
+        v-model="colors.hinted"
+        :label="t('design.colorField.label')"
+        :hint="t('design.colorField.hint')"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.passes')"><UiColorField
+        v-model="colors.passing"
+        :label="t('design.colorField.label')"
+        :state="{ kind: 'pass', text: t('design.colorField.pass') }"
+      /></DesignSpecimen>
+    </DesignRow>
+    <DesignRow>
+      <DesignSpecimen :caption="t('design.caption.withSuggestion')"><UiColorField
+        v-model="colors.failing"
+        :label="t('design.colorField.edgeLabel')"
+        :state="colors.failing === '#8d95a8' ? { kind: 'pass', text: t('design.colorField.pass') } : { kind: 'fail', text: t('design.colorField.fail') }"
+        :suggestion="colors.failing === '#8d95a8' ? undefined : '#8d95a8'"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.withError')"><UiColorField
+        v-model="colors.wrong"
+        :label="t('design.colorField.edgeLabel')"
+        :error="t('design.colorField.error')"
+      /></DesignSpecimen>
+    </DesignRow>
+  </DesignSection>
+
   <DesignSection id="ui-select">
     <DesignRow>
       <DesignSpecimen :caption="t('design.caption.withPlaceholder')"><UiSelect
@@ -283,6 +319,25 @@ const cycle = (): void => {
         :model-value="true"
         disabled
         :label="t('design.checkbox.label')"
+      /></DesignSpecimen>
+    </DesignRow>
+  </DesignSection>
+
+  <DesignSection id="ui-switch">
+    <DesignRow>
+      <DesignSpecimen :caption="t('design.caption.switchOn')"><UiSwitch
+        v-model="switches.on"
+        :label="t('design.switch.label')"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.switchOff')"><UiSwitch
+        v-model="switches.off"
+        :label="t('design.switch.sealLabel')"
+        :hint="t('design.switch.hint')"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.disabled')"><UiSwitch
+        :model-value="true"
+        disabled
+        :label="t('design.switch.label')"
       /></DesignSpecimen>
     </DesignRow>
   </DesignSection>

@@ -6,6 +6,26 @@
     "tasu-inbox-zero.webp": "docs/brand/tasu-inbox-zero.png: empty states (no requests yet)",
     "tasu-fixing.webp": "docs/brand/tasu-fixing.png: errors (unreachable API, refused session)",
     "tasu-searching.webp": "docs/brand/tasu-searching.png: a request that cannot be found",
-    "klee-one-seal.woff2": "@fontsource/klee-one 5.3.0 (SIL Open Font License 1.1), files/klee-one-110-600-normal.woff2 copied as it is: the slice of Klee One 600 that holds the seal kanji (済 U+6E08), used only for the solved seal, registered as the font family 'Tasuke Seal'"
+    "klee-one-seal.woff2": "@fontsource/klee-one 5.3.0 (SIL Open Font License 1.1), files/klee-one-110-600-normal.woff2 copied as it is: the slice of Klee One 600 that holds the seal kanji (済 U+6E08), used only for the solved seal, registered as the font family 'Tasuke Seal'",
+    "plus-jakarta-sans-latin.woff2": "Plus Jakarta Sans 2.071 (SIL Open Font License 1.1, no Reserved Font Name), the variable roman face cut to weights 400-800 and to Latin (subsets below), the interface face of ADR-0107 point 1, registered as the font family 'Tasuke Sans'; embedded in brand-font.ts"
+  },
+  "subsets": {
+    "plus-jakarta-sans-latin.woff2": {
+      "source": "https://github.com/google/fonts/blob/8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5/ofl/plusjakartasans/PlusJakartaSans%5Bwght%5D.ttf",
+      "sourceSha256": "89b3fb38aa0d275d7a731d0d817a4f1622b316b4d7fbdedcf02ee9099ff68bc8",
+      "upstream": "https://github.com/tokotype/PlusJakartaSans at 18d1cd2f7ea10481919d2f05c1f7064b7307fc26 (google/fonts METADATA.pb), font version 2.071",
+      "licence": "SIL Open Font License 1.1 (https://openfontlicense.org); the copyright (name ID 0) and the licence notice and URL (name IDs 13 and 14) are kept inside the file",
+      "axes": "wght 400-800 (upstream 200-800), default 400",
+      "unicodes": "U+0020-007E, U+00A0-00FF, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+20AC",
+      "layoutFeatures": "kern, liga, calt, ccmp, locl, mark, mkmk",
+      "tool": "fonttools 4.60.1 with brotli 1.2.1 on Python 3.14 (pipx run --spec 'fonttools[woff]==4.60.1')",
+      "commands": [
+        "fonttools varLib.instancer 'PlusJakartaSans[wght].ttf' wght=400:800 -o pjs-400-800.ttf",
+        "pyftsubset pjs-400-800.ttf --unicodes='U+0020-007E,U+00A0-00FF,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2039-203A,U+20AC' --layout-features='kern,liga,calt,ccmp,locl,mark,mkmk' --name-IDs='*' --flavor=woff2 --output-file=plus-jakarta-sans-latin.woff2"
+      ],
+      "bytes": 16508,
+      "sha256": "37dfbb0d90b3aba3af72e5ded4c1379f04ec583b09980a22a9d4a4a86f40f0e9",
+      "processedOn": "2026-11-12"
+    }
   }
 }

@@ -7,13 +7,14 @@ async function createRequest(host: WidgetHost, message = 'Algo no funciona.'): P
   await host.panel.getByRole('button', { name: copy('myTickets.newTicket') }).click();
   await host.panel.getByLabel(copy('newTicket.message')).fill(message);
   await host.panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+  await host.panel.getByRole('button', { name: copy('newTicket.sent.view') }).click(); // from the confirmation (ADR-0107 point 9)
   await expect(host.panel.locator('[part~="letter-customer"]')).toBeVisible();
   const created = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { ticketId: string; number: string };
   return created;
 }
 
 async function reopenThread(host: WidgetHost, number: string): Promise<void> {
-  await host.panel.getByRole('button', { name: copy('launcher.back') }).click();
+  await host.panel.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
   await host.panel.getByRole('button', { name: new RegExp(number) }).click();
 }
 
@@ -32,6 +33,10 @@ test.describe('what the customer sees', () => {
     await host.open();
     const { ticketId, number } = await createRequest(host);
     await host.control(`/tickets/${ticketId}/category`, { category: 'CLOSED' });
+    await reopenThread(host, number);
+    await expect(host.panel.locator('[part~="thread-foot"]')).toContainText(copy('thread.followUpHint')); // said before writing (ADR-0035 §2)
+    await host.panel.getByRole('button', { name: copy('thread.writeAgain'), exact: true }).click();
+    await expect(host.panel.getByLabel(copy('thread.replyLabel'))).toHaveAccessibleDescription(copy('thread.followUpHint'));
     await host.panel.getByLabel(copy('thread.replyLabel')).fill('Volvió a pasar.');
     await host.panel.getByRole('button', { name: copy('thread.send') }).click();
     const followUp = host.panel.locator('[part~="ticket-number"]');
@@ -47,6 +52,7 @@ test.describe('what the customer sees', () => {
     await host.open();
     const { ticketId } = await createRequest(host);
     await host.control(`/tickets/${ticketId}/category`, { category: 'DISCARDED' });
+    await host.panel.getByRole('button', { name: copy('thread.reply'), exact: true }).click();
     await host.panel.getByLabel(copy('thread.replyLabel')).fill('¿Hola?');
     await host.panel.getByRole('button', { name: copy('thread.send') }).click();
     await expect(host.panel.getByRole('alert')).toHaveText(copy('errors.CONVERSATION_CLOSED'));
@@ -79,14 +85,16 @@ test.describe('the customer token', () => {
 
 // The one stamp of the system (brand layer): the hanko seal in the header of a solved request, never in the list.
 test.describe('the solved seal', () => {
-  test('stamps a solved request in its header only, and brand="off" removes it, keeping the label', async ({ host }) => {
+  test('stamps a solved request in its case card only, and brand="off" removes it, keeping the label', async ({ host }) => {
     await host.open();
     const { ticketId, number } = await createRequest(host);
     await host.control(`/tickets/${ticketId}/category`, { category: 'SOLVED' });
     await reopenThread(host, number);
-    await expect(host.panel.locator('[part~="header"] [part~="seal"]')).toHaveText('済');
+    await expect(host.panel.locator('[part~="case-card"] [part~="seal"]')).toHaveText('済');
+    await expect(host.panel.locator('[part~="case-status-text"]')).toHaveText(copy('thread.caseStatus.SOLVED'));
+    await expect(host.panel.getByRole('button', { name: copy('thread.writeAgain'), exact: true })).toBeVisible();
     await expect(host.panel.locator('[part~="header"] [part~="status"]')).toHaveText(copy('status.SOLVED'));
-    await host.panel.getByRole('button', { name: copy('launcher.back') }).click();
+    await host.panel.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
     await expect(host.panel.locator('[part~="ticket"] [part~="status"]')).toHaveText(copy('status.SOLVED'));
     await expect(host.panel.locator('[part~="seal"]')).toHaveCount(0);
 

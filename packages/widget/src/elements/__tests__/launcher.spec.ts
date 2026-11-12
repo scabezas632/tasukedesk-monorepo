@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../launcher.js';
 import type { TasukeLauncher } from '../launcher.js';
-import { ids, mount, respond, settle, shadow, stubApi, text } from './support.js';
+import { ids, listItem, mount, respond, settle, shadow, stubApi, text, ticketView } from './support.js';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -21,10 +21,12 @@ function fire(element: TasukeLauncher, name: string, detail: unknown): Promise<v
 }
 
 describe('<tasuke-launcher>', () => {
-  it('starts closed: a floating button that says what it opens', async () => {
+  it('starts closed: a pill that says «Ayuda» and what it opens', async () => {
     stubApi({ 'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }) });
     const element = await mount<TasukeLauncher>('tasuke-launcher');
-    expect(button(element).getAttribute('aria-label')).toBe('Abrir soporte');
+    expect(text(button(element))).toBe('Ayuda');
+    expect(button(element).getAttribute('aria-label')).toBe('Abrir ayuda'); // the visible word is in the name (WCAG 2.5.3)
+    expect(button(element).querySelector('[part~="launcher-count"]')).toBeNull();
     expect(button(element).getAttribute('aria-haspopup')).toBe('dialog');
     expect(button(element).getAttribute('aria-expanded')).toBe('false');
     expect(dialog(element).open).toBe(false);
@@ -39,7 +41,7 @@ describe('<tasuke-launcher>', () => {
     expect(text(dialog(element).querySelector(`#${dialog(element).getAttribute('aria-labelledby') ?? ''}`))).toBe('Soporte');
     const list = view(element) as HTMLElement & { getToken: unknown };
     expect(list.tagName).toBe('TASUKE-MY-TICKETS');
-    expect(['api-url', 'product-key', 'lang', 'brand'].map((name) => list.getAttribute(name))).toEqual(['https://desk.example.test', 'prod-1', 'es', 'off']);
+    expect(['api-url', 'product-key', 'lang', 'brand', 'layout'].map((name) => list.getAttribute(name))).toEqual(['https://desk.example.test', 'prod-1', 'es', 'off', 'home']);
     expect(list.getToken).toBe((element as unknown as { getToken: unknown }).getToken);
     expect(dialog(element).querySelector('[part~="back"]')).toBeNull();
   });
@@ -88,15 +90,37 @@ describe('<tasuke-launcher>', () => {
     expect(view(element)?.tagName).toBe('TASUKE-TICKET-THREAD');
     expect(view(element)?.getAttribute('ticket-id')).toBe(ids.a);
     const back = dialog(element).querySelector<HTMLButtonElement>('[part~="back"]');
-    expect(text(back)).toBe('Mis consultas');
+    expect(text(back)).toBe('Volver');
     back?.click();
     await settle(element);
     expect(view(element)?.tagName).toBe('TASUKE-MY-TICKETS');
+    expect(view(element)?.getAttribute('layout')).toBe('home');
     await fire(element, 'tasuke:new-ticket-requested', {});
     expect(view(element)?.tagName).toBe('TASUKE-NEW-TICKET');
+    expect(view(element)?.getAttribute('layout')).toBe('panel');
+    // ADR-0107 point 9: a sent request stays on its confirmation, which offers the request and the way home.
     await fire(element, 'tasuke:ticket-created', { ticketId: ids.b, number: 'OBR-9' });
+    expect(view(element)?.tagName).toBe('TASUKE-NEW-TICKET');
+    await fire(element, 'tasuke:ticket-selected', { ticketId: ids.b });
     expect(view(element)?.tagName).toBe('TASUKE-TICKET-THREAD');
     expect(view(element)?.getAttribute('ticket-id')).toBe(ids.b);
+    dialog(element).querySelector<HTMLButtonElement>('[part~="back"]')?.click();
+    await settle(element);
+    expect(view(element)?.getAttribute('layout')).toBe('home');
+  });
+
+  it('names the header «Nueva consulta» on the form, and goes home when the confirmation asks for it', async () => {
+    stubApi({ 'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }) });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    await open(element);
+    await fire(element, 'tasuke:all-tickets-requested', {});
+    await fire(element, 'tasuke:new-ticket-requested', {});
+    expect(text(dialog(element).querySelector('#launcher-title'))).toBe('Nueva consulta');
+    expect(dialog(element).querySelector('[part~="back"]')).not.toBeNull();
+    await fire(element, 'tasuke:home-requested', {});
+    expect(view(element)?.tagName).toBe('TASUKE-MY-TICKETS');
+    expect(view(element)?.getAttribute('layout')).toBe('home'); // home, also for a form opened from the full list
+    expect(text(dialog(element).querySelector('#launcher-title'))).toBe('Soporte');
   });
 
   it('lets the host hear the events of the views', async () => {
@@ -128,12 +152,14 @@ describe('<tasuke-launcher>', () => {
   it('names its button for what it does: open while closed, close while open', async () => {
     stubApi({ 'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }) });
     const element = await mount<TasukeLauncher>('tasuke-launcher', { lang: 'en' });
-    expect(button(element).getAttribute('aria-label')).toBe('Open support');
+    expect(button(element).getAttribute('aria-label')).toBe('Open help');
+    expect(text(button(element))).toBe('Help');
     await open(element);
-    expect(button(element).getAttribute('aria-label')).toBe('Close support');
+    expect(button(element).getAttribute('aria-label')).toBe('Close help');
     element.setAttribute('lang', 'es');
     await settle(element);
-    expect(button(element).getAttribute('aria-label')).toBe('Cerrar soporte');
+    expect(button(element).getAttribute('aria-label')).toBe('Cerrar ayuda');
+    expect(text(button(element))).toBe('Cerrar');
   });
 
   it('still tells the host about a request created while the panel was closing, and shows it on reopening', async () => {
@@ -161,24 +187,163 @@ describe('<tasuke-launcher>', () => {
     await settle(element);
     expect(heard).toEqual([{ ticketId: ids.b, number: 'OBR-9' }]);
     await open(element);
-    expect(view(element)?.tagName).toBe('TASUKE-TICKET-THREAD');
-    expect(view(element)?.getAttribute('ticket-id')).toBe(ids.b);
+    expect(view(element)).toBe(form); // nothing is lost: the same view, now on its confirmation
+    expect(text(form.shadowRoot?.querySelector('[part~="sent"] h2'))).toBe('Enviamos tu consulta OBR-9');
   });
 
   // R3-stale-list-on-reopen: reopening shows the requests as they are now, without losing a request open in the panel.
   it('reads the list again when it reopens on it, and keeps a request that was open', async () => {
-    const api = stubApi({ 'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }), [`GET /v1/tickets/${ids.a}`]: respond.problem(404, 'TICKET_NOT_FOUND') });
-    const element = await mount<TasukeLauncher>('tasuke-launcher');
-    await open(element);
+    const api = stubApi({
+      'GET /v1/me/tickets': [respond.json({ items: [], nextCursor: null }), respond.json({ items: [], nextCursor: null }), respond.json({ items: [listItem(ids.a, 'OBR-1', '2026-10-14T10:00:00.000Z')], nextCursor: null })],
+      [`GET /v1/tickets/${ids.a}`]: respond.problem(404, 'TICKET_NOT_FOUND'),
+    });
+    const element = await mount<TasukeLauncher>('tasuke-launcher'); // 1st answer: the count of the pill
+    await open(element); // 2nd: the home
+    const home = view(element) as HTMLElement;
+    expect(home.shadowRoot?.querySelectorAll('[part~="ticket"]')).toHaveLength(0);
     element.hide();
     await settle(element);
-    await open(element);
-    expect(api.calls.filter((call) => call.path.startsWith('/v1/me/tickets'))).toHaveLength(2);
+    await open(element); // the count again on closing, then the home again: the request opened elsewhere
+    expect(home.shadowRoot?.querySelectorAll('[part~="ticket"]')).toHaveLength(1);
     await fire(element, 'tasuke:ticket-selected', { ticketId: ids.a });
+    const lists = () => api.calls.filter((call) => call.method === 'GET' && call.path.startsWith('/v1/me/tickets')).length;
+    const listsBefore = lists();
     element.hide();
     await settle(element);
+    expect(lists()).toBe(listsBefore + 1); // closing reads the count of the pill once
     await open(element);
     expect(view(element)?.tagName).toBe('TASUKE-TICKET-THREAD');
-    expect(api.calls.filter((call) => call.path.startsWith('/v1/me/tickets'))).toHaveLength(2);
+    expect(lists()).toBe(listsBefore + 1); // and reopening on a request reads no list: show() promises to keep it as it was
+  });
+
+  // ADR-0107 point 8: the pill counts the requests in WAITING_CUSTOMER, from the list the API already exposes.
+  it('counts the requests waiting for the customer on the pill, and says so in its name', async () => {
+    stubApi({
+      'GET /v1/me/tickets': respond.json({
+        items: [
+          listItem(ids.a, 'OBR-3', '2026-10-14T10:00:00.000Z', null, { statusCategory: 'WAITING_CUSTOMER' }),
+          listItem(ids.b, 'OBR-2', '2026-10-13T10:00:00.000Z', null, { statusCategory: 'OPEN' }),
+          listItem(ids.c, 'OBR-1', '2026-10-12T10:00:00.000Z', null, { statusCategory: 'WAITING_CUSTOMER' }),
+        ],
+        nextCursor: null,
+      }),
+    });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    expect(text(button(element).querySelector('[part~="launcher-count"]'))).toBe('2');
+    expect(button(element).querySelector('[part~="launcher-count"]')?.getAttribute('aria-hidden')).toBe('true');
+    expect(button(element).getAttribute('aria-label')).toBe('Abrir ayuda: 2 consultas esperan tu respuesta');
+    await open(element);
+    expect(button(element).querySelector('[part~="launcher-count"]')).toBeNull();
+  });
+
+  it('names one waiting request in the singular, and reads the count again when the panel closes', async () => {
+    const one = respond.json({ items: [listItem(ids.a, 'OBR-3', '2026-10-14T10:00:00.000Z', null, { statusCategory: 'WAITING_CUSTOMER' })], nextCursor: null });
+    const none = respond.json({ items: [listItem(ids.a, 'OBR-3', '2026-10-14T10:00:00.000Z', null, { statusCategory: 'OPEN' })], nextCursor: null });
+    stubApi({ 'GET /v1/me/tickets': [one, one, none] });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    expect(button(element).getAttribute('aria-label')).toBe('Abrir ayuda: 1 consulta espera tu respuesta');
+    await open(element);
+    element.hide();
+    await settle(element);
+    expect(button(element).getAttribute('aria-label')).toBe('Abrir ayuda');
+    expect(button(element).querySelector('[part~="launcher-count"]')).toBeNull();
+  });
+
+  it('keeps the pill without a count when the count cannot be read', async () => {
+    stubApi({ 'GET /v1/me/tickets': respond.problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE') });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    expect(text(button(element))).toBe('Ayuda');
+    expect(button(element).getAttribute('aria-label')).toBe('Abrir ayuda');
+  });
+
+  // ADR-0107 point 2: the header carries the brand and, on the home only, a greeting and a line that sets the expectation.
+  it('greets the customer in the header of the home only, with the brand mark beside the title', async () => {
+    stubApi({ 'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }), [`GET /v1/tickets/${ids.a}`]: respond.problem(404, 'TICKET_NOT_FOUND') });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    await open(element);
+    const header = () => dialog(element).querySelector('[part~="panel-header"]');
+    expect(text(header()?.querySelector('[part~="greeting"]'))).toBe('Hola, ¿en qué te podemos ayudar?');
+    expect(text(header()?.querySelector('[part~="expectation"]'))).toBe('Escríbenos cuando quieras; las respuestas quedan guardadas aquí.');
+    expect(header()?.querySelector('[part~="brand"]')?.getAttribute('aria-hidden')).toBe('true');
+    await fire(element, 'tasuke:ticket-selected', { ticketId: ids.a });
+    expect(header()?.querySelector('[part~="greeting"]')).toBeNull();
+    expect(header()?.querySelector('[part~="back"]')).not.toBeNull();
+    expect(text(header()?.querySelector('#launcher-title'))).toBe('Soporte');
+  });
+
+  it('leaves the Tasuke mark out of the header with brand="off"', async () => {
+    stubApi({ 'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }) });
+    const element = await mount<TasukeLauncher>('tasuke-launcher', { brand: 'off' });
+    await open(element);
+    expect(dialog(element).querySelector('[part~="brand"]')).toBeNull();
+    expect(text(dialog(element).querySelector('[part~="greeting"]'))).toBe('Hola, ¿en qué te podemos ayudar?');
+  });
+
+  it('goes from the home to all the requests, and back to the home; a request opened there goes back to them', async () => {
+    stubApi({ 'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }), [`GET /v1/tickets/${ids.a}`]: respond.problem(404, 'TICKET_NOT_FOUND') });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    await open(element);
+    await fire(element, 'tasuke:all-tickets-requested', {});
+    expect(view(element)?.tagName).toBe('TASUKE-MY-TICKETS');
+    expect(view(element)?.hasAttribute('layout')).toBe(false);
+    expect(dialog(element).querySelector('[part~="greeting"]')).toBeNull();
+    await fire(element, 'tasuke:ticket-selected', { ticketId: ids.a });
+    dialog(element).querySelector<HTMLButtonElement>('[part~="back"]')?.click();
+    await settle(element);
+    expect(view(element)?.hasAttribute('layout')).toBe(false);
+    dialog(element).querySelector<HTMLButtonElement>('[part~="back"]')?.click();
+    await settle(element);
+    expect(view(element)?.getAttribute('layout')).toBe('home');
+    expect(dialog(element).querySelector('[part~="back"]')).toBeNull();
+  });
+
+  it('names the header «Consulta enviada» on the confirmation, and focuses the header title when it goes home', async () => {
+    stubApi({ 'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }), 'POST /v1/tickets': respond.json({ id: ids.b, number: 'OBR-9' }, 201) });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    await open(element);
+    await fire(element, 'tasuke:new-ticket-requested', {});
+    const form = view(element) as HTMLElement;
+    const message = form.shadowRoot?.querySelector('textarea') as HTMLTextAreaElement;
+    message.value = 'Hola';
+    message.dispatchEvent(new Event('input'));
+    await settle(element);
+    form.shadowRoot?.querySelector<HTMLButtonElement>('[part~="submit"]')?.click();
+    await settle(element);
+    expect(text(dialog(element).querySelector('#launcher-title'))).toBe('Consulta enviada');
+    form.shadowRoot?.querySelector<HTMLButtonElement>('[part~="home"]')?.click();
+    await settle(element);
+    await settle(form as unknown as { updateComplete: Promise<boolean> });
+    expect(view(element)?.tagName).toBe('TASUKE-MY-TICKETS');
+    expect(text(dialog(element).querySelector('#launcher-title'))).toBe('Soporte');
+    // The launcher owns focus: it lands on the header title, and the form it left does not pull it back.
+    expect(shadow(element).activeElement).toBe(dialog(element).querySelector('#launcher-title'));
+    await fire(element, 'tasuke:new-ticket-requested', {});
+    expect(text(dialog(element).querySelector('#launcher-title'))).toBe('Nueva consulta'); // a new form is named again
+  });
+
+  // ADR-0107 point 5: «Responder» opens a view of its own; the header names it, and Back returns to the request, draft kept.
+  it('names the header «Responder» while the customer replies, and Back returns to the request', async () => {
+    stubApi({ 'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }), [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView()) });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    await open(element);
+    await fire(element, 'tasuke:ticket-selected', { ticketId: ids.a });
+    const thread = view(element) as HTMLElement;
+    expect(thread.getAttribute('layout')).toBe('panel');
+    thread.shadowRoot?.querySelector<HTMLButtonElement>('[part~="reply-button"]')?.click();
+    await settle(element);
+    expect(text(dialog(element).querySelector('#launcher-title'))).toBe('Responder');
+    const box = thread.shadowRoot?.querySelector('textarea') as HTMLTextAreaElement;
+    box.value = 'Tengo la 4.12.0';
+    box.dispatchEvent(new Event('input'));
+    dialog(element).querySelector<HTMLButtonElement>('[part~="back"]')?.click();
+    await settle(element);
+    await settle(thread as unknown as { updateComplete: Promise<boolean> });
+    expect(view(element)).toBe(thread); // still the request
+    expect(text(dialog(element).querySelector('#launcher-title'))).toBe('Soporte');
+    expect(thread.shadowRoot?.querySelector('textarea')).toBeNull();
+    expect(thread.shadowRoot?.activeElement).toBe(thread.shadowRoot?.querySelector('[part~="reply-button"]'));
+    thread.shadowRoot?.querySelector<HTMLButtonElement>('[part~="reply-button"]')?.click();
+    await settle(element);
+    expect((thread.shadowRoot?.querySelector('textarea') as HTMLTextAreaElement).value).toBe('Tengo la 4.12.0');
   });
 });
