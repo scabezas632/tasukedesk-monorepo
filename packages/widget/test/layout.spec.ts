@@ -110,27 +110,74 @@ test.describe('the panel at every size', () => {
     await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
     await expect(host.panel.getByRole('button', { name: copy('myTickets.newTicket') })).toHaveCSS('font-family', '"Courier New", monospace');
     await expect(host.panel.getByRole('heading', { name: copy('launcher.title') })).toHaveCSS('font-family', '"Courier New", monospace');
-    await expect(host.panel.getByRole('heading', { name: copy('myTickets.title') })).toHaveCSS('font-family', '"Courier New", monospace');
+    await expect(host.panel.getByRole('heading', { name: copy('myTickets.howItWorks') })).toHaveCSS('font-family', '"Courier New", monospace');
   });
 
+  // ADR-0107 point 3 supersedes the inverted label: «waiting for you» sits on a tint of the accent (10% into the surface), with a clock and its words, never colour alone.
   for (const themed of [false, true]) {
-    test(`${themed ? 'a themed host' : 'the default look'}: «waiting for you» is the one inverted label, in the list and in the request, and it reads at AA`, async ({ host }) => {
+    test(`${themed ? 'a themed host' : 'the default look'}: «waiting for you» is the one tinted label, with a clock, in the home, the list and the request, and it reads at AA`, async ({ host }) => {
       await host.open({ theme: themed });
       const number = await requestWithLetters(host, 2);
       const ink = themed ? 'rgb(28, 25, 23)' : 'rgb(17, 24, 39)';
-      const surface = themed ? 'rgb(255, 253, 248)' : 'rgb(255, 255, 255)';
-      const inListOrThread = async (): Promise<void> => {
+      // The accent 10% into the surface, per channel: Tasuke indigo on white, or the themed host's orange on its cream.
+      const [accent, paper] = themed ? [[194, 65, 12], [255, 253, 248]] : [[30, 58, 138], [255, 255, 255]];
+      const tint = accent.map((channel, index) => (channel * 0.1 + (paper[index] ?? 0) * 0.9) / 255);
+      const tinted = async (): Promise<void> => {
         const label = host.panel.locator('[part~="status-waiting-customer"]').first();
-        await expect(label).toHaveCSS('background-color', ink);
-        await expect(label).toHaveCSS('color', surface);
+        await expect(label).toHaveCSS('color', ink);
         const [color, background] = await label.evaluate((element) => [getComputedStyle(element).color, getComputedStyle(element).backgroundColor]);
+        const scale = background?.startsWith('color(srgb') ? 1 : 255;
+        const channels = (background ?? '').replace('color(srgb', '').match(/[\d.]+/g)?.slice(0, 3).map((channel) => Number(channel) / scale) ?? [];
+        channels.forEach((channel, index) => expect(Math.abs(channel - (tint[index] ?? 0)), `channel ${index} of ${background}`).toBeLessThan(0.01));
         expect(contrast(color ?? '', background ?? '')).toBeGreaterThanOrEqual(4.5);
+        await expect(label.locator('svg')).toBeVisible();
       };
-      await inListOrThread();
+      await tinted(); // the home's highlight
+      await host.panel.getByRole('button', { name: copy('myTickets.all') }).click();
+      await expect(host.panel.getByRole('heading', { name: copy('myTickets.groups.waiting') })).toBeVisible();
+      await tinted(); // the full list
       await openRequest(host.panel, number, 2);
-      await inListOrThread();
+      await tinted();
     });
   }
+
+  // ADR-0107 points 2 and 7: an accent header; below it, a raised card overlapping it on a ground mixed from ink and surface; cards 16 and controls 12.
+  test('the home: an accent header, and a raised card that overlaps it on the ground of the panel', async ({ host }) => {
+    await host.page.setViewportSize(desktop);
+    await host.open();
+    await requestWithLetters(host, 2);
+    const header = host.panel.locator('[part~="panel-header"]');
+    await expect(header).toHaveCSS('background-color', 'rgb(30, 58, 138)');
+    await expect(header.getByText(copy('launcher.greeting'))).toHaveCSS('color', 'rgb(255, 255, 255)');
+    const card = host.panel.locator('tasuke-my-tickets [part~="home-card"]');
+    await expect(card).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(card).toHaveCSS('border-top-left-radius', '16px');
+    await expect(card).not.toHaveCSS('box-shadow', 'none');
+    await expect(card.getByRole('button', { name: copy('myTickets.newTicket') })).toHaveCSS('border-top-left-radius', '12px');
+    const [headerBox, cardBox] = await Promise.all([header.boundingBox(), card.boundingBox()]);
+    expect(cardBox?.y ?? 0).toBeLessThan((headerBox?.y ?? 0) + (headerBox?.height ?? 0)); // it overlaps the header
+    const ground = await host.panel.locator('[part~="panel-body"]').evaluate((body) => getComputedStyle(body).backgroundColor);
+    expect(ground).not.toBe('rgb(255, 255, 255)');
+    expect(contrast('rgb(17, 24, 39)', ground)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test('the full list groups by what each request asks of the customer, and a closed request is dashed', async ({ host }) => {
+    await host.open();
+    const { panel } = host;
+    const number = await requestWithLetters(host, 1, 'Ya no la necesito');
+    const created = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { ticketId: string };
+    await host.control(`/tickets/${created.ticketId}/category`, { category: 'CLOSED' });
+    await host.launcher.getByRole('button', { name: copy('common.close'), exact: true }).click();
+    await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
+    await panel.getByRole('button', { name: copy('myTickets.all') }).click();
+    await expect(panel.getByRole('heading', { level: 3 })).toHaveText([copy('myTickets.groups.done')]);
+    const row = panel.getByRole('button', { name: new RegExp(number) });
+    await expect(row).toHaveCSS('border-top-style', 'dashed');
+    await expect(row).toHaveCSS('border-top-left-radius', '16px'); // a flat card: an edge, no shadow
+    await expect(row).toHaveCSS('box-shadow', 'none');
+    await panel.getByRole('button', { name: copy('launcher.back') }).click();
+    await expect(panel.getByText(copy('launcher.greeting'))).toBeVisible();
+  });
 
   /** The edges of the new-request fields, then of the request's status label and reply box, as computed colours. */
   async function edgesOf(host: WidgetHost): Promise<Record<string, string>> {

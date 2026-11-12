@@ -28,6 +28,12 @@ describe('translate', () => {
     expect(keysOf(en).sort()).toEqual(keysOf(es).sort());
   });
 
+  // The copy is neutral Spanish (tú, never vos): no voseo forms such as «tenés», «escribí» or «mirá».
+  it('writes Spanish without voseo', () => {
+    const voseo = /\b(vos|tenés|podés|querés|sabés|escribí|escribinos|mirá|fijate|hacé|decí|contanos|elegí|revisá|esperá|volvé|probá|enviá|ingresá)\b/i;
+    expect(keysOf(es).filter((key) => voseo.test(translate('es', key as Parameters<typeof translate>[1])))).toEqual([]);
+  });
+
   it('has no empty text in either language', () => {
     for (const catalog of [es, en]) {
       for (const key of keysOf(catalog)) {

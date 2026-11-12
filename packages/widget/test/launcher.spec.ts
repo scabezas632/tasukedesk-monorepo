@@ -39,6 +39,27 @@ test.describe('the launcher', () => {
     await expect(dialog).toBeHidden();
   });
 
+  // ADR-0107 point 8: a pill that says «Ayuda», with the count of the requests waiting for the customer.
+  test('is a pill that says «Ayuda» and counts the requests waiting for the customer', async ({ host }) => {
+    const { launcher, panel } = host;
+    await host.open();
+    const pill = launcher.locator('[part~="launcher-button"]');
+    await expect(pill).toHaveText(copy('launcher.pill'));
+    const box = await pill.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(box?.width ?? 0).toBeGreaterThan(box?.height ?? 0);
+    await pill.click();
+    await panel.getByRole('button', { name: copy('myTickets.newTicket') }).click();
+    await panel.getByLabel(copy('newTicket.message')).fill('Algo no funciona.');
+    await panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+    await expect(panel.locator('[part~="letter-customer"]')).toBeVisible();
+    const created = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { ticketId: string };
+    await host.control(`/tickets/${created.ticketId}/category`, { category: 'WAITING_CUSTOMER' });
+    await launcher.getByRole('button', { name: copy('common.close'), exact: true }).click();
+    await expect(pill.locator('[part~="launcher-count"]')).toHaveText('1');
+    await expect(pill).toHaveAccessibleName(copy('launcher.openWaitingOne'));
+  });
+
   test('is a panel of about 380 px on a desktop, beside the page', async ({ host }) => {
     await host.page.setViewportSize({ width: 1280, height: 800 });
     await host.open();

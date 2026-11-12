@@ -18,7 +18,7 @@ const dark = css`
 
 /**
  * The only place where the widget writes colours, fonts and radii. The `theme` attribute picks the defaults (`light` when absent or unknown, `dark`, or `auto`, which
- * follows the system), with CSS alone. The host themes it through eight public custom properties, which win in every theme;
+ * follows the system), with CSS alone. The host themes it through ten public custom properties, which win in every theme;
  * the colours, the edge and the radius have a Tasuke default as their `var()` fallback (PRODUCT.md palette), the fonts the page's own:
  *
  * - `--tasuke-accent`: the colour of things that can be pressed (actions, links, focus). Never used for status.
@@ -26,9 +26,12 @@ const dark = css`
  * - `--tasuke-font` / `--tasuke-font-heading`: interface and title faces. Unset, the widget writes in the font of the page around it: the widget
  *   loads no interface font, so it names none; a `var()` with nothing to resolve is invalid when computed, and `font-family` then inherits
  *   through the shadow boundary. The heading face falls back to `--tasuke-font`.
- * - `--tasuke-radius`: corner radius of controls and the panel.
+ * - `--tasuke-radius`: the corner radius every other one derives from (ADR-0107 point 7): cards and the panel take 16 and controls 12 on the Tasuke 10, and a
+ *   square host (0) stays square.
  * - `--tasuke-ink` / `--tasuke-surface`: text and background. Every other neutral is mixed from these two.
  * - `--tasuke-edge`: the edge of fields, selects and status labels. A host that changes ink or surface keeps it at 3:1 against the surface.
+ * - `--tasuke-header-bg` / `--tasuke-header-ink`: the fill and the text of the panel header (ADR-0107 points 2 and 15), the accent and its ink by default. A plain
+ *   header is `--tasuke-header-bg: var(--tasuke-surface)` with the ink as `--tasuke-header-ink`.
  *
  * The private `--_*` names are internal and may change; hosts style through the public ones and `::part`.
  */
@@ -48,18 +51,31 @@ export const theme = css`
     --_font-heading: var(--tasuke-font-heading, var(--tasuke-font));
     --_radius: var(--tasuke-radius, 10px);
     --_radius-sm: min(var(--_radius), 6px);
+    --_radius-card: min(var(--_radius) * 1.6, var(--_radius) + 6px);
+    --_radius-control: min(var(--_radius) * 1.2, var(--_radius) + 2px);
+    --_header-bg: var(--tasuke-header-bg, var(--_accent));
+    --_header-ink: var(--tasuke-header-ink, var(--_accent-ink));
 
     --_muted: color-mix(in srgb, var(--_ink) 70%, var(--_surface));
     --_line: color-mix(in srgb, var(--_ink) 13%, var(--_surface));
     /* The edge of fields, selects and status labels (WCAG 1.4.11: 3:1 against the surface). 51% ink is the least share at 3.4:1 on the Tasuke pair: 3.5:1. */
     --_edge: var(--tasuke-edge, color-mix(in srgb, var(--_ink) 51%, var(--_surface)));
     --_sunken: color-mix(in srgb, var(--_ink) 4%, var(--_surface));
+    /* The ground of the panel, under its cards: mixed from ink and surface like every neutral, never a grey of its own. */
+    --_ground: color-mix(in srgb, var(--_ink) 5%, var(--_surface));
+    --_card: var(--_surface);
+    /* ADR-0107 point 3: the one status that asks something of the customer sits on the accent, 10% into the surface. */
+    --_status-tint: color-mix(in srgb, var(--_accent) 10%, var(--_surface));
+    --_header-hover: color-mix(in srgb, var(--_header-ink) 16%, var(--_header-bg));
     --_hover: color-mix(in srgb, var(--_ink) 6%, var(--_surface));
     --_accent-hover: color-mix(in srgb, var(--_accent) 82%, var(--_ink));
     --_danger: #b42318;
     /* The brand layer's one stamp (apps/admin DESIGN.md "seal-solved"): a vermilion per theme, not themed by the host. */
     --_seal: #bf3a2d;
     --_shadow: 0 16px 40px color-mix(in srgb, var(--_shadow-ink) 20%, transparent), 0 2px 8px color-mix(in srgb, var(--_shadow-ink) 10%, transparent);
+    /* ADR-0107 point 7: two levels of depth inside the panel. A raised card (the home card, the case card) casts a soft shadow; a flat one has only its edge. */
+    --_elevation-raised: 0 1px 2px color-mix(in srgb, var(--_shadow-ink) 6%, transparent), 0 8px 24px color-mix(in srgb, var(--_shadow-ink) 10%, transparent);
+    --_elevation-flat: 0 0 0 1px var(--_line);
 
     --_tap: 2.75rem;
     --_space-1: 0.25rem;
@@ -132,7 +148,7 @@ export const theme = css`
     min-height: var(--_tap);
     padding: var(--_space-2) var(--_space-4);
     border: 1px solid transparent;
-    border-radius: var(--_radius);
+    border-radius: var(--_radius-control);
     background: var(--_accent);
     color: var(--_accent-ink);
     font-weight: 700;
@@ -185,7 +201,7 @@ export const theme = css`
     min-height: var(--_tap);
     padding: var(--_space-2) var(--_space-3);
     border: 1px solid var(--_edge);
-    border-radius: var(--_radius);
+    border-radius: var(--_radius-control);
     background: var(--_surface);
     line-height: 1.5;
   }
@@ -213,8 +229,46 @@ export const theme = css`
     padding: var(--_space-5) var(--_space-4);
     text-align: center;
   }
-  .state-loading {
-    color: var(--_muted);
+  .state-error .action {
+    margin-top: var(--_space-2);
+  }
+  /* ADR-0107 point 7: a card of the panel, raised (the home card, the case card) or flat. */
+  .card {
+    border-radius: var(--_radius-card);
+    background: var(--_card);
+    box-shadow: var(--_elevation-flat);
+  }
+  .card.raised {
+    box-shadow: var(--_elevation-raised);
+  }
+  /* ADR-0107 point 9: loading draws the shape of the view, in neutral blocks that breathe (still under prefers-reduced-motion). */
+  .skeleton {
+    display: grid;
+    gap: var(--_space-3);
+    padding: var(--_space-4);
+  }
+  .skeleton > * {
+    border-radius: var(--_radius-card);
+    background: var(--_hover);
+    animation: skeleton-breathe 1.6s var(--_ease) infinite alternate;
+  }
+  .skeleton .bone-card {
+    height: 7.5rem;
+    background: var(--_card);
+    box-shadow: var(--_elevation-flat);
+  }
+  .skeleton .bone-line {
+    width: 45%;
+    height: 1rem;
+    border-radius: var(--_radius-sm);
+  }
+  .skeleton .bone-row {
+    height: 4.25rem;
+  }
+  @keyframes skeleton-breathe {
+    to {
+      opacity: 0.55;
+    }
   }
   .state-title {
     font-weight: 700;
@@ -246,11 +300,21 @@ export const theme = css`
     line-height: 1.2;
     overflow-wrap: anywhere;
   }
-  /* The one status that asks something of the customer reads inverted: ink on surface turned around, so its contrast is the text's own, and still no accent. */
+  /*
+   * ADR-0107 point 3: the one status that asks something of the customer sits on a tint of the accent, with a clock and its words, never colour alone. Ink on the
+   * tint is a validated pair (ADR-0107 point 20); the accent draws its edge.
+   */
   .status[data-category='WAITING_CUSTOMER'] {
-    border-color: var(--_ink);
-    background: var(--_ink);
-    color: var(--_surface);
+    gap: var(--_space-1);
+    border-color: var(--_accent);
+    background: var(--_status-tint);
+    color: var(--_ink);
+  }
+  .status .clock {
+    flex: none;
+    width: 0.875rem;
+    height: 0.875rem;
+    color: var(--_accent);
   }
   .status[data-category='CLOSED'] {
     border-style: dashed;

@@ -5,8 +5,11 @@ import type { TasuPose } from '../brand/tasu-art.js';
 import type { MessageKey } from '../i18n/messages.js';
 import type { TasukeElement } from './tasuke-element.js';
 
+/** The outline a skeleton draws while a view loads (ADR-0107 point 9): the home's card and rows, a list's rows, or plain lines for the other views. */
+export type SkeletonShape = 'home' | 'list' | 'lines';
+
 export type StateView =
-  | { readonly kind: 'loading' }
+  | { readonly kind: 'loading'; readonly shape?: SkeletonShape }
   | { readonly kind: 'empty'; readonly titleKey: MessageKey; readonly textKey: MessageKey }
   | { readonly kind: 'error'; readonly textKey: MessageKey; readonly retry?: (() => void) | undefined };
 
@@ -21,13 +24,28 @@ const poseOf = (view: StateView): TasuPose | undefined => {
   }
 };
 
+const bones = (shape: SkeletonShape): TemplateResult => {
+  switch (shape) {
+    case 'home':
+      return html`<span class="bone-card"></span><span class="bone-line"></span><span class="bone-row"></span><span class="bone-row"></span>`;
+    case 'list':
+      return html`<span class="bone-line"></span><span class="bone-row"></span><span class="bone-row"></span><span class="bone-row"></span>`;
+    case 'lines':
+      return html`<span class="bone-line"></span><span class="bone-row"></span><span class="bone-row"></span>`;
+  }
+};
+
 /**
- * Loading, empty and error states. Tasu appears only here, at these moments, and only with the brand layer on; the sentence
- * always says the moment, so the art is decorative (`alt=""`).
+ * Loading, empty and error states. Loading is a skeleton with the shape of the view, hidden from assistive technology, which hears «Cargando…». Tasu appears only
+ * in the empty and error states, and only with the brand layer on; the sentence always says the moment, so the art is decorative (`alt=""`).
  */
 export function renderState(element: TasukeElement, view: StateView): TemplateResult {
   if (view.kind === 'loading') {
-    return html`<p class="state state-loading" part="state" role="status">${element.t('common.loading')}</p>`;
+    const shape = view.shape ?? 'lines';
+    return html`<div class="state-loading" part="state skeleton" role="status" data-shape=${shape}>
+      <span class="visually-hidden">${element.t('common.loading')}</span>
+      <div class="skeleton" aria-hidden="true">${bones(shape)}</div>
+    </div>`;
   }
   const pose = element.brandOn ? poseOf(view) : undefined;
   const art = pose === undefined ? nothing : html`<img part="tasu" class="tasu" src=${TASU_ART[pose]} alt="" width="96" height="96" />`;
@@ -40,7 +58,8 @@ export function renderState(element: TasukeElement, view: StateView): TemplateRe
   }
   return html`<div class="state state-error" part="state error" role="alert">
     ${art}
-    <p class="state-title">${element.t(view.textKey)}</p>
-    ${view.retry === undefined ? nothing : html`<button type="button" class="quiet" @click=${view.retry}>${element.t('common.retry')}</button>`}
+    <p class="state-title">${element.t('errors.title')}</p>
+    <p class="state-text">${element.t(view.textKey)}</p>
+    ${view.retry === undefined ? nothing : html`<button type="button" class="action" @click=${view.retry}>${element.t('common.retry')}</button>`}
   </div>`;
 }

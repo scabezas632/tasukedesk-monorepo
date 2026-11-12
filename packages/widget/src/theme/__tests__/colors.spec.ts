@@ -38,7 +38,7 @@ describe('colours', () => {
 
   it('give every colour, the edge and the radius a Tasuke default', () => {
     const theme = readFileSync(join(src, THEME), 'utf8');
-    for (const variable of ['--tasuke-accent', '--tasuke-edge', '--tasuke-radius', '--tasuke-ink', '--tasuke-surface']) {
+    for (const variable of ['--tasuke-accent', '--tasuke-edge', '--tasuke-radius', '--tasuke-ink', '--tasuke-surface', '--tasuke-header-bg', '--tasuke-header-ink']) {
       expect(theme, variable).toMatch(new RegExp(`var\\(${variable},\\s*[^)\\s]`));
     }
   });

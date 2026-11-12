@@ -18,6 +18,12 @@ const looks = { default: '', themed: '&theme=cargo&brand=off' } as const;
 async function openLauncher(page: Page, query: string): Promise<void> {
   await page.goto(`/?customer=demo-customer${query}`);
   await page.locator('tasuke-launcher').getByRole('button', { name: copy('launcher.open') }).click();
+  await expect(page.locator('tasuke-launcher [part~="home-card"]')).toBeVisible();
+}
+
+/** From the home to the full list, grouped by state. */
+async function openAll(page: Page): Promise<void> {
+  await page.locator('tasuke-launcher').getByRole('button', { name: copy('myTickets.all') }).click();
   await expect(page.locator('tasuke-launcher [part~="ticket"]')).toHaveCount(6);
 }
 
@@ -29,6 +35,8 @@ for (const [device, viewport] of Object.entries(viewports)) {
       await page.setViewportSize(viewport);
       await openLauncher(page, query);
       await page.waitForTimeout(300); // the opening animation; a picture, not an assertion
+      await page.screenshot({ path: `${directory}/${device}-${look}-home.png` });
+      await openAll(page);
       await page.screenshot({ path: `${directory}/${device}-${look}-list.png` });
       await page.locator('tasuke-launcher').getByRole('button', { name: /Las fotos del avance/ }).click();
       await expect(page.locator('tasuke-launcher [part~="letter-support"]')).toBeVisible();
@@ -46,6 +54,8 @@ test('320 px, default: the list, the request waiting for the customer, and a new
   await page.setViewportSize({ width: 320, height: 640 });
   await openLauncher(page, '');
   await page.waitForTimeout(300);
+  await page.screenshot({ path: `${directory}/narrow-default-home.png` });
+  await openAll(page);
   await page.screenshot({ path: `${directory}/narrow-default-list.png` });
   const launcher = page.locator('tasuke-launcher');
   await launcher.getByRole('button', { name: /No puedo subir el libro/ }).click();
