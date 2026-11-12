@@ -1,7 +1,7 @@
 # ADR-0107: Rediseño y personalización del widget: marca propia con ritmo de caso
 
 - Estado: Aceptada
-- Implementación: Parcial (faltan las pantallas del panel: producto y organización)
+- Implementación: Completa
 - Fecha: 2026-11-09
 - Aceptada: 2026-11-09 (dueño del producto)
 - Relacionada con: [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (responder a una consulta resuelta o cerrada),
