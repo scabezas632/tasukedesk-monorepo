@@ -1108,6 +1108,11 @@
       "off": "Off",
       "configured": "Configured",
       "unavailable": "Unavailable"
+    },
+    "colorField": {
+      "picker": "Pick {label} with the color picker",
+      "invalid": "Enter a color as #rrggbb, for example #1e3a8a.",
+      "suggest": "Use {value}"
     }
   },
   "shell": {
@@ -3367,6 +3372,10 @@
         "title": "UiInput",
         "text": "A field with its label above it; the error is a sentence tied to the control, not a color."
       },
+      "ui-color-field": {
+        "title": "UiColorField",
+        "text": "A color as hex text (#rrggbb), the accessible source, with a swatch that opens the browser's picker. Leaving the field writes it in lower case; the contrast line has words and a mark, and a suggestion writes the passing color."
+      },
       "ui-select": {
         "title": "UiSelect",
         "text": "A native list with its label; the compact variant hides the label visually and keeps it for screen readers. An option can be disabled, the list can be described by a text and, controlled, it goes back to its value until the model changes."
@@ -3378,6 +3387,10 @@
       "ui-checkbox": {
         "title": "UiCheckbox",
         "text": "A native checkbox with its label."
+      },
+      "ui-switch": {
+        "title": "UiSwitch",
+        "text": "An option that is on or off and shows at once: a button with the switch role, its visible label and a 44 px target. The state is said by the position, a mark and aria-checked, never by color alone."
       },
       "ui-dialog": {
         "title": "UiDialog",
@@ -3514,7 +3527,11 @@
       "controlled": "Controlled: goes back to its value",
       "severalChosen": "Several chosen",
       "maxReached": "With the maximum chosen",
-      "linkForm": "A link in a button’s shape: a full navigation"
+      "linkForm": "A link in a button’s shape: a full navigation",
+      "passes": "Meets contrast",
+      "withSuggestion": "No contrast, with a suggestion",
+      "switchOn": "On",
+      "switchOff": "Off"
     },
     "button": {
       "label": "Save changes",
@@ -3547,6 +3564,19 @@
     },
     "checkbox": {
       "label": "Include other open tickets"
+    },
+    "colorField": {
+      "label": "Accent",
+      "hint": "The color of the widget's buttons and links.",
+      "edgeLabel": "Edge",
+      "pass": "Meets 4.5:1",
+      "fail": "1.6:1, needs 3:1",
+      "error": "The edge does not stand out from the surface."
+    },
+    "switch": {
+      "label": "Show Tasu",
+      "sealLabel": "済 seal on solved requests",
+      "hint": "When off, the status still says in words that the request is solved."
     },
     "dialog": {
       "open": "Open the dialog",

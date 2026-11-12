@@ -1,3 +1,4 @@
+import { WidgetContrastPair } from './generated/models.js';
 import type { WidgetAppearanceBreaksProductsProblemProductsItem, WidgetContrastViolation } from './generated/models.js';
 
 /** One invalid field of a validation problem: `pointer` is a JSON Pointer in URI-fragment form. */
@@ -150,13 +151,18 @@ function membersOf(body: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(body).filter(([name]) => !STANDARD_MEMBERS.has(name)));
 }
 
+/** The editable colour a violation names, as the contract declares it (`WidgetContrastField`): the same pattern the panel's reader checks. */
+const CONTRAST_FIELD = /^colors\.(light|dark)\.(ink|accentInk|accent|headerInk|edge)$/;
+const CONTRAST_PAIRS: ReadonlySet<unknown> = new Set(Object.values(WidgetContrastPair));
+
 const isViolation = (value: unknown): value is WidgetContrastViolation =>
   isRecord(value) &&
   (value['theme'] === 'light' || value['theme'] === 'dark') &&
-  typeof value['pair'] === 'string' &&
+  CONTRAST_PAIRS.has(value['pair']) &&
   typeof value['ratio'] === 'number' &&
   typeof value['required'] === 'number' &&
   typeof value['field'] === 'string' &&
+  CONTRAST_FIELD.test(value['field']) &&
   typeof value['suggestion'] === 'string' &&
   /^#[0-9a-f]{6}$/.test(value['suggestion']);
 

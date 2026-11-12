@@ -66,6 +66,21 @@ describe('the Ui sections of the catalog', () => {
     expect(chips.some((chip) => chip.classes('chip--plain'))).toBe(true);
   });
 
+  it('shows the color field plain, with a hint, passing, failing with a suggestion and with an error', () => {
+    const fields = section(mount(DesignUi), 'ui-color-field');
+    expect(fields.findAll('[data-part="color-text"]').length).toBeGreaterThanOrEqual(4);
+    expect(fields.findAll('[data-part="state"]').map((state) => state.attributes('data-state'))).toEqual(['pass', 'fail']);
+    expect(fields.get('[data-part="suggest"]').text()).toBe('Usar #8d95a8');
+    expect(fields.find('[data-part="error"]').exists()).toBe(true);
+  });
+
+  it('shows the switch on, off, with a hint and disabled', () => {
+    const switches = section(mount(DesignUi), 'ui-switch').findAll('[role="switch"]');
+    expect(switches.map((control) => control.attributes('aria-checked'))).toEqual(['true', 'false', 'true']);
+    expect(switches.some((control) => control.attributes('aria-describedby') !== undefined)).toBe(true);
+    expect(switches.some((control) => control.attributes('disabled') !== undefined)).toBe(true);
+  });
+
   it('shows the state tag on, off, configured and unavailable, each with its word', () => {
     const tags = section(mount(DesignUi), 'ui-state-tag').findAll('[data-part="state-tag"]');
     expect(tags.map((tag) => tag.attributes('data-state'))).toEqual(['on', 'off', 'configured', 'unavailable']);

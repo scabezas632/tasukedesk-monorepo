@@ -264,8 +264,17 @@ describe('the extension members of a problem', () => {
     ['violations that are not a list', { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: 'x' }],
     ['a malformed violation', { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [{ ...violation, suggestion: 3 }] }],
     ['a suggestion that is not a colour', { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [{ ...violation, suggestion: 'red' }] }],
+    ['a field that is not a colour of a theme', { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [{ ...violation, field: 'radius' }] }],
+    ['a field of an unknown theme', { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [{ ...violation, field: 'colors.sepia.ink' }] }],
+    ['a field with something after the colour', { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [{ ...violation, field: 'colors.light.ink.x' }] }],
+    ['an unknown pair', { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [{ ...violation, pair: 'ink/logo' }] }],
   ])('reads no contrast violations for %s', async (_label, members) => {
     expect(widgetContrastViolationsOf(await toApiError(problemResponse({ ...standard, ...members }, 422)))).toBeUndefined();
+  });
+
+  it('reads no products when a violation of one of them names an unknown pair', async () => {
+    const products = [{ productId: 'p-1', productName: 'Billing', violations: [{ ...violation, pair: 'surface/ink' }] }];
+    expect(widgetContrastBreaksOf(await toApiError(problemResponse({ ...standard, code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products }, 422)))).toBeUndefined();
   });
 
   it('reads no products when one of them is malformed', async () => {

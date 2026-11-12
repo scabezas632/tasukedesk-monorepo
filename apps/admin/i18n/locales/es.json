@@ -1108,6 +1108,11 @@
       "off": "Apagado",
       "configured": "Configurado",
       "unavailable": "No disponible"
+    },
+    "colorField": {
+      "picker": "Elegir {label} en el selector de color",
+      "invalid": "Escribe un color en formato #rrggbb, por ejemplo #1e3a8a.",
+      "suggest": "Usar {value}"
     }
   },
   "shell": {
@@ -3367,6 +3372,10 @@
         "title": "UiInput",
         "text": "Un campo con su etiqueta encima; el error es una frase atada al control, no un color."
       },
+      "ui-color-field": {
+        "title": "UiColorField",
+        "text": "Un color como texto hexadecimal (#rrggbb), que es la fuente accesible, con una muestra que abre el selector del navegador. Al salir del campo se escribe en minúsculas; la línea de contraste lleva palabras y una marca, y una sugerencia escribe el color que cumple."
+      },
       "ui-select": {
         "title": "UiSelect",
         "text": "Una lista nativa con su etiqueta; la variante compacta oculta la etiqueta a la vista y la deja a los lectores de pantalla. Una opción puede estar desactivada, la lista puede estar descrita por un texto y, controlada, vuelve a su valor hasta que el modelo cambie."
@@ -3378,6 +3387,10 @@
       "ui-checkbox": {
         "title": "UiCheckbox",
         "text": "Una casilla nativa con su etiqueta."
+      },
+      "ui-switch": {
+        "title": "UiSwitch",
+        "text": "Una opción encendida o apagada que se ve al instante: un botón con el rol de interruptor, su etiqueta visible y un objetivo de 44 px. El estado se dice con la posición, una marca y aria-checked, nunca solo con color."
       },
       "ui-dialog": {
         "title": "UiDialog",
@@ -3514,7 +3527,11 @@
       "controlled": "Controlada: vuelve a su valor",
       "severalChosen": "Varias elegidas",
       "maxReached": "Con el máximo elegido",
-      "linkForm": "Enlace con forma de botón: una navegación completa"
+      "linkForm": "Enlace con forma de botón: una navegación completa",
+      "passes": "Cumple el contraste",
+      "withSuggestion": "Sin contraste, con una sugerencia",
+      "switchOn": "Encendido",
+      "switchOff": "Apagado"
     },
     "button": {
       "label": "Guardar cambios",
@@ -3547,6 +3564,19 @@
     },
     "checkbox": {
       "label": "Incluir otros tickets abiertos"
+    },
+    "colorField": {
+      "label": "Acento",
+      "hint": "El color de los botones y enlaces del widget.",
+      "edgeLabel": "Borde",
+      "pass": "Cumple 4,5:1",
+      "fail": "1,6:1, necesita 3:1",
+      "error": "El borde no se distingue de la superficie."
+    },
+    "switch": {
+      "label": "Mostrar a Tasu",
+      "sealLabel": "Sello 済 en las consultas resueltas",
+      "hint": "Si lo apagas, el estado sigue diciendo con texto que la consulta está resuelta."
     },
     "dialog": {
       "open": "Abrir el diálogo",
