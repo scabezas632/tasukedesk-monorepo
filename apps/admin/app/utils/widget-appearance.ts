@@ -1,6 +1,8 @@
 import type {
+  OrganizationWidgetAppearance,
   ProductWidgetAppearance,
   ResolvedWidgetAppearance,
+  WidgetAppearanceBreaksProductsProblemProductsItem,
   WidgetAppearanceLevel,
   WidgetAppearanceOptions,
   WidgetColorRole,
@@ -11,13 +13,23 @@ import type {
   WidgetVariant,
 } from '@tasuke/sdk';
 import { MAX_WIDGET_RADIUS, MIN_WIDGET_RADIUS, WIDGET_COLOR_ROLES, WIDGET_PALETTES, resolveWidgetAppearance } from '@tasuke/sdk';
-import { problemCode, problemContrastViolations, problemFieldErrors } from './problem';
+import { problemCode, problemContrastBreaks, problemContrastViolations, problemFieldErrors } from './problem';
 import type { ProblemFieldError } from './problem';
 
 /**
- * The state of the product «Widget» page (ADR-0107 §17, §20, §22): a draft of the product's own options, whether each one is inherited or custom, the preview of
- * the draft and the refusals of a save mapped to their fields. No UI here. The API stays the authority: it resolves, validates and checks the contrast on save.
+ * The state of the product «Widget» page and of the organization's «Apariencia del widget» (ADR-0107 §17, §20, §22): a draft of one level's own options, whether
+ * each one is inherited or custom, the preview of the draft and the refusals of a save mapped to their fields. No UI here. The API stays the authority: it
+ * resolves, validates and checks the contrast on save.
  */
+
+/**
+ * A view as the page state reads it: one level's own options, the level above it and the result. The product's view is the API's as it is; the organization's
+ * has no level above it but the Tasuke defaults (`organizationWidgetView`).
+ */
+export type WidgetAppearanceView = ProductWidgetAppearance;
+
+/** The organization's view (`{ options, resolved }`) as the page state reads it: nothing above it, so every option it leaves out is the Tasuke default. */
+export const organizationWidgetView = (view: OrganizationWidgetAppearance): WidgetAppearanceView => ({ options: view.options, organization: {}, resolved: view.resolved });
 
 /** A colour of one theme, keyed as the contrast violations name it (`colors.light.accent`). */
 export type WidgetColorKey = `colors.${WidgetPalette}.${WidgetColorRole}`;
@@ -72,7 +84,7 @@ function resolvedValue<K extends WidgetOptionKey>(resolved: ResolvedWidgetAppear
 }
 
 /** The draft of a loaded view: the product's own options only, so each absent one shows as inherited. */
-export function draftOf(view: ProductWidgetAppearance): WidgetAppearanceDraft {
+export function widgetDraftOf(view: WidgetAppearanceView): WidgetAppearanceDraft {
   const entries = WIDGET_OPTION_KEYS.flatMap((key) => {
     const value = levelValue(view.options, key);
     return value === undefined ? [] : [[key, value] as const];
@@ -83,7 +95,7 @@ export function draftOf(view: ProductWidgetAppearance): WidgetAppearanceDraft {
 export const optionState = (draft: WidgetAppearanceDraft, key: WidgetOptionKey): WidgetOptionState => (draft[key] === undefined ? 'inherited' : 'custom');
 
 /** Where an inherited option comes from: «Heredado de la organización» when the organization sets it, else the Tasuke default. */
-export const inheritedSource = (view: ProductWidgetAppearance, key: WidgetOptionKey): 'organization' | 'default' =>
+export const inheritedSource = (view: WidgetAppearanceView, key: WidgetOptionKey): 'organization' | 'default' =>
   levelValue(view.organization, key) === undefined ? 'default' : 'organization';
 
 export function setOption<K extends WidgetOptionKey>(draft: WidgetAppearanceDraft, key: K, value: WidgetDraftValue<K>): WidgetAppearanceDraft {
@@ -96,7 +108,7 @@ export function inheritOption(draft: WidgetAppearanceDraft, key: WidgetOptionKey
 }
 
 /** «Personalizar»: the option joins the draft at the value it shows now (the preview's), so nothing on screen changes; a custom option keeps its value. */
-export function customizeOption(draft: WidgetAppearanceDraft, key: WidgetOptionKey, view: ProductWidgetAppearance): WidgetAppearanceDraft {
+export function customizeOption(draft: WidgetAppearanceDraft, key: WidgetOptionKey, view: WidgetAppearanceView): WidgetAppearanceDraft {
   return draft[key] === undefined ? setOption(draft, key, resolvedValue(resolvedPreview(draft, view), key)) : draft;
 }
 
@@ -104,7 +116,7 @@ export function customizeOption(draft: WidgetAppearanceDraft, key: WidgetOptionK
  * «Personalizar colores»: every colour of one theme joins the draft at the value the preview shows now, all read from the same preview, so a derived header or
  * edge keeps the value it showed and nothing on screen changes. Custom colours and the other theme stay as they are.
  */
-export function customizePalette(draft: WidgetAppearanceDraft, palette: WidgetPalette, view: ProductWidgetAppearance): WidgetAppearanceDraft {
+export function customizePalette(draft: WidgetAppearanceDraft, palette: WidgetPalette, view: WidgetAppearanceView): WidgetAppearanceDraft {
   const shown = resolvedPreview(draft, view).colors[palette];
   return WIDGET_COLOR_ROLES.reduce<WidgetAppearanceDraft>((next, role) => {
     const key: WidgetColorKey = `colors.${palette}.${role}`;
@@ -113,7 +125,7 @@ export function customizePalette(draft: WidgetAppearanceDraft, palette: WidgetPa
 }
 
 /** The value an option shows: its own as typed when custom, else the value it resolves to. */
-export function optionValue<K extends WidgetOptionKey>(draft: WidgetAppearanceDraft, view: ProductWidgetAppearance, key: K): WidgetDraftValue<K> {
+export function optionValue<K extends WidgetOptionKey>(draft: WidgetAppearanceDraft, view: WidgetAppearanceView, key: K): WidgetDraftValue<K> {
   return (draft[key] as WidgetDraftValue<K> | undefined) ?? resolvedValue(resolvedPreview(draft, view), key);
 }
 
@@ -165,7 +177,7 @@ function levelOf(draft: WidgetAppearanceDraft): WidgetAppearanceOptions {
  * The appearance the widget would show with this draft saved: the draft over the organization over the Tasuke defaults, as the API resolves it (the SDK's
  * resolver). A value still being typed shows the inherited one. The logos are the saved ones: they change only through their own routes.
  */
-export function resolvedPreview(draft: WidgetAppearanceDraft, view: ProductWidgetAppearance): ResolvedWidgetAppearance {
+export function resolvedPreview(draft: WidgetAppearanceDraft, view: WidgetAppearanceView): ResolvedWidgetAppearance {
   const product: WidgetAppearanceLevel = { ...levelOf(draft), ...(view.options.logo === undefined ? {} : { logo: view.options.logo }) };
   return resolveWidgetAppearance({ product, organization: view.organization });
 }
@@ -182,7 +194,7 @@ function canonicalDraft(draft: WidgetAppearanceDraft): string {
 }
 
 /** Whether the draft would change what the product has saved: compared canonically, so case, spaces and key order do not count. */
-export const isDraftDirty = (draft: WidgetAppearanceDraft, view: ProductWidgetAppearance): boolean => canonicalDraft(draft) !== canonicalDraft(draftOf(view));
+export const isDraftDirty = (draft: WidgetAppearanceDraft, view: WidgetAppearanceView): boolean => canonicalDraft(draft) !== canonicalDraft(widgetDraftOf(view));
 
 export type WidgetSaveBody = { readonly ok: true; readonly body: WidgetAppearanceOptions } | { readonly ok: false; readonly errors: Partial<Record<WidgetOptionKey, WidgetDraftError>> };
 
@@ -238,6 +250,11 @@ export function widgetFieldProblems({ violations = [], fieldErrors = [] }: { rea
 
 export interface WidgetAppearanceRefusal extends WidgetFieldProblems {
   readonly code: string;
+  /**
+   * The products an organization change would leave without contrast (422 `WIDGET_APPEARANCE_BREAKS_PRODUCTS`), each with its own failing pairs. They are listed,
+   * never put on the organization's fields: a pair fails over the product's own colours, not the organization's.
+   */
+  readonly products?: readonly WidgetAppearanceBreaksProductsProblemProductsItem[];
 }
 
 /**
@@ -249,5 +266,6 @@ export function widgetAppearanceRefusal(error: unknown): WidgetAppearanceRefusal
   const violations = problemContrastViolations(error);
   const problems = widgetFieldProblems({ ...(violations === undefined ? {} : { violations }), fieldErrors: problemFieldErrors(error) });
   const unplaced = problems.unplaced || (code === 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT' && Object.keys(problems.fields).length === 0);
-  return { code, ...problems, unplaced };
+  const products = problemContrastBreaks(error);
+  return { code, ...problems, unplaced, ...(products === undefined ? {} : { products }) };
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import type { ProductWidgetAppearance, WidgetAppearanceOptions } from '@tasuke/sdk';
+import type { WidgetAppearanceOptions } from '@tasuke/sdk';
 import { WIDGET_COLOR_ROLES } from '@tasuke/sdk';
 import type { WidgetColorRole, WidgetPalette } from '@tasuke/sdk';
 import { problemCode, problemMessageKey } from '../../utils/problem';
@@ -10,7 +10,7 @@ import {
   customizeOption,
   customizePalette,
   draftErrors,
-  draftOf,
+  widgetDraftOf,
   inheritOption,
   inheritedSource,
   isDraftDirty,
@@ -21,7 +21,7 @@ import {
   setOption,
   widgetAppearanceRefusal,
 } from '../../utils/widget-appearance';
-import type { WidgetAppearanceDraft, WidgetAppearanceRefusal, WidgetColorKey, WidgetDraftValue, WidgetFieldProblem, WidgetOptionKey } from '../../utils/widget-appearance';
+import type { WidgetAppearanceDraft, WidgetAppearanceRefusal, WidgetAppearanceView, WidgetColorKey, WidgetDraftValue, WidgetFieldProblem, WidgetOptionKey } from '../../utils/widget-appearance';
 import UiButton from '../ui/UiButton.vue';
 import UiColorField from '../ui/UiColorField.vue';
 import UiInput from '../ui/UiInput.vue';
@@ -43,23 +43,28 @@ interface ContrastLine {
   readonly text: string;
 }
 /**
- * ADR-0107 §17, §20–§22, the product «Widget» page: the product's own options as a draft over what it inherits, four summary cards, the live preview and «Guardar
- * cambios» in the page header. The draft lives here (`utils/widget-appearance.ts`); the page passes the calls to the BFF, each answering the new view. A logo
- * goes at once and keeps the draft; a save replaces the product's options and the API checks the contrast of every resolved pair, so its refusals land beside
- * their colours. The rules stay the API's: nothing here judges a contrast.
+ * ADR-0107 §17, §20–§22, the product «Widget» page and the organization's «Apariencia del widget»: one level's own options as a draft over what it inherits,
+ * four summary cards, the live preview and «Guardar cambios» in the page header. The draft lives here (`utils/widget-appearance.ts`); the page passes the calls
+ * to the BFF, each answering the new view (the organization's read through `organizationWidgetView`, with nothing above it but the Tasuke defaults). A logo goes
+ * at once and keeps the draft; a save replaces the level's options and the API checks the contrast of every resolved pair, so its refusals land beside their
+ * colours, and a change of the organization that would break a product that inherits it lists those products. The rules stay the API's: nothing here judges a
+ * contrast.
  */
 const props = defineProps<{
+  /** The name the preview shows: the product's, or a generic one on the organization's page. */
   productName: string;
-  view: ProductWidgetAppearance;
+  view: WidgetAppearanceView;
   logoUrl: (theme: Theme, ref: string) => string;
-  save: (body: WidgetAppearanceOptions) => Promise<ProductWidgetAppearance>;
-  uploadLogo: (theme: Theme, file: File) => Promise<ProductWidgetAppearance>;
-  removeLogo: (theme: Theme) => Promise<ProductWidgetAppearance>;
+  save: (body: WidgetAppearanceOptions) => Promise<WidgetAppearanceView>;
+  uploadLogo: (theme: Theme, file: File) => Promise<WidgetAppearanceView>;
+  removeLogo: (theme: Theme) => Promise<WidgetAppearanceView>;
+  /** Whose options these are: the organization's have nothing above them but the Tasuke defaults, which their way back says. */
+  level?: 'product' | 'organization';
 }>();
 const { t, te, locale } = useI18n();
 
 const current = ref(props.view);
-const draft = ref<WidgetAppearanceDraft>(draftOf(props.view));
+const draft = ref<WidgetAppearanceDraft>(widgetDraftOf(props.view));
 const colorTab = ref<Theme>('light');
 const saving = ref(false);
 const attempted = ref(false);
@@ -80,7 +85,7 @@ watch(
   (view) => {
     const keep = dirty.value;
     current.value = view;
-    if (!keep) draft.value = draftOf(view);
+    if (!keep) draft.value = widgetDraftOf(view);
   },
 );
 const invalid = computed(() => (attempted.value ? draftErrors(draft.value) : {}));
@@ -181,7 +186,7 @@ function logoSrc(theme: Theme): string | null {
 }
 const inheritsLogo = (theme: Theme): boolean => !ownLogo(theme) && current.value.organization.logo?.[theme] !== undefined;
 
-async function changeLogo(theme: Theme, change: () => Promise<ProductWidgetAppearance>, done: string): Promise<void> {
+async function changeLogo(theme: Theme, change: () => Promise<WidgetAppearanceView>, done: string): Promise<void> {
   if (logoBusy.value !== undefined) return;
   logoBusy.value = theme;
   logoErrors.value = { ...logoErrors.value, [theme]: undefined };
@@ -205,7 +210,7 @@ async function submit(): Promise<void> {
   try {
     const saved = await props.save(body.body);
     current.value = saved;
-    draft.value = draftOf(saved);
+    draft.value = widgetDraftOf(saved);
     attempted.value = false;
     suggested.value = false;
     pushToast({ kind: 'success', message: t('config.widget.saved') });
@@ -218,6 +223,11 @@ async function submit(): Promise<void> {
   }
 }
 const fixFirst = computed(() => Object.keys(invalid.value).length > 0);
+
+/** A product the organization's change would break: its «Widget» page, opened in that product, and its failing pairs in words. */
+const productWidgetPage = (productId: string): string => `/product/widget?product=${encodeURIComponent(productId)}`;
+const brokenPairs = (violations: readonly { readonly theme: string; readonly pair: string }[]): string =>
+  violations.map((violation) => t('config.orgWidget.breaks.pair', { pair: t(`config.widget.colors.pair.${violation.pair}`), theme: t(`config.widget.colors.${violation.theme}`).toLowerCase() })).join('; ');
 </script>
 
 <template>
@@ -245,6 +255,19 @@ const fixFirst = computed(() => Object.keys(invalid.value).length > 0);
         data-part="widget-refusal"
       >
         {{ t(problemMessageKey(refusal.code, (key) => te(key))) }}
+        <ul
+          v-if="refusal.products?.length"
+          class="wpanel__broken"
+          data-part="broken-products"
+        >
+          <li
+            v-for="broken in refusal.products"
+            :key="broken.productId"
+            data-part="broken-product"
+          >
+            <NuxtLink :to="productWidgetPage(broken.productId)">{{ broken.productName }}</NuxtLink><template v-if="broken.violations.length > 0">: {{ brokenPairs(broken.violations) }}</template>
+          </li>
+        </ul>
       </UiNotice>
       <UiNotice
         v-else-if="fixFirst"
@@ -282,6 +305,7 @@ const fixFirst = computed(() => Object.keys(invalid.value).length > 0);
           </p>
           <div class="wpanel__grid">
             <WidgetOption
+              :level="level ?? 'product'"
               v-for="key in SWITCHES"
               :key="key"
               :option-key="key"
@@ -322,6 +346,7 @@ const fixFirst = computed(() => Object.keys(invalid.value).length > 0);
             :aria-label="t(`config.widget.colors.${colorTab}`)"
           >
             <WidgetOption
+              :level="level ?? 'product'"
               v-for="role in WIDGET_COLOR_ROLES"
               :key="colorKey(role)"
               :option-key="colorKey(role)"
@@ -405,6 +430,7 @@ const fixFirst = computed(() => Object.keys(invalid.value).length > 0);
           :state="shapeState"
         >
           <WidgetOption
+            :level="level ?? 'product'"
             option-key="radius"
             :label="t('config.widget.shape.radius')"
             :state="stateOf('radius')"
@@ -414,6 +440,8 @@ const fixFirst = computed(() => Object.keys(invalid.value).length > 0);
             @inherit="inherit('radius')"
           >
             <UiInput
+              class="wpanel__radius"
+              data-part="radius-field"
               type="number"
               :control-attrs="{ min: '0', max: '24', step: '1', inputmode: 'numeric' }"
               :label="t('config.widget.shape.radius')"
@@ -424,6 +452,7 @@ const fixFirst = computed(() => Object.keys(invalid.value).length > 0);
             />
           </WidgetOption>
           <WidgetOption
+            :level="level ?? 'product'"
             option-key="font"
             :label="t('config.widget.shape.font')"
             :state="stateOf('font')"
@@ -457,6 +486,7 @@ const fixFirst = computed(() => Object.keys(invalid.value).length > 0);
           :state="modeState"
         >
           <WidgetOption
+            :level="level ?? 'product'"
             option-key="variant"
             :label="t('config.widget.mode.variant')"
             :state="stateOf('variant')"
@@ -483,6 +513,7 @@ const fixFirst = computed(() => Object.keys(invalid.value).length > 0);
             </UiOptionCards>
           </WidgetOption>
           <WidgetOption
+            :level="level ?? 'product'"
             option-key="theme"
             :label="t('config.widget.mode.theme')"
             :state="stateOf('theme')"
@@ -608,6 +639,20 @@ const fixFirst = computed(() => Object.keys(invalid.value).length > 0);
   align-self: flex-end;
   background: var(--color-action-text);
   border-color: var(--color-action-text);
+}
+
+/* A radius is two digits at most: its field is as wide as a short number, not the card. The label and hint above keep the card's width. */
+.wpanel__radius :deep(.field__control) {
+  max-width: 8rem;
+}
+
+/* The products a change of the organization would break, one per line under the refusal. */
+.wpanel__broken {
+  display: grid;
+  gap: var(--space-1);
+  margin-block-start: var(--space-2);
+  padding-inline-start: var(--space-5);
+  list-style: disc;
 }
 
 /* On a wide screen the preview stays beside the cards, sticky, so every change shows while the admin scrolls. */

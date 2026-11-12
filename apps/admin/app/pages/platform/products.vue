@@ -63,6 +63,7 @@ async function onCreated(product: { readonly id: string; readonly ownerMembershi
     :description="t('platform.products.description')"
     product-name=""
     audience="platform"
+    section="products"
     :state="screen.state"
     :code="screen.state === 'error' ? screen.code : undefined"
     @retry="retry"

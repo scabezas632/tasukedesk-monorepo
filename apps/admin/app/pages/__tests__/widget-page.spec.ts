@@ -103,7 +103,9 @@ describe('the «Widget» page of a product', () => {
     expect(accent.text()).toContain('#0f766e');
     expect(accent.find('input[data-part="color-text"]').exists()).toBe(false);
     expect(option(wrapper, 'colors.light.ink').text()).toContain(t('config.widget.inherit.default'));
-    expect(option(wrapper, 'radius').text()).toContain(t('config.widget.inherit.reset'));
+    expect(option(wrapper, 'radius').get('[data-part="inherit"]').text()).toBe(t('config.widget.inherit.reset'));
+    expect(option(wrapper, 'radius').get('[data-part="inherit"]').attributes('aria-label')).toBe(t('config.widget.inherit.resetOf', { label: t('config.widget.shape.radius') }));
+    expect(option(wrapper, 'radius').text()).not.toContain(t('config.widget.inherit.useDefault'));
     wrapper.unmount();
   });
 

@@ -364,7 +364,8 @@ const widgetColors = z
   .partial()
   .strict();
 /**
- * ADR-0107 §17, §22: the product's own widget options, as the API takes them; an option left out inherits from the organization (`null` is not "inherit": refused).
+ * ADR-0107 §17, §22: one level's own widget options, as the API takes them for a product or the organization; an option left out inherits (a product's from the
+ * organization, the organization's from the Tasuke defaults; `null` is not "inherit": refused).
  * No `logo`: the logos change only through their own routes. Whether the colours keep their contrast is the API's to judge (§20).
  */
 export const widgetAppearanceBody = z
@@ -381,6 +382,8 @@ export const widgetAppearanceBody = z
   .strict();
 /** ADR-0107 §21: the logo of one theme of a product's widget. */
 export const widgetLogoParams = z.object({ productId: uuid, theme: z.enum(['light', 'dark']) });
+/** ADR-0107 §21, §22: the logo of one theme of the organization's widget, which every product inherits. */
+export const organizationWidgetLogoParams = z.object({ theme: z.enum(['light', 'dark']) });
 /** The BFF refuses a logo far over the API's limit (256 KB, plus room for the multipart envelope) before reading it; the API enforces the real limit. */
 export const MAX_WIDGET_LOGO_REQUEST_BYTES = 256 * 1024 + 16 * 1024;
 /** The largest logo file the API keeps (ADR-0107 §21): a part over it is refused before it is passed on. */

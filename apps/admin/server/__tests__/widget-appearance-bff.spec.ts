@@ -191,3 +191,98 @@ describe('the logos of a product widget', () => {
     expect(await response.json()).toMatchObject({ data: { code: 'WIDGET_LOGO_NOT_FOUND' } });
   });
 });
+
+/** ADR-0107 §22: the organization's own appearance, which every product inherits. Its view has no level above it: `{ options, resolved }`. */
+const ORG_UPSTREAM = '/v1/installation/widget-appearance';
+const ORG_ROUTE = '/api/installation/widget-appearance';
+const ORG_VIEW = { options: VIEW.options, resolved: VIEW.resolved };
+const orgCalls = () => api.calls.filter((call) => call.path.startsWith(ORG_UPSTREAM));
+
+function orgUpload(theme: string, bytes: Uint8Array, filename = 'logo.png'): Promise<Response> {
+  const form = new FormData();
+  form.append('file', new Blob([new Uint8Array(bytes)], { type: 'image/png' }), filename);
+  return send(jar, `${ORG_ROUTE}/logos/${theme}`, { method: 'PUT', headers: { origin: panelOrigin(), 'x-tasuke-csrf': '1' }, body: form });
+}
+
+describe('the widget appearance of the organization', () => {
+  it('reads the view from the API as the agent, and returns it as it is', async () => {
+    api.stub('GET', ORG_UPSTREAM, { status: 200, body: ORG_VIEW });
+    const response = await send(jar, ORG_ROUTE);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(ORG_VIEW);
+    expect(callTo('GET', ORG_UPSTREAM)?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('passes the options on and answers the new view', async () => {
+    api.stub('PUT', ORG_UPSTREAM, { status: 200, body: ORG_VIEW });
+    const body = { radius: 6, colors: { dark: { accent: '#C4B5FD' } } };
+    const response = await mutate(jar, 'PUT', ORG_ROUTE, body);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(ORG_VIEW);
+    expect(callTo('PUT', ORG_UPSTREAM)?.body).toEqual(body);
+  });
+
+  it('forwards a refusal that names the products the change would break, each with its name and violations', async () => {
+    const products = [{ productId: PRODUCT, productName: 'Billing', violations: [{ theme: 'dark', pair: 'accent/surface', ratio: 3.68, required: 4.5, field: 'colors.dark.accent', suggestion: '#a5b0e6' }] }];
+    api.stub('PUT', ORG_UPSTREAM, { status: 422, code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', members: { products } });
+    const refused = await mutate(jar, 'PUT', ORG_ROUTE, { colors: { dark: { accent: '#7c88c8' } } });
+    expect(refused.status).toBe(422);
+    expect(await refused.json()).toMatchObject({ data: { code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products } });
+  });
+
+  it('refuses options of the wrong shape, a logo among them, without asking the API', async () => {
+    for (const body of [{ radius: 30 }, { colors: { dark: { ink: 'red' } } }, { logo: { light: 'abc' } }, []]) {
+      expect((await mutate(jar, 'PUT', ORG_ROUTE, body)).status).toBe(422);
+    }
+    expect(orgCalls()).toHaveLength(0);
+  });
+});
+
+describe('the logos of the organization widget', () => {
+  it('passes one file on as the multipart part `file` for the theme, and answers the new view', async () => {
+    api.stub('PUT', `${ORG_UPSTREAM}/logos/light`, { status: 200, body: ORG_VIEW });
+    const response = await orgUpload('light', WEBP);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(ORG_VIEW);
+    expect(callTo('PUT', `${ORG_UPSTREAM}/logos/light`)?.headers['content-type']).toMatch(/^multipart\/form-data; boundary=/);
+  });
+
+  it('refuses a theme it does not know, a file over 256 KB and a body that does not say its length, without asking the API', async () => {
+    expect((await orgUpload('auto', WEBP)).status).toBe(422);
+    const huge = await orgUpload('light', new Uint8Array(256 * 1024 + 1));
+    expect(huge.status).toBe(413);
+    expect(await huge.json()).toMatchObject({ data: { code: 'WIDGET_LOGO_TOO_LARGE' } });
+    const form = new FormData();
+    form.append('file', new Blob([new Uint8Array(WEBP)], { type: 'image/png' }), 'logo.png');
+    const encoded = new Response(form);
+    const chunked = await send(jar, `${ORG_ROUTE}/logos/light`, {
+      method: 'PUT',
+      headers: { origin: panelOrigin(), 'x-tasuke-csrf': '1', 'content-type': encoded.headers.get('content-type') ?? '' },
+      body: encoded.body,
+      duplex: 'half',
+    } as RequestInit);
+    expect(chunked.status).toBe(411);
+    expect(orgCalls()).toHaveLength(0);
+  });
+
+  it('removes the logo of a theme through the API and answers the new view', async () => {
+    api.stub('DELETE', `${ORG_UPSTREAM}/logos/dark`, { status: 200, body: ORG_VIEW });
+    const response = await mutate(jar, 'DELETE', `${ORG_ROUTE}/logos/dark`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(ORG_VIEW);
+  });
+
+  it('streams a logo as an image that cannot run, is never sniffed and is never kept, and answers 502 for an answer that is no file', async () => {
+    api.stub('GET', `${ORG_UPSTREAM}/logos/light`, { status: 200, body: WEBP, contentType: 'image/webp' });
+    const response = await send(jar, `${ORG_ROUTE}/logos/light`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('image/webp');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(WEBP);
+
+    api.stub('GET', `${ORG_UPSTREAM}/logos/dark`, { status: 204 });
+    expect((await send(jar, `${ORG_ROUTE}/logos/dark`)).status).toBe(502);
+  });
+});

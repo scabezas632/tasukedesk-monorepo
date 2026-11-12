@@ -54,12 +54,12 @@ describe('the entries a role is entitled to', () => {
   });
 
   it('give the platform entries to the platform admin, whatever the product', () => {
-    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', 'aiAssistants']);
+    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'widgetAppearance', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', 'aiAssistants']);
   });
 
   it('point each entry at the page that has it: the address is kebab-case, the id is not', () => {
     const entries = entitledEntries(me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1);
-    expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/agents', '/platform/api-keys', '/platform/identity-providers', '/platform/mailboxes', '/platform/import/zendesk', '/platform/search', '/platform/ai-assistants']);
+    expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/widget-appearance', '/platform/agents', '/platform/api-keys', '/platform/identity-providers', '/platform/mailboxes', '/platform/import/zendesk', '/platform/search', '/platform/ai-assistants']);
     expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/tags', '/product/sla', '/product/satisfaction-survey', '/product/satisfaction-report', '/product/identity', '/product/replies', '/product/automations', '/product/quick-replies', '/product/mailbox', '/product/slack', '/product/widget']);
   });
 
@@ -85,6 +85,17 @@ describe('the entries a role is entitled to', () => {
     expect(entitledEntries(me({ platformAdmin: true }), P1).platform).toContainEqual(entry);
     expect(entitledEntries(me({ platformAdmin: true }), P1, { installation: true }).platform).toContainEqual(entry);
     expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1, { installation: true }).platform.map((item) => item.id)).not.toContain('aiAssistants');
+  });
+
+  // ADR-0107 §22: the organization's widget appearance, inherited by every product, is its administrator's (TENANT_ADMIN), in single and hosted mode alike.
+  it('give «Apariencia del widget» to the administrator of the organization only, under Productos, with or without an installation page', () => {
+    const entry = { id: 'widgetAppearance', labelKey: 'shell.platform.widgetAppearance', to: '/platform/widget-appearance' };
+    expect(entitledEntries(me({ platformAdmin: true }), P1).platform).toContainEqual(entry);
+    expect(entitledEntries(me({ platformAdmin: true }), P1, { installation: true }).platform).toContainEqual(entry);
+    expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1, { installation: true }).platform.map((item) => item.id)).not.toContain('widgetAppearance');
+    const products = navigationSections(me({ platformAdmin: true }), P1).platform?.find((section) => section.id === 'products');
+    expect(products?.pages.map((page) => page.id)).toEqual(['products', 'widgetAppearance']);
+    expect(products?.to).toBe('/platform/products');
   });
 
   it('give the directory to anyone with a role in some product, and to the platform admin without one, and to nobody else', () => {
@@ -206,7 +217,7 @@ describe('the sections of the navigation', () => {
   it('split the organization into Productos, Agentes, Acceso, Integraciones, Migración and Retención de datos on a self-hosted installation', () => {
     const platform = navigationSections(everything, P1, undefined, { installation: true }).platform;
     expect(outline(platform)).toEqual([
-      ['products', ['products']],
+      ['products', ['products', 'widgetAppearance']],
       ['agents', ['agents']],
       ['access', ['identityProviders', 'apiKeys']],
       ['integrations', ['installation-general', 'mailboxes', 'aiAssistants', 'installation-slack', 'installation-gmail']],

@@ -1,7 +1,7 @@
 import { TagColor } from '@tasuke/sdk';
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { addTagBody, addTopicBody, companyTagsBody, tagColorBody, ticketSearchBody, ticketTagsBody, assigneeBody, commonReplyBody, signatureFileParams, escalateBody, escalationQueueQuery, escalationRedirectBody, companyBody, companySuggestionParams, companySuggestionsQuery, myEscalationsQuery, nameBody, noteBody, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, widgetAppearanceBody, widgetLogoParams, workflowParams } from '../schemas';
+import { addTagBody, addTopicBody, companyTagsBody, tagColorBody, ticketSearchBody, ticketTagsBody, assigneeBody, commonReplyBody, signatureFileParams, escalateBody, escalationQueueQuery, escalationRedirectBody, companyBody, companySuggestionParams, companySuggestionsQuery, myEscalationsQuery, nameBody, noteBody, organizationWidgetLogoParams, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, widgetAppearanceBody, widgetLogoParams, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 
@@ -371,5 +371,10 @@ describe('the widget appearance of a product (ADR-0107 §17)', () => {
     expect(widgetLogoParams.parse({ productId: ID, theme: 'dark' })).toEqual({ productId: ID, theme: 'dark' });
     expect(widgetLogoParams.safeParse({ productId: ID, theme: 'auto' }).success).toBe(false);
     expect(widgetLogoParams.safeParse({ productId: 'x', theme: 'light' }).success).toBe(false);
+  });
+
+  it('names a logo of the organization by one of the two themes only', () => {
+    expect(organizationWidgetLogoParams.parse({ theme: 'light' })).toEqual({ theme: 'light' });
+    expect(organizationWidgetLogoParams.safeParse({ theme: 'auto' }).success).toBe(false);
   });
 });

@@ -1167,6 +1167,7 @@
         "migration": "Migración"
       },
       "products": "Productos",
+      "widgetAppearance": "Apariencia del widget",
       "agents": "Agentes",
       "apiKeys": "Claves de API",
       "identityProviders": "Proveedores de identidad",
@@ -2943,6 +2944,8 @@
         "customizeOf": "Personalizar: {label}",
         "reset": "Volver a heredar",
         "resetOf": "Volver a heredar: {label}",
+        "useDefault": "Usar el valor de Tasuke",
+        "useDefaultOf": "Usar el valor de Tasuke: {label}",
         "custom": "Personalizado para este producto"
       },
       "brand": {
@@ -3097,6 +3100,14 @@
           "reply": "Responder",
           "composer": "Escribe tu respuesta"
         }
+      }
+    },
+    "orgWidget": {
+      "title": "Apariencia del widget",
+      "description": "La apariencia que heredan todos los productos. Cada producto puede personalizar lo suyo en Canales › Widget.",
+      "previewName": "Tu producto",
+      "breaks": {
+        "pair": "{pair} en el tema {theme}"
       }
     }
   },
