@@ -196,7 +196,7 @@ rediseño permite personalizar sin tocar el código del anfitrión.
   que hoy la API no registra. Si se quiere, va en otro ADR.
 - **Adjuntos del cliente.** La vista de responder del punto 5 y el formulario no permiten adjuntar archivos, porque la
   subida de adjuntos de la API es solo para agentes (ADR-0049). Abrirla a los clientes es una decisión aparte, con su
-  propio ADR.
+  propio ADR: [ADR-0111](0111-adjuntos-del-cliente-desde-el-widget.md) (propuesta).
 - **La marca Tasuke definitiva** que reemplaza a la provisoria (hoy, el icono de globo de diálogo del launcher en un
   cuadro), cuando el producto no subió un logotipo propio.
 
