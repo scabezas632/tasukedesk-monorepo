@@ -1,0 +1,184 @@
+# ADR-0110: Solicitudes internas a otro producto, con dependencia entre tickets
+
+- Estado: Aceptada (2026-11-12)
+- Implementación: Pendiente (recién decidida)
+- Decidida por: el dueño del producto, el 2026-11-12. Decidió:
+  - que un servicio transversal de la organización (TI, por ejemplo) sea un **producto propio**, no un equipo de nivel 2
+    repetido en cada producto;
+  - que desde un ticket se pueda abrir un ticket en ese producto, vinculado al original;
+  - que el vínculo sea un **bloqueo débil**: el ticket de origen puede resolverse con dependencias abiertas solo después
+    de confirmarlo de forma explícita.
+- Fecha: 2026-11-12
+- Responde a: [ADR-0033](0033-creacion-de-tickets-desde-slack.md) (pregunta abierta 2, «ticket interno», solo para el
+  panel; ADR-0033 sigue en estado Propuesta para Slack)
+- Relacionada con: [ADR-0003](0003-mesa-de-ayuda-duena-del-cliente.md) (la mesa de ayuda es dueña del cliente),
+  [ADR-0019](0019-sla-por-nivel.md) (metas y reportes por nivel), [ADR-0025](0025-una-mesa-de-ayuda-por-producto.md)
+  (un equipo de nivel 1 por producto), [ADR-0032](0032-contactos-resolucion-y-administracion.md) (resolución del
+  contacto), [ADR-0063](0063-tema-prioridad-y-asignado-para-los-agentes-del-producto.md)
+  (quién lee un ticket), [ADR-0066](0066-vincular-varios-tickets-a-una-derivacion.md) (vincular tickets de otro
+  producto quedó descartado para las derivaciones), [ADR-0084](0084-edicion-masiva-de-tickets.md) y
+  [ADR-0085](0085-automatizaciones-de-tickets.md) (cambios de estado masivos y automáticos)
+
+## Contexto
+Una organización usa Tasuke Desk también para equipos internos que no son la mesa de ayuda de un producto, como
+Implementaciones, Facturación o TI. Cuando un equipo encuentra un problema que resuelve otro equipo transversal (TI),
+hoy tiene dos caminos y ninguno sirve:
+
+- **Abrir un ticket en la mesa de ayuda:** la mesa de ayuda hace de intermediaria en un problema interno que no le
+  corresponde, y se congestiona.
+- **Tener un equipo de TI de nivel 2 en cada producto:** los equipos pertenecen a un producto (`Team.productId`), así
+  que TI quedaría repetido en cada producto, con sus miembros, sus metas y su bandeja, y vería su trabajo repartido en
+  varios lugares sin métricas propias.
+
+Además, una derivación nunca sale de su producto: el agregado tiene un solo `productId` y `ownerTeamId`
+(ADR-0066, «Alternativas descartadas»). Y un agente no puede abrir un ticket desde el panel: los tickets nacen del
+widget, del correo, de la API o del importador (`TicketSource`: `WEB`, `EMAIL`, `API`).
+
+## Decisión
+
+### 1. El servicio transversal es un producto
+TI se crea como cualquier otro producto: su equipo de nivel 1 es quien trabaja y responde las solicitudes, con sus
+propios temas, estados, flujo, metas de SLA, automatizaciones y bandeja. No cambia ninguna regla de los productos: la
+regla de oro 1 aplica igual, y el «cliente» de un ticket de TI es la persona de la organización que lo pidió.
+
+La configuración del producto gana una opción, **«Recibe solicitudes internas»** (apagada por defecto). Solo los
+productos que la tienen encendida aparecen como destino en el punto 2. Un producto puede recibir solicitudes internas y
+también tickets de clientes: las dos cosas son independientes.
+
+### 2. Abrir una solicitud interna desde un ticket
+Un ticket muestra la acción **«Abrir solicitud a otro producto»**. La usa cualquier agente que lee el ticket (ADR-0063) y
+que no está en un ticket `CLOSED` o `DISCARDED`. El caso de uso nuevo `OpenInternalRequest`:
+
+- recibe el ticket de origen, el producto destino, un asunto, una descripción y, opcionalmente, un tema activo del
+  producto destino;
+- rechaza un destino que no recibe solicitudes internas, que es el mismo producto del ticket de origen o que no existe
+  (`INTERNAL_REQUEST_TARGET_NOT_AVAILABLE`, 422);
+- abre en el producto destino un ticket cuyo **solicitante es el ticket de origen**, no una persona. Lo muestra como
+  «IMP-214 · Implementaciones» y, al lado, quién es su interlocutor ahora (punto 5). El contacto del agente que la abrió,
+  resuelto por su correo verificado con la cadena de ADR-0032, queda solo como dato de quién la abrió;
+- guarda el origen `TicketSource.INTERNAL` y registra la **dependencia** del punto 3, todo en la misma unidad de trabajo.
+
+Un ticket `INTERNAL` no aparece en las vistas del cliente (widget y API de clientes) y no recibe mensajes por ellas,
+aunque el producto destino tenga su widget: solo el interlocutor le escribe, desde el panel (punto 5).
+
+Para elegir el destino, `GET /v1/internal-request-targets` lista los productos de la organización que reciben
+solicitudes internas, con su nombre y sus temas activos, aunque el agente no tenga un rol en ellos. Lo usa cualquier
+agente activo.
+
+**Datos mínimos (regla de oro 7):** el ticket nuevo no copia mensajes, notas, adjuntos ni datos del cliente del ticket
+de origen. Lleva solo lo que escribe el agente y la referencia al ticket de origen. Si TI necesita contexto, el agente
+lo escribe en la descripción.
+
+### 3. La dependencia y el bloqueo débil
+Una **dependencia** une un ticket de origen con un ticket de otro producto que nació del punto 2. Guarda los dos ids,
+los dos productos, quién la abrió y cuándo se abrió y cuándo se resolvió. Está **abierta** mientras el ticket
+dependiente no está en una categoría `SOLVED`, `CLOSED` o `DISCARDED`, y vuelve a abrirse si ese ticket se reabre.
+
+- **Bloqueo débil en el caso de uso, no en la interfaz (regla de oro 9):** el cambio de estado de un ticket de origen a
+  una categoría `SOLVED` o `CLOSED` (un flujo propio puede tener una arista directa a `CLOSED`) con dependencias abiertas
+  se rechaza con `TICKET_HAS_OPEN_DEPENDENCIES` (409), con la lista de
+  dependencias abiertas, salvo que el comando traiga la confirmación explícita (`confirmOpenDependencies: true`). Con la
+  confirmación, el cambio se aplica y el evento y la entrada del historial registran que se resolvió con dependencias
+  abiertas y cuáles eran.
+- **En el panel:** el cambio de estado muestra un aviso con las dependencias abiertas y una casilla «Resolver de todas
+  formas» que hay que marcar para continuar.
+- **Edición masiva y automatizaciones:** no confirman por nadie. Un ticket con dependencias abiertas queda sin cambiar,
+  con el motivo `TICKET_HAS_OPEN_DEPENDENCIES` en el resultado de la edición masiva (ADR-0084) o en el historial de la
+  regla (ADR-0085 §4).
+- **Slack** no puede mostrar la confirmación: un cambio de estado desde Slack con dependencias abiertas se rechaza con
+  un mensaje que remite al panel.
+- **Descartar** el ticket de origen no está bloqueado: un ticket descartado no se resolvió, y sus dependencias siguen
+  su curso en el otro producto.
+- **No es un validador del flujo:** la comprobación está en el caso de uso del cambio de estado, no entre los
+  validadores que configura un flujo (ADR-0027), que siguen siendo solo de derivaciones.
+- **No es la regla de oro 6:** esa regla sigue rigiendo solo las derivaciones, que bloquean sin excepción.
+- **Aviso:** cuando una dependencia se resuelve, se avisa al agente asignado del ticket de origen, y si no tiene, a quien
+  la abrió (`INTERNAL_REQUEST_RESOLVED`, la campana y sus canales de notificación). Este aviso y el del punto 5 apuntan
+  al ticket de origen, que es el que su destinatario puede leer.
+
+### 4. Qué ve cada lado
+- **El ticket de origen** muestra sus dependencias: número, producto destino, estado por categoría y fechas. Quien no lee
+  el ticket dependiente ve solo el número y el producto.
+- **El ticket dependiente** muestra que nació de otro ticket: número y producto. Su contenido se muestra solo a quien
+  también lee el ticket de origen (ADR-0063); el resto del equipo de TI no ve nada del ticket de origen.
+
+### 5. La conversación entre los dos lados
+Una solicitud interna no es una derivación: no tiene notas de derivación ni `AWAITING_INFORMATION` (ADR-0056). Lo que
+cumple ese papel es la conversación del ticket dependiente, que ya existe:
+
+- **El interlocutor es el asignado actual del ticket de origen.** Si el ticket no tiene asignado, lo es quien abrió la
+  solicitud. Se calcula en cada momento, no se guarda: si el ticket de origen se reasigna, el hilo con TI pasa a la nueva
+  persona sin hacer nada más.
+- **TI pide información** con una respuesta pública al solicitante (`ReplyToCustomer`, regla de oro 1), y pone el ticket
+  en un estado de la categoría que espera al solicitante, como con cualquier cliente.
+- **La respuesta de TI se entrega en el panel, no por correo:** cuando se entrega (`ReplyDelivered`, regla de oro 4),
+  queda en la tarjeta de la dependencia del ticket de origen y el interlocutor recibe el aviso personal
+  `INTERNAL_REQUEST_REPLIED` en la campana y sus canales de notificación. Como todo aviso, lleva tipo, ticket, número y
+  producto, nunca el texto (regla de oro 7). No se envía correo: un correo iría a una persona fija y se perdería con una
+  reasignación.
+- **El ticket de origen muestra el estado** de cada dependencia por categoría, así quien trabaja el ticket ve «esperando
+  respuesta» sin abrir nada.
+- **El interlocutor responde desde el panel:** la tarjeta de la dependencia muestra la conversación pública del ticket
+  dependiente (nunca sus notas internas, regla de oro 2) y un compositor. El caso de uso nuevo
+  `ReplyToInternalRequest` agrega el mensaje como mensaje del solicitante en el ticket dependiente, firmado por el agente
+  que lo escribió, y si el ticket esperaba al solicitante, dispara la misma transición que la respuesta de un cliente.
+  Solo lo usa el interlocutor actual; cualquier otro recibe `INTERNAL_REQUEST_REPLY_NOT_ALLOWED` (403). Todo queda en el
+  mismo ticket dependiente: nunca se abre un ticket nuevo por responder.
+- **Ese compositor nunca le escribe al cliente del ticket de origen:** está dentro de la tarjeta de la dependencia,
+  separado del compositor de respuesta y de notas del ticket de origen, y dice a quién va («Mensaje a TI»).
+  `ReplyToInternalRequest` escribe solo en el ticket dependiente y no tiene acceso al puerto de salida hacia el cliente,
+  así que la regla de oro 1 no cambia: lo que se escribe ahí le llega a TI, no al cliente.
+- **Los demás agentes del ticket de origen** leen esa conversación pero no escriben en ella. Para que responda otra
+  persona, se reasigna el ticket de origen.
+
+### 6. Métricas
+La dependencia no es un nivel: los niveles y sus metas siguen siendo los tramos de una derivación dentro de un producto
+(ADR-0019). TI mide su trabajo con sus propias métricas de producto. El producto de origen gana dos indicadores
+derivados de las dependencias, junto a los reportes por nivel cuando estos existan:
+
+- tickets que dependieron de otro producto, en total y por producto destino;
+- tiempo esperando a otro producto, en total y por producto destino. El total es el tiempo con al menos una dependencia
+  abierta; el de cada producto destino es el tiempo con al menos una dependencia abierta hacia ese producto. Cuando un
+  ticket espera a dos productos a la vez, ese tramo cuenta en los dos, así que la suma por producto puede superar el
+  total.
+
+### 7. API, eventos y auditoría
+- `GET /v1/internal-request-targets` lista los productos destino (punto 2).
+- `POST /v1/tickets/:ticketId/internal-requests` abre la solicitud y responde el id y el número del ticket nuevo.
+- `GET /v1/tickets/:ticketId/dependencies` lista las dependencias de un ticket con lo que el punto 4 permite ver.
+- `POST /v1/tickets/:ticketId/dependencies/:dependentTicketId/messages` es la respuesta del interlocutor (punto 5).
+- El cambio de estado acepta `confirmOpenDependencies`.
+- Eventos: `InternalRequestOpened` (origen, dependiente, productos y actor, solo por id) y el registro de la confirmación
+  en `TicketStatusChanged`. Cada uno con su entrada de auditoría.
+
+### 8. Fuera de este ADR
+- Abrir una solicitud interna desde Slack (ADR-0033 sigue en estado Propuesta).
+- Abrir un ticket en nombre de un cliente: el solicitante aquí es siempre el ticket de origen.
+- Una vista «Mis solicitudes» en el panel que junte todas las solicitudes del agente; mientras no exista, cada una se
+  sigue desde su ticket de origen (punto 5).
+- El widget compartido de la organización que deriva al producto según lo que elige el cliente, que tendrá su propio
+  ADR.
+
+## Consecuencias
+- Los servicios transversales tienen un solo lugar de trabajo y métricas propias, y la mesa de ayuda no hace de
+  intermediaria en problemas internos.
+- Un agente puede abrir tickets desde el panel por primera vez, con `TicketSource.INTERNAL` como origen nuevo.
+- Aparecen un agregado o colección de dependencias, dos casos de uso (`OpenInternalRequest`, `ReplyToInternalRequest`),
+  cuatro endpoints, un evento, dos tipos de aviso (`INTERNAL_REQUEST_REPLIED`, `INTERNAL_REQUEST_RESOLVED`), una opción
+  del producto y tres errores (`INTERNAL_REQUEST_TARGET_NOT_AVAILABLE`, `TICKET_HAS_OPEN_DEPENDENCIES`, `INTERNAL_REQUEST_REPLY_NOT_ALLOWED`).
+- El cambio de estado de un ticket pasa a consultar sus dependencias abiertas, además de sus derivaciones.
+- Hay que actualizar [03](../03-modelo-de-dominio.md), [04](../04-casos-de-uso.md) y [08](../08-roadmap.md) cuando se
+  implemente.
+
+## Alternativas descartadas
+- **Equipo de TI de nivel 2 en cada producto:** conserva intactos los reportes por nivel, pero repite el equipo en cada
+  producto y reparte el trabajo de TI en varias bandejas.
+- **Derivar entre productos:** rompe el agregado de la derivación (un solo `productId` y `ownerTeamId`), las metas por
+  nivel y los equipos, que son del producto (ADR-0066).
+- **Abrir el ticket en la mesa de ayuda:** congestiona a la mesa de ayuda con problemas internos que no le corresponden.
+- **Bloqueo fuerte, como la regla de oro 6:** un ticket de TI olvidado o lento dejaría el ticket de origen sin poder
+  resolverse aunque el problema ya esté resuelto por otro camino.
+- **Solo un vínculo de referencia, sin bloqueo:** se olvidaría resolver primero lo que depende de otro equipo, y la
+  métrica de tiempo esperando perdería su sentido.
+- **Copiar el contexto del ticket de origen al ticket nuevo:** filtraría a otro equipo los datos y mensajes del cliente
+  (regla de oro 7).
