@@ -492,6 +492,49 @@ describe('ResyncImportedTicket (ADR-0106 §2-§7)', () => {
       expect((await threadOf(ticketId))[0]).toMatchObject({ bodyFormat: 'PLAIN', body: 'Me sale esto:\n\nGracias', attachmentIds: [image, expect.any(String)] });
     });
 
+    /**
+     * The first message of ticket 12345 holding the screenshot whose expiry is pending (claimed: `EXPIRING`), made outdated; `body`: the body it had then (the
+     * import's, which shows the screenshot, unless a test says otherwise). Answers the message's id and the screenshot's.
+     */
+    const outdatedWithExpiringImage = async (body?: { readonly body: string; readonly bodyFormat: 'PLAIN' }): Promise<{ readonly ticketId: string; readonly image: string }> => {
+      const ticketId = await importedLosingFiles(['88']);
+      const [first] = await messages.findByTicket(ticketId);
+      const snapshot = { ...(first as Message).toSnapshot(), ...body };
+      delete snapshot.importVersion;
+      expectOk(await messages.save(Message.fromSnapshot(snapshot)));
+      const image = snapshot.attachmentIds[0] as string;
+      expect(await attachments.claimForExpiry(image)).toBe(true);
+      return { ticketId, image };
+    };
+
+    it('draws a file whose expiry is pending as present: never downloaded again, and its reference stays until the expiry forgets it (ADR-0072 §8)', async () => {
+      const { ticketId, image } = await outdatedWithExpiringImage();
+
+      expect(expectOk(await runFiles())).toMatchObject({ outcome: 'resynced', messages: 1, images: 0, files: { added: [REGULAR], untracked: [] } });
+      expect(source.asked).toEqual(['77']);
+      const [one] = await threadOf(ticketId);
+      expect(one).toMatchObject({ bodyFormat: 'MARKDOWN', body: `Me sale esto:\n\n![Captura](attachment:${image})\n\nGracias`, attachmentIds: [image, expect.any(String)], importVersion: 2 });
+      // Completing the expiry forgets the reference in the body written now, as it would have in the one before.
+      const message = (await messages.findById(one?.id as string)).unwrap();
+      expect(message.forgetFiles(new Set([image]))).toBe('CHANGED');
+      expect(message.toSnapshot().body).not.toContain(image);
+    });
+
+    it('hands back a lost race when a file it draws expired while the files downloaded, and deletes their bytes', async () => {
+      const { ticketId, image } = await outdatedWithExpiringImage({ body: 'Me sale esto:   \n\n\n\nGracias', bodyFormat: 'PLAIN' }); // a body that never showed it
+      const before = await threadOf(ticketId);
+      const real = unitOfWork.run.bind(unitOfWork);
+      vi.spyOn(unitOfWork, 'run').mockImplementationOnce(async (work) => {
+        expect(await attachments.markExpired(image, NOW)).toBe(true); // the expiry finished meanwhile: no body named the file, so it rewrote none
+        return real(work);
+      });
+
+      expectErr(await runFiles(), ConcurrencyError);
+      expect(store.deleted).toHaveLength(1); // the file added, never linked
+      expect(attachments.snapshots().map((row) => row.id)).toEqual([image]);
+      expect(await threadOf(ticketId)).toEqual(before);
+    });
+
     it('never takes for files a message holding a file stored without its id in Zendesk, and names its comment (§3)', async () => {
       const ticketId = await importedLosingFiles(['77']);
       await forgetSourceIds();

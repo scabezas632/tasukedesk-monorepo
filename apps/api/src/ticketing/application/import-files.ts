@@ -132,21 +132,24 @@ export class ImportFiles {
 
   /**
    * The rows of the stored files, each LINKED to its message as it is written (ADR-0049, as an e-mail's), and the organization's daily expiry (ADR-0072 §7).
-   * Each row remembers the file's id at the source `system`, namespaced by it (ADR-0109 §1: `zendesk:<id>`), so a re-sync knows which files a message has.
+   * Each row remembers the file's id at the source `system`, namespaced by it (ADR-0109 §1: `zendesk:<id>`), so a re-sync knows which files a message has. A
+   * file whose id cannot be one is never stored: a row without it would leave its message out of every re-sync of files. The source never hands one over
+   * (an id of Zendesk is a safe integer), so it is a bug of ours, thrown before any row is written; the unit of work rolls the ticket back.
    */
   async link(ticketId: string, system: ImportSystem, links: readonly ImportedFileLink[], ctx: DomainContext): Promise<void> {
-    let linked = 0;
+    const rows: Attachment[] = [];
     for (const { messageId, uploaderId, files } of links) {
       for (const file of files) {
-        // ADR-0078 §8, ADR-0106 §7: the retention of a file counts from when it is stored, not from when the comment was written.
         const externalId = importedExternalId(system, file.sourceId);
+        if (externalId === undefined) throw new Error('An imported file has no id at its source'); // never its id nor its name in the message
+        // ADR-0078 §8, ADR-0106 §7: the retention of a file counts from when it is stored, not from when the comment was written.
         const row = Attachment.received({ ...file, ticketId, messageId, contactId: uploaderId, receivedAt: ctx.now, derived: false, externalId }, this.files.limits);
         if (row.isErr()) throw row.unwrapErr(); // checked before storing: a bug of ours
-        await this.files.attachments.add(row.unwrap());
-        linked += 1;
+        rows.push(row.unwrap());
       }
     }
-    if (linked > 0) await this.files.scheduler.schedule(expireTaskOf(ctx.now)); // joins the unit of work of the messages
+    for (const row of rows) await this.files.attachments.add(row);
+    if (rows.length > 0) await this.files.scheduler.schedule(expireTaskOf(ctx.now)); // joins the unit of work of the messages
   }
 
   /** Runs the transaction; the stored bytes no message took (an `Err` or a fault) are deleted. */

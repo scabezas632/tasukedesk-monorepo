@@ -108,7 +108,7 @@ interface Pairing {
 interface Take extends Pairing {
   /** The inline images of the comment (ADR-0106 §3) or, with `files`, every file of it the message lacks (ADR-0109 §2). */
   readonly missing: readonly ImportedAttachmentRef[];
-  /** With `files`, the files the message has that are still stored, each by its comment's id of it (ADR-0109 §2); none otherwise. */
+  /** With `files`, the files the message has that have not expired, each by its comment's id of it (ADR-0109 §2, `presentOf`); none otherwise. */
   readonly present: readonly KeptImportFile[];
 }
 
@@ -291,7 +291,8 @@ export class ResyncImportedTicket {
 
   /**
    * Step 5, inside the transaction: §2 asked again on what is stored now (an agent may have written since the checks); a message another run took since (with
-   * `files`, any message written since it was read) is a lost race. Messages first, then the rows of their files, then the excerpt.
+   * `files`, any message written since it was read) is a lost race, and so is a file a new body shows that expired since it was read (its expiry forgot it in
+   * the bodies it found, which did not show it yet). Messages first, then the rows of their files, then the excerpt.
    */
   private async write(ticketId: string, system: ImportSystem, rewrites: readonly Rewrite[], files: boolean, ctx: DomainContext): Promise<Result<ResyncSkipped | { readonly messages: number; readonly images: number }, ResyncImportedTicketError>> {
     const found = await this.deps.tickets.findById(ticketId);
@@ -300,6 +301,9 @@ export class ResyncImportedTicket {
     const thread = await this.deps.messages.findByTicket(ticketId);
     const left = leftAlone(ticket, thread);
     if (left !== undefined) return Ok(SKIPPED(left, ticket));
+    const shown = [...new Set(rewrites.flatMap((rewrite) => rewrite.present.map((file) => file.id)))];
+    const expired = shown.length === 0 ? undefined : (await this.deps.files.attachments.findByIds(shown)).find((row) => row.isExpired);
+    if (expired !== undefined) return Err(new ConcurrencyError('Attachment', expired.id));
 
     let messages = 0;
     let images = 0;
@@ -395,8 +399,9 @@ function planOf(pairings: readonly Pairing[], rows: ReadonlyMap<string, Attachme
 }
 
 /**
- * ADR-0109 §2: the files a message has that its new body may show, each by the source id of its comment's file: only a LINKED one (an expired file's
- * reference left the body with its retention, ADR-0072 §8, and never comes back), and only one the comment still lists.
+ * ADR-0109 §2: the files a message has that its new body may show, each by the source id of its comment's file, and only one the comment still lists. A
+ * LINKED file, and an EXPIRING one too: its expiry is not finished, and finishing it forgets its reference in every body of the ticket, the one written now
+ * included (ADR-0072 §8); a re-sync never brings that forward. An EXPIRED file's reference left the body with its retention and never comes back.
  */
 function presentOf(held: readonly Attachment[], comment: ImportedCommentRecord, idOf: (ref: ImportedAttachmentRef) => string | undefined): KeptImportFile[] {
   const sourceIds = new Map(comment.attachments.flatMap((ref) => {
@@ -406,7 +411,7 @@ function presentOf(held: readonly Attachment[], comment: ImportedCommentRecord, 
   return held.flatMap((row): KeptImportFile[] => {
     const file = row.toSnapshot();
     const sourceId = row.externalId === undefined ? undefined : sourceIds.get(row.externalId);
-    if (file.state !== AttachmentState.LINKED || sourceId === undefined) return [];
+    if ((file.state !== AttachmentState.LINKED && file.state !== AttachmentState.EXPIRING) || sourceId === undefined) return [];
     return [{ sourceId, id: file.id, filename: file.filename, type: file.type, size: file.size, sha256: file.sha256, scanStatus: file.scanStatus }];
   });
 }
