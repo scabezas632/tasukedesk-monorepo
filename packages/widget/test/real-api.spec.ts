@@ -19,6 +19,7 @@ test.describe('the widget against the real API', () => {
     await panel.getByLabel(copy('newTicket.subject')).fill('No puedo subir el libro de obra');
     await panel.getByLabel(copy('newTicket.message')).fill('Desde el celular se queda cargando.');
     await panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+    await panel.getByRole('button', { name: copy('newTicket.sent.view') }).click(); // from the confirmation (ADR-0107 point 9)
     await expect(panel.locator('[part~="letter-customer"]')).toContainText('Desde el celular se queda cargando.');
     const { number } = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { number: string };
     expect(number).toMatch(new RegExp(`^${realStack.prefix}-\\d+$`));
@@ -38,6 +39,7 @@ test.describe('the widget against the real API', () => {
     await host.panel.getByRole('button', { name: copy('myTickets.newTicket') }).click();
     await host.panel.getByLabel(copy('newTicket.message')).fill('Algo no funciona.');
     await host.panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+    await host.panel.getByRole('button', { name: copy('newTicket.sent.view') }).click(); // from the confirmation (ADR-0107 point 9)
     await expect(host.panel.locator('[part~="letter-customer"]')).toBeVisible();
     const { ticketId, number } = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { ticketId: string; number: string };
     const agent = createClient({ baseUrl: realStack.apiUrl, auth: { type: 'bearer', getToken: () => realStack.agentToken } });
@@ -81,6 +83,7 @@ test.describe('the widget against the real API', () => {
     await panel.getByLabel(copy('newTicket.subject')).fill('No puedo entrar con mi correo');
     await panel.getByLabel(copy('newTicket.message')).fill('Desde ayer me pide iniciar sesión de nuevo.');
     await panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+    await panel.getByRole('button', { name: copy('newTicket.sent.view') }).click(); // from the confirmation (ADR-0107 point 9)
     await expect(panel.getByRole('heading', { name: 'No puedo entrar con mi correo' })).toBeVisible();
     await expect(panel.locator('[part~="header"] [part~="status"]')).toHaveText(copy('status.NEW'));
     const { ticketId, number } = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { ticketId: string; number: string };

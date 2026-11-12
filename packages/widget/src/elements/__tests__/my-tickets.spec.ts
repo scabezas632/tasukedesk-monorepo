@@ -178,6 +178,55 @@ describe('<tasuke-my-tickets>', () => {
     expect([...shadow(element).querySelectorAll('[part~="ticket"]')].map((row) => row.getAttribute('data-category'))).toEqual(['WAITING_CUSTOMER', 'OPEN', 'ON_HOLD', 'CLOSED']);
   });
 
+  // T10a review: regrouping an older page would insert requests above what the customer is reading. The groups cover the first page only; older pages go below.
+  it('appends older pages below the groups, in «Consultas anteriores» and in the API\'s order, leaving the groups as they were', async () => {
+    const older = (n: number) => `0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f0${n}`;
+    stubApi({
+      'GET /v1/me/tickets?limit=20': page(
+        [
+          listItem(ids.a, 'OBR-9', '2026-10-14T10:00:00.000Z', null, { statusCategory: 'OPEN' }),
+          listItem(ids.b, 'OBR-8', '2026-10-13T10:00:00.000Z', null, { statusCategory: 'WAITING_CUSTOMER' }),
+        ],
+        'page-2',
+      ),
+      'GET /v1/me/tickets?limit=20&cursor=page-2': page(
+        [
+          listItem(older(1), 'OBR-7', '2026-10-01T10:00:00.000Z', null, { statusCategory: 'SOLVED' }),
+          listItem(older(2), 'OBR-6', '2026-09-30T10:00:00.000Z', null, { statusCategory: 'WAITING_CUSTOMER' }),
+          listItem(ids.a, 'OBR-9', '2026-10-14T10:00:00.000Z', null, { statusCategory: 'OPEN' }), // listed twice: pages are not a snapshot
+        ],
+        'page-3',
+      ),
+      'GET /v1/me/tickets?limit=20&cursor=page-3': page([listItem(older(3), 'OBR-5', '2026-09-29T10:00:00.000Z', null, { statusCategory: 'OPEN' })]),
+    });
+    const element = await mount<TasukeMyTickets>('tasuke-my-tickets');
+    const groupsOf = () => [...shadow(element).querySelectorAll('[part~="ticket-group"]')].map((group) => [text(group.querySelector('h3')), [...group.querySelectorAll('[part~="ticket-number"]')].map(text)]);
+    const before = groupsOf();
+    expect(before).toEqual([
+      ['Esperan tu respuesta', ['OBR-8']],
+      ['En curso', ['OBR-9']],
+    ]);
+    const more = () => shadow(element).querySelector<HTMLButtonElement>('[part~="load-more"]');
+    more()?.focus();
+    more()?.click();
+    await settle(element);
+    expect(groupsOf()).toEqual(before);
+    const section = shadow(element).querySelector('[part~="older-tickets"]');
+    expect(text(section?.querySelector('h3'))).toBe('Consultas anteriores');
+    expect(section?.querySelector('ol')?.getAttribute('aria-labelledby')).toBe(section?.querySelector('h3')?.id);
+    expect([...(section?.querySelectorAll('[part~="ticket-number"]') ?? [])].map(text)).toEqual(['OBR-7', 'OBR-6']);
+    // Everything in reading order: the groups, then the older requests, then the way to more.
+    expect([...shadow(element).querySelectorAll('[part~="ticket-number"], [part~="load-more"]')].map((node) => (node.matches('[part~="load-more"]') ? 'more' : text(node)))).toEqual(['OBR-8', 'OBR-9', 'OBR-7', 'OBR-6', 'more']);
+    expect(shadow(element).activeElement).toBe(more()); // focus stays on the control the customer pressed
+    more()?.click();
+    await settle(element);
+    expect(groupsOf()).toEqual(before);
+    expect([...(section?.querySelectorAll('[part~="ticket-number"]') ?? [])].map(text)).toEqual(['OBR-7', 'OBR-6', 'OBR-5']);
+    expect(more()).toBeNull();
+    // With no more pages the control is gone: focus lands on the first request it brought.
+    expect(shadow(element).activeElement).toBe([...(section?.querySelectorAll('[part~="ticket-button"]') ?? [])][2]);
+  });
+
   it('leaves out a group with no requests', async () => {
     stubApi({ 'GET /v1/me/tickets': page([listItem(ids.a, 'OBR-1', '2026-10-14T10:00:00.000Z', null, { statusCategory: 'SOLVED' })]) });
     const element = await mount<TasukeMyTickets>('tasuke-my-tickets');

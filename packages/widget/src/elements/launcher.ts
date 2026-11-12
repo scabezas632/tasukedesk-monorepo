@@ -3,7 +3,6 @@ import type { PropertyValues, TemplateResult } from 'lit';
 import { theme } from '../theme/theme.js';
 import { back, close, speech } from './icons.js';
 import type { TicketSelectedDetail } from './my-tickets.js';
-import type { TicketCreatedDetail } from './new-ticket.js';
 import { TasukeElement } from './tasuke-element.js';
 import './my-tickets.js';
 import './new-ticket.js';
@@ -22,7 +21,8 @@ type FocusTarget = 'title' | 'back' | 'form' | undefined;
 /**
  * The optional floating entry point: a pill «Ayuda» in the corner of the host page, with the count of the requests waiting for the customer (ADR-0107 point 8),
  * that opens «Soporte» as a modal panel of about 380 px (full screen below 480 px). The panel has a header filled with `--tasuke-header-bg` (the accent by default)
- * with the brand mark, and on the home a greeting (ADR-0107 point 2); then the views: the home, all the requests, a request, «Nueva consulta». It passes its own
+ * with the brand mark, and on the home a greeting (ADR-0107 point 2); then the views: the home, all the requests, a request, «Nueva consulta» (the header then says
+ * «Nueva consulta»). A sent request stays on its confirmation, which opens the request or goes back to the home (ADR-0107 point 9). It passes its own
  * connection (`api-url`, `product-key`, `getToken`, `lang`, `brand`, `theme`) to the views, and their `tasuke:*` events still reach the host.
  *
  * The count is read from the first page of the customer's requests when the launcher is configured and again whenever the panel closes; when it cannot be read,
@@ -30,7 +30,7 @@ type FocusTarget = 'title' | 'back' | 'form' | undefined;
  *
  * Keyboard: the panel is a modal dialog (the page behind is inert, focus stays inside), Escape closes it and focus returns
  * to the button. Once opened, the views stay mounted while the panel is closed: reopening shows where the customer left off,
- * and a request still being sent when the panel closes completes and reaches the host (`tasuke:ticket-created`). Parts: `launcher-button`, `launcher-count`,
+ * and a request still being sent when the panel closes completes, reaches the host (`tasuke:ticket-created`) and shows its confirmation on reopening. Parts: `launcher-button`, `launcher-count`,
  * `panel`, `panel-header`, `brand`, `title`, `greeting`, `expectation`, `close`, `back`, `panel-body`, plus the parts of the views (their own shadow roots: style
  * them through the views' tags).
  */
@@ -368,7 +368,7 @@ export class TasukeLauncher extends TasukeElement {
         <div class="bar-row">
           ${home ? nothing : html`<button type="button" class="back" part="back" @click=${() => this.back()}>${back('')}${this.t('launcher.back')}</button>`}
           ${this.brandOn ? html`<span class="brand" part="brand" aria-hidden="true">${speech('')}</span>` : nothing}
-          <h2 id="launcher-title" part="title" tabindex="-1">${this.t('launcher.title')}</h2>
+          <h2 id="launcher-title" part="title" tabindex="-1">${this.view.kind === 'new' ? this.t('newTicket.title') : this.t('launcher.title')}</h2>
           <button type="button" class="icon-button" part="close" aria-label=${this.t('common.close')} autofocus @click=${() => this.hide()}>${close('')}</button>
         </div>
         ${home
@@ -407,8 +407,10 @@ export class TasukeLauncher extends TasukeElement {
           lang=${connection.lang}
           brand=${connection.brand}
           theme=${connection.theme}
+          layout="panel"
           .getToken=${this.getToken}
-          @tasuke:ticket-created=${(event: CustomEvent<TicketCreatedDetail>) => this.go({ kind: 'thread', ticketId: event.detail.ticketId, from: view.from }, 'back')}
+          @tasuke:ticket-selected=${(event: CustomEvent<TicketSelectedDetail>) => this.go({ kind: 'thread', ticketId: event.detail.ticketId, from: view.from }, 'back')}
+          @tasuke:home-requested=${() => this.go({ kind: 'home' }, 'title')}
         ></tasuke-new-ticket>`;
       case 'thread':
         return html`<tasuke-ticket-thread

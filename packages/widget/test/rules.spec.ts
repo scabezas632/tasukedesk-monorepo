@@ -7,6 +7,7 @@ async function createRequest(host: WidgetHost, message = 'Algo no funciona.'): P
   await host.panel.getByRole('button', { name: copy('myTickets.newTicket') }).click();
   await host.panel.getByLabel(copy('newTicket.message')).fill(message);
   await host.panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+  await host.panel.getByRole('button', { name: copy('newTicket.sent.view') }).click(); // from the confirmation (ADR-0107 point 9)
   await expect(host.panel.locator('[part~="letter-customer"]')).toBeVisible();
   const created = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { ticketId: string; number: string };
   return created;

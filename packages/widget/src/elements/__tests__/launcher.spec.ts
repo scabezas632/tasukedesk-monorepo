@@ -97,9 +97,30 @@ describe('<tasuke-launcher>', () => {
     expect(view(element)?.getAttribute('layout')).toBe('home');
     await fire(element, 'tasuke:new-ticket-requested', {});
     expect(view(element)?.tagName).toBe('TASUKE-NEW-TICKET');
+    expect(view(element)?.getAttribute('layout')).toBe('panel');
+    // ADR-0107 point 9: a sent request stays on its confirmation, which offers the request and the way home.
     await fire(element, 'tasuke:ticket-created', { ticketId: ids.b, number: 'OBR-9' });
+    expect(view(element)?.tagName).toBe('TASUKE-NEW-TICKET');
+    await fire(element, 'tasuke:ticket-selected', { ticketId: ids.b });
     expect(view(element)?.tagName).toBe('TASUKE-TICKET-THREAD');
     expect(view(element)?.getAttribute('ticket-id')).toBe(ids.b);
+    dialog(element).querySelector<HTMLButtonElement>('[part~="back"]')?.click();
+    await settle(element);
+    expect(view(element)?.getAttribute('layout')).toBe('home');
+  });
+
+  it('names the header «Nueva consulta» on the form, and goes home when the confirmation asks for it', async () => {
+    stubApi({ 'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }) });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    await open(element);
+    await fire(element, 'tasuke:all-tickets-requested', {});
+    await fire(element, 'tasuke:new-ticket-requested', {});
+    expect(text(dialog(element).querySelector('#launcher-title'))).toBe('Nueva consulta');
+    expect(dialog(element).querySelector('[part~="back"]')).not.toBeNull();
+    await fire(element, 'tasuke:home-requested', {});
+    expect(view(element)?.tagName).toBe('TASUKE-MY-TICKETS');
+    expect(view(element)?.getAttribute('layout')).toBe('home'); // home, also for a form opened from the full list
+    expect(text(dialog(element).querySelector('#launcher-title'))).toBe('Soporte');
   });
 
   it('lets the host hear the events of the views', async () => {
@@ -166,13 +187,13 @@ describe('<tasuke-launcher>', () => {
     await settle(element);
     expect(heard).toEqual([{ ticketId: ids.b, number: 'OBR-9' }]);
     await open(element);
-    expect(view(element)?.tagName).toBe('TASUKE-TICKET-THREAD');
-    expect(view(element)?.getAttribute('ticket-id')).toBe(ids.b);
+    expect(view(element)).toBe(form); // nothing is lost: the same view, now on its confirmation
+    expect(text(form.shadowRoot?.querySelector('[part~="sent"] h2'))).toBe('Enviamos tu consulta OBR-9');
   });
 
   // R3-stale-list-on-reopen: reopening shows the requests as they are now, without losing a request open in the panel.
   it('reads the list again when it reopens on it, and keeps a request that was open', async () => {
-    stubApi({
+    const api = stubApi({
       'GET /v1/me/tickets': [respond.json({ items: [], nextCursor: null }), respond.json({ items: [], nextCursor: null }), respond.json({ items: [listItem(ids.a, 'OBR-1', '2026-10-14T10:00:00.000Z')], nextCursor: null })],
       [`GET /v1/tickets/${ids.a}`]: respond.problem(404, 'TICKET_NOT_FOUND'),
     });
@@ -185,10 +206,14 @@ describe('<tasuke-launcher>', () => {
     await open(element); // the count again on closing, then the home again: the request opened elsewhere
     expect(home.shadowRoot?.querySelectorAll('[part~="ticket"]')).toHaveLength(1);
     await fire(element, 'tasuke:ticket-selected', { ticketId: ids.a });
+    const lists = () => api.calls.filter((call) => call.method === 'GET' && call.path.startsWith('/v1/me/tickets')).length;
+    const listsBefore = lists();
     element.hide();
     await settle(element);
+    expect(lists()).toBe(listsBefore + 1); // closing reads the count of the pill once
     await open(element);
     expect(view(element)?.tagName).toBe('TASUKE-TICKET-THREAD');
+    expect(lists()).toBe(listsBefore + 1); // and reopening on a request reads no list: show() promises to keep it as it was
   });
 
   // ADR-0107 point 8: the pill counts the requests in WAITING_CUSTOMER, from the list the API already exposes.

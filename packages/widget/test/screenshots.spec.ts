@@ -69,10 +69,10 @@ test('320 px, default: the list, the request waiting for the customer, and a new
   await page.screenshot({ path: `${directory}/narrow-default-new.png` });
 });
 
-test('desktop and phone, default: a new request with the path of its topic', async ({ page }) => {
+test('desktop and phone, default: a new request with the path of its topic, and its confirmation', async ({ page }) => {
   for (const [device, viewport] of Object.entries(viewports)) {
     await page.setViewportSize(viewport);
-    await page.goto('/?customer=nobody-yet');
+    await page.goto(`/?customer=nobody-yet-${device}`); // a customer per device: the first one sends a request
     const launcher = page.locator('tasuke-launcher');
     await launcher.getByRole('button', { name: copy('launcher.open') }).click();
     await expect(launcher.getByText(copy('myTickets.emptyTitle'))).toBeVisible();
@@ -84,5 +84,8 @@ test('desktop and phone, default: a new request with the path of its topic', asy
     await launcher.getByLabel(copy('newTicket.subject')).fill('No puedo entrar a la app con mi correo');
     await launcher.getByLabel(copy('newTicket.message')).fill('Desde ayer la app me pide iniciar sesión de nuevo y al poner mi clave dice «Usuario no encontrado».');
     await page.screenshot({ path: `${directory}/${device}-default-new.png` });
+    await launcher.getByRole('button', { name: copy('newTicket.submit') }).click();
+    await expect(launcher.locator('[part~="sent"]')).toBeVisible();
+    await page.screenshot({ path: `${directory}/${device}-default-sent.png` });
   }
 });

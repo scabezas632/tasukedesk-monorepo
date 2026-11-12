@@ -16,21 +16,37 @@ describe('translate', () => {
   });
 
   it('fills named parameters', () => {
-    expect(translate('es', 'newTicket.created', { number: 'OBR-1042' })).toBe('Enviamos tu consulta OBR-1042.');
-    expect(translate('en', 'newTicket.created', { number: 'OBR-1042' })).toBe('We sent your request OBR-1042.');
+    expect(translate('es', 'newTicket.sent.title', { number: 'OBR-1042' })).toBe('Enviamos tu consulta OBR-1042');
+    expect(translate('en', 'newTicket.sent.title', { number: 'OBR-1042' })).toBe('We sent your request OBR-1042');
   });
 
   it('keeps a placeholder it was not given, so a missing value is visible instead of silently empty', () => {
-    expect(translate('es', 'newTicket.created')).toBe('Enviamos tu consulta {number}.');
+    expect(translate('es', 'newTicket.sent.title')).toBe('Enviamos tu consulta {number}');
   });
 
   it('has the same keys in both languages', () => {
     expect(keysOf(en).sort()).toEqual(keysOf(es).sort());
   });
 
-  // The copy is neutral Spanish (tú, never vos): no voseo forms such as «tenés», «escribí» or «mirá».
+  // The copy is neutral Spanish (tú, never vos): no voseo forms such as «tenés», «escribí» or «mirá». `\b` is ASCII-only in JavaScript, so a form that ends in an
+  // accented vowel would never match it: the boundaries are Unicode letters instead (`\p{L}`, with the `u` flag).
+  const VOSEO_FORMS = ['vos', 'tenés', 'podés', 'querés', 'sabés', 'escribí', 'escribinos', 'mirá', 'fijate', 'hacé', 'decí', 'contanos', 'elegí', 'revisá', 'esperá', 'volvé', 'probá', 'enviá', 'ingresá'] as const;
+  const voseo = new RegExp(`(?<!\\p{L})(${VOSEO_FORMS.join('|')})(?!\\p{L})`, 'iu');
+
+  it.each(VOSEO_FORMS)('the voseo guard catches «%s», also first in a sentence and before punctuation', (form) => {
+    const capitalized = `${form.charAt(0).toUpperCase()}${form.slice(1)}`;
+    expect(voseo.test(`Si ${form} algo, avísanos.`)).toBe(true);
+    expect(voseo.test(`${capitalized}: es aquí.`)).toBe(true);
+    expect(voseo.test(`Listo, ${form}.`)).toBe(true);
+  });
+
+  it('the voseo guard leaves neutral Spanish alone, also words that contain a voseo form', () => {
+    for (const neutral of ['Escríbenos cuando quieras.', 'Puedes revisar lo que enviaste.', 'Tienes una respuesta.', 'Elige el más cercano.', 'Vosotros no.', 'Envía tu consulta.', 'Espera un momento.']) {
+      expect(voseo.test(neutral), neutral).toBe(false);
+    }
+  });
+
   it('writes Spanish without voseo', () => {
-    const voseo = /\b(vos|tenés|podés|querés|sabés|escribí|escribinos|mirá|fijate|hacé|decí|contanos|elegí|revisá|esperá|volvé|probá|enviá|ingresá)\b/i;
     expect(keysOf(es).filter((key) => voseo.test(translate('es', key as Parameters<typeof translate>[1])))).toEqual([]);
   });
 

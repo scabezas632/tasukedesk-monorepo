@@ -162,6 +162,25 @@ export const theme = css`
     cursor: progress;
     opacity: 0.72;
   }
+  /* The second action beside a primary one: outlined in the edge, never the accent (the accent is the one thing to press). */
+  .secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--_space-2);
+    min-height: var(--_tap);
+    padding: var(--_space-2) var(--_space-4);
+    border: 1px solid var(--_edge);
+    border-radius: var(--_radius-control);
+    background: var(--_card);
+    color: var(--_ink);
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 150ms var(--_ease);
+  }
+  .secondary:hover {
+    background: var(--_hover);
+  }
   .quiet {
     display: inline-flex;
     align-items: center;

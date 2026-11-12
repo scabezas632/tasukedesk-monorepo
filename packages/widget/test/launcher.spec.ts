@@ -52,6 +52,7 @@ test.describe('the launcher', () => {
     await panel.getByRole('button', { name: copy('myTickets.newTicket') }).click();
     await panel.getByLabel(copy('newTicket.message')).fill('Algo no funciona.');
     await panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+    await panel.getByRole('button', { name: copy('newTicket.sent.view') }).click(); // from the confirmation (ADR-0107 point 9)
     await expect(panel.locator('[part~="letter-customer"]')).toBeVisible();
     const created = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { ticketId: string };
     await host.control(`/tickets/${created.ticketId}/category`, { category: 'WAITING_CUSTOMER' });

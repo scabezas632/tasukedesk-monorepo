@@ -20,7 +20,10 @@ type ListState =
   | { readonly kind: 'error'; readonly key: MessageKey }
   | {
       readonly kind: 'ready';
+      /** The first page: the one the groups are made of. */
       readonly items: readonly CustomerTicketListItem[];
+      /** The older pages, in the API's order, shown below the groups and never regrouped, so what the customer is reading never moves. */
+      readonly older: readonly CustomerTicketListItem[];
       readonly nextCursor: string | null;
       readonly loadingMore: boolean;
       readonly moreError: MessageKey | undefined;
@@ -57,14 +60,15 @@ const HOW_IT_WORKS: ReadonlyArray<readonly [MessageKey, MessageKey]> = [
 /**
  * «Mis consultas»: the customer's requests in this product. Two layouts (ADR-0107 point 6):
  *
- * - the full list (default): grouped in «Esperan tu respuesta», «En curso» and «Resueltas y cerradas», each request a flat card (a closed one dashed), newest first
- *   inside its group; older pages load on request with the API's cursor.
+ * - the full list (default): the first page grouped in «Esperan tu respuesta», «En curso» and «Resueltas y cerradas», each request a flat card (a closed one dashed),
+ *   newest first inside its group; older pages load on request with the API's cursor and go below, in «Consultas anteriores», in the API's order and never
+ *   regrouped, so nothing above them moves.
  * - `layout="home"`, the launcher's home: a raised card with the request waiting for the customer, if any, and «Nueva consulta», then up to three recent requests and
  *   a way to all of them.
  *
  * With no requests yet, both explain how it works in three steps. Events: `tasuke:ticket-selected` ({ ticketId }) when a request is opened,
  * `tasuke:new-ticket-requested` ({}) from «Nueva consulta», `tasuke:all-tickets-requested` ({}) from the home's «Ver todas tus consultas». Parts: `header`,
- * `new-ticket`, `home-card`, `waiting-ticket`, `recent`, `all-tickets`, `ticket-group`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`, `ticket-subject`,
+ * `new-ticket`, `home-card`, `waiting-ticket`, `recent`, `all-tickets`, `ticket-group`, `older-tickets`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`, `ticket-subject`,
  * `ticket-meta`, `load-more`, `how-it-works`, `state`, `skeleton`, `tasu`.
  */
 export class TasukeMyTickets extends TasukeElement {
@@ -295,7 +299,7 @@ export class TasukeMyTickets extends TasukeElement {
     try {
       const page = await api.listMyTickets();
       if (request !== this.request) return;
-      this.state = { kind: 'ready', items: page.items, nextCursor: page.nextCursor, loadingMore: false, moreError: undefined };
+      this.state = { kind: 'ready', items: page.items, older: [], nextCursor: page.nextCursor, loadingMore: false, moreError: undefined };
     } catch (error) {
       if (request === this.request) this.state = { kind: 'error', key: errorKeyOf(error) };
     }
@@ -306,13 +310,20 @@ export class TasukeMyTickets extends TasukeElement {
     const state = this.state;
     if (api === undefined || state.kind !== 'ready' || state.nextCursor === null || state.loadingMore) return;
     const request = this.request;
+    const pressed = (this.renderRoot as ShadowRoot).activeElement?.matches('[part~="load-more"]') === true;
     this.state = { ...state, loadingMore: true, moreError: undefined };
     try {
       const page = await api.listMyTickets(state.nextCursor);
       if (request !== this.request) return;
       // A request listed twice (pages are not a snapshot) is shown once, by its id.
-      const seen = new Set(state.items.map((item) => item.id));
-      this.state = { kind: 'ready', items: [...state.items, ...page.items.filter((item) => !seen.has(item.id))], nextCursor: page.nextCursor, loadingMore: false, moreError: undefined };
+      const seen = new Set([...state.items, ...state.older].map((item) => item.id));
+      const added = page.items.filter((item) => !seen.has(item.id));
+      this.state = { ...state, older: [...state.older, ...added], nextCursor: page.nextCursor, loadingMore: false, moreError: undefined };
+      // Focus stays on «Ver consultas anteriores»; when it is gone (no more pages), it lands on the first request it brought.
+      if (pressed && page.nextCursor === null && added.length > 0) {
+        await this.updateComplete;
+        this.renderRoot.querySelectorAll<HTMLElement>('[part~="older-tickets"] [part~="ticket-button"]')[state.older.length]?.focus();
+      }
     } catch (error) {
       if (request === this.request) this.state = { ...state, loadingMore: false, moreError: errorKeyOf(error) };
     }
@@ -410,6 +421,12 @@ export class TasukeMyTickets extends TasukeElement {
             <ol part="ticket-list" aria-labelledby=${`group-${group}`}>${items.map((item) => this.renderRow(item))}</ol>
           </section>`,
         )}
+        ${state.older.length === 0
+          ? nothing
+          : html`<section class="group" part="older-tickets">
+              <h3 id="group-older">${this.t('myTickets.older')}</h3>
+              <ol part="ticket-list" aria-labelledby="group-older">${state.older.map((item) => this.renderRow(item))}</ol>
+            </section>`}
       </div>
       ${this.renderFoot(state)}
     `;

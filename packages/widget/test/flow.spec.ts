@@ -14,12 +14,13 @@ for (const lang of ['es', 'en'] as const satisfies readonly Locale[]) {
         await expect(panel.getByText(t('myTickets.emptyTitle'))).toBeVisible();
       });
 
-      await test.step('the customer opens a request and lands on it', async () => {
+      await test.step('the customer opens a request and opens it from the confirmation', async () => {
         await panel.getByRole('button', { name: t('myTickets.newTicket') }).click();
         await expect(panel.getByLabel(t('newTicket.subject'))).toBeFocused();
         await panel.getByLabel(t('newTicket.subject')).fill('No puedo subir el libro de obra');
         await panel.getByLabel(t('newTicket.message')).fill('Desde el celular se queda cargando.');
         await panel.getByRole('button', { name: t('newTicket.submit') }).click();
+        await panel.getByRole('button', { name: t('newTicket.sent.view') }).click(); // from the confirmation (ADR-0107 point 9)
         await expect(panel.locator('[part~="letter-customer"]')).toContainText('Desde el celular se queda cargando.');
         await expect(panel.getByRole('heading', { name: t('thread.you') })).toBeVisible();
       });
@@ -48,7 +49,8 @@ for (const lang of ['es', 'en'] as const satisfies readonly Locale[]) {
       expect((await host.events()).map((event) => event.type)).toEqual([
         'tasuke:new-ticket-requested',
         'tasuke:ticket-created',
-        'tasuke:ticket-selected',
+        'tasuke:ticket-selected', // «Ver la consulta» on the confirmation
+        'tasuke:ticket-selected', // the request, from the list
         'tasuke:reply-sent',
       ]);
     });

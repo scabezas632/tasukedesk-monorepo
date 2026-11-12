@@ -14,6 +14,7 @@ async function requestWithLetters(host: WidgetHost, letters: number, subject = '
   await panel.getByLabel(copy('newTicket.subject')).fill(subject);
   await panel.getByLabel(copy('newTicket.message')).fill('Desde el celular se queda cargando y después dice «No se pudo guardar».');
   await panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+  await panel.getByRole('button', { name: copy('newTicket.sent.view') }).click(); // from the confirmation (ADR-0107 point 9)
   await expect(panel.locator('[part~="letter-customer"]')).toHaveCount(1);
   const created = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { ticketId: string; number: string };
   for (let index = 1; index < letters; index += 1) {
@@ -197,6 +198,7 @@ test.describe('the panel at every size', () => {
     await host.panel.getByLabel(copy('newTicket.subject')).fill('Cambio de administrador');
     await host.panel.getByLabel(copy('newTicket.message')).fill('Quiero cambiar el administrador de la cuenta.');
     await host.panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+    await host.panel.getByRole('button', { name: copy('newTicket.sent.view') }).click(); // from the confirmation (ADR-0107 point 9)
     return { ...fields, status: await edge(host.panel.locator('[part~="header"] [part~="status"]')), reply: await edge(host.panel.getByLabel(copy('thread.replyLabel'))) };
   }
 
@@ -217,6 +219,7 @@ test.describe('the panel at every size', () => {
     await host.panel.getByLabel(copy('newTicket.subject')).fill('Cambio de administrador');
     await host.panel.getByLabel(copy('newTicket.message')).fill('Quiero cambiar el administrador de la cuenta.');
     await host.panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+    await host.panel.getByRole('button', { name: copy('newTicket.sent.view') }).click(); // from the confirmation (ADR-0107 point 9)
     const label = host.panel.locator('[part~="header"] [part~="status"]');
     await expect(label).toBeVisible();
     await expect(label).not.toHaveCSS('background-color', 'rgb(17, 24, 39)');
