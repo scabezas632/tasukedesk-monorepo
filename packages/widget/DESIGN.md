@@ -1,318 +1,458 @@
 ---
 name: Tasuke Desk customer widget
-description: Support as correspondence. Letters from «Tú» and «Soporte» in the host's type and accent, with one hanko seal when a request is solved.
+description: Own brand with the rhythm of a case (B′, ADR-0107). Every request is a case card that says what happens and what is expected of the customer, in the bundled Tasuke Sans, with the product's colours and logo.
 colors:
   accent: "#1e3a8a"
   accent-ink: "#ffffff"
-  accent-hover: "color-mix(in srgb, #1e3a8a 82%, #111827)"
+  accent-hover: "color-mix(in srgb, accent 82%, ink)"
   ink: "#111827"
   surface: "#ffffff"
-  muted: "color-mix(in srgb, #111827 70%, #ffffff)"
-  line: "color-mix(in srgb, #111827 13%, #ffffff)"
-  edge: "color-mix(in srgb, #111827 51%, #ffffff)"
-  sunken: "color-mix(in srgb, #111827 4%, #ffffff)"
-  hover: "color-mix(in srgb, #111827 6%, #ffffff)"
-  selection: "color-mix(in srgb, #1e3a8a 22%, #ffffff)"
+  ground: "color-mix(in srgb, ink 5%, surface)"
+  card: "{colors.surface}"
+  muted: "color-mix(in srgb, ink 70%, surface)"
+  line: "color-mix(in srgb, ink 13%, surface)"
+  edge: "color-mix(in srgb, ink 51%, surface)"
+  sunken: "color-mix(in srgb, ink 4%, surface)"
+  hover: "color-mix(in srgb, ink 6%, surface)"
+  status-tint: "color-mix(in srgb, accent 10%, surface)"
+  header-bg: "{colors.accent}"
+  header-ink: "{colors.accent-ink}"
+  header-hover: "color-mix(in srgb, header-ink 16%, header-bg)"
+  selection: "color-mix(in srgb, accent 22%, surface)"
   danger: "#b42318"
   seal: "#bf3a2d"
 typography:
   body:
-    fontFamily: "var(--tasuke-font), else inherited from the host page"
+    fontFamily: "var(--tasuke-font), else 'Tasuke Sans' (bundled Plus Jakarta Sans), system-ui, sans-serif; font=host inherits the page's font"
     fontSize: "0.9375rem"
     fontWeight: 400
     lineHeight: 1.5
     fontFeature: "tnum"
+  greeting:
+    fontFamily: "var(--tasuke-font-heading), else the body face"
+    fontSize: "1.375rem"
+    fontWeight: 800
+    lineHeight: 1.25
   headline:
-    fontFamily: "var(--tasuke-font-heading, var(--tasuke-font)), else inherited"
+    fontFamily: "var(--tasuke-font-heading), else the body face"
     fontSize: "1.25rem"
     fontWeight: 800
     lineHeight: 1.25
-  title:
-    fontFamily: "var(--tasuke-font-heading, var(--tasuke-font)), else inherited"
-    fontSize: "1.125rem"
+  case-title:
+    fontFamily: "var(--tasuke-font-heading), else the body face"
+    fontSize: "1.1875rem"
     fontWeight: 800
     lineHeight: 1.25
   panel-title:
-    fontFamily: "var(--tasuke-font-heading, var(--tasuke-font)), else inherited"
+    fontFamily: "var(--tasuke-font-heading), else the body face"
     fontSize: "1rem"
     fontWeight: 800
-    lineHeight: 1.25
-  ticket-number:
-    fontFamily: "var(--tasuke-font-heading, var(--tasuke-font)), else inherited"
+  section-title:
     fontSize: "0.875rem"
-    fontWeight: 700
-    fontFeature: "tnum, lnum"
-  letter-name:
-    fontFamily: "var(--tasuke-font), else inherited"
-    fontSize: "0.875rem"
-    fontWeight: 700
-  label:
-    fontFamily: "var(--tasuke-font), else inherited"
+    fontWeight: 800
+  message-name:
     fontSize: "0.875rem"
     fontWeight: 700
   meta:
-    fontFamily: "var(--tasuke-font), else inherited"
     fontSize: "0.8125rem"
     fontWeight: 400
     fontFeature: "tnum"
   status:
-    fontFamily: "var(--tasuke-font), else inherited"
     fontSize: "0.75rem"
     fontWeight: 700
     lineHeight: 1.2
+  field:
+    fontSize: "1rem"
   seal-kanji:
     fontFamily: "Tasuke Seal, Klee One, serif"
     fontSize: "1.625rem"
     fontWeight: 600
     lineHeight: 1
 rounded:
-  md: "10px"
-  sm: "6px"
+  base: "var(--tasuke-radius), else the product's radius, else 10px (0–24)"
+  card: "min(r × 1.6, r + 6px)"
+  control: "min(r × 1.2, r + 2px)"
+  sm: "min(r, 6px)"
+  pill: "999px"
   round: "50%"
+elevation:
+  float: "0 16px 40px color-mix(in srgb, shadow-ink 20%, transparent), 0 2px 8px color-mix(in srgb, shadow-ink 10%, transparent)"
+  raised: "0 1px 2px color-mix(in srgb, shadow-ink 6%, transparent), 0 8px 24px color-mix(in srgb, shadow-ink 10%, transparent)"
+  flat: "0 0 0 1px {colors.line}"
 spacing:
   "1": "0.25rem"
   "2": "0.5rem"
   "3": "0.75rem"
   "4": "1rem"
   "5": "1.5rem"
+  tap: "2.75rem"
 components:
+  launcher-pill:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.accent-ink}"
+    rounded: "{rounded.pill}"
+    height: "3rem"
+    elevation: "{elevation.float}"
+  launcher-panel:
+    backgroundColor: "{colors.ground}"
+    rounded: "{rounded.card}"
+    width: "min(23.75rem, 100vw − 3rem)"
+    elevation: "{elevation.float}"
+  panel-header:
+    backgroundColor: "{colors.header-bg}"
+    textColor: "{colors.header-ink}"
+  card-raised:
+    backgroundColor: "{colors.card}"
+    rounded: "{rounded.card}"
+    elevation: "{elevation.raised}"
+  card-flat:
+    backgroundColor: "{colors.card}"
+    rounded: "{rounded.card}"
+    elevation: "{elevation.flat}"
+  status-block:
+    backgroundColor: "{colors.sunken}"
+    rounded: "{rounded.control}"
+  status-block-waiting-customer:
+    backgroundColor: "{colors.status-tint}"
   button-action:
     backgroundColor: "{colors.accent}"
     textColor: "{colors.accent-ink}"
-    rounded: "{rounded.md}"
-    padding: "0.5rem 1rem"
-    height: "2.75rem"
-  button-action-hover:
-    backgroundColor: "{colors.accent-hover}"
-  link-quiet:
-    textColor: "{colors.accent}"
-    rounded: "{rounded.sm}"
-    padding: "0 0.5rem"
-    height: "2.75rem"
+    rounded: "{rounded.control}"
+    height: "{spacing.tap}"
+  button-secondary:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.ink}"
+    border: "1px {colors.edge}"
+    rounded: "{rounded.control}"
+    height: "{spacing.tap}"
   input:
     backgroundColor: "{colors.surface}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.md}"
-    padding: "0.5rem 0.75rem"
-    height: "2.75rem"
+    border: "1px {colors.edge}"
+    rounded: "{rounded.control}"
+    typography: "{typography.field}"
   status-label:
     backgroundColor: "{colors.sunken}"
     textColor: "{colors.ink}"
-    typography: "{typography.status}"
+    border: "1px {colors.edge}"
     rounded: "{rounded.sm}"
-    padding: "0 0.5rem"
-    height: "1.375rem"
+    typography: "{typography.status}"
   status-label-waiting-customer:
-    backgroundColor: "{colors.ink}"
-    textColor: "{colors.surface}"
+    backgroundColor: "{colors.status-tint}"
+    border: "1px {colors.accent}"
+    icon: "clock in {colors.accent}"
   status-label-closed:
+    backgroundColor: "transparent"
     textColor: "{colors.muted}"
+    border: "1px dashed {colors.edge}"
+  bubble-customer:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.accent-ink}"
+    rounded: "min(16px, card) with a 4px tail corner"
+  bubble-support:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.ink}"
+    elevation: "{elevation.flat}"
   seal-solved:
     textColor: "{colors.seal}"
     typography: "{typography.seal-kanji}"
     rounded: "{rounded.round}"
     size: "3.5rem"
-  launcher-button:
-    backgroundColor: "{colors.accent}"
-    textColor: "{colors.accent-ink}"
-    rounded: "{rounded.round}"
-    size: "3.5rem"
-  launcher-panel:
-    backgroundColor: "{colors.surface}"
-    rounded: "{rounded.md}"
-    width: "23.75rem"
 ---
 
 # Design System: Tasuke Desk customer widget
 
 ## Overview
 
-**Creative North Star: "Support as correspondence"**
+**Creative North Star: "Own brand with the rhythm of a case" (B′, ADR-0107)**
 
-A request is an exchange of letters between the customer and one voice, Support. The widget refuses the chat-bubble messenger and its fake liveness: no bubbles, no avatars, no agent names, no presence or typing, no response-time promises. Each message is a full-width letter headed «Tú» or «Soporte» with a quiet date at the right. Requests are a compact spine list. Status is a small neutral label. The only stamp is the vermilion hanko on a solved request.
+The widget has a voice of its own and is organised around the case, not the conversation. Every request opens with a case card: its number, the day it was opened, the customer's subject and a status block that says what is happening and what Support expects from the customer. The request that waits for the customer is the one thing in the panel that stands out. The help desk is asynchronous, so the widget never pretends to be a live chat: no agent names, no presence, no typing, no response-time promises, in either variant.
 
-Identity works in layers. The structure is neutral ink on surface and takes on the host product through seven public custom properties and `::part`. The type is the host page's own unless the host names a face. On top sits an optional Tasuke brand layer (the solved seal and Tasu in empty and error states), which `brand="off"` removes completely. With nothing set, a host gets Tasuke colours and radius in its own type.
+Identity works in three layers:
 
-Everything is written in one file, `src/theme/theme.ts`, and the colour test (`src/theme/__tests__/colors.spec.ts`) fails on a colour literal anywhere else.
+1. **Structure:** ink on surface over a `ground`, white cards in two depths, one accent. It takes on the product through ten public custom properties, the product's appearance configured in the admin panel, and `::part`.
+2. **Type:** the bundled Tasuke Sans face by default. The host can write in its own face (`font="host"` or `--tasuke-font`).
+3. **Brand layer:** the header mark, Tasu in empty and error states, and the solved seal. `brand="off"` removes all of the Tasuke layer; `tasu` and `seal` remove one piece each. The product's own logo is not part of the Tasuke layer and stays.
 
-**Key Characteristics:**
-- Host-inherited type: the widget loads no interface font and names none.
-- Full-width letters, Support's with a 2 px accent rule on the leading edge.
-- A spine list with the ticket number in a fixed tabular column.
-- Neutral status labels: only «Esperamos tu respuesta» is inverted, and only «Cerrado» is dashed.
-- One stamp, the vermilion 済 seal, only in a solved request's header.
-- 380 px launcher panel, full screen below 480 px, reflows at 320 px.
+Every colour, font and radius is written in `src/theme/theme.ts`. The colour test (`src/theme/__tests__/colors.spec.ts`) fails on a colour literal anywhere else. The product's appearance enters through `src/theme/appearance-sheet.ts`, which writes only private `--_product-*` names.
 
-### Host theming contract (public API)
+**Key characteristics:**
 
-| Property | Default | Drives |
-|---|---|---|
-| `--tasuke-accent` | `#1e3a8a` | Anything pressable: actions, quiet links, focus ring, caret, `accent-color`, selection tint, Support's letter rule. Never status. `--tasuke-accent-ink` sits on it. |
-| `--tasuke-accent-ink` | `#ffffff` in light, `#12172b` in dark | Text on the accent. A host that sets its own accent keeps this at 4.5:1 or more against it. |
-| `--tasuke-font` | unset → inherits the page font through the shadow root | Interface text. |
-| `--tasuke-font-heading` | `--tasuke-font`, else inherited | h1–h3 and ticket numbers. |
-| `--tasuke-radius` | `10px` | Controls, inputs, the panel. Small radius is `min(radius, 6px)`. |
-| `--tasuke-ink` | `#111827` | Text. Every neutral is mixed from ink and surface. |
-| `--tasuke-surface` | `#ffffff` | Background. |
-| `--tasuke-edge` | 51% ink on surface (`#868991`, 3.5:1 on white) | Edges of fields, selects and status labels, the list chevron and the topic elbow. |
+- Tasuke Sans (Plus Jakarta Sans, 400–800, Latin subset) travels inside the bundle; nothing is fetched from a font CDN.
+- A filled header in the accent (or the product's header colours) carries the only mark in the panel.
+- The case card with its status block heads every request. «Esperamos tu respuesta» sits on an accent tint with a clock icon and its words.
+- A grey ground with cards in two depths: raised for what leads a view, flat for the rest.
+- Radii derive from one value, so a square product (radius 0) stays square.
+- Two variants: `case` (message cards and a reply view) and `chat` (bubbles and an always-open composer). Only messages and reply differ.
+- A pill launcher «Ayuda» with the count of requests waiting for the customer.
 
-Private `--_*` names are internal and may change. Hosts style through the eight public properties, the `theme` attribute and `::part`. A host that changes `--tasuke-ink` or `--tasuke-surface` keeps `--tasuke-edge` at 3:1 or more against its surface (WCAG 1.4.11), as it keeps its accent ink at 4.5:1 against its accent.
+## Named Rules
 
-### Themes (ADR-0097)
+**The Own-Voice Rule** (replaces *Borrowed Voice*). The widget writes in Tasuke Sans unless the host says otherwise. `--tasuke-font` wins when set. `font="host"` (or a product whose appearance says `host`) unsets the bundled face, so `font-family` inherits the page's font through the shadow root. The face is registered with `document.fonts.add` from bytes in the bundle, never from Google Fonts or another CDN, so the host's visitors are never sent to a third party.
 
-The host chooses with `theme="light|dark|auto"`, on any element. Absent or unknown is light, and `auto` follows the visitor's `prefers-color-scheme`. The theme only changes the defaults, so a `--tasuke-*` the host sets wins in every theme.
+**The Case-First Rule.** A request is a case, not a chat log. The case card (number, opening day, subject, status block) comes first in both variants. Messages follow it, and replying is an explicit action.
 
-Dark defaults: ink `#e8eaf4`, surface `#12172b`, accent `#a5b4fc`, accent ink `#12172b`, danger `#fda29b`, seal `#f0705f`. The shadow is mixed from black, because ink would glow on a dark surface. `themes.spec.ts` asserts the contrast of each pair in both themes.
+**The Accent-Acts-And-Asks Rule** (replaces *Accent-Is-Pressable*). The accent marks what can be pressed (actions, links, focus, the customer's chat bubble) and the one status that asks something of the customer. That status always carries its words and a clock icon too, never colour alone. Other statuses stay neutral.
 
-## Colors
+**The Two-Depths Rule** (replaces *Float-Only-Above-The-Page*). Inside the panel a card is either raised (soft shadow) or flat (a 1 px line). Raised is kept for what leads a view: the home card, the case card and Support's messages in `case`. Only the launcher pill and the panel float above the host page.
 
-The palette is neutral ink on surface plus one host-owned accent. The danger red and the seal vermilion have one value per theme and no public property.
+**The Header-Only Mark Rule.** The mark (the product's logo, the Tasuke mark or the product name) lives only in the panel header. It never sits beside a message, in either variant. In `chat` no mark and no person appear beside Support's bubbles (user decision of 2026-11-12: a wide wordmark at 28 px was illegible).
 
-### Primary
-- **Host Accent** (accent, default Planner Indigo): the colour of what can be pressed. Fills the action button and the launcher button and colours quiet links and the focus ring. In letters it appears only as Support's thin rule. Hover darkens it toward ink (accent-hover).
-- **Accent Ink** (accent-ink): text on the accent, white in light and dark in the dark theme. Hosts that set their own accent keep at least 4.5:1 between the two.
-
-### Tertiary
-- **Hanko Vermilion** (seal): the brand layer's one stamp, mirrored from the admin panel's `seal-solved`. The host cannot theme it.
-
-### Neutral
-- **Ink** / **Surface**: text and ground. The host can override both.
-- **Muted** (70 % ink): dates, ticket numbers, hints, loading text, closed labels. 6.6:1 on white.
-- **Line** (13 % ink): row, letter, header and panel dividers.
-- **Edge** (`--tasuke-edge`, default 51 % ink, 3.5:1 on white): field, select and status-label edges, the list chevron, the topic elbow.
-- **Sunken** (4 % ink): status-label fill, the launcher's back-link strip, the follow-up notice.
-- **Hover** (6 % ink): list row and icon-button hover.
-- **Danger** (`#b42318`): field errors and the invalid field edge only.
-
-### Named Rules
-**The Accent-Is-Pressable Rule.** The accent marks actions, links and focus. The one non-pressable use is Support's 2 px letter rule, which marks the voice that answers. Status never takes the accent.
-
-**The Mixed-Neutral Rule.** Every grey is a `color-mix` of ink and surface, so a host that changes ink or surface re-tints the whole structure. Don't add a literal grey.
+**The Mixed-Neutral Rule.** Every grey, the ground included, is a `color-mix` of ink and surface. A host or product that changes ink or surface re-tints the whole structure. Don't add a literal grey.
 
 **The One Stamp Rule.** Vermilion appears in the solved seal and nowhere else.
 
+**The Honest-Async Rule.** In both variants: public messages only, no agent names, no avatars of people, no presence, no «escribiendo…», no read receipts, no response-time promises.
+
+## Colors
+
+The palette is ink and surface, one accent, and the header pair. Danger and the seal have one value per theme and no public property.
+
+| Token | Default (light) | Use |
+|---|---|---|
+| accent | `#1e3a8a` | Actions, quiet links, focus ring, caret, `accent-color`, the customer's bubble, Support's message name in `case`, the waiting status edge and clock. |
+| accent-ink | `#ffffff` | Text and icons on the accent. |
+| accent-hover | 82 % accent into ink | Hover of an action. |
+| ink / surface | `#111827` / `#ffffff` | Text and card ground. |
+| ground | 5 % ink | The panel body under the cards. |
+| card | surface | Cards, bubbles of Support, secondary buttons. |
+| muted | 70 % ink | Dates, numbers, hints. 6.6:1 on white. |
+| line | 13 % ink | Flat card edge, dividers, the docked foot's top edge. |
+| edge | 51 % ink (`#868991`, 3.5:1 on white) | Fields, selects, status labels, secondary buttons, the list chevron. |
+| sunken | 4 % ink | Status labels and the neutral status block. |
+| hover | 6 % ink | Row and button hover, skeleton blocks. |
+| status-tint | 10 % accent into surface | The waiting status label and status block. Ink on it is a validated pair (ADR-0107 point 20). |
+| header-bg / header-ink | accent / accent-ink | The panel header. |
+| header-hover | 16 % header-ink into header-bg | Header buttons on hover, the Tasuke mark's square. |
+| danger | `#b42318` | Field errors and the invalid edge only. |
+| seal | `#bf3a2d` | The hanko only. |
+
+### Themes (ADR-0097)
+
+`theme="light|dark|auto"` on the element picks the defaults. With no attribute, the product's theme applies (point 22); with neither, light. `auto` follows `prefers-color-scheme`. The theme changes only the `--_default-*` names, so every `--tasuke-*` and product colour still wins in every theme.
+
+Dark defaults: ink `#e8eaf4`, surface `#12172b`, accent `#a5b4fc`, accent ink `#12172b`, danger `#fda29b`, seal `#f0705f`. The shadow mixes from black, because ink would glow on a dark surface. The dark theme also swaps which header logo shows. `themes.spec.ts` asserts the contrast of each pair in both themes, the status tint included.
+
 ## Typography
 
-**Body Font:** whatever the host page uses, or `--tasuke-font`.
-**Heading Font:** `--tasuke-font-heading`, falling back to the body face.
-**Seal Font:** `Tasuke Seal`, a one-glyph Klee One subset (済, U+6E08, SIL OFL 1.1). It is registered with `document.fonts.add` because `@font-face` is ignored inside shadow roots, and it falls back to a serif.
-
-**Character:** the widget speaks in the host's voice. Hierarchy comes from weight (800 titles, 700 labels and names) and size steps, never from a borrowed display face.
+- **Interface face:** `Tasuke Sans`, the bundled Plus Jakarta Sans 2.071 (SIL OFL 1.1, no Reserved Font Name), variable 400–800, cut to Latin and Spanish/English punctuation: 16,508 bytes of woff2 (`src/brand/plus-jakarta-sans-latin.woff2`, provenance and hash in `src/brand/provenance.json`, embedded by `scripts/encode-brand.mjs` into `brand-font.ts`). It is registered under its own family name, so it never stands in for a Plus Jakarta Sans the page loads. The fallback is `system-ui, sans-serif`.
+- **When it is registered:** once per document, and only when an element that writes in it knows its product (`api-url` and `product-key`). A page with `font="host"` never decodes it.
+- **`font="brand|host"`:** the attribute, then the product's `font`, then `brand`. `host` sets `--_brand-font: initial`, so `font-family` inherits the page's.
+- **Heading face:** `--tasuke-font-heading`, else the interface face.
+- **Seal face:** `Tasuke Seal`, a one-glyph Klee One slice (済, U+6E08, SIL OFL 1.1), registered the same way, with a serif fallback.
 
 ### Hierarchy
-- **Headline** (800, 1.25rem): view titles «Mis consultas» and «Nueva consulta».
-- **Title** (800, 1.125rem): the request's subject in the thread header. Wraps anywhere.
-- **Panel title** (800, 1rem): «Soporte» in the launcher bar.
-- **Ticket number** (700, 0.875rem, heading face, muted, `tabular-nums lining-nums`): in the list column and the thread header.
-- **Letter name** (700, 0.875rem, interface face): «Tú» / «Soporte».
-- **Body** (400, 0.9375rem / 1.5, tabular figures throughout): letter bodies, capped at 70ch and kept with `pre-wrap`.
-- **Meta** (400, 0.8125rem, muted): letter dates, list dates, opened date, hints.
-- **Status** (700, 0.75rem / 1.2): status labels.
 
-### Named Rules
-**The Borrowed Voice Rule.** Never set an interface or heading face by default. Unset, `font-family` must stay invalid-at-computed-time so it inherits from the page. The test asserts that no default face is named.
-
-**The Quiet Date Rule.** Dates are muted, 0.8125rem and tabular, at the right of the letter header. They are never a postmark, a stamp or a badge.
+- **Greeting** (800, 1.375rem): «Hola, ¿en qué te podemos ayudar?» in the home header.
+- **Headline** (800, 1.25rem): «Tus consultas», «Nueva consulta», «Responder» outside the launcher, the sent confirmation.
+- **Case title** (800, 1.1875rem): the customer's subject (the number when it is empty).
+- **Panel title** (800, 1rem): the header title («Soporte», «Nueva consulta», «Consulta enviada», «Responder»).
+- **Section title** (800, 0.875rem): «Tus consultas recientes», «Historial de la consulta»; list groups at 0.8125rem.
+- **Message name** (700, 0.875rem): «Tú escribiste» / «Soporte respondió», Support's in the accent.
+- **Body** (400, 0.9375rem / 1.5, tabular figures): message bodies, at most 70ch, `pre-wrap`.
+- **Meta** (0.8125rem, muted): dates, the case meta line, hints.
+- **Status** (700, 0.75rem / 1.2): status labels; chat day pills and bubble times are 0.75rem too.
+- **Fields** (1rem): every input, select and textarea is 16 px, so iOS does not zoom.
 
 ## Layout
 
-- **Spacing scale:** 0.25 / 0.5 / 0.75 / 1 / 1.5rem (steps 1–5). Views pad at step 4. Rows pad at step 3 vertically and step 4 horizontally.
-- **Tap target:** 2.75rem minimum height on buttons, rows, inputs, icon buttons and quiet links.
-- **Launcher:** a 3.5rem round button fixed 1.5rem from the bottom-right corner. The panel is a modal `<dialog>` `min(23.75rem, 100vw − 3rem)` wide and `min(40rem, 100dvh − fab − 4.5rem)` tall, anchored above the button. The rows are header bar, back-link strip (hidden on the list) and a scrolling body with `overscroll-behavior: contain`.
-- **Phone (`max-width: 479.98px`):** the panel fills the screen with no border and no radius.
-- **Spine list:** an `<ol>` grid with columns `[number] max-content [main] 1fr [chevron] auto`. Rows use `subgrid`, so the number column has one width across all rows and a status change never reflows the list. The main cell holds the subject (700) over a meta line (status label, short date, origin).
-- **Thread:** header (number + status on one line, subject, opened date, seal at the right when solved), then letters stacked full width with dividers, then the reply form.
-- **Sticky reply:** the reply form is `position: sticky; bottom: 0` on the surface, with a top divider. The textarea starts at 2 rows and grows with its text up to 12rem, then scrolls. A request waiting for the customer opens on its last letter.
-- **Reflow at 320 px and at 200 % text:** letter headers wrap the date under the name. Status labels wrap (`overflow-wrap: anywhere`). The action button keeps to the end of its line (`margin-inline-start: auto`) when the hint wraps above it. Nothing scrolls sideways (`test/layout.spec.ts`, `test/launcher.spec.ts`).
+- **Spacing:** 0.25 / 0.5 / 0.75 / 1 / 1.5rem. Views pad at step 4.
+- **Tap target:** 2.75rem minimum on buttons, rows, inputs and icon buttons.
+- **Launcher pill:** 3rem tall, 1.5rem from the bottom-right corner, fixed.
+- **Panel:** a modal `<dialog>` `min(23.75rem, 100vw − 3rem)` wide and `min(40rem, 100dvh − 3rem − 4.5rem)` tall, anchored above the pill. Rows: the header, then a scrolling body on the ground with `overscroll-behavior: contain`. On the home the header grows and the home card climbs 2.5rem over it.
+- **Phone (`max-width: 479.98px`):** the panel fills the screen with no radius.
+- **Docked foot:** in the launcher (`layout="panel"`), the submit of «Nueva consulta», the thread's «Responder» foot and the chat composer stay at the foot of the panel with a line above them.
+- **Reflow at 320 px and at 200 % text:** message headers wrap the date under the name, status labels wrap (`overflow-wrap: anywhere`), the product name in the header cuts with an ellipsis. Nothing scrolls sideways (`test/layout.spec.ts`, `test/launcher.spec.ts`).
 
-## Elevation & Depth
+## Elevation and shape
 
-The widget is flat inside. Rows, letters and headers are separated by 1 px lines, not lifted. Only the launcher's two floating pieces sit above the host page.
+- **Float:** the launcher pill and the panel only.
+- **Raised:** the home card, the case card, Support's message cards in `case`.
+- **Flat (1 px line):** list rows, the topic and message cards of the form, the reply card, the quoted question, the customer's message cards (transparent), Support's chat bubbles, the chat day pill.
+- **Radii** derive from `r` (`--tasuke-radius`, else the product's 0–24, else 10px):
+  - **card:** `min(r × 1.6, r + 6px)`: the panel, cards, list rows (16 at the default);
+  - **control:** `min(r × 1.2, r + 2px)`: buttons, fields, selects, the status block, the Tasuke mark (12 at the default);
+  - **sm:** `min(r, 6px)`: status labels, quiet links, code blocks, inline images.
+  - A radius of 0 squares everything except the round things: the pill, the count, the seal, the chat send button and the day pill.
+- **Drawings, not elevation:** the seal's double ring (`inset 0 0 0 2.5px seal, inset 0 0 0 4px surface, inset 0 0 0 5px seal`).
+- **Icons:** inline SVG on a 20 grid, `currentColor`, `aria-hidden`: chevron, back, close, speech, plus, clock, check, send.
 
-### Shadow Vocabulary
-- **Float** (`box-shadow: 0 16px 40px color-mix(in srgb, ink 20%, transparent), 0 2px 8px color-mix(in srgb, ink 10%, transparent)`): the launcher button and the panel only.
-- **Support rule** (`inset 2px 0 0 accent`): the leading-edge rule on Support's letters. It is drawn as an inset shadow, not elevation.
-- **Seal rings** (`inset 0 0 0 2.5px seal, inset 0 0 0 4px surface, inset 0 0 0 5px seal`): the hanko's double ring. A drawing, not elevation.
+## Host theming contract (public API)
 
-### Named Rules
-**The Float-Only-Above-The-Page Rule.** Only the launcher button and panel cast a shadow. Nothing inside a view does.
+### Custom properties
 
-## Shapes
+Set them on the element or any ancestor. They win in every theme and over the product's appearance.
 
-- Controls, inputs, selects and the panel use the host radius (default 10px).
-- Small things use `min(radius, 6px)`: status labels, quiet links, icon buttons and the notice. A host radius of 0 squares everything.
-- Two things are round: the launcher button and the seal.
-- Edges are 1 px everywhere. The CLOSED status label uses a dashed edge. The new-ticket form hangs a subtopic from its parent with a 1 px edge elbow.
-- Icons are inline SVG on a 20 grid with a 1.75 stroke, round caps, `currentColor` and `aria-hidden`. The set is chevron, back, close and speech.
+| Property | Default | Drives |
+|---|---|---|
+| `--tasuke-accent` | `#1e3a8a`; dark `#a5b4fc` | Everything pressable, the customer's bubble, the waiting status. |
+| `--tasuke-accent-ink` | `#ffffff`; dark `#12172b` | Text on the accent. Keep 4.5:1 against it. |
+| `--tasuke-ink` | `#111827`; dark `#e8eaf4` | Text; every neutral mixes from it. |
+| `--tasuke-surface` | `#ffffff`; dark `#12172b` | Card ground; every neutral mixes from it. |
+| `--tasuke-edge` | 51 % ink on surface | Fields, selects, status labels. Keep 3:1 against the surface (WCAG 1.4.11). |
+| `--tasuke-header-bg` | the accent | The panel header's fill. A plain header is `var(--tasuke-surface)`. |
+| `--tasuke-header-ink` | the accent ink | Text and icons in the header. |
+| `--tasuke-radius` | `10px` | The base radius every other radius derives from. |
+| `--tasuke-font` | Tasuke Sans | Interface face. |
+| `--tasuke-font-heading` | `--tasuke-font`, else Tasuke Sans | Titles and headings. |
 
-## Components
+### Attributes (every element)
 
-### Buttons
-- **Action:** accent fill, white 700 text, host radius, 0.5rem × 1rem padding, at least 2.75rem tall. Hover moves to accent-hover over 150 ms. While sending it is `aria-disabled`, shows a `progress` cursor and drops to 0.72 opacity, but stays focusable.
-- **Quiet:** accent text, 600, 1 px underline at 0.2em offset that thickens to 2 px on hover. Used for retry, «Cargar más» and the «‹ Mis consultas» back link (which drops the underline).
-- **Icon button:** a 2.75rem square in muted colour. On hover it gets the hover fill and ink colour. Used for close.
+| Attribute | Values | Absent |
+|---|---|---|
+| `theme` | `light`, `dark`, `auto` (reflected property) | the product's theme, else light |
+| `brand` | `off` | on: the Tasuke mark, Tasu and the seal may show |
+| `tasu` | `off` (any other value is on) | the product decides, else on |
+| `seal` | `off` (any other value is on) | the product decides, else on |
+| `variant` | `case`, `chat` | the product decides, else `case` |
+| `font` | `brand`, `host` | the product decides, else `brand` |
+| `layout` | `home` (`tasuke-my-tickets`), `panel` (`tasuke-new-ticket`, `tasuke-ticket-thread`) | standalone layout |
 
-### Status label (ADR-0043)
-Fixed copy per status category: Recibido, En curso, Esperamos tu respuesta, En pausa, Resuelto, Cerrado (en: Received, In progress, Waiting for your reply, On hold, Solved, Closed). By default the label is a sunken fill with a 1 px edge and ink text. **WAITING_CUSTOMER** is inverted, surface text on ink, because it is the one status that asks something of the customer. **CLOSED** is transparent with a dashed edge and muted text, so it differs by edge as well as by word. Parts: `status` plus `status-<category>`. The list keeps a plain «Resuelto» label and never shows a seal.
+`brand="off"` beats `tasu` and `seal`, and removes the Tasuke mark, but never the product's logo (hide that with `::part(logo)`). With the seal off, the status label and the status line still say in words that the request is solved. The launcher passes every attribute above (except `layout`, which it sets itself) to its views.
 
-### Letter
-An `<article>` labelled by its `<h3>` («Tú» / «Soporte»). The header is a flex row with the name on the left and a `<time>` on the right that wraps under the name when it doesn't fit. The body is `pre-wrap` and at most 70ch wide. Support letters add the 2 px accent rule. Letters show public content only, with no agent names.
+### Precedence
 
-### Spine list row
-A full-width `<button>` inside each `<li>`: number, then subject and meta, then the chevron (edge colour). Hover gets the hover fill. Focus uses an inset ring (offset −3px) so it isn't clipped. An empty subject reads «Sin asunto · {date}».
+**Host (CSS and attributes) > product appearance > Tasuke defaults.** The API already resolves the product over the organization (ADR-0107 point 22), so the widget sees one appearance.
 
-### Inputs / Fields
-The label sits above the control (700, 0.875rem) and «(opcional)» or hints are muted 0.8125rem. Controls have a 1 px edge, the host radius and a surface fill. On focus they keep the 3 px accent outline at offset 0 and the edge turns accent. An invalid field gets a danger edge plus a danger sentence below (`aria-describedby`). The topic is up to three cascading selects, each nested level indented 1.5rem with an elbow, and the chosen path is echoed muted.
+- **Colours and radius:** the theme reads `var(--tasuke-x, var(--_product-x, var(--_default-x)))`. `appearance-sheet.ts` writes the product's values as private `--_product-*` names in one sheet per shadow root, never the public names. A `--tasuke-*` set anywhere by the host, on the element or an ancestor, wins with no special rule.
+- **Derived roles:** when the product's edge equals the mix of its ink and surface, or its header equals the accent and accent ink, the sheet leaves them to the theme. A host that sets only `--tasuke-accent` still gets a header in that accent.
+- **Product theme:** applies only to an element with no `theme` attribute.
+- **Switches and choices** (`tasu`, `seal`, `variant`, `font`): the attribute, then the product, then the default.
 
-### Launcher
-The bar holds «Soporte» (focus target on return to the list) and close. The back-link strip is sunken. The panel enters with a 200 ms fade and a 0.5rem rise. The backdrop is transparent, and a click outside, Escape or close closes the panel and returns focus to the button. The views stay mounted while the panel is closed, so drafts survive.
+Private `--_*` names are internal and may change. Hosts style through the ten public properties, the attributes above and `::part`. A host that sets colours by CSS answers for their contrast; the API validates only what the panel saves.
 
-### States
-Loading is muted text with `role="status"`. Empty and error are centred: Tasu art (6rem, `alt=""`, brand layer only), a 700 title (max 32ch), muted text (max 36ch) and an optional quiet «Reintentar». Error uses `role="alert"`. Poses: empty → inbox-zero; not found → searching; other errors → fixing. With `brand="off"` the sentence stands alone.
+### Appearance fetch and cache
 
-### Solved seal (signature, brand layer)
-A 3.5rem circle with a vermilion double ring and 済 in Tasuke Seal 600 at 1.625rem, rotated −7°, `aria-hidden` (the «Resuelto» label carries the meaning). It renders only in the thread header, only when the category is SOLVED and only when the brand layer is on.
+- **The read:** `GET /v1/widget/appearance` through the SDK (`widgetAppearanceLoad`) with the `product-key` header and no customer token, so the widget can paint before it authenticates. The API answers only allowed origins (ADR-0044), with a strong `ETag` and `Cache-Control: no-cache`.
+- **Checked on arrival:** every field is checked before it reaches a style sheet: six-digit hex colours, a whole radius of 0–24, known enums, booleans, `http(s)` logo URLs. An answer that fails is ignored. `productName` is optional: a missing or invalid one is dropped and the rest still applies.
+- **Cache:** one entry per `api-url|product-key`, in memory and in `localStorage` (`tasuke.widget.appearance:<api-url>|<product-key>` → `{ etag, appearance }`). An element paints the kept appearance at once (no flash of the defaults).
+- **Revalidation:** the first element of a product on a page revalidates with `If-None-Match`; the others share that read. A 304 keeps what is applied. A changed answer is stored and repaints every element of the product.
+- **Failure:** a failed read keeps the cached copy, or the Tasuke defaults, and is forgotten once it settles, so a later mount tries again. Storage errors (private window, quota) are ignored.
 
-### Parts
+### Logos and the header mark
+
+The product's logo (or the organization's, already resolved by the API) comes as an absolute URL per theme from the API's public origin (`/v1/widget/logos/:productId/:ref`, content-hashed, cacheable forever). A missing dark logo is the light one, and the dark theme swaps which one shows. It is drawn at most 32 px tall and 160 px wide, never cropped or stretched, on the header's fill.
+
+The header mark, in order:
+
+1. **The product's logo**, part `brand logo`. Its alt text is the product's name (`productName`); without a name it is decorative beside the title. `brand="off"` keeps it.
+2. **The Tasuke mark** (the speech icon in a 2rem square of header-hover), part `brand`, when the brand layer is on.
+3. **The product's name as text**, part `brand product-name`, one line with an ellipsis.
+4. **Nothing.**
+
+### What a host page needs
+
+- `api-url`, `product-key` and `getToken` as before, and the page's origin in the product's allowed origins (ADR-0044).
+- **CSP:**
+  - `connect-src` for the API origin (as before);
+  - **`img-src` for the API's public origin, new: the logos load from it**;
+  - `img-src data: blob:` as before, for Tasu's art and inline images.
+  - The fonts are added from bytes in the bundle, not fetched.
+
+## Views
+
+All views live in the launcher's panel, or stand alone as elements the host wires through events.
+
+| View | Element | What it shows |
+|---|---|---|
+| **Launcher pill** | `tasuke-launcher` | «Ayuda» with the speech icon and, when requests wait for the customer, a count bubble. Accessible name «Abrir ayuda» («Abrir ayuda: 1 consulta espera tu respuesta» / «…: {count} consultas esperan tu respuesta»); «Cerrar ayuda» while open. The count comes from the first page of the list (20), read when configured and again when the panel closes. |
+| **Header** | `tasuke-launcher` | The back button (not on the home), the mark, the title and close. On the home, also the greeting and the expectation line «Escríbenos cuando quieras; las respuestas quedan guardadas aquí.» |
+| **Home** | `tasuke-my-tickets layout="home"` | A raised home card overlapping the header: the request waiting for the customer (its status, subject, number, day and «Soporte necesita tu respuesta para seguir.»), then «Nueva consulta». Then up to three «Tus consultas recientes» and «Ver todas tus consultas». |
+| **List** | `tasuke-my-tickets` | «Tus consultas» and «Nueva consulta», then the first page grouped in «Esperan tu respuesta», «En curso», «Resueltas y cerradas», each request a flat row (number, subject, status label, short day, origin, chevron). Older pages load with «Ver consultas anteriores» and go below, ungrouped, under «Consultas anteriores», so nothing above them moves. |
+| **Empty** | `tasuke-my-tickets` | Tasu (inbox zero), «Todavía no tienes consultas» and a sentence, then «Cómo funciona» in three numbered steps. On the home it sits in the home card with «Nueva consulta». |
+| **Loading** | every view | A skeleton in the shape of the view (home, list, or lines), hidden from assistive technology, which hears «Cargando…». |
+| **Error** | every view | Tasu (fixing; searching for a request not found), «No pudimos completar esto», the reason by error code, and «Reintentar» where a retry can help. `role="alert"`. |
+| **New request** | `tasuke-new-ticket` | Two cards: the topic (a cascade of up to three selects) and the message (an optional one-line subject and the message), with the submit «Enviar consulta» docked at the foot. A refusal keeps what was written. |
+| **Sent** | `tasuke-new-ticket` | `role="status"`: a check in the tint, «Enviamos tu consulta {number}», what happens next, «Lo que nos enviaste», then «Ver la consulta» and «Volver al inicio». The header says «Consulta enviada». Focus goes to the heading. |
+| **Thread** | `tasuke-ticket-thread` | The raised case card («Consulta {number} · abierta el {day}», subject, status block with the label and a line per category, the seal when solved), then the history, then the foot with «Responder» and «Puedes cerrar esta ventana; la respuesta quedará aquí.». A request waiting for the customer opens on its last message. |
+| **Reply** (`case`) | `tasuke-ticket-thread` | «Responder» and the request's number and subject; Support's last message quoted («Soporte preguntó · {date}»); a labelled 16 px box «Tu respuesta»; «Cancelar» (keeps the draft) and «Enviar respuesta». The header says «Responder» and Back returns to the request. |
+| **Solved / closed** | `tasuke-ticket-thread` | The foot offers «Volver a escribir sobre esto» (ADR-0035). On a closed request the hint says a follow-up will be opened, and a reply that opens one switches the thread to it with a notice. |
+
+### Variants (ADR-0107 point 16)
+
+`case` and `chat` share the home, list, case card, form, confirmation and states. They differ only in the messages and the reply:
+
+- **`case`:** full-width message cards headed «Tú escribiste» (flat, transparent) or «Soporte respondió» (raised, name in the accent), with the full date at the right. No bubbles, no sides, no avatars, no «Hoy» separators. Replying opens the reply view.
+- **`chat`:** bubbles, the customer's on the right in the accent, Support's on the left on a flat card, each with its time below, and a day pill for each day. **No mark and no person beside Support's bubbles.** The author is said to assistive technology only. The reply is a composer always open at the foot: a labelled box («Escribe tu respuesta») and one round send button named «Enviar respuesta».
+- Neither variant lets the customer attach files: the API takes none from customers (ADR-0049).
+
+### Status label and status block (ADR-0043, ADR-0107 point 3)
+
+The label text is fixed per category: Recibido, En curso, Esperamos tu respuesta, En pausa, Resuelto, Cerrado (en: Received, In progress, Waiting for your reply, On hold, Solved, Closed).
+
+- **Default:** sunken fill, edge border, ink text.
+- **WAITING_CUSTOMER:** the status tint, an accent edge and a clock.
+- **CLOSED:** transparent, dashed edge, muted text.
+
+The case card's status block repeats the label with one line of what it means for the customer, on sunken, or on the tint for WAITING_CUSTOMER. The list never shows a seal.
+
+### Solved seal (brand layer)
+
+A 3.5rem vermilion double ring with 済 in Tasuke Seal 600 at 1.625rem, rotated −7°, `aria-hidden`. It shows only in the case card of a SOLVED request, and only when the brand layer and `seal` are on.
+
+## Parts
+
 | Element | Parts |
 |---|---|
-| `tasuke-launcher` | `launcher-button`, `panel`, `panel-header`, `title`, `close`, `back`, `panel-body` |
-| `tasuke-my-tickets` | `header`, `new-ticket`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`, `ticket-subject`, `ticket-meta`, `status`, `load-more`, `state`, `error`, `tasu` |
-| `tasuke-ticket-thread` | `header`, `ticket-number`, `status`, `seal`, `notice`, `letters`, `letter`, `letter-customer`, `letter-support`, `letter-body`, `reply`, `reply-input`, `send`, `state`, `error`, `tasu` |
-| `tasuke-new-ticket` | `form`, `topic`, `topic-1`, `topic-2`, `topic-3`, `topic-path`, `subject`, `message`, `submit`, `status` |
+| `tasuke-launcher` | `launcher-button`, `launcher-count`, `panel`, `panel-header`, `brand`, `logo`, `product-name`, `title`, `greeting`, `expectation`, `close`, `back`, `panel-body` |
+| `tasuke-my-tickets` | `header`, `new-ticket`, `home-card`, `waiting-ticket`, `recent`, `all-tickets`, `ticket-group`, `older-tickets`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`, `ticket-subject`, `ticket-meta`, `status`, `load-more`, `how-it-works`, `state`, `skeleton`, `error`, `tasu` |
+| `tasuke-ticket-thread` (both variants) | `header`, `case-card`, `case-meta`, `ticket-number`, `case-status`, `case-status-text`, `status`, `seal`, `letters`, `notice`, `send`, `link`, `inline-image`, `inline-image-label`, `inline-file`, `letter-files`, `letter-file`, `file-download`, `file-size`, `file-expired`, `file-error`, `state`, `skeleton`, `error`, `tasu` |
+| `tasuke-ticket-thread` (`case`) | `letter`, `letter-customer`, `letter-support`, `letter-body`, `thread-foot`, `reply-button`, `reply`, `reply-head`, `reply-context`, `reply-quote`, `reply-quote-head`, `reply-quote-body`, `reply-input`, `reply-actions`, `cancel` |
+| `tasuke-ticket-thread` (`chat`) | `bubble-row`, `bubble`, `bubble-customer`, `bubble-support`, `bubble-body`, `bubble-time`, `day`, `composer`, `composer-input` |
+| `tasuke-new-ticket` | `form`, `topic-card`, `topic`, `topic-1`, `topic-2`, `topic-3`, `topic-path`, `message-card`, `subject`, `message`, `foot`, `submit`, `sent`, `sent-check`, `sent-text`, `sent-summary`, `sent-actions`, `view-ticket`, `home` |
 
 Every status label also exposes `status-new | status-open | status-waiting-customer | status-on-hold | status-solved | status-closed`. The views inside the launcher have their own shadow roots, so their parts are styled through the view tags.
 
-### Accessibility contract
-- Target WCAG 2.2 AA. Every action, input, row and icon button has a 2.75rem target.
-- Focus is a 3 px accent outline at 2 px offset (inputs offset 0, list rows −3 px). Focus moves on view change (title, back link, first form field) and returns to the launcher button on close.
-- The launcher is a modal `<dialog>`, so the page behind is inert.
-- Live regions: loading, sent and follow-up notices use `role="status"`, errors use `role="alert"`, and empty ones are hidden.
-- The seal, icons and Tasu art are decorative and hidden. Words carry every state.
-- Under `prefers-reduced-motion: reduce`, every transition and animation is off.
-- Muted text is 6.6:1 on white and 6.1:1 on sunken. `test/layout.spec.ts` asserts 4.5:1 on rendered text.
-- The edge of fields, selects and status labels defaults to 51% ink (#868991, 3.5:1 on white), the least share at 3.4:1, which leaves a margin over the 3:1 of WCAG 1.4.11. It holds for the Tasuke ink and surface only: a host that changes them sets `--tasuke-edge` to keep 3:1 against its surface. `src/theme/__tests__/colors.spec.ts` checks the default mix and `test/layout.spec.ts` the rendered edges and that `--tasuke-edge` is applied.
+## Events
+
+All bubble and are `composed`. Details carry ids only.
+
+| Event | Fired by | `detail` |
+|---|---|---|
+| `tasuke:ticket-created` | `tasuke-new-ticket` | `{ ticketId, number }` |
+| `tasuke:ticket-selected` | `tasuke-my-tickets` (a request), `tasuke-new-ticket` («Ver la consulta») | `{ ticketId }` |
+| `tasuke:new-ticket-requested` | `tasuke-my-tickets` | `{}` |
+| `tasuke:all-tickets-requested` | `tasuke-my-tickets layout="home"` | `{}` |
+| `tasuke:home-requested` | `tasuke-new-ticket` («Volver al inicio») | `{}` |
+| `tasuke:reply-sent` | `tasuke-ticket-thread` | `{ ticketId, followUp }` |
+| `tasuke:reply-opened` / `tasuke:reply-closed` | `tasuke-ticket-thread` (`case` reply view) | `{ ticketId }` |
+
+Methods: `TasukeLauncher.show()` / `hide()`, `TasukeMyTickets.reload()`, `TasukeNewTicket.focus()`, `TasukeTicketThread.closeReply()` (leaves the reply view, draft kept).
+
+## Accessibility contract
+
+- Target WCAG 2.2 AA. Every action, row, input and icon button has a 2.75rem target.
+- Focus is a 3 px accent outline at 2 px offset (inputs at 0; in the header the outline takes the header ink). Focus moves on view change: to the header title, the back button, the first form field, the sent heading or the reply box. On close it returns to the pill.
+- The panel is a modal `<dialog>`, so the page behind is inert. Escape, close or a click outside closes it. The views stay mounted while it is closed, so drafts and a request in flight survive.
+- Message headings are `h4` under the history's `h3` (the case title is the `h2`). In `chat` the author heading is visually hidden.
+- Live regions: loading, the sent view and reply notices are `role="status"`; errors are `role="alert"`.
+- Every input is 16 px. The pill's count is `aria-hidden`; the accessible name says it in words.
+- The seal, icons, Tasu, the Tasuke mark and a nameless logo are decorative and hidden. Words carry every state, the waiting status included.
+- Under `prefers-reduced-motion: reduce`, every transition and animation is off, the skeleton included.
+- Contrast: muted text is 6.6:1 on white. The default edge is 3.5:1. The API validates the product's resolved pairs at save time, in both themes: ink on surface, ink on accent, header ink on header, ink on the status tint (4.5:1) and edge on surface (3:1). `themes.spec.ts` checks the defaults and `test/layout.spec.ts` the rendered text.
+- Reflow at 320 px and at 200 % text, in both variants.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** write every colour, font, radius and space in `src/theme/theme.ts`, as a public `--tasuke-*` property with a Tasuke `var()` fallback or a private `--_*` mixed from them.
-- **Do** keep the accent for what can be pressed, plus Support's 2 px letter rule.
-- **Do** show status with the fixed category label, neutral, with WAITING_CUSTOMER inverted and CLOSED dashed.
-- **Do** keep the ticket number in the fixed tabular column of the spine list.
-- **Do** head every message «Tú» or «Soporte» with a quiet tabular date at the right.
-- **Do** keep the reply box sticky at the foot and the action at the end of its line.
-- **Do** gate the seal and Tasu on `brandOn`; `brand="off"` must leave no trace of either.
-- **Do** expose a `::part` for anything a host may reasonably restyle, and list it in the README.
-- **Do** verify every view at 380 px, at 390 and 320 px full screen, and at 200 % text.
+
+- **Do** write every colour, font, radius and space in `src/theme/theme.ts`, as a public `--tasuke-*` with a product and a default fallback, or a private `--_*` mixed from them.
+- **Do** derive every radius from the base: card `min(r × 1.6, r + 6px)`, control `min(r × 1.2, r + 2px)`.
+- **Do** head every request with the case card and its status block.
+- **Do** keep the tint for WAITING_CUSTOMER, always with its words and the clock.
+- **Do** keep the mark in the header only.
+- **Do** gate Tasu on `tasuOn`, the seal on `sealOn` and the Tasuke mark on `brandOn`.
+- **Do** check every value of the appearance before it reaches a style sheet.
+- **Do** expose a `::part` for anything a host may reasonably restyle, and list it here and in the README.
+- **Do** verify every view in both variants and both themes, at 380 px, at 390 and 320 px full screen, and at 200 % text.
 
 ### Don't:
-- **Don't** name or load an interface font. The host's type is the default.
-- **Don't** set messages in chat bubbles (the launcher's speech-bubble icon is the one bubble, an entry-point affordance), or add avatars, agent names, presence, typing indicators, read receipts or response-time promises.
-- **Don't** tint a status with the accent or any hue, or tell statuses apart by colour alone.
-- **Don't** use the seal anywhere but a solved request's header: not in the list, not as decoration, not for other statuses.
-- **Don't** use vermilion for anything but the seal.
-- **Don't** lift anything inside a view with an elevation shadow. Only the launcher button and panel float; the inset Support rule and seal rings are drawings.
+
+- **Don't** load a font from a CDN, or name the bundled face with a family the page may use.
+- **Don't** put a mark, avatar or person beside a message, in `case` or in `chat`.
+- **Don't** add agent names, presence, typing indicators, read receipts or response-time promises.
+- **Don't** tint any status but WAITING_CUSTOMER, or tell statuses apart by colour alone.
+- **Don't** raise more than what leads a view, or cast a float shadow inside the panel.
+- **Don't** use vermilion for anything but the seal, or the seal anywhere but a solved case card.
 - **Don't** put Tasu anywhere but empty and error states.
-- **Don't** use an icon font or glyph characters as icons. Use the inline 20-grid SVG set.
+- **Don't** write the product's appearance into public `--tasuke-*` names: the host must always win.
 - **Don't** write a hex or colour function outside the theme file. The colour test fails.

@@ -1,7 +1,7 @@
 # ADR-0107: Rediseño y personalización del widget: marca propia con ritmo de caso
 
 - Estado: Aceptada
-- Implementación: Pendiente (aceptada, todavía sin implementar)
+- Implementación: Parcial (faltan las pantallas del panel: producto y organización)
 - Fecha: 2026-11-09
 - Aceptada: 2026-11-09 (dueño del producto)
 - Relacionada con: [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (responder a una consulta resuelta o cerrada),
@@ -107,8 +107,10 @@ rediseño permite personalizar sin tocar el código del anfitrión.
     y responder es la vista del punto 5. En `chat`, los mensajes son burbujas (las del cliente a la derecha) y el campo de
     respuesta queda siempre abierto al pie del hilo. El inicio, la lista, la tarjeta del caso, el formulario, la
     confirmación y los estados son los mismos en las dos variantes. Las invariantes del punto 10 rigen igual en `chat`:
-    sin nombres de agentes, sin «escribiendo…», sin presencia y sin avatares de personas. La marca del producto puede
-    acompañar las burbujas de Soporte solo si `brand` está encendido.
+    sin nombres de agentes, sin «escribiendo…», sin presencia y sin avatares de personas. **Junto a las burbujas de
+    Soporte no va ninguna marca:** la marca vive solo en el encabezado (punto 2), igual que en `case`. Decisión del dueño
+    del producto del 2026-11-12: un logotipo ancho, con el nombre escrito, no se lee a 28 px junto a una
+    burbuja.
 17. **Apariencia del producto, configurable en el panel.** Cada producto guarda una `WidgetAppearance` con las opciones
     del punto 15. Se edita en el panel, en una sección «Widget» del producto, con vista previa en vivo de las dos
     variantes y de los dos temas. La editan los mismos roles que hoy configuran el producto. Por ADR-0016, también se
@@ -135,15 +137,16 @@ rediseño permite personalizar sin tocar el código del anfitrión.
       Se sirve en una URL pública con el hash del contenido en el nombre, así que se puede cachear sin límite y un
       cambio de logotipo genera una URL nueva. La apariencia del punto 18 incluye esa URL.
     - **Cómo se muestra:** a 32 px de alto como máximo y 160 px de ancho, sin recortar ni deformar, sobre el fondo del
-      encabezado. El texto alternativo es el nombre del producto. La vista previa del panel lo muestra sobre el fondo
+      encabezado. El texto alternativo es el nombre del producto, que por eso viaja en la apariencia pública
+      (`productName`, punto 18). Si falta, el logotipo queda como decoración junto al título. La vista previa del panel lo muestra sobre el fondo
       real del encabezado en los dos temas. El contraste de una imagen no se puede validar de forma automática: queda a
       criterio de quien la sube.
     - **Precedencia de la marca del encabezado:** el logotipo del producto, o el heredado de la organización
       (punto 22), si existe. Si no, la marca Tasuke cuando
-      `brand` está encendido. Si no, el nombre del producto como texto. El logotipo del producto **no** se apaga con
+      `brand` está encendido. Si no, el nombre del producto como texto (el mismo `productName`). El logotipo del producto **no** se apaga con
       `brand="off"`, porque es la marca del producto y no la de Tasuke. El anfitrión puede ocultarlo con un `::part`.
-    - **En la variante `chat`**, el logotipo del producto puede acompañar las burbujas de Soporte (punto 16) en lugar
-      de la marca Tasuke.
+    - **En la variante `chat`** tampoco acompaña las burbujas de Soporte (punto 16): la marca solo está en el
+      encabezado.
 22. **Herencia desde la organización.** La organización guarda su propia apariencia del widget, con las mismas
     opciones de los puntos 15 y 21, logotipos incluidos. Cada producto la hereda **opción por opción**: un campo del
     producto vacío significa «heredado», y uno con valor la reemplaza solo para ese producto.
@@ -191,7 +194,29 @@ rediseño permite personalizar sin tocar el código del anfitrión.
 
 - **Aviso de respuesta nueva en el launcher** («Soporte respondió tu consulta…»). Requiere saber qué leyó el cliente,
   que hoy la API no registra. Si se quiere, va en otro ADR.
-- **La marca Tasuke definitiva** que reemplaza al 助 provisorio, cuando el producto no subió un logotipo propio.
+- **Adjuntos del cliente.** La vista de responder del punto 5 y el formulario no permiten adjuntar archivos, porque la
+  subida de adjuntos de la API es solo para agentes (ADR-0049). Abrirla a los clientes es una decisión aparte, con su
+  propio ADR.
+- **La fecha en «Resuelta el …».** El bloque de estado de una consulta resuelta (puntos 3 y 15) dice que está resuelta,
+  pero sin la fecha: la vista del cliente (`CustomerTicketView`) no trae la fecha en que se resolvió. Mostrarla requiere
+  sumar ese campo a la API.
+- **La marca Tasuke definitiva** que reemplaza a la provisoria (hoy, el icono de globo de diálogo del launcher en un
+  cuadro), cuando el producto no subió un logotipo propio.
+
+## Notas de implementación
+
+- La apariencia pública (punto 18) incluye `productName`, el nombre del producto, para el texto alternativo del
+  logotipo y para mostrarlo como texto cuando no hay logotipo ni marca Tasuke (punto 21). No es un dato personal.
+- La lectura pública responde con un `ETag` fuerte y `Cache-Control: no-cache`: el navegador vuelve a validar cada vez.
+  El widget guarda la última apariencia por producto en `localStorage`, la aplica al instante y la revalida una vez por
+  página con `If-None-Match`.
+- El widget escribe la apariencia del producto con nombres privados (`--_product-*`) que el tema lee entre las
+  `--tasuke-*` del anfitrión y los valores por defecto. Así el CSS del anfitrión gana aunque lo defina en un ancestro y
+  no en el elemento (punto 19).
+- La tipografía Plus Jakarta Sans 2.071 va en el paquete como un woff2 variable de 400 a 800 con un subconjunto latino
+  (16 508 bytes), registrado como `Tasuke Sans`, con su procedencia en `packages/widget/src/brand/provenance.json`.
+- Los anfitriones con una política de seguridad de contenido (CSP) deben permitir `img-src` para el origen público de
+  la API, desde donde se sirven los logotipos.
 
 ## Preguntas resueltas
 
