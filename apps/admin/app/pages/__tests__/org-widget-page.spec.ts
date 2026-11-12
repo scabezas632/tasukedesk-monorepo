@@ -5,6 +5,7 @@ import type { OrganizationWidgetAppearance } from '@tasuke/sdk';
 import { resolveWidgetAppearance } from '@tasuke/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
+import type { Ref } from 'vue';
 import { i18n } from '../../test-support/setup';
 import { toasts } from '../../utils/toasts';
 import OrganizationWidgetPage from '../platform/widget-appearance.vue';
@@ -26,6 +27,8 @@ let api: ReturnType<typeof vi.fn>;
 let answer: (url: string, options: { method?: string; body?: unknown }) => unknown;
 let agent: { platformAdmin: boolean; memberships: { productId: string; role: string }[] };
 let refreshWorkspace: ReturnType<typeof vi.fn>;
+/** The workspace read's error, as `useWorkspace().me` holds it: a test sets and clears it as another read of the workspace would. */
+let workspaceError: Ref<unknown>;
 
 beforeEach(() => {
   view = INITIAL;
@@ -33,6 +36,7 @@ beforeEach(() => {
   answer = () => undefined;
   agent = { platformAdmin: true, memberships: [] };
   refreshWorkspace = vi.fn(() => Promise.resolve());
+  workspaceError = ref<unknown>();
   api = vi.fn((url: string, options: { method?: string; body?: unknown } = {}) => {
     const answered = answer(url, options);
     if (answered instanceof Error) return Promise.reject(answered);
@@ -44,7 +48,7 @@ beforeEach(() => {
     useApi: () => api,
     useHead: () => undefined,
     useWorkspace: () => ({
-      me: { status: ref('success'), error: ref(undefined), refresh: refreshWorkspace },
+      me: { status: ref('success'), error: workspaceError, refresh: refreshWorkspace },
       agent: ref(agent),
       selfHosted: ref(false),
       organizationPending: ref(false),
@@ -244,6 +248,40 @@ describe('the «Apariencia del widget» page of the organization', () => {
     retryButton()?.click(); // a later retry that answers clears it
     await flushPromises();
     expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+  it('keeps only the latest retry: an earlier one that fails late never brings the error back', async () => {
+    let fail = true;
+    answer = (url, options) => (url === ROUTE && options.method === undefined && fail ? problem(503, { code: 'UPSTREAM_UNAVAILABLE' }) : undefined);
+    const wrapper = await mountPage();
+    fail = false;
+    let rejectFirst: (reason: unknown) => void = () => undefined;
+    refreshWorkspace.mockReturnValueOnce(new Promise((_resolve, reject) => (rejectFirst = reject)));
+    const button = retryButton();
+    button?.click(); // the first retry waits on the workspace
+    button?.click(); // the second answers first
+    await flushPromises();
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
+
+    rejectFirst(new Error('offline'));
+    await flushPromises();
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
+    expect(retryButton()).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('drops a failed retry once the workspace answers by another read', async () => {
+    workspaceError.value = problem(503, { code: 'UPSTREAM_UNAVAILABLE' });
+    const wrapper = await mountPage();
+    refreshWorkspace.mockReturnValueOnce(Promise.reject(new Error('offline')));
+    retryButton()?.click();
+    await flushPromises();
+    expect(retryButton()).toBeDefined();
+
+    workspaceError.value = undefined; // another read of the workspace answered
+    await flushPromises();
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
+    expect(retryButton()).toBeUndefined();
     wrapper.unmount();
   });
 });

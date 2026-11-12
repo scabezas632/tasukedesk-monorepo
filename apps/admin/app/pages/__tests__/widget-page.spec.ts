@@ -300,6 +300,41 @@ describe('the «Widget» page of a product', () => {
     wrapper.unmount();
   });
 
+  it('keeps only the latest retry: an earlier one that fails late never brings the error back', async () => {
+    let fail = true;
+    answer = (url, options) => (url === ROUTE && options.method === undefined && fail ? problem(503, { code: 'UPSTREAM_UNAVAILABLE' }) : undefined);
+    const wrapper = await mountPage();
+    fail = false;
+    let rejectFirst: (reason: unknown) => void = () => undefined;
+    retry.mockReturnValueOnce(new Promise((_resolve, reject) => (rejectFirst = reject)));
+    const button = retryButton();
+    button?.click(); // the first retry waits on the workspace
+    button?.click(); // the second answers first
+    await flushPromises();
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
+
+    rejectFirst(new Error('offline'));
+    await flushPromises();
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
+    expect(retryButton()).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('drops a failed retry once the workspace answers by another read', async () => {
+    baseState.value = 'error';
+    const wrapper = await mountPage();
+    retry.mockReturnValueOnce(Promise.reject(new Error('offline')));
+    retryButton()?.click();
+    await flushPromises();
+    expect(retryButton()).toBeDefined();
+
+    baseState.value = 'ready'; // another read of the workspace answered
+    await flushPromises();
+    expect(wrapper.find('[data-card="colors"]').exists()).toBe(true);
+    expect(retryButton()).toBeUndefined();
+    wrapper.unmount();
+  });
+
   it('follows a new view of the same product while nothing is unsaved, and never drops an unsaved edit', async () => {
     const wrapper = await mountPage();
     view = viewOf({ radius: 12, logo: { light: 'own-light' } }, INITIAL.organization);

@@ -14,6 +14,7 @@ import {
   optionState,
   optionValue,
   resolvedPreview,
+  latestWidgetRetry,
   retryWidgetReads,
   saveBodyOf,
   setOption,
@@ -223,5 +224,31 @@ describe('the retry of a widget appearance page', () => {
   it('answers nothing once the workspace answers, whatever the view does', async () => {
     await expect(retryWidgetReads(() => Promise.resolve(), () => Promise.reject(new Error('down')))).resolves.toBeUndefined();
     await expect(retryWidgetReads(() => Promise.resolve(), () => undefined)).resolves.toBeUndefined();
+  });
+});
+
+describe('the latest retry of the widget pages', () => {
+  it('settles only the latest retry, whatever order they answer in', async () => {
+    let rejectFirst: (reason: unknown) => void = () => undefined;
+    const workspace = vi.fn<() => Promise<unknown>>().mockReturnValueOnce(new Promise((_resolve, reject) => (rejectFirst = reject))).mockResolvedValueOnce(undefined);
+    const settle = vi.fn();
+    const retries = latestWidgetRetry(workspace, () => undefined, settle);
+    const first = retries.run();
+    await retries.run();
+    rejectFirst(new Error('offline'));
+    await first;
+    expect(settle.mock.calls).toEqual([[undefined]]);
+  });
+
+  it('forgets every retry in flight once the workspace answers by another read', async () => {
+    let rejectInFlight: (reason: unknown) => void = () => undefined;
+    const pending = new Promise((_resolve, reject) => (rejectInFlight = reject));
+    const settle = vi.fn();
+    const retries = latestWidgetRetry(() => pending, () => undefined, settle);
+    const inFlight = retries.run();
+    retries.forget();
+    rejectInFlight(new Error('offline'));
+    await inFlight;
+    expect(settle.mock.calls).toEqual([[undefined]]);
   });
 });

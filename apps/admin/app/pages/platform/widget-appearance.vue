@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { OrganizationWidgetAppearance, WidgetAppearanceOptions } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import WidgetAppearancePanel from '../../components/config/WidgetAppearancePanel.vue';
 import { platformScreenState } from '../../utils/platform-screen';
 import { problemCode } from '../../utils/problem';
-import { organizationWidgetView, retryWidgetReads } from '../../utils/widget-appearance';
+import { latestWidgetRetry, organizationWidgetView } from '../../utils/widget-appearance';
 import type { WidgetAppearanceView } from '../../utils/widget-appearance';
 
 /**
@@ -36,10 +36,16 @@ const screen = computed(() =>
     dataReady: appearance.data.value !== null && appearance.data.value !== undefined,
   }),
 );
-/** «Reintentar» reads the workspace and the view again; a rejection of the workspace shows as the error state. */
-async function retry(): Promise<void> {
-  retryFailure.value = await retryWidgetReads(me.refresh, () => (entitled.value ? appearance.refresh() : undefined));
-}
+/** «Reintentar» reads the workspace and the view again; a rejection of the workspace shows as the error state. The latest retry wins. */
+const retries = latestWidgetRetry(me.refresh, () => (entitled.value ? appearance.refresh() : undefined), (failure) => (retryFailure.value = failure));
+const retry = retries.run;
+/** A workspace that answered by another read drops a failed retry, so its error does not stick. */
+watch(
+  () => me.error.value,
+  (error) => {
+    if (error === undefined || error === null) retries.forget();
+  },
+);
 
 const save = (body: WidgetAppearanceOptions): Promise<WidgetAppearanceView> => read(api<OrganizationWidgetAppearance>(ROUTE, { method: 'PUT', body }));
 function uploadLogo(theme: 'light' | 'dark', file: File): Promise<WidgetAppearanceView> {

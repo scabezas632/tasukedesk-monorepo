@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { ProductWidgetAppearance, WidgetAppearanceOptions } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import WidgetAppearancePanel from '../../components/config/WidgetAppearancePanel.vue';
 import { problemCode } from '../../utils/problem';
-import { retryWidgetReads } from '../../utils/widget-appearance';
+import { latestWidgetRetry } from '../../utils/widget-appearance';
 
 /**
  * ADR-0107 §17, §21, §22: the product «Widget» page (Producto › Canales). It reads the product's view (its own options, the organization's and the result) and
@@ -26,10 +26,13 @@ const failed = computed(() => retryFailure.value ?? appearance.error.value);
 const state = computed(() => (baseState.value !== 'ready' ? baseState.value : failed.value ? 'error' : !appearance.data.value ? 'loading' : 'ready'));
 const code = computed(() => baseCode.value ?? (failed.value ? problemCode(failed.value) : undefined));
 
-/** «Reintentar» reads the workspace and the view again; a rejection of the workspace shows as the error state. */
-async function retryAll(): Promise<void> {
-  retryFailure.value = await retryWidgetReads(retry, appearance.refresh);
-}
+/** «Reintentar» reads the workspace and the view again; a rejection of the workspace shows as the error state. The latest retry wins. */
+const retries = latestWidgetRetry(retry, appearance.refresh, (failure) => (retryFailure.value = failure));
+const retryAll = retries.run;
+/** A workspace that answered by another read drops a failed retry, so its error does not stick. */
+watch(baseState, (now) => {
+  if (now === 'ready') retries.forget();
+});
 
 const save = (body: WidgetAppearanceOptions): Promise<ProductWidgetAppearance> => api<ProductWidgetAppearance>(route(), { method: 'PUT', body });
 function uploadLogo(theme: 'light' | 'dark', file: File): Promise<ProductWidgetAppearance> {
