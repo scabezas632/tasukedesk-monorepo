@@ -70,6 +70,8 @@ import { TopicsController } from './infrastructure/http/topics.controller.js';
 import { TeamsController } from './infrastructure/http/teams.controller.js';
 import { PublicWidgetAppearanceController } from './infrastructure/http/public-widget-appearance.controller.js';
 import { WidgetAppearanceAddressGuard } from './infrastructure/http/widget-appearance-address.guard.js';
+import { ProductWidgetLogosController } from './infrastructure/http/product-widget-logos.controller.js';
+import { WidgetLogoUploadInterceptor } from './infrastructure/http/widget-logo-upload.interceptor.js';
 import { ProductsModule } from './products.module.js';
 import { COMPANY_SLA_ASSIGNMENTS, COMPANY_TAG_ASSIGNMENTS, PRODUCT_REPOSITORY, SIGNATURE_ATTACHMENT_DEPS, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_STORE, SLA_COMPANY_DIRECTORY, TAG_CATALOG_REPOSITORY, SIGNATURE_FILES_IN_USE_READER, WIDGET_APPEARANCE_RATE_LIMITER } from './products.tokens.js';
 
@@ -106,10 +108,11 @@ class SignatureFileExpiryRegistration implements OnModuleInit {
   // ContactsModule: the customer guard of `MyTopicsController` and the company registry; TicketingModule: the attachment store and the scanner of the signature's files
   // SchedulingModule, EventingModule: the purge of the detached signature files, its task and its audit event
   imports: [IdentityModule, ProductsModule, AnalyticsModule, ContactsModule, TicketingModule, MongoModule, SharedModule, SchedulingModule, EventingModule, ConfigModule.forFeature(attachmentsConfig)],
-  controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, SlaPoliciesController, SignatureAttachmentsController, TagsController, CompanyTagsController, PublicWidgetAppearanceController],
+  controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, SlaPoliciesController, SignatureAttachmentsController, TagsController, CompanyTagsController, PublicWidgetAppearanceController, ProductWidgetLogosController],
   providers: [
     { provide: WIDGET_APPEARANCE_RATE_LIMITER, useFactory: (clock: Clock): RateLimiter => new InMemoryRateLimiter(clock, WIDGET_APPEARANCE_RATE_LIMIT), inject: [CLOCK] },
     WidgetAppearanceAddressGuard,
+    WidgetLogoUploadInterceptor,
     // ADR-0087 §5, assumption A6: the checks of an upload of ADR-0049 (type sniffed from the content, scanner), only the raster types a browser draws, 1 MiB each.
     {
       provide: SIGNATURE_FILE_STORE,

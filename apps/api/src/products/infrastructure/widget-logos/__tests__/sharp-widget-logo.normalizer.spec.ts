@@ -59,9 +59,18 @@ describe('SharpWidgetLogoNormalizer (ADR-0107 §21)', () => {
     expectErr(await normalizer.normalize(animated), AnimatedWidgetLogoError);
   });
 
+  it('refuses an animated WebP whose stacked frames are over the pixel limit of the decode as animated, not invalid', async () => {
+    const frames = await Promise.all([0, 1, 2].map((blue) => imageOf(600, 600, 'png', { r: 0, g: 0, b: blue * 100, alpha: 1 })));
+    const animated = await sharp(frames, { join: { animated: true } }).webp({ loop: 0 }).toBuffer();
+    expect(animated.length).toBeLessThan(256 * 1024);
+    expectErr(await normalizer.normalize(animated), AnimatedWidgetLogoError);
+  });
+
   it.each([
     ['wide', 1025, 100],
     ['tall', 100, 1025],
+    ['over the pixel limit of the decode', 2000, 2000],
+    ['just over it', 1100, 1100],
   ])('refuses an image over 1024 px on its longer side (%s), never shrinking it', async (_, width, height) => {
     expectErr(await normalizer.normalize(await imageOf(width, height)), WidgetLogoDimensionsTooLargeError);
   });
@@ -76,5 +85,11 @@ describe('SharpWidgetLogoNormalizer (ADR-0107 §21)', () => {
     expectErr(await normalizer.normalize(new Uint8Array(0)), InvalidWidgetLogoImageError);
     expectErr(await normalizer.normalize(png.subarray(0, 40)), InvalidWidgetLogoImageError);
     expectErr(await normalizer.normalize(Buffer.concat([png.subarray(0, 8), Buffer.alloc(200, 7)])), InvalidWidgetLogoImageError);
+  });
+
+  it('refuses a file whose header reads but whose image data is corrupt as invalid', async () => {
+    const png = await imageOf(300, 100);
+    const corrupt = Buffer.concat([png.subarray(0, 50), Buffer.alloc(png.length - 50, 0xa5)]);
+    expectErr(await normalizer.normalize(corrupt), InvalidWidgetLogoImageError);
   });
 });

@@ -1,4 +1,7 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { attachmentsConfig } from '../ticketing/infrastructure/attachments/attachments.config.js';
+import { WIDGET_LOGO_EXPORTS, WIDGET_LOGO_PROVIDERS } from './infrastructure/widget-logos/widget-logo.providers.js';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantResolver } from '../shared/infrastructure/tenancy/tenant-resolver.js';
@@ -158,7 +161,8 @@ class ProductsHandlerRegistration implements OnModuleInit {
  * (`TEAM_TICKET_OWNERSHIP_READER`, from `TicketStoreModule`); no context imports another's domain.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, TicketStoreModule, WidgetAppearanceSettingsModule],
+  // ConfigModule: the attachments' store choice, which the widget logos follow (ADR-0107 §21)
+  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, TicketStoreModule, WidgetAppearanceSettingsModule, ConfigModule.forFeature(attachmentsConfig)],
   providers: [
     { provide: PRODUCT_MODEL, useFactory: (models: TenantModels) => models.model<ProductDoc>('Product', ProductSchema), inject: [TENANT_MODELS] },
     { provide: TEAM_MODEL, useFactory: (models: TenantModels) => models.model<TeamDoc>('Team', TeamSchema), inject: [TENANT_MODELS] },
@@ -317,11 +321,13 @@ class ProductsHandlerRegistration implements OnModuleInit {
       useFactory: (products: ProductReader, readiness: ProductReadiness) => new ProductsTriageDirectory(products, readiness),
       inject: [PRODUCT_READER, ProductReadiness],
     },
+    ...WIDGET_LOGO_PROVIDERS, // ADR-0107 §21: the logos of both levels, their store and their public read
     ProductsEventRegistration,
     ProductsHandlerRegistration,
   ],
   exports: [
     GetPublicWidgetAppearance,
+    ...WIDGET_LOGO_EXPORTS,
     CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, RenameProduct, RenameTeam,
     TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_EXPIRY_PREVIEW, SIGNATURE_FILES_IN_USE_READER, PRODUCT_WIDGET_APPEARANCES,
     TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,

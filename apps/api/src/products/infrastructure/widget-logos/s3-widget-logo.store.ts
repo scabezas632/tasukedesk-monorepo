@@ -3,6 +3,8 @@ import type { S3Client } from '@aws-sdk/client-s3';
 import { createHash } from 'node:crypto';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
+import type { AppLogger } from '../../../shared/application/app-logger.js';
+import { NestAppLogger } from '../../../shared/infrastructure/nest-app-logger.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import type { WidgetLogoRef } from '../../../shared/kernel/widget-appearance.js';
 import { WIDGET_LOGO_CONTENT_TYPE } from '../../application/ports/widget-logos.js';
@@ -17,9 +19,11 @@ export interface S3WidgetLogoStoreOptions {
   readonly kmsKeyId?: string;
 }
 
+const isForbidden = (error: unknown): error is S3ServiceException => error instanceof S3ServiceException && error.$metadata.httpStatusCode === 403;
+
 /** A missing object: 404, or 403 for a role without `s3:ListBucket` (SP-10), as for the attachments and the avatars. */
 const isMissingOrHidden = (error: unknown): boolean =>
-  error instanceof S3ServiceException && (error.name === 'NoSuchKey' || error.name === 'NotFound' || error.$metadata.httpStatusCode === 404 || error.$metadata.httpStatusCode === 403);
+  error instanceof S3ServiceException && (error.name === 'NoSuchKey' || error.name === 'NotFound' || error.$metadata.httpStatusCode === 404 || isForbidden(error));
 
 /**
  * The widget logos in the attachments' S3 bucket (ADR-0107 §21), in a space of their own: `<prefix>/<organization>/widget-logos/<reference>`, so the attachments'
@@ -30,6 +34,7 @@ export class S3WidgetLogoStore implements WidgetLogoStore {
   constructor(
     private readonly client: S3Client,
     private readonly options: S3WidgetLogoStoreOptions,
+    private readonly logger: AppLogger = new NestAppLogger(S3WidgetLogoStore.name),
   ) {}
 
   async put(tenantId: TenantId, logo: WidgetLogoImage): Promise<WidgetLogoRef> {
@@ -56,8 +61,10 @@ export class S3WidgetLogoStore implements WidgetLogoStore {
       if (ContentType !== WIDGET_LOGO_CONTENT_TYPE) throw new Error('A widget logo has an unexpected type');
       return Some({ bytes: await Body.transformToByteArray(), contentType: WIDGET_LOGO_CONTENT_TYPE });
     } catch (error) {
-      if (isMissingOrHidden(error)) return None;
-      throw error;
+      if (!isMissingOrHidden(error)) throw error;
+      // A 403 is a hidden missing object or a policy that denies the read (a key policy, KMS): S3 does not tell them apart, so it stays None and is made visible.
+      if (isForbidden(error)) this.logger.warn('widget_logo_read_forbidden', { code: error.name });
+      return None;
     }
   }
 

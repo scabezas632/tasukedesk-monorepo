@@ -79,3 +79,7 @@ export const ORGANIZATION_WIDGET_APPEARANCE_READER = Symbol('OrganizationWidgetA
 export const WIDGET_APPEARANCE_REVISION = Symbol('WidgetAppearanceRevision');
 /** The flood guard of the public widget appearance read (ADR-0107 §18), per client address: a `RateLimiter` of its own. */
 export const WIDGET_APPEARANCE_RATE_LIMITER = Symbol('WidgetAppearanceRateLimiter');
+/** `WidgetLogoStore` (ADR-0107 §21): the widget logos, in the attachments' file store, in a space of their own. */
+export const WIDGET_LOGO_STORE = Symbol('WidgetLogoStore');
+/** `WidgetLogoNormalizer` (ADR-0107 §21): the checks and the re-encoding of an uploaded logo. */
+export const WIDGET_LOGO_NORMALIZER = Symbol('WidgetLogoNormalizer');

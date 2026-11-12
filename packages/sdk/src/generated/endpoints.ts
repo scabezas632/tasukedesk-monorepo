@@ -164,6 +164,7 @@ import type {
   OpenSessionRequest,
   OpenTicketRequest,
   OrganizationWidgetAppearance,
+  OrganizationWidgetAppearanceUploadLogoBody,
   OwnMcpGrants,
   Product,
   ProductAgentList,
@@ -172,6 +173,7 @@ import type {
   ProductList,
   ProductSla,
   ProductWidgetAppearance,
+  ProductWidgetLogosUploadBody,
   ProductsListParams,
   ProductsSatisfactionSurveyBreakdown200,
   ProductsSatisfactionSurveyBreakdownParams,
@@ -3482,6 +3484,72 @@ return tasukeFetch<OrganizationWidgetAppearance>(getOrganizationWidgetAppearance
 
 
 
+export const getOrganizationWidgetAppearanceRemoveLogoUrl = (theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/installation/widget-appearance/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const organizationWidgetAppearanceRemoveLogo = async (theme: 'light' | 'dark', options?: Parameters<typeof tasukeFetch>[1]): Promise<OrganizationWidgetAppearance> => {
+
+  return tasukeFetch<OrganizationWidgetAppearance>(getOrganizationWidgetAppearanceRemoveLogoUrl(theme),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getOrganizationWidgetAppearanceReadLogoUrl = (theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/installation/widget-appearance/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const organizationWidgetAppearanceReadLogo = async (theme: 'light' | 'dark', options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
+
+  return tasukeFetch<Blob>(getOrganizationWidgetAppearanceReadLogoUrl(theme),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getOrganizationWidgetAppearanceUploadLogoUrl = (theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/installation/widget-appearance/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const organizationWidgetAppearanceUploadLogo = async (theme: 'light' | 'dark',
+    organizationWidgetAppearanceUploadLogoBody: OrganizationWidgetAppearanceUploadLogoBody, options?: Parameters<typeof tasukeFetch>[1]): Promise<OrganizationWidgetAppearance> => {
+    const formData = new FormData();
+formData.append(`file`, organizationWidgetAppearanceUploadLogoBody.file);
+
+  return tasukeFetch<OrganizationWidgetAppearance>(getOrganizationWidgetAppearanceUploadLogoUrl(theme),
+  {
+    ...options,
+    method: 'PUT'
+    ,
+    body: formData
+  }
+);}
+
+
+
 export const getMailboxesCompleteUrl = () => {
 
 
@@ -6149,6 +6217,78 @@ return tasukeFetch<ProductWidgetAppearance>(getProductsConfigureWidgetAppearance
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(widgetAppearanceOptions)
+  }
+);}
+
+
+
+export const getProductWidgetLogosRemoveUrl = (productId: string,
+    theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/widget-appearance/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const productWidgetLogosRemove = async (productId: string,
+    theme: 'light' | 'dark', options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductWidgetAppearance> => {
+
+  return tasukeFetch<ProductWidgetAppearance>(getProductWidgetLogosRemoveUrl(productId,theme),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getProductWidgetLogosReadUrl = (productId: string,
+    theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/widget-appearance/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const productWidgetLogosRead = async (productId: string,
+    theme: 'light' | 'dark', options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
+
+  return tasukeFetch<Blob>(getProductWidgetLogosReadUrl(productId,theme),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductWidgetLogosUploadUrl = (productId: string,
+    theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/widget-appearance/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const productWidgetLogosUpload = async (productId: string,
+    theme: 'light' | 'dark',
+    productWidgetLogosUploadBody: ProductWidgetLogosUploadBody, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductWidgetAppearance> => {
+    const formData = new FormData();
+formData.append(`file`, productWidgetLogosUploadBody.file);
+
+  return tasukeFetch<ProductWidgetAppearance>(getProductWidgetLogosUploadUrl(productId,theme),
+  {
+    ...options,
+    method: 'PUT'
+    ,
+    body: formData
   }
 );}
 

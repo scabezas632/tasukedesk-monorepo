@@ -7907,6 +7907,11 @@ days: number;
 startsFrom: AttachmentRetentionStartsFrom;
 };
 
+export type OrganizationWidgetAppearanceUploadLogoBody = {
+  /** The logo (PNG, WebP or JPEG; never SVG), at most 256 KB and 1024 px on its longer side */
+  file: Blob | File;
+};
+
 export type MyAccountNoticesListParams = {
 /**
  * @minimum 1
@@ -8236,6 +8241,11 @@ limit?: number;
  * @maxLength 200
  */
 cursor?: string;
+};
+
+export type ProductWidgetLogosUploadBody = {
+  /** The logo (PNG, WebP or JPEG; never SVG), at most 256 KB and 1024 px on its longer side */
+  file: Blob | File;
 };
 
 export type WorkflowsListParams = {

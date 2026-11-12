@@ -26,6 +26,11 @@ function formatOf(bytes: Uint8Array): LogoFormat | undefined {
 
 /** The decoder never handles more pixels than the largest accepted logo (a decompression bomb stops at its header). */
 const MAX_INPUT_PIXELS = WIDGET_LOGO_MAX_DIMENSION * WIDGET_LOGO_MAX_DIMENSION;
+/**
+ * The header read decodes no pixel, so it needs no limit of the decode: with one, a still image over the limit (2000 x 2000) or the stacked frames of an animated one
+ * would throw there and be refused as unreadable instead of too large or animated. A sanity cap (libvips' own default) stays, against a header that claims absurd sizes.
+ */
+const MAX_HEADER_PIXELS = 0x3fff * 0x3fff;
 /** High enough for the sharp edges of a mark at 32 px; alpha kept losslessly. */
 const WEBP_QUALITY = 90;
 
@@ -36,7 +41,7 @@ const isQuarterTurn = (orientation: number | undefined): boolean => orientation 
  * `WidgetLogoNormalizer` with sharp (libvips), after the ADR-0102 avatar normalizer (ADR-0107 §21):
  *
  * 1. at most 256 KB; the type by the byte signature first (PNG, JPEG, WebP; SVG never), and the decoder must agree with it;
- * 2. the header only, to refuse an animated image and one over 1024 px on its longer side (upright) before anything is decoded, `limitInputPixels` as a backstop;
+ * 2. the header only, to refuse an animated image and one over 1024 px on its longer side (upright) before anything is decoded; `limitInputPixels` bounds the decode;
  * 3. decoded with `failOn: 'error'`, turned upright by its EXIF orientation and encoded as WebP at its own size: never resized (a larger image was refused, so the
  *    administrator knows). sharp writes no metadata unless asked: EXIF (the location included), ICC, XMP and IPTC are dropped. The uploaded bytes are never kept.
  */
@@ -49,7 +54,7 @@ export class SharpWidgetLogoNormalizer implements WidgetLogoNormalizer {
     const input = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let metadata: Metadata;
     try {
-      metadata = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS, failOn: 'error', animated: true }).metadata();
+      metadata = await sharp(input, { limitInputPixels: MAX_HEADER_PIXELS, failOn: 'error', animated: true }).metadata();
     } catch {
       return Err(new InvalidWidgetLogoImageError());
     }

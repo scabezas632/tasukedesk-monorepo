@@ -40,7 +40,8 @@ function setEntriesOf<T extends object>(group: T | undefined): T | undefined {
  * One level of the widget appearance (ADR-0107 §15, §21, §22): the body that replaces the organization's or a product's. STRICT. Every field may be left
  * out, and a left-out field inherits (product from the organization, organization from the Tasuke defaults). A left-out edge derives from the ink and the
  * surface; a left-out header from the accent and its ink. An empty colour or logo group is dropped: it sets nothing. Contrast is checked on the resolved
- * pairs (422 `INVALID_WIDGET_APPEARANCE` for the shape).
+ * pairs (422 `INVALID_WIDGET_APPEARANCE` for the shape). The `logo` group is accepted, so a page can send back what it read, and ignored by both PUTs: logos
+ * change only through their upload and removal routes (`.../widget-appearance/logos/{theme}`, ADR-0107 §21).
  */
 export const widgetAppearanceOptionsSchema = z
   .strictObject({

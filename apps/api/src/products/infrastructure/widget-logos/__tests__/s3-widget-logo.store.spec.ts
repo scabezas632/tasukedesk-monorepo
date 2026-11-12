@@ -1,6 +1,7 @@
 import { S3Client } from '@aws-sdk/client-s3';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { InMemoryWidgetLogoStore } from '../../../../../test/in-memory/in-memory-widget-logo-store.js';
+import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeS3Server } from '../../../../../test/support/fake-s3-server.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { S3WidgetLogoStore } from '../s3-widget-logo.store.js';
@@ -46,6 +47,22 @@ describe('S3WidgetLogoStore (ADR-0107 §21: the attachments bucket, in a space o
   it('answers None for a missing object the role may not list (403, SP-10)', async () => {
     server.denyListing = true;
     expect((await new S3WidgetLogoStore(client(), options).open(TEST_TENANT_ID, `${'a'.repeat(32)}-${'b'.repeat(16)}` as never)).isNone()).toBe(true);
+  });
+
+  it('logs a constant warning, with the S3 code only, for a 403 it answers as None, so a key policy that denies the read is visible', async () => {
+    const logger = new FakeAppLogger();
+    const store = new S3WidgetLogoStore(client(), options, logger);
+    const ref = await store.put(TEST_TENANT_ID, LOGO);
+    server.deny.add('GET');
+    expect((await store.open(TEST_TENANT_ID, ref)).isNone()).toBe(true);
+    expect(logger.warnings).toEqual([{ event: 'widget_logo_read_forbidden', fields: { code: 'AccessDenied' } }]);
+    expect(JSON.stringify(logger.warnings)).not.toMatch(new RegExp(`${TEST_TENANT_ID}|${ref}`));
+  });
+
+  it('logs nothing for a plain missing object (404)', async () => {
+    const logger = new FakeAppLogger();
+    expect((await new S3WidgetLogoStore(client(), options, logger).open(TEST_TENANT_ID, `${'a'.repeat(32)}-${'b'.repeat(16)}` as never)).isNone()).toBe(true);
+    expect(logger.warnings).toEqual([]);
   });
 
   it('never sends a request for a reference it does not make', async () => {

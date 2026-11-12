@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { Connection } from 'mongoose';
 import type { TenantId } from '../src/shared/kernel/tenant-id.js';
 import type { AgentAvatarStore } from '../src/identity/application/ports/agent-avatars.js';
+import type { WidgetLogoStore } from '../src/products/application/ports/widget-logos.js';
+import { WIDGET_LOGO_STORE } from '../src/products/products.tokens.js';
 import { AGENT_AVATAR_STORE } from '../src/identity/identity.tokens.js';
 import type { AttachmentStore } from '../src/ticketing/application/ports/attachment.store.js';
 import { ATTACHMENT_STORE } from '../src/ticketing/ticketing.tokens.js';
@@ -54,6 +56,9 @@ const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
   ...['agent_avatars.files', 'agent_avatars.chunks'].map(idIndexOf),
   { collection: 'agent_avatars.files', key: '{"filename":1,"uploadDate":1}', reason: 'Created by the GridFS driver; the file name is ids only, never read without the tenant.' },
   { collection: 'agent_avatars.chunks', key: '{"files_id":1,"n":1}', reason: 'Created by the GridFS driver to read a file in order; reached only through a file of the tenant.' },
+  ...['widget_logos.files', 'widget_logos.chunks'].map(idIndexOf),
+  { collection: 'widget_logos.files', key: '{"filename":1,"uploadDate":1}', reason: 'Created by the GridFS driver; the file name is a content hash and an id, never read without the tenant.' },
+  { collection: 'widget_logos.chunks', key: '{"files_id":1,"n":1}', reason: 'Created by the GridFS driver to read a file in order; reached only through a file of the tenant.' },
   // ADR-0079 §4: an item of a Zendesk import run keeps the driver's ObjectId; it is reached by its run and Zendesk id, through indexes that lead with tenantId.
   { collection: 'zendesk_import_items', key: ID_KEY, reason: 'The _id index MongoDB creates: an item is never read by its own id, only by tenant, run and Zendesk id.' },
   { collection: 'counters', key: ID_KEY, reason: 'The key of a ticket counter is the string `{tenantId}:{prefix}` (counterKey): it embeds the tenant first.' },
@@ -136,6 +141,8 @@ describe.each<[string, 'SHARED' | 'DATABASE']>([
       const avatar = { tenantId, agentId: randomUUID(), version: 1, storageId: randomUUID() };
       await avatars.put(avatar, { webp256: Uint8Array.of(1), webp64: Uint8Array.of(2) });
       await avatars.delete(avatar);
+      const logos = testApp.app.get<WidgetLogoStore>(WIDGET_LOGO_STORE, { strict: false });
+      await logos.delete(tenantId, await logos.put(tenantId, { bytes: Uint8Array.of(1), contentType: 'image/webp' }));
     };
     if (location === 'SHARED') {
       await storeOnce(TEST_TENANT_ID);

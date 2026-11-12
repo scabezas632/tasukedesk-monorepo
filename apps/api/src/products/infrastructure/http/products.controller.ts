@@ -289,7 +289,8 @@ export class ProductsController {
   /**
    * ADR-0107 §17, §20, §22: the PRODUCT_ADMIN replaces the product's own widget options (an option left out inherits from the organization). The product is
    * resolved over the organization's options before it is saved: a pair below its contrast is 422 `WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT` with the
-   * `violations`, and nothing is saved. Audited without the options.
+   * `violations`, and nothing is saved. Audited without the options. The logos are not set here (ADR-0107 §21): a `logo` in the body is ignored and the stored
+   * ones are kept; they change through `PUT`/`DELETE .../widget-appearance/logos/{theme}`.
    */
   @Put(':productId/widget-appearance')
   @UseGuards(AgentAuthGuard)
