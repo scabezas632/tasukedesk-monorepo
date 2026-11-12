@@ -599,7 +599,7 @@ describe('MongoTicketListReader', () => {
       const rows = await reader.pageOfContact({ contactId: CONTACT_ID, productId: PRODUCT_A, limit: 5 });
       expect(rows).toHaveLength(1);
       expect(asked.mock.calls[0]?.[1]).toMatchObject({ projection: CUSTOMER_TICKET_LIST_PROJECTION });
-      expect(Object.keys(CUSTOMER_TICKET_LIST_PROJECTION).sort()).toEqual(['createdAt', 'number', 'origin', 'pii.excerpt', 'pii.originalSubject', 'statusCategory', 'statusId']); // ADR-0043, never `pii.subject`; the status id only for the use case's label rule (ADR-0053 §7)
+      expect(Object.keys(CUSTOMER_TICKET_LIST_PROJECTION).sort()).toEqual(['createdAt', 'number', 'origin', 'pii.excerpt', 'pii.originalSubject', 'solvedAt', 'statusCategory', 'statusId']); // ADR-0043, never `pii.subject`; the status id only for the use case's label rule (ADR-0053 §7); the solved date (ADR-0107 §15)
       expect(JSON.stringify(rows)).not.toMatch(new RegExp(`${SECRET_EMAIL}|Jane|messageCount`)); // the status id is read for the label rule and dropped by ListMyTickets (ADR-0053 §7)
     });
 

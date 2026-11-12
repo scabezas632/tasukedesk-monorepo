@@ -172,6 +172,17 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       expect(expectOk(await get.execute({ actor: customer(), ticketId }))).toMatchObject({ statusCategory: 'ON_HOLD' });
     });
 
+    // ADR-0107 §15: «Resuelta el 24 oct». The date goes with the SOLVED label only.
+    it('reads when a SOLVED ticket was solved, and no date while it is not solved', async () => {
+      const SOLVED = '00000000-0000-7000-8000-0000000000c9';
+      const solvedAt = new Date('2026-06-02T09:00:00.000Z');
+      expect(expectOk(await get.execute({ actor: customer(), ticketId }))).not.toHaveProperty('solvedAt');
+      const ticket = (await tickets.findById(ticketId)).unwrap();
+      expectOk(await tickets.save(Ticket.fromSnapshot({ ...ticket.toSnapshot(), state: { type: 'PRODUCT', statusId: SOLVED, statusCategory: 'SOLVED', workflowVersion: 2 }, solvedAt })));
+      statuses.set(PRODUCT, SOLVED, 'SOLVED');
+      expect(expectOk(await get.execute({ actor: customer(), ticketId }))).toMatchObject({ statusCategory: 'SOLVED', solvedAt });
+    });
+
     it('finds the ticket whatever the letter case of its id', async () => {
       expect(expectOk(await get.execute({ actor: customer(), ticketId: ticketId.toUpperCase() })).viewer).toBe('CONTACT');
     });

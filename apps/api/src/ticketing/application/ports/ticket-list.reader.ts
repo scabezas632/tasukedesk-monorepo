@@ -167,6 +167,8 @@ export interface CustomerTicketRow {
   readonly subject: string;
   /** The category of the ticket's status (ADR-0043): never the status's id or name, which are internal. */
   readonly statusCategory: StatusCategory;
+  /** When the ticket last entered a SOLVED-category status (ADR-0107 §15), present only while it is SOLVED. */
+  readonly solvedAt?: Date;
 }
 
 /** A customer's row as the store reads it: the row, and the id of the ticket's status, which the use case needs for the label rule (ADR-0053 §7) and never hands over. */

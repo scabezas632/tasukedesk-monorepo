@@ -128,7 +128,7 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
       expect(Object.values(components.schemas).some((schema) => 'oneOf' in schema && JSON.stringify(schema).includes('TicketList'))).toBe(false);
       expect(paths['/v1/me/tickets']?.['get']?.responses['200']?.content['application/json']?.schema.$ref).toBe('#/components/schemas/CustomerTicketList');
       expect(components.schemas['CustomerTicketList']).toMatchObject({ required: ['items', 'nextCursor'] });
-      expect(Object.keys((components.schemas['CustomerTicketListItem'] as unknown as { properties: object }).properties).sort()).toEqual(['createdAt', 'id', 'number', 'origin', 'statusCategory', 'subject']); // what a customer reads of a ticket (ADR-0043): nothing more
+      expect(Object.keys((components.schemas['CustomerTicketListItem'] as unknown as { properties: object }).properties).sort()).toEqual(['createdAt', 'id', 'number', 'origin', 'solvedAt', 'statusCategory', 'subject']); // what a customer reads of a ticket (ADR-0043, ADR-0107 §15): nothing more
     });
 
     // The customer's list is asked for a page and nothing else: the filters are the agents' and are not parameters of this route.

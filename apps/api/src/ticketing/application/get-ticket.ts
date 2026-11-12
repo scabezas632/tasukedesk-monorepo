@@ -4,7 +4,7 @@ import { DEFAULT_REPLY_SETTINGS, imageLabelOf } from '../../shared/kernel/reply-
 import type { CustomerLanguage } from '../../shared/kernel/reply-settings.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
-import type { StatusCategory } from '../../shared/kernel/status-category.js';
+import { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { Attachment, ScanStatus } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { BounceCode, DeliveryStatus, Message, RejectedAttachmentReason, ReplyFailureReason } from '../domain/message.js';
@@ -62,6 +62,8 @@ export interface CustomerTicketView {
   readonly subject: string;
   /** The category of the status; of a discarded ticket, the one it had (the customer is not told of the discard, ADR-0024). */
   readonly statusCategory: StatusCategory;
+  /** When the ticket last entered a SOLVED-category status (ADR-0107 §15: «Resuelta el 24 oct»), present only while the customer reads it as SOLVED. */
+  readonly solvedAt?: Date;
   /** Each message with the files the customer may download (ADR-0049 §4): never one the scanner held back. */
   readonly messages: ReadonlyArray<{ readonly id: string; readonly author: 'CUSTOMER' | 'SUPPORT'; readonly body: string; readonly createdAt: Date; readonly attachments: readonly AttachmentView[] }>;
 }
@@ -234,6 +236,7 @@ export class GetTicket {
       createdAt: snapshot.createdAt,
       subject: customerSubjectOf(snapshot),
       statusCategory,
+      ...(statusCategory === StatusCategory.SOLVED && snapshot.solvedAt !== null ? { solvedAt: snapshot.solvedAt } : {}),
       messages: thread.map((message) => {
         const { id, author, createdAt, body, bodyFormat } = message.toSnapshot();
         // ADR-0087 §8: `body` is the plain text (a markdown reply's derived one) for a client that does not draw markdown; a markdown reply also carries its

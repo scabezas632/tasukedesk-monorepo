@@ -899,6 +899,16 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(rows.every((row) => typeof row.statusCategory === 'string')).toBe(true);
       });
 
+      // ADR-0107 §15: when a SOLVED ticket was solved («Resuelta el 24 oct»); a ticket without the date (not solved, or stored before it) carries no key.
+      it('answers when a SOLVED ticket was solved, and no key for a ticket without the date', async () => {
+        const solvedAt = new Date(T0 + 30 * 60_000);
+        const solved = await seed({ minutes: 1, state: { type: 'PRODUCT', statusId: STATUS_OPEN, statusCategory: 'SOLVED', workflowVersion: 1 }, solvedAt });
+        const open = await seed({ minutes: 2 });
+        const rows = await mine();
+        expect(rows.find((row) => row.id === solved)).toMatchObject({ solvedAt });
+        expect(rows.find((row) => row.id === open)).not.toHaveProperty('solvedAt');
+      });
+
       it('says a follow-up came from the ticket it continues', async () => {
         const followUp = await seed({ origin: { kind: 'FOLLOW_UP', ticketId: FROM } });
         expect((await mine())[0]).toMatchObject({ id: followUp, origin: { kind: 'FOLLOW_UP', ticketId: FROM } });

@@ -38,6 +38,8 @@ interface FakeTicket {
   readonly topicId: string | null;
   readonly messages: FakeMessage[];
   category: FakeCategory;
+  /** When it last entered SOLVED (ADR-0107 point 15), like the API: kept within SOLVED, dropped when it leaves (`moveTo`). */
+  solvedAt: string | undefined;
   discarded: boolean;
   followUpId: string | undefined;
 }
@@ -210,7 +212,7 @@ export class FakeApi {
     if ((match = /^\/__fake\/tickets\/([^/]+)\/category$/.exec(url.pathname))) {
       const ticket = this.find(match[1] ?? '');
       if (body['category'] === 'DISCARDED') ticket.discarded = true;
-      else ticket.category = body['category'] as FakeCategory;
+      else this.moveTo(ticket, body['category'] as FakeCategory, this.now().toISOString());
       return send(response, 204);
     }
     return send(response, 404);
@@ -225,8 +227,14 @@ export class FakeApi {
       created.messages.push({ id: randomUUID(), author, visibility: 'PUBLIC', body, createdAt: new Date(at).toISOString() });
       at += 47 * 60_000;
     }
-    created.category = ticket.category ?? 'NEW';
+    // A seeded SOLVED request was solved with its last letter, the way the demo tells it.
+    this.moveTo(created, ticket.category ?? 'NEW', created.messages.at(-1)?.createdAt ?? ticket.createdAt);
     return created.id;
+  }
+
+  private moveTo(ticket: FakeTicket, category: FakeCategory, at: string): void {
+    ticket.solvedAt = category !== 'SOLVED' ? undefined : ticket.category === 'SOLVED' ? ticket.solvedAt : at;
+    ticket.category = category;
   }
 
   private async authenticate(request: IncomingMessage): Promise<string> {
@@ -249,7 +257,7 @@ export class FakeApi {
     const page = own.slice(offset, offset + limit);
     const next = offset + limit < own.length ? Buffer.from(`offset:${offset + limit}`).toString('base64url') : null;
     return {
-      items: page.map((ticket) => ({ id: ticket.id, number: ticket.number, createdAt: ticket.createdAt, origin: ticket.origin, subject: ticket.subject, statusCategory: ticket.category })),
+      items: page.map((ticket) => ({ id: ticket.id, number: ticket.number, createdAt: ticket.createdAt, origin: ticket.origin, subject: ticket.subject, statusCategory: ticket.category, ...(ticket.solvedAt === undefined ? {} : { solvedAt: ticket.solvedAt }) })),
       nextCursor: next,
     } satisfies CustomerTicketList;
   }
@@ -278,6 +286,7 @@ export class FakeApi {
       createdAt: ticket.createdAt,
       subject: ticket.subject,
       statusCategory: ticket.category,
+      ...(ticket.solvedAt === undefined ? {} : { solvedAt: ticket.solvedAt }),
       viewer: 'CONTACT',
       messages: ticket.messages
         .filter((message) => message.visibility === 'PUBLIC')
@@ -301,7 +310,7 @@ export class FakeApi {
         return { id: first?.id ?? randomUUID(), ticketId: followUp.id } satisfies CustomerMessageCreated;
       }
     }
-    if (ticket.category === 'SOLVED') ticket.category = 'OPEN';
+    if (ticket.category === 'SOLVED') this.moveTo(ticket, 'OPEN', this.now().toISOString());
     const message = this.message('CUSTOMER', text, 'PUBLIC');
     ticket.messages.push(message);
     return { id: message.id, ticketId: ticket.id } satisfies CustomerMessageCreated;
@@ -332,6 +341,7 @@ export class FakeApi {
       topicId,
       messages: [{ ...this.message('CUSTOMER', body, 'PUBLIC'), createdAt }],
       category: 'NEW',
+      solvedAt: undefined,
       discarded: false,
       followUpId: undefined,
     };

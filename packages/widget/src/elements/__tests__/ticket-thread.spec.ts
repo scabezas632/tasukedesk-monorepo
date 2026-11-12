@@ -376,6 +376,31 @@ describe('<tasuke-ticket-thread>', () => {
     expect(text(shadow(element).querySelector('[part~="status"]'))).toBe('Resuelto');
   });
 
+  // ADR-0107 point 15: the status block of a solved request says when it was solved; an older API sends no date, and the block says «Resuelto» alone.
+  it('says «Resuelta el …» in the status block of a solved request, and only the label when the API sends no usable date', async () => {
+    stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView({ statusCategory: 'SOLVED', solvedAt: '2026-10-24T15:00:00.000Z' })) });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    const solvedOn = shadow(element).querySelector('[part~="case-status"] [part~="solved-on"]');
+    expect(text(solvedOn)).toBe('Resuelta el 24 oct');
+    expect(solvedOn?.getAttribute('datetime')).toBe('2026-10-24T15:00:00.000Z');
+    expect(text(shadow(element).querySelector('[part~="case-status"] [part~="status"]'))).toBe('Resuelto');
+    element.remove();
+
+    for (const view of [ticketView({ statusCategory: 'SOLVED' }), { ...ticketView({ statusCategory: 'SOLVED' }), solvedAt: 'not a date' }, ticketView({ statusCategory: 'OPEN', solvedAt: '2026-10-24T15:00:00.000Z' })]) {
+      stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(view) });
+      const other = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+      expect(shadow(other).querySelector('[part~="solved-on"]'), JSON.stringify(view.solvedAt)).toBeNull();
+      expect(text(shadow(other).querySelector('[part~="case-status"] [part~="status"]'))).toBe(view.statusCategory === 'SOLVED' ? 'Resuelto' : 'En curso');
+      other.remove();
+    }
+  });
+
+  it('says «Solved on …» with lang="en"', async () => {
+    stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView({ statusCategory: 'SOLVED', solvedAt: '2026-10-24T15:00:00.000Z' })) });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a, lang: 'en' });
+    expect(text(shadow(element).querySelector('[part~="solved-on"]'))).toBe('Solved on Oct 24');
+  });
+
   // ADR-0107 point 14 and ADR-0035: a solved request is taken up again by writing in it.
   it('offers «Volver a escribir sobre esto» on a solved request, and says how to take it up again', async () => {
     stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView({ statusCategory: 'SOLVED' })) });

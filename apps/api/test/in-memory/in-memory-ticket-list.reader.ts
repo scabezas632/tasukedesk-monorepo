@@ -49,6 +49,7 @@ const customerRowOf = (snapshot: TicketSnapshot & { state: { type: 'PRODUCT' } }
     subject: customerSubjectOf(snapshot),
     statusCategory: snapshot.state.statusCategory,
     statusId: snapshot.state.statusId,
+    ...(snapshot.solvedAt === null ? {} : { solvedAt: new Date(snapshot.solvedAt) }), // ADR-0107 §15, like the store
   };
 };
 

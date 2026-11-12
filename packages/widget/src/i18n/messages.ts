@@ -32,6 +32,8 @@ export const es = {
     title: 'Tus consultas',
     newTicket: 'Nueva consulta',
     openedOn: 'Abierta el {date}',
+    /** ADR-0107 point 15: when a solved request was solved, next to its label. */
+    solvedOn: 'Resuelta el {date}',
     untitled: 'Consulta del {date}',
     followUp: 'Sigue una consulta cerrada',
     split: 'Separada de otra consulta',
@@ -64,6 +66,8 @@ export const es = {
     support: 'Soporte respondió',
     case: 'Consulta',
     openedOn: 'abierta el {date}',
+    /** ADR-0107 point 15: when a solved request was solved, in its status block. */
+    solvedOn: 'Resuelta el {date}',
     letters: 'Historial de la consulta',
     noLetters: 'Esta consulta todavía no tiene mensajes.',
     /** ADR-0107 point 3: what each status means for the customer, under its ADR-0043 label. */
@@ -169,6 +173,7 @@ export const en: Catalog<typeof es> = {
     title: 'Your requests',
     newTicket: 'New request',
     openedOn: 'Opened on {date}',
+    solvedOn: 'Solved on {date}',
     untitled: 'Request of {date}',
     followUp: 'Follows a closed request',
     split: 'Split from another request',
@@ -201,6 +206,7 @@ export const en: Catalog<typeof es> = {
     support: 'Support replied',
     case: 'Request',
     openedOn: 'opened on {date}',
+    solvedOn: 'Solved on {date}',
     letters: 'Request history',
     noLetters: 'This request has no messages yet.',
     caseStatus: {

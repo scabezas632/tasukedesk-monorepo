@@ -36,6 +36,6 @@ export class MyTicketsController {
         ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
       }),
     );
-    return { items: page.items.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })), nextCursor: page.nextCursor };
+    return { items: page.items.map(({ solvedAt, ...row }) => ({ ...row, createdAt: row.createdAt.toISOString(), ...(solvedAt === undefined ? {} : { solvedAt: solvedAt.toISOString() }) })), nextCursor: page.nextCursor };
   }
 }

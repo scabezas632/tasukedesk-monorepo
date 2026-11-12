@@ -94,8 +94,11 @@ test.describe('the solved seal', () => {
     await expect(host.panel.locator('[part~="case-status-text"]')).toHaveText(copy('thread.caseStatus.SOLVED'));
     await expect(host.panel.getByRole('button', { name: copy('thread.writeAgain'), exact: true })).toBeVisible();
     await expect(host.panel.locator('[part~="header"] [part~="status"]')).toHaveText(copy('status.SOLVED'));
+    // ADR-0107 point 15: the status block and the row say when it was solved, from the API's solvedAt.
+    await expect(host.panel.locator('[part~="case-status"] [part~="solved-on"]')).toHaveText(/^Resuelta el \d{1,2} \p{L}+/u);
     await host.panel.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
     await expect(host.panel.locator('[part~="ticket"] [part~="status"]')).toHaveText(copy('status.SOLVED'));
+    await expect(host.panel.locator('[part~="ticket"] [part~="solved-on"]')).toHaveText(/^Resuelta el \d{1,2} \p{L}+/u);
     await expect(host.panel.locator('[part~="seal"]')).toHaveCount(0);
 
     await host.open({ brand: 'off' });

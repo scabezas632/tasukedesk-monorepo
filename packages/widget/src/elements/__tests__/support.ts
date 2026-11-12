@@ -56,7 +56,7 @@ export const ids = {
   m3: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1d03',
 };
 
-export const listItem = (id: string, number: string, createdAt: string, origin: CustomerTicketListItem['origin'] = null, extra: Partial<Pick<CustomerTicketListItem, 'subject' | 'statusCategory'>> = {}): CustomerTicketListItem => ({
+export const listItem = (id: string, number: string, createdAt: string, origin: CustomerTicketListItem['origin'] = null, extra: Partial<Pick<CustomerTicketListItem, 'subject' | 'statusCategory' | 'solvedAt'>> = {}): CustomerTicketListItem => ({
   id,
   number,
   createdAt,

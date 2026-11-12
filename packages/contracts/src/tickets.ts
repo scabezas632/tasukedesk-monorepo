@@ -225,6 +225,12 @@ export const customerMessageCreatedSchema = z.object({ id, ticketId: id }).meta(
 export type CustomerMessageCreated = z.infer<typeof customerMessageCreatedSchema>;
 
 /**
+ * When the ticket last entered a SOLVED-category status (ADR-0107 §15: «Resuelta el 24 oct»), sent only while the customer reads it as SOLVED. Optional so that
+ * clients built before keep compiling, and so that a client reading an older API (which never sends it) falls back to the label alone.
+ */
+const solvedAt = instant.optional();
+
+/**
  * What the customer who owns a ticket reads (golden rules 2 and 7): the ticket and its PUBLIC messages, its subject in the customer's own
  * words and the CATEGORY of its status (ADR-0043: each client labels it; never the status's id or name, which are internal). No assignee,
  * team or counters, and no time of last activity, because each of them would tell the customer how many internal notes there are or when
@@ -239,6 +245,7 @@ export const customerTicketViewSchema = z
     createdAt: instant,
     subject: customerSubject,
     statusCategory,
+    solvedAt,
     messages: z.array(
       z.object({
         id,
@@ -683,7 +690,7 @@ const customerOrigin = z.object({ kind: z.enum(['FOLLOW_UP', 'SPLIT']), ticketId
  * how many internal notes there are or when one was added. A response schema is an allowlist, so a key that is not declared never leaves.
  */
 export const customerTicketListItemSchema = z
-  .object({ id, number: z.string(), createdAt: instant, origin: customerOrigin.nullable(), subject: customerSubject, statusCategory })
+  .object({ id, number: z.string(), createdAt: instant, origin: customerOrigin.nullable(), subject: customerSubject, statusCategory, solvedAt })
   .meta({ id: 'CustomerTicketListItem' });
 export type CustomerTicketListItem = z.infer<typeof customerTicketListItemSchema>;
 

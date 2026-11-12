@@ -152,6 +152,28 @@ describe('<tasuke-my-tickets>', () => {
     expect(shadow(element).querySelector('[part~="seal"]')).toBeNull(); // the seal is the thread header's only
   });
 
+  // ADR-0107 point 15: a solved request says when it was solved; without a date (an older API), its label alone.
+  it('says «Resuelta el …» on a solved request that has the date, and nothing more on one without it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-11T09:00:00.000Z'));
+    try {
+      stubApi({
+        'GET /v1/me/tickets': page([
+          listItem(ids.a, 'OBR-1045', '2026-10-14T10:00:00.000Z', null, { statusCategory: 'SOLVED', solvedAt: '2026-10-24T15:00:00.000Z' }),
+          listItem(ids.b, 'OBR-1042', '2026-10-13T10:00:00.000Z', null, { statusCategory: 'SOLVED' }),
+        ]),
+      });
+      const element = await mount<TasukeMyTickets>('tasuke-my-tickets');
+      const [dated, undated] = [...shadow(element).querySelectorAll('[part~="ticket"]')];
+      expect(text(dated?.querySelector('[part~="solved-on"]'))).toBe('Resuelta el 24 oct');
+      expect(text(dated?.querySelector('[part~="status"]'))).toBe('Resuelto');
+      expect(undated?.querySelector('[part~="solved-on"]')).toBeNull();
+      expect(text(undated?.querySelector('[part~="status"]'))).toBe('Resuelto');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('labels the six categories in English with lang="en"', async () => {
     const categories = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'] as const;
     stubApi({ 'GET /v1/me/tickets': page(categories.map((statusCategory, i) => listItem(`0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1e0${i}`, `OBR-${i}`, '2026-10-14T10:00:00.000Z', null, { statusCategory }))) });

@@ -83,7 +83,8 @@ const rowToWire = ({ sla, ...row }: TicketListItem): WireTicketList['items'][num
  */
 function toWire(view: TicketView): WireTicketView {
   if (view.viewer === 'CONTACT') {
-    return { ...view, createdAt: iso(view.createdAt), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt), attachments: m.attachments.map(attachmentToWire) })) };
+    const { solvedAt, ...rest } = view;
+    return { ...rest, ...(solvedAt === undefined ? {} : { solvedAt: iso(solvedAt) }), createdAt: iso(view.createdAt), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt), attachments: m.attachments.map(attachmentToWire) })) };
   }
   const { sla, ...rest } = view;
   return {

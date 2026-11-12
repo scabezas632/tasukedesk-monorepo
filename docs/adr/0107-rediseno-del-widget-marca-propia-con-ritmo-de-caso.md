@@ -197,9 +197,6 @@ rediseño permite personalizar sin tocar el código del anfitrión.
 - **Adjuntos del cliente.** La vista de responder del punto 5 y el formulario no permiten adjuntar archivos, porque la
   subida de adjuntos de la API es solo para agentes (ADR-0049). Abrirla a los clientes es una decisión aparte, con su
   propio ADR.
-- **La fecha en «Resuelta el …».** El bloque de estado de una consulta resuelta (puntos 3 y 15) dice que está resuelta,
-  pero sin la fecha: la vista del cliente (`CustomerTicketView`) no trae la fecha en que se resolvió. Mostrarla requiere
-  sumar ese campo a la API.
 - **La marca Tasuke definitiva** que reemplaza a la provisoria (hoy, el icono de globo de diálogo del launcher en un
   cuadro), cuando el producto no subió un logotipo propio.
 
@@ -217,6 +214,15 @@ rediseño permite personalizar sin tocar el código del anfitrión.
   (16 508 bytes), registrado como `Tasuke Sans`, con su procedencia en `packages/widget/src/brand/provenance.json`.
 - Los anfitriones con una política de seguridad de contenido (CSP) deben permitir `img-src` para el origen público de
   la API, desde donde se sirven los logotipos.
+- La fecha de «Resuelta el …» (puntos 3 y 15), que al principio quedó fuera de alcance, ya está hecha. El ticket guarda
+  `solvedAt`, el instante en que entró por última vez en un estado de categoría `SOLVED`. Un cambio entre estados
+  `SOLVED` la conserva; salir de `SOLVED` (una reapertura, una vuelta al trabajo, el cierre) la borra, y resolverlo de
+  nuevo guarda una fecha nueva. La vista del cliente (`CustomerTicketView`) y cada fila de «Tus consultas»
+  (`CustomerTicketListItem`) la traen como campo opcional, solo mientras el cliente lee la consulta como resuelta. El
+  bloque de estado y la fila muestran «Resuelta el 24 oct» junto a la etiqueta «Resuelto» de ADR-0043. Si la API no la
+  envía (una versión anterior) o el valor no es una fecha, el widget muestra solo la etiqueta. La migración
+  `2026-11-12-001-ticket-solved-at` fecha los tickets que ya estaban resueltos con el inicio de la retención de sus
+  adjuntos (`retentionStartsAt`), o si no lo tienen, con su último cambio de estado.
 
 ## Preguntas resueltas
 

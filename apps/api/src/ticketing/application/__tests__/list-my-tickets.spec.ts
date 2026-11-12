@@ -96,6 +96,19 @@ describe('ListMyTickets (ADR-0035 section 6: a customer lists their own tickets)
     expect(JSON.stringify(item)).not.toContain('SSO');
   });
 
+  // ADR-0107 §15: «Resuelta el 24 oct». The date goes with the SOLVED label only: a ticket the customer reads otherwise carries none.
+  it('carries when a SOLVED ticket was solved, and no date on a ticket the customer does not read as SOLVED', async () => {
+    const solvedAt = new Date(T0 + 30 * 60_000);
+    const solved = await seed({ minutes: 1, state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'SOLVED', workflowVersion: 1 }, solvedAt });
+    const masked = await seed({ minutes: 2, state: { type: 'PRODUCT', statusId: ESCALATED, statusCategory: 'SOLVED', workflowVersion: 1 }, solvedAt });
+    const open = await seed({ minutes: 3, state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'OPEN', workflowVersion: 1 } });
+    const byId = new Map(expectOk(await run(jane())).items.map((item) => [item.id, item]));
+    expect(byId.get(solved)).toMatchObject({ statusCategory: 'SOLVED', solvedAt });
+    expect(byId.get(masked)).toMatchObject({ statusCategory: 'OPEN' });
+    expect(byId.get(masked)).not.toHaveProperty('solvedAt');
+    expect(byId.get(open)).not.toHaveProperty('solvedAt');
+  });
+
   // ADR-0053 §7: an escalated ticket reads «En curso» for its customer: the statuses only the escalations move it into, by role, never by name.
   it('reads OPEN for a ticket in a status only the escalations move it into, and the real category of any other ON_HOLD status', async () => {
     const escalated = await seed({ minutes: 1, state: { type: 'PRODUCT', statusId: ESCALATED, statusCategory: 'ON_HOLD', workflowVersion: 1 } });

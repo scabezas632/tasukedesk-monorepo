@@ -12,7 +12,7 @@ import { send as sendIcon } from './icons.js';
 import { inlineIdsOf, inlineImageIdsOf, markdownOf, renderMarkdown } from './message-body.js';
 import { renderSeal } from './seal.js';
 import { renderState } from './state-view.js';
-import { renderStatus } from './status-label.js';
+import { renderSolvedOn, renderStatus } from './status-label.js';
 import { TasukeElement } from './tasuke-element.js';
 
 /** Detail of `tasuke:reply-sent`. `followUp` is true when the request was closed and the reply opened a new one (ADR-0035). */
@@ -132,6 +132,11 @@ export class TasukeTicketThread extends TasukeElement {
       }
       .case-status p {
         font-size: 0.875rem;
+      }
+      /* ADR-0107 point 15: «Resuelta el 24 oct», under the label of a solved request. */
+      .case-status .solved-on {
+        font-size: 0.875rem;
+        font-weight: 700;
       }
       .section-title {
         font-size: 0.875rem;
@@ -827,7 +832,7 @@ export class TasukeTicketThread extends TasukeElement {
         ${solved ? renderSeal() : nothing}
       </div>
       <div class="case-status" part="case-status" data-category=${ticket.statusCategory}>
-        ${renderStatus(this, ticket.statusCategory)}
+        ${renderStatus(this, ticket.statusCategory)}${renderSolvedOn(this, ticket, 'thread.solvedOn')}
         <p part="case-status-text">${this.t(`thread.caseStatus.${caseStatusOf(ticket.statusCategory)}`)}</p>
       </div>
     </header>`;
