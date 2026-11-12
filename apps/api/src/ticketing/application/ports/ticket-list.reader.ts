@@ -63,6 +63,8 @@ export interface TicketListCriteria {
   /** The order: `newest` when it is not given. `triage` is priority, then the nearest due instant of a running SLA clock, then the longest wait (ADR-0058 §4); `due` is that due instant alone (ADR-0074 §1). */
   readonly sort?: TicketSort;
   readonly priorities?: readonly TicketPriority[];
+  /** The tickets that came from ANY of these sources (`Ticket.source`). Filters, never orders. Empty: none. */
+  readonly sources?: readonly TicketSource[];
   /** The tickets whose topic is one of these (ADR-0042: topics alone, or with their subtopics). Empty: none. */
   readonly topicIds?: readonly string[];
   /** The tickets whose snapshot of the customer has this company (ADR-0032, updated): the history of a company. */

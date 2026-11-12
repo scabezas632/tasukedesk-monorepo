@@ -4792,6 +4792,15 @@ export const SearchTicketsRequestPriorityItem = {
   URGENT: 'URGENT',
 } as const;
 
+export type SearchTicketsRequestSourceItem = typeof SearchTicketsRequestSourceItem[keyof typeof SearchTicketsRequestSourceItem];
+
+
+export const SearchTicketsRequestSourceItem = {
+  WEB: 'WEB',
+  EMAIL: 'EMAIL',
+  API: 'API',
+} as const;
+
 export type SearchTicketsRequestStatusCategoryItem = typeof SearchTicketsRequestStatusCategoryItem[keyof typeof SearchTicketsRequestStatusCategoryItem];
 
 
@@ -4868,6 +4877,11 @@ export interface SearchTicketsRequest {
      */
   q: string;
   slaAtRisk?: boolean;
+  /**
+     * @minItems 1
+     * @maxItems 20
+     */
+  source?: SearchTicketsRequestSourceItem[];
   /**
      * @minItems 1
      * @maxItems 20
@@ -8352,6 +8366,11 @@ priority?: TicketsListPriorityItem[];
 /**
  * @minItems 1
  * @maxItems 20
+ */
+source?: TicketsListSourceItem[];
+/**
+ * @minItems 1
+ * @maxItems 20
  * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
  */
 topicId?: string[];
@@ -8423,6 +8442,15 @@ export const TicketsListPriorityItem = {
   NORMAL: 'NORMAL',
   HIGH: 'HIGH',
   URGENT: 'URGENT',
+} as const;
+
+export type TicketsListSourceItem = typeof TicketsListSourceItem[keyof typeof TicketsListSourceItem];
+
+
+export const TicketsListSourceItem = {
+  WEB: 'WEB',
+  EMAIL: 'EMAIL',
+  API: 'API',
 } as const;
 
 export type TicketsListTopicScope = typeof TicketsListTopicScope[keyof typeof TicketsListTopicScope];
@@ -8503,6 +8531,11 @@ priority?: TicketsStatusCountsPriorityItem[];
 /**
  * @minItems 1
  * @maxItems 20
+ */
+source?: TicketsStatusCountsSourceItem[];
+/**
+ * @minItems 1
+ * @maxItems 20
  * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
  */
 topicId?: string[];
@@ -8557,6 +8590,15 @@ export const TicketsStatusCountsPriorityItem = {
   NORMAL: 'NORMAL',
   HIGH: 'HIGH',
   URGENT: 'URGENT',
+} as const;
+
+export type TicketsStatusCountsSourceItem = typeof TicketsStatusCountsSourceItem[keyof typeof TicketsStatusCountsSourceItem];
+
+
+export const TicketsStatusCountsSourceItem = {
+  WEB: 'WEB',
+  EMAIL: 'EMAIL',
+  API: 'API',
 } as const;
 
 export type TicketsStatusCountsTopicScope = typeof TicketsStatusCountsTopicScope[keyof typeof TicketsStatusCountsTopicScope];

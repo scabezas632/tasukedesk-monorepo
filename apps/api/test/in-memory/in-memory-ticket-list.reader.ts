@@ -127,6 +127,7 @@ export class InMemoryTicketListReader implements TicketListReader {
       .filter((s) => criteria.number === undefined || s.number === criteria.number)
       .filter((s) => criteria.imported === undefined || (s.importedFrom === criteria.imported.from && s.source === 'EMAIL' && s.externalId === criteria.imported.externalId))
       .filter((s) => criteria.priorities === undefined || criteria.priorities.includes(s.priority))
+      .filter((s) => criteria.sources === undefined || criteria.sources.includes(s.source))
       .filter((s) => topics === undefined || (s.topicId !== null && topics.includes(s.topicId)))
       .filter((s) => tags === undefined || s.tagIds.some((id) => tags.includes(id)))
       .filter((s) => companyTags === undefined || this.tickets.companyTagIdsOf(s.id).some((id) => companyTags.includes(id)))

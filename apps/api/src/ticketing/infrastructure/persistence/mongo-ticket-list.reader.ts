@@ -90,6 +90,8 @@ export function ticketListFilter(criteria: Omit<TicketListCriteria, 'limit'> & {
   if (criteria.imported !== undefined) clauses.push({ source: 'EMAIL', externalId: { $eq: criteria.imported.externalId, $type: 'string' }, importedFrom: criteria.imported.from });
   // The rank is what the priority indexes hold: asking for it keeps them usable; the priority itself states what the rank means.
   if (criteria.priorities !== undefined) clauses.push({ priorityRank: anyOf(criteria.priorities.map((priority) => PRIORITY_RANK[priority])), priority: anyOf(criteria.priorities) });
+  // Where the tickets came from: a residual filter of three values, within what the indexes of the scope and the other filters already narrowed (no index of its own).
+  if (criteria.sources !== undefined) clauses.push({ source: anyOf(criteria.sources) });
   if (criteria.topicIds !== undefined) {
     // ADR-0042: topics alone, or with their subtopics.
     const topicIds = binariesOf(criteria.topicIds);

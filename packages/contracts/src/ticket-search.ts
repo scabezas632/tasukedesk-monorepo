@@ -33,6 +33,7 @@ export const searchTicketsRequestSchema = z
     statusId: list.statusId,
     assignee: list.assignee,
     priority: list.priority,
+    source: list.source,
     topicId: list.topicId,
     topicScope: list.topicScope,
     tagId: list.tagId,

@@ -4,7 +4,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { isStatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { importedExternalId } from '../domain/ticket.js';
-import { ImportSystem, isTicketPriority } from '../domain/ticket-vocabulary.js';
+import { ImportSystem, isTicketPriority, isTicketSource } from '../domain/ticket-vocabulary.js';
 import { InvalidTicketQueryError, TicketListNotAllowedError } from '../domain/ticketing.errors.js';
 import type { EscalatedTicketsReader } from './ports/escalated-tickets.reader.js';
 import type { StatusDirectory } from './ports/status.directory.js';
@@ -64,6 +64,8 @@ export interface TicketListFilterQuery {
   /** ADR-0078 §5: the number an imported ticket had in Zendesk (`12345`): the ticket imported from Zendesk with it. */
   readonly zendeskNumber?: string;
   readonly priorities?: readonly string[];
+  /** Where the tickets came from (`WEB`, `EMAIL`, `API`): any of them. */
+  readonly sources?: readonly string[];
   readonly topicIds?: readonly string[];
   /** ADR-0042: `subtree` lists the tickets of each topic AND of every topic under it; `topic` (the default) only the ones of those topics. Needs a topic. */
   readonly topicScope?: string;
@@ -176,6 +178,8 @@ export class TicketListFilters {
     if (query.zendeskNumber !== undefined && zendeskKey === undefined) return Err(new InvalidTicketQueryError('zendeskNumber'));
     const priorities = query.priorities === undefined ? undefined : valuesOf(query.priorities, (text) => (isTicketPriority(text) ? text : undefined));
     if (query.priorities !== undefined && priorities === undefined) return Err(new InvalidTicketQueryError('priority'));
+    const sources = query.sources === undefined ? undefined : valuesOf(query.sources, (text) => (isTicketSource(text) ? text : undefined));
+    if (query.sources !== undefined && sources === undefined) return Err(new InvalidTicketQueryError('source'));
     const topicIds = query.topicIds === undefined ? undefined : valuesOf(query.topicIds, canonicalUuid);
     if (query.topicIds !== undefined && topicIds === undefined) return Err(new InvalidTicketQueryError('topicId'));
     if (query.topicScope !== undefined && (topicIds === undefined || !TOPIC_SCOPES.has(query.topicScope))) return Err(new InvalidTicketQueryError('topicScope'));
@@ -198,6 +202,7 @@ export class TicketListFilters {
       ...(query.number === undefined ? {} : { number: query.number }),
       ...(zendeskKey === undefined ? {} : { imported: { from: ImportSystem.ZENDESK, externalId: zendeskKey } }),
       ...(priorities === undefined ? {} : { priorities }),
+      ...(sources === undefined ? {} : { sources }),
       ...(topicIds === undefined ? {} : { topicIds }),
       ...(companyId === undefined ? {} : { companyId }),
       ...(contactId === undefined ? {} : { contactId }),

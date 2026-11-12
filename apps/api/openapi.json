@@ -9233,6 +9233,19 @@
           "slaAtRisk": {
             "type": "boolean"
           },
+          "source": {
+            "items": {
+              "enum": [
+                "WEB",
+                "EMAIL",
+                "API"
+              ],
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          },
           "statusCategory": {
             "items": {
               "enum": [
@@ -36553,6 +36566,24 @@
           },
           {
             "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "WEB",
+                  "EMAIL",
+                  "API"
+                ],
+                "type": "string"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
             "name": "topicId",
             "required": false,
             "schema": {
@@ -37035,6 +37066,24 @@
                   "NORMAL",
                   "HIGH",
                   "URGENT"
+                ],
+                "type": "string"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "WEB",
+                  "EMAIL",
+                  "API"
                 ],
                 "type": "string"
               },

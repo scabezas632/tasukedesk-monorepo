@@ -27,6 +27,7 @@ describe('searchTicketsRequestSchema (POST /v1/tickets/search, ADR-0082 §5: a r
       statusId: ID,
       assignee: ['me', 'unassigned', ID],
       priority: ['HIGH'],
+      source: ['EMAIL', 'API'],
       topicId: [ID],
       topicScope: 'subtree',
       tagId: [ID],

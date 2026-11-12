@@ -184,6 +184,15 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       expect(await idsOf({ statusCategories: ['NEW', 'OPEN'], ownerTeamIds: [TEAM, OTHER_TEAM] })).toEqual(new Set([urgentMine, highFree, normalMine, urgentGrace, highOpen]));
     });
 
+    // Where the tickets came from (`Ticket.source`): any of the sources asked for.
+    it('lists the tickets of any of the sources asked for, with the other filters', async () => {
+      const [web, email, api] = [await seed({ source: 'WEB', assigneeId: ADA }), await seed({ source: 'EMAIL', assigneeId: null }), await seed({ source: 'API', assigneeId: ADA })];
+      const idsOf = async (query: Omit<ListTicketsQuery, 'actor'>) => new Set(expectOk(await run(ada, query)).items.map((i) => i.id));
+      expect(await idsOf({ sources: ['EMAIL'] })).toEqual(new Set([email]));
+      expect(await idsOf({ sources: ['WEB', 'API'] })).toEqual(new Set([web, api]));
+      expect(await idsOf({ sources: ['WEB', 'EMAIL'], assignees: ['me'] })).toEqual(new Set([web]));
+    });
+
     it('hands the query each value once, in canonical form, "me" read as the agent who asks', async () => {
       const asked = vi.spyOn(reader, 'page');
       await run(ada, { ownerTeamIds: [TEAM, TEAM.toUpperCase()], assignees: ['me', ADA.toUpperCase(), 'unassigned', 'unassigned'], priorities: ['HIGH', 'HIGH'], statusCategories: ['NEW', 'NEW'] });
@@ -195,6 +204,8 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       ['a status category outside the six, among several', { statusCategories: ['OPEN', 'DISCARDED'] }, 'statusCategory'],
       ['an assignee that is neither, among several', { assignees: ['me', 'ada'] }, 'assignee'],
       ['a priority outside the four, among several', { priorities: ['HIGH', 'CRITICAL'] }, 'priority'],
+      ['a source that is not an intake source, among several', { sources: ['WEB', 'SLACK'] }, 'source'],
+      ['an empty list of sources', { sources: [] }, 'source'],
       ['a topic that is not an id, among several', { topicIds: [OTHER_TEAM, 'billing'] }, 'topicId'],
       ['an empty list of a filter', { priorities: [] }, 'priority'],
       ['more than 20 values of a filter', { topicIds: Array.from({ length: 21 }, (_, i) => `00000000-0000-7000-8000-${String(i).padStart(12, '0')}`) }, 'topicId'],

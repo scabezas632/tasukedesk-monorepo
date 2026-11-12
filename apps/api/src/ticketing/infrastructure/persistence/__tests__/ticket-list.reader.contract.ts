@@ -223,6 +223,16 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         for (const criteria of none) expect(await page(criteria)).toEqual([]);
       });
 
+      // Where the tickets came from (`Ticket.source`): any of the sources asked for, with the other filters; none of them is nothing.
+      it('narrows by the sources of the tickets: any of them, every other filter at once', async () => {
+        const [web, email, api] = [await seed({ source: 'WEB', assigneeId: ADA }), await seed({ source: 'EMAIL', assigneeId: null }), await seed({ source: 'API', assigneeId: ADA })];
+        const ofIds = async (criteria: Partial<TicketListCriteria>) => new Set(await page(criteria));
+        expect(await ofIds({ sources: ['EMAIL'] })).toEqual(new Set([email]));
+        expect(await ofIds({ sources: ['WEB', 'API'] })).toEqual(new Set([web, api]));
+        expect(await ofIds({ sources: ['WEB', 'EMAIL'], assignees: ['UNASSIGNED'] })).toEqual(new Set([email]));
+        expect(await page({ sources: [] })).toEqual([]);
+      });
+
       it('pages a list filtered by several values with the cursor, every ticket once and in order', async () => {
         const wanted: string[] = [];
         for (let i = 0; i < 7; i += 1) {

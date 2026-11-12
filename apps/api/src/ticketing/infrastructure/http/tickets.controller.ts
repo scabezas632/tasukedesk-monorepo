@@ -175,7 +175,7 @@ export class TicketsController {
 
   /**
    * The tickets an agent may see, a page at a time (docs/04 "Consultas"): the personal inbox, the queue of a team, a queue by status category or by status (a column of the
-   * board, ADR-0064), by priority or by topic (each of those filters but the status takes several values, `?priority=HIGH&priority=URGENT`: any of them, and every filter
+   * board, ADR-0064), by priority, by source or by topic (each of those filters but the status takes several values, `?priority=HIGH&priority=URGENT`: any of them, and every filter
    * given), the exact number, the number of an imported ticket in Zendesk (`zendeskNumber`, ADR-0078 §5), (`discarded=true`) the discarded tickets, (`breached=true`, ADR-0058 §4) the breached ones, (`slaAtRisk=true`, ADR-0074 §1) the ones at risk or
    * breached and (`syncRole`, ADR-0074 §1) the ones in the holder of a sync role. The order is `sort`: `newest` (the default), `oldest`, `priority`
    * (URGENT first), `triage` (priority, then the nearest SLA due instant, then the longest wait) or `due` (the nearest SLA due instant), each with cursors of its own: a cursor of another sort is a 422. What an agent may see is decided in the query, and the filters only take tickets away from it.
@@ -198,6 +198,7 @@ export class TicketsController {
         ...(query.number === undefined ? {} : { number: query.number }),
         ...(query.zendeskNumber === undefined ? {} : { zendeskNumber: query.zendeskNumber }), // ADR-0078 §5
         ...(query.priority === undefined ? {} : { priorities: query.priority }),
+        ...(query.source === undefined ? {} : { sources: query.source }),
         ...(query.topicId === undefined ? {} : { topicIds: query.topicId }),
         ...(query.topicScope === undefined ? {} : { topicScope: query.topicScope }),
         ...(query.tagId === undefined ? {} : { tagIds: query.tagId }), // ADR-0091 §4
@@ -237,6 +238,7 @@ export class TicketsController {
         ...(body.statusId === undefined ? {} : { statusId: body.statusId }),
         ...(body.assignee === undefined ? {} : { assignees: body.assignee }),
         ...(body.priority === undefined ? {} : { priorities: body.priority }),
+        ...(body.source === undefined ? {} : { sources: body.source }),
         ...(body.topicId === undefined ? {} : { topicIds: body.topicId }),
         ...(body.topicScope === undefined ? {} : { topicScope: body.topicScope }),
         ...(body.tagId === undefined ? {} : { tagIds: body.tagId }), // ADR-0091 §4
@@ -281,6 +283,7 @@ export class TicketsController {
         ...(query.number === undefined ? {} : { number: query.number }),
         ...(query.zendeskNumber === undefined ? {} : { zendeskNumber: query.zendeskNumber }), // ADR-0078 §5
         ...(query.priority === undefined ? {} : { priorities: query.priority }),
+        ...(query.source === undefined ? {} : { sources: query.source }),
         ...(query.topicId === undefined ? {} : { topicIds: query.topicId }),
         ...(query.topicScope === undefined ? {} : { topicScope: query.topicScope }),
         ...(query.tagId === undefined ? {} : { tagIds: query.tagId }), // ADR-0091 §4

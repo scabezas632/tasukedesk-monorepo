@@ -581,6 +581,12 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
         expect(listTicketsQuerySchema.parse({ companyId: ID, contactId: OTHER })).toEqual({ companyId: ID, contactId: OTHER });
       });
 
+      // Where the tickets came from (`Ticket.source`): one source or several, like the other multi-value filters.
+      it('takes one source or several, without repeats', () => {
+        expect(listTicketsQuerySchema.parse({ source: 'EMAIL' }).source).toEqual(['EMAIL']);
+        expect(listTicketsQuerySchema.parse({ source: ['WEB', 'API', 'WEB'] }).source).toEqual(['WEB', 'API']);
+      });
+
       it.each([['newest'], ['oldest'], ['priority'], ['triage']])('takes the sort %s', (sort) => {
         expect(listTicketsQuerySchema.parse({ sort }).sort).toBe(sort);
       });
@@ -605,6 +611,8 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
         ['a Zendesk number with its key prefix', { zendeskNumber: 'zendesk:12345' }],
         ['a Zendesk number with zeros in front', { zendeskNumber: '012345' }],
         ['a breached flag that is not true or false', { breached: 'yes' }],
+        ['a source that is not an intake source', { source: 'SLACK' }],
+        ['a source in lower case', { source: 'email' }],
       ])('refuses %s', (_, query) => {
         expect(listTicketsQuerySchema.safeParse(query).success).toBe(false);
       });

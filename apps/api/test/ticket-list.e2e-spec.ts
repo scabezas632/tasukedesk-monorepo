@@ -373,6 +373,21 @@ describe('tickets through the app: the list', () => {
       expect(await pageOf(w.agent(w.sam), '?priority=HIGH&priority=URGENT')).toEqual({ items: [], nextCursor: null });
     });
 
+    // Where the tickets came from (`Ticket.source`): a backend's ticket is API, the customer's own (the widget) is WEB.
+    it('narrows the list and the counts by the source of the tickets, and refuses one that is not an intake source', async () => {
+      const fromApi = await open();
+      w.clock.advance({ minutes: 1 });
+      const fromWidget = ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+      expect(idsOf(await pageOf(w.agent(w.ada), '?source=API'))).toEqual([fromApi]);
+      expect(idsOf(await pageOf(w.agent(w.ada), '?source=WEB'))).toEqual([fromWidget]);
+      expect(idsOf(await pageOf(w.agent(w.ada), '?source=WEB&source=API'))).toEqual([fromWidget, fromApi]);
+      expect(await pageOf(w.agent(w.ada), '?source=EMAIL')).toEqual({ items: [], nextCursor: null });
+      const statusNew = await statusOf('NEW');
+      const counted = await w.as(w.http.get(`/v1/tickets/status-counts?productId=${w.productA}&statusIds=${statusNew}&source=WEB`), w.agent(w.ada)).expect(200);
+      expect((counted.body as { counts: Array<{ count: number }> }).counts[0]?.count).toBe(1);
+      expect(w.problem(await list(w.agent(w.ada), '?source=SLACK').expect(422))).toMatchObject({ code: 'VALIDATION_FAILED', status: 422 });
+    });
+
     it('pages a list of several values with its cursor, every ticket once', async () => {
       const made = await openMany(3);
       const query = `?assignee=me&assignee=unassigned&statusCategory=NEW&statusCategory=OPEN&limit=2`;

@@ -510,7 +510,7 @@ function withoutRepeats(values: readonly unknown[]): unknown[] {
 /**
  * The filters of `GET /v1/tickets` (docs/04 "Consultas"): the personal inbox (`assignee=me`), the queue nobody has taken
  * (`assignee=unassigned`), the queue of a team, the tickets of a status category. They only take tickets away from what the agent may
- * see, which the API decides. `ownerTeamId`, `statusCategory`, `assignee`, `priority`, `topicId`, `tagId` and `companyTagId` take several values each (`oneOrMany`): a ticket matches one of
+ * see, which the API decides. `ownerTeamId`, `statusCategory`, `assignee`, `priority`, `source`, `topicId`, `tagId` and `companyTagId` take several values each (`oneOrMany`): a ticket matches one of
  * the values of a filter (OR) and every filter given (AND). A query string is text, so `limit` is read as a number; a page is 1 to 100 tickets (25 when it is not
  * given). The order is `sort` (newest first by default) and `cursor` is whatever the previous page answered as `nextCursor`, for the same sort. STRICT: a parameter
  * nobody declared is refused, not ignored.
@@ -543,6 +543,8 @@ export const listTicketsQuerySchema = z.strictObject({
    */
   zendeskNumber: z.string().regex(/^[1-9][0-9]{0,18}$/).optional(),
   priority: oneOrMany(priority).optional(),
+  /** Where the tickets came from (`WEB`: the widget, `EMAIL`, `API`): any of these sources. Optional: a client that does not send it lists as before. */
+  source: oneOrMany(source).optional(),
   topicId: oneOrMany(id).optional(),
   /**
    * ADR-0042: what the filter by topic takes. `topic` (the default) lists the tickets of those topics alone; `subtree` also the tickets of every topic under each of them (its subtopics, archived
