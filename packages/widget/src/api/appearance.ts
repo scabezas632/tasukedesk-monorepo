@@ -7,10 +7,16 @@ export interface AppearanceSource {
   readonly productKey: string;
 }
 
-type Listener = (appearance: PublicWidgetAppearance) => void;
+/**
+ * The appearance as the widget keeps it: the SDK's, plus the product's name when the API sends it (ADR-0107 point 21: the text of the logo, and the header's
+ * fallback). Read as optional: an API that does not send it yet leaves it out.
+ */
+export type WidgetAppearance = PublicWidgetAppearance & { readonly productName?: string };
+
+type Listener = (appearance: WidgetAppearance) => void;
 
 interface Kept {
-  readonly appearance: PublicWidgetAppearance;
+  readonly appearance: WidgetAppearance;
   readonly etag: string | undefined;
 }
 
@@ -26,6 +32,8 @@ const ROLES = ['accent', 'accentInk', 'ink', 'surface', 'edge', 'headerBackgroun
 const THEMES = ['light', 'dark', 'auto'] as const;
 const VARIANTS = ['case', 'chat'] as const;
 const FONTS = ['brand', 'host'] as const;
+/** A product name longer than this is not one the API sends (products are named in one line). */
+const MAX_PRODUCT_NAME = 200;
 
 const entries = new Map<string, Entry>();
 
@@ -58,9 +66,10 @@ function logoOf(value: unknown): string | null | undefined {
 
 /**
  * A resolved appearance as `GET /v1/widget/appearance` answers it, checked field by field, or `undefined`. Its colours and radius are written into a style
- * sheet, so nothing that is not a six-digit hex colour or a whole radius of 0–24 gets through; unknown fields are dropped.
+ * sheet, so nothing that is not a six-digit hex colour or a whole radius of 0–24 gets through; unknown fields are dropped. `productName` is optional: one that
+ * is not a line of text is left out, and the rest of the appearance still applies.
  */
-export function parseAppearance(value: unknown): PublicWidgetAppearance | undefined {
+export function parseAppearance(value: unknown): WidgetAppearance | undefined {
   if (!isRecord(value) || !isRecord(value['colors']) || !isRecord(value['logo'])) return undefined;
   const light = paletteOf(value['colors']['light']);
   const dark = paletteOf(value['colors']['dark']);
@@ -70,7 +79,14 @@ export function parseAppearance(value: unknown): PublicWidgetAppearance | undefi
   if (light === undefined || dark === undefined || lightLogo === undefined || darkLogo === undefined) return undefined;
   if (typeof radius !== 'number' || !Number.isInteger(radius) || radius < 0 || radius > 24) return undefined;
   if (!oneOf(FONTS, font) || !oneOf(VARIANTS, variant) || !oneOf(THEMES, theme) || typeof tasu !== 'boolean' || typeof seal !== 'boolean') return undefined;
-  return { colors: { light, dark }, font, logo: { light: lightLogo, dark: darkLogo }, radius, seal, tasu, theme, variant };
+  const productName = productNameOf(value['productName']);
+  return { colors: { light, dark }, font, logo: { light: lightLogo, dark: darkLogo }, radius, seal, tasu, theme, variant, ...(productName === undefined ? {} : { productName }) };
+}
+
+function productNameOf(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const name = value.trim();
+  return name === '' || name.length > MAX_PRODUCT_NAME ? undefined : name;
 }
 
 /** Browser storage is a convenience: a private window, a blocked site or a full quota throws, and the widget carries on without it. */
@@ -128,7 +144,7 @@ async function revalidate(source: AppearanceSource, entry: Entry): Promise<boole
 }
 
 /** The appearance of a product known to this page or kept from an earlier visit, to paint at once (no flash of the defaults); `undefined` when there is none. */
-export function readAppearance(source: AppearanceSource): PublicWidgetAppearance | undefined {
+export function readAppearance(source: AppearanceSource): WidgetAppearance | undefined {
   return entryOf(source).kept?.appearance;
 }
 

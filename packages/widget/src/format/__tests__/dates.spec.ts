@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDay, formatDayTime, formatShortDay } from '../dates.js';
+import { formatDay, formatDayTime, formatShortDay, formatTime } from '../dates.js';
 
 const at = '2026-10-12T12:14:00.000Z';
 
@@ -34,5 +34,11 @@ describe('formatShortDay (the list: the day without the year when it is this yea
 
   it('writes nothing for a value that is not a date', () => {
     expect(formatShortDay('nope', 'es', now, 'UTC')).toBe('');
+  });
+
+  it('writes the time of a chat bubble alone, on the clock of each language', () => {
+    expect(formatTime(at, 'es', 'UTC')).toBe('12:14');
+    expect(formatTime(at, 'en', 'UTC')).toBe('12:14 PM');
+    expect(formatTime('not a date', 'es')).toBe('');
   });
 });

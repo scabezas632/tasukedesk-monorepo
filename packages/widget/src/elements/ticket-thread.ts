@@ -4,10 +4,11 @@ import { live } from 'lit/directives/live.js';
 import type { Attachment, CustomerTicketView, CustomerTicketViewMessagesItem } from '@tasuke/sdk';
 import { errorKeyOf } from '../api/error-copy.js';
 import { formatBytes } from '../format/bytes.js';
-import { formatDayTime, formatShortDay } from '../format/dates.js';
+import { formatDay, formatDayTime, formatShortDay, formatTime } from '../format/dates.js';
 import { es } from '../i18n/messages.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { theme } from '../theme/theme.js';
+import { send as sendIcon, speech } from './icons.js';
 import { inlineIdsOf, inlineImageIdsOf, markdownOf, renderMarkdown } from './message-body.js';
 import { renderSeal } from './seal.js';
 import { renderState } from './state-view.js';
@@ -40,6 +41,13 @@ const MAX_REPLY = 20_000;
  * `letter-file`, `file-download`, `file-size`, `file-expired`, `file-error`, `link`, `inline-image`, `inline-image-label`, `inline-file`, `thread-foot`, `notice`,
  * `reply-button`, `reply`, `reply-head`, `reply-context`, `reply-quote`, `reply-quote-head`, `reply-quote-body`, `reply-input`, `reply-actions`, `cancel`, `send`,
  * `state`, `tasu`.
+ *
+ * `variant="chat"` (ADR-0107 point 16; the attribute, then the product, then `case`) changes only the messages and the reply: the messages are bubbles, the
+ * customer's on the right in the accent and Support's on the left on the surface, each with its time under it and a pill for each day; Support's last bubble of
+ * a run carries the product's logo (named by the product's name) or the Tasuke mark, only with the brand layer on, never a person. The reply is a composer always
+ * open at the foot: a labelled box and one send button named «Enviar respuesta» (no attachments: the customer attaches none). Everything else is as in `case`.
+ * Chat parts: `bubble-row`, `bubble`, `bubble-customer`, `bubble-support`, `bubble-body`, `bubble-time`, `bubble-mark` (with `logo` when it is the product's),
+ * `day`, `composer`, `composer-input`, and `notice` and `send` as in `case`.
  *
  * Each letter lists its files (ADR-0049 §4), downloaded through the API with the customer's token. An agent's MARKDOWN reply (ADR-0087 §8, Phase 8d) is
  * drawn from the subset with Lit templates only; its inline images are loaded the same way, as object URLs let go when the request changes or the element
@@ -383,6 +391,157 @@ export class TasukeTicketThread extends TasukeElement {
       [role='alert']:empty {
         display: none;
       }
+      /* ADR-0107 point 16, the chat variant: bubbles, the customer's on the right in the accent and Support's on the left on the surface. */
+      /* Positioned, so the hidden headings of the bubbles stay inside the scrolled body instead of overflowing the panel. */
+      .history.chat {
+        position: relative;
+        gap: var(--_space-2);
+      }
+      .day {
+        justify-self: center;
+        margin-block: var(--_space-2) var(--_space-1);
+        padding: var(--_space-1) var(--_space-3);
+        border-radius: 999px;
+        background: var(--_card);
+        box-shadow: var(--_elevation-flat);
+        color: var(--_muted);
+        font-size: 0.75rem;
+        font-weight: 700;
+      }
+      .bubble-row {
+        display: flex;
+        align-items: flex-end;
+        gap: var(--_space-2);
+        min-width: 0;
+      }
+      .bubble-row.customer {
+        justify-content: flex-end;
+      }
+      .bubble-stack {
+        display: grid;
+        justify-items: start;
+        gap: var(--_space-1);
+        min-width: 0;
+        max-width: min(85%, 34rem);
+      }
+      .bubble-row.customer .bubble-stack {
+        justify-items: end;
+      }
+      /* The product's radius at its default makes the 16 px of the board; the tail corner is 4 px, or square on a square product. */
+      .bubble {
+        --_bubble-radius: min(16px, var(--_radius-card));
+        --_bubble-tail: min(4px, var(--_bubble-radius));
+        display: grid;
+        gap: var(--_space-2);
+        min-width: 0;
+        max-width: 100%;
+        padding: var(--_space-2) var(--_space-3);
+        overflow-wrap: anywhere;
+      }
+      .bubble.customer {
+        border-radius: var(--_bubble-radius) var(--_bubble-radius) var(--_bubble-tail) var(--_bubble-radius);
+        background: var(--_accent);
+        color: var(--_accent-ink);
+      }
+      .bubble.support {
+        border-radius: var(--_bubble-radius) var(--_bubble-radius) var(--_bubble-radius) var(--_bubble-tail);
+        background: var(--_card);
+        color: var(--_ink);
+        box-shadow: var(--_elevation-flat);
+      }
+      .bubble .letter-body {
+        max-width: none;
+      }
+      /* On the accent, the files and links take the bubble's ink. */
+      .bubble.customer .file-download,
+      .bubble.customer .file-size,
+      .bubble.customer .file-expired,
+      .bubble.customer .inline-file,
+      .bubble.customer a {
+        color: inherit;
+      }
+      .bubble-time {
+        padding-inline: var(--_space-1);
+        color: var(--_muted);
+        font-size: 0.75rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .bubble-mark,
+      .mark-space {
+        flex: none;
+        width: 1.75rem;
+        height: 1.75rem;
+        /* level with the bubble, not with the time under it */
+        margin-bottom: calc(0.75rem * 1.5 + var(--_space-1));
+      }
+      /* On the header's fill: the logo the product made for its header reads here too, in either theme. */
+      .bubble-mark {
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        border-radius: 50%;
+        background: var(--_header-bg);
+        color: var(--_header-ink);
+      }
+      .bubble-mark svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .bubble-mark img {
+        max-width: 1.5rem;
+        max-height: 1.5rem;
+        object-fit: contain;
+      }
+      .bubble-mark .logo-light {
+        display: var(--_logo-light);
+      }
+      .bubble-mark .logo-dark {
+        display: var(--_logo-dark);
+      }
+      /* The composer, always open at the foot; docked in the launcher, as the foot of a case is. */
+      .composer {
+        display: grid;
+        gap: var(--_space-2);
+        margin-top: auto;
+      }
+      :host([layout='panel']) .composer {
+        position: sticky;
+        bottom: 0;
+        z-index: 1;
+        margin: auto calc(-1 * var(--_space-4)) calc(-1 * var(--_space-4));
+        padding: var(--_space-3) var(--_space-4) var(--_space-4);
+        background: var(--_ground);
+        box-shadow: 0 -1px 0 var(--_line);
+      }
+      .composer-row {
+        display: flex;
+        align-items: flex-end;
+        gap: var(--_space-2);
+      }
+      /* ADR-0107 point 13: 16 px, so iOS does not zoom; one line that grows with the text (see fit()) up to its max-height, then scrolls. */
+      .field .composer-row textarea {
+        flex: 1;
+        min-width: 0;
+        min-height: var(--_tap);
+        max-height: 10rem;
+        padding: var(--_space-2) var(--_space-4);
+        border-radius: calc(var(--_tap) / 2);
+        font-size: 1rem;
+        line-height: 1.5;
+        resize: none;
+        overflow-y: auto;
+      }
+      .composer .send {
+        flex: none;
+        width: var(--_tap);
+        min-width: var(--_tap);
+        padding: 0;
+        border-radius: 50%;
+      }
+      .composer .send svg {
+        width: 1.25rem;
+        height: 1.25rem;
+      }
     `,
   ];
 
@@ -456,6 +615,7 @@ export class TasukeTicketThread extends TasukeElement {
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
+    if (this.replying && this.chat) this.leaveReply(); // the chat has no reply view: its composer is always open (ADR-0107 point 16)
     if (!changed.has('ticketId')) return;
     this.leaveReply(); // another request (or none): its reply view is not this one's
     if (!this.ticketId?.trim()) this.reset();
@@ -476,6 +636,11 @@ export class TasukeTicketThread extends TasukeElement {
     this.releaseImages();
   }
 
+  /** The chat variant (ADR-0107 point 16): bubbles and an open composer in place of the cards and the reply view. */
+  private get chat(): boolean {
+    return this.variantOf === 'chat';
+  }
+
   private get inPanel(): boolean {
     return this.layout?.trim().toLowerCase() === 'panel';
   }
@@ -483,7 +648,7 @@ export class TasukeTicketThread extends TasukeElement {
   /** «Responder»: the reply view, with focus in its box. */
   private openReply(): void {
     const state = this.state;
-    if (state.kind !== 'ready' || this.replying) return;
+    if (state.kind !== 'ready' || this.replying || this.chat) return;
     this.replying = true;
     this.focusAfterUpdate = 'box';
     this.emit<{ ticketId: string }>('tasuke:reply-opened', { ticketId: state.ticket.id });
@@ -532,7 +697,7 @@ export class TasukeTicketThread extends TasukeElement {
       }
       this.state = { kind: 'ready', ticket };
       this.loadImages(ticket);
-      this.revealLast = !force && ticket.statusCategory === 'WAITING_CUSTOMER';
+      if (!force) this.revealLast = ticket.statusCategory === 'WAITING_CUSTOMER'; // a reload keeps what the reply asked for
       if (this.pendingFollowUp === ticket.id) this.notice = { kind: 'follow-up', number: ticket.number };
     } catch (error) {
       if (request === this.request) {
@@ -591,15 +756,16 @@ export class TasukeTicketThread extends TasukeElement {
     if (!this.revealLast) return;
     this.revealLast = false;
     // Scrolling, not focus: focus stays where the launcher put it (its back button), so a keyboard or screen reader user is not moved.
-    [...this.renderRoot.querySelectorAll<HTMLElement>('.letter')].at(-1)?.scrollIntoView({ block: 'start' });
+    [...this.renderRoot.querySelectorAll<HTMLElement>('.letter, .bubble-row')].at(-1)?.scrollIntoView({ block: 'start' });
   }
 
   private moveFocus(box: HTMLTextAreaElement | null): void {
     const target = this.focusAfterUpdate;
     if (target === 'box' && box !== null) {
       this.focusAfterUpdate = undefined;
-      if (this.inPanel) this.renderRoot.querySelector('[part~="reply"]')?.scrollIntoView({ block: 'start' }); // the view starts at its heading, not where the request was scrolled
-      box.focus({ preventScroll: this.inPanel });
+      const view = this.chat ? null : this.renderRoot.querySelector('[part~="reply"]');
+      if (this.inPanel) view?.scrollIntoView({ block: 'start' }); // the view starts at its heading, not where the request was scrolled
+      box.focus({ preventScroll: this.inPanel && view !== null });
     }
     const button = this.renderRoot.querySelector<HTMLElement>('[part~="reply-button"]');
     if (target === 'reply-button' && button !== null && !this.replying) {
@@ -626,7 +792,10 @@ export class TasukeTicketThread extends TasukeElement {
       const created = await api.reply(state.ticket.id, body);
       this.draft = '';
       const followUp = created.ticketId !== state.ticket.id;
-      this.closeReply(); // back on the request, with focus on «Responder» and the notice beside it
+      if (this.chat) {
+        this.focusAfterUpdate = 'box'; // the composer stays open: the customer may write again
+        this.revealLast = true; // and the bubble just sent shows
+      } else this.closeReply(); // back on the request, with focus on «Responder» and the notice beside it
       if (followUp) {
         this.pendingFollowUp = created.ticketId;
         this.ticketId = created.ticketId; // the reply opened a follow-up: the conversation continues there
@@ -659,6 +828,7 @@ export class TasukeTicketThread extends TasukeElement {
   }
 
   private renderTicket(ticket: CustomerTicketView): TemplateResult {
+    if (this.chat) return this.renderChat(ticket);
     return html`<div class="case-view" ?hidden=${this.replying}>
         ${this.renderCase(ticket)}
         <section class="history" part="letters" aria-labelledby="history-title">
@@ -697,7 +867,7 @@ export class TasukeTicketThread extends TasukeElement {
   /** «Responder» (or «Volver a escribir sobre esto» on a solved or closed request, ADR-0107 point 14), the notice of a reply just sent, and where the answer will be. */
   private renderFoot(ticket: CustomerTicketView): TemplateResult {
     const done = ticket.statusCategory === 'SOLVED' || ticket.statusCategory === 'CLOSED';
-    const notice = this.notice === undefined ? undefined : this.notice.kind === 'follow-up' ? this.t('thread.followUp', { number: this.notice.number }) : this.t('thread.sent');
+    const notice = this.noticeText();
     return html`<div class="foot" part="thread-foot">
       <p class="notice" part="notice" id="thread-notice" role="status">${notice ?? nothing}</p>
       <button type="button" class="action wide" part="reply-button" aria-describedby=${notice === undefined ? nothing : 'thread-notice'} @click=${() => this.openReply()}>
@@ -705,6 +875,111 @@ export class TasukeTicketThread extends TasukeElement {
       </button>
       <p class="hint">${ticket.statusCategory === 'CLOSED' ? this.t('thread.followUpHint') : this.t('thread.footHint')}</p>
     </div>`;
+  }
+
+  /** The words of the notice of a reply just sent, if any. */
+  private noticeText(): string | undefined {
+    if (this.notice === undefined) return undefined;
+    return this.notice.kind === 'follow-up' ? this.t('thread.followUp', { number: this.notice.number }) : this.t('thread.sent');
+  }
+
+  /** ADR-0107 point 16: the case card as in `case`, then the messages as bubbles, a pill for each day, and the composer at the foot. */
+  private renderChat(ticket: CustomerTicketView): TemplateResult {
+    const now = new Date();
+    const messages = ticket.messages;
+    return html`<div class="case-view">
+      ${this.renderCase(ticket)}
+      <section class="history chat" part="letters" aria-labelledby="history-title">
+        <h3 id="history-title" class="visually-hidden">${this.t('thread.letters')}</h3>
+        ${messages.length === 0
+          ? html`<p class="no-letters">${this.t('thread.noLetters')}</p>`
+          : messages.map((message, index) => {
+              const day = formatDay(message.createdAt, this.language);
+              const previous = messages[index - 1];
+              const newDay = previous === undefined || formatDay(previous.createdAt, this.language) !== day;
+              const next = messages[index + 1];
+              const lastOfRun = next === undefined || next.author !== message.author;
+              return html`${newDay
+                ? html`<p class="day" part="day"><time datetime=${message.createdAt}>${formatShortDay(message.createdAt, this.language, now)}</time></p>`
+                : nothing}${this.renderBubble(ticket.id, message, lastOfRun)}`;
+            })}
+      </section>
+      ${this.renderComposer(ticket)}
+    </div>`;
+  }
+
+  /** One message as a bubble, its author said to assistive technology only (no names shown, ADR-0107 point 10), and its time under it. */
+  private renderBubble(ticketId: string, message: CustomerTicketViewMessagesItem, lastOfRun: boolean): TemplateResult {
+    const support = message.author === 'SUPPORT';
+    const headingId = `letter-${message.id}`;
+    const inline = inlineIdsOf(markdownOf(message));
+    const listed = (message.attachments ?? []).filter((file) => !inline.has(file.id));
+    const failure = (attachmentId: string): string | undefined => this.failureOf(attachmentId);
+    const mark = support && this.brandOn ? (lastOfRun ? this.renderBubbleMark() : html`<span class="mark-space" aria-hidden="true"></span>`) : nothing;
+    return html`<div class="bubble-row ${support ? 'support' : 'customer'}" part="bubble-row">
+      ${mark}
+      <div class="bubble-stack">
+        <article class="bubble ${support ? 'support' : 'customer'}" part="bubble ${support ? 'bubble-support' : 'bubble-customer'}" aria-labelledby=${headingId}>
+          <h4 id=${headingId} class="visually-hidden">${support ? this.t('thread.support') : this.t('thread.you')}</h4>
+          ${this.renderBody(ticketId, message, 'bubble-body', failure)}${listed.length === 0 ? nothing : this.renderFiles(ticketId, listed, failure)}
+        </article>
+        <time class="bubble-time" part="bubble-time" datetime=${message.createdAt}>${formatTime(message.createdAt, this.language)}</time>
+      </div>
+    </div>`;
+  }
+
+  /**
+   * The mark beside Support's bubbles (ADR-0107 point 16), drawn only with the brand layer on: the product's logo of the current theme, named by the product's
+   * name when the API sends it, else the Tasuke mark. Never a person.
+   */
+  private renderBubbleMark(): TemplateResult {
+    const logo = this.logo;
+    if (logo === undefined) return html`<span class="bubble-mark" part="bubble-mark" aria-hidden="true">${speech('')}</span>`;
+    const name = this.productName;
+    const alt = name ?? '';
+    const pictures =
+      logo.light === logo.dark
+        ? html`<img src=${logo.light} alt=${alt} decoding="async" />`
+        : html`<img class="logo-light" src=${logo.light} alt=${alt} decoding="async" /><img class="logo-dark" src=${logo.dark} alt=${alt} decoding="async" />`;
+    return html`<span class="bubble-mark" part="bubble-mark logo" aria-hidden=${name === undefined ? 'true' : nothing}>${pictures}</span>`;
+  }
+
+  /**
+   * ADR-0107 point 16: the reply of the chat, always open at the foot. The notice of a reply just sent, a labelled box of 16 px and one button named «Enviar
+   * respuesta» («Enviando…» while it sends). The customer attaches no files. On a closed request the hint says the reply opens a follow-up (ADR-0035 §2).
+   */
+  private renderComposer(ticket: CustomerTicketView): TemplateResult {
+    const fieldError = this.replyError?.field === true ? this.replyError.key : undefined;
+    const formError = this.replyError?.field === false ? this.replyError.key : undefined;
+    const notice = this.noticeText();
+    return html`<form class="composer" part="composer" novalidate aria-label=${this.t('thread.reply')} @submit=${(event: Event) => void this.send(event)}>
+      <p class="notice" part="notice" id="thread-notice" role="status">${notice ?? nothing}</p>
+      <div class="field">
+        <label for="reply" class="visually-hidden">${this.t('thread.replyLabel')}</label>
+        <div class="composer-row">
+          <textarea
+            id="reply"
+            part="composer-input"
+            rows="1"
+            maxlength=${MAX_REPLY}
+            placeholder=${this.t('thread.composerPlaceholder')}
+            aria-describedby="reply-hint reply-error"
+            aria-invalid=${fieldError === undefined ? 'false' : 'true'}
+            .value=${live(this.draft)}
+            @input=${(event: Event) => {
+              this.draft = (event.target as HTMLTextAreaElement).value;
+              fit(event.target as HTMLTextAreaElement);
+            }}
+          ></textarea>
+          <button type="submit" class="action send" part="send" aria-label=${this.sending ? this.t('thread.sending') : this.t('thread.send')} aria-disabled=${this.sending ? 'true' : 'false'}>
+            ${sendIcon('')}
+          </button>
+        </div>
+        <p class="hint" id="reply-hint">${ticket.statusCategory === 'CLOSED' ? this.t('thread.followUpHint') : this.t('thread.replyHint')}</p>
+        <p class="field-error" id="reply-error">${fieldError === undefined ? nothing : this.t(fieldError)}</p>
+      </div>
+      <p class="field-error" role="alert">${formError === undefined ? nothing : this.t(formError)}</p>
+    </form>`;
   }
 
   /** A message's words: as text, or drawn from the markdown subset for an agent's MARKDOWN reply. */

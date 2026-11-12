@@ -15,3 +15,4 @@ export const speech = (className: string): TemplateResult =>
 export const clock = (className: string): TemplateResult => icon(className, svg`<circle cx="10" cy="10" r="7.25" /><path d="M10 6v4.25l2.75 1.75" />`);
 export const check = (className: string): TemplateResult => icon(className, svg`<path d="M4.5 10.5l3.5 3.5 7.5-8" />`);
 export const plus = (className: string): TemplateResult => icon(className, svg`<path d="M10 4.5v11M4.5 10h11" />`);
+export const send = (className: string): TemplateResult => icon(className, svg`<path d="M10 16V4.5M5 9.5l5-5 5 5" />`);

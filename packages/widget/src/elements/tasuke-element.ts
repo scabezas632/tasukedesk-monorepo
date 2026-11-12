@@ -1,7 +1,8 @@
 import { LitElement } from 'lit';
 import type { PropertyDeclarations, PropertyValues } from 'lit';
-import type { PublicWidgetAppearance, WidgetFont, WidgetVariant } from '@tasuke/sdk';
+import type { WidgetFont, WidgetVariant } from '@tasuke/sdk';
 import { readAppearance, watchAppearance } from '../api/appearance.js';
+import type { WidgetAppearance } from '../api/appearance.js';
 import { widgetApiFor } from '../api/widget-api.js';
 import type { WidgetApi } from '../api/widget-api.js';
 import type { GetToken } from '../api/token-source.js';
@@ -74,8 +75,10 @@ export abstract class TasukeElement extends LitElement {
    */
   declare theme: string | undefined;
   /** The resolved appearance of the product, once known (from this page, an earlier visit, or the read). */
-  declare protected appearance: PublicWidgetAppearance | undefined;
+  declare protected appearance: WidgetAppearance | undefined;
 
+  /** The bundled face was asked for in this mount: a face the document refused is asked for again on a later mount, never on every render. */
+  private brandFontAsked = false;
   private connectedApi: WidgetApi | undefined;
   private appearanceKey: string | undefined;
   private stopWatching: (() => void) | undefined;
@@ -121,6 +124,11 @@ export abstract class TasukeElement extends LitElement {
     return { light: light ?? dark, dark };
   }
 
+  /** The product's name, when the API sends it (ADR-0107 point 21): the text of its logo, and the header's mark when there is neither logo nor brand layer. */
+  get productName(): string | undefined {
+    return this.appearance?.productName;
+  }
+
   t(key: MessageKey, params?: Readonly<Record<string, string>>): string {
     return translate(this.language, key, params);
   }
@@ -130,6 +138,7 @@ export abstract class TasukeElement extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
+    this.brandFontAsked = false;
     if (this.hasUpdated) this.watchAppearance(); // back in the page: the first update watches otherwise
   }
 
@@ -174,7 +183,10 @@ export abstract class TasukeElement extends LitElement {
   protected override updated(changed: PropertyValues<this>): void {
     super.updated(changed);
     const font = this.fontOf;
-    if (font === 'brand' && this.appearanceKey !== undefined) registerBrandFont();
+    if (font === 'brand' && this.appearanceKey !== undefined && !this.brandFontAsked) {
+      this.brandFontAsked = true;
+      registerBrandFont();
+    }
     if (!(changed as PropertyValues).has('appearance') && !changed.has('font')) return; // `appearance` is protected: not a key of `this` from outside
     if (!(this.renderRoot instanceof ShadowRoot)) return;
     const css = [this.appearance === undefined ? '' : appearanceCss(this.appearance), fontCss(font)].filter((rule) => rule !== '').join('\n');

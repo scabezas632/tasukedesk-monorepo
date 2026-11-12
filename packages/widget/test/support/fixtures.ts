@@ -18,6 +18,8 @@ export interface HostOptions {
   readonly colorTheme?: string;
   /** The value of the `font` attribute of the launcher (`brand` or `host`); left out, no attribute. */
   readonly font?: string;
+  /** The value of the `variant` attribute of the launcher (`case` or `chat`); left out, no attribute. */
+  readonly variant?: string;
   /** The real API of the stack (W5e) and the product to talk to, across origins; left out, the fake of the host, on its own origin. */
   readonly api?: { readonly url: string; readonly productId: string };
 }
@@ -67,6 +69,7 @@ export const test = base.extend<{ host: WidgetHost }, { realStack: RealStack }>(
         if (options.theme === true) query.set('theme', '1');
         if (options.colorTheme !== undefined) query.set('colorTheme', options.colorTheme);
         if (options.font !== undefined) query.set('font', options.font);
+        if (options.variant !== undefined) query.set('variant', options.variant);
         if (options.api !== undefined) {
           query.set('api', options.api.url);
           query.set('product', options.api.productId);

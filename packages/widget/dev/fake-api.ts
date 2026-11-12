@@ -55,8 +55,19 @@ export interface FakeApiOptions {
   /** The active topics of the product, by level and name (ADR-0042), as `GET /v1/me/topics` answers them. */
   readonly topics?: readonly CustomerTopic[];
   /** The resolved appearance `GET /v1/widget/appearance` answers (ADR-0107 point 18); the Tasuke defaults when left out. */
-  readonly appearance?: PublicWidgetAppearance;
+  readonly appearance?: FakeAppearance;
 }
+
+/**
+ * The public appearance as the API answers it once it names the product (`productName`, ADR-0107 point 21: the text of the logo). The SDK of this branch does
+ * not type it yet and the widget reads it as optional, so the fake answers with or without it: the defaults leave it out, `withProductName` adds it.
+ */
+export type FakeAppearance = PublicWidgetAppearance & { readonly productName?: string };
+
+/** The fictional product of the demo and the tests. */
+export const PRODUCT_NAME = 'Obralia';
+
+export const withProductName = (appearance: PublicWidgetAppearance, productName: string = PRODUCT_NAME): FakeAppearance => ({ ...appearance, productName });
 
 /** `color-mix(in srgb, a 51%, b)` per channel, as the API derives the default edge. */
 const edgeOf = (ink: string, surface: string): string => {

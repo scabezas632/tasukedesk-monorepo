@@ -51,6 +51,7 @@
       if (params.has('brand')) launcher.setAttribute('brand', params.get('brand'));
       if (params.has('colorTheme')) launcher.setAttribute('theme', params.get('colorTheme'));
       if (params.has('font')) launcher.setAttribute('font', params.get('font'));
+      if (params.has('variant')) launcher.setAttribute('variant', params.get('variant'));
       launcher.getToken = async ({ forceRefresh }) => {
         window.__tokenRequests.push(forceRefresh);
         const answer = await fetch(`/demo/token?customer=${encodeURIComponent(params.get('customer') ?? 'nobody')}`);

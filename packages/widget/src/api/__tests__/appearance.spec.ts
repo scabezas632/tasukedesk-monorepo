@@ -237,3 +237,27 @@ describe('parseAppearance', () => {
     expect(parseAppearance(anAppearance({ logo }))?.logo).toEqual(logo);
   });
 });
+
+describe('the product name (ADR-0107 point 21: the text of the logo)', () => {
+  it('keeps the product name the read answers', () => {
+    expect(parseAppearance({ ...anAppearance(), productName: 'Obralia' })?.productName).toBe('Obralia');
+  });
+
+  it.each([
+    ['absent', {}],
+    ['not a text', { productName: 42 }],
+    ['blank', { productName: '   ' }],
+  ])('leaves it out when it is %s, and keeps the rest of the appearance', (_, extra) => {
+    const parsed = parseAppearance({ ...anAppearance(), ...extra });
+    expect(parsed).toEqual(anAppearance());
+    expect(parsed !== undefined && 'productName' in parsed).toBe(false);
+  });
+
+  it('keeps it in the copy for the next page', async () => {
+    fetchAnswering(fresh({ ...anAppearance(), productName: 'Obralia' } as PublicWidgetAppearance));
+    watchAppearance(SOURCE, () => undefined);
+    await settled();
+    resetAppearances();
+    expect(readAppearance(SOURCE)?.productName).toBe('Obralia');
+  });
+});

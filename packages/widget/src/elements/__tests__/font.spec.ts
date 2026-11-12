@@ -124,6 +124,29 @@ describe('the bundled face (ADR-0107 point 1)', () => {
     expect(shadow(element).querySelector('[part~="state"]')).not.toBeNull();
   });
 
+  it('tries again on a later mount when adding the face failed once', async () => {
+    stubApi(noTickets);
+    let refusals = 1;
+    Object.defineProperty(document, 'fonts', {
+      configurable: true,
+      value: {
+        add: (face: RecordedFontFace) => {
+          if (refusals-- > 0) throw new DOMException('busy', 'InvalidStateError');
+          added.push(face);
+        },
+      },
+    });
+    const first = await mount('tasuke-my-tickets');
+    expect(added).toHaveLength(0);
+    first.setAttribute('lang', 'en'); // another render of the same mount does not ask again
+    await settle(first);
+    expect(added).toHaveLength(0);
+    await mount('tasuke-my-tickets');
+    expect(added).toHaveLength(1);
+    await mount('tasuke-my-tickets');
+    expect(added).toHaveLength(1); // registered: once per document
+  });
+
   it('the launcher passes font to its views', async () => {
     stubApi(noTickets);
     const element = await mount('tasuke-launcher', { font: 'host' });

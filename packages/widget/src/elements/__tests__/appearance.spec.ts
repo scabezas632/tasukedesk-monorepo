@@ -234,6 +234,39 @@ describe('the logo in the header (ADR-0107 point 21)', () => {
   });
 });
 
+describe('the product name in the header (ADR-0107 point 21)', () => {
+  const brand = (element: TasukeLauncher) => dialog(element).querySelector('[part~="panel-header"] [part~="brand"]');
+  const named = (overrides: Partial<PublicWidgetAppearance> = {}) => ({ ...anAppearance(overrides), productName: 'Obralia' });
+
+  it('names the product logo with the product name, so the mark is read', async () => {
+    stubApi({ ...noTickets, 'GET /v1/widget/appearance': respond.json(named({ logo: { light: LOGO, dark: DARK_LOGO } })) });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    await open(element);
+    expect([...(brand(element)?.querySelectorAll('img') ?? [])].map((image) => image.getAttribute('alt'))).toEqual(['Obralia', 'Obralia']);
+    expect(brand(element)?.getAttribute('aria-hidden')).toBeNull();
+  });
+
+  it('keeps a logo without a name as decoration', async () => {
+    stubApi({ ...noTickets, 'GET /v1/widget/appearance': respond.json(anAppearance({ logo: { light: LOGO, dark: LOGO } })) });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    await open(element);
+    expect(brand(element)?.querySelector('img')?.getAttribute('alt')).toBe('');
+    expect(brand(element)?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('without a logo: the Tasuke mark with the brand layer on, then the product name as text', async () => {
+    stubApi({ ...noTickets, 'GET /v1/widget/appearance': respond.json(named()) });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    await open(element);
+    expect(brand(element)?.querySelector('svg')).not.toBeNull();
+    element.setAttribute('brand', 'off');
+    await settle(element);
+    expect(brand(element)?.getAttribute('part')).toBe('brand product-name');
+    expect(text(brand(element))).toBe('Obralia');
+    expect(brand(element)?.querySelector('svg, img')).toBeNull();
+  });
+});
+
 describe('a reply that opens a follow-up (ADR-0035)', () => {
   it('moves the launcher to the follow-up, so «Responder» and Back keep naming the header', async () => {
     stubApi({ ...noTickets, [`GET /v1/tickets/${ids.a}`]: respond.problem(404, 'TICKET_NOT_FOUND'), [`GET /v1/tickets/${ids.b}`]: respond.problem(404, 'TICKET_NOT_FOUND') });

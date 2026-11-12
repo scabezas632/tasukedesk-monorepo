@@ -82,6 +82,8 @@ export const es = {
     followUpHint: 'Abriremos una consulta de seguimiento con lo que escribas.',
     supportAsked: 'Soporte preguntó',
     replyLabel: 'Tu respuesta',
+    /** ADR-0107 point 16: the placeholder of the chat composer, under its label. */
+    composerPlaceholder: 'Escribe tu respuesta',
     replyHint: 'Soporte la verá en esta consulta.',
     cancel: 'Cancelar',
     send: 'Enviar respuesta',
@@ -215,6 +217,7 @@ export const en: Catalog<typeof es> = {
     followUpHint: 'We will open a follow-up request with what you write.',
     supportAsked: 'Support asked',
     replyLabel: 'Your reply',
+    composerPlaceholder: 'Write your reply',
     replyHint: 'Support will see it in this request.',
     cancel: 'Cancel',
     send: 'Send reply',
