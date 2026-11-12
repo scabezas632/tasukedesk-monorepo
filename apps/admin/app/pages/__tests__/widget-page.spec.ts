@@ -72,13 +72,14 @@ const saveButton = (): HTMLButtonElement => {
 const putCalls = () => api.mock.calls.filter(([url, options]) => url === ROUTE && (options as { method?: string } | undefined)?.method === 'PUT');
 
 describe('the «Widget» page of a product', () => {
-  it('shows the four cards with their state', async () => {
+  it('shows the four cards with their state, and the preview', async () => {
     const wrapper = await mountPage();
     expect(wrapper.get('h1').text()).toBe(t('config.widget.title'));
     expect(wrapper.text()).toContain(t('config.widget.description'));
     for (const card of ['brand', 'colors', 'shape', 'mode']) expect(wrapper.find(`[data-card="${card}"]`).exists()).toBe(true);
     expect(wrapper.get('[data-card="shape"] [data-part="state-tag"]').attributes('data-state')).toBe('configured');
     expect(wrapper.find('[data-card="mode"] [data-part="state-tag"]').exists()).toBe(false); // it inherits everything
+    expect(wrapper.find('[data-part="widget-preview"]').exists()).toBe(true);
     expect(wrapper.text()).toContain(t('config.widget.brand.logoHint'));
     wrapper.unmount();
   });

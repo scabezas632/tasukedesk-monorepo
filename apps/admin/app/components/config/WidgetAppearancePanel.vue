@@ -33,6 +33,7 @@ import ConfigCard from './ConfigCard.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import WidgetLogoField from './WidgetLogoField.vue';
 import WidgetOption from './WidgetOption.vue';
+import WidgetPreview from './WidgetPreview.vue';
 
 type Theme = WidgetPalette;
 /** The contrast line of a colour field (`UiColorField`'s `state`). */
@@ -41,7 +42,7 @@ interface ContrastLine {
   readonly text: string;
 }
 /**
- * ADR-0107 §17, §20–§22, the product «Widget» page: the product's own options as a draft over what it inherits, four summary cards and «Guardar
+ * ADR-0107 §17, §20–§22, the product «Widget» page: the product's own options as a draft over what it inherits, four summary cards, the live preview and «Guardar
  * cambios» in the page header. The draft lives here (`utils/widget-appearance.ts`); the page passes the calls to the BFF, each answering the new view. A logo
  * goes at once and keeps the draft; a save replaces the product's options and the API checks the contrast of every resolved pair, so its refusals land beside
  * their colours. The rules stay the API's: nothing here judges a contrast.
@@ -471,6 +472,22 @@ const fixFirst = computed(() => Object.keys(invalid.value).length > 0);
         </ConfigCard>
       </div>
     </div>
+
+    <aside class="wpanel__preview">
+      <ConfigCard
+        :title="t('config.widget.preview.title')"
+        :purpose="t('config.widget.preview.purpose')"
+      >
+        <div data-part="widget-preview">
+          <WidgetPreview
+            :appearance="preview"
+            :theme="colorTab"
+            :logo-url="logoSrc(colorTab)"
+            :product-name="productName"
+          />
+        </div>
+      </ConfigCard>
+    </aside>
   </div>
 </template>
 
@@ -480,6 +497,10 @@ const fixFirst = computed(() => Object.keys(invalid.value).length > 0);
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   align-items: start;
+}
+
+.wpanel__preview {
+  min-width: 0;
 }
 
 .wpanel__cards {
@@ -558,5 +579,17 @@ const fixFirst = computed(() => Object.keys(invalid.value).length > 0);
   align-self: flex-end;
   background: var(--color-action-text);
   border-color: var(--color-action-text);
+}
+
+/* On a wide screen the preview stays beside the cards, sticky, so every change shows while the admin scrolls. */
+@media (min-width: 75rem) {
+  .wpanel {
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 24rem);
+  }
+
+  .wpanel__preview {
+    position: sticky;
+    top: var(--space-4);
+  }
 }
 </style>

@@ -5,15 +5,16 @@ import { openFromRail } from './support/rail';
 import { seedWorkspace, signIn } from './support/seed';
 
 /**
- * ADR-0107 §17, §20, §22 through the panel, on the real API: the product administrator opens «Widget» from the rail, customizes the light accent, saves
- * it, finds it after a reload, then makes it inherit again. Each test seeds its own product, so nothing leaks between runs.
+ * ADR-0107 §17, §20, §22 through the panel, on the real API: the product administrator opens «Widget» from the rail, customizes the light accent, sees the preview
+ * repaint before saving, saves it, finds it after a reload, then makes it inherit again. Each test seeds its own product, so nothing leaks between runs.
  */
 const ACCENT = message('config.widget.colors.role.accent.label');
 const accentOption = (page: Page): Locator => page.locator('[data-option="colors.light.accent"]');
+const drawing = (page: Page): Locator => page.locator('[data-part="preview-drawing"]');
 const save = (page: Page): Locator => page.getByRole('button', { name: message('config.widget.save') });
 
 test.describe('the «Widget» page of a product', () => {
-  test('customizes the accent, keeps it after a reload, and inherits it back @critical', async ({ page }) => {
+  test('customizes the accent with a live preview, keeps it after a reload, and inherits it back @critical', async ({ page }) => {
     const world = await seedWorkspace();
     await signIn(page, world.agent);
     await openFromRail(page, 'product', 'widget');
@@ -21,12 +22,14 @@ test.describe('the «Widget» page of a product', () => {
     await expect(accentOption(page)).toContainText(message('config.widget.inherit.default'));
     await expect(save(page)).toBeDisabled();
 
-    await test.step('customizes the accent, still unsaved', async () => {
+    await test.step('the preview follows the unsaved accent', async () => {
       await accentOption(page).getByRole('button', { name: message('config.widget.inherit.customizeOf', { label: ACCENT }) }).click();
       const field = accentOption(page).getByLabel(ACCENT, { exact: true });
       await expect(field).toBeFocused();
       await field.fill('#0f766e');
       await field.press('Tab');
+      await expect(drawing(page)).toHaveAttribute('style', /--w-accent: #0f766e/);
+      await expect(drawing(page)).toHaveAttribute('style', /--w-header-bg: #0f766e/);
       await expect(page.getByText(message('config.widget.unsaved'), { exact: true })).toBeVisible();
     });
 
@@ -36,6 +39,7 @@ test.describe('the «Widget» page of a product', () => {
       await expect(save(page)).toBeDisabled();
       await page.reload();
       await expect(accentOption(page).getByLabel(ACCENT, { exact: true })).toHaveValue('#0f766e');
+      await expect(drawing(page)).toHaveAttribute('style', /--w-accent: #0f766e/);
     });
 
     await test.step('inherits it again, saved and read back', async () => {
@@ -44,6 +48,7 @@ test.describe('the «Widget» page of a product', () => {
       await expect(page.getByRole('status').filter({ hasText: message('config.widget.saved') })).toBeVisible();
       await page.reload();
       await expect(accentOption(page)).toContainText(message('config.widget.inherit.default'));
+      await expect(drawing(page)).toHaveAttribute('style', /--w-accent: #1e3a8a/);
     });
   });
 

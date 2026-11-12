@@ -3066,6 +3066,35 @@
           "dark": "Dark",
           "auto": "Automatic (follows the visitor's system)"
         }
+      },
+      "preview": {
+        "title": "Preview",
+        "purpose": "How your customers will see it, with the unsaved changes. Tasu and the seal show in the empty, error and solved states.",
+        "views": "Screen of the preview",
+        "home": "Home",
+        "thread": "Request",
+        "summary": "Preview of the {view} screen in the {theme} theme and {variant} mode: header {header} with ink {headerInk}, accent {accent}, corners of {radius} px.",
+        "sample": {
+          "support": "Support",
+          "greeting": "Hi, how can we help you?",
+          "expectation": "Write to us any time; the answers stay here.",
+          "waiting": "Waiting for your answer",
+          "subject": "I cannot download the October invoice",
+          "asked": "Support asked you for something · 3 Nov",
+          "open": "View and reply",
+          "new": "New request",
+          "recent": "Your requests",
+          "recentSubject": "Change the billing e-mail",
+          "recentMeta": "#1039 · In progress · 1 Nov",
+          "case": "Request #1042",
+          "status": "Waiting for your answer",
+          "customer": "You wrote · 3 Nov, 10:12",
+          "customerText": "The October invoice button does nothing.",
+          "agent": "Support answered · 3 Nov, 11:40",
+          "agentText": "Could you tell us which browser you are using?",
+          "reply": "Reply",
+          "composer": "Write your answer"
+        }
       }
     }
   },

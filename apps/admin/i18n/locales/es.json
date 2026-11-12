@@ -3066,6 +3066,35 @@
           "dark": "Oscuro",
           "auto": "Automático (según el sistema del visitante)"
         }
+      },
+      "preview": {
+        "title": "Vista previa",
+        "purpose": "Así lo verán tus clientes, con los cambios sin guardar. Tasu y el sello se ven en los estados vacío, error y resuelta.",
+        "views": "Pantalla de la vista previa",
+        "home": "Inicio",
+        "thread": "Consulta",
+        "summary": "Vista previa de la pantalla {view} en tema {theme} y modo {variant}: encabezado {header} con tinta {headerInk}, acento {accent}, esquinas de {radius} px.",
+        "sample": {
+          "support": "Soporte",
+          "greeting": "Hola, ¿en qué te podemos ayudar?",
+          "expectation": "Escríbenos cuando quieras; las respuestas quedan guardadas aquí.",
+          "waiting": "Espera tu respuesta",
+          "subject": "No puedo descargar la factura de octubre",
+          "asked": "Soporte te pidió un dato · 3 nov",
+          "open": "Ver y responder",
+          "new": "Nueva consulta",
+          "recent": "Tus consultas",
+          "recentSubject": "Cambiar el correo de facturación",
+          "recentMeta": "#1039 · En curso · 1 nov",
+          "case": "Consulta #1042",
+          "status": "Esperamos tu respuesta",
+          "customer": "Tú escribiste · 3 nov, 10:12",
+          "customerText": "El botón de la factura de octubre no hace nada.",
+          "agent": "Soporte respondió · 3 nov, 11:40",
+          "agentText": "¿Nos confirmas desde qué navegador lo intentas?",
+          "reply": "Responder",
+          "composer": "Escribe tu respuesta"
+        }
       }
     }
   },
