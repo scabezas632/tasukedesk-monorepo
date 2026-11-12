@@ -248,6 +248,30 @@ describe('the chat composer (ADR-0107 point 16)', () => {
     expect(reveal.mock.calls.at(-1)).toEqual([{ block: 'start' }]);
   });
 
+  it('reveals the follow-up and says so only once: opening it again later neither scrolls nor repeats the notice', async () => {
+    stubApi({
+      [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView({ statusCategory: 'CLOSED' })),
+      [`POST /v1/tickets/${ids.a}/messages`]: respond.json({ id: ids.m3, ticketId: ids.b }, 201),
+      [`GET /v1/tickets/${ids.b}`]: respond.json(
+        ticketView({ id: ids.b, number: 'OBR-1050', statusCategory: 'NEW', messages: [{ id: ids.m3, author: 'CUSTOMER', body: 'Sigue igual', createdAt: '2026-10-20T10:00:00.000Z' }] }),
+      ),
+    });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a, variant: 'chat' });
+    await write(element, 'Sigue igual');
+    const reveal = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+    composer(element).send.click();
+    await settle(element);
+    expect(reveal).toHaveBeenCalled();
+    expect(text(root(element).querySelector('[part~="notice"]'))).toContain('OBR-1050');
+    element.setAttribute('ticket-id', ids.a);
+    await settle(element);
+    reveal.mockClear();
+    element.setAttribute('ticket-id', ids.b);
+    await settle(element);
+    expect(reveal).not.toHaveBeenCalled();
+    expect(text(root(element).querySelector('[part~="notice"]'))).toBe('');
+  });
+
   it('keeps the draft when the thread switches to case and back', async () => {
     stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView()) });
     const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a, variant: 'chat' });

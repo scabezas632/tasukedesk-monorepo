@@ -32,7 +32,7 @@ const ROLES = ['accent', 'accentInk', 'ink', 'surface', 'edge', 'headerBackgroun
 const THEMES = ['light', 'dark', 'auto'] as const;
 const VARIANTS = ['case', 'chat'] as const;
 const FONTS = ['brand', 'host'] as const;
-/** A product name longer than this is not one the API sends: it caps `productName` at 1 to 100 characters. */
+/** A product name longer than this is not one the API sends: it caps `productName` at 1 to 100 characters, counted as code points. */
 const MAX_PRODUCT_NAME = 100;
 
 const entries = new Map<string, Entry>();
@@ -86,7 +86,7 @@ export function parseAppearance(value: unknown): WidgetAppearance | undefined {
 function productNameOf(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const name = value.trim();
-  return name === '' || name.length > MAX_PRODUCT_NAME ? undefined : name;
+  return name === '' || [...name].length > MAX_PRODUCT_NAME ? undefined : name; // code points, as the API counts: an emoji is one
 }
 
 /** Browser storage is a convenience: a private window, a blocked site or a full quota throws, and the widget carries on without it. */

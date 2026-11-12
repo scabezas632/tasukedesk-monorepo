@@ -259,6 +259,13 @@ describe('the product name (ADR-0107 point 21: the text of the logo)', () => {
     expect(parsed).toEqual(anAppearance());
   });
 
+  it('counts characters as code points, so an emoji counts once, as the API does', () => {
+    const hundred = `${'a'.repeat(98)}🚀🚀`; // 100 code points, 102 UTF-16 code units
+    expect(parseAppearance({ ...anAppearance(), productName: hundred })?.productName).toBe(hundred);
+    const parsed = parseAppearance({ ...anAppearance(), productName: `${hundred}a` });
+    expect(parsed).toEqual(anAppearance());
+  });
+
   it('keeps it in the copy for the next page', async () => {
     fetchAnswering(fresh({ ...anAppearance(), productName: 'Obralia' } as PublicWidgetAppearance));
     watchAppearance(SOURCE, () => undefined);
