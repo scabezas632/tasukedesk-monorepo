@@ -14,6 +14,14 @@ const make = (props: Record<string, unknown> = {}) =>
 
 type Wrapper = ReturnType<typeof make>;
 const editorOf = (wrapper: Wrapper): Editor => (wrapper.vm as unknown as { editor: Editor }).editor;
+/**
+ * Waits for the editor's `create`, which Tiptap emits on a `window.setTimeout(0)` after mounting: `flushPromises` runs on `setImmediate`, which may come first under load, so
+ * a test about the first change waits for this instead.
+ */
+const created = (wrapper: Wrapper): Promise<void> => {
+  const editor = editorOf(wrapper);
+  return editor.isInitialized ? Promise.resolve() : new Promise((resolve) => editor.once('create', () => resolve()));
+};
 const lastState = (wrapper: Wrapper): RichTextState => {
   const events = wrapper.emitted('change') ?? [];
   return events[events.length - 1]?.[0] as RichTextState;
@@ -409,6 +417,7 @@ describe('the visual editor (ADR-0087 §4)', () => {
   // ADR-0087 §5-§6: a saved signature or quick reply opens in the editor with its formatting, and the page does not jump to it.
   it('starts with the content it is given, says it in its first change, and leaves the focus where it was', async () => {
     const wrapper = make({ content: contentOfMarkdown('**Ana** · *Soporte*') });
+    await created(wrapper);
     await flushPromises();
     expect(lastState(wrapper)).toMatchObject({ markdown: '**Ana** · *Soporte*', blank: false });
     expect(editorOf(wrapper).isFocused).toBe(false);
