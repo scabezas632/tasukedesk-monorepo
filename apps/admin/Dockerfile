@@ -22,6 +22,9 @@ RUN --mount=type=cache,id=tasuke-pnpm-store,target=/pnpm/store pnpm fetch
 COPY . .
 RUN --mount=type=cache,id=tasuke-pnpm-store,target=/pnpm/store \
     pnpm install --offline --frozen-lockfile --filter "admin..."
+# The installed version, shown at the foot of the rail; Nuxt bakes it into the build (runtimeConfig.public.version). Blank builds show `dev`.
+ARG TASUKE_VERSION=""
+ENV TASUKE_VERSION=${TASUKE_VERSION}
 # Builds @tasuke/sdk first, then the panel. Nitro bundles the server and its dependencies into .output.
 RUN pnpm --filter "admin..." run build
 

@@ -21,9 +21,10 @@ import { initialsOf } from '../../utils/select-marks';
  * of the product, or its supervisors.
  * The foot stays in view: with the height for it the navigation scrolls on its own above the foot; with little height or heavy zoom everything scrolls together (DESIGN.md, Navigation).
  * `agentId` gives the agent's mark in the foot the tone of their id (ADR-0102 §2.6); without it the mark keeps the neutral tone.
+ * `version` is the installed version, baked into the panel image at build time; it closes the foot, quiet, and only signed-in agents see it (the sign-in page never shows it).
  */
 const props = withDefaults(
-  defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; agentAvatar?: string | undefined; agentId?: string | undefined; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsActive?: boolean; themePreference?: ThemePreference }>(),
+  defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; agentAvatar?: string | undefined; agentId?: string | undefined; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsActive?: boolean; themePreference?: ThemePreference; version?: string | undefined }>(),
   {
     currentPath: '',
     themePreference: 'system',
@@ -218,6 +219,13 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
         <UiIcon name="logout" />
         <span>{{ t('auth.logout.action') }}</span>
       </UiButton>
+      <p
+        v-if="version"
+        class="rail__version"
+        data-part="version"
+      >
+        {{ t('shell.version', { version }) }}
+      </p>
     </div>
   </div>
 </template>
@@ -367,6 +375,13 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
 
 .rail__locale option {
   color: var(--color-ink);
+}
+
+.rail__version {
+  margin: 0;
+  padding-inline: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--color-rail-muted);
 }
 
 .rail__badge {

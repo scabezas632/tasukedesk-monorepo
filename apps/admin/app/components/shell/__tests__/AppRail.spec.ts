@@ -161,6 +161,15 @@ describe('the rail', () => {
     expect((mountRail(base).get('[data-part="theme"] select').element as HTMLSelectElement).value).toBe('system');
   });
 
+  it('shows the installed version, quiet at the foot', () => {
+    const version = mountRail({ ...base, version: '0.9.0' }).get('.rail__foot [data-part="version"]');
+    expect(version.text()).toBe('Versión 0.9.0');
+  });
+
+  it('shows no version when it is given none', () => {
+    expect(mountRail(base).find('[data-part="version"]').exists()).toBe(false);
+  });
+
   it('passes the product chosen on', async () => {
     const wrapper = mountRail({ ...base, products: [...products, { id: 'p2', name: 'Alfa', prefix: 'ALF' }] });
     await wrapper.get('[data-part="trigger"]').trigger('click');

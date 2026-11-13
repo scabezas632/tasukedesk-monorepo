@@ -28,6 +28,8 @@ function choosePreference(change: { readonly theme?: ThemePreference; readonly l
 }
 const route = useRoute();
 const api = useApi();
+/** The installed version, baked into the image at build time (nuxt.config.ts), for the foot of the rail. */
+const version = useRuntimeConfig().public.version;
 const { fetch: refreshSession } = useUserSession();
 const { me, products, agent, productList, productId, navigation, view, selectProduct } = useWorkspace();
 const triage = useTriageSummary();
@@ -137,6 +139,7 @@ provide(SECTION_ROW_SHOWN, computed(() => section.value !== undefined));
         :escalations-active="route.path.startsWith('/escalations')"
         :my-escalations="hasHelpDesk"
         :my-escalations-active="route.path === '/my-escalations'"
+        :version="version"
         @select-product="selectProduct"
         :theme-preference="themePreference"
         @locale="(code: string) => choosePreference({ locale: code as 'es' | 'en' })"

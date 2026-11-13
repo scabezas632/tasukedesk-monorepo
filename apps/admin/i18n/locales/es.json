@@ -1331,7 +1331,8 @@
       "link": "Derivaciones",
       "mine": "Mis derivaciones"
     },
-    "preferenceNotSaved": "No pudimos guardar tu preferencia. Inténtalo de nuevo."
+    "preferenceNotSaved": "No pudimos guardar tu preferencia. Inténtalo de nuevo.",
+    "version": "Versión {version}"
   },
   "inbox": {
     "row": {

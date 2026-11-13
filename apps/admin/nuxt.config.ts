@@ -77,6 +77,10 @@ export default defineNuxtConfig({
       maxAge: 36_000,
       cookie: { secure: production, sameSite: 'lax' },
     },
+    public: {
+      /** The installed version, shown at the foot of the rail. Baked in at build time from TASUKE_VERSION (the image's build argument); `dev` for a local build. */
+      version: process.env.TASUKE_VERSION || 'dev',
+    },
   },
 
   routeRules: {

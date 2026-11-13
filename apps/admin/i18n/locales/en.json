@@ -1331,7 +1331,8 @@
       "link": "Escalations",
       "mine": "My escalations"
     },
-    "preferenceNotSaved": "We couldn't save your preference. Try again."
+    "preferenceNotSaved": "We couldn't save your preference. Try again.",
+    "version": "Version {version}"
   },
   "inbox": {
     "row": {

@@ -24,4 +24,7 @@ services:
     build:
       context: ${TASUKE_SOURCE:-../..}
       dockerfile: apps/admin/Dockerfile
+      args:
+        # Shown at the foot of the panel's rail.
+        TASUKE_VERSION: ${TASUKE_VERSION:?set TASUKE_VERSION in .env}
     pull_policy: build

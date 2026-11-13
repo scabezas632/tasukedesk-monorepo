@@ -460,8 +460,9 @@ jobs:
           # The summary is JSON: read it as such, and require the MongoDB failure itself, not just any failure.
           tail -n 1 doctor.txt | sed 's/^DOCTOR_SUMMARY //' | python3 -c 'import json, sys; s = json.load(sys.stdin); assert s["status"] == "fail" and s["exitCode"] == 1, s; assert {"check": "mongodb", "status": "fail", "code": "MONGO_UNREACHABLE"} in s["problems"], s'
 
+      # The panel shows TASUKE_VERSION at the foot of its rail.
       - name: Build the panel image
-        run: docker build -f apps/admin/Dockerfile -t tasuke-panel:ci .
+        run: docker build -f apps/admin/Dockerfile --build-arg TASUKE_VERSION="${GITHUB_SHA::7}" -t tasuke-panel:ci .
 
       - name: The API image refuses roles that do not exist yet
         run: |

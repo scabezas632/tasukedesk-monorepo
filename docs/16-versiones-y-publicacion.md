@@ -56,7 +56,7 @@ publica en GitHub Container Registry (GHCR):
   requiere compilar cada plataforma en un runner nativo.
 - **El chart `X.Y.Z` instala las imágenes `X.Y.Z`:** su `version` y su `appVersion` son la versión publicada, y la
   etiqueta por defecto de las imágenes es la `appVersion`. La imagen de la API registra esa versión
-  (`TASUKE_VERSION`) con cada migración que aplica.
+  (`TASUKE_VERSION`) con cada migración que aplica, y la del panel la muestra al pie del riel a los agentes con sesión.
 - **SBOM y procedencia:** cada imagen lleva, dentro de su índice, la lista de componentes (SBOM, SPDX) y la procedencia
   de la construcción (SLSA, con el commit y los parámetros), generadas por BuildKit.
 - **Etiquetas OCI** (`org.opencontainers.image.*`): origen (el repositorio), commit, versión, fecha y título. La

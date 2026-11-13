@@ -142,7 +142,8 @@ jobs:
             image: tasuke-panel
             dockerfile: apps/admin/Dockerfile
             title: Tasuke Desk admin panel
-            build-args: ''
+            # Shown at the foot of the panel's rail.
+            build-args: TASUKE_VERSION=${{ needs.prepare.outputs.version }}
     env:
       IMAGE: ${{ needs.prepare.outputs.namespace }}/${{ matrix.image }}
       PUSH: ${{ needs.prepare.outputs.push }}
