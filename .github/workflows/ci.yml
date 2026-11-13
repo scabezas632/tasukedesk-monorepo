@@ -141,9 +141,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.packages != '[]'
     runs-on: ubuntu-latest
-    # Typecheck, test, build and the panel lint took 18.7 minutes in run 39250904456 (before the API tests moved out):
-    # room for slower runners.
-    timeout-minutes: 30
+    # Typecheck, test, build and the panel lint took 18.7 minutes in run 39250904456 (before the API tests moved out);
+    # run 43483547321 reached the 30-minute limit with the panel unit tests alone taking 26 minutes: room to grow.
+    timeout-minutes: 45
     env:
       PACKAGES: ${{ needs.changes.outputs.packages }}
     steps:
