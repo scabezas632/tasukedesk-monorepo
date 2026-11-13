@@ -12,6 +12,213 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.9.0 — sin publicar
+
+Todavía no está publicada: no tiene etiqueta, imágenes ni chart. La etiqueta, la fecha y «Artefactos» se completan
+cuando se etiquete.
+
+Trae el rediseño del widget («B′») con una apariencia configurable por producto y por organización, logotipos y una
+variante de chat; los adjuntos del cliente desde el widget; la fecha en que se resolvió una consulta; los enlaces de los
+mensajes del panel a través de una página de redirección; el canal de cada ticket en la bandeja; y la recuperación de
+los archivos que las importaciones desde Zendesk no descargaron. Una migración por organización, tres variables
+opcionales nuevas y ningún cambio que rompa en `/v1`. El widget cambia a la vista para las páginas que lo alojan (ver
+«Cambios que rompen»).
+
+### Qué trae
+
+**Widget rediseñado, «B′»** ([ADR-0107](adr/0107-rediseno-del-widget-marca-propia-con-ritmo-de-caso.md))
+
+- **Cada consulta es un caso:** una tarjeta con número, fecha de apertura, asunto y un bloque de estado que dice qué se
+  espera del cliente. Los mensajes son tarjetas a ancho completo, encabezadas por «Tú escribiste» o «Soporte
+  respondió», y «Responder» abre una vista propia con la pregunta de Soporte citada, «Cancelar» y «Enviar respuesta».
+- **Inicio y lista:** primero la consulta que espera respuesta, después «Nueva consulta» y las recientes. La lista
+  completa agrupa en «Esperan tu respuesta», «En curso» y «Resueltas y cerradas».
+- **Launcher:** una píldora «Ayuda» con el número de consultas que esperan respuesta del cliente.
+- **Al enviar una consulta,** una confirmación con su número, «Ver la consulta» y «Volver al inicio».
+- **Tipografía propia:** Plus Jakarta Sans (SIL OFL 1.1), dentro del paquete (unos 16 KB). No se pide nada a Google
+  Fonts ni a otro CDN. `font="host"` o `--tasuke-font` usan la de la página.
+- **Variante de chat** (`variant="chat"`): los mensajes son burbujas y el campo de respuesta queda siempre abierto al
+  pie del hilo. El inicio, la lista, la tarjeta del caso y el formulario son los mismos. La marca va solo en el
+  encabezado, nunca junto a las burbujas de Soporte.
+- **Opciones nuevas para la página anfitriona:** `tasu`, `seal`, `variant`, `font` y `layout`, y las propiedades
+  `--tasuke-header-bg` y `--tasuke-header-ink`
+  ([README del widget](../packages/widget/README.md#changes-for-host-pages-adr-0107)).
+
+**Apariencia del widget en el panel** (ADR-0107 §17 a §22)
+
+- **Por producto,** en «Canales › Widget»: los colores de cada tema, el encabezado, el radio de las esquinas, la
+  tipografía («Tasuke» o «La de tu sitio»), el modo («Caso» o «Chat»), «Mostrar a Tasu» y «Mostrar el sello 済», con
+  una vista previa en vivo de los dos modos y los dos temas. La editan los mismos roles que configuran el producto.
+- **Por organización,** en «Organización › Apariencia del widget», que edita el administrador de la organización. Cada
+  producto la hereda opción por opción: una opción heredada dice «Heredado de la organización» y ofrece «Personalizar»;
+  una personalizada, «Volver a heredar». Un producto nuevo hereda todo.
+- **Contraste validado al guardar:** la API rechaza los pares que no llegan a 4.5:1 (3:1 el borde) en cada tema, sobre
+  el resultado ya heredado, y el panel sugiere el color más cercano que cumple. Un cambio en la organización que deja
+  sin contraste a un producto que hereda se rechaza y nombra esos productos.
+- **Logotipo** por tema (sin el oscuro, se usa el claro): PNG, WebP o JPEG, hasta 256 KB y 1024 px en el lado mayor, sin
+  SVG ni animación. La API lo vuelve a codificar sin metadatos y lo guarda en el almacén de adjuntos, aparte y sin su
+  retención: el bucket `widget_logos` en GridFS, o `<prefijo>/<organización>/widget-logos/` en S3. Se sirve en una URL
+  pública con el hash del contenido. Sin logotipo, el encabezado muestra el nombre del producto.
+- **El widget lee la apariencia al arrancar** con `GET /v1/widget/appearance`, sin token del cliente y solo para los
+  orígenes permitidos del producto, con `ETag`. Guarda la última en el navegador y, si la lectura falla, usa la paleta
+  Tasuke. Lo que define la página anfitriona sigue ganando.
+- **Por la API de administración:** `GET` y `PUT` de `/v1/products/{productId}/widget-appearance` y de
+  `/v1/installation/widget-appearance`, y sus logotipos en `.../logos/{theme}` (`GET`, `PUT` y `DELETE`).
+
+**Adjuntos del cliente desde el widget** ([ADR-0111](adr/0111-adjuntos-del-cliente-desde-el-widget.md))
+
+- **«Adjuntar archivos»** en el formulario de nueva consulta y en la vista «Responder». Cada archivo muestra su nombre,
+  su tamaño, el progreso de la subida y «Quitar». Una respuesta puede llevar solo archivos; abrir una consulta sigue
+  pidiendo texto.
+- **Los mismos límites, tipos, detección por contenido, antivirus y retención** que los adjuntos del correo: 10 MB por
+  archivo, y 10 archivos y 25 MB por mensaje. Sin un escáner configurado quedan `NOT_SCANNED`, como los del correo.
+- **Subir primero, vincular al enviar:** el widget sube cada archivo a `POST /v1/me/attachments`, con el token del
+  cliente, y lo manda en `attachmentIds` al abrir la consulta (`POST /v1/tickets`) o al responder
+  (`POST /v1/tickets/{id}/messages`). Solo se vinculan las subidas del mismo contacto y producto. Una subida que nadie
+  envía se borra a las 24 horas.
+- **Contra abusos,** por contacto: 30 subidas cada 10 minutos (429, contadas en MongoDB para todas las réplicas) y 20
+  subidas pendientes a la vez (422). Se cambian con las variables de «Actualizar desde 0.8.2».
+- **Nunca se suben a Slack ni a Linear** (regla de oro 7): el espejo del mensaje muestra lo mismo que para un correo con
+  adjuntos.
+
+**Fecha de resolución para el cliente** (ADR-0107, «Notas de implementación»)
+
+- El ticket guarda `solvedAt`, el instante en que entró por última vez en un estado de categoría `SOLVED`. El bloque de
+  estado y cada fila de «Tus consultas» muestran «Resuelta el …» junto a «Resuelto». La vista del cliente y su lista la
+  traen como campo opcional, solo mientras la consulta se lee como resuelta.
+
+**Enlaces de los mensajes** ([ADR-0108](adr/0108-enlaces-del-panel-con-pagina-de-redireccion.md))
+
+- **Las URLs `http` y `https` sueltas son enlaces** en los mensajes, las notas internas, las firmas, el diálogo de las
+  derivaciones y los mensajes en triage. Los enlaces con texto del markdown también pasan por la misma regla.
+- **Todos se abren en una pestaña nueva a través de `/redirect`:** «Vas a salir de Tasuke Desk», con la dirección
+  completa, el dominio resaltado y, si es un dominio internacionalizado, su forma ASCII. Nunca redirige sola: «Ir a la
+  página» abre el destino sin enviar `Referer`, y «Cerrar» cierra la pestaña. Pide sesión de agente y solo ofrece `http`
+  y `https`. Un enlace a otra página del panel no pasa por ella.
+- El texto guardado, la búsqueda, Slack y las demás integraciones no cambian.
+
+**Bandeja: el canal de cada ticket**
+
+- **El encabezado del ticket** muestra el canal con un icono y una palabra («Widget», «Correo» o «API»), y **cada fila
+  de la bandeja** con un icono, que dice el canal en su nombre accesible y en su ayuda emergente.
+- **Filtro «Canal»,** de selección múltiple, que queda en la dirección como `source`. Vale para la lista, los contadores
+  del tablero y la búsqueda de texto.
+- **En la API,** `GET /v1/tickets` y `GET /v1/tickets/status-counts` aceptan `source` (`WEB`, `EMAIL` o `API`), uno o
+  varios; un valor fuera de esos es un 422.
+
+**Importación desde Zendesk: los archivos perdidos**
+([ADR-0109](adr/0109-recuperacion-de-los-archivos-de-los-comentarios-importados-desde-zendesk.md))
+
+- **`import zendesk --resync --files`** recupera los adjuntos y las imágenes en línea que las importaciones de antes de
+  la 0.8.2 no descargaron
+  ([guía](14-operacion/08-importar-tickets-desde-zendesk.md#recuperar-los-archivos-que-no-se-descargaron---files)).
+  Toma los mismos tickets que `--resync` y deja fuera los mismos (`answered_in_tasuke`, `not_modifiable`), pide cada
+  uno a Zendesk y solo descarga lo que le falta a cada mensaje. Es silenciosa, `--dry-run` no descarga ni escribe nada y
+  se puede volver a correr. `--files` sin `--resync` termina con el código `64`.
+- **Cada archivo importado recuerda su id de Zendesk** (`zendesk:<id>`), también después de vencer. La API no lo expone.
+
+**Pruebas**
+
+- **Una prueba con fecha fija** de la encuesta de satisfacción vencía el 2026-11-10 y fallaba desde entonces: ahora usa
+  una fecha 30 días adelante. No cambia el producto.
+
+### Cambios que rompen
+
+- **El widget cambia a la vista** ([ADR-0107](adr/0107-rediseno-del-widget-marca-propia-con-ritmo-de-caso.md)). Afecta a
+  la página que vuelve a construir o copiar el paquete del widget
+  ([README del widget](../packages/widget/README.md#changes-for-host-pages-adr-0107)):
+  - **Tipografía:** el widget escribe en la suya, no en la de la página. Para conservar la de la página, `font="host"`
+    o `--tasuke-font`.
+  - **Launcher:** la píldora «Ayuda» reemplaza al botón redondo. Su nombre accesible es «Abrir ayuda» o «Cerrar ayuda»;
+    el botón de atrás dice «Volver».
+  - **Al crear una consulta,** el launcher ya no salta a ella con `tasuke:ticket-created`: muestra la confirmación.
+  - **Los títulos de los mensajes** pasan de `h3` a `h4`.
+  - **Se quitan** la parte `status` de `<tasuke-new-ticket>` y las claves de i18n `newTicket.created` y
+    `myTickets.listLabel`. **Cambian** `reply` y `reply-input`, que ahora son de la vista que abre «Responder», y
+    `header` del hilo, que es la tarjeta del caso (también `case-card`). Un estilo sobre esas partes hay que revisarlo.
+  - **Apariencia del producto:** sin tocar la página, el widget toma los colores, el logotipo y las opciones que el
+    producto define en el panel. Lo que define la página sigue ganando.
+  - **Content Security Policy:** una página con CSP tiene que permitir `img-src` para el origen público de la API
+    (`/v1/widget/logos/…`); si no, el logotipo no carga.
+- **`/v1` solo suma.** `oasdiff` contra `v0.8.2` no da ningún error, así que no hay lista de cambios aceptados. Un
+  aviso: el `field` de un error de validación ahora puede ser una ruta con puntos (`colors.light.accent`). Un cliente
+  que valida su forma de manera estricta debe aceptarla.
+
+### Actualizar desde 0.8.2
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)) y respaldo previo. No hay pasos manuales
+obligatorios.
+
+- **Una migración,** hacia adelante e idempotente, en cada base de organización:
+  `2026-11-12-001-ticket-solved-at` escribe `solvedAt` en los tickets que están en un estado de categoría `SOLVED` y no
+  lo tienen: el inicio de la retención de sus adjuntos (`retentionStartsAt`), si no el último cambio de estado y si no
+  la creación. No toca los demás tickets. Con `MIGRATIONS_AUTO_RUN=true` (lo predeterminado) la API la aplica al
+  arrancar; con `false`, correr `migrate` primero. No se midió cuánto tarda.
+- **Datos nuevos, sin migración:** la colección `widget_appearance_settings` (una apariencia por organización), la
+  apariencia en cada producto (`widgetAppearance`) y, en `attachments`, `uploaderType`, `productId` y `externalId`. La
+  subida pendiente de un cliente no tiene ticket (`ticketId` vacío) hasta que un mensaje la vincula.
+- **Variables de la API,** todas opcionales ([Configuración](13-instalacion/03-configuracion.md)):
+  - `CUSTOMER_UPLOAD_RATE_LIMIT` (30) y `CUSTOMER_UPLOAD_RATE_LIMIT_WINDOW_SECONDS` (600): cuántas subidas puede hacer
+    un contacto desde el widget en cada ventana.
+  - `CUSTOMER_MAX_PENDING_UPLOADS` (20): cuántas subidas puede tener un contacto sin enviar con un mensaje.
+- **Sin cambios** en `panel.env` ni en los valores del chart, salvo su versión.
+- **Kubernetes: se puede desplegar con `RollingUpdate`,** con riesgos acotados. Una réplica de 0.8.2 guarda el ticket
+  y el producto campo por campo, así que no borra `solvedAt` ni la apariencia. Lo que sí puede pasar mientras conviven:
+  - una réplica de 0.8.2 que toma del outbox un evento nuevo (`products.widget-appearance-configured` o
+    `installation.widget-appearance-configured`, que salen al guardar una apariencia) no conoce su tipo y lo deja en
+    `failed`, sin reintento. Se pierde su entrada de auditoría. Para evitarlo, no guardar apariencias hasta terminar, o
+    detener la API antes de `helm upgrade` con los pasos de «Cambios que rompen» de 0.6.0;
+  - un ticket que una réplica de 0.8.2 resuelve queda sin fecha, o con la de una resolución anterior: el widget muestra
+    solo «Resuelto» o esa fecha;
+  - un widget nuevo que llega a una réplica de 0.8.2 recibe un 404 al subir un archivo y un 400 al enviar
+    `attachmentIds`.
+
+  Con o sin detener la API, comprobar después que `tasuke_outbox_failed_events` no subió. No se probó una convivencia
+  real de las dos versiones.
+- **Docker Compose:** [Actualizar](14-operacion/01-actualizar.md) detiene `api` y `panel` en el paso 6, así que las dos
+  versiones no conviven.
+- **Volver a 0.8.2:** por la migración, 0.8.2 se niega a arrancar (`MigrationDowngradeError`); lo indicado es restaurar
+  el respaldo. `MIGRATIONS_ALLOW_DOWNGRADE=true` la arranca igual y 0.8.2 ignora `solvedAt` y las apariencias, con una
+  excepción: una subida pendiente de un cliente, sin ticket, hace fallar la limpieza de subidas pendientes de 0.8.2
+  (`ticketing.purge-pending-attachments`) cuando le llega el turno, un día después de subida, y esa organización deja de
+  borrar sus subidas pendientes. Usarla solo si no queda ninguna en `attachments` con `uploaderType: 'CONTACT'` y
+  `state: 'PENDING'`. Nada de esto se probó.
+- **Archivos de Zendesk:** si se importó o resincronizó con una versión anterior a la 0.8.2, correr
+  `import zendesk --resync --files` en cada organización, primero con `--dry-run`. Un mensaje con algún archivo que
+  guardó la 0.8.2 queda fuera, porque ese archivo no tiene id de Zendesk: el informe lo lista en
+  `commentsWithUntrackedFiles`.
+- **El widget no tiene artefacto en esta versión:** una integración recibe el rediseño y los adjuntos cuando vuelve a
+  construir o copiar su paquete. Conviene actualizar antes el servidor, porque el widget nuevo usa rutas que 0.8.2 no
+  tiene. Un widget anterior sigue sirviendo: la API solo suma.
+- **Cambios en `/v1` y en `@tasuke/sdk`:** solo suman. Rutas nuevas: la apariencia y los logotipos (pública y de
+  administración, ver «Qué trae») y `POST /v1/me/attachments`. Suman campos opcionales `attachmentIds` en la apertura y
+  en la respuesta, `solvedAt` en la vista del cliente y su lista, y el filtro `source`. En el SDK, `productName` es
+  obligatorio en la apariencia pública; como la ruta es nueva, no rompe a nadie que venga de 0.8.2.
+- **Desde 0.8.1, 0.8.0 o 0.7.0:** vale además lo de [«Actualizar desde 0.8.1»](#actualizar-desde-081), desde 0.8.0
+  lo de [«Actualizar desde 0.8.0»](#actualizar-desde-080) y, desde 0.7.0, lo de
+  [«Actualizar desde 0.7.0»](#actualizar-desde-070) y sus «Cambios que rompen».
+
+### Limitaciones conocidas (0.9.0)
+
+- Siguen las [limitaciones de 0.8.2](#limitaciones-conocidas-082), salvo la de los adjuntos `unavailable` de Zendesk,
+  que ahora recupera `--files` (menos los de un mensaje con archivos sin id de Zendesk).
+- **Los servicios con clave de API no suben adjuntos:** un `POST /v1/tickets` de un servicio con `attachmentIds`
+  responde 403 `ATTACHMENT_UPLOAD_NOT_ALLOWED`. Abrirlo queda para un ADR posterior.
+- **La variante de chat no adjunta:** su campo de respuesta, siempre abierto, no tiene «Adjuntar archivos».
+- **El widget revisa los tipos con la lista predeterminada:** un tipo agregado con `ATTACHMENT_EXTRA_TYPES=zip` lo
+  acepta la API, pero el widget lo sigue rechazando antes de subir.
+- **El cupo de 20 subidas pendientes es un freno aproximado:** varias subidas a la vez pueden pasarlo por poco.
+- **Sin un escáner real,** los archivos del cliente quedan `NOT_SCANNED`, igual que los del correo: es otro canal con el
+  mismo riesgo.
+- **Fecha de los tickets ya resueltos:** la migración pone la mejor que conoce (el inicio de la retención, el último
+  cambio de estado o la creación), que puede no ser la de la resolución.
+- **Enlaces** ([ADR-0108](adr/0108-enlaces-del-panel-con-pagina-de-redireccion.md), implementación parcial): faltan las
+  marcas de enlace del correo entrante (§4) y de los comentarios importados (§5), así que la URL de un enlace con texto
+  se sigue viendo junto a él. Los enlaces del widget no cambian.
+- **Fuera del rediseño** (ADR-0107): el aviso de respuesta nueva en el launcher y la marca Tasuke definitiva, que
+  reemplace a la provisoria cuando el producto no subió un logotipo.
+
 ## 0.8.2 — 2026-11-10
 
 Publicada desde la etiqueta `v0.8.2` (commit `42665fa2`). Las referencias de las imágenes y del chart están en
