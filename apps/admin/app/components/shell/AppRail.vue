@@ -20,7 +20,7 @@ import { initialsOf } from '../../utils/select-marks';
  * The foot holds the agent's name (their profile), the sign-out and the version; the language and the theme are set only in the agent's preferences, at /profile (ADR-0102 §1.1, amended 2026-11-13).
  * The foot stays in view: with the height for it the navigation scrolls on its own above the foot; with little height or heavy zoom everything scrolls together (DESIGN.md, Navigation).
  * `agentId` gives the agent's mark in the foot the tone of their id (ADR-0102 §2.6); without it the mark keeps the neutral tone.
- * `version` is the installed version, baked into the panel image at build time; it closes the foot, quiet, and only signed-in agents see it (the sign-in page never shows it).
+ * `version` is the installed version, baked into the panel image at build time and read by the layout from `/api/version`, which only a signed-in agent can call; it closes the foot, quiet, and the sign-in page never has it.
  */
 const props = withDefaults(
   defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; agentAvatar?: string | undefined; agentId?: string | undefined; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsActive?: boolean; version?: string | undefined }>(),

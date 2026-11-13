@@ -147,6 +147,8 @@ test.describe('the rail with room to pin its foot', () => {
     await page.keyboard.press('Tab');
     await expect(foot(page).locator('[data-part="logout"]')).toBeFocused();
     await expect(foot(page).locator('[data-part="logout"]')).toBeInViewport({ ratio: 1 });
+    // The version closes the foot, read from the session-only `/api/version` (whatever the build was given; `dev` without TASUKE_VERSION).
+    await expect(foot(page).locator('[data-part="version"]')).toHaveText(new RegExp(`^${message('shell.version', { version: '' })}\\S+$`));
   });
 
   test('opens the product selector over the navigation, unclipped, with the foot still in view', async ({ page }) => {

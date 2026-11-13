@@ -20,8 +20,9 @@ const { t } = useI18n();
 followAgentPreferences();
 const route = useRoute();
 const api = useApi();
-/** The installed version, baked into the image at build time (nuxt.config.ts), for the foot of the rail. */
-const version = useRuntimeConfig().public.version;
+/** The installed version for the foot of the rail, from the BFF (signed-in agents only). Read lazily, without holding the page; a failure shows no version. */
+const { data: versionInfo } = useFetch<{ version: string }>('/api/version', { key: 'panel-version', $fetch: api, lazy: true });
+const version = computed(() => versionInfo.value?.version);
 const { fetch: refreshSession } = useUserSession();
 const { me, products, agent, productList, productId, navigation, view, selectProduct } = useWorkspace();
 const triage = useTriageSummary();

@@ -73,8 +73,8 @@ test.describe('the list of the panel', () => {
       const chooseLocale = async (locale: 'es' | 'en'): Promise<void> => {
         await page.locator('[data-part="profile-link"]').first().click();
         await page.locator('[data-part="preferences"] [data-part="locale"] select').selectOption(locale);
-        const title = page.getByRole('heading', { level: 1 });
-        await (locale === 'es' ? expect(title).toHaveText(message('profile.title')) : expect(title).not.toHaveText(message('profile.title'))); // the page speaks it at once
+        // The i18n module's cookie is what `setLocale` writes once the panel speaks the language: the same explicit signal both ways.
+        await expect.poll(async () => (await page.context().cookies()).find((cookie) => cookie.name === 'tasuke_locale')?.value).toBe(locale);
         await page.goBack();
       };
       await chooseLocale('en');

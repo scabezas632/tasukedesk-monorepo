@@ -72,14 +72,15 @@ export default defineNuxtConfig({
     panelBaseUrl: '',
     /** How many proxies in front of the panel are trusted to append to X-Forwarded-For. 0 trusts none: the socket address is the end user's. */
     trustedProxyHops: 0,
+    /**
+     * The installed version, shown at the foot of the rail. Baked in at build time from TASUKE_VERSION (the image's build argument); `dev` for a local build. Private on purpose:
+     * public runtimeConfig is serialized into every page, the login page's too, and the version is not for anyone who is not signed in. Signed-in agents read it from `/api/version`.
+     */
+    version: process.env.TASUKE_VERSION || 'dev',
     session: {
       // The panel session ends with the API session (AGENT_SESSION_MAX_SECONDS, 10 hours by default). NUXT_SESSION_PASSWORD (32+ characters) seals the cookie.
       maxAge: 36_000,
       cookie: { secure: production, sameSite: 'lax' },
-    },
-    public: {
-      /** The installed version, shown at the foot of the rail. Baked in at build time from TASUKE_VERSION (the image's build argument); `dev` for a local build. */
-      version: process.env.TASUKE_VERSION || 'dev',
     },
   },
 
