@@ -201,6 +201,23 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     }
   });
 
+  // ADR-0110 §3: «resuelto con solicitudes abiertas», by how many, never by the other tickets' content.
+  it('tells a status change that resolved the ticket with open requests, by their count, in the singular for one', () => {
+    const solved = { type: 'STATUS_CHANGED', fromStatusId: 's-prog', toStatusId: 's-new', fromCategory: 'OPEN', toCategory: 'SOLVED' };
+    const two = describeFact(entry({ ...solved, openDependencyTicketIds: ['tk1', 'tk2'] }), context);
+    expect(text(two.summary)).toBe('Samuel cambió el estado a Nuevo con solicitudes abiertas');
+    expect(text(two.detail)).toBe('En progreso (Abierto) → Nuevo (Resuelto). Quedaban 2 solicitudes abiertas a otros productos.');
+    expect(text(describeFact(entry({ ...solved, openDependencyTicketIds: ['tk1'] }), context).detail)).toBe('En progreso (Abierto) → Nuevo (Resuelto). Quedaba 1 solicitud abierta a otro producto.');
+    expect(text(describeFact(entry(solved), context).summary)).toBe('Samuel cambió el estado a Nuevo');
+    setLocale('en');
+    try {
+      expect(text(describeFact(entry({ ...solved, openDependencyTicketIds: ['tk1', 'tk2'] }), context).summary)).toBe('Samuel changed the status to Nuevo with open requests');
+      expect(text(describeFact(entry({ ...solved, openDependencyTicketIds: ['tk1'] }), context).detail)).toBe('En progreso (Open) → Nuevo (Solved). 1 request to another product was still open.');
+    } finally {
+      setLocale('es');
+    }
+  });
+
   it('has the line and the detail of every type of fact in Spanish and in English', () => {
     const catalogs = { es, en } as const;
     for (const [locale, catalog] of Object.entries(catalogs)) {

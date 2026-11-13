@@ -26,6 +26,8 @@ import { TransitionTicket } from '../../../application/transition-ticket.js';
 import { Ticket } from '../../../domain/ticket.js';
 import type { TicketSnapshot } from '../../../domain/ticket.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
+import { TicketDependency } from '../../../domain/ticket-dependency.js';
+import { InMemoryTicketDependencyRepository } from '../../../../../test/in-memory/in-memory-ticket-dependency.repository.js';
 import { TicketingAutomationGateway } from '../ticketing-automation.gateway.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -44,6 +46,7 @@ const ACME = '00000000-0000-7000-8000-0000000000d1';
 const CHURN = '00000000-0000-7000-8000-0000000000d7';
 const SALES = '00000000-0000-7000-8000-0000000000d8';
 const ARCHIVED = '00000000-0000-7000-8000-0000000000d9';
+const CLOSED = '00000000-0000-7000-8000-0000000000c5';
 
 const rule: AutomationActor = { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId: RULE };
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
@@ -52,6 +55,7 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
   let tickets: InMemoryTicketRepository;
   let messages: InMemoryMessageRepository;
   let statusesOf: FakeStatusDirectory;
+  let dependencies: InMemoryTicketDependencyRepository;
   let scheduler: InMemoryScheduler;
   let tagDirectory: FakeTagDirectory;
   let companyTags: Map<string, readonly string[]>;
@@ -95,7 +99,10 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
     statuses.set(PRODUCT, NEW, StatusCategory.NEW);
     statuses.set(PRODUCT, OPEN, StatusCategory.OPEN);
     statuses.set(PRODUCT, SOLVED, StatusCategory.SOLVED);
+    statuses.set(PRODUCT, CLOSED, StatusCategory.CLOSED);
     const workflows = new FakeWorkflowDirectory();
+    // ADR-0110 §3: a workflow may close a ticket directly, along an edge that asks nothing of who moves.
+    workflows.add({ productId: PRODUCT, version: 1, from: NEW, to: CLOSED, toCategory: StatusCategory.CLOSED, conditions: { minimumRole: null, assigneeOnly: false, teamIds: [] } });
     workflows.add({ productId: PRODUCT, version: 1, from: NEW, to: OPEN, toCategory: StatusCategory.OPEN, conditions: { minimumRole: null, assigneeOnly: false, teamIds: [] } });
     // Decision 3a (2026-10-24): an edge that asks who moves refuses an automation.
     workflows.add({ productId: PRODUCT, version: 1, from: NEW, to: SOLVED, toCategory: StatusCategory.SOLVED, conditions: { minimumRole: null, assigneeOnly: false, teamIds: [TEAM] } });
@@ -105,7 +112,8 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
     const access = new TicketAccessPolicy();
     const uow = new InMemoryUnitOfWork();
     const sla = slaKeeper();
-    const transition = new TransitionTicket(tickets, workflows, new FakeOpenEscalationsReader(), access, uow, contexts, sla);
+    dependencies = new InMemoryTicketDependencyRepository();
+    const transition = new TransitionTicket(tickets, workflows, new FakeOpenEscalationsReader(), access, uow, contexts, sla, dependencies);
     tagDirectory = new FakeTagDirectory();
     tagDirectory.allow(PRODUCT, CHURN);
     tagDirectory.allow(PRODUCT, SALES);
@@ -228,6 +236,18 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
   it('moves the ticket by category along an edge that asks nothing of who moves', async () => {
     expect(await change({ type: 'SET_STATUS_CATEGORY', category: 'OPEN' })).toEqual({ outcome: 'DONE' });
     expect((await gateway.factsOf(ticketId)).unwrap().statusId).toBe(OPEN);
+  });
+
+  // ADR-0110 §3: an automation confirms for nobody; the rule's history keeps the code.
+  it('reports TICKET_HAS_OPEN_DEPENDENCIES for a move that would close a ticket with an open dependency, and leaves it unchanged', async () => {
+    const dependent = Ticket.fromSnapshot({ ...(await tickets.findById(ticketId)).unwrap().toSnapshot(), id: OTHER_TICKET, number: 'TI-8', productId: OTHER_PRODUCT, version: 0 });
+    expectOk(await tickets.save(dependent));
+    const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' } });
+    expectOk(await dependencies.save(expectOk(TicketDependency.open({ originTicketId: ticketId, originProductId: PRODUCT, dependentTicketId: OTHER_TICKET, dependentProductId: OTHER_PRODUCT, openedBy: LINUS }, ctx))));
+    tickets.outbox.length = 0;
+    expect(await change({ type: 'SET_STATUS_CATEGORY', category: 'CLOSED' })).toEqual({ outcome: 'REFUSED', code: 'TICKET_HAS_OPEN_DEPENDENCIES' });
+    expect((await gateway.factsOf(ticketId)).unwrap().statusId).toBe(NEW);
+    expect(tickets.outbox).toEqual([]);
   });
 
   it('reports a refusal with its code: an edge with conditions on who moves, a rule of another product', async () => {

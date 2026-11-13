@@ -4,12 +4,14 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import type { StatusCategory } from '../../shared/kernel/status-category.js';
+import { StatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { Ticket } from '../domain/ticket.js';
+import type { TicketDependencyRepository } from '../domain/ticket-dependency.repository.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { InvalidTicketDataError, InvalidTransitionError, TicketNotFoundError, TransitionNotAllowedError, TransitionValidationFailedError } from '../domain/ticketing.errors.js';
-import type { TicketAlreadyExistsError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
+import { TicketStateType } from '../domain/ticket-vocabulary.js';
+import { InvalidTicketDataError, InvalidTransitionError, TicketHasOpenDependenciesError, TicketNotFoundError, TransitionNotAllowedError, TransitionValidationFailedError } from '../domain/ticketing.errors.js';
+import type { OpenDependencyRef, TicketAlreadyExistsError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
 import { loadTicket } from './load-ticket.js';
 import type { OpenEscalationsReader } from './ports/open-escalations.reader.js';
 import type { TransitionValidatorName, WorkflowDirectory } from './ports/workflow.directory.js';
@@ -39,6 +41,11 @@ export interface TransitionTicketCommand {
   readonly ticketId: string;
   /** The status the ticket is asked to move to. */
   readonly toStatusId: string;
+  /**
+   * ADR-0110 §3: resolve the ticket even though it has open dependencies on other products. Only an agent who saw the warning sets it (the panel); the bulk
+   * action, the automations and Slack never do, so their resolving moves are refused while a dependency is open.
+   */
+  readonly confirmOpenDependencies?: boolean;
   readonly correlationId?: string;
 }
 
@@ -55,6 +62,7 @@ export type TransitionTicketError =
   | TicketNotModifiableError
   | InvalidTransitionError
   | TransitionValidationFailedError
+  | TicketHasOpenDependenciesError
   | TicketAlreadyExistsError
   | ConcurrencyError;
 
@@ -70,6 +78,9 @@ export type TransitionTicketError =
  * 4. The conditions of the edge hold for the actor (a role, only the assignee, members of some teams).
  * 5. The validators pass: today `NO_OPEN_ESCALATIONS` (golden rule 6), asked of the escalations context through a port. Conditions
  *    come first: whoever may not make the transition learns nothing of the escalations.
+ * 6. A move that resolves the ticket (a SOLVED or CLOSED category) while tickets of other products it depends on are open is refused, unless the command
+ *    confirms it (ADR-0110 §3, the weak block). It is not a validator of the workflow (ADR-0027) and not golden rule 6, which came first and has no
+ *    exception. A dependency is open while its dependent ticket, read now in this unit of work, is not SOLVED, CLOSED or DISCARDED. Discarding is not a move.
  *
  * Nothing is written unless all of it holds; the ticket and its event are one transaction.
  */
@@ -83,6 +94,8 @@ export class TransitionTicket {
     private readonly contexts: DomainContextFactory,
     /** The customer's SLA clocks (ADR-0058), kept in the unit of work of the change. */
     private readonly sla: TicketSlaKeeper,
+    /** The tickets of other products this one waits on (ADR-0110 §3). */
+    private readonly dependencies: TicketDependencyRepository,
   ) {}
 
   async execute(command: TransitionTicketCommand): Promise<Result<TransitionTicketResult, TransitionTicketError>> {
@@ -104,13 +117,31 @@ export class TransitionTicket {
       if (!this.access.canTransition(command.actor, ticket, rule.conditions)) return Err(new TransitionNotAllowedError());
       const refused = await this.refusedBy(rule.validators, ticket);
       if (refused !== undefined) return Err(new TransitionValidationFailedError(refused));
+      const openDependencies = RESOLVING.has(rule.toCategory) ? await this.openDependenciesOf(ticket) : [];
+      if (openDependencies.length > 0 && command.confirmOpenDependencies !== true) return Err(new TicketHasOpenDependenciesError(openDependencies));
 
-      const moved = ticket.transitionTo({ statusId: rule.toStatusId, statusCategory: rule.toCategory }, ctx);
+      const openDependencyTicketIds = openDependencies.map((dependency) => dependency.ticketId);
+      const moved = ticket.transitionTo({ statusId: rule.toStatusId, statusCategory: rule.toCategory, openDependencyTicketIds }, ctx);
       if (moved.isErr()) return moved;
       await this.sla.keep(ticket, ctx);
       const saved = await this.tickets.save(ticket);
       if (saved.isErr()) return saved;
       return Ok({ statusId: rule.toStatusId, statusCategory: rule.toCategory });
+    });
+  }
+
+  /**
+   * The dependencies of the ticket whose dependent ticket is open now, in the order they were opened. The dependent tickets' own state decides, never the
+   * dependency's `resolvedAt` (an eventually consistent copy). A dependent ticket that cannot be read blocks nothing.
+   */
+  private async openDependenciesOf(ticket: Ticket): Promise<readonly OpenDependencyRef[]> {
+    const dependencies = await this.dependencies.listByOriginTicket(ticket.id);
+    if (dependencies.length === 0) return [];
+    const dependents = new Map((await this.tickets.findByIds(dependencies.map((dependency) => dependency.dependentTicketId))).map((dependent) => [dependent.id, dependent]));
+    return dependencies.flatMap((dependency) => {
+      const dependent = dependents.get(dependency.dependentTicketId);
+      if (dependent === undefined || !isUnresolved(dependent)) return [];
+      return [{ ticketId: dependent.id, number: dependent.number, productId: dependency.toSnapshot().dependentProductId }];
     });
   }
 
@@ -128,3 +159,13 @@ export class TransitionTicket {
     return undefined;
   }
 }
+
+/** The categories that resolve a ticket (ADR-0110 §3): a workflow may lead straight to CLOSED. */
+const RESOLVING: ReadonlySet<StatusCategory> = new Set([StatusCategory.SOLVED, StatusCategory.CLOSED]);
+
+/** A dependent ticket is open while it is not SOLVED, CLOSED or DISCARDED (ADR-0110 §3); one in triage is open too. */
+const isUnresolved = (ticket: Ticket): boolean => {
+  const state = ticket.ticketState;
+  if (state.type === TicketStateType.DISCARDED) return false;
+  return state.type !== TicketStateType.PRODUCT || !RESOLVING.has(state.statusCategory);
+};

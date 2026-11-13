@@ -1,7 +1,7 @@
 import { TagColor } from '@tasuke/sdk';
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { addTagBody, addTopicBody, companyTagsBody, tagColorBody, ticketSearchBody, ticketTagsBody, assigneeBody, commonReplyBody, signatureFileParams, escalateBody, escalationQueueQuery, escalationRedirectBody, companyBody, companySuggestionParams, companySuggestionsQuery, myEscalationsQuery, nameBody, noteBody, organizationWidgetLogoParams, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, widgetAppearanceBody, widgetLogoParams, workflowParams } from '../schemas';
+import { addTagBody, addTopicBody, companyTagsBody, tagColorBody, ticketSearchBody, ticketTagsBody, assigneeBody, commonReplyBody, signatureFileParams, escalateBody, escalationQueueQuery, escalationRedirectBody, companyBody, companySuggestionParams, companySuggestionsQuery, myEscalationsQuery, nameBody, noteBody, organizationWidgetLogoParams, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, transitionBody, validationProblem, widgetAppearanceBody, widgetLogoParams, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 
@@ -166,6 +166,20 @@ describe('the assignee of a ticket', () => {
 
   it('refuses a missing, empty or malformed agent, and an unknown field', () => {
     for (const body of [{}, { agentId: '' }, { agentId: 'me' }, { agentId, extra: true }]) expect(assigneeBody.safeParse(body).success).toBe(false);
+  });
+});
+
+// ADR-0110 §3: the confirmation to resolve a ticket with open dependencies rides along with the status, and only as a boolean.
+describe('a change of status', () => {
+  const STATUS = '00000000-0000-7000-8000-0000000000c1';
+
+  it('takes the status alone or with the confirmation to resolve with open dependencies', () => {
+    expect(transitionBody.parse({ statusId: STATUS })).toEqual({ statusId: STATUS });
+    expect(transitionBody.parse({ statusId: STATUS, confirmOpenDependencies: true })).toEqual({ statusId: STATUS, confirmOpenDependencies: true });
+  });
+
+  it.each([['a confirmation that is not a boolean', { statusId: STATUS, confirmOpenDependencies: 'true' }], ['anything else', { statusId: STATUS, force: true }]])('refuses %s', (_, body) => {
+    expect(transitionBody.safeParse(body).success).toBe(false);
   });
 });
 

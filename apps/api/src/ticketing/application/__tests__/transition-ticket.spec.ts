@@ -13,7 +13,9 @@ import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
-import { InvalidTicketDataError, InvalidTransitionError, TicketNotFoundError, TicketNotModifiableError, TransitionNotAllowedError, TransitionValidationFailedError } from '../../domain/ticketing.errors.js';
+import { InvalidTicketDataError, InvalidTransitionError, TicketHasOpenDependenciesError, TicketNotFoundError, TicketNotModifiableError, TransitionNotAllowedError, TransitionValidationFailedError } from '../../domain/ticketing.errors.js';
+import { TicketDependency } from '../../domain/ticket-dependency.js';
+import { InMemoryTicketDependencyRepository } from '../../../../test/in-memory/in-memory-ticket-dependency.repository.js';
 import type { TransitionConditions } from '../ports/workflow.directory.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { TransitionTicket } from '../transition-ticket.js';
@@ -53,6 +55,7 @@ describe('TransitionTicket (docs/04 "Cambiar estado", ADR-0017, ADR-0020, ADR-00
   let tickets: InMemoryTicketRepository;
   let workflows: FakeWorkflowDirectory;
   let escalations: FakeOpenEscalationsReader;
+  let dependencies: InMemoryTicketDependencyRepository;
   let transition: TransitionTicket;
   let ticketId: string;
   let sequence = 1041;
@@ -84,7 +87,14 @@ describe('TransitionTicket (docs/04 "Cambiar estado", ADR-0017, ADR-0020, ADR-00
     tickets.outbox.length = 0;
     return id;
   };
-  const move = (actor: ActorRef, toStatusId = IN_PROGRESS, extra: { ticketId?: string; correlationId?: string } = {}) => transition.execute({ actor, ticketId: extra.ticketId ?? ticketId, toStatusId, ...(extra.correlationId === undefined ? {} : { correlationId: extra.correlationId }) });
+  const move = (actor: ActorRef, toStatusId = IN_PROGRESS, extra: { ticketId?: string; correlationId?: string; confirmOpenDependencies?: boolean } = {}) =>
+    transition.execute({
+      actor,
+      ticketId: extra.ticketId ?? ticketId,
+      toStatusId,
+      ...(extra.correlationId === undefined ? {} : { correlationId: extra.correlationId }),
+      ...(extra.confirmOpenDependencies === undefined ? {} : { confirmOpenDependencies: extra.confirmOpenDependencies }),
+    });
   const unchanged = async (): Promise<void> => {
     expect((await tickets.findById(ticketId)).unwrap().toSnapshot()).toMatchObject({ version: 1, state: { statusId: NEW_STATUS, statusCategory: 'NEW' } });
     expect(tickets.outbox).toEqual([]);
@@ -94,7 +104,8 @@ describe('TransitionTicket (docs/04 "Cambiar estado", ADR-0017, ADR-0020, ADR-00
     tickets = new InMemoryTicketRepository();
     workflows = new FakeWorkflowDirectory();
     escalations = new FakeOpenEscalationsReader();
-    transition = new TransitionTicket(tickets, workflows, escalations, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, slaKeeper());
+    dependencies = new InMemoryTicketDependencyRepository();
+    transition = new TransitionTicket(tickets, workflows, escalations, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, slaKeeper(), dependencies);
     workflows.add({ productId: PRODUCT, version: 3, from: NEW_STATUS, to: IN_PROGRESS, toCategory: StatusCategory.OPEN, conditions: anyone });
     workflows.add({ productId: PRODUCT, version: 3, from: IN_PROGRESS, to: SOLVED, toCategory: StatusCategory.SOLVED, conditions: anyone, validators: ['NO_OPEN_ESCALATIONS'] });
     workflows.add({ productId: PRODUCT, version: 3, from: NEW_STATUS, to: ARCHIVED, toCategory: StatusCategory.OPEN, conditions: anyone, toArchived: true });
@@ -301,6 +312,103 @@ describe('TransitionTicket (docs/04 "Cambiar estado", ADR-0017, ADR-0020, ADR-00
     });
   });
 
+  // ADR-0110 §3: a weak block in the use case, not a validator of the workflow; golden rule 6 keeps its own, unconditional check first.
+  describe('open dependencies on other products (ADR-0110 §3: resolving asks for the explicit confirmation)', () => {
+    const OTHER_TEAM = '00000000-0000-7000-8000-0000000000b3';
+    const TI_SOLVED = '00000000-0000-7000-8000-0000000000d3';
+    const TI_CLOSED = '00000000-0000-7000-8000-0000000000d5';
+    const TI_OPEN = '00000000-0000-7000-8000-0000000000d2';
+
+    /** A ticket of another product in that state, opened by an internal request from the ticket under test. */
+    const dependentIn = async (state: TicketSnapshot['state']): Promise<string> => {
+      const dependentId = await store({ productId: OTHER_PRODUCT, ownerTeamId: OTHER_TEAM, state });
+      const opened = expectOk(TicketDependency.open({ originTicketId: ticketId, originProductId: PRODUCT, dependentTicketId: dependentId, dependentProductId: OTHER_PRODUCT, openedBy: ADA }, contexts.create({ actor: ada })));
+      expectOk(await dependencies.save(opened));
+      return dependentId;
+    };
+    const open = { type: 'PRODUCT' as const, statusId: TI_OPEN, statusCategory: 'OPEN' as const, workflowVersion: 1 };
+    const numberOf = async (id: string): Promise<string> => (await tickets.findById(id)).unwrap().number;
+    const statusChanges = () => tickets.outbox.filter((e) => e.type === 'ticketing.ticket-status-changed');
+
+    beforeEach(async () => {
+      ticketId = await store({ state: { type: 'PRODUCT', statusId: IN_PROGRESS, statusCategory: 'OPEN', workflowVersion: 3 } });
+      workflows.add({ productId: PRODUCT, version: 3, from: IN_PROGRESS, to: CLOSED, toCategory: StatusCategory.CLOSED, conditions: anyone });
+    });
+
+    it('refuses to solve a ticket with an open dependency, listing it by id, number and product, and writes nothing', async () => {
+      const dependent = await dependentIn(open);
+      tickets.outbox.length = 0;
+      const error = expectErr(await move(ada, SOLVED), TicketHasOpenDependenciesError);
+      expect(error.code).toBe('TICKET_HAS_OPEN_DEPENDENCIES');
+      expect(error.openDependencies).toEqual([{ ticketId: dependent, number: await numberOf(dependent), productId: OTHER_PRODUCT }]);
+      expect(error.problemMembers).toEqual({ openDependencies: [{ ticketId: dependent, number: await numberOf(dependent), productId: OTHER_PRODUCT }] });
+      expect((await tickets.findById(ticketId)).unwrap().toSnapshot()).toMatchObject({ version: 1, state: { statusId: IN_PROGRESS } });
+      expect(tickets.outbox).toEqual([]);
+    });
+
+    it('refuses a direct move to a CLOSED category status the same way', async () => {
+      await dependentIn(open);
+      expectErr(await move(ada, CLOSED), TicketHasOpenDependenciesError);
+    });
+
+    it('treats a confirmation of false as no confirmation', async () => {
+      await dependentIn(open);
+      expectErr(await move(ada, SOLVED, { confirmOpenDependencies: false }), TicketHasOpenDependenciesError);
+    });
+
+    it('solves it with the confirmation, and the event records which dependent tickets were open, by id only', async () => {
+      const first = await dependentIn(open);
+      await dependentIn({ ...open, statusCategory: 'WAITING_CUSTOMER' });
+      const resolved = await dependentIn({ ...open, statusId: TI_SOLVED, statusCategory: 'SOLVED' });
+      const all = dependencies.all().map((d) => d.dependentTicketId);
+      tickets.outbox.length = 0;
+      expect(expectOk(await move(ada, SOLVED, { confirmOpenDependencies: true }))).toEqual({ statusId: SOLVED, statusCategory: 'SOLVED' });
+      const [changed] = statusChanges();
+      expect(changed?.payload).toMatchObject({ ticketId, to: 'SOLVED', openDependencyTicketIds: all.filter((id) => id !== resolved) });
+      expect(changed?.payload['openDependencyTicketIds']).toContain(first);
+      expect(JSON.stringify(changed?.payload)).not.toContain(await numberOf(first));
+    });
+
+    it.each<[string, TicketSnapshot['state']]>([
+      ['SOLVED', { ...open, statusId: TI_SOLVED, statusCategory: 'SOLVED' }],
+      ['CLOSED', { ...open, statusId: TI_CLOSED, statusCategory: 'CLOSED' }],
+      ['DISCARDED', { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date('2026-05-30T00:00:00.000Z'), previous: { statusId: TI_OPEN, statusCategory: 'OPEN', workflowVersion: 1 } }],
+    ])('counts a dependent ticket that is %s as resolved: no confirmation is asked and the event names none', async (_, state) => {
+      await dependentIn(state);
+      tickets.outbox.length = 0;
+      expectOk(await move(ada, SOLVED));
+      expect(statusChanges()[0]?.payload).not.toHaveProperty('openDependencyTicketIds');
+    });
+
+    it('records nothing about dependencies when the confirmation came but none was open', async () => {
+      expectOk(await move(ada, SOLVED, { confirmOpenDependencies: true }));
+      expect(statusChanges()[0]?.payload).not.toHaveProperty('openDependencyTicketIds');
+    });
+
+    it('does not ask about dependencies for a move that does not resolve the ticket', async () => {
+      ticketId = await store();
+      await dependentIn(open);
+      const asked = vi.spyOn(dependencies, 'listByOriginTicket');
+      expectOk(await move(ada, IN_PROGRESS));
+      expect(asked).not.toHaveBeenCalled();
+    });
+
+    it('keeps golden rule 6 first and without exception: an open escalation refuses even with the confirmation', async () => {
+      await dependentIn(open);
+      escalations.open(ticketId);
+      expect(expectErr(await move(ada, SOLVED, { confirmOpenDependencies: true }), TransitionValidationFailedError).validator).toBe('NO_OPEN_ESCALATIONS');
+      expectErr(await move(ada, SOLVED), TransitionValidationFailedError);
+    });
+
+    it('learns nothing of the dependencies for whoever may not make the transition', async () => {
+      await dependentIn(open);
+      workflows.add({ productId: PRODUCT, version: 3, from: IN_PROGRESS, to: SOLVED, toCategory: StatusCategory.SOLVED, conditions: { ...anyone, minimumRole: 'SUPERVISOR' } });
+      const asked = vi.spyOn(dependencies, 'listByOriginTicket');
+      expectErr(await move(ada, SOLVED), TransitionNotAllowedError);
+      expect(asked).not.toHaveBeenCalled();
+    });
+  });
+
   describe('the state of the ticket', () => {
     it('refuses a CLOSED ticket even if the workflow had an edge out of it: it is immutable', async () => {
       ticketId = await store({ state: { type: 'PRODUCT', statusId: CLOSED, statusCategory: 'CLOSED', workflowVersion: 3 } });
@@ -325,7 +433,7 @@ describe('TransitionTicket (docs/04 "Cambiar estado", ADR-0017, ADR-0020, ADR-00
       const terms = new FakeSlaTermsDirectory();
       terms.configure(PRODUCT, slaOn());
       await startClocksOf(tickets, ticketId, contexts.create({ actor: ada }));
-      const withSla = new TransitionTicket(tickets, workflows, escalations, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, slaKeeper(terms));
+      const withSla = new TransitionTicket(tickets, workflows, escalations, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, slaKeeper(terms), dependencies);
       expectOk(await withSla.execute({ actor: ada, ticketId, toStatusId: IN_PROGRESS }));
       clock.advance({ minutes: 45 });
       expectOk(await withSla.execute({ actor: ada, ticketId, toStatusId: SOLVED }));

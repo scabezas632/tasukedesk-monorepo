@@ -36,7 +36,14 @@ export const ticketActivityEntrySchema = z
     /** On the original ticket: a message of it was split into `newTicketId` (ADR-0035). */
     fact('TICKET_SPLIT', { newTicketId: id, messageId: id }),
     /** A move of the workflow, or the reopening by a customer message (actor SYSTEM): the two statuses by id and their categories. */
-    fact('STATUS_CHANGED', { fromStatusId: id, toStatusId: id, fromCategory: statusCategory, toCategory: statusCategory }),
+    fact('STATUS_CHANGED', {
+      fromStatusId: id,
+      toStatusId: id,
+      fromCategory: statusCategory,
+      toCategory: statusCategory,
+      /** ADR-0110 §3: «resuelto con solicitudes abiertas», present only when the move resolved it with open dependencies after the confirmation. */
+      openDependencyTicketIds: z.array(id).min(1).optional(),
+    }),
     fact('TICKET_ASSIGNED', { fromAgentId: id.nullable(), toAgentId: id }),
     fact('TICKET_UNASSIGNED', { fromAgentId: id }),
     fact('PRIORITY_CHANGED', { from: priority, to: priority }),

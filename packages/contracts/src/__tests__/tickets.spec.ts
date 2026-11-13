@@ -28,6 +28,7 @@ import {
   ticketOpenedSchema,
   ticketViewSchema,
   transitionTicketRequestSchema,
+  ticketHasOpenDependenciesProblemSchema,
   noteRequestSchema,
   replyCancelledSchema,
   replyRequestSchema,
@@ -346,6 +347,20 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
   describe('moving a ticket (POST /v1/tickets/:id/transitions)', () => {
     it('takes the status the ticket goes to, as an id, and nothing else: the workflow decides whether it may', () => {
       expect(transitionTicketRequestSchema.parse({ statusId: ID })).toEqual({ statusId: ID });
+    });
+
+    // ADR-0110 §3: the explicit confirmation to resolve a ticket with open dependencies.
+    it('takes the confirmation to resolve a ticket with open dependencies, as a boolean', () => {
+      expect(transitionTicketRequestSchema.parse({ statusId: ID, confirmOpenDependencies: true })).toEqual({ statusId: ID, confirmOpenDependencies: true });
+      expect(transitionTicketRequestSchema.safeParse({ statusId: ID, confirmOpenDependencies: 'yes' }).success).toBe(false);
+    });
+
+    it('refuses to resolve with open dependencies by a problem that lists them by id, number and product, and nothing else', () => {
+      const problem = { type: 'https://errors.tasuke.test/ticket-has-open-dependencies', title: 'Ticket has open dependencies', status: 409, detail: 'x', instance: '/v1/tickets/x/transitions', code: 'TICKET_HAS_OPEN_DEPENDENCIES' };
+      const open = { ticketId: ID, number: 'TI-12', productId: OTHER };
+      expect(ticketHasOpenDependenciesProblemSchema.parse({ ...problem, openDependencies: [{ ...open, subject: 'secret' }] }).openDependencies).toEqual([open]);
+      expect(ticketHasOpenDependenciesProblemSchema.safeParse({ ...problem, openDependencies: [] }).success).toBe(false);
+      expect(ticketHasOpenDependenciesProblemSchema.safeParse({ ...problem, code: 'TRANSITION_VALIDATION_FAILED', openDependencies: [open] }).success).toBe(false);
     });
 
     it.each([

@@ -134,6 +134,7 @@
     "VALIDATION_FAILED": "Check the data: something is not valid.",
     "TRANSITION_NOT_ALLOWED": "You cannot make this move: the workflow reserves it for another role, another team or whoever is assigned the ticket.",
     "TRANSITION_VALIDATION_FAILED": "This move cannot be made now: a condition of the workflow is not met, for example there are open escalations.",
+    "TICKET_HAS_OPEN_DEPENDENCIES": "The ticket has open requests to other products: to resolve it anyway, change its status from the ticket and confirm it.",
     "INVALID_TRANSITION": "The workflow of this ticket no longer allows this move.",
     "TICKET_LIST_NOT_ALLOWED": "You do not have access to the inbox of this product.",
     "INVALID_TICKET_QUERY": "The filters are not valid. Clear them and try again.",
@@ -774,6 +775,14 @@
       "STATUS_CHANGED": {
         "summary": "{actor} changed the status to {to}",
         "detail": "{from} ({fromCategory}) → {to} ({toCategory})"
+      },
+      "STATUS_CHANGED_OPEN_DEPENDENCIES": {
+        "summary": "{actor} changed the status to {to} with open requests",
+        "detail": "{from} ({fromCategory}) → {to} ({toCategory}). {count} requests to other products were still open."
+      },
+      "STATUS_CHANGED_OPEN_DEPENDENCIES_ONE": {
+        "summary": "{actor} changed the status to {to} with open requests",
+        "detail": "{from} ({fromCategory}) → {to} ({toCategory}). {count} request to another product was still open."
       },
       "TICKET_ASSIGNED": {
         "summary": "{actor} assigned the ticket to {to}",

@@ -60,6 +60,12 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
 
   it.each<[string, Record<string, unknown>, TicketActivityEntry['fact']]>([
     ['ticketing.ticket-status-changed', { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'NEW', to: 'OPEN', workflowVersion: 2 }, { type: 'STATUS_CHANGED', fromStatusId: STATUS, toStatusId: OTHER_STATUS, fromCategory: 'NEW', toCategory: 'OPEN' }],
+    // ADR-0110 §3: resolved with open dependencies after the confirmation, by the dependent tickets' ids.
+    [
+      'ticketing.ticket-status-changed',
+      { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'OPEN', to: 'SOLVED', workflowVersion: 2, resolutionCycle: 1, openDependencyTicketIds: [OTHER_TICKET] },
+      { type: 'STATUS_CHANGED', fromStatusId: STATUS, toStatusId: OTHER_STATUS, fromCategory: 'OPEN', toCategory: 'SOLVED', openDependencyTicketIds: [OTHER_TICKET] },
+    ],
     ['ticketing.ticket-reopened', { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'SOLVED', to: 'OPEN', workflowVersion: 2, messageId: MESSAGE, resolutionCycle: 1 }, { type: 'STATUS_CHANGED', fromStatusId: STATUS, toStatusId: OTHER_STATUS, fromCategory: 'SOLVED', toCategory: 'OPEN' }],
     ['ticketing.ticket-assigned', { ticketId: TICKET, productId: PRODUCT, from: null, to: OTHER_AGENT }, { type: 'TICKET_ASSIGNED', fromAgentId: null, toAgentId: OTHER_AGENT }],
     ['ticketing.ticket-unassigned', { ticketId: TICKET, productId: PRODUCT, from: OTHER_AGENT }, { type: 'TICKET_UNASSIGNED', fromAgentId: OTHER_AGENT }],

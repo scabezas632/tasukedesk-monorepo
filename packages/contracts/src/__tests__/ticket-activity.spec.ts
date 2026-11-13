@@ -110,6 +110,13 @@ describe('ticketActivityEntrySchema (ADR-0067)', () => {
     }
   });
 
+  // ADR-0110 §3: «resuelto con solicitudes abiertas», by the ids of the dependent tickets only.
+  it('keeps the dependent tickets a status change resolved the ticket with, and refuses an empty list', () => {
+    expect(ticketActivityEntrySchema.parse(entry('STATUS_CHANGED', { toCategory: 'SOLVED', openDependencyTicketIds: [TICKET] }))).toMatchObject({ openDependencyTicketIds: [TICKET] });
+    expect(ticketActivityEntrySchema.parse(entry('STATUS_CHANGED', {}))).not.toHaveProperty('openDependencyTicketIds');
+    expect(ticketActivityEntrySchema.safeParse(entry('STATUS_CHANGED', { openDependencyTicketIds: [] })).success).toBe(false);
+  });
+
   it('strips what a member does not declare', () => {
     const parsed = ticketActivityEntrySchema.parse(entry('REPLY_BOUNCED', { email: 'jane@acme.test', body: 'secret words', ticketId: TICKET, productId: PRODUCT }));
     expect(JSON.stringify(parsed)).not.toMatch(/jane|secret|ticketId|productId/);

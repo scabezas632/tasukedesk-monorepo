@@ -697,9 +697,17 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     },
     {
       provide: TransitionTicket,
-      useFactory: (tickets: TicketRepository, workflows: WorkflowDirectory, escalations: OpenEscalationsReader, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory, sla: TicketSlaKeeper) =>
-        new TransitionTicket(tickets, workflows, escalations, policy, uow, contexts, sla),
-      inject: [TICKET_REPOSITORY, TICKET_WORKFLOW_DIRECTORY, OPEN_ESCALATIONS_READER, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
+      useFactory: (
+        tickets: TicketRepository,
+        workflows: WorkflowDirectory,
+        escalations: OpenEscalationsReader,
+        policy: TicketAccessPolicy,
+        uow: UnitOfWork,
+        contexts: DomainContextFactory,
+        sla: TicketSlaKeeper,
+        dependencies: TicketDependencyRepository,
+      ) => new TransitionTicket(tickets, workflows, escalations, policy, uow, contexts, sla, dependencies),
+      inject: [TICKET_REPOSITORY, TICKET_WORKFLOW_DIRECTORY, OPEN_ESCALATIONS_READER, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper, TICKET_DEPENDENCY_REPOSITORY],
     },
     {
       provide: DiscardTicket,

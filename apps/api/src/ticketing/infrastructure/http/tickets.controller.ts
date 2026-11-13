@@ -1,6 +1,8 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, changeTicketTagsRequestSchema, ticketTagsSchema, setTicketSatisfactionSurveySuppressedRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema, searchTicketsRequestSchema, ticketSearchPageSchema } from '@tasuke/contracts';
 import type { Attachment, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, ChangeTicketTagsRequest, TicketTags, SetTicketSatisfactionSurveySuppressedRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
+import { problemDetailsSchema, ticketHasOpenDependenciesProblemSchema } from '@tasuke/contracts';
+import { ApiResponse } from '@nestjs/swagger';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -449,15 +451,19 @@ export class TicketsController {
    * "Cambiar estado" (docs/04): an agent that sees the ticket moves it to another status, if the workflow of the version it runs on has that
    * edge, the conditions of the edge hold for them and its validators pass. The status is asked for by id (golden rule 5). 409 when it is not a
    * transition the version has, when a validator refuses it or when the ticket cannot change (CLOSED, discarded); 403 when the conditions do
-   * not hold; 404 to whoever does not see the ticket.
+   * not hold; 404 to whoever does not see the ticket. ADR-0110 §3: a move to a SOLVED or CLOSED category while the ticket has open dependencies
+   * on other products is 409 `TICKET_HAS_OPEN_DEPENDENCIES` with the `openDependencies`, unless the body carries `confirmOpenDependencies: true`.
    */
   @Post(':id/transitions')
   @HttpCode(200)
   @UseGuards(AgentAuthGuard)
   @ApiOk(ticketTransitionSchema)
-  @ApiProblems(401, 403, 404, 409, 422, 500)
+  @ApiProblems(401, 403, 404, 422, 500)
+  @ApiResponse({ status: 409, description: 'Conflict', standardSchema: z.union([problemDetailsSchema, ticketHasOpenDependenciesProblemSchema]) })
   async transition(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: transitionTicketRequestSchema }) body: TransitionTicketRequest, @CurrentActor() actor: AgentActorRef): Promise<TicketTransition> {
-    return orProblem(await this.transitionTicket.execute({ actor, ticketId: path.id, toStatusId: body.statusId }));
+    return orProblem(
+      await this.transitionTicket.execute({ actor, ticketId: path.id, toStatusId: body.statusId, ...(body.confirmOpenDependencies === true && { confirmOpenDependencies: true }) }),
+    );
   }
 
   /**

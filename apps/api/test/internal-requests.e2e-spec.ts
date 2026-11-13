@@ -1,6 +1,8 @@
-import { ticketOpenedSchema } from '@tasuke/contracts';
+import { ticketActivityPageSchema, ticketHasOpenDependenciesProblemSchema, ticketOpenedSchema, ticketTransitionSchema } from '@tasuke/contracts';
 import type request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
+import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
 import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld } from './support/ticketing-world.js';
 
@@ -77,5 +79,49 @@ describe('opening an internal request through the app (ADR-0110 §2)', () => {
     const origin = await openTicket();
     await w.as(w.http.post(`/v1/tickets/${origin}/discard`), w.agent(w.ada)).send({ reason: 'SPAM' }).expect(200);
     expect(w.problem(await request_(origin, {}).expect(409))).toMatchObject({ code: 'TICKET_NOT_MODIFIABLE' });
+  });
+});
+
+/** The weak block on resolving through the real wiring (ADR-0110 §3): the 409 with the open dependencies, the confirmation, the event and the history. */
+describe('resolving a ticket with open internal requests through the app (ADR-0110 §3)', () => {
+  const w = ticketingWorld();
+
+  beforeEach(async () => {
+    await w.connection.collection('ticket_dependencies').deleteMany({});
+    await w.connection.collection('products').updateOne({ _id: toBinary(w.productB) }, { $set: { receivesInternalRequests: true } });
+    await w.connection.collection('agents').updateOne({ _id: toBinary(w.ada) }, { $set: { email: ADA_EMAIL } });
+  });
+
+  const statusesOfA = async () => {
+    const catalog = (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot();
+    const of = (category: string, syncRole: string | null = null) => catalog.statuses.find((s) => s.category === category && s.syncRole === syncRole)?.id as string;
+    return { IN_PROGRESS: of('OPEN', 'REOPEN'), SOLVED: of('SOLVED') };
+  };
+  const move = (ticketId: string, body: object): request.Test => w.as(w.http.post(`/v1/tickets/${ticketId}/transitions`), w.agent(w.ada)).send(body);
+
+  it('refuses to solve with an open request, listing it, and solves it with the confirmation, recording which request was open', async () => {
+    const origin = ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+    const opened = ticketOpenedSchema.parse(
+      (await w.as(w.http.post(`/v1/tickets/${origin}/internal-requests`), w.agent(w.ada)).send({ targetProductId: w.productB, subject: 'VPN down', description: DESCRIPTION }).expect(201)).body,
+    );
+    const status = await statusesOfA();
+    await move(origin, { statusId: status.IN_PROGRESS }).expect(200);
+
+    const refused = await move(origin, { statusId: status.SOLVED }).expect(409);
+    expect(refused.headers['content-type']).toContain('application/problem+json');
+    const problem = ticketHasOpenDependenciesProblemSchema.parse(refused.body);
+    expect(problem.openDependencies).toEqual([{ ticketId: opened.id, number: opened.number, productId: w.productB }]);
+    expect(await w.stored(origin)).toMatchObject({ statusCategory: 'OPEN' });
+
+    const solved = await move(origin, { statusId: status.SOLVED, confirmOpenDependencies: true }).expect(200);
+    expect(ticketTransitionSchema.parse(solved.body)).toEqual({ statusId: status.SOLVED, statusCategory: 'SOLVED' });
+    const [event] = await w.connection.collection('outbox').find({ type: 'ticketing.ticket-status-changed', 'payload.to': 'SOLVED' }).toArray();
+    expect(event?.['payload']).toMatchObject({ ticketId: origin, openDependencyTicketIds: [opened.id] });
+
+    await w.dispatcher.drain();
+    const page = ticketActivityPageSchema.parse((await w.as(w.http.get(`/v1/tickets/${origin}/activity`), w.agent(w.ada)).expect(200)).body);
+    expect(page.items.filter((item) => item.type === 'STATUS_CHANGED' && item.toCategory === 'SOLVED')).toEqual([expect.objectContaining({ openDependencyTicketIds: [opened.id] })]);
+    const written = JSON.stringify([refused.body, event, page]);
+    for (const secret of [SECRET_EMAIL, SECRET_NAME, SECRET_BODY, DESCRIPTION]) expect(written, secret).not.toContain(secret);
   });
 });

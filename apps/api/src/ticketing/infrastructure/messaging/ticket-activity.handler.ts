@@ -91,7 +91,12 @@ function factsOf(type: ActivityEventType, payload: unknown): ReadonlyArray<reado
       if (source === undefined) throw new PermanentHandlerError(`The payload of ${type} breaks its contract`, 'INVALID_PAYLOAD');
       return [[imported.ticketId, { type: 'TICKET_IMPORTED', ...source }]];
     }
-    case 'ticketing.ticket-status-changed':
+    case 'ticketing.ticket-status-changed': {
+      const moved = parse(type, payload);
+      const fact = { type: 'STATUS_CHANGED', fromStatusId: moved.fromStatusId, toStatusId: moved.toStatusId, fromCategory: moved.from, toCategory: moved.to } as const;
+      // ADR-0110 §3: «resuelto con solicitudes abiertas», by the dependent tickets' ids.
+      return [[moved.ticketId, moved.openDependencyTicketIds === undefined ? fact : { ...fact, openDependencyTicketIds: [...moved.openDependencyTicketIds] }]];
+    }
     case 'ticketing.ticket-reopened': {
       const moved = parse(type, payload);
       return [[moved.ticketId, { type: 'STATUS_CHANGED', fromStatusId: moved.fromStatusId, toStatusId: moved.toStatusId, fromCategory: moved.from, toCategory: moved.to }]];

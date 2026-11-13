@@ -611,3 +611,23 @@ export class InternalRequestTargetNotAvailableError extends DomainError {
     super('The product does not receive internal requests from this ticket', { problemField: { field: 'targetProductId' } });
   }
 }
+
+/** A dependency that was still open when a resolving move was asked for (ADR-0110 §3-§4): the dependent ticket, its number and its product. No customer data. */
+export interface OpenDependencyRef {
+  readonly ticketId: string;
+  readonly number: string;
+  readonly productId: string;
+}
+
+/**
+ * ADR-0110 §3, the weak block: the move would resolve the ticket (a SOLVED or CLOSED category) while tickets of other products it depends on are open, and the
+ * command did not confirm it. The problem lists them (`openDependencies`) so the panel can ask; the same command with the confirmation applies the move.
+ */
+export class TicketHasOpenDependenciesError extends DomainError {
+  readonly code = 'TICKET_HAS_OPEN_DEPENDENCIES';
+  constructor(readonly openDependencies: readonly OpenDependencyRef[]) {
+    super(`The ticket has ${openDependencies.length} open dependencies: resolving it needs the explicit confirmation`, {
+      problemMembers: { openDependencies: openDependencies.map(({ ticketId, number, productId }) => ({ ticketId, number, productId })) },
+    });
+  }
+}

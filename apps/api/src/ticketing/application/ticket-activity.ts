@@ -20,7 +20,15 @@ type SlaClock = 'FIRST_RESPONSE' | 'RESOLUTION';
 export type TicketActivityFact =
   | { readonly type: 'TICKET_OPENED'; readonly source: TicketSource; readonly contactId: string; readonly originKind: 'FOLLOW_UP' | 'SPLIT' | null; readonly originTicketId: string | null }
   | { readonly type: 'TICKET_SPLIT'; readonly newTicketId: string; readonly messageId: string }
-  | { readonly type: 'STATUS_CHANGED'; readonly fromStatusId: string; readonly toStatusId: string; readonly fromCategory: StatusCategory; readonly toCategory: StatusCategory }
+  | {
+      readonly type: 'STATUS_CHANGED';
+      readonly fromStatusId: string;
+      readonly toStatusId: string;
+      readonly fromCategory: StatusCategory;
+      readonly toCategory: StatusCategory;
+      /** ADR-0110 §3: present only when the move resolved the ticket with open dependencies, after the confirmation. */
+      readonly openDependencyTicketIds?: string[];
+    }
   | { readonly type: 'TICKET_ASSIGNED'; readonly fromAgentId: string | null; readonly toAgentId: string }
   | { readonly type: 'TICKET_UNASSIGNED'; readonly fromAgentId: string }
   | { readonly type: 'PRIORITY_CHANGED'; readonly from: TicketPriority; readonly to: TicketPriority }

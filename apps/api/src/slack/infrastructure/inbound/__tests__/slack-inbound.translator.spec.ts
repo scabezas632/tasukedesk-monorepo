@@ -460,6 +460,16 @@ describe('translating what comes in from Slack', () => {
       expect(responder.said()).toEqual([copy.errors['TRANSITION_VALIDATION_FAILED']]);
     });
 
+    // ADR-0110 §3: Slack cannot show the confirmation, so it never sends one; the refusal points to the panel.
+    it('answers a status change refused for open dependencies with a text that points to the panel, never confirming it', async () => {
+      useCases.transition.refuse('TICKET_HAS_OPEN_DEPENDENCIES');
+      await translator.handle(submit(SlackView.CHANGE_STATUS, { status: STATUS_SOLVED }));
+
+      expect(responder.said()).toEqual([copy.errors['TICKET_HAS_OPEN_DEPENDENCIES']]);
+      expect(copy.errors['TICKET_HAS_OPEN_DEPENDENCIES']).toMatch(/panel/i);
+      expect(useCases.transition.calls).toEqual([{ actor: expect.anything(), ticketId: TICKET, toStatusId: STATUS_SOLVED }]);
+    });
+
     it('answers a code without its own text with the generic one, never with the error\'s message', async () => {
       useCases.assign.refuse('SOMETHING_NEW');
       await translator.handle(press(SlackAction.TAKE_TICKET));
@@ -579,6 +589,14 @@ describe('translating what comes in from Slack', () => {
       await translator.handle(submit(SlackView.REPLY_CONFIRM, {}, { replyText: 'Hola', statusId: STATUS_WAITING }));
 
       expect(responder.said()).toEqual([copy.replyScheduled(10, undefined), `${copy.replyStatusFailed} ${copy.errors['TRANSITION_NOT_ALLOWED'] ?? ''}`]);
+    });
+
+    it('keeps the reply scheduled when the status it asked for would resolve a ticket with open dependencies, and points to the panel (ADR-0110 §3)', async () => {
+      useCases.transition.refuse('TICKET_HAS_OPEN_DEPENDENCIES');
+      await translator.handle(submit(SlackView.REPLY_CONFIRM, {}, { replyText: 'Hola', statusId: STATUS_WAITING }));
+
+      expect(responder.said()).toEqual([copy.replyScheduled(10, undefined), `${copy.replyStatusFailed} ${copy.errors['TICKET_HAS_OPEN_DEPENDENCIES'] ?? ''}`]);
+      expect(useCases.transition.calls).toEqual([{ actor: expect.anything(), ticketId: TICKET, toStatusId: STATUS_WAITING }]);
     });
 
     it('undoes the reply for its author and opens the modal again with the text', async () => {

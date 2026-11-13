@@ -27,6 +27,8 @@ import { DiscardTicket } from '../discard-ticket.js';
 import { RelateTickets } from '../relate-tickets.js';
 import { RestoreDiscardedTicket } from '../restore-discarded-ticket.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
+import { TicketDependency } from '../../domain/ticket-dependency.js';
+import { InMemoryTicketDependencyRepository } from '../../../../test/in-memory/in-memory-ticket-dependency.repository.js';
 import { TransitionTicket } from '../transition-ticket.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -66,6 +68,7 @@ describe('ApplyTicketBulkAction (ADR-0084: one action on the selected tickets of
   let relations: InMemoryTicketRelationRepository;
   let workflows: FakeWorkflowDirectory;
   let escalations: FakeOpenEscalationsReader;
+  let dependencies: InMemoryTicketDependencyRepository;
   let bulk: ApplyTicketBulkAction;
   let deps: TicketBulkActionDeps;
   let logger: FakeAppLogger;
@@ -123,6 +126,7 @@ describe('ApplyTicketBulkAction (ADR-0084: one action on the selected tickets of
     workflows.add({ productId: PRODUCT, version: 2, from: OPEN, to: SOLVED, toCategory: StatusCategory.SOLVED, conditions: anyAgent });
     workflows.add({ productId: PRODUCT, version: 2, from: OPEN, to: RESOLVED_BY_CUSTOMER, toCategory: StatusCategory.SOLVED, conditions: anyAgent });
     escalations = new FakeOpenEscalationsReader();
+    dependencies = new InMemoryTicketDependencyRepository();
     const agents = new FakeProductAgentDirectory();
     agents.add(PRODUCT, LINUS, 'AGENT');
     const topics = new FakeTopicDirectory();
@@ -141,7 +145,7 @@ describe('ApplyTicketBulkAction (ADR-0084: one action on the selected tickets of
       assign: new AssignTicket(tickets, statuses, agents, access, uow, contexts),
       changePriority: new ChangeTicketPriority(tickets, statuses, access, uow, contexts, sla),
       changeTopic: new ChangeTicketTopic(tickets, statuses, topics, access, uow, contexts),
-      transition: new TransitionTicket(tickets, workflows, escalations, access, uow, contexts, sla),
+      transition: new TransitionTicket(tickets, workflows, escalations, access, uow, contexts, sla, dependencies),
       relate: new RelateTickets({ tickets, relations, statuses, access, unitOfWork: uow, contexts }),
       discard: new DiscardTicket(tickets, new InMemoryMessageRepository(), access, uow, contexts, sla),
       restore: new RestoreDiscardedTicket(tickets, statuses, intake, access, uow, contexts, sla),
@@ -360,6 +364,21 @@ describe('ApplyTicketBulkAction (ADR-0084: one action on the selected tickets of
       expect(expectOk(await run([escalated], { type: 'SET_STATUS_CATEGORY', category: StatusCategory.SOLVED }, specialist))).toEqual([
         { ticketId: escalated, outcome: 'REFUSED', refusal: { code: 'TICKET_NOT_FOUND' } },
       ]);
+    });
+
+    // ADR-0110 §3: the bulk action confirms for nobody, so a ticket with an open dependency stays as it is and the result says why.
+    it('leaves a ticket with an open dependency on another product unchanged, reporting TICKET_HAS_OPEN_DEPENDENCIES, and moves the rest', async () => {
+      const waiting = await store(inStatus(OPEN, StatusCategory.OPEN));
+      const free = await store(inStatus(OPEN, StatusCategory.OPEN));
+      const dependent = await store({ productId: OTHER_PRODUCT, ...inStatus(OTHER_NEW, StatusCategory.NEW) });
+      const ctx = contexts.create({ actor: ada });
+      expectOk(await dependencies.save(expectOk(TicketDependency.open({ originTicketId: waiting, originProductId: PRODUCT, dependentTicketId: dependent, dependentProductId: OTHER_PRODUCT, openedBy: ADA }, ctx))));
+      expect(expectOk(await run([waiting, free], { type: 'SET_STATUS_CATEGORY', category: StatusCategory.SOLVED }))).toEqual([
+        { ticketId: waiting, outcome: 'REFUSED', refusal: { code: 'TICKET_HAS_OPEN_DEPENDENCIES' } },
+        { ticketId: free, outcome: 'CHANGED' },
+      ]);
+      expect(await stored(waiting)).toMatchObject({ version: 1, state: { statusId: OPEN } });
+      expect(tickets.outbox.map((e) => e.aggregateId)).toEqual([free]);
     });
   });
 });

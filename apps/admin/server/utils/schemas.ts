@@ -161,7 +161,8 @@ const freeText = (max: number) => z.string().trim().normalize('NFC').min(1).max(
 export const subjectBody = z.object({ subject: freeText(200).nullable() }).strict();
 /** ADR-0063 §3: `null` takes the ticket away from who has it. */
 export const assigneeBody = z.object({ agentId: uuid.nullable() }).strict();
-export const transitionBody = z.object({ statusId: uuid }).strict();
+/** ADR-0110 §3: `confirmOpenDependencies` resolves a ticket even though it has open dependencies, once the agent ticked «Resolver de todas formas». */
+export const transitionBody = z.object({ statusId: uuid, confirmOpenDependencies: z.boolean().optional() }).strict();
 export const discardBody = z.object({ reason: z.enum(DISCARD_REASONS) }).strict();
 
 const configName = freeText(100);

@@ -104,6 +104,8 @@ export const ticketingEventSchemas = {
     workflowVersion,
     /** ADR-0086 §1: present only when the ticket ENTERS `SOLVED` (`from` is another category): the cycle that opened. */
     resolutionCycle: z.number().int().positive().optional(),
+    /** ADR-0110 §3: present only when the move resolved the ticket (SOLVED or CLOSED) with open dependencies, after the explicit confirmation: the dependent tickets, by id. */
+    openDependencyTicketIds: z.array(id).min(1).optional(),
   }),
   /** ADR-0086 §4: an agent marked the ticket to skip satisfaction surveys. */
   'ticketing.ticket-satisfaction-survey-suppressed': z.strictObject({ ticketId: id, productId: id, suppressed: z.boolean() }),

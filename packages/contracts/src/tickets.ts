@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { problemDetailsSchema } from './problem-details.js';
 import { MAX_MARKDOWN_MESSAGE_BODY, MESSAGE_BODY_FORMATS } from './message-markdown.js';
 import { bounceCodeSchema, importedExternalNumberSchema, importSystemSchema } from './ticketing-events.js';
 
@@ -410,8 +411,24 @@ export type TicketDiscard = z.infer<typeof ticketDiscardSchema>;
  * is whatever an admin typed; a category is not a status). Whether it may is the workflow of the version the ticket runs on: its edge,
  * its conditions and its validators. STRICT: nothing else rides along.
  */
-export const transitionTicketRequestSchema = z.strictObject({ statusId: id }).meta({ id: 'TransitionTicketRequest' });
+export const transitionTicketRequestSchema = z
+  .strictObject({
+    statusId: id,
+    /** ADR-0110 §3: resolve (a SOLVED or CLOSED category) even though the ticket has open dependencies on other products. Without it, such a move is refused. */
+    confirmOpenDependencies: z.boolean().optional(),
+  })
+  .meta({ id: 'TransitionTicketRequest' });
 export type TransitionTicketRequest = z.infer<typeof transitionTicketRequestSchema>;
+
+/** One dependency still open when a resolving move was asked for (ADR-0110 §3-§4): the dependent ticket by id, its number and its product, nothing else. */
+export const openTicketDependencySchema = z.object({ ticketId: id, number: z.string(), productId: id }).meta({ id: 'OpenTicketDependency' });
+export type OpenTicketDependency = z.infer<typeof openTicketDependencySchema>;
+
+/** 409 `TICKET_HAS_OPEN_DEPENDENCIES` (ADR-0110 §3): the move would resolve a ticket with open dependencies; nothing changed. Ask again with the confirmation. */
+export const ticketHasOpenDependenciesProblemSchema = problemDetailsSchema
+  .extend({ code: z.literal('TICKET_HAS_OPEN_DEPENDENCIES'), openDependencies: z.array(openTicketDependencySchema).min(1) })
+  .meta({ id: 'TicketHasOpenDependenciesProblem' });
+export type TicketHasOpenDependenciesProblem = z.infer<typeof ticketHasOpenDependenciesProblemSchema>;
 
 /** Where the ticket is after a transition (or after a restore): the status and its category. */
 export const ticketTransitionSchema = z.object({ statusId: id, statusCategory }).meta({ id: 'TicketTransition' });

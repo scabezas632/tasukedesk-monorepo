@@ -135,7 +135,11 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
       return said(entry.type, {}, {}, [{ key: `${PREFIX}.link.newTicket`, to: ticketPath(entry.newTicketId) }]);
     case 'STATUS_CHANGED': {
       const to = status(entry.toStatusId);
-      return said(entry.type, { from: status(entry.fromStatusId), fromCategory: t(`tickets.category.${entry.fromCategory}`), to, toCategory: t(`tickets.category.${entry.toCategory}`) }, { to });
+      const detail = { from: status(entry.fromStatusId), fromCategory: t(`tickets.category.${entry.fromCategory}`), to, toCategory: t(`tickets.category.${entry.toCategory}`) };
+      // ADR-0110 §3: resolved after the confirmation while requests to other products were open; by how many, one in the singular.
+      const open = entry.openDependencyTicketIds?.length ?? 0;
+      if (open === 0) return said(entry.type, detail, { to });
+      return said(open === 1 ? 'STATUS_CHANGED_OPEN_DEPENDENCIES_ONE' : 'STATUS_CHANGED_OPEN_DEPENDENCIES', { ...detail, count: String(open) }, { to });
     }
     case 'TICKET_ASSIGNED': {
       const to = agent(entry.toAgentId);

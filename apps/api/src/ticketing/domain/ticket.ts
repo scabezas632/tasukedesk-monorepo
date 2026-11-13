@@ -124,6 +124,8 @@ export const customerSubjectOf = (ticket: { readonly originalSubject: string | n
 export interface StatusMove {
   readonly statusId: string;
   readonly statusCategory: StatusCategory;
+  /** ADR-0110 §3: the dependent tickets still open when the move resolved the ticket after the explicit confirmation; recorded in the event when not empty. */
+  readonly openDependencyTicketIds?: readonly string[];
 }
 
 /** Where a ticket in triage goes when it is classified (ADR-0018): the product, its level-1 team (ADR-0025), its default NEW status and its current workflow version. */
@@ -900,6 +902,7 @@ export class Ticket extends AggregateRoot<string> {
           to: move.statusCategory,
           workflowVersion: current.workflowVersion,
           ...(entersSolved ? { resolutionCycle: this.state.resolutionCycle } : {}),
+          ...(move.openDependencyTicketIds !== undefined && move.openDependencyTicketIds.length > 0 ? { openDependencyTicketIds: [...move.openDependencyTicketIds] } : {}),
         },
         ctx,
       ),

@@ -318,6 +318,8 @@ export {
   ticketTransitionSchema,
   ticketViewSchema,
   transitionTicketRequestSchema,
+  openTicketDependencySchema,
+  ticketHasOpenDependenciesProblemSchema,
 } from './tickets.js';
 export type {
   AgentTicketView,
@@ -358,6 +360,8 @@ export type {
   TicketTransition,
   TicketView,
   TransitionTicketRequest,
+  OpenTicketDependency,
+  TicketHasOpenDependenciesProblem,
 } from './tickets.js';
 export { publicTenantSchema } from './tenancy.js';
 export type { PublicTenant } from './tenancy.js';

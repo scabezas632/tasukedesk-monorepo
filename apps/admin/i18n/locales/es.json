@@ -134,6 +134,7 @@
     "VALIDATION_FAILED": "Revisa los datos: alguno no es válido.",
     "TRANSITION_NOT_ALLOWED": "No puedes hacer este cambio: el flujo lo reserva a otro rol, a otro equipo o a quien tiene el ticket asignado.",
     "TRANSITION_VALIDATION_FAILED": "Este cambio no se puede hacer ahora: no se cumple una condición del flujo, por ejemplo hay derivaciones abiertas.",
+    "TICKET_HAS_OPEN_DEPENDENCIES": "El ticket tiene solicitudes abiertas a otros productos: para resolverlo de todas formas, cambia su estado desde el ticket y confírmalo.",
     "INVALID_TRANSITION": "El flujo de este ticket ya no permite este cambio.",
     "TICKET_LIST_NOT_ALLOWED": "No tienes acceso a la bandeja de este producto.",
     "INVALID_TICKET_QUERY": "Los filtros no son válidos. Límpialos e inténtalo de nuevo.",
@@ -774,6 +775,14 @@
       "STATUS_CHANGED": {
         "summary": "{actor} cambió el estado a {to}",
         "detail": "{from} ({fromCategory}) → {to} ({toCategory})"
+      },
+      "STATUS_CHANGED_OPEN_DEPENDENCIES": {
+        "summary": "{actor} cambió el estado a {to} con solicitudes abiertas",
+        "detail": "{from} ({fromCategory}) → {to} ({toCategory}). Quedaban {count} solicitudes abiertas a otros productos."
+      },
+      "STATUS_CHANGED_OPEN_DEPENDENCIES_ONE": {
+        "summary": "{actor} cambió el estado a {to} con solicitudes abiertas",
+        "detail": "{from} ({fromCategory}) → {to} ({toCategory}). Quedaba {count} solicitud abierta a otro producto."
       },
       "TICKET_ASSIGNED": {
         "summary": "{actor} asignó el ticket a {to}",

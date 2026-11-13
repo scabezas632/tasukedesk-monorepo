@@ -246,8 +246,16 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
       ['a status id that is not a UUID', { toStatusId: 'En progreso' }],
       ['a workflow version of zero', { workflowVersion: 0 }],
       ['a missing target', { toStatusId: undefined }],
+      ['an empty list of open dependencies: the field is there only when some were open', { openDependencyTicketIds: [] }],
+      ['an open dependency that is not a ticket id', { openDependencyTicketIds: ['IMP-214'] }],
     ])('refuses %s', (_, override) => {
       expect(schema.safeParse({ ...event, ...override }).success).toBe(false);
+    });
+
+    // ADR-0110 §3: resolved with open dependencies after the explicit confirmation; the dependent tickets by id only (golden rule 7).
+    it('records the dependent tickets that were open when it was resolved anyway, by id', () => {
+      const resolved = { ...event, to: 'SOLVED', openDependencyTicketIds: [OTHER_STATUS] };
+      expect(schema.parse(resolved)).toEqual(resolved);
     });
   });
 
