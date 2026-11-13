@@ -7,6 +7,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { Ticket } from '../domain/ticket.js';
+import { resolvesDependency } from '../domain/ticket-dependency.js';
 import type { TicketDependencyRepository } from '../domain/ticket-dependency.repository.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { TicketStateType } from '../domain/ticket-vocabulary.js';
@@ -175,8 +176,4 @@ const resolvesAnew = (ticket: Ticket, toCategory: StatusCategory): boolean => {
 };
 
 /** A dependent ticket is open while it is not SOLVED, CLOSED or DISCARDED (ADR-0110 §3); one in triage is open too. */
-const isUnresolved = (ticket: Ticket): boolean => {
-  const state = ticket.ticketState;
-  if (state.type === TicketStateType.DISCARDED) return false;
-  return state.type !== TicketStateType.PRODUCT || !RESOLVING.has(state.statusCategory);
-};
+const isUnresolved = (ticket: Ticket): boolean => !resolvesDependency(ticket.ticketState);

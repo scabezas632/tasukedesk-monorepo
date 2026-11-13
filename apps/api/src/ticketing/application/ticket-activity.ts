@@ -57,6 +57,8 @@ export type TicketActivityFact =
   | { readonly type: 'TICKET_RELATED' | 'TICKET_UNRELATED'; readonly relatedTicketId: string }
   /** ADR-0078 §2: the ticket was brought from another help desk («Importado desde Zendesk #12345»): which one and the number it had there, never the stored key. */
   | { readonly type: 'TICKET_IMPORTED'; readonly importedFrom: ImportSystem; readonly externalNumber: string }
+  /** ADR-0110: on the origin ticket, an internal request was opened, or the ticket it opened in another product was resolved or reopened; ids only. */
+  | { readonly type: 'INTERNAL_REQUEST_OPENED' | 'INTERNAL_REQUEST_RESOLVED' | 'INTERNAL_REQUEST_REOPENED'; readonly dependentTicketId: string; readonly dependentProductId: string }
   | { readonly type: 'SATISFACTION_SURVEY_SENT'; readonly surveyId: string; readonly resolutionCycle: number; readonly assigneeId: string | null }
   | { readonly type: 'SATISFACTION_SURVEY_SKIPPED'; readonly resolutionCycle: number; readonly reason: SurveySkipReason }
   | { readonly type: 'SATISFACTION_RATED'; readonly surveyId: string; readonly resolutionCycle: number; readonly rating: number; readonly scale: SatisfactionScale; readonly reasonTexts: string[]; readonly comment: string | null };

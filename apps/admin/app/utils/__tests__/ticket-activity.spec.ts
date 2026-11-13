@@ -218,6 +218,26 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     }
   });
 
+  // ADR-0110: the internal requests of the origin ticket, by the product they went to and a link to the request; never its content.
+  it('tells an internal request opened, resolved and reopened, by its product, linking to the request', () => {
+    const withTi: ActivityContext = { ...context, productName: (id) => (id === 'ti' ? 'TI' : products[id]) };
+    const request = { dependentTicketId: 'tk5', dependentProductId: 'ti' };
+    const system = { type: 'SYSTEM' as const, id: null };
+    const opened = describeFact(entry({ type: 'INTERNAL_REQUEST_OPENED', ...request }), withTi);
+    expect(text(opened.summary)).toBe('Samuel abrió una solicitud interna a TI');
+    expect(opened.links).toEqual([{ key: 'tickets.activity.link.internalRequest', to: '/inbox/tk5' }]);
+    expect(text(describeFact(entry({ type: 'INTERNAL_REQUEST_RESOLVED', ...request }, system), withTi).summary)).toBe('Se resolvió la solicitud interna a TI');
+    expect(text(describeFact(entry({ type: 'INTERNAL_REQUEST_REOPENED', ...request }, system), withTi).summary)).toBe('Se reabrió la solicitud interna a TI');
+    // A product the agent does not work in has no name in the panel: it is said as another product.
+    expect(text(describeFact(entry({ type: 'INTERNAL_REQUEST_OPENED', ...request }), context).summary)).toBe('Samuel abrió una solicitud interna a otro producto');
+    setLocale('en');
+    try {
+      expect(text(describeFact(entry({ type: 'INTERNAL_REQUEST_RESOLVED', ...request }, system), withTi).summary)).toBe('The internal request to TI was resolved');
+    } finally {
+      setLocale('es');
+    }
+  });
+
   it('has the line and the detail of every type of fact in Spanish and in English', () => {
     const catalogs = { es, en } as const;
     for (const [locale, catalog] of Object.entries(catalogs)) {

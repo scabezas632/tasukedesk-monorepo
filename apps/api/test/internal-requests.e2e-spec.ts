@@ -3,6 +3,8 @@ import type request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
 import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
+import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
+import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld } from './support/ticketing-world.js';
 
@@ -123,5 +125,75 @@ describe('resolving a ticket with open internal requests through the app (ADR-01
     expect(page.items.filter((item) => item.type === 'STATUS_CHANGED' && item.toCategory === 'SOLVED')).toEqual([expect.objectContaining({ openDependencyTicketIds: [opened.id] })]);
     const written = JSON.stringify([refused.body, event, page]);
     for (const secret of [SECRET_EMAIL, SECRET_NAME, SECRET_BODY, DESCRIPTION]) expect(written, secret).not.toContain(secret);
+  });
+});
+
+/**
+ * The lifecycle of an internal request through the real wiring (ADR-0110 §3, §5): TI's reply is DELIVERED on the dependent ticket and its interlocutor hears of
+ * it, the dependent ticket is solved and the dependency resolves itself, the origin ticket's history tells both steps and solves without confirming. The notices
+ * point at the origin ticket and carry no text (golden rule 7).
+ */
+describe('the lifecycle of an internal request through the app (ADR-0110 §3, §5)', () => {
+  const w = ticketingWorld();
+  let runner: ScheduledTaskRunner;
+
+  beforeEach(async () => {
+    runner = w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER);
+    await w.connection.collection('ticket_dependencies').deleteMany({});
+    await w.connection.collection('products').updateOne({ _id: toBinary(w.productB) }, { $set: { receivesInternalRequests: true } });
+    await w.connection.collection('agents').updateOne({ _id: toBinary(w.ada) }, { $set: { email: ADA_EMAIL } });
+  });
+
+  const statusesOf = async (productId: string) => {
+    const catalog = (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(productId)).unwrap().toSnapshot();
+    const of = (category: string, syncRole: string | null = null) => catalog.statuses.find((s) => s.category === category && s.syncRole === syncRole)?.id as string;
+    return { IN_PROGRESS: of('OPEN', 'REOPEN'), SOLVED: of('SOLVED') };
+  };
+  const move = (ticketId: string, agentId: string, body: object): request.Test => w.as(w.http.post(`/v1/tickets/${ticketId}/transitions`), w.agent(agentId)).send(body);
+  const noticesOf = async (agentId: string) => ((await w.as(w.http.get('/v1/me/notifications'), w.agent(agentId)).expect(200)).body as { items: Array<Record<string, unknown>> }).items;
+  const drain = async (): Promise<void> => {
+    await w.dispatcher.drain();
+    await w.dispatcher.drain();
+  };
+
+  it('tells the opener of a delivered reply and of the resolution, keeps both in the origin history, and then solves the origin without confirming', async () => {
+    const origin = ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+    const opened = ticketOpenedSchema.parse(
+      (await w.as(w.http.post(`/v1/tickets/${origin}/internal-requests`), w.agent(w.ada)).send({ targetProductId: w.productB, subject: 'VPN down', description: DESCRIPTION }).expect(201)).body,
+    );
+    const originNumber = (await w.stored(origin))?.['number'] as string;
+
+    // TI (Bob) answers the request: the notice follows the delivery, never the scheduling (golden rule 4).
+    await w.as(w.http.post(`/v1/tickets/${opened.id}/replies`), w.agent(w.bob)).send({ body: 'Restarted the VPN, please check' }).expect(201);
+    await drain();
+    expect((await noticesOf(w.ada)).map((n) => n['kind'])).not.toContain('INTERNAL_REQUEST_REPLIED');
+    w.clock.advance({ seconds: 10 }); // the product's undo window
+    await runner.runDue();
+    await drain();
+    const replied = (await noticesOf(w.ada)).filter((n) => n['kind'] === 'INTERNAL_REQUEST_REPLIED');
+    expect(replied).toEqual([expect.objectContaining({ ticketId: origin, ticketNumber: originNumber, productId: w.productA })]);
+
+    // TI solves its ticket: the dependency resolves itself and the opener hears of it.
+    const ti = await statusesOf(w.productB);
+    await move(opened.id, w.bob, { statusId: ti.IN_PROGRESS }).expect(200);
+    await move(opened.id, w.bob, { statusId: ti.SOLVED }).expect(200);
+    await drain();
+    const [dependency] = await w.connection.collection('ticket_dependencies').find({}).toArray();
+    expect(dependency?.['resolvedAt']).toBeInstanceOf(Date);
+    expect((await noticesOf(w.ada)).filter((n) => n['kind'] === 'INTERNAL_REQUEST_RESOLVED')).toEqual([expect.objectContaining({ ticketId: origin, ticketNumber: originNumber })]);
+    expect((await noticesOf(w.bob)).map((n) => n['kind'])).not.toContain('INTERNAL_REQUEST_RESOLVED');
+
+    const page = ticketActivityPageSchema.parse((await w.as(w.http.get(`/v1/tickets/${origin}/activity`), w.agent(w.ada)).expect(200)).body);
+    const steps = page.items.filter((item) => item.type.startsWith('INTERNAL_REQUEST_'));
+    expect(steps.map((item) => item.type).sort()).toEqual(['INTERNAL_REQUEST_OPENED', 'INTERNAL_REQUEST_RESOLVED']);
+    expect(steps).toEqual(expect.arrayContaining([expect.objectContaining({ dependentTicketId: opened.id, dependentProductId: w.productB })]));
+
+    // Nothing is open any more: the origin ticket solves without asking.
+    const a = await statusesOf(w.productA);
+    await move(origin, w.ada, { statusId: a.IN_PROGRESS }).expect(200);
+    await move(origin, w.ada, { statusId: a.SOLVED }).expect(200);
+
+    const written = JSON.stringify([await noticesOf(w.ada), page]);
+    for (const secret of [SECRET_EMAIL, SECRET_NAME, SECRET_BODY, DESCRIPTION, 'Restarted the VPN']) expect(written, secret).not.toContain(secret);
   });
 });

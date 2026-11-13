@@ -21,6 +21,9 @@ const fact = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) => z
 /** The facts of an escalation name it and the team of its current leg ("la derivación a {equipo}", ADR-0067 §2): it has no number nor title. */
 const escalation = { escalationId: id, teamId: id };
 
+/** An internal request of the ticket (ADR-0110): the ticket it opened in another product, and that product. */
+const internalRequest = { dependentTicketId: id, dependentProductId: id };
+
 /** The mark of a customer clock: which one, and its target in business minutes when the event carried it. */
 const slaMark = { clock: z.enum(['FIRST_RESPONSE', 'RESOLUTION']), targetMinutes: z.number().int().min(1).nullable() };
 
@@ -95,6 +98,13 @@ export const ticketActivityEntrySchema = z
     fact('TICKET_UNRELATED', { relatedTicketId: id }),
     /** ADR-0078 §2: the ticket was brought from another help desk with its history («Importado desde Zendesk #12345»): which one, and the number it had there. */
     fact('TICKET_IMPORTED', { importedFrom: importSystemSchema, externalNumber: importedExternalNumberSchema }),
+    /**
+     * ADR-0110: on the origin ticket, an internal request to another product was opened, or the ticket it opened (`dependentTicketId`, in `dependentProductId`)
+     * was resolved or reopened. Ids only: the panel names the product and links to the request; nothing of the other ticket's content.
+     */
+    fact('INTERNAL_REQUEST_OPENED', internalRequest),
+    fact('INTERNAL_REQUEST_RESOLVED', internalRequest),
+    fact('INTERNAL_REQUEST_REOPENED', internalRequest),
     fact('SATISFACTION_SURVEY_SENT', { surveyId: id, resolutionCycle: z.number().int().positive(), assigneeId: id.nullable() }),
     fact('SATISFACTION_SURVEY_SKIPPED', { resolutionCycle: z.number().int().positive(), reason: surveySkipReasonSchema }),
     fact('SATISFACTION_RATED', {

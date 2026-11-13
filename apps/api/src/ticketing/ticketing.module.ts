@@ -234,6 +234,11 @@ import { ExpireAttachmentsTaskHandler } from './infrastructure/attachments/expir
 import type { AttachmentRetentionReader } from './application/ports/attachment-retention.reader.js';
 import { TicketingAttachmentExpiryPreview } from './infrastructure/attachment-expiry-preview.js';
 import { InstallationAttachmentRetentionReader } from './infrastructure/installation-attachment-retention.reader.js';
+import { TrackTicketDependency } from './application/track-ticket-dependency.js';
+import { TicketDependencyLifecycleHandler } from './infrastructure/messaging/ticket-dependency-lifecycle.handler.js';
+import { InternalRequestNotificationsHandler } from './infrastructure/messaging/internal-request-notifications.handler.js';
+import { NotifyAgents } from '../notifications/application/notify-agents.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
 /**
  * Registers the reply delivery (ADR-0008): the scheduler's handler of `ticketing.deliver-reply` and the consumer of `ticketing.reply-delivered`, whose
  * effects follow the delivery only (golden rule 4). Both before the runner and the dispatcher start. It also puts the attachment store in the readiness of
@@ -261,6 +266,9 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     @Inject(TICKET_ACTIVITY_STORE) private readonly activity: TicketActivityStore,
     @Inject(FollowContactCompanyByDomain) private readonly followDomain: FollowContactCompanyByDomain,
     @Inject(RefreshTicketCompanyTags) private readonly companyTags: RefreshTicketCompanyTags,
+    @Inject(TrackTicketDependency) private readonly trackDependency: TrackTicketDependency,
+    @Inject(TICKET_DEPENDENCY_REPOSITORY) private readonly dependencies: TicketDependencyRepository,
+    @Inject(NotifyAgents) private readonly notify: NotifyAgents,
     @Optional() @Inject(METRICS) metrics?: Metrics,
   ) {
     this.storeReadiness = new AttachmentStoreReadiness(store, clock, new NestAppLogger('AttachmentStore'));
@@ -295,6 +303,9 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     this.events.register(new TicketCompanyTagsHandler(this.companyTags, this.scheduler));
     this.tasks.register(new RefreshCompanyTagsTaskHandler(this.companyTags, this.clock));
     this.tasks.register(new RefreshCompanyTagsFollowUpTaskHandler(this.scheduler, this.clock));
+    // ADR-0110 §3, §5: a dependency follows its dependent ticket, and its interlocutor hears that it was resolved or replied.
+    this.events.register(new TicketDependencyLifecycleHandler(this.trackDependency));
+    this.events.register(new InternalRequestNotificationsHandler(this.notify, this.dependencies));
     this.readiness.register(this.storeReadiness);
   }
 
@@ -320,7 +331,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
  * controller and the two that choose between mechanisms (`ServiceOrContactGuard`, `ContactOrAgentGuard`) inject them.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, AutomationRuleStoreModule, ConfigModule.forFeature(attachmentsConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, AutomationRuleStoreModule, NotificationsModule, ConfigModule.forFeature(attachmentsConfig)],
   controllers: [TicketsController, MyTicketsController, RepliesController, AttachmentsController, TriageController, RelatedTicketsController, InternalRequestsController, CommonRepliesController, TicketBulkActionsController, TicketSearchEngineController],
   providers: [
     // The history of each ticket (ADR-0067 §6).
@@ -708,6 +719,11 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         dependencies: TicketDependencyRepository,
       ) => new TransitionTicket(tickets, workflows, escalations, policy, uow, contexts, sla, dependencies),
       inject: [TICKET_REPOSITORY, TICKET_WORKFLOW_DIRECTORY, OPEN_ESCALATIONS_READER, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper, TICKET_DEPENDENCY_REPOSITORY],
+    },
+    {
+      provide: TrackTicketDependency,
+      useFactory: (dependencies: TicketDependencyRepository, tickets: TicketRepository, uow: UnitOfWork, contexts: DomainContextFactory) => new TrackTicketDependency(dependencies, tickets, uow, contexts),
+      inject: [TICKET_DEPENDENCY_REPOSITORY, TICKET_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
       provide: DiscardTicket,

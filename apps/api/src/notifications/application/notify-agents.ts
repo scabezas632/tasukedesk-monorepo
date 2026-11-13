@@ -8,7 +8,7 @@ import { AgentNotification } from '../domain/agent-notification.js';
 import type { AgentNotificationRepository } from '../domain/agent-notification.repository.js';
 import { NotificationsNotAllowedError } from '../domain/notification.errors.js';
 import type { AutomationNoticeFacts, NotificationBounceCode, NotificationSlaClock } from '../domain/agent-notification.js';
-import type { EscalationSlaKind, EscalationStepKind, NotificationFact, NotificationPolicy, SlaNoticeKind } from './notification.policy.js';
+import type { EscalationSlaKind, EscalationStepKind, InternalRequestNoticeKind, NotificationFact, NotificationPolicy, SlaNoticeKind } from './notification.policy.js';
 import type { HelpDeskSupervisorDirectory } from './ports/help-desk-supervisor.directory.js';
 import type { NotifiedTicket, NotifiedTicketDirectory } from './ports/notified-ticket.directory.js';
 
@@ -40,7 +40,12 @@ export type NotificationTrigger =
   /** ADR-0085 §3: a rule of the ticket's product tells these agents (resolved by its adapter), with what its admin wrote. Only that rule's actor sends it. */
   | { readonly kind: 'AUTOMATION_NOTICE'; readonly ticketId: string; readonly recipientIds: readonly string[]; readonly automation: AutomationNoticeFacts }
   /** ADR-0086 §7: a low satisfaction rating; `assigneeId` is who was assigned when the survey was sent. */
-  | { readonly kind: 'SATISFACTION_LOW_RATING'; readonly ticketId: string; readonly assigneeId: string; readonly rating: number; readonly scale: SatisfactionScale };
+  | { readonly kind: 'SATISFACTION_LOW_RATING'; readonly ticketId: string; readonly assigneeId: string; readonly rating: number; readonly scale: SatisfactionScale }
+  /**
+   * ADR-0110 §3, §5: an internal request of `ticketId` (the ORIGIN ticket) was resolved, or its product replied. The ticketing handler reads who opened it; the
+   * interlocutor is the origin ticket's assignee when the event is handled.
+   */
+  | { readonly kind: InternalRequestNoticeKind; readonly ticketId: string; readonly openedBy: string; readonly by: ActorSummary };
 
 export interface NotifyAgentsCommand {
   /** The system, in the tenant of the event. */
@@ -91,6 +96,9 @@ function factOf(trigger: NotificationTrigger, ticket: NotifiedTicket, supervisor
       return { kind: 'AUTOMATION_NOTICE', ticket, recipientIds: trigger.recipientIds };
     case 'SATISFACTION_LOW_RATING':
       return { kind: 'SATISFACTION_LOW_RATING', ticket, assigneeId: trigger.assigneeId };
+    case 'INTERNAL_REQUEST_RESOLVED':
+    case 'INTERNAL_REQUEST_REPLIED':
+      return { kind: trigger.kind, ticket, openedBy: trigger.openedBy, by: trigger.by };
   }
 }
 

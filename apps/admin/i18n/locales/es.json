@@ -730,6 +730,7 @@
       "noCompany": "Sin empresa",
       "noTopic": "Sin tema",
       "unknownTeam": "otro equipo",
+      "otherProduct": "otro producto",
       "actor": {
         "unknownAgent": "Un agente",
         "CONTACT": "El cliente",
@@ -758,7 +759,8 @@
         "newTicket": "Abrir el ticket nuevo",
         "SPLIT": "Abrir el ticket de origen",
         "FOLLOW_UP": "Abrir el ticket anterior",
-        "relatedTicket": "Abrir el otro ticket"
+        "relatedTicket": "Abrir el otro ticket",
+        "internalRequest": "Abrir la solicitud interna"
       },
       "unknown": {
         "summary": "{actor} registró un cambio",
@@ -921,6 +923,18 @@
       "TICKET_IMPORTED": {
         "summary": "Importado desde {system} #{number}",
         "detail": "El ticket se trajo con su historial desde {system}, donde era el #{number}."
+      },
+      "INTERNAL_REQUEST_OPENED": {
+        "summary": "{actor} abrió una solicitud interna a {product}",
+        "detail": "El ticket queda a la espera de la solicitud a {product}: resolverlo antes pide confirmarlo."
+      },
+      "INTERNAL_REQUEST_RESOLVED": {
+        "summary": "Se resolvió la solicitud interna a {product}",
+        "detail": "{product} resolvió la solicitud. Ya no frena la resolución de este ticket."
+      },
+      "INTERNAL_REQUEST_REOPENED": {
+        "summary": "Se reabrió la solicitud interna a {product}",
+        "detail": "La solicitud a {product} volvió a quedar abierta: resolver este ticket pide confirmarlo otra vez."
       },
       "SATISFACTION_SURVEY_SENT": {
         "summary": "Se envió al cliente la encuesta de satisfacción",
@@ -1255,6 +1269,8 @@
         "REPLY_BOUNCED": "Una respuesta de {number} no se entregó",
         "AUTOMATION_NOTICE": "Automatización en {number}",
         "SATISFACTION_LOW_RATING": "Calificación baja de satisfacción en {number}",
+        "INTERNAL_REQUEST_RESOLVED": "Se resolvió una solicitud interna de {number}",
+        "INTERNAL_REQUEST_REPLIED": "Respondieron una solicitud interna de {number}",
         "AGENT_RENAMED": "Tu nombre visible cambió",
         "AGENT_AVATAR_REMOVED": "Un administrador quitó tu imagen de perfil",
         "other": "Novedad en {number}"
@@ -5262,6 +5278,8 @@
         "REPLY_BOUNCED": "Una respuesta no se entregó",
         "AUTOMATION_NOTICE": "Aviso de una automatización",
         "SATISFACTION_LOW_RATING": "Calificación baja de satisfacción",
+        "INTERNAL_REQUEST_RESOLVED": "Se resolvió una solicitud interna",
+        "INTERNAL_REQUEST_REPLIED": "Respondieron una solicitud interna",
         "AGENT_RENAMED": "Cambió tu nombre visible",
         "AGENT_AVATAR_REMOVED": "Un administrador quitó tu imagen"
       }

@@ -20,6 +20,7 @@ describe('agentNotificationSchema', () => {
     expect(agentNotificationSchema.parse({ ...aNotice, kind: 'ESCALATION_OPENED' }).kind).toBe('ESCALATION_OPENED');
     for (const kind of ['ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED']) expect(agentNotificationSchema.parse({ ...aNotice, kind }).kind).toBe(kind); // ADR-0056 §2
     for (const kind of ['ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED']) expect(agentNotificationSchema.parse({ ...aNotice, kind }).kind).toBe(kind); // ADR-0058 §6
+    for (const kind of ['INTERNAL_REQUEST_RESOLVED', 'INTERNAL_REQUEST_REPLIED']) expect(agentNotificationSchema.parse({ ...aNotice, kind }).kind).toBe(kind); // ADR-0110 §3, §5
   });
 
   it('carries the clock of an SLA notice (ADR-0058 §5), null for the other kinds, and refuses a clock it does not know', () => {

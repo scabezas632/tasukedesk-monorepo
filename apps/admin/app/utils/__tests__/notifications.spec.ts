@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountNotice, AgentNotification } from '@tasuke/sdk';
-import { accountBellItems, alsoAlertsOnPanel, badgeText, bellItems, grewFrom, mergeBellItems, newUnread, ticketPathOf, totalUnread } from '../notifications';
+import { i18n, setLocale } from '../../test-support/setup';
+import { accountBellItems, alsoAlertsOnPanel, badgeText, bellItems, bellText, grewFrom, mergeBellItems, newUnread, ticketPathOf, totalUnread } from '../notifications';
 
 const notice = (over: Partial<AgentNotification> = {}): AgentNotification => ({
   id: 'n1',
@@ -136,5 +137,25 @@ describe('what also sounds and pops up (ADR-0102 §6.3, §6.4)', () => {
     const items = [...bellItems([notice({ id: 'n1' }), notice({ id: 'n2', readAt: '2026-10-13T10:05:00.000Z' })], []), ...accountBellItems([account({ id: 'a1' })], { name: 'Ada', providers: [] })];
     expect(newUnread(null, items)).toEqual([]);
     expect(newUnread(new Set(['n1']), items).map((item) => item.id)).toEqual(['a1']);
+  });
+});
+
+// ADR-0110 §3, §5: the notices of an internal request open the ORIGIN ticket and are worded by their kind, with its number; never the text of a reply.
+describe('the notices of an internal request', () => {
+  it.each([
+    ['INTERNAL_REQUEST_RESOLVED', 'Se resolvió una solicitud interna de IBU-4', 'An internal request of IBU-4 was resolved'],
+    ['INTERNAL_REQUEST_REPLIED', 'Respondieron una solicitud interna de IBU-4', 'An internal request of IBU-4 got a reply'],
+  ] as const)('words %s in Spanish and English and opens its ticket', (kind, spanish, english) => {
+    const [item] = bellItems([notice({ kind })], []);
+    if (item === undefined) throw new Error('no item');
+    const t = (key: string, params?: Record<string, unknown>) => i18n.global.t(key, params ?? {});
+    expect(bellText(item, t)).toBe(spanish);
+    setLocale('en');
+    try {
+      expect(bellText(item, t)).toBe(english);
+    } finally {
+      setLocale('es');
+    }
+    expect(ticketPathOf({ ticketId: 't1', kind })).toBe('/inbox/t1');
   });
 });

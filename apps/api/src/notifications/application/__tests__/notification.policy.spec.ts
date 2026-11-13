@@ -51,6 +51,13 @@ describe('NotificationPolicy', () => {
     // ADR-0086 §7: a low rating tells the agent the survey was attributed to at send time, never the ticket's current assignee nor its team.
     ['a low rating of a survey attributed to the assignee', { kind: 'SATISFACTION_LOW_RATING', ticket, assigneeId: ADA }, [ADA]],
     ['a low rating of a ticket reassigned since the survey was sent', { kind: 'SATISFACTION_LOW_RATING', ticket, assigneeId: GRACE }, [GRACE]],
+    // ADR-0110 §3, §5: the interlocutor of an internal request is the origin ticket's assignee now, else who opened the request; never told of their own act.
+    ['an internal request resolved: the assignee of the origin ticket', { kind: 'INTERNAL_REQUEST_RESOLVED', ticket, openedBy: SAM, by: { type: 'SYSTEM', id: 'lifecycle' } }, [ADA]],
+    ['an internal request resolved on an origin ticket nobody has: who opened it', { kind: 'INTERNAL_REQUEST_RESOLVED', ticket: { ...ticket, assigneeId: null }, openedBy: SAM, by: { type: 'SYSTEM', id: 'lifecycle' } }, [SAM]],
+    ['an internal request replied: the assignee of the origin ticket', { kind: 'INTERNAL_REQUEST_REPLIED', ticket, openedBy: SAM, by: { type: 'AGENT', id: GRACE } }, [ADA]],
+    ['an internal request replied on an origin ticket nobody has: who opened it', { kind: 'INTERNAL_REQUEST_REPLIED', ticket: { ...ticket, assigneeId: null }, openedBy: SAM, by: { type: 'AGENT', id: GRACE } }, [SAM]],
+    ['an internal request replied by the interlocutor themself: nobody', { kind: 'INTERNAL_REQUEST_REPLIED', ticket, openedBy: SAM, by: { type: 'AGENT', id: ADA } }, []],
+    ['an internal request resolved by the interlocutor themself: nobody', { kind: 'INTERNAL_REQUEST_RESOLVED', ticket: { ...ticket, assigneeId: null }, openedBy: SAM, by: { type: 'AGENT', id: SAM } }, []],
   ])('%s', (_, fact, expected) => {
     expect(policy.recipientsOf(fact)).toEqual(expected);
   });

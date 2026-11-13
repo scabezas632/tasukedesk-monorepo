@@ -730,6 +730,7 @@
       "noCompany": "No company",
       "noTopic": "No topic",
       "unknownTeam": "another team",
+      "otherProduct": "another product",
       "actor": {
         "unknownAgent": "An agent",
         "CONTACT": "The customer",
@@ -758,7 +759,8 @@
         "newTicket": "Open the new ticket",
         "SPLIT": "Open the original ticket",
         "FOLLOW_UP": "Open the previous ticket",
-        "relatedTicket": "Open the other ticket"
+        "relatedTicket": "Open the other ticket",
+        "internalRequest": "Open the internal request"
       },
       "unknown": {
         "summary": "{actor} recorded a change",
@@ -921,6 +923,18 @@
       "TICKET_IMPORTED": {
         "summary": "Imported from {system} #{number}",
         "detail": "The ticket was brought with its history from {system}, where it was #{number}."
+      },
+      "INTERNAL_REQUEST_OPENED": {
+        "summary": "{actor} opened an internal request to {product}",
+        "detail": "The ticket waits on the request to {product}: resolving it first asks for a confirmation."
+      },
+      "INTERNAL_REQUEST_RESOLVED": {
+        "summary": "The internal request to {product} was resolved",
+        "detail": "{product} resolved the request. It no longer holds back resolving this ticket."
+      },
+      "INTERNAL_REQUEST_REOPENED": {
+        "summary": "The internal request to {product} was reopened",
+        "detail": "The request to {product} is open again: resolving this ticket asks for a confirmation again."
       },
       "SATISFACTION_SURVEY_SENT": {
         "summary": "The satisfaction survey was sent to the customer",
@@ -1255,6 +1269,8 @@
         "REPLY_BOUNCED": "A reply on {number} was not delivered",
         "AUTOMATION_NOTICE": "Automation on {number}",
         "SATISFACTION_LOW_RATING": "Low satisfaction rating on {number}",
+        "INTERNAL_REQUEST_RESOLVED": "An internal request of {number} was resolved",
+        "INTERNAL_REQUEST_REPLIED": "An internal request of {number} got a reply",
         "AGENT_RENAMED": "Your display name changed",
         "AGENT_AVATAR_REMOVED": "An administrator removed your profile image",
         "other": "News on {number}"
@@ -5262,6 +5278,8 @@
         "REPLY_BOUNCED": "A reply was not delivered",
         "AUTOMATION_NOTICE": "An automation's notice",
         "SATISFACTION_LOW_RATING": "Low satisfaction rating",
+        "INTERNAL_REQUEST_RESOLVED": "An internal request was resolved",
+        "INTERNAL_REQUEST_REPLIED": "An internal request got a reply",
         "AGENT_RENAMED": "Your display name changed",
         "AGENT_AVATAR_REMOVED": "An administrator removed your image"
       }

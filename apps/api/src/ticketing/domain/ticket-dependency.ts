@@ -3,7 +3,10 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
+import { TicketStateType } from './ticket-vocabulary.js';
+import type { TicketState } from './ticket-vocabulary.js';
 import { InternalRequestTargetNotAvailableError } from './ticketing.errors.js';
 
 export const INTERNAL_REQUEST_OPENED = 'ticketing.internal-request-opened';
@@ -11,6 +14,15 @@ export const TICKET_DEPENDENCY_RESOLVED = 'ticketing.ticket-dependency-resolved'
 export const TICKET_DEPENDENCY_REOPENED = 'ticketing.ticket-dependency-reopened';
 
 const AGGREGATE_TYPE = 'TicketDependency';
+
+/**
+ * ADR-0110 §3: whether a dependent ticket in this state resolves its dependency: a SOLVED or CLOSED category status, or DISCARDED. Anything else is open, a ticket
+ * in triage too. The one rule both the weak block (`TransitionTicket`) and the lifecycle (`TrackTicketDependency`) read.
+ */
+export function resolvesDependency(state: TicketState): boolean {
+  if (state.type === TicketStateType.DISCARDED) return true;
+  return state.type === TicketStateType.PRODUCT && (state.statusCategory === StatusCategory.SOLVED || state.statusCategory === StatusCategory.CLOSED);
+}
 
 export interface TicketDependencySnapshot {
   id: string;

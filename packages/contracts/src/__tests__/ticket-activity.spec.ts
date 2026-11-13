@@ -59,6 +59,10 @@ const valid: Record<string, Record<string, unknown>> = {
   TICKET_RELATED: { relatedTicketId: TICKET },
   TICKET_UNRELATED: { relatedTicketId: TICKET },
   TICKET_IMPORTED: { importedFrom: 'ZENDESK', externalNumber: '12345' },
+  // ADR-0110: on the origin ticket, the internal request by the dependent ticket and its product, ids only.
+  INTERNAL_REQUEST_OPENED: { dependentTicketId: TICKET, dependentProductId: PRODUCT },
+  INTERNAL_REQUEST_RESOLVED: { dependentTicketId: TICKET, dependentProductId: PRODUCT },
+  INTERNAL_REQUEST_REOPENED: { dependentTicketId: TICKET, dependentProductId: PRODUCT },
   SATISFACTION_SURVEY_SENT: { surveyId: SURVEY, resolutionCycle: 1, assigneeId: AGENT },
   SATISFACTION_SURVEY_SKIPPED: { resolutionCycle: 1, reason: 'FREQUENCY_CAP' },
   SATISFACTION_RATED: { surveyId: SURVEY, resolutionCycle: 1, rating: 0, scale: 'THUMBS', reasonTexts: ['Slow reply'], comment: null },

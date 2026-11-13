@@ -39,12 +39,20 @@ export type NotificationFact =
   /** ADR-0085 §3: the agents a rule of the product names, resolved when it ran (the assignee, a team's active members, some agents). */
   | { readonly kind: 'AUTOMATION_NOTICE'; readonly ticket: NotifiedTicket; readonly recipientIds: readonly string[] }
   /** ADR-0086 §7: a low rating on a survey attributed to the assignee at send time. */
-  | { readonly kind: 'SATISFACTION_LOW_RATING'; readonly ticket: NotifiedTicket; readonly assigneeId: string };
+  | { readonly kind: 'SATISFACTION_LOW_RATING'; readonly ticket: NotifiedTicket; readonly assigneeId: string }
+  /**
+   * ADR-0110 §3, §5: an internal request of the ticket (the ORIGIN ticket) was resolved, or its product replied. `openedBy` opened the request; `by` is the actor of
+   * the event (the author of a reply).
+   */
+  | { readonly kind: InternalRequestNoticeKind; readonly ticket: NotifiedTicket; readonly openedBy: string; readonly by: ActorSummary };
 
 /** The SLA notices (ADR-0058 §5). */
 export type SlaNoticeKind = 'SLA_AT_RISK' | 'SLA_BREACHED';
 /** ADR-0058 §6: the notices of the level targets of an escalation. */
 export type EscalationSlaKind = 'ESCALATION_SLA_AT_RISK' | 'ESCALATION_SLA_BREACHED';
+
+/** ADR-0110 §3, §5: the notices of an internal request, told to its interlocutor. */
+export type InternalRequestNoticeKind = 'INTERNAL_REQUEST_RESOLVED' | 'INTERNAL_REQUEST_REPLIED';
 
 /** The escalation steps told to the agent the ticket is assigned to (ADR-0056 §2). */
 export type EscalationStepKind = 'ESCALATION_INFORMATION_REQUESTED' | 'ESCALATION_RESOLVED' | 'ESCALATION_RETURNED';
@@ -68,6 +76,8 @@ const isActor = (by: ActorSummary, agentId: string): boolean => by.type === 'AGE
  *   The author is told even when they are the assignee: a bounce is the system's, never theirs.
  *
  * - A rule of the product tells agents (ADR-0085 §3): the ones it names, each once.
+ * - An internal request of the ticket was resolved or replied (ADR-0110 §3, §5): its interlocutor, the agent the ticket is assigned to now or, when nobody has it,
+ *   who opened the request, unless they did it.
  *
  * Whether a recipient may see the ticket is not decided here: it is asked when the notice is shown, so a notice of a ticket they lose access to hides itself.
  */
@@ -103,6 +113,11 @@ export class NotificationPolicy {
         return [...new Set(fact.recipientIds)];
       case 'SATISFACTION_LOW_RATING':
         return [fact.assigneeId];
+      case 'INTERNAL_REQUEST_RESOLVED':
+      case 'INTERNAL_REQUEST_REPLIED': {
+        const interlocutor = fact.ticket.assigneeId ?? fact.openedBy;
+        return isActor(fact.by, interlocutor) ? [] : [interlocutor];
+      }
     }
   }
 }

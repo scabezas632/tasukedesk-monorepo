@@ -29,6 +29,10 @@ export const NotificationKind = {
   AUTOMATION_NOTICE: 'AUTOMATION_NOTICE',
   /** ADR-0086 §7: a low satisfaction rating on a ticket the agent was assigned to when the survey was sent. */
   SATISFACTION_LOW_RATING: 'SATISFACTION_LOW_RATING',
+  /** ADR-0110 §3: a dependent ticket of the ticket (an internal request to another product) was resolved. The notice points at the origin ticket. */
+  INTERNAL_REQUEST_RESOLVED: 'INTERNAL_REQUEST_RESOLVED',
+  /** ADR-0110 §5: the product of an internal request of the ticket replied, delivered in the panel. The notice points at the origin ticket, never the text. */
+  INTERNAL_REQUEST_REPLIED: 'INTERNAL_REQUEST_REPLIED',
   /**
    * ADR-0102 §3.6: the agent's display name changed (a sign-in through a trusted provider, or an admin). About the agent, not a ticket: it has no ticket, and it
    * reaches only the renamed agent, outside the rules of the organization. `rename` says where the name came from; the bell words the CURRENT name itself.

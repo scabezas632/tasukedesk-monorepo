@@ -50,6 +50,9 @@ const TOLD: Record<FactType, true> = {
   TICKET_RELATED: true,
   TICKET_UNRELATED: true,
   TICKET_IMPORTED: true,
+  INTERNAL_REQUEST_OPENED: true,
+  INTERNAL_REQUEST_RESOLVED: true,
+  INTERNAL_REQUEST_REOPENED: true,
   SATISFACTION_SURVEY_SENT: true,
   SATISFACTION_SURVEY_SKIPPED: true,
   SATISFACTION_RATED: true,
@@ -223,6 +226,13 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
       // ADR-0078 §2: «Importado desde Zendesk #12345»: the help desk by its name, the number it had there.
       const imported = { system: t(`tickets.imported.system.${entry.importedFrom}`), number: entry.externalNumber };
       return said(entry.type, imported, imported);
+    }
+    case 'INTERNAL_REQUEST_OPENED':
+    case 'INTERNAL_REQUEST_RESOLVED':
+    case 'INTERNAL_REQUEST_REOPENED': {
+      // ADR-0110: the product the request went to, by its name when the agent works in it; the link opens the request, which says what the agent may see of it.
+      const product = { product: context.productName(entry.dependentProductId) ?? t(`${PREFIX}.otherProduct`) };
+      return said(entry.type, product, product, [{ key: `${PREFIX}.link.internalRequest`, to: ticketPath(entry.dependentTicketId) }]);
     }
     case 'AUTOMATION_NOTICE_SENT': {
       // ADR-0085 §3: the notice of a rule, said by the rule's name when the panel knows it; never its text nor the address.

@@ -163,6 +163,16 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     for (const type of ['ticketing.tickets-related', 'ticketing.tickets-unrelated', 'ticketing.common-reply-requested']) expect(TICKET_THREAD_EVENT_TYPES).not.toContain(type);
   });
 
+  // ADR-0110: the internal requests of a ticket are told on the ORIGIN ticket only, by the dependent ticket and its product; the dependent ticket's own history tells its own facts.
+  it.each([
+    ['ticketing.internal-request-opened', 'INTERNAL_REQUEST_OPENED', BY_AGENT, BY_AGENT],
+    ['ticketing.ticket-dependency-resolved', 'INTERNAL_REQUEST_RESOLVED', { type: 'SYSTEM', id: 'ticket-dependency-lifecycle' }, { type: 'SYSTEM', id: null }],
+    ['ticketing.ticket-dependency-reopened', 'INTERNAL_REQUEST_REOPENED', { type: 'SYSTEM', id: 'ticket-dependency-lifecycle' }, { type: 'SYSTEM', id: null }],
+  ] as const)('writes %s on the origin ticket, by ids only', async (type, factType, actor, written) => {
+    const payload = { originTicketId: TICKET, originProductId: PRODUCT, dependentTicketId: OTHER_TICKET, dependentProductId: OTHER_TEAM };
+    expect(await project(envelope(type, payload, actor))).toEqual([line({ type: factType, dependentTicketId: OTHER_TICKET, dependentProductId: OTHER_TEAM }, TICKET, written)]);
+  });
+
   // ADR-0078 §2: «Importado desde Zendesk #12345»: the help desk and the number it had there, never the stored key nor anything else of the payload.
   it('writes an imported ticket with where it came from and its number there', async () => {
     const payload = { ticketId: TICKET, number: 'IBU-7', productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, statusCategory: 'OPEN', workflowVersion: 2, contactId: CONTACT, assigneeId: null, importedFrom: 'ZENDESK', externalId: 'zendesk:12345' };
@@ -202,7 +212,7 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     for (const excluded of ['ticketing.customer-message-added', 'ticketing.internal-note-added', 'ticketing.reply-scheduled', 'ticketing.reply-delivered', 'ticketing.reply-failed', 'escalations.note-added']) {
       expect(types).not.toContain(excluded);
     }
-    expect(types).toHaveLength(35); // ADR-0091 §7: the change of the tags
+    expect(types).toHaveLength(38); // ADR-0110: the internal requests of the ticket
   });
 
   it('fails an event that breaks its contract for good, without echoing it', async () => {

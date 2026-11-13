@@ -26,9 +26,16 @@ const ESCALATION_STEPS = {
 } as const;
 type EscalationStep = keyof typeof ESCALATION_STEPS;
 
+/** ADR-0110: the steps of an internal request, on the history of the ticket it was opened from. */
+const INTERNAL_REQUEST_FACTS = {
+  'ticketing.internal-request-opened': 'INTERNAL_REQUEST_OPENED',
+  'ticketing.ticket-dependency-resolved': 'INTERNAL_REQUEST_RESOLVED',
+  'ticketing.ticket-dependency-reopened': 'INTERNAL_REQUEST_REOPENED',
+} as const;
+
 /**
  * Every event the history tells (ADR-0067 §3): the facts of the ticket, the steps of its escalations with linking and unlinking, assigning (ADR-0071) and the
- * release of one by an agent or because its agent was deactivated (ADR-0065), and the system's notices, SLA marks, bounces and expired attachments (ADR-0072 §9), relating and unrelating tickets (ADR-0076 §1), the import of a ticket (ADR-0078 §2) and the change of its tags (ADR-0091 §7). Never a message or a note (they are the conversation), a reply delivery
+ * release of one by an agent or because its agent was deactivated (ADR-0065), and the system's notices, SLA marks, bounces and expired attachments (ADR-0072 §9), relating and unrelating tickets (ADR-0076 §1), the internal requests of a ticket (ADR-0110), the import of a ticket (ADR-0078 §2) and the change of its tags (ADR-0091 §7). Never a message or a note (they are the conversation), a reply delivery
  * nor any technical event.
  */
 const TICKET_ACTIVITY_EVENT_TYPES = [
@@ -56,6 +63,9 @@ const TICKET_ACTIVITY_EVENT_TYPES = [
   'ticketing.attachments-expired',
   'ticketing.tickets-related',
   'ticketing.tickets-unrelated',
+  'ticketing.internal-request-opened',
+  'ticketing.ticket-dependency-resolved',
+  'ticketing.ticket-dependency-reopened',
   ...(Object.keys(ESCALATION_STEPS) as EscalationStep[]),
   'escalations.ticket-linked',
   'escalations.ticket-unlinked',
@@ -171,6 +181,13 @@ function factsOf(type: ActivityEventType, payload: unknown): ReadonlyArray<reado
         [pair.ticketId, { type: factType, relatedTicketId: pair.relatedTicketId }],
         [pair.relatedTicketId, { type: factType, relatedTicketId: pair.ticketId }],
       ];
+    }
+    case 'ticketing.internal-request-opened':
+    case 'ticketing.ticket-dependency-resolved':
+    case 'ticketing.ticket-dependency-reopened': {
+      // ADR-0110: told on the ORIGIN ticket only, by the dependent ticket and its product; the dependent ticket tells its own facts.
+      const request = parse(type, payload);
+      return [[request.originTicketId, { type: INTERNAL_REQUEST_FACTS[type], dependentTicketId: request.dependentTicketId, dependentProductId: request.dependentProductId }]];
     }
     case 'escalations.ticket-linked':
     case 'escalations.ticket-unlinked': {
