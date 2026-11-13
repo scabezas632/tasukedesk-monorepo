@@ -85,7 +85,8 @@ const rowToWire = ({ sla, ...row }: TicketListItem): WireTicketList['items'][num
  */
 function toWire(view: TicketView): WireTicketView {
   if (view.viewer === 'CONTACT') {
-    return { ...view, createdAt: iso(view.createdAt), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt), attachments: m.attachments.map(attachmentToWire) })) };
+    const { solvedAt, ...rest } = view;
+    return { ...rest, ...(solvedAt === undefined ? {} : { solvedAt: iso(solvedAt) }), createdAt: iso(view.createdAt), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt), attachments: m.attachments.map(attachmentToWire) })) };
   }
   const { sla, ...rest } = view;
   return {
@@ -148,14 +149,16 @@ export class TicketsController {
 
   /**
    * A customer (token of their product + `product-key`) or a product backend (an API key that holds `tickets:create`) opens a ticket.
-   * Idempotent by `externalId`: a retry answers the same ticket with 200 and writes nothing, the first request answers 201.
+   * Idempotent by `externalId`: a retry answers the same ticket with 200 and writes nothing, the first request answers 201. A customer's first message may carry
+   * their pending uploads (`attachmentIds`, ADR-0111): 404 `ATTACHMENT_NOT_FOUND`, 409 `ATTACHMENT_NOT_AVAILABLE` (not theirs, taken, held by the antivirus),
+   * 413 and 422 past the limits of a message; a service that sends any gets 403 `ATTACHMENT_UPLOAD_NOT_ALLOWED`.
    */
   @Post()
   @UseGuards(ServiceOrContactGuard)
   @RequireScopes('tickets:create')
   @ApiOk(ticketOpenedSchema, { status: 201, description: 'The ticket was opened' })
   @ApiOk(ticketOpenedSchema, { status: 200, description: 'An earlier request with the same externalId had opened it: nothing was written' })
-  @ApiProblems(401, 403, 409, 422, 500, 503)
+  @ApiProblems(401, 403, 404, 409, 413, 422, 500, 503)
   async open(
     @Body({ schema: openTicketRequestSchema }) body: OpenTicketRequest,
     @TicketActor() actor: ActorRef,
@@ -169,6 +172,7 @@ export class TicketsController {
         ...(body.topicId === undefined ? {} : { topicId: body.topicId }),
         ...(body.subject === undefined ? {} : { subject: body.subject }),
         ...(body.requester === undefined ? {} : { requester: { email: body.requester.email, ...(body.requester.displayName === undefined ? {} : { displayName: body.requester.displayName }) } }),
+        ...(body.attachmentIds === undefined ? {} : { attachmentIds: body.attachmentIds }),
       }),
     );
     response.status(opened.created ? 201 : 200);
@@ -327,14 +331,17 @@ export class TicketsController {
    * The customer who owns the ticket writes on it: a PUBLIC message (ADR-0035). 201 answers the message and the ticket that RECEIVED it, which is the one they
    * wrote on unless it was CLOSED: then it is a follow-up (a new one, or the last of the chain), and the widget switches to it. A SOLVED ticket is reopened by the
    * message. 409 `CONVERSATION_CLOSED` when the ticket was discarded (or the chain ends in a discarded one): nothing is stored and nothing says why. 409
-   * `PRODUCT_NOT_ACCEPTING_TICKETS` when a follow-up is needed and the product takes no tickets.
+   * `PRODUCT_NOT_ACCEPTING_TICKETS` when a follow-up is needed and the product takes no tickets. The message may carry the customer's pending uploads
+   * (`attachmentIds`, ADR-0111), and then no text: they go with it to the ticket that receives it (404, 409, 413 and 422 as for a new ticket).
    */
   @Post(':id/messages')
   @UseGuards(ContactAuthGuard)
   @ApiOk(customerMessageCreatedSchema, { status: 201 })
-  @ApiProblems(401, 403, 404, 409, 422, 500, 503)
+  @ApiProblems(401, 403, 404, 409, 413, 422, 500, 503)
   async addMessage(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: ticketMessageRequestSchema }) body: TicketMessageRequest, @CurrentContact() actor: ContactActor): Promise<CustomerMessageCreated> {
-    const { messageId, ticketId } = orProblem(await this.addCustomerMessage.execute({ actor, ticketId: path.id, body: body.body }));
+    const { messageId, ticketId } = orProblem(
+      await this.addCustomerMessage.execute({ actor, ticketId: path.id, body: body.body, ...(body.attachmentIds === undefined ? {} : { attachmentIds: body.attachmentIds }) }),
+    );
     return { id: messageId, ticketId };
   }
 

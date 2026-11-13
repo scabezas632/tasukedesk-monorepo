@@ -93,6 +93,20 @@ describe('the fake customer API', () => {
     expect((await ana.getTicket(first.ticketId)).messages.map((message) => message.body)).toEqual(['Sigue sin andar', 'Y otra cosa']);
   });
 
+  // ADR-0107 point 15: like the API, a SOLVED ticket says when it was solved, and a reply that reopens it drops the date.
+  it('dates a solved ticket in its view and in the list, and drops the date when the customer reopens it', async () => {
+    const ana = apiAs('ana');
+    const { id } = await ana.openTicket({ body: 'Hola' });
+    expect(await ana.getTicket(id)).not.toHaveProperty('solvedAt');
+    await control(`/tickets/${id}/category`, { category: 'SOLVED' });
+    const { solvedAt } = await ana.getTicket(id);
+    expect(Number.isNaN(Date.parse(solvedAt ?? ''))).toBe(false);
+    expect((await ana.listMyTickets()).items.find((item) => item.id === id)).toMatchObject({ solvedAt });
+    await ana.reply(id, 'Volvió a pasar');
+    expect(await ana.getTicket(id)).toMatchObject({ statusCategory: 'OPEN' });
+    expect(await ana.getTicket(id)).not.toHaveProperty('solvedAt');
+  });
+
   it('refuses a message on a discarded ticket without revealing why', async () => {
     const ana = apiAs('ana');
     const { id } = await ana.openTicket({ body: 'Hola' });

@@ -13,6 +13,7 @@ import type { MessageRepository } from '../domain/message.repository.js';
 import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import type { EmailAlreadyReceivedError, InvalidMessageDataError, InvalidTicketDataError, TicketAlreadyExistsError, TicketNotModifiableError, TicketNotReopenableError } from '../domain/ticketing.errors.js';
+import type { LinkAttachmentsError } from './link-attachments.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { WorkflowDirectory } from './ports/workflow.directory.js';
 import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
@@ -26,11 +27,27 @@ export interface ReceivedFiles {
   link(target: { readonly messageId: string; readonly ticketId: string }): Promise<void>;
 }
 
-/** What one e-mail of a customer carries besides its text, on its way to a ticket. */
-export interface EmailExtras {
-  readonly email: EmailDetails;
-  readonly files: ReceivedFiles;
+/**
+ * What a message of a customer carries besides its text, on its way to a ticket: the details of an e-mail (absent for the widget and the API), and the files
+ * it carries with how to link them to the message on the ticket that receives it, inside its unit of work.
+ */
+export interface MessageExtras {
+  readonly email?: EmailDetails;
+  readonly attachmentIds: readonly string[];
+  link(target: { readonly messageId: string; readonly ticketId: string }): Promise<Result<void, LinkAttachmentsError>>;
 }
+
+/** An e-mail's files are stored already (ADR-0048 §6): linking them writes their rows and cannot be refused. */
+export type EmailExtras = MessageExtras & { readonly email: EmailDetails };
+
+export const emailExtras = (email: EmailDetails, files: ReceivedFiles): EmailExtras => ({
+  email,
+  attachmentIds: files.attachmentIds,
+  link: async (target) => {
+    await files.link(target);
+    return Ok(undefined);
+  },
+});
 
 /**
  * Who writes as the requester of the ticket: its contact, in the product of the message (`null` for an e-mail on a ticket in triage), and, for an internal
@@ -55,7 +72,8 @@ export type RequesterMessageError =
   | TicketNotReopenableError
   | TicketAlreadyExistsError
   | ConcurrencyError
-  | EmailAlreadyReceivedError;
+  | EmailAlreadyReceivedError
+  | LinkAttachmentsError;
 
 export interface RequesterMessageWriterDeps {
   readonly tickets: TicketRepository;
@@ -83,7 +101,7 @@ const reopenActor = (tenantId: TenantId): ActorRef => ({ type: 'SYSTEM', tenantI
 export class RequesterMessageWriter {
   constructor(private readonly deps: RequesterMessageWriterDeps) {}
 
-  async addTo(ticket: Ticket, category: StatusCategory | undefined, author: RequesterAuthor, body: string, ctx: DomainContext, extras?: EmailExtras): Promise<Result<RequesterMessageAdded, RequesterMessageError>> {
+  async addTo(ticket: Ticket, category: StatusCategory | undefined, author: RequesterAuthor, body: string, ctx: DomainContext, extras?: MessageExtras): Promise<Result<RequesterMessageAdded, RequesterMessageError>> {
     const message = Message.customerMessage(
       {
         ticketId: ticket.id,
@@ -91,7 +109,8 @@ export class RequesterMessageWriter {
         contactId: author.contactId,
         body,
         ...(author.writtenByAgentId === undefined ? {} : { writtenByAgentId: author.writtenByAgentId }),
-        ...(extras === undefined ? {} : { email: extras.email, attachmentIds: extras.files.attachmentIds }),
+        ...(extras === undefined ? {} : { attachmentIds: extras.attachmentIds }),
+        ...(extras?.email === undefined ? {} : { email: extras.email }),
       },
       ctx,
     );
@@ -108,9 +127,10 @@ export class RequesterMessageWriter {
     await this.deps.sla.keep(ticket, ctx);
     const savedTicket = await this.deps.tickets.save(ticket);
     if (savedTicket.isErr()) return savedTicket;
-    const savedMessage = extras === undefined ? await this.deps.messages.save(message.unwrap()) : await this.deps.messages.saveReceived(message.unwrap());
+    const savedMessage = extras?.email === undefined ? await this.deps.messages.save(message.unwrap()) : await this.deps.messages.saveReceived(message.unwrap());
     if (savedMessage.isErr()) return savedMessage;
-    await extras?.files.link({ messageId: message.unwrap().id, ticketId: ticket.id });
+    const linked = await extras?.link({ messageId: message.unwrap().id, ticketId: ticket.id });
+    if (linked?.isErr() === true) return linked;
     return Ok({ messageId: message.unwrap().id, ticketId: ticket.id });
   }
 

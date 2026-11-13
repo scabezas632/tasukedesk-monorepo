@@ -70,6 +70,11 @@ export interface TicketSnapshot {
    * the ticket is not in one of them.
    */
   retentionStartsAt: Date | null;
+  /**
+   * When the ticket last entered a SOLVED-category status (ADR-0107 §15: the customer reads «Resuelta el 24 oct»). A move within SOLVED keeps it; leaving SOLVED (a
+   * reopening, a move back to work, a close, a discard) clears it, and solving it again sets a new instant. `null` while the ticket is not SOLVED.
+   */
+  solvedAt: Date | null;
   /** Messages of both visibilities. A customer never sees this number: it would tell them how many internal notes there are. */
   messageCount: number;
   /** Set when the ticket was born from another one (a follow-up of a CLOSED ticket, a message split out of a thread: ADR-0035); `null` for the rest. Ids only. */
@@ -416,6 +421,7 @@ export class Ticket extends AggregateRoot<string> {
       lastMessageAt: ctx.now,
       statusChangedAt: ctx.now,
       retentionStartsAt: null, // a ticket opens in a NEW status or in triage: never resolved nor discarded
+      solvedAt: null,
       messageCount: 1,
       origin,
       subject,
@@ -487,6 +493,7 @@ export class Ticket extends AggregateRoot<string> {
       lastMessageAt: ctx.now,
       statusChangedAt: ctx.now,
       retentionStartsAt: null, // a ticket opens in a NEW status or in triage: never resolved nor discarded
+      solvedAt: null,
       messageCount: 1,
       origin: null,
       subject,
@@ -568,6 +575,7 @@ export class Ticket extends AggregateRoot<string> {
       lastMessageAt: new Date(lastMessageAt),
       statusChangedAt: new Date(statusChangedAt),
       retentionStartsAt: isResolved(state) ? ctx.now : null, // §8: the retention window counts from the import
+      solvedAt: isSolved(state) ? new Date(statusChangedAt) : null, // the history: when the source says it entered the status
       messageCount: input.messageCount,
       origin: null,
       subject,
@@ -680,14 +688,15 @@ export class Ticket extends AggregateRoot<string> {
 
     const moved = current.statusId !== input.status.statusId;
     if (!moved && input.priority === this.state.priority && subject === this.state.subject && input.addedMessages === 0) return Ok(false);
-    let { state, statusChangedAt, retentionStartsAt, lastMessageAt } = this.state;
+    let { state, statusChangedAt, retentionStartsAt, solvedAt, lastMessageAt } = this.state;
     if (moved) {
       state = { type: TicketStateType.PRODUCT, statusId: input.status.statusId, statusCategory: input.status.statusCategory, workflowVersion: current.workflowVersion };
       statusChangedAt = new Date(input.statusChangedAt);
       retentionStartsAt = isResolved(state) ? (isResolved(current) ? (retentionStartsAt ?? ctx.now) : ctx.now) : null;
+      solvedAt = isSolved(state) ? (isSolved(current) ? (solvedAt ?? statusChangedAt) : statusChangedAt) : null;
     }
     if (input.lastMessageAt > lastMessageAt) lastMessageAt = new Date(input.lastMessageAt);
-    this.state = { ...this.state, state, statusChangedAt, retentionStartsAt, lastMessageAt, priority: input.priority, subject, messageCount: this.state.messageCount + input.addedMessages };
+    this.state = { ...this.state, state, statusChangedAt, retentionStartsAt, solvedAt, lastMessageAt, priority: input.priority, subject, messageCount: this.state.messageCount + input.addedMessages };
     return Ok(true);
   }
 
@@ -1275,15 +1284,17 @@ export class Ticket extends AggregateRoot<string> {
    * The ticket enters `next` at `ctx.now`: every change of state goes through here, so its last change (`statusChangedAt`, P18) and the start of the retention of
    * its attachments (ADR-0072 §6) move with it. The retention starts when the ticket comes into the resolved group (SOLVED, CLOSED, discarded) from outside it,
    * stays when it moves inside the group, and clears when it leaves. A ticket stored in the group without a start (before ADR-0072's migration) starts now.
+   * `solvedAt` (ADR-0107 §15) follows the same rule on the SOLVED category alone.
    */
   private enter(next: TicketState, ctx: DomainContext): void {
     const retentionStartsAt = isResolved(next) ? (isResolved(this.state.state) ? (this.state.retentionStartsAt ?? ctx.now) : ctx.now) : null;
+    const solvedAt = isSolved(next) ? (isSolved(this.state.state) ? (this.state.solvedAt ?? ctx.now) : ctx.now) : null;
     let resolutionCycle = this.state.resolutionCycle;
     if (next.type === TicketStateType.PRODUCT && next.statusCategory === StatusCategory.SOLVED) {
       const prev = this.state.state;
       if (prev.type === TicketStateType.PRODUCT && prev.statusCategory !== StatusCategory.SOLVED) resolutionCycle += 1;
     }
-    this.state = { ...this.state, state: next, statusChangedAt: ctx.now, retentionStartsAt, resolutionCycle };
+    this.state = { ...this.state, state: next, statusChangedAt: ctx.now, retentionStartsAt, solvedAt, resolutionCycle };
   }
 
   /** A move of the system into a status of category `to`, only from the categories `from`; any other ticket stays where it is (`false`). */
@@ -1313,6 +1324,9 @@ const goalOfState = (state: SlaClockState): SlaClockGoal => (state === 'RUNNING'
 const isResolved = (state: TicketState): boolean =>
   state.type === TicketStateType.DISCARDED || (state.type === TicketStateType.PRODUCT && (state.statusCategory === StatusCategory.SOLVED || state.statusCategory === StatusCategory.CLOSED));
 
+/** Whether a state is a status of the SOLVED category (ADR-0107 §15: `solvedAt`). */
+const isSolved = (state: TicketState): boolean => state.type === TicketStateType.PRODUCT && state.statusCategory === StatusCategory.SOLVED;
+
 function copyState(state: TicketState): TicketState {
   return state.type === TicketStateType.DISCARDED ? { ...state, discardedAt: new Date(state.discardedAt), previous: state.previous === null ? null : { ...state.previous } } : { ...state };
 }
@@ -1331,6 +1345,7 @@ function copy(snapshot: TicketSnapshot): TicketSnapshot {
     statusChangedAt: new Date(snapshot.statusChangedAt),
     // A snapshot of before ADR-0072 has no field: no start known.
     retentionStartsAt: copyInstant(snapshot.retentionStartsAt ?? null),
+    solvedAt: copyInstant(snapshot.solvedAt ?? null), // a snapshot of before ADR-0107 §15 has no field: none known
     sla: copyTicketSla(snapshot.sla ?? null),
     resolutionCycle: snapshot.resolutionCycle ?? 0,
     satisfactionSurveySuppressed: snapshot.satisfactionSurveySuppressed ?? false,

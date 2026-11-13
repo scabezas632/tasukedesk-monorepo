@@ -74,6 +74,58 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
       expect('externalId' in (await added()).toSnapshot()).toBe(false); // an upload has none
     });
 
+    describe('a contact upload (ADR-0111 §1)', () => {
+      const JANE = '00000000-0000-7000-8000-0000000000c1';
+      const JOHN = '00000000-0000-7000-8000-0000000000c2';
+      const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
+      const byContact = (contactId = JANE, uploadedAt = T0): Attachment =>
+        expectOk(
+          Attachment.uploadByContact(
+            { id: `00000000-0000-7000-8000-${String((next += 1)).padStart(12, '0')}`, contactId, productId: PRODUCT, filename: 'captura de Jane.png', type: 'png', size: 99, sha256: 'd'.repeat(64), scanStatus: ScanStatus.NOT_SCANNED, uploadedAt },
+            AttachmentLimits.DEFAULTS,
+          ),
+        );
+
+      it('persists a pending upload without a ticket, with its contact and product, and reloads it as it was', async () => {
+        const upload = byContact();
+        await world.repository.add(upload);
+        const reloaded = (await world.repository.findById(upload.id)).unwrap();
+        expect(reloaded.toSnapshot()).toEqual(upload.toSnapshot());
+        expect(reloaded.toSnapshot()).toMatchObject({ ticketId: null, uploaderType: 'CONTACT', productId: PRODUCT });
+        expect('uploaderType' in (await added()).toSnapshot()).toBe(false); // an agent's upload keeps the shape of before
+      });
+
+      it('takes the ticket of the message that links it, once', async () => {
+        const upload = byContact();
+        await world.repository.add(upload);
+        expectOk(upload.linkToCustomerMessage(MESSAGE, { ticketId: OTHER_TICKET, contactId: JANE, productId: PRODUCT }));
+        expect(await world.repository.link(upload)).toBe(true);
+        expect((await world.repository.findById(upload.id)).unwrap().toSnapshot()).toMatchObject({ ticketId: OTHER_TICKET, state: AttachmentState.LINKED, messageId: MESSAGE, uploaderType: 'CONTACT' });
+        expect((await world.repository.findByMessages([MESSAGE])).map((file) => file.id)).toEqual([upload.id]);
+        expect(await world.repository.link(upload)).toBe(false);
+      });
+
+      it('counts the pending uploads of one contact only, the linked ones left out (ADR-0111 §3)', async () => {
+        const [first, second, johns, linkedOne] = [byContact(), byContact(), byContact(JOHN), byContact()];
+        for (const upload of [first, second, johns, linkedOne]) await world.repository.add(upload);
+        await world.repository.add(upload()); // an agent's: never counted
+        expectOk(linkedOne.linkToCustomerMessage(MESSAGE, { ticketId: TICKET, contactId: JANE, productId: PRODUCT }));
+        await world.repository.link(linkedOne);
+        expect(await world.repository.countPendingOfContact(JANE)).toBe(2);
+        expect(await world.repository.countPendingOfContact(JANE.toUpperCase())).toBe(2);
+        expect(await world.repository.countPendingOfContact(JOHN)).toBe(1);
+        expect(await world.repository.countPendingOfContact('jane')).toBe(0);
+        expect(await inTenant(OTHER_TENANT_ID, () => world.repository.countPendingOfContact(JANE))).toBe(0);
+      });
+
+      it('hands the cleanup a contact upload nobody linked, like any other (ADR-0111 §1)', async () => {
+        const stale = byContact(JANE, at(-10));
+        await world.repository.add(stale);
+        expect((await world.repository.findPurgeable(at(0), 10)).map((file) => file.id)).toContain(stale.id);
+        expect(await world.repository.claimForDeletion(stale.id)).toBe(true);
+      });
+    });
+
     it('persists and reloads every field, the name included', async () => {
       const attachment = await added();
       expect((await world.repository.findById(attachment.id)).unwrap().toSnapshot()).toEqual(attachment.toSnapshot());

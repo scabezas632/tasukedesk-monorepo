@@ -230,7 +230,7 @@ const rowOf = (doc: TicketDoc): TicketListRow => {
  * customer's own words (`pii.originalSubject`, else `pii.excerpt`). Never the working subject (`pii.subject`, the help desk's), the status id or name, the contact snapshot,
  * the counters or the rest.
  */
-export const CUSTOMER_TICKET_LIST_PROJECTION = { number: 1, createdAt: 1, origin: 1, statusCategory: 1, statusId: 1, 'pii.originalSubject': 1, 'pii.excerpt': 1 } as const;
+export const CUSTOMER_TICKET_LIST_PROJECTION = { number: 1, createdAt: 1, origin: 1, statusCategory: 1, statusId: 1, solvedAt: 1, 'pii.originalSubject': 1, 'pii.excerpt': 1 } as const;
 
 /**
  * The query of a page of a customer's tickets (ADR-0035 section 6), or `undefined` when nothing can match (a contact, a product or a cursor that is not an id,
@@ -266,6 +266,8 @@ const customerRowOf = (doc: TicketDoc): CustomerTicketListRow => ({
   subject: customerSubjectOf({ originalSubject: doc.pii?.originalSubject ?? null, excerpt: doc.pii?.excerpt ?? '' }),
   statusCategory: doc.statusCategory as StatusCategory, // the filter keeps tickets in a workflow, which always have one
   statusId: fromBinary(doc.statusId as NonNullable<TicketDoc['statusId']>), // the filter keeps tickets with one; for the label rule (ADR-0053 §7), never handed to the customer
+  // ADR-0107 §15: null or absent (stored before it) while the ticket is not SOLVED.
+  ...(doc.solvedAt instanceof Date ? { solvedAt: doc.solvedAt } : {}),
 });
 
 /**

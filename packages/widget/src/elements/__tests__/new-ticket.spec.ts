@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../new-ticket.js';
 import type { TasukeNewTicket } from '../new-ticket.js';
-import { ids, mount, recordEvents, respond, settle, shadow, stubApi, text } from './support.js';
+import { ids, mount, recordEvents, respond, settle, shadow, stubApi, stubXhr, text } from './support.js';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -268,6 +268,127 @@ describe('<tasuke-new-ticket>', () => {
       const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
       expect(select(element, 1)).toBeNull();
       expect(shadow(element).querySelector('[role="alert"]')?.textContent?.trim() ?? '').toBe('');
+    });
+  });
+
+  describe('files (ADR-0111 §6)', () => {
+    const uploaded = (id: string, filename: string, size: number) => respond.json({ id, filename, contentType: 'application/pdf', size, scanStatus: 'NOT_SCANNED', expiredAt: null }, 201);
+    const pdf = (name = 'factura.pdf', size = 2048) => new File([new Uint8Array(size)], name, { type: 'application/pdf' });
+    async function choose(element: TasukeNewTicket, ...files: File[]): Promise<void> {
+      const input = shadow(element).querySelector<HTMLInputElement>('input[type="file"]');
+      Object.defineProperty(input, 'files', { value: files, configurable: true });
+      input?.dispatchEvent(new Event('change'));
+      await settle(element);
+    }
+    const rows = (element: TasukeNewTicket) => [...shadow(element).querySelectorAll('[part~="attachment"]')];
+    const submitButton = (element: TasukeNewTicket) => shadow(element).querySelector('[part~="submit"]');
+
+    it('offers a labelled «Adjuntar archivos» button with the limits, over a file input that only suggests the allowed types', async () => {
+      stubApi({});
+      const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+      const attach = shadow(element).querySelector('[part~="attach"]');
+      expect(text(attach)).toBe('Adjuntar archivos');
+      expect(attach?.tagName).toBe('BUTTON');
+      expect(text(shadow(element).getElementById(attach?.getAttribute('aria-describedby') ?? ''))).toBe('Hasta 10 archivos de 10 MB cada uno, 25 MB en total.');
+      const input = shadow(element).querySelector<HTMLInputElement>('input[type="file"]');
+      expect(input?.multiple).toBe(true);
+      expect(input?.getAttribute('accept')).toContain('.pdf');
+      expect(input?.getAttribute('accept')).not.toContain('.exe');
+    });
+
+    it('uploads each chosen file, lists it as ready, and sends its id with the request', async () => {
+      stubXhr();
+      const api = stubApi({ 'POST /v1/me/attachments': uploaded(ids.b, 'factura.pdf', 2048), 'POST /v1/tickets': respond.json({ id: ids.a, number: 'OBR-1051' }, 201) });
+      const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+      await fill(element, { message: 'Adjunto la factura' });
+      await choose(element, pdf());
+      const [row] = rows(element);
+      expect(text(row?.querySelector('[part~="attachment-name"]'))).toBe('factura.pdf');
+      expect(text(row?.querySelector('[part~="attachment-size"]'))).toBe('2 KB');
+      expect(row?.querySelector('[part~="attachment-status"]')?.getAttribute('aria-live')).toBe('polite');
+      expect(text(row?.querySelector('[part~="attachment-status"]'))).toBe('Listo');
+      expect(row?.querySelector('[part~="attachment-remove"]')?.getAttribute('aria-label')).toBe('Quitar factura.pdf');
+      await submit(element);
+      expect(api.calls.filter((call) => call.method === 'POST')).toEqual([
+        { method: 'POST', path: '/v1/me/attachments', body: { file: 'factura.pdf' } },
+        { method: 'POST', path: '/v1/tickets', body: { body: 'Adjunto la factura', attachmentIds: [ids.b] } },
+      ]);
+      expect(rows(element)).toEqual([]); // the confirmation shows; a new form starts without files
+    });
+
+    it('shows the progress of an upload and keeps «Enviar» disabled until it ends', async () => {
+      const xhr = stubXhr({ hold: true });
+      const api = stubApi({ 'POST /v1/me/attachments': uploaded(ids.b, 'factura.pdf', 2048), 'POST /v1/tickets': respond.json({ id: ids.a, number: 'OBR-1052' }, 201) });
+      const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+      await fill(element, { message: 'Adjunto la factura' });
+      await choose(element, pdf());
+      xhr.pending[0]?.progress(0.4);
+      await settle(element);
+      const bar = rows(element)[0]?.querySelector('[role="progressbar"]');
+      expect(bar?.getAttribute('aria-valuenow')).toBe('40');
+      expect(bar?.getAttribute('aria-label')).toBe('Subiendo factura.pdf');
+      expect(text(rows(element)[0]?.querySelector('[part~="attachment-status"]'))).toBe('Subiendo…');
+      expect(submitButton(element)?.getAttribute('aria-disabled')).toBe('true');
+      await submit(element);
+      expect(api.calls.some((call) => call.path === '/v1/tickets')).toBe(false);
+      expect(text(shadow(element).querySelector('[role="alert"]'))).toBe('Espera a que terminen de subir los archivos, o quita los que no se adjuntaron.');
+      await xhr.pending[0]?.release();
+      await settle(element);
+      expect(submitButton(element)?.getAttribute('aria-disabled')).toBe('false');
+    });
+
+    it('refuses at once a file too large, one of another type, and the eleventh, beside the file and without uploading it', async () => {
+      stubXhr();
+      const api = stubApi({ 'POST /v1/me/attachments': uploaded(ids.b, 'a.pdf', 10) });
+      const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+      await choose(element, pdf('enorme.pdf', 10 * 1024 * 1024 + 1), new File(['MZ'], 'programa.exe'));
+      const errors = rows(element).map((row) => text(row.querySelector('[part~="attachment-error"]')));
+      expect(errors).toEqual(['Este archivo pesa más de 10 MB.', 'No podemos recibir este tipo de archivo.']);
+      const [big] = rows(element);
+      const errorId = big?.querySelector('[part~="attachment-error"]')?.id ?? '';
+      expect(big?.querySelector('[part~="attachment-remove"]')?.getAttribute('aria-describedby')).toBe(errorId);
+      expect(api.calls.filter((call) => call.method === 'POST')).toEqual([]);
+      expect(submitButton(element)?.getAttribute('aria-disabled')).toBe('true');
+      for (const row of rows(element)) row.querySelector<HTMLButtonElement>('[part~="attachment-remove"]')?.click();
+      await settle(element);
+      expect(submitButton(element)?.getAttribute('aria-disabled')).toBe('false');
+      await choose(element, ...Array.from({ length: 11 }, (_, index) => pdf(`f${index}.pdf`, 10)));
+      expect(rows(element).map((row) => text(row.querySelector('[part~="attachment-error"]'))).filter((error) => error !== '')).toEqual(['Puedes adjuntar hasta 10 archivos por mensaje.']);
+    });
+
+    it('locks the picker while the request is on its way, so no file is chosen for a message already sent', async () => {
+      stubXhr();
+      let release: (response: Response) => void = () => undefined;
+      stubApi({
+        'POST /v1/me/attachments': uploaded(ids.b, 'factura.pdf', 2048),
+        'POST /v1/tickets': () => new Promise<Response>((resolve) => (release = resolve)) as unknown as Response,
+      });
+      const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+      await fill(element, { message: 'Adjunto la factura' });
+      await choose(element, pdf());
+      await submit(element);
+      expect(shadow(element).querySelector('[part~="attach"]')?.getAttribute('aria-disabled')).toBe('true');
+      expect(shadow(element).querySelector<HTMLInputElement>('input[type="file"]')?.disabled).toBe(true);
+      release(respond.json({ id: ids.a, number: 'OBR-1054' }, 201));
+      await settle(element);
+    });
+
+    it('says why the API refused an upload beside the file, and leaves a removed file out of the request', async () => {
+      stubXhr();
+      const api = stubApi({
+        'POST /v1/me/attachments': [respond.problem(422, 'TOO_MANY_ATTACHMENTS'), uploaded(ids.c, 'b.pdf', 10)],
+        'POST /v1/tickets': respond.json({ id: ids.a, number: 'OBR-1053' }, 201),
+      });
+      const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+      await fill(element, { message: 'Hola' });
+      await choose(element, pdf('a.pdf'));
+      expect(text(rows(element)[0]?.querySelector('[part~="attachment-error"]'))).toBe('Tienes muchos archivos sin enviar. Envía tu mensaje o quita algunos.');
+      rows(element)[0]?.querySelector<HTMLButtonElement>('[part~="attachment-remove"]')?.click();
+      await choose(element, pdf('b.pdf'));
+      rows(element)[0]?.querySelector<HTMLButtonElement>('[part~="attachment-remove"]')?.click();
+      await settle(element);
+      await submit(element);
+      expect(api.calls.at(-1)).toEqual({ method: 'POST', path: '/v1/tickets', body: { body: 'Hola' } });
     });
   });
 });

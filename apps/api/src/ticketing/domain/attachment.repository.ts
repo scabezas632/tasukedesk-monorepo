@@ -47,6 +47,8 @@ export interface AttachmentRepository {
   claimForDeletion(attachmentId: string): Promise<boolean>;
   /** Removes the row once its bytes are gone. */
   remove(attachmentId: string): Promise<void>;
+  /** ADR-0111 §3: how many uploads of this contact are still pending, whatever their product: the cap of what one contact may leave in the store. */
+  countPendingOfContact(contactId: string): Promise<number>;
   /** When the oldest upload still pending was uploaded, for the next run of the cleanup. */
   oldestPendingUploadedAt(): Promise<Option<Date>>;
   /** ADR-0072 §7: up to `limit` `LINKED` files the query selects, oldest upload first. A ticket id that is not an id selects nothing. */

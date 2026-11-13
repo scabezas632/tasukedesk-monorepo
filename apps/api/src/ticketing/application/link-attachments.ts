@@ -40,6 +40,29 @@ export async function linkAttachments(
   attachmentIds: readonly string[],
   target: { readonly messageId: string; readonly ticketId: string; readonly agentId: string; readonly direction: 'OUTBOUND' | 'INBOUND' },
 ): Promise<Result<readonly Attachment[], LinkAttachmentsError>> {
+  return linkEach(files, attachmentIds, target.direction, (attachment) => attachment.linkTo(target.messageId, target));
+}
+
+/**
+ * ADR-0111 §1-§2: links the pending uploads `attachmentIds` of the contact `contactId` to their message `messageId`, PUBLIC and inbound, on the ticket
+ * `ticketId` that received it (the one written on, or its follow-up), in the unit of work that saves the message. Each file must exist (else "not found") and
+ * be a pending upload of THIS contact in THIS product that the scanner did not hold back (else "not available": nobody learns whose it is), and together they
+ * keep within the inbound count and total of an e-mail.
+ */
+export async function linkCustomerAttachments(
+  files: MessageAttachments,
+  attachmentIds: readonly string[],
+  target: { readonly messageId: string; readonly ticketId: string; readonly contactId: string; readonly productId: string },
+): Promise<Result<readonly Attachment[], LinkAttachmentsError>> {
+  return linkEach(files, attachmentIds, 'INBOUND', (attachment) => attachment.linkToCustomerMessage(target.messageId, target));
+}
+
+async function linkEach(
+  files: MessageAttachments,
+  attachmentIds: readonly string[],
+  direction: 'OUTBOUND' | 'INBOUND',
+  linkTo: (attachment: Attachment) => Result<void, AttachmentNotAvailableError>,
+): Promise<Result<readonly Attachment[], LinkAttachmentsError>> {
   if (attachmentIds.length === 0) return Ok([]);
   if (attachmentIds.length > files.limits.maxFilesPerMessage) return Err(new TooManyAttachmentsError());
   const found = await files.attachments.findByIds(attachmentIds);
@@ -47,10 +70,10 @@ export async function linkAttachments(
   if (ordered.some((attachment) => attachment === undefined)) return Err(new AttachmentNotFoundError());
   const linked = ordered as Attachment[];
   for (const attachment of linked) {
-    const link = attachment.linkTo(target.messageId, target);
+    const link = linkTo(attachment);
     if (link.isErr()) return link;
   }
-  const total = checkMessageAttachments(linked, target.direction, files.limits);
+  const total = checkMessageAttachments(linked, direction, files.limits);
   if (total.isErr()) return total;
   for (const attachment of linked) {
     if (!(await files.attachments.link(attachment))) return Err(new AttachmentNotAvailableError());

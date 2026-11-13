@@ -217,7 +217,7 @@ The B′ redesign is a visible change; check these before upgrading.
   origin of another product is refused (403 `ORIGIN_NOT_ALLOWED`).
 - **Keys.** A product verifies the tokens with its key set URL (public `https`) or with public keys configured in the panel
   (ADR-0023, ADR-0044), which suits a local or test environment.
-- Not yet: Support's public replies from the API (`ReplyToCustomer` arrives in a later phase), attaching files from the widget (the API takes files from agents only, ADR-0049; messages only list the files they carry), formatting in what the customer writes, the solved date in a solved request's status block (the API sends none), and a «new reply» notice on the launcher.
+- Not yet: Support's public replies from the API (`ReplyToCustomer` arrives in a later phase), attaching files from the chat variant's composer (the new-request and case reply views take them, ADR-0111), formatting in what the customer writes, and a «new reply» notice on the launcher.
 
 ## Development
 

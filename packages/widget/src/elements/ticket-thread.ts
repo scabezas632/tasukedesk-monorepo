@@ -8,11 +8,12 @@ import { formatDay, formatDayTime, formatShortDay, formatTime } from '../format/
 import { es } from '../i18n/messages.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { theme } from '../theme/theme.js';
+import { AttachmentDraft, attachmentStyles, renderAttachmentPicker } from './attachment-draft.js';
 import { send as sendIcon } from './icons.js';
 import { inlineIdsOf, inlineImageIdsOf, markdownOf, renderMarkdown } from './message-body.js';
 import { renderSeal } from './seal.js';
 import { renderState } from './state-view.js';
-import { renderStatus } from './status-label.js';
+import { renderSolvedOn, renderStatus } from './status-label.js';
 import { TasukeElement } from './tasuke-element.js';
 
 /** Detail of `tasuke:reply-sent`. `followUp` is true when the request was closed and the reply opened a new one (ADR-0035). */
@@ -45,17 +46,20 @@ const MAX_REPLY = 20_000;
  * `variant="chat"` (ADR-0107 point 16; the attribute, then the product, then `case`) changes only the messages and the reply: the messages are bubbles, the
  * customer's on the right in the accent and Support's on the left on the surface, each with its time under it and a pill for each day; no mark or person sits
  * beside Support's bubbles (the product's mark lives in the header only). The reply is a composer always open at the foot: a labelled box and one send button
- * named «Enviar respuesta» (no attachments: the customer attaches none). Everything else is as in `case`.
+ * named «Enviar respuesta» (no attachments there: ADR-0111 §6 names the reply view only). Everything else is as in `case`.
  * Chat parts: `bubble-row`, `bubble`, `bubble-customer`, `bubble-support`, `bubble-body`, `bubble-time`, `day`, `composer`, `composer-input`, and `notice` and
  * `send` as in `case`.
  *
  * Each letter lists its files (ADR-0049 §4), downloaded through the API with the customer's token. An agent's MARKDOWN reply (ADR-0087 §8, Phase 8d) is
  * drawn from the subset with Lit templates only; its inline images are loaded the same way, as object URLs let go when the request changes or the element
- * leaves the page. The files a reply shows inline are not listed again (as in the panel). The customer attaches no files (the API takes none from them, ADR-0049).
+ * leaves the page. The files a reply shows inline are not listed again (as in the panel). In the reply view the customer attaches files (ADR-0111 §6), with the
+ * parts of `renderAttachmentPicker`: each uploads on its own with its progress, «Enviar respuesta» waits while one uploads or a refused one is listed, and a reply
+ * may carry files only. The files stay with the draft when the view is left, and go with the request named.
  */
 export class TasukeTicketThread extends TasukeElement {
   static override styles = [
     theme,
+    attachmentStyles,
     css`
       :host {
         /* How far the panel header's fill reaches behind the case card, in the launcher (ADR-0107: a raised card overlapping the header). */
@@ -132,6 +136,11 @@ export class TasukeTicketThread extends TasukeElement {
       }
       .case-status p {
         font-size: 0.875rem;
+      }
+      /* ADR-0107 point 15: «Resuelta el 24 oct», under the label of a solved request. */
+      .case-status .solved-on {
+        font-size: 0.875rem;
+        font-weight: 700;
       }
       .section-title {
         font-size: 0.875rem;
@@ -358,6 +367,8 @@ export class TasukeTicketThread extends TasukeElement {
         overflow-y: auto;
       }
       .reply-card {
+        display: grid;
+        gap: var(--_space-4);
         padding: var(--_space-4);
       }
       /* ADR-0107 point 13: the box writes at 16 px, so iOS does not zoom into it; it grows with the text (see fit()) up to its max-height, then scrolls. */
@@ -552,6 +563,8 @@ export class TasukeTicketThread extends TasukeElement {
   private revealLast = false;
   /** Where focus goes once the view shows it: the reply box of a reply view just opened, or «Responder» after leaving one (kept until a load shows it). */
   private focusAfterUpdate: 'box' | 'reply-button' | undefined;
+  /** The files of the reply being written (ADR-0111 §6), kept with the draft. */
+  private readonly files = new AttachmentDraft(this);
 
   constructor() {
     super();
@@ -599,6 +612,7 @@ export class TasukeTicketThread extends TasukeElement {
     this.notice = undefined;
     this.replyError = undefined;
     this.draft = '';
+    this.files.clear();
     this.focusAfterUpdate = undefined;
     this.failures = new Map();
     this.releaseImages();
@@ -749,7 +763,12 @@ export class TasukeTicketThread extends TasukeElement {
     const state = this.state;
     if (api === undefined || state.kind !== 'ready' || this.sending) return;
     const body = this.draft.trim();
-    if (body === '') {
+    if (this.files.busy) {
+      this.replyError = { key: 'attachments.busy', field: false };
+      return;
+    }
+    const attachmentIds = this.chat ? [] : this.files.attachmentIds;
+    if (body === '' && attachmentIds.length === 0) {
       this.replyError = { key: 'thread.emptyReply', field: true };
       this.renderRoot.querySelector('textarea')?.focus();
       return;
@@ -758,8 +777,9 @@ export class TasukeTicketThread extends TasukeElement {
     this.replyError = undefined;
     this.notice = undefined;
     try {
-      const created = await api.reply(state.ticket.id, body);
+      const created = await api.reply(state.ticket.id, body, attachmentIds);
       this.draft = '';
+      this.files.forget(attachmentIds);
       const followUp = created.ticketId !== state.ticket.id;
       if (this.chat) {
         this.focusAfterUpdate = 'box'; // the composer stays open: the customer may write again
@@ -827,7 +847,7 @@ export class TasukeTicketThread extends TasukeElement {
         ${solved ? renderSeal() : nothing}
       </div>
       <div class="case-status" part="case-status" data-category=${ticket.statusCategory}>
-        ${renderStatus(this, ticket.statusCategory)}
+        ${renderStatus(this, ticket.statusCategory)}${renderSolvedOn(this, ticket, 'thread.solvedOn')}
         <p part="case-status-text">${this.t(`thread.caseStatus.${caseStatusOf(ticket.statusCategory)}`)}</p>
       </div>
     </header>`;
@@ -1027,11 +1047,12 @@ export class TasukeTicketThread extends TasukeElement {
           <p class="hint" id="reply-hint">${ticket.statusCategory === 'CLOSED' ? this.t('thread.followUpHint') : this.t('thread.replyHint')}</p>
           <p class="field-error" id="reply-error">${fieldError === undefined ? nothing : this.t(fieldError)}</p>
         </div>
+        ${renderAttachmentPicker(this, this.files, 'reply', { locked: this.sending })}
       </div>
       <p class="field-error" role="alert">${formError === undefined ? nothing : this.t(formError)}</p>
       <div class="reply-actions" part="reply-actions">
         <button type="button" class="secondary" part="cancel" @click=${() => this.closeReply()}>${this.t('thread.cancel')}</button>
-        <button type="submit" class="action" part="send" aria-disabled=${this.sending ? 'true' : 'false'}>
+        <button type="submit" class="action" part="send" aria-disabled=${this.sending || this.files.busy ? 'true' : 'false'}>
           <span class="stable"><span aria-hidden=${this.sending ? 'true' : nothing}>${this.t('thread.send')}</span><span aria-hidden=${this.sending ? nothing : 'true'}>${this.t('thread.sending')}</span></span>
         </button>
       </div>

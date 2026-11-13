@@ -2633,6 +2633,8 @@ export interface CustomerTicketListItem {
   number: string;
   /** @nullable */
   origin: CustomerTicketListItemOrigin;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  solvedAt?: string;
   statusCategory: CustomerTicketListItemStatusCategory;
   /** @maxLength 200 */
   subject: string;
@@ -2690,6 +2692,8 @@ export interface CustomerTicketView {
   id: string;
   messages: CustomerTicketViewMessagesItem[];
   number: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  solvedAt?: string;
   statusCategory: CustomerTicketViewStatusCategory;
   /** @maxLength 200 */
   subject: string;
@@ -3867,6 +3871,11 @@ export type OpenTicketRequestRequester = {
 };
 
 export interface OpenTicketRequest {
+  /**
+     * @maxItems 100
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  attachmentIds?: string[];
   /**
      * @minLength 1
      * @maxLength 20000
@@ -6473,9 +6482,11 @@ export interface TicketList {
 
 export interface TicketMessageRequest {
   /**
-     * @minLength 1
-     * @maxLength 20000
+     * @maxItems 100
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
+  attachmentIds?: string[];
+  /** @maxLength 20000 */
   body: string;
 }
 
@@ -8281,6 +8292,11 @@ limit?: number;
  * @maxLength 200
  */
 cursor?: string;
+};
+
+export type MyAttachmentsUploadBody = {
+  /** The file, with its name */
+  file: Blob | File;
 };
 
 export type ProfileUploadAvatarBody = {

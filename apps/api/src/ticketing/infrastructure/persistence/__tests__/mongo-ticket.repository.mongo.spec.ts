@@ -306,6 +306,15 @@ describe('MongoTicketRepository', () => {
     expect((await repository.findById(ticket.id)).unwrap().toSnapshot().retentionStartsAt).toBeNull();
   });
 
+  it('loads a ticket stored before ADR-0107 §15, with no solved date, as one without it, and stores null, never absent, while there is none', async () => {
+    await reset();
+    const ticket = aTicket('ext-before-solved-at');
+    expectOk(await repository.save(ticket));
+    expect(await tickets.collection.findOne({ _id: toBinary(ticket.id) })).toHaveProperty('solvedAt', null);
+    await tickets.collection.updateOne({ _id: toBinary(ticket.id) }, { $unset: { solvedAt: '' } });
+    expect((await repository.findById(ticket.id)).unwrap().toSnapshot().solvedAt).toBeNull();
+  });
+
   it('stores the start of the retention as a date, null and never absent while there is none (an update must clear it)', async () => {
     await reset();
     const ticket = aTicket('ext-retention');

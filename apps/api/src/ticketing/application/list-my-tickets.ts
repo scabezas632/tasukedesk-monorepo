@@ -1,5 +1,6 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
+import { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { InvalidTicketQueryError, TicketListNotAllowedError } from '../domain/ticketing.errors.js';
 import { pageOf } from './list-tickets.js';
@@ -49,8 +50,11 @@ export class ListMyTickets {
     const { limit, after } = paged.unwrap();
     const rows = await this.reader.pageOfContact({ contactId: actor.contactId, productId: actor.productId, ...(after === undefined ? {} : { after }), limit: limit + 1 });
     const escalationStatusIds = rows.length === 0 ? [] : await this.statuses.escalationStatusIdsOf(actor.productId);
-    // The status id is read for the label rule only (ADR-0053 §7): the row the customer reads never carries it.
-    const items: CustomerTicketRow[] = rows.slice(0, limit).map(({ statusId, statusCategory, ...row }) => ({ ...row, statusCategory: customerStatusCategoryOf(statusCategory, statusId, escalationStatusIds) }));
+    // The status id is read for the label rule only (ADR-0053 §7): the row the customer reads never carries it. The solved date goes with the SOLVED label only (ADR-0107 §15).
+    const items: CustomerTicketRow[] = rows.slice(0, limit).map(({ statusId, statusCategory, solvedAt, ...row }) => {
+      const category = customerStatusCategoryOf(statusCategory, statusId, escalationStatusIds);
+      return { ...row, statusCategory: category, ...(category === StatusCategory.SOLVED && solvedAt !== undefined ? { solvedAt } : {}) };
+    });
     const last = items[items.length - 1];
     return Ok({ items, nextCursor: rows.length > limit && last !== undefined ? encodeTicketCursor({ createdAt: last.createdAt, id: last.id }) : null });
   }

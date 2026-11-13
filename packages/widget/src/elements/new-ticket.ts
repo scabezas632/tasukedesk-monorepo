@@ -6,6 +6,7 @@ import { live } from 'lit/directives/live.js';
 import { errorKeyOf } from '../api/error-copy.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { theme } from '../theme/theme.js';
+import { AttachmentDraft, attachmentStyles, renderAttachmentPicker } from './attachment-draft.js';
 import { check } from './icons.js';
 import type { TicketSelectedDetail } from './my-tickets.js';
 import { TasukeElement } from './tasuke-element.js';
@@ -49,12 +50,15 @@ const FIELD_ERROR: Readonly<Record<Field, MessageKey>> = { subject: 'newTicket.i
  * `tasuke:home-requested` ({}) and offers an empty form again). A refusal keeps everything the customer wrote.
  *
  * `layout="panel"` is the launcher's: its header names the view, so the form's heading is for assistive technology only, and the submit stays docked at the foot of
- * the panel. Parts: `form`, `topic-card`, `topic`, `topic-1`, `topic-2`, `topic-3`, `topic-path`, `message-card`, `subject`, `message`, `foot`, `submit`, `sent`,
- * `sent-check`, `sent-text`, `sent-summary`, `sent-actions`, `view-ticket`, `home`.
+ * the panel. Files (ADR-0111 §6) are chosen under the message, uploaded one by one with their progress, and sent with the request; «Enviar consulta» waits while
+ * one uploads or a refused one is still listed, and the request still needs its text. Parts: `form`, `topic-card`, `topic`, `topic-1`, `topic-2`, `topic-3`,
+ * `topic-path`, `message-card`, `subject`, `message`, the parts of the picker (`attachments`, `attach`, `attachment`... see `renderAttachmentPicker`), `foot`,
+ * `submit`, `sent`, `sent-check`, `sent-text`, `sent-summary`, `sent-actions`, `view-ticket`, `home`.
  */
 export class TasukeNewTicket extends TasukeElement {
   static override styles = [
     theme,
+    attachmentStyles,
     css`
       /* In the launcher the view fills the panel's body, so the foot sits at its bottom even when the form is short. */
       :host([layout='panel']) {
@@ -218,6 +222,8 @@ export class TasukeNewTicket extends TasukeElement {
   declare private formError: MessageKey | undefined;
   /** The request just sent, while its confirmation shows. */
   declare private sent: SentRequest | undefined;
+  /** The files of the request being written (ADR-0111 §6). */
+  private readonly files = new AttachmentDraft(this);
 
   constructor() {
     super();
@@ -284,6 +290,10 @@ export class TasukeNewTicket extends TasukeElement {
     const subject = this.subject.trim();
     const body = this.message.trim();
     this.formError = undefined;
+    if (this.files.busy) {
+      this.formError = 'attachments.busy';
+      return;
+    }
     if (body === '') {
       this.invalid = { message: 'newTicket.emptyMessage' };
       await this.updateComplete;
@@ -294,12 +304,14 @@ export class TasukeNewTicket extends TasukeElement {
     this.sending = true;
     try {
       const topicId = this.topicPath.at(-1);
-      const opened = await api.openTicket({ body, ...(subject === '' ? {} : { subject }), ...(topicId === undefined ? {} : { topicId }) });
+      const attachmentIds = this.files.attachmentIds;
+      const opened = await api.openTicket({ body, ...(subject === '' ? {} : { subject }), ...(topicId === undefined ? {} : { topicId }), ...(attachmentIds.length === 0 ? {} : { attachmentIds }) });
       const topic = this.topicPath.length === 0 ? undefined : this.topicPath.map((id) => this.nameOf(id)).join(' › ');
       this.sent = { ticketId: opened.id, number: opened.number, topic, subject: subject === '' ? undefined : subject, excerpt: excerptOf(body) };
       this.topicPath = [];
       this.subject = '';
       this.message = '';
+      this.files.forget(attachmentIds);
       this.emit<TicketCreatedDetail>('tasuke:ticket-created', { ticketId: opened.id, number: opened.number });
       await this.updateComplete;
       this.renderRoot.querySelector<HTMLElement>('#sent-title')?.focus();
@@ -355,10 +367,11 @@ export class TasukeNewTicket extends TasukeElement {
           <p class="hint" id="message-hint">${this.t('newTicket.messageHint')}</p>
           <p class="field-error" id="message-error">${this.invalid.message === undefined ? nothing : this.t(this.invalid.message)}</p>
         </div>
+        ${renderAttachmentPicker(this, this.files, 'new-ticket', { locked: this.sending })}
       </section>
       <p class="field-error" role="alert">${this.api === undefined ? this.t('errors.CONFIG') : this.formError === undefined ? nothing : this.t(this.formError)}</p>
       <div class="foot" part="foot">
-        <button type="submit" class="action wide" part="submit" aria-disabled=${this.sending || this.api === undefined ? 'true' : 'false'}>
+        <button type="submit" class="action wide" part="submit" aria-disabled=${this.sending || this.api === undefined || this.files.busy ? 'true' : 'false'}>
           ${this.sending ? this.t('newTicket.submitting') : this.t('newTicket.submit')}
         </button>
         <p class="hint">${this.t('newTicket.hint')}</p>

@@ -57,7 +57,7 @@ export const MEDIA_TYPE_OF: Readonly<Record<AttachmentType, string>> = Object.fr
 export const INLINE_ATTACHMENT_TYPES: readonly AttachmentType[] = Object.freeze([AttachmentType.PNG, AttachmentType.JPEG, AttachmentType.GIF, AttachmentType.WEBP]);
 
 /** The extensions a file of each type may carry: a name that says another type is refused (ADR-0049 §3). */
-const EXTENSIONS: Readonly<Record<AttachmentType, readonly string[]>> = {
+export const ATTACHMENT_EXTENSIONS: Readonly<Record<AttachmentType, readonly string[]>> = {
   png: ['png'],
   jpeg: ['jpg', 'jpeg', 'jpe', 'jfif'],
   gif: ['gif'],
@@ -99,10 +99,12 @@ export type SniffedContent =
   | { readonly kind: 'DENIED' }
   | { readonly kind: 'UNKNOWN' };
 
-const extensionOf = (filename: string): string | undefined => {
+/** The extension a name claims, lower case: none without a dot, with only a leading one (`.bashrc`) or with a trailing one, and then the content decides. */
+export const attachmentExtensionOf = (filename: string): string | undefined => {
   const dot = filename.lastIndexOf('.');
   return dot <= 0 || dot === filename.length - 1 ? undefined : filename.slice(dot + 1).toLowerCase();
 };
+const extensionOf = attachmentExtensionOf;
 
 const TEXT_TYPES: Readonly<Record<string, AttachmentType>> = { txt: 'txt', text: 'txt', csv: 'csv', log: 'log', eml: 'eml' };
 
@@ -119,12 +121,12 @@ export function classifyAttachment(sniffed: SniffedContent, filename: string, al
     case 'UNKNOWN':
       return Err(new AttachmentTypeNotAllowedError('NOT_ALLOWED'));
     case 'TYPE':
-      if (extension !== undefined && !EXTENSIONS[sniffed.type].includes(extension)) return Err(new AttachmentTypeNotAllowedError('MISMATCH'));
+      if (extension !== undefined && !ATTACHMENT_EXTENSIONS[sniffed.type].includes(extension)) return Err(new AttachmentTypeNotAllowedError('MISMATCH'));
       type = sniffed.type;
       break;
     case 'TEXT': {
       const named = extension === undefined ? AttachmentType.TXT : TEXT_TYPES[extension];
-      if (named === undefined) return Err(new AttachmentTypeNotAllowedError(ATTACHMENT_TYPES.some((t) => EXTENSIONS[t].includes(extension as string)) ? 'MISMATCH' : 'NOT_ALLOWED'));
+      if (named === undefined) return Err(new AttachmentTypeNotAllowedError(ATTACHMENT_TYPES.some((t) => ATTACHMENT_EXTENSIONS[t].includes(extension as string)) ? 'MISMATCH' : 'NOT_ALLOWED'));
       if (named === AttachmentType.EML && !sniffed.looksLikeEmail) return Err(new AttachmentTypeNotAllowedError('MISMATCH'));
       type = named;
       break;

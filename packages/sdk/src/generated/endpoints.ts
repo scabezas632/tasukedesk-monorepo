@@ -161,6 +161,7 @@ import type {
   MoveTopicRequest,
   MoveWorkflowCanvasNodeRequest,
   MyAccountNoticesListParams,
+  MyAttachmentsUploadBody,
   MyEscalationsListParams,
   MyNotificationsListParams,
   MyTicketsListParams,
@@ -3917,6 +3918,29 @@ export const myAccountNoticesMarkRead = async (id: string, options?: Parameters<
     method: 'POST'
 
 
+  }
+);}
+
+
+
+export const getMyAttachmentsUploadUrl = () => {
+
+
+
+
+  return `/v1/me/attachments`
+}
+
+export const myAttachmentsUpload = async (myAttachmentsUploadBody: MyAttachmentsUploadBody, options?: Parameters<typeof tasukeFetch>[1]): Promise<Attachment> => {
+    const formData = new FormData();
+formData.append(`file`, myAttachmentsUploadBody.file);
+
+  return tasukeFetch<Attachment>(getMyAttachmentsUploadUrl(),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
   }
 );}
 

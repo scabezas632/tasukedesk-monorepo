@@ -11,12 +11,17 @@ export interface AttachmentDoc {
   _id: Binary;
   /** ADR-0030: stamped by the TenantScopedCollection. */
   tenantId: Binary;
-  ticketId: Binary;
+  /** `null` only for a contact's upload while it is pending (ADR-0111 §1): the ticket is fixed when its message links it. */
+  ticketId: Binary | null;
   /** `null` while pending. */
   messageId: Binary | null;
   /** `PENDING`, `LINKED`, `DELETING`, `EXPIRING` or `EXPIRED`: the one field a link, the cleanup and the expiry race on (conditional updates). */
   state: string;
   uploadedBy: Binary;
+  /** ADR-0111 §1: `CONTACT` for a customer's upload from the widget. Absent on every other file (an agent's): no migration. */
+  uploaderType?: string;
+  /** ADR-0111 §1: the product of the customer's token, on a contact's upload. Absent on every other file. */
+  productId?: Binary;
   /** ADR-0048 §6: made by Tasuke from an e-mail, agents only. Absent on every other file. */
   derived?: boolean;
   uploadedAt: Date;
@@ -41,10 +46,12 @@ export const AttachmentSchema = new Schema<AttachmentDoc>(
   {
     _id: { type: Schema.Types.UUID, required: true },
     tenantId: { type: Schema.Types.UUID, required: true },
-    ticketId: { type: Schema.Types.UUID, required: true },
+    ticketId: { type: Schema.Types.UUID, required: false, default: null },
     messageId: { type: Schema.Types.UUID, required: false, default: null },
     state: { type: String, required: true },
     uploadedBy: { type: Schema.Types.UUID, required: true },
+    uploaderType: { type: String, required: false, default: undefined },
+    productId: { type: Schema.Types.UUID, required: false, default: undefined },
     derived: { type: Boolean, required: false, default: undefined },
     uploadedAt: { type: Date, required: true },
     type: { type: String, required: true },

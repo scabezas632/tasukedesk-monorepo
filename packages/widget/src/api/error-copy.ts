@@ -15,6 +15,10 @@ const BY_CODE: Readonly<Record<string, MessageKey>> = {
   // ADR-0072 §8: a file whose retention ran out since the thread was read; a file that is no longer offered reads the same.
   ATTACHMENT_EXPIRED: 'errors.ATTACHMENT_UNAVAILABLE',
   ATTACHMENT_NOT_FOUND: 'errors.ATTACHMENT_UNAVAILABLE',
+  // ADR-0111: a file of the message that can no longer go with it (taken, or held by the antivirus), or files beyond what a message may carry.
+  ATTACHMENT_NOT_AVAILABLE: 'errors.ATTACHMENT_UNAVAILABLE',
+  ATTACHMENT_TOO_LARGE: 'errors.ATTACHMENTS_LIMIT',
+  TOO_MANY_ATTACHMENTS: 'errors.ATTACHMENTS_LIMIT',
 };
 
 /** The copy for a failure, chosen by the Problem Details `code`, never by its `title` or `detail` (ADR-0014). */

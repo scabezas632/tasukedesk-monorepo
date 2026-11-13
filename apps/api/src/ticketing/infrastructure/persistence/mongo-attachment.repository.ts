@@ -3,7 +3,7 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import { Attachment, AttachmentRetentionStart, AttachmentState } from '../../domain/attachment.js';
+import { Attachment, AttachmentRetentionStart, AttachmentState, AttachmentUploaderType } from '../../domain/attachment.js';
 import type { AttachmentSnapshot, StoredAttachmentSnapshot, ScanStatus } from '../../domain/attachment.js';
 import type { AttachmentRepository, ExpirableAttachments, ExpirableTotals } from '../../domain/attachment.repository.js';
 import type { AttachmentType } from '../../domain/attachment-type.js';
@@ -12,13 +12,15 @@ import type { AttachmentDoc } from './attachment.schema.js';
 function snapshotOf(doc: AttachmentDoc): AttachmentSnapshot {
   const facts = {
     id: fromBinary(doc._id),
-    ticketId: fromBinary(doc.ticketId),
+    ticketId: doc.ticketId === null || doc.ticketId === undefined ? null : fromBinary(doc.ticketId),
     uploadedBy: fromBinary(doc.uploadedBy),
     uploadedAt: doc.uploadedAt,
     type: doc.type as AttachmentType,
     size: doc.size,
     scanStatus: doc.scanStatus as ScanStatus,
     messageId: doc.messageId === null || doc.messageId === undefined ? null : fromBinary(doc.messageId),
+    ...(doc.uploaderType === AttachmentUploaderType.CONTACT ? { uploaderType: AttachmentUploaderType.CONTACT } : {}),
+    ...(doc.productId === undefined || doc.productId === null ? {} : { productId: fromBinary(doc.productId) }),
     ...(doc.derived === true ? { derived: true } : {}),
     ...(typeof doc.externalId === 'string' ? { externalId: doc.externalId } : {}),
   };
@@ -52,10 +54,12 @@ export class MongoAttachmentRepository implements AttachmentRepository {
     await this.attachments.create([
       {
         _id: toBinary(s.id),
-        ticketId: toBinary(s.ticketId),
+        ticketId: s.ticketId === null ? null : toBinary(s.ticketId),
         messageId: s.messageId === null ? null : toBinary(s.messageId),
         state: s.state,
         uploadedBy: toBinary(s.uploadedBy),
+        ...(s.uploaderType === undefined ? {} : { uploaderType: s.uploaderType }),
+        ...(s.productId === undefined ? {} : { productId: toBinary(s.productId) }),
         uploadedAt: s.uploadedAt,
         type: s.type,
         size: s.size,
@@ -89,8 +93,12 @@ export class MongoAttachmentRepository implements AttachmentRepository {
 
   async link(attachment: Attachment): Promise<boolean> {
     const s = attachment.toSnapshot();
-    if (s.messageId === null) throw new Error('Only a linked attachment is saved as linked');
-    const { matchedCount } = await this.attachments.updateOne({ _id: toBinary(s.id), state: AttachmentState.PENDING }, { $set: { state: AttachmentState.LINKED, messageId: toBinary(s.messageId) } });
+    if (s.messageId === null || s.ticketId === null) throw new Error('Only a linked attachment is saved as linked');
+    // The ticket is set too: a contact's upload gets it only now (ADR-0111 §1); an agent's keeps the one it had.
+    const { matchedCount } = await this.attachments.updateOne(
+      { _id: toBinary(s.id), state: AttachmentState.PENDING },
+      { $set: { state: AttachmentState.LINKED, messageId: toBinary(s.messageId), ticketId: toBinary(s.ticketId) } },
+    );
     return matchedCount === 1;
   }
 
@@ -120,6 +128,13 @@ export class MongoAttachmentRepository implements AttachmentRepository {
     const id = canonicalUuid(attachmentId);
     if (id === undefined) return;
     await this.attachments.deleteOne({ _id: toBinary(id) });
+  }
+
+  /** Served by the `{ tenantId, state, uploadedAt }` index: pending rows are few, since the cleanup deletes them after a day. */
+  async countPendingOfContact(contactId: string): Promise<number> {
+    const id = canonicalUuid(contactId);
+    if (id === undefined) return 0;
+    return this.attachments.countDocuments({ state: AttachmentState.PENDING, uploaderType: AttachmentUploaderType.CONTACT, uploadedBy: toBinary(id) });
   }
 
   async oldestPendingUploadedAt(): Promise<Option<Date>> {

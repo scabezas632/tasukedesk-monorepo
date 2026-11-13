@@ -484,6 +484,28 @@ export class AttachmentUploadNotAllowedError extends DomainError {
 }
 
 /**
+ * ADR-0111 §3: the configured antivirus found something in a customer's upload. Its bytes are never kept, and the answer says nothing more (no name, no
+ * verdict).
+ */
+export class AttachmentRejectedError extends DomainError {
+  readonly code = 'ATTACHMENT_REJECTED';
+  constructor() {
+    super('The attachment was refused');
+  }
+}
+
+/**
+ * ADR-0111 §3: the configured antivirus could not look at a customer's upload (an error, a timeout). The upload fails closed and may be retried: a file a
+ * configured scanner did not check is never kept as `NOT_SCANNED`.
+ */
+export class AttachmentScanUnavailableError extends DomainError {
+  readonly code = 'ATTACHMENT_SCAN_UNAVAILABLE';
+  constructor() {
+    super('The attachment could not be scanned');
+  }
+}
+
+/**
  * ADR-0034 §1, ADR-0048 §4: a message of the organization already has this `Message-ID` (the same e-mail polled twice, or delivered to two mailboxes). The
  * intake answers it as a replay: nothing more is written.
  */

@@ -1,23 +1,23 @@
 import type { Scheduler } from '../../shared/application/scheduler.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
-import { Err, Ok } from '../../shared/kernel/result.js';
+import { Err } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { Attachment, AttachmentState, attachmentNameOf } from '../domain/attachment.js';
-import type { AttachmentLimitsConfig, ScanStatus } from '../domain/attachment.js';
+import { Attachment } from '../domain/attachment.js';
+import type { AttachmentLimitsConfig } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
-import { classifyAttachment, MEDIA_TYPE_OF } from '../domain/attachment-type.js';
 import type { AttachmentType } from '../domain/attachment-type.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { AttachmentTooLargeError, AttachmentUploadNotAllowedError, InvalidAttachmentError, TicketNotFoundError } from '../domain/ticketing.errors.js';
-import type { AttachmentTypeNotAllowedError } from '../domain/ticketing.errors.js';
+import { AttachmentUploadNotAllowedError, TicketNotFoundError } from '../domain/ticketing.errors.js';
+import type { AttachmentTooLargeError, AttachmentTypeNotAllowedError, InvalidAttachmentError } from '../domain/ticketing.errors.js';
 import { loadTicket } from './load-ticket.js';
-import { expireTaskOf } from './attachment-expiry.js';
-import { purgeTaskOf } from './pending-attachments-purge.js';
+import { checkUpload, storePendingUpload } from './pending-upload.js';
+import type { UploadedAttachment } from './pending-upload.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
 import type { MalwareScanner } from './ports/malware.scanner.js';
-import { sniffAttachment } from './sniff-attachment.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
+
+export type { UploadedAttachment } from './pending-upload.js';
 
 export interface UploadAttachmentCommand {
   /** An agent, authenticated with a Tasuke access token. */
@@ -40,14 +40,6 @@ export interface UploadAttachmentDeps {
   readonly limits: AttachmentLimitsConfig;
   /** The allowlist of the installation (ADR-0049 §3): the default types plus the ones it added. */
   readonly allowedTypes: readonly AttachmentType[];
-}
-
-export interface UploadedAttachment {
-  readonly attachmentId: string;
-  readonly filename: string;
-  readonly contentType: string;
-  readonly size: number;
-  readonly scanStatus: ScanStatus;
 }
 
 export type UploadAttachmentError = TicketNotFoundError | AttachmentUploadNotAllowedError | InvalidAttachmentError | AttachmentTooLargeError | AttachmentTypeNotAllowedError;
@@ -73,35 +65,16 @@ export class UploadAttachment {
     if (viewer.isNone()) return Err(new TicketNotFoundError());
     if (viewer.unwrap() !== 'AGENT' || command.actor.type !== 'AGENT') return Err(new AttachmentUploadNotAllowedError());
 
-    const content = command.content;
-    if (content === undefined) return Err(new InvalidAttachmentError('FILE_MISSING'));
-    if (attachmentNameOf(command.filename) === undefined) return Err(new InvalidAttachmentError('FILENAME'));
-    if (content.length === 0) return Err(new InvalidAttachmentError('EMPTY'));
-    if (content.length > limits.maxFileBytes) return Err(new AttachmentTooLargeError('FILE'));
-    const type = classifyAttachment(sniffAttachment(content), command.filename, this.deps.allowedTypes);
-    if (type.isErr()) return type;
+    const checked = checkUpload(command.filename, command.content, { limits, allowedTypes: this.deps.allowedTypes });
+    if (checked.isErr()) return checked;
+    const { content, type } = checked.unwrap();
     const scanStatus = await scanner.scan(content);
 
     const ctx = contexts.create({ actor: command.actor });
     const id = ctx.nextId();
-    const key = { tenantId: ctx.tenantId, attachmentId: id };
-    const stored = await store.put(key, [content], { contentType: MEDIA_TYPE_OF[type.unwrap()] });
-    const created = Attachment.upload({ id, ticketId: ticket.id, agentId: command.actor.agentId, filename: command.filename, type: type.unwrap(), size: stored.size, sha256: stored.sha256, scanStatus, uploadedAt: ctx.now }, limits);
-    if (created.isErr()) {
-      await store.delete(key);
-      return created;
-    }
-    const attachment = created.unwrap();
-    try {
-      await attachments.add(attachment);
-    } catch (error) {
-      await store.delete(key).catch(() => undefined); // the row never existed: its bytes must not stay behind
-      throw error;
-    }
-    await scheduler.schedule(purgeTaskOf(ctx.now));
-    await scheduler.schedule(expireTaskOf(ctx.now)); // ADR-0072 §7: the daily expiry of the organization, once it has files (it only reports until a save)
-    const row = attachment.toSnapshot();
-    if (row.state === AttachmentState.EXPIRED) throw new Error('A new upload is never expired');
-    return Ok({ attachmentId: id, filename: row.filename, contentType: attachment.contentType, size: row.size, scanStatus });
+    const agentId = command.actor.agentId;
+    return storePendingUpload({ attachments, store, scheduler }, ctx, { id, content, type, scanStatus }, (stored) =>
+      Attachment.upload({ id, ticketId: ticket.id, agentId, filename: command.filename, type, size: stored.size, sha256: stored.sha256, scanStatus, uploadedAt: ctx.now }, limits),
+    );
   }
 }

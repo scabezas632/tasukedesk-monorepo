@@ -14,6 +14,8 @@ import { TicketNumber } from '../domain/ticket-number.js';
 import type { ExternalTicketKey, TicketRepository } from '../domain/ticket.repository.js';
 import { DEFAULT_PRIORITY, isTicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
 import {
+  AttachmentNotFoundError,
+  AttachmentUploadNotAllowedError,
   InvalidMessageDataError,
   InvalidTicketDataError,
   OpenTicketNotAllowedError,
@@ -22,6 +24,8 @@ import {
   TopicNotAvailableError,
 } from '../domain/ticketing.errors.js';
 import type { RequesterConflictError } from '../domain/ticketing.errors.js';
+import { attachmentIdsOf, linkCustomerAttachments } from './link-attachments.js';
+import type { LinkAttachmentsError, MessageAttachments } from './link-attachments.js';
 import type { ContactDirectory, RequesterClaims } from './ports/contact.directory.js';
 import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
@@ -43,6 +47,11 @@ export interface OpenTicketCommand {
   readonly priority?: string;
   /** Who a backend opens the ticket for. Required for a service; a customer is the requester and this is ignored. Personal data. */
   readonly requester?: RequesterClaims;
+  /**
+   * ADR-0111 §1: the customer's pending uploads (`POST /v1/me/attachments`) the first message carries, linked in its transaction. A customer only: a service
+   * that sends any is refused (403), and the text is still required (the subject and the excerpt come from it, ADR-0039).
+   */
+  readonly attachmentIds?: readonly string[];
   readonly correlationId?: string;
 }
 
@@ -63,6 +72,8 @@ export type OpenTicketError =
   | InvalidMessageDataError
   | RequesterConflictError
   | TicketAlreadyExistsError
+  | AttachmentUploadNotAllowedError
+  | LinkAttachmentsError
   | ConcurrencyError;
 
 interface Origin {
@@ -102,12 +113,16 @@ export class OpenTicket {
     private readonly contexts: DomainContextFactory,
     /** The customer's SLA clocks (ADR-0058), kept in the unit of work of the change. */
     private readonly sla: TicketSlaKeeper,
+    /** The customer's uploads and the limits of the installation (ADR-0111 §1); without them a request with files is a wiring fault. */
+    private readonly files?: MessageAttachments,
   ) {}
 
   async execute(command: OpenTicketCommand): Promise<Result<OpenTicketResult, OpenTicketError>> {
     const origin = this.originOf(command.actor);
     if (origin.isErr()) return origin;
     const { productId, source } = origin.unwrap();
+    // ADR-0111 §2: a service uploads nothing; whose its upload would be (the key or the requester) is for a later ADR.
+    if ((command.attachmentIds?.length ?? 0) > 0 && command.actor.type !== 'CONTACT') return Err(new AttachmentUploadNotAllowedError());
 
     // Nothing below writes until the transaction: refuse what can be refused first.
     if (!isAcceptableMessageBody(command.body)) return Err(new InvalidMessageDataError('body'));
@@ -120,6 +135,8 @@ export class OpenTicket {
     const subject = command.subject === undefined ? undefined : cleanSubject(command.subject);
     if (command.subject !== undefined && subject === undefined) return Err(new InvalidTicketDataError('subject'));
     if (command.actor.type === 'SERVICE' && command.requester === undefined) return Err(new InvalidTicketDataError('contact'));
+    const attachmentIds = attachmentIdsOf(command.attachmentIds);
+    if (attachmentIds === undefined) return Err(new AttachmentNotFoundError()); // a value that is not an id names no file
 
     // A replay writes nothing (ADR-0034 §1), so it is answered before asking whether the product still takes tickets.
     const key: ExternalTicketKey | undefined = externalId === undefined ? undefined : { productId, source, externalId };
@@ -147,7 +164,7 @@ export class OpenTicket {
 
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     // The driver re-runs the callback after a transient error: the aggregates (ids, state, pending events) are built per attempt.
-    const saved = await this.unitOfWork.run(async (): Promise<Result<{ ticketId: string; number: string }, InvalidTicketDataError | InvalidMessageDataError | TicketAlreadyExistsError | ConcurrencyError>> => {
+    const saved = await this.unitOfWork.run(async (): Promise<Result<{ ticketId: string; number: string }, InvalidTicketDataError | InvalidMessageDataError | TicketAlreadyExistsError | LinkAttachmentsError | ConcurrencyError>> => {
       const firstMessageId = ctx.nextId();
       const opened = Ticket.open(
         {
@@ -171,12 +188,17 @@ export class OpenTicket {
       if (opened.isErr()) return opened;
       const ticket = opened.unwrap();
       await this.sla.start(ticket, ctx);
-      const first = Message.openingMessage({ id: firstMessageId, ticketId: ticket.id, contactId, body: command.body }, ctx);
+      const first = Message.openingMessage({ id: firstMessageId, ticketId: ticket.id, contactId, body: command.body, attachmentIds }, ctx);
       if (first.isErr()) return first;
       const savedTicket = await this.tickets.save(ticket);
       if (savedTicket.isErr()) return savedTicket;
       const savedMessage = await this.messages.save(first.unwrap());
       if (savedMessage.isErr()) return savedMessage;
+      if (attachmentIds.length > 0) {
+        if (this.files === undefined) throw new Error('OpenTicket was wired without attachments');
+        const linked = await linkCustomerAttachments(this.files, attachmentIds, { messageId: firstMessageId, ticketId: ticket.id, contactId, productId });
+        if (linked.isErr()) return linked;
+      }
       return Ok({ ticketId: ticket.id, number: ticket.number });
     });
 

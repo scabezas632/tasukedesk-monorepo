@@ -358,6 +358,19 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect((await stored(ticket)).toSnapshot().retentionStartsAt).toBeNull();
     });
 
+    // ADR-0107 §15: when the ticket was solved survives a reload, and a reopening clears it in the store too.
+    it('persists when the ticket was solved, and its clearing when the ticket goes back to work', async () => {
+      const ticket = aTicket();
+      const solvedAt = new Date(ctx.now.getTime() + 60_000);
+      expectOk(ticket.transitionTo({ statusId: NEXT_STATUS, statusCategory: StatusCategory.SOLVED }, { ...ctx, now: solvedAt }));
+      expectOk(await world.repository.save(ticket));
+      const loaded = await stored(ticket);
+      expect(loaded.toSnapshot().solvedAt).toEqual(solvedAt);
+      expectOk(loaded.transitionTo({ statusId: STATUS, statusCategory: StatusCategory.OPEN }, { ...ctx, now: new Date(solvedAt.getTime() + 60_000) }));
+      expectOk(await world.repository.save(loaded));
+      expect((await stored(ticket)).toSnapshot().solvedAt).toBeNull();
+    });
+
     // ADR-0072 §7: the expiry walks the tickets whose retention started before the cutoff, a page at a time, oldest start first.
     it('walks the tickets whose retention started before an instant, oldest first, then by id, after a cursor', async () => {
       const resolvedAt = (minutes: number): Date => new Date(ctx.now.getTime() + minutes * 60_000);

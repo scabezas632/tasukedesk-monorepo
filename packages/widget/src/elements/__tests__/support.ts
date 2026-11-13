@@ -34,7 +34,10 @@ export function stubApi(routes: Record<string, Answer | Answer[]>) {
   const queues = new Map(Object.entries(routes).map(([key, answer]) => [key, Array.isArray(answer) ? [...answer] : [answer]]));
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
-    const call: StubbedCall = { method: init?.method ?? 'GET', path: `${url.pathname}${url.search}`, body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined };
+    const sentBody = init?.body;
+    // An upload (ADR-0111) is recorded by the name of its file, never its bytes.
+    const body = typeof sentBody === 'string' ? (JSON.parse(sentBody) as unknown) : sentBody instanceof FormData ? { file: (sentBody.get('file') as File | null)?.name } : undefined;
+    const call: StubbedCall = { method: init?.method ?? 'GET', path: `${url.pathname}${url.search}`, body };
     // Every element reads its product's appearance on connect (ADR-0107 point 18): kept apart, so the calls of a view stay what the view asks for.
     (url.pathname === APPEARANCE_PATH ? appearanceCalls : calls).push(call);
     const queue = queues.get(`${call.method} ${call.path}`) ?? queues.get(`${call.method} ${url.pathname}`);
@@ -56,7 +59,7 @@ export const ids = {
   m3: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1d03',
 };
 
-export const listItem = (id: string, number: string, createdAt: string, origin: CustomerTicketListItem['origin'] = null, extra: Partial<Pick<CustomerTicketListItem, 'subject' | 'statusCategory'>> = {}): CustomerTicketListItem => ({
+export const listItem = (id: string, number: string, createdAt: string, origin: CustomerTicketListItem['origin'] = null, extra: Partial<Pick<CustomerTicketListItem, 'subject' | 'statusCategory' | 'solvedAt'>> = {}): CustomerTicketListItem => ({
   id,
   number,
   createdAt,
@@ -134,3 +137,76 @@ export const anAppearance = (overrides: Partial<WidgetAppearance> = {}): WidgetA
   variant: 'case',
   ...overrides,
 });
+
+/**
+ * Replaces `XMLHttpRequest`, which the widget uploads files with (ADR-0111 §6: it reports the progress of an upload, `fetch` does not), by one that hands each
+ * request to the stubbed `fetch`, so an upload answers from the same routes as every other call. With `FakeXhr.hold`, each request stays open (in
+ * `FakeXhr.pending`) until the test reports its progress and `release()`s it.
+ */
+export class FakeXhr {
+  static hold = false;
+  static readonly pending: FakeXhr[] = [];
+  readonly upload: { onprogress: ((event: { lengthComputable: boolean; loaded: number; total: number }) => void) | null } = { onprogress: null };
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  onabort: (() => void) | null = null;
+  status = 0;
+  responseText = '';
+  aborted = false;
+  private method = 'GET';
+  private url = '';
+  private readonly headers = new Headers();
+  private responseHeaders = new Headers();
+  private body: FormData | undefined;
+
+  open(method: string, url: string): void {
+    this.method = method;
+    this.url = url;
+  }
+
+  setRequestHeader(name: string, value: string): void {
+    this.headers.set(name, value);
+  }
+
+  getResponseHeader(name: string): string | null {
+    return this.responseHeaders.get(name);
+  }
+
+  send(body: FormData): void {
+    this.body = body;
+    FakeXhr.pending.push(this);
+    if (!FakeXhr.hold) void this.release();
+  }
+
+  /** Reports how much of the file went out, from 0 to 1. */
+  progress(fraction: number): void {
+    this.upload.onprogress?.({ lengthComputable: true, loaded: fraction * 100, total: 100 });
+  }
+
+  async release(): Promise<void> {
+    FakeXhr.pending.splice(FakeXhr.pending.indexOf(this), 1);
+    if (this.aborted) return;
+    this.progress(1);
+    const response = await fetch(this.url, { method: this.method, headers: this.headers, ...(this.body === undefined ? {} : { body: this.body }) });
+    if (this.aborted) return;
+    this.status = response.status;
+    this.responseText = await response.text();
+    this.responseHeaders = response.headers;
+    this.onload?.();
+  }
+
+  abort(): void {
+    this.aborted = true;
+    const index = FakeXhr.pending.indexOf(this);
+    if (index >= 0) FakeXhr.pending.splice(index, 1);
+    this.onabort?.();
+  }
+}
+
+/** Installs `FakeXhr` for one test (`vi.unstubAllGlobals()` takes it away). */
+export function stubXhr(options: { readonly hold?: boolean } = {}): typeof FakeXhr {
+  FakeXhr.hold = options.hold ?? false;
+  FakeXhr.pending.length = 0;
+  vi.stubGlobal('XMLHttpRequest', FakeXhr);
+  return FakeXhr;
+}

@@ -47,6 +47,11 @@ export class InMemoryAttachmentStore implements AttachmentStore, AttachmentStore
     return this.contents.has(this.keyOf(key));
   }
 
+  /** How many contents are stored, in every organization. */
+  size(): number {
+    return this.contents.size;
+  }
+
   private keyOf(key: AttachmentContentKey): string {
     return `${key.tenantId}/${key.attachmentId}`;
   }

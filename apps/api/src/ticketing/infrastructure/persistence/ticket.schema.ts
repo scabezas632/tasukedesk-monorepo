@@ -56,6 +56,11 @@ export interface TicketDoc extends VersionedDoc {
    * field out would keep what the document had). Absent on a ticket stored before ADR-0072, read as none; its organization migration fills the resolved ones.
    */
   retentionStartsAt?: Date | null;
+  /**
+   * When the ticket last entered a SOLVED-category status (ADR-0107 §15): null, never absent, while it is not SOLVED (a reopening is an update that must clear it).
+   * Absent on a ticket stored before it, read as none; its organization migration fills the SOLVED ones.
+   */
+  solvedAt?: Date | null;
   messageCount: number;
   /**
    * Where the ticket came from (ADR-0035): `FOLLOW_UP` (the ticket it continues) or `SPLIT` (that ticket and the message it copies; the message is
@@ -215,6 +220,7 @@ export const TicketSchema = new Schema<TicketDoc>(
     lastMessageAt: { type: Date, required: true },
     statusChangedAt: { type: Date, required: false },
     retentionStartsAt: { type: Date, required: false, default: null },
+    solvedAt: { type: Date, required: false, default: null },
     messageCount: { type: Number, required: true },
     origin: { type: OriginSchema, required: false, default: null },
     pii: { type: TicketPiiSchema, required: false },
