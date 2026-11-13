@@ -32,7 +32,7 @@ interface Settler {
 }
 
 /**
- * The changes made before `GET /v1/me` answered (the rail's theme or language, the inbox's layout), merged into one, and the `save`s waiting for them: shown at once on this
+ * The changes made before `GET /v1/me` answered (the profile's theme or language, the inbox's layout), merged into one, and the `save`s waiting for them: shown at once on this
  * browser's copy, and sent as one change once the preferences load. Each of those `save`s settles as that send does; when no send can follow it is refused (the read failed
  * or answered without preferences) or `forgotten` (the preferences were let go: sign-out, another agent in this window). Either puts this browser's copy back as `before`
  * holds it: the copy as it was before the first of those changes, the panel's language included.
@@ -41,7 +41,7 @@ interface PendingEarly {
   readonly change: PreferenceChange;
   readonly settlers: readonly Settler[];
   readonly before: AgentPreferences;
-  /** How the panel's language changes: the i18n module's `setLocale`, which keeps its cookie too. The language goes back through it, as the rail's goes forward. */
+  /** How the panel's language changes: the i18n module's `setLocale`, which keeps its cookie too. The language goes back through it, as the profile's goes forward. */
   readonly setLocale: (locale: PanelLocale) => Promise<unknown>;
 }
 let pendingEarly: PendingEarly | undefined;
@@ -112,7 +112,7 @@ const answeredWithout = (signedIn: AgentMe | undefined, status: string | undefin
   signedIn?.preferences === undefined && (status === 'success' || status === 'error');
 
 /**
- * ADR-0102 §5: the agent's preferences, one source for the whole panel: the profile page, the rail's language and theme, the inbox. Until `GET /v1/me` answers they are
+ * ADR-0102 §5: the agent's preferences, one source for the whole panel: the profile page (language and theme included), the inbox. Until `GET /v1/me` answers they are
  * this browser's copy; then the API's, which win. `save` changes them at once and through `PATCH /v1/me/preferences`; a refusal puts its values back and is rethrown.
  * A change saved before the API answered shows at once too and is sent once it does; it is refused when the API answers without preferences or fails, and ends `forgotten`
  * (not refused) when the preferences are let go first.
