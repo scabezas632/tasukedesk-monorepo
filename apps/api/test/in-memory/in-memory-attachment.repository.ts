@@ -1,4 +1,4 @@
-import { Attachment, AttachmentRetentionStart, AttachmentState } from '../../src/ticketing/domain/attachment.js';
+import { Attachment, AttachmentRetentionStart, AttachmentState, AttachmentUploaderType } from '../../src/ticketing/domain/attachment.js';
 import type { AttachmentSnapshot } from '../../src/ticketing/domain/attachment.js';
 import type { AttachmentRepository, ExpirableAttachments, ExpirableTotals } from '../../src/ticketing/domain/attachment.repository.js';
 import { None, Some } from '../../src/shared/kernel/result.js';
@@ -39,7 +39,7 @@ export class InMemoryAttachmentRepository implements AttachmentRepository {
     const s = attachment.toSnapshot();
     const row = this.rows.get(s.id);
     if (row === undefined || row.state !== AttachmentState.PENDING) return Promise.resolve(false);
-    this.rows.set(s.id, { ...row, state: AttachmentState.LINKED, messageId: s.messageId, expiredAt: null });
+    this.rows.set(s.id, { ...row, ticketId: s.ticketId, state: AttachmentState.LINKED, messageId: s.messageId, expiredAt: null });
     return Promise.resolve(true);
   }
 
@@ -69,6 +69,11 @@ export class InMemoryAttachmentRepository implements AttachmentRepository {
     const id = canonicalUuid(attachmentId);
     if (id !== undefined) this.rows.delete(id);
     return Promise.resolve();
+  }
+
+  countPendingOfContact(contactId: string): Promise<number> {
+    const id = canonicalUuid(contactId);
+    return Promise.resolve(this.rows.values().filter((row) => row.state === AttachmentState.PENDING && row.uploaderType === AttachmentUploaderType.CONTACT && row.uploadedBy === id).length);
   }
 
   oldestPendingUploadedAt(): Promise<Option<Date>> {
@@ -118,7 +123,7 @@ export class InMemoryAttachmentRepository implements AttachmentRepository {
     return this.rows
       .values()
       .filter((row) => row.state === AttachmentState.LINKED)
-      .filter((row) => (query.mode === AttachmentRetentionStart.TICKET_RESOLVED ? ticketIds?.has(row.ticketId) === true : row.uploadedAt.getTime() < query.uploadedBefore.getTime()))
+      .filter((row) => (query.mode === AttachmentRetentionStart.TICKET_RESOLVED ? row.ticketId !== null && ticketIds?.has(row.ticketId) === true : row.uploadedAt.getTime() < query.uploadedBefore.getTime()))
       .sort(byUpload);
   }
 

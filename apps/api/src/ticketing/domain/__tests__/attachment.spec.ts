@@ -220,3 +220,64 @@ describe('the expiry of a file (ADR-0072 §7, §8)', () => {
     }
   });
 });
+
+describe('a contact upload (ADR-0111 §1-§2)', () => {
+  const JANE = '00000000-0000-7000-8000-0000000000c1';
+  const JOHN = '00000000-0000-7000-8000-0000000000c2';
+  const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
+  const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000b2';
+  const byContact = (overrides: Partial<Parameters<typeof Attachment.uploadByContact>[0]> = {}) =>
+    Attachment.uploadByContact(
+      {
+        id: `00000000-0000-7000-8000-${String((next += 1)).padStart(12, '0')}`,
+        contactId: JANE,
+        productId: PRODUCT,
+        filename: 'captura.png',
+        type: 'png',
+        size: 4096,
+        sha256: SHA,
+        scanStatus: ScanStatus.NOT_SCANNED,
+        uploadedAt: new Date('2026-11-12T12:00:00.000Z'),
+        ...overrides,
+      },
+      limits,
+    );
+  const jane = { ticketId: TICKET, contactId: JANE, productId: PRODUCT };
+
+  it('is pending, owned by the contact and the product of the token, with no ticket until it is linked', () => {
+    expect(expectOk(byContact()).toSnapshot()).toMatchObject({ ticketId: null, uploadedBy: JANE, uploaderType: 'CONTACT', productId: PRODUCT, state: AttachmentState.PENDING, messageId: null });
+  });
+
+  it('keeps the per-file limit and refuses ids that are not ids', () => {
+    expect(expectErr(byContact({ size: 10 * MIB + 1 }), AttachmentTooLargeError).scope).toBe('FILE');
+    expect(expectErr(byContact({ productId: 'acme' }), InvalidAttachmentError).reason).toBe('ID');
+    expect(expectErr(byContact({ contactId: 'jane' }), InvalidAttachmentError).reason).toBe('ID');
+  });
+
+  it('joins a message of its contact, in the same product, on the ticket that receives it, which it keeps', () => {
+    const attachment = expectOk(byContact());
+    expectOk(attachment.linkToCustomerMessage(MESSAGE, jane));
+    expect(attachment.toSnapshot()).toMatchObject({ ticketId: TICKET, state: AttachmentState.LINKED, messageId: MESSAGE });
+    expectErr(attachment.linkToCustomerMessage(MESSAGE, jane), AttachmentNotAvailableError);
+  });
+
+  it.each<[string, Partial<Parameters<typeof Attachment.uploadByContact>[0]>, { ticketId: string; contactId: string; productId: string }]>([
+    ['another contact', {}, { ...jane, contactId: JOHN }],
+    ['another product', {}, { ...jane, productId: OTHER_PRODUCT }],
+    ['a scanner that holds it back', { scanStatus: ScanStatus.PENDING }, jane],
+    ['a scanner that found something', { scanStatus: ScanStatus.INFECTED }, jane],
+  ])('is not available to %s', (_, overrides, by) => {
+    expectErr(expectOk(byContact(overrides)).linkToCustomerMessage(MESSAGE, by), AttachmentNotAvailableError);
+  });
+
+  it('never joins an agent message, nor does an agent upload join a customer message', () => {
+    expectErr(expectOk(byContact()).linkTo(MESSAGE, { ticketId: TICKET, agentId: JANE }), AttachmentNotAvailableError);
+    expectErr(expectOk(upload({ agentId: JANE })).linkToCustomerMessage(MESSAGE, jane), AttachmentNotAvailableError);
+  });
+
+  it('reads a row without an uploader type as an agent upload (rows before ADR-0111)', () => {
+    const legacy = Attachment.fromSnapshot(expectOk(upload({ agentId: JANE })).toSnapshot());
+    expect(legacy.uploaderType).toBe('AGENT');
+    expect(expectOk(byContact()).uploaderType).toBe('CONTACT');
+  });
+});

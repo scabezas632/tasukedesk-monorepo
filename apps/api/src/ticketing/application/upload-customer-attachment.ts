@@ -1,0 +1,96 @@
+import { RateLimitedError } from '../../identity/domain/identity.errors.js';
+import type { RateLimiter } from '../../shared/application/rate-limiter.js';
+import type { Scheduler } from '../../shared/application/scheduler.js';
+import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import { Err } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { Attachment, ScanStatus } from '../domain/attachment.js';
+import type { AttachmentLimitsConfig } from '../domain/attachment.js';
+import type { AttachmentRepository } from '../domain/attachment.repository.js';
+import type { AttachmentType } from '../domain/attachment-type.js';
+import { AttachmentRejectedError, AttachmentScanUnavailableError, AttachmentUploadNotAllowedError, TooManyAttachmentsError } from '../domain/ticketing.errors.js';
+import type { AttachmentTooLargeError, AttachmentTypeNotAllowedError, InvalidAttachmentError } from '../domain/ticketing.errors.js';
+import { checkUpload, storePendingUpload } from './pending-upload.js';
+import type { UploadedAttachment } from './pending-upload.js';
+import type { AttachmentStore } from './ports/attachment.store.js';
+import { MalwareScannerUnavailable } from './ports/malware.scanner.js';
+import type { MalwareScanner } from './ports/malware.scanner.js';
+
+export interface UploadCustomerAttachmentCommand {
+  /** A customer, authenticated with the token their product signed. */
+  readonly actor: ActorRef;
+  /** The name the person gave the file. Personal data: it only reaches the `pii` of the row. */
+  readonly filename: string;
+  /** The whole file: the controller read it with the per-file limit already enforced while it streamed in. `undefined` when the request had none. */
+  readonly content: Uint8Array | undefined;
+}
+
+export interface UploadCustomerAttachmentDeps {
+  readonly attachments: AttachmentRepository;
+  readonly store: AttachmentStore;
+  readonly scanner: MalwareScanner;
+  readonly scheduler: Scheduler;
+  readonly contexts: DomainContextFactory;
+  readonly limits: AttachmentLimitsConfig;
+  /** The allowlist of the installation (ADR-0049 §3), the same as for every other file. */
+  readonly allowedTypes: readonly AttachmentType[];
+  /** ADR-0111 §3: the uploads of each contact, shared by every replica (30 every 10 minutes by default). */
+  readonly rateLimiter: RateLimiter;
+  /** ADR-0111 §3: how many uploads one contact may have pending at once (20 by default: two whole messages). */
+  readonly maxPendingPerContact: number;
+}
+
+export type UploadCustomerAttachmentError =
+  | AttachmentUploadNotAllowedError
+  | RateLimitedError
+  | TooManyAttachmentsError
+  | InvalidAttachmentError
+  | AttachmentTooLargeError
+  | AttachmentTypeNotAllowedError
+  | AttachmentRejectedError
+  | AttachmentScanUnavailableError;
+
+/**
+ * A customer uploads a file from the widget for the message they are about to write, a new ticket or a reply (ADR-0111 §1): stored PENDING, owned by the
+ * contact and the product of their token, with no ticket until `OpenTicket` or `AddCustomerMessage` links it, and deleted a day later otherwise. Only a
+ * customer may (golden rule 9: the guard only authenticates); an agent uploads on a ticket (`UploadAttachment`) and a service does not upload at all.
+ *
+ * The checks are an agent's upload's (ADR-0049 §2-§3). Before them, the abuse brakes of §3: the contact's rate limit (429) and the cap of their pending
+ * uploads (422 `TOO_MANY_ATTACHMENTS`). The optional scanner runs before anything is stored: a file it found infected is refused with nothing kept, and a
+ * scanner that cannot answer fails the upload closed (503, to retry). Nothing here logs the file's name.
+ */
+export class UploadCustomerAttachment {
+  constructor(private readonly deps: UploadCustomerAttachmentDeps) {}
+
+  async execute(command: UploadCustomerAttachmentCommand): Promise<Result<UploadedAttachment, UploadCustomerAttachmentError>> {
+    const { actor } = command;
+    if (actor.type !== 'CONTACT') return Err(new AttachmentUploadNotAllowedError());
+    const { attachments, store, scanner, scheduler, contexts, limits, allowedTypes, rateLimiter, maxPendingPerContact } = this.deps;
+
+    const budget = await rateLimiter.consume(`${actor.tenantId}:${actor.contactId}`);
+    if (!budget.allowed) return Err(new RateLimitedError(budget.retryAfterSeconds));
+    if ((await attachments.countPendingOfContact(actor.contactId)) >= maxPendingPerContact) return Err(new TooManyAttachmentsError());
+
+    const checked = checkUpload(command.filename, command.content, { limits, allowedTypes });
+    if (checked.isErr()) return checked;
+    const { content, type } = checked.unwrap();
+    let scanStatus: ScanStatus;
+    try {
+      scanStatus = await scanner.scan(content);
+    } catch (error) {
+      if (error instanceof MalwareScannerUnavailable) return Err(new AttachmentScanUnavailableError());
+      throw error;
+    }
+    if (scanStatus === ScanStatus.INFECTED) return Err(new AttachmentRejectedError()); // its bytes were never stored
+
+    const ctx = contexts.create({ actor });
+    const id = ctx.nextId();
+    return storePendingUpload({ attachments, store, scheduler }, ctx, { id, content, type, scanStatus }, (stored) =>
+      Attachment.uploadByContact(
+        { id, contactId: actor.contactId, productId: actor.productId, filename: command.filename, type, size: stored.size, sha256: stored.sha256, scanStatus, uploadedAt: ctx.now },
+        limits,
+      ),
+    );
+  }
+}

@@ -207,6 +207,7 @@ export class ExpireAttachments {
     const byTicket = new Map<string, Attachment[]>();
     for (const file of files) {
       const ticketId = file.toSnapshot().ticketId;
+      if (ticketId === null) throw new Error('A linked attachment always has a ticket'); // only a contact's pending upload has none (ADR-0111 §1)
       byTicket.set(ticketId, [...(byTicket.get(ticketId) ?? []), file]);
     }
     for (const [ticketId, claimed] of byTicket) {

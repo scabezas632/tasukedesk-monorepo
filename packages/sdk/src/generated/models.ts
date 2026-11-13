@@ -7957,6 +7957,11 @@ limit?: number;
 cursor?: string;
 };
 
+export type MyAttachmentsUploadBody = {
+  /** The file, with its name */
+  file: Blob | File;
+};
+
 export type ProfileUploadAvatarBody = {
   /** The cropped image (PNG, JPEG or WebP), at most 1 MB */
   file: Blob | File;

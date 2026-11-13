@@ -66,7 +66,7 @@ async function makeKey(kid: string): Promise<TestKey> {
  * help desk), the help desk and a specialist team of A, five agents (a member of the help desk, a specialist, a supervisor in no team,
  * a platform admin without a membership, an agent of B) and API keys. Call it inside a `describe`: it registers the hooks.
  */
-export function ticketingWorld(options: Pick<TestAppOptions, 'tenancy' | 'scheduler' | 'gmail' | 'secretSealing' | 'openEscalations' | 'slack' | 'imports' | 'zendeskFetch' | 'providerPictureFetcher' | 'mcpSlackRateLimiter'> = {}) {
+export function ticketingWorld(options: Pick<TestAppOptions, 'tenancy' | 'scheduler' | 'customerUploads' | 'gmail' | 'secretSealing' | 'openEscalations' | 'slack' | 'imports' | 'zendeskFetch' | 'providerPictureFetcher' | 'mcpSlackRateLimiter'> = {}) {
   let testApp: TestApp;
   let clock: FakeClock;
   let http: ReturnType<typeof request>;

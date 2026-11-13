@@ -7,7 +7,7 @@ import { Inject, Injectable, Module, Optional } from '@nestjs/common';
 import type { OnApplicationBootstrap, OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
-import type { Model } from 'mongoose';
+import type { Connection, Model } from 'mongoose';
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { TICKET_CONTACT_COMPANY_LINKER, TICKET_CONTACT_DIRECTORY } from '../contacts/contacts.tokens.js';
 import { ContactAuthGuard } from '../contacts/infrastructure/http/contact-auth.guard.js';
@@ -25,6 +25,14 @@ import type { AttachmentStore } from './application/ports/attachment.store.js';
 import { AttachmentStoreReadiness } from './infrastructure/attachments/attachment-store.probe.js';
 import type { AttachmentStoreProbe } from './infrastructure/attachments/attachment-store.probe.js';
 import { attachmentsConfig } from './infrastructure/attachments/attachments.config.js';
+import { customerUploadsConfig } from './infrastructure/attachments/customer-uploads.config.js';
+import type { CustomerUploadsConfig } from './infrastructure/attachments/customer-uploads.config.js';
+import { MyAttachmentsController } from './infrastructure/http/my-attachments.controller.js';
+import { UploadCustomerAttachment } from './application/upload-customer-attachment.js';
+import { MongoRateLimiter, RateLimitWindowSchema } from '../shared/infrastructure/mongo-rate-limiter.js';
+import type { RateLimitWindowDoc } from '../shared/infrastructure/mongo-rate-limiter.js';
+import type { RateLimiter } from '../shared/application/rate-limiter.js';
+import { DIRECTORY_CONNECTION } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { AttachmentsConfig } from './infrastructure/attachments/attachments.config.js';
 import { attachmentStoreOf } from './infrastructure/attachments/attachment-store.factory.js';
 import { NoOpMalwareScanner } from './infrastructure/attachments/no-op-malware.scanner.js';
@@ -192,6 +200,7 @@ import type { TicketSearch } from './application/ports/ticket-search.js';
 import { SearchTickets } from './application/search-tickets.js';
 import { TicketSearchSettingSchema } from './infrastructure/persistence/ticket-search-settings.schema.js';
 import type { TicketSearchSettingDoc } from './infrastructure/persistence/ticket-search-settings.schema.js';
+import { CUSTOMER_UPLOAD_RATE_LIMITER } from './ticketing.tokens.js';
 import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, COMMON_REPLY_REPOSITORY, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY, RELATED_TICKETS_DEPS, TICKET_SEARCH_SETTINGS_MODEL, TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, TEXT_TICKET_SEARCH, ATLAS_TICKET_SEARCH, TICKET_AUTOMATION_LIMIT_READER } from './ticketing.tokens.js';
 import { TicketActivityHandler } from './infrastructure/messaging/ticket-activity.handler.js';
 import { TicketCompanyDomainHandler } from './infrastructure/messaging/ticket-company-domain.handler.js';
@@ -309,8 +318,8 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
  * controller and the two that choose between mechanisms (`ServiceOrContactGuard`, `ContactOrAgentGuard`) inject them.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, AutomationRuleStoreModule, ConfigModule.forFeature(attachmentsConfig)],
-  controllers: [TicketsController, MyTicketsController, RepliesController, AttachmentsController, TriageController, RelatedTicketsController, CommonRepliesController, TicketBulkActionsController, TicketSearchEngineController],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, AutomationRuleStoreModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(customerUploadsConfig)],
+  controllers: [TicketsController, MyTicketsController, MyAttachmentsController, RepliesController, AttachmentsController, TriageController, RelatedTicketsController, CommonRepliesController, TicketBulkActionsController, TicketSearchEngineController],
   providers: [
     // The history of each ticket (ADR-0067 §6).
     { provide: TICKET_ACTIVITY_MODEL, useFactory: (models: TenantModels) => models.model<TicketActivityDoc>('TicketActivity', TicketActivitySchema), inject: [TENANT_MODELS] },
@@ -348,6 +357,30 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       useFactory: (tickets: TicketRepository, access: TicketAccessPolicy, attachments: AttachmentRepository, store: AttachmentStore, scanner: MalwareScanner, scheduler: Scheduler, contexts: DomainContextFactory, config: AttachmentsConfig) =>
         new UploadAttachment({ tickets, access, attachments, store, scanner, scheduler, contexts, limits: config.limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, ...config.extraTypes] }),
       inject: [TICKET_REPOSITORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, MALWARE_SCANNER, SCHEDULER, DOMAIN_CONTEXT_FACTORY, attachmentsConfig.KEY],
+    },
+    // ADR-0111 §3: the windows live in the directory database with the other shared limiters (`rate_limit_windows`); the same schema object, so Mongoose hands
+    // back the model another module may have compiled on that connection already.
+    {
+      provide: CUSTOMER_UPLOAD_RATE_LIMITER,
+      useFactory: (directory: Connection, clock: Clock, config: CustomerUploadsConfig): RateLimiter =>
+        new MongoRateLimiter(directory.model<RateLimitWindowDoc>('RateLimitWindow', RateLimitWindowSchema), clock, { name: 'customer-uploads', ...config.rateLimit }),
+      inject: [DIRECTORY_CONNECTION, CLOCK, customerUploadsConfig.KEY],
+    },
+    {
+      provide: UploadCustomerAttachment,
+      useFactory: (attachments: AttachmentRepository, store: AttachmentStore, scanner: MalwareScanner, scheduler: Scheduler, contexts: DomainContextFactory, config: AttachmentsConfig, rateLimiter: RateLimiter, uploads: CustomerUploadsConfig) =>
+        new UploadCustomerAttachment({
+          attachments,
+          store,
+          scanner,
+          scheduler,
+          contexts,
+          limits: config.limits,
+          allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, ...config.extraTypes],
+          rateLimiter,
+          maxPendingPerContact: uploads.maxPendingPerContact,
+        }),
+      inject: [ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, MALWARE_SCANNER, SCHEDULER, DOMAIN_CONTEXT_FACTORY, attachmentsConfig.KEY, CUSTOMER_UPLOAD_RATE_LIMITER, customerUploadsConfig.KEY],
     },
     {
       provide: PurgePendingAttachments,

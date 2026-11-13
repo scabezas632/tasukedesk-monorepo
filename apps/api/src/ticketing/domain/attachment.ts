@@ -47,12 +47,24 @@ export const PENDING_ATTACHMENT_TTL_MS = 24 * 60 * 60 * 1000;
 /** The longest file name kept, in characters. */
 export const MAX_ATTACHMENT_NAME = 255;
 
+/**
+ * ADR-0111 §1: who uploaded a pending file. `AGENT`: an agent, on a ticket; `CONTACT`: a customer from the widget, for a message they are about to write. A row
+ * without one (every row before ADR-0111) is an agent's.
+ */
+export const AttachmentUploaderType = { AGENT: 'AGENT', CONTACT: 'CONTACT' } as const;
+export type AttachmentUploaderType = (typeof AttachmentUploaderType)[keyof typeof AttachmentUploaderType];
+
 /** What a file keeps in every state. */
 interface AttachmentFacts {
   readonly id: string;
-  readonly ticketId: string;
-  /** The agent who uploaded it: the only one who may link it to a message. */
+  /** The ticket of its message. `null` only for a contact's upload while it is pending (ADR-0111 §1): it is fixed by the ticket that receives the message. */
+  readonly ticketId: string | null;
+  /** The agent (or the contact, `uploaderType: CONTACT`, or the sender of an e-mail) who uploaded it: the only one who may link it to a message. */
   readonly uploadedBy: string;
+  /** ADR-0111 §1: `CONTACT` for a customer's upload from the widget. Absent for every other file (an agent's). */
+  readonly uploaderType?: typeof AttachmentUploaderType.CONTACT;
+  /** ADR-0111 §1: the product of the customer's token, for a contact's upload: it is linked only to a message in that product. Absent for every other file. */
+  readonly productId?: string;
   readonly uploadedAt: Date;
   readonly type: AttachmentType;
   readonly size: number;
@@ -144,6 +156,23 @@ export class Attachment {
   }
 
   /**
+   * ADR-0111 §1: a customer uploads a file from the widget for a message they are about to write (a new ticket or a reply): stored PENDING, owned by the
+   * contact and the product of their token, with no ticket until the message that carries it links it (a reply may land on a follow-up, ADR-0035 §2).
+   */
+  static uploadByContact(
+    input: { id: string; contactId: string; productId: string; filename: string; type: AttachmentType; size: number; sha256: string; scanStatus: ScanStatus; uploadedAt: Date },
+    limits: AttachmentLimitsConfig,
+  ): Result<Attachment, InvalidAttachmentError | AttachmentTooLargeError> {
+    if (!isCanonicalUuid(input.productId)) return Err(new InvalidAttachmentError('ID'));
+    // The ticket is fixed when it is linked: the product's id only stands in for it in the checks of an upload.
+    const uploaded = Attachment.upload({ ...input, ticketId: input.productId, agentId: input.contactId }, limits);
+    if (uploaded.isErr()) return uploaded;
+    const pending = uploaded.unwrap().state;
+    if (pending.state === AttachmentState.EXPIRED) throw new Error('A new upload is never expired');
+    return Ok(new Attachment({ ...pending, ticketId: null, uploaderType: AttachmentUploaderType.CONTACT, productId: input.productId }));
+  }
+
+  /**
    * A file that came with a customer's e-mail (ADR-0048 §6), or with a comment an import brought (ADR-0078 §8): it joins its message as the message is
    * written, so it is `LINKED` at once; the contact is who sent it. `derived`: a file Tasuke made from the e-mail (agents only). `externalId`: an imported
    * file's id at its source (ADR-0109 §1), an id as a ticket keeps one. The per-file limit holds; the type was checked by the caller (a derived one is text).
@@ -211,6 +240,11 @@ export class Attachment {
     return this.state.state === AttachmentState.EXPIRED;
   }
 
+  /** Who uploaded it (ADR-0111 §1): a row without a type is an agent's. */
+  get uploaderType(): AttachmentUploaderType {
+    return this.state.uploaderType ?? AttachmentUploaderType.AGENT;
+  }
+
   /** Whether its bytes may be served or sent (ADR-0049 §5): not while a scanner is still at it, never when it found something. */
   get isAvailable(): boolean {
     return isServableScan(this.state.scanStatus);
@@ -222,8 +256,24 @@ export class Attachment {
    */
   linkTo(messageId: string, by: { readonly ticketId: string; readonly agentId: string }): Result<void, AttachmentNotAvailableError> {
     const s = this.state;
-    if (s.state !== AttachmentState.PENDING || s.ticketId !== by.ticketId || s.uploadedBy !== by.agentId || !this.isAvailable) return Err(new AttachmentNotAvailableError());
+    if (s.state !== AttachmentState.PENDING || this.uploaderType !== AttachmentUploaderType.AGENT || s.ticketId !== by.ticketId || s.uploadedBy !== by.agentId || !this.isAvailable) {
+      return Err(new AttachmentNotAvailableError());
+    }
     this.state = { ...s, state: AttachmentState.LINKED, messageId };
+    return Ok(undefined);
+  }
+
+  /**
+   * ADR-0111 §2: joins the message `messageId` that the contact `contactId` writes, in the product `productId`, on the ticket `ticketId` that receives it (which
+   * the file keeps from now on). Only a pending upload of that contact in that product, whose bytes may be sent; anything else is "not available", one answer
+   * for all, so that nobody learns whose the file is.
+   */
+  linkToCustomerMessage(messageId: string, by: { readonly ticketId: string; readonly contactId: string; readonly productId: string }): Result<void, AttachmentNotAvailableError> {
+    const s = this.state;
+    if (s.state !== AttachmentState.PENDING || this.uploaderType !== AttachmentUploaderType.CONTACT || s.uploadedBy !== by.contactId || s.productId !== by.productId || !this.isAvailable) {
+      return Err(new AttachmentNotAvailableError());
+    }
+    this.state = { ...s, ticketId: by.ticketId, state: AttachmentState.LINKED, messageId };
     return Ok(undefined);
   }
 

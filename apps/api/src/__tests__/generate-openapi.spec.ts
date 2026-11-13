@@ -80,6 +80,8 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
       ['/v1/tickets', 'get', 'ticketsList', ['200'], ['401', '403', '422', '500']],
       // ADR-0035 section 6: "my tickets" is the customer's own route, so the contract of GET /v1/tickets does not change (ADR-0016): a new path, additive inside /v1
       ['/v1/me/tickets', 'get', 'myTicketsList', ['200'], ['401', '403', '422', '500', '503']], // 403: ORIGIN_NOT_ALLOWED (ADR-0044)
+      // ADR-0111 §1, §3: the customer's upload, with the rate limit per contact (429) and a configured antivirus that cannot answer (503)
+      ['/v1/me/attachments', 'post', 'myAttachmentsUpload', ['201'], ['400', '401', '403', '413', '415', '422', '429', '500', '503']],
       ['/v1/tickets/{id}', 'get', 'ticketsGet', ['200'], ['401', '403', '404', '500', '503']], // 403: ORIGIN_NOT_ALLOWED (ADR-0044)
       ['/v1/tickets/{id}/messages', 'post', 'ticketsAddMessage', ['201'], ['401', '403', '404', '409', '422', '500', '503']],
       ['/v1/tickets/{id}/notes', 'post', 'ticketsAddNote', ['201'], ['401', '403', '404', '409', '413', '422', '500']], // 413: the files of the note together (ADR-0049)
@@ -321,7 +323,7 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
     // R3 (ADR-0044): every route under the origin check can answer 403 ORIGIN_NOT_ALLOWED, so the document says so for each.
     it('declares the 403 of the origin check on every customer route', async () => {
       const { paths } = await documentOf();
-      const routes: Array<[string, string]> = [['/v1/tickets', 'post'], ['/v1/me/tickets', 'get'], ['/v1/me/topics', 'get'], ['/v1/tickets/{id}', 'get'], ['/v1/tickets/{id}/messages', 'post']];
+      const routes: Array<[string, string]> = [['/v1/tickets', 'post'], ['/v1/me/tickets', 'get'], ['/v1/me/topics', 'get'], ['/v1/me/attachments', 'post'], ['/v1/tickets/{id}', 'get'], ['/v1/tickets/{id}/messages', 'post']];
       for (const [path, method] of routes) expect(Object.keys(paths[path]?.[method]?.responses ?? {}), `${method} ${path}`).toContain('403');
     });
 
