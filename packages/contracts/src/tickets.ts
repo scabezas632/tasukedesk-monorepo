@@ -51,6 +51,13 @@ const importedSource = { importedFrom: importSystemSchema.optional(), externalNu
 const requester = z.strictObject({ email: z.string().trim().min(3).max(254), displayName: z.string().trim().normalize('NFC').min(1).max(200).optional() });
 
 /**
+ * The pending uploads a message carries (ADR-0049 §1): ids of `POST /v1/tickets/:id/attachments`, uploaded by the same agent on the same ticket, or, for a
+ * customer's new ticket or reply, of `POST /v1/me/attachments`, uploaded by the same contact in the same product (ADR-0111 §1). Bounded here only so that a
+ * request stays small; how many a message may carry is the installation's (ADR-0049 §2, 10 by default), a 422.
+ */
+const attachmentIds = z.array(id).max(100);
+
+/**
  * `POST /v1/tickets`: a customer through the widget (token of their product + `product-key`) or a product backend with an API key
  * that holds `tickets:create`. STRICT on purpose: the product comes from whoever calls (the key, the token), never from the body,
  * and the status, the owner team, the source and the priority are the system's, so a key that is not declared is refused instead of
@@ -64,6 +71,8 @@ export const openTicketRequestSchema = z
     topicId: id.optional(),
     subject: subject.optional(),
     requester: requester.optional(),
+    /** ADR-0111 §1: a customer's pending uploads (`POST /v1/me/attachments`); the text is still required. A service that sends any gets 403 `ATTACHMENT_UPLOAD_NOT_ALLOWED`. */
+    attachmentIds: attachmentIds.optional(),
   })
   .meta({ id: 'OpenTicketRequest' });
 export type OpenTicketRequest = z.infer<typeof openTicketRequestSchema>;
@@ -73,19 +82,16 @@ export const ticketOpenedSchema = z.object({ id, number: z.string() }).meta({ id
 export type TicketOpened = z.infer<typeof ticketOpenedSchema>;
 
 /**
- * The body of `POST /v1/tickets/:id/messages` (a customer message, PUBLIC) and of `POST /v1/tickets/:id/notes` (an agent's internal
- * note). Only the text: the visibility comes from the route and the author from who calls.
+ * The body of `POST /v1/tickets/:id/messages`: a customer message, PUBLIC (the route's), and the customer's pending uploads it carries (ADR-0111 §1). The text
+ * may be empty when files go with it (ADR-0049 §7); text and files both missing are refused (422 naming `body`). The author comes from who calls.
  */
-export const ticketMessageRequestSchema = z.strictObject({ body }).meta({ id: 'TicketMessageRequest' });
+export const ticketMessageRequestSchema = z
+  .strictObject({ body: z.string().max(MAX_BODY), attachmentIds: attachmentIds.optional() })
+  .refine((value) => value.body.trim() !== '' || (value.attachmentIds?.length ?? 0) > 0, { path: ['body'], error: 'validation.required' })
+  .meta({ id: 'TicketMessageRequest' });
 export type TicketMessageRequest = z.infer<typeof ticketMessageRequestSchema>;
 
 export const messageCreatedSchema = z.object({ id }).meta({ id: 'MessageCreated' });
-
-/**
- * The pending uploads a note or a reply carries (ADR-0049 §1): ids of `POST /v1/tickets/:id/attachments`, uploaded by the same agent on the same ticket.
- * Bounded here only so that a request stays small; how many a message may carry is the installation's (ADR-0049 §2, 10 by default), a 422.
- */
-const attachmentIds = z.array(id).max(100);
 
 /**
  * A body that may be empty when files go with it (ADR-0049 §7, modifies ADR-0034 §4). Text and files both missing are refused here as they are by the domain

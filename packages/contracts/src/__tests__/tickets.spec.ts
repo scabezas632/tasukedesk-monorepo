@@ -116,6 +116,23 @@ describe('openTicketRequestSchema (POST /v1/tickets: a customer through the widg
   });
 });
 
+describe('customer files on a new ticket and on a reply (ADR-0111 §1)', () => {
+  const FILE = '00000000-0000-7000-8000-0000000000f1';
+
+  it('lets a new ticket carry pending uploads, and still asks for its text', () => {
+    expect(openTicketRequestSchema.parse({ body: 'See the screenshot', attachmentIds: [FILE] })).toEqual({ body: 'See the screenshot', attachmentIds: [FILE] });
+    expect(openTicketRequestSchema.safeParse({ body: '', attachmentIds: [FILE] }).success).toBe(false);
+    expect(openTicketRequestSchema.safeParse({ body: 'x', attachmentIds: ['captura.png'] }).success).toBe(false);
+    expect(openTicketRequestSchema.safeParse({ body: 'x', attachmentIds: Array.from({ length: 101 }, () => FILE) }).success).toBe(false);
+  });
+
+  it('lets a reply carry files only, never neither text nor files', () => {
+    expect(ticketMessageRequestSchema.parse({ body: '', attachmentIds: [FILE] })).toEqual({ body: '', attachmentIds: [FILE] });
+    expect(ticketMessageRequestSchema.safeParse({ body: ' ', attachmentIds: [] }).success).toBe(false);
+    expect(ticketMessageRequestSchema.safeParse({ body: 'x', attachmentIds: ['captura.png'] }).success).toBe(false);
+  });
+});
+
 describe('ticketMessageRequestSchema (a customer message, an internal note)', () => {
   it('has a body and nothing else: the visibility and the author come from the route and the caller', () => {
     expect(ticketMessageRequestSchema.parse({ body: 'hola' })).toEqual({ body: 'hola' });

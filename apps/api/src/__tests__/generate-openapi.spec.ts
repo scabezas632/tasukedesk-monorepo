@@ -76,14 +76,15 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
     const media = (operation: Operation, status: string): string[] => Object.keys(operation.responses[status]?.content ?? {});
 
     it.each([
-      ['/v1/tickets', 'post', 'ticketsOpen', ['200', '201'], ['401', '403', '409', '422', '500', '503']],
+      // ADR-0111: a customer's first message may carry their uploads (404, 409 and 413 of the files)
+      ['/v1/tickets', 'post', 'ticketsOpen', ['200', '201'], ['401', '403', '404', '409', '413', '422', '500', '503']],
       ['/v1/tickets', 'get', 'ticketsList', ['200'], ['401', '403', '422', '500']],
       // ADR-0035 section 6: "my tickets" is the customer's own route, so the contract of GET /v1/tickets does not change (ADR-0016): a new path, additive inside /v1
       ['/v1/me/tickets', 'get', 'myTicketsList', ['200'], ['401', '403', '422', '500', '503']], // 403: ORIGIN_NOT_ALLOWED (ADR-0044)
       // ADR-0111 §1, §3: the customer's upload, with the rate limit per contact (429) and a configured antivirus that cannot answer (503)
       ['/v1/me/attachments', 'post', 'myAttachmentsUpload', ['201'], ['400', '401', '403', '413', '415', '422', '429', '500', '503']],
       ['/v1/tickets/{id}', 'get', 'ticketsGet', ['200'], ['401', '403', '404', '500', '503']], // 403: ORIGIN_NOT_ALLOWED (ADR-0044)
-      ['/v1/tickets/{id}/messages', 'post', 'ticketsAddMessage', ['201'], ['401', '403', '404', '409', '422', '500', '503']],
+      ['/v1/tickets/{id}/messages', 'post', 'ticketsAddMessage', ['201'], ['401', '403', '404', '409', '413', '422', '500', '503']],
       ['/v1/tickets/{id}/notes', 'post', 'ticketsAddNote', ['201'], ['401', '403', '404', '409', '413', '422', '500']], // 413: the files of the note together (ADR-0049)
       // ADR-0035 section 5: 201 when the split made the ticket, 200 when the message had been split before (a new path: additive inside /v1)
       ['/v1/tickets/{id}/messages/{messageId}/split', 'post', 'ticketsSplit', ['200', '201'], ['401', '403', '404', '409', '422', '500']],

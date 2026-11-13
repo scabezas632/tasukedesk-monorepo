@@ -464,8 +464,10 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         uow: UnitOfWork,
         contexts: DomainContextFactory,
         sla: TicketSlaKeeper,
-      ) => new OpenTicket(tickets, messages, numbers, intake, topics, contacts, uow, contexts, sla),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_NUMBER_SEQUENCE, TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
+        attachments: AttachmentRepository,
+        config: AttachmentsConfig,
+      ) => new OpenTicket(tickets, messages, numbers, intake, topics, contacts, uow, contexts, sla, { attachments, limits: config.limits }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_NUMBER_SEQUENCE, TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper, ATTACHMENT_REPOSITORY, attachmentsConfig.KEY],
     },
     {
       provide: AddInternalNote,
@@ -496,7 +498,9 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         contacts: ContactDirectory,
         scheduler: Scheduler,
         sla: TicketSlaKeeper,
-      ) => new AddCustomerMessage(tickets, messages, statuses, policy, uow, contexts, workflows, new NestAppLogger(AddCustomerMessage.name), { intake, numbers, contacts, scheduler }, sla),
+        attachments: AttachmentRepository,
+        config: AttachmentsConfig,
+      ) => new AddCustomerMessage(tickets, messages, statuses, policy, uow, contexts, workflows, new NestAppLogger(AddCustomerMessage.name), { intake, numbers, contacts, scheduler }, sla, { attachments, limits: config.limits }),
       inject: [
         TICKET_REPOSITORY,
         MESSAGE_REPOSITORY,
@@ -510,6 +514,8 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         TICKET_CONTACT_DIRECTORY,
         SCHEDULER,
         TicketSlaKeeper,
+        ATTACHMENT_REPOSITORY,
+        attachmentsConfig.KEY,
       ],
     },
     {

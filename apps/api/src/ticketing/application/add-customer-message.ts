@@ -6,7 +6,7 @@ import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
-import { isAcceptableMessageBody, Message } from '../domain/message.js';
+import { isAcceptableBodyWithFiles, isAcceptableMessageBody, Message } from '../domain/message.js';
 import type { EmailDetails } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import { Ticket } from '../domain/ticket.js';
@@ -17,6 +17,7 @@ import type { Scheduler } from '../../shared/application/scheduler.js';
 import { systemNoticeTaskOf } from './system-notice-task.js';
 import { SystemNoticeKind } from './system-notice.policy.js';
 import {
+  AttachmentNotFoundError,
   ConversationClosedError,
   InvalidMessageDataError,
   InvalidTicketDataError,
@@ -26,6 +27,8 @@ import {
   TicketNotFoundError,
 } from '../domain/ticketing.errors.js';
 import type { EmailAlreadyReceivedError, TicketNotModifiableError, TicketNotReopenableError } from '../domain/ticketing.errors.js';
+import { attachmentIdsOf, linkCustomerAttachments } from './link-attachments.js';
+import type { LinkAttachmentsError, MessageAttachments } from './link-attachments.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { ContactDirectory } from './ports/contact.directory.js';
 import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
@@ -40,8 +43,13 @@ export interface AddCustomerMessageCommand {
   /** The contact who owns the ticket, authenticated with the token their product signed. */
   readonly actor: ActorRef;
   readonly ticketId: string;
-  /** What the customer wrote. Personal data: it only reaches the message. */
+  /** What the customer wrote. Personal data: it only reaches the message. Empty only when files go with it (ADR-0049 §7). */
   readonly body: string;
+  /**
+   * ADR-0111 §1: the customer's pending uploads (`POST /v1/me/attachments`) the message carries, linked to it on the ticket that RECEIVES it (the one written
+   * on, or its follow-up), in its transaction.
+   */
+  readonly attachmentIds?: readonly string[];
   readonly correlationId?: string;
 }
 
@@ -64,6 +72,7 @@ export type AddCustomerMessageError =
   | TicketNotModifiableError
   | TicketNotReopenableError
   | TicketAlreadyExistsError
+  | LinkAttachmentsError
   | ConcurrencyError;
 
 /**
@@ -88,11 +97,27 @@ export interface ReceiveCustomerEmailCommand {
   readonly files: ReceivedFiles;
 }
 
-/** What one e-mail of a customer carries besides its text, on its way to a ticket. */
-interface EmailExtras {
-  readonly email: EmailDetails;
-  readonly files: ReceivedFiles;
+/**
+ * What a message of a customer carries besides its text, on its way to a ticket: the details of an e-mail (absent for the widget and the API), and the files
+ * it carries with how to link them to the message on the ticket that receives it, inside its unit of work.
+ */
+interface MessageExtras {
+  readonly email?: EmailDetails;
+  readonly attachmentIds: readonly string[];
+  link(target: { readonly messageId: string; readonly ticketId: string }): Promise<Result<void, LinkAttachmentsError>>;
 }
+
+/** An e-mail's files are stored already (ADR-0048 §6): linking them writes their rows and cannot be refused. */
+type EmailExtras = MessageExtras & { readonly email: EmailDetails };
+
+const emailExtras = (email: EmailDetails, files: ReceivedFiles): EmailExtras => ({
+  email,
+  attachmentIds: files.attachmentIds,
+  link: async (target) => {
+    await files.link(target);
+    return Ok(undefined);
+  },
+});
 
 /** A message of the widget or the API carries no `Message-ID`, so the refusal of a received e-mail never reaches its caller. */
 const withoutEmail = (result: Promise<Result<AddCustomerMessageResult, AddCustomerMessageError | EmailAlreadyReceivedError>>): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError>> =>
@@ -157,6 +182,8 @@ export class AddCustomerMessage {
     private readonly followUp: FollowUpDependencies,
     /** The customer's SLA clocks (ADR-0058), kept in the unit of work of the change. */
     private readonly sla: TicketSlaKeeper,
+    /** The customer's uploads and the limits of the installation (ADR-0111 §1); without them a message with files is a wiring fault. */
+    private readonly files?: MessageAttachments,
   ) {}
 
   async execute(command: AddCustomerMessageCommand): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError>> {
@@ -185,7 +212,7 @@ export class AddCustomerMessage {
 
   private async onceEmail(command: ReceiveCustomerEmailCommand): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError | EmailAlreadyReceivedError>> {
     const { ctx } = command;
-    const extras: EmailExtras = { email: command.email, files: command.files };
+    const extras = emailExtras(command.email, command.files);
     const loaded = await loadTicket(this.tickets, command.ticketId);
     if (loaded.isErr()) return loaded;
     const ticket = loaded.unwrap();
@@ -202,13 +229,20 @@ export class AddCustomerMessage {
   }
 
   /** ADR-0035 §3 for e-mail: the message is kept on the discarded ticket, which does not move and counts nothing; only a NOT_SUPPORT discard is told, by a notice. */
-  private async storeOnDiscarded(ticket: Ticket, contactId: string, body: string, extras: EmailExtras, ctx: DomainContext): Promise<Result<AddCustomerMessageResult, InvalidMessageDataError | ConcurrencyError | EmailAlreadyReceivedError>> {
+  private async storeOnDiscarded(
+    ticket: Ticket,
+    contactId: string,
+    body: string,
+    extras: EmailExtras,
+    ctx: DomainContext,
+  ): Promise<Result<AddCustomerMessageResult, InvalidMessageDataError | ConcurrencyError | EmailAlreadyReceivedError | LinkAttachmentsError>> {
     const id = ctx.nextId();
-    const message = Message.receivedOnDiscarded({ id, ticketId: ticket.id, contactId, body, email: extras.email, attachmentIds: extras.files.attachmentIds }, ctx);
+    const message = Message.receivedOnDiscarded({ id, ticketId: ticket.id, contactId, body, email: extras.email, attachmentIds: extras.attachmentIds }, ctx);
     if (message.isErr()) return message;
     const saved = await this.messages.saveReceived(message.unwrap());
     if (saved.isErr()) return saved;
-    await extras.files.link({ messageId: id, ticketId: ticket.id });
+    const linked = await extras.link({ messageId: id, ticketId: ticket.id });
+    if (linked.isErr()) return linked;
     // ADR-0035 §3-4: only a NOT_SUPPORT discard tells the customer, through the system notice, in this unit of work (SendSystemNotice decides the rest).
     const state = ticket.ticketState;
     if (state.type === TicketStateType.DISCARDED && state.reason === DiscardReason.NOT_SUPPORT && this.followUp.scheduler !== undefined) {
@@ -225,19 +259,41 @@ export class AddCustomerMessage {
     if (viewer.isNone()) return Err(new TicketNotFoundError());
     if (viewer.unwrap() !== 'CONTACT' || command.actor.type !== 'CONTACT') return Err(new MessageNotAllowedError());
     const contact = { contactId: command.actor.contactId, productId: command.actor.productId };
+    const files = this.customerFiles(command.attachmentIds, contact);
+    if (files.isErr()) return files;
+    const extras = files.unwrap();
 
     if (ticket.ticketState.type === TicketStateType.DISCARDED) return Err(new ConversationClosedError()); // section 3: not stored, not explained
     const category = await categoryOfTicket(this.statuses, ticket);
-    if (category !== StatusCategory.CLOSED) return withoutEmail(this.addTo(ticket, category, contact, command.body, ctx));
+    if (category !== StatusCategory.CLOSED) return withoutEmail(this.addTo(ticket, category, contact, command.body, ctx, extras));
 
     const last = await this.lastOfChain(ticket);
     if (last.ticketState.type === TicketStateType.DISCARDED) return Err(new ConversationClosedError());
     const lastCategory = await categoryOfTicket(this.statuses, last);
     if (lastCategory !== StatusCategory.CLOSED) {
       if (this.access.viewerOf(command.actor, last).isNone()) return Err(new TicketNotFoundError()); // a chain is one contact's: anything else is not theirs
-      return withoutEmail(this.addTo(last, lastCategory, contact, command.body, ctx));
+      return withoutEmail(this.addTo(last, lastCategory, contact, command.body, ctx, extras));
     }
-    return withoutEmail(this.openFollowUp(last, contact, command.body, ctx));
+    return withoutEmail(this.openFollowUp(last, contact, command.body, ctx, extras));
+  }
+
+  /**
+   * ADR-0111 §1-§2: the files a message of the widget or the API carries, linked to it on the ticket that receives it as uploads of THIS contact in THIS product
+   * (`undefined` without files). A value that is not an id names no file.
+   */
+  private customerFiles(values: readonly string[] | undefined, contact: { readonly contactId: string; readonly productId: string }): Result<MessageExtras | undefined, AttachmentNotFoundError> {
+    const attachmentIds = attachmentIdsOf(values);
+    if (attachmentIds === undefined) return Err(new AttachmentNotFoundError());
+    if (attachmentIds.length === 0) return Ok(undefined);
+    const files = this.files;
+    if (files === undefined) throw new Error('AddCustomerMessage was wired without attachments');
+    return Ok({
+      attachmentIds,
+      link: async (target) => {
+        const linked = await linkCustomerAttachments(files, attachmentIds, { ...target, ...contact });
+        return linked.isErr() ? linked : Ok(undefined);
+      },
+    });
   }
 
   /** The message goes to this ticket, which is not CLOSED: counted and announced, and a SOLVED one is reopened first (section 1). */
@@ -247,10 +303,17 @@ export class AddCustomerMessage {
     contact: { readonly contactId: string; readonly productId: string | null },
     body: string,
     ctx: DomainContext,
-    extras?: EmailExtras,
+    extras?: MessageExtras,
   ): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError | EmailAlreadyReceivedError>> {
     const message = Message.customerMessage(
-      { ticketId: ticket.id, productId: contact.productId, contactId: contact.contactId, body, ...(extras === undefined ? {} : { email: extras.email, attachmentIds: extras.files.attachmentIds }) },
+      {
+        ticketId: ticket.id,
+        productId: contact.productId,
+        contactId: contact.contactId,
+        body,
+        ...(extras === undefined ? {} : { attachmentIds: extras.attachmentIds }),
+        ...(extras?.email === undefined ? {} : { email: extras.email }),
+      },
       ctx,
     );
     if (message.isErr()) return message;
@@ -266,9 +329,10 @@ export class AddCustomerMessage {
     await this.sla.keep(ticket, ctx);
     const savedTicket = await this.tickets.save(ticket);
     if (savedTicket.isErr()) return savedTicket;
-    const savedMessage = extras === undefined ? await this.messages.save(message.unwrap()) : await this.messages.saveReceived(message.unwrap());
+    const savedMessage = extras?.email === undefined ? await this.messages.save(message.unwrap()) : await this.messages.saveReceived(message.unwrap());
     if (savedMessage.isErr()) return savedMessage;
-    await extras?.files.link({ messageId: message.unwrap().id, ticketId: ticket.id });
+    const linked = await extras?.link({ messageId: message.unwrap().id, ticketId: ticket.id });
+    if (linked?.isErr() === true) return linked;
     return Ok({ messageId: message.unwrap().id, ticketId: ticket.id });
   }
 
@@ -292,9 +356,11 @@ export class AddCustomerMessage {
     contact: { readonly contactId: string; readonly productId: string },
     body: string,
     ctx: DomainContext,
-    extras?: EmailExtras,
+    extras?: MessageExtras,
   ): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError | EmailAlreadyReceivedError>> {
-    if (extras === undefined ? !isAcceptableMessageBody(body) : body.length > 20_000) return Err(new InvalidMessageDataError('body'));
+    // An e-mail is kept whatever its text (up to its cut); a message of the widget needs text unless files go with it (ADR-0049 §7).
+    const acceptable = extras?.email !== undefined ? body.length <= 20_000 : (extras?.attachmentIds.length ?? 0) > 0 ? isAcceptableBodyWithFiles(body) : isAcceptableMessageBody(body);
+    if (!acceptable) return Err(new InvalidMessageDataError('body'));
     const ready = await this.followUp.intake.intakeFor(contact.productId);
     if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError(contact.productId));
     const product = ready.unwrap();
@@ -323,13 +389,17 @@ export class AddCustomerMessage {
     if (opened.isErr()) return opened;
     const ticket = opened.unwrap();
     await this.sla.start(ticket, ctx); // its own clocks, from its own creation (ADR-0058 §8)
-    const first = Message.openingMessage({ id: firstMessageId, ticketId: ticket.id, contactId: contact.contactId, body, ...(extras === undefined ? {} : { email: extras.email, attachmentIds: extras.files.attachmentIds }) }, ctx);
+    const first = Message.openingMessage(
+      { id: firstMessageId, ticketId: ticket.id, contactId: contact.contactId, body, ...(extras === undefined ? {} : { attachmentIds: extras.attachmentIds }), ...(extras?.email === undefined ? {} : { email: extras.email }) },
+      ctx,
+    );
     if (first.isErr()) return first;
     const savedTicket = await this.tickets.save(ticket);
     if (savedTicket.isErr()) return savedTicket; // the key of the follow-up refused it: the caller reads the winner in a new transaction
-    const savedMessage = extras === undefined ? await this.messages.save(first.unwrap()) : await this.messages.saveReceived(first.unwrap());
+    const savedMessage = extras?.email === undefined ? await this.messages.save(first.unwrap()) : await this.messages.saveReceived(first.unwrap());
     if (savedMessage.isErr()) return savedMessage;
-    await extras?.files.link({ messageId: firstMessageId, ticketId: ticket.id });
+    const linked = await extras?.link({ messageId: firstMessageId, ticketId: ticket.id });
+    if (linked?.isErr() === true) return linked;
     return Ok({ messageId: firstMessageId, ticketId: ticket.id });
   }
 
