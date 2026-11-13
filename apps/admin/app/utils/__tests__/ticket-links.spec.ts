@@ -11,6 +11,10 @@ describe('the address of a ticket', () => {
     expect(ticketPath('tk1', { escalations: true })).toBe('/inbox/tk1#escalations');
   });
 
+  it('can open it with its requests to other products in view (ADR-0110)', () => {
+    expect(ticketPath('tk1', { internalRequests: true })).toBe('/inbox/tk1#internal-requests');
+  });
+
   it('keeps an id that is not a plain word inside its own segment', () => {
     expect(ticketPath('a/b?c')).toBe('/inbox/a%2Fb%3Fc');
   });

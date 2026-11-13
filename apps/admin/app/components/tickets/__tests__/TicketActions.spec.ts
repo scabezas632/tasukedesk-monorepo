@@ -248,3 +248,22 @@ describe('replying to the related tickets', () => {
     wrapper.unmount();
   });
 });
+
+// ADR-0110 §2: «Abrir solicitud a otro producto» behind «Más acciones», where the parent allows it (not on a closed or discarded ticket).
+describe('opening a request to another product', () => {
+  it('is offered behind «Más acciones» and asks the parent to open its dialog', async () => {
+    const wrapper = actions({ statusCategory: 'OPEN' }, { canOpenInternalRequest: true });
+    await openMore(wrapper);
+    const open = wrapper.get('[data-part="menu-panel"] [data-part="open-internal-request"]');
+    expect(open.text()).toBe(es.internalRequests.action);
+    await open.trigger('click');
+    expect(wrapper.emitted('open-internal-request')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('is not offered where the parent does not allow it', () => {
+    const wrapper = actions({ statusCategory: 'CLOSED' }, { canOpenInternalRequest: false, capabilities: capsWithoutSurveySuppress({ statusCategory: 'CLOSED' }) });
+    expect(wrapper.find('[data-part="open-internal-request"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});

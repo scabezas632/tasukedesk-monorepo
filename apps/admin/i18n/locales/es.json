@@ -136,6 +136,8 @@
     "TRANSITION_VALIDATION_FAILED": "Este cambio no se puede hacer ahora: no se cumple una condición del flujo, por ejemplo hay derivaciones abiertas.",
     "TICKET_HAS_OPEN_DEPENDENCIES": "El ticket tiene solicitudes abiertas a otros productos: para resolverlo de todas formas, cambia su estado desde el ticket y confírmalo.",
     "INVALID_TRANSITION": "El flujo de este ticket ya no permite este cambio.",
+    "INTERNAL_REQUEST_TARGET_NOT_AVAILABLE": "Ese producto ya no recibe solicitudes internas. Elige otro.",
+    "INTERNAL_REQUEST_REPLY_NOT_ALLOWED": "Solo responde quien tiene asignado el ticket de origen. Para que responda otra persona, reasigna el ticket.",
     "TICKET_LIST_NOT_ALLOWED": "No tienes acceso a la bandeja de este producto.",
     "INVALID_TICKET_QUERY": "Los filtros no son válidos. Límpialos e inténtalo de nuevo.",
     "INVALID_SEARCH_TEXT": "Escribe entre 3 y 200 caracteres para buscar.",
@@ -5097,6 +5099,54 @@
     "company": {
       "listLabel": "Etiquetas de la empresa",
       "short": "Empresa"
+    }
+  },
+  "internalRequests": {
+    "action": "Abrir solicitud a otro producto",
+    "panel": {
+      "title": "Solicitudes a otros productos",
+      "count": "{count} abierta de {total} | {count} abiertas de {total}",
+      "open": "Abrir solicitud",
+      "stale": "No pudimos actualizar las solicitudes: lo que ves puede no estar al día."
+    },
+    "state": {
+      "WAITING_REQUESTER": "Esperando tu respuesta",
+      "DISCARDED": "Descartada"
+    },
+    "card": {
+      "label": "Solicitud {number} a {product}",
+      "opened": "Abierta por {name} · hace {time}",
+      "thread": "Conversación con {product}",
+      "notesHidden": "Las notas internas de {product} no se muestran aquí.",
+      "earlierOmitted": "Se muestran los mensajes más recientes; los anteriores están en el ticket.",
+      "noMessages": "Aún no hay mensajes en esta conversación.",
+      "interlocutor": "Responde a {product} quien tiene asignado {number}: {name}. Si se reasigna el ticket, el hilo pasa a la nueva persona."
+    },
+    "composer": {
+      "label": "Mensaje a {product}",
+      "hint": "Lo recibe el equipo de {product}. {customer} (cliente) no lo ve.",
+      "send": "Enviar a {product}"
+    },
+    "open": {
+      "title": "Abrir solicitud a otro producto",
+      "submit": "Abrir solicitud",
+      "loading": "Cargando los productos…",
+      "noTargets": "Ningún otro producto recibe solicitudes internas todavía. Lo activa quien administra el producto en su configuración.",
+      "product": "Producto",
+      "chooseProduct": "Elige un producto",
+      "productHelp": "Solo aparecen los productos que reciben solicitudes internas.",
+      "topic": "Tema (opcional)",
+      "noTopic": "Sin tema",
+      "subject": "Asunto",
+      "description": "Descripción",
+      "scope": "{product} recibe solo lo que escribes aquí y una referencia a {number}. No se copian mensajes, notas, adjuntos ni datos del cliente. Tú quedas como solicitante."
+    },
+    "origin": {
+      "text": "Solicitud interna desde {number} · {product} · Responde: {name}"
+    },
+    "toast": {
+      "opened": "Se abrió la solicitud {number}.",
+      "sent": "Mensaje enviado a {product}."
     }
   },
   "profile": {

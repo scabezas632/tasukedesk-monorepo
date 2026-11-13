@@ -156,6 +156,6 @@ describe('the notices of an internal request', () => {
     } finally {
       setLocale('es');
     }
-    expect(ticketPathOf({ ticketId: 't1', kind })).toBe('/inbox/t1');
+    expect(ticketPathOf({ ticketId: 't1', kind })).toBe('/inbox/t1#internal-requests');
   });
 });

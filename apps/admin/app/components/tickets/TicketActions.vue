@@ -26,8 +26,10 @@ const props = withDefaults(
     canRelate?: boolean;
     /** «Responder a los relacionados» (ADR-0076 §8): the owner help desk, on a ticket with related tickets that takes replies. */
     canReplyRelated?: boolean;
+    /** «Abrir solicitud a otro producto» (ADR-0110 §2): any ticket the agent reads, except a closed or discarded one (`canOpenInternalRequest`). */
+    canOpenInternalRequest?: boolean;
   }>(),
-  { canLink: false, canRelate: false, canReplyRelated: false },
+  { canLink: false, canRelate: false, canReplyRelated: false, canOpenInternalRequest: false },
 );
 const emit = defineEmits<{
   discard: [reason: 'SPAM' | 'AUTOMATED' | 'NOT_SUPPORT'];
@@ -36,6 +38,7 @@ const emit = defineEmits<{
   link: [];
   relate: [];
   'reply-related': [];
+  'open-internal-request': [];
   'toggle-survey-suppress': [];
 }>();
 const { t } = useI18n();
@@ -48,7 +51,7 @@ const reason = ref('');
 const reasonOptions = computed(() => (['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const).map((value) => ({ value, label: t(`tickets.discard.reason.${value}`) })));
 const canRestoreNow = computed(() => props.capabilities.restore && props.ticket.discard !== null && !restoreDeadline(props.ticket.discard.discardedAt, props.now).expired);
 /** The menu is there only when it holds something: on a phone the bar keeps its room for the way back and the arrows. */
-const hasMore = computed(() => props.canLink || props.canRelate || props.canReplyRelated || props.capabilities.discard || props.capabilities.surveySuppress || canRestoreNow.value);
+const hasMore = computed(() => props.canLink || props.canRelate || props.canReplyRelated || props.canOpenInternalRequest || props.capabilities.discard || props.capabilities.surveySuppress || canRestoreNow.value);
 
 function askDiscard(close: () => void): void {
   close();
@@ -68,6 +71,11 @@ function askRelate(close: () => void): void {
 function askReplyRelated(close: () => void): void {
   close();
   emit('reply-related');
+}
+
+function askInternalRequest(close: () => void): void {
+  close();
+  emit('open-internal-request');
 }
 
 function askRestore(close: () => void): void {
@@ -147,6 +155,15 @@ function cancelDiscard(): void {
             @click="askReplyRelated(close)"
           >
             {{ t('tickets.related.replyAll') }}
+          </UiButton>
+          <UiButton
+            v-if="canOpenInternalRequest"
+            variant="quiet"
+            data-part="open-internal-request"
+            :disabled="busy"
+            @click="askInternalRequest(close)"
+          >
+            {{ t('internalRequests.action') }}
           </UiButton>
           <UiButton
             v-if="capabilities.surveySuppress"

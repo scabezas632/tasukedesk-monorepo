@@ -72,8 +72,12 @@ const ESCALATION_KINDS: ReadonlySet<string> = new Set([
   'ESCALATION_RELEASED',
 ]);
 
-/** Where a notice takes the agent: its ticket in the inbox; an escalation notice, the ticket with its escalations in view. */
-export const ticketPathOf = (notice: Pick<AgentNotification, 'ticketId' | 'kind'>): string => ticketPath(notice.ticketId, { escalations: ESCALATION_KINDS.has(notice.kind) });
+/** ADR-0110 §3, §5: a request of the ticket to another product was answered or resolved; the notice opens the ORIGIN ticket with its requests in view. */
+const INTERNAL_REQUEST_KINDS: ReadonlySet<string> = new Set(['INTERNAL_REQUEST_REPLIED', 'INTERNAL_REQUEST_RESOLVED']);
+
+/** Where a notice takes the agent: its ticket in the inbox; an escalation notice, the ticket with its escalations in view; an internal request notice, with its requests in view. */
+export const ticketPathOf = (notice: Pick<AgentNotification, 'ticketId' | 'kind'>): string =>
+  ticketPath(notice.ticketId, { escalations: ESCALATION_KINDS.has(notice.kind), internalRequests: INTERNAL_REQUEST_KINDS.has(notice.kind) });
 
 /** Whether the unread count grew from a count the bell already knew: only news is announced, never the first read of a page load. */
 export const grewFrom = (before: number | null, after: number | null): boolean => before !== null && after !== null && after > before;

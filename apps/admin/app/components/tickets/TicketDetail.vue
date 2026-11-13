@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
-import type { AgentMe, Attachment, CommonReply, MessageBodyFormat } from '@tasuke/sdk';
+import type { AgentMe, Attachment, CommonReply, MessageBodyFormat, TicketDependency, TicketDependencyOrigin } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { UNKNOWN, cellText } from '../../utils/directory';
 import { canLinkTicket } from '../../utils/escalations';
@@ -43,6 +43,9 @@ import EscalationsPanel from '../escalations/EscalationsPanel.vue';
 import RelatedTicketsSection from './RelatedTicketsSection.vue';
 import CommonReplyDialog from './CommonReplyDialog.vue';
 import { canRelateTickets } from '../../utils/ticket-relations';
+import { canOpenInternalRequest } from '../../utils/internal-requests';
+import InternalRequestsPanel from '../internal-requests/InternalRequestsPanel.vue';
+import DependencyOriginNotice from '../internal-requests/DependencyOriginNotice.vue';
 
 /**
  * The open ticket: the top bar (the way back, the ticket's actions, the arrows), the header with each fact changed in place (`TicketFields`) and the selector of the «Actividad» area, the activity (ADR-0067: the conversation, the history or both), the reply to the customer (owner team only, with its undo window) and the internal note composer. It owns no rule: what is offered comes from `capabilitiesOf` and the workflow
@@ -50,8 +53,8 @@ import { canRelateTickets } from '../../utils/ticket-relations';
  * `workflows` is the page's loader of workflow versions, shared with the board so a version is read once per page; without it the detail reads its own.
  */
 const props = withDefaults(
-  defineProps<{ ticketId: string; me: AgentMe; lookup: Lookup; now: number; canGoPrevious: boolean; canGoNext: boolean; showBack: boolean; focusEscalations?: boolean; workflows?: WorkflowVersions; canExpand?: boolean; expanded?: boolean; refreshDirectory?: () => Promise<unknown> }>(),
-  { focusEscalations: false, workflows: undefined, canExpand: false, expanded: false, refreshDirectory: () => Promise.resolve() },
+  defineProps<{ ticketId: string; me: AgentMe; lookup: Lookup; now: number; canGoPrevious: boolean; canGoNext: boolean; showBack: boolean; focusEscalations?: boolean; focusInternalRequests?: boolean; workflows?: WorkflowVersions; canExpand?: boolean; expanded?: boolean; refreshDirectory?: () => Promise<unknown> }>(),
+  { focusEscalations: false, focusInternalRequests: false, workflows: undefined, canExpand: false, expanded: false, refreshDirectory: () => Promise.resolve() },
 );
 /**
  * `back` leaves the ticket: the back button where the ticket replaces the list, the close button where it sits beside it (both do what Escape does on the page). `expand` asks the page
@@ -201,6 +204,32 @@ watch(
 );
 
 const ticket = computed(() => store.state.ticket);
+/**
+ * ADR-0110: the requests of the ticket to other products (their panel holds them; «Abrir solicitud a otro producto» is also an action of the ticket), the open ones for the warning
+ * before resolving, and, on a ticket that came from another one (INTERNAL), where it came from and who answers for it.
+ */
+const internalRequests = useTemplateRef<{ openRequest: () => void }>('internalRequests');
+const openDependencies = ref<TicketDependency[]>([]);
+const canOpenRequest = computed(() => ticket.value !== undefined && canOpenInternalRequest(ticket.value));
+const dependencyOrigin = ref<TicketDependencyOrigin['origin']>(null);
+let originRequest = 0;
+watch(
+  () => (ticket.value?.source === 'INTERNAL' ? ticket.value.id : undefined),
+  async (id) => {
+    const mine = ++originRequest;
+    dependencyOrigin.value = null;
+    if (id === undefined) return;
+    try {
+      const answer = await api<TicketDependencyOrigin | undefined>(`/api/tickets/${encodeURIComponent(id)}/dependency-origin`);
+      if (mine === originRequest) dependencyOrigin.value = answer?.origin ?? null;
+    } catch {
+      // Where it came from is a courtesy of the header: the ticket works without it.
+    }
+  },
+  { immediate: true },
+);
+/** The agent of the origin product who wrote a requester message: the interlocutor the origin names, when it is them. */
+const requesterAgentName = (agentId: string): string | undefined => (dependencyOrigin.value?.interlocutor.agentId === agentId ? dependencyOrigin.value.interlocutor.displayName : undefined);
 const automationRuleName = useAutomationRuleNames(computed(() => ticket.value?.productId), activityRevision);
 /** ADR-0102 §5.4: the zone of the product's SLA calendar, for the header's dual-time hint. */
 const productZone = useProductCalendarZone(computed(() => ticket.value?.productId));
@@ -419,7 +448,9 @@ const onTouchEnd = (event: TouchEvent): void => {
         @escalate="escalations?.openEscalate()"
         @link="escalations?.openLink()"
         @relate="related?.openRelate()"
+        :can-open-internal-request="canOpenRequest"
         @reply-related="replyingRelated = true"
+        @open-internal-request="internalRequests?.openRequest()"
       />
       <!-- ADR-0068: «Ampliar» / «Reducir», a word that says what pressing it does; only on a wide screen, so the one-row bar of a phone does not grow. -->
       <UiButton
@@ -534,6 +565,10 @@ const onTouchEnd = (event: TouchEvent): void => {
           @transition="(statusId) => store.transition(statusId, moves.find((move) => move.statusId === statusId)?.name ?? '')"
         />
       </TicketHeader>
+      <DependencyOriginNotice
+        v-if="dependencyOrigin"
+        :origin="dependencyOrigin"
+      />
       <UiNotice
         v-if="store.state.stale"
         tone="warning"
@@ -601,6 +636,14 @@ const onTouchEnd = (event: TouchEvent): void => {
         @changed="escalationChanged"
         @open-count="(count) => (openEscalations = count)"
       />
+      <InternalRequestsPanel
+        ref="internalRequests"
+        :ticket="ticket"
+        :lookup="lookup"
+        :focus="focusInternalRequests"
+        @changed="relationChanged"
+        @open-dependencies="(open) => (openDependencies = open)"
+      />
       <RelatedTicketsSection
         ref="related"
         :ticket="ticket"
@@ -648,6 +691,7 @@ const onTouchEnd = (event: TouchEvent): void => {
               :facts="facts"
               :contact-id="ticket.contact.contactId"
               :automation-rule-name="automationRuleName"
+              :requester-agent-name="requesterAgentName"
               @split="askSplit"
               @undo="undoReply"
               @resend="resendReply"

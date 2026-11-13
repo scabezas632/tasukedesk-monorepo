@@ -684,6 +684,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
       :can-expand="wide"
       :expanded="expanded"
       :focus-escalations="route.hash === '#escalations'"
+      :focus-internal-requests="route.hash === '#internal-requests'"
       :workflows="workflows"
       :refresh-directory="refreshDirectory"
       @changed="refreshQueue()"

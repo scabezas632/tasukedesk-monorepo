@@ -20,6 +20,13 @@ describe('the conversation', () => {
     expect(articles.map((a) => a.find('[data-part="author"]').text())).toEqual(['Jane Customer', 'Ada Agent', 'Bruno Baja']);
   });
 
+  // ADR-0110 §5: on an INTERNAL ticket the requester's messages are written by an agent of the origin product, and signed by them.
+  it('signs a requester message with the agent who wrote it, named by the directory or else by the origin of the request', () => {
+    const requester = (id: string, agentId: string) => ({ ...ticket().messages[0]!, id, writtenByAgentId: agentId });
+    const wrapper = make({ messages: [requester('r1', 'a2'), requester('r2', 'outsider'), requester('r3', 'gone')], requesterAgentName: (id: string) => (id === 'outsider' ? 'Olga Origen' : undefined) });
+    expect(wrapper.findAll('article').map((a) => a.find('[data-part="author"]').text())).toEqual(['Bruno Baja', 'Olga Origen', 'Jane Customer']);
+  });
+
   it('draws an internal note with its own surface, the label and the words that say it does not reach the customer', () => {
     const note = make().findAll('article')[1]!;
     expect(note.classes()).toContain('note');

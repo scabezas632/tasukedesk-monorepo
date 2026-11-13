@@ -47,6 +47,8 @@ const props = withDefaults(
     /** «Todo»: the facts of the history to place among the messages, in the order the API gave them; none in «Conversación». */
     facts?: readonly TicketActivityEntry[];
     automationRuleName?: (id: string) => string | undefined;
+    /** ADR-0110 §5: the name of an agent of the origin product who wrote as the requester of an INTERNAL ticket, when this product's directory does not know them. */
+    requesterAgentName?: (agentId: string) => string | undefined;
     /** The customer of the ticket, to name them in a fact. */
     contactId?: string;
     /** The product of the ticket: a reply's signature shows the images of that product's signature (ADR-0087 §5); without it they show their words. */
@@ -167,7 +169,10 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
     const name = props.automationRuleName?.(by.id);
     return name === undefined ? t('tickets.activity.actor.AUTOMATION') : t('tickets.activity.actor.automationRule', { name });
   }
-  return by.type === 'CONTACT' ? contactName : cellText(by.id, lookup.agentName(by.id));
+  if (by.type !== 'CONTACT') return cellText(by.id, lookup.agentName(by.id));
+  // ADR-0110 §5: on an INTERNAL ticket an agent of the origin product writes as the requester; the directory of this product may not know them, the origin of the request may.
+  const writer = message.writtenByAgentId;
+  return writer === undefined ? contactName : (lookup.agentName(writer) ?? props.requesterAgentName?.(writer) ?? contactName);
 };
 /** Whether the agent reading wrote the message: only an agent by id can be (an imported author never is). */
 const writtenByMe = (message: Message, meId: string | undefined): boolean => message.author.type === 'AGENT' && message.author.id === meId;

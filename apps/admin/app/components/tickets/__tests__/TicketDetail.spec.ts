@@ -14,6 +14,7 @@ import TicketActions from '../TicketActions.vue';
 import TicketDetail from '../TicketDetail.vue';
 import { fieldOf, textOf, write } from './editor-helpers';
 import { NOW, lookup, stubWorkspace, ticket } from './fixtures';
+import { dependency } from '../../internal-requests/__tests__/fixtures';
 
 stubWorkspace();
 
@@ -39,6 +40,9 @@ let holdSubject: Promise<void> | undefined;
 let cache: ReturnType<typeof createTicketCache<ReturnType<typeof ticket>>>;
 /** What changed on a ticket behind the agent's back: the fake API answers with it from the next read on. */
 let changedOnServer: Record<string, Parameters<typeof ticket>[0]> = {};
+/** ADR-0110: the requests of a ticket to other products, and where an INTERNAL ticket came from, as the fake API answers them. */
+let dependencies: unknown[] = [];
+let origin: unknown = null;
 
 const IMAGE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e6f';
 const FILE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e70';
@@ -58,6 +62,8 @@ function installApi(): void {
   holdSubject = undefined;
   undoneFiles = undefined;
   changedOnServer = {};
+  dependencies = [];
+  origin = null;
   const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }), tk7: ticket({ id: 'tk7', number: 'IBU-7', messages: [...ticket().messages, scheduledReply] }), tk8: ticket({ id: 'tk8', number: 'IBU-8', reviewAutomationRules: true }), tk9: ticket({ id: 'tk9', number: 'IBU-9', productAccess: true, statusCategory: 'CLOSED', tagIds: ['tg-churn'] }), tk0: ticket({ id: 'tk0', number: 'IBU-10', mailboxReadOnly: true }) };
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
     calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }) });
@@ -72,6 +78,9 @@ function installApi(): void {
     if (url.endsWith('/topic') && failing.topic !== undefined) return Promise.reject(failing.topic);
     const match = /^\/api\/tickets\/(tk\d)$/.exec(url);
     if (match?.[1] !== undefined) return match[1] === failing.ticket ? Promise.reject(new Error('down')) : Promise.resolve({ ...tickets[match[1]], ...changedOnServer[match[1]] });
+    if (url.endsWith('/dependencies')) return Promise.resolve({ items: dependencies });
+    if (url.endsWith('/dependency-origin')) return Promise.resolve({ origin });
+    if (url === '/api/internal-request-targets') return Promise.resolve({ items: [] });
     if (url.includes('/workflow-versions/')) return Promise.resolve({ transitions: [] });
     if (url.endsWith('/split')) return Promise.resolve({ id: 'new', number: 'IBU-9' });
     if (url.endsWith('/notes') && failing.note !== undefined) return Promise.reject(failing.note);
@@ -1282,6 +1291,42 @@ describe('the «Actividad» area in place of the conversation (ADR-0067 §1, §9
     await flushPromises();
     expect(wrapper.get('.detail__switch').find('[role="radiogroup"]').exists()).toBe(true);
     expect(wrapper.get('[role="radio"]').attributes('aria-controls')).toBe(wrapper.get('[data-part="activity"]').attributes('id'));
+    wrapper.unmount();
+  });
+});
+
+// ADR-0110: the requests of the ticket to other products, and where a dependent ticket came from.
+describe('the internal requests of the ticket', () => {
+  it('shows a card for each request of the ticket to another product, and offers to open one from «Más acciones»', async () => {
+    dependencies = [dependency()];
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(wrapper.get('#internal-requests [data-dependency-id="dep1"]').text()).toContain('TI-4');
+    await wrapper.get('[data-part="more-actions"]').trigger('click');
+    await wrapper.get('[data-part="menu-panel"] [data-part="open-internal-request"]').trigger('click');
+    await flushPromises();
+    expect(calls.some((call) => call.url === '/api/internal-request-targets')).toBe(true);
+    expect(document.body.querySelector('dialog[open]')?.textContent).toContain(es.internalRequests.open.title);
+    wrapper.unmount();
+  });
+
+  it('says where an INTERNAL ticket came from and signs its requester messages with the agent who wrote them', async () => {
+    origin = { number: 'IBU-77', productId: 'p0', productName: 'Implementaciones', interlocutor: { agentId: 'x9', displayName: 'Olga Origen' }, ticket: null };
+    changedOnServer = { tk1: { source: 'INTERNAL', messages: [{ ...ticket().messages[0]!, writtenByAgentId: 'x9' }] } };
+    cache.invalidate('tk1');
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(calls.some((call) => call.url === '/api/tickets/tk1/dependency-origin')).toBe(true);
+    expect(wrapper.get('[data-part="dependency-origin"]').text()).toContain('Solicitud interna desde IBU-77 · Implementaciones · Responde: Olga Origen');
+    expect(wrapper.get('article [data-part="author"]').text()).toBe('Olga Origen');
+    wrapper.unmount();
+  });
+
+  it('asks nothing about an origin for a ticket that did not come from another one', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(calls.some((call) => call.url.endsWith('/dependency-origin'))).toBe(false);
+    expect(wrapper.find('[data-part="dependency-origin"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

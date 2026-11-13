@@ -136,6 +136,8 @@
     "TRANSITION_VALIDATION_FAILED": "This move cannot be made now: a condition of the workflow is not met, for example there are open escalations.",
     "TICKET_HAS_OPEN_DEPENDENCIES": "The ticket has open requests to other products: to resolve it anyway, change its status from the ticket and confirm it.",
     "INVALID_TRANSITION": "The workflow of this ticket no longer allows this move.",
+    "INTERNAL_REQUEST_TARGET_NOT_AVAILABLE": "That product no longer receives internal requests. Choose another one.",
+    "INTERNAL_REQUEST_REPLY_NOT_ALLOWED": "Only the assignee of the origin ticket answers. To have someone else answer, reassign the ticket.",
     "TICKET_LIST_NOT_ALLOWED": "You do not have access to the inbox of this product.",
     "INVALID_TICKET_QUERY": "The filters are not valid. Clear them and try again.",
     "INVALID_SEARCH_TEXT": "Type from 3 to 200 characters to search.",
@@ -5097,6 +5099,54 @@
     "company": {
       "listLabel": "Company tags",
       "short": "Company"
+    }
+  },
+  "internalRequests": {
+    "action": "Open a request to another product",
+    "panel": {
+      "title": "Requests to other products",
+      "count": "{count} open of {total} | {count} open of {total}",
+      "open": "Open a request",
+      "stale": "We could not refresh the requests: what you see may be out of date."
+    },
+    "state": {
+      "WAITING_REQUESTER": "Waiting for your answer",
+      "DISCARDED": "Discarded"
+    },
+    "card": {
+      "label": "Request {number} to {product}",
+      "opened": "Opened by {name} · {time} ago",
+      "thread": "Conversation with {product}",
+      "notesHidden": "Internal notes of {product} are not shown here.",
+      "earlierOmitted": "The latest messages are shown; earlier ones are in the ticket.",
+      "noMessages": "There are no messages in this conversation yet.",
+      "interlocutor": "The assignee of {number} answers {product}: {name}. If the ticket is reassigned, the thread passes to the new person."
+    },
+    "composer": {
+      "label": "Message to {product}",
+      "hint": "The {product} team receives it. {customer} (customer) does not see it.",
+      "send": "Send to {product}"
+    },
+    "open": {
+      "title": "Open a request to another product",
+      "submit": "Open request",
+      "loading": "Loading the products…",
+      "noTargets": "No other product receives internal requests yet. Whoever administers a product turns it on in its configuration.",
+      "product": "Product",
+      "chooseProduct": "Choose a product",
+      "productHelp": "Only the products that receive internal requests are listed.",
+      "topic": "Topic (optional)",
+      "noTopic": "No topic",
+      "subject": "Subject",
+      "description": "Description",
+      "scope": "{product} receives only what you write here and a reference to {number}. No messages, notes, attachments or customer data are copied. You stay as the requester."
+    },
+    "origin": {
+      "text": "Internal request from {number} · {product} · Answers: {name}"
+    },
+    "toast": {
+      "opened": "Request {number} opened.",
+      "sent": "Message sent to {product}."
     }
   },
   "profile": {
