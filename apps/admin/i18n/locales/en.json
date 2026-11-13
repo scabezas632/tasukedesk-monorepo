@@ -5133,7 +5133,17 @@
     },
     "card": {
       "label": "Request {number} to {product}",
-      "opened": "Opened by {name} · {time} ago",
+      "opened": "Opened by {name} · {time} ago"
+    },
+    "tabs": {
+      "label": "Conversations of the ticket",
+      "customer": "Customer",
+      "waiting": "Waiting"
+    },
+    "tab": {
+      "band": "{product} · {subject} · opened by {name} {time} ago. The customer does not see this tab.",
+      "bandNoSubject": "{product} · opened by {name} {time} ago. The customer does not see this tab.",
+      "bandUnreadable": "{number} · {product}. The customer does not see this tab.",
       "thread": "Conversation with {product}",
       "notesHidden": "Internal notes of {product} are not shown here.",
       "earlierOmitted": "The latest messages are shown; earlier ones are in the ticket.",
@@ -5141,8 +5151,8 @@
       "interlocutor": "The assignee of {number} answers {product}: {name}. If the ticket is reassigned, the thread passes to the new person."
     },
     "composer": {
-      "label": "Message to {product}",
-      "hint": "The {product} team receives it. {customer} (customer) does not see it.",
+      "label": "Message to {product} · the customer does not see it",
+      "you": "You answer because {number} is assigned to you.",
       "send": "Send to {product}"
     },
     "open": {

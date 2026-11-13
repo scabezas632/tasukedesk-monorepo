@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
 import type { AgentMe, Attachment, CommonReply, MessageBodyFormat, TicketDependency, TicketDependencyOrigin } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { UNKNOWN, cellText } from '../../utils/directory';
@@ -43,11 +43,15 @@ import EscalationsPanel from '../escalations/EscalationsPanel.vue';
 import RelatedTicketsSection from './RelatedTicketsSection.vue';
 import CommonReplyDialog from './CommonReplyDialog.vue';
 import { canRelateTickets } from '../../utils/ticket-relations';
-import { asksDependencyConfirmation, canOpenInternalRequest, openDependencyLines } from '../../utils/internal-requests';
+import { asksDependencyConfirmation, canOpenInternalRequest, openDependencyLines, openerName } from '../../utils/internal-requests';
+import { CUSTOMER_TAB, NOTICE_HASH, hashOfTab, requestHash, tabOfHash, waitsOnThisSide } from '../../utils/conversation-tabs';
 import type { OpenDependencyLine } from '../../utils/internal-requests';
 import OpenDependenciesDialog from '../internal-requests/OpenDependenciesDialog.vue';
 import InternalRequestsPanel from '../internal-requests/InternalRequestsPanel.vue';
 import DependencyOriginNotice from '../internal-requests/DependencyOriginNotice.vue';
+import ConversationTabs from '../internal-requests/ConversationTabs.vue';
+import type { ConversationTab } from '../internal-requests/ConversationTabs.vue';
+import InternalRequestTab from '../internal-requests/InternalRequestTab.vue';
 
 /**
  * The open ticket: the top bar (the way back, the ticket's actions, the arrows), the header with each fact changed in place (`TicketFields`) and the selector of the «Actividad» area, the activity (ADR-0067: the conversation, the history or both), the reply to the customer (owner team only, with its undo window) and the internal note composer. It owns no rule: what is offered comes from `capabilitiesOf` and the workflow
@@ -55,14 +59,15 @@ import DependencyOriginNotice from '../internal-requests/DependencyOriginNotice.
  * `workflows` is the page's loader of workflow versions, shared with the board so a version is read once per page; without it the detail reads its own.
  */
 const props = withDefaults(
-  defineProps<{ ticketId: string; me: AgentMe; lookup: Lookup; now: number; canGoPrevious: boolean; canGoNext: boolean; showBack: boolean; focusEscalations?: boolean; focusInternalRequests?: boolean; workflows?: WorkflowVersions; canExpand?: boolean; expanded?: boolean; refreshDirectory?: () => Promise<unknown> }>(),
-  { focusEscalations: false, focusInternalRequests: false, workflows: undefined, canExpand: false, expanded: false, refreshDirectory: () => Promise.resolve() },
+  defineProps<{ ticketId: string; me: AgentMe; lookup: Lookup; now: number; canGoPrevious: boolean; canGoNext: boolean; showBack: boolean; focusEscalations?: boolean; conversationHash?: string; workflows?: WorkflowVersions; canExpand?: boolean; expanded?: boolean; refreshDirectory?: () => Promise<unknown> }>(),
+  { focusEscalations: false, conversationHash: '', workflows: undefined, canExpand: false, expanded: false, refreshDirectory: () => Promise.resolve() },
 );
 /**
  * `back` leaves the ticket: the back button where the ticket replaces the list, the close button where it sits beside it (both do what Escape does on the page). `expand` asks the page
  * to widen the ticket over the whole workspace or to return it to the side panel (ADR-0068 §1); the page offers it on a wide screen only (`canExpand`) and says when it is widened.
+ * `update:conversationHash` asks the page to write the hash of the selected conversation tab (ADR-0110 §5), which comes back as `conversationHash`.
  */
-const emit = defineEmits<{ changed: []; navigate: [direction: 'next' | 'previous']; back: []; expand: [full: boolean] }>();
+const emit = defineEmits<{ changed: []; navigate: [direction: 'next' | 'previous']; back: []; expand: [full: boolean]; 'update:conversationHash': [hash: string] }>();
 const { t, te } = useI18n();
 const api = useApi();
 
@@ -210,8 +215,65 @@ const ticket = computed(() => store.state.ticket);
  * ADR-0110: the requests of the ticket to other products (their panel holds them; «Abrir solicitud a otro producto» is also an action of the ticket), the open ones for the warning
  * before resolving, and, on a ticket that came from another one (INTERNAL), where it came from and who answers for it.
  */
-const internalRequests = useTemplateRef<{ openRequest: () => void }>('internalRequests');
+const internalRequests = useTemplateRef<{ openRequest: () => void; send: (dependency: TicketDependency, body: string) => Promise<boolean> }>('internalRequests');
 const openDependencies = ref<TicketDependency[]>([]);
+/**
+ * ADR-0110 §5: the conversations of the ticket as tabs of its activity, «Cliente» and one per request, once the panel has read them. The selected one is in the address hash
+ * (`conversationHash`), applied once per ticket and per hash, so a reload or the way back keeps it; the notices' hash selects the request that waits on this side, focused, and is
+ * replaced by that tab's. Every tab stays mounted (`v-show`), so a draft in any composer survives a switch.
+ */
+const dependencies = ref<TicketDependency[]>([]);
+const dependenciesRead = ref(false);
+const conversation = ref<string>(CUSTOMER_TAB);
+const conversationsId = useId();
+const conversationTab = (id: string): string => `${conversationsId}-tab-${id}`;
+const conversationPanel = (id: string): string => `${conversationsId}-panel-${id}`;
+const activeConversation = computed(() => (dependencies.value.some((dependency) => dependency.ticketId === conversation.value) ? conversation.value : CUSTOMER_TAB));
+const conversationTabs = computed((): ConversationTab[] => [
+  { id: CUSTOMER_TAB, label: t('internalRequests.tabs.customer') },
+  ...dependencies.value.map((dependency) => ({ id: dependency.ticketId, label: dependency.number, number: true, waiting: waitsOnThisSide(dependency) })),
+]);
+let hashApplied = false;
+async function applyConversationHash(): Promise<void> {
+  if (hashApplied || !dependenciesRead.value) return;
+  hashApplied = true;
+  const hash = props.conversationHash;
+  const tab = tabOfHash(hash, dependencies.value);
+  conversation.value = tab;
+  if (hash !== NOTICE_HASH || tab === CUSTOMER_TAB) return;
+  emit('update:conversationHash', requestHash(tab));
+  await nextTick();
+  const selected = document.getElementById(conversationTab(tab));
+  selected?.scrollIntoView?.({ block: 'start' });
+  selected?.focus({ preventScroll: true });
+}
+function dependenciesChanged(items: TicketDependency[]): void {
+  dependencies.value = items;
+  dependenciesRead.value = true;
+  void applyConversationHash();
+}
+function selectConversation(tab: string): void {
+  conversation.value = tab;
+  hashApplied = true;
+  emit('update:conversationHash', hashOfTab(tab, props.conversationHash));
+}
+watch(
+  () => props.conversationHash,
+  () => {
+    hashApplied = false;
+    void applyConversationHash();
+  },
+);
+watch(
+  () => props.ticketId,
+  () => {
+    dependencies.value = [];
+    dependenciesRead.value = false;
+    conversation.value = CUSTOMER_TAB;
+    hashApplied = false;
+  },
+);
+const sendToRequest = (dependency: TicketDependency) => (body: string): Promise<boolean> => internalRequests.value?.send(dependency, body) ?? Promise.resolve(false);
 const canOpenRequest = computed(() => ticket.value !== undefined && canOpenInternalRequest(ticket.value));
 const dependencyOrigin = ref<TicketDependencyOrigin['origin']>(null);
 let originRequest = 0;
@@ -676,8 +738,8 @@ const onTouchEnd = (event: TouchEvent): void => {
         ref="internalRequests"
         :ticket="ticket"
         :lookup="lookup"
-        :focus="focusInternalRequests"
         @changed="relationChanged"
+        @dependencies="dependenciesChanged"
         @open-dependencies="(open) => (openDependencies = open)"
       />
       <RelatedTicketsSection
@@ -690,6 +752,22 @@ const onTouchEnd = (event: TouchEvent): void => {
       />
       </div>
       <div class="detail__main">
+      <!-- ADR-0110 §5: with requests to other products, the conversations are tabs: the customer's (the activity and its composers) and one per request. -->
+      <ConversationTabs
+        v-if="dependencies.length > 0"
+        :tabs="conversationTabs"
+        :model-value="activeConversation"
+        :label="t('internalRequests.tabs.label')"
+        :base="conversationsId"
+        @update:model-value="selectConversation"
+      />
+      <div
+        v-show="activeConversation === CUSTOMER_TAB"
+        :id="dependencies.length > 0 ? conversationPanel(CUSTOMER_TAB) : undefined"
+        class="detail__conversation"
+        :role="dependencies.length > 0 ? 'tabpanel' : undefined"
+        :aria-labelledby="dependencies.length > 0 ? conversationTab(CUSTOMER_TAB) : undefined"
+      >
       <!-- The tabs sit right on what they control, under the header, its notices and the escalations. -->
       <div class="detail__switch">
         <ActivityViewSwitch
@@ -798,6 +876,25 @@ const onTouchEnd = (event: TouchEvent): void => {
         >
           {{ t('tickets.composer.openNote') }}
         </UiButton>
+      </div>
+      </div>
+      <div
+        v-for="dependency in dependencies"
+        v-show="activeConversation === dependency.ticketId"
+        :id="conversationPanel(dependency.ticketId)"
+        :key="dependency.ticketId"
+        class="detail__conversation"
+        role="tabpanel"
+        :aria-labelledby="conversationTab(dependency.ticketId)"
+      >
+        <InternalRequestTab
+          :dependency="dependency"
+          :opener-name="openerName(dependency, lookup)"
+          :origin-number="ticket.number"
+          :origin-product-name="productName"
+          :now="now"
+          :send="sendToRequest(dependency)"
+        />
       </div>
       </div>
       </div>
@@ -942,6 +1039,14 @@ const onTouchEnd = (event: TouchEvent): void => {
   padding: var(--space-4);
   background: var(--color-ground);
   border-top: 1px solid var(--color-line);
+}
+
+/* One conversation of the ticket (ADR-0110 §5): it fills the rest of the scroll, so the canvas and the docked foot of the customer's stay where they were. */
+.detail__conversation {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
 }
 
 /* ADR-0068 §2: one column unless widened; the wrappers of the two columns are not boxes, so the side panel and the phone read as before. */

@@ -1170,8 +1170,9 @@ describe('the foot of the open ticket', () => {
   it('sits at the foot of the left column of the widened ticket, under the conversation', async () => {
     const wrapper = mount(TicketDetail, { props: { ticketId: 'tk1', me, lookup, now: NOW, canGoPrevious: true, canGoNext: true, showBack: false, canExpand: true, expanded: true }, attachTo: document.body });
     await flushPromises();
-    const main = wrapper.get('.detail__main');
-    expect([...main.element.children].at(-1)).toBe(wrapper.get('[data-part="compose-foot"]').element);
+    // The customer's conversation, which closes the left column (ADR-0110 §5: the request tabs, when there are any, follow it hidden).
+    const conversation = wrapper.get('.detail__main > .detail__conversation');
+    expect([...conversation.element.children].at(-1)).toBe(wrapper.get('[data-part="compose-foot"]').element);
     expect(wrapper.get('.detail__side').find('[data-part="compose-foot"]').exists()).toBe(false);
     wrapper.unmount();
   });
@@ -1305,6 +1306,87 @@ describe('the «Actividad» area in place of the conversation (ADR-0067 §1, §9
 
 // ADR-0110: the requests of the ticket to other products, and where a dependent ticket came from.
 describe('the internal requests of the ticket', () => {
+  const mountConversations = (conversationHash = '') =>
+    mount(TicketDetail, {
+      props: { ticketId: 'tk1', me, lookup, now: NOW, canGoPrevious: true, canGoNext: true, showBack: false, conversationHash },
+      attachTo: document.body,
+      global: { stubs: { NuxtLink } },
+    });
+  const tabs = (wrapper: ReturnType<typeof mountConversations>) => wrapper.findAll('[data-part="conversation-tabs"] [role="tab"]');
+  const selectedTab = (wrapper: ReturnType<typeof mountConversations>) => wrapper.get('[data-part="conversation-tabs"] [aria-selected="true"]').attributes('data-tab');
+  const requestPanel = (wrapper: ReturnType<typeof mountConversations>, id: string) => wrapper.get(`[role="tabpanel"] [data-dependency-id="${id}"]`).element.closest<HTMLElement>('[role="tabpanel"]')!;
+  const customerPanel = (wrapper: ReturnType<typeof mountConversations>) => wrapper.get('[data-part="activity"]').element.closest<HTMLElement>('[role="tabpanel"]')!;
+
+  it('has no tabs on a ticket without requests to other products', async () => {
+    const wrapper = mountConversations();
+    await flushPromises();
+    expect(wrapper.find('[data-part="conversation-tabs"]').exists()).toBe(false);
+    expect(wrapper.find('[role="tabpanel"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('puts each request in a tab beside the customer’s, and a selected tab shows its conversation instead and writes its hash', async () => {
+    dependencies = [dependency(), dependency({ ticketId: 'dep3', number: 'FAC-31', productName: 'FAC', statusCategory: 'OPEN' })];
+    const wrapper = mountConversations();
+    await flushPromises();
+    expect(tabs(wrapper).map((tab) => tab.text())).toEqual([es.internalRequests.tabs.customer, 'TI-4 Espera', 'FAC-31']);
+    expect(selectedTab(wrapper)).toBe('customer');
+    expect(customerPanel(wrapper).style.display).toBe('');
+    expect(requestPanel(wrapper, 'dep1').style.display).toBe('none');
+
+    await tabs(wrapper)[1]!.trigger('click');
+    expect(selectedTab(wrapper)).toBe('dep1');
+    expect(requestPanel(wrapper, 'dep1').style.display).toBe('');
+    expect(customerPanel(wrapper).style.display).toBe('none');
+    expect(wrapper.emitted('update:conversationHash')?.at(-1)).toEqual(['#internal-request-dep1']);
+    expect(requestPanel(wrapper, 'dep1').getAttribute('aria-labelledby')).toBe(tabs(wrapper)[1]!.attributes('id'));
+
+    await tabs(wrapper)[0]!.trigger('click');
+    expect(wrapper.emitted('update:conversationHash')?.at(-1)).toEqual(['']);
+    wrapper.unmount();
+  });
+
+  it('keeps the draft of each tab while the agent moves between them', async () => {
+    dependencies = [dependency()];
+    const wrapper = mountConversations();
+    await flushPromises();
+    await tabs(wrapper)[1]!.trigger('click');
+    await wrapper.get('[data-part="internal-request-composer"] textarea').setValue('A medio escribir');
+    await tabs(wrapper)[0]!.trigger('click');
+    await tabs(wrapper)[1]!.trigger('click');
+    expect((wrapper.get('[data-part="internal-request-composer"] textarea').element as HTMLTextAreaElement).value).toBe('A medio escribir');
+    wrapper.unmount();
+  });
+
+  it('sends the tab’s message to the dependent ticket', async () => {
+    dependencies = [dependency()];
+    const wrapper = mountConversations('#internal-request-dep1');
+    await flushPromises();
+    await wrapper.get('[data-part="internal-request-composer"] textarea').setValue('Desde la oficina');
+    await wrapper.get('[data-part="internal-request-composer"]').trigger('submit');
+    await flushPromises();
+    expect(calls.find((call) => call.method === 'POST')).toEqual({ url: '/api/tickets/tk1/dependencies/dep1/messages', method: 'POST', body: { body: 'Desde la oficina' } });
+    wrapper.unmount();
+  });
+
+  it('opens on the tab a reload’s hash names', async () => {
+    dependencies = [dependency(), dependency({ ticketId: 'dep3', number: 'FAC-31', statusCategory: 'OPEN' })];
+    const wrapper = mountConversations('#internal-request-dep3');
+    await flushPromises();
+    expect(selectedTab(wrapper)).toBe('dep3');
+    wrapper.unmount();
+  });
+
+  it('opens a notice on the request that waits on this side, focused, and writes that tab’s hash', async () => {
+    dependencies = [dependency({ ticketId: 'dep3', number: 'FAC-31', statusCategory: 'OPEN' }), dependency()];
+    const wrapper = mountConversations('#internal-requests');
+    await flushPromises();
+    expect(selectedTab(wrapper)).toBe('dep1');
+    expect(document.activeElement?.getAttribute('data-tab')).toBe('dep1');
+    expect(wrapper.emitted('update:conversationHash')?.at(-1)).toEqual(['#internal-request-dep1']);
+    wrapper.unmount();
+  });
+
   it('shows a card for each request of the ticket to another product, and offers to open one from «Más acciones»', async () => {
     dependencies = [dependency()];
     const wrapper = mountDetail('tk1');

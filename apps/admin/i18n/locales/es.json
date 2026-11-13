@@ -5133,7 +5133,17 @@
     },
     "card": {
       "label": "Solicitud {number} a {product}",
-      "opened": "Abierta por {name} · hace {time}",
+      "opened": "Abierta por {name} · hace {time}"
+    },
+    "tabs": {
+      "label": "Conversaciones del ticket",
+      "customer": "Cliente",
+      "waiting": "Espera"
+    },
+    "tab": {
+      "band": "{product} · {subject} · abierta por {name} hace {time}. El cliente no ve esta pestaña.",
+      "bandNoSubject": "{product} · abierta por {name} hace {time}. El cliente no ve esta pestaña.",
+      "bandUnreadable": "{number} · {product}. El cliente no ve esta pestaña.",
       "thread": "Conversación con {product}",
       "notesHidden": "Las notas internas de {product} no se muestran aquí.",
       "earlierOmitted": "Se muestran los mensajes más recientes; los anteriores están en el ticket.",
@@ -5141,8 +5151,8 @@
       "interlocutor": "Responde a {product} quien tiene asignado {number}: {name}. Si se reasigna el ticket, el hilo pasa a la nueva persona."
     },
     "composer": {
-      "label": "Mensaje a {product}",
-      "hint": "Lo recibe el equipo de {product}. {customer} (cliente) no lo ve.",
+      "label": "Mensaje a {product} · el cliente no lo ve",
+      "you": "Respondes tú porque tienes asignado {number}.",
       "send": "Enviar a {product}"
     },
     "open": {

@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import type { AgentTicketView, InternalRequestTarget, InternalRequestTargetList, OpenInternalRequestRequest, TicketDependency, TicketDependencyList, TicketOpened } from '@tasuke/sdk';
 import { useNow } from '../../composables/useNow';
 import type { Lookup } from '../../utils/directory';
-import { cellText } from '../../utils/directory';
-import { canOpenInternalRequest, isOpenDependency } from '../../utils/internal-requests';
+import { canOpenInternalRequest, isOpenDependency, openerName } from '../../utils/internal-requests';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
 import UiButton from '../ui/UiButton.vue';
@@ -16,16 +15,15 @@ import OpenInternalRequestDialog from './OpenInternalRequestDialog.vue';
 /**
  * «Solicitudes a otros productos» (ADR-0110 §4, §5), in the ticket: one card per dependency, read from the API, which says what the agent may see of each one and whether they are its
  * interlocutor. A ticket without dependencies shows nothing; «Abrir solicitud a otro producto» is also an action of the ticket that opens this panel's dialog (`openRequest`), so it opens
- * on a ticket whose panel is hidden. It reads the dependencies again after every change and tells the ticket (whose history gained a fact). `open-dependencies` says which ones are open,
- * for the warning before resolving (§3). `focus` brings it into view when the agent came for it (a notice of a reply or a resolution).
+ * on a ticket whose panel is hidden. It reads the dependencies again after every change and tells the ticket (whose history gained a fact). `dependencies` hands every one it read to
+ * the ticket, whose activity has a tab per request (their composers call `send`); `open-dependencies` says which ones are open, for the warning before resolving (§3).
  */
-const props = withDefaults(defineProps<{ ticket: AgentTicketView; lookup: Lookup; focus?: boolean }>(), { focus: false });
-const emit = defineEmits<{ changed: []; 'open-dependencies': [dependencies: TicketDependency[]] }>();
+const props = defineProps<{ ticket: AgentTicketView; lookup: Lookup }>();
+const emit = defineEmits<{ changed: []; dependencies: [dependencies: TicketDependency[]]; 'open-dependencies': [dependencies: TicketDependency[]] }>();
 const { t, te } = useI18n();
 const api = useApi();
 const now = useNow(60_000);
 const headingId = useId();
-const heading = useTemplateRef<HTMLElement>('heading');
 
 const items = ref<TicketDependency[]>([]);
 const status = ref<'loading' | 'ready' | 'error'>('loading');
@@ -44,6 +42,7 @@ async function load(ticketId: string, quietly = false): Promise<void> {
     items.value = answer?.items ?? [];
     status.value = 'ready';
     stale.value = false;
+    emit('dependencies', items.value);
   } catch (failure) {
     if (mine !== generation) return;
     error.value = failure;
@@ -141,20 +140,10 @@ watch(
 );
 
 const canOpen = computed(() => canOpenInternalRequest(props.ticket));
-const opener = (dependency: TicketDependency): string => cellText(dependency.openedBy, props.lookup.agentName(dependency.openedBy) ?? (dependency.interlocutor.agentId === dependency.openedBy ? dependency.interlocutor.displayName : undefined));
+const opener = (dependency: TicketDependency): string => openerName(dependency, props.lookup);
 const openCount = computed(() => items.value.filter(isOpenDependency).length);
 watch(items, (current) => emit('open-dependencies', current.filter(isOpenDependency)), { immediate: true });
-watch(
-  [() => props.focus, status],
-  async ([focus, current]) => {
-    if (!focus || current !== 'ready' || items.value.length === 0) return;
-    await nextTick();
-    heading.value?.scrollIntoView({ block: 'start' });
-    heading.value?.focus({ preventScroll: true });
-  },
-  { immediate: true },
-);
-defineExpose({ openRequest });
+defineExpose({ openRequest, send });
 </script>
 
 <template>
@@ -168,9 +157,7 @@ defineExpose({ openRequest });
     <div class="requests__head">
       <h3
         :id="headingId"
-        ref="heading"
         class="requests__title"
-        tabindex="-1"
       >
         {{ t('internalRequests.panel.title') }}
       </h3>
@@ -234,10 +221,7 @@ defineExpose({ openRequest });
         <InternalRequestCard
           :dependency="dependency"
           :opener-name="opener(dependency)"
-          :customer-name="ticket.contact.displayName"
           :now="now"
-          :busy="sending === dependency.ticketId"
-          :send="(body) => send(dependency, body)"
         />
       </li>
     </ul>

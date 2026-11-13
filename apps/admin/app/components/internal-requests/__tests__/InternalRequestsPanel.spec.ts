@@ -134,12 +134,21 @@ describe('the requests of a ticket to other products (ADR-0110)', () => {
     wrapper.unmount();
   });
 
+  it('tells the ticket every dependency it read, for the tabs of its conversations', async () => {
+    stored = [dependency(), dependency({ ticketId: 'dep3', number: 'TI-5', statusCategory: 'SOLVED', resolvedAt: '2026-10-08T11:30:00.000Z' })];
+    const wrapper = panel();
+    await flushPromises();
+    expect(wrapper.emitted('dependencies')?.at(-1)?.[0]).toEqual(stored);
+    wrapper.unmount();
+  });
+
+  const sendOf = (wrapper: ReturnType<typeof panel>) => (wrapper.vm as unknown as { send: (dependency: TicketDependency, body: string) => Promise<boolean> }).send;
+
   it('sends the interlocutor message to the dependent ticket and reads the conversation again', async () => {
     stored = [dependency()];
     const wrapper = panel();
     await flushPromises();
-    await wrapper.get('[data-part="internal-request-composer"] textarea').setValue('Desde la oficina');
-    await wrapper.get('[data-part="internal-request-composer"]').trigger('submit');
+    expect(await sendOf(wrapper)(dependency(), 'Desde la oficina')).toBe(true);
     await flushPromises();
     expect(calls.find((call) => call.method === 'POST')).toEqual({ url: '/api/tickets/tk1/dependencies/dep1/messages', method: 'POST', body: { body: 'Desde la oficina' } });
     expect(toasts.value.at(-1)?.message).toBe('Mensaje enviado a TI.');
@@ -147,27 +156,13 @@ describe('the requests of a ticket to other products (ADR-0110)', () => {
     wrapper.unmount();
   });
 
-  it('says so when the agent is no longer the interlocutor, and keeps the text', async () => {
+  it('says so when the agent is no longer the interlocutor', async () => {
     stored = [dependency()];
     refuse = 'INTERNAL_REQUEST_REPLY_NOT_ALLOWED';
     const wrapper = panel();
     await flushPromises();
-    await wrapper.get('[data-part="internal-request-composer"] textarea').setValue('Hola');
-    await wrapper.get('[data-part="internal-request-composer"]').trigger('submit');
-    await flushPromises();
+    expect(await sendOf(wrapper)(dependency(), 'Hola')).toBe(false);
     expect(toasts.value.at(-1)?.message).toContain('Solo responde quien tiene asignado el ticket');
-    expect((wrapper.get('[data-part="internal-request-composer"] textarea').element as HTMLTextAreaElement).value).toBe('Hola');
-    wrapper.unmount();
-  });
-
-  it('comes into view when the agent came for it', async () => {
-    stored = [dependency()];
-    const scroll = vi.fn();
-    Element.prototype.scrollIntoView = scroll;
-    const wrapper = mount(InternalRequestsPanel, { props: { ticket: ticket(), lookup, focus: true }, attachTo: document.body, global: { stubs: { NuxtLink } } });
-    await flushPromises();
-    expect(scroll).toHaveBeenCalled();
-    expect(document.activeElement?.textContent?.trim()).toBe('Solicitudes a otros productos');
     wrapper.unmount();
   });
 });

@@ -5,20 +5,13 @@ import { dependencyStateKey } from '../../utils/internal-requests';
 import { formatDateTime } from '../../utils/format';
 import { ticketPath } from '../../utils/ticket-links';
 import { waitSince } from '../../utils/triage';
-import LinkedText from '../tickets/LinkedText.vue';
-import MessageMarkdown from '../tickets/MessageMarkdown.vue';
-import InternalRequestComposer from './InternalRequestComposer.vue';
 
 /**
  * One request to another product, as the origin ticket shows it (ADR-0110 §4, §5): the product, the number and subject of its ticket, its state by category («Esperando tu respuesta»
- * when it waits on this side), who opened it and when, its PUBLIC conversation (never its internal notes, golden rule 2) and who answers it now: the current interlocutor, the
- * assignee of this ticket. Only the interlocutor (`canReply`) gets the composer, which writes to the other product and never to the customer of this ticket. An agent who cannot read
- * the dependent ticket sees its number and product alone. Presentational: `send` performs the message, the parent reads the dependencies again.
+ * when it waits on this side), and who opened it and when. Its conversation and composer are in its tab of the activity (`InternalRequestTab`). An agent who cannot read the
+ * dependent ticket sees its number and product alone.
  */
-const props = withDefaults(defineProps<{ dependency: TicketDependency; openerName: string; customerName: string; now: number; send: (body: string) => Promise<boolean>; busy?: boolean; headingLevel?: 3 | 4 }>(), {
-  busy: false,
-  headingLevel: 4,
-});
+const props = withDefaults(defineProps<{ dependency: TicketDependency; openerName: string; now: number; headingLevel?: 3 | 4 }>(), { headingLevel: 4 });
 const { t, locale } = useI18n();
 
 const readable = computed(() => props.dependency.subject !== null || props.dependency.statusCategory !== null || props.dependency.messages.length > 0);
@@ -28,7 +21,6 @@ const opened = computed(() => {
   return t('internalRequests.card.opened', { name: props.openerName, time: t(`tickets.tape.waited.${wait.unit}`, { n: wait.count }, wait.count) });
 });
 const product = computed(() => props.dependency.productName);
-const noImage = (): undefined => undefined;
 </script>
 
 <template>
@@ -80,77 +72,6 @@ const noImage = (): undefined => undefined;
     >
       {{ opened }}
     </p>
-    <template v-if="readable">
-      <section
-        class="request__thread"
-        :aria-label="t('internalRequests.card.thread', { product })"
-      >
-        <p class="request__thread-title">
-          {{ t('internalRequests.card.thread', { product }) }}
-        </p>
-        <p class="request__note">
-          {{ t('internalRequests.card.notesHidden', { product }) }}
-        </p>
-        <p
-          v-if="dependency.earlierMessagesOmitted"
-          class="request__note"
-          data-part="request-omitted"
-        >
-          {{ t('internalRequests.card.earlierOmitted') }}
-        </p>
-        <ol
-          v-if="dependency.messages.length > 0"
-          class="request__messages"
-        >
-          <li
-            v-for="message in dependency.messages"
-            :key="message.id"
-            class="request__message"
-            :data-author="message.author.kind"
-            data-part="request-message"
-          >
-            <p class="request__author">
-              <span data-part="request-author">{{ message.author.displayName }}</span>
-              <time
-                class="request__time"
-                :datetime="message.createdAt"
-              >{{ formatDateTime(message.createdAt, locale) }}</time>
-            </p>
-            <MessageMarkdown
-              v-if="message.bodyFormat === 'MARKDOWN'"
-              :body="message.body"
-              :image-source="noImage"
-            />
-            <p
-              v-else
-              class="request__body"
-            >
-              <LinkedText :text="message.body" />
-            </p>
-          </li>
-        </ol>
-        <p
-          v-else
-          class="request__note"
-          data-part="request-empty"
-        >
-          {{ t('internalRequests.card.noMessages') }}
-        </p>
-      </section>
-      <p
-        class="request__interlocutor"
-        data-part="request-interlocutor"
-      >
-        {{ t('internalRequests.card.interlocutor', { product, number: dependency.number, name: dependency.interlocutor.displayName }) }}
-      </p>
-      <InternalRequestComposer
-        v-if="dependency.canReply"
-        :product-name="product"
-        :customer-name="customerName"
-        :busy="busy"
-        :send="send"
-      />
-    </template>
   </article>
 </template>
 
@@ -218,60 +139,9 @@ a.request__number {
   background: var(--color-warning-bg);
 }
 
-.request__meta,
-.request__note,
-.request__interlocutor {
+.request__meta {
   margin: 0;
   font-size: var(--text-sm);
   color: var(--color-ink-muted);
-}
-
-.request__thread {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.request__thread-title {
-  margin: 0;
-  font-weight: 600;
-}
-
-.request__messages {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.request__message {
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-2);
-  border-inline-start: 3px solid var(--color-line);
-}
-
-.request__message[data-author='PRODUCT'] {
-  border-inline-start-color: var(--color-line-strong);
-}
-
-.request__author {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.request__time {
-  font-weight: 400;
-  color: var(--color-ink-muted);
-}
-
-.request__body {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 </style>

@@ -1,4 +1,6 @@
 import type { AgentTicketView, InternalRequestTarget, OpenTicketDependency, StatusCategory, TicketDependency } from '@tasuke/sdk';
+import type { Lookup } from './directory';
+import { cellText } from './directory';
 import { topicRows } from './topic-tree';
 
 /**
@@ -50,3 +52,7 @@ export function openDependencyLines(refused: readonly OpenTicketDependency[], kn
     return name === undefined ? { ticketId: dependency.ticketId, number: dependency.number } : { ticketId: dependency.ticketId, number: dependency.number, productName: name };
   });
 }
+
+/** Who opened a request, by name: the directory's, else the interlocutor's when it is them (an agent of another product the directory may not hold). */
+export const openerName = (dependency: Pick<TicketDependency, 'openedBy' | 'interlocutor'>, lookup: Pick<Lookup, 'agentName'>): string =>
+  cellText(dependency.openedBy, lookup.agentName(dependency.openedBy) ?? (dependency.interlocutor.agentId === dependency.openedBy ? dependency.interlocutor.displayName : undefined));
