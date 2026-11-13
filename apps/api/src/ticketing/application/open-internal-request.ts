@@ -1,0 +1,181 @@
+import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
+import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { StatusCategory } from '../../shared/kernel/status-category.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { isAcceptableMessageBody, Message } from '../domain/message.js';
+import type { MessageRepository } from '../domain/message.repository.js';
+import { cleanSubject, Ticket } from '../domain/ticket.js';
+import { TicketDependency } from '../domain/ticket-dependency.js';
+import type { TicketDependencyRepository } from '../domain/ticket-dependency.repository.js';
+import { TicketNumber } from '../domain/ticket-number.js';
+import type { TicketRepository } from '../domain/ticket.repository.js';
+import { TicketSource, TicketStateType } from '../domain/ticket-vocabulary.js';
+import {
+  InternalRequestTargetNotAvailableError,
+  InvalidMessageDataError,
+  InvalidTicketDataError,
+  OpenTicketNotAllowedError,
+  TicketNotFoundError,
+  TicketNotModifiableError,
+  TopicNotAvailableError,
+} from '../domain/ticketing.errors.js';
+import type { RequesterConflictError, TicketAlreadyExistsError } from '../domain/ticketing.errors.js';
+import { categoryOfTicket, loadTicket } from './load-ticket.js';
+import type { ContactDirectory } from './ports/contact.directory.js';
+import type { InternalRequestTargetDirectory } from './ports/internal-request-target.directory.js';
+import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
+import type { RequesterAgentDirectory } from './ports/requester-agent.directory.js';
+import type { StatusDirectory } from './ports/status.directory.js';
+import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
+import type { TopicDirectory } from './ports/topic.directory.js';
+import type { TicketAccessPolicy } from './ticket-access.policy.js';
+import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
+
+export interface OpenInternalRequestCommand {
+  /** An agent who reads the origin ticket (ADR-0063), authenticated with a Tasuke access token. */
+  readonly actor: ActorRef;
+  readonly originTicketId: string;
+  /** A product of the organization that receives internal requests, other than the origin ticket's. */
+  readonly targetProductId: string;
+  /** What the request is about: the subject of the new ticket. Personal data (a person typed it). */
+  readonly subject: string;
+  /** What the agent asks: the first message of the new ticket, PUBLIC, written by the requester. Personal data. */
+  readonly description: string;
+  /** An ACTIVE topic of the target product. */
+  readonly topicId?: string;
+  readonly correlationId?: string;
+}
+
+export interface InternalRequestOpened {
+  /** The ticket opened in the target product. */
+  readonly ticketId: string;
+  /** `{PREFIX}-{sequence}` of the target product. */
+  readonly number: string;
+}
+
+export type OpenInternalRequestError =
+  | OpenTicketNotAllowedError
+  | TicketNotFoundError
+  | TicketNotModifiableError
+  | InternalRequestTargetNotAvailableError
+  | TopicNotAvailableError
+  | InvalidTicketDataError
+  | InvalidMessageDataError
+  | RequesterConflictError
+  | TicketAlreadyExistsError
+  | ConcurrencyError;
+
+export interface OpenInternalRequestDeps {
+  readonly tickets: TicketRepository;
+  readonly messages: MessageRepository;
+  readonly dependencies: TicketDependencyRepository;
+  readonly access: TicketAccessPolicy;
+  readonly statuses: StatusDirectory;
+  readonly targets: InternalRequestTargetDirectory;
+  readonly intake: ProductIntakeDirectory;
+  readonly topics: TopicDirectory;
+  readonly requesters: RequesterAgentDirectory;
+  readonly contacts: ContactDirectory;
+  readonly numbers: TicketNumberSequence;
+  readonly unitOfWork: UnitOfWork;
+  readonly contexts: DomainContextFactory;
+  /** The customer's SLA clocks (ADR-0058): the new ticket runs on the target product's, as any ticket it opens. */
+  readonly sla: TicketSlaKeeper;
+}
+
+/**
+ * `OpenInternalRequest` (ADR-0110 §2): from a ticket, an agent opens a ticket in another product that receives internal requests (TI, for one), linked to the
+ * origin ticket as a dependency (§3). Who: any agent who reads the origin ticket (ADR-0063); whoever does not read it is told it does not exist. Not from a CLOSED
+ * or DISCARDED ticket, nor from one in triage (it has no product yet). The target must receive internal requests, be active, take tickets and be another product.
+ *
+ * The new ticket is opened as any ticket of the target product is (`Ticket.open`: its numbering, its level-1 team, its default NEW status on the workflow version
+ * in force, its SLA), with `source: INTERNAL`. Its requester is the contact of the opening agent, found or created by the address Tasuke Desk keeps for them
+ * (ADR-0032) BEFORE the transaction, since that resolution runs its own unit of work. Its first message is the description, PUBLIC, from that contact.
+ *
+ * Minimal data (golden rule 7): nothing of the origin ticket is copied, neither its messages, notes, attachments nor its customer. The new ticket carries what the
+ * agent wrote, and the dependency carries the ids of both tickets. The ticket, its message and the dependency are saved in ONE unit of work, so none exists
+ * without the others; `internal-request-opened` is announced with them.
+ */
+export class OpenInternalRequest {
+  constructor(private readonly deps: OpenInternalRequestDeps) {}
+
+  async execute(command: OpenInternalRequestCommand): Promise<Result<InternalRequestOpened, OpenInternalRequestError>> {
+    const { actor } = command;
+    if (actor.type !== 'AGENT') return Err(new OpenTicketNotAllowedError()); // an agent of the organization, never a customer, a key or a rule
+    const d = this.deps;
+
+    // Nothing below writes until the transaction: refuse what can be refused first.
+    const subject = cleanSubject(command.subject);
+    if (subject === undefined) return Err(new InvalidTicketDataError('subject'));
+    if (!isAcceptableMessageBody(command.description)) return Err(new InvalidMessageDataError('body'));
+    const topicId = command.topicId === undefined ? undefined : canonicalUuid(command.topicId);
+    if (command.topicId !== undefined && topicId === undefined) return Err(new InvalidTicketDataError('topicId'));
+
+    const loaded = await loadTicket(d.tickets, command.originTicketId);
+    if (loaded.isErr()) return loaded;
+    const origin = loaded.unwrap();
+    if (!d.access.canRead(actor, origin)) return Err(new TicketNotFoundError());
+    const { type } = origin.ticketState;
+    if (type !== TicketStateType.PRODUCT) return Err(new TicketNotModifiableError(type === TicketStateType.DISCARDED ? 'DISCARDED' : 'PENDING_TRIAGE'));
+    if ((await categoryOfTicket(d.statuses, origin)) === StatusCategory.CLOSED) return Err(new TicketNotModifiableError('CLOSED'));
+    const originProductId = origin.productId as string; // a product ticket has one
+
+    const targetProductId = canonicalUuid(command.targetProductId);
+    if (targetProductId === undefined || targetProductId === originProductId || !(await d.targets.receivesInternalRequests(targetProductId))) return Err(new InternalRequestTargetNotAvailableError());
+    const ready = await d.intake.intakeFor(targetProductId);
+    if (ready.isNone()) return Err(new InternalRequestTargetNotAvailableError()); // it receives requests and takes no tickets: nothing the agent can choose
+    const product = ready.unwrap();
+    if (topicId !== undefined && !(await d.topics.isActiveTopicOf(targetProductId, topicId))) return Err(new TopicNotAvailableError());
+
+    const requester = await d.requesters.requesterOf(actor.agentId);
+    if (requester.isNone()) return Err(new InvalidTicketDataError('contact')); // an agent without an address has no contact to be the requester
+    const resolved = await d.contacts.resolve({ actor, requester: requester.unwrap(), correlationId: command.correlationId });
+    if (resolved.isErr()) return resolved;
+    const { contactId } = resolved.unwrap();
+    const snapshot = await d.contacts.snapshotOf(contactId);
+    if (snapshot.isNone()) return Err(new InvalidTicketDataError('contactId'));
+    const number = TicketNumber.of(product.prefix, await d.numbers.next(product.prefix));
+    if (number.isErr()) return number;
+
+    const ctx = d.contexts.create({ actor, correlationId: command.correlationId });
+    // The driver re-runs the callback after a transient error: the aggregates (ids, state, pending events) are built per attempt.
+    return d.unitOfWork.run(async (): Promise<Result<InternalRequestOpened, OpenInternalRequestError>> => {
+      const firstMessageId = ctx.nextId();
+      const opened = Ticket.open(
+        {
+          number: number.unwrap(),
+          productId: targetProductId,
+          ownerTeamId: product.ownerTeamId,
+          statusId: product.statusId,
+          workflowVersion: product.workflowVersion,
+          source: TicketSource.INTERNAL,
+          topicId: topicId ?? null,
+          contactId,
+          contact: snapshot.unwrap(),
+          firstMessageId,
+          firstMessageBody: command.description,
+          subject,
+        },
+        ctx,
+      );
+      if (opened.isErr()) return opened;
+      const ticket = opened.unwrap();
+      await d.sla.start(ticket, ctx);
+      const first = Message.openingMessage({ id: firstMessageId, ticketId: ticket.id, contactId, body: command.description }, ctx);
+      if (first.isErr()) return first;
+      const dependency = TicketDependency.open({ originTicketId: origin.id, originProductId, dependentTicketId: ticket.id, dependentProductId: targetProductId, openedBy: actor.agentId }, ctx);
+      if (dependency.isErr()) return dependency;
+      const savedTicket = await d.tickets.save(ticket);
+      if (savedTicket.isErr()) return savedTicket;
+      const savedMessage = await d.messages.save(first.unwrap());
+      if (savedMessage.isErr()) return savedMessage;
+      const savedDependency = await d.dependencies.save(dependency.unwrap());
+      if (savedDependency.isErr()) return savedDependency;
+      return Ok({ ticketId: ticket.id, number: ticket.number });
+    });
+  }
+}

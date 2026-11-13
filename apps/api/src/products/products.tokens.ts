@@ -41,6 +41,8 @@ export const CUSTOMER_IDENTITY_DIRECTORY = Symbol('CustomerIdentityDirectory');
 /** What products offers ticketing: implementations of ticketing's `ProductIntakeDirectory`, `TopicDirectory`, `StatusDirectory` and `TeamDirectory`. */
 export const TICKET_INTAKE_DIRECTORY = Symbol('TicketIntakeDirectory');
 export const TICKET_TOPIC_DIRECTORY = Symbol('TicketTopicDirectory');
+/** What products offers ticketing: an implementation of ticketing's `InternalRequestTargetDirectory` (ADR-0110 §2), whether a product receives internal requests. */
+export const TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY = Symbol('TicketInternalRequestTargetDirectory');
 /** What products offers ticketing: an implementation of ticketing's `TagDirectory` (ADR-0091 §2), the active tags of a product's catalog. */
 export const TICKET_TAG_DIRECTORY = Symbol('TicketTagDirectory');
 /** What products offers ticketing: an implementation of ticketing's `CompanyTagDirectory` (ADR-0091 §4), the tags a company has in a product now. */

@@ -34,3 +34,19 @@ export type InternalRequestTarget = z.infer<typeof internalRequestTargetSchema>;
  */
 export const internalRequestTargetListSchema = z.object({ items: z.array(internalRequestTargetSchema) }).meta({ id: 'InternalRequestTargetList' });
 export type InternalRequestTargetList = z.infer<typeof internalRequestTargetListSchema>;
+
+/**
+ * `POST /v1/tickets/:id/internal-requests` (ADR-0110 §2): an agent who reads the ticket opens a ticket in a product that receives internal requests, which then
+ * depends on it. STRICT: the requester, the source, the product's team and status are the system's, and nothing of the origin ticket rides along (golden rule 7).
+ * `subject` and `description` are what the agent writes for the other product; `topicId`, an ACTIVE topic of the target. PERSONAL DATA (a person typed them).
+ * It answers `TicketOpened` (201): the id and the number of the new ticket.
+ */
+export const openInternalRequestRequestSchema = z
+  .strictObject({
+    targetProductId: id,
+    subject: z.string().trim().normalize('NFC').min(1).max(200),
+    description: z.string().min(1).max(20_000),
+    topicId: id.optional(),
+  })
+  .meta({ id: 'OpenInternalRequestRequest' });
+export type OpenInternalRequestRequest = z.infer<typeof openInternalRequestRequestSchema>;

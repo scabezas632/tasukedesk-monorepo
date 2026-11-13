@@ -554,6 +554,11 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/replies/${b.messageId}/resend`, NOT_FOUND),
   ],
   // ADR-0076 §1: B's tickets are related only in B; from A neither the ticket nor the one it names is there, so nothing is listed, related or unrelated.
+  // ADR-0110 §2: B's ticket is not found from A, and B's product (which receives internal requests, set up below) is never a target of A's own ticket.
+  'POST /v1/tickets/{id}/internal-requests': (a, b) => [
+    probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/internal-requests`, NOT_FOUND, { targetProductId: b.productId, subject: 'Hijack', description: 'Hijack' }),
+    probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/internal-requests`, UNKNOWN_REFERENCE, { targetProductId: b.productId, subject: 'Hijack', description: 'Hijack' }),
+  ],
   'GET /v1/tickets/{id}/related-tickets': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/related-tickets`, NOT_FOUND)],
   'POST /v1/tickets/{id}/related-tickets': (a, b) => [
     probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/related-tickets`, NOT_FOUND, { relatedTicketId: b.relatedTicketId }),

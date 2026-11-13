@@ -6,6 +6,7 @@ import type { CompanyTagDirectory } from '../../ticketing/application/ports/comp
 import type { TagDirectory } from '../../ticketing/application/ports/tag.directory.js';
 import type { TeamDirectory } from '../../ticketing/application/ports/team.directory.js';
 import type { TopicDirectory } from '../../ticketing/application/ports/topic.directory.js';
+import type { InternalRequestTargetDirectory } from '../../ticketing/application/ports/internal-request-target.directory.js';
 import type { TriageDirectory, TriageProduct } from '../../ticketing/application/ports/triage.directory.js';
 import type { CompanyTagAssignments } from '../application/ports/company-tag-assignments.js';
 import type { ProductReader } from '../application/ports/product.reader.js';
@@ -310,5 +311,17 @@ export class ProductsReplySettingsDirectory implements ReplySettingsDirectory {
       satisfactionSurvey: product.satisfactionSurvey,
       signatureFiles: product.signatureFiles,
     }));
+  }
+}
+
+/** ADR-0110 §2: a product receives internal requests when it is ACTIVE and its PRODUCT_ADMIN turned «Recibe solicitudes internas» on; any other answers no. */
+export class ProductsInternalRequestTargetDirectory implements InternalRequestTargetDirectory {
+  constructor(private readonly products: ProductRepository) {}
+
+  async receivesInternalRequests(productId: string): Promise<boolean> {
+    const id = canonicalUuid(productId);
+    if (id === undefined) return false;
+    const found = await this.products.findById(id);
+    return found.isSome() && found.unwrap().active && found.unwrap().receivesInternalRequests;
   }
 }

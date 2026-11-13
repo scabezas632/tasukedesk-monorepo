@@ -80,7 +80,7 @@ import { ProductsCannedResponseProductDirectory, ProductsCannedResponseTeamDirec
 import { AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_LIST, AUTOMATION_PRODUCT_NOTICES } from '../automations/automations.tokens.js';
 import { ProductsAutomationDirectory } from './infrastructure/automation-directories.js';
 import { CANNED_RESPONSE_PRODUCT_DIRECTORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
-import { ProductsCompanyTagDirectory, ProductsIntakeDirectory, ProductsStatusDirectory, ProductsReplySettingsDirectory, ProductsTagDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from './infrastructure/ticketing-directories.js';
+import { ProductsCompanyTagDirectory, ProductsIntakeDirectory, ProductsInternalRequestTargetDirectory, ProductsStatusDirectory, ProductsReplySettingsDirectory, ProductsTagDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from './infrastructure/ticketing-directories.js';
 import { TeamMembershipDirectory } from './infrastructure/team-membership.directory.js';
 import { SLA_POLICY_EXPORTS, SLA_POLICY_PROVIDERS } from './sla-policies.providers.js';
 import {
@@ -107,6 +107,7 @@ import {
   PRODUCT_SLA_READER,
   TICKET_WORKFLOW_DIRECTORY,
   TICKET_TOPIC_DIRECTORY,
+  TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY,
   TICKET_TAG_DIRECTORY,
   TICKET_COMPANY_TAG_DIRECTORY,
   COMPANY_TAG_ASSIGNMENTS,
@@ -289,6 +290,8 @@ class ProductsHandlerRegistration implements OnModuleInit {
       inject: [ProductReadiness, PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY],
     },
     { provide: TICKET_TOPIC_DIRECTORY, useFactory: (trees: TopicTreeRepository) => new ProductsTopicDirectory(trees), inject: [TOPIC_TREE_REPOSITORY] },
+    // ADR-0110 §2: whether a product receives internal requests, asked by OpenInternalRequest.
+    { provide: TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsInternalRequestTargetDirectory(products), inject: [PRODUCT_REPOSITORY] },
     { provide: TICKET_TAG_DIRECTORY, useFactory: (catalogs: TagCatalogRepository) => new ProductsTagDirectory(catalogs), inject: [TAG_CATALOG_REPOSITORY] },
     { provide: TICKET_COMPANY_TAG_DIRECTORY, useFactory: (assignments: CompanyTagAssignments) => new ProductsCompanyTagDirectory(assignments), inject: [COMPANY_TAG_ASSIGNMENTS] },
     { provide: TICKET_STATUS_DIRECTORY, useFactory: (catalogs: StatusCatalogRepository) => new ProductsStatusDirectory(catalogs), inject: [STATUS_CATALOG_REPOSITORY] },
@@ -330,7 +333,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
     ...WIDGET_LOGO_EXPORTS,
     CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, RenameProduct, RenameTeam,
     TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_EXPIRY_PREVIEW, SIGNATURE_FILES_IN_USE_READER, PRODUCT_WIDGET_APPEARANCES,
-    TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,
+    TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,
     ...PRODUCT_CONFIGURATION_EXPORTS,
     ...PRODUCT_READ_EXPORTS,
     ...SLA_POLICY_EXPORTS,

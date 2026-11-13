@@ -85,6 +85,8 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
       ['/v1/tickets/{id}/notes', 'post', 'ticketsAddNote', ['201'], ['401', '403', '404', '409', '413', '422', '500']], // 413: the files of the note together (ADR-0049)
       // ADR-0035 section 5: 201 when the split made the ticket, 200 when the message had been split before (a new path: additive inside /v1)
       ['/v1/tickets/{id}/messages/{messageId}/split', 'post', 'ticketsSplit', ['200', '201'], ['401', '403', '404', '409', '422', '500']],
+      // ADR-0110 §2: an internal request opens a ticket in another product (201 TicketOpened); 422 for a target or topic that is not available.
+      ['/v1/tickets/{id}/internal-requests', 'post', 'internalRequestsOpen', ['201'], ['401', '403', '404', '409', '422', '500']],
       ['/v1/tickets/{id}/assignee', 'put', 'ticketsAssign', ['200'], ['401', '403', '404', '409', '422', '500']],
       ['/v1/tickets/{id}/transitions', 'post', 'ticketsTransition', ['200'], ['401', '403', '404', '409', '422', '500']],
       ['/v1/tickets/{id}/discard', 'post', 'ticketsDiscard', ['200'], ['401', '403', '404', '409', '422', '500']],
@@ -319,7 +321,7 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
 
     it('names the request bodies and refuses unknown keys in them', async () => {
       const { components } = await documentOf();
-      for (const name of ['CreateProductRequest', 'ConfigureCustomerIdentityRequest', 'CreateTeamRequest', 'AddTeamMemberRequest', 'ChangeTeamLevelRequest', 'RenameProductRequest', 'RenameTeamRequest', 'AddStatusRequest', 'RenameStatusRequest', 'SetDefaultNewStatusRequest', 'PublishWorkflowVersionRequest', 'AddTopicRequest', 'RenameTopicRequest', 'CreateCompanyRequest', 'AddCompanyDomainRequest', 'LinkContactCompanyRequest', 'CreateSlaPolicyRequest', 'UpdateSlaPolicyRequest', 'SetDefaultSlaPolicyRequest', 'AssignCompanySlaPolicyRequest', 'ConfigureInternalRequestsRequest']) expect(components.schemas[name]?.additionalProperties, name).toBe(false);
+      for (const name of ['CreateProductRequest', 'ConfigureCustomerIdentityRequest', 'CreateTeamRequest', 'AddTeamMemberRequest', 'ChangeTeamLevelRequest', 'RenameProductRequest', 'RenameTeamRequest', 'AddStatusRequest', 'RenameStatusRequest', 'SetDefaultNewStatusRequest', 'PublishWorkflowVersionRequest', 'AddTopicRequest', 'RenameTopicRequest', 'CreateCompanyRequest', 'AddCompanyDomainRequest', 'LinkContactCompanyRequest', 'CreateSlaPolicyRequest', 'UpdateSlaPolicyRequest', 'SetDefaultSlaPolicyRequest', 'AssignCompanySlaPolicyRequest', 'ConfigureInternalRequestsRequest', 'OpenInternalRequestRequest']) expect(components.schemas[name]?.additionalProperties, name).toBe(false);
     });
 
     // R3 (ADR-0044): every route under the origin check can answer 403 ORIGIN_NOT_ALLOWED, so the document says so for each.

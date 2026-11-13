@@ -15,7 +15,7 @@ import { StatusCatalog } from '../../domain/status-catalog.js';
 import { Team } from '../../domain/team.js';
 import { TopicTree } from '../../domain/topic-tree.js';
 import { TransitionValidator, Workflow } from '../../domain/workflow.js';
-import { ProductsImportTeamDirectory, ProductsIntakeDirectory, ProductsReplySettingsDirectory, ProductsStatusDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from '../ticketing-directories.js';
+import { ProductsImportTeamDirectory, ProductsInternalRequestTargetDirectory, ProductsIntakeDirectory, ProductsReplySettingsDirectory, ProductsStatusDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from '../ticketing-directories.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const ADA = '00000000-0000-7000-8000-00000000a001';
@@ -446,6 +446,37 @@ describe('what the products context offers ticketing', () => {
       teams.findById = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
       expect(await directory.isTeamOf(a.productId, 'help-desk')).toBe(false);
       expect(await directory.isTeamOf('ibu', a.helpDeskId as string)).toBe(false);
+    });
+  });
+
+  describe('ProductsInternalRequestTargetDirectory (OpenInternalRequest: does the product receive internal requests, ADR-0110 §2)', () => {
+    const receiving = async (options: { active?: boolean; receives?: boolean } = {}): Promise<string> => {
+      const { productId } = await seedProduct({ active: options.active ?? true });
+      if (options.receives !== false) {
+        const product = (await products.findById(productId)).unwrap();
+        product.configureInternalRequests(true, ctx());
+        expectOk(await products.save(product));
+      }
+      return productId;
+    };
+
+    it('answers yes for an active product that receives them, however its id is spelled', async () => {
+      const productId = await receiving();
+      expect(await new ProductsInternalRequestTargetDirectory(products).receivesInternalRequests(productId.toUpperCase())).toBe(true);
+    });
+
+    it.each([
+      ['a product that does not receive them', { receives: false }],
+      ['an inactive product that receives them', { active: false }],
+    ])('answers no for %s', async (_, options) => {
+      const productId = await receiving(options);
+      expect(await new ProductsInternalRequestTargetDirectory(products).receivesInternalRequests(productId)).toBe(false);
+    });
+
+    it('answers no for a product that does not exist and for a value that is not an id, without reaching the store', async () => {
+      const directory = new ProductsInternalRequestTargetDirectory(products);
+      expect(await directory.receivesInternalRequests('00000000-0000-7000-8000-0000000000fe')).toBe(false);
+      expect(await directory.receivesInternalRequests('TI')).toBe(false);
     });
   });
 

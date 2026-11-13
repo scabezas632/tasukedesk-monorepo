@@ -50,6 +50,13 @@ export const ATTACHMENT_RETENTION_READER = Symbol('AttachmentRetentionReader');
 export const TICKET_RELATION_MODEL = Symbol('TicketRelationModel');
 /** `TicketRelationRepository`: `ticket_relations`, tickets related without an escalation (ADR-0076 §1). */
 export const TICKET_RELATION_REPOSITORY = Symbol('TicketRelationRepository');
+export const TICKET_DEPENDENCY_MODEL = Symbol('TicketDependencyModel');
+/** `TicketDependencyRepository`: `ticket_dependencies`, an origin ticket waiting on a ticket of another product (ADR-0110 §3). */
+export const TICKET_DEPENDENCY_REPOSITORY = Symbol('TicketDependencyRepository');
+/** `RequesterAgentDirectory` (ADR-0110 §2): an agent as the requester of an internal request. */
+export const TICKET_REQUESTER_AGENT_DIRECTORY = Symbol('TicketRequesterAgentDirectory');
+/** The ports of `OpenInternalRequest` (`OpenInternalRequestDeps`). */
+export const OPEN_INTERNAL_REQUEST_DEPS = Symbol('OpenInternalRequestDeps');
 /** The ports the use cases of related tickets share (`TicketRelationDeps`). */
 export const RELATED_TICKETS_DEPS = Symbol('RelatedTicketsDeps');
 export const COMMON_REPLY_MODEL = Symbol('CommonReplyModel');

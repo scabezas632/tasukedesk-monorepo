@@ -164,6 +164,7 @@ import type {
   NoteRequest,
   OfferedCannedResponseList,
   OidcAuthorization,
+  OpenInternalRequestRequest,
   OpenSessionRequest,
   OpenTicketRequest,
   OrganizationWidgetAppearance,
@@ -7515,6 +7516,42 @@ return tasukeFetch<EscalationCreated>(getTicketEscalationsEscalateUrl(id),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(escalateTicketRequest)
+  }
+);}
+
+
+
+export const getInternalRequestsOpenUrl = (id: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(id))}/internal-requests`
+}
+
+export const internalRequestsOpen = async (id: string,
+    openInternalRequestRequest: OpenInternalRequestRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketOpened> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<TicketOpened>(getInternalRequestsOpenUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(openInternalRequestRequest)
   }
 );}
 
