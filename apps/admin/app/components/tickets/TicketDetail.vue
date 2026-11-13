@@ -1048,8 +1048,15 @@ const onTouchEnd = (event: TouchEvent): void => {
   border-top: 1px solid var(--color-line);
 }
 
-/* One conversation of the ticket (ADR-0110 §5): it fills the rest of the scroll, so the canvas and the docked foot of the customer's stay where they were. */
+/*
+ * One conversation of the ticket (ADR-0110 §5). In one column it is not a box, as the columns' wrappers: a sticky foot cannot leave its parent, and on a phone the header alone is
+ * taller than the screen, so a box here would keep the customer's foot below the fold at the top of the page. Widened, it fills the rest of the left column.
+ */
 .detail__conversation {
+  display: contents;
+}
+
+.detail--wide .detail__conversation {
   display: flex;
   flex: 1;
   flex-direction: column;
