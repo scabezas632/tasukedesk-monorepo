@@ -1,7 +1,7 @@
 # ADR-0110: Solicitudes internas a otro producto, con dependencia entre tickets
 
 - Estado: Aceptada (2026-11-12)
-- Implementación: Pendiente (recién decidida)
+- Implementación: Completa (ver «Actualización (2026-11-13): lo construido»)
 - Decidida por: el dueño del producto, el 2026-11-12. Decidió:
   - que un servicio transversal de la organización (TI, por ejemplo) sea un **producto propio**, no un equipo de nivel 2
     repetido en cada producto;
@@ -172,6 +172,42 @@ derivados de las dependencias, junto a los reportes por nivel cuando estos exist
 - El cambio de estado de un ticket pasa a consultar sus dependencias abiertas, además de sus derivaciones.
 - Hay que actualizar [03](../03-modelo-de-dominio.md), [04](../04-casos-de-uso.md) y [08](../08-roadmap.md) cuando se
   implemente.
+
+## Actualización (2026-11-13): lo construido
+Detalles de la implementación que precisan lo decidido arriba sin cambiarlo, y lo que quedó pendiente.
+
+- **Opción del producto** (§1): `receivesInternalRequests` en `GET`/`PUT /v1/products/:productId/internal-requests`, en el
+  panel en «Equipos › General». Solo un producto activo es destino.
+- **El solicitante** (§2): el ticket dependiente guarda como contacto el del agente que abrió la solicitud, resuelto por
+  su correo antes de la unidad de trabajo; un agente sin correo recibe 422 `INVALID_TICKET_DATA`. El panel muestra como
+  solicitante el ticket de origen y el interlocutor. No se abre desde un ticket en triage.
+- **El bloqueo débil** (§3) vive en `TransitionTicket`; un ticket dependiente que no se puede leer no bloquea, y uno en
+  triage cuenta como abierto. El 409 lista `{ ticketId, number, productId }`.
+- **Seguimiento de la dependencia** (§3): `TrackTicketDependency` lee el ticket dependiente como está al recibir cualquier
+  evento suyo, así que un evento repetido o fuera de orden converge. El historial del ticket de origen registra
+  `INTERNAL_REQUEST_OPENED`, `INTERNAL_REQUEST_RESOLVED` e `INTERNAL_REQUEST_REOPENED`.
+- **Lo que ve cada lado** (§4): `GET /v1/tickets/:ticketId/dependency-origin` le dice al ticket dependiente de dónde
+  nació. La conversación de la tarjeta trae los últimos 100 mensajes públicos y, del otro producto, solo las respuestas
+  enviadas.
+- **La firma** (§5): `Message.writtenByAgentId` guarda quién escribió un mensaje del solicitante desde el ticket de origen;
+  `ticketing.customer-message-added` lo lleva opcional.
+- **Métricas** (§6): la proyección `ticket_dependency_facts` de `analytics`, alimentada por los tres eventos de la
+  dependencia, y `GET /v1/products/:productId/internal-request-metrics`, con el periodo y el acceso del informe de
+  satisfacción (ADR-0089 §3). En el panel es la tarjeta «Solicitudes a otros productos» del «Informe de satisfacción»,
+  porque los reportes por nivel todavía no existen. Una dependencia abierta espera hasta ahora; todo se recorta al
+  periodo.
+- **Eventos** (§7): además de `ticketing.internal-request-opened` hay `ticketing.ticket-dependency-resolved` y
+  `ticketing.ticket-dependency-reopened`, todos con ids solamente.
+
+Brechas conocidas:
+
+- La firma de un mensaje que escribió un interlocutor anterior de otro producto cae al nombre del contacto del
+  solicitante, no al del agente.
+- Las imágenes intercaladas en la conversación del ticket dependiente se ven como texto en la tarjeta.
+- No hay una prueba de Playwright del flujo completo; lo cubren las pruebas de la API de extremo a extremo y las de
+  componentes del panel.
+- Un correo entrante que apunta por número a un ticket `INTERNAL` se rechaza (no se guarda).
+- El aviso `INTERNAL_REQUEST_RESOLVED` puede llegarle a quien resolvió la solicitud, cuando es también el interlocutor.
 
 ## Alternativas descartadas
 - **Equipo de TI de nivel 2 en cada producto:** conserva intactos los reportes por nivel, pero repite el equipo en cada

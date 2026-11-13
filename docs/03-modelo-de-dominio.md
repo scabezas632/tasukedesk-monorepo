@@ -13,6 +13,7 @@
 | Derivación | escalations | Solicitud interna de la mesa de ayuda a un equipo especialista, vinculada a uno o más tickets |
 | Relación entre tickets | ticketing | `TicketRelation`: dos tickets del mismo producto relacionados sin derivación (ADR-0076 §1) |
 | Respuesta común | ticketing | `CommonReply`: un texto enviado como una respuesta por ticket a un grupo de tickets, con un solo «Deshacer» (ADR-0076) |
+| Dependencia (solicitud interna) | ticketing | `TicketDependency`: un ticket de origen espera a un ticket de otro producto que abrió una solicitud interna, con bloqueo débil al resolver ([ADR-0110](adr/0110-solicitudes-internas-a-otro-producto.md)) |
 | Contacto / Empresa | contacts | Solicitante y su empresa |
 | Respuesta rápida | canned-responses | Texto con campos permitidos y adjuntos opcionales que el agente inserta en un compositor, sin enviar nada. Siempre de un producto, con alcance de producto, de equipo o personal; filtrable por tema ([ADR-0080](adr/0080-respuestas-rapidas-por-producto.md)) |
 | Regla de automatización | automations | Evento o tiempo → condición → acción |
@@ -34,6 +35,8 @@ Un **aviso personal** (`AgentNotification`, colección `agent_notifications`) le
 | `SLA_AT_RISK` | el agente asignado al ticket o, si no tiene, los miembros con rol `SUPERVISOR` o superior de su mesa de ayuda (`ownerTeamId`) | `ticketing.sla-at-risk` (ADR-0058 §5): a un reloj del cliente le queda el 25 % de la meta o menos |
 | `SLA_BREACHED` | los mismos que `SLA_AT_RISK` | `ticketing.sla-breached` (ADR-0058 §5): un reloj del cliente alcanzó su meta |
 | `REPLY_BOUNCED` | el autor de la respuesta y el agente asignado al ticket, sin duplicados; si el ticket no tiene asignado, el autor y los miembros con rol `SUPERVISOR` o superior de su mesa de ayuda (`ownerTeamId`) | `ticketing.reply-bounced` ([ADR-0061](adr/0061-rebotes-del-correo-saliente.md) §7): rebotó una respuesta por correo. Una demora no avisa |
+| `INTERNAL_REQUEST_REPLIED` | el interlocutor de la solicitud: el asignado actual del ticket de origen o, si no tiene, quien la abrió | `ticketing.reply-delivered` de una respuesta del otro producto en el ticket dependiente ([ADR-0110](adr/0110-solicitudes-internas-a-otro-producto.md) §5). Apunta al ticket de origen |
+| `INTERNAL_REQUEST_RESOLVED` | los mismos que `INTERNAL_REQUEST_REPLIED` | `ticketing.ticket-dependency-resolved` (ADR-0110 §3). Apunta al ticket de origen |
 
 La regla «quién se entera de qué» es una sola, `NotificationPolicy` (aplicación), para el panel y para un futuro notificador de Slack.
 Un aviso guarda ids, el número del ticket, el producto, el tipo, el reloj de un aviso de SLA (`slaClock`: `FIRST_RESPONSE` o
@@ -547,6 +550,43 @@ los tickets elegidos (como máximo 200) y el resultado de cada uno. No envía na
 - Evento `ticketing.common-reply-requested` (`commonReplyId`, `productId`, cuántos tickets), con ids solamente. Cada
   respuesta emite los eventos de siempre (`ReplyScheduled`, `ReplyDelivered`...).
 
+## Solicitudes internas a otro producto (ADR-0110)
+
+[ADR-0110](adr/0110-solicitudes-internas-a-otro-producto.md) permite que, desde un ticket, un agente abra un ticket en otro
+producto de la organización (un servicio transversal, como TI) y que el ticket de origen espere a ese ticket.
+
+- **Opción del producto** `receivesInternalRequests` («Recibe solicitudes internas», apagada por defecto): la enciende el
+  `PRODUCT_ADMIN`. Solo los productos activos que la tienen encendida son destinos (`GET /v1/internal-request-targets`).
+- **Origen `TicketSource.INTERNAL`:** el ticket que abre una solicitud nace en el producto destino como cualquier ticket
+  suyo (numeración, mesa de ayuda, estado `NEW`, SLA), con origen `INTERNAL`. Su solicitante es el contacto del agente que
+  la abrió, resuelto por su correo verificado (ADR-0032); el panel muestra como solicitante el ticket de origen
+  («IMP-214 · Implementaciones») y su interlocutor. No copia nada del ticket de origen ni de su cliente (regla de oro 7).
+  Un ticket `INTERNAL` no aparece en las vistas del cliente (widget y API de clientes), no recibe mensajes por ellas
+  (`AddCustomerMessage`) y no recibe encuesta de satisfacción.
+- **`TicketDependency`** (`ticket_dependencies`, una por ticket dependiente): los dos tickets y sus productos, quién la
+  abrió, cuándo se abrió y cuándo se resolvió. Está abierta mientras el ticket dependiente no está en una categoría
+  `SOLVED` o `CLOSED` ni descartado; un ticket en triage cuenta como abierto. Sigue al ticket dependiente leyéndolo como
+  está ahora (`TrackTicketDependency`), así que un evento repetido o fuera de orden converge.
+- **Bloqueo débil:** pasar el ticket de origen a una categoría `SOLVED`, o a `CLOSED` desde una categoría abierta, con
+  dependencias abiertas se rechaza con 409 `TICKET_HAS_OPEN_DEPENDENCIES` (con la lista) salvo que el cambio traiga
+  `confirmOpenDependencies: true`; entonces se aplica y `TicketStatusChanged` y el historial guardan
+  `openDependencyTicketIds`. **De `SOLVED` a `CLOSED` no se pide** (lo ya resuelto se cierra sin confirmar). La edición
+  masiva, las automatizaciones y Slack nunca confirman. Descartar no está bloqueado. No es un validador del flujo ni la
+  regla de oro 6.
+- **Interlocutor:** el asignado actual del ticket de origen o, si no tiene, quien abrió la solicitud. Se calcula en cada
+  momento, nunca se guarda. Solo él escribe al otro producto (`ReplyToInternalRequest`); los demás que leen el ticket de
+  origen leen la conversación pública del ticket dependiente, nunca sus notas internas (regla de oro 2).
+- **`Message.writtenByAgentId`:** un mensaje del solicitante escrito por un agente desde el ticket de origen guarda su id,
+  para firmarlo; el evento `ticketing.customer-message-added` lo lleva opcional. Como cualquier mensaje del solicitante,
+  saca al ticket dependiente de la espera del cliente y reabre uno `SOLVED`.
+- **Eventos:** `ticketing.internal-request-opened`, `ticketing.ticket-dependency-resolved` y
+  `ticketing.ticket-dependency-reopened`, con los dos tickets y sus productos por id; el historial del ticket de origen
+  los registra (`INTERNAL_REQUEST_OPENED`, `INTERNAL_REQUEST_RESOLVED`, `INTERNAL_REQUEST_REOPENED`). Avisos
+  `INTERNAL_REQUEST_REPLIED` e `INTERNAL_REQUEST_RESOLVED` (ver «Aviso personal»).
+- **Métricas (§6):** la proyección `ticket_dependency_facts` del contexto `analytics`, alimentada por esos tres eventos,
+  da al producto de origen los tickets que dependieron de otro producto y el tiempo que esperaron, en total y por
+  producto destino.
+
 ## Resolución de contacto
 
 1. Usuario del sistema identificado por el token firmado del producto (`iss` + `sub`; ADR-0023).
@@ -646,6 +686,8 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Membresía (de producto) | `Membership` (`{ productId, role }`) |
 | Administrador de la organización (antes «de plataforma», [ADR-0030](adr/0030-workspace-multi-tenant.md)) | `TENANT_ADMIN` (`Agent.tenantAdmin`, `ActorRef.tenantAdmin`; en `/v1` el campo sigue llamándose `platformAdmin`) |
 | Derivación | `Escalation` |
+| Solicitud interna / dependencia | `TicketDependency` (`OpenInternalRequest`, origen `TicketSource.INTERNAL`) |
+| Interlocutor (de una solicitud interna) | asignado actual del ticket de origen, o quien la abrió (calculado, ADR-0110 §5) |
 | Derivar | `EscalateTicket` |
 | Tomar derivación | `TakeEscalation` |
 | Asignar derivación (también reasignar, ADR-0071) | `AssignEscalation` (evento `escalations.escalation-assigned`) |

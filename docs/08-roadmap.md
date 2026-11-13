@@ -166,6 +166,12 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
   solo hechos, nunca texto escrito por personas ni notas internas. Apagado por defecto, lo enciende el administrador de
   la organización, también en la versión alojada con Slack registrado como tercero. Empieza con un spike en una app de
   prueba. Lo rige [ADR-0077](adr/0077-servidor-mcp-de-solo-lectura-para-slackbot.md) (Aceptada). En el piloto.
+- Solicitudes internas a otro producto: un servicio transversal (TI) es un producto propio que «Recibe solicitudes
+  internas»; desde un ticket se abre un ticket en ese producto, vinculado como dependencia con un bloqueo débil al
+  resolver, y el asignado del ticket de origen conversa con el otro producto desde la tarjeta de la dependencia. Con
+  avisos en la campana y la métrica del tiempo esperando a otro producto. Lo rige
+  [ADR-0110](adr/0110-solicitudes-internas-a-otro-producto.md) (Aceptada); construido en el panel y la API, sin publicar.
+  Desde Slack, en nombre de un cliente y la vista «Mis solicitudes» quedan fuera (ADR-0110 §8).
 - Borradores compartidos: el especialista propone y la mesa de ayuda revisa y envía con
   `ReplyToCustomer` (ADR-0003). Fuera del piloto.
 - Sugerencia de derivaciones abiertas similares al derivar. Fuera del piloto.
