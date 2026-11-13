@@ -31,7 +31,7 @@ export type {
   PlainTextOptions,
 } from './message-markdown.js';
 export { TasukeApiError, TasukeNetworkError, toApiError, widgetContrastBreaksOf, widgetContrastViolationsOf } from './errors.js';
-export { CUSTOMER_ATTACHMENT_RULES } from './customer-attachments.js';
+export { CUSTOMER_ATTACHMENT_RULES, customerAttachmentExtensionOf } from './customer-attachments.js';
 export type { FieldProblem, TasukeApiErrorInit } from './errors.js';
 export type { TasukeAuth, TasukeClientOptions } from './http/client-context.js';
 export { TagColor } from './generated/models.js';

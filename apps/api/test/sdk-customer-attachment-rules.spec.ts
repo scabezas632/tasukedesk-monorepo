@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { AttachmentLimits } from '../src/ticketing/domain/attachment.js';
-import { ATTACHMENT_EXTENSIONS, DEFAULT_ATTACHMENT_TYPES } from '../src/ticketing/domain/attachment-type.js';
+import { ATTACHMENT_EXTENSIONS, attachmentExtensionOf, DEFAULT_ATTACHMENT_TYPES } from '../src/ticketing/domain/attachment-type.js';
 
 /**
  * ADR-0111 §6: the widget refuses a file at once when it is too large or of a type off the list, with the SDK's copy of the API's defaults
@@ -28,4 +28,12 @@ describe('the customer attachment rules the SDK copies are the API defaults', ()
     const extensions = listed === undefined ? undefined : [...listed.matchAll(/'([^']+)'/g)].map((match) => match[1] ?? '');
     expect(extensions).toEqual(DEFAULT_ATTACHMENT_TYPES.flatMap((type) => ATTACHMENT_EXTENSIONS[type]));
   });
+
+  // The API reads a name without an extension (none, a leading dot only, a trailing dot) as no claim at all and lets the content decide; the widget must not
+  // refuse what the API would take (ADR-0111 §6: «la API decide»).
+  it.each(['captura', '.bashrc', 'informe.', 'factura.PDF', 'foto.jpeg', 'archivo.tar.gz', 'programa.exe', 'a.b.c.docx'])('reads the extension of %s as the API does', async (name) => {
+    const rules = (await import(/* @vite-ignore */ path.href)) as { customerAttachmentExtensionOf: (name: string) => string | undefined };
+    expect(rules.customerAttachmentExtensionOf(name)).toBe(attachmentExtensionOf(name));
+  });
 });
+

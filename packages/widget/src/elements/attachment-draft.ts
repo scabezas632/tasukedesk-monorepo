@@ -1,4 +1,4 @@
-import { CUSTOMER_ATTACHMENT_RULES, TasukeApiError } from '@tasuke/sdk';
+import { CUSTOMER_ATTACHMENT_RULES, customerAttachmentExtensionOf, TasukeApiError } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { ReactiveController, ReactiveControllerHost, TemplateResult } from 'lit';
 import { errorKeyOf } from '../api/error-copy.js';
@@ -36,11 +36,6 @@ const UPLOAD_ERROR: Readonly<Record<string, MessageKey>> = {
   ATTACHMENT_REJECTED: 'attachments.rejected',
   ATTACHMENT_SCAN_UNAVAILABLE: 'attachments.scanUnavailable',
   INVALID_ATTACHMENT: 'attachments.invalid',
-};
-
-const extensionOf = (name: string): string => {
-  const dot = name.lastIndexOf('.');
-  return dot <= 0 ? '' : name.slice(dot + 1).toLowerCase();
 };
 
 /** The `accept` of the picker: a help for the file dialog only, the API decides (ADR-0111 §6). */
@@ -103,7 +98,16 @@ export class AttachmentDraft implements ReactiveController {
     this.host.requestUpdate();
   }
 
-  /** Forgets every file (a message just sent, or a view left): an upload on its way is cancelled. */
+  /**
+   * Forgets the files a message just carried (`attachmentIds`, as it was sent). A file chosen or still uploading meanwhile stays: it belongs to the next
+   * message, not to the one that left without it.
+   */
+  forget(attachmentIds: readonly string[]): void {
+    this.entries = this.entries.filter((file) => file.attachmentId === undefined || !attachmentIds.includes(file.attachmentId));
+    this.host.requestUpdate();
+  }
+
+  /** Forgets every file (a view left, or another request named): an upload on its way is cancelled. */
   clear(): void {
     for (const upload of this.uploads.values()) upload.abort();
     this.uploads.clear();
@@ -113,7 +117,9 @@ export class AttachmentDraft implements ReactiveController {
 
   /** What the widget refuses at once, before uploading anything (ADR-0111 §6); the files already refused do not count. */
   private refusalOf(file: File): MessageKey | undefined {
-    if (!(RULES.extensions as readonly string[]).includes(extensionOf(file.name))) return 'attachments.typeNotAllowed';
+    // A name without an extension claims no type: the API reads it from the content, so the widget lets it through (only the API decides, ADR-0111 §6).
+    const extension = customerAttachmentExtensionOf(file.name);
+    if (extension !== undefined && !(RULES.extensions as readonly string[]).includes(extension)) return 'attachments.typeNotAllowed';
     if (file.size > RULES.maxFileBytes) return 'attachments.tooLarge';
     const kept = this.entries.filter((entry) => entry.state !== 'error');
     if (kept.length >= RULES.maxFilesPerMessage) return 'attachments.tooMany';
@@ -168,12 +174,14 @@ const errorText = (host: AttachmentPickerHost, key: MessageKey): string => host.
  * archivos» button that opens the file dialog, a hint with the limits, and one row per file with its name, size, progress (`role="progressbar"`), a status read
  * out politely (uploading, ready, error), its error tied to the file by `aria-describedby`, and «Quitar» naming it. Parts: `attachments`, `attach`,
  * `attachments-hint`, `attachment-list`, `attachment`, `attachment-name`, `attachment-size`, `attachment-progress`, `attachment-status`, `attachment-error`,
- * `attachment-remove`.
+ * `attachment-remove`. `locked` (while the message is on its way) keeps new files out: they would miss the message that is leaving.
  */
-export function renderAttachmentPicker(host: AttachmentPickerHost, draft: AttachmentDraft, prefix: string): TemplateResult {
+export function renderAttachmentPicker(host: AttachmentPickerHost, draft: AttachmentDraft, prefix: string, options: { readonly locked?: boolean } = {}): TemplateResult {
+  const locked = options.locked === true;
   const inputId = `${prefix}-files`;
   const hintId = `${prefix}-files-hint`;
   const open = (event: Event): void => {
+    if (locked) return;
     const root = (event.currentTarget as HTMLElement).getRootNode() as ParentNode;
     root.querySelector<HTMLInputElement>(`#${inputId}`)?.click();
   };
@@ -183,8 +191,8 @@ export function renderAttachmentPicker(host: AttachmentPickerHost, draft: Attach
     input.value = ''; // the same file may be chosen again after it was removed
   };
   return html`<div class="attachments" part="attachments">
-    <input id=${inputId} type="file" multiple hidden accept=${ACCEPT} @change=${chosen} />
-    <button type="button" class="secondary attach" part="attach" aria-describedby=${hintId} @click=${open}>${host.t('attachments.attach')}</button>
+    <input id=${inputId} type="file" multiple hidden accept=${ACCEPT} ?disabled=${locked} @change=${chosen} />
+    <button type="button" class="secondary attach" part="attach" aria-describedby=${hintId} aria-disabled=${locked ? 'true' : 'false'} @click=${open}>${host.t('attachments.attach')}</button>
     <p class="hint" id=${hintId} part="attachments-hint">${host.t('attachments.hint', limitsOf(host.language))}</p>
     ${draft.files.length === 0
       ? nothing

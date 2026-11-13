@@ -356,6 +356,23 @@ describe('<tasuke-new-ticket>', () => {
       expect(rows(element).map((row) => text(row.querySelector('[part~="attachment-error"]'))).filter((error) => error !== '')).toEqual(['Puedes adjuntar hasta 10 archivos por mensaje.']);
     });
 
+    it('locks the picker while the request is on its way, so no file is chosen for a message already sent', async () => {
+      stubXhr();
+      let release: (response: Response) => void = () => undefined;
+      stubApi({
+        'POST /v1/me/attachments': uploaded(ids.b, 'factura.pdf', 2048),
+        'POST /v1/tickets': () => new Promise<Response>((resolve) => (release = resolve)) as unknown as Response,
+      });
+      const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+      await fill(element, { message: 'Adjunto la factura' });
+      await choose(element, pdf());
+      await submit(element);
+      expect(shadow(element).querySelector('[part~="attach"]')?.getAttribute('aria-disabled')).toBe('true');
+      expect(shadow(element).querySelector<HTMLInputElement>('input[type="file"]')?.disabled).toBe(true);
+      release(respond.json({ id: ids.a, number: 'OBR-1054' }, 201));
+      await settle(element);
+    });
+
     it('says why the API refused an upload beside the file, and leaves a removed file out of the request', async () => {
       stubXhr();
       const api = stubApi({

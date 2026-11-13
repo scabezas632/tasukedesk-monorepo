@@ -311,7 +311,7 @@ export class TasukeNewTicket extends TasukeElement {
       this.topicPath = [];
       this.subject = '';
       this.message = '';
-      this.files.clear();
+      this.files.forget(attachmentIds);
       this.emit<TicketCreatedDetail>('tasuke:ticket-created', { ticketId: opened.id, number: opened.number });
       await this.updateComplete;
       this.renderRoot.querySelector<HTMLElement>('#sent-title')?.focus();
@@ -367,7 +367,7 @@ export class TasukeNewTicket extends TasukeElement {
           <p class="hint" id="message-hint">${this.t('newTicket.messageHint')}</p>
           <p class="field-error" id="message-error">${this.invalid.message === undefined ? nothing : this.t(this.invalid.message)}</p>
         </div>
-        ${renderAttachmentPicker(this, this.files, 'new-ticket')}
+        ${renderAttachmentPicker(this, this.files, 'new-ticket', { locked: this.sending })}
       </section>
       <p class="field-error" role="alert">${this.api === undefined ? this.t('errors.CONFIG') : this.formError === undefined ? nothing : this.t(this.formError)}</p>
       <div class="foot" part="foot">

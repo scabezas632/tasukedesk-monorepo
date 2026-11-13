@@ -779,7 +779,7 @@ export class TasukeTicketThread extends TasukeElement {
     try {
       const created = await api.reply(state.ticket.id, body, attachmentIds);
       this.draft = '';
-      this.files.clear();
+      this.files.forget(attachmentIds);
       const followUp = created.ticketId !== state.ticket.id;
       if (this.chat) {
         this.focusAfterUpdate = 'box'; // the composer stays open: the customer may write again
@@ -1047,7 +1047,7 @@ export class TasukeTicketThread extends TasukeElement {
           <p class="hint" id="reply-hint">${ticket.statusCategory === 'CLOSED' ? this.t('thread.followUpHint') : this.t('thread.replyHint')}</p>
           <p class="field-error" id="reply-error">${fieldError === undefined ? nothing : this.t(fieldError)}</p>
         </div>
-        ${renderAttachmentPicker(this, this.files, 'reply')}
+        ${renderAttachmentPicker(this, this.files, 'reply', { locked: this.sending })}
       </div>
       <p class="field-error" role="alert">${formError === undefined ? nothing : this.t(formError)}</p>
       <div class="reply-actions" part="reply-actions">

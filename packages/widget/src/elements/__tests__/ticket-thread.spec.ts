@@ -464,6 +464,22 @@ describe('<tasuke-ticket-thread> files of a reply (ADR-0111 §6)', () => {
     expect(shadow(element).querySelectorAll('[part~="attachment"]')).toHaveLength(0); // sent: the next reply starts without files
   });
 
+  it('locks the picker while the reply is on its way', async () => {
+    let release: (response: Response) => void = () => undefined;
+    stubApi({
+      [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView()),
+      [`POST /v1/tickets/${ids.a}/messages`]: () => new Promise<Response>((resolve) => (release = resolve)) as unknown as Response,
+    });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    await write(element, 'Hola');
+    reply(element).send.click();
+    await settle(element);
+    expect(shadow(element).querySelector('[part~="reply"] [part~="attach"]')?.getAttribute('aria-disabled')).toBe('true');
+    expect(shadow(element).querySelector<HTMLInputElement>('[part~="reply"] input[type="file"]')?.disabled).toBe(true);
+    release(respond.json({ id: ids.m3, ticketId: ids.a }, 201));
+    await settle(element);
+  });
+
   it('keeps «Enviar respuesta» disabled while a file uploads, and sends nothing', async () => {
     const xhr = stubXhr({ hold: true });
     const api = stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView()) });

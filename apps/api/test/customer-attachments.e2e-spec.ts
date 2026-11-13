@@ -1,6 +1,9 @@
 import { attachmentSchema, customerMessageCreatedSchema, customerTicketViewSchema, ticketOpenedSchema } from '@tasuke/contracts';
 import type request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { ScanStatus } from '../src/ticketing/domain/attachment.js';
+import { MalwareScannerUnavailable } from '../src/ticketing/application/ports/malware.scanner.js';
+import type { MalwareScanner } from '../src/ticketing/application/ports/malware.scanner.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { FILES } from './support/files.js';
 import { SECRET_BODY, ticketingWorld } from './support/ticketing-world.js';
@@ -79,9 +82,10 @@ describe('customer attachments through the app (ADR-0111)', () => {
 
   it('refuses attachments from a service with an API key (403) and opens nothing', async () => {
     const file = await uploaded();
+    const tickets = await w.count('tickets');
     const res = await w.as(w.http.post('/v1/tickets'), w.service(w.serviceKeyA)).send({ body: SECRET_BODY, requester: { email: 'jane@acme.example.com' }, attachmentIds: [file] }).expect(403);
     expect(w.problem(res).code).toBe('ATTACHMENT_UPLOAD_NOT_ALLOWED');
-    expect(await w.count('tickets')).toBe(0);
+    expect(await w.count('tickets')).toBe(tickets);
     expect(await w.count('attachments', { _id: toBinary(file), state: 'PENDING' })).toBe(1);
   });
 
@@ -117,5 +121,37 @@ describe('customer attachments through the app: the abuse brakes (ADR-0111 §3)'
     expect(Number(refused.headers['retry-after'])).toBeGreaterThanOrEqual(1);
     w.clock.advance({ seconds: 601 });
     await upload(await w.customer(claims)).expect(201);
+  });
+});
+
+/** ADR-0111 §3 with a configured antivirus: an infected file is refused with nothing kept, and a scanner that cannot answer fails the upload closed. */
+describe('customer attachments through the app: a configured antivirus (ADR-0111 §3)', () => {
+  const scanner = new (class implements MalwareScanner {
+    answer: ScanStatus | 'UNAVAILABLE' = ScanStatus.CLEAN;
+    scan(): Promise<ScanStatus> {
+      return this.answer === 'UNAVAILABLE' ? Promise.reject(new MalwareScannerUnavailable()) : Promise.resolve(this.answer);
+    }
+  })();
+  const w = ticketingWorld({ malwareScanner: scanner });
+  const upload = (headers: Record<string, string>) => w.as(w.http.post('/v1/me/attachments'), headers).attach('file', FILES.png, { filename: 'a.png', contentType: 'image/png' });
+
+  it('answers 422 ATTACHMENT_REJECTED for an infected file, and keeps nothing of it', async () => {
+    scanner.answer = ScanStatus.INFECTED;
+    const before = await w.count('attachments');
+    const res = await upload(await w.customer()).expect(422);
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    expect(w.problem(res).code).toBe('ATTACHMENT_REJECTED');
+    expect(await w.count('attachments')).toBe(before);
+  });
+
+  it('answers 503 ATTACHMENT_SCAN_UNAVAILABLE when the scanner cannot answer, and the retry goes through once it can', async () => {
+    scanner.answer = 'UNAVAILABLE';
+    const before = await w.count('attachments');
+    const res = await upload(await w.customer()).expect(503);
+    expect(w.problem(res).code).toBe('ATTACHMENT_SCAN_UNAVAILABLE');
+    expect(Number(res.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+    expect(await w.count('attachments')).toBe(before);
+    scanner.answer = ScanStatus.CLEAN;
+    expect(attachmentSchema.parse((await upload(await w.customer()).expect(201)).body).scanStatus).toBe('CLEAN');
   });
 });

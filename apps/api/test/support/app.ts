@@ -9,7 +9,8 @@ import { AppModule } from '../../src/app.module.js';
 import type { CustomerTokenVerifier } from '../../src/contacts/application/ports/customer-token.verifier.js';
 import { CUSTOMER_TOKEN_VERIFIER } from '../../src/contacts/contacts.tokens.js';
 import type { OpenEscalationsReader } from '../../src/ticketing/application/ports/open-escalations.reader.js';
-import { OPEN_ESCALATIONS_READER } from '../../src/ticketing/ticketing.tokens.js';
+import { MALWARE_SCANNER, OPEN_ESCALATIONS_READER } from '../../src/ticketing/ticketing.tokens.js';
+import type { MalwareScanner } from '../../src/ticketing/application/ports/malware.scanner.js';
 import { useMcpRawBodies } from '../../src/mcp/infrastructure/http/mcp-raw-body.js';
 import { MCP_OAUTH_ADDRESS_RATE_LIMITER, MCP_OAUTH_GATE_RATE_LIMITER, MCP_OAUTH_METADATA_RATE_LIMITER, MCP_SLACK_RATE_LIMITER } from '../../src/mcp/mcp.tokens.js';
 import { mcpAuthorizationConfig } from '../../src/mcp/infrastructure/mcp-authorization.config.js';
@@ -138,6 +139,8 @@ export interface TestAppOptions {
   readonly attachments?: AttachmentsConfig;
   /** The brakes of the customers' uploads (`CUSTOMER_UPLOAD_*`, ADR-0111 §3). Left out: the defaults, whatever the process environment holds. */
   readonly customerUploads?: CustomerUploadsConfig;
+  /** The antivirus (ADR-0049 §5). Left out: the installation's, which answers `NOT_SCANNED`. */
+  readonly malwareScanner?: MalwareScanner;
   /** The tenancy configuration (`TENANCY_MODE`, `TENANT_RESERVED_SLUGS`). Left out: single mode with no extra reserved subdomains, whatever the process environment holds. */
   readonly tenancy?: Partial<TenancyConfig>;
   /** Replaces the `RequestTenant` of the configured mode (ADR-0030), built over the app's own `TenantContext`: a test proves WHICH tenant a route stamps, or what a failed stamp answers. */
@@ -208,6 +211,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   if (options.externalTokenVerifier !== undefined) builder = builder.overrideProvider(EXTERNAL_TOKEN_VERIFIER).useValue(options.externalTokenVerifier);
   if (options.customerTokenVerifier !== undefined) builder = builder.overrideProvider(CUSTOMER_TOKEN_VERIFIER).useValue(options.customerTokenVerifier);
   if (options.openEscalations !== undefined) builder = builder.overrideProvider(OPEN_ESCALATIONS_READER).useValue(options.openEscalations);
+  if (options.malwareScanner !== undefined) builder = builder.overrideProvider(MALWARE_SCANNER).useValue(options.malwareScanner);
   builder = builder.overrideProvider(EXCHANGE_ADDRESS_RATE_LIMITER).useValue(options.exchangeAddressRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(EXCHANGE_IDENTITY_RATE_LIMITER).useValue(options.exchangeIdentityRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(SIGN_IN_OPTIONS_RATE_LIMITER).useValue(options.signInOptionsRateLimiter ?? new UnlimitedRateLimiter());

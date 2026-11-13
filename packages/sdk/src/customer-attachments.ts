@@ -14,3 +14,12 @@ export const CUSTOMER_ATTACHMENT_RULES = Object.freeze({
   /** The extensions a file may have, lower case and without the dot. */
   extensions: Object.freeze(['png', 'jpg', 'jpeg', 'jpe', 'jfif', 'gif', 'webp', 'heic', 'heif', 'pdf', 'txt', 'text', 'csv', 'log', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'eml'] as const),
 });
+
+/**
+ * The extension a file name claims, lower case, as the API reads it: `undefined` without a dot, with only a leading one (`.bashrc`) or with a trailing one.
+ * A name without an extension claims no type, so a client lets the API decide from the content instead of refusing it; the drift test pins it to the API.
+ */
+export function customerAttachmentExtensionOf(name: string): string | undefined {
+  const dot = name.lastIndexOf('.');
+  return dot <= 0 || dot === name.length - 1 ? undefined : name.slice(dot + 1).toLowerCase();
+}

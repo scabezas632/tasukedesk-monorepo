@@ -99,10 +99,12 @@ export type SniffedContent =
   | { readonly kind: 'DENIED' }
   | { readonly kind: 'UNKNOWN' };
 
-const extensionOf = (filename: string): string | undefined => {
+/** The extension a name claims, lower case: none without a dot, with only a leading one (`.bashrc`) or with a trailing one, and then the content decides. */
+export const attachmentExtensionOf = (filename: string): string | undefined => {
   const dot = filename.lastIndexOf('.');
   return dot <= 0 || dot === filename.length - 1 ? undefined : filename.slice(dot + 1).toLowerCase();
 };
+const extensionOf = attachmentExtensionOf;
 
 const TEXT_TYPES: Readonly<Record<string, AttachmentType>> = { txt: 'txt', text: 'txt', csv: 'csv', log: 'log', eml: 'eml' };
 

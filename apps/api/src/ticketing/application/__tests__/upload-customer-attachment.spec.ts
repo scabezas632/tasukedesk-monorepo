@@ -114,6 +114,14 @@ describe('UploadCustomerAttachment (ADR-0111 §1-§3)', () => {
     expect(attachments.snapshots()).toHaveLength(3);
   });
 
+  it('checks the file before it counts the upload: a refused file spends no slot of the rate limit', async () => {
+    rateLimiter = new BudgetRateLimiter(1, 120);
+    expectErr(await upload(jane, 'factura.pdf', FILES.exe), AttachmentTypeNotAllowedError);
+    expectErr(await upload(jane, 'a.png', null), InvalidAttachmentError);
+    expectOk(await upload());
+    expectErr(await upload(), RateLimitedError);
+  });
+
   it('refuses a new upload while the contact has the most pending ones, until a message links them or the cleanup deletes them', async () => {
     maxPendingPerContact = 2;
     expectOk(await upload());

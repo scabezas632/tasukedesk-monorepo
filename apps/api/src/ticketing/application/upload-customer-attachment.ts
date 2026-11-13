@@ -56,7 +56,7 @@ export type UploadCustomerAttachmentError =
  * contact and the product of their token, with no ticket until `OpenTicket` or `AddCustomerMessage` links it, and deleted a day later otherwise. Only a
  * customer may (golden rule 9: the guard only authenticates); an agent uploads on a ticket (`UploadAttachment`) and a service does not upload at all.
  *
- * The checks are an agent's upload's (ADR-0049 §2-§3). Before them, the abuse brakes of §3: the contact's rate limit (429) and the cap of their pending
+ * The checks are an agent's upload's (ADR-0049 §2-§3). After them, the abuse brakes of §3: the contact's rate limit (429) and the cap of their pending
  * uploads (422 `TOO_MANY_ATTACHMENTS`). The optional scanner runs before anything is stored: a file it found infected is refused with nothing kept, and a
  * scanner that cannot answer fails the upload closed (503, to retry). Nothing here logs the file's name.
  */
@@ -68,13 +68,16 @@ export class UploadCustomerAttachment {
     if (actor.type !== 'CONTACT') return Err(new AttachmentUploadNotAllowedError());
     const { attachments, store, scanner, scheduler, contexts, limits, allowedTypes, rateLimiter, maxPendingPerContact } = this.deps;
 
-    const budget = await rateLimiter.consume(`${actor.tenantId}:${actor.contactId}`);
-    if (!budget.allowed) return Err(new RateLimitedError(budget.retryAfterSeconds));
-    if ((await attachments.countPendingOfContact(actor.contactId)) >= maxPendingPerContact) return Err(new TooManyAttachmentsError());
-
+    // The file is checked first: a refused file costs nothing to check (the interceptor already bounded its read) and spends no slot of the customer's budget.
     const checked = checkUpload(command.filename, command.content, { limits, allowedTypes });
     if (checked.isErr()) return checked;
     const { content, type } = checked.unwrap();
+
+    const budget = await rateLimiter.consume(`${actor.tenantId}:${actor.contactId}`);
+    if (!budget.allowed) return Err(new RateLimitedError(budget.retryAfterSeconds));
+    // A soft brake, not an atomic one: the count and the write that follows are two steps, so uploads that start together may leave a contact one or two past
+    // the cap. The rate limit above bounds how far; what matters is that nobody fills the store without writing anything (ADR-0111 §3).
+    if ((await attachments.countPendingOfContact(actor.contactId)) >= maxPendingPerContact) return Err(new TooManyAttachmentsError());
     let scanStatus: ScanStatus;
     try {
       scanStatus = await scanner.scan(content);
