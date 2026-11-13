@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MESSAGE_BODY_FORMATS } from './message-markdown.js';
+import { satisfactionSurveyMetricsQuerySchema } from './satisfaction-survey-metrics.js';
 import { MAX_TOPIC_DEPTH } from './topics.js';
 
 const id = z.uuid();
@@ -132,3 +133,32 @@ export const ticketDependencyOriginSchema = z
   })
   .meta({ id: 'TicketDependencyOrigin' });
 export type TicketDependencyOrigin = z.infer<typeof ticketDependencyOriginSchema>;
+
+/**
+ * `GET /v1/products/:productId/internal-request-metrics` (ADR-0110 §6): the period of the satisfaction report, with its bounds (inclusive `from`, exclusive `to`,
+ * at most 366 days).
+ */
+export const internalRequestMetricsQuerySchema = satisfactionSurveyMetricsQuerySchema;
+export type InternalRequestMetricsQuery = z.infer<typeof internalRequestMetricsQuerySchema>;
+
+const count = z.number().int().nonnegative();
+
+/** One destination product of the metrics: by id, with its current name (null when it no longer exists). */
+export const internalRequestMetricsProductSchema = z
+  .object({ productId: id, name: z.string().nullable(), ticketCount: count, waitingSeconds: count })
+  .meta({ id: 'InternalRequestMetricsProduct' });
+
+/**
+ * ADR-0110 §6, for the origin product: `ticketCount` is the tickets that depended on another product in the period (a dependency open at some moment of it), and
+ * `waitingSeconds` the time they had at least one open dependency, in whole seconds, clipped to the period (an open one waits until now). `byProduct` has the same
+ * two figures for each destination product, counting the time with at least one open dependency to that product: a stretch waiting on two products counts in
+ * both, so the sum by product may exceed the total. By waiting time, then by tickets.
+ */
+export const internalRequestMetricsSchema = z
+  .object({ from: instant, to: instant, ticketCount: count, waitingSeconds: count, byProduct: z.array(internalRequestMetricsProductSchema) })
+  .meta({
+    id: 'InternalRequestMetrics',
+    description:
+      'The tickets of the product that depended on another product in the period and the time they waited, in total and by destination product. A stretch waiting on two products counts in both, so the sum by product may exceed the total.',
+  });
+export type InternalRequestMetrics = z.infer<typeof internalRequestMetricsSchema>;

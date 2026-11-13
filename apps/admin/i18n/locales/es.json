@@ -2612,6 +2612,24 @@
         "text": "El informe de satisfacción de {product} es para quienes trabajan en él. Si lo necesitas, pide un rol a su administrador."
       }
     },
+    "internalRequestMetrics": {
+      "title": "Solicitudes a otros productos",
+      "description": "Tickets de este producto que dependieron de una solicitud interna a otro producto en el periodo, y cuánto tiempo esperaron.",
+      "tickets": "Tickets que dependieron de otro producto",
+      "waiting": "Tiempo esperando a otro producto",
+      "waitingHint": "Tiempo con al menos una solicitud abierta; la que sigue abierta cuenta hasta ahora.",
+      "product": "Producto",
+      "ticketCount": "Tickets",
+      "waitingTime": "Tiempo esperando",
+      "unknownProduct": "Producto no disponible",
+      "overlap": "Si un ticket esperó a dos productos a la vez, ese tiempo cuenta en ambos, así que la suma por producto puede superar el total.",
+      "empty": "Ningún ticket dependió de otro producto en el periodo.",
+      "duration": {
+        "minutes": "{minutes} min",
+        "hours": "{hours} h {minutes} min",
+        "days": "{days} d {hours} h"
+      }
+    },
     "sla": {
       "title": "SLA",
       "description": "Los plazos de atención de este producto: el calendario laboral con el que cuentan los relojes, las políticas con sus metas para el cliente y para las derivaciones, y la política de cada empresa.",

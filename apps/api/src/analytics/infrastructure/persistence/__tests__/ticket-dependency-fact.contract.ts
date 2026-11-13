@@ -1,0 +1,78 @@
+import { beforeEach, expect, it } from 'vitest';
+import { inTenant, OTHER_TENANT_ID } from '../../../../../test/support/tenant.js';
+import type { TicketDependencyFactIds, TicketDependencyFactStore, TicketDependencyTransition } from '../../../application/ports/ticket-dependency-fact.store.js';
+
+const hex = (n: number): string => n.toString(16).padStart(2, '0');
+export const factDependency = (n: number): string => `00000000-0000-7000-8000-0000000009${hex(n)}`;
+const originTicket = (n: number): string => `00000000-0000-7000-8000-000000000a${hex(n)}`;
+const dependentTicket = (n: number): string => `00000000-0000-7000-8000-000000000b${hex(n)}`;
+export const ORIGIN_PRODUCT = '00000000-0000-7000-8000-0000000008f1';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000008f2';
+const TI = '00000000-0000-7000-8000-0000000008f3';
+const AT = new Date('2026-10-20T10:00:00.000Z');
+export const hoursAfter = (n: number): Date => new Date(AT.getTime() + n * 3_600_000);
+
+export const dependencyIds = (n: number, overrides: Partial<TicketDependencyFactIds> = {}): TicketDependencyFactIds => ({
+  dependencyId: factDependency(n),
+  originTicketId: originTicket(n),
+  originProductId: ORIGIN_PRODUCT,
+  dependentTicketId: dependentTicket(n),
+  dependentProductId: TI,
+  ...overrides,
+});
+export const openedAt = (hours: number): TicketDependencyTransition => ({ kind: 'OPENED', at: hoursAfter(hours), version: 1 });
+const resolvedAt = (hours: number, version: number): TicketDependencyTransition => ({ kind: 'RESOLVED', at: hoursAfter(hours), version });
+const reopenedAt = (hours: number, version: number): TicketDependencyTransition => ({ kind: 'REOPENED', at: hoursAfter(hours), version });
+
+/** The same suite for the in-memory store and the Mongo one (tdd-workflow): what the projection handler and the metrics query rely on. */
+export function ticketDependencyFactStoreContract(make: () => Promise<{ readonly store: TicketDependencyFactStore; readonly reset: () => Promise<void> }>): void {
+  let store: TicketDependencyFactStore;
+  const waiting = (from = hoursAfter(-100), to = hoursAfter(100)) => store.listWaitingBetween(ORIGIN_PRODUCT, from, to);
+  const ids = async (from?: Date, to?: Date) => (await waiting(from, to)).map((fact) => fact.dependencyId).sort();
+
+  beforeEach(async () => {
+    const made = await make();
+    await made.reset();
+    store = made.store;
+  });
+
+  it('stores a dependency with its ids and its transitions in version order', async () => {
+    await store.record(dependencyIds(1), resolvedAt(3, 2));
+    await store.record(dependencyIds(1), openedAt(1));
+    expect(await waiting()).toEqual([{ ...dependencyIds(1), transitions: [openedAt(1), resolvedAt(3, 2)] }]);
+  });
+
+  it('records the same event again without a second transition', async () => {
+    await store.record(dependencyIds(1), openedAt(1));
+    await store.record(dependencyIds(1), openedAt(1));
+    await store.record(dependencyIds(1), resolvedAt(3, 2));
+    await store.record(dependencyIds(1), resolvedAt(3, 2));
+    expect((await waiting())[0]?.transitions).toEqual([openedAt(1), resolvedAt(3, 2)]);
+  });
+
+  it('lists the dependencies that may have been open in [from, to): opened before `to` and not resolved for good before `from`', async () => {
+    await store.record(dependencyIds(1), openedAt(1)); // still open
+    await store.record(dependencyIds(2), openedAt(1));
+    await store.record(dependencyIds(2), resolvedAt(4, 2)); // resolved before the period
+    await store.record(dependencyIds(3), openedAt(20)); // opened after it
+    await store.record(dependencyIds(4), openedAt(1));
+    await store.record(dependencyIds(4), resolvedAt(4, 2));
+    await store.record(dependencyIds(4), reopenedAt(8, 3)); // reopened inside it
+    await store.record(dependencyIds(5), openedAt(1));
+    await store.record(dependencyIds(5), resolvedAt(10, 2)); // resolved exactly at `from`: still listed, the computation clips it
+    expect(await ids(hoursAfter(10), hoursAfter(20))).toEqual([factDependency(1), factDependency(4), factDependency(5)]);
+  });
+
+  it('never lists a resolution whose opening has not arrived, another origin product or a product that is not an id', async () => {
+    await store.record(dependencyIds(1), resolvedAt(3, 2));
+    await store.record(dependencyIds(2, { originProductId: OTHER_PRODUCT }), openedAt(1));
+    expect(await waiting()).toEqual([]);
+    expect(await store.listWaitingBetween('not-an-id', hoursAfter(-100), hoursAfter(100))).toEqual([]);
+  });
+
+  it('keeps each tenant to its own dependencies', async () => {
+    await inTenant(OTHER_TENANT_ID, () => store.record(dependencyIds(1), openedAt(1)));
+    expect(await waiting()).toEqual([]);
+    expect(await inTenant(OTHER_TENANT_ID, () => ids())).toEqual([factDependency(1)]);
+  });
+}

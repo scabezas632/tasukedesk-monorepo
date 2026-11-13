@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   configureInternalRequestsRequestSchema,
   internalRequestMessageAddedSchema,
+  internalRequestMetricsQuerySchema,
+  internalRequestMetricsSchema,
   internalRequestSettingsSchema,
   internalRequestTargetListSchema,
   openInternalRequestRequestSchema,
@@ -130,5 +132,28 @@ describe('the dependencies of a ticket and the conversation with the other produ
     const readable = { ...origin, ticket: { ticketId: TICKET, subject: null, statusId: TOPIC, statusCategory: 'OPEN', discarded: false } };
     expect(ticketDependencyOriginSchema.parse({ origin: readable })).toEqual({ origin: readable });
     expect(ticketDependencyOriginSchema.parse({ origin: null })).toEqual({ origin: null });
+  });
+});
+
+describe('the internal request metrics of a product (ADR-0110 §6)', () => {
+  const metrics = {
+    from: '2026-10-01T00:00:00.000Z',
+    to: '2026-11-01T00:00:00.000Z',
+    ticketCount: 2,
+    waitingSeconds: 7200,
+    byProduct: [{ productId: PRODUCT, name: 'TI', ticketCount: 2, waitingSeconds: 9000 }],
+  };
+
+  it('reads the totals and each destination product, named or null, with whole seconds', () => {
+    expect(internalRequestMetricsSchema.parse(metrics)).toEqual(metrics);
+    expect(internalRequestMetricsSchema.parse({ ...metrics, byProduct: [{ ...metrics.byProduct[0], name: null }] }).byProduct[0]?.name).toBeNull();
+    expect(internalRequestMetricsSchema.safeParse({ ...metrics, waitingSeconds: 1.5 }).success).toBe(false);
+    expect(internalRequestMetricsSchema.safeParse({ ...metrics, ticketCount: -1 }).success).toBe(false);
+  });
+
+  it('takes the period of the satisfaction report: from before to, at most 366 days', () => {
+    expect(internalRequestMetricsQuerySchema.safeParse({ from: metrics.from, to: metrics.to }).success).toBe(true);
+    expect(internalRequestMetricsQuerySchema.safeParse({ from: metrics.to, to: metrics.from }).success).toBe(false);
+    expect(internalRequestMetricsQuerySchema.safeParse({ from: '2025-01-01T00:00:00.000Z', to: '2026-11-01T00:00:00.000Z' }).success).toBe(false);
   });
 });

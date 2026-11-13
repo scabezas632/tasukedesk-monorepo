@@ -1,5 +1,6 @@
 import { Inject, Injectable, Module, type OnModuleInit } from '@nestjs/common';
 import type { Model } from 'mongoose';
+import { IdentityModule } from '../identity/identity.module.js';
 import { ProductsModule } from '../products/products.module.js';
 import { PRODUCT_REPOSITORY } from '../products/products.tokens.js';
 import type { ProductRepository } from '../products/domain/product.repository.js';
@@ -12,36 +13,50 @@ import type { TenantModels } from '../shared/infrastructure/persistence/tenant-m
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
+import type { Clock } from '../shared/kernel/clock.js';
 import { SharedModule } from '../shared/shared.module.js';
+import { CLOCK } from '../shared/shared.tokens.js';
+import { GetInternalRequestMetrics } from './application/get-internal-request-metrics.js';
 import { GetSatisfactionSurveyBreakdown } from './application/get-satisfaction-survey-breakdown.js';
 import { GetSatisfactionSurveyMetrics } from './application/get-satisfaction-survey-metrics.js';
 import type { CsatSurveyFactStore } from './application/ports/csat-survey-fact.store.js';
+import type { TicketDependencyFactStore } from './application/ports/ticket-dependency-fact.store.js';
 import { SatisfactionReportPolicy } from './application/satisfaction-report.policy.js';
+import { InternalRequestMetricsController } from './infrastructure/http/internal-request-metrics.controller.js';
+import { RepositoryProductNameReader } from './infrastructure/products/repository-product-name.reader.js';
 import { RepositoryProductReportAccessReader } from './infrastructure/products/repository-product-report-access.reader.js';
 import { CsatSurveyFactsHandler } from './infrastructure/messaging/csat-survey-facts.handler.js';
+import { TicketDependencyFactsHandler } from './infrastructure/messaging/ticket-dependency-facts.handler.js';
 import { CsatSurveyFactSchema } from './infrastructure/persistence/csat-survey-fact.schema.js';
 import type { CsatSurveyFactDoc } from './infrastructure/persistence/csat-survey-fact.schema.js';
 import { MongoCsatSurveyFactStore } from './infrastructure/persistence/mongo-csat-survey-fact.store.js';
-import { CSAT_SURVEY_FACT_MODEL, CSAT_SURVEY_FACT_STORE } from './analytics.tokens.js';
+import { MongoTicketDependencyFactStore } from './infrastructure/persistence/mongo-ticket-dependency-fact.store.js';
+import { TicketDependencyFactSchema } from './infrastructure/persistence/ticket-dependency-fact.schema.js';
+import type { TicketDependencyFactDoc } from './infrastructure/persistence/ticket-dependency-fact.schema.js';
+import { CSAT_SURVEY_FACT_MODEL, CSAT_SURVEY_FACT_STORE, TICKET_DEPENDENCY_FACT_MODEL, TICKET_DEPENDENCY_FACT_STORE } from './analytics.tokens.js';
 
 @Injectable()
 class AnalyticsHandlerRegistration implements OnModuleInit {
   constructor(
     @Inject(EVENT_HANDLER_REGISTRY) private readonly events: EventHandlerRegistry,
     @Inject(CSAT_SURVEY_FACT_STORE) private readonly facts: CsatSurveyFactStore,
+    @Inject(TICKET_DEPENDENCY_FACT_STORE) private readonly dependencies: TicketDependencyFactStore,
   ) {}
 
   onModuleInit(): void {
     this.events.register(new CsatSurveyFactsHandler(this.facts));
+    this.events.register(new TicketDependencyFactsHandler(this.dependencies));
   }
 }
 
 /**
  * Read models for statistics (ADR-0089 §1): projections of outbox events that `analytics` owns, never another context's collections. The first one is the
- * CSAT projection behind the satisfaction report; its event contracts are registered by the satisfaction context, which writes them.
+ * CSAT projection behind the satisfaction report; its event contracts are registered by the satisfaction context, which writes them. The second one is the
+ * dependency projection behind the internal request metrics (ADR-0110 §6), fed by the ticketing events of a dependency.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, ProductsModule],
+  imports: [MongoModule, EventingModule, SharedModule, ProductsModule, IdentityModule],
+  controllers: [InternalRequestMetricsController],
   providers: [
     { provide: CSAT_SURVEY_FACT_MODEL, useFactory: (models: TenantModels) => models.model<CsatSurveyFactDoc>('CsatSurveyFact', CsatSurveyFactSchema), inject: [TENANT_MODELS] },
     {
@@ -58,6 +73,22 @@ class AnalyticsHandlerRegistration implements OnModuleInit {
       provide: GetSatisfactionSurveyBreakdown,
       useFactory: (facts: CsatSurveyFactStore, products: ProductRepository) => new GetSatisfactionSurveyBreakdown(facts, new RepositoryProductReportAccessReader(products), new SatisfactionReportPolicy()),
       inject: [CSAT_SURVEY_FACT_STORE, PRODUCT_REPOSITORY],
+    },
+    {
+      provide: TICKET_DEPENDENCY_FACT_MODEL,
+      useFactory: (models: TenantModels) => models.model<TicketDependencyFactDoc>('TicketDependencyFact', TicketDependencyFactSchema),
+      inject: [TENANT_MODELS],
+    },
+    {
+      provide: TICKET_DEPENDENCY_FACT_STORE,
+      useFactory: (model: Model<TicketDependencyFactDoc>, tenants: TenantContext) => new MongoTicketDependencyFactStore(new TenantScopedCollection(model, tenants)),
+      inject: [TICKET_DEPENDENCY_FACT_MODEL, TENANT_CONTEXT],
+    },
+    {
+      provide: GetInternalRequestMetrics,
+      useFactory: (facts: TicketDependencyFactStore, products: ProductRepository, clock: Clock) =>
+        new GetInternalRequestMetrics(facts, new RepositoryProductReportAccessReader(products), new RepositoryProductNameReader(products), new SatisfactionReportPolicy(), clock),
+      inject: [TICKET_DEPENDENCY_FACT_STORE, PRODUCT_REPOSITORY, CLOCK],
     },
     AnalyticsHandlerRegistration,
   ],

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { ProductsSatisfactionSurveyBreakdown200, ProductsSatisfactionSurveyMetrics200, SatisfactionSurveySettings } from '@tasuke/sdk';
+import type { InternalRequestMetrics, ProductsSatisfactionSurveyBreakdown200, ProductsSatisfactionSurveyMetrics200, SatisfactionSurveySettings } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
+import InternalRequestMetricsCard from '../../components/config/InternalRequestMetricsCard.vue';
 import SatisfactionBreakdownTable from '../../components/config/SatisfactionBreakdownTable.vue';
 import SatisfactionReportPanel from '../../components/config/SatisfactionReportPanel.vue';
 import UiSelect from '../../components/ui/UiSelect.vue';
@@ -20,6 +21,7 @@ import type { BreakdownDimension } from '../../utils/satisfaction-report';
  * sent as the instants of local midnight: the first day's and the one after the last day (the API's `to` is exclusive). While a period is read the previous one's figures are hidden, never shown under
  * the new dates. The report counts reasons by id (ADR-0089 §2): their current names come from the product's survey settings, which every member reads (ADR-0038).
  * Under it, the same figures by one dimension (team, agent, topic, channel), named from the product's directory; by agent only for who reaches SUPERVISOR (the API's rule).
+ * Last, the tickets of the product that waited on other products in the same period (ADR-0110 §6), which the API shows to the same roles as the report.
  */
 const { t } = useI18n();
 const api = useApi();
@@ -86,10 +88,27 @@ const {
   },
   { watch: [productId, period, breakdownShown, dimension] },
 );
+// The internal request metrics are read once the report shows (the same roles read both), for the same period.
+const internalShown = computed(() => ready.value && period.value !== undefined && failure.value === undefined && metrics.value !== null && metrics.value !== undefined);
+const {
+  data: internal,
+  error: internalError,
+  status: internalStatus,
+  refresh: refreshInternal,
+} = useAsyncData(
+  () => `internal-request-metrics-${productId.value ?? 'none'}-${period.value?.from ?? ''}-${period.value?.to ?? ''}`,
+  () => {
+    const range = period.value;
+    if (!internalShown.value || range === undefined) return Promise.resolve(null);
+    const query = new URLSearchParams({ from: range.from, to: range.to }).toString();
+    return api<InternalRequestMetrics>(`/api/products/${productId.value}/internal-request-metrics?${query}`);
+  },
+  { watch: [productId, period, internalShown] },
+);
 const lookup = computed(() => createLookup(directory.value));
 // The rows of the dimension asked for only: while another one is read, none of the previous one's.
 const rows = computed(() => (breakdown.value && breakdown.value.dimension === dimension.value ? breakdownRows(breakdown.value.groups, dimension.value, lookup.value) : undefined));
-const readAgain = (): Promise<unknown> => Promise.all([refresh(), refreshSettings(), refreshBreakdown()]);
+const readAgain = (): Promise<unknown> => Promise.all([refresh(), refreshSettings(), refreshBreakdown(), refreshInternal()]);
 // The product keeps the report for higher roles (ADR-0089 §3): the screen is reserved, with no retry, whatever was read before.
 const refused = computed(() => metricsError.value !== null && metricsError.value !== undefined && problemCode(metricsError.value) === 'PRODUCT_ADMINISTRATION_NOT_ALLOWED');
 const state = computed(() => (refused.value ? 'forbidden' : screenState.value));
@@ -205,6 +224,30 @@ useHead({ title: () => t('config.satisfactionReport.title') });
               :dimension="dimension"
             />
           </section>
+          <UiState
+            v-if="internalError"
+            kind="error"
+            :code="problemCode(internalError)"
+            data-part="internal-request-metrics-error"
+          >
+            <template #actions>
+              <UiButton
+                variant="secondary"
+                @click="refreshInternal()"
+              >
+                {{ t('common.retry') }}
+              </UiButton>
+            </template>
+          </UiState>
+          <UiState
+            v-else-if="!internal || internalStatus === 'pending'"
+            kind="loading"
+            :title="t('common.loading')"
+          />
+          <InternalRequestMetricsCard
+            v-else
+            :metrics="internal"
+          />
         </template>
       </template>
     </div>

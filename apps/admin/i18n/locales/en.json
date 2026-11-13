@@ -2612,6 +2612,24 @@
         "text": "The satisfaction report of {product} is for the people who work in it. If you need it, ask its administrator for a role."
       }
     },
+    "internalRequestMetrics": {
+      "title": "Requests to other products",
+      "description": "Tickets of this product that depended on an internal request to another product in the period, and how long they waited.",
+      "tickets": "Tickets that depended on another product",
+      "waiting": "Time waiting on another product",
+      "waitingHint": "Time with at least one open request; one still open counts until now.",
+      "product": "Product",
+      "ticketCount": "Tickets",
+      "waitingTime": "Time waiting",
+      "unknownProduct": "Unavailable product",
+      "overlap": "When a ticket waited on two products at once, that time counts in both, so the sum by product may exceed the total.",
+      "empty": "No ticket depended on another product in the period.",
+      "duration": {
+        "minutes": "{minutes} min",
+        "hours": "{hours} h {minutes} min",
+        "days": "{days} d {hours} h"
+      }
+    },
     "sla": {
       "title": "SLA",
       "description": "The service times of this product: the business calendar the clocks count on, the policies with their customer and escalation targets, and the policy of each company.",

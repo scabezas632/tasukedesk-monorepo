@@ -135,6 +135,8 @@ import type {
   InstallationStatus,
   IntegrationContent,
   InternalRequestMessageAdded,
+  InternalRequestMetrics,
+  InternalRequestMetricsReadParams,
   InternalRequestSettings,
   InternalRequestTargetList,
   IssueAgentInvitationRequest,
@@ -5236,6 +5238,36 @@ return tasukeFetch<unknown>(getProductsConfigureEscalationNoticeUrl(productId),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(configureEscalationNoticeRequest)
+  }
+);}
+
+
+
+export const getInternalRequestMetricsReadUrl = (productId: string,
+    params: InternalRequestMetricsReadParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/products/${encodeURIComponent(String(productId))}/internal-request-metrics?${stringifiedParams}` : `/v1/products/${encodeURIComponent(String(productId))}/internal-request-metrics`
+}
+
+export const internalRequestMetricsRead = async (productId: string,
+    params: InternalRequestMetricsReadParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<InternalRequestMetrics> => {
+
+  return tasukeFetch<InternalRequestMetrics>(getInternalRequestMetricsReadUrl(productId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

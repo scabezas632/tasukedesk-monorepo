@@ -27,6 +27,8 @@ const REASON = '00000000-0000-7000-8000-0000000000d1';
 const SETTINGS = { reportMinimumRole: 'AGENT', lowRatingReasons: [{ id: REASON, text: 'Lento', archived: true }] };
 const SETTINGS_URL = `/api/products/${PRODUCT}/satisfaction-survey`;
 const BREAKDOWN_PATH = `/api/products/${PRODUCT}/satisfaction-survey/metrics/breakdown`;
+const INTERNAL_PATH = `/api/products/${PRODUCT}/internal-request-metrics`;
+const INTERNAL = { from: '', to: '', ticketCount: 1, waitingSeconds: 3600, byProduct: [{ productId: '00000000-0000-7000-8000-0000000000b9', name: 'TI', ticketCount: 1, waitingSeconds: 3600 }] };
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const ADA = '00000000-0000-7000-8000-00000000ad02';
 const DIRECTORY = { defaultNewStatusId: '', statuses: [], topics: [], teams: [{ id: TEAM, name: 'Mesa de ayuda' }], agents: [{ id: ADA, displayName: 'Ada', active: true }], companies: [] };
@@ -36,7 +38,7 @@ const breakdownOf = (url: string) => {
   const group = { sentCount: 1, respondedCount: 1, positiveCount: 1, csatPercent: 100, responseRatePercent: 100 };
   return { from: '', to: '', dimension, groups: [{ key, ...group }, { key: null, ...group, respondedCount: 0, positiveCount: 0, csatPercent: null, responseRatePercent: 0 }] };
 };
-const answer = (url: string): unknown => (url === SETTINGS_URL ? SETTINGS : url.startsWith(BREAKDOWN_PATH) ? breakdownOf(url) : METRICS);
+const answer = (url: string): unknown => (url === SETTINGS_URL ? SETTINGS : url.startsWith(BREAKDOWN_PATH) ? breakdownOf(url) : url.startsWith(INTERNAL_PATH) ? INTERNAL : METRICS);
 let api: Mock<(url: string) => Promise<unknown>>;
 let role: 'PRODUCT_ADMIN' | 'SUPERVISOR' | 'AGENT' | 'NONE';
 let screenOptions: unknown;
@@ -96,7 +98,8 @@ const page = () => {
   workspaceAgent.value = signedInAs(role);
   return mount(SatisfactionReportPage, { attachTo: document.body, global: { stubs: { NuxtLink } } });
 };
-const urls = (): string[] => api.mock.calls.map(([url]) => url).filter((url) => url !== SETTINGS_URL && !url.startsWith(BREAKDOWN_PATH));
+const urls = (): string[] => api.mock.calls.map(([url]) => url).filter((url) => url !== SETTINGS_URL && !url.startsWith(BREAKDOWN_PATH) && !url.startsWith(INTERNAL_PATH));
+const internalUrls = (): string[] => api.mock.calls.map(([url]) => url).filter((url) => url.startsWith(INTERNAL_PATH));
 const breakdownUrls = (): string[] => api.mock.calls.map(([url]) => url).filter((url) => url.startsWith(BREAKDOWN_PATH));
 const metricsOnce = (answer: () => Promise<unknown>) => api.mockImplementationOnce((url: string) => (url === SETTINGS_URL ? Promise.resolve(SETTINGS) : answer()));
 const query = (from: Date, to: Date) => `?${new URLSearchParams({ from: from.toISOString(), to: to.toISOString() }).toString()}`;
@@ -349,5 +352,30 @@ describe('the «Informe de satisfacción» page of a product', () => {
     await flushPromises();
     expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(true);
     wrapper.unmount();
+  });
+
+  it('shows, under the report, the tickets that waited on other products in the same period (ADR-0110 §6)', async () => {
+    const wrapper = page();
+    await flushPromises();
+    const [metricsUrl] = urls();
+    expect(internalUrls()).toEqual([`${INTERNAL_PATH}${metricsUrl?.slice(metricsUrl.indexOf('?'))}`]);
+    expect(wrapper.get('[data-part="internal-request-metrics"]').text()).toContain(es.config.internalRequestMetrics.title);
+    expect(wrapper.get('[data-part="internal-request-metrics-row"]').text()).toContain('TI');
+  });
+
+  it('reads no internal request metrics while the report is refused, and shows their failure with a retry', async () => {
+    metricsOnce(() => Promise.reject(Object.assign(new Error('refused'), { data: { code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' } })));
+    page();
+    await flushPromises();
+    expect(internalUrls()).toEqual([]);
+
+    api.mockImplementation((url: string) => (url.startsWith(INTERNAL_PATH) ? Promise.reject(new Error('down')) : Promise.resolve(answer(url))));
+    const failing = page();
+    await flushPromises();
+    expect(failing.find('[data-part="internal-request-metrics-error"]').exists()).toBe(true);
+    api.mockImplementation((url: string) => Promise.resolve(answer(url)));
+    await failing.get('[data-part="internal-request-metrics-error"] button').trigger('click');
+    await flushPromises();
+    expect(failing.find('[data-part="internal-request-metrics"]').exists()).toBe(true);
   });
 });

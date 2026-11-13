@@ -1,15 +1,20 @@
-import { agentTicketViewSchema, internalRequestMessageAddedSchema, ticketActivityPageSchema, ticketDependencyListSchema, ticketDependencyOriginSchema, ticketHasOpenDependenciesProblemSchema, ticketOpenedSchema, ticketTransitionSchema } from '@tasuke/contracts';
+import { agentTicketViewSchema, internalRequestMessageAddedSchema, internalRequestMetricsSchema, ticketActivityPageSchema, ticketDependencyListSchema, ticketDependencyOriginSchema, ticketHasOpenDependenciesProblemSchema, ticketOpenedSchema, ticketTransitionSchema } from '@tasuke/contracts';
 import type request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
 import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { expectOk } from './support/result.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 import { SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld } from './support/ticketing-world.js';
 
 const ADA_EMAIL = 'ada.lovelace@org.example.com';
 const DESCRIPTION = 'The VPN of the billing office is down since 9:00';
+/** The organization's administrator, who grants roles in any product. */
+const TENANT_ADMIN = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] } as const;
 
 /**
  * Internal requests through the real wiring (ADR-0110 §2, §3, §7): the route, the INTERNAL ticket in the target product, the `ticket_dependencies` store, the
@@ -195,6 +200,40 @@ describe('the lifecycle of an internal request through the app (ADR-0110 §3, §
 
     const written = JSON.stringify([await noticesOf(w.ada), page]);
     for (const secret of [SECRET_EMAIL, SECRET_NAME, SECRET_BODY, DESCRIPTION, 'Restarted the VPN']) expect(written, secret).not.toContain(secret);
+  });
+
+  it('measures, for the origin product, the tickets that waited on another product and for how long (ADR-0110 §6)', async () => {
+    await w.connection.collection('ticket_dependency_facts').deleteMany({});
+    const start = w.clock.now();
+    const origin = ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+    const opened = ticketOpenedSchema.parse(
+      (await w.as(w.http.post(`/v1/tickets/${origin}/internal-requests`), w.agent(w.ada)).send({ targetProductId: w.productB, subject: 'VPN down', description: DESCRIPTION }).expect(201)).body,
+    );
+    w.clock.advance({ minutes: 10 }); // within the agents' token lifetime
+    const ti = await statusesOf(w.productB);
+    await move(opened.id, w.bob, { statusId: ti.IN_PROGRESS }).expect(200);
+    await move(opened.id, w.bob, { statusId: ti.SOLVED }).expect(200);
+    await drain();
+
+    const period = new URLSearchParams({ from: new Date(start.getTime() - 86_400_000).toISOString(), to: new Date(start.getTime() + 86_400_000).toISOString() }).toString();
+    const metricsOf = (productId: string) => `/v1/products/${productId}/internal-request-metrics?${period}`;
+    // The access of the product's reports (ADR-0089 §3): PRODUCT_ADMIN by default.
+    expect(w.problem(await w.as(w.http.get(metricsOf(w.productA)), w.agent(w.ada)).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+    expectOk(await w.app.get(GrantProductRole).execute({ actor: TENANT_ADMIN, agentId: w.sam, productId: w.productA, role: 'PRODUCT_ADMIN' }));
+    const metrics = internalRequestMetricsSchema.parse((await w.as(w.http.get(metricsOf(w.productA)), w.agent(w.sam)).expect(200)).body);
+    expect(metrics).toEqual({
+      from: new Date(start.getTime() - 86_400_000).toISOString(),
+      to: new Date(start.getTime() + 86_400_000).toISOString(),
+      ticketCount: 1,
+      waitingSeconds: 600,
+      byProduct: [{ productId: w.productB, name: 'Product BBB', ticketCount: 1, waitingSeconds: 600 }],
+    });
+    // The destination product counts nothing of its own: the metrics are the origin's.
+    expect(w.problem(await w.as(w.http.get(metricsOf(w.productB)), w.agent(w.sam)).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+    expect(w.problem(await w.as(w.http.get(`/v1/products/${w.productA}/internal-request-metrics?from=2026-02-01T00:00:00.000Z&to=2026-01-01T00:00:00.000Z`), w.agent(w.sam)).expect(422)).code).toBe('VALIDATION_FAILED');
+
+    const stored = JSON.stringify(await w.connection.collection('ticket_dependency_facts').find({}).toArray());
+    for (const secret of [SECRET_EMAIL, SECRET_NAME, SECRET_BODY, DESCRIPTION, 'VPN down']) expect(stored, secret).not.toContain(secret);
   });
 });
 

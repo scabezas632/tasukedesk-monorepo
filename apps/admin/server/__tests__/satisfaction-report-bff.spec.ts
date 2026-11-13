@@ -90,3 +90,19 @@ describe('the CSAT report of a product (ADR-0086 §7)', () => {
     expect(api.calls).toHaveLength(0);
   });
 });
+
+describe('the internal request metrics of a product (ADR-0110 §6)', () => {
+  it('forwards the period to the API as the agent and answers the metrics as they come, refusing a malformed period before the API sees it', async () => {
+    const internal = { from: FROM, to: TO, ticketCount: 1, waitingSeconds: 600, byProduct: [{ productId: PRODUCT, name: 'TI', ticketCount: 1, waitingSeconds: 600 }] };
+    const upstreamInternal = `/v1/products/${PRODUCT}/internal-request-metrics?${period}`;
+    api.stub('GET', upstreamInternal, { status: 200, body: internal });
+    const response = await send(jar, `/api/products/${PRODUCT}/internal-request-metrics?${period}`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(internal);
+    expect(api.calls.find((call) => call.method === 'GET' && call.path === upstreamInternal)?.headers.authorization).toMatch(/^Bearer /);
+    api.clearCalls();
+    expect((await send(jar, `/api/products/${PRODUCT}/internal-request-metrics?from=yesterday&to=${TO}`)).status).toBe(422);
+    expect((await send(jar, `/api/products/not-a-uuid/internal-request-metrics?${period}`)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+});
