@@ -1,5 +1,6 @@
 import { TasukeApiError } from '@tasuke/sdk';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { stubXhr } from '../../elements/__tests__/support.js';
 import { WidgetApi } from '../widget-api.js';
 
 const json = (status: number, body: unknown, type = 'application/json'): Response =>
@@ -107,5 +108,42 @@ describe('WidgetApi', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     await expect(api.listMyTickets()).resolves.toEqual({ items: [], nextCursor: null });
     expect(getToken.mock.calls.at(-1)).toEqual([{ forceRefresh: true }]);
+  });
+
+  describe('uploads a customer file (ADR-0111)', () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const file = new File(['%PDF-1.7'], 'factura.pdf', { type: 'application/pdf' });
+    const uploaded = { id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1e01', filename: 'factura.pdf', contentType: 'application/pdf', size: 8, scanStatus: 'NOT_SCANNED', expiredAt: null };
+
+    it('posts the file to /v1/me/attachments with the token and the product key, reporting its progress', async () => {
+      stubXhr();
+      const { api, fetch, sent } = apiWith([json(201, uploaded)]);
+      vi.stubGlobal('fetch', fetch); // the fake XMLHttpRequest sends through the global fetch
+      const progress: number[] = [];
+      await expect(api.uploadAttachment(file, (fraction) => progress.push(fraction))).resolves.toEqual(uploaded);
+      expect(sent(0).url).toBe('https://desk.example.test/v1/me/attachments');
+      expect(sent(0).method).toBe('POST');
+      expect(sent(0).headers.get('product-key')).toBe('prod-1');
+      expect(sent(0).headers.get('authorization')).toBe('Bearer t1');
+      expect(progress).toEqual([1]);
+    });
+
+    it('answers a refusal as the API error, and repeats the upload once with a fresh token after a 401', async () => {
+      stubXhr();
+      const { api, fetch, sent } = apiWith([problem(401, 'CUSTOMER_AUTHENTICATION_FAILED'), problem(415, 'ATTACHMENT_TYPE_NOT_ALLOWED')]);
+      vi.stubGlobal('fetch', fetch);
+      const refused = await api.uploadAttachment(file, () => undefined).catch((error: unknown) => error);
+      expect(refused).toBeInstanceOf(TasukeApiError);
+      expect((refused as TasukeApiError).code).toBe('ATTACHMENT_TYPE_NOT_ALLOWED');
+      expect(sent(1).headers.get('authorization')).toBe('Bearer t2');
+    });
+
+    it('sends the pending uploads with a new request and with a reply, which may have no text', async () => {
+      const { api, sent } = apiWith([json(201, { id: 'x', number: 'OBR-1' }), json(201, { id: 'm', ticketId: 'x' })]);
+      await api.openTicket({ body: 'Mira', attachmentIds: ['a1'] });
+      await api.reply('x', '', ['a1', 'a2']);
+      expect(JSON.parse(sent(0).body)).toEqual({ body: 'Mira', attachmentIds: ['a1'] });
+      expect(JSON.parse(sent(1).body)).toEqual({ body: '', attachmentIds: ['a1', 'a2'] });
+    });
   });
 });

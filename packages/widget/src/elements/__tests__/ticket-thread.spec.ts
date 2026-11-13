@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../ticket-thread.js';
 import type { TasukeTicketThread } from '../ticket-thread.js';
-import { ids, mount, recordEvents, respond, settle, shadow, stubApi, text, ticketView } from './support.js';
+import { ids, mount, recordEvents, respond, settle, shadow, stubApi, stubXhr, text, ticketView } from './support.js';
 
 beforeAll(() => {
   process.env['TZ'] = 'UTC';
@@ -431,3 +431,51 @@ describe('<tasuke-ticket-thread>', () => {
     expect(reply(element).box).not.toBeNull();
   });
 });
+
+describe('<tasuke-ticket-thread> files of a reply (ADR-0111 §6)', () => {
+  const FILE = '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1e01';
+  const png = new File([new Uint8Array(512)], 'captura.png', { type: 'image/png' });
+  async function choose(element: TasukeTicketThread, ...files: File[]): Promise<void> {
+    const input = shadow(element).querySelector<HTMLInputElement>('[part~="reply"] input[type="file"]');
+    Object.defineProperty(input, 'files', { value: files, configurable: true });
+    input?.dispatchEvent(new Event('change'));
+    await settle(element);
+  }
+
+  it('offers the picker in the reply view, and sends a reply with files only', async () => {
+    stubXhr();
+    const api = stubApi({
+      [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView()),
+      'POST /v1/me/attachments': respond.json({ id: FILE, filename: 'captura.png', contentType: 'image/png', size: 512, scanStatus: 'NOT_SCANNED', expiredAt: null }, 201),
+      [`POST /v1/tickets/${ids.a}/messages`]: respond.json({ id: ids.m3, ticketId: ids.a }, 201),
+    });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    await openReply(element);
+    expect(text(shadow(element).querySelector('[part~="reply"] [part~="attach"]'))).toBe('Adjuntar archivos');
+    await choose(element, png);
+    expect(text(shadow(element).querySelector('[part~="attachment-status"]'))).toBe('Listo');
+    reply(element).send.click();
+    await settle(element);
+    expect(api.calls.filter((call) => call.method === 'POST')).toEqual([
+      { method: 'POST', path: '/v1/me/attachments', body: { file: 'captura.png' } },
+      { method: 'POST', path: `/v1/tickets/${ids.a}/messages`, body: { body: '', attachmentIds: [FILE] } },
+    ]);
+    await openReply(element);
+    expect(shadow(element).querySelectorAll('[part~="attachment"]')).toHaveLength(0); // sent: the next reply starts without files
+  });
+
+  it('keeps «Enviar respuesta» disabled while a file uploads, and sends nothing', async () => {
+    const xhr = stubXhr({ hold: true });
+    const api = stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView()) });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    await write(element, 'Va la captura');
+    await choose(element, png);
+    expect(xhr.pending).toHaveLength(1);
+    expect(reply(element).send.getAttribute('aria-disabled')).toBe('true');
+    reply(element).send.click();
+    await settle(element);
+    expect(api.calls.filter((call) => call.method === 'POST' && call.path.endsWith('/messages'))).toEqual([]);
+    expect(text(shadow(element).querySelector('[part~="reply"] [role="alert"]'))).toBe('Espera a que terminen de subir los archivos, o quita los que no se adjuntaron.');
+  });
+});
+

@@ -1,11 +1,13 @@
 // An in-memory stand-in for the customer side of the Tasuke Desk API, for the demo host page and the browser tests. DEVELOPMENT
 // AND TESTS ONLY: it never ships (dev/ is outside the package's `files`). It answers the customer calls of the widget (and the public appearance read) with
 // the shapes of @tasuke/sdk (each answer is checked with `satisfies`), the Problem Details of the real API, and the rules the
-// customer can observe: only PUBLIC messages, follow-up on a CLOSED ticket, CONVERSATION_CLOSED on a discarded one (ADR-0035).
+// customer can observe: only PUBLIC messages, follow-up on a CLOSED ticket, CONVERSATION_CLOSED on a discarded one (ADR-0035), and the customer's pending
+// uploads that a new request or a reply carries (ADR-0111): their own only, each once, 10 MB a file.
 // The real API is the authority; when one of its customer contracts changes, this file changes with it.
 import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type {
+  Attachment,
   CustomerMessageCreated,
   CustomerTicketList,
   CustomerTicketListItemOrigin,
@@ -25,7 +27,18 @@ interface FakeMessage {
   readonly visibility: 'PUBLIC' | 'INTERNAL';
   readonly body: string;
   readonly createdAt: string;
+  readonly attachments?: readonly Attachment[];
 }
+
+/** A file a customer uploaded (ADR-0111): pending until a message carries it. */
+interface FakeUpload {
+  readonly customer: string;
+  readonly file: Attachment;
+  linked: boolean;
+}
+
+/** ADR-0049 §2: one file. */
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 interface FakeTicket {
   readonly id: string;
@@ -119,6 +132,24 @@ const readJson = async (request: IncomingMessage): Promise<unknown> => {
   }
 };
 
+/** The one file of a multipart upload (field `file`): its name and its size, read the simple way a fake may. */
+const readUpload = async (request: IncomingMessage): Promise<{ readonly filename: string; readonly size: number } | undefined> => {
+  const boundary = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(request.headers['content-type'] ?? '');
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) chunks.push(chunk as Buffer);
+  const body = Buffer.concat(chunks);
+  const marker = boundary?.[1] ?? boundary?.[2];
+  if (marker === undefined) return undefined;
+  const start = body.indexOf('\r\n\r\n');
+  const end = body.indexOf(`\r\n--${marker}`, start);
+  const head = body.subarray(0, Math.max(start, 0)).toString('utf8');
+  const filename = /filename="([^"]*)"/.exec(head)?.[1];
+  if (start < 0 || end < 0 || filename === undefined) return undefined;
+  return { filename, size: end - (start + 4) };
+};
+
+const CONTENT_TYPES: Readonly<Record<string, string>> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', pdf: 'application/pdf', txt: 'text/plain; charset=utf-8' };
+
 const record = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 
 function send(response: ServerResponse, status: number, body?: unknown, headers: Record<string, string> = {}): void {
@@ -145,6 +176,9 @@ function sendProblem(response: ServerResponse, path: string, problem: Problem): 
 
 export class FakeApi {
   private tickets: FakeTicket[] = [];
+  private uploads: FakeUpload[] = [];
+  /** `/__fake/upload-delay`: how long each upload waits before it answers, so a test sees its progress and the disabled send. */
+  private uploadDelayMs = 0;
   private sequence = 1000;
   /** Tokens the fake has accepted, and those it refuses from now on (`/__fake/revoke-tokens`: an expired or rotated key, as the API sees it). */
   private readonly seenTokens = new Set<string>();
@@ -168,6 +202,7 @@ export class FakeApi {
       let match: RegExpMatchArray | null;
       if (route === 'GET /v1/me/tickets') return send(response, 200, this.list(customer, url.searchParams));
       if (route === 'GET /v1/me/topics') return send(response, 200, { items: [...(this.options.topics ?? [])] } satisfies CustomerTopicList);
+      if (route === 'POST /v1/me/attachments') return send(response, 201, await this.upload(customer, request));
       if (route === 'POST /v1/tickets') return send(response, 201, this.open(customer, await readJson(request)));
       if ((match = /^GET \/v1\/tickets\/([^/]+)$/.exec(route))) return send(response, 200, this.view(customer, decodeURIComponent(match[1] ?? '')));
       if ((match = /^POST \/v1\/tickets\/([^/]+)\/messages$/.exec(route))) {
@@ -194,8 +229,14 @@ export class FakeApi {
   async control(request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> {
     const body = record(await readJson(request));
     let match: RegExpMatchArray | null;
+    if (url.pathname === '/__fake/upload-delay') {
+      this.uploadDelayMs = Number(body['ms'] ?? 0);
+      return send(response, 204);
+    }
     if (url.pathname === '/__fake/reset') {
       this.tickets = [];
+      this.uploads = [];
+      this.uploadDelayMs = 0;
       this.seenTokens.clear();
       this.revokedTokens = new Set();
       return send(response, 204);
@@ -274,7 +315,10 @@ export class FakeApi {
     if (errors.length > 0) throw new Problem(422, 'VALIDATION_FAILED', errors);
     const topicId = body['topicId'];
     if (topicId !== undefined && !(this.options.topics ?? []).some((topic) => topic.id === topicId)) throw new Problem(422, 'TOPIC_NOT_AVAILABLE');
+    const files = this.take(customer, body['attachmentIds']);
     const ticket = this.create(customer, String(text), null, undefined, typeof subject === 'string' ? subject.trim() : undefined, typeof topicId === 'string' ? topicId : null);
+    const first = ticket.messages[0];
+    if (first !== undefined && files.length > 0) ticket.messages[0] = { ...first, attachments: files };
     return { id: ticket.id, number: ticket.number } satisfies TicketOpened;
   }
 
@@ -290,15 +334,18 @@ export class FakeApi {
       viewer: 'CONTACT',
       messages: ticket.messages
         .filter((message) => message.visibility === 'PUBLIC')
-        .map((message) => ({ id: message.id, author: message.author, body: message.body, createdAt: message.createdAt })),
+        .map((message) => ({ id: message.id, author: message.author, body: message.body, createdAt: message.createdAt, ...(message.attachments === undefined ? {} : { attachments: [...message.attachments] }) })),
     } satisfies CustomerTicketView;
   }
 
   private reply(customer: string, id: string, input: unknown): CustomerMessageCreated {
     const text = record(input)['body'];
-    if (typeof text !== 'string' || text.trim() === '' || text.length > MAX_BODY) throw new Problem(422, 'VALIDATION_FAILED', [{ pointer: '#/body', detail: 'Invalid body' }]);
+    const ids = record(input)['attachmentIds'];
+    const withFiles = Array.isArray(ids) && ids.length > 0;
+    if (typeof text !== 'string' || (text.trim() === '' && !withFiles) || text.length > MAX_BODY) throw new Problem(422, 'VALIDATION_FAILED', [{ pointer: '#/body', detail: 'Invalid body' }]);
     let ticket = this.own(customer, id);
     if (ticket.discarded) throw new Problem(409, 'CONVERSATION_CLOSED');
+    const files = this.take(customer, ids);
     if (ticket.category === 'CLOSED') {
       const existing = ticket.followUpId === undefined ? undefined : this.tickets.find((other) => other.id === ticket.followUpId);
       if (existing !== undefined && existing.category !== 'CLOSED' && !existing.discarded) {
@@ -306,14 +353,39 @@ export class FakeApi {
       } else {
         const followUp = this.create(customer, text, { kind: 'FOLLOW_UP', ticketId: ticket.id });
         ticket.followUpId = followUp.id;
+        const opening = followUp.messages[0];
+        if (opening !== undefined && files.length > 0) followUp.messages[0] = { ...opening, attachments: files };
         const first = followUp.messages[0];
         return { id: first?.id ?? randomUUID(), ticketId: followUp.id } satisfies CustomerMessageCreated;
       }
     }
     if (ticket.category === 'SOLVED') this.moveTo(ticket, 'OPEN', this.now().toISOString());
-    const message = this.message('CUSTOMER', text, 'PUBLIC');
+    const message = { ...this.message('CUSTOMER', text, 'PUBLIC'), ...(files.length === 0 ? {} : { attachments: files }) };
     ticket.messages.push(message);
     return { id: message.id, ticketId: ticket.id } satisfies CustomerMessageCreated;
+  }
+
+  /** ADR-0111 §1: a pending upload of the customer, after the delay a test asked for; over 10 MB is a 413, as the API's interceptor answers. */
+  private async upload(customer: string, request: IncomingMessage): Promise<Attachment> {
+    const part = await readUpload(request);
+    if (part === undefined) throw new Problem(422, 'INVALID_ATTACHMENT');
+    if (part.size > MAX_FILE_BYTES) throw new Problem(413, 'ATTACHMENT_TOO_LARGE');
+    if (this.uploadDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.uploadDelayMs));
+    const extension = part.filename.split('.').pop()?.toLowerCase() ?? '';
+    const file: Attachment = { id: randomUUID(), filename: part.filename, contentType: CONTENT_TYPES[extension] ?? 'application/octet-stream', size: part.size, scanStatus: 'NOT_SCANNED', expiredAt: null };
+    this.uploads.push({ customer, file, linked: false });
+    return file;
+  }
+
+  /** ADR-0111 §2: the pending uploads a message carries, each the customer's own and not linked yet (409 otherwise), linked now. */
+  private take(customer: string, ids: unknown): Attachment[] {
+    if (ids === undefined) return [];
+    if (!Array.isArray(ids)) throw new Problem(422, 'VALIDATION_FAILED', [{ pointer: '#/attachmentIds', detail: 'Invalid ids' }]);
+    const uploads = ids.map((value) => this.uploads.find((upload) => upload.file.id === value));
+    if (uploads.some((upload) => upload === undefined)) throw new Problem(404, 'ATTACHMENT_NOT_FOUND');
+    if (uploads.some((upload) => upload?.customer !== customer || upload.linked)) throw new Problem(409, 'ATTACHMENT_NOT_AVAILABLE');
+    for (const upload of uploads) if (upload !== undefined) upload.linked = true;
+    return uploads.flatMap((upload) => (upload === undefined ? [] : [upload.file]));
   }
 
   private own(customer: string, id: string): FakeTicket {
