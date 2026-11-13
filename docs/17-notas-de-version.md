@@ -17,14 +17,50 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 Todavía no está publicada: no tiene etiqueta, imágenes ni chart. La etiqueta, la fecha y «Artefactos» se completan
 cuando se etiquete.
 
-Trae el rediseño del widget («B′») con una apariencia configurable por producto y por organización, logotipos y una
-variante de chat; los adjuntos del cliente desde el widget; la fecha en que se resolvió una consulta; los enlaces de los
-mensajes del panel a través de una página de redirección; el canal de cada ticket en la bandeja; y la recuperación de
-los archivos que las importaciones desde Zendesk no descargaron. Una migración por organización, tres variables
-opcionales nuevas y ningún cambio que rompa en `/v1`. El widget cambia a la vista para las páginas que lo alojan (ver
-«Cambios que rompen»).
+Trae las solicitudes internas a otro producto, con un bloqueo débil al resolver; el rediseño del widget («B′») con una
+apariencia configurable por producto y por organización, logotipos y una variante de chat; los adjuntos del cliente
+desde el widget; la fecha en que se resolvió una consulta; los enlaces de los mensajes del panel a través de una página
+de redirección; el canal de cada ticket en la bandeja; la versión instalada al pie del riel; y la recuperación de los
+archivos que las importaciones desde Zendesk no descargaron. Una migración por organización, tres variables opcionales
+nuevas y cambios aceptados en `/v1` por las solicitudes internas. El widget cambia a la vista para las páginas que lo
+alojan (ver «Cambios que rompen»). La API se actualiza sin que convivan las dos versiones (ver «Actualizar desde
+0.8.2»).
 
 ### Qué trae
+
+**Solicitudes internas a otro producto** ([ADR-0110](adr/0110-solicitudes-internas-a-otro-producto.md))
+
+- **Un servicio transversal es un producto:** TI, por ejemplo, se crea como cualquier producto y trabaja las solicitudes
+  con su equipo, sus estados, sus metas de SLA y su bandeja. Para recibirlas, quien administra el producto enciende
+  «Recibe solicitudes internas» en «Equipos › General» (apagada por defecto). Es independiente de los tickets de
+  clientes, y solo un producto activo es destino.
+- **«Abrir solicitud a otro producto»** desde un ticket: cualquier agente que lo lee elige el producto, un tema opcional,
+  el asunto y la descripción, salvo en un ticket cerrado, descartado o en triage. Se abre un ticket en ese producto con
+  el origen nuevo `INTERNAL` («Solicitud interna»), cuyo solicitante es el ticket de origen. No se copian mensajes,
+  notas, adjuntos ni datos del cliente (regla de oro 7): solo lo que escribe el agente y la referencia al ticket. Un
+  ticket `INTERNAL` no aparece en el widget ni en la API de clientes.
+- **La conversación, en pestañas:** la actividad del ticket de origen tiene la pestaña «Cliente» y una por solicitud,
+  con su número y «Espera» cuando la solicitud espera a este lado. Cada pestaña abre con una banda que dice el producto,
+  el asunto, quién la abrió y que el cliente no la ve, y trae los últimos 100 mensajes públicos; del otro producto, solo
+  las respuestas enviadas, nunca sus notas internas. Responde solo el asignado del ticket de origen (si no tiene, quien
+  abrió la solicitud), con «Mensaje a … · el cliente no lo ve»: el mensaje queda en el ticket dependiente y nunca le
+  llega al cliente. Al costado, «Solicitudes a otros productos · n» lleva a cada pestaña, y el ticket dependiente
+  muestra de qué ticket nació.
+- **Bloqueo débil al resolver:** mover el ticket de origen a una categoría `SOLVED`, o a `CLOSED` desde una abierta, con
+  solicitudes abiertas pide marcar «Resolver de todas formas»; el historial registra que se resolvió con solicitudes
+  abiertas. De `SOLVED` a `CLOSED` nunca vuelve a preguntar, así que una automatización que cierra los resueltos sigue
+  funcionando. La edición masiva y las automatizaciones no confirman por nadie: ese ticket queda sin cambiar, con el
+  motivo `TICKET_HAS_OPEN_DEPENDENCIES`. Descartar el ticket de origen no está bloqueado.
+- **Avisos:** «Respondieron una solicitud interna» cuando el otro producto responde, y «Se resolvió una solicitud
+  interna» cuando la resuelve, al asignado del ticket de origen o, si no tiene, a quien la abrió. Llevan el ticket de
+  origen, nunca el texto. El historial del ticket de origen registra cuándo se abrió, se resolvió o se reabrió cada
+  solicitud.
+- **Métricas:** la tarjeta «Solicitudes a otros productos» del «Informe de satisfacción» cuenta los tickets que
+  dependieron de otro producto en el periodo y cuánto esperaron, en total y por producto destino.
+- **En la API:** `GET` y `PUT` de `/v1/products/{productId}/internal-requests`, `GET /v1/internal-request-targets`,
+  `POST /v1/tickets/{id}/internal-requests`, `GET /v1/tickets/{id}/dependencies`,
+  `GET /v1/tickets/{id}/dependency-origin`, `POST /v1/tickets/{id}/dependencies/{dependentTicketId}/messages` y
+  `GET /v1/products/{productId}/internal-request-metrics`. El cambio de estado acepta `confirmOpenDependencies`.
 
 **Widget rediseñado, «B′»** ([ADR-0107](adr/0107-rediseno-del-widget-marca-propia-con-ritmo-de-caso.md))
 
@@ -106,6 +142,15 @@ opcionales nuevas y ningún cambio que rompa en `/v1`. El widget cambia a la vis
 - **En la API,** `GET /v1/tickets` y `GET /v1/tickets/status-counts` aceptan `source` (`WEB`, `EMAIL` o `API`), uno o
   varios; un valor fuera de esos es un 422.
 
+**Riel del panel: la versión instalada** ([ADR-0102](adr/0102-perfil-del-agente.md) §1.1, enmendado el 2026-11-13)
+
+- **El pie del riel cierra con «Versión X»,** la del panel instalado. Solo la ven los agentes con sesión: el panel la
+  sirve en `/api/version`, que sin sesión responde 401, y no viaja en ninguna página pública ni en la de ingreso. La
+  imagen la recibe al construirse (`TASUKE_VERSION`, como la de la API); una construcción local sin ella dice «dev».
+- **Sin selectores de idioma y tema en el riel:** repetían «Mi perfil › Preferencias», que es donde se eligen ahora. El
+  pie del riel queda con el nombre del agente, «Cerrar sesión» y la versión. Las pantallas previas al ingreso conservan su
+  selector de tema.
+
 **Importación desde Zendesk: los archivos perdidos**
 ([ADR-0109](adr/0109-recuperacion-de-los-archivos-de-los-comentarios-importados-desde-zendesk.md))
 
@@ -140,9 +185,23 @@ opcionales nuevas y ningún cambio que rompa en `/v1`. El widget cambia a la vis
     producto define en el panel. Lo que define la página sigue ganando.
   - **Content Security Policy:** una página con CSP tiene que permitir `img-src` para el origen público de la API
     (`/v1/widget/logos/…`); si no, el logotipo no carga.
-- **`/v1` solo suma.** `oasdiff` contra `v0.8.2` no da ningún error, así que no hay lista de cambios aceptados. Un
-  aviso: el `field` de un error de validación ahora puede ser una ruta con puntos (`colors.light.accent`). Un cliente
-  que valida su forma de manera estricta debe aceptarla.
+- **Cambios aceptados en `/v1` por las solicitudes internas**
+  ([ADR-0110](adr/0110-solicitudes-internas-a-otro-producto.md)). El dueño del producto los aceptó el 2026-11-13
+  (ADR-0016); son los 21 hallazgos de `oasdiff` contra `v0.8.2`, listados en
+  `.github/oasdiff/accepted-breaks-v0.8.2.txt`. Un cliente tiene que tolerar valores de enumeración que no conoce:
+  - **El origen `INTERNAL`** puede llegar en `source` de `GET /v1/tickets`, `POST /v1/tickets/search`,
+    `GET /v1/tickets/{id}`, `GET /v1/triage/tickets` y `GET /v1/triage/tickets/{id}`, y como valor de la condición de
+    origen en `GET /v1/products/{productId}/automation-rules` y `.../automation-rules/{ruleId}`.
+  - **Dos tipos de aviso nuevos,** `INTERNAL_REQUEST_REPLIED` e `INTERNAL_REQUEST_RESOLVED`, en `kind` de
+    `GET /v1/me/notifications` y `GET /v1/me/account-notices`.
+  - **La actividad del ticket** (`GET /v1/tickets/{id}/activity`) suma `INTERNAL_REQUEST_OPENED`,
+    `INTERNAL_REQUEST_RESOLVED` e `INTERNAL_REQUEST_REOPENED`, el origen `INTERNAL` en `TICKET_OPENED` y, en
+    `STATUS_CHANGED`, `openDependencyTicketIds` cuando se resolvió con solicitudes abiertas.
+  - **El 409 de `POST /v1/tickets/{id}/transitions`** puede ser `TICKET_HAS_OPEN_DEPENDENCIES`, un Problem Details que
+    además trae `openDependencies` (`ticketId`, `number`, `productId` de cada solicitud abierta). Para resolver de todas
+    formas, repetir el cambio con `confirmOpenDependencies: true`.
+- **Un aviso más:** el `field` de un error de validación ahora puede ser una ruta con puntos (`colors.light.accent`). Un
+  cliente que valida su forma de manera estricta debe aceptarla.
 
 ### Actualizar desde 0.8.2
 
@@ -155,27 +214,38 @@ obligatorios.
   lo tienen: el inicio de la retención de sus adjuntos (`retentionStartsAt`), si no el último cambio de estado y si no
   la creación. No toca los demás tickets. Con `MIGRATIONS_AUTO_RUN=true` (lo predeterminado) la API la aplica al
   arrancar; con `false`, correr `migrate` primero. No se midió cuánto tarda.
-- **Datos nuevos, sin migración:** la colección `widget_appearance_settings` (una apariencia por organización), la
-  apariencia en cada producto (`widgetAppearance`) y, en `attachments`, `uploaderType`, `productId` y `externalId`. La
-  subida pendiente de un cliente no tiene ticket (`ticketId` vacío) hasta que un mensaje la vincula.
+- **Datos nuevos, sin migración:** las colecciones `widget_appearance_settings` (una apariencia por organización),
+  `ticket_dependencies` (las solicitudes internas) y `ticket_dependency_facts` (sus métricas); en cada producto, la
+  apariencia (`widgetAppearance`) y `receivesInternalRequests`; en los tickets, el origen `INTERNAL`; en los mensajes,
+  `writtenByAgentId`; y, en `attachments`, `uploaderType`, `productId` y `externalId`. La subida pendiente de un cliente
+  no tiene ticket (`ticketId` vacío) hasta que un mensaje la vincula. Las solicitudes internas son nuevas, así que sus
+  métricas no tienen datos anteriores que recalcular.
 - **Variables de la API,** todas opcionales ([Configuración](13-instalacion/03-configuracion.md)):
   - `CUSTOMER_UPLOAD_RATE_LIMIT` (30) y `CUSTOMER_UPLOAD_RATE_LIMIT_WINDOW_SECONDS` (600): cuántas subidas puede hacer
     un contacto desde el widget en cada ventana.
   - `CUSTOMER_MAX_PENDING_UPLOADS` (20): cuántas subidas puede tener un contacto sin enviar con un mensaje.
-- **Sin cambios** en `panel.env` ni en los valores del chart, salvo su versión.
-- **Kubernetes: se puede desplegar con `RollingUpdate`,** con riesgos acotados. Una réplica de 0.8.2 guarda el ticket
-  y el producto campo por campo, así que no borra `solvedAt` ni la apariencia. Lo que sí puede pasar mientras conviven:
-  - una réplica de 0.8.2 que toma del outbox un evento nuevo (`products.widget-appearance-configured` o
-    `installation.widget-appearance-configured`, que salen al guardar una apariencia) no conoce su tipo y lo deja en
-    `failed`, sin reintento. Se pierde su entrada de auditoría. Para evitarlo, no guardar apariencias hasta terminar, o
-    detener la API antes de `helm upgrade` con los pasos de «Cambios que rompen» de 0.6.0;
-  - un ticket que una réplica de 0.8.2 resuelve queda sin fecha, o con la de una resolución anterior: el widget muestra
-    solo «Resuelto» o esa fecha;
+- **Sin cambios** en `panel.env` ni en los valores del chart, salvo su versión. La versión del pie del riel viene en la
+  imagen publicada; quien construye el panel desde el código y no pasa `TASUKE_VERSION` ve «dev».
+- **Kubernetes: actualizar la API sin que convivan las dos versiones.** Antes de `helm upgrade`, detener la API con
+  `kubectl scale deployment -n tasuke -l app.kubernetes.io/component=api --replicas=0` y pasar
+  `--set api.strategy.type=Recreate --set api.strategy.rollingUpdate=null`, con los pasos de «Cambios que rompen» de
+  0.6.0 ([Actualizar](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Recreate solo no alcanza: el Job de
+  migraciones corre en `pre-upgrade`, con los pods anteriores todavía atendiendo. Lo que puede pasar si conviven:
+  - una réplica de 0.8.2 que toma del outbox un evento nuevo (`ticketing.internal-request-opened`,
+    `ticketing.ticket-dependency-resolved`, `ticketing.ticket-dependency-reopened`,
+    `products.internal-requests-configured`, `products.widget-appearance-configured` o
+    `installation.widget-appearance-configured`) no conoce su tipo y lo deja en `failed`, sin reintento. Se pierden su
+    aviso, su entrada de auditoría y, en los de las solicitudes, su fila de métricas;
+  - un evento que ya existía (el cambio de estado, la reapertura, el descarte o la restauración de un ticket) que
+    despacha una réplica de 0.8.2 no llega a los consumidores nuevos: la solicitud interna que se resolvió así sigue
+    abierta, y bloqueando la resolución de su ticket de origen, hasta el siguiente de esos eventos de su ticket;
+  - un ticket que una réplica de 0.8.2 resuelve queda sin fecha (`solvedAt`), o con la de una resolución anterior: el
+    widget muestra solo «Resuelto» o esa fecha;
   - un widget nuevo que llega a una réplica de 0.8.2 recibe un 404 al subir un archivo y un 400 al enviar
     `attachmentIds`.
 
-  Con o sin detener la API, comprobar después que `tasuke_outbox_failed_events` no subió. No se probó una convivencia
-  real de las dos versiones.
+  Después, comprobar que `tasuke_outbox_failed_events` y `tasuke_scheduler_failed_tasks` no subieron. No se probó una
+  convivencia real de las dos versiones.
 - **Docker Compose:** [Actualizar](14-operacion/01-actualizar.md) detiene `api` y `panel` en el paso 6, así que las dos
   versiones no conviven.
 - **Volver a 0.8.2:** por la migración, 0.8.2 se niega a arrancar (`MigrationDowngradeError`); lo indicado es restaurar
@@ -183,7 +253,8 @@ obligatorios.
   excepción: una subida pendiente de un cliente, sin ticket, hace fallar la limpieza de subidas pendientes de 0.8.2
   (`ticketing.purge-pending-attachments`) cuando le llega el turno, un día después de subida, y esa organización deja de
   borrar sus subidas pendientes. Usarla solo si no queda ninguna en `attachments` con `uploaderType: 'CONTACT'` y
-  `state: 'PENDING'`. Nada de esto se probó.
+  `state: 'PENDING'`. Los tickets `INTERNAL` y las solicitudes quedan en la base sin que 0.8.2 los entienda: ni el
+  bloqueo ni las pestañas existen en 0.8.2. Nada de esto se probó.
 - **Archivos de Zendesk:** si se importó o resincronizó con una versión anterior a la 0.8.2, correr
   `import zendesk --resync --files` en cada organización, primero con `--dry-run`. Un mensaje con algún archivo que
   guardó la 0.8.2 queda fuera, porque ese archivo no tiene id de Zendesk: el informe lo lista en
@@ -191,10 +262,11 @@ obligatorios.
 - **El widget no tiene artefacto en esta versión:** una integración recibe el rediseño y los adjuntos cuando vuelve a
   construir o copiar su paquete. Conviene actualizar antes el servidor, porque el widget nuevo usa rutas que 0.8.2 no
   tiene. Un widget anterior sigue sirviendo: la API solo suma.
-- **Cambios en `/v1` y en `@tasuke/sdk`:** solo suman. Rutas nuevas: la apariencia y los logotipos (pública y de
-  administración, ver «Qué trae») y `POST /v1/me/attachments`. Suman campos opcionales `attachmentIds` en la apertura y
-  en la respuesta, `solvedAt` en la vista del cliente y su lista, y el filtro `source`. En el SDK, `productName` es
-  obligatorio en la apariencia pública; como la ruta es nueva, no rompe a nadie que venga de 0.8.2.
+- **Cambios en `/v1` y en `@tasuke/sdk`:** fuera de los aceptados en «Cambios que rompen», solo suman. Rutas nuevas:
+  las de las solicitudes internas, la apariencia y los logotipos (pública y de administración, ver «Qué trae») y
+  `POST /v1/me/attachments`. Suman campos opcionales `attachmentIds` en la apertura y en la respuesta, `solvedAt` en la
+  vista del cliente y su lista, `confirmOpenDependencies` en el cambio de estado y el filtro `source`. En el SDK,
+  `productName` es obligatorio en la apariencia pública; como la ruta es nueva, no rompe a nadie que venga de 0.8.2.
 - **Desde 0.8.1, 0.8.0 o 0.7.0:** vale además lo de [«Actualizar desde 0.8.1»](#actualizar-desde-081), desde 0.8.0
   lo de [«Actualizar desde 0.8.0»](#actualizar-desde-080) y, desde 0.7.0, lo de
   [«Actualizar desde 0.7.0»](#actualizar-desde-070) y sus «Cambios que rompen».
@@ -203,8 +275,20 @@ obligatorios.
 
 - Siguen las [limitaciones de 0.8.2](#limitaciones-conocidas-082), salvo la de los adjuntos `unavailable` de Zendesk,
   que ahora recupera `--files` (menos los de un mensaje con archivos sin id de Zendesk).
+- **Solicitudes internas** ([ADR-0110](adr/0110-solicitudes-internas-a-otro-producto.md)):
+  - no se abren desde Slack, y un cambio de estado desde Slack con solicitudes abiertas se rechaza y remite al panel;
+  - no hay una vista «Mis solicitudes»: cada una se sigue desde su ticket de origen;
+  - la firma de un mensaje que escribió un interlocutor anterior cae al nombre del contacto del solicitante, no al del
+    agente;
+  - las imágenes intercaladas de la conversación del ticket dependiente se ven como texto en su pestaña;
+  - un correo entrante que apunta por número a un ticket `INTERNAL` se rechaza y no se guarda;
+  - el aviso «Se resolvió una solicitud interna» puede llegarle a quien la resolvió, cuando también es el interlocutor;
+  - las métricas están en el «Informe de satisfacción» porque los reportes por nivel todavía no existen;
+  - no hay una prueba de Playwright del flujo completo; lo cubren las pruebas de extremo a extremo de la API y las de
+    componentes del panel.
 - **Los servicios con clave de API no suben adjuntos:** un `POST /v1/tickets` de un servicio con `attachmentIds`
-  responde 403 `ATTACHMENT_UPLOAD_NOT_ALLOWED`. Abrirlo queda para un ADR posterior.
+  responde 403 `ATTACHMENT_UPLOAD_NOT_ALLOWED`. Abrirlo lo plantea
+  [ADR-0112](adr/0112-adjuntos-subidos-por-una-clave-de-servicio.md), todavía en estado Propuesta.
 - **La variante de chat no adjunta:** su campo de respuesta, siempre abierto, no tiene «Adjuntar archivos».
 - **El widget revisa los tipos con la lista predeterminada:** un tipo agregado con `ATTACHMENT_EXTRA_TYPES=zip` lo
   acepta la API, pero el widget lo sigue rechazando antes de subir.
