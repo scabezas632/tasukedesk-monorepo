@@ -143,9 +143,10 @@ test.describe('the rail with room to pin its foot', () => {
 
     await page.keyboard.press('Tab');
     await expect(foot(page).locator('[data-part="profile-link"]')).toBeFocused(); // the agent's name opens the profile first (ADR-0102 §1.1)
+    // The language and the theme are at /profile (ADR-0102 §1.1, amended 2026-11-13) and the version is text, not a stop: the logout is next.
     await page.keyboard.press('Tab');
-    await expect(foot(page).getByRole('combobox', { name: message('shell.language') })).toBeFocused();
-    await expect(foot(page).getByRole('combobox', { name: message('shell.language') })).toBeInViewport({ ratio: 1 });
+    await expect(foot(page).locator('[data-part="logout"]')).toBeFocused();
+    await expect(foot(page).locator('[data-part="logout"]')).toBeInViewport({ ratio: 1 });
   });
 
   test('opens the product selector over the navigation, unclipped, with the foot still in view', async ({ page }) => {

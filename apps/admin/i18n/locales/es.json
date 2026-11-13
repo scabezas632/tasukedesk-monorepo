@@ -1306,7 +1306,6 @@
       },
       "popupMany": "Tienes {count} aviso nuevo | Tienes {count} avisos nuevos"
     },
-    "language": "Idioma",
     "theme": {
       "label": "Tema",
       "options": {

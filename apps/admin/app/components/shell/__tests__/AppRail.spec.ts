@@ -121,13 +121,11 @@ describe('the rail', () => {
     expect(wrapper.find('[data-part="trigger"] svg').exists()).toBe(true);
   });
 
-  it('says who is signed in and lets them sign out or change language', async () => {
+  it('says who is signed in and lets them sign out', async () => {
     const wrapper = mountRail(base);
     expect(wrapper.get('[data-testid="agent-name"]').text()).toBe('Ada Agent');
     await wrapper.get('[data-part="logout"]').trigger('click');
     expect(wrapper.emitted('logout')).toHaveLength(1);
-    await wrapper.get('select').setValue('en');
-    expect(wrapper.emitted('locale')).toEqual([['en']]);
   });
 
   it('opens the profile from the agent’s name, with their mark beside it (ADR-0102 §1.1)', () => {
@@ -147,18 +145,11 @@ describe('the rail', () => {
     expect(mountRail(base).get('[data-part="agent-mark"]').attributes('data-hue')).toBeUndefined();
   });
 
-  it('offers the theme beside the language and the logout, on the preference it is given (ADR-0097 §4)', async () => {
-    const wrapper = mountRail({ ...base, themePreference: 'dark' });
-    const foot = wrapper.get('.rail__foot');
-    const select = foot.get('[data-part="theme"] select');
-    expect((select.element as HTMLSelectElement).value).toBe('dark');
-    expect(foot.get('[data-part="theme"]').classes()).toContain('theme-select--rail');
-    await select.setValue('light');
-    expect(wrapper.emitted('theme')).toEqual([['light']]);
-  });
-
-  it('shows the system preference when it is given none', () => {
-    expect((mountRail(base).get('[data-part="theme"] select').element as HTMLSelectElement).value).toBe('system');
+  // ADR-0102 §1.1 (amended 2026-11-13): the language and the theme are set only in the agent's preferences, at /profile.
+  it('offers neither the language nor the theme: both are in the agent’s preferences', () => {
+    const foot = mountRail(base).get('.rail__foot');
+    expect(foot.find('[data-part="theme"]').exists()).toBe(false);
+    expect(foot.find('select').exists()).toBe(false);
   });
 
   it('shows the installed version, quiet at the foot', () => {

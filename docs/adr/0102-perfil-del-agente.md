@@ -28,7 +28,7 @@ El nombre visible del agente sale del sistema. Llega al cliente en el nombre del
 
 ### 1. Página «Mi perfil»
 
-1. El panel suma la página `/profile`, que se abre desde el nombre del agente al pie del riel (`AppRail`). El idioma y el tema que ya están en el pie se mantienen como accesos rápidos y escriben la misma preferencia del §5.
+1. El panel suma la página `/profile`, que se abre desde el nombre del agente al pie del riel (`AppRail`). El pie del riel ya no lleva el idioma ni el tema: se eligen solo en las preferencias de `/profile` (§5). Las pantallas previas al ingreso conservan su selector de tema ([ADR-0101](0101-selector-de-tema-en-todas-las-pantallas-previas-al-ingreso.md)), porque antes de iniciar sesión no hay preferencias del agente. (Enmienda del 2026-11-13: antes el idioma y el tema seguían en el pie como accesos rápidos a la misma preferencia).
 2. La página tiene cuatro secciones: **Identidad** (imagen, nombre y correo), **Acceso** (cuentas vinculadas y gestión de la cuenta), **Preferencias** y **Notificaciones**.
 3. Sigue el lenguaje visual de `apps/admin/DESIGN.md`: superficies blancas sobre el lienzo teñido, acciones en índigo, sin elementos nuevos fuera del sistema. Todos los textos van por claves de i18n (`es` y `en`).
 4. Solo el propio agente edita su perfil. Ninguna sección permite cambiar roles, equipos, membresías ni la marca de administrador: eso sigue en la administración de agentes (ADR-0026).

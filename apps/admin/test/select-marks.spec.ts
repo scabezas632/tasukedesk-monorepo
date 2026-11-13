@@ -69,11 +69,19 @@ test.describe('the list of the panel', () => {
     const status = select(page, 'tickets.actions.status');
     await expect(status.locator('selectedcontent .seal--new')).toBeVisible();
     await test.step('a change of language reaches the closed select, not only its options', async () => {
-      await page.locator('#rail-locale').selectOption('en');
+      // The language is the agent's preference, at /profile (ADR-0102 §1.1, §5); back on the ticket the closed select speaks it.
+      const chooseLocale = async (locale: 'es' | 'en'): Promise<void> => {
+        await page.locator('[data-part="profile-link"]').first().click();
+        await page.locator('[data-part="preferences"] [data-part="locale"] select').selectOption(locale);
+        const title = page.getByRole('heading', { level: 1 });
+        await (locale === 'es' ? expect(title).toHaveText(message('profile.title')) : expect(title).not.toHaveText(message('profile.title'))); // the page speaks it at once
+        await page.goBack();
+      };
+      await chooseLocale('en');
       const anyLanguage = page.locator('#ticket-priority selectedcontent'); // the names that find it above change with the language too
       await expect(anyLanguage).toHaveText('Urgent');
       await expect(anyLanguage.locator('.tape--urgent')).toBeVisible();
-      await page.locator('#rail-locale').selectOption('es');
+      await chooseLocale('es');
       await expect(chosen).toHaveText(message('tickets.priority.URGENT'));
     });
     await test.step('a status the API moved shows its own seal', async () => {

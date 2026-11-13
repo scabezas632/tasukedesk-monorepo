@@ -96,12 +96,13 @@ test.describe('the preference on the login page', () => {
     await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
   });
 
-  test('a choice made before signing in is the one on the rail, and it survives logging out', async ({ page }) => {
+  test('a choice made before signing in is kept inside the panel, and it survives logging out', async ({ page }) => {
     await openLogin(page);
     await choose(page, 'dark');
     await signIn(page, await ownAgent());
-    await expect(selector(page)).toHaveValue('dark');
     await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
+    // Inside the panel the theme is set only at /profile (ADR-0102 §1.1, amended 2026-11-13): the rail carries no selector.
+    await expect(page.locator('#rail').getByRole('combobox', { name: message('shell.theme.label') })).toHaveCount(0);
     await page.getByRole('button', { name: message('auth.logout.action') }).click();
     await expect(page).toHaveURL(/\/login$/);
     await expect(selector(page)).toHaveValue('dark');
@@ -193,41 +194,8 @@ test.describe('a browser that refuses the storage (ADR-0097 §5)', () => {
     const agent = await ownAgent();
     await signIn(page, agent);
     await expect(page.getByTestId('agent-name')).toHaveText(agent.displayName);
-    await expect(selector(page)).toHaveValue('system');
     await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
   });
-});
-
-test.describe('the selector on the rail (ADR-0097 §4)', () => {
-  test('sits beside the logout, and a choice survives a reload', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await signIn(page, await ownAgent());
-    const rail = page.locator('#rail');
-    await expect(rail.getByRole('combobox', { name: message('shell.theme.label') })).toBeVisible();
-    await expect(rail.locator('.rail__foot').getByRole('button', { name: message('auth.logout.action') })).toBeVisible();
-    await expect(rail.locator('.rail__foot').getByRole('combobox', { name: message('shell.theme.label') })).toHaveValue('system');
-    await choose(page, 'dark');
-    await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
-    await page.reload();
-    await expect(selector(page)).toHaveValue('dark');
-    await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
-  });
-
-  for (const width of [390, 320]) {
-    test(`is in the drawer of a ${String(width)} px phone, whole on the screen`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 800 });
-      await signIn(page, await ownAgent());
-      await page.getByRole('button', { name: message('shell.menu') }).click();
-      await expect(selector(page)).toBeVisible();
-      await selector(page).scrollIntoViewIfNeeded();
-      const box = await selector(page).boundingBox();
-      expect(box).not.toBeNull();
-      expect(box!.x).toBeGreaterThanOrEqual(0);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(width);
-      await choose(page, 'dark');
-      await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
-    });
-  }
 });
 
 test.describe('the selector on the login page of a phone', () => {

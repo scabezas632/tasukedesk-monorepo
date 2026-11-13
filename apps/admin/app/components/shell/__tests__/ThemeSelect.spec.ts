@@ -38,11 +38,6 @@ describe('the theme selector', () => {
     expect(wrapper.emitted('update:modelValue')).toEqual([['dark']]);
   });
 
-  it('takes the look of the rail when it lies on it', () => {
-    expect(mount(ThemeSelect, { props: { modelValue: 'system', onRail: true } }).classes()).toContain('theme-select--rail');
-    expect(mount(ThemeSelect, { props: { modelValue: 'system' } }).classes()).not.toContain('theme-select--rail');
-  });
-
   it('takes the look of the cover of the sign-in frame when it lies at its foot', () => {
     expect(mount(ThemeSelect, { props: { modelValue: 'system', onCover: true } }).classes()).toContain('theme-select--cover');
     expect(mount(ThemeSelect, { props: { modelValue: 'system' } }).classes()).not.toContain('theme-select--cover');

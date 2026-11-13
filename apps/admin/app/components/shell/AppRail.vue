@@ -6,9 +6,7 @@ import type { NavItem, NavSection, ProductRef, SectionNavigation, View } from '.
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import type { IconName } from '../ui/UiIcon.vue';
-import type { ThemePreference } from '../../utils/theme-preference';
 import ProductSwitcher from './ProductSwitcher.vue';
-import ThemeSelect from './ThemeSelect.vue';
 import UiAgentMark from '../ui/UiAgentMark.vue';
 import { agentHueOf } from '../../utils/agent-hue';
 import { initialsOf } from '../../utils/select-marks';
@@ -19,15 +17,15 @@ import { initialsOf } from '../../utils/select-marks';
  * The queue views carry no counts: the API has no count to give, and the rail does not invent one. The triage queue (ADR-0018, ADR-0051) is the exception: its link shows to the agents
  * who work it (any agent with a team), with the number of tickets waiting that the API gives them. The escalations (ADR-0055) show to the agents with a queue of them: a specialist team
  * of the product, or its supervisors.
+ * The foot holds the agent's name (their profile), the sign-out and the version; the language and the theme are set only in the agent's preferences, at /profile (ADR-0102 §1.1, amended 2026-11-13).
  * The foot stays in view: with the height for it the navigation scrolls on its own above the foot; with little height or heavy zoom everything scrolls together (DESIGN.md, Navigation).
  * `agentId` gives the agent's mark in the foot the tone of their id (ADR-0102 §2.6); without it the mark keeps the neutral tone.
  * `version` is the installed version, baked into the panel image at build time; it closes the foot, quiet, and only signed-in agents see it (the sign-in page never shows it).
  */
 const props = withDefaults(
-  defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; agentAvatar?: string | undefined; agentId?: string | undefined; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsActive?: boolean; themePreference?: ThemePreference; version?: string | undefined }>(),
+  defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; agentAvatar?: string | undefined; agentId?: string | undefined; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsActive?: boolean; version?: string | undefined }>(),
   {
     currentPath: '',
-    themePreference: 'system',
     triage: null,
     triageActive: false,
     escalations: false,
@@ -36,8 +34,8 @@ const props = withDefaults(
     myEscalationsActive: false,
   },
 );
-defineEmits<{ 'select-product': [productId: string]; logout: []; locale: [locale: string]; theme: [preference: ThemePreference] }>();
-const { t, locale, locales } = useI18n();
+defineEmits<{ 'select-product': [productId: string]; logout: [] }>();
+const { t } = useI18n();
 
 /** The page the agent is on, as the entries name it (a trailing slash, a query or a fragment does not move it). */
 const page = computed(() => pagePath(props.currentPath));
@@ -54,7 +52,6 @@ const areas = computed(() =>
 );
 const isCurrent = (link: NavItem | NavSection): boolean => ('pages' in link ? current.value?.id === link.id : holdsPath([link], page.value));
 const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassigned: 'unassigned', discarded: 'trash' };
-const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { code: string; name?: string }>).map((entry) => (typeof entry === 'string' ? { code: entry, name: entry } : { code: entry.code, name: entry.name ?? entry.code })));
 </script>
 
 <template>
@@ -191,26 +188,6 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
         />
         <span data-testid="agent-name">{{ agentName }}</span>
       </NuxtLink>
-      <label class="sr-only" for="rail-locale">{{ t('shell.language') }}</label>
-      <select
-        id="rail-locale"
-        class="rail__locale"
-        :value="locale"
-        @change="$emit('locale', ($event.target as HTMLSelectElement).value)"
-      >
-        <option
-          v-for="option in localeOptions"
-          :key="option.code"
-          :value="option.code"
-        >
-          {{ option.name }}
-        </option>
-      </select>
-      <ThemeSelect
-        on-rail
-        :model-value="themePreference"
-        @update:model-value="$emit('theme', $event)"
-      />
       <UiButton
         variant="rail"
         data-part="logout"
@@ -364,17 +341,6 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
 .rail__agent {
   font-weight: 600;
   overflow-wrap: anywhere;
-}
-
-.rail__locale {
-  color: var(--color-rail-ink);
-  background: var(--color-rail-hover) var(--chevron-down-on-rail) no-repeat right 0.5rem center / 1rem;
-  border: 1px solid var(--color-rail-edge);
-  border-radius: var(--radius-sm);
-}
-
-.rail__locale option {
-  color: var(--color-ink);
 }
 
 .rail__version {

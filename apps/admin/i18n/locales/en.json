@@ -1306,7 +1306,6 @@
       },
       "popupMany": "You have {count} new notice | You have {count} new notices"
     },
-    "language": "Language",
     "theme": {
       "label": "Theme",
       "options": {

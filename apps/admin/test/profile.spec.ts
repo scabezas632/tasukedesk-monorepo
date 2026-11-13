@@ -42,7 +42,7 @@ function png(width: number, height: number, [r, g, b]: readonly [number, number,
 
 const profileAvatar = (page: Page): Locator => page.locator('[data-part="profile-avatar"] img');
 const card = (page: Page, part: string): Locator => page.locator(`[data-part="${part}"]`);
-/** A select of the preferences card, by its label (the rail's theme select carries `data-part="theme"` too). */
+/** A select of the preferences card, by its label. */
 const select = (page: Page, label: string): Locator => card(page, 'preferences').getByLabel(message(`profile.preferences.${label}`), { exact: true });
 const rail = (page: Page): Locator => page.locator('.rail');
 const rows = (page: Page): Locator => page.locator('tbody tr[data-ticket-id]');
@@ -107,7 +107,7 @@ test.describe('the image of the agent (ADR-0102 §2)', () => {
 });
 
 test.describe('the preferences of the agent (ADR-0102 §5)', () => {
-  test('a change of theme, density, layout and time zone is kept by the API, survives a reload, and the rail agrees with the profile', async ({ page }) => {
+  test('a change of theme, density, layout and time zone is kept by the API and survives a reload', async ({ page }) => {
     const world = await seedWorkspace();
     await signIn(page, world.agent);
     await openProfile(page);
@@ -120,19 +120,12 @@ test.describe('the preferences of the agent (ADR-0102 §5)', () => {
       .poll(async () => (await world.asAgent.profileGet()).preferences, { message: 'the API keeps every change' })
       .toMatchObject({ theme: 'dark', inboxDensity: 'compact', inboxLayout: 'kanban', timeZone: 'Asia/Tokyo' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await expect(rail(page).getByRole('combobox', { name: message('shell.theme.label') })).toHaveValue('dark');
 
     await page.reload();
     await expect(select(page, 'theme')).toHaveValue('dark');
     await expect(select(page, 'timeZone')).toHaveValue('Asia/Tokyo');
     await expect(card(page, 'density').getByRole('radio', { name: message('profile.preferences.density.compact') })).toBeChecked();
     await expect(card(page, 'layout').getByRole('radio', { name: message('profile.preferences.layout.kanban') })).toBeChecked();
-
-    // The rail is a quick way to the same preference: the profile follows it at once, and so does the API.
-    await rail(page).getByRole('combobox', { name: message('shell.theme.label') }).selectOption('light');
-    await expect(select(page, 'theme')).toHaveValue('light');
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-    await expect.poll(async () => (await world.asAgent.profileGet()).preferences.theme).toBe('light');
   });
 
   test('the inbox opens in the agent’s layout, and a switch on the inbox sticks across a reload', async ({ page }) => {
