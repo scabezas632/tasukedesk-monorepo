@@ -5123,17 +5123,15 @@
     "action": "Abrir solicitud a otro producto",
     "panel": {
       "title": "Solicitudes a otros productos",
-      "count": "{count} abierta de {total} | {count} abiertas de {total}",
+      "titleCount": "Solicitudes a otros productos · {count}",
       "open": "Abrir solicitud",
+      "openShort": "Abrir",
+      "select": "Ver la conversación de {number} con {product}: {state}",
       "stale": "No pudimos actualizar las solicitudes: lo que ves puede no estar al día."
     },
     "state": {
       "WAITING_REQUESTER": "Esperando tu respuesta",
       "DISCARDED": "Descartada"
-    },
-    "card": {
-      "label": "Solicitud {number} a {product}",
-      "opened": "Abierta por {name} · hace {time}"
     },
     "tabs": {
       "label": "Conversaciones del ticket",

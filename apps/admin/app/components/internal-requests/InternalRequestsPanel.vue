@@ -1,28 +1,29 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue';
 import type { AgentTicketView, InternalRequestTarget, InternalRequestTargetList, OpenInternalRequestRequest, TicketDependency, TicketDependencyList, TicketOpened } from '@tasuke/sdk';
-import { useNow } from '../../composables/useNow';
 import type { Lookup } from '../../utils/directory';
-import { canOpenInternalRequest, isOpenDependency, openerName } from '../../utils/internal-requests';
+import { canOpenInternalRequest, dependencyStateKey, isOpenDependency } from '../../utils/internal-requests';
+import { waitsOnThisSide } from '../../utils/conversation-tabs';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiState from '../ui/UiState.vue';
-import InternalRequestCard from './InternalRequestCard.vue';
+import StatusSeal from '../tickets/StatusSeal.vue';
 import OpenInternalRequestDialog from './OpenInternalRequestDialog.vue';
 
 /**
- * «Solicitudes a otros productos» (ADR-0110 §4, §5), in the ticket: one card per dependency, read from the API, which says what the agent may see of each one and whether they are its
- * interlocutor. A ticket without dependencies shows nothing; «Abrir solicitud a otro producto» is also an action of the ticket that opens this panel's dialog (`openRequest`), so it opens
+ * «Solicitudes a otros productos · n» (ADR-0110 §4, §5), in the side of the ticket: an index of its requests, read from the API, which says what the agent may see of each one and
+ * whether they are its interlocutor. Each one selects its tab of the activity (`select`), where its conversation is; `selected` is the tab on view. In the side pane it is a line of
+ * chips («número · estado», on the warning ground when the request waits on this side); in the wide view (`wide`) an index of 44 px rows with the product, the number and the state
+ * as a seal. Who cannot read the dependent ticket sees its number and product alone. A ticket without dependencies shows nothing; «Abrir solicitud a otro producto» is also an action of the ticket that opens this panel's dialog (`openRequest`), so it opens
  * on a ticket whose panel is hidden. It reads the dependencies again after every change and tells the ticket (whose history gained a fact). `dependencies` hands every one it read to
  * the ticket, whose activity has a tab per request (their composers call `send`); `open-dependencies` says which ones are open, for the warning before resolving (§3).
  */
-const props = defineProps<{ ticket: AgentTicketView; lookup: Lookup }>();
-const emit = defineEmits<{ changed: []; dependencies: [dependencies: TicketDependency[]]; 'open-dependencies': [dependencies: TicketDependency[]] }>();
+const props = withDefaults(defineProps<{ ticket: AgentTicketView; lookup: Lookup; wide?: boolean; selected?: string }>(), { wide: false, selected: undefined });
+const emit = defineEmits<{ changed: []; select: [ticketId: string]; dependencies: [dependencies: TicketDependency[]]; 'open-dependencies': [dependencies: TicketDependency[]] }>();
 const { t, te } = useI18n();
 const api = useApi();
-const now = useNow(60_000);
 const headingId = useId();
 
 const items = ref<TicketDependency[]>([]);
@@ -140,8 +141,12 @@ watch(
 );
 
 const canOpen = computed(() => canOpenInternalRequest(props.ticket));
-const opener = (dependency: TicketDependency): string => openerName(dependency, props.lookup);
-const openCount = computed(() => items.value.filter(isOpenDependency).length);
+/** The state of a request in words, or `undefined` for one the agent cannot read; a seal only for a status, never for a discarded one. */
+const stateOf = (dependency: TicketDependency): string | undefined => {
+  const key = dependencyStateKey(dependency);
+  return key === undefined ? undefined : t(key);
+};
+const chipText = (dependency: TicketDependency): string => `${dependency.number} · ${stateOf(dependency) ?? dependency.productName}`;
 watch(items, (current) => emit('open-dependencies', current.filter(isOpenDependency)), { immediate: true });
 defineExpose({ openRequest, send });
 </script>
@@ -151,6 +156,7 @@ defineExpose({ openRequest, send });
     v-if="status === 'error' || stale || items.length > 0"
     id="internal-requests"
     class="requests"
+    :class="{ 'requests--wide': wide }"
     data-part="internal-requests"
     :aria-labelledby="headingId"
   >
@@ -159,27 +165,21 @@ defineExpose({ openRequest, send });
         :id="headingId"
         class="requests__title"
       >
-        {{ t('internalRequests.panel.title') }}
+        {{ items.length > 0 ? t('internalRequests.panel.titleCount', { count: items.length }) : t('internalRequests.panel.title') }}
       </h3>
-      <p
-        v-if="items.length > 0"
-        class="requests__count"
-        data-part="internal-requests-count"
-      >
-        {{ t('internalRequests.panel.count', { count: openCount, total: items.length }, openCount) }}
-      </p>
       <UiButton
         v-if="canOpen"
-        variant="quiet"
+        :variant="wide ? 'secondary' : 'quiet'"
         class="requests__open"
         data-part="open-internal-request"
         @click="openRequest"
       >
         <UiIcon
+          v-if="!wide"
           name="plus"
           :size="16"
         />
-        {{ t('internalRequests.panel.open') }}
+        {{ wide ? t('internalRequests.panel.open') : t('internalRequests.panel.openShort') }}
       </UiButton>
     </div>
     <UiState
@@ -211,18 +211,64 @@ defineExpose({ openRequest, send });
       </UiButton>
     </p>
     <ul
-      v-if="status !== 'error'"
-      class="requests__list"
+      v-if="status !== 'error' && !wide"
+      class="requests__chips"
     >
       <li
         v-for="dependency in items"
         :key="dependency.ticketId"
       >
-        <InternalRequestCard
-          :dependency="dependency"
-          :opener-name="opener(dependency)"
-          :now="now"
-        />
+        <button
+          type="button"
+          class="requests__chip"
+          data-part="request-chip"
+          :data-dependency-id="dependency.ticketId"
+          :data-waiting="waitsOnThisSide(dependency) ? 'true' : undefined"
+          :aria-current="selected === dependency.ticketId ? 'true' : undefined"
+          :aria-label="t('internalRequests.panel.select', { number: dependency.number, product: dependency.productName, state: stateOf(dependency) ?? dependency.productName })"
+          @click="emit('select', dependency.ticketId)"
+        >
+          {{ chipText(dependency) }}
+        </button>
+      </li>
+    </ul>
+    <ul
+      v-if="status !== 'error' && wide"
+      class="requests__rows"
+    >
+      <li
+        v-for="dependency in items"
+        :key="dependency.ticketId"
+      >
+        <button
+          type="button"
+          class="requests__row"
+          data-part="request-row"
+          :data-dependency-id="dependency.ticketId"
+          :aria-current="selected === dependency.ticketId ? 'true' : undefined"
+          @click="emit('select', dependency.ticketId)"
+        >
+          <span
+            class="requests__product"
+            data-part="request-product"
+          >{{ dependency.productName }}</span>
+          <span
+            class="requests__number"
+            data-part="request-number"
+          >{{ dependency.number }}</span>
+          <span
+            v-if="stateOf(dependency) !== undefined"
+            class="requests__state"
+            data-part="request-state"
+          >
+            <StatusSeal
+              v-if="dependency.statusCategory !== null && !dependency.discarded"
+              :category="dependency.statusCategory"
+              :name="stateOf(dependency) ?? ''"
+            />
+            <template v-else>{{ stateOf(dependency) }}</template>
+          </span>
+        </button>
       </li>
     </ul>
   </section>
@@ -253,29 +299,112 @@ defineExpose({ openRequest, send });
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-2);
-  align-items: baseline;
+  align-items: center;
 }
 
 .requests__title {
   font-size: var(--text-md);
 }
 
-.requests__count {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--color-ink-muted);
-}
-
 .requests__open {
   margin-inline-start: auto;
 }
 
-.requests__list {
-  display: grid;
-  gap: var(--space-2);
+.requests__chips,
+.requests__rows {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* The side pane: one line of chips (sunken, a line edge, 6 px corners); waiting on this side is the warning ground and edge, with the words. */
+.requests__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.requests__chip {
+  min-block-size: 1.75rem;
+  padding: 0 var(--space-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-ink);
+  white-space: nowrap;
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.requests__chip[data-waiting='true'] {
+  background: var(--color-warning-bg);
+  border-color: var(--color-warning-line);
+}
+
+.requests__chip:hover {
+  border-color: var(--color-line-strong);
+}
+
+.requests__chip[aria-current='true'],
+.requests__row[aria-current='true'] {
+  background: var(--color-selected);
+}
+
+/* The wide view: an index of flat 44 px rows. */
+.requests__rows {
+  display: grid;
+}
+
+.requests__rows li + li {
+  border-top: 1px solid var(--color-line);
+}
+
+.requests__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  inline-size: 100%;
+  min-block-size: var(--tap);
+  padding: 0 var(--space-2);
+  font: inherit;
+  color: var(--color-ink);
+  text-align: start;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.requests__row:hover {
+  background: var(--color-surface-sunken);
+}
+
+.requests__chip:focus-visible,
+.requests__row:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -3px;
+}
+
+.requests__product {
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
+
+.requests__number {
+  font-family: var(--font-title);
+  font-weight: 800;
+}
+
+.requests__state {
+  display: inline-flex;
+  margin-inline-start: auto;
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 
 .requests__stale {

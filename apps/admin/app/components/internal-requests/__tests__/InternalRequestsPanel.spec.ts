@@ -5,7 +5,7 @@ import type { AgentTicketView, TicketDependency } from '@tasuke/sdk';
 import { toasts } from '../../../utils/toasts';
 import { lookup, ticket } from '../../tickets/__tests__/fixtures';
 import InternalRequestsPanel from '../InternalRequestsPanel.vue';
-import { dependency } from './fixtures';
+import { dependency, unreadable } from './fixtures';
 
 interface Call {
   readonly url: string;
@@ -47,20 +47,62 @@ afterEach(() => {
 });
 
 const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>' };
-const panel = (value: AgentTicketView = ticket()) => mount(InternalRequestsPanel, { props: { ticket: value, lookup }, attachTo: document.body, global: { stubs: { NuxtLink } } });
+const panel = (value: AgentTicketView = ticket(), wide = false) => mount(InternalRequestsPanel, { props: { ticket: value, lookup, wide, selected: 'customer' }, attachTo: document.body, global: { stubs: { NuxtLink } } });
 const dialog = (): HTMLDialogElement | null => document.body.querySelector('dialog[open]');
 
 describe('the requests of a ticket to other products (ADR-0110)', () => {
-  it('reads the dependencies of the ticket and shows a card for each, with how many are open', async () => {
+  it('reads the dependencies of the ticket and, in the side pane, shows a chip per request that selects its tab', async () => {
     stored = [dependency(), dependency({ ticketId: 'dep3', number: 'TI-5', statusCategory: 'SOLVED', resolvedAt: '2026-10-08T11:30:00.000Z' })];
     const wrapper = panel();
     await flushPromises();
     expect(calls[0]?.url).toBe('/api/tickets/tk1/dependencies');
     expect(wrapper.get('[data-part="internal-requests"]').attributes('id')).toBe('internal-requests');
-    expect(wrapper.text()).toContain('Solicitudes a otros productos');
-    expect(wrapper.findAll('[data-dependency-id]').map((card) => card.attributes('data-dependency-id'))).toEqual(['dep1', 'dep3']);
-    expect(wrapper.get('[data-part="internal-requests-count"]').text()).toBe('1 abierta de 2');
+    expect(wrapper.get('h3').text()).toBe('Solicitudes a otros productos · 2');
+    const chips = wrapper.findAll('[data-part="request-chip"]');
+    expect(chips.map((chip) => chip.text())).toEqual(['TI-4 · Esperando tu respuesta', 'TI-5 · Resuelto']);
+    expect(chips.map((chip) => chip.attributes('data-waiting'))).toEqual(['true', undefined]);
+    expect(chips[0]?.element.tagName).toBe('BUTTON');
+    await chips[1]!.trigger('click');
+    expect(wrapper.emitted('select')?.at(-1)).toEqual(['dep3']);
+    expect(wrapper.find('[data-part="request-row"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="open-internal-request"]').classes()).toContain('btn--quiet');
     expect(wrapper.emitted('open-dependencies')?.at(-1)?.[0]).toEqual([stored[0]]);
+    wrapper.unmount();
+  });
+
+  it('in the wide view, is an index of rows with the product, the number and the state as a seal, and a secondary «Abrir solicitud»', async () => {
+    stored = [dependency(), dependency({ ticketId: 'dep3', number: 'TI-5', statusCategory: 'OPEN' })];
+    const wrapper = panel(ticket(), true);
+    await flushPromises();
+    const rows = wrapper.findAll('[data-part="request-row"]');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.get('[data-part="request-product"]').text()).toBe('TI');
+    expect(rows[0]?.get('[data-part="request-number"]').text()).toBe('TI-4');
+    expect(rows[0]?.get('[data-part="request-state"]').text()).toContain('Esperando tu respuesta');
+    expect(rows[0]?.find('.seal').exists()).toBe(true);
+    await rows[1]!.trigger('click');
+    expect(wrapper.emitted('select')?.at(-1)).toEqual(['dep3']);
+    expect(wrapper.find('[data-part="request-chip"]').exists()).toBe(false);
+    const open = wrapper.get('[data-part="open-internal-request"]');
+    expect(open.classes()).toContain('btn--secondary');
+    expect(open.text()).toBe('Abrir solicitud');
+    wrapper.unmount();
+  });
+
+  it('shows only the number and the product of a request the agent cannot read', async () => {
+    stored = [unreadable()];
+    const wrapper = panel();
+    await flushPromises();
+    expect(wrapper.get('[data-part="request-chip"]').text()).toBe('TI-9 · TI');
+    wrapper.unmount();
+  });
+
+  it('marks the request whose tab is selected', async () => {
+    stored = [dependency()];
+    const wrapper = panel();
+    await flushPromises();
+    await wrapper.setProps({ selected: 'dep1' });
+    expect(wrapper.get('[data-part="request-chip"]').attributes('aria-current')).toBe('true');
     wrapper.unmount();
   });
 
@@ -71,7 +113,7 @@ describe('the requests of a ticket to other products (ADR-0110)', () => {
     wrapper.unmount();
   });
 
-  it('opens a request to another product: only the products that receive them, never the ticket’s own, and the card shows it', async () => {
+  it('opens a request to another product: only the products that receive them, never the ticket’s own, and the section shows it', async () => {
     const wrapper = panel();
     await flushPromises();
     (wrapper.vm as unknown as { openRequest: () => void }).openRequest();
@@ -101,7 +143,7 @@ describe('the requests of a ticket to other products (ADR-0110)', () => {
     expect(dialog()).toBeNull();
     expect(toasts.value.at(-1)?.message).toBe('Se abrió la solicitud TI-4.');
     expect(wrapper.emitted('changed')).toHaveLength(1);
-    expect(wrapper.findAll('[data-dependency-id]')).toHaveLength(1);
+    expect(wrapper.findAll('[data-part="request-chip"]')).toHaveLength(1);
     wrapper.unmount();
   });
 

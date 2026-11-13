@@ -115,20 +115,22 @@ cumple ese papel es la conversación del ticket dependiente, que ya existe:
 - **TI pide información** con una respuesta pública al solicitante (`ReplyToCustomer`, regla de oro 1), y pone el ticket
   en un estado de la categoría que espera al solicitante, como con cualquier cliente.
 - **La respuesta de TI se entrega en el panel, no por correo:** cuando se entrega (`ReplyDelivered`, regla de oro 4),
-  queda en la tarjeta de la dependencia del ticket de origen y el interlocutor recibe el aviso personal
+  queda en la pestaña de la dependencia del ticket de origen y el interlocutor recibe el aviso personal
   `INTERNAL_REQUEST_REPLIED` en la campana y sus canales de notificación. Como todo aviso, lleva tipo, ticket, número y
   producto, nunca el texto (regla de oro 7). No se envía correo: un correo iría a una persona fija y se perdería con una
   reasignación.
 - **El ticket de origen muestra el estado** de cada dependencia por categoría, así quien trabaja el ticket ve «esperando
   respuesta» sin abrir nada.
-- **El interlocutor responde desde el panel:** la tarjeta de la dependencia muestra la conversación pública del ticket
-  dependiente (nunca sus notas internas, regla de oro 2) y un compositor. El caso de uso nuevo
+- **El interlocutor responde desde el panel:** la actividad del ticket de origen tiene una pestaña por dependencia, junto a
+  la del cliente, con la conversación pública del ticket dependiente (nunca sus notas internas, regla de oro 2) y un
+  compositor. El caso de uso nuevo
   `ReplyToInternalRequest` agrega el mensaje como mensaje del solicitante en el ticket dependiente, firmado por el agente
   que lo escribió, y si el ticket esperaba al solicitante, dispara la misma transición que la respuesta de un cliente.
   Solo lo usa el interlocutor actual; cualquier otro recibe `INTERNAL_REQUEST_REPLY_NOT_ALLOWED` (403). Todo queda en el
   mismo ticket dependiente: nunca se abre un ticket nuevo por responder.
-- **Ese compositor nunca le escribe al cliente del ticket de origen:** está dentro de la tarjeta de la dependencia,
-  separado del compositor de respuesta y de notas del ticket de origen, y dice a quién va («Mensaje a TI»).
+- **Ese compositor nunca le escribe al cliente del ticket de origen:** está en la pestaña de la dependencia, separado del
+  compositor de respuesta y de notas, que quedan en la pestaña «Cliente», y dice a quién va («Mensaje a TI · el cliente
+  no lo ve»).
   `ReplyToInternalRequest` escribe solo en el ticket dependiente y no tiene acceso al puerto de salida hacia el cliente,
   así que la regla de oro 1 no cambia: lo que se escribe ahí le llega a TI, no al cliente.
 - **Los demás agentes del ticket de origen** leen esa conversación pero no escriben en ella. Para que responda otra
@@ -187,7 +189,7 @@ Detalles de la implementación que precisan lo decidido arriba sin cambiarlo, y 
   evento suyo, así que un evento repetido o fuera de orden converge. El historial del ticket de origen registra
   `INTERNAL_REQUEST_OPENED`, `INTERNAL_REQUEST_RESOLVED` e `INTERNAL_REQUEST_REOPENED`.
 - **Lo que ve cada lado** (§4): `GET /v1/tickets/:ticketId/dependency-origin` le dice al ticket dependiente de dónde
-  nació. La conversación de la tarjeta trae los últimos 100 mensajes públicos y, del otro producto, solo las respuestas
+  nació. La conversación de cada pestaña trae los últimos 100 mensajes públicos y, del otro producto, solo las respuestas
   enviadas.
 - **La firma** (§5): `Message.writtenByAgentId` guarda quién escribió un mensaje del solicitante desde el ticket de origen;
   `ticketing.customer-message-added` lo lleva opcional.
@@ -196,6 +198,11 @@ Detalles de la implementación que precisan lo decidido arriba sin cambiarlo, y 
   satisfacción (ADR-0089 §3). En el panel es la tarjeta «Solicitudes a otros productos» del «Informe de satisfacción»,
   porque los reportes por nivel todavía no existen. Una dependencia abierta espera hasta ahora; todo se recorta al
   periodo.
+- **Las pestañas** (§4, §5): la actividad del ticket de origen tiene la pestaña «Cliente» y una por solicitud, con su
+  número y «Espera» cuando el ticket dependiente espera a este lado; abre con una banda que dice producto, asunto, quién
+  la abrió y que el cliente no la ve, con el estado como sello. La pestaña elegida queda en la dirección
+  (`#internal-request-<id>`) y los avisos abren la que espera a este lado. Al costado, la sección «Solicitudes a otros
+  productos · n» lleva a cada pestaña: chips en el panel lateral y un índice de filas en la vista ampliada.
 - **Eventos** (§7): además de `ticketing.internal-request-opened` hay `ticketing.ticket-dependency-resolved` y
   `ticketing.ticket-dependency-reopened`, todos con ids solamente.
 
@@ -203,7 +210,7 @@ Brechas conocidas:
 
 - La firma de un mensaje que escribió un interlocutor anterior de otro producto cae al nombre del contacto del
   solicitante, no al del agente.
-- Las imágenes intercaladas en la conversación del ticket dependiente se ven como texto en la tarjeta.
+- Las imágenes intercaladas en la conversación del ticket dependiente se ven como texto en su pestaña.
 - No hay una prueba de Playwright del flujo completo; lo cubren las pruebas de la API de extremo a extremo y las de
   componentes del panel.
 - Un correo entrante que apunta por número a un ticket `INTERNAL` se rechaza (no se guarda).

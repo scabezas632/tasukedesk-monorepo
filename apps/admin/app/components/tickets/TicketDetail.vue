@@ -252,10 +252,14 @@ function dependenciesChanged(items: TicketDependency[]): void {
   dependenciesRead.value = true;
   void applyConversationHash();
 }
-function selectConversation(tab: string): void {
+/** A tab chosen in the tabs, or in the side section (`focus`): the focus then goes to its tab, so the keyboard lands on what it opened. */
+async function selectConversation(tab: string, focus = false): Promise<void> {
   conversation.value = tab;
   hashApplied = true;
   emit('update:conversationHash', hashOfTab(tab, props.conversationHash));
+  if (!focus) return;
+  await nextTick();
+  document.getElementById(conversationTab(tab))?.focus();
 }
 watch(
   () => props.conversationHash,
@@ -738,7 +742,10 @@ const onTouchEnd = (event: TouchEvent): void => {
         ref="internalRequests"
         :ticket="ticket"
         :lookup="lookup"
+        :wide="expanded"
+        :selected="activeConversation"
         @changed="relationChanged"
+        @select="(id) => selectConversation(id, true)"
         @dependencies="dependenciesChanged"
         @open-dependencies="(open) => (openDependencies = open)"
       />

@@ -5123,17 +5123,15 @@
     "action": "Open a request to another product",
     "panel": {
       "title": "Requests to other products",
-      "count": "{count} open of {total} | {count} open of {total}",
+      "titleCount": "Requests to other products · {count}",
       "open": "Open a request",
+      "openShort": "Open",
+      "select": "Show the conversation of {number} with {product}: {state}",
       "stale": "We could not refresh the requests: what you see may be out of date."
     },
     "state": {
       "WAITING_REQUESTER": "Waiting for your answer",
       "DISCARDED": "Discarded"
-    },
-    "card": {
-      "label": "Request {number} to {product}",
-      "opened": "Opened by {name} · {time} ago"
     },
     "tabs": {
       "label": "Conversations of the ticket",

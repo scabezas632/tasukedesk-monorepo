@@ -1387,7 +1387,19 @@ describe('the internal requests of the ticket', () => {
     wrapper.unmount();
   });
 
-  it('shows a card for each request of the ticket to another product, and offers to open one from «Más acciones»', async () => {
+  it('selects a request’s tab from its chip in the side, the focus on the tab', async () => {
+    dependencies = [dependency()];
+    const wrapper = mountConversations();
+    await flushPromises();
+    await wrapper.get('#internal-requests [data-part="request-chip"]').trigger('click');
+    await flushPromises();
+    expect(selectedTab(wrapper)).toBe('dep1');
+    expect(document.activeElement?.getAttribute('data-tab')).toBe('dep1');
+    expect(wrapper.emitted('update:conversationHash')?.at(-1)).toEqual(['#internal-request-dep1']);
+    wrapper.unmount();
+  });
+
+  it('lists each request of the ticket to another product in the side, and offers to open one from «Más acciones»', async () => {
     dependencies = [dependency()];
     const wrapper = mountDetail('tk1');
     await flushPromises();
