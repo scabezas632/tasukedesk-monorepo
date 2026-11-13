@@ -1,11 +1,10 @@
 # ADR-0111: Adjuntos del cliente desde el widget
 
 - Estado: Aceptada
-- Implementación: Parcial (la API y el widget están completos; falta documentar las variables `CUSTOMER_UPLOAD_*` y
-  `CUSTOMER_MAX_PENDING_UPLOADS` en la guía de instalación y en `apps/api/.env.template`)
-- Decidida por: pendiente de aceptación. El dueño del producto decidió el 2026-11-12 el alcance: el cliente adjunta
-  archivos desde el widget al abrir una consulta y al responder, con los mismos límites, tipos, antivirus y retención
-  que los adjuntos del correo entrante. Este ADR propone cómo.
+- Implementación: Completa
+- Decidida por: el dueño del producto, el 2026-11-12: el cliente adjunta archivos desde el widget al abrir una
+  consulta y al responder, con los mismos límites, tipos, antivirus y retención que los adjuntos del correo entrante.
+  Aceptó este ADR el mismo día, con sus preguntas abiertas resueltas.
 - Fecha: 2026-11-12
 - Modifica a: [ADR-0049](0049-adjuntos.md) (§1: una subida pendiente también puede ser de un contacto, sin ticket
   hasta vincularse; el cliente ya no queda fuera de la subida),
