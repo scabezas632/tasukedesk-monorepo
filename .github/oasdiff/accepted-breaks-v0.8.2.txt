@@ -1,0 +1,32 @@
+# Breaking changes of /v1 accepted against the v0.8.2 release (ADR-0016).
+# Applied by the openapi-compatibility job of ci.yml only when the comparison base is the v0.8.2 tag.
+# oasdiff ignores an ERR finding when one line holds its method, its path and its full text.
+# Every line must be reviewed in the next release commit and listed in docs/17 under "Cambios que rompen".
+# Do not add lines to this file for a later base: a later break needs its own file for its own base tag.
+# ADR-0110: internal requests to another product. A ticket opened from another ticket has the new source INTERNAL, which
+# the ticket views, the triage views and the source condition of automation rules can now return; the agent is told when
+# a request was replied or resolved (two more notification kinds); the activity gains the three internal request entries
+# and a status change that records the open dependencies; and a transition to a resolving category with open
+# dependencies answers 409 TICKET_HAS_OPEN_DEPENDENCIES with its openDependencies. Accepted by the product owner on
+# 2026-11-13.
+GET /v1/me/account-notices added the new `INTERNAL_REQUEST_REPLIED` enum value to the `items/items/kind` response property for the response status `200`
+GET /v1/me/account-notices added the new `INTERNAL_REQUEST_RESOLVED` enum value to the `items/items/kind` response property for the response status `200`
+GET /v1/me/notifications added the new `INTERNAL_REQUEST_REPLIED` enum value to the `items/items/kind` response property for the response status `200`
+GET /v1/me/notifications added the new `INTERNAL_REQUEST_RESOLVED` enum value to the `items/items/kind` response property for the response status `200`
+GET /v1/products/{productId}/automation-rules added the new `INTERNAL` enum value to the `items/items/conditions/all/items/oneOf[subschema #1]/value` response property for the response status `200`
+GET /v1/products/{productId}/automation-rules added the new `INTERNAL` enum value to the `items/items/conditions/any/items/oneOf[subschema #1]/value` response property for the response status `200`
+GET /v1/products/{productId}/automation-rules/{ruleId} added the new `INTERNAL` enum value to the `conditions/all/items/oneOf[subschema #1]/value` response property for the response status `200`
+GET /v1/products/{productId}/automation-rules/{ruleId} added the new `INTERNAL` enum value to the `conditions/any/items/oneOf[subschema #1]/value` response property for the response status `200`
+GET /v1/tickets added the new `INTERNAL` enum value to the `items/items/source` response property for the response status `200`
+POST /v1/tickets/search added the new `INTERNAL` enum value to the `items/items/source` response property for the response status `200`
+GET /v1/tickets/{id} added the new `INTERNAL` enum value to the `oneOf[#/components/schemas/AgentTicketView]/source` response property for the response status `200`
+GET /v1/tickets/{id}/activity added `subschema #1, subschema #3, subschema #36, subschema #37, subschema #38` to the `items/items/` response property `oneOf` list for the response status `200`
+POST /v1/tickets/{id}/transitions added `#/components/schemas/ProblemDetails, #/components/schemas/TicketHasOpenDependenciesProblem` to the response body `anyOf` list for the response status `409`
+POST /v1/tickets/{id}/transitions the response's body `type` changed from `object` to `any` for status `409`
+POST /v1/tickets/{id}/transitions removed the required property `detail` from the response with the `409` status
+POST /v1/tickets/{id}/transitions removed the required property `instance` from the response with the `409` status
+POST /v1/tickets/{id}/transitions removed the required property `status` from the response with the `409` status
+POST /v1/tickets/{id}/transitions removed the required property `title` from the response with the `409` status
+POST /v1/tickets/{id}/transitions removed the required property `type` from the response with the `409` status
+GET /v1/triage/tickets added the new `INTERNAL` enum value to the `items/items/source` response property for the response status `200`
+GET /v1/triage/tickets/{id} added the new `INTERNAL` enum value to the `source` response property for the response status `200`
