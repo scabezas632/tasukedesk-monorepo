@@ -1,6 +1,7 @@
 import { TagColor } from '@tasuke/sdk';
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
+import { dependencyParams, internalRequestReplyBody, internalRequestSettingsBody, openInternalRequestBody } from '../schemas';
 import { addTagBody, addTopicBody, companyTagsBody, tagColorBody, ticketSearchBody, ticketTagsBody, assigneeBody, commonReplyBody, signatureFileParams, escalateBody, escalationQueueQuery, escalationRedirectBody, companyBody, companySuggestionParams, companySuggestionsQuery, myEscalationsQuery, nameBody, noteBody, organizationWidgetLogoParams, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, transitionBody, validationProblem, widgetAppearanceBody, widgetLogoParams, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
@@ -180,6 +181,43 @@ describe('a change of status', () => {
 
   it.each([['a confirmation that is not a boolean', { statusId: STATUS, confirmOpenDependencies: 'true' }], ['anything else', { statusId: STATUS, force: true }]])('refuses %s', (_, body) => {
     expect(transitionBody.safeParse(body).success).toBe(false);
+  });
+});
+
+// ADR-0110: the product setting, a request opened from a ticket and the interlocutor's message, shape only; who may and which products take requests are the API's.
+describe('the internal requests', () => {
+  it('sets whether a product receives internal requests with a boolean alone', () => {
+    expect(internalRequestSettingsBody.parse({ receivesInternalRequests: true })).toEqual({ receivesInternalRequests: true });
+    expect(internalRequestSettingsBody.safeParse({ receivesInternalRequests: 'true' }).success).toBe(false);
+    expect(internalRequestSettingsBody.safeParse({ receivesInternalRequests: true, extra: 1 }).success).toBe(false);
+  });
+
+  it('opens a request with the product, the subject, the description and, optionally, a topic, trimmed', () => {
+    expect(openInternalRequestBody.parse({ targetProductId: ID, subject: '  VPN caída ', description: 'No conecta desde ayer' })).toEqual({ targetProductId: ID, subject: 'VPN caída', description: 'No conecta desde ayer' });
+    expect(openInternalRequestBody.parse({ targetProductId: ID, subject: 'VPN', description: 'x', topicId: ID }).topicId).toBe(ID);
+  });
+
+  it.each([
+    ['a product that is not an id', { targetProductId: 'TI', subject: 'VPN', description: 'x' }],
+    ['an empty subject', { targetProductId: ID, subject: '   ', description: 'x' }],
+    ['a subject over 200 characters', { targetProductId: ID, subject: 'a'.repeat(201), description: 'x' }],
+    ['a description over 20000 characters', { targetProductId: ID, subject: 'VPN', description: 'a'.repeat(20_001) }],
+    ['a topic that is not an id', { targetProductId: ID, subject: 'VPN', description: 'x', topicId: 'Redes' }],
+    ['anything else', { targetProductId: ID, subject: 'VPN', description: 'x', copyMessages: true }],
+  ])('refuses a request with %s', (_, body) => {
+    expect(openInternalRequestBody.safeParse(body).success).toBe(false);
+  });
+
+  it('takes a message to the other product of 1 to 20000 characters', () => {
+    expect(internalRequestReplyBody.parse({ body: ' Gracias ' })).toEqual({ body: 'Gracias' });
+    expect(internalRequestReplyBody.safeParse({ body: '  ' }).success).toBe(false);
+    expect(internalRequestReplyBody.safeParse({ body: 'a'.repeat(20_001) }).success).toBe(false);
+    expect(internalRequestReplyBody.safeParse({ body: 'x', visibility: 'INTERNAL' }).success).toBe(false);
+  });
+
+  it('names a dependency by the two ticket ids', () => {
+    expect(dependencyParams.parse({ id: ID, dependentId: ID })).toEqual({ id: ID, dependentId: ID });
+    expect(dependencyParams.safeParse({ id: ID, dependentId: 'TI-4' }).success).toBe(false);
   });
 });
 

@@ -10,6 +10,7 @@ export type ConfigAction =
   | { readonly kind: 'team.level'; readonly teamId: string; readonly level: number }
   | { readonly kind: 'team.rename'; readonly teamId: string; readonly name: string }
   | { readonly kind: 'product.rename'; readonly productId: string; readonly name: string }
+  | { readonly kind: 'product.internalRequests'; readonly productId: string; readonly receivesInternalRequests: boolean }
   | { readonly kind: 'team.addMember'; readonly teamId: string; readonly agentId: string }
   | { readonly kind: 'team.removeMember'; readonly teamId: string; readonly agentId: string }
   | { readonly kind: 'status.add'; readonly productId: string; readonly name: string; readonly category: StatusCategory }
@@ -76,6 +77,13 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'PUT', url: `/api/teams/${id(action.teamId)}/name`, body: { name: action.name }, successKey: 'config.toast.teamRenamed' };
     case 'product.rename':
       return { method: 'PUT', url: `/api/products/${id(action.productId)}/name`, body: { name: action.name }, successKey: 'config.toast.productRenamed' };
+    case 'product.internalRequests':
+      return {
+        method: 'PUT',
+        url: `/api/products/${id(action.productId)}/internal-requests`,
+        body: { receivesInternalRequests: action.receivesInternalRequests },
+        successKey: action.receivesInternalRequests ? 'config.toast.internalRequestsOn' : 'config.toast.internalRequestsOff',
+      };
     case 'team.addMember':
       return { method: 'POST', url: `/api/teams/${id(action.teamId)}/members`, body: { agentId: action.agentId }, successKey: 'config.toast.memberAdded' };
     case 'team.removeMember':

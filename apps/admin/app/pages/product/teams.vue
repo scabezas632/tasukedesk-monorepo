@@ -1,13 +1,22 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import type { InternalRequestSettings } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
+import InternalRequestsSettingPanel from '../../components/config/InternalRequestsSettingPanel.vue';
 import ProductNamePanel from '../../components/config/ProductNamePanel.vue';
 import TeamsPanel from '../../components/config/TeamsPanel.vue';
 
 const { t } = useI18n();
+const api = useApi();
 // The products of the workspace are read again after a change too: a renamed product shows its new name in the selector and every screen title.
-const { products, productList } = useWorkspace();
-const { productId, productName, directory, state, code, retry, submit } = useConfigScreen({ alsoRefresh: () => products.refresh() });
+const { products, productList, productId: workspaceProductId } = useWorkspace();
+// ADR-0110 §1: whether the product receives internal requests, read with the screen and again after it changes. A failed read hides only that card.
+const { data: internalRequests, refresh: refreshInternalRequests } = useAsyncData(
+  () => `internal-requests-${workspaceProductId.value ?? 'none'}`,
+  () => (workspaceProductId.value === undefined ? Promise.resolve(null) : api<InternalRequestSettings>(`/api/products/${workspaceProductId.value}/internal-requests`)),
+  { watch: [workspaceProductId] },
+);
+const { productId, productName, directory, state, code, retry, submit } = useConfigScreen({ alsoRefresh: () => Promise.all([products.refresh(), refreshInternalRequests()]) });
 const prefix = computed(() => productList.value.find((product) => product.id === productId.value)?.prefix);
 useHead({ title: () => t('config.teams.title') });
 </script>
@@ -26,6 +35,14 @@ useHead({ title: () => t('config.teams.title') });
       :product-id="productId"
       :product-name="productName"
       :prefix="prefix"
+      :submit="submit"
+    />
+    <InternalRequestsSettingPanel
+      v-if="productId && internalRequests"
+      :key="productId"
+      :product-id="productId"
+      :product-name="productName"
+      :receives="internalRequests.receivesInternalRequests"
       :submit="submit"
     />
     <TeamsPanel

@@ -491,6 +491,14 @@ export const escalationTicketParams = z.object({ id: uuid, ticketId: uuid });
 export const relatedTicketBody = z.object({ relatedTicketId: uuid }).strict();
 export const relatedTicketParams = z.object({ id: uuid, relatedId: uuid });
 /**
+ * ADR-0110: whether a product receives internal requests (§1), a request opened from a ticket (§2: the product, a subject, a description and maybe one of its topics) and the
+ * interlocutor's message to the other product (§5). Shape only: which products take requests, which topics are active and who is the interlocutor are the API's to decide.
+ */
+export const internalRequestSettingsBody = z.object({ receivesInternalRequests: z.boolean() }).strict();
+export const openInternalRequestBody = z.object({ targetProductId: uuid, subject: freeText(200), description: freeText(20_000), topicId: uuid.optional() }).strict();
+export const internalRequestReplyBody = z.object({ body: freeText(20_000) }).strict();
+export const dependencyParams = z.object({ id: uuid, dependentId: uuid });
+/**
  * ADR-0076 §7: a common reply names its group (a ticket and its related tickets, or the tickets of an escalation), the tickets chosen (200 at most), the text and the files uploaded to
  * the origin ticket; with a file the text may be empty, without one it may not. The API decides who may send it and which tickets take it; it is always public (golden rule 2).
  */

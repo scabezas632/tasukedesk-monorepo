@@ -1874,6 +1874,8 @@
       "slaPolicyAssigned": "Política de la empresa cambiada.",
       "teamRenamed": "Equipo renombrado.",
       "productRenamed": "Producto renombrado.",
+      "internalRequestsOn": "El producto ahora recibe solicitudes internas.",
+      "internalRequestsOff": "El producto ya no recibe solicitudes internas.",
       "suggestionDismissed": "Sugerencia descartada.",
       "suggestionRestored": "Sugerencia restaurada.",
       "tagAdded": "Etiqueta creada.",
@@ -2778,6 +2780,11 @@
       "renameTitle": "Renombrar {product}",
       "renameSubmit": "Guardar nombre",
       "renameText": "Los correos y el widget usan el nombre nuevo desde ahora. Los tickets conservan su número."
+    },
+    "internalRequests": {
+      "title": "Solicitudes internas",
+      "label": "Recibe solicitudes internas",
+      "hint": "Los agentes de otros productos pueden abrir una solicitud a {product} desde sus tickets, y su mesa de ayuda la trabaja como cualquier ticket. Es independiente de los tickets de clientes."
     },
     "quickReplies": {
       "errors": {

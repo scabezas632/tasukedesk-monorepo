@@ -1874,6 +1874,8 @@
       "slaPolicyAssigned": "Company policy changed",
       "teamRenamed": "Team renamed.",
       "productRenamed": "Product renamed.",
+      "internalRequestsOn": "The product now receives internal requests.",
+      "internalRequestsOff": "The product no longer receives internal requests.",
       "suggestionDismissed": "Suggestion dismissed.",
       "suggestionRestored": "Suggestion restored.",
       "tagAdded": "Tag created.",
@@ -2778,6 +2780,11 @@
       "renameTitle": "Rename {product}",
       "renameSubmit": "Save name",
       "renameText": "E-mails and the widget use the new name from now on. Tickets keep their number."
+    },
+    "internalRequests": {
+      "title": "Internal requests",
+      "label": "Receives internal requests",
+      "hint": "Agents of other products can open a request to {product} from their tickets, and its help desk works it like any ticket. It is independent of customer tickets."
     },
     "quickReplies": {
       "errors": {
