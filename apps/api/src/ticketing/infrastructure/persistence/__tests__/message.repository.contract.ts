@@ -58,6 +58,18 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
       expect(reloaded?.toSnapshot()).toEqual({ ...message.toSnapshot(), version: 1 });
     });
 
+    it('persists and reloads the agent who signed a requester message of an internal request (ADR-0110 §5)', async () => {
+      const signed = expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body: 'Es la oficina de Santiago', writtenByAgentId: AGENT }, ctx()));
+      const plain = customer('Sin firma');
+      for (const message of [signed, plain]) expectOk(await world.repository.save(message));
+      const reloaded = await world.repository.findByTicket(TICKET);
+      expect(reloaded.map((m) => [m.id, m.writtenByAgentId])).toEqual([
+        [signed.id, AGENT],
+        [plain.id, undefined],
+      ]);
+      expect(reloaded[0]?.toSnapshot()).toEqual({ ...signed.toSnapshot(), version: 1 });
+    });
+
     it('persists and reloads the files of a note and of a reply, in their order (ADR-0049)', async () => {
       const files = ['00000000-0000-7000-8000-0000000000f2', '00000000-0000-7000-8000-0000000000f1'];
       const withFiles = expectOk(Message.internalNote({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: '', attachmentIds: files }, ctx()));

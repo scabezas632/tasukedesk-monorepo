@@ -80,6 +80,19 @@ export class TicketDependency extends AggregateRoot<string> {
     return this.state.dependentTicketId;
   }
 
+  /** The agent who opened the request, by id. */
+  get openedBy(): string {
+    return this.state.openedBy;
+  }
+
+  /**
+   * ADR-0110 §5: who talks to the other product for the origin ticket NOW: its current assignee, else the agent who opened the request. Never stored, so a
+   * reassignment of the origin ticket hands the conversation over without anything else.
+   */
+  interlocutorFor(originAssigneeId: string | null): string {
+    return originAssigneeId ?? this.state.openedBy;
+  }
+
   get isOpen(): boolean {
     return this.state.resolvedAt === null;
   }

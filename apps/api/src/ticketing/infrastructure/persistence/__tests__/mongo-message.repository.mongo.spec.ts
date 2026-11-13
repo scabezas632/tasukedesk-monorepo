@@ -60,6 +60,20 @@ describe('MongoMessageRepository', () => {
     expect((await repository.findById(reply.id)).unwrap().sendNumber).toBe(1);
   });
 
+  // ADR-0110 §5: the agent who signed a requester message is an id outside `pii`; every message stored before it reads as unsigned, with no migration.
+  it('stores the signing agent as a UUID outside `pii`, and reads a message stored without it as unsigned', async () => {
+    await reset();
+    const signed = expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body: CANARY_BODY, writtenByAgentId: AGENT }, system()));
+    expectOk(await repository.save(signed));
+    const raw = (await messages.collection.findOne({ _id: new mongo.UUID(signed.id) } as never)) as unknown as Record<string, unknown> & { pii: Record<string, unknown> };
+    expect(raw['writtenByAgentId']).toEqual(new mongo.UUID(AGENT));
+    expect(raw.pii['writtenByAgentId']).toBeUndefined();
+    const [event] = await outbox.find({ aggregateId: new mongo.UUID(signed.id) } as never).lean();
+    expect((event as unknown as { payload: Record<string, unknown> }).payload['writtenByAgentId']).toBe(AGENT);
+    await messages.collection.updateOne({ _id: new mongo.UUID(signed.id) } as never, { $unset: { writtenByAgentId: '' } });
+    expect((await repository.findById(signed.id)).unwrap().writtenByAgentId).toBeUndefined();
+  });
+
   it('forgets the files an undone reply let go: the write of the whole document is a $set, so an omitted field would stay (ADR-0087)', async () => {
     await reset();
     const FILE = '00000000-0000-7000-8000-0000000000f3';

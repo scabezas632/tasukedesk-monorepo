@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { configureInternalRequestsRequestSchema, internalRequestSettingsSchema, internalRequestTargetListSchema, openInternalRequestRequestSchema } from '../index.js';
+import {
+  configureInternalRequestsRequestSchema,
+  internalRequestMessageAddedSchema,
+  internalRequestSettingsSchema,
+  internalRequestTargetListSchema,
+  openInternalRequestRequestSchema,
+  replyToInternalRequestRequestSchema,
+  ticketDependencyListSchema,
+  ticketDependencyOriginSchema,
+} from '../index.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TOPIC = '00000000-0000-7000-8000-0000000000bb';
@@ -69,5 +78,57 @@ describe('opening an internal request (ADR-0110 §2)', () => {
       delete rest[key];
       expect(openInternalRequestRequestSchema.safeParse(rest).success).toBe(false);
     }
+  });
+});
+
+describe('the dependencies of a ticket and the conversation with the other product (ADR-0110 §4, §5, §7)', () => {
+  const TICKET = '00000000-0000-7000-8000-0000000000d1';
+  const AGENT = '00000000-0000-7000-8000-0000000000e1';
+  const MESSAGE = '00000000-0000-7000-8000-0000000000f1';
+  const dependency = {
+    ticketId: TICKET,
+    number: 'TI-7',
+    productId: PRODUCT,
+    productName: 'TI',
+    subject: 'VPN down',
+    statusId: TOPIC,
+    statusCategory: 'WAITING_CUSTOMER',
+    discarded: false,
+    openedBy: AGENT,
+    openedAt: '2026-11-13T12:00:00.000Z',
+    resolvedAt: null,
+    interlocutor: { agentId: AGENT, displayName: 'Ada Lovelace' },
+    canReply: true,
+    messages: [
+      { id: MESSAGE, author: { kind: 'REQUESTER', agentId: AGENT, displayName: 'Ada Lovelace' }, body: 'The VPN is down', bodyFormat: 'PLAIN', createdAt: '2026-11-13T12:00:00.000Z' },
+      { id: CHILD, author: { kind: 'PRODUCT', agentId: null, displayName: '' }, body: 'Which office?', bodyFormat: 'MARKDOWN', createdAt: '2026-11-13T12:05:00.000Z' },
+    ],
+    earlierMessagesOmitted: false,
+  };
+
+  it('lists each dependency with its state, its live interlocutor and its public conversation', () => {
+    expect(ticketDependencyListSchema.parse({ items: [dependency] })).toEqual({ items: [dependency] });
+  });
+
+  it('refuses a message whose author is not one of the two sides, or a dependency without its interlocutor', () => {
+    const [first] = dependency.messages;
+    expect(ticketDependencyListSchema.safeParse({ items: [{ ...dependency, messages: [{ ...first, author: { kind: 'INTERNAL', agentId: AGENT, displayName: 'x' } }] }] }).success).toBe(false);
+    expect(ticketDependencyListSchema.safeParse({ items: [{ ...dependency, interlocutor: undefined }] }).success).toBe(false);
+  });
+
+  it('takes only a text for the message to the other product', () => {
+    expect(replyToInternalRequestRequestSchema.parse({ body: 'It is the Santiago office' })).toEqual({ body: 'It is the Santiago office' });
+    expect(replyToInternalRequestRequestSchema.safeParse({ body: '' }).success).toBe(false);
+    expect(replyToInternalRequestRequestSchema.safeParse({ body: 'x'.repeat(20_001) }).success).toBe(false);
+    expect(replyToInternalRequestRequestSchema.safeParse({ body: 'Hi', visibility: 'INTERNAL' }).success).toBe(false);
+    expect(internalRequestMessageAddedSchema.parse({ messageId: MESSAGE })).toEqual({ messageId: MESSAGE });
+  });
+
+  it('says where a dependent ticket was born, with the origin ticket only for whoever reads it', () => {
+    const origin = { number: 'IMP-214', productId: PRODUCT, productName: 'Implementaciones', interlocutor: { agentId: AGENT, displayName: 'Ada Lovelace' }, ticket: null };
+    expect(ticketDependencyOriginSchema.parse({ origin })).toEqual({ origin });
+    const readable = { ...origin, ticket: { ticketId: TICKET, subject: null, statusId: TOPIC, statusCategory: 'OPEN', discarded: false } };
+    expect(ticketDependencyOriginSchema.parse({ origin: readable })).toEqual({ origin: readable });
+    expect(ticketDependencyOriginSchema.parse({ origin: null })).toEqual({ origin: null });
   });
 });

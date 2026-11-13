@@ -559,6 +559,13 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/internal-requests`, NOT_FOUND, { targetProductId: b.productId, subject: 'Hijack', description: 'Hijack' }),
     probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/internal-requests`, UNKNOWN_REFERENCE, { targetProductId: b.productId, subject: 'Hijack', description: 'Hijack' }),
   ],
+  // ADR-0110 §4, §5: B's ticket, its dependencies and where it was born are not found from A; a dependency of B is never one of A's ticket.
+  'GET /v1/tickets/{id}/dependencies': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/dependencies`, NOT_FOUND)],
+  'POST /v1/tickets/{id}/dependencies/{dependentTicketId}/messages': (a, b) => [
+    probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/dependencies/${b.relatedTicketId}/messages`, NOT_FOUND, { body: 'Hijack' }),
+    probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/dependencies/${b.ticketId}/messages`, NOT_FOUND, { body: 'Hijack' }),
+  ],
+  'GET /v1/tickets/{id}/dependency-origin': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/dependency-origin`, NOT_FOUND)],
   'GET /v1/tickets/{id}/related-tickets': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/related-tickets`, NOT_FOUND)],
   'POST /v1/tickets/{id}/related-tickets': (a, b) => [
     probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/related-tickets`, NOT_FOUND, { relatedTicketId: b.relatedTicketId }),

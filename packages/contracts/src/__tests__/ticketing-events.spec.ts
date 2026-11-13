@@ -227,6 +227,9 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
 
   it('fixes the visibility of each message event: a customer message is PUBLIC and a note is INTERNAL, nothing else', () => {
     expect(ticketingEventSchemas['ticketing.customer-message-added'].safeParse({ ...valid['ticketing.customer-message-added'], visibility: 'INTERNAL' }).success).toBe(false);
+    // ADR-0110 §5: a requester message an agent wrote names the agent by id, and only by id.
+    expect(ticketingEventSchemas['ticketing.customer-message-added'].safeParse({ ...valid['ticketing.customer-message-added'], writtenByAgentId: PRODUCT }).success).toBe(true);
+    expect(ticketingEventSchemas['ticketing.customer-message-added'].safeParse({ ...valid['ticketing.customer-message-added'], writtenByAgentId: 'Ada Lovelace' }).success).toBe(false);
     expect(ticketingEventSchemas['ticketing.internal-note-added'].safeParse({ ...valid['ticketing.internal-note-added'], visibility: 'PUBLIC' }).success).toBe(false);
   });
 

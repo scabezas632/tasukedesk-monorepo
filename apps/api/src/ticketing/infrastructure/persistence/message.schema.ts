@@ -46,6 +46,8 @@ export interface MessageDoc extends VersionedDoc {
   knownMessageIds?: string[];
   /** ADR-0106 §4: the version of the importer that wrote the body of an imported message (a number, not personal data). Absent before it: the first. */
   importVersion?: number;
+  /** ADR-0110 §5: the agent who signed a requester message of an internal request, by id (not personal data). Absent on every other message and before it. */
+  writtenByAgentId?: Binary;
 }
 
 export interface ReplyDoc {
@@ -153,6 +155,7 @@ export const MessageSchema = new Schema<MessageDoc>(
     externalId: { type: String, required: false, default: undefined },
     knownMessageIds: { type: [String], required: false, default: undefined },
     importVersion: { type: Number, required: false, default: undefined },
+    writtenByAgentId: { type: Schema.Types.UUID, required: false, default: undefined },
   },
   { collection: MESSAGES_COLLECTION, versionKey: false, timestamps: false },
 );

@@ -87,6 +87,10 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
       ['/v1/tickets/{id}/messages/{messageId}/split', 'post', 'ticketsSplit', ['200', '201'], ['401', '403', '404', '409', '422', '500']],
       // ADR-0110 §2: an internal request opens a ticket in another product (201 TicketOpened); 422 for a target or topic that is not available.
       ['/v1/tickets/{id}/internal-requests', 'post', 'internalRequestsOpen', ['201'], ['401', '403', '404', '409', '422', '500']],
+      // ADR-0110 §4, §5: the dependencies of a ticket, the interlocutor's message to the other product (403 for anybody else) and where a dependent ticket was born.
+      ['/v1/tickets/{id}/dependencies', 'get', 'internalRequestsDependencies', ['200'], ['401', '403', '404', '500']],
+      ['/v1/tickets/{id}/dependencies/{dependentTicketId}/messages', 'post', 'internalRequestsReply', ['201'], ['401', '403', '404', '409', '422', '500']],
+      ['/v1/tickets/{id}/dependency-origin', 'get', 'internalRequestsDependencyOrigin', ['200'], ['401', '403', '404', '500']],
       ['/v1/tickets/{id}/assignee', 'put', 'ticketsAssign', ['200'], ['401', '403', '404', '409', '422', '500']],
       ['/v1/tickets/{id}/transitions', 'post', 'ticketsTransition', ['200'], ['401', '403', '404', '409', '422', '500']],
       ['/v1/tickets/{id}/discard', 'post', 'ticketsDiscard', ['200'], ['401', '403', '404', '409', '422', '500']],

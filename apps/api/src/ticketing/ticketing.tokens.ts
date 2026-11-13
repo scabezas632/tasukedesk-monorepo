@@ -57,6 +57,8 @@ export const TICKET_DEPENDENCY_REPOSITORY = Symbol('TicketDependencyRepository')
 export const TICKET_REQUESTER_AGENT_DIRECTORY = Symbol('TicketRequesterAgentDirectory');
 /** The ports of `OpenInternalRequest` (`OpenInternalRequestDeps`). */
 export const OPEN_INTERNAL_REQUEST_DEPS = Symbol('OpenInternalRequestDeps');
+/** ADR-0110 §4, §5: what `ListTicketDependencies` and `GetTicketDependencyOrigin` read. */
+export const TICKET_DEPENDENCY_READ_DEPS = Symbol('TicketDependencyReadDeps');
 /** The ports the use cases of related tickets share (`TicketRelationDeps`). */
 export const RELATED_TICKETS_DEPS = Symbol('RelatedTicketsDeps');
 export const COMMON_REPLY_MODEL = Symbol('CommonReplyModel');

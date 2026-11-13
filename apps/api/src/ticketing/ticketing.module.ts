@@ -193,7 +193,7 @@ import type { TicketSearch } from './application/ports/ticket-search.js';
 import { SearchTickets } from './application/search-tickets.js';
 import { TicketSearchSettingSchema } from './infrastructure/persistence/ticket-search-settings.schema.js';
 import type { TicketSearchSettingDoc } from './infrastructure/persistence/ticket-search-settings.schema.js';
-import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, COMMON_REPLY_REPOSITORY, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY, RELATED_TICKETS_DEPS, TICKET_DEPENDENCY_MODEL, TICKET_DEPENDENCY_REPOSITORY, TICKET_REQUESTER_AGENT_DIRECTORY, OPEN_INTERNAL_REQUEST_DEPS, TICKET_SEARCH_SETTINGS_MODEL, TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, TEXT_TICKET_SEARCH, ATLAS_TICKET_SEARCH, TICKET_AUTOMATION_LIMIT_READER } from './ticketing.tokens.js';
+import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, COMMON_REPLY_REPOSITORY, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY, RELATED_TICKETS_DEPS, TICKET_DEPENDENCY_MODEL, TICKET_DEPENDENCY_REPOSITORY, TICKET_REQUESTER_AGENT_DIRECTORY, OPEN_INTERNAL_REQUEST_DEPS, TICKET_DEPENDENCY_READ_DEPS, TICKET_SEARCH_SETTINGS_MODEL, TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, TEXT_TICKET_SEARCH, ATLAS_TICKET_SEARCH, TICKET_AUTOMATION_LIMIT_READER } from './ticketing.tokens.js';
 import { TicketActivityHandler } from './infrastructure/messaging/ticket-activity.handler.js';
 import { TicketCompanyDomainHandler } from './infrastructure/messaging/ticket-company-domain.handler.js';
 import { RefreshCompanyTagsFollowUpTaskHandler, RefreshCompanyTagsTaskHandler, TicketCompanyTagsHandler } from './infrastructure/messaging/ticket-company-tags.handler.js';
@@ -210,6 +210,11 @@ import type { TicketDependencyDoc } from './infrastructure/persistence/ticket-de
 import type { TicketDependencyRepository } from './domain/ticket-dependency.repository.js';
 import { IdentityRequesterAgentDirectory } from './infrastructure/identity-requester-agent.directory.js';
 import { OpenInternalRequest } from './application/open-internal-request.js';
+import { GetTicketDependencyOrigin } from './application/get-ticket-dependency-origin.js';
+import { ListTicketDependencies } from './application/list-ticket-dependencies.js';
+import type { ListTicketDependenciesDeps } from './application/list-ticket-dependencies.js';
+import { ReplyToInternalRequest } from './application/reply-to-internal-request.js';
+import { RequesterMessageWriter } from './application/requester-message-writer.js';
 import type { OpenInternalRequestDeps } from './application/open-internal-request.js';
 import type { InternalRequestTargetDirectory } from './application/ports/internal-request-target.directory.js';
 import type { RequesterAgentDirectory } from './application/ports/requester-agent.directory.js';
@@ -387,6 +392,45 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       ],
     },
     { provide: OpenInternalRequest, useFactory: (deps: OpenInternalRequestDeps) => new OpenInternalRequest(deps), inject: [OPEN_INTERNAL_REQUEST_DEPS] },
+    // ADR-0110 §4, §5: what each side reads of an internal request, and the interlocutor's message to the other product (as its requester, never to the customer).
+    {
+      provide: TICKET_DEPENDENCY_READ_DEPS,
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, dependencies: TicketDependencyRepository, access: TicketAccessPolicy, agents: AgentDirectory, settings: ReplySettingsDirectory): ListTicketDependenciesDeps => ({
+        tickets,
+        messages,
+        dependencies,
+        access,
+        agents,
+        productNameOf: async (productId) => (await settings.replySettingsFor(productId)).map((product) => product.productName).unwrapOr(''),
+      }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_DEPENDENCY_REPOSITORY, TicketAccessPolicy, TICKET_AGENT_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY],
+    },
+    { provide: ListTicketDependencies, useFactory: (deps: ListTicketDependenciesDeps) => new ListTicketDependencies(deps), inject: [TICKET_DEPENDENCY_READ_DEPS] },
+    { provide: GetTicketDependencyOrigin, useFactory: (deps: ListTicketDependenciesDeps) => new GetTicketDependencyOrigin(deps), inject: [TICKET_DEPENDENCY_READ_DEPS] },
+    {
+      provide: ReplyToInternalRequest,
+      useFactory: (
+        tickets: TicketRepository,
+        messages: MessageRepository,
+        dependencies: TicketDependencyRepository,
+        statuses: StatusDirectory,
+        access: TicketAccessPolicy,
+        workflows: WorkflowDirectory,
+        unitOfWork: UnitOfWork,
+        contexts: DomainContextFactory,
+        sla: TicketSlaKeeper,
+      ) =>
+        new ReplyToInternalRequest({
+          tickets,
+          dependencies,
+          statuses,
+          access,
+          writer: new RequesterMessageWriter({ tickets, messages, statuses, workflows, unitOfWork, logger: new NestAppLogger(ReplyToInternalRequest.name), sla }),
+          unitOfWork,
+          contexts,
+        }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_DEPENDENCY_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, TICKET_WORKFLOW_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
+    },
     { provide: UnrelateTickets, useFactory: (deps: TicketRelationDeps) => new UnrelateTickets(deps), inject: [RELATED_TICKETS_DEPS] },
     { provide: ListRelatedTickets, useFactory: (deps: TicketRelationDeps) => new ListRelatedTickets(deps), inject: [RELATED_TICKETS_DEPS] },
     // Attachments (ADR-0049, P10).

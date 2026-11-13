@@ -31,7 +31,7 @@ export class TicketAlreadyExistsError extends DomainError {
 export class InvalidMessageDataError extends DomainError {
   readonly code = 'INVALID_MESSAGE_DATA';
   /** Only the name of the field: the body is whatever a person typed. */
-  constructor(readonly field: 'body' | 'ticketId' | 'productId' | 'authorId' | 'messageId' | 'sendAt' | 'attachmentIds' | 'email' | 'visibility' | 'author' | 'createdAt' | 'externalId' | 'knownMessageIds') {
+  constructor(readonly field: 'body' | 'ticketId' | 'productId' | 'authorId' | 'messageId' | 'sendAt' | 'attachmentIds' | 'email' | 'visibility' | 'author' | 'createdAt' | 'externalId' | 'knownMessageIds' | 'writtenByAgentId') {
     super(`Invalid message data: ${field}`, { problemField: { field } });
   }
 }
@@ -609,6 +609,17 @@ export class InternalRequestTargetNotAvailableError extends DomainError {
   readonly code = 'INTERNAL_REQUEST_TARGET_NOT_AVAILABLE';
   constructor() {
     super('The product does not receive internal requests from this ticket', { problemField: { field: 'targetProductId' } });
+  }
+}
+
+/**
+ * ADR-0110 §5: only the interlocutor of an internal request writes to the other product from the origin ticket: the origin ticket's current assignee, else the
+ * agent who opened the request when it has none. Any other reader of the origin ticket reads the conversation and does not write in it (reassign the ticket).
+ */
+export class InternalRequestReplyNotAllowedError extends DomainError {
+  readonly code = 'INTERNAL_REQUEST_REPLY_NOT_ALLOWED';
+  constructor() {
+    super('Only the interlocutor of the internal request writes to the other product');
   }
 }
 

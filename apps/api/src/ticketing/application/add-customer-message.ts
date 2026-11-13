@@ -15,6 +15,8 @@ import type { TicketRepository } from '../domain/ticket.repository.js';
 import { DiscardReason, TicketOriginKind, TicketSource, TicketStateType } from '../domain/ticket-vocabulary.js';
 import type { Scheduler } from '../../shared/application/scheduler.js';
 import { systemNoticeTaskOf } from './system-notice-task.js';
+import { RequesterMessageWriter } from './requester-message-writer.js';
+import type { EmailExtras, ReceivedFiles } from './requester-message-writer.js';
 import { SystemNoticeKind } from './system-notice.policy.js';
 import {
   ConversationClosedError,
@@ -33,7 +35,6 @@ import type { StatusDirectory } from './ports/status.directory.js';
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
 import type { WorkflowDirectory } from './ports/workflow.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
-import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
 export interface AddCustomerMessageCommand {
@@ -66,14 +67,7 @@ export type AddCustomerMessageError =
   | TicketAlreadyExistsError
   | ConcurrencyError;
 
-/**
- * The files an e-mail brought (ADR-0048 §6, ADR-0049): their bytes are stored already, under these ids; `link` writes their rows for the message that carries
- * them, on the ticket that received it, INSIDE the unit of work of the message (so a message and its files commit together).
- */
-export interface ReceivedFiles {
-  readonly attachmentIds: readonly string[];
-  link(target: { readonly messageId: string; readonly ticketId: string }): Promise<void>;
-}
+export type { ReceivedFiles } from './requester-message-writer.js';
 
 /**
  * A customer's e-mail threaded to a ticket (ADR-0048 §4). The e-mail adapter decided it may join this ticket (an authenticated sender who is a participant);
@@ -84,12 +78,6 @@ export interface ReceiveCustomerEmailCommand {
   readonly contactId: string;
   readonly ticketId: string;
   readonly body: string;
-  readonly email: EmailDetails;
-  readonly files: ReceivedFiles;
-}
-
-/** What one e-mail of a customer carries besides its text, on its way to a ticket. */
-interface EmailExtras {
   readonly email: EmailDetails;
   readonly files: ReceivedFiles;
 }
@@ -107,11 +95,6 @@ export interface FollowUpDependencies {
   readonly scheduler?: Scheduler;
 }
 
-/**
- * The actor of the move a customer message causes (reopening a SOLVED ticket, ADR-0035; resuming a WAITING_CUSTOMER one, P18): the system, not the customer,
- * whose own event is the message, in the tenant of the change (ADR-0030).
- */
-const reopenActor = (tenantId: TenantId): ActorRef => ({ type: 'SYSTEM', tenantId, reason: 'customer-message' });
 /**
  * A request that loses the race for the follow-up of a CLOSED ticket reads the winner and adds its message there: once is enough, a few are allowed. Only the refusal
  * of the key of the follow-up is retried here: a write conflict between two transactions is not a `ConcurrencyError` (the store throws it as a TransientTransactionError
@@ -157,7 +140,12 @@ export class AddCustomerMessage {
     private readonly followUp: FollowUpDependencies,
     /** The customer's SLA clocks (ADR-0058), kept in the unit of work of the change. */
     private readonly sla: TicketSlaKeeper,
-  ) {}
+  ) {
+    this.writer = new RequesterMessageWriter({ tickets, messages, statuses, workflows, unitOfWork, logger, sla });
+  }
+
+  /** What a message of the requester does to a ticket that is not CLOSED (shared with `ReplyToInternalRequest`, ADR-0110 §5). */
+  private readonly writer: RequesterMessageWriter;
 
   async execute(command: AddCustomerMessageCommand): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError>> {
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
@@ -243,7 +231,7 @@ export class AddCustomerMessage {
   }
 
   /** The message goes to this ticket, which is not CLOSED: counted and announced, and a SOLVED one is reopened first (section 1). */
-  private async addTo(
+  private addTo(
     ticket: Ticket,
     category: StatusCategory | undefined,
     contact: { readonly contactId: string; readonly productId: string | null },
@@ -251,27 +239,7 @@ export class AddCustomerMessage {
     ctx: DomainContext,
     extras?: EmailExtras,
   ): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError | EmailAlreadyReceivedError>> {
-    const message = Message.customerMessage(
-      { ticketId: ticket.id, productId: contact.productId, contactId: contact.contactId, body, ...(extras === undefined ? {} : { email: extras.email, attachmentIds: extras.files.attachmentIds }) },
-      ctx,
-    );
-    if (message.isErr()) return message;
-    const accepted = ticket.acceptMessage(category, ctx);
-    if (accepted.isErr()) return accepted;
-    if (category === StatusCategory.SOLVED) {
-      const reopened = await this.reopen(ticket, message.unwrap().id, ctx);
-      if (reopened.isErr()) return reopened;
-    }
-    if (category === StatusCategory.WAITING_CUSTOMER) await this.resume(ticket, ctx);
-    // ADR-0058 §3: the customer wrote, so the pause of a reply marked «Esperar respuesta del cliente» ends; the clocks follow the moves above.
-    ticket.endCustomerReplyPause();
-    await this.sla.keep(ticket, ctx);
-    const savedTicket = await this.tickets.save(ticket);
-    if (savedTicket.isErr()) return savedTicket;
-    const savedMessage = extras === undefined ? await this.messages.save(message.unwrap()) : await this.messages.saveReceived(message.unwrap());
-    if (savedMessage.isErr()) return savedMessage;
-    await extras?.files.link({ messageId: message.unwrap().id, ticketId: ticket.id });
-    return Ok({ messageId: message.unwrap().id, ticketId: ticket.id });
+    return this.writer.addTo(ticket, category, contact, body, ctx, extras);
   }
 
   /** The last ticket of the chain of follow-ups that starts at this one (itself when it has none): each ticket has at most one follow-up, which the store's key guarantees. */
@@ -333,41 +301,5 @@ export class AddCustomerMessage {
     if (savedMessage.isErr()) return savedMessage;
     await extras?.files.link({ messageId: firstMessageId, ticketId: ticket.id });
     return Ok({ messageId: firstMessageId, ticketId: ticket.id });
-  }
-
-  /**
-   * P18: the customer answered a ticket that waited for them, which goes back to work in the status with the REOPEN role (the OPEN status a customer message
-   * puts a ticket back in), as a change of status of the system; a version that does not know it is reported after the commit, as for a reopening.
-   * A product without that status (its catalog cannot be read) leaves the ticket waiting and is reported after the commit: the status move is a side effect,
-   * and the customer's message is never lost for it, as the late effects of a delivered reply skip a product without a waiting status.
-   */
-  private async resume(ticket: Ticket, ctx: DomainContext): Promise<void> {
-    const productId = ticket.productId as string; // a ticket with a status has a product
-    const target = await this.statuses.reopenStatusOf(productId);
-    if (target.isNone()) {
-      this.unitOfWork.afterCommit(() => this.logger.warn('ticket_resume_status_missing', { ticketId: ticket.id, productId }));
-      return;
-    }
-    // Both cannot fail: the ticket was just accepted as a WAITING_CUSTOMER product ticket (so it is in a workflow) and the target is an active OPEN status.
-    const { workflowVersion } = ticket.placeInWorkflow().unwrap();
-    if (!ticket.resumeForCustomer(target.unwrap(), { ...ctx, actor: reopenActor(ctx.tenantId) }).unwrap()) return;
-    if (!(await this.workflows.referencesStatus(productId, workflowVersion, target.unwrap().statusId))) {
-      this.unitOfWork.afterCommit(() => this.logger.warn('ticket_reopened_outside_its_workflow', { ticketId: ticket.id, productId, workflowVersion }));
-    }
-  }
-
-  /** Puts the SOLVED ticket back in the status with the REOPEN role, as the system, and reports (after the commit) a version that does not know it. */
-  private async reopen(ticket: Ticket, messageId: string, ctx: DomainContext): Promise<Result<void, InvalidTicketDataError | TicketNotModifiableError | TicketNotReopenableError>> {
-    const productId = ticket.productId as string; // a ticket with a status has a product
-    const target = await this.statuses.reopenStatusOf(productId);
-    if (target.isNone()) throw new Error(`The product ${productId} has no reopen status`); // a catalog always has one: a bug of ours, never an outcome
-    const { statusId, statusCategory } = target.unwrap();
-    const { workflowVersion } = ticket.placeInWorkflow().unwrap(); // it was just accepted as a SOLVED product ticket
-    const moved = ticket.reopen({ statusId, statusCategory }, { messageId }, { ...ctx, actor: reopenActor(ctx.tenantId) }); // the same instant and correlation, another actor
-    if (moved.isErr()) return moved;
-    if (!(await this.workflows.referencesStatus(productId, workflowVersion, statusId))) {
-      this.unitOfWork.afterCommit(() => this.logger.warn('ticket_reopened_outside_its_workflow', { ticketId: ticket.id, productId, workflowVersion }));
-    }
-    return Ok(undefined);
   }
 }

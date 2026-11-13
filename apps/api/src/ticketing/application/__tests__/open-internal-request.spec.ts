@@ -205,7 +205,7 @@ describe('OpenInternalRequest (ADR-0110 §2: a ticket in another product, opened
       assigneeId: null,
     });
     const thread = (await messages.findByTicket(made.ticketId)).map((m) => m.toSnapshot());
-    expect(thread.map((m) => [m.visibility, m.author.type, m.body])).toEqual([['PUBLIC', 'CONTACT', DESCRIPTION]]);
+    expect(thread.map((m) => [m.visibility, m.author.type, m.body, m.writtenByAgentId])).toEqual([['PUBLIC', 'CONTACT', DESCRIPTION, ADA]]); // ADR-0110 §5: signed by the opener
 
     expect(dependencies.all().map(({ originTicketId, originProductId, dependentTicketId, dependentProductId, openedBy, resolvedAt }) => ({ originTicketId, originProductId, dependentTicketId, dependentProductId, openedBy, resolvedAt }))).toEqual([
       { originTicketId: originId, originProductId: ORIGIN_PRODUCT, dependentTicketId: made.ticketId, dependentProductId: TI, openedBy: ADA, resolvedAt: null },

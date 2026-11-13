@@ -165,7 +165,7 @@ export class OpenInternalRequest {
       if (opened.isErr()) return opened;
       const ticket = opened.unwrap();
       await d.sla.start(ticket, ctx);
-      const first = Message.openingMessage({ id: firstMessageId, ticketId: ticket.id, contactId, body: command.description }, ctx);
+      const first = Message.openingMessage({ id: firstMessageId, ticketId: ticket.id, contactId, body: command.description, writtenByAgentId: actor.agentId }, ctx); // signed by the opener (ADR-0110 §5)
       if (first.isErr()) return first;
       const dependency = TicketDependency.open({ originTicketId: origin.id, originProductId, dependentTicketId: ticket.id, dependentProductId: targetProductId, openedBy: actor.agentId }, ctx);
       if (dependency.isErr()) return dependency;

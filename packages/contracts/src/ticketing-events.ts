@@ -81,8 +81,11 @@ export const ticketingEventSchemas = {
     originTicketId: id.nullable().optional(),
     originMessageId: id.nullable().optional(),
   }).refine((event) => [event.ownerTeamId, event.statusId, event.workflowVersion].every((value) => (value === null) === (event.productId === null)), { message: 'A ticket in triage has none of product, team, status and version; any other has all four' }),
-  /** `productId` is null for an e-mail of the customer on a ticket that is still in triage (ADR-0018, ADR-0048). */
-  'ticketing.customer-message-added': z.strictObject({ ticketId: id, productId: id.nullable(), messageId: id, visibility: z.literal('PUBLIC') }),
+  /**
+   * `productId` is null for an e-mail of the customer on a ticket that is still in triage (ADR-0018, ADR-0048). `writtenByAgentId` (ADR-0110 §5): the agent who
+   * wrote it as the requester of an internal request, by id; absent for every other requester message.
+   */
+  'ticketing.customer-message-added': z.strictObject({ ticketId: id, productId: id.nullable(), messageId: id, visibility: z.literal('PUBLIC'), writtenByAgentId: id.optional() }),
   /** `productId` is null for a note of the triage team on a ticket that has no product yet (ADR-0018). */
   'ticketing.internal-note-added': z.strictObject({ ticketId: id, productId: id.nullable(), messageId: id, visibility: z.literal('INTERNAL') }),
   /** `from` is the previous assignee, `null` when the ticket had none. Removing the assignee is `ticketing.ticket-unassigned`, so `to` is always an id. */

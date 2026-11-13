@@ -1,4 +1,4 @@
-import { ticketActivityPageSchema, ticketHasOpenDependenciesProblemSchema, ticketOpenedSchema, ticketTransitionSchema } from '@tasuke/contracts';
+import { agentTicketViewSchema, internalRequestMessageAddedSchema, ticketActivityPageSchema, ticketDependencyListSchema, ticketDependencyOriginSchema, ticketHasOpenDependenciesProblemSchema, ticketOpenedSchema, ticketTransitionSchema } from '@tasuke/contracts';
 import type request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
@@ -195,5 +195,76 @@ describe('the lifecycle of an internal request through the app (ADR-0110 §3, §
 
     const written = JSON.stringify([await noticesOf(w.ada), page]);
     for (const secret of [SECRET_EMAIL, SECRET_NAME, SECRET_BODY, DESCRIPTION, 'Restarted the VPN']) expect(written, secret).not.toContain(secret);
+  });
+});
+
+/**
+ * The conversation of an internal request through the real wiring (ADR-0110 §4, §5): the origin's readers see the dependent ticket's public thread (never TI's
+ * notes), only the live interlocutor writes to TI (the opener while unassigned, the assignee once reassigned), TI's waiting ticket goes back to work, and TI's
+ * side sees the origin's number and product, the interlocutor, and the agent who signed each message.
+ */
+describe('the conversation of an internal request through the app (ADR-0110 §4, §5)', () => {
+  const w = ticketingWorld();
+  const TI_NOTE = 'Canary TI note: the firewall vendor owes us a patch';
+  const MESSAGE = 'It is the Santiago office, second floor';
+
+  beforeEach(async () => {
+    await w.connection.collection('ticket_dependencies').deleteMany({});
+    await w.connection.collection('products').updateOne({ _id: toBinary(w.productB) }, { $set: { receivesInternalRequests: true } });
+    await w.connection.collection('agents').updateOne({ _id: toBinary(w.ada) }, { $set: { email: ADA_EMAIL } });
+  });
+
+  const statusesOf = async (productId: string) => {
+    const catalog = (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(productId)).unwrap().toSnapshot();
+    const of = (category: string, syncRole: string | null = null) => catalog.statuses.find((s) => s.category === category && s.syncRole === syncRole)?.id as string;
+    return { IN_PROGRESS: of('OPEN', 'REOPEN'), WAITING: of('WAITING_CUSTOMER') };
+  };
+  const dependenciesOf = async (ticketId: string, agentId: string) => ticketDependencyListSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}/dependencies`), w.agent(agentId)).expect(200)).body).items;
+  const write = (origin: string, dependent: string, agentId: string, body = MESSAGE): request.Test => w.as(w.http.post(`/v1/tickets/${origin}/dependencies/${dependent}/messages`), w.agent(agentId)).send({ body });
+
+  it('shows the public thread to the origin, lets only the live interlocutor write, resumes the waiting TI ticket and tells TI where the request came from', async () => {
+    const origin = ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+    const opened = ticketOpenedSchema.parse(
+      (await w.as(w.http.post(`/v1/tickets/${origin}/internal-requests`), w.agent(w.ada)).send({ targetProductId: w.productB, subject: 'VPN down', description: DESCRIPTION }).expect(201)).body,
+    );
+    // TI (Bob) leaves a note and asks for information, waiting for the requester.
+    await w.as(w.http.post(`/v1/tickets/${opened.id}/notes`), w.agent(w.bob)).send({ body: TI_NOTE }).expect(201);
+    const ti = await statusesOf(w.productB);
+    await w.as(w.http.post(`/v1/tickets/${opened.id}/transitions`), w.agent(w.bob)).send({ statusId: ti.IN_PROGRESS }).expect(200);
+    await w.as(w.http.post(`/v1/tickets/${opened.id}/transitions`), w.agent(w.bob)).send({ statusId: ti.WAITING }).expect(200);
+
+    // The origin's readers (Ada, and Sam who has no role in TI) see the description and nothing of TI's note; Ada, the opener, is the interlocutor.
+    const [seen] = await dependenciesOf(origin, w.sam);
+    expect(seen).toMatchObject({ ticketId: opened.id, number: opened.number, productId: w.productB, statusCategory: 'WAITING_CUSTOMER', interlocutor: { agentId: w.ada, displayName: 'Ada Lovelace' }, canReply: false });
+    expect(seen?.messages.map((m) => [m.author, m.body])).toEqual([[{ kind: 'REQUESTER', agentId: w.ada, displayName: 'Ada Lovelace' }, DESCRIPTION]]);
+    expect(JSON.stringify(seen)).not.toContain(TI_NOTE);
+    expect(w.problem(await w.as(w.http.get(`/v1/tickets/${origin}/dependencies`), w.agent(w.bob)).expect(404)).code).toBe('TICKET_NOT_FOUND');
+
+    // Only the interlocutor writes; the waiting TI ticket goes back to work.
+    const refused = await write(origin, opened.id, w.sam).expect(403);
+    expect(refused.headers['content-type']).toContain('application/problem+json');
+    expect(w.problem(refused).code).toBe('INTERNAL_REQUEST_REPLY_NOT_ALLOWED');
+    const { messageId } = internalRequestMessageAddedSchema.parse((await write(origin, opened.id, w.ada).expect(201)).body);
+    expect(await w.stored(opened.id)).toMatchObject({ statusCategory: 'OPEN' });
+    const [event] = await w.connection.collection('outbox').find({ type: 'ticketing.customer-message-added', 'payload.messageId': messageId }).toArray();
+    expect(event?.['payload']).toEqual({ ticketId: opened.id, productId: w.productB, messageId, visibility: 'PUBLIC', writtenByAgentId: w.ada });
+
+    // The origin is reassigned to Sam: the conversation is his now, and Ada is refused.
+    await w.as(w.http.put(`/v1/tickets/${origin}/assignee`), w.agent(w.sam)).send({ agentId: w.sam }).expect(200);
+    expect(w.problem(await write(origin, opened.id, w.ada).expect(403)).code).toBe('INTERNAL_REQUEST_REPLY_NOT_ALLOWED');
+    await write(origin, opened.id, w.sam, 'Following up from here').expect(201);
+    const [after] = await dependenciesOf(origin, w.sam);
+    expect([after?.interlocutor.agentId, after?.canReply]).toEqual([w.sam, true]);
+    expect(after?.messages.map((m) => [m.author.agentId, m.body])).toEqual([[w.ada, DESCRIPTION], [w.ada, MESSAGE], [w.sam, 'Following up from here']]);
+    expect(w.problem(await write(origin, origin, w.sam).expect(404)).code).toBe('TICKET_NOT_FOUND'); // not a dependency of this ticket
+
+    // TI's side: where the request came from, without the origin ticket itself, and who signed each requester message.
+    const where = ticketDependencyOriginSchema.parse((await w.as(w.http.get(`/v1/tickets/${opened.id}/dependency-origin`), w.agent(w.bob)).expect(200)).body);
+    expect(where.origin).toMatchObject({ productId: w.productA, interlocutor: { agentId: w.sam }, ticket: null });
+    const view = agentTicketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${opened.id}`), w.agent(w.bob)).expect(200)).body);
+    expect(view.messages.filter((m) => m.visibility === 'PUBLIC').map((m) => m.writtenByAgentId)).toEqual([w.ada, w.ada, w.sam]);
+
+    const written = JSON.stringify([seen, after, where, event]);
+    for (const secret of [SECRET_EMAIL, SECRET_NAME, SECRET_BODY, ADA_EMAIL]) expect(written, secret).not.toContain(secret);
   });
 });

@@ -67,6 +67,12 @@ export interface MessageSnapshot {
    * once. Absent on a message imported before it, which counts as the first, and on every message written here. Not personal data.
    */
   importVersion?: number;
+  /**
+   * ADR-0110 §5: the agent who wrote a requester message of an internal request (the interlocutor of the dependency, or the agent who opened it), by id. The
+   * author stays the requester contact: the message is the requester side of the conversation, never a reply of the product (golden rule 1). Absent for every
+   * other message and on every message stored before it. Not personal data.
+   */
+  writtenByAgentId?: string;
 }
 
 /** ADR-0106 §4: the importer of comments since ADR-0105 (whitespace, `html_body` and the inline images in place); 1 is the one before it. */
@@ -365,10 +371,11 @@ export class Message extends AggregateRoot<string> {
 
   /** A customer writes in a ticket that exists: by the widget or the API, or by e-mail with its `email` details and the files it brought (ADR-0048). */
   static customerMessage(
-    input: { ticketId: string; productId: string | null; contactId: string; body: string; email?: EmailDetailsInput; attachmentIds?: readonly string[]; id?: string },
+    input: { ticketId: string; productId: string | null; contactId: string; body: string; email?: EmailDetailsInput; attachmentIds?: readonly string[]; id?: string; writtenByAgentId?: string },
     ctx: DomainContext,
   ): Result<Message, InvalidMessageDataError> {
     if (input.id !== undefined && !isCanonicalUuid(input.id)) return invalid('messageId');
+    if (input.writtenByAgentId !== undefined && !isCanonicalUuid(input.writtenByAgentId)) return invalid('writtenByAgentId');
     // `productId` is null only for an e-mail on a ticket that is still in triage (ADR-0018): the event says so.
     const message = Message.create(
       MessageVisibility.PUBLIC,
@@ -378,7 +385,12 @@ export class Message extends AggregateRoot<string> {
     );
     if (message.isErr()) return message;
     const created = message.unwrap();
-    created.record(eventOf(CUSTOMER_MESSAGE_ADDED, { type: 'Message', id: created.id, productId: input.productId }, { ticketId: input.ticketId, productId: input.productId, messageId: created.id, visibility: MessageVisibility.PUBLIC }, ctx));
+    // ADR-0110 §5: a requester message an agent wrote is still the requester's (the same event, so SLA and rules react as to a customer), signed by the agent's id.
+    const signed = input.writtenByAgentId === undefined ? {} : { writtenByAgentId: input.writtenByAgentId };
+    if (input.writtenByAgentId !== undefined) created.state.writtenByAgentId = input.writtenByAgentId;
+    created.record(
+      eventOf(CUSTOMER_MESSAGE_ADDED, { type: 'Message', id: created.id, productId: input.productId }, { ticketId: input.ticketId, productId: input.productId, messageId: created.id, visibility: MessageVisibility.PUBLIC, ...signed }, ctx),
+    );
     return Ok(created);
   }
 
@@ -387,11 +399,14 @@ export class Message extends AggregateRoot<string> {
    * nothing by itself, and its id is given because that event is recorded before it is built.
    */
   static openingMessage(
-    input: { id: string; ticketId: string; contactId: string; body: string; email?: EmailDetailsInput; attachmentIds?: readonly string[] },
+    input: { id: string; ticketId: string; contactId: string; body: string; email?: EmailDetailsInput; attachmentIds?: readonly string[]; writtenByAgentId?: string },
     ctx: DomainContext,
   ): Result<Message, InvalidMessageDataError> {
     if (!isCanonicalUuid(input.id)) return invalid('messageId');
-    return Message.create(MessageVisibility.PUBLIC, { ticketId: input.ticketId, body: input.body, author: { type: 'CONTACT', id: input.contactId }, attachmentIds: input.attachmentIds ?? [], email: input.email }, input.id, ctx);
+    if (input.writtenByAgentId !== undefined && !isCanonicalUuid(input.writtenByAgentId)) return invalid('writtenByAgentId');
+    const message = Message.create(MessageVisibility.PUBLIC, { ticketId: input.ticketId, body: input.body, author: { type: 'CONTACT', id: input.contactId }, attachmentIds: input.attachmentIds ?? [], email: input.email }, input.id, ctx);
+    if (message.isOk() && input.writtenByAgentId !== undefined) message.unwrap().state.writtenByAgentId = input.writtenByAgentId; // ADR-0110 §2: the description of an internal request
+    return message;
   }
 
   /**
@@ -535,6 +550,11 @@ export class Message extends AggregateRoot<string> {
   /** ADR-0106 §4: the version of the importer that wrote the body: the stored one, or the first for an imported message stored before it; `undefined` for one written here. */
   get importVersion(): number | undefined {
     return this.state.importVersion ?? (this.state.externalId === undefined ? undefined : 1);
+  }
+
+  /** ADR-0110 §5: the agent who wrote this requester message of an internal request; `undefined` for every other message. */
+  get writtenByAgentId(): string | undefined {
+    return this.state.writtenByAgentId;
   }
 
   /** The contact or agent who wrote it; `undefined` for an `IMPORTED` author, who is nobody here (ADR-0078 §4). */

@@ -377,6 +377,8 @@ export const agentTicketViewSchema = z
          * note a rule of the product left, by the rule's id; never a public message.
          */
         author: z.discriminatedUnion('type', [z.object({ type: z.enum(['CONTACT', 'AGENT', 'AUTOMATION']), id }), z.object({ type: z.literal('IMPORTED'), displayName: z.string().min(1) })]),
+        /** ADR-0110 §5: the agent who wrote this requester message of an internal request (its author is the requester contact); absent on every other message. */
+        writtenByAgentId: id.optional(),
         body: z.string(),
         bodyFormat: messageBodyFormatSchema,
         createdAt: instant,

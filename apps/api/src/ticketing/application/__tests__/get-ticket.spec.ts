@@ -464,6 +464,21 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
     });
   });
 
+  // ADR-0110 §5: a requester message an agent wrote on an internal request shows that agent, beside the requester contact that stays its author.
+  it('shows the agent who signed a requester message, and only on that message', async () => {
+    const signed = expectOk(Message.customerMessage({ ticketId, productId: PRODUCT, contactId: JANE, body: 'From the origin side', writtenByAgentId: GRACE }, contexts.create({ actor: agent(GRACE, 'AGENT', [TEAM]) })));
+    expectOk(await messages.save(signed));
+    const view = expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+    if (view.viewer !== 'AGENT') throw new Error('an agent reads the agent view');
+    expect(view.messages.map((m) => [m.author, m.writtenByAgentId])).toEqual([
+      [{ type: 'CONTACT', id: JANE }, undefined],
+      [{ type: 'AGENT', id: ADA }, undefined],
+      [{ type: 'CONTACT', id: JANE }, undefined],
+      [{ type: 'CONTACT', id: JANE }, GRACE],
+    ]);
+    expect(Object.keys(view.messages[0] ?? {})).not.toContain('writtenByAgentId');
+  });
+
   // ADR-0078 §5: an imported ticket shows the agent where it came from and the number it had there («Zendesk #12345»); the customer reads nothing of it.
   describe('an imported ticket', () => {
     /** A copy of the ticket as the import keeps one; `asImport: false` is a ticket a product opened with a key that only looks like one. */

@@ -1,0 +1,138 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  ada,
+  ADA,
+  BOB,
+  bob,
+  CUSTOMER_BODY,
+  DESCRIPTION,
+  internalRequestWorld,
+  outsider,
+  SAM,
+  sam,
+  TI,
+  TI_CLOSED,
+  TI_DRAFT,
+  TI_NOTE,
+  TI_REPLY,
+  TI_WAITING,
+} from '../../../../test/support/internal-request-world.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { TicketNotFoundError } from '../../domain/ticketing.errors.js';
+import { GetTicketDependencyOrigin } from '../get-ticket-dependency-origin.js';
+import { ListTicketDependencies, MAX_DEPENDENCY_MESSAGES } from '../list-ticket-dependencies.js';
+import { TicketAccessPolicy } from '../ticket-access.policy.js';
+import { Message } from '../../domain/message.js';
+
+describe('ListTicketDependencies (ADR-0110 §4, §5: what the origin ticket shows of the tickets it depends on)', () => {
+  let w: Awaited<ReturnType<typeof internalRequestWorld>>;
+  let list: ListTicketDependencies;
+
+  beforeEach(async () => {
+    w = await internalRequestWorld();
+    const productNameOf = async (productId: string): Promise<string> => (await w.products.replySettingsFor(productId)).map((p) => p.productName).unwrapOr('');
+    list = new ListTicketDependencies({ tickets: w.tickets, messages: w.messages, dependencies: w.dependencies, access: new TicketAccessPolicy(), agents: w.agents, productNameOf });
+  });
+
+  it('shows each dependency with its state, the live interlocutor and the public conversation only, to a reader of the origin with no role in the other product', async () => {
+    await w.moveTo(w.dependentId, TI_WAITING, StatusCategory.WAITING_CUSTOMER);
+    const { items } = expectOk(await list.execute({ actor: ada, ticketId: w.originId.toUpperCase() }));
+    expect(items).toEqual([
+      expect.objectContaining({
+        ticketId: w.dependentId,
+        number: 'TI-7',
+        productId: TI,
+        productName: 'TI',
+        subject: 'VPN down',
+        statusId: TI_WAITING,
+        statusCategory: 'WAITING_CUSTOMER',
+        discarded: false,
+        openedBy: ADA,
+        resolvedAt: null,
+        interlocutor: { agentId: ADA, displayName: 'Ada Lovelace' },
+        canReply: true,
+        earlierMessagesOmitted: false,
+      }),
+    ]);
+    expect(items[0]?.messages.map((m) => [m.author, m.body])).toEqual([
+      [{ kind: 'REQUESTER', agentId: ADA, displayName: 'Ada Lovelace' }, DESCRIPTION],
+      [{ kind: 'PRODUCT', agentId: BOB, displayName: 'Bob Builder' }, TI_REPLY],
+    ]);
+    // Golden rule 2: TI's internal note never reaches the other side, nor a reply that was never sent; and nothing of the origin's customer.
+    const written = JSON.stringify(items);
+    for (const secret of [TI_NOTE, TI_DRAFT, CUSTOMER_BODY, 'Jane']) expect(written, secret).not.toContain(secret);
+  });
+
+  it.each([
+    ['the opener while the origin is unassigned', ada, null, true],
+    ['a supervisor who reads the origin, while the opener is the interlocutor', sam, null, false],
+    ['the assignee of the origin', sam, SAM, true],
+    ['the opener once the origin is assigned to somebody else', ada, SAM, false],
+  ])('computes the interlocutor live: %s → canReply %s', async (_, actor, assignee, canReply) => {
+    if (assignee !== null) await w.assignOrigin(assignee);
+    const [item] = expectOk(await list.execute({ actor, ticketId: w.originId })).items;
+    expect(item?.interlocutor.agentId).toBe(assignee ?? ADA);
+    expect(item?.canReply).toBe(canReply);
+  });
+
+  it.each([
+    ['an agent of the other product who does not read the origin', bob],
+    ['an agent with no role', outsider],
+  ])('answers "not found" to %s', async (_, actor) => {
+    expectErr(await list.execute({ actor, ticketId: w.originId }), TicketNotFoundError);
+  });
+
+  it('answers "not found" for a value that is not an id, and an empty list for a ticket without dependencies', async () => {
+    expectErr(await list.execute({ actor: ada, ticketId: 'not-an-id' }), TicketNotFoundError);
+    expect(expectOk(await list.execute({ actor: bob, ticketId: w.dependentId })).items).toEqual([]); // TI's ticket depends on nothing
+  });
+
+  it('shows a resolved dependency with the status it is in', async () => {
+    await w.moveTo(w.dependentId, TI_CLOSED, StatusCategory.CLOSED);
+    const [item] = expectOk(await list.execute({ actor: ada, ticketId: w.originId })).items;
+    expect([item?.statusId, item?.statusCategory]).toEqual([TI_CLOSED, 'CLOSED']);
+  });
+
+  it('keeps only the latest messages of a long conversation and says older ones were left out', async () => {
+    const ctx = w.contexts.create({ actor: ada });
+    for (let n = 0; n < MAX_DEPENDENCY_MESSAGES; n += 1) {
+      w.clock.advance({ seconds: 1 });
+      expectOk(await w.messages.save(expectOk(Message.customerMessage({ ticketId: w.dependentId, productId: TI, contactId: '00000000-0000-7000-8000-0000000000ca', body: `Message ${n}`, writtenByAgentId: ADA }, ctx))));
+    }
+    const [item] = expectOk(await list.execute({ actor: ada, ticketId: w.originId })).items;
+    expect(item?.messages).toHaveLength(MAX_DEPENDENCY_MESSAGES);
+    expect(item?.earlierMessagesOmitted).toBe(true);
+    expect(item?.messages.at(-1)?.body).toBe(`Message ${MAX_DEPENDENCY_MESSAGES - 1}`);
+    expect(item?.messages.map((m) => m.body)).not.toContain(DESCRIPTION);
+  });
+});
+
+describe('GetTicketDependencyOrigin (ADR-0110 §4: the dependent ticket says it was born from another one)', () => {
+  let w: Awaited<ReturnType<typeof internalRequestWorld>>;
+  let origin: GetTicketDependencyOrigin;
+
+  beforeEach(async () => {
+    w = await internalRequestWorld();
+    const productNameOf = async (productId: string): Promise<string> => (await w.products.replySettingsFor(productId)).map((p) => p.productName).unwrapOr('');
+    origin = new GetTicketDependencyOrigin({ tickets: w.tickets, dependencies: w.dependencies, access: new TicketAccessPolicy(), agents: w.agents, productNameOf });
+  });
+
+  it('tells TI the number and product of the origin and the interlocutor, and nothing of the origin ticket it does not read', async () => {
+    const found = expectOk(await origin.execute({ actor: bob, ticketId: w.dependentId }));
+    expect(found).toEqual({ origin: { number: 'IMP-214', productId: '00000000-0000-7000-8000-0000000000aa', productName: 'Implementaciones', interlocutor: { agentId: ADA, displayName: 'Ada Lovelace' }, ticket: null } });
+    expect(JSON.stringify(found)).not.toContain(w.originId);
+  });
+
+  it('adds the origin ticket for whoever also reads it', async () => {
+    const both = { ...bob, memberships: [...(bob.type === 'AGENT' ? bob.memberships : []), { productId: '00000000-0000-7000-8000-0000000000aa', role: 'SUPERVISOR' as const }] };
+    const found = expectOk(await origin.execute({ actor: both, ticketId: w.dependentId }));
+    expect(found.origin?.ticket).toEqual({ ticketId: w.originId, subject: 'Canary subject of the customer', statusId: '00000000-0000-7000-8000-0000000000c1', statusCategory: 'NEW', discarded: false });
+  });
+
+  it('answers no origin for a ticket no internal request opened, and "not found" to whoever does not read the ticket', async () => {
+    expect(expectOk(await origin.execute({ actor: ada, ticketId: w.originId }))).toEqual({ origin: null });
+    expectErr(await origin.execute({ actor: ada, ticketId: w.dependentId }), TicketNotFoundError); // Ada has no role in TI
+    expectErr(await origin.execute({ actor: outsider, ticketId: w.dependentId }), TicketNotFoundError);
+  });
+});

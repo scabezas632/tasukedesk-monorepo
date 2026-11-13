@@ -123,6 +123,8 @@ export interface AgentTicketView extends Partial<ImportedSource> {
     readonly visibility: MessageVisibility;
     /** A contact or an agent by id, a rule of the product by id (ADR-0085 §3: its notes), or an author imported from another help desk by the name it had there (ADR-0078 §4). */
     readonly author: { readonly type: 'CONTACT' | 'AGENT' | 'AUTOMATION'; readonly id: string } | { readonly type: 'IMPORTED'; readonly displayName: string };
+    /** ADR-0110 §5: the agent who wrote this requester message of an internal request (the author stays the requester contact); absent on every other message. */
+    readonly writtenByAgentId?: string;
     readonly body: string;
     /** ADR-0087 §1: `MARKDOWN` for a body of the subset an agent wrote, `PLAIN` for the rest (shown as text, as before). */
     readonly bodyFormat: MessageBodyFormat;
@@ -314,11 +316,12 @@ export class GetTicket {
       ...(reviewAutomationRules ? { reviewAutomationRules: true as const } : {}),
       ...(sla === undefined ? {} : { sla }),
       messages: thread.map((message: Message) => {
-        const { id, visibility, author, body, bodyFormat, createdAt, reply, email } = message.toSnapshot();
+        const { id, visibility, author, body, bodyFormat, createdAt, reply, email, writtenByAgentId } = message.toSnapshot();
         return {
           id,
           visibility,
           author,
+          ...(writtenByAgentId === undefined ? {} : { writtenByAgentId }),
           body,
           bodyFormat,
           createdAt,

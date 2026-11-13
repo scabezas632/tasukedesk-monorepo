@@ -700,6 +700,8 @@ export type AgentTicketViewMessagesItem = {
   id: string;
   reply: ReplyDelivery | null;
   visibility: AgentTicketViewMessagesItemVisibility;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  writtenByAgentId?: string;
 };
 
 export type AgentTicketViewPriority = typeof AgentTicketViewPriority[keyof typeof AgentTicketViewPriority];
@@ -3373,6 +3375,53 @@ export interface IntegrationContent {
   updatedAt: string | null;
 }
 
+export interface InternalRequestInterlocutor {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  agentId: string;
+  displayName: string;
+}
+
+export type InternalRequestMessageBodyFormat = typeof InternalRequestMessageBodyFormat[keyof typeof InternalRequestMessageBodyFormat];
+
+
+export const InternalRequestMessageBodyFormat = {
+  PLAIN: 'PLAIN',
+  MARKDOWN: 'MARKDOWN',
+} as const;
+
+export type InternalRequestMessageAuthorKind = typeof InternalRequestMessageAuthorKind[keyof typeof InternalRequestMessageAuthorKind];
+
+
+export const InternalRequestMessageAuthorKind = {
+  REQUESTER: 'REQUESTER',
+  PRODUCT: 'PRODUCT',
+} as const;
+
+export interface InternalRequestMessageAuthor {
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  agentId: string | null;
+  displayName: string;
+  kind: InternalRequestMessageAuthorKind;
+}
+
+export interface InternalRequestMessage {
+  author: InternalRequestMessageAuthor;
+  body: string;
+  bodyFormat: InternalRequestMessageBodyFormat;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+}
+
+export interface InternalRequestMessageAdded {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  messageId: string;
+}
+
 export interface InternalRequestSettings {
   receivesInternalRequests: boolean;
 }
@@ -4707,6 +4756,14 @@ export interface ReplySettings {
      * @maximum 60
      */
   undoWindowSeconds: number;
+}
+
+export interface ReplyToInternalRequestRequest {
+  /**
+     * @minLength 1
+     * @maxLength 20000
+     */
+  body: string;
 }
 
 export interface RequestEscalationInformationRequest {
@@ -6082,6 +6139,108 @@ export interface TicketBulkActionResult {
 
 export interface TicketBulkActionResults {
   results: TicketBulkActionResult[];
+}
+
+/**
+ * @nullable
+ */
+export type TicketDependencyStatusCategory = typeof TicketDependencyStatusCategory[keyof typeof TicketDependencyStatusCategory] | null;
+
+
+export const TicketDependencyStatusCategory = {
+  NEW: 'NEW',
+  OPEN: 'OPEN',
+  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
+  ON_HOLD: 'ON_HOLD',
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+
+export interface TicketDependency {
+  canReply: boolean;
+  discarded: boolean;
+  earlierMessagesOmitted: boolean;
+  interlocutor: InternalRequestInterlocutor;
+  messages: InternalRequestMessage[];
+  number: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  openedAt: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  openedBy: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  productName: string;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  resolvedAt: string | null;
+  /** @nullable */
+  statusCategory: TicketDependencyStatusCategory;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  statusId: string | null;
+  /** @nullable */
+  subject: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  ticketId: string;
+}
+
+export interface TicketDependencyList {
+  items: TicketDependency[];
+}
+
+/**
+ * @nullable
+ */
+export type TicketDependencyOriginOriginTicketStatusCategory = typeof TicketDependencyOriginOriginTicketStatusCategory[keyof typeof TicketDependencyOriginOriginTicketStatusCategory] | null;
+
+
+export const TicketDependencyOriginOriginTicketStatusCategory = {
+  NEW: 'NEW',
+  OPEN: 'OPEN',
+  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
+  ON_HOLD: 'ON_HOLD',
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+
+/**
+ * @nullable
+ */
+export type TicketDependencyOriginOriginTicket = {
+  discarded: boolean;
+  /** @nullable */
+  statusCategory: TicketDependencyOriginOriginTicketStatusCategory;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  statusId: string | null;
+  /** @nullable */
+  subject: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  ticketId: string;
+} | null;
+
+/**
+ * @nullable
+ */
+export type TicketDependencyOriginOrigin = {
+  interlocutor: InternalRequestInterlocutor;
+  number: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  productName: string;
+  /** @nullable */
+  ticket: TicketDependencyOriginOriginTicket;
+} | null;
+
+export interface TicketDependencyOrigin {
+  /** @nullable */
+  origin: TicketDependencyOriginOrigin;
 }
 
 export type TicketDiscardReason = typeof TicketDiscardReason[keyof typeof TicketDiscardReason];

@@ -251,6 +251,7 @@ import {
   TicketNotModifiableError,
   TicketNotRelatableError,
   InternalRequestTargetNotAvailableError,
+  InternalRequestReplyNotAllowedError,
   CommonReplyCancelNotAllowedError,
   CommonReplyGroupNotFoundError,
   CommonReplyNotAllowedError,
@@ -559,6 +560,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [TicketRelationNotAllowedError, 403, 'Ticket relation not allowed'],
   // ADR-0110 §2: the target of an internal request does not receive them from this ticket.
   [InternalRequestTargetNotAvailableError, 422, 'Internal request target not available'],
+  // ADR-0110 §5: only the interlocutor of an internal request writes to the other product.
+  [InternalRequestReplyNotAllowedError, 403, 'Internal request reply not allowed'],
   // ADR-0076 §3-5: the common reply, its group and the tickets chosen; only the help desk sends it and only its author undoes it.
   [CommonReplyNotFoundError, 404, 'Common reply not found'],
   [CommonReplyGroupNotFoundError, 404, 'Common reply group not found'],

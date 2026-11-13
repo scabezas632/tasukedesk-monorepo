@@ -81,6 +81,7 @@ const toAggregate = (doc: MessageDoc): Message =>
       ...(typeof doc.externalId === 'string' ? { externalId: doc.externalId } : {}),
       ...(doc.knownMessageIds === undefined || doc.knownMessageIds === null || doc.knownMessageIds.length === 0 ? {} : { knownMessageIds: [...doc.knownMessageIds] }),
       ...(typeof doc.importVersion === 'number' ? { importVersion: doc.importVersion } : {}), // absent before ADR-0106: the first, never migrated
+      ...(doc.writtenByAgentId === undefined || doc.writtenByAgentId === null ? {} : { writtenByAgentId: fromBinary(doc.writtenByAgentId) }), // absent before ADR-0110: unsigned
     },
     doc.bodyFormat === 'MARKDOWN' && typeof doc.pii.markdown === 'string' ? { searchText: doc.pii.body } : {}, // none before its search form: derived when saved
   );
@@ -127,6 +128,7 @@ export class MongoMessageRepository implements MessageRepository {
       ...(s.externalId === undefined ? {} : { externalId: s.externalId }),
       ...(s.knownMessageIds === undefined || s.knownMessageIds.length === 0 ? {} : { knownMessageIds: [...s.knownMessageIds] }),
       ...(s.importVersion === undefined ? {} : { importVersion: s.importVersion }),
+      ...(s.writtenByAgentId === undefined ? {} : { writtenByAgentId: toBinary(s.writtenByAgentId) }),
     };
     return this.writer.saveAggregate(this.messages, message, { aggregateType: 'Message', document });
   }

@@ -134,6 +134,7 @@ import type {
   InstallationSetup,
   InstallationStatus,
   IntegrationContent,
+  InternalRequestMessageAdded,
   InternalRequestSettings,
   InternalRequestTargetList,
   IssueAgentInvitationRequest,
@@ -212,6 +213,7 @@ import type {
   ReplyRequest,
   ReplyScheduled,
   ReplySettings,
+  ReplyToInternalRequestRequest,
   RequestEscalationInformationRequest,
   ResolveEscalationRequest,
   ReturnEscalationRequest,
@@ -255,6 +257,8 @@ import type {
   TicketAssignment,
   TicketBulkActionRequest,
   TicketBulkActionResults,
+  TicketDependencyList,
+  TicketDependencyOrigin,
   TicketDiscard,
   TicketEscalationList,
   TicketList,
@@ -7418,6 +7422,86 @@ export const getTicketsCustomerOpenTicketsUrl = (id: string,) => {
 export const ticketsCustomerOpenTickets = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomerOpenTickets> => {
 
   return tasukeFetch<CustomerOpenTickets>(getTicketsCustomerOpenTicketsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getInternalRequestsDependenciesUrl = (id: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(id))}/dependencies`
+}
+
+export const internalRequestsDependencies = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketDependencyList> => {
+
+  return tasukeFetch<TicketDependencyList>(getInternalRequestsDependenciesUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getInternalRequestsReplyUrl = (id: string,
+    dependentTicketId: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(id))}/dependencies/${encodeURIComponent(String(dependentTicketId))}/messages`
+}
+
+export const internalRequestsReply = async (id: string,
+    dependentTicketId: string,
+    replyToInternalRequestRequest: ReplyToInternalRequestRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<InternalRequestMessageAdded> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<InternalRequestMessageAdded>(getInternalRequestsReplyUrl(id,dependentTicketId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(replyToInternalRequestRequest)
+  }
+);}
+
+
+
+export const getInternalRequestsDependencyOriginUrl = (id: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(id))}/dependency-origin`
+}
+
+export const internalRequestsDependencyOrigin = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketDependencyOrigin> => {
+
+  return tasukeFetch<TicketDependencyOrigin>(getInternalRequestsDependencyOriginUrl(id),
   {
     ...options,
     method: 'GET'
