@@ -1,6 +1,6 @@
 import { reactive } from 'vue';
 import type { AgentTicketView, MessageCreated, ReplyCancelled, ReplyScheduled, TicketOpened, WorkflowVersion } from '@tasuke/sdk';
-import { problemCode, problemMessageKey, problemReason } from './problem';
+import { problemCode, problemMessageKey, problemOpenDependencies, problemReason } from './problem';
 import { bodyReasonKey } from './rich-text';
 import type { createTicketCache } from './ticket-cache';
 import type { PriorityName } from './ticket-query';
@@ -43,6 +43,8 @@ export interface TicketDetailState {
   failure: string | undefined;
   /** The ticket on screen came from the cache and its fresh copy could not be read: it may be older than it looks. */
   stale: boolean;
+  /** ADR-0110 §3: the last change of status the API refused for open dependencies, waiting for the agent to confirm it (or give up). */
+  dependencyRefusal: { readonly statusId: string; readonly statusName: string; readonly openDependencies: ReadonlyArray<{ ticketId: string; number: string; productId: string }> } | undefined;
 }
 
 /**
@@ -54,7 +56,7 @@ export interface TicketDetailState {
 const withFiles = (body: string, attachmentIds: readonly string[]): { body: string; attachmentIds?: string[] } => (attachmentIds.length === 0 ? { body } : { body, attachmentIds: [...attachmentIds] });
 
 export function createTicketDetailStore({ api, cache, notify, onChanged, workflows = createWorkflowVersions((productId, number) => api<WorkflowVersion>(workflowVersionUrl(productId, number))) }: TicketDetailDeps) {
-  const state = reactive<TicketDetailState>({ id: undefined, ticket: undefined, workflow: undefined, status: 'idle', error: undefined, workflowError: undefined, blocked: {}, busy: false, failure: undefined, stale: false });
+  const state = reactive<TicketDetailState>({ id: undefined, ticket: undefined, workflow: undefined, status: 'idle', error: undefined, workflowError: undefined, blocked: {}, busy: false, failure: undefined, stale: false, dependencyRefusal: undefined });
   let generation = 0;
 
   async function loadWorkflow(ticket: AgentTicketView, mine: number): Promise<void> {
@@ -73,6 +75,7 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
     const known = cache.peek(id);
     state.id = id;
     state.blocked = {};
+    state.dependencyRefusal = undefined;
     state.error = undefined;
     state.workflow = undefined;
     state.workflowError = undefined;
@@ -256,17 +259,31 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
       ),
     /** `null` takes the ticket away from who has it (ADR-0063 §3). */
     assign: (agentId: string | null) => change((id) => send(id, 'assignee', 'PUT', { agentId }), () => ok(agentId === null ? 'tickets.toast.unassigned' : 'tickets.toast.assigned')),
-    transition: (statusId: string, statusName: string) =>
-      change(
-        (id) => send(id, 'transitions', 'POST', { statusId }),
+    /**
+     * A change of status. `confirmOpenDependencies` repeats one the API refused for open dependencies, once the agent ticked «Resolver de todas formas» (ADR-0110 §3); that refusal is
+     * kept in `dependencyRefusal` for the warning, not said as a toast.
+     */
+    transition: (statusId: string, statusName: string, confirmOpenDependencies = false) => {
+      state.dependencyRefusal = undefined;
+      return change(
+        (id) => send(id, 'transitions', 'POST', confirmOpenDependencies ? { statusId, confirmOpenDependencies: true } : { statusId }),
         () => ok('tickets.toast.moved', { status: statusName }),
         (code, error) => {
+          if (code === 'TICKET_HAS_OPEN_DEPENDENCIES') {
+            state.dependencyRefusal = { statusId, statusName, openDependencies: problemOpenDependencies(error) };
+            return true;
+          }
           if (!BLOCKING_CODES.has(code)) return false;
           const reason = problemReason(error);
           state.blocked = { ...state.blocked, [statusId]: reason === undefined ? { code } : { code, reason } };
           return true; // shown on the move itself, with its reason, not as a toast
         },
-      ),
+      );
+    },
+    /** The agent gave up the change the API refused for open dependencies. */
+    dismissDependencyRefusal: (): void => {
+      state.dependencyRefusal = undefined;
+    },
     setSatisfactionSurveySuppressed: (suppressed: boolean) =>
       change(
         (id) => send(id, 'satisfaction-survey-suppressed', 'PUT', { suppressed }),

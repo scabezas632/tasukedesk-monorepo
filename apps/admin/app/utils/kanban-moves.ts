@@ -1,7 +1,7 @@
 import { reactive } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import type { Lookup } from './directory';
-import { problemCode, problemReason } from './problem';
+import { problemCode, problemOpenDependencies, problemReason } from './problem';
 import { refusalMessageKey, transitionsFrom } from './transitions';
 import type { Move, MoveRefusal } from './transitions';
 import type { WorkflowVersions } from './workflow-versions';
@@ -28,13 +28,15 @@ export interface KanbanMovesState {
   /** The workflow versions the board asked for, by `productId:number`. */
   versions: Record<string, 'loading' | 'ready' | 'error'>;
   announcement: MoveAnnouncement | undefined;
+  /** ADR-0110 §3: a move the API refused for open dependencies, waiting for the agent to confirm it («Resolver de todas formas») or give up. */
+  confirming: { readonly item: MovableTicket; readonly statusId: string; readonly status: string; readonly openDependencies: ReadonlyArray<{ ticketId: string; number: string; productId: string }> } | undefined;
 }
 
 export interface KanbanMovesDeps {
   readonly workflows: WorkflowVersions;
   readonly lookup: () => Lookup;
-  /** `POST /api/tickets/:id/transitions`: the same route and use case as the detail (golden rule 9). */
-  readonly transition: (ticketId: string, statusId: string) => Promise<unknown>;
+  /** `POST /api/tickets/:id/transitions`: the same route and use case as the detail (golden rule 9); `confirm` sends `confirmOpenDependencies` (ADR-0110 §3). */
+  readonly transition: (ticketId: string, statusId: string, confirm?: boolean) => Promise<unknown>;
   /** Reads the given columns again, and the counts. */
   readonly refresh: (statusIds: readonly string[]) => Promise<void>;
 }
@@ -48,7 +50,7 @@ const without = <V>(record: Record<string, V>, key: string): Record<string, V> =
  * columns are read again; a refusal leaves the card where it was, with the code of the reason. The conditions and validators of an edge are never weighed here: the API does that.
  */
 export function createKanbanMoves({ workflows, lookup, transition, refresh }: KanbanMovesDeps) {
-  const state = reactive<KanbanMovesState>({ moving: {}, failures: {}, versions: {}, announcement: undefined });
+  const state = reactive<KanbanMovesState>({ moving: {}, failures: {}, versions: {}, announcement: undefined, confirming: undefined });
   let said = 0;
   const keyOf = (item: MovableTicket): string => `${item.productId}:${String(item.workflowVersion)}`;
   const still = (item: MovableTicket): StillReason | undefined => (item.discard != null ? 'discarded' : item.statusCategory === 'CLOSED' ? 'closed' : undefined);
@@ -86,16 +88,25 @@ export function createKanbanMoves({ workflows, lookup, transition, refresh }: Ka
     state.announcement = { ...announcement, id: said };
   }
 
-  /** Moves a card to one of its destinations; answers whether the API took it. A card on its way, or a status that is not a destination of it, asks nothing. */
-  async function move(item: MovableTicket, statusId: string): Promise<boolean> {
+  /**
+   * Moves a card to one of its destinations; answers whether the API took it. A card on its way, or a status that is not a destination of it, asks nothing. A move refused for open
+   * dependencies (ADR-0110 §3) is no failure of the card: it waits in `confirming` for `confirm`, which repeats it with the confirmation, or `cancel`.
+   */
+  async function move(item: MovableTicket, statusId: string, confirm = false): Promise<boolean> {
     const target = targets(item)?.find((candidate) => candidate.statusId === statusId);
     if (target === undefined || state.moving[item.id] !== undefined) return false;
     state.failures = without(state.failures, item.id);
     state.moving = { ...state.moving, [item.id]: statusId };
     try {
-      await transition(item.id, statusId);
+      await (confirm ? transition(item.id, statusId, true) : transition(item.id, statusId));
     } catch (error) {
-      const refusal: MoveRefusal = { code: problemCode(error), reason: problemReason(error) };
+      const code = problemCode(error);
+      if (code === 'TICKET_HAS_OPEN_DEPENDENCIES' && !confirm) {
+        state.confirming = { item, statusId, status: target.name, openDependencies: problemOpenDependencies(error) };
+        settle(item.id);
+        return false;
+      }
+      const refusal: MoveRefusal = { code, reason: problemReason(error) };
       state.failures = { ...state.failures, [item.id]: { statusId, ...refusal } };
       announce({ kind: 'refused', ticketId: item.id, number: item.number, status: target.name, ...refusal });
       settle(item.id);
@@ -115,9 +126,21 @@ export function createKanbanMoves({ workflows, lookup, transition, refresh }: Ka
     state.moving = without(state.moving, ticketId);
   }
 
+  /** Repeats the move waiting for confirmation, with it; answers whether the API took it. */
+  async function confirmMove(): Promise<boolean> {
+    const waiting = state.confirming;
+    if (waiting === undefined) return false;
+    state.confirming = undefined;
+    return move(waiting.item, waiting.statusId, true);
+  }
+
   return {
     state,
     movable,
+    confirm: confirmMove,
+    cancel: (): void => {
+      state.confirming = undefined;
+    },
     still,
     prepare,
     targets,

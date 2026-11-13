@@ -12,6 +12,8 @@ import EscalationsPanel from '../../escalations/EscalationsPanel.vue';
 import CommonReplyDialog from '../CommonReplyDialog.vue';
 import TicketActions from '../TicketActions.vue';
 import TicketDetail from '../TicketDetail.vue';
+import TicketFields from '../TicketFields.vue';
+import { createLookup } from '../../../utils/directory';
 import { fieldOf, textOf, write } from './editor-helpers';
 import { NOW, lookup, stubWorkspace, ticket } from './fixtures';
 import { dependency } from '../../internal-requests/__tests__/fixtures';
@@ -43,6 +45,8 @@ let changedOnServer: Record<string, Parameters<typeof ticket>[0]> = {};
 /** ADR-0110: the requests of a ticket to other products, and where an INTERNAL ticket came from, as the fake API answers them. */
 let dependencies: unknown[] = [];
 let origin: unknown = null;
+/** When set, a change of status without the confirmation is refused for these open dependencies (ADR-0110 §3). */
+let openOnServer: unknown[] | undefined;
 
 const IMAGE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e6f';
 const FILE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e70';
@@ -64,6 +68,7 @@ function installApi(): void {
   changedOnServer = {};
   dependencies = [];
   origin = null;
+  openOnServer = undefined;
   const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }), tk7: ticket({ id: 'tk7', number: 'IBU-7', messages: [...ticket().messages, scheduledReply] }), tk8: ticket({ id: 'tk8', number: 'IBU-8', reviewAutomationRules: true }), tk9: ticket({ id: 'tk9', number: 'IBU-9', productAccess: true, statusCategory: 'CLOSED', tagIds: ['tg-churn'] }), tk0: ticket({ id: 'tk0', number: 'IBU-10', mailboxReadOnly: true }) };
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
     calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }) });
@@ -78,6 +83,9 @@ function installApi(): void {
     if (url.endsWith('/topic') && failing.topic !== undefined) return Promise.reject(failing.topic);
     const match = /^\/api\/tickets\/(tk\d)$/.exec(url);
     if (match?.[1] !== undefined) return match[1] === failing.ticket ? Promise.reject(new Error('down')) : Promise.resolve({ ...tickets[match[1]], ...changedOnServer[match[1]] });
+    if (url.endsWith('/transitions') && openOnServer !== undefined && (options?.body as { confirmOpenDependencies?: boolean }).confirmOpenDependencies !== true) {
+      return Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: 'TICKET_HAS_OPEN_DEPENDENCIES', openDependencies: openOnServer } } }));
+    }
     if (url.endsWith('/dependencies')) return Promise.resolve({ items: dependencies });
     if (url.endsWith('/dependency-origin')) return Promise.resolve({ origin });
     if (url === '/api/internal-request-targets') return Promise.resolve({ items: [] });
@@ -1327,6 +1335,85 @@ describe('the internal requests of the ticket', () => {
     await flushPromises();
     expect(calls.some((call) => call.url.endsWith('/dependency-origin'))).toBe(false);
     expect(wrapper.find('[data-part="dependency-origin"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0110 §3: resolving a ticket with open requests to other products asks first, and goes ahead only once «Resolver de todas formas» is ticked.
+describe('resolving a ticket with open requests to other products', () => {
+  const solvedLookup = createLookup({
+    defaultNewStatusId: 's-new',
+    statuses: [
+      { id: 's-new', name: 'Nuevo', category: 'NEW', archived: false, syncRole: null },
+      { id: 's-prog', name: 'En progreso', category: 'OPEN', archived: false, syncRole: null },
+      { id: 's-done', name: 'Resuelto', category: 'SOLVED', archived: false, syncRole: null },
+    ],
+    topics: [], teams: [], agents: [], companies: [], tags: [],
+  });
+  const edges = { id: 'w2', number: 2, productId: 'p', publishedAt: '2026-10-01T00:00:00.000Z', transitions: [{ fromStatusId: 's-new', toStatusId: 's-done', conditions: {}, validators: [] }, { fromStatusId: 's-new', toStatusId: 's-prog', conditions: {}, validators: [] }] } as unknown as WorkflowVersion;
+  const mountSolving = () =>
+    mount(TicketDetail, {
+      props: { ticketId: 'tk1', me, lookup: solvedLookup, now: NOW, canGoPrevious: true, canGoNext: true, showBack: false, workflows: createWorkflowVersions(() => Promise.resolve(edges)) },
+      attachTo: document.body,
+      global: { stubs: { NuxtLink } },
+    });
+  const warning = (): HTMLDialogElement | null => document.body.querySelector<HTMLElement>('[data-part="open-dependencies"]')?.closest('dialog') ?? null;
+  const transitions = () => calls.filter((call) => call.url.endsWith('/transitions'));
+  /** The agent picks a status in the header (`TicketFields` asks the detail for the change). */
+  const chooseStatus = (wrapper: ReturnType<typeof mountSolving>, statusId: string): void => (wrapper.findComponent(TicketFields).vm as unknown as { $emit: (event: 'transition', id: string) => void }).$emit('transition', statusId);
+
+  it('warns before solving a ticket whose card shows open requests, and solves it only once confirmed', async () => {
+    dependencies = [dependency()];
+    const wrapper = mountSolving();
+    await flushPromises();
+    chooseStatus(wrapper, 's-done');
+    await flushPromises();
+    expect(transitions()).toEqual([]);
+    expect(warning()?.open).toBe(true);
+    expect(warning()?.textContent).toContain('IBU-1 tiene 1 solicitud abierta');
+    expect(warning()?.textContent).toContain('TI-4 · TI');
+    const confirm = document.body.querySelector<HTMLButtonElement>('[data-part="confirm-resolve"]')!;
+    expect(confirm.disabled).toBe(true);
+    const box = warning()!.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    await flushPromises();
+    expect(confirm.disabled).toBe(false);
+    confirm.click();
+    await flushPromises();
+    expect(transitions().map((call) => call.body)).toEqual([{ statusId: 's-done', confirmOpenDependencies: true }]);
+    expect(warning()).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('asks nothing for a move that does not resolve', async () => {
+    dependencies = [dependency()];
+    const wrapper = mountSolving();
+    await flushPromises();
+    chooseStatus(wrapper, 's-prog');
+    await flushPromises();
+    expect(transitions().map((call) => call.body)).toEqual([{ statusId: 's-prog' }]);
+    expect(warning()?.open ?? false).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows the warning when the API refuses for open requests the panel did not know of, and repeats the move with the confirmation', async () => {
+    openOnServer = [{ ticketId: 'd9', number: 'FAC-2', productId: 'fac' }];
+    const wrapper = mountSolving();
+    await flushPromises();
+    toasts.value = [];
+    chooseStatus(wrapper, 's-done');
+    await flushPromises();
+    expect(warning()?.open).toBe(true);
+    expect(warning()?.textContent).toContain('FAC-2');
+    expect(toasts.value).toEqual([]);
+    const box = warning()!.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    await flushPromises();
+    document.body.querySelector<HTMLButtonElement>('[data-part="confirm-resolve"]')!.click();
+    await flushPromises();
+    expect(transitions().map((call) => call.body)).toEqual([{ statusId: 's-done' }, { statusId: 's-done', confirmOpenDependencies: true }]);
     wrapper.unmount();
   });
 });

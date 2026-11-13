@@ -17,7 +17,7 @@ const VERSIONS: Record<number, WorkflowVersion> = {
 const ticket = (overrides: Partial<MovableTicket> = {}): MovableTicket => ({ id: 't1', number: 'UNO-1', productId: 'p', statusId: 'new', workflowVersion: 1, ...overrides });
 const refusal = (status: number, code: string) => Object.assign(new Error(code), { data: { statusCode: status, data: { code } } });
 
-function setup(transition: (ticketId: string, statusId: string) => Promise<unknown> = () => Promise.resolve(undefined)) {
+function setup(transition: (ticketId: string, statusId: string, confirm?: boolean) => Promise<unknown> = () => Promise.resolve(undefined)) {
   const fetchVersion = vi.fn((_productId: string, number: number) => Promise.resolve(VERSIONS[number] as WorkflowVersion));
   const refresh = vi.fn<(statusIds: readonly string[]) => Promise<void>>(() => Promise.resolve());
   const transitionSpy = vi.fn(transition);
@@ -189,5 +189,36 @@ describe('the words of a list of destinations with nothing to press', () => {
     await moves.prepare([ticket()]);
     expect(moveNoteKey(moves, ticket())).toBeUndefined();
     expect(moveNoteKey(moves, ticket({ statusId: 'done' }))).toBe('inbox.kanban.move.none');
+  });
+});
+
+// ADR-0110 §3: a move refused for open dependencies is not a failure of the card: the board asks for the confirmation and repeats the move with it.
+describe('a move of a ticket with open dependencies', () => {
+  const OPEN = [{ ticketId: 'd1', number: 'TI-4', productId: 'ti' }];
+  const refused = () => Object.assign(new Error('refused'), { data: { statusCode: 409, data: { code: 'TICKET_HAS_OPEN_DEPENDENCIES', openDependencies: OPEN } } });
+
+  it('asks to confirm, and moves the card once confirmed', async () => {
+    const { moves, transition, refresh } = setup((_ticketId, _statusId, confirm?: boolean) => (confirm === true ? Promise.resolve(undefined) : Promise.reject(refused())));
+    const item = ticket({ statusId: 'open' });
+    await moves.prepare([item]);
+    expect(await moves.move(item, 'done')).toBe(false);
+    expect(moves.state.failures).toEqual({});
+    expect(moves.state.confirming).toEqual({ item, statusId: 'done', status: 'Resuelto', openDependencies: OPEN });
+
+    expect(await moves.confirm()).toBe(true);
+    expect(transition).toHaveBeenLastCalledWith('t1', 'done', true);
+    expect(moves.state.confirming).toBeUndefined();
+    expect(refresh).toHaveBeenCalledWith(['open', 'done']);
+    expect(moves.state.announcement).toMatchObject({ kind: 'moved', ticketId: 't1', status: 'Resuelto' });
+  });
+
+  it('leaves the card where it was when the agent gives up', async () => {
+    const { moves, transition } = setup(() => Promise.reject(refused()));
+    const item = ticket({ statusId: 'open' });
+    await moves.prepare([item]);
+    await moves.move(item, 'done');
+    moves.cancel();
+    expect(moves.state.confirming).toBeUndefined();
+    expect(transition).toHaveBeenCalledTimes(1);
   });
 });

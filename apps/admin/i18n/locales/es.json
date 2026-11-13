@@ -5144,6 +5144,13 @@
     "origin": {
       "text": "Solicitud interna desde {number} · {product} · Responde: {name}"
     },
+    "resolve": {
+      "title": "{number} tiene {count} solicitud abierta | {number} tiene {count} solicitudes abiertas",
+      "text": "Este ticket depende de otros productos que aún no terminan. Puedes moverlo a «{status}» de todas formas: las solicitudes siguen su curso en su producto.",
+      "item": "{number} · {product}",
+      "accept": "Resolver de todas formas",
+      "confirm": "Mover a «{status}»"
+    },
     "toast": {
       "opened": "Se abrió la solicitud {number}.",
       "sent": "Mensaje enviado a {product}."

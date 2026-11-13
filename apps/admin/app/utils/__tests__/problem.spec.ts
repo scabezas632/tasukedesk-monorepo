@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { problemOpenDependencies } from '../problem';
 import { problemCode, problemContrastBreaks, problemContrastViolations, problemField, problemMessageKey, problemReason } from '../problem';
 
 const catalog = new Set(['errors.TICKET_NOT_FOUND', 'errors.UNKNOWN', 'errors.VALIDATION_FAILED']);
@@ -126,5 +127,17 @@ describe('the contrast refusals of a failed call (ADR-0107 §20, §22)', () => {
     expect(problemContrastBreaks({ data: { data: { code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products: 'p-1' } } })).toBeUndefined();
     expect(problemContrastBreaks({ data: { data: { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', products: [] } } })).toBeUndefined();
     expect(problemContrastBreaks(new Error('offline'))).toBeUndefined();
+  });
+});
+
+// ADR-0110 §3: the open dependencies a refused change of status lists, read where the code is.
+describe('the open dependencies of a refusal', () => {
+  it('reads the well-formed entries only', () => {
+    const error = { data: { data: { code: 'TICKET_HAS_OPEN_DEPENDENCIES', openDependencies: [{ ticketId: 'd1', number: 'TI-4', productId: 'ti' }, { ticketId: 1 }, 'x'] } } };
+    expect(problemOpenDependencies(error)).toEqual([{ ticketId: 'd1', number: 'TI-4', productId: 'ti' }]);
+  });
+
+  it('is empty when the refusal lists none', () => {
+    expect(problemOpenDependencies({ data: { data: { code: 'TICKET_HAS_OPEN_DEPENDENCIES' } } })).toEqual([]);
   });
 });

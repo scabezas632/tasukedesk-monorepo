@@ -571,3 +571,43 @@ describe('the words of a refused change', () => {
     expect(changeErrorKey({ kind: 'error', code: 'NOT_IN_THE_CATALOG' }, has)).toBe('errors.UNKNOWN');
   });
 });
+
+// ADR-0110 §3: a change refused for open dependencies waits for the agent's confirmation, and is repeated with it.
+describe('a change of status with open dependencies', () => {
+  const OPEN = [{ ticketId: 'd1', number: 'TI-4', productId: 'ti' }];
+  const refused = () => Object.assign(new Error('refused'), { statusCode: 409, data: { code: 'TICKET_HAS_OPEN_DEPENDENCIES', openDependencies: OPEN } });
+
+  it('keeps the refusal with the open dependencies for the warning, and makes no toast of it', async () => {
+    const { store, api, notify } = setup();
+    await store.open('t1');
+    api.mockRejectedValueOnce(refused());
+    expect(await store.transition('s-done', 'Resuelto')).toBe(false);
+    expect(store.state.dependencyRefusal).toEqual({ statusId: 's-done', statusName: 'Resuelto', openDependencies: OPEN });
+    expect(store.state.blocked).toEqual({});
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('repeats the change with the confirmation, and forgets the refusal', async () => {
+    const { store, api, notify } = setup();
+    await store.open('t1');
+    api.mockRejectedValueOnce(refused());
+    await store.transition('s-done', 'Resuelto');
+    expect(await store.transition('s-done', 'Resuelto', true)).toBe(true);
+    expect(calls(api, 'POST').at(-1)).toEqual(['/api/tickets/t1/transitions', { method: 'POST', body: { statusId: 's-done', confirmOpenDependencies: true } }]);
+    expect(store.state.dependencyRefusal).toBeUndefined();
+    expect(notify).toHaveBeenCalledWith({ kind: 'success', key: 'tickets.toast.moved', params: { status: 'Resuelto' } });
+  });
+
+  it('forgets the refusal when another ticket is opened, or the agent gives up', async () => {
+    const { store, api } = setup();
+    await store.open('t1');
+    api.mockRejectedValueOnce(refused());
+    await store.transition('s-done', 'Resuelto');
+    store.dismissDependencyRefusal();
+    expect(store.state.dependencyRefusal).toBeUndefined();
+    api.mockRejectedValueOnce(refused());
+    await store.transition('s-done', 'Resuelto');
+    await store.open('t2');
+    expect(store.state.dependencyRefusal).toBeUndefined();
+  });
+});

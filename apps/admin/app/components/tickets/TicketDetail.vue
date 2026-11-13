@@ -43,7 +43,9 @@ import EscalationsPanel from '../escalations/EscalationsPanel.vue';
 import RelatedTicketsSection from './RelatedTicketsSection.vue';
 import CommonReplyDialog from './CommonReplyDialog.vue';
 import { canRelateTickets } from '../../utils/ticket-relations';
-import { canOpenInternalRequest } from '../../utils/internal-requests';
+import { asksDependencyConfirmation, canOpenInternalRequest, openDependencyLines } from '../../utils/internal-requests';
+import type { OpenDependencyLine } from '../../utils/internal-requests';
+import OpenDependenciesDialog from '../internal-requests/OpenDependenciesDialog.vue';
 import InternalRequestsPanel from '../internal-requests/InternalRequestsPanel.vue';
 import DependencyOriginNotice from '../internal-requests/DependencyOriginNotice.vue';
 
@@ -227,6 +229,40 @@ watch(
     }
   },
   { immediate: true },
+);
+/**
+ * ADR-0110 §3: a change of status that resolves the ticket while the card shows open requests asks first; so does one the API refused for open requests the card did not know of.
+ * Once «Resolver de todas formas» is ticked the change is repeated with the confirmation. The warning belongs to the ticket it was opened on.
+ */
+const resolving = ref<{ readonly ticketId: string; readonly statusId: string; readonly statusName: string; readonly lines: readonly OpenDependencyLine[] }>();
+const knownLines = (): OpenDependencyLine[] => openDependencies.value.map((dependency) => ({ ticketId: dependency.ticketId, number: dependency.number, productName: dependency.productName }));
+async function changeStatus(statusId: string): Promise<void> {
+  const current = ticket.value;
+  const move = moves.value.find((candidate) => candidate.statusId === statusId);
+  if (current === undefined) return;
+  const statusName = move?.name ?? '';
+  if (move !== undefined && openDependencies.value.length > 0 && asksDependencyConfirmation(current.statusCategory, move.category as typeof current.statusCategory)) {
+    resolving.value = { ticketId: current.id, statusId, statusName, lines: knownLines() };
+    return;
+  }
+  await store.transition(statusId, statusName);
+  const refused = store.state.dependencyRefusal;
+  if (refused !== undefined && refused.statusId === statusId && current.id === props.ticketId) {
+    resolving.value = { ticketId: current.id, statusId, statusName, lines: openDependencyLines(refused.openDependencies, knownLines()) };
+  }
+}
+async function confirmResolve(): Promise<void> {
+  const waiting = resolving.value;
+  if (waiting === undefined || waiting.ticketId !== props.ticketId) return void (resolving.value = undefined);
+  if (await store.transition(waiting.statusId, waiting.statusName, true)) resolving.value = undefined;
+}
+function cancelResolve(): void {
+  resolving.value = undefined;
+  store.dismissDependencyRefusal();
+}
+watch(
+  () => props.ticketId,
+  () => (resolving.value = undefined),
 );
 /** The agent of the origin product who wrote a requester message: the interlocutor the origin names, when it is them. */
 const requesterAgentName = (agentId: string): string | undefined => (dependencyOrigin.value?.interlocutor.agentId === agentId ? dependencyOrigin.value.interlocutor.displayName : undefined);
@@ -562,7 +598,7 @@ const onTouchEnd = (event: TouchEvent): void => {
           @remove-tag="removeTag"
           @change-priority="store.changePriority"
           @assign="store.assign"
-          @transition="(statusId) => store.transition(statusId, moves.find((move) => move.statusId === statusId)?.name ?? '')"
+          @transition="changeStatus"
         />
       </TicketHeader>
       <DependencyOriginNotice
@@ -811,6 +847,18 @@ const onTouchEnd = (event: TouchEvent): void => {
         :other-open-count-failed="otherOpenCountFailed"
         @submit="linkCompany"
         @close="linkingCompany = false"
+      />
+      <!-- Mounted only while it asks: its box is no field of the ticket the rest of the time. -->
+      <OpenDependenciesDialog
+        v-if="resolving !== undefined"
+        :key="`resolve-${ticketId}`"
+        open
+        :number="ticket.number"
+        :status="resolving?.statusName ?? ''"
+        :dependencies="resolving?.lines ?? []"
+        :busy="store.state.busy"
+        @confirm="confirmResolve"
+        @close="cancelResolve"
       />
       <UiDialog
         :open="confirmingSplit"

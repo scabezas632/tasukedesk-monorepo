@@ -113,3 +113,15 @@ export function problemMessageKey(code: string, hasMessage: (key: string) => boo
   const key = `errors.${code}`;
   return CODE.test(code) && hasMessage(key) ? key : 'errors.UNKNOWN';
 }
+
+/**
+ * ADR-0110 §3: the open dependencies a `TICKET_HAS_OPEN_DEPENDENCIES` refusal lists (`openDependencies`), read where `problemCode` reads the code. Only well-formed entries; empty when
+ * it lists none.
+ */
+export function problemOpenDependencies(error: unknown): Array<{ ticketId: string; number: string; productId: string }> {
+  const listed = problemMember(error, 'openDependencies');
+  return (Array.isArray(listed) ? listed : []).flatMap((item) => {
+    const entry = record(item);
+    return typeof entry?.ticketId === 'string' && typeof entry.number === 'string' && typeof entry.productId === 'string' ? [{ ticketId: entry.ticketId, number: entry.number, productId: entry.productId }] : [];
+  });
+}

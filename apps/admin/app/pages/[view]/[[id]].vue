@@ -11,6 +11,7 @@ import BulkActionDialog from '../../components/inbox/BulkActionDialog.vue';
 import BulkActionResult from '../../components/inbox/BulkActionResult.vue';
 import SelectionBar from '../../components/inbox/SelectionBar.vue';
 import TicketDetail from '../../components/tickets/TicketDetail.vue';
+import OpenDependenciesDialog from '../../components/internal-requests/OpenDependenciesDialog.vue';
 import QueueHead from '../../components/queue/QueueHead.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiIcon from '../../components/ui/UiIcon.vue';
@@ -119,8 +120,12 @@ const assignments = shallowRef<TicketAssignments>();
 /** The workflow versions of the page: the board's cards and the open detail share them; a published version never changes, so the page reads each once. */
 const workflows = createWorkflowVersions((product, number) => api<WorkflowVersion>(workflowVersionUrl(product, number)));
 
-/** ADR-0064 §4: a move (from the board or from the menu of a ticket in the table) is the detail's transition (`POST /api/tickets/:id/transitions`, golden rule 9). */
-const transition = (ticketId: string, statusId: string): Promise<unknown> => api(`/api/tickets/${encodeURIComponent(ticketId)}/transitions`, { method: 'POST', body: { statusId } });
+/**
+ * ADR-0064 §4: a move (from the board or from the menu of a ticket in the table) is the detail's transition (`POST /api/tickets/:id/transitions`, golden rule 9). `confirm` repeats one
+ * refused for open requests to other products once the agent ticked «Resolver de todas formas» (ADR-0110 §3).
+ */
+const transition = (ticketId: string, statusId: string, confirm = false): Promise<unknown> =>
+  api(`/api/tickets/${encodeURIComponent(ticketId)}/transitions`, { method: 'POST', body: confirm ? { statusId, confirmOpenDependencies: true } : { statusId } });
 /** ADR-0063 §3: «Asignar a» (from the menu or the assignee of a row or a card) is the detail's assignment (`PUT /api/tickets/:id/assignee`); the API decides who may. */
 const assignTicket = (ticketId: string, agentId: string | null): Promise<unknown> => api(`/api/tickets/${encodeURIComponent(ticketId)}/assignee`, { method: 'PUT', body: { agentId } });
 
@@ -698,6 +703,17 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
       :title="t('tickets.detail.loading')"
     />
   </aside>
+  <!-- ADR-0110 §3: a move of the board or the table refused for open requests to other products asks here before it is repeated with the confirmation. -->
+  <OpenDependenciesDialog
+    v-if="moves?.state.confirming"
+    :key="`resolve-${moves.state.confirming.item.id}`"
+    open
+    :number="moves.state.confirming.item.number"
+    :status="moves.state.confirming.status"
+    :dependencies="moves.state.confirming.openDependencies"
+    @confirm="moves.confirm()"
+    @close="moves.cancel()"
+  />
   </div>
 </template>
 

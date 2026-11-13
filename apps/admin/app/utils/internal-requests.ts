@@ -1,4 +1,4 @@
-import type { AgentTicketView, InternalRequestTarget, TicketDependency } from '@tasuke/sdk';
+import type { AgentTicketView, InternalRequestTarget, OpenTicketDependency, StatusCategory, TicketDependency } from '@tasuke/sdk';
 import { topicRows } from './topic-tree';
 
 /**
@@ -28,4 +28,25 @@ export function dependencyStateKey(dependency: Pick<TicketDependency, 'discarded
 /** The active topics of a target product in the order of their tree, each named by its whole path (ADR-0042), for the optional topic of a request. */
 export function targetTopicChoices(target: InternalRequestTarget, separator: string): { value: string; label: string }[] {
   return topicRows(target.topics.map((topic) => ({ ...topic, archived: false, productId: target.id }))).map((row) => ({ value: row.topic.id, label: row.path.join(separator) }));
+}
+
+/**
+ * ADR-0110 §3: whether a change of status asks to confirm the open dependencies: entering a `SOLVED` category, or `CLOSED` from an open one. What is already solved closes without
+ * asking again (product decision, 2026-11-13). The API decides in the end: this only lets the panel ask before the request, and a refusal is asked about all the same.
+ */
+export const asksDependencyConfirmation = (from: StatusCategory, to: StatusCategory): boolean => from !== 'SOLVED' && from !== 'CLOSED' && (to === 'SOLVED' || to === 'CLOSED');
+
+/** One open dependency as the warning before resolving lists it: its number, and its product when the panel knows its name. */
+export interface OpenDependencyLine {
+  readonly ticketId: string;
+  readonly number: string;
+  readonly productName?: string;
+}
+
+/** The lines of the warning from the open dependencies the API listed in its refusal, named by the dependencies the panel already read when it knows them. */
+export function openDependencyLines(refused: readonly OpenTicketDependency[], known: readonly OpenDependencyLine[]): OpenDependencyLine[] {
+  return refused.map((dependency) => {
+    const name = known.find((line) => line.ticketId === dependency.ticketId)?.productName;
+    return name === undefined ? { ticketId: dependency.ticketId, number: dependency.number } : { ticketId: dependency.ticketId, number: dependency.number, productName: name };
+  });
 }

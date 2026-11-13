@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canOpenInternalRequest, dependencyStateKey, isOpenDependency, targetTopicChoices } from '../internal-requests';
+import { asksDependencyConfirmation, canOpenInternalRequest, dependencyStateKey, isOpenDependency, openDependencyLines, targetTopicChoices } from '../internal-requests';
 
 const open = { resolvedAt: null, discarded: false, statusCategory: 'OPEN' as const };
 
@@ -54,6 +54,31 @@ describe('the topics a request may take', () => {
       { value: 'acc', label: 'Accesos' },
       { value: 'net', label: 'Redes' },
       { value: 'vpn', label: 'Redes › VPN' },
+    ]);
+  });
+});
+
+// ADR-0110 §3: the confirmation is asked on entering SOLVED, or CLOSED from an open category; what is solved closes without it.
+describe('a change of status that asks to confirm the open dependencies', () => {
+  it.each([
+    ['OPEN', 'SOLVED', true],
+    ['WAITING_CUSTOMER', 'CLOSED', true],
+    ['NEW', 'CLOSED', true],
+    ['SOLVED', 'CLOSED', false],
+    ['SOLVED', 'SOLVED', false],
+    ['OPEN', 'ON_HOLD', false],
+    ['SOLVED', 'OPEN', false],
+  ] as const)('from %s to %s → %s', (from, to, expected) => {
+    expect(asksDependencyConfirmation(from, to)).toBe(expected);
+  });
+});
+
+describe('the lines of the warning', () => {
+  it('names each open dependency the API listed, with its product when the panel knows it', () => {
+    const known = [{ ticketId: 'd1', number: 'TI-4', productName: 'TI' }];
+    expect(openDependencyLines([{ ticketId: 'd1', number: 'TI-4', productId: 'ti' }, { ticketId: 'd2', number: 'FAC-2', productId: 'fac' }], known)).toEqual([
+      { ticketId: 'd1', number: 'TI-4', productName: 'TI' },
+      { ticketId: 'd2', number: 'FAC-2' },
     ]);
   });
 });
