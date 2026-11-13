@@ -20,6 +20,8 @@ const replyFailureReason = z.enum(['RECIPIENT_REJECTED', 'MESSAGE_REJECTED', 'RE
  */
 export const bounceCodeSchema = z.enum(['UNKNOWN_RECIPIENT', 'MAILBOX_FULL', 'MAILBOX_UNAVAILABLE', 'REJECTED', 'OTHER']);
 const bounceCode = bounceCodeSchema;
+/** The two tickets of a dependency (ADR-0110 §3) and their products, by id only. */
+const ticketDependency = z.strictObject({ originTicketId: id, originProductId: id, dependentTicketId: id, dependentProductId: id });
 /** How a ticket was born from another one (ADR-0035): a closed set, so that the audit trail can keep it. */
 const originKind = z.enum(['FOLLOW_UP', 'SPLIT']);
 /** The two customer clocks of a ticket (ADR-0058 §1): a closed set. */
@@ -230,6 +232,14 @@ export const ticketingEventSchemas = {
    */
   'ticketing.tickets-related': z.strictObject({ ticketId: id, relatedTicketId: id, productId: id }),
   'ticketing.tickets-unrelated': z.strictObject({ ticketId: id, relatedTicketId: id, productId: id }),
+  /**
+   * ADR-0110 §3, §7: an agent opened an internal request from the origin ticket (the agent is the envelope's actor), which opened the dependent ticket in another
+   * product; then the dependent ticket was resolved (SOLVED, CLOSED or DISCARDED) or reopened, which closes or opens the dependency again. The two tickets and
+   * their products by id: never a number, the subject, the description or anything of the origin ticket's customer (golden rule 7).
+   */
+  'ticketing.internal-request-opened': ticketDependency,
+  'ticketing.ticket-dependency-resolved': ticketDependency,
+  'ticketing.ticket-dependency-reopened': ticketDependency,
   /**
    * ADR-0076 §4: an agent sent a common reply; its fan-out task writes one reply per ticket, and each reply records its own events. The record and the
    * product by id and how many tickets were chosen: never the text, a ticket or a customer (golden rule 7).

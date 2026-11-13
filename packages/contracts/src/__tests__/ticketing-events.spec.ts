@@ -13,6 +13,7 @@ const AGENT = '00000000-0000-7000-8000-0000000000e1';
 const TOPIC = '00000000-0000-7000-8000-0000000000f1';
 const COMPANY = '00000000-0000-7000-8000-0000000000ee';
 const OTHER_TICKET = '00000000-0000-7000-8000-0000000000a3';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
 const RUN = '00000000-0000-7000-8000-0000000000a9';
 const CONNECTION = '00000000-0000-7000-8000-0000000000a8';
 const SETUP = '00000000-0000-7000-8000-0000000000a7';
@@ -58,6 +59,10 @@ const valid = {
   // ADR-0076 §7: two tickets of one product were related or unrelated: the two by id and the product, never a number or a subject.
   'ticketing.tickets-related': { ticketId: TICKET, relatedTicketId: OTHER_TICKET, productId: PRODUCT },
   'ticketing.tickets-unrelated': { ticketId: TICKET, relatedTicketId: OTHER_TICKET, productId: PRODUCT },
+  // ADR-0110 §3, §7: an internal request opened a ticket in another product, and that ticket was resolved or reopened: the two tickets and products by id.
+  'ticketing.internal-request-opened': { originTicketId: TICKET, originProductId: PRODUCT, dependentTicketId: OTHER_TICKET, dependentProductId: OTHER_PRODUCT },
+  'ticketing.ticket-dependency-resolved': { originTicketId: TICKET, originProductId: PRODUCT, dependentTicketId: OTHER_TICKET, dependentProductId: OTHER_PRODUCT },
+  'ticketing.ticket-dependency-reopened': { originTicketId: TICKET, originProductId: PRODUCT, dependentTicketId: OTHER_TICKET, dependentProductId: OTHER_PRODUCT },
   // ADR-0076 §4: a common reply was sent: the record, the product and how many tickets, never its text nor the tickets.
   'ticketing.common-reply-requested': { commonReplyId: MESSAGE, productId: PRODUCT, ticketCount: 3 },
   // ADR-0079 §8: a run of the Zendesk import was queued, and finished: the run by id, closed words and numbers, never a ticket, a cursor or a credential.
@@ -93,6 +98,11 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     ['the number of the related ticket', 'ticketing.tickets-related', { relatedTicketId: 'IBU-1042' }],
     ['no product', 'ticketing.tickets-unrelated', { productId: null }],
     ['the text of a common reply', 'ticketing.common-reply-requested', { body: 'The outage is over' }],
+    ['the subject of an internal request', 'ticketing.internal-request-opened', { subject: 'VPN down for Jane Doe' }],
+    ['the description of an internal request', 'ticketing.internal-request-opened', { description: 'Jane Doe <jane@acme.example.com> cannot log in' }],
+    ['the number of the dependent ticket', 'ticketing.internal-request-opened', { dependentTicketId: 'TI-12' }],
+    ['the customer of the origin ticket', 'ticketing.ticket-dependency-resolved', { contactId: TICKET }],
+    ['no origin product', 'ticketing.ticket-dependency-reopened', { originProductId: null }],
     ['the tickets of a common reply', 'ticketing.common-reply-requested', { ticketIds: [TICKET] }],
     ['no ticket at all', 'ticketing.common-reply-requested', { ticketCount: 0 }],
     ['a source id that is not namespaced', 'ticketing.ticket-imported', { externalId: '12345' }],

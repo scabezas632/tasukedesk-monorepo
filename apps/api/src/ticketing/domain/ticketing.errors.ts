@@ -600,3 +600,14 @@ export class SeveralTransitionsToCategoryError extends DomainError {
     super('The workflow of the ticket has more than one transition from its status to a status of that category');
   }
 }
+
+/**
+ * ADR-0110 §2: the product an internal request is sent to does not receive them, is the origin ticket's own product, is inactive or does not exist. One code for
+ * all of them: the agent chose from the list of targets, and which of these it is says nothing they can act on.
+ */
+export class InternalRequestTargetNotAvailableError extends DomainError {
+  readonly code = 'INTERNAL_REQUEST_TARGET_NOT_AVAILABLE';
+  constructor() {
+    super('The product does not receive internal requests from this ticket', { problemField: { field: 'targetProductId' } });
+  }
+}
