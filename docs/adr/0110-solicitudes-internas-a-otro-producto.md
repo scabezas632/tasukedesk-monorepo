@@ -80,6 +80,9 @@ dependiente no está en una categoría `SOLVED`, `CLOSED` o `DISCARDED`, y vuelv
   dependencias abiertas, salvo que el comando traiga la confirmación explícita (`confirmOpenDependencies: true`). Con la
   confirmación, el cambio se aplica y el evento y la entrada del historial registran que se resolvió con dependencias
   abiertas y cuáles eran.
+- **Lo ya resuelto se cierra sin confirmar** (decisión del dueño del producto, 2026-11-13): el paso de una categoría
+  `SOLVED` a `CLOSED` no vuelve a pedir la confirmación, así que una automatización que cierra los tickets resueltos
+  sigue funcionando. La confirmación se pide al entrar a `SOLVED`, o a `CLOSED` desde una categoría abierta.
 - **En el panel:** el cambio de estado muestra un aviso con las dependencias abiertas y una casilla «Resolver de todas
   formas» que hay que marcar para continuar.
 - **Edición masiva y automatizaciones:** no confirman por nadie. Un ticket con dependencias abiertas queda sin cambiar,

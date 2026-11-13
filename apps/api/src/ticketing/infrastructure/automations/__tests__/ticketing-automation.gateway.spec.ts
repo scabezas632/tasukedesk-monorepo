@@ -104,6 +104,7 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
     // ADR-0110 §3: a workflow may close a ticket directly, along an edge that asks nothing of who moves.
     workflows.add({ productId: PRODUCT, version: 1, from: NEW, to: CLOSED, toCategory: StatusCategory.CLOSED, conditions: { minimumRole: null, assigneeOnly: false, teamIds: [] } });
     workflows.add({ productId: PRODUCT, version: 1, from: NEW, to: OPEN, toCategory: StatusCategory.OPEN, conditions: { minimumRole: null, assigneeOnly: false, teamIds: [] } });
+    workflows.add({ productId: PRODUCT, version: 1, from: SOLVED, to: CLOSED, toCategory: StatusCategory.CLOSED, conditions: { minimumRole: null, assigneeOnly: false, teamIds: [] } });
     // Decision 3a (2026-10-24): an edge that asks who moves refuses an automation.
     workflows.add({ productId: PRODUCT, version: 1, from: NEW, to: SOLVED, toCategory: StatusCategory.SOLVED, conditions: { minimumRole: null, assigneeOnly: false, teamIds: [TEAM] } });
     const agents = new FakeProductAgentDirectory();
@@ -248,6 +249,17 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
     expect(await change({ type: 'SET_STATUS_CATEGORY', category: 'CLOSED' })).toEqual({ outcome: 'REFUSED', code: 'TICKET_HAS_OPEN_DEPENDENCIES' });
     expect((await gateway.factsOf(ticketId)).unwrap().statusId).toBe(NEW);
     expect(tickets.outbox).toEqual([]);
+  });
+
+  // Decision of the product owner, 2026-11-13 (ADR-0110 §3): a rule that closes solved tickets is not refused by their open dependencies.
+  it('closes a ticket that is already solved even with an open dependency', async () => {
+    ticketId = await store({ state: { type: 'PRODUCT', statusId: SOLVED, statusCategory: 'SOLVED', workflowVersion: 1 } });
+    const dependent = Ticket.fromSnapshot({ ...(await tickets.findById(ticketId)).unwrap().toSnapshot(), id: OTHER_TICKET, number: 'TI-8', productId: OTHER_PRODUCT, state: { type: 'PRODUCT', statusId: OPEN, statusCategory: 'OPEN', workflowVersion: 1 }, version: 0 });
+    expectOk(await tickets.save(dependent));
+    const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' } });
+    expectOk(await dependencies.save(expectOk(TicketDependency.open({ originTicketId: ticketId, originProductId: PRODUCT, dependentTicketId: OTHER_TICKET, dependentProductId: OTHER_PRODUCT, openedBy: LINUS }, ctx))));
+    expect(await change({ type: 'SET_STATUS_CATEGORY', category: 'CLOSED' })).toEqual({ outcome: 'DONE' });
+    expect((await gateway.factsOf(ticketId)).unwrap().statusId).toBe(CLOSED);
   });
 
   it('reports a refusal with its code: an edge with conditions on who moves, a rule of another product', async () => {

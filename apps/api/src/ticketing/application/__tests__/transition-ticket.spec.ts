@@ -346,9 +346,19 @@ describe('TransitionTicket (docs/04 "Cambiar estado", ADR-0017, ADR-0020, ADR-00
       expect(tickets.outbox).toEqual([]);
     });
 
-    it('refuses a direct move to a CLOSED category status the same way', async () => {
+    it('refuses a direct move from an open category to a CLOSED category status the same way', async () => {
       await dependentIn(open);
       expectErr(await move(ada, CLOSED), TicketHasOpenDependenciesError);
+    });
+
+    // Decision of the product owner, 2026-11-13: what was already solved closes without confirming, so a rule that closes solved tickets keeps working.
+    it('closes a ticket that is already in a SOLVED category without asking, and the event names no dependency', async () => {
+      ticketId = await store({ state: { type: 'PRODUCT', statusId: SOLVED, statusCategory: 'SOLVED', workflowVersion: 3 } });
+      workflows.add({ productId: PRODUCT, version: 3, from: SOLVED, to: CLOSED, toCategory: StatusCategory.CLOSED, conditions: anyone });
+      await dependentIn(open);
+      tickets.outbox.length = 0;
+      expect(expectOk(await move(ada, CLOSED))).toEqual({ statusId: CLOSED, statusCategory: 'CLOSED' });
+      expect(statusChanges()[0]?.payload).not.toHaveProperty('openDependencyTicketIds');
     });
 
     it('treats a confirmation of false as no confirmation', async () => {

@@ -81,6 +81,7 @@ export type TransitionTicketError =
  * 6. A move that resolves the ticket (a SOLVED or CLOSED category) while tickets of other products it depends on are open is refused, unless the command
  *    confirms it (ADR-0110 §3, the weak block). It is not a validator of the workflow (ADR-0027) and not golden rule 6, which came first and has no
  *    exception. A dependency is open while its dependent ticket, read now in this unit of work, is not SOLVED, CLOSED or DISCARDED. Discarding is not a move.
+ *    Closing a ticket that is already SOLVED asks nothing (the product owner, 2026-11-13): it was confirmed, or had none open, when it was solved.
  *
  * Nothing is written unless all of it holds; the ticket and its event are one transaction.
  */
@@ -117,7 +118,7 @@ export class TransitionTicket {
       if (!this.access.canTransition(command.actor, ticket, rule.conditions)) return Err(new TransitionNotAllowedError());
       const refused = await this.refusedBy(rule.validators, ticket);
       if (refused !== undefined) return Err(new TransitionValidationFailedError(refused));
-      const openDependencies = RESOLVING.has(rule.toCategory) ? await this.openDependenciesOf(ticket) : [];
+      const openDependencies = resolvesAnew(ticket, rule.toCategory) ? await this.openDependenciesOf(ticket) : [];
       if (openDependencies.length > 0 && command.confirmOpenDependencies !== true) return Err(new TicketHasOpenDependenciesError(openDependencies));
 
       const openDependencyTicketIds = openDependencies.map((dependency) => dependency.ticketId);
@@ -162,6 +163,16 @@ export class TransitionTicket {
 
 /** The categories that resolve a ticket (ADR-0110 §3): a workflow may lead straight to CLOSED. */
 const RESOLVING: ReadonlySet<StatusCategory> = new Set([StatusCategory.SOLVED, StatusCategory.CLOSED]);
+
+/**
+ * Whether the move enters the resolving categories (ADR-0110 §3): SOLVED, or CLOSED from a category that is not SOLVED. A SOLVED ticket closes without
+ * confirming its open dependencies again, so a rule that closes solved tickets keeps working (decision of the product owner, 2026-11-13).
+ */
+const resolvesAnew = (ticket: Ticket, toCategory: StatusCategory): boolean => {
+  if (!RESOLVING.has(toCategory)) return false;
+  const state = ticket.ticketState;
+  return !(toCategory === StatusCategory.CLOSED && state.type === TicketStateType.PRODUCT && state.statusCategory === StatusCategory.SOLVED);
+};
 
 /** A dependent ticket is open while it is not SOLVED, CLOSED or DISCARDED (ADR-0110 §3); one in triage is open too. */
 const isUnresolved = (ticket: Ticket): boolean => {
