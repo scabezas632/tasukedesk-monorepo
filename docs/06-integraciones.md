@@ -324,7 +324,33 @@ Lo que sigue es el resumen.
 ### Widget para clientes
 
 El paquete `@tasuke/widget` (detalle técnico en su [README](../packages/widget/README.md)) ofrece cuatro elementos que
-un producto inserta en sus páginas para que su usuario escriba a soporte sin salir del producto:
+un producto inserta en sus páginas para que su usuario escriba a soporte sin salir del producto. La API sirve el
+archivo del widget en el mismo origen que el producto pone en `api-url`
+([ADR-0113](adr/0113-distribuir-el-widget-desde-la-api.md)):
+
+```html
+<!-- Sigue a la instalación -->
+<script type="module" src="https://desk.example.com/v1/widget/tasuke-widget.js"></script>
+
+<!-- Fijado a una versión, con integridad de subrecurso -->
+<script type="module" src="https://desk.example.com/v1/widget/0.10.0/tasuke-widget.js"
+        integrity="sha384-…" crossorigin="anonymous"></script>
+```
+
+- **Dirección estable** (`/v1/widget/tasuke-widget.js`): entrega el archivo de la versión que corre; se guarda en caché
+  5 minutos y se revalida con su `ETag`.
+- **Dirección versionada** (`/v1/widget/<versión>/tasuke-widget.js`): solo existe para la versión que corre y no cambia
+  nunca, así que se guarda en caché un año. El valor de `integrity` es el archivo `tasuke-widget.js.sha384` de la GitHub
+  Release de esa versión. Después de una actualización, la dirección de la versión anterior responde 404
+  (`WIDGET_BUNDLE_NOT_FOUND`) hasta que la página pase a la nueva. Una instalación sin `TASUKE_VERSION` solo tiene la
+  estable.
+- Las dos son públicas (sin token ni `product-key`), responden `Access-Control-Allow-Origin: *` y se entregan con brotli
+  o gzip si el navegador lo acepta. El archivo servido no trae mapa de fuentes; el mapa se adjunta a la Release.
+- **CSP de la página:** `script-src` con el origen de la API (el archivo), `connect-src` con el mismo origen (las
+  llamadas), `img-src` con el origen público de la API (los logos) y `img-src data: blob:` (el arte de Tasu y las
+  imágenes de una respuesta).
+
+Los elementos son:
 
 | Elemento | Qué hace |
 |---|---|
@@ -356,6 +382,8 @@ un producto inserta en sus páginas para que su usuario escriba a soporte sin sa
   `brand="off"`. Español por defecto, inglés con `lang="en"`.
 - **Orígenes (ADR-0044):** el producto lista en su configuración los orígenes de las páginas que pueden usar el widget; la
   API responde CORS solo para ellos y solo en las rutas del cliente. Una página de otro origen no puede usar el widget.
+  La excepción es el archivo del widget, que es el mismo para todos y no lleva datos de nadie (ADR-0113 §2): cualquier
+  página puede descargarlo, pero sus llamadas siguen limitadas a los orígenes del producto.
 - **Adjuntos:** la vista del cliente lista los archivos de sus mensajes visibles y la API los descarga con el token del
   cliente (`GET /v1/tickets/{id}/attachments/{attachmentId}`, ADR-0049 §4). El widget todavía no los muestra.
 - **Pendiente:** las respuestas públicas de Soporte desde la API (`ReplyToCustomer`, fase posterior) y la subida de

@@ -1,7 +1,8 @@
 # ADR-0113: Distribuir el widget desde la API
 
 - Estado: Aceptada (2026-11-13)
-- Implementación: Pendiente (aceptada, sin construir)
+- Implementación: Completa (la API sirve las dos URL desde la imagen; la publicación deja los archivos como artefacto
+  del flujo `Release`, que se suben a la GitHub Release con `gh release upload`, porque la Release se crea a mano)
 - Decidida por: el dueño del producto, 2026-11-13. Cerró las siete preguntas abiertas de la propuesta (ver
   «Decisiones al aceptar»).
 - Fecha: 2026-11-13

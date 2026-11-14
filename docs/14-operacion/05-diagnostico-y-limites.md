@@ -47,6 +47,23 @@ Código de salida: `0` todo bien, `1` alguna falla, `2` solo avisos. Con `--allo
 dirección pública, la conexión TLS a `PUBLIC_URL` solo da un aviso (`PUBLIC_URL_UNREACHABLE`): conviene probarla desde
 afuera con `curl -I <PUBLIC_URL>/v1/health`.
 
+## El archivo del widget
+
+La imagen de la API trae el archivo del widget en `/app/widget` y la API lo sirve en `/v1/widget/tasuke-widget.js` y en
+`/v1/widget/<versión>/tasuke-widget.js` ([ADR-0113](../adr/0113-distribuir-el-widget-desde-la-api.md)). El Compose y
+el chart no cambian. La API lo lee una vez al arrancar: si falta, arranca igual, esas dos rutas responden 404
+`WIDGET_BUNDLE_NOT_FOUND` y `doctor` lo avisa.
+
+- **`WIDGET_BUNDLE_DIR`** cambia la carpeta (por defecto `/app/widget`). Solo hace falta fuera de la imagen: al correr
+  la API con `pnpm --filter api dev`, construya el widget (`pnpm turbo run build --filter @tasuke/widget`) y ponga
+  `WIDGET_BUNDLE_DIR=../../packages/widget/dist/served` en `apps/api/.env`; sin eso las rutas responden 404.
+- **La dirección versionada** existe solo para `TASUKE_VERSION` cuando es una versión publicada (`0.10.0`). Durante un
+  despliegue gradual, un pod viejo responde 404 a la dirección de la versión nueva y la estable puede entregar
+  cualquiera de las dos durante unos minutos.
+- **Un proxy delante de la API** debe dejar pasar `/v1/widget/` sin autenticación. La API ya entrega el archivo con
+  brotli o gzip (`Vary: Accept-Encoding`): el proxy no necesita comprimirlo y no debe quitar `Content-Encoding` ni
+  `Vary`.
+
 ## Escala y límites del piloto
 
 - **Una sola réplica de la API.** Los límites de uso (el freno del ingreso, las rutas públicas) se cuentan por proceso:

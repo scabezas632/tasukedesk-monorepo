@@ -9,10 +9,11 @@ Functional description (Spanish): [docs/06-integraciones.md](../../docs/06-integ
 
 ## Embedding
 
-The single-file build is one ES module with everything inside. A plain HTML page loads it and places the launcher:
+The single-file build is one ES module with everything inside, and the Tasuke Desk API serves it (ADR-0113) on the
+same origin the page already puts in `api-url`. A plain HTML page loads it and places the launcher:
 
 ```html
-<script type="module" src="https://cdn.example.com/tasuke-widget.js"></script>
+<script type="module" src="https://desk.example.com/v1/widget/tasuke-widget.js"></script>
 
 <tasuke-launcher api-url="https://desk.example.com" product-key="YOUR-PRODUCT-KEY" lang="es"></tasuke-launcher>
 
@@ -24,6 +25,26 @@ The single-file build is one ES module with everything inside. A plain HTML page
   };
 </script>
 ```
+
+Two addresses serve the file, both public (no token, no product key) and with `Access-Control-Allow-Origin: *`:
+
+- **`<api-url>/v1/widget/tasuke-widget.js`** follows the installation: after an upgrade it answers the new version. It is
+  cached for five minutes and revalidated with its `ETag`.
+- **`<api-url>/v1/widget/<version>/tasuke-widget.js`** is pinned to the version that runs (`0.10.0`, say) and never
+  changes, so it is cached for a year. Use it with subresource integrity; the value is the `tasuke-widget.js.sha384` file
+  of that version's GitHub Release:
+
+  ```html
+  <script type="module" src="https://desk.example.com/v1/widget/0.10.0/tasuke-widget.js"
+          integrity="sha384-…" crossorigin="anonymous"></script>
+  ```
+
+  Only the running version exists: after an upgrade the old address answers 404 until the page moves to the new one. An
+  installation built without `TASUKE_VERSION` serves the stable address only.
+
+The API sends brotli or gzip when the browser accepts it. The served file has no `sourceMappingURL` line; the source map
+is attached to the GitHub Release instead. To host the file yourself, take `tasuke-widget.js` from the Release and check
+it against its `.sha384`.
 
 An application with a bundler imports the package instead (`import '@tasuke/widget';` defines the elements) and sets
 the same attributes and property.
@@ -175,6 +196,7 @@ custom properties are inherited by them.
 
 A page with a CSP allows:
 
+- `script-src` for the API origin, where the bundle is served (`/v1/widget/tasuke-widget.js`);
 - `connect-src` for the API origin;
 - `img-src` for the API's public origin, where the product's logos are served (`/v1/widget/logos/…`);
 - `img-src data: blob:` for Tasu's art and the inline images of a reply.

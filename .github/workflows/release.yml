@@ -1,7 +1,8 @@
 name: Release
 
 # Publishes a Tasuke Desk version (docs/16-versiones-y-publicacion.md, RELEASING.md): both images (linux/amd64) to GHCR
-# and the Helm chart as an OCI artifact, after the same checks as CI.
+# and the Helm chart as an OCI artifact, after the same checks as CI, plus the widget bundle files for the GitHub Release
+# as a workflow artifact (ADR-0113 §4).
 #
 # - Pushing a tag vX.Y.Z (or vX.Y.Z-<pre>) publishes that version.
 # - Running it by hand (workflow_dispatch) is a dry run by default: everything is built, nothing is pushed or signed.
@@ -244,6 +245,83 @@ jobs:
             echo "Digest: \`${DIGEST:-not pushed}\`"
             echo '```'
             echo "$TAGS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ADR-0113 §4: the widget bundle the API image serves, its integrity value and its source map, for the GitHub Release.
+  # The Release is created by hand after this run (RELEASING.md, "Release notes"), so the files are a workflow artifact;
+  # the summary prints the `gh release upload` command. When the images were pushed, the file is checked against the
+  # one inside the published API image: the hash the Release publishes is the one the versioned URL serves.
+  widget:
+    needs: [prepare, images]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read # pull the published API image to compare its bundle
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      IMAGE: ${{ needs.prepare.outputs.namespace }}/tasuke-api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # The pnpm version comes from "packageManager" in package.json.
+      - run: corepack enable
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      # The root devDependencies (turbo) and the widget with what it builds on.
+      - run: pnpm install --frozen-lockfile --filter tasukedesk-monorepo --filter "@tasuke/widget..."
+
+      # packages/widget/scripts/served-bundle.mjs writes dist/served/ (the file without its sourceMappingURL line, its
+      # .gz/.br forms and tasuke-widget.js.sha384), the same script the image build runs.
+      - run: pnpm turbo run build --filter @tasuke/widget
+
+      - name: Collect the Release files
+        run: |
+          mkdir -p release
+          cp packages/widget/dist/served/tasuke-widget.js packages/widget/dist/served/tasuke-widget.js.sha384 release/
+          cp packages/widget/dist/tasuke-widget.js.map release/
+          expected="sha384-$(openssl dgst -sha384 -binary release/tasuke-widget.js | openssl base64 -A)"
+          test "$(cat release/tasuke-widget.js.sha384)" = "$expected"
+          ls -l release
+
+      - name: Log in to GHCR
+        if: needs.prepare.outputs.push == 'true'
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: The published image serves the same file
+        if: needs.prepare.outputs.push == 'true'
+        run: |
+          container="$(docker create "$IMAGE:$VERSION")"
+          docker cp "$container:/app/widget/tasuke-widget.js" image-tasuke-widget.js
+          docker rm "$container" >/dev/null
+          cmp image-tasuke-widget.js release/tasuke-widget.js
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tasuke-widget-${{ needs.prepare.outputs.version }}
+          path: release/
+          if-no-files-found: error
+
+      - name: Summary
+        run: |
+          {
+            echo "### Widget bundle"
+            echo "Integrity: \`$(cat release/tasuke-widget.js.sha384)\`  "
+            echo "Attach to the GitHub Release (artifact \`tasuke-widget-$VERSION\`):"
+            echo '```'
+            echo "gh run download $GITHUB_RUN_ID -n tasuke-widget-$VERSION -D tasuke-widget-$VERSION"
+            echo "gh release upload v$VERSION tasuke-widget-$VERSION/tasuke-widget.js tasuke-widget-$VERSION/tasuke-widget.js.sha384 tasuke-widget-$VERSION/tasuke-widget.js.map"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 

@@ -12,6 +12,51 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.10.0 — sin publicar
+
+La API sirve el archivo del widget: un producto lo carga desde el mismo origen que ya pone en `api-url`, siempre de la
+versión que corre, en vez de construirlo y alojarlo por su cuenta. Sin migraciones y sin cambios en el panel ni en el
+chart.
+
+### Qué trae
+
+- **El widget desde la API** ([ADR-0113](adr/0113-distribuir-el-widget-desde-la-api.md)). Dos direcciones públicas,
+  sin token ni `product-key`:
+  - `<api-url>/v1/widget/tasuke-widget.js` sigue a la instalación: después de una actualización entrega el archivo
+    nuevo. Se guarda en caché 5 minutos y se revalida con su `ETag`.
+  - `<api-url>/v1/widget/0.10.0/tasuke-widget.js` queda fijada a la versión que corre y no cambia nunca: es la que se
+    usa con integridad de subrecurso (`integrity="sha384-…"`, el valor del archivo `tasuke-widget.js.sha384` de la
+    GitHub Release). Cualquier otra versión responde 404 `WIDGET_BUNDLE_NOT_FOUND`.
+  - Las dos responden `Access-Control-Allow-Origin: *` (el archivo es el mismo para todos y no lleva datos de nadie;
+    las llamadas del widget siguen limitadas a los orígenes de cada producto, ADR-0044) y entregan brotli o gzip si el
+    navegador lo acepta. El archivo servido no trae mapa de fuentes: el mapa se adjunta a la Release.
+- **`doctor` revisa el archivo del widget** (comprobación «Widget»): avisa con `WIDGET_BUNDLE_MISSING` si la API no lo
+  tiene ([Diagnóstico](14-operacion/05-diagnostico-y-limites.md#el-archivo-del-widget)).
+
+### Cambios que rompen
+
+Ninguno. Las rutas nuevas se suman a `/v1`.
+
+### Actualizar desde 0.9.1
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)).
+
+- **Sin migraciones.** En Kubernetes se puede desplegar con `RollingUpdate`.
+- **Variable nueva opcional:** `WIDGET_BUNDLE_DIR` (por defecto `/app/widget`, donde lo trae la imagen). No hace falta
+  ponerla.
+- **Páginas de los productos:** cambiar la etiqueta `<script>` del widget por la dirección de la API y sumar el origen de
+  la API a `script-src` en su CSP ([README del widget](../packages/widget/README.md#embedding)). Un producto que fija la
+  versión con SRI debe cambiar la dirección y el `integrity` en cada actualización.
+- **Un proxy delante de la API** debe dejar pasar `/v1/widget/` sin autenticación.
+- **Desde 0.9.0:** vale además lo de [«Actualizar desde 0.9.0»](#actualizar-desde-090).
+
+### Limitaciones conocidas (0.10.0)
+
+- La dirección versionada solo existe para la versión que corre: durante un despliegue gradual, un pod viejo responde
+  404 a la de la versión nueva.
+- Siguen las [limitaciones de 0.9.1](#limitaciones-conocidas-091).
+
 ## 0.9.1 — 2026-11-14
 
 Publicada desde la etiqueta `v0.9.1` (commit `2c9eeabb`). Las referencias de las imágenes y del chart están en
