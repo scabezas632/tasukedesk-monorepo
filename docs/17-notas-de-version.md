@@ -12,10 +12,10 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
-## 0.9.0 — sin publicar
+## 0.9.0 — 2026-11-13
 
-Todavía no está publicada: no tiene etiqueta, imágenes ni chart. La etiqueta, la fecha y «Artefactos» se completan
-cuando se etiquete.
+Publicada desde la etiqueta `v0.9.0` (commit `ea224d4f`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
 
 Trae las solicitudes internas a otro producto, con un bloqueo débil al resolver; el rediseño del widget («B′») con una
 apariencia configurable por producto y por organización, logotipos y una variante de chat; los adjuntos del cliente
@@ -302,6 +302,14 @@ obligatorios.
   se sigue viendo junto a él. Los enlaces del widget no cambian.
 - **Fuera del rediseño** (ADR-0107): el aviso de respuesta nueva en el launcher y la marca Tasuke definitiva, que
   reemplace a la provisoria cuando el producto no subió un logotipo.
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.9.0` (`sha256:2bf204321752858ab7a436f5cf45dd5e78da790638e938d902a07c3a411c3bba`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.9.0` (`sha256:5479afe59a0b1912362140f9b1810f7948d254fe123a453ea8ba1d766b9cd947`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.9.0` (`sha256:47870958185340328ebaca6cfdfd9b178b213441bc3484d8f962fc1321c550bd`) |
 
 ## 0.8.2 — 2026-11-10
 
