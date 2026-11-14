@@ -42,6 +42,7 @@ import { ImportHistoricalTicket } from '../../../application/import-historical-t
 import { ImportAttachmentUnavailableError } from '../../../application/ports/import-attachment.source.js';
 import type { ImportedAttachmentRef, ImportedCommentRecord, ImportedTicketRecord } from '../../../application/ports/ticket-import.source.js';
 import { ResyncImportedTicket } from '../../../application/resync-imported-ticket.js';
+import { IMPORTED_UPLOADER } from '../../../application/import-files.js';
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
 
@@ -221,5 +222,19 @@ describe('ResyncImportedTicket on the Mongo store (ADR-0106 §3)', () => {
     expect(expectOk(await resync.execute({ actor: importer, record: record('601', NOW), files: true }))).toMatchObject({ outcome: 'unchanged', messages: 0, images: 0, files: { added: [], untracked: [] } });
     expect(asked).toEqual([]);
     expect(await attachments.findByMessages([first?.id as string])).toHaveLength(1);
+  });
+  // ADR-0109 §1: a files run stores the file of a comment whose Zendesk author is nobody here, its uploader the fixed `IMPORTED_UPLOADER` (the nil UUID it
+  // replaced failed the schema's UUID check and rolled the whole ticket back).
+  it('brings back the file of a comment whose author is IMPORTED, with the imported uploader', async () => {
+    const byFormerAgent = NOW.map((each) => (each.sourceId === '1' ? { ...each, author: { kind: 'AGENT' as const, email: 'former@acme.example.com', name: 'Former Agent' } } : each));
+    available = new Set();
+    const outcome = expectOk(await imports.execute({ actor: importer, record: record('701', byFormerAgent) }));
+    if (outcome.outcome !== 'imported') throw new Error(`not imported: ${outcome.outcome}`);
+    const [first] = await messageRepository.findByTicket(outcome.ticketId);
+    expect(first?.toSnapshot()).toMatchObject({ author: { type: 'IMPORTED' }, attachmentIds: [] });
+    available = new Set(['88']);
+
+    expect(expectOk(await resync.execute({ actor: importer, record: record('701', byFormerAgent), files: true }))).toMatchObject({ outcome: 'resynced', files: { added: [{ commentSourceId: '1', fileName: 'image001.png', inline: true }] } });
+    expect((await attachments.findByMessages([first?.id as string])).map((file) => file.toSnapshot())).toEqual([expect.objectContaining({ state: 'LINKED', externalId: 'zendesk:88', uploadedBy: IMPORTED_UPLOADER })]);
   });
 });

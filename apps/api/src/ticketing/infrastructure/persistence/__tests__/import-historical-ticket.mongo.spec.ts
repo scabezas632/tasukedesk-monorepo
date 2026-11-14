@@ -36,7 +36,7 @@ import { MongoMessageRepository } from '../mongo-message.repository.js';
 import { MongoTicketRepository } from '../mongo-ticket.repository.js';
 import { TicketSchema } from '../ticket.schema.js';
 import type { TicketDoc } from '../ticket.schema.js';
-import { ImportHistoricalTicket } from '../../../application/import-historical-ticket.js';
+import { ImportHistoricalTicket, IMPORTED_UPLOADER } from '../../../application/import-historical-ticket.js';
 import { ImportAttachmentUnavailableError } from '../../../application/ports/import-attachment.source.js';
 import type { ImportedCommentRecord, ImportedTicketRecord } from '../../../application/ports/ticket-import.source.js';
 
@@ -165,6 +165,18 @@ describe('ImportHistoricalTicket on the Mongo store (ADR-0078 §2)', () => {
 
     expect(expectOk(await useCase.execute({ actor: importer, record: record([...twoComments, withFile]), correlationId: 'pass-3' }))).toMatchObject({ outcome: 'skipped', reason: 'unchanged' });
     expect(await messageRepository.findByTicket(first.ticketId)).toHaveLength(3);
+  });
+
+  // ADR-0078 §8: a file of a comment whose Zendesk author is nobody here is stored on the real store, its uploader the fixed `IMPORTED_UPLOADER`, which the
+  // schema's UUID check accepts (the nil UUID it replaced failed it, and rolled the whole ticket back).
+  it('stores the file of a comment whose author is IMPORTED, with the imported uploader', async () => {
+    const byFormerAgent = comment('1', { author: { kind: 'AGENT', email: 'former@acme.example.com', name: 'Former Agent' }, attachments: [{ sourceId: 'f3', fileName: 'invoice.png', contentType: 'image/png', size: PNG.length }] });
+    const outcome = expectOk(await useCase.execute({ actor: importer, record: record([byFormerAgent], { sourceId: '24680' }), correlationId: 'pass-imported-author' }));
+    if (outcome.outcome !== 'imported') throw new Error(`not imported: ${outcome.outcome}`);
+
+    const [message] = await messageRepository.findByTicket(outcome.ticketId);
+    expect(message?.toSnapshot()).toMatchObject({ author: { type: 'IMPORTED', displayName: 'Former Agent' } });
+    expect((await attachments.findByMessages([message?.id as string])).map((file) => file.toSnapshot())).toEqual([expect.objectContaining({ state: 'LINKED', filename: 'invoice.png', uploadedBy: IMPORTED_UPLOADER })]);
   });
 
   // ADR-0105 §4, ADR-0087 §9: an imported comment that shows its image in place reads back from the real store as the MARKDOWN it was written as.

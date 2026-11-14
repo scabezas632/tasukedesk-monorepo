@@ -17,8 +17,12 @@ import { NO_TEXT } from './receive-email.js';
 import type { InboundFileHandling } from './receive-email.js';
 import { sniffAttachment } from './sniff-attachment.js';
 
-/** The uploader of a file whose comment has an `IMPORTED` author: nobody of this organization (the nil UUID). It only decides who may see a PENDING upload, and an imported file is linked at once. */
-export const IMPORTED_UPLOADER = '00000000-0000-0000-0000-000000000000';
+/**
+ * The uploader of a file whose comment has an `IMPORTED` author: nobody of this organization, a fixed id no agent or contact ever has. It only decides who may
+ * see a PENDING upload, and an imported file is linked at once. It is an RFC 9562 UUID (version 4, variant 10): the store's UUID type refuses the nil UUID,
+ * which until 0.9.1 failed every such file and rolled its whole ticket back. Never change it: stored rows carry it.
+ */
+export const IMPORTED_UPLOADER = '00000000-0000-4000-8000-000000000000';
 
 /** Why a file of a comment written was not imported (ADR-0078 §8, ADR-0049 §2-3): the source did not hand it over, it is empty, over the limits or of a refused type. */
 export type ImportAttachmentSkipReason = 'unavailable' | 'empty' | 'too_large' | 'too_many' | 'type_not_allowed';
