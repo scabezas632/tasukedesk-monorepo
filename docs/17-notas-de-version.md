@@ -12,7 +12,10 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
-## 0.9.1 — sin publicar
+## 0.9.1 — 2026-11-14
+
+Publicada desde la etiqueta `v0.9.1` (commit `2c9eeabb`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
 
 Corrige los archivos de Zendesk de los comentarios cuyo autor no es nadie en Tasuke: hacían fallar el ticket entero.
 Solo cambia la API: sin migraciones, sin variables nuevas y sin cambios en el panel ni en el chart.
@@ -47,6 +50,14 @@ Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actu
 ### Limitaciones conocidas (0.9.1)
 
 - Siguen las [limitaciones de 0.9.0](#limitaciones-conocidas-090).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.9.1` (`sha256:67c0988e35535d663eac090b0caa3eda438d1384f8636525f86545ff9ae2b3c9`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.9.1` (`sha256:ade32e8dde580842189bc35b734582c5685ec3d694276e5e1b9fc96864eae3d7`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.9.1` (`sha256:27360df25f2c4f7a7cef501ac95f26d3b0743736ebb764720ef4db0cfce58734`) |
 
 ## 0.9.0 — 2026-11-13
 
