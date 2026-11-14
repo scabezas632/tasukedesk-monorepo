@@ -145,7 +145,7 @@ export class OpenTicket {
       if (earlier.isSome()) return this.replayOf(command.actor, earlier.unwrap());
     }
     const ready = await this.intake.intakeFor(productId);
-    if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError(productId));
+    if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError());
     const product = ready.unwrap();
     if (topicId !== undefined && !(await this.topics.isActiveTopicOf(productId, topicId))) return Err(new TopicNotAvailableError());
 

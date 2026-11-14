@@ -33,6 +33,8 @@ export const TRIAGE_QUEUE_READER = Symbol('TriageQueueReader');
 export const EMAIL_CONVERSATION_REPOSITORY = Symbol('EmailConversationRepository');
 /** `MailboxModeGate`: whether a mailbox is READ_ONLY (decision of 2026-10-12); the e-mail context plugs its own into the switchable default. */
 export const MAILBOX_MODE_GATE = Symbol('MailboxModeGate');
+/** `ProductMailboxDirectory`: whether a product's own mailbox is connected (ADR-0095 §2); the e-mail context plugs its own into the switchable default, which fails closed. */
+export const PRODUCT_MAILBOX_DIRECTORY = Symbol('ProductMailboxDirectory');
 /** `SystemNoticeChannel`: the system notice port (golden rule 1, ADR-0035 §4, ADR-0050 §5), injected into `SendSystemNotice` only; the e-mail context plugs its own in. */
 export const SYSTEM_NOTICE_CHANNEL = Symbol('SystemNoticeChannel');
 /** `SupportAddressDirectory`: the installation's mailbox addresses, which a notice never answers (ADR-0048 §5); the e-mail context plugs its own in. */

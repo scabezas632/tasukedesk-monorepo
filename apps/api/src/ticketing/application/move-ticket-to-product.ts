@@ -303,7 +303,7 @@ export class MoveTicketToProduct {
   private async destinationOf(move: CheckedMove): Promise<Result<Destination, ProductNotFoundError | ProductNotAcceptingTicketsError | TopicNotAvailableError>> {
     if (!(await this.deps.products.exists(move.productId))) return Err(new ProductNotFoundError(move.productId));
     const intake = await this.deps.intake.intakeFor(move.productId);
-    if (intake.isNone()) return Err(new ProductNotAcceptingTicketsError(move.productId));
+    if (intake.isNone()) return Err(new ProductNotAcceptingTicketsError());
     if (move.topicId !== undefined && !(await this.deps.topics.isActiveTopicOf(move.productId, move.topicId))) return Err(new TopicNotAvailableError());
     return Ok({ intake: intake.unwrap(), topicId: move.topicId ?? null });
   }

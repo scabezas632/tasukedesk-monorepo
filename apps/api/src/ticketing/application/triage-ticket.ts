@@ -88,7 +88,7 @@ export class TriageTicket {
       if (!isTriageTicket(ticket)) return productId !== undefined && ticket.productId === productId ? Ok(resultOf(ticket)) : Err(new TicketNotInTriageError());
       if (command.expectedVersion !== undefined && command.expectedVersion !== ticket.version) return Err(new ConcurrencyError('Ticket', ticket.id));
       const intake = productId === undefined ? undefined : await this.intake.intakeFor(productId);
-      if (intake === undefined || intake.isNone()) return Err(new ProductNotAcceptingTicketsError(productId ?? 'unknown'));
+      if (intake === undefined || intake.isNone()) return Err(new ProductNotAcceptingTicketsError());
 
       const { ownerTeamId, statusId, workflowVersion } = intake.unwrap();
       const triaged = ticket.triage({ productId: intake.unwrap().productId, ownerTeamId, statusId, workflowVersion }, ctx);

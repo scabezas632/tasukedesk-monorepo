@@ -146,7 +146,7 @@ export class TransitionValidationFailedError extends DomainError {
 export class TicketNotDiscardableError extends DomainError {
   readonly code = 'TICKET_NOT_DISCARDABLE';
   constructor(readonly reason: 'NOT_NEW' | 'HAS_PUBLIC_REPLY' | 'ALREADY_DISCARDED' | 'PENDING_TRIAGE') {
-    super(`The ticket cannot be discarded: ${reason}`);
+    super(`The ticket cannot be discarded: ${reason}`, { problemField: { reason } });
   }
 }
 
@@ -162,7 +162,7 @@ export type TicketNotMovableReason = 'PENDING_TRIAGE' | 'DISCARDED' | 'SOLVED' |
 export class TicketNotMovableError extends DomainError {
   readonly code = 'TICKET_NOT_MOVABLE';
   constructor(readonly reason: TicketNotMovableReason) {
-    super(`The ticket cannot be moved to another product: ${reason}`);
+    super(`The ticket cannot be moved to another product: ${reason}`, { problemField: { reason } }); // ADR-0095 §9: the Problem names the reason
   }
 }
 
@@ -231,7 +231,7 @@ export class TicketNotReopenableError extends DomainError {
 export class TicketNotRestorableError extends DomainError {
   readonly code = 'TICKET_NOT_RESTORABLE';
   constructor(readonly reason: 'NOT_DISCARDED' | 'WINDOW_EXPIRED' | 'DISCARDED_FROM_TRIAGE' | 'MOVED') {
-    super(`The ticket cannot be restored: ${reason}`);
+    super(`The ticket cannot be restored: ${reason}`, { problemField: { reason } });
   }
 }
 
@@ -374,8 +374,8 @@ export class TicketTagLimitReachedError extends DomainError {
 
 export class ProductNotAcceptingTicketsError extends DomainError {
   readonly code = 'PRODUCT_NOT_ACCEPTING_TICKETS';
-  constructor(productId: string) {
-    super(`Product ${productId} does not take tickets`);
+  constructor() {
+    super('The product does not take tickets'); // ADR-0095 §9: a move names the destination it typed, and no error repeats a value of the request
   }
 }
 

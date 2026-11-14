@@ -83,7 +83,7 @@ export class RestoreDiscardedTicket {
   private async placeFor(productId: string, previous: ProductPlace): Promise<Result<ProductPlace, ProductNotAcceptingTicketsError>> {
     if (await this.statuses.isActive(productId, previous.statusId)) return Ok(previous);
     const intake = await this.intake.intakeFor(productId);
-    if (intake.isNone()) return Err(new ProductNotAcceptingTicketsError(productId));
+    if (intake.isNone()) return Err(new ProductNotAcceptingTicketsError());
     return Ok({ statusId: intake.unwrap().statusId, statusCategory: StatusCategory.NEW, workflowVersion: intake.unwrap().workflowVersion });
   }
 }

@@ -260,7 +260,7 @@ describe('ApplyTicketBulkAction (ADR-0084: one action on the selected tickets of
       const open = await store(inStatus(OPEN, StatusCategory.OPEN));
       expect(expectOk(await run([fresh, open], { type: 'DISCARD', reason: 'SPAM' }))).toEqual([
         { ticketId: fresh, outcome: 'CHANGED' },
-        { ticketId: open, outcome: 'REFUSED', refusal: { code: 'TICKET_NOT_DISCARDABLE' } },
+        { ticketId: open, outcome: 'REFUSED', refusal: { code: 'TICKET_NOT_DISCARDABLE', reason: 'NOT_NEW' } },
       ]);
       expect(await stored(fresh)).toMatchObject({ state: { type: 'DISCARDED', reason: 'SPAM' } });
       expect(expectOk(await run([fresh, open], { type: 'RESTORE' }))).toEqual([
@@ -283,7 +283,7 @@ describe('ApplyTicketBulkAction (ADR-0084: one action on the selected tickets of
       expect(expectOk(await run([recent], { type: 'DISCARD', reason: 'SPAM' }, outsider))).toEqual([{ ticketId: recent, outcome: 'REFUSED', refusal: { code: 'TICKET_DISCARD_NOT_ALLOWED' } }]);
       const open = await store(inStatus(OPEN, StatusCategory.OPEN));
       expect(expectOk(await run([open], { type: 'RESTORE' }, outsider))).toEqual([{ ticketId: open, outcome: 'REFUSED', refusal: { code: 'TICKET_DISCARD_NOT_ALLOWED' } }]);
-      expect(expectOk(await run([old], { type: 'RESTORE' }))).toEqual([{ ticketId: old, outcome: 'REFUSED', refusal: { code: 'TICKET_NOT_RESTORABLE' } }]); // past the 30 days
+      expect(expectOk(await run([old], { type: 'RESTORE' }))).toEqual([{ ticketId: old, outcome: 'REFUSED', refusal: { code: 'TICKET_NOT_RESTORABLE', reason: 'WINDOW_EXPIRED' } }]); // past the 30 days
       expect(tickets.outbox).toEqual([]);
     });
   });

@@ -189,7 +189,7 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
   describe('a product that takes no tickets (ADR-0020: it needs its level-1 team)', () => {
     it('is refused with a domain error, writing nothing, resolving nobody and not spending a number', async () => {
       intake.withdraw(PRODUCT);
-      expect(expectErr(await open.execute(command()), ProductNotAcceptingTicketsError).message).toContain(PRODUCT);
+      expect(expectErr(await open.execute(command()), ProductNotAcceptingTicketsError).message).toBe('The product does not take tickets');
       expect(tickets.size).toBe(0);
       expect(contacts.resolveCalls).toEqual([]);
       intake.offer({ productId: PRODUCT, prefix: 'IBU', ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1 });

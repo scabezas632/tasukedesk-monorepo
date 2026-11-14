@@ -125,7 +125,7 @@ export class SplitTicket {
     const body = await this.copiedBody(message, original.id);
     const productId = original.productId as string; // a product ticket has one
     const ready = await this.intake.intakeFor(productId);
-    if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError(productId));
+    if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError());
     const product = ready.unwrap();
     const snapshot = await this.contacts.snapshotOf(original.contactId);
     if (snapshot.isNone()) return Err(new InvalidTicketDataError('contactId'));

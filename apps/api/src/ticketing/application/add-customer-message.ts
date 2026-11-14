@@ -308,7 +308,7 @@ export class AddCustomerMessage {
     const acceptable = extras?.email !== undefined ? body.length <= 20_000 : (extras?.attachmentIds.length ?? 0) > 0 ? isAcceptableBodyWithFiles(body) : isAcceptableMessageBody(body);
     if (!acceptable) return Err(new InvalidMessageDataError('body'));
     const ready = await this.followUp.intake.intakeFor(contact.productId);
-    if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError(contact.productId));
+    if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError());
     const product = ready.unwrap();
     const snapshot = await this.followUp.contacts.snapshotOf(contact.contactId);
     if (snapshot.isNone()) return Err(new InvalidTicketDataError('contactId')); // the actor names a contact that does not exist

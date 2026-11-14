@@ -66,7 +66,7 @@ describe('reading the status catalog: GetStatusCatalog', () => {
 
   it('answers "not found" for a product without a catalog and for a value that is not an id, without asking the store or repeating it', async () => {
     const admin = agentWith([PRODUCT, 'PRODUCT_ADMIN'], [OTHER, 'PRODUCT_ADMIN']);
-    expect(expectErr(await get.execute({ actor: admin, productId: OTHER }), ProductNotFoundError).message).toContain(OTHER);
+    expect(expectErr(await get.execute({ actor: admin, productId: OTHER }), ProductNotFoundError).message).not.toContain(OTHER); // ADR-0095 §9: no error repeats a value of the request
     const asked = vi.spyOn(catalogs, 'findByProduct');
     const garbage = agentWith(['ada@example.test', 'PRODUCT_ADMIN']);
     expect(expectErr(await get.execute({ actor: garbage, productId: 'ada@example.test' }), ProductNotFoundError).message).not.toContain('ada@example.test');

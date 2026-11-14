@@ -423,6 +423,39 @@ export type DiscardTicketRequest = z.infer<typeof discardTicketRequestSchema>;
 export const ticketDiscardSchema = z.object({ reason: discardReason, discardedAt: instant }).meta({ id: 'TicketDiscard' });
 export type TicketDiscard = z.infer<typeof ticketDiscardSchema>;
 
+/** ADR-0095 §2: how long the reason of a move may be, in characters (code points of the NFC form, as the domain counts them). */
+export const MAX_PRODUCT_MOVE_REASON = 2000;
+/** ADR-0095 §4: how many internal notes of the origin a move carries at most. */
+export const MAX_MOVED_NOTES = 50;
+
+/**
+ * `POST /v1/tickets/:id/product-move` (ADR-0095 §9): the product the ticket goes to, why (an internal note of the agent in both tickets, trimmed, 1 to 2000
+ * characters), optionally an active topic of the destination, the internal notes of the origin it takes (at most 50, each once; none by default) and the
+ * `version` of the origin the agent saw. STRICT: the destination's team, status and number are never the caller's to choose.
+ */
+export const moveTicketToProductRequestSchema = z
+  .strictObject({
+    productId: id,
+    reason: z.string().trim().normalize('NFC').min(1).max(MAX_PRODUCT_MOVE_REASON),
+    topicId: id.optional(),
+    noteIds: z.array(id).max(MAX_MOVED_NOTES).optional(),
+    expectedVersion: z.number().int().min(0).optional(),
+  })
+  .superRefine((value, ctx) => {
+    const seen = new Set<string>();
+    (value.noteIds ?? []).forEach((noteId, index) => {
+      const key = noteId.toLowerCase(); // UUID text is case insensitive: the same id in another case is the same note
+      if (seen.has(key)) ctx.addIssue({ code: 'custom', path: ['noteIds', index], message: 'validation.duplicate' });
+      seen.add(key);
+    });
+  })
+  .meta({ id: 'MoveTicketToProductRequest' });
+export type MoveTicketToProductRequest = z.infer<typeof moveTicketToProductRequestSchema>;
+
+/** The answer of a move (and of its repetition): the origin, discarded as MOVED, and the ticket of the destination with its number there. */
+export const ticketMovedToProductSchema = z.object({ fromTicketId: id, toTicketId: id, number: z.string() }).meta({ id: 'TicketMovedToProduct' });
+export type TicketMovedToProduct = z.infer<typeof ticketMovedToProductSchema>;
+
 /**
  * `POST /v1/tickets/:id/transitions` (docs/04 "Cambiar estado"): the status the ticket is asked to move to, by id: golden rule 5 (a name
  * is whatever an admin typed; a category is not a status). Whether it may is the workflow of the version the ticket runs on: its edge,

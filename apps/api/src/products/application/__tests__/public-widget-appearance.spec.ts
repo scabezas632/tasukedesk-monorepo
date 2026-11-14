@@ -77,7 +77,7 @@ describe('GetPublicWidgetAppearance (ADR-0107 §18, §22): the resolved appearan
 
   it('answers not found for a request without a product-key, asking nobody', async () => {
     const refused = expectErr(await get.execute({ productKey: undefined }), ProductNotFoundError);
-    expect(refused.message).toBe('Product for this product-key does not exist');
+    expect(refused.message).toBe('The product does not exist');
     expect(directory.asked).toEqual([]);
   });
 

@@ -541,6 +541,11 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/tickets/{id}/customer-open-tickets': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/customer-open-tickets`, NOT_FOUND)],
   'POST /v1/tickets/{id}/discard': (_, b) => [probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/discard`, NOT_FOUND, { reason: 'SPAM' })],
   'POST /v1/tickets/{id}/messages': (_, b) => [probe('customer', 'POST', `/v1/tickets/${b.ticketId}/messages`, NOT_FOUND, { body: 'Hijack' })],
+  // ADR-0095: B's ticket names nothing in A, and B's product is no destination of A (the problem never repeats its id).
+  'POST /v1/tickets/{id}/product-move': (a, b) => [
+    probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/product-move`, NOT_FOUND, { productId: a.productId, reason: 'Hijack' }),
+    probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/product-move`, NOT_FOUND, { productId: b.productId, reason: 'Hijack' }),
+  ],
   'POST /v1/tickets/{id}/messages/{messageId}/split': (a, b) => [
     probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/messages/${b.messageId}/split`, NOT_FOUND),
     probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/messages/${b.messageId}/split`, NOT_FOUND),

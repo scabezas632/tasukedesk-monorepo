@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
-import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, changeTicketTagsRequestSchema, ticketTagsSchema, setTicketSatisfactionSurveySuppressedRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema, searchTicketsRequestSchema, ticketSearchPageSchema } from '@tasuke/contracts';
-import type { Attachment, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, ChangeTicketTagsRequest, TicketTags, SetTicketSatisfactionSurveySuppressedRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
+import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, changeTicketTagsRequestSchema, ticketTagsSchema, setTicketSatisfactionSurveySuppressedRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, moveTicketToProductRequestSchema, ticketMovedToProductSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema, searchTicketsRequestSchema, ticketSearchPageSchema } from '@tasuke/contracts';
+import type { Attachment, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, ChangeTicketTagsRequest, TicketTags, SetTicketSatisfactionSurveySuppressedRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, MoveTicketToProductRequest, TicketMovedToProduct, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
 import { problemDetailsSchema, ticketHasOpenDependenciesProblemSchema } from '@tasuke/contracts';
 import { ApiResponse } from '@nestjs/swagger';
 import { z } from 'zod';
@@ -33,6 +33,7 @@ import { ListTickets } from '../../application/list-tickets.js';
 import { CountTicketsByStatus } from '../../application/count-tickets-by-status.js';
 import { OpenTicket } from '../../application/open-ticket.js';
 import { RestoreDiscardedTicket } from '../../application/restore-discarded-ticket.js';
+import { MoveTicketToProduct } from '../../application/move-ticket-to-product.js';
 import { SearchTickets } from '../../application/search-tickets.js';
 import type { TicketListItem } from '../../application/list-tickets.js';
 import { SplitTicket } from '../../application/split-ticket.js';
@@ -145,6 +146,7 @@ export class TicketsController {
     private readonly countByStatus: CountTicketsByStatus,
     private readonly getTicketActivity: GetTicketActivity,
     private readonly searchTickets: SearchTickets,
+    private readonly moveTicketToProduct: MoveTicketToProduct,
   ) {}
 
   /**
@@ -501,6 +503,36 @@ export class TicketsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async restore(@Param({ schema: ticketPath }) path: TicketPath, @CurrentActor() actor: AgentActorRef): Promise<TicketTransition> {
     return orProblem(await this.restoreTicket.execute({ actor, ticketId: path.id }));
+  }
+
+  /**
+   * ADR-0095: the help desk that owns a ticket that reached the wrong product moves it to another product of the organization. The origin is discarded as MOVED
+   * (never restorable) and a linked ticket opens in the destination, with a number of its own, the conversation the customer saw, the internal notes named in
+   * `noteIds` and the reason as an internal note in both. 200 answers both ids and the new number; moving it again to the same product answers the same ticket
+   * and writes nothing. 404 `TICKET_NOT_FOUND` to whoever does not see the ticket and `PRODUCT_NOT_FOUND` for a destination that is not a product of the
+   * organization; 403 `TICKET_MOVE_NOT_ALLOWED` to one who sees it outside its help desk; 409 `TICKET_NOT_MOVABLE` with its `reason` (`PENDING_TRIAGE`,
+   * `DISCARDED`, `SOLVED`, `CLOSED`, `SAME_PRODUCT`, `OPEN_ESCALATIONS`, `REPLY_PENDING`, `DESTINATION_HAS_NO_MAILBOX`), `PRODUCT_NOT_ACCEPTING_TICKETS` and
+   * `CONCURRENT_MODIFICATION`; 422 `VALIDATION_FAILED`, `INVALID_TICKET_DATA` (a note that is not an agent's note of the ticket, named by `field` only) and
+   * `TOPIC_NOT_AVAILABLE`. No problem repeats a value of the request.
+   */
+  @Post(':id/product-move')
+  @HttpCode(200)
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(ticketMovedToProductSchema, { description: 'The ticket was moved, or had been moved to that product before: the ticket of the destination is answered' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async moveToProduct(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: moveTicketToProductRequestSchema }) body: MoveTicketToProductRequest, @CurrentActor() actor: AgentActorRef): Promise<TicketMovedToProduct> {
+    const moved = orProblem(
+      await this.moveTicketToProduct.execute({
+        actor,
+        ticketId: path.id,
+        productId: body.productId,
+        reason: body.reason,
+        ...(body.topicId === undefined ? {} : { topicId: body.topicId }),
+        ...(body.noteIds === undefined ? {} : { noteIds: body.noteIds }),
+        ...(body.expectedVersion === undefined ? {} : { expectedVersion: body.expectedVersion }),
+      }),
+    );
+    return { fromTicketId: moved.fromTicketId, toTicketId: moved.ticketId, number: moved.number };
   }
 
   /**
