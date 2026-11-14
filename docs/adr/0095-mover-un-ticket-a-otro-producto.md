@@ -1,17 +1,20 @@
 # ADR-0095: Mover un ticket a otro producto
 
-- Estado: Propuesta (no implementar hasta aceptar)
-- Implementación: Pendiente (propuesta sin aceptar; no hay ningún caso de uso ni ruta para mover un ticket a otro
-  producto)
+- Estado: Aceptada (2026-11-14)
+- Implementación: Pendiente (en construcción: no hay todavía caso de uso ni ruta para mover un ticket ni para dividir
+  hacia otro producto)
 - Fecha: 2026-10-29
-- Modifica (al aceptarse): [ADR-0024](0024-descarte-de-tickets.md) (motivo de descarte `MOVED`, que no se restaura),
+- Modifica: [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) §5 (dividir
+  con un producto destino), [ADR-0024](0024-descarte-de-tickets.md) (motivo de descarte `MOVED`, que no se restaura),
   [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) §3 y [ADR-0048](0048-canal-de-correo.md)
-  (un correo a un ticket movido llega al ticket nuevo) y [ADR-0085](0085-automatizaciones-de-tickets.md) (§1: disparador
-  «ticket creado por un movimiento»; §9: una regla precreada más; una variable más para su aviso). La regla de oro 1 de
-  `CLAUDE.md` suma este aviso a sus excepciones (punto 6)
+  (un correo a un ticket movido llega al ticket nuevo) y [ADR-0085](0085-automatizaciones-de-tickets.md) (§1: disparadores
+  «ticket creado por un movimiento» y «ticket creado por una división desde otro producto»; §9: dos reglas precreadas
+  más; una variable más para sus avisos). La regla de oro 1 de `CLAUDE.md` suma estos dos avisos a sus excepciones
+  (puntos 6 y 10)
 - Decisiones de producto (2026-10-29): mover **no cambia** el producto ni la mesa de ayuda de ningún ticket. El ticket
   de origen se descarta y se abre uno nuevo en el producto destino, enlazados entre sí. El cliente recibe un aviso del
-  sistema desde el producto destino.
+  sistema desde el producto destino. (2026-11-14): el agente elige qué notas internas del origen se copian al ticket
+  nuevo (§4), y dividir un ticket puede abrir el ticket nuevo directamente en otro producto (§10).
 - Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (roles), [ADR-0018](0018-triage-y-numeracion.md) (números),
   [ADR-0025](0025-una-mesa-de-ayuda-por-producto.md) (una mesa de ayuda por producto, sin cambios),
   [ADR-0049](0049-adjuntos.md) y [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) (adjuntos),
@@ -135,7 +138,15 @@ transacción, como en `OpenTicket` (un intento que falla deja un hueco, ADR-0018
 - **Mensajes (decisión de producto, 2026-10-29):** se copia la **conversación pública** en su orden y con su instante
   original: los mensajes `PUBLIC` del cliente y las respuestas públicas de los agentes del origen que **ya salieron**
   (`deliveryStatus` `SENT`). No se copian las respuestas `SCHEDULED`, `SENDING`, `FAILED` ni `CANCELLED`, que el cliente
-  no recibió, ni las notas internas (regla de oro 2: una nota puede nombrar equipos o derivaciones de otro producto).
+  no recibió.
+  - **Notas internas elegidas por el agente (decisión de producto, 2026-11-14):** el comando trae `noteIds` opcional,
+    las notas internas del origen que el agente decide llevar; sin `noteIds` no se copia ninguna. Solo se aceptan notas
+    `INTERNAL` del ticket de origen escritas por un agente (no la nota del motivo de este movimiento); cualquier otro id
+    es 422 `VALIDATION_FAILED`, sin repetir el id. Hasta 50. La copia sigue siendo `INTERNAL` (regla de oro 2: nunca
+    llega al cliente ni a un canal `external`), con su instante y su autor originales, y se intercala en el orden de la
+    conversación. No se copian todas por defecto porque la mesa de ayuda destino no tiene rol en el origen (ADR-0017):
+    una nota puede nombrar derivaciones o equipos de otro producto que allí no se pueden abrir. Que cruce cada nota es
+    una decisión de quien mueve, que conoce el caso; el diálogo lo advierte.
   - Cada copia lleva `copiedFrom: { ticketId, messageId }` *(propuesto)*, y el panel la muestra como «copiado de
     ABC-77». Conserva su autor: el contacto, o el agente del origen (`author: { type: 'AGENT', id }`, `message.ts:40`).
     El agente es de la organización y el panel lo muestra por su nombre aunque no sea de la mesa de ayuda destino, como
@@ -149,7 +160,7 @@ transacción, como en `OpenTicket` (un intento que falla deja un hueco, ADR-0018
     avisa a nadie.
   - Las copias no conservan el `Message-ID` de correo, que identifica un solo mensaje; los participantes del correo sí
     se copian, para que las reglas de ADR-0048 §4 sigan valiendo.
-- **Adjuntos:** cada adjunto de esos mensajes se copia como un adjunto propio del ticket nuevo, como en la respuesta
+- **Adjuntos:** cada adjunto de esos mensajes y de las notas elegidas se copia como un adjunto propio del ticket nuevo, como en la respuesta
   común (ADR-0076 §4). La copia de los archivos la hace una tarea del scheduler (`ticketing.copy-moved-attachments`
   *(propuesto)*), idempotente por adjunto y programada en la misma unidad de trabajo. Hasta que termina, el panel
   muestra el adjunto como «copiando». Cada copia tiene la retención de su ticket (ADR-0072 §6).
@@ -181,8 +192,8 @@ transacción, como en `OpenTicket` (un intento que falla deja un hueco, ADR-0018
 - **Desde el buzón del destino,** con el número nuevo en el `Message-ID` y el `Reply-To` del buzón, como todo aviso
   con número (`send-system-notice.ts:382`). «Responder en el hilo» significa responder a este aviso: la respuesta llega
   al buzón del destino y se une al ticket nuevo por su número.
-- Es un aviso del sistema: sale por el puerto de avisos del sistema, nunca por `ReplyToCustomer`. Al aceptarse este ADR,
-  la lista de avisos de la regla de oro 1 en `CLAUDE.md` nombra también este.
+- Es un aviso del sistema: sale por el puerto de avisos del sistema, nunca por `ReplyToCustomer`. La lista de avisos de la
+  regla de oro 1 en `CLAUDE.md` nombra también este.
 - **Solo tickets de correo** (límite conocido): `systemNoticeRefusal` devuelve `NOT_EMAIL` para los demás canales. Un
   ticket de widget o de API no recibe aviso aunque el contacto tenga correo. Es el pendiente de los avisos de regla en
   otros canales ([11](../11-oportunidades-y-paridad.md), fila de automatizaciones), que necesita su propia decisión.
@@ -215,32 +226,80 @@ No se emiten eventos por cada mensaje copiado: el historial del ticket nuevo emp
   movimientos a la vez compiten por la misma actualización del origen y solo uno escribe.
 - **Idempotente:** mover de nuevo un ticket ya movido **al mismo producto** responde el ticket nuevo que ya existe, sin
   escribir. A otro producto es 409 `TICKET_NOT_MOVABLE` (`DISCARDED`).
-- API *(propuesto)*: `POST /v1/tickets/:id/product-move` con `{ productId, reason, topicId?, expectedVersion? }`; 200
+- API *(propuesto)*: `POST /v1/tickets/:id/product-move` con `{ productId, reason, topicId?, noteIds?, expectedVersion? }`; 200
   con los dos ids y el número nuevo. Errores en Problem Details (RFC 9457): 404 `TICKET_NOT_FOUND`, 403
   `TICKET_MOVE_NOT_ALLOWED`, 409 `TICKET_NOT_MOVABLE` (`reason`), 409 `PRODUCT_NOT_ACCEPTING_TICKETS`, 409
   `CONCURRENT_MODIFICATION`, 422 `VALIDATION_FAILED` (motivo vacío o largo) y el error de tema existente para un tema que
   no es activo del destino. Ningún error repite valores de la entrada.
-- Panel: «Mover a otro producto» en «Más acciones», con el producto, el tema opcional y el motivo, y el aviso de lo que
+- Panel: «Mover a otro producto» en «Más acciones», con el producto, el tema opcional, el motivo y la lista de notas
+  internas del origen para marcar las que se llevan (ninguna marcada al abrir), y el aviso de lo que
   pasa: el ticket se descarta, se abre otro con número nuevo y quizá el agente no pueda abrirlo. Después muestra el
   número nuevo. Textos por claves i18n.
 
+### 10. Dividir con un producto destino
+Un cliente escribe en su ticket «y además pasa esto otro», y lo otro es de otro producto. Hoy `SplitTicket` (ADR-0035
+§5) siempre abre el ticket nuevo en el producto del original (`split-ticket.ts`, `original.productId`). Para llevarlo a
+otro producto habría que dividir y después mover, con tres tickets para dos casos y el mensaje copiado dos veces. En
+cambio, `SplitTicket` acepta un **`productId` opcional**:
+- **Sin `productId`, o con el del original:** la división de siempre, sin cambios.
+- **Con otro producto de la organización:** el ticket nuevo se abre **directamente en el destino**, con las mismas reglas
+  que el ticket nuevo de un movimiento (§4): número, dueño, flujo, estado `NEW` y SLA del destino; mismo contacto,
+  empresa y canal; tema solo si el comando trae un `topicId` activo del destino; sin etiquetas ni asignado. Su único
+  mensaje es la copia del mensaje elegido, como en la división de siempre, con sus adjuntos copiados por la tarea de §4.
+  Origen `{ kind: 'SPLIT', ticketId, messageId }` como hoy: el producto del ticket nuevo ya dice que salió de otro.
+- **El original no cambia:** sigue vivo en su producto, con el mensaje en su lugar, y no se descarta. No es un
+  movimiento: no hay `MOVED`, ni `movedToTicketId`, ni `ticket-moved-to-product`.
+- **Quién:** los mismos que mueven (§2), un miembro de la mesa de ayuda dueña del original con al menos `AGENT`. La
+  división en el mismo producto sigue abierta a quien puede agregar una nota (ADR-0035 §5); abrir trabajo en otro
+  producto es una decisión de la mesa de ayuda, como mover. 403 `SPLIT_NOT_ALLOWED` a quien ve el ticket sin serlo.
+- **Destino:** 409 `PRODUCT_NOT_ACCEPTING_TICKETS` si no recibe tickets, 404 si no es de la organización, y 409
+  `TICKET_NOT_MOVABLE` con `DESTINATION_HAS_NO_MAILBOX` para un ticket de correo y un destino sin buzón. Los demás
+  motivos de §2 no aplican: el original no se descarta, así que puede tener derivaciones abiertas, respuestas pendientes
+  o estar resuelto, como en la división de siempre.
+- **Motivo:** obligatorio con otro producto (1 a 2000 caracteres), como nota interna en los dos tickets, autor el
+  agente. No se copian otras notas: el ticket nuevo es un caso nuevo con un solo mensaje.
+- **Aviso al cliente (decisión de producto, 2026-11-14):** sí, solo cuando el destino es otro producto. Cada producto
+  recibe una regla precreada más, «Aviso al dividir» *(propuesto)*: «Ticket creado por una división desde otro producto
+  → aviso al cliente», **encendida**, editable como cualquier regla y sembrada junto a «Aviso al mover» (§6, con
+  `SeedExampleRules` y la misma migración hacia adelante; la marca de la siembra gana también el id de esta cuarta
+  regla). Disparador nuevo `TICKET_CREATED_BY_SPLIT_TO_PRODUCT` *(propuesto)*, que evalúan las reglas del destino; las
+  reglas de «ticket creado» del destino no se disparan, como en toda división (el acuse ya excluye `SPLIT`). Variables:
+  las de todo aviso de regla y `{{ticket.previousNumber}}`, el número del original, que el cliente conoce. Texto
+  sugerido (ejemplo): «Hola {{contact.firstName}}: lo que nos contaste en tu consulta {{ticket.previousNumber}} lo
+  atiende ahora el equipo de {{product.name}} con el número {{ticket.number}}. Tu consulta {{ticket.previousNumber}}
+  sigue abierta.» Sale del buzón del destino con el número nuevo, por el puerto de avisos del sistema, y solo a tickets
+  de correo, con los mismos límites de §6. Nada más: ni el motivo, ni el equipo, ni la nota (regla de oro 1). Una
+  división en el mismo producto sigue sin aviso.
+- **Enlace:** el ticket nuevo apunta al original por su `origin`, como hoy; el panel lo muestra como «Dividido desde
+  ABC-77» y, en el original, «Dividido a IBU-1043». El acceso sigue ADR-0017, como en §5.
+- **Idempotente** por ticket y mensaje, como hoy: dividir de nuevo el mismo mensaje responde el ticket que ya existe,
+  esté en el producto que esté, sin escribir.
+- **Evento:** `ticketing.ticket-opened` del nuevo con su origen `SPLIT`, como hoy, que ya lleva el `productId` del
+  destino. Ids solamente.
+- **API:** el cuerpo de la división suma `productId?`, `topicId?` y `reason?` (obligatorio si `productId` es otro
+  producto; 422 `VALIDATION_FAILED` si falta). **Panel:** la acción «Dividir» del mensaje suma el producto destino
+  (por defecto, el del ticket), y al elegir otro pide el tema opcional y el motivo.
+
 ## Consecuencias
+- Un mensaje del cliente que pide algo de otro producto se divide directamente hacia él: dos tickets para dos casos,
+  sin descartar el original, y el cliente de correo recibe «Aviso al dividir» con el número nuevo.
 - La mesa de ayuda corrige un ticket en el producto equivocado sin pedirle al cliente que escriba de nuevo, y el
   cliente de correo recibe un aviso con el número nuevo.
 - ADR-0025, ADR-0076 y ADR-0066 no cambian: ningún agregado vivo cambia de producto, así que no hay que remapear
   estados, flujos, relojes ni asignados, ni desrelacionar.
 - El caso tiene dos números. El cliente ve el nuevo en el aviso; el panel muestra el enlace en los dos tickets.
-- La mesa de ayuda destino ve toda la conversación pública, con las respuestas del origen marcadas como copias; las
-  notas internas del origen solo las ve quien tenga un rol allí, y el motivo es lo que le llega.
+- La mesa de ayuda destino ve toda la conversación pública, con las respuestas del origen marcadas como copias, el
+  motivo y las notas internas que eligió el agente; las demás notas del origen solo las ve quien tenga un rol allí.
 - Las copias necesitan un método de mensaje sin eventos y la marca `copiedFrom`; ninguna proyección de primera
   respuesta, Slack ni regla puede tratarlas como mensajes nuevos.
 - Un cliente de widget o de API no recibe aviso, y el widget del origen solo le dice que la consulta pasó a otro equipo.
 - `ReceiveEmail` sigue un salto para `MOVED`; el resto del correo entrante no cambia.
 - Copiar los adjuntos multiplica su almacenamiento, como en la respuesta común; la retención sigue siendo por ticket.
-- ADR-0024 suma un motivo que no se restaura y un método de descarte propio; ADR-0085 suma un disparador, una variable y
-  una tercera regla precreada, con su migración hacia adelante.
-- Las reglas de oro se mantienen: el único aviso nuevo es un aviso del sistema de regla con variables permitidas (1, y
-  su lista en `CLAUDE.md` al aceptarse), no se copian notas internas (2), las respuestas pendientes y las derivaciones
+- ADR-0024 suma un motivo que no se restaura y un método de descarte propio; ADR-0085 suma dos disparadores, una variable y
+  dos reglas precreadas (la tercera y la cuarta), con una migración hacia adelante.
+- Las reglas de oro se mantienen: los dos avisos nuevos son avisos del sistema de regla con variables permitidas (1,
+  y su lista en `CLAUDE.md`), las notas internas copiadas siguen siendo `INTERNAL` y solo
+  cruzan las que elige el agente (2), las respuestas pendientes y las derivaciones
   abiertas bloquean (4 y 6), los eventos llevan solo ids (7).
 
 ## Alternativas consideradas
@@ -255,7 +314,11 @@ No se emiten eventos por cada mensaje copiado: el historial del ticket nuevo emp
   ticket trabajado; un método propio limita la excepción al movimiento.
 - **Enlazarlos con una relación de ADR-0076 o un vínculo de ADR-0066:** los dos exigen el mismo producto y la misma mesa
   de ayuda.
-- **Copiar también las notas internas:** pueden nombrar equipos y derivaciones de otro producto (regla de oro 2).
+- **Copiar todas las notas internas:** pueden nombrar equipos y derivaciones de otro producto, que la mesa de ayuda
+  destino no puede abrir, y cruzarían la frontera entre productos sin que nadie lo decida. Se descartó por la elección
+  del agente (§4).
+- **No copiar ninguna nota** (la versión del 2026-10-29): todo el contexto dependía del motivo. Se descartó el
+  2026-11-14.
 - **Copiar solo los mensajes del cliente:** la mesa de ayuda destino no sabría qué se le respondió ya al cliente.
 - **Fusionar con un ticket del destino:** sirve para duplicados; la fusión sigue en el backlog
   ([08](../08-roadmap.md)).
@@ -263,6 +326,9 @@ No se emiten eventos por cada mensaje copiado: el historial del ticket nuevo emp
   en la regla de oro 1, justo lo que ADR-0085 §6 reemplazó por reglas.
 - **El aviso como regla del producto de origen:** saldría del buzón de origen y la respuesta del cliente volvería al
   ticket descartado.
+
+- **Dividir y después mover el ticket dividido** (sin §10): funciona con lo demás de este ADR, pero deja tres tickets
+  para dos casos, uno de ellos descartado como `MOVED`, y copia el mensaje dos veces. Se descartó el 2026-11-14.
 
 ## Preguntas abiertas
 1. **Mover en lote** (edición masiva, ADR-0084) y mover desde Slack: fuera de esta versión.
