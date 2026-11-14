@@ -454,6 +454,9 @@ import zendesk --resync --files --organization <id|slug> --mapping <archivo> [--
   `attachmentsSkipped`.
 - **Se puede volver a correr:** un archivo que sigue sin estar disponible figura en `attachmentsSkipped` y la corrida
   siguiente lo vuelve a intentar. Una corrida después de otra completa no descarga nada.
+- **Hasta la 0.9.0, un archivo de un comentario cuyo autor no es nadie en Tasuke hacía fallar el ticket:** el ticket
+  figuraba como `failed` y no se guardaba ninguno de sus archivos. Desde la 0.9.1 se guardan: volver a correr
+  `--resync --files` después de actualizar los recupera.
 
 El informe es el de `--resync` con estos agregados: `files: true`; `counts.files`; en cada ticket, `files` (los archivos
 adjuntos agregados; `images` cuenta las imágenes en línea) y `commentsWithUntrackedFiles`; y `attachmentsAdded`, con el id

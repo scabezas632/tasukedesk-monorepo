@@ -12,6 +12,42 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.9.1 — sin publicar
+
+Corrige los archivos de Zendesk de los comentarios cuyo autor no es nadie en Tasuke: hacían fallar el ticket entero.
+Solo cambia la API: sin migraciones, sin variables nuevas y sin cambios en el panel ni en el chart.
+
+### Qué trae
+
+- **Se guardan los archivos de un comentario de autor importado** ([ADR-0078](adr/0078-importador-de-tickets-desde-zendesk.md)
+  §8, [ADR-0109](adr/0109-recuperacion-de-los-archivos-de-los-comentarios-importados-desde-zendesk.md)). Cuando el autor
+  de un comentario de Zendesk no corresponde a ningún agente ni contacto (por ejemplo, un agente que ya no está), su
+  archivo se guardaba con un identificador de quien lo subió que la base de datos rechaza. La transacción del ticket se
+  deshacía entera y el ticket quedaba `failed`. Pasaba con `import zendesk --resync --files` y también con la
+  importación (desde el panel o con `import zendesk`) de un ticket así. Ahora esos archivos se guardan con un
+  identificador fijo que significa «importado». Las filas ya guardadas no cambian.
+
+### Cambios que rompen
+
+Ninguno.
+
+### Actualizar desde 0.9.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)).
+
+- **Sin migraciones ni variables nuevas.** En Kubernetes se puede desplegar con `RollingUpdate`: la 0.9.1 no agrega
+  tipos de evento.
+- **Después de actualizar, volver a correr `import zendesk --resync --files`** con las mismas opciones
+  ([Importar tickets desde Zendesk](14-operacion/08-importar-tickets-desde-zendesk.md#recuperar-los-archivos-que-no-se-descargaron---files)).
+  Es seguro repetirla: toma los tickets que antes fallaron y no descarga lo que ya está. Si una pasada de importación
+  dejó tickets `failed` por esta causa, volver a correr la misma pasada los importa.
+- **Desde 0.8.2:** vale además lo de [«Actualizar desde 0.8.2»](#actualizar-desde-082) y sus «Cambios que rompen».
+
+### Limitaciones conocidas (0.9.1)
+
+- Siguen las [limitaciones de 0.9.0](#limitaciones-conocidas-090).
+
 ## 0.9.0 — 2026-11-13
 
 Publicada desde la etiqueta `v0.9.0` (commit `ea224d4f`). Las referencias de las imágenes y del chart están en
