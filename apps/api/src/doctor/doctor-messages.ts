@@ -17,6 +17,7 @@ export const CHECK_TITLES: Readonly<Record<DoctorCheck, string>> = {
   'sign-in': 'Ingreso de agentes',
   mailboxes: 'Casillas de correo',
   'public-url': 'Dirección pública',
+  widget: 'Widget',
 };
 
 type Text = (facts: Facts) => string;
@@ -75,6 +76,13 @@ export const NOTES = {
       `Casillas: ${show(f, 'connected')} conectadas, ${show(f, 'notConnected')} sin conectar, ${show(f, 'disconnected')} desconectadas (${show(f, 'readOnly')} en solo lectura). Se conectan en el panel: Organización › Casillas de correo.`,
   },
   GMAIL_NOT_CONFIGURED: { text: fixed('Sin cliente OAuth de Gmail (GMAIL_OAUTH_CLIENT_ID): el canal de correo está apagado y no hay casillas registradas.') },
+  WIDGET_BUNDLE_READY: {
+    text: (f) => {
+      const encodings = Array.isArray(f['encodings']) && f['encodings'].length > 0 ? `precomprimido (${show(f, 'encodings')})` : 'sin precomprimir';
+      const versioned = f['version'] === undefined ? 'sin la dirección versionada (falta TASUKE_VERSION con una versión publicada)' : `también en /v1/widget/${show(f, 'version')}/tasuke-widget.js`;
+      return `La API sirve el widget en /v1/widget/tasuke-widget.js desde ${show(f, 'directory')}, ${encodings}, y ${versioned}.`;
+    },
+  },
   SKIPPED_NO_DATABASE: { text: fixed('Omitido: necesita una conexión a MongoDB que funcione (ver MongoDB).') },
   SKIPPED_INVALID_CONFIGURATION: { text: fixed('Omitido: la configuración que necesita no es válida (ver Configuración).') },
 } as const satisfies Record<string, NoteMessage>;
@@ -208,6 +216,11 @@ export const PROBLEMS = {
     text: (f) => `${show(f, 'messages')} correos fallaron repetidamente al entrar en la última semana.`,
     cause: fixed('Cada uno falló 5 veces o más: queda (o quedará, pasados 15 minutos desde el primer intento) con la etiqueta Tasuke/Error en su casilla, sin crear ticket.'),
     fix: fixed('Búsquelos en Gmail con label:Tasuke/Error y el motivo en el log de la API (email_quarantined).'),
+  },
+  WIDGET_BUNDLE_MISSING: {
+    text: (f) => `No hay archivo del widget en ${show(f, 'directory')}: /v1/widget/tasuke-widget.js responde 404.`,
+    cause: fixed('La imagen no trae el archivo (una construcción solo de la API) o WIDGET_BUNDLE_DIR apunta a otra carpeta. La API funciona igual; solo las páginas que cargan el widget desde ella no lo muestran.'),
+    fix: fixed('Use la imagen publicada, que lo trae en /app/widget, o construya el widget (pnpm turbo run build --filter @tasuke/widget) y apunte WIDGET_BUNDLE_DIR a packages/widget/dist/served.'),
   },
   CHECK_TIMED_OUT: {
     text: fixed('La comprobación no terminó a tiempo y se abandonó.'),

@@ -8473,3 +8473,45 @@ export const publicWidgetLogoRead = async (productId: string,
 
   }
 );}
+
+
+
+export const getWidgetBundleStableUrl = () => {
+
+
+
+
+  return `/v1/widget/tasuke-widget.js`
+}
+
+export const widgetBundleStable = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<string> => {
+
+  return tasukeFetch<string>(getWidgetBundleStableUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getWidgetBundleVersionedUrl = (version: string,) => {
+
+
+
+
+  return `/v1/widget/${encodeURIComponent(String(version))}/tasuke-widget.js`
+}
+
+export const widgetBundleVersioned = async (version: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<string> => {
+
+  return tasukeFetch<string>(getWidgetBundleVersionedUrl(version),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}

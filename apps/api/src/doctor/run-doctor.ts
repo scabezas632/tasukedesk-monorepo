@@ -1,6 +1,10 @@
 import type { ProviderDiscovery } from '../identity/application/ports/provider-discovery.js';
+import type { WidgetBundle } from '../installation/application/ports/widget-bundle.js';
+import { parseWidgetBundleEnv } from '../installation/infrastructure/widget-bundle/widget-bundle.config.js';
+import type { WidgetBundleConfig } from '../installation/infrastructure/widget-bundle/widget-bundle.config.js';
 import type { Migration } from '../shared/infrastructure/migrations/migration.js';
 import type { Clock } from '../shared/kernel/clock.js';
+import type { Option } from '../shared/kernel/result.js';
 import { PROBE_TIMEOUT_MS } from '../ticketing/infrastructure/attachments/attachment-store.probe.js';
 import type { AttachmentStoreProbe } from '../ticketing/infrastructure/attachments/attachment-store.probe.js';
 import { attachmentStoreLabel } from '../ticketing/infrastructure/attachments/attachment-store.factory.js';
@@ -15,6 +19,7 @@ import { checkMigrations } from './checks/migrations.check.js';
 import { checkMongo, errorLabel } from './checks/mongo.check.js';
 import { checkPublicUrl } from './checks/public-url.check.js';
 import { checkSignInProviders } from './checks/sign-in-providers.check.js';
+import { checkWidgetBundle } from './checks/widget-bundle.check.js';
 import { DoctorStatus, finding } from './doctor-finding.js';
 import type { DoctorCheck, DoctorFinding } from './doctor-finding.js';
 import type { DoctorDatabase, MailboxCounts, MongoServerInfo, PublicUrlProbe } from './doctor-ports.js';
@@ -27,6 +32,8 @@ export interface DoctorAdapters {
   readonly discovery: ProviderDiscovery;
   readonly publicUrl: PublicUrlProbe;
   readonly clock: Clock;
+  /** ADR-0113 §3: the widget bundle of a directory, read as the API reads it at start (`loadWidgetBundle`). */
+  widgetBundle(directory: string): Option<WidgetBundle>;
   /** This build's data migrations (`MIGRATIONS`). */
   readonly migrations: readonly Migration[];
   readonly attachmentProbeTimeoutMs?: number;
@@ -86,6 +93,15 @@ async function savedGmailClient(
   return clientId === undefined ? undefined : { clientId, redirectUri };
 }
 
+/** The widget bundle's configuration, or `undefined` when `TASUKE_VERSION` is malformed (the configuration check names it). */
+function widgetBundleConfigOf(env: NodeJS.ProcessEnv): WidgetBundleConfig | undefined {
+  try {
+    return parseWidgetBundleEnv(env);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Every check of `doctor`, in order, read-only but for the probes the checks write and delete. A check that needs what an earlier one found broken (the
  * configuration, the database) is skipped, never run on a guess.
@@ -143,5 +159,7 @@ export async function runDoctor(env: NodeJS.ProcessEnv, adapters: DoctorAdapters
     })),
   );
   findings.push(...(await guarded('public-url', () => checkPublicUrl(config.publicUrl, adapters.publicUrl, adapters.clock))));
+  const widget = widgetBundleConfigOf(env);
+  findings.push(...(widget === undefined ? skipped('widget', 'SKIPPED_INVALID_CONFIGURATION') : await guarded('widget', () => checkWidgetBundle(widget, adapters.widgetBundle(widget.directory)))));
   return findings;
 }

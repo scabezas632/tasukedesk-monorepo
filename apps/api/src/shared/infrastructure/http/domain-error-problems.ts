@@ -51,6 +51,7 @@ import {
   TicketNotLinkableError,
   TicketNotUnlinkableError,
 } from '../../../escalations/domain/escalation.errors.js';
+import { WidgetBundleNotFoundError } from '../../../installation/domain/widget-bundle.errors.js';
 import { GmailClientMailboxesNotDisconnectedError, GmailClientManagedByEnvironmentError, GmailRedirectUriUnknownError, InvalidAttachmentRetentionDataError, InvalidGmailClientDataError } from '../../../installation/application/installation.errors.js';
 import { ConcurrencyError } from '../../kernel/domain-error.js';
 import { NotificationNotFoundError, NotificationsNotAllowedError } from '../../../notifications/domain/notification.errors.js';
@@ -384,6 +385,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [AnimatedWidgetLogoError, 422, 'Widget logo animated'],
   [InvalidWidgetLogoImageError, 422, 'Invalid widget logo image'],
   [WidgetLogoNotFoundError, 404, 'Widget logo not found'],
+  // ADR-0113: no bundle in the image, or a versioned URL of a version that does not run.
+  [WidgetBundleNotFoundError, 404, 'Widget bundle not found'],
   [SatisfactionReasonRemovalNotAllowedError, 422, 'Satisfaction reason removal not allowed'],
   [CustomerIssuerTakenError, 409, 'Customer issuer taken'],
   [ProductPrefixTakenError, 409, 'Product prefix taken'],

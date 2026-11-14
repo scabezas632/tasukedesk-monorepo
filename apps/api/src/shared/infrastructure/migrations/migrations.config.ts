@@ -1,4 +1,5 @@
 import { registerAs } from '@nestjs/config';
+import { parseAppVersion } from '../../../config/app-version.config.js';
 import { InvalidEnvironmentError } from '../../../config/env.js';
 
 export interface MigrationsConfig {
@@ -13,8 +14,6 @@ export interface MigrationsConfig {
   readonly appVersion?: string;
 }
 
-const VERSION = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/;
-
 function parseBoolean(env: NodeJS.ProcessEnv, variable: string, fallback: boolean): boolean {
   const raw = env[variable]?.trim() ?? '';
   if (raw === '') return fallback;
@@ -27,9 +26,8 @@ function parseBoolean(env: NodeJS.ProcessEnv, variable: string, fallback: boolea
 export function parseMigrationsEnv(env: NodeJS.ProcessEnv): MigrationsConfig {
   const autoRun = parseBoolean(env, 'MIGRATIONS_AUTO_RUN', true);
   const allowDowngrade = parseBoolean(env, 'MIGRATIONS_ALLOW_DOWNGRADE', false);
-  const version = env['TASUKE_VERSION']?.trim() ?? '';
-  if (version !== '' && !VERSION.test(version)) throw new InvalidEnvironmentError(['TASUKE_VERSION']);
-  return { autoRun, allowDowngrade, ...(version !== '' && { appVersion: version }) };
+  const version = parseAppVersion(env);
+  return { autoRun, allowDowngrade, ...(version !== undefined && { appVersion: version }) };
 }
 
 /** Typed `migrations` namespace. The factory runs when the app is created, so a bad value fails the boot. */

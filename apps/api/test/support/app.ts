@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import type { DynamicModule, Type } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
@@ -72,6 +73,8 @@ import type { InstallationGmailClient } from '../../src/email/infrastructure/gma
 import { metricsConfig } from '../../src/shared/infrastructure/metrics/metrics.config.js';
 import type { MetricsConfig } from '../../src/shared/infrastructure/metrics/metrics.config.js';
 import { INSTALLATION_ADDRESSES, INSTALLATION_DIAGNOSIS, INSTALLATION_RATE_LIMITER } from '../../src/installation/installation.tokens.js';
+import { widgetBundleConfig } from '../../src/installation/infrastructure/widget-bundle/widget-bundle.config.js';
+import type { WidgetBundleConfig } from '../../src/installation/infrastructure/widget-bundle/widget-bundle.config.js';
 
 export interface TestApp {
   readonly app: NestExpressApplication;
@@ -87,6 +90,9 @@ export interface TestApp {
 }
 
 /** The server secret of the session tokens in tests: fixed, so a token derived in one test app is the same in another. */
+/** A directory that never exists: the test app's widget bundle unless a test gives one. */
+const NO_WIDGET_BUNDLE: WidgetBundleConfig = { directory: fileURLToPath(new URL('./no-widget-bundle/', import.meta.url)) };
+
 export const TEST_SESSION_TOKEN_SECRET = Buffer.alloc(32, 0x5a);
 
 export interface TestAppOptions {
@@ -171,6 +177,11 @@ export interface TestAppOptions {
   readonly gmail?: Partial<GmailConfig>;
   /** The «Instalación» page (ADR-0052 §5): the diagnosis (default: none, never the real probes), `PUBLIC_URL` and the limit of its reads (default: none). */
   readonly installation?: { readonly diagnosis?: InstallationDiagnosis; readonly publicUrl?: string; readonly rateLimiter?: RateLimiter };
+  /**
+   * The widget bundle (ADR-0113: `WIDGET_BUNDLE_DIR`, `TASUKE_VERSION`). Left out: a directory that holds no bundle and no version, whatever the process
+   * environment holds or the machine has built, so the routes answer 404.
+   */
+  readonly widgetBundle?: WidgetBundleConfig;
   /** The operational metrics (`METRICS_*`, SP-14). Left out: off, whatever the process environment holds. Port 0 lets the system choose a free one. */
   readonly metrics?: Partial<MetricsConfig>;
   /**
@@ -244,6 +255,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(INSTALLATION_DIAGNOSIS).useValue(options.installation?.diagnosis ?? { run: () => Promise.resolve([]) });
   builder = builder.overrideProvider(INSTALLATION_RATE_LIMITER).useValue(options.installation?.rateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(INSTALLATION_ADDRESSES).useFactory({ factory: (client: InstallationGmailClient) => () => installationAddressesOf(options.installation?.publicUrl, client.current()), inject: [INSTALLATION_GMAIL_CLIENT] });
+  builder = builder.overrideProvider(widgetBundleConfig.KEY).useValue(options.widgetBundle ?? NO_WIDGET_BUNDLE);
   builder = builder.overrideProvider(metricsConfig.KEY).useValue({ enabled: false, host: '127.0.0.1', port: 0, ...options.metrics } satisfies MetricsConfig);
   if (options.clock !== undefined) builder = builder.overrideProvider(CLOCK).useValue(options.clock);
   if (options.ids !== undefined) builder = builder.overrideProvider(ID_GENERATOR).useValue(options.ids);

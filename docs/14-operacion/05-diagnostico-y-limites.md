@@ -36,6 +36,7 @@ helm test tasuke-desk -n tasuke --logs
 | Ingreso de agentes | El documento de descubrimiento de cada proveedor OIDC o Google, y las direcciones de retorno que hay que autorizar en su cliente OAuth |
 | Casillas de correo | Con el cliente OAuth de Gmail: su ID y la dirección de retorno que hay que autorizar en Google (`<PUBLIC_URL>/mailboxes/callback`), la clave maestra que sella el acceso, las casillas conectadas, sin conectar y desconectadas, y los correos que fallaron 5 veces o más al entrar en la última semana (en cuarentena, `Tasuke/Error`). Solo cuenta: nunca muestra una dirección |
 | Dirección pública | Que el nombre de `PUBLIC_URL` resuelva y que su certificado sea válido para ese nombre y no venza en menos de 14 días (se omite con `http://localhost`) |
+| Widget | Que la API tenga el archivo del widget que sirve en `/v1/widget/tasuke-widget.js` ([ADR-0113](../adr/0113-distribuir-el-widget-desde-la-api.md)), en `WIDGET_BUNDLE_DIR` (por defecto `/app/widget`, donde lo trae la imagen): sus formas precomprimidas y la versión de la dirección versionada. Sin el archivo es un aviso (`WIDGET_BUNDLE_MISSING`): la API funciona igual y esas rutas responden 404 |
 
 Cada problema trae un código estable (por ejemplo `MONGO_NOT_REPLICA_SET` o `PUBLIC_URL_CERT_INVALID`), su causa en una
 línea y qué hacer en otra. Una comprobación que depende de otra que falló se omite. La última línea es un resumen para

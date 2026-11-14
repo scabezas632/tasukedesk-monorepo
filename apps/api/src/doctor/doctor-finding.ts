@@ -8,7 +8,7 @@ export const DoctorStatus = {
 export type DoctorStatus = (typeof DoctorStatus)[keyof typeof DoctorStatus];
 
 /** The checks of `doctor`, in the order they run and print. */
-export const DOCTOR_CHECKS = ['configuration', 'secrets', 'mongodb', 'databases', 'migrations', 'clock', 'attachments', 'sign-in', 'mailboxes', 'public-url'] as const;
+export const DOCTOR_CHECKS = ['configuration', 'secrets', 'mongodb', 'databases', 'migrations', 'clock', 'attachments', 'sign-in', 'mailboxes', 'public-url', 'widget'] as const;
 export type DoctorCheck = (typeof DOCTOR_CHECKS)[number];
 
 /** A fact a finding shows the operator: names, counts, versions, addresses of the installation. Never a secret value (a key, a password, a connection string). */

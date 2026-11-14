@@ -16,5 +16,7 @@ export const INTEGRATION_SETTINGS = Symbol('IntegrationSettings');
 export const RETENTION_SETTINGS = Symbol('RetentionSettings');
 /** `SlackConnection` (ADR-0077 §8): whether the installation has a Slack app connected, provided by the Slack context (`SlackAppModule`). */
 export const SLACK_CONNECTION = Symbol('SlackConnection');
+/** `WidgetBundleSource` (ADR-0113 §3): the widget bundle read from `WIDGET_BUNDLE_DIR` at start (`FileWidgetBundleSource`). */
+export const WIDGET_BUNDLE_SOURCE = Symbol('WidgetBundleSource');
 /** `WidgetAppearanceSettings` (ADR-0107 §22): `widget_appearance_settings`, per organization (`WidgetAppearanceSettingsModule`, read by products too). */
 export const WIDGET_APPEARANCE_SETTINGS = Symbol('WidgetAppearanceSettings');

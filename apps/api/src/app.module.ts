@@ -31,6 +31,7 @@ import { NotificationsModule } from './notifications/notifications.module.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
 import { EmailModule } from './email/email.module.js';
 import { InstallationModule } from './installation/installation.module.js';
+import { WidgetBundleModule } from './installation/widget-bundle.module.js';
 import { SlackModule } from './slack/slack.module.js';
 import { McpModule } from './mcp/mcp.module.js';
 import { McpOAuthGateModule } from './mcp/mcp-oauth-gate.module.js';
@@ -71,6 +72,8 @@ import { AnalyticsModule } from './analytics/analytics.module.js';
     NotificationsModule,
     EmailModule,
     InstallationModule,
+    // ADR-0113: the widget bundle, served from the files of the image.
+    WidgetBundleModule,
     SlackModule,
     // ADR-0103 §1: the common read-only tool layer of the MCP server; its gates arrive in slices 2 and 3c.
     McpModule,

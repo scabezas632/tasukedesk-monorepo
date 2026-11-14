@@ -42309,6 +42309,137 @@
           "PublicWidgetLogo"
         ]
       }
+    },
+    "/v1/widget/tasuke-widget.js": {
+      "get": {
+        "operationId": "widgetBundleStable",
+        "parameters": [
+          {
+            "description": "br and gzip are served precompressed (br first); the file as it is otherwise",
+            "in": "header",
+            "name": "Accept-Encoding",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ETag of the bundle the browser holds: a 304 without a body while it is still current",
+            "in": "header",
+            "name": "If-None-Match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/javascript": {
+                "schema": {
+                  "description": "The widget bundle: one ES module with Lit and the SDK inside",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The widget bundle of the running version, with its ETag. 304 without a body when If-None-Match names it"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "WidgetBundle"
+        ]
+      }
+    },
+    "/v1/widget/{version}/tasuke-widget.js": {
+      "get": {
+        "operationId": "widgetBundleVersioned",
+        "parameters": [
+          {
+            "description": "The version that runs, as released (for example 0.10.0)",
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "br and gzip are served precompressed (br first); the file as it is otherwise",
+            "in": "header",
+            "name": "Accept-Encoding",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ETag of the bundle the browser holds: a 304 without a body while it is still current",
+            "in": "header",
+            "name": "If-None-Match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/javascript": {
+                "schema": {
+                  "description": "The widget bundle: one ES module with Lit and the SDK inside",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The widget bundle of that version, immutable. 304 without a body when If-None-Match names it"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "WidgetBundle"
+        ]
+      }
     }
   },
   "servers": [],

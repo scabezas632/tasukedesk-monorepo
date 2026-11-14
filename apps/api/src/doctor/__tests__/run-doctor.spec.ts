@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../test/fakes/fake-clock.js';
 import type { ProviderDiscovery } from '../../identity/application/ports/provider-discovery.js';
-import { Ok } from '../../shared/kernel/result.js';
+import { Ok, Some } from '../../shared/kernel/result.js';
 import { DOCTOR_CHECKS } from '../doctor-finding.js';
 import type { DoctorDatabase, MongoServerInfo, PublicUrlProbe } from '../doctor-ports.js';
 import { runDoctor } from '../run-doctor.js';
@@ -29,6 +29,7 @@ const adapters = (overrides: Partial<DoctorAdapters> = {}): DoctorAdapters => ({
   publicUrl,
   clock: new FakeClock(NOW),
   migrations: [],
+  widgetBundle: () => Some({ identity: new Uint8Array([1]), encoded: {}, hash: 'h' }),
   ...overrides,
 });
 

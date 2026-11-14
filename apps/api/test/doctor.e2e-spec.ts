@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import mongoose from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { inject } from 'vitest';
@@ -23,6 +24,8 @@ describe('doctor', () => {
     // Port-forward mode: no DNS or TLS to check, and a bridge provider: no discovery document to fetch.
     PUBLIC_URL: 'http://localhost:3001',
     AGENT_IDENTITY_PROVIDERS: JSON.stringify([{ name: 'products', issuer: 'http://localhost:4010', jwksUri: 'http://localhost:4010/jwks', audience: 'tasuke-agent' }]),
+    // ADR-0113 §3: a bundle where the image would carry it (the default /app/widget does not exist here).
+    WIDGET_BUNDLE_DIR: fileURLToPath(new URL('./support/widget-bundle/', import.meta.url)),
     ...generatedKeys(),
     ...overrides,
   });
@@ -60,6 +63,7 @@ describe('doctor', () => {
     expect(output).toContain('(MIGRATIONS_UP_TO_DATE)');
     expect(output).toContain('(ATTACHMENT_STORE_READY)');
     expect(output).toContain('(PUBLIC_URL_LOCAL)');
+    expect(output).toContain('(WIDGET_BUNDLE_READY)');
     expect(JSON.parse(output.trimEnd().split('\n').at(-1)?.replace('DOCTOR_SUMMARY ', '') ?? '')).toMatchObject({ status: 'ok', exitCode: 0 });
     expect(code).toBe(0);
     const connection = await mongoose.createConnection(uri).asPromise();
