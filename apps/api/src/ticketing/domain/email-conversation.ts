@@ -49,6 +49,16 @@ export class EmailConversation {
     return new EmailConversation({ id: input.ticketId, version: 0, participants: [], senderAuthenticated: true, threads: [] });
   }
 
+  /**
+   * ADR-0095 §4: the conversation of the ticket a move opened for this one's case. The participants and whether the sender was authenticated go with the case, so
+   * who may write by e-mail and who is in copy (ADR-0048 §4, §8) stay the same; the threads do not: they are the origin's mailbox's, and the first reply from the
+   * destination's mailbox starts its own. This conversation does not change.
+   */
+  copyFor(ticketId: string): EmailConversation {
+    if (!isCanonicalUuid(ticketId) || ticketId === this.state.id) throw new Error('A copied conversation belongs to another ticket'); // a bug of the caller
+    return new EmailConversation({ id: ticketId, version: 0, participants: [...this.state.participants], senderAuthenticated: this.state.senderAuthenticated, threads: [] });
+  }
+
   static fromSnapshot(snapshot: EmailConversationSnapshot): EmailConversation {
     return new EmailConversation({ ...snapshot, participants: [...snapshot.participants], threads: snapshot.threads.map((thread) => ({ ...thread })) });
   }

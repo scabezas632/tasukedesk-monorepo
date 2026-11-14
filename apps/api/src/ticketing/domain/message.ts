@@ -6,6 +6,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { checkMarkdownBody, documentOf, inlineReferencesOf, MAX_MARKDOWN_BODY, plainTextOf, plainTextWithoutReferencesOf, searchTextOf, imageMarkerLabelOf, withoutAttachmentReferences, withoutImageMarkers } from '../../shared/kernel/message-body.js';
 import type { InlineReferences, MessageBodyFormat } from '../../shared/kernel/message-body.js';
+import { characterCount } from '../../shared/kernel/text.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { cleanExternalId } from './ticket.js';
 import { isMessageVisibility, MessageVisibility } from './ticket-vocabulary.js';
@@ -362,6 +363,8 @@ export const REPLY_BOUNCED = 'ticketing.reply-bounced';
 
 /** Generous for an e-mail, small enough that a request cannot be used to fill the store. A limit of the model, not of a channel. */
 export const MAX_MESSAGE_BODY = 20_000;
+/** ADR-0095 §4 «Motivo»: the reason of a move, 1 to 2000 characters. */
+export const MAX_MOVE_REASON = 2000;
 
 const invalid = (field: ConstructorParameters<typeof InvalidMessageDataError>[0]): Result<never, InvalidMessageDataError> => Err(new InvalidMessageDataError(field));
 
@@ -552,6 +555,7 @@ export class Message extends AggregateRoot<string> {
     if (source.state.reply !== null && source.state.reply.status !== DeliveryStatus.SENT) return invalid('copiedFrom'); // the customer never received it
     const attachmentIds = [...(input.attachmentIds ?? [])];
     if (attachmentIds.length !== source.state.attachmentIds.length) return invalid('attachmentIds');
+    if (attachmentIds.some((attachmentId) => source.state.attachmentIds.includes(attachmentId))) return invalid('attachmentIds'); // each copy is a file of its own
     const copyOf = new Map(source.state.attachmentIds.map((attachmentId, index) => [attachmentId, attachmentIds[index] as string]));
     const body =
       source.state.bodyFormat === 'MARKDOWN' && attachmentIds.length > 0
@@ -568,6 +572,17 @@ export class Message extends AggregateRoot<string> {
     if (source.state.writtenByAgentId !== undefined) copied.state.writtenByAgentId = source.state.writtenByAgentId;
     copied.state.copiedFrom = { ticketId: source.state.ticketId, messageId: source.id };
     return Ok(copied);
+  }
+
+  /**
+   * ADR-0095 §4 «Motivo», §8: the reason an agent gave for moving a ticket to another product, kept as an INTERNAL plain note of theirs (golden rule 2) in the
+   * origin and in the new ticket, with the ids the use case chose. It records no event: `ticket-moved-to-product` names both notes, and no handler of a new note
+   * reacts to a move. Text a person typed: never in an event, a log line or the audit trail (golden rule 7).
+   */
+  static moveReasonNote(input: { readonly id: string; readonly ticketId: string; readonly agentId: string; readonly body: string }, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
+    if (!isCanonicalUuid(input.id)) return invalid('messageId');
+    if (input.body.trim() === '' || characterCount(input.body) > MAX_MOVE_REASON) return invalid('body');
+    return Message.create(MessageVisibility.INTERNAL, { ticketId: input.ticketId, body: input.body, author: { type: 'AGENT', id: input.agentId } }, input.id, ctx);
   }
 
   /**

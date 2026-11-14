@@ -260,6 +260,10 @@ export const TICKET_FOLLOW_UP_INDEX_KEY = { tenantId: 1, 'origin.kind': 1, 'orig
 TicketSchema.index(TICKET_FOLLOW_UP_INDEX_KEY, { unique: true, partialFilterExpression: { 'origin.kind': 'FOLLOW_UP' } });
 export const TICKET_SPLIT_INDEX_KEY = { tenantId: 1, 'origin.kind': 1, 'origin.ticketId': 1, 'origin.messageId': 1 } as const;
 TicketSchema.index(TICKET_SPLIT_INDEX_KEY, { unique: true, partialFilterExpression: { 'origin.kind': 'SPLIT' } });
+// ADR-0095 §9: a ticket is moved to another product at most once (it stays discarded as MOVED), so at most one ticket has it as its MOVE origin. Its own set of
+// fields (no `origin.kind` key), so a refusal of this key is never mistaken for the follow-up's, whose fields are the same set with the kind.
+export const TICKET_MOVE_INDEX_KEY = { tenantId: 1, 'origin.ticketId': 1 } as const;
+TicketSchema.index(TICKET_MOVE_INDEX_KEY, { unique: true, partialFilterExpression: { 'origin.kind': 'MOVE' } });
 // The list of tickets (docs/04 "Consultas"): the newest tickets of what an agent may see, in the order `(createdAt, _id)` descending, which no
 // write changes. Every index starts with the tenant (the chokepoint adds it to every query, ADR-0030) and ends in that order so that the planner reads in order and stops at the limit instead of sorting what it found.
 // By product (a supervisor's scope and the filter of a product), by owner team (an agent's scope, the queue of a team; ADR-0025: "los índices de

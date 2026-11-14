@@ -24,6 +24,13 @@ export class InMemoryCommonReplyRepository implements CommonReplyRepository {
     return Promise.resolve(this.rows.values().filter(holds).map((row) => CommonReply.fromSnapshot(row)));
   }
 
+  hasPreparingReplyFor(ticketId: string): Promise<boolean> {
+    const id = canonicalUuid(ticketId);
+    const holds = (row: CommonReplySnapshot): boolean =>
+      row.status === 'PREPARING' && row.tickets.some((ticket) => ticket.ticketId === id && (ticket.result.status === 'PENDING' || ticket.result.status === 'PREPARED'));
+    return Promise.resolve(id !== undefined && this.rows.values().some(holds));
+  }
+
   save(reply: CommonReply): Promise<Result<void, ConcurrencyError>> {
     const snapshot = reply.toSnapshot();
     const stored = this.rows.get(snapshot.id);

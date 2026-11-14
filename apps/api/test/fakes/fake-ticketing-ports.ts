@@ -15,6 +15,8 @@ import type { StatusDirectory } from '../../src/ticketing/application/ports/stat
 import type { ImportAgentDirectory, ImportedAgentMatch } from '../../src/ticketing/application/ports/import-agent.directory.js';
 import type { ImportMailboxDirectory } from '../../src/ticketing/application/ports/import-mailbox.directory.js';
 import type { ProductTeamDirectory } from '../../src/ticketing/application/ports/product-team.directory.js';
+import type { ProductExistenceDirectory } from '../../src/ticketing/application/ports/product-existence.directory.js';
+import type { ProductMailboxDirectory } from '../../src/ticketing/application/ports/product-mailbox.directory.js';
 import { SlaNoticeTasks } from '../../src/ticketing/application/sla-notice-tasks.js';
 import { TicketSlaKeeper } from '../../src/ticketing/application/ticket-sla-keeper.js';
 import type { Scheduler } from '../../src/shared/application/scheduler.js';
@@ -51,6 +53,38 @@ export class FakeProductIntakeDirectory implements ProductIntakeDirectory {
   intakeFor(productId: string): Promise<Option<ProductIntake>> {
     const intake = this.intakes.get(productId);
     return Promise.resolve(intake === undefined ? None : Some(intake));
+  }
+}
+
+/** The products of the organization, set by the test (ADR-0095 §2: a destination that is not one is "not found"). `asked` records every product asked about. */
+export class FakeProductExistenceDirectory implements ProductExistenceDirectory {
+  private readonly ids = new Set<string>();
+  readonly asked: string[] = [];
+
+  add(...productIds: readonly string[]): void {
+    for (const productId of productIds) this.ids.add(productId);
+  }
+
+  exists(productId: string): Promise<boolean> {
+    this.asked.push(productId);
+    return Promise.resolve(this.ids.has(productId));
+  }
+}
+
+/** The products with a connected support mailbox, set by the test (ADR-0095 §2: `DESTINATION_HAS_NO_MAILBOX`). */
+export class FakeProductMailboxDirectory implements ProductMailboxDirectory {
+  private readonly connected = new Set<string>();
+
+  connect(productId: string): void {
+    this.connected.add(productId);
+  }
+
+  disconnect(productId: string): void {
+    this.connected.delete(productId);
+  }
+
+  hasConnectedMailbox(productId: string): Promise<boolean> {
+    return Promise.resolve(this.connected.has(productId));
   }
 }
 

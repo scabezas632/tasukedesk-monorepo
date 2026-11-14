@@ -26,6 +26,8 @@ const valid = {
   'ticketing.ticket-unassigned': { ticketId: TICKET, productId: PRODUCT, from: AGENT },
   'ticketing.ticket-status-changed': { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'NEW', to: 'OPEN', workflowVersion: 2 },
   'ticketing.ticket-discarded': { ticketId: TICKET, productId: PRODUCT, reason: 'SPAM', previousStatusId: STATUS },
+  // ADR-0095 §8: a ticket was moved to another product: the two tickets, the two products and the two notes of the reason, by id only.
+  'ticketing.ticket-moved-to-product': { fromTicketId: TICKET, toTicketId: OTHER_TICKET, fromProductId: PRODUCT, toProductId: OTHER_PRODUCT, fromNoteId: MESSAGE, toNoteId: '00000000-0000-7000-8000-0000000000d2' },
   'ticketing.ticket-restored': { ticketId: TICKET, productId: PRODUCT, statusId: STATUS, workflowVersion: 2 },
   'ticketing.ticket-subject-changed': { ticketId: TICKET, productId: PRODUCT },
   'ticketing.ticket-priority-changed': { ticketId: TICKET, productId: PRODUCT, from: 'NORMAL', to: 'URGENT' },
@@ -125,6 +127,9 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     ['the mapping itself', 'ticketing.zendesk-import-setup-changed', { brands: { '1': { mailboxAddress: 'support@acme.example' } } }],
     ['a source outside the closed set', 'ticketing.zendesk-import-setup-changed', { source: 'API' }],
     ['a subdomain', 'ticketing.zendesk-import-finished', { subdomain: 'acme' }],
+    ['the reason of a move', 'ticketing.ticket-moved-to-product', { reason: 'Wrong product: this is billing' }],
+    ['the number of the new ticket of a move', 'ticketing.ticket-moved-to-product', { toTicketId: 'IBU-1042' }],
+    ['a move without the destination product', 'ticketing.ticket-moved-to-product', { toProductId: null }],
     ['an engine outside the closed set', 'ticketing.search-engine-chosen', { to: 'opensearch' }],
     ['an engine in upper case', 'ticketing.search-engine-chosen', { from: 'TEXT' }],
     ['the text of a search', 'ticketing.search-engine-chosen', { q: 'Jane Doe refund' }],

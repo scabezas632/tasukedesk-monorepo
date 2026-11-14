@@ -656,6 +656,22 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
         expectOk(await world.repository.save(split(MESSAGE_1, OTHER_FROM)));
       });
 
+      // ADR-0095 §9: a ticket is moved to another product at most once (it is discarded as MOVED for good): the store's key makes that hold under a race.
+      it('refuses a second ticket moved from the same ticket, writing nothing of it, but not one moved from another ticket', async () => {
+        const moved = (ticketId = FROM) => aTicket({ origin: { kind: 'MOVE', ticketId } });
+        const first = moved();
+        expectOk(await world.repository.save(first));
+        expect((await stored(first)).toSnapshot().origin).toEqual({ kind: 'MOVE', ticketId: FROM });
+        const rows = await world.outboxRows();
+        const rival = moved();
+        expect(expectErr(await world.repository.save(rival), TicketAlreadyExistsError).reason).toBe('MOVE');
+        expect((await world.repository.findById(rival.id)).isNone()).toBe(true);
+        expect(await world.outboxRows()).toBe(rows);
+        expectOk(await world.repository.save(moved(OTHER_FROM)));
+        expectOk(await world.repository.save(followUp(FROM))); // a follow-up and a split of the origin are other keys
+        expectOk(await world.repository.save(split(MESSAGE_1, FROM)));
+      });
+
       it('lets a follow-up and a split of the same ticket coexist, and each ticket have its own follow-up', async () => {
         expectOk(await world.repository.save(followUp(FROM)));
         expectOk(await world.repository.save(split(MESSAGE_1, FROM)));

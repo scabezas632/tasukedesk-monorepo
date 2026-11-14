@@ -17,7 +17,7 @@ import type { AssignedTicketPosition, EnteredStatusQuery, ExternalTicketKey, Ret
 import { TicketAlreadyExistsError } from '../../domain/ticketing.errors.js';
 import type { TicketOrigin, TicketPriority, TicketSource, TicketState } from '../../domain/ticket-vocabulary.js';
 import { DiscardReason, isDiscardReason, isImportSystem, PRIORITY_RANK, TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
-import { TICKET_EXTERNAL_ID_INDEX_KEY, TICKET_FOLLOW_UP_INDEX_KEY, TICKET_SPLIT_INDEX_KEY } from './ticket.schema.js';
+import { TICKET_EXTERNAL_ID_INDEX_KEY, TICKET_FOLLOW_UP_INDEX_KEY, TICKET_MOVE_INDEX_KEY, TICKET_SPLIT_INDEX_KEY } from './ticket.schema.js';
 import type { SlaClockDoc, TicketDoc } from './ticket.schema.js';
 
 const optionalId = (binary: TicketDoc['productId']): string | null => (binary === null ? null : fromBinary(binary));
@@ -324,6 +324,7 @@ export class MongoTicketRepository implements TicketRepository {
       if (isDuplicateKeyOn(error, ...(Object.keys(TICKET_EXTERNAL_ID_INDEX_KEY) as [string, string, string, string]))) return Err(new TicketAlreadyExistsError('EXTERNAL_ID'));
       if (isDuplicateKeyOn(error, ...(Object.keys(TICKET_FOLLOW_UP_INDEX_KEY) as [string, string, string]))) return Err(new TicketAlreadyExistsError('FOLLOW_UP'));
       if (isDuplicateKeyOn(error, ...(Object.keys(TICKET_SPLIT_INDEX_KEY) as [string, string, string, string]))) return Err(new TicketAlreadyExistsError('SPLIT'));
+      if (isDuplicateKeyOn(error, ...(Object.keys(TICKET_MOVE_INDEX_KEY) as [string, string]))) return Err(new TicketAlreadyExistsError('MOVE'));
       throw error;
     }
   }

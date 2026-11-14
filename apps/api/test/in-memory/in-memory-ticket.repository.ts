@@ -19,6 +19,8 @@ const sameFollowUp = (a: TicketSnapshot, b: TicketSnapshot): boolean => a.origin
 const sameSplit = (a: TicketSnapshot, b: TicketSnapshot): boolean =>
   a.origin?.kind === 'SPLIT' && b.origin?.kind === 'SPLIT' && a.origin.ticketId === b.origin.ticketId && a.origin.messageId === b.origin.messageId;
 
+const sameMove = (a: TicketSnapshot, b: TicketSnapshot): boolean => a.origin?.kind === 'MOVE' && b.origin?.kind === 'MOVE' && a.origin.ticketId === b.origin.ticketId;
+
 /** Same contract as the Mongo repository, including the number and the key of idempotent intake unique per tenant (ADR-0030) and the canonical spelling of ids. */
 export class InMemoryTicketRepository implements TicketRepository {
   private readonly rows = new TenantRows<TicketSnapshot>();
@@ -138,6 +140,7 @@ export class InMemoryTicketRepository implements TicketRepository {
     // The unique keys of a follow-up (one per ticket) and of a split (one per message of a ticket), as the partial indexes of the Mongo store say.
     if (others.some((r) => sameFollowUp(r, snapshot))) return Promise.resolve(Err(new TicketAlreadyExistsError('FOLLOW_UP')));
     if (others.some((r) => sameSplit(r, snapshot))) return Promise.resolve(Err(new TicketAlreadyExistsError('SPLIT')));
+    if (others.some((r) => sameMove(r, snapshot))) return Promise.resolve(Err(new TicketAlreadyExistsError('MOVE')));
     // A fault is a rejected promise, as a driver's error is, never an exception thrown before there is a promise.
     if (others.some((r) => r.number === snapshot.number)) return Promise.reject(new Error('E11000 duplicate key: ticket number'));
     this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });

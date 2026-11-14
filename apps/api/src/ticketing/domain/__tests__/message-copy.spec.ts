@@ -128,3 +128,58 @@ describe('Message.copyOf (a message of a moved ticket, copied into the new one, 
     expect(expectErr(Message.copyOf(customerMail(), input, moving()), InvalidMessageDataError).field).toBe(field);
   });
 });
+
+// T1 review advisory: a source with TWO files whose copies repeat an id must be refused, not mapped onto one copy.
+describe('Message.copyOf with several files (ADR-0095 §4)', () => {
+  const SECOND_FILE = '00000000-0000-7000-8000-0000000000f3';
+  const SECOND_COPY = '00000000-0000-7000-8000-0000000000f4';
+  const twoFiles = (): Message =>
+    Message.fromSnapshot(expectOk(Message.customerMessage({ ticketId: FROM_TICKET, productId: PRODUCT, contactId: CONTACT, body: 'Two screenshots', attachmentIds: [FILE, SECOND_FILE] }, written())).toSnapshot());
+
+  it('refuses a duplicated copy id for a source with two files, writing no copy', () => {
+    expect(expectErr(Message.copyOf(twoFiles(), { ticketId: TO_TICKET, attachmentIds: [FILE_COPY, FILE_COPY] }, moving()), InvalidMessageDataError).field).toBe('attachmentIds');
+  });
+
+  it('refuses a copy id that is one of the source files', () => {
+    expect(expectErr(Message.copyOf(twoFiles(), { ticketId: TO_TICKET, attachmentIds: [FILE_COPY, FILE] }, moving()), InvalidMessageDataError).field).toBe('attachmentIds');
+  });
+
+  it('maps each file to its own copy, in order', () => {
+    expect(expectOk(Message.copyOf(twoFiles(), { ticketId: TO_TICKET, attachmentIds: [FILE_COPY, SECOND_COPY] }, moving())).attachmentIds).toEqual([FILE_COPY, SECOND_COPY]);
+  });
+});
+
+// ADR-0095 §4 «Motivo»: the reason of a move is an internal note of the agent in each ticket; the move's own event names both, so the note announces nothing.
+describe('Message.moveReasonNote (ADR-0095 §4, §8)', () => {
+  const NOTE_ID = '00000000-0000-7000-8000-0000000000a9';
+
+  it('is an INTERNAL plain note of the agent, at the instant of the move, with the id the use case gave it, and records no event', () => {
+    const reason = expectOk(Message.moveReasonNote({ id: NOTE_ID, ticketId: TO_TICKET, agentId: AGENT, body: 'Wrong product: this is billing' }, moving()));
+    expect(reason.toSnapshot()).toEqual({
+      id: NOTE_ID,
+      version: 0,
+      ticketId: TO_TICKET,
+      visibility: 'INTERNAL',
+      author: { type: 'AGENT', id: AGENT },
+      body: 'Wrong product: this is billing',
+      bodyFormat: 'PLAIN',
+      createdAt: MOVED_AT,
+      reply: null,
+      attachmentIds: [],
+    });
+    expect(reason.peekEvents()).toEqual([]);
+  });
+
+  it.each([
+    ['an empty reason', { body: '   ' }, 'body'],
+    ['a reason longer than 2000 characters', { body: 'x'.repeat(2001) }, 'body'],
+    ['an id that is not one', { id: 'note-1' }, 'messageId'],
+    ['an agent that is not an id', { agentId: 'ada' }, 'authorId'],
+  ] as const)('refuses %s', (_, override, field) => {
+    expect(expectErr(Message.moveReasonNote({ id: NOTE_ID, ticketId: TO_TICKET, agentId: AGENT, body: 'Wrong product', ...override }, moving()), InvalidMessageDataError).field).toBe(field);
+  });
+
+  it('accepts exactly 2000 characters', () => {
+    expect(Message.moveReasonNote({ id: NOTE_ID, ticketId: TO_TICKET, agentId: AGENT, body: 'x'.repeat(2000) }, moving()).isOk()).toBe(true);
+  });
+});

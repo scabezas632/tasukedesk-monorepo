@@ -117,6 +117,12 @@ export const ticketingEventSchemas = {
   /** The ticket left the workflow for the system state `DISCARDED` (ADR-0024): why, and the status it was in. The customer is not told. */
   /** A ticket discarded from triage by the triage team (ADR-0018) had no product and no status: both are null. */
   'ticketing.ticket-discarded': z.strictObject({ ticketId: id, productId: id.nullable(), reason: discardReason, previousStatusId: id.nullable() }),
+  /**
+   * ADR-0095 §8: the help desk moved a ticket to another product. The origin (`fromTicketId`, discarded as MOVED) and the ticket it became (`toTicketId`, opened
+   * with the origin MOVE) with their products, and the internal notes of the reason in each (`fromNoteId`, `toNoteId`). Ids only: never the reason, a number or
+   * anything of the customer. It is what the destination's rules react to (ADR-0095 §6) and what joins the two tickets in the audit trail and their histories.
+   */
+  'ticketing.ticket-moved-to-product': z.strictObject({ fromTicketId: id, toTicketId: id, fromProductId: id, toProductId: id, fromNoteId: id, toNoteId: id }),
   /** A discarded ticket went back to a status: the one it had, or the product's default `NEW` when that one was archived since. */
   'ticketing.ticket-restored': z.strictObject({ ticketId: id, productId: id, statusId: id, workflowVersion }),
   /**

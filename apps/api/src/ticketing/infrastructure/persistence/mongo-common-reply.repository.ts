@@ -104,6 +104,17 @@ export class MongoCommonReplyRepository implements CommonReplyRepository {
     return docs.map(toAggregate);
   }
 
+  /** The filter repeats the one of the partial index that serves it (`PREPARING`), so the planner can use it. */
+  async hasPreparingReplyFor(ticketId: string): Promise<boolean> {
+    const id = canonicalUuid(ticketId);
+    if (id === undefined) return false; // BSON UUIDs would throw on it
+    const found = await this.replies.findOne(
+      { status: 'PREPARING', tickets: { $elemMatch: { ticketId: toBinary(id), status: { $in: ['PENDING', 'PREPARED'] } } } },
+      { projection: { _id: 1 } },
+    );
+    return found !== null;
+  }
+
   save(reply: CommonReply): Promise<Result<void, ConcurrencyError>> {
     return this.writer.saveAggregate(this.replies, reply, { aggregateType: AGGREGATE_TYPE, document: toDocument(reply.toSnapshot()) });
   }
