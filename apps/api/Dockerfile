@@ -25,9 +25,10 @@ FROM base AS build
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN --mount=type=cache,id=tasuke-pnpm-store,target=/pnpm/store pnpm fetch
 COPY . .
+# The widget is built here too (ADR-0113 §3): the API serves its bundle from a directory of files, never by importing the package.
 RUN --mount=type=cache,id=tasuke-pnpm-store,target=/pnpm/store \
-    pnpm install --offline --frozen-lockfile --filter "api..."
-RUN pnpm --filter "api..." run build
+    pnpm install --offline --frozen-lockfile --filter "api..." --filter "@tasuke/widget..."
+RUN pnpm --filter "api..." --filter "@tasuke/widget..." run build
 # A self-contained copy of the api package with production dependencies only (workspace packages included as built).
 RUN --mount=type=cache,id=tasuke-pnpm-store,target=/pnpm/store \
     pnpm --filter api deploy --prod --offline /out
@@ -42,6 +43,9 @@ WORKDIR /app
 COPY --from=build /out/package.json ./package.json
 COPY --from=build /out/node_modules ./node_modules
 COPY --from=build /repo/apps/api/dist ./dist
+# ADR-0113 §3: the widget bundle the API serves at /v1/widget/tasuke-widget.js (WIDGET_BUNDLE_DIR, default /app/widget), without its
+# sourceMappingURL line and precompressed (packages/widget/scripts/served-bundle.mjs). Read once at start; no map is served.
+COPY --from=build /repo/packages/widget/dist/served/tasuke-widget.js /repo/packages/widget/dist/served/tasuke-widget.js.gz /repo/packages/widget/dist/served/tasuke-widget.js.br ./widget/
 COPY --chmod=755 <<'EOF' /usr/local/bin/tasuke-entrypoint
 #!/bin/sh
 # Starts the role named by the first argument or by TASUKE_ROLE (default `api`). Any other command runs as given.
