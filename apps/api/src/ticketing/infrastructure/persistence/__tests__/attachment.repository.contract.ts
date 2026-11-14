@@ -78,7 +78,7 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
       const NEW_TICKET = '00000000-0000-7000-8000-0000000000a9';
       const COPIED_MESSAGE = '00000000-0000-7000-8000-0000000000d9';
       const copyOf = async (source: Attachment): Promise<Attachment> => {
-        const copy = expectOk(Attachment.copyOf(source, { id: `00000000-0000-7000-8000-${String((next += 1)).padStart(12, '0')}`, ticketId: NEW_TICKET, messageId: COPIED_MESSAGE }));
+        const copy = expectOk(Attachment.copyOf(source, { id: `00000000-0000-7000-8000-${String((next += 1)).padStart(12, '0')}`, ticketId: NEW_TICKET, messageId: COPIED_MESSAGE, copiedAt: new Date('2026-11-14T12:00:00.000Z') }));
         await world.repository.add(copy);
         return copy;
       };

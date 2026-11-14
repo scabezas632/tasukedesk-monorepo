@@ -254,7 +254,7 @@ export class MoveTicketToProduct {
       for (const [at, sourceAttachmentId] of source.attachmentIds.entries()) {
         const file = sources.get(sourceAttachmentId);
         if (file === undefined || file.toSnapshot().messageId !== source.id) continue; // not a file of that message: its thread does not show it either
-        const fileCopy = Attachment.copyOf(file, { id: attachmentIds[at] as string, ticketId: moved.id, messageId: id });
+        const fileCopy = Attachment.copyOf(file, { id: attachmentIds[at] as string, ticketId: moved.id, messageId: id, copiedAt: ctx.now });
         if (fileCopy.isErr()) return fileCopy;
         fileCopies.push(fileCopy.unwrap());
         if (fileCopy.unwrap().isCopying) files.push({ sourceAttachmentId, attachmentId: fileCopy.unwrap().id, messageId: id }); // an expired one has nothing to copy

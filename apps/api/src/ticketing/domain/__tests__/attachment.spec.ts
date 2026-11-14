@@ -298,9 +298,10 @@ describe('the copy of a file of a moved ticket (ADR-0095 §4)', () => {
     expectOk(file.expire(new Date('2026-11-01T00:00:00.000Z')));
     return file;
   };
-  const copyOf = (source: Attachment): Attachment => expectOk(Attachment.copyOf(source, { id: COPY, ticketId: NEW_TICKET, messageId: COPIED_MESSAGE }));
+  const COPIED_AT = new Date('2026-11-14T12:00:00.000Z');
+  const copyOf = (source: Attachment): Attachment => expectOk(Attachment.copyOf(source, { id: COPY, ticketId: NEW_TICKET, messageId: COPIED_MESSAGE, copiedAt: COPIED_AT }));
 
-  it('is COPYING, on the new ticket and its copied message, with the facts of its source and the instant it was uploaded', () => {
+  it('is COPYING, on the new ticket and its copied message, with the facts of its source and the copy instant as its upload (ADR-0076 §4)', () => {
     const source = linked({ scanStatus: ScanStatus.CLEAN });
     const copy = copyOf(source);
     expect(copy.toSnapshot()).toEqual({
@@ -309,7 +310,9 @@ describe('the copy of a file of a moved ticket (ADR-0095 §4)', () => {
       ticketId: NEW_TICKET,
       messageId: COPIED_MESSAGE,
       state: AttachmentState.COPYING,
+      uploadedAt: COPIED_AT,
     });
+    expect(source.toSnapshot().uploadedAt).not.toEqual(COPIED_AT);
     expect(copy.isCopying).toBe(true);
   });
 
@@ -336,12 +339,12 @@ describe('the copy of a file of a moved ticket (ADR-0095 §4)', () => {
 
   it('copies a file that is itself still being copied (a ticket moved twice), but never a pending upload', () => {
     expect(copyOf(copyOf(linked())).isCopying).toBe(true);
-    expectErr(Attachment.copyOf(expectOk(upload()), { id: COPY, ticketId: NEW_TICKET, messageId: COPIED_MESSAGE }), AttachmentNotAvailableError);
+    expectErr(Attachment.copyOf(expectOk(upload()), { id: COPY, ticketId: NEW_TICKET, messageId: COPIED_MESSAGE, copiedAt: COPIED_AT }), AttachmentNotAvailableError);
   });
 
   it('refuses ids that are not ids', () => {
-    expectErr(Attachment.copyOf(linked(), { id: 'nope', ticketId: NEW_TICKET, messageId: COPIED_MESSAGE }), InvalidAttachmentError);
-    expectErr(Attachment.copyOf(linked(), { id: COPY, ticketId: NEW_TICKET, messageId: 'nope' }), InvalidAttachmentError);
+    expectErr(Attachment.copyOf(linked(), { id: 'nope', ticketId: NEW_TICKET, messageId: COPIED_MESSAGE, copiedAt: COPIED_AT }), InvalidAttachmentError);
+    expectErr(Attachment.copyOf(linked(), { id: COPY, ticketId: NEW_TICKET, messageId: 'nope', copiedAt: COPIED_AT }), InvalidAttachmentError);
   });
 
   it('is not available (never served, sent nor linked) until its bytes are copied, then LINKED like any file of a message', () => {

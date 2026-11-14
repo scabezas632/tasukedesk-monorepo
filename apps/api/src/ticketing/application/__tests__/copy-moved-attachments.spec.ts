@@ -46,7 +46,7 @@ describe('CopyMovedAttachments (ADR-0095 §4)', () => {
     expectOk(source.linkTo(SOURCE_MESSAGE, { ticketId: ORIGIN, agentId: ADA }));
     await attachments.add(source);
     if (bytes !== null) await store.put({ tenantId: TEST_TENANT_ID, attachmentId: source.id }, [bytes], { contentType: 'application/pdf' });
-    const copy = expectOk(Attachment.copyOf(source, { id: id(), ticketId: toTicketId, messageId: COPIED_MESSAGE }));
+    const copy = expectOk(Attachment.copyOf(source, { id: id(), ticketId: toTicketId, messageId: COPIED_MESSAGE, copiedAt: NOW }));
     await attachments.add(copy);
     return { source, copy };
   };
@@ -118,7 +118,7 @@ describe('CopyMovedAttachments (ADR-0095 §4)', () => {
 
   it('waits for a source that is itself still being copied (a ticket moved twice), copying the others meanwhile', async () => {
     const first = await fileAndCopy();
-    const twice = expectOk(Attachment.copyOf(first.copy, { id: id(), ticketId: THIRD, messageId: COPIED_MESSAGE }));
+    const twice = expectOk(Attachment.copyOf(first.copy, { id: id(), ticketId: THIRD, messageId: COPIED_MESSAGE, copiedAt: NOW }));
     await attachments.add(twice);
     const other = await fileAndCopy(BYTES, THIRD);
     const payload: CopyMovedAttachmentsPayload = {
@@ -137,13 +137,90 @@ describe('CopyMovedAttachments (ADR-0095 §4)', () => {
     expect(await bytesOf(twice.id)).toBe(BYTES.toString());
   });
 
-  it('throws (the scheduler retries) when the store fails or keeps bytes that do not match the source, leaving the copy COPYING', async () => {
+  it('throws (the scheduler retries) before the last attempt when the store fails or keeps bytes that do not match the source, leaving the copy COPYING', async () => {
     const pair = await fileAndCopy();
     vi.spyOn(store, 'put').mockRejectedValueOnce(new Error('S3 is down'));
     await expect(copyFiles.execute(TEST_TENANT_ID, payloadOf(pair))).rejects.toThrow('S3 is down');
     vi.spyOn(store, 'put').mockResolvedValueOnce({ size: 1, sha256: SHA });
     await expect(copyFiles.execute(TEST_TENANT_ID, payloadOf(pair))).rejects.toThrow();
     expect((await stateOf(pair.copy.id)).state).toBe(AttachmentState.COPYING);
+  });
+
+  describe('never leaves a copy COPYING for good', () => {
+    const LAST = { lastAttempt: true } as const;
+    const writingWrongBytes = (): void => {
+      const put = store.put.bind(store);
+      vi.spyOn(store, 'put').mockImplementation(async (key, content, options) => {
+        await put(key, content, options);
+        return { size: 1, sha256: SHA }; // a broken store: bytes that do not match the source
+      });
+    };
+
+    it('expires, on the last attempt, a copy the store keeps failing, and still copies the others', async () => {
+      const failing = await fileAndCopy();
+      const kept = await fileAndCopy();
+      const put = store.put.bind(store);
+      vi.spyOn(store, 'put').mockImplementation((key, content, options) => (key.attachmentId === failing.copy.id ? Promise.reject(new Error('S3 is down')) : put(key, content, options)));
+      await expect(copyFiles.execute(TEST_TENANT_ID, payloadOf(failing, kept))).rejects.toThrow('S3 is down');
+      expect((await stateOf(failing.copy.id)).state).toBe(AttachmentState.COPYING);
+      expect((await stateOf(kept.copy.id)).state).toBe(AttachmentState.LINKED); // a failing file never holds back the others
+      expect(await copyFiles.execute(TEST_TENANT_ID, payloadOf(failing, kept), LAST)).toEqual(TaskOutcome.completed());
+      expect(await stateOf(failing.copy.id)).toMatchObject({ state: AttachmentState.EXPIRED, filename: null, sha256: null, expiredAt: NOW });
+      expect(logger.warnings).toContainEqual({ event: 'moved_attachment_copy_given_up', fields: { attachmentId: failing.copy.id, ticketId: MOVED } });
+    });
+
+    it('expires, on the last attempt, a copy whose bytes keep not matching the source, and deletes what it wrote', async () => {
+      const pair = await fileAndCopy();
+      writingWrongBytes();
+      await expect(copyFiles.execute(TEST_TENANT_ID, payloadOf(pair))).rejects.toThrow();
+      expect((await stateOf(pair.copy.id)).state).toBe(AttachmentState.COPYING);
+      expect(await copyFiles.execute(TEST_TENANT_ID, payloadOf(pair), LAST)).toEqual(TaskOutcome.completed());
+      expect((await stateOf(pair.copy.id)).state).toBe(AttachmentState.EXPIRED);
+      expect(await bytesOf(pair.copy.id)).toBeUndefined();
+      expect(await bytesOf(pair.source.id)).toBe(BYTES.toString());
+    });
+
+    it('expires, on the last attempt, a copy whose source is a copy still COPYING (its own task gave up), instead of waiting for good', async () => {
+      const first = await fileAndCopy();
+      const twice = expectOk(Attachment.copyOf(first.copy, { id: id(), ticketId: THIRD, messageId: COPIED_MESSAGE, copiedAt: NOW }));
+      await attachments.add(twice);
+      const payload: CopyMovedAttachmentsPayload = { fromTicketId: MOVED, toTicketId: THIRD, copies: [{ sourceAttachmentId: first.copy.id, attachmentId: twice.id, messageId: COPIED_MESSAGE }] };
+      expect((await copyFiles.execute(TEST_TENANT_ID, payload)).kind).toBe('RETRY');
+      expect(await copyFiles.execute(TEST_TENANT_ID, payload, LAST)).toEqual(TaskOutcome.completed());
+      expect((await stateOf(twice.id)).state).toBe(AttachmentState.EXPIRED);
+      expect((await stateOf(first.copy.id)).state).toBe(AttachmentState.COPYING); // its own task decides it
+    });
+
+    it('expires the copy of a source whose own task gave up on it (EXPIRED), without waiting', async () => {
+      const first = await fileAndCopy();
+      const twice = expectOk(Attachment.copyOf(first.copy, { id: id(), ticketId: THIRD, messageId: COPIED_MESSAGE, copiedAt: NOW }));
+      await attachments.add(twice);
+      const failing = vi.spyOn(store, 'put').mockRejectedValue(new Error('S3 is down'));
+      expect(await copyFiles.execute(TEST_TENANT_ID, payloadOf(first), LAST)).toEqual(TaskOutcome.completed());
+      failing.mockRestore();
+      const payload: CopyMovedAttachmentsPayload = { fromTicketId: MOVED, toTicketId: THIRD, copies: [{ sourceAttachmentId: first.copy.id, attachmentId: twice.id, messageId: COPIED_MESSAGE }] };
+      expect(await copyFiles.execute(TEST_TENANT_ID, payload)).toEqual(TaskOutcome.completed());
+      expect((await stateOf(twice.id)).state).toBe(AttachmentState.EXPIRED);
+    });
+
+    it('deletes the bytes an earlier run wrote under a copy it then expires, and the bytes of the run that gives up', async () => {
+      const earlier = await fileAndCopy(null);
+      await store.put({ tenantId: TEST_TENANT_ID, attachmentId: earlier.copy.id }, [BYTES], { contentType: 'application/pdf' }); // a run that died after writing
+      expect(await copyFiles.execute(TEST_TENANT_ID, payloadOf(earlier))).toEqual(TaskOutcome.completed());
+      expect((await stateOf(earlier.copy.id)).state).toBe(AttachmentState.EXPIRED);
+      expect(await bytesOf(earlier.copy.id)).toBeUndefined();
+      expect(store.deleted).toContainEqual({ tenantId: TEST_TENANT_ID, attachmentId: earlier.copy.id });
+    });
+
+    it('keeps a copy COPYING while the bytes under it cannot be deleted, and expires it anyway on the last attempt', async () => {
+      const pair = await fileAndCopy(null);
+      vi.spyOn(store, 'delete').mockRejectedValue(new Error('S3 is down'));
+      await expect(copyFiles.execute(TEST_TENANT_ID, payloadOf(pair))).rejects.toThrow('S3 is down');
+      expect((await stateOf(pair.copy.id)).state).toBe(AttachmentState.COPYING);
+      expect(await copyFiles.execute(TEST_TENANT_ID, payloadOf(pair), LAST)).toEqual(TaskOutcome.completed());
+      expect((await stateOf(pair.copy.id)).state).toBe(AttachmentState.EXPIRED);
+      expect(logger.warnings).toContainEqual({ event: 'moved_attachment_copy_bytes_left', fields: { attachmentId: pair.copy.id } });
+    });
   });
 
   it('skips a copy that does not exist or is not on the ticket and message of the task', async () => {

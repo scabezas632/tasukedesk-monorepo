@@ -208,15 +208,15 @@ export class Attachment {
 
   /**
    * ADR-0095 §4: the file of the new ticket a move makes from `source`, a file of a message it copies, on the copy `messageId` of that message: its own id
-   * and ticket, the facts and the upload instant of its source (the retention counts as for its source, by its own ticket, ADR-0072 §6), `COPYING` until a
-   * scheduler task copies the bytes. A source that expired gives a copy already expired; one that is still being copied (a ticket moved twice) a copy that
+   * and ticket, the facts of its source, `COPYING` until a scheduler task copies the bytes. Its `uploadedAt` is `copiedAt`, the move: in `UPLOADED` mode its
+   * retention counts from the copy, as for any file a ticket gets (precedent ADR-0076 §4), by its own ticket (ADR-0072 §6). A source that expired gives a copy already expired; one that is still being copied (a ticket moved twice) a copy that
    * waits for it. Never a pending upload, which belongs to no message. The uploader type, the product and the import id are its source's, not the copy's.
    */
-  static copyOf(source: Attachment, into: { readonly id: string; readonly ticketId: string; readonly messageId: string }): Result<Attachment, InvalidAttachmentError | AttachmentNotAvailableError> {
+  static copyOf(source: Attachment, into: { readonly id: string; readonly ticketId: string; readonly messageId: string; readonly copiedAt: Date }): Result<Attachment, InvalidAttachmentError | AttachmentNotAvailableError> {
     if (!isCanonicalUuid(into.id) || !isCanonicalUuid(into.ticketId) || !isCanonicalUuid(into.messageId)) return Err(new InvalidAttachmentError('ID'));
     const s = source.state;
     if (s.state === AttachmentState.PENDING || s.state === AttachmentState.DELETING) return Err(new AttachmentNotAvailableError());
-    const placed = { ...s, id: into.id, ticketId: into.ticketId, messageId: into.messageId };
+    const placed = { ...s, id: into.id, ticketId: into.ticketId, messageId: into.messageId, uploadedAt: new Date(into.copiedAt) };
     delete placed.uploaderType;
     delete placed.productId;
     delete placed.externalId;

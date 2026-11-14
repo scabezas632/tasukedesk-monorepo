@@ -300,13 +300,13 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
       expect(JSON.stringify(scheduler.tasks)).not.toMatch(/Jane|invoice|Duplicated|Wrong product/);
     });
 
-    it('writes the copy of every copied file COPYING on the new ticket and its copied message, with the facts of its source, in the same unit of work', async () => {
+    it('writes the copy of every copied file COPYING on the new ticket and its copied message, with the facts of its source and the move as its upload (ADR-0076 §4), in the same unit of work', async () => {
       const { ticketId } = expectOk(await run({ noteIds: [note.id] }));
       const thread = await messages.findByTicket(ticketId);
       const [questionCopy, noteCopy] = [thread[0], thread[1]];
       const copies = await attachments.findByMessages([questionCopy?.id ?? '', noteCopy?.id ?? '']);
       expect(copies.map((file) => file.toSnapshot())).toEqual([
-        expect.objectContaining({ id: questionCopy?.attachmentIds[0], ticketId, messageId: questionCopy?.id, state: AttachmentState.COPYING, filename: 'Factura Jane.pdf', uploadedBy: JANE, uploadedAt: OPENED_AT, scanStatus: 'CLEAN' }),
+        expect.objectContaining({ id: questionCopy?.attachmentIds[0], ticketId, messageId: questionCopy?.id, state: AttachmentState.COPYING, filename: 'Factura Jane.pdf', uploadedBy: JANE, uploadedAt: MOVED_AT, scanStatus: 'CLEAN' }),
         expect.objectContaining({ id: noteCopy?.attachmentIds[0], ticketId, messageId: noteCopy?.id, state: AttachmentState.COPYING, filename: 'captura.pdf', uploadedBy: ADA }),
       ]);
       expect((await attachments.findByIds([FILE, NOTE_FILE])).map((file) => file.toSnapshot().state)).toEqual([AttachmentState.LINKED, AttachmentState.LINKED]); // the origin keeps its own
