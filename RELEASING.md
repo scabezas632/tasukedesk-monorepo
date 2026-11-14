@@ -65,7 +65,11 @@ move or reuse a tag that already published images.
 
 ## Release notes
 
-Create a GitHub release for the tag (`gh release create v1.4.2 --notes-file notes.md`, or the web UI) with:
+Create a GitHub release for the tag (`gh release create v1.4.2 --notes-file notes.md`, or the web UI), then attach the
+widget files (ADR-0113): the run uploads them as the artifact `tasuke-widget-<version>` and its summary prints the two
+commands, `gh run download <run id> -n tasuke-widget-1.4.2 -D tasuke-widget-1.4.2` and
+`gh release upload v1.4.2 tasuke-widget-1.4.2/tasuke-widget.js tasuke-widget-1.4.2/tasuke-widget.js.sha384 tasuke-widget-1.4.2/tasuke-widget.js.map`.
+The `.sha384` holds the `integrity` value for pinning the versioned URL. The notes have:
 
 - **Summary** of user-visible changes, grouped by area.
 - **Upgrade notes**: new or changed variables in `api.env`, `panel.env`, `.env` and the chart values; manual steps,
