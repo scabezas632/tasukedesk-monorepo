@@ -168,7 +168,7 @@ describe('DiscardTicket (ADR-0024: members of the owner team, a product ticket i
   });
 
   describe('what the ticket must be (ADR-0024)', () => {
-    it.each([['spam'], ['OTHER'], [''], ['SPAM ']])('refuses the reason %j: it is one of three, as written', async (reason) => {
+    it.each([['spam'], ['OTHER'], [''], ['SPAM '], ['MOVED']])('refuses the reason %j: it is one of three, as written (MOVED is a move\'s alone, ADR-0095 §3)', async (reason) => {
       expect(expectErr(await run(ada, reason), InvalidTicketDataError).field).toBe('reason');
       await unchanged();
     });

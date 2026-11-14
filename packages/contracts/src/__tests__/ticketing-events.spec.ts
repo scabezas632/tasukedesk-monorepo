@@ -169,6 +169,10 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
       expect(schema.safeParse({ ...opened, originKind: null, originTicketId: null, originMessageId: null }).success).toBe(true);
     });
 
+    it('accepts a ticket opened by moving another one to this product, by id (ADR-0095 §4, §8)', () => {
+      expect(schema.safeParse({ ...opened, originKind: 'MOVE', originTicketId: FROM_TICKET, originMessageId: null }).success).toBe(true);
+    });
+
     // The outbox mapper validates an event again when it is read to be dispatched: one persisted before ADR-0035 has no such keys and must still pass.
     it('still accepts the payload of an event written before the origin existed', () => {
       expect(schema.safeParse(opened).success).toBe(true);
@@ -266,7 +270,7 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     const schema = ticketingEventSchemas['ticketing.ticket-discarded'];
     const event = valid['ticketing.ticket-discarded'];
 
-    it.each([['SPAM'], ['AUTOMATED'], ['NOT_SUPPORT']])('takes the reason %s', (reason) => {
+    it.each([['SPAM'], ['AUTOMATED'], ['NOT_SUPPORT'], ['MOVED']])('takes the reason %s (MOVED: ADR-0095 §3)', (reason) => {
       expect(schema.safeParse({ ...event, reason }).success).toBe(true);
     });
 

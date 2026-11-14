@@ -189,6 +189,13 @@ describe('RestoreDiscardedTicket (ADR-0024: the same people, within 30 days, bac
       expect(expectErr(await run(ada), TicketNotRestorableError).reason).toBe('NOT_DISCARDED');
     });
 
+    // ADR-0095 §3: the case lives on in the ticket it was moved to; restoring the origin would make two live tickets of one case.
+    it('refuses a ticket moved to another product, writing nothing', async () => {
+      ticketId = await store({ state: { type: 'DISCARDED', reason: 'MOVED', discardedAt: DISCARDED_AT, previous: { statusId: HAD, statusCategory: 'OPEN', workflowVersion: 3 }, movedToTicketId: '00000000-0000-7000-8000-0000000000f9' } });
+      expect(expectErr(await run(ada), TicketNotRestorableError).reason).toBe('MOVED');
+      await stillDiscarded();
+    });
+
     it('refuses to restore it twice', async () => {
       expectOk(await run(ada));
       expect(expectErr(await run(ada), TicketNotRestorableError).reason).toBe('NOT_DISCARDED');

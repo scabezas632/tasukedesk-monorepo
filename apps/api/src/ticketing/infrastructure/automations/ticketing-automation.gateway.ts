@@ -78,10 +78,19 @@ export function automationNoteIdOf(triggerEventId: string, ruleId: string, actio
 /** The key of a rule's run on an event: a UUID derived from both, the same on every delivery of the event. */
 export const automationNoticeKeyOf = (eventId: string, ruleId: string): string => derivedUuid('automation-customer-notice', `${eventId}:${ruleId}`);
 
-/** Where the ticket came from (ADR-0085 §2): imported (ADR-0078), split out of a message or a follow-up (ADR-0035), else a new request. */
+/** Where the ticket came from (ADR-0085 §2): imported (ADR-0078), split out of a message or a follow-up (ADR-0035), opened by a move (ADR-0095 §4), else a new request. */
 const originOf = (ticket: TicketSnapshot): AutomationOrigin => {
   if (ticket.importedFrom !== undefined) return 'IMPORTED';
-  return ticket.origin?.kind ?? 'NEW';
+  const kind = ticket.origin?.kind;
+  switch (kind) {
+    case undefined:
+      return 'NEW';
+    case 'MOVE':
+      return 'MOVED';
+    case 'FOLLOW_UP':
+    case 'SPLIT':
+      return kind;
+  }
 };
 
 /** A refusal is an outcome; a conflicting write is not: thrown, so the whole event is handled again on the ticket as it is now. */

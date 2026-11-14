@@ -6,7 +6,7 @@ import type { MarkdownBodyRejection } from '../../shared/kernel/message-body.js'
 /** A field of a ticket that the model refuses. Only its name travels: the value may be personal data. */
 export type TicketField =
   | 'number' | 'productId' | 'ownerTeamId' | 'statusId' | 'workflowVersion' | 'priority' | 'topicId' | 'source' | 'externalId' | 'contactId' | 'contact' | 'assigneeId' | 'messageId' | 'statusCategory' | 'reason' | 'origin' | 'subject' | 'companyId' | 'includeOtherOpenTickets'
-  | 'importedFrom' | 'createdAt' | 'statusChangedAt' | 'lastMessageAt' | 'messageCount' | 'ticketIds' | 'mainTicketId' | 'tagIds';
+  | 'importedFrom' | 'createdAt' | 'statusChangedAt' | 'lastMessageAt' | 'messageCount' | 'ticketIds' | 'mainTicketId' | 'tagIds' | 'movedToTicketId';
 
 export class InvalidTicketDataError extends DomainError {
   readonly code = 'INVALID_TICKET_DATA';
@@ -31,7 +31,7 @@ export class TicketAlreadyExistsError extends DomainError {
 export class InvalidMessageDataError extends DomainError {
   readonly code = 'INVALID_MESSAGE_DATA';
   /** Only the name of the field: the body is whatever a person typed. */
-  constructor(readonly field: 'body' | 'ticketId' | 'productId' | 'authorId' | 'messageId' | 'sendAt' | 'attachmentIds' | 'email' | 'visibility' | 'author' | 'createdAt' | 'externalId' | 'knownMessageIds' | 'writtenByAgentId') {
+  constructor(readonly field: 'body' | 'ticketId' | 'productId' | 'authorId' | 'messageId' | 'sendAt' | 'attachmentIds' | 'email' | 'visibility' | 'author' | 'createdAt' | 'externalId' | 'knownMessageIds' | 'writtenByAgentId' | 'copiedFrom') {
     super(`Invalid message data: ${field}`, { problemField: { field } });
   }
 }
@@ -144,6 +144,18 @@ export class TicketNotDiscardableError extends DomainError {
   }
 }
 
+/**
+ * ADR-0095 §2: a ticket moves to another product only while it is open work, in a status of category NEW, OPEN, WAITING_CUSTOMER or ON_HOLD. A ticket in triage
+ * is classified into the right product instead (`PENDING_TRIAGE`), a discarded one is out of the work (`DISCARDED`, a moved one too) and a SOLVED or CLOSED one
+ * is a finished case (`SOLVED`, `CLOSED`). A fixed code, never a value.
+ */
+export class TicketNotMovableError extends DomainError {
+  readonly code = 'TICKET_NOT_MOVABLE';
+  constructor(readonly reason: 'PENDING_TRIAGE' | 'DISCARDED' | 'SOLVED' | 'CLOSED') {
+    super(`The ticket cannot be moved to another product: ${reason}`);
+  }
+}
+
 /** An agent splits a ticket they may add an internal note to (ADR-0035 section 5): the customer who owns it knows it exists, so they are refused instead of told "not found". */
 export class SplitNotAllowedError extends DomainError {
   readonly code = 'SPLIT_NOT_ALLOWED';
@@ -191,10 +203,13 @@ export class TicketNotReopenableError extends DomainError {
   }
 }
 
-/** Only a discarded ticket is restored (`NOT_DISCARDED`), and only within 30 days of the discard (`WINDOW_EXPIRED`, ADR-0024). */
+/**
+ * Only a discarded ticket is restored (`NOT_DISCARDED`), and only within 30 days of the discard (`WINDOW_EXPIRED`, ADR-0024). A ticket moved to another product
+ * never is (`MOVED`, ADR-0095 §3): its case lives on in the ticket it became, and there are never two live tickets for one case.
+ */
 export class TicketNotRestorableError extends DomainError {
   readonly code = 'TICKET_NOT_RESTORABLE';
-  constructor(readonly reason: 'NOT_DISCARDED' | 'WINDOW_EXPIRED' | 'DISCARDED_FROM_TRIAGE') {
+  constructor(readonly reason: 'NOT_DISCARDED' | 'WINDOW_EXPIRED' | 'DISCARDED_FROM_TRIAGE' | 'MOVED') {
     super(`The ticket cannot be restored: ${reason}`);
   }
 }

@@ -105,6 +105,12 @@ describe('ticketActivityEntrySchema (ADR-0067)', () => {
     expect(ticketActivityEntrySchema.parse(entry('TICKET_OPENED', { originKind: 'SPLIT', originTicketId: TICKET }))).toMatchObject({ originKind: 'SPLIT', originTicketId: TICKET });
   });
 
+  // ADR-0095 §3, §8: the origin of a move is discarded as MOVED, and the ticket it opened says it came from a move.
+  it('keeps a discard by a move and the origin of a ticket opened by one', () => {
+    expect(ticketActivityEntrySchema.parse(entry('TICKET_DISCARDED', { reason: 'MOVED' }))).toMatchObject({ reason: 'MOVED' });
+    expect(ticketActivityEntrySchema.parse(entry('TICKET_OPENED', { originKind: 'MOVE', originTicketId: TICKET }))).toMatchObject({ originKind: 'MOVE', originTicketId: TICKET });
+  });
+
   // A response schema is an allowlist: whatever the use case hands over by mistake never leaves.
   // ADR-0078 §2: «Importado desde Zendesk #12345»: the help desk by a closed set and the number it had there, never the stored key.
   it('tells an imported ticket by where it came from and its number there', () => {

@@ -32,7 +32,13 @@ export interface TicketDoc extends VersionedDoc {
    * where the three fields above went (`previous` null for a ticket discarded from triage, which had none). Not personal data: a reason from a closed set,
    * an instant and ids.
    */
-  discard: { reason: string; discardedAt: Date; previous: { statusId: Binary; statusCategory: string; workflowVersion: number } | null } | null;
+  discard: {
+    reason: string;
+    discardedAt: Date;
+    previous: { statusId: Binary; statusCategory: string; workflowVersion: number } | null;
+    /** ADR-0095 §3, §5: the ticket a ticket discarded as MOVED became. Absent for every other discard, and on every discard stored before it. */
+    movedToTicketId?: Binary | null;
+  } | null;
   priority: string;
   /** `PRIORITY_RANK` of `priority` (URGENT 0 to LOW 3), kept next to it because the list sorts by it and a store cannot sort the words in that order. Derived, never chosen. */
   priorityRank: number;
@@ -156,6 +162,7 @@ const DiscardSchema = new Schema<NonNullable<TicketDoc['discard']>>(
       required: false, // null for a ticket discarded from triage (ADR-0018): it had no place in a product
       default: null,
     },
+    movedToTicketId: { type: Schema.Types.UUID, required: false }, // ADR-0095 §3: only a MOVED discard has one; no default, so older discards stay as they are
   },
   { _id: false },
 );

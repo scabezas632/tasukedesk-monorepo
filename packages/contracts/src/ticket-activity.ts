@@ -35,7 +35,7 @@ const slaMark = { clock: z.enum(['FIRST_RESPONSE', 'RESOLUTION']), targetMinutes
 export const ticketActivityEntrySchema = z
   .discriminatedUnion('type', [
     /** The ticket was opened: by which channel and for which contact (by id); `originKind`/`originTicketId` when it was born from another one (ADR-0035). */
-    fact('TICKET_OPENED', { source: z.enum(['WEB', 'EMAIL', 'API', 'INTERNAL']), contactId: id, originKind: z.enum(['FOLLOW_UP', 'SPLIT']).nullable(), originTicketId: id.nullable() }),
+    fact('TICKET_OPENED', { source: z.enum(['WEB', 'EMAIL', 'API', 'INTERNAL']), contactId: id, originKind: z.enum(['FOLLOW_UP', 'SPLIT', 'MOVE']).nullable(), originTicketId: id.nullable() }),
     /** On the original ticket: a message of it was split into `newTicketId` (ADR-0035). */
     fact('TICKET_SPLIT', { newTicketId: id, messageId: id }),
     /** A move of the workflow, or the reopening by a customer message (actor SYSTEM): the two statuses by id and their categories. */
@@ -57,7 +57,7 @@ export const ticketActivityEntrySchema = z
     /** ADR-0091 §7: tags entered or left the ticket, by id (at most the 50 a ticket keeps); the panel shows each with its current name, archived ones marked. */
     fact('TAGS_CHANGED', { addedTagIds: z.array(id).max(50), removedTagIds: z.array(id).max(50) }),
     /** ADR-0024: why, by a closed set, and the status it was in (none for a ticket discarded from triage). */
-    fact('TICKET_DISCARDED', { reason: z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']), previousStatusId: id.nullable() }),
+    fact('TICKET_DISCARDED', { reason: z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT', 'MOVED']), previousStatusId: id.nullable() }),
     fact('TICKET_RESTORED', { statusId: id }),
     /** ADR-0018: the triage team gave the ticket a product, the help desk that owns it and its first status. */
     fact('TICKET_TRIAGED', { productId: id, ownerTeamId: id, statusId: id }),

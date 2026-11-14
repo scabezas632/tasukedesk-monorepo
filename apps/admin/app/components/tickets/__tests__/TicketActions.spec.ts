@@ -143,7 +143,9 @@ describe('the discard reasons', () => {
     setLocale('en');
     await nextTick();
     expect(labels()).not.toEqual(spanish);
-    expect(labels()).toEqual(expect.arrayContaining(Object.values(en.tickets.discard.reason)));
+    const { SPAM, AUTOMATED, NOT_SUPPORT, MOVED } = en.tickets.discard.reason;
+    expect(labels()).toEqual(expect.arrayContaining([SPAM, AUTOMATED, NOT_SUPPORT]));
+    expect(labels()).not.toContain(MOVED); // ADR-0095 §3: only a move to another product discards as MOVED
     wrapper.unmount();
   });
 });

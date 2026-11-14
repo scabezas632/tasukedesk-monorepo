@@ -231,6 +231,14 @@ describe('keepSlaClocks: pauses and stops by status CATEGORY (golden rule 5, ADR
     keep(discarded, '2026-10-16T10:00:00Z');
     expect(discarded.slaClocks?.resolution).toMatchObject({ state: 'RUNNING', elapsedMinutes: 60, since: at('2026-10-16T10:00:00Z'), dueAt: at('2026-10-17T12:00:00Z') });
   });
+
+  it('pauses the clocks of a ticket moved to another product, as any discard (ADR-0095 §3)', () => {
+    const moved = started();
+    move(moved, OPEN, StatusCategory.OPEN, '2026-10-15T09:30:00Z');
+    expectOk(moved.markMovedTo('00000000-0000-7000-8000-0000000000f9', later('2026-10-15T10:00:00Z')));
+    keep(moved, '2026-10-15T10:00:00Z');
+    expect(moved.slaClocks).toMatchObject({ firstResponse: { state: 'PAUSED', dueAt: null }, resolution: { state: 'PAUSED', elapsedMinutes: 60 } });
+  });
 });
 
 describe('the reply marked «Esperar respuesta del cliente» (ADR-0058 §3, D11)', () => {

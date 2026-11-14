@@ -76,34 +76,53 @@ export interface ProductPlace {
   readonly workflowVersion: number;
 }
 
-/** Why a ticket is discarded (ADR-0024): spam, an automatic mail, or something that is not a request for support. A closed set, so that the audit trail keeps it. */
+/**
+ * Why a ticket is discarded (ADR-0024): spam, an automatic mail, or something that is not a request for support; or, ADR-0095 §3, that it was moved to another
+ * product, which only `Ticket.markMovedTo` gives (a request to discard never takes it). A closed set, so that the audit trail keeps it.
+ */
 export const DiscardReason = {
   SPAM: 'SPAM',
   AUTOMATED: 'AUTOMATED',
   NOT_SUPPORT: 'NOT_SUPPORT',
+  MOVED: 'MOVED',
 } as const;
 export type DiscardReason = (typeof DiscardReason)[keyof typeof DiscardReason];
 /** Frozen, so nothing widens the set at runtime. The event contract mirrors it (a test fails when they diverge). */
-export const DISCARD_REASONS: readonly DiscardReason[] = Object.freeze([DiscardReason.SPAM, DiscardReason.AUTOMATED, DiscardReason.NOT_SUPPORT]);
+export const DISCARD_REASONS: readonly DiscardReason[] = Object.freeze([DiscardReason.SPAM, DiscardReason.AUTOMATED, DiscardReason.NOT_SUPPORT, DiscardReason.MOVED]);
 export const isDiscardReason = (value: string): value is DiscardReason => (DISCARD_REASONS as readonly string[]).includes(value);
+/** The reasons a person gives to discard a ticket (ADR-0024): every one but `MOVED` (ADR-0095 §3). The request contract mirrors it. */
+export type DiscardRequestReason = Exclude<DiscardReason, 'MOVED'>;
+export const DISCARD_REQUEST_REASONS: readonly DiscardRequestReason[] = Object.freeze([DiscardReason.SPAM, DiscardReason.AUTOMATED, DiscardReason.NOT_SUPPORT]);
+export const isDiscardRequestReason = (value: string): value is DiscardRequestReason => (DISCARD_REQUEST_REASONS as readonly string[]).includes(value);
 
 /**
- * Where a ticket came from, when it was born from another one (ADR-0035): the follow-up a customer message opens on a CLOSED ticket, and the
- * ticket an agent splits out of one PUBLIC message of a thread. Ids only: the origin never carries a word of the conversation.
+ * Where a ticket came from, when it was born from another one (ADR-0035): the follow-up a customer message opens on a CLOSED ticket, the
+ * ticket an agent splits out of one PUBLIC message of a thread, and (ADR-0095 §4) the ticket a move to another product opens. Ids only: the origin
+ * never carries a word of the conversation.
  */
 export const TicketOriginKind = {
   FOLLOW_UP: 'FOLLOW_UP',
   SPLIT: 'SPLIT',
+  MOVE: 'MOVE',
 } as const;
 export type TicketOriginKind = (typeof TicketOriginKind)[keyof typeof TicketOriginKind];
-export const TICKET_ORIGIN_KINDS: readonly TicketOriginKind[] = Object.freeze([TicketOriginKind.FOLLOW_UP, TicketOriginKind.SPLIT]);
+/** The event contract mirrors it (a test fails when they diverge). */
+export const TICKET_ORIGIN_KINDS: readonly TicketOriginKind[] = Object.freeze([TicketOriginKind.FOLLOW_UP, TicketOriginKind.SPLIT, TicketOriginKind.MOVE]);
 
 export type TicketOrigin =
   | { readonly kind: 'FOLLOW_UP'; readonly ticketId: string }
-  | { readonly kind: 'SPLIT'; readonly ticketId: string; readonly messageId: string };
+  | { readonly kind: 'SPLIT'; readonly ticketId: string; readonly messageId: string }
+  | { readonly kind: 'MOVE'; readonly ticketId: string };
 
 export type TicketState =
   | ({ readonly type: 'PRODUCT' } & ProductPlace)
   | { readonly type: 'PENDING_TRIAGE' }
   /** `previous` is the place it had in its product, or `null` for a ticket discarded from triage (ADR-0024), which had none. */
-  | { readonly type: 'DISCARDED'; readonly reason: DiscardReason; readonly discardedAt: Date; readonly previous: ProductPlace | null };
+  | {
+      readonly type: 'DISCARDED';
+      readonly reason: DiscardReason;
+      readonly discardedAt: Date;
+      readonly previous: ProductPlace | null;
+      /** ADR-0095 §3, §5: the ticket a ticket discarded as `MOVED` became, in the other product; absent for every other discard. */
+      readonly movedToTicketId?: string;
+    };

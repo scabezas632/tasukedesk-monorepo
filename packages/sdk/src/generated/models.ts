@@ -506,6 +506,7 @@ export const AgentTicketViewDiscardReason = {
   SPAM: 'SPAM',
   AUTOMATED: 'AUTOMATED',
   NOT_SUPPORT: 'NOT_SUPPORT',
+  MOVED: 'MOVED',
 } as const;
 
 /**
@@ -2602,6 +2603,7 @@ export type CustomerTicketListItemOriginKind = typeof CustomerTicketListItemOrig
 export const CustomerTicketListItemOriginKind = {
   FOLLOW_UP: 'FOLLOW_UP',
   SPLIT: 'SPLIT',
+  MOVE: 'MOVE',
 } as const;
 
 export type CustomerTicketListItemStatusCategory = typeof CustomerTicketListItemStatusCategory[keyof typeof CustomerTicketListItemStatusCategory];
@@ -4602,6 +4604,7 @@ export const RelatedTicketDiscardReason = {
   SPAM: 'SPAM',
   AUTOMATED: 'AUTOMATED',
   NOT_SUPPORT: 'NOT_SUPPORT',
+  MOVED: 'MOVED',
 } as const;
 
 /**
@@ -5607,7 +5610,7 @@ export type TicketActivityEntry = {
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   occurredAt: string;
   /** @nullable */
-  originKind: 'FOLLOW_UP' | 'SPLIT' | null;
+  originKind: 'FOLLOW_UP' | 'SPLIT' | 'MOVE' | null;
   /**
      * @nullable
      * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
@@ -5742,7 +5745,7 @@ export type TicketActivityEntry = {
      * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   previousStatusId: string | null;
-  reason: 'SPAM' | 'AUTOMATED' | 'NOT_SUPPORT';
+  reason: 'SPAM' | 'AUTOMATED' | 'NOT_SUPPORT' | 'MOVED';
   type: 'TICKET_DISCARDED';
 } | {
   actor: TicketActivityActor;
@@ -6297,6 +6300,7 @@ export const TicketDiscardReason = {
   SPAM: 'SPAM',
   AUTOMATED: 'AUTOMATED',
   NOT_SUPPORT: 'NOT_SUPPORT',
+  MOVED: 'MOVED',
 } as const;
 
 export interface TicketDiscard {
@@ -6343,6 +6347,7 @@ export const TicketListItemDiscardReason = {
   SPAM: 'SPAM',
   AUTOMATED: 'AUTOMATED',
   NOT_SUPPORT: 'NOT_SUPPORT',
+  MOVED: 'MOVED',
 } as const;
 
 export type TicketListItemImportedFrom = typeof TicketListItemImportedFrom[keyof typeof TicketListItemImportedFrom];

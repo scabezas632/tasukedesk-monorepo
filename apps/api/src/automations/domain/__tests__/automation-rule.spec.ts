@@ -131,6 +131,7 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       { field: 'ORIGIN', operator: 'IS_NOT', value: 'SPLIT' },
       { field: 'ORIGIN', operator: 'IS', value: 'FOLLOW_UP' },
       { field: 'ORIGIN', operator: 'IS', value: 'IMPORTED' },
+      { field: 'ORIGIN', operator: 'IS_NOT', value: 'MOVED' }, // ADR-0095 §4: opened by a move to another product
       { field: 'TOPIC', operator: 'IS', value: TOPIC },
       { field: 'TOPIC', operator: 'IS', value: null },
       { field: 'PRIORITY', operator: 'IS_NOT', value: 'LOW' },

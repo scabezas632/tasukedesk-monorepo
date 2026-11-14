@@ -1,9 +1,10 @@
+import { mapAttachmentReferences, toMessageMarkdown } from '@tasuke/contracts/message-markdown';
 import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { checkMarkdownBody, inlineReferencesOf, MAX_MARKDOWN_BODY, plainTextOf, plainTextWithoutReferencesOf, searchTextOf, imageMarkerLabelOf, withoutAttachmentReferences, withoutImageMarkers } from '../../shared/kernel/message-body.js';
+import { checkMarkdownBody, documentOf, inlineReferencesOf, MAX_MARKDOWN_BODY, plainTextOf, plainTextWithoutReferencesOf, searchTextOf, imageMarkerLabelOf, withoutAttachmentReferences, withoutImageMarkers } from '../../shared/kernel/message-body.js';
 import type { InlineReferences, MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { cleanExternalId } from './ticket.js';
@@ -73,6 +74,24 @@ export interface MessageSnapshot {
    * other message and on every message stored before it. Not personal data.
    */
   writtenByAgentId?: string;
+  /**
+   * ADR-0095 §4: the message of another ticket this one is a copy of, by id, when a move to another product copied it into the ticket it opened. Absent for
+   * every other message and on every message stored before it. Not personal data.
+   */
+  copiedFrom?: MessageCopiedFrom;
+}
+
+/** ADR-0095 §4: the ticket and the message a copied message comes from. Ids only. */
+export interface MessageCopiedFrom {
+  readonly ticketId: string;
+  readonly messageId: string;
+}
+
+/** What copying a message takes (ADR-0095 §4): the ticket it goes to and the copies of its files, one for each of the source's and in its order. */
+export interface CopyMessageInput {
+  readonly ticketId: string;
+  readonly attachmentIds?: readonly string[];
+  readonly id?: string;
 }
 
 /** ADR-0106 §4: the importer of comments since ADR-0105 (whitespace, `html_body` and the inline images in place); 1 is the one before it. */
@@ -520,6 +539,38 @@ export class Message extends AggregateRoot<string> {
   }
 
   /**
+   * ADR-0095 §4: a copy of `source`, a message of the ticket a move discarded, in the ticket it opened. It keeps the author, the visibility (an internal note
+   * stays INTERNAL: golden rule 2), the format and the instant it was written, and says what it copies (`copiedFrom`). It is no new message and no delivery,
+   * like an imported one: it records no event (no handler of a new message reacts, nothing reaches an integration) and a copied reply has no delivery of its
+   * own (nothing is scheduled or sent, no first response is met: golden rules 1 and 4), so only a reply that was SENT is copied. It leaves out the e-mail facts
+   * of the source, whose `Message-ID` names one message only; the participants of the conversation are the ticket's (`EmailConversation`), not the message's.
+   * Its files are `attachmentIds`, the copies of the source's, which a MARKDOWN body then references instead. Which messages a move copies is the use case's.
+   */
+  static copyOf(source: Message, input: CopyMessageInput, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
+    if (input.id !== undefined && !isCanonicalUuid(input.id)) return invalid('messageId');
+    if (!isCanonicalUuid(input.ticketId) || input.ticketId === source.state.ticketId) return invalid('ticketId');
+    if (source.state.reply !== null && source.state.reply.status !== DeliveryStatus.SENT) return invalid('copiedFrom'); // the customer never received it
+    const attachmentIds = [...(input.attachmentIds ?? [])];
+    if (attachmentIds.length !== source.state.attachmentIds.length) return invalid('attachmentIds');
+    const copyOf = new Map(source.state.attachmentIds.map((attachmentId, index) => [attachmentId, attachmentIds[index] as string]));
+    const body =
+      source.state.bodyFormat === 'MARKDOWN' && attachmentIds.length > 0
+        ? toMessageMarkdown(mapAttachmentReferences(documentOf(source.state.body), (attachmentId) => copyOf.get(attachmentId) ?? attachmentId)) // a stored body names only its files
+        : source.state.body;
+    const message = Message.create(
+      source.state.visibility,
+      { ticketId: input.ticketId, body, bodyFormat: source.state.bodyFormat, author: { ...source.state.author }, attachmentIds, createdAt: source.state.createdAt },
+      input.id ?? ctx.nextId(),
+      ctx,
+    );
+    if (message.isErr()) return message;
+    const copied = message.unwrap();
+    if (source.state.writtenByAgentId !== undefined) copied.state.writtenByAgentId = source.state.writtenByAgentId;
+    copied.state.copiedFrom = { ticketId: source.state.ticketId, messageId: source.id };
+    return Ok(copied);
+  }
+
+  /**
    * A stored message, or one stored before ADR-0087, which has no `bodyFormat` and reads as `PLAIN`. `stored.searchText` is its search form when the store holds
    * one (ADR-0087 §9), so that saving a transition does not parse a body that cannot have changed.
    */
@@ -550,6 +601,12 @@ export class Message extends AggregateRoot<string> {
   /** ADR-0106 §4: the version of the importer that wrote the body: the stored one, or the first for an imported message stored before it; `undefined` for one written here. */
   get importVersion(): number | undefined {
     return this.state.importVersion ?? (this.state.externalId === undefined ? undefined : 1);
+  }
+
+  /** ADR-0095 §4: the message of another ticket this one copies, as a copy; `undefined` for a message written here. */
+  get copiedFrom(): MessageCopiedFrom | undefined {
+    const from = this.state.copiedFrom;
+    return from === undefined ? undefined : { ...from };
   }
 
   /** ADR-0110 §5: the agent who wrote this requester message of an internal request; `undefined` for every other message. */
@@ -936,6 +993,7 @@ function copy(snapshot: StoredMessageSnapshot): MessageSnapshot {
         }),
     author: { ...snapshot.author },
     ...(snapshot.knownMessageIds === undefined ? {} : { knownMessageIds: [...snapshot.knownMessageIds] }),
+    ...(snapshot.copiedFrom === undefined ? {} : { copiedFrom: { ...snapshot.copiedFrom } }),
     createdAt: new Date(snapshot.createdAt),
     reply:
       reply === null

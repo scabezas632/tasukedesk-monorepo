@@ -32,8 +32,10 @@ const priority = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
 /** Slack is not an intake source: ADR-0033 is only a proposal. `INTERNAL`: an internal request opened from another ticket (ADR-0110 §2). */
 const source = z.enum(['WEB', 'EMAIL', 'API', 'INTERNAL']);
 const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']);
-/** Why a ticket is discarded (ADR-0024): the same closed set as the event. */
-const discardReason = z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']);
+/** Why a ticket is discarded (ADR-0024): the same closed set as the event. `MOVED` (ADR-0095 §3): it was moved to another product. */
+const discardReason = z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT', 'MOVED']);
+/** The reasons a request to discard takes: every one but `MOVED`, which only a move to another product gives (ADR-0095 §3). */
+const discardRequestReason = z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']);
 /**
  * ADR-0078 §5: where an imported ticket came from and the number it had there (`ZENDESK`, `12345`: the panel shows «Zendesk #12345»). Both present only for an
  * imported ticket, absent for every other one; agents only, the customer's views never carry them. Optional, so clients of before keep reading (ADR-0016).
@@ -414,7 +416,7 @@ export type AgentTicketView = z.infer<typeof agentTicketViewSchema>;
  * `POST /v1/tickets/:id/discard` (ADR-0024): why a ticket is discarded, one of three words. Mandatory, and no free text next to it: the audit
  * trail keeps the reason, and a note somebody types is text the trail does not keep. STRICT.
  */
-export const discardTicketRequestSchema = z.strictObject({ reason: discardReason }).meta({ id: 'DiscardTicketRequest' });
+export const discardTicketRequestSchema = z.strictObject({ reason: discardRequestReason }).meta({ id: 'DiscardTicketRequest' });
 export type DiscardTicketRequest = z.infer<typeof discardTicketRequestSchema>;
 
 /** Why and when the ticket was discarded. Restoring answers a `TicketTransition`: the status it went back to. */
@@ -707,7 +709,7 @@ export type ListMyTicketsQuery = z.infer<typeof listMyTicketsQuerySchema>;
  * Where a ticket came from when it was born from another one (ADR-0035), as the customer is told: the kind and the ticket, by id. Not the message a split copied: the
  * customer needs to know which conversation a ticket continues, nothing more.
  */
-const customerOrigin = z.object({ kind: z.enum(['FOLLOW_UP', 'SPLIT']), ticketId: id });
+const customerOrigin = z.object({ kind: z.enum(['FOLLOW_UP', 'SPLIT', 'MOVE']), ticketId: id }); // MOVE: opened by moving that ticket to another product (ADR-0095 §4)
 
 /**
  * What a customer reads of a ticket in their list (ADR-0035 section 6): ADR-0034 section 6 without the messages. The id, the number and when it was opened, where it

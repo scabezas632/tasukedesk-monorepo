@@ -407,7 +407,8 @@
       "reason": {
         "SPAM": "Spam",
         "AUTOMATED": "Automático",
-        "NOT_SUPPORT": "No es soporte"
+        "NOT_SUPPORT": "No es soporte",
+        "MOVED": "Movido"
       },
       "restoreBy": "Se puede restaurar hasta el {date}",
       "expired": "El plazo para restaurar terminó el {date}",

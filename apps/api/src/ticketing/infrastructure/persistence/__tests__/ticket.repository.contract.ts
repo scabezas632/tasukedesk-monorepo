@@ -470,6 +470,20 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect((await stored(ticket)).discardInfo()).toBeUndefined(); // the discard data does not outlive the discard
     });
 
+    // ADR-0095 §3-§5: the origin of a move is discarded as MOVED and points to the new ticket, which points back by its origin. Ids only.
+    it('saves a ticket moved to another product with the ticket it became, and the new ticket with the move it came from', async () => {
+      const from = aTicket();
+      expectOk(await world.repository.save(from));
+      const to = aTicket({ number: expectOk(TicketNumber.of('ABC', 77)), productId: OTHER_PRODUCT, origin: { kind: 'MOVE', ticketId: from.id } });
+      expectOk(await world.repository.save(to));
+      const moving = await stored(from);
+      expectOk(moving.markMovedTo(to.id, ctx));
+      expectOk(await world.repository.save(moving));
+      expect((await stored(from)).discardInfo()).toEqual({ reason: 'MOVED', discardedAt: ctx.now, previous: { statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 }, movedToTicketId: to.id });
+      expect((await stored(to)).origin).toEqual({ kind: 'MOVE', ticketId: from.id });
+      expect((await stored(to)).toSnapshot()).toEqual({ ...to.toSnapshot(), version: 1 });
+    });
+
     it('returns Err(ConcurrencyError) on a stale write, keeping the stored state and writing no event', async () => {
       const ticket = aTicket();
       expectOk(await world.repository.save(ticket));

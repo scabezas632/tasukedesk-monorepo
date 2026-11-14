@@ -264,6 +264,7 @@ import {
   TicketRelationNotAllowedError,
   TicketNotReopenableError,
   TicketNotRestorableError,
+  TicketNotMovableError,
   TopicNotAvailableError,
   TransitionNotAllowedError,
   TransitionValidationFailedError,
@@ -485,6 +486,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [TicketHasOpenDependenciesError, 409, 'Ticket has open dependencies'],
   [TicketNotDiscardableError, 409, 'Ticket not discardable'],
   [TicketNotRestorableError, 409, 'Ticket not restorable'],
+  [TicketNotMovableError, 409, 'Ticket not movable'], // ADR-0095 §2
   [TicketNotReopenableError, 409, 'Ticket not reopenable'],
   [ConversationClosedError, 409, 'Conversation closed'],
   [SplitNotAllowedError, 403, 'Split not allowed'],

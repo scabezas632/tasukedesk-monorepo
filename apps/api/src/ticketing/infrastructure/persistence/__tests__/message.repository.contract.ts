@@ -116,6 +116,18 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
       expect((await world.repository.findByTicket(TICKET)).map((message) => message.externalId)).toEqual(['zendesk:901', undefined]);
     });
 
+    // ADR-0095 §4: a message copied into the ticket a move opened says which message of which ticket it copies; one written here says nothing.
+    it('persists and reloads a copied message with the message and the ticket it was copied from', async () => {
+      const source = note('Customer is on the legacy plan', OTHER_TICKET);
+      const copy = expectOk(Message.copyOf(source, { ticketId: TICKET }, ctx()));
+      expectOk(await world.repository.save(copy));
+      const reloaded = (await world.repository.findById(copy.id)).unwrap();
+      expect(reloaded.toSnapshot()).toEqual({ ...copy.toSnapshot(), version: 1 });
+      expect(reloaded.copiedFrom).toEqual({ ticketId: OTHER_TICKET, messageId: source.id });
+      expectOk(await world.repository.save(source));
+      expect((await world.repository.findById(source.id)).unwrap().toSnapshot()).not.toHaveProperty('copiedFrom');
+    });
+
     it('answers the messages of a ticket in the order they were written, whatever the order they were saved in', async () => {
       const first = customer('first');
       clock.advance({ seconds: 10 });

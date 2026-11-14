@@ -165,7 +165,7 @@ describe('tickets through the app: discard and restore', () => {
       const [ticketId, status] = [await openTicket(), await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)];
       const open = status.unwrap().toSnapshot().statuses.find((s) => s.category === 'OPEN' && s.syncRole === 'REOPEN')?.id as string; // "En progreso"
       expect(w.problem(await post(ticketId, 'restore', w.agent(w.ada)).expect(409)).code).toBe('TICKET_NOT_RESTORABLE');
-      for (const body of [{}, { reason: 'OTHER' }, { reason: 'SPAM', note: 'text' }]) expect(w.problem(await post(ticketId, 'discard', w.agent(w.ada), body).expect(422)).code).toBe('VALIDATION_FAILED');
+      for (const body of [{}, { reason: 'OTHER' }, { reason: 'MOVED' }, { reason: 'SPAM', note: 'text' }]) expect(w.problem(await post(ticketId, 'discard', w.agent(w.ada), body).expect(422)).code).toBe('VALIDATION_FAILED');
       await w.app.get(TransitionTicket).execute({ actor: await ada(), ticketId, toStatusId: open });
       expect(w.problem(await post(ticketId, 'discard', w.agent(w.ada), { reason: 'SPAM' }).expect(409)).code).toBe('TICKET_NOT_DISCARDABLE');
       const other = await openTicket();

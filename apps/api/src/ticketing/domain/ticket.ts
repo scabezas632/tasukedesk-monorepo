@@ -11,10 +11,10 @@ import type { SlaClockGoal, SlaClockSnapshot, SlaClockState } from './sla-clock.
 import type { TicketNumber } from './ticket-number.js';
 import { clockCalendarOf, copyTicketSla, rearmedNotices, lastCalendarChangeOf, slaClockOf, slaGoalOf, SlaNoticeKind, slaNoticeInstantOf, slaNoticeKeyOf } from './ticket-sla.js';
 import type { SlaNotice, TicketSlaSnapshot, TicketSlaTerms } from './ticket-sla.js';
-import { DEFAULT_PRIORITY, isDiscardReason, isImportSystem, isTicketPriority, isTicketSource, TicketOriginKind, TicketSource, TicketStateType } from './ticket-vocabulary.js';
-import type { DiscardReason, ImportSystem, ProductPlace, TicketOrigin, TicketPriority, TicketState } from './ticket-vocabulary.js';
+import { DEFAULT_PRIORITY, DiscardReason, isDiscardRequestReason, isImportSystem, isTicketPriority, isTicketSource, TicketOriginKind, TicketSource, TicketStateType } from './ticket-vocabulary.js';
+import type { ImportSystem, ProductPlace, TicketOrigin, TicketPriority, TicketState } from './ticket-vocabulary.js';
 import { TicketNotInTriageError } from './triage.errors.js';
-import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotReopenableError, TicketNotRestorableError, TicketTagLimitReachedError } from './ticketing.errors.js';
+import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotMovableError, TicketNotReopenableError, TicketNotRestorableError, TicketTagLimitReachedError } from './ticketing.errors.js';
 import type { TicketField } from './ticketing.errors.js';
 
 /**
@@ -147,6 +147,8 @@ export interface DiscardInfo {
   readonly discardedAt: Date;
   /** The place it had in its product, or `null` when it was discarded from triage (ADR-0018): it had none. */
   readonly previous: ProductPlace | null;
+  /** ADR-0095 §3, §5: the ticket it became in another product, for a ticket discarded as `MOVED`; absent for every other discard. */
+  readonly movedToTicketId?: string;
 }
 
 export interface OpenTicketInput {
@@ -353,6 +355,7 @@ function cleanOrigin(raw: TicketOrigin | null): TicketOrigin | null | undefined 
   if (typeof ticketId !== 'string' || !isCanonicalUuid(ticketId)) return undefined;
   if (kind === TicketOriginKind.FOLLOW_UP) return messageId === undefined ? { kind: TicketOriginKind.FOLLOW_UP, ticketId } : undefined;
   if (kind === TicketOriginKind.SPLIT) return typeof messageId === 'string' && isCanonicalUuid(messageId) ? { kind: TicketOriginKind.SPLIT, ticketId, messageId } : undefined;
+  if (kind === TicketOriginKind.MOVE) return messageId === undefined ? { kind: TicketOriginKind.MOVE, ticketId } : undefined; // ADR-0095 §4
   return undefined;
 }
 
@@ -1061,7 +1064,7 @@ export class Ticket extends AggregateRoot<string> {
    * product, so it keeps `null` as the place it came from.
    */
   discard(reason: string, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotDiscardableError> {
-    if (!isDiscardReason(reason)) return invalid('reason');
+    if (!isDiscardRequestReason(reason)) return invalid('reason'); // MOVED is markMovedTo's alone (ADR-0095 §3)
     const current = this.state.state;
     if (current.type === TicketStateType.DISCARDED) return Err(new TicketNotDiscardableError('ALREADY_DISCARDED'));
     if (current.type === TicketStateType.PRODUCT && current.statusCategory !== StatusCategory.NEW) return Err(new TicketNotDiscardableError('NOT_NEW'));
@@ -1069,6 +1072,26 @@ export class Ticket extends AggregateRoot<string> {
     const { productId } = this.state; // null for a ticket in triage
     this.enter({ type: TicketStateType.DISCARDED, reason, discardedAt: ctx.now, previous }, ctx);
     this.record(eventOf(TICKET_DISCARDED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, reason, previousStatusId: previous === null ? null : previous.statusId }, ctx));
+    return Ok(undefined);
+  }
+
+  /**
+   * ADR-0095 §2, §3: the ticket was moved to another product, where `movedToTicketId` opened for the same case. It is discarded as `MOVED` from any status of
+   * open work (category NEW, OPEN, WAITING_CUSTOMER or ON_HOLD: unlike a discard, a move loses nothing, the conversation goes on in the new ticket) and
+   * remembers the new ticket, the one link from it to that one. Everything else is the usual discard: the same event, the place it was in, its number,
+   * messages and assignee, and clocks that pause (ADR-0059 §4) once the use case keeps them. Who may move it, and whether it can (its escalations, its
+   * pending replies, the destination), are the use case's to check.
+   */
+  markMovedTo(movedToTicketId: string, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotMovableError> {
+    const current = this.state.state;
+    if (current.type === TicketStateType.PENDING_TRIAGE) return Err(new TicketNotMovableError('PENDING_TRIAGE'));
+    if (current.type === TicketStateType.DISCARDED) return Err(new TicketNotMovableError('DISCARDED'));
+    if (current.statusCategory === StatusCategory.SOLVED || current.statusCategory === StatusCategory.CLOSED) return Err(new TicketNotMovableError(current.statusCategory));
+    if (!isCanonicalUuid(movedToTicketId) || movedToTicketId === this.id) return invalid('movedToTicketId');
+    const previous = { statusId: current.statusId, statusCategory: current.statusCategory, workflowVersion: current.workflowVersion };
+    const productId = this.state.productId as string; // a ticket in a status is a product ticket
+    this.enter({ type: TicketStateType.DISCARDED, reason: DiscardReason.MOVED, discardedAt: ctx.now, previous, movedToTicketId }, ctx);
+    this.record(eventOf(TICKET_DISCARDED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, reason: DiscardReason.MOVED, previousStatusId: previous.statusId }, ctx));
     return Ok(undefined);
   }
 
@@ -1099,6 +1122,7 @@ export class Ticket extends AggregateRoot<string> {
   restorable(ctx: DomainContext): Result<DiscardInfo & { readonly previous: ProductPlace }, TicketNotRestorableError> {
     const info = this.discardInfo();
     if (info === undefined) return Err(new TicketNotRestorableError('NOT_DISCARDED'));
+    if (info.reason === DiscardReason.MOVED) return Err(new TicketNotRestorableError('MOVED')); // ADR-0095 §3: never two live tickets for one case
     if (info.previous === null) return Err(new TicketNotRestorableError('DISCARDED_FROM_TRIAGE')); // back to triage is ADR-0024's, and not built yet
     if (ctx.now.getTime() - info.discardedAt.getTime() > RESTORE_WINDOW_MS) return Err(new TicketNotRestorableError('WINDOW_EXPIRED'));
     return Ok({ ...info, previous: info.previous });
@@ -1108,7 +1132,12 @@ export class Ticket extends AggregateRoot<string> {
   discardInfo(): DiscardInfo | undefined {
     const current = this.state.state;
     if (current.type !== TicketStateType.DISCARDED) return undefined;
-    return { reason: current.reason, discardedAt: new Date(current.discardedAt), previous: current.previous === null ? null : { ...current.previous } };
+    return {
+      reason: current.reason,
+      discardedAt: new Date(current.discardedAt),
+      previous: current.previous === null ? null : { ...current.previous },
+      ...(current.movedToTicketId === undefined ? {} : { movedToTicketId: current.movedToTicketId }),
+    };
   }
 
   /** The customer's SLA clocks (ADR-0058), as a copy; `null` when the ticket has none. */

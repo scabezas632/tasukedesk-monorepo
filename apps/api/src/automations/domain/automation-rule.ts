@@ -64,9 +64,9 @@ export type AutomationChannel = (typeof AutomationChannel)[keyof typeof Automati
 
 /**
  * Where a ticket came from (the ticketing vocabulary, kept here): a new request, the follow-up a customer message opens on a closed ticket, a ticket split out
- * of a message of another one (ADR-0035), or a ticket imported from another help desk (ADR-0078).
+ * of a message of another one (ADR-0035), a ticket a move to another product opened (ADR-0095 §4), or a ticket imported from another help desk (ADR-0078).
  */
-export const AutomationOrigin = { NEW: 'NEW', FOLLOW_UP: 'FOLLOW_UP', SPLIT: 'SPLIT', IMPORTED: 'IMPORTED' } as const;
+export const AutomationOrigin = { NEW: 'NEW', FOLLOW_UP: 'FOLLOW_UP', SPLIT: 'SPLIT', MOVED: 'MOVED', IMPORTED: 'IMPORTED' } as const;
 export type AutomationOrigin = (typeof AutomationOrigin)[keyof typeof AutomationOrigin];
 
 /** The fixed priorities of a ticket (ADR-0020). */

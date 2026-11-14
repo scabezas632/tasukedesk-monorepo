@@ -10,7 +10,8 @@ const source = z.enum(['WEB', 'EMAIL', 'API', 'INTERNAL']);
 /** The categories of status (ADR-0002, golden rule 5): what an event says of a status, never its name. */
 const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']);
 /** Why a ticket was discarded (ADR-0024): a closed set, so that the audit trail can keep it. */
-const discardReason = z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']);
+/** ADR-0024, and MOVED (ADR-0095 §3): the origin of a move to another product. The domain owns the set (a test fails when they diverge). */
+const discardReason = z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT', 'MOVED']);
 const workflowVersion = z.number().int().min(1);
 /** Why a reply to the customer failed for good (ADR-0048 §9): a closed set, never an address or a provider message. */
 const replyFailureReason = z.enum(['RECIPIENT_REJECTED', 'MESSAGE_REJECTED', 'RETRIES_EXHAUSTED', 'ATTACHMENTS_NOT_CLEARED', 'ATTACHMENTS_EXPIRED', 'MAILBOX_READ_ONLY']);
@@ -23,7 +24,8 @@ const bounceCode = bounceCodeSchema;
 /** The two tickets of a dependency (ADR-0110 §3) and their products, by id only. */
 const ticketDependency = z.strictObject({ originTicketId: id, originProductId: id, dependentTicketId: id, dependentProductId: id });
 /** How a ticket was born from another one (ADR-0035): a closed set, so that the audit trail can keep it. */
-const originKind = z.enum(['FOLLOW_UP', 'SPLIT']);
+/** ADR-0035, and MOVE (ADR-0095 §4): a ticket opened by moving another one to this product. */
+const originKind = z.enum(['FOLLOW_UP', 'SPLIT', 'MOVE']);
 /** The two customer clocks of a ticket (ADR-0058 §1): a closed set. */
 const slaClock = z.enum(['FIRST_RESPONSE', 'RESOLUTION']);
 /** The target of a customer clock in business minutes, as the product set it for the ticket's priority: a whole number, never zero. */

@@ -407,7 +407,8 @@
       "reason": {
         "SPAM": "Spam",
         "AUTOMATED": "Automated",
-        "NOT_SUPPORT": "Not support"
+        "NOT_SUPPORT": "Not support",
+        "MOVED": "Moved"
       },
       "restoreBy": "Can be restored until {date}",
       "expired": "The restore window ended on {date}",

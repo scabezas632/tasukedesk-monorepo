@@ -16,7 +16,7 @@ import type { TicketSnapshot } from '../../domain/ticket.js';
 import type { AssignedTicketPosition, EnteredStatusQuery, ExternalTicketKey, RetentionStartedTicket, StatusEnteredTicket, TicketRepository } from '../../domain/ticket.repository.js';
 import { TicketAlreadyExistsError } from '../../domain/ticketing.errors.js';
 import type { TicketOrigin, TicketPriority, TicketSource, TicketState } from '../../domain/ticket-vocabulary.js';
-import { isDiscardReason, isImportSystem, PRIORITY_RANK, TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
+import { DiscardReason, isDiscardReason, isImportSystem, PRIORITY_RANK, TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
 import { TICKET_EXTERNAL_ID_INDEX_KEY, TICKET_FOLLOW_UP_INDEX_KEY, TICKET_SPLIT_INDEX_KEY } from './ticket.schema.js';
 import type { SlaClockDoc, TicketDoc } from './ticket.schema.js';
 
@@ -30,12 +30,14 @@ function stateOf(doc: TicketDoc): TicketState {
   if (doc.state === TicketStateType.PENDING_TRIAGE) return { type: TicketStateType.PENDING_TRIAGE };
   const discard = doc.discard ?? null; // a ticket of before a discard could be stored has no such field
   const previous = discard?.previous ?? null; // null: discarded from triage (ADR-0018), where it had no place
-  if (doc.state === TicketStateType.DISCARDED && discard !== null && isDiscardReason(discard.reason) && (previous === null || isStatusCategory(previous.statusCategory))) {
+  const movedTo = discard?.movedToTicketId ?? null; // ADR-0095 §3: only a MOVED discard has one, and every one has it
+  if (doc.state === TicketStateType.DISCARDED && discard !== null && isDiscardReason(discard.reason) && (previous === null || isStatusCategory(previous.statusCategory)) && (movedTo !== null) === (discard.reason === DiscardReason.MOVED)) {
     return {
       type: TicketStateType.DISCARDED,
       reason: discard.reason,
       discardedAt: discard.discardedAt,
       previous: previous === null ? null : { statusId: fromBinary(previous.statusId), statusCategory: previous.statusCategory as StatusCategory, workflowVersion: previous.workflowVersion },
+      ...(movedTo === null ? {} : { movedToTicketId: fromBinary(movedTo) }),
     };
   }
   throw new Error(`The ticket ${fromBinary(doc._id)} is in a state that is not one of the model's: ${doc.state}`); // storage we did not write: a fault, never an outcome
@@ -47,6 +49,7 @@ function originOf(doc: TicketDoc): TicketOrigin | null {
   if (origin === null) return null;
   if (origin.kind === TicketOriginKind.FOLLOW_UP) return { kind: TicketOriginKind.FOLLOW_UP, ticketId: fromBinary(origin.ticketId) };
   if (origin.kind === TicketOriginKind.SPLIT && origin.messageId !== null && origin.messageId !== undefined) return { kind: TicketOriginKind.SPLIT, ticketId: fromBinary(origin.ticketId), messageId: fromBinary(origin.messageId) };
+  if (origin.kind === TicketOriginKind.MOVE) return { kind: TicketOriginKind.MOVE, ticketId: fromBinary(origin.ticketId) }; // ADR-0095 §4
   throw new Error(`The ticket ${fromBinary(doc._id)} has an origin that is not one of the model's: ${origin.kind}`);
 }
 
@@ -126,6 +129,7 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> 
             reason: s.state.reason,
             discardedAt: s.state.discardedAt,
             previous: s.state.previous === null ? null : { statusId: toBinary(s.state.previous.statusId), statusCategory: s.state.previous.statusCategory, workflowVersion: s.state.previous.workflowVersion },
+            ...(s.state.movedToTicketId === undefined ? {} : { movedToTicketId: toBinary(s.state.movedToTicketId) }),
           }
         : null,
     priority: s.priority,
