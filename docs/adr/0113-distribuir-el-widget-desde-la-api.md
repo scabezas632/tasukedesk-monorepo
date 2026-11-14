@@ -1,12 +1,12 @@
 # ADR-0113: Distribuir el widget desde la API
 
-- Estado: Propuesta
-- Implementación: Pendiente (propuesta, sin aceptar)
-- Decidida por: pendiente. El dueño del producto se inclinó el 2026-11-13 por servir el archivo desde la API y pidió
-  dejarlo escrito como propuesta.
+- Estado: Aceptada (2026-11-13)
+- Implementación: Pendiente (aceptada, sin construir)
+- Decidida por: el dueño del producto, 2026-11-13. Cerró las siete preguntas abiertas de la propuesta (ver
+  «Decisiones al aceptar»).
 - Fecha: 2026-11-13
-- Modificaría a: [ADR-0044](0044-origenes-permitidos-del-widget.md) (§2, «CORS solo en las rutas del cliente»: las
-  dos rutas del archivo del widget responderían CORS propio, sin `product-key`), solo si se acepta
+- Modifica a: [ADR-0044](0044-origenes-permitidos-del-widget.md) (§2, «CORS solo en las rutas del cliente»: las dos
+  rutas del archivo del widget responden CORS propio, `Access-Control-Allow-Origin: *`, sin `product-key`)
 - Relacionada con: [ADR-0016](0016-api-first-y-consumidores.md) (contrato de `/v1` y su versionado),
   [ADR-0023](0023-identidad-del-cliente-en-el-widget.md) (el widget en el sitio del producto),
   [ADR-0031](0031-perfiles-de-instalacion.md) (una sola imagen de la aplicación),
@@ -43,14 +43,14 @@ Medido el 2026-11-13 con `pnpm turbo run build --filter @tasuke/widget`: `tasuke
 (335 KiB) y unos 133 KiB con gzip; el mapa de fuentes, unos 844 KB. La API no comprime respuestas hoy (no hay middleware
 de compresión).
 
-## Decisión propuesta
+## Decisión
 
 ### 1. Dos URL del archivo en la API
 
-La API serviría el archivo en el mismo origen que el producto ya pone en `api-url`:
+La API sirve el archivo en el mismo origen que el producto ya pone en `api-url`:
 
 - **Estable:** `GET /v1/widget/tasuke-widget.js`. Sigue a la instalación: después de una actualización entrega el
-  archivo nuevo. `Cache-Control: public, max-age=300` (un valor corto, ver la pregunta 4) y un `ETag` fuerte con el
+  archivo nuevo. `Cache-Control: public, max-age=300` (un valor corto, decisión 4) y un `ETag` fuerte con el
   hash del contenido, de modo que una revalidación sin cambios es un 304 sin cuerpo.
 - **Versionada e inmutable:** `GET /v1/widget/{version}/tasuke-widget.js`, con `{version}` igual a la versión que
   corre (`TASUKE_VERSION`, por ejemplo `0.9.1`). `Cache-Control: public, max-age=31536000, immutable`. Es la URL para
@@ -80,23 +80,23 @@ equivale a `anonymous`: no viajan cookies.
 El navegador no envía `product-key` al pedir un script, así que la API no puede saber de qué producto es la página. Las
 opciones son:
 
-- **`Access-Control-Allow-Origin: *`** (la recomendada): el archivo es el mismo para todos, público y sin datos de
+- **`Access-Control-Allow-Origin: *`** (la elegida, decisión 1): el archivo es el mismo para todos, público y sin datos de
   ningún producto ni de ninguna persona. No hay credenciales, así que `*` es válido, y la respuesta no varía por
   `Origin`, lo que deja que cualquier caché intermedia la comparta.
 - **La unión de los orígenes permitidos de todos los productos activos**, como el preflight de ADR-0044 §2: repite el
   `Origin` si algún producto lo permite y agrega `Vary: Origin`. No protege nada (el archivo se puede descargar desde un
   servidor sin `Origin`), cuesta una lectura por petición y fragmenta la caché por origen.
 
-Las rutas también enviarían `Cross-Origin-Resource-Policy: cross-origin`, para que una página con
+Las rutas también envían `Cross-Origin-Resource-Policy: cross-origin`, para que una página con
 `Cross-Origin-Embedder-Policy` pueda cargarlo. No responden preflight: un GET de script no lo necesita.
 
 Esto amplía ADR-0044 §2, que dice que ninguna ruta fuera de las del cliente responde CORS: las dos rutas del archivo
-serían la excepción, con su propia respuesta y fuera de `CUSTOMER_ROUTES`. La petición real del widget a la API sigue
+son la excepción, con su propia respuesta y fuera de `CUSTOMER_ROUTES`. La petición real del widget a la API sigue
 validándose por producto como hoy; servir el archivo no abre ninguna ruta del cliente a un origen nuevo.
 
 ### 3. El archivo viaja en la imagen de la API
 
-- La etapa de construcción de `apps/api/Dockerfile` construiría también `@tasuke/widget` y copiaría
+- La etapa de construcción de `apps/api/Dockerfile` construye también `@tasuke/widget` y copia
   `tasuke-widget.js` a la etapa final (por ejemplo, `/app/widget/`), de solo lectura para el usuario del proceso. La API
   no importa el paquete del widget: lee el archivo por una ruta del sistema de archivos, de modo que las dependencias
   entre espacios de trabajo no cambian.
@@ -107,9 +107,9 @@ validándose por producto como hoy; servir el archivo no abre ninguna ruta del c
 
 ### 4. La versión publica el archivo y su hash
 
-El flujo de publicación ([16](../16-versiones-y-publicacion.md), `RELEASING.md`) adjuntaría a la GitHub Release de la
+El flujo de publicación ([16](../16-versiones-y-publicacion.md), `RELEASING.md`) adjunta a la GitHub Release de la
 versión `tasuke-widget.js` y `tasuke-widget.js.sha384`, con el valor listo para `integrity` (`sha384-<base64>`), y las
-notas de la versión ([17](../17-notas-de-version.md)) lo citarían. Es el mismo archivo que lleva la imagen: se
+notas de la versión ([17](../17-notas-de-version.md)) lo citan. Es el mismo archivo que lleva la imagen: se
 construye una sola vez y la imagen y la Release salen de ese resultado, o la Release lo extrae de la imagen publicada.
 Así, un producto puede alojar el archivo por su cuenta y verificarlo, y el hash que publica la Release coincide con el
 que sirve la URL versionada.
@@ -117,8 +117,8 @@ que sirve la URL versionada.
 ### 5. CSP de la página del producto
 
 La sección «Content Security Policy» del README del widget y la guía de integración
-([06](../06-integraciones.md#widget-para-clientes)) sumarían `script-src` con el origen de la API, junto a
-`connect-src` e `img-src` que ya pide. La instalación con la etiqueta pasaría a mostrar las dos URL del punto 1 en vez
+([06](../06-integraciones.md#widget-para-clientes)) suman `script-src` con el origen de la API, junto a
+`connect-src` e `img-src` que ya pide. La instalación con la etiqueta pasa a mostrar las dos URL del punto 1 en vez
 de `cdn.example.com`.
 
 ### 6. Lo que no cambia
@@ -161,27 +161,29 @@ de `cdn.example.com`.
 - La URL estable reduce el desfase entre el widget y la API, pero no lo elimina: una página abierta antes de una
   actualización sigue con el archivo viejo hasta recargar, y la caché corta deja otro margen.
 - La imagen de la API crece en el tamaño del archivo y su construcción, en el tiempo de construir el widget.
-- La operación autohospedada ([14](../14-operacion.md)) documentaría que el archivo viene en la imagen de la API: el
+- La operación autohospedada ([14](../14-operacion.md)) documenta que el archivo viene en la imagen de la API: el
   compose y el chart no cambian, pero un proxy delante de la API debe dejar pasar `/v1/widget/` y, si comprime,
   `text/javascript`.
 
-## Preguntas abiertas
+## Decisiones al aceptar
 
-Para que el dueño del producto las decida al aceptar o rechazar:
+El dueño del producto cerró el 2026-11-13 las preguntas abiertas de la propuesta:
 
-1. **CORS:** ¿`Access-Control-Allow-Origin: *`, o la unión de los orígenes permitidos de los productos activos?
-2. **Compresión:** ¿la API sirve versiones precomprimidas (gzip y brotli, generadas al construir) según
-   `Accept-Encoding`, o se deja a la entrada de cada instalación?
-3. **Mapa de fuentes:** el archivo termina en `//# sourceMappingURL=tasuke-widget.js.map`. ¿La API sirve también el
-   mapa (unos 844 KB, revela las fuentes, que de todas formas son abiertas), o el archivo servido sale sin esa línea?
-4. **Caché de la URL estable:** ¿5 minutos (`max-age=300`), `no-cache` con `ETag` como la apariencia, u otro valor?
-5. **Versiones anteriores:** ¿basta con que la URL versionada exista solo para la versión que corre, o la imagen debería
-   llevar también la anterior para cubrir el despliegue gradual?
-6. **Límite de frecuencia:** ¿las rutas del archivo llevan un guard por dirección como la apariencia y los logos, o
-   ninguno, dado que muchas páginas detrás de la misma red pedirían el archivo y la URL versionada se cachea para
-   siempre?
-7. **Construcción local:** ¿una imagen sin `TASUKE_VERSION` sirve la URL versionada con alguna versión de desarrollo, o
-   solo la estable?
+1. **CORS:** `Access-Control-Allow-Origin: *`, con `Cross-Origin-Resource-Policy: cross-origin`. No la unión de los
+   orígenes de los productos activos: no protege nada y fragmenta la caché. Amplía ADR-0044 §2 (§2 de esta decisión).
+2. **Compresión:** la API sirve versiones precomprimidas al construir, gzip y brotli, elegidas por `Accept-Encoding`
+   (brotli antes que gzip, y sin comprimir si el navegador no acepta ninguna), con `Vary: Accept-Encoding`. No se deja
+   a la entrada de cada instalación.
+3. **Mapa de fuentes:** la API no lo sirve. El archivo servido sale sin la línea `//# sourceMappingURL=…`; el mapa
+   solo se adjunta a la GitHub Release de la versión.
+4. **Caché de la URL estable:** `Cache-Control: public, max-age=300` con el `ETag` fuerte; una revalidación sin cambios
+   es un 304.
+5. **Versiones anteriores:** la URL versionada existe solo para la versión que corre; la imagen no lleva la anterior.
+   Durante un despliegue gradual, un pod viejo puede responder 404 a la URL de la versión nueva (ver «Consecuencias»).
+6. **Límite de frecuencia:** ninguno. Muchas páginas detrás de una misma red piden el archivo, y la URL versionada se
+   guarda en caché para siempre.
+7. **Construcción local:** una imagen sin `TASUKE_VERSION` solo sirve la URL estable; la versionada responde 404
+   `WIDGET_BUNDLE_NOT_FOUND`.
 
 ## Fuera de alcance
 

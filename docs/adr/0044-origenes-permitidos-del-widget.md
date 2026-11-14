@@ -40,6 +40,10 @@ servidor (regla de oro 10).
   producto no pueda usarse desde el sitio de otro. Una petición sin `Origin` (de servidor a servidor) no cambia.
 - Sin credenciales del navegador: el token va en `Authorization`, nunca en cookies, así que la API nunca envía
   `Access-Control-Allow-Credentials`. `Access-Control-Allow-Origin` repite el origen permitido, nunca `*`.
+  > Ampliado el 2026-11-13 ([ADR-0113](0113-distribuir-el-widget-desde-la-api.md) §2): las dos rutas del archivo del
+  > widget, `GET /v1/widget/tasuke-widget.js` y `GET /v1/widget/{version}/tasuke-widget.js`, responden su propio
+  > CORS, `Access-Control-Allow-Origin: *` sin `Vary: Origin`, fuera de las rutas del cliente. El archivo es el mismo
+  > para todos y no lleva datos de nadie; las rutas del cliente siguen como dice esta sección.
 
 ### 3. Desarrollo y pruebas sin excepciones por entorno
 - Se implementa la segunda fuente de claves que ya decidió ADR-0023 y nunca se construyó: **clave pública
