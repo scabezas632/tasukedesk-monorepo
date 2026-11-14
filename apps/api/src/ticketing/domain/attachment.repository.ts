@@ -21,7 +21,10 @@ export interface ExpirableTotals {
  * a valid id finds a row; a value that is not an id finds nothing.
  */
 export interface AttachmentRepository {
-  /** A new upload, pending. Outside any unit of work: the upload is its own step. */
+  /**
+   * A new row: an upload, pending, outside any unit of work (the upload is its own step); a file received with its message; or the copy a move makes
+   * (ADR-0095 §4), `COPYING` or already `EXPIRED`, in the move's unit of work.
+   */
   add(attachment: Attachment): Promise<void>;
   findById(attachmentId: string): Promise<Option<Attachment>>;
   /** The rows of these ids that exist, in no particular order. */
@@ -69,4 +72,11 @@ export interface AttachmentRepository {
    * False when it was not `EXPIRING`.
    */
   markExpired(attachmentId: string, now: Date): Promise<boolean>;
+  /** ADR-0095 §4: `COPYING → LINKED` once its bytes are copied, conditional: false when it was not `COPYING` (done before, or lost). */
+  finishCopy(attachmentId: string): Promise<boolean>;
+  /**
+   * ADR-0095 §4: `COPYING → EXPIRED` when its source has nothing left to copy, conditional: the name and the SHA-256 are removed (ADR-0072 §8), and
+   * `expiredAt` is `now`. False when it was not `COPYING`.
+   */
+  markCopyLost(attachmentId: string, now: Date): Promise<boolean>;
 }

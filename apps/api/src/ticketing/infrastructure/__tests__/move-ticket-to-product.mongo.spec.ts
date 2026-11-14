@@ -23,15 +23,19 @@ import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, Some } from '../../../shared/kernel/result.js';
 import { MoveTicketToProduct } from '../../application/move-ticket-to-product.js';
 import { TicketAccessPolicy } from '../../application/ticket-access.policy.js';
+import { Attachment, AttachmentLimits, AttachmentState, ScanStatus } from '../../domain/attachment.js';
 import { Message } from '../../domain/message.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
+import { AttachmentSchema } from '../persistence/attachment.schema.js';
+import type { AttachmentDoc } from '../persistence/attachment.schema.js';
 import { CommonReplySchema } from '../persistence/common-reply.schema.js';
 import type { CommonReplyDoc } from '../persistence/common-reply.schema.js';
 import { EmailConversationSchema } from '../persistence/email-conversation.schema.js';
 import type { EmailConversationDoc } from '../persistence/email-conversation.schema.js';
 import { MessageSchema } from '../persistence/message.schema.js';
 import type { MessageDoc } from '../persistence/message.schema.js';
+import { MongoAttachmentRepository } from '../persistence/mongo-attachment.repository.js';
 import { MongoCommonReplyRepository } from '../persistence/mongo-common-reply.repository.js';
 import { MongoEmailConversationRepository } from '../persistence/mongo-email-conversation.repository.js';
 import { MongoMessageRepository } from '../persistence/mongo-message.repository.js';
@@ -62,6 +66,9 @@ describe('MoveTicketToProduct on the real replica set', () => {
   let replies: Model<CommonReplyDoc>;
   let conversations: Model<EmailConversationDoc>;
   let outbox: Model<OutboxDoc>;
+  let attachmentDocs: Model<AttachmentDoc>;
+  let attachments: MongoAttachmentRepository;
+  let scheduler: InMemoryScheduler;
   let repository: MongoTicketRepository;
   let messages: MongoMessageRepository;
   let move: MoveTicketToProduct;
@@ -75,7 +82,8 @@ describe('MoveTicketToProduct on the real replica set', () => {
     replies = db.connection.model<CommonReplyDoc>('CommonReply', CommonReplySchema);
     conversations = db.connection.model<EmailConversationDoc>('EmailConversation', EmailConversationSchema);
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
-    await Promise.all([tickets.init(), messageDocs.init(), replies.init(), conversations.init(), outbox.init()]);
+    attachmentDocs = db.connection.model<AttachmentDoc>('Attachment', AttachmentSchema);
+    await Promise.all([tickets.init(), messageDocs.init(), replies.init(), conversations.init(), outbox.init(), attachmentDocs.init()]);
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -85,7 +93,7 @@ describe('MoveTicketToProduct on the real replica set', () => {
   });
 
   beforeEach(async () => {
-    await Promise.all([tickets.deleteMany({}), messageDocs.deleteMany({}), replies.deleteMany({}), conversations.deleteMany({}), outbox.deleteMany({})]);
+    await Promise.all([tickets.deleteMany({}), messageDocs.deleteMany({}), replies.deleteMany({}), conversations.deleteMany({}), outbox.deleteMany({}), attachmentDocs.deleteMany({})]);
     const ids = new FakeIdGenerator();
     const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-11-14T12:00:00.000Z')), ids);
     const schemas = new EventSchemaRegistry();
@@ -94,6 +102,8 @@ describe('MoveTicketToProduct on the real replica set', () => {
     const writer = new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas));
     repository = new MongoTicketRepository(scoped(tickets), writer);
     messages = new MongoMessageRepository(scoped(messageDocs), writer);
+    attachments = new MongoAttachmentRepository(scoped(attachmentDocs));
+    scheduler = new InMemoryScheduler(ids);
     const products = new FakeProductExistenceDirectory();
     products.add(FROM_PRODUCT, TO_PRODUCT);
     const intake = new FakeProductIntakeDirectory();
@@ -105,6 +115,7 @@ describe('MoveTicketToProduct on the real replica set', () => {
       messages,
       conversations: new MongoEmailConversationRepository(scoped(conversations)),
       commonReplies: new MongoCommonReplyRepository(scoped(replies), writer),
+      attachments,
       access: new TicketAccessPolicy(),
       products,
       intake,
@@ -112,7 +123,7 @@ describe('MoveTicketToProduct on the real replica set', () => {
       mailboxes,
       escalations: new FakeOpenEscalationsReader(),
       numbers: new InMemoryTicketNumberSequence(),
-      scheduler: new InMemoryScheduler(ids),
+      scheduler,
       unitOfWork,
       contexts,
       sla: slaKeeper(),
@@ -139,13 +150,17 @@ describe('MoveTicketToProduct on the real replica set', () => {
         ),
       );
       expectOk(await repository.save(origin));
-      expectOk(await messages.save(expectOk(Message.openingMessage({ id: firstMessageId, ticketId: origin.id, contactId: JANE, body: 'My invoice is wrong' }, ctx))));
+      const fileId = ctx.nextId();
+      expectOk(await messages.save(expectOk(Message.openingMessage({ id: firstMessageId, ticketId: origin.id, contactId: JANE, body: 'My invoice is wrong', attachmentIds: [fileId] }, ctx))));
+      await attachments.add(
+        expectOk(Attachment.received({ id: fileId, ticketId: origin.id, messageId: firstMessageId, contactId: JANE, filename: 'Factura.pdf', type: 'pdf', size: 10, sha256: 'a'.repeat(64), scanStatus: ScanStatus.CLEAN, receivedAt: ctx.now, derived: false }, AttachmentLimits.DEFAULTS)),
+      );
       return origin.id;
     };
     originId = await openOrigin(77);
   });
 
-  const counts = async () => [await tickets.countDocuments({}), await messageDocs.countDocuments({}), await outbox.countDocuments({}), await conversations.countDocuments({})];
+  const counts = async () => [await tickets.countDocuments({}), await messageDocs.countDocuments({}), await outbox.countDocuments({}), await conversations.countDocuments({}), await attachmentDocs.countDocuments({})];
 
   it('writes the origin, the new ticket, the copies, both notes and the three events together, and reads back what it wrote', async () => {
     const moved = expectOk(await move.execute({ actor: ada, ticketId: originId, productId: TO_PRODUCT, reason: REASON }));
@@ -155,6 +170,17 @@ describe('MoveTicketToProduct on the real replica set', () => {
     expect((await repository.findById(moved.ticketId)).unwrap().origin).toEqual({ kind: 'MOVE', ticketId: originId });
     expect((await messages.findByTicket(moved.ticketId)).map((message) => message.copiedFrom?.ticketId ?? 'NOTE')).toEqual([originId, 'NOTE']);
     expect((await outbox.find({}).lean()).map((row) => row.type).sort()).toEqual(['ticketing.ticket-discarded', 'ticketing.ticket-moved-to-product', 'ticketing.ticket-opened', 'ticketing.ticket-opened'].sort());
+    const [copied] = await messages.findByTicket(moved.ticketId);
+    expect((await attachments.findByMessages([copied?.id ?? ''])).map((file) => file.toSnapshot())).toEqual([
+      expect.objectContaining({ id: copied?.attachmentIds[0], ticketId: moved.ticketId, state: AttachmentState.COPYING, filename: 'Factura.pdf' }),
+    ]);
+  });
+
+  it('rolls back the copies of the files with the move when its last write fails', async () => {
+    const before = await counts();
+    vi.spyOn(scheduler, 'schedule').mockRejectedValueOnce(new Error('The scheduler is down'));
+    await expect(move.execute({ actor: ada, ticketId: originId, productId: TO_PRODUCT, reason: REASON })).rejects.toThrow('The scheduler is down');
+    expect(await counts()).toEqual(before);
   });
 
   it('rolls back the whole move when a late write is refused: nothing of it stays', async () => {

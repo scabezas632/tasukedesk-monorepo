@@ -13,8 +13,10 @@ export { SCAN_STATUSES, ScanStatus } from '../../shared/kernel/attachment-file.j
 /**
  * An upload is `PENDING` until the message that carries it is written (ADR-0049 §1), then `LINKED`. `DELETING`: the cleanup claimed a pending one. `EXPIRING`:
  * the expiry of the retention claimed a linked one (ADR-0072 §7); `EXPIRED`: its bytes, its name and its SHA-256 are gone for good (ADR-0072 §8).
+ * `COPYING` (ADR-0095 §4): the copy of a file of a moved ticket, already on its copied message, whose bytes a scheduler task is still copying; then `LINKED`,
+ * or `EXPIRED` when its source had nothing left to copy. A row before ADR-0095 is never `COPYING`: no migration.
  */
-export const AttachmentState = { PENDING: 'PENDING', LINKED: 'LINKED', DELETING: 'DELETING', EXPIRING: 'EXPIRING', EXPIRED: 'EXPIRED' } as const;
+export const AttachmentState = { PENDING: 'PENDING', LINKED: 'LINKED', DELETING: 'DELETING', EXPIRING: 'EXPIRING', EXPIRED: 'EXPIRED', COPYING: 'COPYING' } as const;
 export type AttachmentState = (typeof AttachmentState)[keyof typeof AttachmentState];
 
 /**
@@ -204,6 +206,23 @@ export class Attachment {
     return Ok(new Attachment({ ...pending, state: AttachmentState.LINKED, messageId: input.messageId, ...(input.derived ? { derived: true } : {}), ...(externalId === undefined ? {} : { externalId }) }));
   }
 
+  /**
+   * ADR-0095 §4: the file of the new ticket a move makes from `source`, a file of a message it copies, on the copy `messageId` of that message: its own id
+   * and ticket, the facts and the upload instant of its source (the retention counts as for its source, by its own ticket, ADR-0072 §6), `COPYING` until a
+   * scheduler task copies the bytes. A source that expired gives a copy already expired; one that is still being copied (a ticket moved twice) a copy that
+   * waits for it. Never a pending upload, which belongs to no message. The uploader type, the product and the import id are its source's, not the copy's.
+   */
+  static copyOf(source: Attachment, into: { readonly id: string; readonly ticketId: string; readonly messageId: string }): Result<Attachment, InvalidAttachmentError | AttachmentNotAvailableError> {
+    if (!isCanonicalUuid(into.id) || !isCanonicalUuid(into.ticketId) || !isCanonicalUuid(into.messageId)) return Err(new InvalidAttachmentError('ID'));
+    const s = source.state;
+    if (s.state === AttachmentState.PENDING || s.state === AttachmentState.DELETING) return Err(new AttachmentNotAvailableError());
+    const placed = { ...s, id: into.id, ticketId: into.ticketId, messageId: into.messageId };
+    delete placed.uploaderType;
+    delete placed.productId;
+    delete placed.externalId;
+    return Ok(new Attachment(copied(placed.state === AttachmentState.EXPIRED ? placed : { ...placed, state: AttachmentState.COPYING })));
+  }
+
   /** ADR-0109 §1: the id this file had at the source an import brought it from (`zendesk:<id>`); `undefined` for any other file and the ones imported before. */
   get externalId(): string | undefined {
     return this.state.externalId;
@@ -245,9 +264,14 @@ export class Attachment {
     return this.state.uploaderType ?? AttachmentUploaderType.AGENT;
   }
 
-  /** Whether its bytes may be served or sent (ADR-0049 §5): not while a scanner is still at it, never when it found something. */
+  /** Whether its bytes may be served or sent (ADR-0049 §5): not while a scanner is still at it, never when it found something, not before they are copied. */
   get isAvailable(): boolean {
-    return isServableScan(this.state.scanStatus);
+    return this.state.state !== AttachmentState.COPYING && isServableScan(this.state.scanStatus);
+  }
+
+  /** ADR-0095 §4: the copy of a file of a moved ticket whose bytes are not copied yet (the panel shows it as «copiando»). */
+  get isCopying(): boolean {
+    return this.state.state === AttachmentState.COPYING;
   }
 
   /**
@@ -312,6 +336,25 @@ export class Attachment {
   expire(now: Date): Result<void, AttachmentNotAvailableError> {
     const s = this.state;
     if (s.state !== AttachmentState.EXPIRING) return Err(new AttachmentNotAvailableError());
+    this.state = { ...s, state: AttachmentState.EXPIRED, filename: null, sha256: null, expiredAt: new Date(now) };
+    return Ok(undefined);
+  }
+
+  /** ADR-0095 §4: `COPYING → LINKED` once its bytes are copied. Any other state is "not available": done before, or lost. */
+  finishCopy(): Result<void, AttachmentNotAvailableError> {
+    const s = this.state;
+    if (s.state !== AttachmentState.COPYING) return Err(new AttachmentNotAvailableError());
+    this.state = { ...s, state: AttachmentState.LINKED };
+    return Ok(undefined);
+  }
+
+  /**
+   * ADR-0095 §4: `COPYING → EXPIRED` when its source has nothing left to copy (its retention ran out meanwhile, or its bytes are gone): the copy is what an
+   * expired file is (ADR-0072 §8), with `now` as `expiredAt`. Only a copy still copying.
+   */
+  loseCopy(now: Date): Result<void, AttachmentNotAvailableError> {
+    const s = this.state;
+    if (s.state !== AttachmentState.COPYING) return Err(new AttachmentNotAvailableError());
     this.state = { ...s, state: AttachmentState.EXPIRED, filename: null, sha256: null, expiredAt: new Date(now) };
     return Ok(undefined);
   }

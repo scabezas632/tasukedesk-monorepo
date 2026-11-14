@@ -12,6 +12,7 @@ import {
   slaKeeper,
   slaOn,
 } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryCommonReplyRepository } from '../../../../test/in-memory/in-memory-common-reply.repository.js';
 import { InMemoryEmailConversationRepository } from '../../../../test/in-memory/in-memory-email-conversation.repository.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
@@ -25,7 +26,8 @@ import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js'
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { ProductNotFoundError } from '../../../shared/kernel/product-access.errors.js';
-import { Err } from '../../../shared/kernel/result.js';
+import { Err, None } from '../../../shared/kernel/result.js';
+import { Attachment, AttachmentLimits, AttachmentState, ScanStatus } from '../../domain/attachment.js';
 import { CommonReply } from '../../domain/common-reply.js';
 import { EmailConversation } from '../../domain/email-conversation.js';
 import { Message } from '../../domain/message.js';
@@ -85,6 +87,7 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
   let messages: InMemoryMessageRepository;
   let conversations: InMemoryEmailConversationRepository;
   let commonReplies: InMemoryCommonReplyRepository;
+  let attachments: InMemoryAttachmentRepository;
   let products: FakeProductExistenceDirectory;
   let intake: FakeProductIntakeDirectory;
   let topics: FakeTopicDirectory;
@@ -112,6 +115,7 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
     messages = new InMemoryMessageRepository();
     conversations = new InMemoryEmailConversationRepository();
     commonReplies = new InMemoryCommonReplyRepository();
+    attachments = new InMemoryAttachmentRepository();
     products = new FakeProductExistenceDirectory();
     products.add(FROM_PRODUCT, TO_PRODUCT, NO_TICKETS_PRODUCT);
     intake = new FakeProductIntakeDirectory();
@@ -129,6 +133,7 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
       messages,
       conversations,
       commonReplies,
+      attachments,
       access: new TicketAccessPolicy(),
       products,
       intake,
@@ -181,6 +186,11 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
     expectOk(failedReply.markFailed('RETRIES_EXHAUSTED', contexts.create({ actor: ada })));
     ruleNote = expectOk(Message.automationNote({ ticketId: originId, productId: FROM_PRODUCT, ruleId: RULE, body: 'Auto: VIP customer' }, contexts.create({ actor: ada })));
     for (const message of [question, note, sentReply, later, failedReply, ruleNote]) expectOk(await messages.save(message));
+    const fileOf = { type: 'pdf', size: 2048, sha256: 'a'.repeat(64), scanStatus: ScanStatus.CLEAN } as const;
+    await attachments.add(expectOk(Attachment.received({ id: FILE, ticketId: originId, messageId: question.id, contactId: JANE, filename: 'Factura Jane.pdf', ...fileOf, receivedAt: OPENED_AT, derived: false }, AttachmentLimits.DEFAULTS)));
+    const noteFile = expectOk(Attachment.upload({ id: NOTE_FILE, ticketId: originId, agentId: ADA, filename: 'captura.pdf', ...fileOf, uploadedAt: OPENED_AT }, AttachmentLimits.DEFAULTS));
+    expectOk(noteFile.linkTo(note.id, { ticketId: originId, agentId: ADA }));
+    await attachments.add(noteFile);
     expectOk(await conversations.save(EmailConversation.start({ ticketId: originId, participants: ['boss@acme.example.com'], senderAuthenticated: true, thread: { mailboxId: MAILBOX, threadId: 'thread-1' } })));
     tickets.outbox.length = 0;
     messages.outbox.length = 0;
@@ -288,6 +298,40 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
         }),
       ]);
       expect(JSON.stringify(scheduler.tasks)).not.toMatch(/Jane|invoice|Duplicated|Wrong product/);
+    });
+
+    it('writes the copy of every copied file COPYING on the new ticket and its copied message, with the facts of its source, in the same unit of work', async () => {
+      const { ticketId } = expectOk(await run({ noteIds: [note.id] }));
+      const thread = await messages.findByTicket(ticketId);
+      const [questionCopy, noteCopy] = [thread[0], thread[1]];
+      const copies = await attachments.findByMessages([questionCopy?.id ?? '', noteCopy?.id ?? '']);
+      expect(copies.map((file) => file.toSnapshot())).toEqual([
+        expect.objectContaining({ id: questionCopy?.attachmentIds[0], ticketId, messageId: questionCopy?.id, state: AttachmentState.COPYING, filename: 'Factura Jane.pdf', uploadedBy: JANE, uploadedAt: OPENED_AT, scanStatus: 'CLEAN' }),
+        expect.objectContaining({ id: noteCopy?.attachmentIds[0], ticketId, messageId: noteCopy?.id, state: AttachmentState.COPYING, filename: 'captura.pdf', uploadedBy: ADA }),
+      ]);
+      expect((await attachments.findByIds([FILE, NOTE_FILE])).map((file) => file.toSnapshot().state)).toEqual([AttachmentState.LINKED, AttachmentState.LINKED]); // the origin keeps its own
+    });
+
+    it('writes the copy of an expired file expired, and leaves it out of the copy task: there is nothing to copy', async () => {
+      expect(await attachments.claimForExpiry(FILE)).toBe(true);
+      expect(await attachments.markExpired(FILE, OPENED_AT)).toBe(true);
+      const { ticketId } = expectOk(await run({ noteIds: [note.id] }));
+      const [questionCopy, noteCopy] = await messages.findByTicket(ticketId);
+      expect((await attachments.findByMessages([questionCopy?.id ?? ''])).map((file) => file.toSnapshot())).toEqual([
+        expect.objectContaining({ state: AttachmentState.EXPIRED, filename: null, sha256: null, expiredAt: OPENED_AT }),
+      ]);
+      expect(scheduler.tasks.map((task) => task.payload)).toEqual([expect.objectContaining({ copies: [expect.objectContaining({ sourceAttachmentId: NOTE_FILE, messageId: noteCopy?.id })] })]);
+    });
+
+    it('copies no file whose row is not of the message it names, and schedules nothing for it', async () => {
+      await attachments.remove(NOTE_FILE);
+      const other = expectOk(Attachment.upload({ id: NOTE_FILE, ticketId: originId, agentId: ADA, filename: 'otro.pdf', type: 'pdf', size: 1, sha256: 'b'.repeat(64), scanStatus: ScanStatus.CLEAN, uploadedAt: OPENED_AT }, AttachmentLimits.DEFAULTS));
+      expectOk(other.linkTo(later.id, { ticketId: originId, agentId: ADA })); // another message's file
+      await attachments.add(other);
+      const { ticketId } = expectOk(await run({ noteIds: [note.id] }));
+      const noteCopy = (await messages.findByTicket(ticketId))[1];
+      expect(await attachments.findByMessages([noteCopy?.id ?? ''])).toEqual([]);
+      expect(scheduler.tasks.map((task) => task.payload)).toEqual([expect.objectContaining({ copies: [expect.objectContaining({ sourceAttachmentId: FILE })] })]);
     });
 
     it('schedules no copy task when nothing copied has a file', async () => {
@@ -511,6 +555,14 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
       expectOk(await run());
       intake.offer({ productId: NO_TICKETS_PRODUCT, prefix: 'XYZ', ownerTeamId: TO_DESK, statusId: TO_NEW, workflowVersion: 1 });
       expect(expectErr(await run({ productId: NO_TICKETS_PRODUCT }), TicketNotMovableError).reason).toBe('DISCARDED');
+    });
+
+    it('refuses as DISCARDED a moved ticket whose new ticket cannot be found, instead of failing', async () => {
+      expectOk(await run());
+      const movedTo = (await ticket(originId)).discardInfo()?.movedToTicketId;
+      const findById = tickets.findById.bind(tickets);
+      vi.spyOn(tickets, 'findById').mockImplementation((id) => (id === movedTo ? Promise.resolve(None) : findById(id))); // a broken store lost it
+      expect(expectErr(await run(), TicketNotMovableError).reason).toBe('DISCARDED');
     });
 
     it('retries in a new unit of work when the store refuses the key of the move, and answers what that one finds', async () => {

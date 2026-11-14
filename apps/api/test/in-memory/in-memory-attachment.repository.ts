@@ -107,6 +107,14 @@ export class InMemoryAttachmentRepository implements AttachmentRepository {
     return Promise.resolve(this.transition(attachmentId, (attachment) => attachment.expire(now).isOk()));
   }
 
+  finishCopy(attachmentId: string): Promise<boolean> {
+    return Promise.resolve(this.transition(attachmentId, (attachment) => attachment.finishCopy().isOk()));
+  }
+
+  markCopyLost(attachmentId: string, now: Date): Promise<boolean> {
+    return Promise.resolve(this.transition(attachmentId, (attachment) => attachment.loseCopy(now).isOk()));
+  }
+
   /** A conditional update: the domain decides whether the row's state allows it, as Mongo's filter on `state` does. */
   private transition(attachmentId: string, change: (attachment: Attachment) => boolean): boolean {
     const id = canonicalUuid(attachmentId);

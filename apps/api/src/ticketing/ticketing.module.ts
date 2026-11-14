@@ -44,6 +44,8 @@ import { MongoAttachmentRepository } from './infrastructure/persistence/mongo-at
 import { AttachmentsController } from './infrastructure/http/attachments.controller.js';
 import { AttachmentUploadInterceptor } from './infrastructure/http/attachment-upload.interceptor.js';
 import { PurgePendingAttachments } from './application/pending-attachments-purge.js';
+import { CopyMovedAttachments } from './application/copy-moved-attachments.js';
+import { CopyMovedAttachmentsTaskHandler } from './infrastructure/attachments/copy-moved-attachments.task-handler.js';
 import { UploadAttachment } from './application/upload-attachment.js';
 import { OpenAttachment } from './application/open-attachment.js';
 import type { MalwareScanner } from './application/ports/malware.scanner.js';
@@ -269,6 +271,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     @Inject(ApplyReplyDeliveredEffects) private readonly effects: ApplyReplyDeliveredEffects,
     @Inject(PurgePendingAttachments) private readonly purge: PurgePendingAttachments,
     @Inject(ExpireAttachments) private readonly expiry: ExpireAttachments,
+    @Inject(CopyMovedAttachments) private readonly copyMoved: CopyMovedAttachments,
     @Inject(SendSystemNotice) private readonly notices: SendSystemNotice,
     @Inject(RecomputeSlaDueInstants) private readonly slaRecompute: RecomputeSlaDueInstants,
     @Inject(UnassignDeactivatedAgentTickets) private readonly unassignDeactivated: UnassignDeactivatedAgentTickets,
@@ -296,6 +299,8 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     // ADR-0072 §7, §10: the daily expiry of the files whose retention ran out, brought forward when the retention is saved.
     this.tasks.register(new ExpireAttachmentsTaskHandler(this.expiry));
     this.events.register(new AttachmentRetentionConfiguredHandler(this.scheduler));
+    // ADR-0095 §4: the bytes of the files a move copied into the new ticket.
+    this.tasks.register(new CopyMovedAttachmentsTaskHandler(this.copyMoved));
     // ADR-0035 §3-4, ADR-0085 §3: the task sends a notice through the system notice port. The acknowledgement and the escalation notice are no longer
     // scheduled (their pre-created rules send them, ADR-0085 §9); one scheduled before the deploy still runs here.
     this.tasks.register(new SendSystemNoticeTaskHandler(this.notices));
@@ -483,6 +488,11 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     {
       provide: PurgePendingAttachments,
       useFactory: (attachments: AttachmentRepository, store: AttachmentStore, clock: Clock) => new PurgePendingAttachments({ attachments, store, clock, logger: new NestAppLogger(PurgePendingAttachments.name) }),
+      inject: [ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CLOCK],
+    },
+    {
+      provide: CopyMovedAttachments,
+      useFactory: (attachments: AttachmentRepository, store: AttachmentStore, clock: Clock) => new CopyMovedAttachments({ attachments, store, clock, logger: new NestAppLogger(CopyMovedAttachments.name) }),
       inject: [ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CLOCK],
     },
     {

@@ -8,6 +8,8 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { Attachment } from '../domain/attachment.js';
+import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { CommonReplyRepository } from '../domain/common-reply.repository.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
 import { DeliveryStatus, MAX_MOVE_REASON, Message } from '../domain/message.js';
@@ -25,7 +27,7 @@ import {
   TicketNotMovableError,
   TopicNotAvailableError,
 } from '../domain/ticketing.errors.js';
-import type { InvalidMessageDataError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
+import type { AttachmentNotAvailableError, InvalidAttachmentError, InvalidMessageDataError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
 import { loadTicket } from './load-ticket.js';
 import type { OpenEscalationsReader } from './ports/open-escalations.reader.js';
 import type { ProductExistenceDirectory } from './ports/product-existence.directory.js';
@@ -76,6 +78,8 @@ export type MoveTicketToProductError =
   | InvalidMessageDataError
   | TicketNotModifiableError
   | TicketAlreadyExistsError
+  | InvalidAttachmentError
+  | AttachmentNotAvailableError
   | ConcurrencyError;
 
 /**
@@ -119,6 +123,8 @@ export interface MoveTicketToProductDeps {
   readonly conversations: EmailConversationRepository;
   /** ADR-0076 §4: a common reply in preparation is a reply on its way (`REPLY_PENDING`). */
   readonly commonReplies: CommonReplyRepository;
+  /** §4: the copies of the copied files, `COPYING` until the copy task copies their bytes. */
+  readonly attachments: AttachmentRepository;
   readonly access: TicketAccessPolicy;
   /** Whether the destination is a product of the organization (404 otherwise). */
   readonly products: ProductExistenceDirectory;
@@ -163,7 +169,8 @@ interface Destination {
  * - The new ticket (§4): `Ticket.openMovedFrom`, with a number of the destination asked AFTER every refusal the use case can make by itself (a lost race still
  *   spends one: ADR-0018 accepts gaps), its clocks started now with the destination's SLA. It takes copies (`Message.copyOf`, no events, no delivery) of the
  *   conversation the customer saw (PUBLIC messages that are not replies, and the replies that were SENT), in order and with their instants, plus the internal notes of
- *   an agent the command chose; each copied file gets an id of its own, copied by ONE scheduler task (`ticketing.copy-moved-attachments`). The e-mail
+ *   an agent the command chose; each copied file gets an id of its own and a row `COPYING` (`Attachment.copyOf`; already `EXPIRED` for an expired source), whose bytes ONE
+ *   scheduler task copies (`ticketing.copy-moved-attachments`). The e-mail
  *   participants go with it (`EmailConversation.copyFor`).
  * - Events (§8): `ticket-discarded` (MOVED) of the origin, `ticket-opened` (MOVE) and `ticket-moved-to-product` of the new ticket. Ids only.
  * - Concurrency and idempotency (§9): `expectedVersion` against the origin; a ticket already moved to the SAME product answers that ticket and writes nothing (even
@@ -234,7 +241,9 @@ export class MoveTicketToProduct {
     const moved = opened.unwrap();
     await this.deps.sla.start(moved, ctx); // its own clocks, from the move, with the destination's SLA (ADR-0058 §8)
 
+    const sources = new Map((await this.deps.attachments.findByIds(copied.flatMap((message) => message.attachmentIds))).map((file) => [file.id, file]));
     const files: MovedAttachmentCopy[] = [];
+    const fileCopies: Attachment[] = [];
     const copies: Message[] = [];
     for (const [index, source] of copied.entries()) {
       const id = copyIds[index] as string;
@@ -242,7 +251,14 @@ export class MoveTicketToProduct {
       const copy = Message.copyOf(source, { ticketId: moved.id, id, attachmentIds }, ctx);
       if (copy.isErr()) return copy;
       copies.push(copy.unwrap());
-      source.attachmentIds.forEach((sourceAttachmentId, at) => files.push({ sourceAttachmentId, attachmentId: attachmentIds[at] as string, messageId: id }));
+      for (const [at, sourceAttachmentId] of source.attachmentIds.entries()) {
+        const file = sources.get(sourceAttachmentId);
+        if (file === undefined || file.toSnapshot().messageId !== source.id) continue; // not a file of that message: its thread does not show it either
+        const fileCopy = Attachment.copyOf(file, { id: attachmentIds[at] as string, ticketId: moved.id, messageId: id });
+        if (fileCopy.isErr()) return fileCopy;
+        fileCopies.push(fileCopy.unwrap());
+        if (fileCopy.unwrap().isCopying) files.push({ sourceAttachmentId, attachmentId: fileCopy.unwrap().id, messageId: id }); // an expired one has nothing to copy
+      }
     }
     const toNote = Message.moveReasonNote({ id: toNoteId, ticketId: moved.id, agentId, body: move.reason }, ctx);
     if (toNote.isErr()) return toNote;
@@ -264,6 +280,7 @@ export class MoveTicketToProduct {
       const saved = await messages.save(message);
       if (saved.isErr()) return saved;
     }
+    for (const file of fileCopies) await this.deps.attachments.add(file);
     const conversation = await this.deps.conversations.findByTicket(origin.id);
     if (conversation.isSome()) {
       const saved = await this.deps.conversations.save(conversation.unwrap().copyFor(moved.id));
@@ -278,7 +295,7 @@ export class MoveTicketToProduct {
     const info = origin.discardInfo();
     if (info?.reason !== DiscardReason.MOVED || info.movedToTicketId === undefined) return undefined;
     const found = await this.deps.tickets.findById(info.movedToTicketId);
-    if (found.isNone()) throw new Error(`The ticket ${origin.id} was moved to a ticket that does not exist`); // one unit of work wrote both: a broken store
+    if (found.isNone()) return Err(new TicketNotMovableError('DISCARDED')); // one unit of work wrote both: only a broken store loses it, and it is out of the work
     const moved = found.unwrap();
     return moved.productId === productId ? Ok({ fromTicketId: origin.id, ticketId: moved.id, number: moved.number, created: false }) : Err(new TicketNotMovableError('DISCARDED'));
   }
