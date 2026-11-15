@@ -16,6 +16,7 @@ import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outb
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { Product } from '../../../domain/product.js';
+import { Team } from '../../../domain/team.js';
 import { MongoProductRepository } from '../mongo-product.repository.js';
 import { MongoTeamRepository } from '../mongo-team.repository.js';
 import { MongoTicketMoveTargetsReader, TICKET_MOVE_HELP_DESK_PROJECTION, TICKET_MOVE_TARGET_FILTER, TICKET_MOVE_TARGET_PROJECTION } from '../mongo-ticket-move-targets.reader.js';
@@ -96,7 +97,22 @@ describe('MongoTicketMoveTargetsReader', () => {
       expect(await reader.list()).toEqual([]);
       expect(askedTeams).not.toHaveBeenCalled();
       expect(askedTrees).not.toHaveBeenCalled();
-      expect(TOPIC_TREE_PROJECTION).toBeDefined();
+    });
+
+    it('reads the topics of the products that take tickets alone, their topics only', async () => {
+      await reset();
+      const ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+      const taking = expectOk(Product.create({ name: 'Portal', prefix: 'POR', timeZone: 'America/Santiago' }, ctx));
+      expectOk(await productRepository.save(taking));
+      expectOk(await productRepository.save(expectOk(Product.create({ name: 'Agenda', prefix: 'AGE', timeZone: 'America/Santiago' }, ctx)))); // no help desk: takes no tickets
+      expectOk(await teamRepository.save(expectOk(Team.create({ productId: taking.id, name: 'POR help desk', level: 1 }, ctx))));
+      const takingDoc = await products.collection.findOne({ name: 'Portal' });
+      const askedTrees = vi.spyOn(trees.collection, 'find');
+      expect((await reader.list()).map((row) => row.id)).toEqual([taking.id]);
+      expect(askedTrees).toHaveBeenCalledTimes(1);
+      expect(askedTrees.mock.calls[0]?.[0]).toMatchObject({ _id: { $in: [takingDoc?._id] } });
+      expect(askedTrees.mock.calls[0]?.[1]).toMatchObject({ projection: TOPIC_TREE_PROJECTION });
+      expect(TOPIC_TREE_PROJECTION).toEqual({ topics: 1 });
     });
   });
 });

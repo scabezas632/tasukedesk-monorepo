@@ -509,7 +509,8 @@
       "replyCancelled": "Reply undone: the text is back in the editor",
       "replyResent": "Reply resent",
       "tagsChanged": "Tags updated.",
-      "movedToProduct": "Ticket moved: {number} opened in the other product."
+      "movedToProduct": "Ticket moved: {number} opened in the other product.",
+      "splitToProduct": "Ticket split: {number} opened in the other product."
     },
     "company": {
       "title": "Company of {name}",
@@ -1188,6 +1189,12 @@
         "REPLY_PENDING": "It has a reply to the customer on its way: wait until it leaves or undo it before moving it.",
         "DESTINATION_HAS_NO_MAILBOX": "That product has no mailbox that sends: this is an e-mail ticket and could not be answered from there."
       }
+    },
+    "split": {
+      "product": "Product of the new ticket",
+      "thisProduct": "This product",
+      "otherProductHelp": "The new ticket opens in that product, with a new number, and you may not be able to open it if you have no role there. This ticket stays in its product.",
+      "productsFailed": "The other products could not be loaded. You can split into this product or try again."
     },
     "links": {
       "label": "Linked tickets",

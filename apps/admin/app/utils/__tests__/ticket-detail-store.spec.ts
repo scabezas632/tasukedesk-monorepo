@@ -462,6 +462,26 @@ describe('the other changes', () => {
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
+  // ADR-0095 section 10: a split into another product sends the product, the topic and the reason; a refusal is the dialog's to say, with its reason.
+  it('splits a message into another product and announces the number of the new ticket', async () => {
+    const { store, api, notify, changed } = setup();
+    await store.open('t1');
+    api.mockResolvedValueOnce({ id: 't9', number: 'ABC-12' } as never);
+    const request = { productId: 'p2', topicId: 'tp2', reason: 'Es de otro producto' };
+    expect(await store.splitToProduct('m1', request)).toEqual({ split: true });
+    expect(api).toHaveBeenCalledWith('/api/tickets/t1/messages/m1/split', { method: 'POST', body: request });
+    expect(notify).toHaveBeenCalledWith({ kind: 'success', key: 'tickets.toast.splitToProduct', params: { number: 'ABC-12' } });
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers a refused split into another product with its code and reason, without a toast', async () => {
+    const { store, api, notify } = setup();
+    await store.open('t1');
+    api.mockRejectedValueOnce(problem('TICKET_NOT_MOVABLE', 'DESTINATION_HAS_NO_MAILBOX'));
+    expect(await store.splitToProduct('m1', { productId: 'p2', reason: 'x' })).toEqual({ split: false, refusal: { code: 'TICKET_NOT_MOVABLE', reason: 'DESTINATION_HAS_NO_MAILBOX' } });
+    expect(notify).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'error' }));
+  });
+
   // ADR-0095 section 9: the move announces the new number and reads the ticket again, now discarded as moved; a refusal is the dialog's to say, with its reason.
   it('moves the ticket to another product and announces the number of the new ticket', async () => {
     const { store, api, notify, changed } = setup();

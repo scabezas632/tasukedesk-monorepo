@@ -509,7 +509,8 @@
       "replyCancelled": "Respuesta deshecha: el texto volvió al editor",
       "replyResent": "Respuesta reenviada",
       "tagsChanged": "Etiquetas actualizadas.",
-      "movedToProduct": "Ticket movido: se abrió {number} en el otro producto."
+      "movedToProduct": "Ticket movido: se abrió {number} en el otro producto.",
+      "splitToProduct": "Ticket dividido: se abrió {number} en el otro producto."
     },
     "company": {
       "title": "Empresa de {name}",
@@ -1188,6 +1189,12 @@
         "REPLY_PENDING": "Tiene una respuesta al cliente por salir: espera a que salga o deshazla antes de moverlo.",
         "DESTINATION_HAS_NO_MAILBOX": "Ese producto no tiene un buzón de correo que envíe: este ticket es de correo y no podría responderse desde allí."
       }
+    },
+    "split": {
+      "product": "Producto del ticket nuevo",
+      "thisProduct": "Este producto",
+      "otherProductHelp": "El ticket nuevo se abre en ese producto, con un número nuevo, y es posible que no puedas abrirlo si no tienes un rol allí. Este ticket sigue en su producto.",
+      "productsFailed": "No se pudieron cargar los otros productos. Puedes dividir en este producto o intentarlo de nuevo."
     },
     "links": {
       "label": "Tickets enlazados",

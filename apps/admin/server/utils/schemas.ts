@@ -178,6 +178,16 @@ export const productMoveBody = z
   })
   .strict();
 
+/**
+ * ADR-0095 section 10: split a message into a ticket of another product. The body is optional: without a product it is the split of always. With one, the reason (1 to 2000
+ * characters, as the API counts it) is required here; a topic or a reason without a product is refused, since the split of always takes neither. Whether the product is
+ * another one, takes tickets and has that topic is the API's to say.
+ */
+export const splitBody = z
+  .object({ productId: uuid.optional(), topicId: uuid.optional(), reason: freeText(2000).optional() })
+  .strict()
+  .refine((value) => (value.productId === undefined ? value.topicId === undefined && value.reason === undefined : value.reason !== undefined), { path: ['reason'] });
+
 const configName = freeText(100);
 const teamLevel = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
 export const CUSTOMER_ALGORITHMS = ['RS256', 'ES256', 'EdDSA'] as const;

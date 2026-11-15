@@ -378,7 +378,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/products/{productId}/internal-requests': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/internal-requests`, NOT_FOUND)],
   'PUT /v1/products/{productId}/internal-requests': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/internal-requests`, NOT_FOUND, { receivesInternalRequests: false })],
   'GET /v1/internal-request-targets': () => [answering(probe('attacker', 'GET', '/v1/internal-request-targets', 200), { items: [] })],
-  'GET /v1/ticket-move-targets': () => [probe('attacker', 'GET', '/v1/ticket-move-targets', 200)],
+  // ADR-0095 section 2: B's product takes tickets (it has its help desk), yet A's list of destinations names A's own product only.
+  'GET /v1/ticket-move-targets': (a) => [answering(probe('attacker', 'GET', '/v1/ticket-move-targets', 200), { items: [expect.objectContaining({ id: a.productId })] })],
   'GET /v1/products/{productId}/internal-request-metrics': (_, b) => [
     probe('attacker', 'GET', `/v1/products/${b.productId}/internal-request-metrics?from=2026-01-01T00:00:00.000Z&to=2026-02-01T00:00:00.000Z`, NOT_FOUND),
   ],

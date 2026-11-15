@@ -16,7 +16,6 @@ import { pushToast } from '../../utils/toasts';
 import { transitionsFrom } from '../../utils/transitions';
 import type { WorkflowVersions } from '../../utils/workflow-versions';
 import UiButton from '../ui/UiButton.vue';
-import UiDialog from '../ui/UiDialog.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiState from '../ui/UiState.vue';
 import UiNotice from '../ui/UiNotice.vue';
@@ -45,8 +44,9 @@ import CommonReplyDialog from './CommonReplyDialog.vue';
 import { canRelateTickets } from '../../utils/ticket-relations';
 import { canMoveTicket, moveNoteChoices } from '../../utils/ticket-move';
 import { useMoveDestinations } from '../../composables/useMoveDestinations';
-import type { MoveTicketToProductRequest } from '@tasuke/sdk';
+import type { MoveTicketToProductRequest, SplitTicketRequest } from '@tasuke/sdk';
 import MoveToProductDialog from './MoveToProductDialog.vue';
+import SplitMessageDialog from './SplitMessageDialog.vue';
 import { asksDependencyConfirmation, canOpenInternalRequest, openDependencyLines, openerName } from '../../utils/internal-requests';
 import { CUSTOMER_TAB, NOTICE_HASH, hashOfTab, requestHash, tabOfHash, waitsOnThisSide } from '../../utils/conversation-tabs';
 import type { OpenDependencyLine } from '../../utils/internal-requests';
@@ -87,13 +87,33 @@ const composerAsked = ref<Composing>();
 const splitting = ref<string>();
 const splittingFor = ref<string>();
 const confirmingSplit = ref(false);
-async function confirmSplit(): Promise<void> {
-  const messageId = splitting.value;
-  const forTicket = splittingFor.value;
+/**
+ * ADR-0095 section 10: the split of always (no request) closes the dialog and says its outcome in a toast. A split into another product keeps the dialog open until the API
+ * answers: a refusal is said there with what was typed kept, and a split that went through announces the new number and stays on this ticket, which only gains the reason note
+ * and the «Dividido a» mark (the agent may not be able to open the new one, ADR-0017).
+ */
+const splitRefusal = ref<{ code: string; reason?: string }>();
+const splitDestinations = useMoveDestinations();
+const closeSplit = (): void => {
   confirmingSplit.value = false;
-  if (messageId !== undefined && forTicket === props.ticketId) await store.split(messageId);
   splitting.value = undefined;
   splittingFor.value = undefined;
+};
+async function confirmSplit(request: SplitTicketRequest | undefined): Promise<void> {
+  const messageId = splitting.value;
+  const forTicket = splittingFor.value;
+  if (messageId === undefined || forTicket !== props.ticketId) return closeSplit();
+  if (request === undefined) {
+    confirmingSplit.value = false;
+    await store.split(messageId);
+    if (forTicket === props.ticketId) closeSplit();
+    return;
+  }
+  splitRefusal.value = undefined;
+  const outcome = await store.splitToProduct(messageId, request);
+  if (forTicket !== props.ticketId) return;
+  if (outcome.split) closeSplit();
+  else splitRefusal.value = outcome.refusal;
 }
 /** Linking the customer of the open ticket to a company: the dialog belongs to the ticket it was opened on. */
 const linkingCompany = ref(false);
@@ -163,7 +183,11 @@ const removeTag = (tagId: string): Promise<boolean> => store.changeTags({ add: [
 const askSplit = (messageId: string): void => {
   splitting.value = messageId;
   splittingFor.value = props.ticketId;
+  splitRefusal.value = undefined;
   confirmingSplit.value = true;
+  // Another product is the owner help desk's choice (ADR-0095 section 10); anyone else who may split has the split of always only.
+  const current = ticket.value;
+  if (ownerHelpDesk.value && current !== undefined) void splitDestinations.read(current.productId);
 };
 
 /**
@@ -1017,27 +1041,18 @@ const onTouchEnd = (event: TouchEvent): void => {
         @confirm="confirmResolve"
         @close="cancelResolve"
       />
-      <UiDialog
+      <SplitMessageDialog
+        :key="`split-${ticketId}`"
         :open="confirmingSplit"
-        :title="t('tickets.message.splitTitle')"
-        @close="confirmingSplit = false"
-      >
-        <p>{{ t('tickets.message.splitText') }}</p>
-        <template #footer>
-          <UiButton
-            variant="quiet"
-            @click="confirmingSplit = false"
-          >
-            {{ t('common.cancel') }}
-          </UiButton>
-          <UiButton
-            data-part="confirm-split"
-            @click="confirmSplit"
-          >
-            {{ t('tickets.message.splitConfirm') }}
-          </UiButton>
-        </template>
-      </UiDialog>
+        :choose-product="ownerHelpDesk"
+        :destinations="splitDestinations.destinations.value"
+        :status="splitDestinations.status.value"
+        :busy="store.state.busy"
+        :refusal="splitRefusal"
+        @submit="confirmSplit"
+        @retry="splitDestinations.read(ticket.productId)"
+        @close="closeSplit"
+      />
     </template>
   </section>
 </template>

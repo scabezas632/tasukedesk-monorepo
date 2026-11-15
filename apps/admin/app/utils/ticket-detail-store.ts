@@ -1,5 +1,5 @@
 import { reactive } from 'vue';
-import type { AgentTicketView, MessageCreated, MoveTicketToProductRequest, ReplyCancelled, ReplyScheduled, TicketMovedToProduct, TicketOpened, WorkflowVersion } from '@tasuke/sdk';
+import type { AgentTicketView, MessageCreated, MoveTicketToProductRequest, ReplyCancelled, ReplyScheduled, SplitTicketRequest, TicketMovedToProduct, TicketOpened, WorkflowVersion } from '@tasuke/sdk';
 import { problemCode, problemMessageKey, problemOpenDependencies, problemReason } from './problem';
 import { bodyReasonKey } from './rich-text';
 import type { createTicketCache } from './ticket-cache';
@@ -222,18 +222,41 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
    * ADR-0095 section 9: moves the ticket to another product. It announces the new number and reads the ticket again, now discarded as moved with the link to the new one.
    * A refusal is not a toast: it answers its code and reason for the dialog that asked, which keeps what was typed.
    */
-  async function moveToProduct(request: MoveTicketToProductRequest): Promise<{ moved: boolean; refusal?: { code: string; reason?: string } }> {
-    let refusal: { code: string; reason?: string } | undefined;
-    const moved = await change(
-      (id) => send(id, 'product-move', 'POST', request) as Promise<TicketMovedToProduct>,
-      (answer) => ok('tickets.toast.movedToProduct', { number: answer.number }),
-      (code, error) => {
-        const reason = problemReason(error);
-        refusal = reason === undefined ? { code } : { code, reason };
-        return true;
-      },
+  async function moveToProduct(request: MoveTicketToProductRequest): Promise<{ moved: boolean; refusal?: Refusal }> {
+    const { done, refusal } = await refusedInDialog((onRefused) =>
+      change(
+        (id) => send(id, 'product-move', 'POST', request) as Promise<TicketMovedToProduct>,
+        (answer) => ok('tickets.toast.movedToProduct', { number: answer.number }),
+        onRefused,
+      ),
     );
-    return refusal === undefined ? { moved } : { moved, refusal };
+    return refusal === undefined ? { moved: done } : { moved: done, refusal };
+  }
+
+  /**
+   * ADR-0095 section 10: splits a message into a new ticket of another product, with the reason and maybe a topic. It announces the new number; this ticket does not change
+   * (only the reason note and the «Dividido a» mark are new), so the panel stays here. A refusal is not a toast: it answers its code and reason for the dialog that asked.
+   */
+  async function splitToProduct(messageId: string, request: SplitTicketRequest): Promise<{ split: boolean; refusal?: Refusal }> {
+    const { done, refusal } = await refusedInDialog((onRefused) =>
+      change(
+        (id) => send(id, `messages/${messageId}/split`, 'POST', request) as Promise<TicketOpened>,
+        (opened) => ok('tickets.toast.splitToProduct', { number: opened.number }),
+        onRefused,
+      ),
+    );
+    return refusal === undefined ? { split: done } : { split: done, refusal };
+  }
+
+  /** Runs a change whose refusal the dialog that asked says, by its code and reason, instead of a toast. */
+  async function refusedInDialog(run: (onRefused: (code: string, error: unknown) => boolean) => Promise<boolean>): Promise<{ done: boolean; refusal?: Refusal }> {
+    let refusal: Refusal | undefined;
+    const done = await run((code, error) => {
+      const reason = problemReason(error);
+      refusal = reason === undefined ? { code } : { code, reason };
+      return true;
+    });
+    return refusal === undefined ? { done } : { done, refusal };
   }
 
   return {
@@ -241,6 +264,7 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
     open,
     reply,
     moveToProduct,
+    splitToProduct,
     cancelReply,
     /** ADR-0048 §9: a failed reply sent again, at once. */
     resendReply: (messageId: string) => change((id) => send(id, `replies/${messageId}/resend`, 'POST'), () => ok('tickets.toast.replyResent')),
@@ -312,6 +336,12 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
     restore: () => change((id) => send(id, 'restore', 'POST'), () => ok('tickets.toast.restored')),
     split: (messageId: string) => change((id) => send(id, `messages/${messageId}/split`, 'POST') as Promise<TicketOpened>, (opened) => ok('tickets.toast.split', { number: opened.number })),
   };
+}
+
+/** Why the API refused a change a dialog asked for: its code, and its fixed `reason` when it gave one. */
+export interface Refusal {
+  readonly code: string;
+  readonly reason?: string;
 }
 
 export type TicketDetailStore = ReturnType<typeof createTicketDetailStore>;
