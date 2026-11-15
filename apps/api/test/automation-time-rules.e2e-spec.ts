@@ -5,6 +5,7 @@ import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/s
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { DEFAULT_ACKNOWLEDGEMENT_TEMPLATES } from '../src/shared/kernel/acknowledgement-template.js';
 import { DEFAULT_ESCALATION_NOTICE_TEMPLATES } from '../src/shared/kernel/escalation-notice-template.js';
+import { DEFAULT_MOVE_NOTICE_TEMPLATES, DEFAULT_SPLIT_NOTICE_TEMPLATES } from '../src/automations/domain/automation-notice-rules.js';
 import { configurationWorld } from './support/configuration-world.js';
 import type { Headers } from './support/ticketing-world.js';
 
@@ -118,10 +119,27 @@ describe('automation rules by time through the app: automations.run-time-rules',
         conditions: { all: [], any: [] },
         actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: DEFAULT_ESCALATION_NOTICE_TEMPLATES.es }],
       }),
+      // ADR-0095 sections 6 and 10: the notices of a move and of a split into another product, ON, after the escalation notice.
+      expect.objectContaining({
+        name: 'Aviso al mover',
+        enabled: true,
+        position: 2,
+        trigger: { type: 'EVENT', event: 'TICKET_CREATED_BY_MOVE' },
+        conditions: { all: [], any: [] },
+        actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: DEFAULT_MOVE_NOTICE_TEMPLATES.es }],
+      }),
+      expect.objectContaining({
+        name: 'Aviso al dividir',
+        enabled: true,
+        position: 3,
+        trigger: { type: 'EVENT', event: 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT' },
+        conditions: { all: [], any: [] },
+        actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: DEFAULT_SPLIT_NOTICE_TEMPLATES.es }],
+      }),
       expect.objectContaining({
         name: 'Cerrar los resueltos tras 4 días',
         enabled: false,
-        position: 2,
+        position: 4,
         trigger: { type: 'TIME', after: { amount: 96, unit: 'HOURS' }, status: { category: 'SOLVED', statusId: null } },
         conditions: { all: [], any: [] },
         actions: [{ type: 'SET_STATUS_CATEGORY', category: 'CLOSED' }],

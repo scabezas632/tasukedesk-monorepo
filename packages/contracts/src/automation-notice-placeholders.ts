@@ -12,12 +12,26 @@ export const AUTOMATION_NOTICE_PLACEHOLDERS = Object.freeze(['ticket.number', 'p
 /** The placeholders a notice may add only when its rule runs on `TICKET_CREATED`. */
 export const AUTOMATION_NOTICE_CREATION_PLACEHOLDERS = Object.freeze(['ticket.subject'] as const);
 
-export type AutomationNoticePlaceholder = (typeof AUTOMATION_NOTICE_PLACEHOLDERS)[number] | (typeof AUTOMATION_NOTICE_CREATION_PLACEHOLDERS)[number];
+/**
+ * ADR-0095 sections 6 and 10: the placeholders a notice may add only when its rule runs on a ticket a move or a split into another product opened: the number
+ * of the ticket it came from, which the customer knows. Never the reason, the team nor a note (golden rule 1).
+ */
+export const AUTOMATION_NOTICE_PRODUCT_CHANGE_PLACEHOLDERS = Object.freeze(['ticket.previousNumber'] as const);
+
+/** The events whose rules may name the product-change placeholders. */
+export const AUTOMATION_NOTICE_PRODUCT_CHANGE_EVENTS = Object.freeze(['TICKET_CREATED_BY_MOVE', 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT'] as const);
+
+export type AutomationNoticePlaceholder =
+  | (typeof AUTOMATION_NOTICE_PLACEHOLDERS)[number]
+  | (typeof AUTOMATION_NOTICE_CREATION_PLACEHOLDERS)[number]
+  | (typeof AUTOMATION_NOTICE_PRODUCT_CHANGE_PLACEHOLDERS)[number];
 
 /** The event whose rules may name the creation-only placeholders. */
 export const AUTOMATION_NOTICE_CREATION_EVENT = 'TICKET_CREATED';
 
 /** The placeholders a notice may hold for a rule's trigger: its event, or `undefined` for a time rule. */
 export function automationNoticePlaceholdersFor(event: string | undefined): readonly AutomationNoticePlaceholder[] {
-  return event === AUTOMATION_NOTICE_CREATION_EVENT ? [...AUTOMATION_NOTICE_PLACEHOLDERS, ...AUTOMATION_NOTICE_CREATION_PLACEHOLDERS] : [...AUTOMATION_NOTICE_PLACEHOLDERS];
+  if (event === AUTOMATION_NOTICE_CREATION_EVENT) return [...AUTOMATION_NOTICE_PLACEHOLDERS, ...AUTOMATION_NOTICE_CREATION_PLACEHOLDERS];
+  if ((AUTOMATION_NOTICE_PRODUCT_CHANGE_EVENTS as readonly string[]).includes(event ?? '')) return [...AUTOMATION_NOTICE_PLACEHOLDERS, ...AUTOMATION_NOTICE_PRODUCT_CHANGE_PLACEHOLDERS];
+  return [...AUTOMATION_NOTICE_PLACEHOLDERS];
 }

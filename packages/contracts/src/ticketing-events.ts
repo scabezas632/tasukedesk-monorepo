@@ -82,6 +82,8 @@ export const ticketingEventSchemas = {
     originKind: originKind.nullable().optional(),
     originTicketId: id.nullable().optional(),
     originMessageId: id.nullable().optional(),
+    /** ADR-0095 section 10: the product of the original, only for a split into ANOTHER product; absent for every other ticket. */
+    originProductId: id.optional(),
   }).refine((event) => [event.ownerTeamId, event.statusId, event.workflowVersion].every((value) => (value === null) === (event.productId === null)), { message: 'A ticket in triage has none of product, team, status and version; any other has all four' }),
   /**
    * `productId` is null for an e-mail of the customer on a ticket that is still in triage (ADR-0018, ADR-0048). `writtenByAgentId` (ADR-0110 §5): the agent who

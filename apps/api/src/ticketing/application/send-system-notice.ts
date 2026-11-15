@@ -268,7 +268,7 @@ export class SendSystemNotice {
       statusCategory: state.type === 'PRODUCT' ? state.statusCategory : null,
       escalationWindowOpen: escalationGuards && (await this.escalationWindowOpen(ticket.id, run)),
       notifiedRecently: escalationGuards && (await this.notifiedRecently(ticket.id, record.id, ctx)),
-      senderAuthenticated: origin.email?.senderAuthenticated === true,
+      senderAuthenticated: origin.senderAuthenticated,
       recipient,
       recipientIsMailbox: await this.deps.addresses.isMailboxAddress(withoutSubaddress(recipient)),
       mailboxReadOnly: await this.deps.channelCheck.isReadOnly({ id: ticket.id, source: snapshot.source, productId: ticket.productId }),
@@ -297,15 +297,32 @@ export class SendSystemNotice {
    * them. The escalation notice and a rule's notice check the e-mail that opened the ticket (ADR-0053 §4.7) and answer the thread as a reply does (ADR-0048 §8): the
    * `Message-ID`s of the PUBLIC messages the customer has seen (theirs and the replies that left), the latest one as `In-Reply-To`. Never an internal note.
    */
-  private async originOf(run: SendSystemNoticeRun, ticketId: string): Promise<{ readonly email: EmailDetails | undefined; readonly thread: readonly string[] }> {
+  private async originOf(run: SendSystemNoticeRun, ticketId: string): Promise<{ readonly email: EmailDetails | undefined; readonly senderAuthenticated: boolean; readonly thread: readonly string[] }> {
     if (run.kind === SystemNoticeKind.ESCALATION_NOTICE || run.kind === SystemNoticeKind.AUTOMATION_NOTICE || run.kind === SystemNoticeKind.SATISFACTION_SURVEY) {
       const seen = (await this.deps.messages.findByTicket(ticketId, { visibility: MessageVisibility.PUBLIC })).filter((message: Message) => message.deliveryStatus === undefined || message.deliveryStatus === 'SENT');
       const opening = seen.find((message) => message.deliveryStatus === undefined && message.toSnapshot().email !== undefined);
-      return { email: opening?.toSnapshot().email ?? undefined, thread: seen.flatMap((message) => message.emailMessageId ?? message.knownMessageIds) }; // an imported message stands for the source's notifications (ADR-0078 §6)
+      const email = opening?.toSnapshot().email ?? undefined;
+      const thread = seen.flatMap((message) => message.emailMessageId ?? message.knownMessageIds); // an imported message stands for the source's notifications (ADR-0078 §6)
+      if (email !== undefined) return { email, senderAuthenticated: email.senderAuthenticated, thread };
+      // ADR-0095 sections 4 and 10: a ticket a move or a split into another product opened starts with copies, which keep no e-mail facts; the conversation
+      // copied with them says whether its sender was authenticated. A ticket with neither is never sent a notice.
+      const conversation = await this.deps.conversations.findByTicket(ticketId);
+      return { email, senderAuthenticated: conversation.isSome() && conversation.unwrap().toSnapshot().senderAuthenticated, thread };
     }
     const message = run.messageId === undefined ? undefined : await this.deps.messages.findById(run.messageId);
     const email = message !== undefined && message.isSome() && message.unwrap().ticketId === ticketId ? (message.unwrap().toSnapshot().email ?? undefined) : undefined;
-    return { email, thread: email === undefined ? [] : [email.messageId] };
+    return { email, senderAuthenticated: email?.senderAuthenticated === true, thread: email === undefined ? [] : [email.messageId] };
+  }
+
+  /**
+   * ADR-0095 sections 6 and 10: the number of the ticket a move or a split opened this one from, which the customer knows; empty for any other ticket. Read
+   * only for a rule's notice: only the rules of those two triggers may name it.
+   */
+  private async previousNumberOf(snapshot: ReturnType<Ticket['toSnapshot']>): Promise<string> {
+    const origin = snapshot.origin;
+    if (origin === null || origin === undefined || (origin.kind !== 'MOVE' && origin.kind !== 'SPLIT')) return '';
+    const found = await this.deps.tickets.findById(origin.ticketId);
+    return found.isSome() ? found.unwrap().number : '';
   }
 
   /**
@@ -381,7 +398,7 @@ export class SendSystemNotice {
       productId: ticket.productId as string,
       ticketNumber: notSupport ? null : snapshot.number,
       subject: notSupport ? { kind: 'FIXED', text: NOT_SUPPORT_NOTICE_TEXTS[language].subject } : { kind: 'REPLY_TO', customerSubject: snapshot.originalSubject },
-      text: this.textOf(run.kind, snapshot, product, language, automationTemplate, surveyLink),
+      text: this.textOf(run.kind, snapshot, product, language, automationTemplate, surveyLink, run.kind === SystemNoticeKind.AUTOMATION_NOTICE ? await this.previousNumberOf(snapshot) : ''),
       senderName: team?.isSome() === true ? team.unwrap() : product.productName,
       to: { displayName: snapshot.contact.displayName, email: snapshot.contact.email },
       previousAttemptUncertain: record.handedOver > 0,
@@ -394,7 +411,7 @@ export class SendSystemNotice {
   }
 
   /** The product's template filled with its allowed fields only (acknowledgement, escalation notice), or the fixed text (NOT_SUPPORT): never a message body. */
-  private textOf(kind: SystemNoticeKind, snapshot: ReturnType<Ticket['toSnapshot']>, product: ProductReplySettings, language: CustomerLanguage, automationTemplate?: string, surveyLink?: string): string {
+  private textOf(kind: SystemNoticeKind, snapshot: ReturnType<Ticket['toSnapshot']>, product: ProductReplySettings, language: CustomerLanguage, automationTemplate?: string, surveyLink?: string, previousTicketNumber = ''): string {
     switch (kind) {
       case SystemNoticeKind.SATISFACTION_SURVEY:
         return renderSatisfactionSurveyTemplate(product.satisfactionSurvey.template as string, {
@@ -410,6 +427,7 @@ export class SendSystemNotice {
           productName: product.productName,
           contactFirstName: contactFirstNameOf(snapshot.contact.displayName),
           ticketSubject: acknowledgementSubjectOf(snapshot.originalSubject),
+          previousTicketNumber,
         });
       case SystemNoticeKind.ACKNOWLEDGEMENT:
         return renderAcknowledgement(product.acknowledgement.template as string, { ticketNumber: snapshot.number, ticketSubject: acknowledgementSubjectOf(snapshot.originalSubject), productName: product.productName });

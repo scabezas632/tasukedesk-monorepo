@@ -22,7 +22,18 @@ const noteText = z.string().max(20_000);
 const agentNoticeText = z.string().max(2_000);
 const template = z.string().max(8_000);
 
-const automationEventSchema = z.enum(['TICKET_CREATED', 'CUSTOMER_REPLIED', 'STATUS_CHANGED', 'ASSIGNEE_CHANGED', 'PRIORITY_CHANGED', 'TOPIC_CHANGED', 'SLA_BREACHED', 'ESCALATION_CREATED']);
+const automationEventSchema = z.enum([
+  'TICKET_CREATED',
+  'CUSTOMER_REPLIED',
+  'STATUS_CHANGED',
+  'ASSIGNEE_CHANGED',
+  'PRIORITY_CHANGED',
+  'TOPIC_CHANGED',
+  'SLA_BREACHED',
+  'ESCALATION_CREATED',
+  'TICKET_CREATED_BY_MOVE', // ADR-0095 section 6
+  'TICKET_CREATED_BY_SPLIT_TO_PRODUCT', // ADR-0095 section 10
+]);
 
 const automationTriggerSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('EVENT'), event: automationEventSchema }),
@@ -35,7 +46,7 @@ const automationTriggerSchema = z.discriminatedUnion('type', [
 
 const automationConditionSchema = z.discriminatedUnion('field', [
   z.strictObject({ field: z.literal('CHANNEL'), operator, value: z.enum(['WEB', 'EMAIL', 'API', 'INTERNAL']) }),
-  z.strictObject({ field: z.literal('ORIGIN'), operator, value: z.enum(['NEW', 'FOLLOW_UP', 'SPLIT', 'IMPORTED']) }),
+  z.strictObject({ field: z.literal('ORIGIN'), operator, value: z.enum(['NEW', 'FOLLOW_UP', 'SPLIT', 'MOVED', 'IMPORTED']) }),
   z.strictObject({ field: z.literal('TOPIC'), operator, value: id.nullable() }),
   z.strictObject({ field: z.literal('PRIORITY'), operator, value: priority }),
   z.strictObject({ field: z.literal('ASSIGNEE'), operator, value: id.nullable() }),

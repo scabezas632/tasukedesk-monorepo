@@ -275,6 +275,18 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       expect(refused({ trigger: { type: 'EVENT', event: 'ESCALATION_CREATED' }, actions: [notice] })).toEqual({ field: 'actions', reason: 'UNKNOWN_FIELD' });
       expect(refused({ trigger: { type: 'TIME', after: { amount: 1, unit: 'DAYS' }, status: null }, actions: [notice] })).toEqual({ field: 'actions', reason: 'UNKNOWN_FIELD' });
     });
+
+    // ADR-0095 sections 6 and 10: the number the customer wrote in, only where a ticket of another product came before; never the subject there.
+    it('lets a customer notice name the previous ticket number only on a rule of a ticket opened by a move or a split into another product', () => {
+      const notice: AutomationAction = { type: 'SEND_CUSTOMER_NOTICE', template: 'Tu consulta {{ticket.previousNumber}} es ahora {{ticket.number}}' };
+      for (const event of ['TICKET_CREATED_BY_MOVE', 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT'] as const) {
+        expectOk(create({ trigger: { type: 'EVENT', event }, actions: [notice] }));
+        expect(refused({ trigger: { type: 'EVENT', event }, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: '{{ticket.subject}}' }] })).toEqual({ field: 'actions', reason: 'UNKNOWN_FIELD' });
+      }
+      for (const event of ['TICKET_CREATED', 'CUSTOMER_REPLIED'] as const) {
+        expect(refused({ trigger: { type: 'EVENT', event }, actions: [notice] })).toEqual({ field: 'actions', reason: 'UNKNOWN_FIELD' });
+      }
+    });
   });
 
   it.each([

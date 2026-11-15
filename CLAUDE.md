@@ -64,7 +64,8 @@ stop and ask.
    template limited to its allowed placeholders plus the survey link; it is the only
    notice that collects customer input, through its own public page). The ADR-0050
    acknowledgement of a new email ticket, the ADR-0053 escalation notice and the ADR-0095
-   notices of a ticket moved, or split, to another product are such notices; ADR-0085 turns
+   notices of a ticket moved, or split, to another product («Aviso al mover», «Aviso al dividir», which may
+   also name the previous ticket number) are such notices; ADR-0085 turns
    them into pre-created rules. A quick reply in a rule is only
    ever an internal note.
 2. Messages have `visibility: PUBLIC | INTERNAL`. Internal content never leaves through

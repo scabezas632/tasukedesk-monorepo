@@ -1055,7 +1055,7 @@ export type AutomationCondition = {
 } | {
   field: 'ORIGIN';
   operator: 'IS' | 'IS_NOT';
-  value: 'NEW' | 'FOLLOW_UP' | 'SPLIT' | 'IMPORTED';
+  value: 'NEW' | 'FOLLOW_UP' | 'SPLIT' | 'MOVED' | 'IMPORTED';
 } | {
   field: 'TOPIC';
   operator: 'IS' | 'IS_NOT';
@@ -1123,7 +1123,7 @@ export interface AutomationConditions {
 }
 
 export type AutomationTrigger = {
-  event: 'TICKET_CREATED' | 'CUSTOMER_REPLIED' | 'STATUS_CHANGED' | 'ASSIGNEE_CHANGED' | 'PRIORITY_CHANGED' | 'TOPIC_CHANGED' | 'SLA_BREACHED' | 'ESCALATION_CREATED';
+  event: 'TICKET_CREATED' | 'CUSTOMER_REPLIED' | 'STATUS_CHANGED' | 'ASSIGNEE_CHANGED' | 'PRIORITY_CHANGED' | 'TOPIC_CHANGED' | 'SLA_BREACHED' | 'ESCALATION_CREATED' | 'TICKET_CREATED_BY_MOVE' | 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT';
   type: 'EVENT';
 } | {
   after: {
@@ -1248,6 +1248,8 @@ export const AutomationRuleRunEvent = {
   TOPIC_CHANGED: 'TOPIC_CHANGED',
   SLA_BREACHED: 'SLA_BREACHED',
   ESCALATION_CREATED: 'ESCALATION_CREATED',
+  TICKET_CREATED_BY_MOVE: 'TICKET_CREATED_BY_MOVE',
+  TICKET_CREATED_BY_SPLIT_TO_PRODUCT: 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT',
 } as const;
 
 export interface AutomationRuleRun {

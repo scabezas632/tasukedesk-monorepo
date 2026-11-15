@@ -125,6 +125,7 @@ describe('a product and its configuration through the app', () => {
       'products.topic-added', 'products.topic-renamed', 'products.topic-archived',
       'automations.rule-created', // ADR-0085 §8: the new product's disabled auto-close example
       'automations.rule-created', 'automations.rule-created', // ADR-0085 §9: its pre-created acknowledgement and escalation notice rules
+      'automations.rule-created', 'automations.rule-created', // ADR-0095 sections 6 and 10: «Aviso al mover» and «Aviso al dividir»
     ].sort());
     expect(JSON.stringify(await connection.collection('audit_entries').find({}).toArray())).not.toMatch(/Esperando a un tercero|Recibido|Facturación|Cobros/);
   });

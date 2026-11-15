@@ -10,6 +10,7 @@ import { StatusCategory } from '../../shared/kernel/status-category.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
+import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
 import { MAX_MOVE_REASON, Message } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import { Ticket } from '../domain/ticket.js';
@@ -71,6 +72,8 @@ export interface SplitToProductDeps {
   /** The copies of the message's files, `COPYING` until the copy task of a move copies their bytes (§4). */
   readonly attachments: AttachmentRepository;
   readonly scheduler: Scheduler;
+  /** The e-mail conversation of the original, copied for the new ticket as a move copies it (participants and sender check, no threads). */
+  readonly conversations: EmailConversationRepository;
 }
 
 export interface SplitTicketResult {
@@ -182,7 +185,6 @@ export class SplitTicket {
     if (toOther && !this.access.canDiscard(command.actor, original)) return Err(new SplitNotAllowedError()); // ADR-0095 §10: the owner help desk, as for a move
     const { type } = original.ticketState;
     if (type !== TicketStateType.PRODUCT) return Err(new TicketNotModifiableError(type === TicketStateType.DISCARDED ? 'DISCARDED' : 'PENDING_TRIAGE'));
-    if (toOther && split.reason === undefined) return Err(new InvalidTicketDataError('reason'));
 
     const splittable = await this.splittable(original, command.messageId);
     if (splittable.isErr()) return splittable;
@@ -191,6 +193,8 @@ export class SplitTicket {
 
     const earlier = await this.tickets.findSplitOf(original.id, messageId);
     if (earlier.isSome()) return Ok({ ticketId: earlier.unwrap().id, number: earlier.unwrap().number, created: false });
+    // After the lookup: a retry that names another product without a reason still answers the earlier ticket.
+    if (toOther && split.reason === undefined) return Err(new InvalidTicketDataError('reason'));
     if (toOther) {
       const destination = await this.destinationOf(original, split);
       if (destination.isErr()) return destination;
@@ -277,6 +281,7 @@ export class SplitTicket {
         firstMessageId,
         firstMessageBody: message.plainText(),
         origin: { kind: TicketOriginKind.SPLIT, ticketId: original.id, messageId: message.id },
+        originProductId: original.productId as string, // a product ticket has one
       },
       ctx,
     );
@@ -302,6 +307,11 @@ export class SplitTicket {
       if (saved.isErr()) return saved;
     }
     for (const file of files) await deps.attachments.add(file);
+    const conversation = await deps.conversations.findByTicket(original.id);
+    if (conversation.isSome()) {
+      const saved = await deps.conversations.save(conversation.unwrap().copyFor(ticket.id));
+      if (saved.isErr()) return saved;
+    }
     if (toCopy.length > 0) await deps.scheduler.schedule(copyMovedAttachmentsTaskOf({ fromTicketId: original.id, toTicketId: ticket.id, copies: toCopy }, ctx.now));
     return Ok({ ticketId: ticket.id, number: ticket.number, created: true });
   }

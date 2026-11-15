@@ -2295,7 +2295,9 @@
           "PRIORITY_CHANGED": "When the priority changes",
           "TOPIC_CHANGED": "When the topic changes",
           "SLA_BREACHED": "When an SLA is breached",
-          "ESCALATION_CREATED": "When an escalation is created"
+          "ESCALATION_CREATED": "When an escalation is created",
+          "TICKET_CREATED_BY_MOVE": "When a ticket is created by a move from another product",
+          "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "When a ticket is created by a split from another product"
         }
       },
       "statusCategory": {
@@ -2378,6 +2380,7 @@
           "NEW": "New request",
           "FOLLOW_UP": "Follow-up",
           "SPLIT": "Split",
+          "MOVED": "Moved from another product",
           "IMPORTED": "Imported"
         },
         "sla": {

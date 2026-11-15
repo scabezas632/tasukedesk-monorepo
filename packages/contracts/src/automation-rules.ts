@@ -14,8 +14,22 @@ const noteText = z.string().max(20_000);
 const agentNoticeText = z.string().max(2_000);
 const template = z.string().max(8_000);
 
-/** ADR-0085 §1: what happens to a ticket that makes a rule by event look at it. */
-export const automationEventSchema = z.enum(['TICKET_CREATED', 'CUSTOMER_REPLIED', 'STATUS_CHANGED', 'ASSIGNEE_CHANGED', 'PRIORITY_CHANGED', 'TOPIC_CHANGED', 'SLA_BREACHED', 'ESCALATION_CREATED']);
+/**
+ * ADR-0085 §1: what happens to a ticket that makes a rule by event look at it. ADR-0095 sections 6 and 10: a ticket opened by a move, or by a split from
+ * another product, has its own trigger in the destination, and «ticket creado» does not run on it.
+ */
+export const automationEventSchema = z.enum([
+  'TICKET_CREATED',
+  'CUSTOMER_REPLIED',
+  'STATUS_CHANGED',
+  'ASSIGNEE_CHANGED',
+  'PRIORITY_CHANGED',
+  'TOPIC_CHANGED',
+  'SLA_BREACHED',
+  'ESCALATION_CREATED',
+  'TICKET_CREATED_BY_MOVE',
+  'TICKET_CREATED_BY_SPLIT_TO_PRODUCT',
+]);
 
 /**
  * ADR-0085 §1: a rule by event, or by time: on the hourly check, the tickets that are not closed, discarded nor in triage and have been in their CURRENT status
@@ -36,12 +50,13 @@ export type AutomationTrigger = z.infer<typeof automationTriggerSchema>;
 /**
  * ADR-0085 §2: one test of a ticket. References are ids: a status by its id, never by its name (golden rule 5). `null` is "none" (no topic, no assignee, no
  * company). The SLA is how one customer clock stands, as its badge says it (ADR-0058 §4). The origin is where the ticket came from: a new request, the
- * follow-up of a closed ticket, a split out of a message of another one (ADR-0035) or an import from another help desk (ADR-0078).
+ * follow-up of a closed ticket, a split out of a message of another one (ADR-0035), a move from another product (ADR-0095) or an import from another help desk
+ * (ADR-0078).
  */
 export const automationConditionSchema = z
   .discriminatedUnion('field', [
     z.strictObject({ field: z.literal('CHANNEL'), operator, value: z.enum(['WEB', 'EMAIL', 'API', 'INTERNAL']) }),
-    z.strictObject({ field: z.literal('ORIGIN'), operator, value: z.enum(['NEW', 'FOLLOW_UP', 'SPLIT', 'IMPORTED']) }),
+    z.strictObject({ field: z.literal('ORIGIN'), operator, value: z.enum(['NEW', 'FOLLOW_UP', 'SPLIT', 'MOVED', 'IMPORTED']) }),
     z.strictObject({ field: z.literal('TOPIC'), operator, value: id.nullable() }),
     z.strictObject({ field: z.literal('PRIORITY'), operator, value: priority }),
     z.strictObject({ field: z.literal('ASSIGNEE'), operator, value: id.nullable() }),
@@ -65,7 +80,8 @@ export const automationConditionsSchema = z.strictObject({ all: z.array(automati
  * ADR-0085 §3: what a rule does, each through the same use case as by hand, with the rule's actor. The status is set by category (ADR-0084 §3); a topic is
  * never removed. A note is written in the rule or taken from an active PRODUCT quick reply of the product, and never reaches the customer. The customer notice
  * is a system notice from an admin template whose placeholders are `automationNoticePlaceholdersFor(event)` (`automation-notice-placeholders.ts`:
- * `{{ticket.subject}}` only on `TICKET_CREATED`): never message content nor internal data (golden rule 1).
+ * `{{ticket.subject}}` only on `TICKET_CREATED`, `{{ticket.previousNumber}}` only on the two triggers of ADR-0095): never message content nor internal data
+ * (golden rule 1).
  */
 export const automationActionSchema = z
   .discriminatedUnion('type', [

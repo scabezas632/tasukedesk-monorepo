@@ -1,12 +1,29 @@
 import { readFileSync } from 'node:fs';
 import { automationNoticePlaceholdersFor } from '@tasuke/contracts/automation-notice-placeholders';
 import { describe, expect, it } from 'vitest';
-import { AUTOMATION_NOTICE_FIELDS, AUTOMATION_NOTICE_FIELDS_AT_CREATION, MAX_AUTOMATION_NOTICE_LENGTH, parseAutomationNoticeTemplate } from '../automation-notice-template.js';
+import {
+  AUTOMATION_NOTICE_FIELDS,
+  AUTOMATION_NOTICE_FIELDS_AT_CREATION,
+  AUTOMATION_NOTICE_FIELDS_ON_PRODUCT_CHANGE,
+  MAX_AUTOMATION_NOTICE_LENGTH,
+  parseAutomationNoticeTemplate,
+  renderAutomationNotice,
+} from '../automation-notice-template.js';
 
 describe('the customer notice template of an automation rule (ADR-0085 §3, §6)', () => {
   it('allows the ticket number, the product name and the first name of the contact, and the subject only when the ticket was just created', () => {
     expect([...AUTOMATION_NOTICE_FIELDS].sort()).toEqual(['contact.firstName', 'product.name', 'ticket.number']);
     expect([...AUTOMATION_NOTICE_FIELDS_AT_CREATION].sort()).toEqual(['contact.firstName', 'product.name', 'ticket.number', 'ticket.subject']);
+  });
+
+  // ADR-0095 sections 6 and 10: the number of the ticket the customer wrote in, on a ticket a move or a split into another product opened.
+  it('allows the previous ticket number only on a ticket opened by a move or a split into another product, and renders it', () => {
+    expect([...AUTOMATION_NOTICE_FIELDS_ON_PRODUCT_CHANGE]).toEqual(automationNoticePlaceholdersFor('TICKET_CREATED_BY_MOVE'));
+    expect([...AUTOMATION_NOTICE_FIELDS_ON_PRODUCT_CHANGE].sort()).toEqual(['contact.firstName', 'product.name', 'ticket.number', 'ticket.previousNumber']);
+    expect(parseAutomationNoticeTemplate('{{ticket.previousNumber}}', AUTOMATION_NOTICE_FIELDS).unwrapErr()).toBe('UNKNOWN_FIELD');
+    expect(parseAutomationNoticeTemplate('{{ticket.previousNumber}}', AUTOMATION_NOTICE_FIELDS_AT_CREATION).unwrapErr()).toBe('UNKNOWN_FIELD');
+    const values = { ticketNumber: 'IBU-1', productName: 'iBuilder', contactFirstName: 'Jane', ticketSubject: 'x', previousTicketNumber: 'ABC-77' };
+    expect(renderAutomationNotice('{{ticket.previousNumber}} → {{ticket.number}}', values)).toBe('ABC-77 → IBU-1');
   });
 
   it('takes its fields from the one list of @tasuke/contracts, never from a copy of its own', () => {

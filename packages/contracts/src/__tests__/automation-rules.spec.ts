@@ -24,10 +24,16 @@ describe('the automation rule contracts (ADR-0085)', () => {
   });
 
   it('takes a condition on where the ticket came from: new, a follow-up, a split or an import', () => {
-    for (const value of ['NEW', 'FOLLOW_UP', 'SPLIT', 'IMPORTED']) {
+    for (const value of ['NEW', 'FOLLOW_UP', 'SPLIT', 'MOVED', 'IMPORTED']) {
       expect(createAutomationRuleRequestSchema.safeParse({ ...rule, conditions: { all: [{ field: 'ORIGIN', operator: 'IS_NOT', value }], any: [] } }).success).toBe(true);
     }
     expect(createAutomationRuleRequestSchema.safeParse({ ...rule, conditions: { all: [{ field: 'ORIGIN', operator: 'IS', value: 'MERGED' }], any: [] } }).success).toBe(false);
+  });
+
+  it('takes the triggers of a ticket opened by a move or by a split into another product (ADR-0095 sections 6 and 10)', () => {
+    for (const event of ['TICKET_CREATED_BY_MOVE', 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT']) {
+      expect(createAutomationRuleRequestSchema.safeParse({ ...rule, trigger: { type: 'EVENT', event } }).success).toBe(true);
+    }
   });
 
   // ADR-0091 §5: «el ticket / la empresa del ticket tiene / no tiene la etiqueta X», and add or remove one tag of the ticket, each by its id.

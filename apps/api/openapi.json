@@ -1830,6 +1830,7 @@
                   "NEW",
                   "FOLLOW_UP",
                   "SPLIT",
+                  "MOVED",
                   "IMPORTED"
                 ],
                 "type": "string"
@@ -2381,7 +2382,9 @@
               "PRIORITY_CHANGED",
               "TOPIC_CHANGED",
               "SLA_BREACHED",
-              "ESCALATION_CREATED"
+              "ESCALATION_CREATED",
+              "TICKET_CREATED_BY_MOVE",
+              "TICKET_CREATED_BY_SPLIT_TO_PRODUCT"
             ],
             "nullable": true,
             "type": "string"
@@ -2445,7 +2448,9 @@
                   "PRIORITY_CHANGED",
                   "TOPIC_CHANGED",
                   "SLA_BREACHED",
-                  "ESCALATION_CREATED"
+                  "ESCALATION_CREATED",
+                  "TICKET_CREATED_BY_MOVE",
+                  "TICKET_CREATED_BY_SPLIT_TO_PRODUCT"
                 ],
                 "type": "string"
               },

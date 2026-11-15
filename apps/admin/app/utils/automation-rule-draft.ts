@@ -16,6 +16,8 @@ export const AUTOMATION_EVENTS = [
   'TOPIC_CHANGED',
   'SLA_BREACHED',
   'ESCALATION_CREATED',
+  'TICKET_CREATED_BY_MOVE',
+  'TICKET_CREATED_BY_SPLIT_TO_PRODUCT',
 ] as const;
 
 export type AutomationEventName = (typeof AUTOMATION_EVENTS)[number];

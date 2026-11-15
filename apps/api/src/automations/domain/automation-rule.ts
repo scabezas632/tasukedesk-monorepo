@@ -1,5 +1,5 @@
 import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
-import { AUTOMATION_NOTICE_FIELDS, AUTOMATION_NOTICE_FIELDS_AT_CREATION, parseAutomationNoticeTemplate } from '../../shared/kernel/automation-notice-template.js';
+import { AUTOMATION_NOTICE_FIELDS, AUTOMATION_NOTICE_FIELDS_AT_CREATION, AUTOMATION_NOTICE_FIELDS_ON_PRODUCT_CHANGE, parseAutomationNoticeTemplate } from '../../shared/kernel/automation-notice-template.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -22,6 +22,10 @@ export const AutomationEvent = {
   TOPIC_CHANGED: 'TOPIC_CHANGED',
   SLA_BREACHED: 'SLA_BREACHED',
   ESCALATION_CREATED: 'ESCALATION_CREATED',
+  /** ADR-0095 section 6: a move opened the ticket in this product. «Ticket creado» never runs on it: the customer wrote nothing new. */
+  TICKET_CREATED_BY_MOVE: 'TICKET_CREATED_BY_MOVE',
+  /** ADR-0095 section 10: a split from another product opened the ticket in this product; «ticket creado» never runs on it either. */
+  TICKET_CREATED_BY_SPLIT_TO_PRODUCT: 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT',
 } as const;
 export type AutomationEvent = (typeof AutomationEvent)[keyof typeof AutomationEvent];
 
@@ -309,9 +313,22 @@ function parseRecipients(raw: unknown): Parsed<AutomationNoticeRecipients> {
   return agentIds.length > MAX_AUTOMATION_NOTICE_AGENTS ? invalid('actions', 'TOO_MANY') : Ok({ kind: 'AGENTS', agentIds });
 }
 
-/** ADR-0050 §2, ADR-0053 §2: the subject is the sender's own only when the ticket was just created; a later rewrite of the help desk is internal. */
-const noticeFieldsOf = (trigger: AutomationTrigger): ReadonlySet<string> =>
-  trigger.type === 'EVENT' && trigger.event === AutomationEvent.TICKET_CREATED ? AUTOMATION_NOTICE_FIELDS_AT_CREATION : AUTOMATION_NOTICE_FIELDS;
+/**
+ * ADR-0050 §2, ADR-0053 §2: the subject is the sender's own only when the ticket was just created; a later rewrite of the help desk is internal. ADR-0095
+ * sections 6 and 10: the previous ticket number only on a ticket a move or a split into another product opened.
+ */
+function noticeFieldsOf(trigger: AutomationTrigger): ReadonlySet<string> {
+  if (trigger.type !== 'EVENT') return AUTOMATION_NOTICE_FIELDS;
+  switch (trigger.event) {
+    case AutomationEvent.TICKET_CREATED:
+      return AUTOMATION_NOTICE_FIELDS_AT_CREATION;
+    case AutomationEvent.TICKET_CREATED_BY_MOVE:
+    case AutomationEvent.TICKET_CREATED_BY_SPLIT_TO_PRODUCT:
+      return AUTOMATION_NOTICE_FIELDS_ON_PRODUCT_CHANGE;
+    default:
+      return AUTOMATION_NOTICE_FIELDS;
+  }
+}
 
 function parseAction(raw: AutomationAction, trigger: AutomationTrigger): Parsed<AutomationAction> {
   const action: unknown = raw;

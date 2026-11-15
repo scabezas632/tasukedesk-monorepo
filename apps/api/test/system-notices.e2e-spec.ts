@@ -4,7 +4,7 @@ import type { Connection } from 'mongoose';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { PollMailbox } from '../src/email/application/poll-mailbox.js';
 import { DIRECTORY_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
-import { fromBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { SeedExampleRules } from '../src/automations/application/seed-example-rules.js';
 import { SendSystemNotice } from '../src/ticketing/application/send-system-notice.js';
 import { SCHEDULER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
@@ -264,4 +264,68 @@ describe('email through the app: automatic notices', () => {
     expect(google.sent(SUPPORT)).toEqual([]);
     expect((await w.connection.collection('system_notices').find({ kind: 'ESCALATION_NOTICE' }).toArray()).map((doc): unknown[] => [doc['status'], doc['reason'], doc['windowKey']])).toEqual([['SKIPPED', 'WINDOW_CLOSED', ESCALATION]]);
   });
+
+  /**
+   * ADR-0095 sections 6 and 10: the destination's pre-created «Aviso al mover» and «Aviso al dividir» tell the e-mail customer the new number from the
+   * destination's mailbox, through the system notice port, with the previous number and never the reason; the destination's «ticket creado» rules (its
+   * acknowledgement) stay silent for the moved or split ticket.
+   */
+  describe('the notices of a ticket moved or split to another product', () => {
+    const SUPPORT_B = 'soporte-b@acme.example.com';
+    const REASON = 'Canary reason: it belongs to the other product';
+
+    beforeEach(async () => {
+      await connectMailbox(w, await world.productAdminOf(w.productB), google, SUPPORT_B, w.productB);
+      await configureLegacyNotice(w.app, 'acknowledgement', w.productB, { enabled: true, template: TEMPLATE });
+      await w.app.get(SeedExampleRules).execute({ tenantId: TEST_TENANT_ID, productId: w.productB });
+    });
+
+    const productNameOf = async (prefix: string) => String((await w.connection.collection('products').findOne({ prefix }))?.['name']);
+    const sentFromB = async () => Promise.all(google.sent(SUPPORT_B).map((sent) => PostalMime.parse(sent.raw)));
+    const firstTicket = async () => {
+      google.deliver(SUPPORT, mail(['From: "Jane Doe" <jane@example.org>', `To: ${SUPPORT}`, 'Subject: Mi pedido']));
+      await poll();
+      await runNotices();
+      const ticket = await w.connection.collection('tickets').findOne({});
+      return { ticketId: fromBinary(ticket?._id as never), number: String(ticket?.['number']) };
+    };
+
+    it('sends «Aviso al mover» once from the destination\'s mailbox, with both numbers, and no acknowledgement of the destination', async () => {
+      const origin = await firstTicket();
+      const moved = (await w.as(w.http.post(`/v1/tickets/${origin.ticketId}/product-move`), w.agent(w.ada)).send({ productId: w.productB, reason: REASON }).expect(200)).body as { toTicketId: string; number: string };
+      await runNotices();
+      await runNotices();
+
+      const sent = await sentFromB();
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ to: [{ address: 'jane@example.org' }] });
+      expect(sent[0]?.text).toBe(`Hola Jane: tu consulta ${origin.number} ahora la atiende el equipo de ${await productNameOf('BBB')} con el número ${moved.number}. Si quieres agregar algo, responde a este correo.`);
+      expect(google.sent(SUPPORT_B)[0]?.raw).not.toMatch(/4111|Canary/);
+      const records = await w.connection.collection('system_notices').find({ productId: toBinary(w.productB) }).toArray();
+      expect(records.map((doc): unknown => doc['status'])).toEqual(['SENT']);
+    });
+
+    it('sends «Aviso al dividir» from the destination for a split into it, and nothing for a split within the product', async () => {
+      const origin = await firstTicket();
+      google.deliver(SUPPORT, mail(['From: "Jane Doe" <jane@example.org>', `To: ${SUPPORT}`, 'Subject: Re: Mi pedido', `In-Reply-To: <m${String(sequence)}@example.org>`]));
+      google.deliver(SUPPORT, mail(['From: "Jane Doe" <jane@example.org>', `To: ${SUPPORT}`, 'Subject: Re: Mi pedido', `In-Reply-To: <m${String(sequence)}@example.org>`]));
+      await poll();
+      await runNotices();
+      const customerMessages = await w.connection.collection('messages').find({ ticketId: toBinary(origin.ticketId), visibility: 'PUBLIC' }).sort({ createdAt: 1, _id: 1 }).toArray();
+      const [, toOther, within] = customerMessages.map((message) => fromBinary(message._id as never));
+      const split = (messageId: string, body: object) => w.as(w.http.post(`/v1/tickets/${origin.ticketId}/messages/${messageId}/split`), w.agent(w.ada)).send(body);
+      const created = (await split(toOther as string, { productId: w.productB, reason: REASON }).expect(201)).body as { number: string };
+      await split(within as string, {}).expect(201);
+      await runNotices();
+      await runNotices();
+
+      const sent = await sentFromB();
+      expect(sent.map((notice) => notice.text)).toEqual([
+        `Hola Jane: lo que nos contaste en tu consulta ${origin.number} lo atiende ahora el equipo de ${await productNameOf('BBB')} con el número ${created.number}. Tu consulta ${origin.number} sigue abierta.`,
+      ]);
+      expect(google.sent(SUPPORT_B)[0]?.raw).not.toMatch(/4111|Canary/);
+      expect(await notices()).toHaveLength(1); // the acknowledgement of the original only: a split within the product gets no notice
+    });
+  });
 });
+

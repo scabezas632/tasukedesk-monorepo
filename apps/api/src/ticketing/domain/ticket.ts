@@ -169,6 +169,11 @@ export interface OpenTicketInput {
   readonly firstMessageId: string;
   /** The ticket this one continues or was split from (ADR-0035); none for a ticket opened by a request of its own. */
   readonly origin?: TicketOrigin | null;
+  /**
+   * ADR-0095 section 10: for a split into ANOTHER product, the product of the original, so that the destination's rules tell it apart from a split within one
+   * product. Only in the event (`originProductId`), never kept by the ticket; left out for every other ticket.
+   */
+  readonly originProductId?: string;
   /** The subject the creator sent, if any (ADR-0039). */
   readonly subject?: string | null;
   /** The text of the first message: the ticket keeps an excerpt of it (`excerptOf`) and never the text itself (that is the message's). */
@@ -473,6 +478,7 @@ export class Ticket extends AggregateRoot<string> {
           originKind: origin === null ? null : origin.kind,
           originTicketId: origin === null ? null : origin.ticketId,
           originMessageId: origin?.kind === TicketOriginKind.SPLIT ? origin.messageId : null,
+          ...(origin?.kind === TicketOriginKind.SPLIT && input.originProductId !== undefined && input.originProductId !== input.productId ? { originProductId: input.originProductId } : {}),
         },
         ctx,
       ),

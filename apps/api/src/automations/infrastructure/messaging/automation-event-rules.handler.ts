@@ -10,6 +10,10 @@ import { AutomationEvent } from '../../domain/automation-rule.js';
  * ADR-0085 §1: the ticket's events each trigger of a rule by event stands for. A change of status is any of them, between two statuses of one category too,
  * and the customer's reopening (clarification of 2026-10-24). «Una derivación se creó» is the opening of the ticket's escalation window, once per window. An
  * imported ticket records `ticket-imported`, never `ticket-opened`, so no rule of a new ticket runs on it (ADR-0078 §2).
+ *
+ * ADR-0095 sections 6 and 10: a ticket a move opened runs «ticket creado por un movimiento» on its `ticket-moved-to-product` and no «ticket creado» on its
+ * `ticket-opened` (the customer wrote nothing new); a split from another product (its `ticket-opened` names the original's product) runs «ticket creado por
+ * una división desde otro producto» instead of «ticket creado». A split within one product stays «ticket creado».
  */
 const TRIGGERS: Readonly<Record<string, AutomationEvent>> = {
   'ticketing.ticket-opened': AutomationEvent.TICKET_CREATED,
@@ -22,7 +26,19 @@ const TRIGGERS: Readonly<Record<string, AutomationEvent>> = {
   'ticketing.ticket-topic-changed': AutomationEvent.TOPIC_CHANGED,
   'ticketing.sla-breached': AutomationEvent.SLA_BREACHED,
   'ticketing.escalation-window-opened': AutomationEvent.ESCALATION_CREATED,
+  'ticketing.ticket-moved-to-product': AutomationEvent.TICKET_CREATED_BY_MOVE,
 };
+
+/** The new ticket an event is about: the moved-to ticket of a move, the `ticketId` of any other. */
+const ticketIdOf = (event: EventEnvelope): unknown => (event.type === 'ticketing.ticket-moved-to-product' ? event.payload['toTicketId'] : event.payload['ticketId']);
+
+/** The trigger of a `ticket-opened`: none for a moved ticket (its move triggers), the split from another product's for one, else «ticket creado». */
+function openedTriggerOf(payload: Readonly<Record<string, unknown>>, productId: string): AutomationEvent | undefined {
+  if (payload['originKind'] === 'MOVE') return undefined;
+  const from = payload['originProductId'];
+  const fromOther = payload['originKind'] === 'SPLIT' && typeof from === 'string' && canonicalUuid(from) !== canonicalUuid(productId);
+  return fromOther ? AutomationEvent.TICKET_CREATED_BY_SPLIT_TO_PRODUCT : AutomationEvent.TICKET_CREATED;
+}
 
 /**
  * Runs the rules by event of a ticket's product on each of those events (ADR-0085 §4), inside the inbox of its consumer: a redelivered event runs nothing
@@ -37,10 +53,13 @@ export class AutomationEventRulesHandler implements EventHandler {
   constructor(private readonly rules: Pick<RunEventRules, 'execute'>) {}
 
   async handle(event: EventEnvelope): Promise<void> {
-    const trigger = TRIGGERS[event.type];
-    if (trigger === undefined || isCausedByAutomation(event)) return;
+    const mapped = TRIGGERS[event.type];
+    if (mapped === undefined || isCausedByAutomation(event)) return;
     if (event.productId === null) return; // a ticket in triage has no product, so no rules
-    const ticketId = typeof event.payload['ticketId'] === 'string' ? canonicalUuid(event.payload['ticketId']) : undefined;
+    const trigger = event.type === 'ticketing.ticket-opened' ? openedTriggerOf(event.payload, event.productId) : mapped;
+    if (trigger === undefined) return;
+    const subject = ticketIdOf(event);
+    const ticketId = typeof subject === 'string' ? canonicalUuid(subject) : undefined;
     if (ticketId === undefined) throw new PermanentHandlerError(`The payload of ${event.type} has no ticket`, 'INVALID_PAYLOAD'); // its contract has one
     await this.rules.execute({ tenantId: event.tenantId, event: trigger, ticketId, productId: event.productId, triggerEventId: event.id });
   }

@@ -1,7 +1,8 @@
 # ADR-0095: Mover un ticket a otro producto
 
 - Estado: Aceptada (2026-11-14)
-- Implementación: Parcial (la API mueve y divide hacia otro producto; faltan los avisos al cliente, los mensajes que
+- Implementación: Parcial (la API mueve y divide hacia otro producto, con sus disparadores, la variable
+  `{{ticket.previousNumber}}` y las reglas precreadas «Aviso al mover» y «Aviso al dividir»; faltan los mensajes que
   llegan tarde, los enlaces en las vistas, el panel y el widget)
 - Fecha: 2026-10-29
 - Modifica: [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) §5 (dividir

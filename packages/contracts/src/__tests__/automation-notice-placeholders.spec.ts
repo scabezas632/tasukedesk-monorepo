@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   AUTOMATION_NOTICE_CREATION_PLACEHOLDERS,
   AUTOMATION_NOTICE_PLACEHOLDERS,
+  AUTOMATION_NOTICE_PRODUCT_CHANGE_EVENTS,
+  AUTOMATION_NOTICE_PRODUCT_CHANGE_PLACEHOLDERS,
   automationNoticePlaceholdersFor,
 } from '../automation-notice-placeholders.js';
 
@@ -16,6 +18,12 @@ describe('the placeholders of an automation customer notice (ADR-0085 §3, golde
     expect(automationNoticePlaceholdersFor('TICKET_CREATED')).toEqual(['ticket.number', 'product.name', 'contact.firstName', 'ticket.subject']);
   });
 
+  it.each([['TICKET_CREATED_BY_MOVE'], ['TICKET_CREATED_BY_SPLIT_TO_PRODUCT']])('add the previous ticket number, never the subject, on %s (ADR-0095 sections 6 and 10)', (event) => {
+    expect([...AUTOMATION_NOTICE_PRODUCT_CHANGE_PLACEHOLDERS]).toEqual(['ticket.previousNumber']);
+    expect([...AUTOMATION_NOTICE_PRODUCT_CHANGE_EVENTS]).toEqual(['TICKET_CREATED_BY_MOVE', 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT']);
+    expect(automationNoticePlaceholdersFor(event)).toEqual(['ticket.number', 'product.name', 'contact.firstName', 'ticket.previousNumber']);
+  });
+
   it.each([['STATUS_CHANGED'], ['CUSTOMER_REPLIED'], [undefined]])('leave the subject out for the trigger %s (an event or a time rule)', (event) => {
     expect(automationNoticePlaceholdersFor(event)).toEqual(['ticket.number', 'product.name', 'contact.firstName']);
   });
@@ -23,6 +31,8 @@ describe('the placeholders of an automation customer notice (ADR-0085 §3, golde
   it('cannot be widened at runtime', () => {
     expect(Object.isFrozen(AUTOMATION_NOTICE_PLACEHOLDERS)).toBe(true);
     expect(Object.isFrozen(AUTOMATION_NOTICE_CREATION_PLACEHOLDERS)).toBe(true);
+    expect(Object.isFrozen(AUTOMATION_NOTICE_PRODUCT_CHANGE_PLACEHOLDERS)).toBe(true);
+    expect(Object.isFrozen(AUTOMATION_NOTICE_PRODUCT_CHANGE_EVENTS)).toBe(true);
   });
 
   it('live in a module that imports nothing, so the API kernel can read it without zod', () => {

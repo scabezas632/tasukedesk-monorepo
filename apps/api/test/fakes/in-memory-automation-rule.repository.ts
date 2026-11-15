@@ -1,7 +1,7 @@
 import { AutomationRuleOrder } from '../../src/automations/domain/automation-rule-order.js';
 import type { AutomationRuleOrderSnapshot } from '../../src/automations/domain/automation-rule-order.js';
 import type { AutomationExampleSeeds } from '../../src/automations/domain/automation-rule-examples.js';
-import type { AutomationNoticeRuleSeeds, SeededNoticeRules } from '../../src/automations/domain/automation-notice-rules.js';
+import type { AutomationNoticeRuleSeeds, ProductChangeNoticeRules, SeededNoticeRules } from '../../src/automations/domain/automation-notice-rules.js';
 import { AutomationRule } from '../../src/automations/domain/automation-rule.js';
 import type { AutomationRuleSnapshot } from '../../src/automations/domain/automation-rule.js';
 import type { AutomationRuleOrderRepository, AutomationRuleRepository, DeletedAutomationRuleLabel } from '../../src/automations/domain/automation-rule.repository.js';
@@ -89,7 +89,7 @@ export class InMemoryAutomationExampleSeeds implements AutomationExampleSeeds {
 
 /** Same contract as the Mongo store: one mark per product with its notice rules; a second one is a fault. */
 export class InMemoryAutomationNoticeRuleSeeds implements AutomationNoticeRuleSeeds {
-  private readonly rows = new TenantRows<{ rules: SeededNoticeRules; seededAt: Date }>();
+  private readonly rows = new TenantRows<{ rules: SeededNoticeRules; seededAt: Date; productChange?: ProductChangeNoticeRules }>();
 
   isSeeded(productId: string): Promise<boolean> {
     const product = canonicalUuid(productId);
@@ -107,5 +107,18 @@ export class InMemoryAutomationNoticeRuleSeeds implements AutomationNoticeRuleSe
     const product = canonicalUuid(productId);
     const row = product === undefined ? undefined : this.rows.get(product);
     return Promise.resolve(row === undefined ? undefined : { ...row.rules });
+  }
+
+  hasProductChangeRules(productId: string): Promise<boolean> {
+    const product = canonicalUuid(productId);
+    return Promise.resolve(product !== undefined && this.rows.get(product)?.productChange !== undefined);
+  }
+
+  markProductChangeSeeded(productId: string, rules: ProductChangeNoticeRules): Promise<void> {
+    const product = canonicalUuid(productId) ?? productId;
+    const row = this.rows.get(product);
+    if (row === undefined || row.productChange !== undefined) return Promise.reject(new Error('The product has no mark, or its mark names them already'));
+    this.rows.set(product, { ...row, productChange: { moveNoticeRuleId: canonicalUuid(rules.moveNoticeRuleId) ?? rules.moveNoticeRuleId, splitNoticeRuleId: canonicalUuid(rules.splitNoticeRuleId) ?? rules.splitNoticeRuleId } });
+    return Promise.resolve();
   }
 }

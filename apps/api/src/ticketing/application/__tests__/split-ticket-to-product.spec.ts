@@ -11,6 +11,7 @@ import {
   slaKeeper,
 } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
+import { InMemoryEmailConversationRepository } from '../../../../test/in-memory/in-memory-email-conversation.repository.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
@@ -22,6 +23,7 @@ import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js'
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ProductNotFoundError } from '../../../shared/kernel/product-access.errors.js';
 import { Attachment, AttachmentLimits, AttachmentState, ScanStatus } from '../../domain/attachment.js';
+import { EmailConversation } from '../../domain/email-conversation.js';
 import { Message } from '../../domain/message.js';
 import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
@@ -78,6 +80,7 @@ describe('SplitTicket to another product (ADR-0095 §10)', () => {
   let topics: FakeTopicDirectory;
   let mailboxes: FakeProductMailboxDirectory;
   let scheduler: InMemoryScheduler;
+  let conversations: InMemoryEmailConversationRepository;
   let clock: FakeClock;
   let ids: FakeIdGenerator;
   let contexts: DefaultDomainContextFactory;
@@ -103,6 +106,7 @@ describe('SplitTicket to another product (ADR-0095 §10)', () => {
     mailboxes = new FakeProductMailboxDirectory();
     mailboxes.connect(TO_PRODUCT);
     scheduler = new InMemoryScheduler(ids);
+    conversations = new InMemoryEmailConversationRepository();
     const contacts = new FakeContactDirectory(ids);
     contacts.add({ contactId: JANE, displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null });
     split = new SplitTicket(tickets, messages, new TicketAccessPolicy(), intake, new InMemoryTicketNumberSequence(), contacts, new InMemoryUnitOfWork(), contexts, slaKeeper(new FakeSlaTermsDirectory()), {
@@ -111,6 +115,7 @@ describe('SplitTicket to another product (ADR-0095 §10)', () => {
       mailboxes,
       attachments,
       scheduler,
+      conversations,
     });
 
     const ctx = contexts.create({ actor: customer });
@@ -202,7 +207,8 @@ describe('SplitTicket to another product (ADR-0095 §10)', () => {
       expect(origin).toMatchObject({ productId: FROM_PRODUCT, state: { type: 'PRODUCT', statusCategory: 'OPEN' }, messageCount: 2 }); // the fixture counts its opening message only
       const types = tickets.outbox.map((event) => event.type);
       expect(types).toEqual(['ticketing.ticket-opened']);
-      expect(tickets.outbox[0]).toMatchObject({ payload: { ticketId, productId: TO_PRODUCT, originKind: 'SPLIT', originTicketId: originId, originMessageId: second.id } });
+      // The product of the original tells the destination's rules a split from another product apart (ADR-0095 section 10, «Aviso al dividir»).
+      expect(tickets.outbox[0]).toMatchObject({ payload: { ticketId, productId: TO_PRODUCT, originKind: 'SPLIT', originTicketId: originId, originMessageId: second.id, originProductId: FROM_PRODUCT } });
       const text = JSON.stringify([tickets.outbox, messages.outbox, scheduler.tasks]);
       for (const secret of [REASON, SECRET_BODY, 'Jane', 'crash']) expect(text).not.toContain(secret);
     });
@@ -222,12 +228,29 @@ describe('SplitTicket to another product (ADR-0095 §10)', () => {
       nothingWritten();
     });
 
+    it('answers the earlier ticket to a retry that names another product without a reason: the lookup comes before the reason check', async () => {
+      const first = expectOk(await run());
+      tickets.outbox.length = 0;
+      messages.outbox.length = 0;
+      scheduler.tasks.length = 0;
+      expect(expectOk(await run({ reason: undefined }))).toEqual({ ...first, created: false });
+      nothingWritten();
+    });
+
+    it('copies the e-mail conversation of the original (participants and sender check, no threads), as a move does', async () => {
+      await putOrigin({ source: 'EMAIL' });
+      expectOk(await conversations.save(EmailConversation.start({ ticketId: originId, participants: ['boss@acme.example.com'], senderAuthenticated: true, thread: { mailboxId: '00000000-0000-7000-8000-0000000000f9', threadId: 'thread-1' } })));
+      const { ticketId } = expectOk(await run());
+      expect((await conversations.findByTicket(ticketId)).unwrap().toSnapshot()).toEqual({ id: ticketId, version: 1, participants: ['boss@acme.example.com'], senderAuthenticated: true, threads: [] });
+    });
+
     it('is today\'s split with the original\'s own product: no reason needed, no note, no file, in that product', async () => {
       const result = expectOk(await run({ productId: FROM_PRODUCT, reason: undefined }));
       expect(result.number).toBe('ABC-1');
       expect((await messages.findByTicket(result.ticketId)).map((message) => message.visibility)).toEqual(['PUBLIC']);
       expect(scheduler.tasks).toEqual([]);
       expect((await ticket(originId)).toSnapshot().messageCount).toBe(1); // untouched
+      expect(tickets.outbox[0]?.payload).not.toHaveProperty('originProductId');
     });
   });
 
