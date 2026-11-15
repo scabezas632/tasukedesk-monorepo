@@ -495,3 +495,28 @@ describe('messages written in the closed markdown subset', () => {
     expect(unknownProduct.get('[data-part="signature"]').text()).toContain('logo');
   });
 });
+
+// ADR-0095 section 4, ADR-0035 section 5: a message split to another ticket, a copy and where it came from, and a file still being copied.
+describe('the links of a message and its copied files', () => {
+  const NuxtLink = { props: { to: { type: String, required: true } }, template: '<a :href="to"><slot /></a>' };
+  const linked = (props: { messages: ReturnType<typeof ticket>['messages'] }) => mount(TicketMessages, { props: { ticketId: 't1', contactName: 'Jane Customer', lookup, canSplit: true, ...props }, global: { stubs: { NuxtLink } } });
+  const [customer, note] = ticket().messages;
+
+  it('says where a customer message was split to and where a copied message came from, linked when the agent can open it', () => {
+    const wrapper = linked({ messages: [{ ...customer!, splitTo: { number: 'IBU-1043', ticketId: 'tk5' } }, { ...note!, copiedFrom: { number: 'ABC-77', ticketId: null, messageId: null } }] });
+    const marks = wrapper.findAll('[data-part="message-links"]');
+    expect(marks[0]!.text()).toBe('Dividido a IBU-1043');
+    expect(marks[0]!.get('a').attributes('href')).toBe('/inbox/tk5');
+    expect(marks[1]!.text()).toBe('copiado de ABC-77');
+    expect(marks[1]!.find('a').exists()).toBe(false);
+  });
+
+  it('shows a file still being copied as such, with nothing to open or preview', () => {
+    const file = { id: 'f1', filename: 'plano.png', contentType: 'image/png', size: 2048, scanStatus: 'CLEAN' as const, expiredAt: null, copying: true as const };
+    const wrapper = linked({ messages: [{ ...customer!, attachments: [file] }] });
+    expect(wrapper.get('[data-part="attachment-copying"]').text()).toContain('plano.png');
+    expect(wrapper.get('[data-part="attachment-copying"]').text()).toContain(es.tickets.attachments.copying);
+    expect(wrapper.find('[data-part="attachment-download"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="attachment-thumbnail"]').exists()).toBe(false);
+  });
+});

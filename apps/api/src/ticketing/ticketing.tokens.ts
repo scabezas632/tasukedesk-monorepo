@@ -1,5 +1,7 @@
 export const TICKET_MODEL = Symbol('TicketModel');
 export const TICKET_REPOSITORY = Symbol('TicketRepository');
+/** ADR-0095 section 10: the reader of the splits of a ticket, for its view; bound to the Mongo ticket repository, which implements it. */
+export const TICKET_SPLITS_READER = Symbol('TicketSplitsReader');
 /** `TicketTeamOwnershipReader`: implements the products port `TeamTicketOwnershipReader` (ADR-0025). Bound in products through `TicketStoreModule`. */
 export const TICKET_TEAM_OWNERSHIP_READER = Symbol('TicketTeamOwnershipReader');
 /** `UnsentReplySignatureFilesReader`: implements the products port `SignatureFilesInUseReader` (decision D3). Bound in products through `TicketStoreModule`. */

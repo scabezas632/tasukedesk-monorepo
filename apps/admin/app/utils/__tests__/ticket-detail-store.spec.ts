@@ -462,6 +462,26 @@ describe('the other changes', () => {
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
+  // ADR-0095 section 9: the move announces the new number and reads the ticket again, now discarded as moved; a refusal is the dialog's to say, with its reason.
+  it('moves the ticket to another product and announces the number of the new ticket', async () => {
+    const { store, api, notify, changed } = setup();
+    await store.open('t1');
+    api.mockResolvedValueOnce({ fromTicketId: 't1', toTicketId: 't9', number: 'ABC-12' } as never);
+    const request = { productId: 'p2', reason: 'Es de otro producto', noteIds: ['n1'] };
+    expect(await store.moveToProduct(request)).toEqual({ moved: true });
+    expect(api).toHaveBeenCalledWith('/api/tickets/t1/product-move', { method: 'POST', body: request });
+    expect(notify).toHaveBeenCalledWith({ kind: 'success', key: 'tickets.toast.movedToProduct', params: { number: 'ABC-12' } });
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers a refused move with its code and reason, without a toast', async () => {
+    const { store, api, notify } = setup();
+    await store.open('t1');
+    api.mockRejectedValueOnce(problem('TICKET_NOT_MOVABLE', 'OPEN_ESCALATIONS'));
+    expect(await store.moveToProduct({ productId: 'p2', reason: 'x' })).toEqual({ moved: false, refusal: { code: 'TICKET_NOT_MOVABLE', reason: 'OPEN_ESCALATIONS' } });
+    expect(notify).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'error' }));
+  });
+
   it('tells a refusal with its code', async () => {
     const { store, api, notify } = setup();
     await store.open('t1');

@@ -11,3 +11,34 @@ export const ticketPath = (ticketId: string, options: TicketPathOptions = {}): s
 
 /** The whole address of a ticket on the panel's `origin`, to paste anywhere (a chat, an e-mail, another browser): whoever opens it signs in first and lands on the ticket. */
 export const ticketUrl = (ticketId: string, origin: string): string => new URL(ticketPath(ticketId), origin).href;
+
+/** Another ticket as the API names it: its number, and its id only when the agent may open it (`null`: not readable, ADR-0017). */
+interface LinkedTicket {
+  readonly number: string;
+  readonly ticketId: string | null;
+}
+
+/** One link to another ticket in words: the i18n key that takes the `number`, and where it opens, absent for a ticket the agent cannot open. */
+export interface TicketLinkMark {
+  readonly key: string;
+  readonly number: string;
+  readonly to?: string;
+}
+
+const markOf = (key: string, link: LinkedTicket): TicketLinkMark => ({ key, number: link.number, ...(link.ticketId === null ? {} : { to: ticketPath(link.ticketId) }) });
+
+/** ADR-0095 section 5, ADR-0035 section 5: where a ticket came from («Seguimiento de», «Dividido desde», «Movido desde») and, for a moved one, where it went («Movido a»). */
+export function ticketLinkMarks(ticket: { readonly origin?: LinkedTicket & { readonly kind: 'FOLLOW_UP' | 'SPLIT' | 'MOVE' }; readonly movedTo?: LinkedTicket }): TicketLinkMark[] {
+  return [
+    ...(ticket.origin === undefined ? [] : [markOf(`tickets.links.origin.${ticket.origin.kind}`, ticket.origin)]),
+    ...(ticket.movedTo === undefined ? [] : [markOf('tickets.links.movedTo', ticket.movedTo)]),
+  ];
+}
+
+/** ADR-0095 sections 4 and 10: where a customer message was split to («Dividido a») and where a copied message came from («copiado de»). */
+export function messageLinkMarks(message: { readonly splitTo?: LinkedTicket; readonly copiedFrom?: LinkedTicket & { readonly messageId: string | null } }): TicketLinkMark[] {
+  return [
+    ...(message.splitTo === undefined ? [] : [markOf('tickets.links.splitTo', message.splitTo)]),
+    ...(message.copiedFrom === undefined ? [] : [markOf('tickets.links.copiedFrom', message.copiedFrom)]),
+  ];
+}

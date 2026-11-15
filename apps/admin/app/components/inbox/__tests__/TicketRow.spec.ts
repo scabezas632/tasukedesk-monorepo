@@ -199,6 +199,12 @@ describe('a row of the inbox', () => {
     expect(wrapper.get('.row__assignee [data-part="assignee"]').text()).toBe('Ada Agent');
   });
 
+  it('shows no restore deadline for a ticket moved to another product, which is never restored (ADR-0095 section 3)', () => {
+    const wrapper = row({ discard: { reason: 'MOVED', discardedAt: '2026-10-01T09:00:00.000Z' } });
+    expect(wrapper.find('.row__seal [data-part="stamp"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="deadline"]').exists()).toBe(false);
+  });
+
   it('shows no stamp for a ticket that is not discarded', () => {
     expect(row().find('[data-part="stamp"]').exists()).toBe(false);
   });

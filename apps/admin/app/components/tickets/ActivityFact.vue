@@ -17,13 +17,15 @@ const props = defineProps<{
   /** The name of a product the agent works in (`useWorkspace`, read once by the list, not by each line). */
   productName: (id: string) => string | undefined;
   automationRuleName?: (id: string) => string | undefined;
+  /** ADR-0095 section 5: the number of another ticket a fact names, from the history's `ticketNumbers`. */
+  ticketNumber?: (id: string) => string | undefined;
 }>();
 const { t, locale } = useI18n();
 
 const open = ref(false);
 const detailId = `fact-${useId()}`;
 const described = computed(() =>
-  describeFact(props.entry, { lookup: props.lookup, contactId: props.contactId, contactName: props.contactName, productName: props.productName, automationRuleName: props.automationRuleName, t: (key, params) => t(key, params ?? {}) }),
+  describeFact(props.entry, { lookup: props.lookup, contactId: props.contactId, contactName: props.contactName, productName: props.productName, automationRuleName: props.automationRuleName, ticketNumber: props.ticketNumber, t: (key, params) => t(key, params ?? {}) }),
 );
 </script>
 

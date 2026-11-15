@@ -9,6 +9,8 @@ import type { Lookup } from '../../utils/directory';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import DiscardStamp from './DiscardStamp.vue';
+import TicketLinkMarks from './TicketLinkMarks.vue';
+import { ticketLinkMarks } from '../../utils/ticket-links';
 import PriorityTape from './PriorityTape.vue';
 import StatusSeal from './StatusSeal.vue';
 import SlaBadge from '../sla/SlaBadge.vue';
@@ -225,6 +227,12 @@ defineExpose({ settle });
         :reason="ticket.discard.reason"
         :discarded-at="ticket.discard.discardedAt"
         :now="now"
+      />
+      <!-- ADR-0095 section 5: the ticket this one came from, and where a moved one went. -->
+      <TicketLinkMarks
+        class="head__links"
+        :marks="ticketLinkMarks(ticket)"
+        :label="t('tickets.links.label')"
       />
       <dl class="head__contact">
         <div>

@@ -335,7 +335,9 @@
     "WIDGET_LOGO_NOT_FOUND": "Ese logotipo ya no está. Recarga la página.",
     "LENGTH_REQUIRED": "No se pudo enviar el archivo. Inténtalo de nuevo.",
     "WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT": "Algunos colores no tienen contraste suficiente. Corrígelos o usa el color sugerido junto a cada uno.",
-    "WIDGET_APPEARANCE_BREAKS_PRODUCTS": "Este cambio deja sin contraste suficiente a productos que heredan estos colores. Corrige el color o personaliza esos productos primero."
+    "WIDGET_APPEARANCE_BREAKS_PRODUCTS": "Este cambio deja sin contraste suficiente a productos que heredan estos colores. Corrige el color o personaliza esos productos primero.",
+    "TICKET_NOT_MOVABLE": "Este ticket no se puede mover a otro producto ahora.",
+    "TICKET_MOVE_NOT_ALLOWED": "Solo la mesa de ayuda dueña del ticket puede moverlo a otro producto."
   },
   "errorPage": {
     "notFound": {
@@ -468,7 +470,8 @@
       "discardConfirm": "Descartar ticket",
       "restore": "Restaurar ticket",
       "skipSurvey": "Sin encuesta de satisfacción",
-      "allowSurvey": "Permitir encuesta de satisfacción"
+      "allowSurvey": "Permitir encuesta de satisfacción",
+      "move": "Mover a otro producto"
     },
     "message": {
       "conversation": "Conversación",
@@ -505,7 +508,8 @@
       "replyScheduled": "Respuesta programada: puedes deshacerla durante unos segundos",
       "replyCancelled": "Respuesta deshecha: el texto volvió al editor",
       "replyResent": "Respuesta reenviada",
-      "tagsChanged": "Etiquetas actualizadas."
+      "tagsChanged": "Etiquetas actualizadas.",
+      "movedToProduct": "Ticket movido: se abrió {number} en el otro producto."
     },
     "company": {
       "title": "Empresa de {name}",
@@ -667,7 +671,8 @@
       },
       "derived": "Generado del correo · solo agentes",
       "expired": "Adjunto expirado",
-      "expiredOn": "Se borró el {date} según la política de retención"
+      "expiredOn": "Se borró el {date} según la política de retención",
+      "copying": "Copiando…"
     },
     "email": {
       "unverified": "Remitente no verificado",
@@ -1155,6 +1160,45 @@
       "EMAIL": "Correo",
       "API": "API",
       "INTERNAL": "Solicitud interna"
+    },
+    "move": {
+      "title": "Mover {number} a otro producto",
+      "submit": "Mover ticket",
+      "warning": "Este ticket se descartará y se abrirá otro, con un número nuevo, en el producto que elijas. La conversación con el cliente sigue en el ticket nuevo, y es posible que no puedas abrirlo si no tienes un rol en ese producto.",
+      "loading": "Cargando productos…",
+      "noDestinations": "No hay otro producto al que puedas mover este ticket.",
+      "product": "Producto destino",
+      "chooseProduct": "Selecciona un producto",
+      "topic": "Tema en el producto destino",
+      "noTopic": "Sin tema",
+      "reason": "Motivo",
+      "reasonHelp": "Se guarda como nota interna en los dos tickets.",
+      "notes": "Notas internas que se copian",
+      "notesHelp": "Marca las que necesita el equipo del otro producto; si no marcas ninguna, no se copia ninguna. Revisa que no nombren derivaciones ni equipos de este producto.",
+      "noNotes": "Este ticket no tiene notas internas.",
+      "noteLabel": "{author}, {date}: {excerpt}",
+      "unknownAuthor": "Agente",
+      "notMovable": {
+        "PENDING_TRIAGE": "Un ticket en triage se clasifica en su producto: no se mueve.",
+        "DISCARDED": "Este ticket ya está descartado: no se puede mover.",
+        "SOLVED": "Un ticket resuelto no se mueve a otro producto.",
+        "CLOSED": "Un ticket cerrado no se mueve a otro producto.",
+        "SAME_PRODUCT": "El ticket ya es de ese producto.",
+        "OPEN_ESCALATIONS": "Tiene una derivación abierta: ciérrala o desvincula el ticket antes de moverlo.",
+        "REPLY_PENDING": "Tiene una respuesta al cliente por salir: espera a que salga o deshazla antes de moverlo.",
+        "DESTINATION_HAS_NO_MAILBOX": "Ese producto no tiene un buzón de correo que envíe: este ticket es de correo y no podría responderse desde allí."
+      }
+    },
+    "links": {
+      "label": "Tickets enlazados",
+      "origin": {
+        "FOLLOW_UP": "Seguimiento de {number}",
+        "SPLIT": "Dividido desde {number}",
+        "MOVE": "Movido desde {number}"
+      },
+      "movedTo": "Movido a {number}",
+      "splitTo": "Dividido a {number}",
+      "copiedFrom": "copiado de {number}"
     }
   },
   "common": {

@@ -12,10 +12,10 @@ export const MAX_OUTBOUND_MESSAGE_BYTES = 18 * 1024 * 1024;
 
 /** The raster images the API shows inline (ADR-0049 §4): the only ones the panel previews. */
 const PREVIEWABLE = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
-export const isPreviewable = (attachment: Pick<Attachment, 'contentType' | 'scanStatus'>): boolean => PREVIEWABLE.has(attachment.contentType) && isDownloadable(attachment);
+export const isPreviewable = (attachment: Pick<Attachment, 'contentType' | 'scanStatus' | 'copying'>): boolean => PREVIEWABLE.has(attachment.contentType) && isDownloadable(attachment);
 
-/** ADR-0049 §5: a file the scanner holds back is shown blocked, never offered. */
-export const isDownloadable = (attachment: Pick<Attachment, 'scanStatus'>): boolean => attachment.scanStatus !== 'PENDING' && attachment.scanStatus !== 'INFECTED';
+/** ADR-0049 §5: a file the scanner holds back is shown blocked, never offered; nor is one whose bytes are still being copied to a moved ticket (ADR-0095 section 4). */
+export const isDownloadable = (attachment: Pick<Attachment, 'scanStatus' | 'copying'>): boolean => attachment.copying !== true && attachment.scanStatus !== 'PENDING' && attachment.scanStatus !== 'INFECTED';
 
 /** ADR-0072 §8: a file whose retention ran out has no bytes and no name left: it is shown as «Adjunto expirado» and never offered. */
 export const isExpired = (attachment: Pick<Attachment, 'expiredAt'>): boolean => attachment.expiredAt !== null;

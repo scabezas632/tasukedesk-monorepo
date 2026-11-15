@@ -26,7 +26,7 @@ const props = defineProps<{
   /** ADR-0085 §5: from the ticket detail so labels are read once per open ticket. */
   automationRuleName?: (ruleId: string) => string | undefined;
 }>();
-defineSlots<{ default(props: { facts: readonly TicketActivityEntry[] }): unknown }>();
+defineSlots<{ default(props: { facts: readonly TicketActivityEntry[]; ticketNumber: (id: string) => string | undefined }): unknown }>();
 const { t, te } = useI18n();
 const api = useApi();
 const { productList } = useWorkspace();
@@ -42,8 +42,12 @@ interface ActivityState {
   error: unknown;
   /** Why the last «Cargar más» failed; the facts already shown stay and the button asks again. */
   moreError: unknown;
+  /** The numbers of the other tickets the facts read name (ADR-0095 section 5), by ticket id. */
+  numbers: Record<string, string>;
 }
-const state = reactive<ActivityState>({ status: 'idle', facts: [], nextCursor: null, loadingMore: false, error: undefined, moreError: undefined });
+const state = reactive<ActivityState>({ status: 'idle', facts: [], nextCursor: null, loadingMore: false, error: undefined, moreError: undefined, numbers: {} });
+/** ADR-0095 section 5: the number of another ticket a fact names, from the `ticketNumbers` of every page read of this ticket. */
+const ticketNumber = (id: string): string | undefined => state.numbers[id];
 /** Each read takes the next number: only the answer of the latest one is shown. */
 let request = 0;
 
@@ -59,6 +63,7 @@ async function read(cursor?: string): Promise<void> {
     const known = new Set(cursor === undefined ? [] : state.facts.map((entry) => entry.id));
     state.facts = [...(cursor === undefined ? [] : state.facts), ...page.items.filter((entry) => !known.has(entry.id))];
     state.nextCursor = page.nextCursor;
+    state.numbers = { ...(cursor === undefined ? {} : state.numbers), ...Object.fromEntries((page.ticketNumbers ?? []).map((named) => [named.ticketId, named.number])) };
     state.moreError = undefined;
     state.status = 'ready';
   } catch (error) {
@@ -85,6 +90,7 @@ watch(
       state.facts = [];
       state.nextCursor = null;
       state.moreError = undefined;
+      state.numbers = {};
       state.status = 'idle';
     }
     if (showsFacts.value) void read();
@@ -146,6 +152,7 @@ const loadMore = (): void => {
             :contact-name="contactName"
             :product-name="productName"
             :automation-rule-name="props.automationRuleName"
+            :ticket-number="ticketNumber"
           />
         </li>
       </ol>
@@ -206,7 +213,10 @@ const loadMore = (): void => {
           </UiButton>
         </template>
       </UiState>
-      <slot :facts="view === 'all' ? state.facts : []" />
+      <slot
+        :facts="view === 'all' ? state.facts : []"
+        :ticket-number="ticketNumber"
+      />
     </template>
   </div>
 </template>

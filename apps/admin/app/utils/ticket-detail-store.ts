@@ -1,5 +1,5 @@
 import { reactive } from 'vue';
-import type { AgentTicketView, MessageCreated, ReplyCancelled, ReplyScheduled, TicketOpened, WorkflowVersion } from '@tasuke/sdk';
+import type { AgentTicketView, MessageCreated, MoveTicketToProductRequest, ReplyCancelled, ReplyScheduled, TicketMovedToProduct, TicketOpened, WorkflowVersion } from '@tasuke/sdk';
 import { problemCode, problemMessageKey, problemOpenDependencies, problemReason } from './problem';
 import { bodyReasonKey } from './rich-text';
 import type { createTicketCache } from './ticket-cache';
@@ -218,10 +218,29 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
     return done ? text : undefined;
   }
 
+  /**
+   * ADR-0095 section 9: moves the ticket to another product. It announces the new number and reads the ticket again, now discarded as moved with the link to the new one.
+   * A refusal is not a toast: it answers its code and reason for the dialog that asked, which keeps what was typed.
+   */
+  async function moveToProduct(request: MoveTicketToProductRequest): Promise<{ moved: boolean; refusal?: { code: string; reason?: string } }> {
+    let refusal: { code: string; reason?: string } | undefined;
+    const moved = await change(
+      (id) => send(id, 'product-move', 'POST', request) as Promise<TicketMovedToProduct>,
+      (answer) => ok('tickets.toast.movedToProduct', { number: answer.number }),
+      (code, error) => {
+        const reason = problemReason(error);
+        refusal = reason === undefined ? { code } : { code, reason };
+        return true;
+      },
+    );
+    return refusal === undefined ? { moved } : { moved, refusal };
+  }
+
   return {
     state,
     open,
     reply,
+    moveToProduct,
     cancelReply,
     /** ADR-0048 §9: a failed reply sent again, at once. */
     resendReply: (messageId: string) => change((id) => send(id, `replies/${messageId}/resend`, 'POST'), () => ok('tickets.toast.replyResent')),

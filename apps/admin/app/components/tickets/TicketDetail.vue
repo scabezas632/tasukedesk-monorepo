@@ -43,6 +43,10 @@ import EscalationsPanel from '../escalations/EscalationsPanel.vue';
 import RelatedTicketsSection from './RelatedTicketsSection.vue';
 import CommonReplyDialog from './CommonReplyDialog.vue';
 import { canRelateTickets } from '../../utils/ticket-relations';
+import { canMoveTicket, moveNoteChoices } from '../../utils/ticket-move';
+import { useMoveDestinations } from '../../composables/useMoveDestinations';
+import type { MoveTicketToProductRequest } from '@tasuke/sdk';
+import MoveToProductDialog from './MoveToProductDialog.vue';
 import { asksDependencyConfirmation, canOpenInternalRequest, openDependencyLines, openerName } from '../../utils/internal-requests';
 import { CUSTOMER_TAB, NOTICE_HASH, hashOfTab, requestHash, tabOfHash, waitsOnThisSide } from '../../utils/conversation-tabs';
 import type { OpenDependencyLine } from '../../utils/internal-requests';
@@ -348,6 +352,39 @@ const related = useTemplateRef<{ openRelate: () => Promise<void> }>('related');
 const relatedCount = ref(0);
 const ownerHelpDesk = computed(() => capabilities.value?.escalate === true);
 const canRelate = computed(() => ticket.value !== undefined && canRelateTickets(ownerHelpDesk.value, ticket.value));
+/**
+ * «Mover a otro producto» (ADR-0095 section 9): the owner help desk, on a ticket still being worked. The destinations are read when the dialog opens; the dialog belongs to the
+ * ticket it was opened on. A move that went through announces the new number and reads this ticket again, now discarded as moved with «Movido a» in its header; the agent
+ * may not be able to open the new ticket (ADR-0017), so the panel stays here. A refusal is said in the dialog, with what was typed kept.
+ */
+const canMove = computed(() => ticket.value !== undefined && canMoveTicket(ownerHelpDesk.value, ticket.value));
+const moving = ref(false);
+const moveRefusal = ref<{ code: string; reason?: string }>();
+const moveDestinations = useMoveDestinations();
+const moveNotes = computed(() => (ticket.value === undefined ? [] : moveNoteChoices(ticket.value.messages, (id) => props.lookup.agentName(id))));
+function openMove(): void {
+  const current = ticket.value;
+  if (current === undefined) return;
+  moveRefusal.value = undefined;
+  moving.value = true;
+  void moveDestinations.read(current.productId);
+}
+async function moveTicket(request: MoveTicketToProductRequest): Promise<void> {
+  const forTicket = props.ticketId;
+  moveRefusal.value = undefined;
+  const outcome = await store.moveToProduct(request);
+  if (forTicket !== props.ticketId) return;
+  if (outcome.moved) {
+    moving.value = false;
+    activityRevision.value += 1;
+  } else {
+    moveRefusal.value = outcome.refusal;
+  }
+}
+watch(
+  () => props.ticketId,
+  () => (moving.value = false),
+);
 /** A relation changed: the history of the ticket has a new fact. */
 const relationChanged = (): void => {
   activityRevision.value += 1;
@@ -553,6 +590,8 @@ const onTouchEnd = (event: TouchEvent): void => {
         :can-open-internal-request="canOpenRequest"
         @reply-related="replyingRelated = true"
         @open-internal-request="internalRequests?.openRequest()"
+        :can-move="canMove"
+        @move="openMove"
       />
       <!-- ADR-0068: «Ampliar» / «Reducir», a word that says what pressing it does; only on a wide screen, so the one-row bar of a phone does not grow. -->
       <UiButton
@@ -796,7 +835,7 @@ const onTouchEnd = (event: TouchEvent): void => {
           :revision="activityRevision"
           :automation-rule-name="automationRuleName"
         >
-          <template #default="{ facts }">
+          <template #default="{ facts, ticketNumber }">
             <TicketMessages
               :ticket-id="ticket.id"
               :product-id="ticket.productId"
@@ -810,6 +849,7 @@ const onTouchEnd = (event: TouchEvent): void => {
               :can-reply="capabilities.reply"
               :reply-busy="replyBusy"
               :facts="facts"
+              :ticket-number="ticketNumber"
               :contact-id="ticket.contact.contactId"
               :automation-rule-name="automationRuleName"
               :requester-agent-name="requesterAgentName"
@@ -915,6 +955,19 @@ const onTouchEnd = (event: TouchEvent): void => {
         :product-name="productName"
         @sent="commonReplySent"
         @close="replyingRelated = false"
+      />
+      <MoveToProductDialog
+        :key="`move-${ticketId}`"
+        :open="moving"
+        :number="ticket.number"
+        :destinations="moveDestinations.destinations.value"
+        :status="moveDestinations.status.value"
+        :notes="moveNotes"
+        :busy="store.state.busy"
+        :refusal="moveRefusal"
+        @submit="moveTicket"
+        @retry="moveDestinations.read(ticket.productId)"
+        @close="moving = false"
       />
       <TopicDialog
         :key="`topic-${ticketId}`"

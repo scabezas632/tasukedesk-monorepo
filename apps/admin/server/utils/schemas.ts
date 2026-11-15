@@ -164,6 +164,19 @@ export const assigneeBody = z.object({ agentId: uuid.nullable() }).strict();
 /** ADR-0110 §3: `confirmOpenDependencies` resolves a ticket even though it has open dependencies, once the agent ticked «Resolver de todas formas». */
 export const transitionBody = z.object({ statusId: uuid, confirmOpenDependencies: z.boolean().optional() }).strict();
 export const discardBody = z.object({ reason: z.enum(DISCARD_REASONS) }).strict();
+/**
+ * ADR-0095 section 9: move a ticket to another product. The reason is free text of 1 to 2000 characters, as the API counts it; the internal notes to carry are at most 50 ids.
+ * Which product takes it, which topic is active there and which notes may cross are the API's to say.
+ */
+export const productMoveBody = z
+  .object({
+    productId: uuid,
+    reason: freeText(2000),
+    topicId: uuid.optional(),
+    noteIds: z.array(uuid).max(50).optional(),
+    expectedVersion: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+  })
+  .strict();
 
 const configName = freeText(100);
 const teamLevel = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);

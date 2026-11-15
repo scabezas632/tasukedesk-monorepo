@@ -64,7 +64,8 @@ const statusName = computed(() => status.value?.name ?? (props.statusFallback ==
 const company = computed(() => ticketCompany(props.item, props.lookup));
 const assigneeText = computed(() => ticketAssignee(props.item, props.lookup, t));
 const showCompany = computed(() => company.value !== undefined && !props.hideCompany);
-const restore = computed(() => (props.item.discard == null ? undefined : restoreDeadline(props.item.discard.discardedAt, props.now)));
+/** A ticket moved to another product (`MOVED`, ADR-0095 section 3) is never restored: it has no deadline to show. */
+const restore = computed(() => (props.item.discard == null || props.item.discard.reason === 'MOVED' ? undefined : restoreDeadline(props.item.discard.discardedAt, props.now)));
 /** The short words beside the stamp ("hasta 8 nov"), and the whole sentence they stand for, which is their title. */
 const deadlineText = computed(() => {
   const window = restore.value;

@@ -54,6 +54,15 @@ describe('AutomationRuleConditionsEditor', () => {
     });
   });
 
+  it('offers a ticket moved from another product as an origin (ADR-0095)', async () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, modelValue: { all: [{ field: 'ORIGIN', operator: 'IS', value: 'NEW' }], any: [] } } });
+    const select = wrapper.findAll('[data-part="condition-all-0"] select').find((candidate) => candidate.find('option[value="SPLIT"]').exists());
+    if (select === undefined) throw new Error('no origin select');
+    expect(select.get('option[value="MOVED"]').text()).toBe('Movido desde otro producto');
+    await select.setValue('MOVED');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ all: [{ field: 'ORIGIN', operator: 'IS', value: 'MOVED' }], any: [] });
+  });
+
   it('adds and removes rows in the any group', async () => {
     const wrapper = mount(AutomationRuleConditionsEditor, {
       props: { lookup, modelValue: { all: [], any: [] } },

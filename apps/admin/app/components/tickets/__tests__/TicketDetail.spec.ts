@@ -30,7 +30,7 @@ interface Call {
 
 let calls: Call[];
 /** What the fake API refuses: set by a test before it acts. */
-let failing: { readonly subject?: Error; readonly ticket?: string; readonly company?: Error; readonly count?: Error; readonly topic?: Error; readonly note?: Error };
+let failing: { readonly subject?: Error; readonly ticket?: string; readonly company?: Error; readonly count?: Error; readonly topic?: Error; readonly note?: Error; readonly move?: Error };
 /** The files the fake API hands back with an undone reply. */
 let undoneFiles: unknown[] | undefined;
 /** How many other open tickets the fake API says the customer has (ADR-0041). */
@@ -91,6 +91,8 @@ function installApi(): void {
     if (url === '/api/internal-request-targets') return Promise.resolve({ items: [] });
     if (url.includes('/workflow-versions/')) return Promise.resolve({ transitions: [] });
     if (url.endsWith('/split')) return Promise.resolve({ id: 'new', number: 'IBU-9' });
+    if (url.endsWith('/product-move')) return failing.move === undefined ? Promise.resolve({ fromTicketId: 'tk1', toTicketId: 'nt1', number: 'AGE-12' }) : Promise.reject(failing.move);
+    if (url === '/api/products/p2/directory') return Promise.resolve({ topics: [{ id: 'tp2', productId: 'p2', name: 'Citas', parentTopicId: null, depth: 1, archived: false }] });
     if (url.endsWith('/notes') && failing.note !== undefined) return Promise.reject(failing.note);
     if (url.endsWith('/cancel') && undoneFiles !== undefined) return Promise.resolve({ id: 'm9', body: `Mirá ![la captura](attachment:${IMAGE}) y [log.txt](attachment:${FILE})`, bodyFormat: 'MARKDOWN', attachments: undoneFiles });
     if (url.endsWith('/cancel')) return Promise.resolve({ id: 'm9', body: 'El texto de la respuesta **deshecha**', bodyFormat: 'MARKDOWN' });
@@ -1508,6 +1510,68 @@ describe('resolving a ticket with open requests to other products', () => {
     document.body.querySelector<HTMLButtonElement>('[data-part="confirm-resolve"]')!.click();
     await flushPromises();
     expect(transitions().map((call) => call.body)).toEqual([{ statusId: 's-done' }, { statusId: 's-done', confirmOpenDependencies: true }]);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0095 section 9: «Mover a otro producto» from «Más acciones»: the dialog lists the other products and the internal notes, and the move is the API's.
+describe('moving the ticket to another product', () => {
+  const products = [{ id: 'p', name: 'Portal de obras', active: true }, { id: 'p2', name: 'Agenda', active: true }] as never;
+  beforeEach(() => stubWorkspace(products));
+  afterEach(() => stubWorkspace());
+
+  async function openMove(wrapper: ReturnType<typeof mountDetail>): Promise<void> {
+    await wrapper.get('[data-part="more-actions"]').trigger('click');
+    await wrapper.get('[data-part="move-to-product"]').trigger('click');
+    await flushPromises();
+  }
+
+  it('moves it with the product, the topic, the reason and the notes checked, and says the new number', async () => {
+    toasts.value = [];
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await openMove(wrapper);
+    expect(wrapper.get('select#move-product').findAll('option').map((option) => option.text())).toEqual([es.tickets.move.chooseProduct, 'Agenda']);
+    await wrapper.get('select#move-product').setValue('p2');
+    await wrapper.get('select#move-topic').setValue('tp2');
+    const reason = wrapper.get('[data-part="move-notes"]').element.closest('form')!.querySelector('textarea')!;
+    reason.value = 'Es de Agenda';
+    reason.dispatchEvent(new Event('input'));
+    const boxes = wrapper.findAll('[data-part="move-notes"] input[type="checkbox"]');
+    expect(boxes.map((box) => (box.element as HTMLInputElement).checked)).toEqual([false]);
+    await boxes[0]!.setValue(true);
+    wrapper.get('[data-part="move-notes"]').element.closest('form')!.dispatchEvent(new Event('submit'));
+    await flushPromises();
+    expect(calls.find((call) => call.url === '/api/tickets/tk1/product-move')).toEqual({ url: '/api/tickets/tk1/product-move', method: 'POST', body: { productId: 'p2', reason: 'Es de Agenda', topicId: 'tp2', noteIds: ['m2'] } });
+    expect(toasts.value.at(-1)).toMatchObject({ kind: 'success', message: es.tickets.toast.movedToProduct.replace('{number}', 'AGE-12') });
+    expect((wrapper.get('select#move-product').element.closest('dialog') as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('says why the API refused, by its reason, and keeps the dialog open', async () => {
+    failing = { move: Object.assign(new Error('refused'), { data: { data: { code: 'TICKET_NOT_MOVABLE', reason: 'OPEN_ESCALATIONS' } } }) };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await openMove(wrapper);
+    await wrapper.get('select#move-product').setValue('p2');
+    const form = wrapper.get('[data-part="move-notes"]').element.closest('form')!;
+    const reason = form.querySelector('textarea')!;
+    reason.value = 'Es de Agenda';
+    reason.dispatchEvent(new Event('input'));
+    await flushPromises();
+    form.dispatchEvent(new Event('submit'));
+    await flushPromises();
+    expect(wrapper.get('[data-part="move-error"]').text()).toBe(es.tickets.move.notMovable.OPEN_ESCALATIONS);
+    expect(reason.value).toBe('Es de Agenda');
+    wrapper.unmount();
+  });
+
+  it('is not offered on a ticket that is already solved', async () => {
+    changedOnServer = { tk1: { statusCategory: 'SOLVED' } };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await wrapper.get('[data-part="more-actions"]').trigger('click');
+    expect(wrapper.find('[data-part="move-to-product"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

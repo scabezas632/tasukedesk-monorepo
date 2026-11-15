@@ -28,8 +28,10 @@ const props = withDefaults(
     canReplyRelated?: boolean;
     /** «Abrir solicitud a otro producto» (ADR-0110 §2): any ticket the agent reads, except a closed or discarded one (`canOpenInternalRequest`). */
     canOpenInternalRequest?: boolean;
+    /** «Mover a otro producto» (ADR-0095 section 9): the owner help desk, on a ticket still being worked (`canMoveTicket`). */
+    canMove?: boolean;
   }>(),
-  { canLink: false, canRelate: false, canReplyRelated: false, canOpenInternalRequest: false },
+  { canLink: false, canRelate: false, canReplyRelated: false, canOpenInternalRequest: false, canMove: false },
 );
 const emit = defineEmits<{
   discard: [reason: 'SPAM' | 'AUTOMATED' | 'NOT_SUPPORT'];
@@ -39,6 +41,7 @@ const emit = defineEmits<{
   relate: [];
   'reply-related': [];
   'open-internal-request': [];
+  move: [];
   'toggle-survey-suppress': [];
 }>();
 const { t } = useI18n();
@@ -49,9 +52,12 @@ const discarding = ref(false);
 const reason = ref('');
 /** Computed, so the labels follow the language when the agent switches it with the dialog's parent still mounted. */
 const reasonOptions = computed(() => (['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const).map((value) => ({ value, label: t(`tickets.discard.reason.${value}`) })));
-const canRestoreNow = computed(() => props.capabilities.restore && props.ticket.discard !== null && !restoreDeadline(props.ticket.discard.discardedAt, props.now).expired);
+/** A ticket moved to another product (`MOVED`, ADR-0095 section 3) is never restored: the API refuses it (`TICKET_NOT_RESTORABLE`). */
+const canRestoreNow = computed(
+  () => props.capabilities.restore && props.ticket.discard !== null && props.ticket.discard.reason !== 'MOVED' && !restoreDeadline(props.ticket.discard.discardedAt, props.now).expired,
+);
 /** The menu is there only when it holds something: on a phone the bar keeps its room for the way back and the arrows. */
-const hasMore = computed(() => props.canLink || props.canRelate || props.canReplyRelated || props.canOpenInternalRequest || props.capabilities.discard || props.capabilities.surveySuppress || canRestoreNow.value);
+const hasMore = computed(() => props.canLink || props.canRelate || props.canReplyRelated || props.canOpenInternalRequest || props.canMove || props.capabilities.discard || props.capabilities.surveySuppress || canRestoreNow.value);
 
 function askDiscard(close: () => void): void {
   close();
@@ -76,6 +82,11 @@ function askReplyRelated(close: () => void): void {
 function askInternalRequest(close: () => void): void {
   close();
   emit('open-internal-request');
+}
+
+function askMove(close: () => void): void {
+  close();
+  emit('move');
 }
 
 function askRestore(close: () => void): void {
@@ -164,6 +175,15 @@ function cancelDiscard(): void {
             @click="askInternalRequest(close)"
           >
             {{ t('internalRequests.action') }}
+          </UiButton>
+          <UiButton
+            v-if="canMove"
+            variant="quiet"
+            data-part="move-to-product"
+            :disabled="busy"
+            @click="askMove(close)"
+          >
+            {{ t('tickets.actions.move') }}
           </UiButton>
           <UiButton
             v-if="capabilities.surveySuppress"

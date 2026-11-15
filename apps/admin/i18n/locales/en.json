@@ -335,7 +335,9 @@
     "WIDGET_LOGO_NOT_FOUND": "That logo is no longer there. Reload the page.",
     "LENGTH_REQUIRED": "The file could not be sent. Try again.",
     "WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT": "Some colours do not have enough contrast. Fix them or use the colour suggested beside each one.",
-    "WIDGET_APPEARANCE_BREAKS_PRODUCTS": "This change leaves products that inherit these colours without enough contrast. Fix the colour or customize those products first."
+    "WIDGET_APPEARANCE_BREAKS_PRODUCTS": "This change leaves products that inherit these colours without enough contrast. Fix the colour or customize those products first.",
+    "TICKET_NOT_MOVABLE": "This ticket cannot be moved to another product now.",
+    "TICKET_MOVE_NOT_ALLOWED": "Only the help desk that owns the ticket can move it to another product."
   },
   "errorPage": {
     "notFound": {
@@ -468,7 +470,8 @@
       "discardConfirm": "Discard ticket",
       "restore": "Restore ticket",
       "skipSurvey": "Skip satisfaction survey",
-      "allowSurvey": "Allow satisfaction survey"
+      "allowSurvey": "Allow satisfaction survey",
+      "move": "Move to another product"
     },
     "message": {
       "conversation": "Conversation",
@@ -505,7 +508,8 @@
       "replyScheduled": "Reply scheduled: you can undo it for a few seconds",
       "replyCancelled": "Reply undone: the text is back in the editor",
       "replyResent": "Reply resent",
-      "tagsChanged": "Tags updated."
+      "tagsChanged": "Tags updated.",
+      "movedToProduct": "Ticket moved: {number} opened in the other product."
     },
     "company": {
       "title": "Company of {name}",
@@ -667,7 +671,8 @@
       },
       "derived": "Made from the e-mail · agents only",
       "expired": "Expired attachment",
-      "expiredOn": "Deleted on {date} under the retention policy"
+      "expiredOn": "Deleted on {date} under the retention policy",
+      "copying": "Copying…"
     },
     "email": {
       "unverified": "Unverified sender",
@@ -1155,6 +1160,45 @@
       "EMAIL": "Email",
       "API": "API",
       "INTERNAL": "Internal request"
+    },
+    "move": {
+      "title": "Move {number} to another product",
+      "submit": "Move ticket",
+      "warning": "This ticket will be discarded and another one, with a new number, will open in the product you choose. The conversation with the customer goes on in the new ticket, and you may not be able to open it if you have no role in that product.",
+      "loading": "Loading products…",
+      "noDestinations": "There is no other product you can move this ticket to.",
+      "product": "Destination product",
+      "chooseProduct": "Select a product",
+      "topic": "Topic in the destination product",
+      "noTopic": "No topic",
+      "reason": "Reason",
+      "reasonHelp": "Saved as an internal note on both tickets.",
+      "notes": "Internal notes to copy",
+      "notesHelp": "Check the ones the other product's team needs; if you check none, none is copied. Make sure they do not name escalations or teams of this product.",
+      "noNotes": "This ticket has no internal notes.",
+      "noteLabel": "{author}, {date}: {excerpt}",
+      "unknownAuthor": "Agent",
+      "notMovable": {
+        "PENDING_TRIAGE": "A ticket in triage is classified into its product: it is not moved.",
+        "DISCARDED": "This ticket is already discarded: it cannot be moved.",
+        "SOLVED": "A solved ticket is not moved to another product.",
+        "CLOSED": "A closed ticket is not moved to another product.",
+        "SAME_PRODUCT": "The ticket already belongs to that product.",
+        "OPEN_ESCALATIONS": "It has an open escalation: close it or unlink the ticket before moving it.",
+        "REPLY_PENDING": "It has a reply to the customer on its way: wait until it leaves or undo it before moving it.",
+        "DESTINATION_HAS_NO_MAILBOX": "That product has no mailbox that sends: this is an e-mail ticket and could not be answered from there."
+      }
+    },
+    "links": {
+      "label": "Linked tickets",
+      "origin": {
+        "FOLLOW_UP": "Follow-up of {number}",
+        "SPLIT": "Split from {number}",
+        "MOVE": "Moved from {number}"
+      },
+      "movedTo": "Moved to {number}",
+      "splitTo": "Split to {number}",
+      "copiedFrom": "copied from {number}"
     }
   },
   "common": {

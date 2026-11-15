@@ -45,6 +45,15 @@ async function download(attachment: Attachment): Promise<void> {
         <span class="attached__expired">{{ t('tickets.attachments.expired') }}</span>
         <span class="attached__meta">{{ attachment.contentType }} · {{ formatBytes(attachment.size, locale) }}</span>
       </li>
+      <!-- ADR-0095 section 4: a file of a moved ticket whose bytes are still being copied: its name and «Copiando…», nothing to open yet. -->
+      <li
+        v-else-if="attachment.copying"
+        class="attached__item"
+        data-part="attachment-copying"
+      >
+        <span class="attached__blocked">{{ attachment.filename }} · {{ t('tickets.attachments.copying') }}</span>
+        <span class="attached__meta">{{ formatBytes(attachment.size, locale) }}</span>
+      </li>
       <li
         v-else
         class="attached__item"
