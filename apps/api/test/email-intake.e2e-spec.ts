@@ -105,6 +105,25 @@ describe('email through the app: inbound mail', () => {
     expect((await messagesOf(all[1]?._id))[0]).toMatchObject({ email: { messageId: 'forged@evil.example.net', senderAuthenticated: false } });
   });
 
+  // ADR-0095 section 7: the old thread of a ticket moved to another product leads to the ticket it became, one hop, for an authenticated sender only.
+  it('adds an authenticated answer to the thread of a moved ticket to the ticket it became, and opens a new ticket for an unauthenticated one', async () => {
+    await connectMailbox(w, await world.productAdminOf(w.productB), google, BILLING, w.productB);
+    google.deliver(SUPPORT, mail(['From: jane@example.org', `To: ${SUPPORT}`, 'Subject: Mi pedido', 'Message-ID: <first@example.org>']));
+    await poll();
+    const [origin] = await tickets();
+    const fromTicketId = fromBinary(origin?._id as never);
+    const moved = (await w.as(w.http.post(`/v1/tickets/${fromTicketId}/product-move`), w.agent(w.ada)).send({ productId: w.productB, reason: 'Wrong product' }).expect(200)).body as { toTicketId: string };
+    google.deliver(SUPPORT, mail(['From: jane@example.org', `To: ${SUPPORT}`, 'Subject: Re: Mi pedido', 'Message-ID: <late@example.org>', 'In-Reply-To: <first@example.org>'], 'Sigo esperando'));
+    google.deliver(SUPPORT, ['From: jane@example.org', `To: ${SUPPORT}`, 'Subject: Re: Mi pedido', 'Message-ID: <unverified@example.org>', 'In-Reply-To: <first@example.org>', '', 'Sin firma'].join('\r\n'));
+    await poll();
+    const late = (await w.connection.collection('messages').find({ 'email.messageId': 'late@example.org' }).toArray()).map((message) => fromBinary(message['ticketId'] as never));
+    expect(late).toEqual([moved.toTicketId]);
+    expect((await messagesOf(origin?._id)).map((message) => (message['email'] as { messageId?: string } | undefined)?.messageId)).not.toContain('late@example.org');
+    const unverified = await w.connection.collection('messages').findOne({ 'email.messageId': 'unverified@example.org' });
+    expect([fromTicketId, moved.toTicketId]).not.toContain(fromBinary(unverified?.['ticketId'] as never));
+    expect((await tickets()).map((ticket) => String(ticket['number']))).toEqual(['AAA-1', 'BBB-1', 'AAA-2']);
+  });
+
   it('threads the answer of a requester who is also an agent back as their customer message, not as a note (ADR-0048, update of 2026-10-19)', async () => {
     await w.connection.collection('agents').updateOne({ _id: toBinary(w.grace) }, { $set: { email: 'grace@example.org' } }); // a specialist: does not see the ticket
     google.deliver(SUPPORT, mail(['From: grace@example.org', `To: ${SUPPORT}`, 'Subject: Mi acceso', 'Message-ID: <first@example.org>']));

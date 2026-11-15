@@ -138,7 +138,8 @@ describe('migration 2026-11-14-001-automation-product-change-notice-rules', () =
   it('puts them first for a product whose list holds neither earlier notice rule', async () => {
     await db.collection('automation_rule_orders').updateOne({ _id: toBinary(PRODUCT_1) }, { $set: { ruleIds: [toBinary(ADMIN_RULE)] } });
     await automationProductChangeNoticeRules.up(db);
-    expect(idsOf(await orderOf(PRODUCT_1)).slice(2)).toEqual([ADMIN_RULE]);
+    const mark = await markOf(PRODUCT_1);
+    expect(idsOf(await orderOf(PRODUCT_1))).toEqual([fromBinary(mark?.['moveNoticeRuleId'] as Binary), fromBinary(mark?.['splitNoticeRuleId'] as Binary), ADMIN_RULE]);
   });
 
   it('schedules the post-rollout step once per organization of the location, one without products included', async () => {

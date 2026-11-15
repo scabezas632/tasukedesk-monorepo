@@ -305,7 +305,8 @@ export class SendSystemNotice {
       const thread = seen.flatMap((message) => message.emailMessageId ?? message.knownMessageIds); // an imported message stands for the source's notifications (ADR-0078 §6)
       if (email !== undefined) return { email, senderAuthenticated: email.senderAuthenticated, thread };
       // ADR-0095 sections 4 and 10: a ticket a move or a split into another product opened starts with copies, which keep no e-mail facts; the conversation
-      // copied with them says whether its sender was authenticated. A ticket with neither is never sent a notice.
+      // copied with them says whether its sender was authenticated. A ticket with neither is never sent a notice. It holds for the three kinds alike: the
+      // escalation notice and the satisfaction survey reach the same customer on the ticket the case became, as a rule's notice does.
       const conversation = await this.deps.conversations.findByTicket(ticketId);
       return { email, senderAuthenticated: conversation.isSome() && conversation.unwrap().toSnapshot().senderAuthenticated, thread };
     }

@@ -205,11 +205,13 @@ export class MessageNotSplittableError extends DomainError {
  * What a customer who writes on a conversation that cannot take messages is told (ADR-0035 section 3): the ticket was DISCARDED, or the follow-up chain of
  * a CLOSED ticket ends in a discarded one. The message is NOT stored (the customer still has the text, and the widget offers a new conversation) and nothing
  * here says why or even that it was discarded: confirming a discard to the sender of spam is what ADR-0024 avoids. Fixed words, no id, no reason, no date.
+ * The one exception is a ticket moved to another product (ADR-0095 section 7): the Problem names the reason `MOVED`, a fixed code, so the widget can say the
+ * case went to another support team; never the ticket it became, its number or its product.
  */
 export class ConversationClosedError extends DomainError {
   readonly code = 'CONVERSATION_CLOSED';
-  constructor() {
-    super('This conversation can no longer receive messages');
+  constructor(reason?: 'MOVED') {
+    super('This conversation can no longer receive messages', reason === undefined ? undefined : { problemField: { reason } });
   }
 }
 

@@ -129,7 +129,7 @@ const MAX_CHAIN = 1000;
  *   its first one and `origin: FOLLOW_UP` of the ticket it continues. A product that takes no tickets refuses it, like `OpenTicket`. The follow-up of a
  *   ticket is unique (the store's key), so under a race the loser reads the winner in a new transaction and adds its message there.
  * - DISCARDED, or a chain that ends in a discarded ticket (section 3): `ConversationClosedError`, nothing is stored, and the customer is told nothing of
- *   the discard.
+ *   the discard, except that a ticket moved to another product says `MOVED` (ADR-0095 section 7), never the ticket it became.
  * - WAITING_CUSTOMER (P18): the message is added and the ticket goes back to work, in the same transaction, in the same REOPEN status, as a change of status
  *   of the SYSTEM (`ticket-status-changed`). Any other category (NEW, OPEN, ON_HOLD) only takes the message: a ticket the agent parked stays parked.
  *
@@ -237,12 +237,12 @@ export class AddCustomerMessage {
     if (files.isErr()) return files;
     const extras = files.unwrap();
 
-    if (ticket.ticketState.type === TicketStateType.DISCARDED) return Err(new ConversationClosedError()); // section 3: not stored, not explained
+    if (ticket.ticketState.type === TicketStateType.DISCARDED) return Err(conversationClosed(ticket)); // section 3: not stored, not explained
     const category = await categoryOfTicket(this.statuses, ticket);
     if (category !== StatusCategory.CLOSED) return withoutEmail(this.addTo(ticket, category, contact, command.body, ctx, extras));
 
     const last = await this.lastOfChain(ticket);
-    if (last.ticketState.type === TicketStateType.DISCARDED) return Err(new ConversationClosedError());
+    if (last.ticketState.type === TicketStateType.DISCARDED) return Err(conversationClosed(last));
     const lastCategory = await categoryOfTicket(this.statuses, last);
     if (lastCategory !== StatusCategory.CLOSED) {
       if (this.access.viewerOf(command.actor, last).isNone()) return Err(new TicketNotFoundError()); // a chain is one contact's: anything else is not theirs
@@ -348,4 +348,9 @@ export class AddCustomerMessage {
     if (linked?.isErr() === true) return linked;
     return Ok({ messageId: firstMessageId, ticketId: ticket.id });
   }
+}
+
+/** ADR-0035 section 3, ADR-0095 section 7: the refusal of a message to a discarded ticket; only a move is named, by its fixed reason. */
+function conversationClosed(ticket: Ticket): ConversationClosedError {
+  return ticket.discardInfo()?.reason === DiscardReason.MOVED ? new ConversationClosedError('MOVED') : new ConversationClosedError();
 }

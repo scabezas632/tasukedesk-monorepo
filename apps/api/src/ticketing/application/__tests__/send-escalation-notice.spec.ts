@@ -134,6 +134,44 @@ describe('SendSystemNotice: the escalation notice (ADR-0053 §4-5)', () => {
     expect(channel.handed[0]?.thread).toMatchObject({ inReplyTo: 'later@example.org', references: [expect.stringMatching(/^first-/) as string, 'later@example.org'] });
   });
 
+  /**
+   * ADR-0095 sections 4 and 10: a ticket a move opened starts with copies, which keep no e-mail facts of their own; the conversation copied with them stands
+   * for the sender check, so the escalation notice reaches the same customer on the ticket the case became, and still never an unauthenticated sender.
+   */
+  describe('on a ticket a move to another product opened', () => {
+    const movedTicket = async (authenticated: boolean): Promise<{ ticketId: string; number: string }> => {
+      const origin = await openTicket({ authenticated });
+      const [opening] = await messages.findByTicket(origin.ticketId);
+      number += 1;
+      const firstMessageId = ids.next();
+      const opened = expectOk(Ticket.open({
+        source: 'EMAIL', contactId: JANE, contact: { displayName: 'Jane Doe', email: 'jane@example.org', companyId: null }, firstMessageId, firstMessageBody: BODY, subject: 'My order',
+        number: expectOk(TicketNumber.of('ABC', number)), productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1,
+      }, system()));
+      const ticket = Ticket.fromSnapshot({ ...opened.toSnapshot(), origin: { kind: 'MOVE', ticketId: origin.ticketId } });
+      expectOk(await tickets.save(ticket));
+      expectOk(await messages.save(expectOk(Message.copyOf(opening as Message, { ticketId: ticket.id, id: firstMessageId }, system()))));
+      const conversation = (await conversations.findByTicket(origin.ticketId)).unwrap();
+      expectOk(await conversations.save(conversation.copyFor(ticket.id)));
+      escalations.open(ticket.id, WINDOW);
+      return { ticketId: ticket.id, number: ticket.number };
+    };
+
+    it('leaves on the ticket the case became, the copied conversation standing for the sender check', async () => {
+      const moved = await movedTicket(true);
+      expect(await run(moved.ticketId)).toEqual({ kind: 'COMPLETED' });
+      expect(channel.handed).toEqual([expect.objectContaining({ kind: 'ESCALATION_NOTICE', ticketId: moved.ticketId, text: `Hola Jane: tu consulta ${moved.number} sigue en Acme.` })]);
+      expect(recordsOf(moved.ticketId)).toEqual([expect.objectContaining({ status: 'SENT' })]);
+    });
+
+    it('still skips it when the copied conversation was never authenticated', async () => {
+      const moved = await movedTicket(false);
+      await run(moved.ticketId);
+      expect(channel.handed).toEqual([]);
+      expect(recordsOf(moved.ticketId)).toEqual([expect.objectContaining({ status: 'SKIPPED', reason: 'SENDER_NOT_AUTHENTICATED' })]);
+    });
+  });
+
   // ADR-0078 §6: an imported message stands for the notifications the customer got from the other help desk, as for a reply (DeliverReply); older than the
   // e-mail that reached Tasuke, so they come first.
   it('answers the imported notifications of a ticket brought from another help desk, never those of an internal comment', async () => {

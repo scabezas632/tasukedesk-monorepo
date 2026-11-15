@@ -41,6 +41,7 @@ const REOPEN = '00000000-0000-7000-8000-0000000000c3';
 const JANE = '00000000-0000-7000-8000-0000000000c9';
 const JOHN = '00000000-0000-7000-8000-0000000000ca';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
+const MOVED_TO = '00000000-0000-7000-8000-0000000000f7'; // the ticket a moved one became in another product (ADR-0095 section 3)
 const SECRET_BODY = 'My card ends in 4242, call me on +56 9 8765 4321, jane@acme.example.com';
 
 const customer = (contactId = JANE): ActorRef => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId, productId: PRODUCT, companyScope: false });
@@ -99,6 +100,7 @@ describe('AddCustomerMessage on a CLOSED or a DISCARDED ticket (ADR-0035 section
     SOLVED: { type: 'PRODUCT', statusId: SOLVED_STATUS, statusCategory: 'SOLVED', workflowVersion: 1 },
     CLOSED: { type: 'PRODUCT', statusId: CLOSED_STATUS, statusCategory: 'CLOSED', workflowVersion: 1 },
     DISCARDED: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date('2026-05-30T12:00:00.000Z'), previous: { statusId: NEW_STATUS, statusCategory: 'NEW', workflowVersion: 1 } },
+    MOVED: { type: 'DISCARDED', reason: 'MOVED', discardedAt: new Date('2026-05-30T12:00:00.000Z'), previous: { statusId: NEW_STATUS, statusCategory: 'NEW', workflowVersion: 1 }, movedToTicketId: MOVED_TO },
   } as const satisfies Record<string, TicketState>;
 
   /** Stores a ticket of the contact in the state (with the status of that category in the catalog), as the store hands it back; the events of storing it are dropped. */
@@ -359,10 +361,44 @@ describe('AddCustomerMessage on a CLOSED or a DISCARDED ticket (ADR-0035 section
       expect(JSON.stringify({ ...error, message: error.message })).not.toMatch(/discard|spam|not_support|automated|2026-05-30/i);
     });
 
+    it('names no reason for a discard that is not a move: the Problem carries no member that tells it apart', async () => {
+      const discarded = await store('DISCARDED');
+      const error = expectErr(await write(customer(), discarded.id), ConversationClosedError);
+      expect(error.problemField).toBeUndefined();
+    });
+
     it('is not a restore: the ticket stays discarded', async () => {
       const discarded = await store('DISCARDED');
       expectErr(await write(customer(), discarded.id), ConversationClosedError);
       expect((await snapshot(discarded.id)).state.type).toBe('DISCARDED');
+    });
+  });
+
+  // ADR-0095 section 7: a ticket moved to another product still takes no message, but the Problem says MOVED (a fixed code, no value): the widget explains
+  // that the case went to another support team. It never names the ticket it became, its number or its product.
+  describe('a ticket moved to another product (ADR-0095 section 7)', () => {
+    it('answers CONVERSATION_CLOSED with the reason MOVED and stores nothing', async () => {
+      const moved = await store('MOVED');
+      const before = await snapshot(moved.id);
+      const error = expectErr(await write(customer(), moved.id, SECRET_BODY), ConversationClosedError);
+      expect([error.code, error.problemField]).toEqual(['CONVERSATION_CLOSED', { reason: 'MOVED' }]);
+      nothingWritten();
+      expect(await snapshot(moved.id)).toEqual(before);
+      expect(await messages.findByTicket(moved.id)).toEqual([]);
+      expect(await numbers.next('IBU')).toBe(1);
+    });
+
+    it('never names the ticket it became', async () => {
+      const moved = await store('MOVED');
+      const error = expectErr(await write(customer(), moved.id), ConversationClosedError);
+      expect(JSON.stringify({ ...error, message: error.message })).not.toContain(MOVED_TO);
+    });
+
+    it('answers the same when the chain of follow-ups of a CLOSED ticket ends in a moved one', async () => {
+      const closed = await store('CLOSED');
+      await store('MOVED', { origin: { kind: 'FOLLOW_UP', ticketId: closed.id } });
+      expect(expectErr(await write(customer(), closed.id), ConversationClosedError).problemField).toEqual({ reason: 'MOVED' });
+      nothingWritten();
     });
   });
 

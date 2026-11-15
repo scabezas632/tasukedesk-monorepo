@@ -332,7 +332,8 @@ export class TicketsController {
   /**
    * The customer who owns the ticket writes on it: a PUBLIC message (ADR-0035). 201 answers the message and the ticket that RECEIVED it, which is the one they
    * wrote on unless it was CLOSED: then it is a follow-up (a new one, or the last of the chain), and the widget switches to it. A SOLVED ticket is reopened by the
-   * message. 409 `CONVERSATION_CLOSED` when the ticket was discarded (or the chain ends in a discarded one): nothing is stored and nothing says why. 409
+   * message. 409 `CONVERSATION_CLOSED` when the ticket was discarded (or the chain ends in a discarded one): nothing is stored and nothing says why, except
+   * the fixed `reason: 'MOVED'` of a ticket moved to another product (ADR-0095 section 7), never the ticket it became. 409
    * `PRODUCT_NOT_ACCEPTING_TICKETS` when a follow-up is needed and the product takes no tickets. The message may carry the customer's pending uploads
    * (`attachmentIds`, ADR-0111), and then no text: they go with it to the ticket that receives it (404, 409, 413 and 422 as for a new ticket).
    */

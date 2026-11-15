@@ -336,6 +336,64 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
       ]);
     });
 
+    // ADR-0095 section 7: the old thread of a ticket moved to another product leads to the ticket it became, one hop and only for an authenticated sender.
+    describe('an answer to a ticket moved to another product (ADR-0095 section 7)', () => {
+      const moved = (previous: { statusId: string }, movedToTicketId: string) =>
+        ({ type: 'DISCARDED', reason: 'MOVED', discardedAt: clock.now(), previous: { statusId: previous.statusId, statusCategory: 'NEW', workflowVersion: 1 }, movedToTicketId }) as const;
+      /** The origin, in the product of the mailbox, moved to a ticket of the same contact in another product (as `MoveTicketToProduct` leaves them). */
+      const movedPair = async (): Promise<{ origin: Awaited<ReturnType<typeof opened>>; destinationId: string }> => {
+        intake.offer({ productId: OTHER_PRODUCT, prefix: 'ABC', ownerTeamId: TEAM, statusId: NEW_STATUS, workflowVersion: 1 });
+        statuses.set(OTHER_PRODUCT, NEW_STATUS, StatusCategory.NEW);
+        const origin = await opened();
+        const destination = await opened({ productId: OTHER_PRODUCT, threadId: 'thread-2' });
+        await tickets.save(Ticket.fromSnapshot({ ...(await ticketOf(origin.ticketId)), state: moved({ statusId: NEW_STATUS }, destination.ticketId) }));
+        return { origin, destinationId: destination.ticketId };
+      };
+
+      it('adds the e-mail of the requester to the ticket it became, not to the discarded one', async () => {
+        const { origin, destinationId } = await movedPair();
+        const outcome = expectOk(await receive.execute(email({ references: [origin.command.messageId], subject: 'Re: My order' })));
+        expect(outcome).toMatchObject({ kind: 'ADDED', ticketId: destinationId });
+        expect((await messages.findById(idsOf(outcome).messageId)).unwrap().ticketId).toBe(destinationId);
+        expect([(await ticketOf(origin.ticketId)).messageCount, (await ticketOf(destinationId)).messageCount]).toEqual([1, 2]);
+        expect(await messages.findByTicket(origin.ticketId)).toHaveLength(1);
+        expect((await ticketOf(origin.ticketId)).state).toMatchObject({ type: 'DISCARDED', reason: 'MOVED' });
+      });
+
+      it('finds the moved ticket by its number too, and lets a person in copy of it follow the same hop', async () => {
+        const { destinationId } = await movedPair();
+        expect(expectOk(await receive.execute(email({ referencedNumbers: ['IBU-1'] })))).toMatchObject({ kind: 'ADDED', ticketId: destinationId });
+        expect(expectOk(await receive.execute(email({ from: { address: 'bo@example.org', displayName: 'Bo' }, plusNumbers: ['IBU-1'] })))).toMatchObject({ kind: 'ADDED', ticketId: destinationId });
+      });
+
+      it('opens a new ticket for an unauthenticated sender, as for any thread, and writes on neither of the two', async () => {
+        const { origin, destinationId } = await movedPair();
+        const outcome = expectOk(await receive.execute(email({ references: [origin.command.messageId], senderAuthenticated: false })));
+        expect(outcome.kind).toBe('OPENED');
+        expect([origin.ticketId, destinationId]).not.toContain(idsOf(outcome).ticketId);
+        expect([(await ticketOf(origin.ticketId)).messageCount, (await ticketOf(destinationId)).messageCount]).toEqual([1, 1]);
+      });
+
+      it('never takes a second hop: a ticket it became that was moved again keeps the e-mail by its own rules, as a discarded ticket', async () => {
+        const { origin, destinationId } = await movedPair();
+        const third = await opened({ threadId: 'thread-3' });
+        await tickets.save(Ticket.fromSnapshot({ ...(await ticketOf(destinationId)), state: moved({ statusId: NEW_STATUS }, third.ticketId) }));
+        const outcome = expectOk(await receive.execute(email({ references: [origin.command.messageId] })));
+        expect(outcome).toMatchObject({ kind: 'ADDED', ticketId: destinationId });
+        expect(await messages.findByTicket(destinationId)).toHaveLength(2);
+        expect((await ticketOf(third.ticketId)).messageCount).toBe(1);
+        expect((await ticketOf(destinationId)).state).toMatchObject({ type: 'DISCARDED', reason: 'MOVED' });
+      });
+
+      it('keeps the e-mail on a ticket it became that was discarded, without reopening it', async () => {
+        const { origin, destinationId } = await movedPair();
+        await tickets.save(Ticket.fromSnapshot({ ...(await ticketOf(destinationId)), state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: clock.now(), previous: { statusId: NEW_STATUS, statusCategory: 'NEW', workflowVersion: 1 } } }));
+        const outcome = expectOk(await receive.execute(email({ references: [origin.command.messageId] })));
+        expect(outcome).toMatchObject({ kind: 'ADDED', ticketId: destinationId });
+        expect((await ticketOf(destinationId)).state).toMatchObject({ type: 'DISCARDED', reason: 'SPAM' });
+      });
+    });
+
     it('keeps the e-mail of an active agent of the organization as an internal note of that agent, never forwarded', async () => {
       const first = await opened();
       senders.agents.set('ada@acme.example.com', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM] });

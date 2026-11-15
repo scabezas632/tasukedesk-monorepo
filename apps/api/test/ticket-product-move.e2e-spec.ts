@@ -99,6 +99,16 @@ describe('tickets through the app: POST /v1/tickets/:id/product-move', () => {
     expect(w.problem(await w.as(w.http.post(`/v1/tickets/${ticketId}/discard`), w.agent(w.ada)).send({ reason: 'SPAM' }).expect(409))).toMatchObject({ code: 'TICKET_NOT_DISCARDABLE', reason: 'ALREADY_DISCARDED' });
   });
 
+  // ADR-0095 section 7: the customer's widget keeps the old ticket; a message there is refused with the fixed reason MOVED, never the ticket it became.
+  it('refuses a late message of the customer to the moved ticket with 409 CONVERSATION_CLOSED (MOVED), storing nothing and naming no ticket', async () => {
+    const ticketId = await openTicket();
+    const { toTicketId, number } = (await move(ticketId, toB()).expect(200)).body as { toTicketId: string; number: string };
+    const before = [await w.count('messages'), await w.count('outbox')];
+    const res = await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.customer()).send({ body: SECRET_BODY }).expect(409);
+    expect(refused(res, toTicketId, number, w.productB)).toMatchObject({ code: 'CONVERSATION_CLOSED', reason: 'MOVED' });
+    expect([await w.count('messages'), await w.count('outbox')]).toEqual(before);
+  });
+
   it('refuses the ticket\'s own product with 409 TICKET_NOT_MOVABLE (SAME_PRODUCT) and writes nothing', async () => {
     const ticketId = await openTicket();
     const before = await w.stored(ticketId);
