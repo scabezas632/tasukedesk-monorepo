@@ -187,7 +187,7 @@ const askSplit = (messageId: string): void => {
   confirmingSplit.value = true;
   // Another product is the owner help desk's choice (ADR-0095 section 10); anyone else who may split has the split of always only.
   const current = ticket.value;
-  if (ownerHelpDesk.value && current !== undefined) void splitDestinations.read(current.productId);
+  if (splitToOtherProduct.value && current !== undefined) void splitDestinations.read(current.productId);
 };
 
 /**
@@ -375,6 +375,8 @@ const canLink = computed(() => ticket.value !== undefined && canLinkTicket(props
 const related = useTemplateRef<{ openRelate: () => Promise<void> }>('related');
 const relatedCount = ref(0);
 const ownerHelpDesk = computed(() => capabilities.value?.escalate === true);
+/** ADR-0095 section 10: the split into another product is the owner help desk's, never on a closed ticket (a closed original takes no note; the API refuses it). */
+const splitToOtherProduct = computed(() => ownerHelpDesk.value && ticket.value?.statusCategory !== 'CLOSED');
 const canRelate = computed(() => ticket.value !== undefined && canRelateTickets(ownerHelpDesk.value, ticket.value));
 /**
  * «Mover a otro producto» (ADR-0095 section 9): the owner help desk, on a ticket still being worked. The destinations are read when the dialog opens; the dialog belongs to the
@@ -1044,7 +1046,7 @@ const onTouchEnd = (event: TouchEvent): void => {
       <SplitMessageDialog
         :key="`split-${ticketId}`"
         :open="confirmingSplit"
-        :choose-product="ownerHelpDesk"
+        :choose-product="splitToOtherProduct"
         :destinations="splitDestinations.destinations.value"
         :status="splitDestinations.status.value"
         :busy="store.state.busy"

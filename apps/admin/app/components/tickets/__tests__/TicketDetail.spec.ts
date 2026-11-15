@@ -1679,4 +1679,19 @@ describe('splitting a message into another product', () => {
     expect(calls.some((call) => call.url === '/api/ticket-move-targets')).toBe(false);
     wrapper.unmount();
   });
+
+  // A closed ticket offers no split at all (`capabilities.split`); the dialog can still be open when the ticket is read again closed, and a closed original takes no note (the API refuses).
+  it('offers no other product once the ticket is read again closed, even to the owner help desk', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await openSplit(wrapper);
+    expect(wrapper.find('select#split-product').exists()).toBe(true);
+    changedOnServer = { tk1: { statusCategory: 'CLOSED' } };
+    (wrapper.findComponent(EscalationsPanel).vm as unknown as { $emit: (event: 'changed') => void }).$emit('changed');
+    await flushPromises();
+    expect(wrapper.find('select#split-product').exists()).toBe(false);
+    expect(wrapper.find('[data-part="split-other-product"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="split-retry"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
 });
