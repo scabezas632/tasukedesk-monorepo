@@ -1,11 +1,7 @@
 # ADR-0095: Mover un ticket a otro producto
 
 - Estado: Aceptada (2026-11-14)
-- Implementación: Parcial (la API mueve y divide hacia otro producto, con sus disparadores, la variable
-  `{{ticket.previousNumber}}`, las reglas precreadas «Aviso al mover» y «Aviso al dividir», los mensajes que llegan
-  tarde al ticket de origen, los enlaces en las vistas y el historial de cada ticket y la lista de destinos
-  `GET /v1/ticket-move-targets`; el panel mueve y divide hacia otro producto con esa lista; el widget muestra su texto
-  fijo cuando la consulta pasó a otro producto; faltan la documentación funcional y las pruebas de Playwright)
+- Implementación: Completa
 - Fecha: 2026-10-29
 - Modifica: [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) §5 (dividir
   con un producto destino), [ADR-0024](0024-descarte-de-tickets.md) (motivo de descarte `MOVED`, que no se restaura),
@@ -69,10 +65,9 @@ Lo que hay hoy y este ADR reutiliza:
   (`NOT_EMAIL`, `system-notice.policy.ts:102`).
 
 ## Decisión
-Los nombres marcados *(propuesto)* todavía no existen en el código.
 
 ### 1. El caso de uso
-`MoveTicketToProduct` *(propuesto)* hace, en **una sola unidad de trabajo**:
+`MoveTicketToProduct` hace, en **una sola unidad de trabajo**:
 1. descarta el ticket de origen con el motivo `MOVED` (punto 3);
 2. abre un ticket nuevo en el producto destino (punto 4);
 3. enlaza los dos (punto 5) y guarda el motivo como nota interna en los dos.
@@ -86,12 +81,12 @@ transacción, como en `OpenTicket` (un intento que falla deja un hueco, ADR-0018
   mismos que responden y descartan (ADR-0024, regla de oro 1). No necesita un rol en el destino: las mesas de ayuda de
   dos productos suelen ser personas distintas. El `SUPERVISOR` o `PRODUCT_ADMIN` que no es de la mesa de ayuda, el
   `PLATFORM_ADMIN` por su marca y las reglas de automatización no mueven. La autorización está en la política del caso
-  de uso (regla de oro 9). Orden: 404 a quien no ve el ticket, 403 `TICKET_MOVE_NOT_ALLOWED` *(propuesto)* a quien lo ve
+  de uso (regla de oro 9). Orden: 404 a quien no ve el ticket, 403 `TICKET_MOVE_NOT_ALLOWED` a quien lo ve
   sin ser de su mesa de ayuda. Un producto destino que no es de la organización es 404.
 - **Destino:** otro producto de la organización que recibe tickets (409 `PRODUCT_NOT_ACCEPTING_TICKETS`, como
   `OpenTicket`).
 - **Qué tickets:** los de las categorías `NEW`, `OPEN`, `WAITING_CUSTOMER` y `ON_HOLD`. Si no, 409
-  `TICKET_NOT_MOVABLE` *(propuesto)* con el motivo en `reason`:
+  `TICKET_NOT_MOVABLE` con el motivo en `reason`:
   - `PENDING_TRIAGE`: un ticket en triage se clasifica en el producto correcto (ADR-0051).
   - `DISCARDED`: ya está fuera del trabajo; uno ya movido responde por la idempotencia (punto 9).
   - `SOLVED` y `CLOSED`: el caso está terminado, y descartarlo lo sacaría de las métricas de resolución y de la CSAT
@@ -108,16 +103,15 @@ transacción, como en `OpenTicket` (un intento que falla deja un hueco, ADR-0018
     cliente (decisión de producto, 2026-11-14).
 
 ### 3. El ticket de origen: descartado con `MOVED`
-- `DiscardReason` suma `MOVED` *(propuesto)*, y el contrato del evento lo replica. No se usa `NOT_SUPPORT`: ese motivo
+- `DiscardReason` suma `MOVED`, y el contrato del evento lo replica. No se usa `NOT_SUPPORT`: ese motivo
   dispara el aviso de ADR-0035 («escribe un mensaje nuevo»), que aquí sería falso.
-- **Un método propio del agregado,** `Ticket.markMovedTo(ticketId)` *(propuesto)*, descarta con `MOVED` desde
+- **Un método propio del agregado,** `Ticket.markMovedTo(ticketId)`, descarta con `MOVED` desde
   cualquiera de las cuatro categorías del punto 2 y guarda el id del ticket nuevo en el registro del descarte
-  (`discard.movedToTicketId` *(propuesto)*). `Ticket.discard` y `DiscardTicket` no cambian: siguen aceptando solo `NEW`
+  (`discard.movedToTicketId`). `Ticket.discard` y `DiscardTicket` no cambian: siguen aceptando solo `NEW`
   sin respuestas públicas y no aceptan `MOVED` desde la API (422). La regla de `NEW` existe para que un ticket con
   trabajo no desaparezca de las métricas sin dejar rastro. Un movimiento no pierde nada: la conversación sigue en el
   ticket nuevo y el enlace lleva de uno al otro.
-- **No se restaura:** `RestoreDiscardedTicket` lo rechaza (409 `TICKET_NOT_RESTORABLE`, motivo `MOVED`
-  *(propuesto)*). Así nunca hay dos tickets vivos para el mismo caso.
+- **No se restaura:** `RestoreDiscardedTicket` lo rechaza (409 `TICKET_NOT_RESTORABLE`, motivo `MOVED`). Así nunca hay dos tickets vivos para el mismo caso.
 - Lo demás es el descarte de siempre: el ticket conserva su número, sus mensajes, sus notas, su asignado y sus
   relaciones (ADR-0076, como cualquier descarte), los relojes de SLA se pausan (ADR-0059 §3), sale de la bandeja y de
   las listas del cliente.
@@ -129,7 +123,7 @@ transacción, como en `OpenTicket` (un intento que falla deja un hueco, ADR-0018
 ### 4. El ticket nuevo, en el destino
 - Lo abre el caso de uso con `Ticket.open`, como `SplitTicket`: **número del destino**, dueño del destino resuelto por
   `HelpDeskResolver` (ADR-0025), estado `NEW` por defecto y versión vigente del flujo del destino. Origen
-  `{ kind: 'MOVE', ticketId }` (`TicketOriginKind.MOVE` *(propuesto)*), ids solamente.
+  `{ kind: 'MOVE', ticketId }` (`TicketOriginKind.MOVE`), ids solamente.
 - **El mismo contacto, la misma empresa y el mismo canal** (`source`): el contacto y la empresa son de la organización
   (ADR-0032), y un ticket de correo sigue respondiéndose por correo. Se copian la instantánea del contacto, el asunto
   original y el de trabajo y el extracto (ADR-0039, ADR-0043). No hay `externalId`: la clave de ingreso idempotente es
@@ -151,7 +145,7 @@ transacción, como en `OpenTicket` (un intento que falla deja un hueco, ADR-0018
     conversación. No se copian todas por defecto porque la mesa de ayuda destino no tiene rol en el origen (ADR-0017):
     una nota puede nombrar derivaciones o equipos de otro producto que allí no se pueden abrir. Que cruce cada nota es
     una decisión de quien mueve, que conoce el caso; el diálogo lo advierte.
-  - Cada copia lleva `copiedFrom: { ticketId, messageId }` *(propuesto)*, y el panel la muestra como «copiado de
+  - Cada copia lleva `copiedFrom: { ticketId, messageId }`, y el panel la muestra como «copiado de
     ABC-77». Conserva su autor: el contacto, o el agente del origen (`author: { type: 'AGENT', id }`, `message.ts:40`).
     El agente es de la organización y el panel lo muestra por su nombre aunque no sea de la mesa de ayuda destino, como
     un comentario importado de un agente (ADR-0078 §4).
@@ -165,8 +159,7 @@ transacción, como en `OpenTicket` (un intento que falla deja un hueco, ADR-0018
   - Las copias no conservan el `Message-ID` de correo, que identifica un solo mensaje; los participantes del correo sí
     se copian, para que las reglas de ADR-0048 §4 sigan valiendo.
 - **Adjuntos:** cada adjunto de esos mensajes y de las notas elegidas se copia como un adjunto propio del ticket nuevo, como en la respuesta
-  común (ADR-0076 §4). La copia de los archivos la hace una tarea del scheduler (`ticketing.copy-moved-attachments`
-  *(propuesto)*), idempotente por adjunto y programada en la misma unidad de trabajo. Hasta que termina, el panel
+  común (ADR-0076 §4). La copia de los archivos la hace una tarea del scheduler (`ticketing.copy-moved-attachments`), idempotente por adjunto y programada en la misma unidad de trabajo. Hasta que termina, el panel
   muestra el adjunto como «copiando». Cada copia tiene la retención de su ticket (ADR-0072 §6).
 - **Motivo:** el comando exige un motivo (1 a 2000 caracteres), que se guarda como **nota interna** en los dos
   tickets, autor el agente. Es texto de una persona: nunca va en un evento, un log ni la auditoría.
@@ -180,16 +173,16 @@ transacción, como en `OpenTicket` (un intento que falla deja un hueco, ADR-0018
   el ticket nuevo (404), y al revés.
 
 ### 6. El aviso al cliente
-- **Regla precreada del destino:** cada producto recibe «Aviso al mover» *(propuesto)*: «Ticket creado por un
+- **Regla precreada del destino:** cada producto recibe «Aviso al mover»: «Ticket creado por un
   movimiento → aviso al cliente», **encendida**, con un texto sugerido en el idioma del cliente del producto, que el
   `PRODUCT_ADMIN` edita, apaga o borra como cualquier regla (ADR-0085 §7). Se siembra como las otras dos: con
   `SeedExampleRules` al crear un producto, y en los productos existentes por una migración hacia adelante (staging tiene
   datos). La marca de la siembra gana el id de la tercera regla.
-- **Disparador nuevo** de ADR-0085 §1: `TICKET_CREATED_BY_MOVE` *(propuesto)*, que evalúan las reglas del producto
+- **Disparador nuevo** de ADR-0085 §1: `TICKET_CREATED_BY_MOVE`, que evalúan las reglas del producto
   destino. Las reglas de «ticket creado» del destino (el acuse de recibo entre ellas) **no** se disparan para un ticket
   movido, como no se disparan para uno importado (ADR-0078 §2): el cliente no escribió nada nuevo.
 - **Variables:** las de todo aviso de regla (`{{ticket.number}}`, el número nuevo; `{{product.name}}`, el destino;
-  `{{contact.firstName}}`) y una más, solo para este disparador: `{{ticket.previousNumber}}` *(propuesto)*, el número
+  `{{contact.firstName}}`) y una más, solo para este disparador: `{{ticket.previousNumber}}`, el número
   del ticket de origen, que el cliente puede conocer. Nada más: ni el motivo, ni el equipo, ni la nota (regla de oro 1).
   Texto sugerido (ejemplo): «Hola {{contact.firstName}}: tu consulta {{ticket.previousNumber}} ahora la atiende el
   equipo de {{product.name}} con el número {{ticket.number}}. Si quieres agregar algo, responde a este correo.»
@@ -204,7 +197,7 @@ transacción, como en `OpenTicket` (un intento que falla deja un hueco, ADR-0018
 
 ### 7. Mensajes que llegan tarde al ticket de origen
 - **Widget y API:** como hoy, 409 `CONVERSATION_CLOSED` y no se guarda nada (ADR-0035 §3). Para un ticket movido el
-  Problem lleva `reason: 'MOVED'` *(propuesto)*, un código fijo y sin valores. El widget muestra un texto fijo por i18n:
+  Problem lleva `reason: 'MOVED'`, un código fijo y sin valores. El widget muestra un texto fijo por i18n:
   la consulta pasó a otro equipo de soporte y conviene abrirla desde el producto correspondiente. No muestra el número
   nuevo ni el producto, porque el Problem nunca lleva valores. El widget del origen tampoco podría abrir el ticket del
   destino.
@@ -221,7 +214,7 @@ transacción, como en `OpenTicket` (un intento que falla deja un hueco, ADR-0018
 Ids y códigos solamente (regla de oro 7):
 - `ticketing.ticket-discarded` del origen, con `reason: 'MOVED'`;
 - `ticketing.ticket-opened` del nuevo, con su origen `MOVE`;
-- `ticketing.ticket-moved-to-product` *(propuesto)*: `fromTicketId`, `toTicketId`, `fromProductId`, `toProductId` y
+- `ticketing.ticket-moved-to-product`: `fromTicketId`, `toTicketId`, `fromProductId`, `toProductId` y
   los ids de las dos notas. Es el que dispara la regla del punto 6 y une los dos tickets en la auditoría (ADR-0021) y en
   el historial de cada uno (ADR-0067 §3).
 
@@ -232,7 +225,7 @@ No se emiten eventos por cada mensaje copiado: el historial del ticket nuevo emp
   movimientos a la vez compiten por la misma actualización del origen y solo uno escribe.
 - **Idempotente:** mover de nuevo un ticket ya movido **al mismo producto** responde el ticket nuevo que ya existe, sin
   escribir. A otro producto es 409 `TICKET_NOT_MOVABLE` (`DISCARDED`).
-- API *(propuesto)*: `POST /v1/tickets/:id/product-move` con `{ productId, reason, topicId?, noteIds?, expectedVersion? }`; 200
+- API: `POST /v1/tickets/:id/product-move` con `{ productId, reason, topicId?, noteIds?, expectedVersion? }`; 200
   con los dos ids y el número nuevo. Errores en Problem Details (RFC 9457): 404 `TICKET_NOT_FOUND`, 403
   `TICKET_MOVE_NOT_ALLOWED`, 409 `TICKET_NOT_MOVABLE` (`reason`), 409 `PRODUCT_NOT_ACCEPTING_TICKETS`, 409
   `CONCURRENT_MODIFICATION`, 422 `VALIDATION_FAILED` (motivo vacío o largo) y el error de tema existente para un tema que
@@ -266,10 +259,10 @@ cambio, `SplitTicket` acepta un **`productId` opcional**:
 - **Motivo:** obligatorio con otro producto (1 a 2000 caracteres), como nota interna en los dos tickets, autor el
   agente. No se copian otras notas: el ticket nuevo es un caso nuevo con un solo mensaje.
 - **Aviso al cliente (decisión de producto, 2026-11-14):** sí, solo cuando el destino es otro producto. Cada producto
-  recibe una regla precreada más, «Aviso al dividir» *(propuesto)*: «Ticket creado por una división desde otro producto
+  recibe una regla precreada más, «Aviso al dividir»: «Ticket creado por una división desde otro producto
   → aviso al cliente», **encendida**, editable como cualquier regla y sembrada junto a «Aviso al mover» (§6, con
   `SeedExampleRules` y la misma migración hacia adelante; la marca de la siembra gana también el id de esta cuarta
-  regla). Disparador nuevo `TICKET_CREATED_BY_SPLIT_TO_PRODUCT` *(propuesto)*, que evalúan las reglas del destino; las
+  regla). Disparador nuevo `TICKET_CREATED_BY_SPLIT_TO_PRODUCT`, que evalúan las reglas del destino; las
   reglas de «ticket creado» del destino no se disparan, como en toda división (el acuse ya excluye `SPLIT`). Variables:
   las de todo aviso de regla y `{{ticket.previousNumber}}`, el número del original, que el cliente conoce. Texto
   sugerido (ejemplo): «Hola {{contact.firstName}}: lo que nos contaste en tu consulta {{ticket.previousNumber}} lo

@@ -1,7 +1,7 @@
 ---
 # Published on the documentation site by apps/site (Starlight).
 title: "Reglas de automatización de tickets"
-description: "Guía para administradores de producto: pantalla de automatizaciones, disparadores, condiciones, acciones, historial y reglas precreadas de acuse y aviso al derivar."
+description: "Guía para administradores de producto: pantalla de automatizaciones, disparadores, condiciones, acciones, historial y reglas precreadas de acuse, aviso al derivar, aviso al mover y aviso al dividir."
 slug: guias/operacion/reglas-de-automatizacion
 sidebar:
   order: 2.10
@@ -41,10 +41,37 @@ Dos reglas **precreadas** migran la configuración anterior del producto:
 En **Producto › Respuestas**, la tarjeta de avisos al cliente enlaza a esta pantalla en lugar de los paneles antiguos
 de acuse y derivación.
 
+Otras dos reglas **precreadas** avisan al cliente cuando la mesa de ayuda de otro producto le trae una consulta
+([ADR-0095](../adr/0095-mover-un-ticket-a-otro-producto.md), a partir de **0.10.0**). Las evalúa el producto
+**destino**, nacen **encendidas** con un texto sugerido en el idioma del cliente del producto, y el administrador las
+edita, apaga o borra como cualquier regla:
+
+| Regla precreada | Disparador | Acción |
+|-----------------|------------|--------|
+| Aviso al mover | Ticket creado por un movimiento desde otro producto | Aviso al cliente (plantilla del producto) |
+| Aviso al dividir | Ticket creado por una división desde otro producto | Aviso al cliente (plantilla del producto) |
+
+- **Aviso al mover:** un agente movió un ticket desde otro producto («Mover a otro producto»). El ticket de origen
+  queda descartado y la conversación sigue en el ticket nuevo de este producto. Texto sugerido: «Hola
+  {{contact.firstName}}: tu consulta {{ticket.previousNumber}} ahora la atiende el equipo de {{product.name}} con el
+  número {{ticket.number}}. Si quieres agregar algo, responde a este correo.»
+- **Aviso al dividir:** un agente dividió un mensaje del cliente hacia este producto («Dividir en un ticket nuevo» con otro producto). El
+  ticket original sigue abierto en su producto. Texto sugerido: «Hola {{contact.firstName}}: lo que nos contaste en tu
+  consulta {{ticket.previousNumber}} lo atiende ahora el equipo de {{product.name}} con el número {{ticket.number}}. Tu
+  consulta {{ticket.previousNumber}} sigue abierta.»
+
+En los dos, `{{ticket.number}}` es el número nuevo, `{{product.name}}` el producto destino y
+`{{ticket.previousNumber}}` el número del ticket de origen, que el cliente ya conoce. El aviso nunca lleva el motivo, el
+equipo ni las notas internas. Sale del buzón del producto destino y **solo a tickets de correo**: un ticket de widget o
+de API no recibe aviso. Las reglas de «ticket creado» del destino (el acuse de recibo entre ellas) no corren para estos
+tickets: el cliente no escribió nada nuevo. Los productos que ya existían reciben las dos reglas con la migración
+`2026-11-14-001-automation-product-change-notice-rules`; los productos nuevos, al crearse.
+
 ## Disparadores
 
 **Por evento:** ticket creado; cliente respondió; cambió el estado (incluye reapertura y el paso automático a
-«Esperando al cliente»); cambió asignado, prioridad o tema; SLA vencido; derivación creada.
+«Esperando al cliente»); cambió asignado, prioridad o tema; SLA vencido; derivación creada; ticket creado por un movimiento desde otro producto;
+ticket creado por una división desde otro producto.
 
 **Por tiempo:** cantidad de minutos, horas o días en el **estado actual**, con alcance por categoría de estado y,
 opcionalmente, un estado concreto. No aplica a tickets cerrados, descartados ni en triage; los resueltos sí entran. El
@@ -62,8 +89,9 @@ enciende. No envía aviso previo al cliente (fuera de alcance; ver conflicto C13
 - **Avisar a agentes** (asignado, equipo dueño, equipo concreto o agentes nombrados).
 - **Aviso al cliente** (solo plantilla permitida; puerto de avisos del sistema, no respuesta al cliente). Bajo la
   plantilla, el editor lista los campos que admite el disparador elegido: `{{ticket.number}}`, `{{product.name}}` y
-  `{{contact.firstName}}` siempre, y `{{ticket.subject}}` solo cuando la regla corre al crearse el ticket. La API
-  rechaza una plantilla con cualquier otro campo.
+  `{{contact.firstName}}` siempre, `{{ticket.subject}}` solo cuando la regla corre al crearse el ticket, y
+  `{{ticket.previousNumber}}` solo con los disparadores de ticket creado por un movimiento o por una división desde
+  otro producto (que no admiten `{{ticket.subject}}`). La API rechaza una plantilla con cualquier otro campo.
 
 ## Límites y avisos en el ticket
 

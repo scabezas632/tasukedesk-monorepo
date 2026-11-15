@@ -15,8 +15,9 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 ## 0.10.0 — sin publicar
 
 La API sirve el archivo del widget: un producto lo carga desde el mismo origen que ya pone en `api-url`, siempre de la
-versión que corre, en vez de construirlo y alojarlo por su cuenta. Sin migraciones y sin cambios en el panel ni en el
-chart.
+versión que corre, en vez de construirlo y alojarlo por su cuenta. La mesa de ayuda mueve un ticket que llegó al
+producto equivocado, o divide un mensaje hacia otro producto. Una migración por organización, sin variables obligatorias
+nuevas y sin cambios en el chart.
 
 ### Qué trae
 
@@ -32,17 +33,40 @@ chart.
     navegador lo acepta. El archivo servido no trae mapa de fuentes: el mapa se adjunta a la Release.
 - **`doctor` revisa el archivo del widget** (comprobación «Widget»): avisa con `WIDGET_BUNDLE_MISSING` si la API no lo
   tiene ([Diagnóstico](14-operacion/05-diagnostico-y-limites.md#el-archivo-del-widget)).
+- **Mover un ticket a otro producto** ([ADR-0095](adr/0095-mover-un-ticket-a-otro-producto.md)). En «Más acciones»,
+  «Mover a otro producto»: la mesa de ayuda dueña del ticket elige el producto destino, un tema opcional, el motivo
+  (una nota interna en los dos tickets) y las notas internas que se copian. El ticket de origen queda descartado con
+  el motivo `MOVED`, que no se restaura, y se abre uno nuevo en el destino con la conversación pública. Los dos quedan
+  enlazados («Movido a…», «Movido desde…»), y el panel sigue en el ticket de origen. Quien mueve no necesita un rol en
+  el destino. Los adjuntos se copian en segundo plano («Copiando…»). Una respuesta del cliente por correo al ticket
+  movido llega al ticket nuevo; desde el widget, el cliente ve un texto fijo y conserva lo que escribió.
+- **Dividir hacia otro producto:** «Dividir en un ticket nuevo» ofrece a la mesa de ayuda elegir otro producto, con
+  motivo obligatorio y tema opcional. El ticket original sigue abierto, con la marca «Dividido a…».
+- **Dos reglas precreadas por producto,** «Aviso al mover» y «Aviso al dividir», encendidas, con la variable
+  `{{ticket.previousNumber}}`. Avisan al cliente desde el producto destino, solo en tickets de correo
+  ([Reglas de automatización](14-operacion/10-reglas-de-automatizacion.md)).
+- **API:** `POST /v1/tickets/{id}/product-move`, `GET /v1/ticket-move-targets` y un cuerpo opcional
+  (`productId`, `reason`, `topicId`) en la división de un mensaje; el SDK los incluye.
 
 ### Cambios que rompen
 
-Ninguno. Las rutas nuevas se suman a `/v1`.
+Ninguno. Las rutas nuevas se suman a `/v1`. Quien lee el motivo de descarte de un ticket puede recibir el valor nuevo
+`MOVED`, y una respuesta del cliente a un ticket movido se rechaza con `CONVERSATION_CLOSED` y `reason: 'MOVED'`.
 
 ### Actualizar desde 0.9.1
 
 Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
 [Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)).
 
-- **Sin migraciones.** En Kubernetes se puede desplegar con `RollingUpdate`.
+- **Una migración,** hacia adelante e idempotente, en cada base de organización:
+  `2026-11-14-001-automation-product-change-notice-rules` siembra «Aviso al mover» y «Aviso al dividir» en cada
+  producto que ya existía, encendidas y con el texto sugerido en el idioma del cliente del producto. Un producto que ya
+  las tiene no cambia. Con `MIGRATIONS_AUTO_RUN=true` (lo predeterminado) la API la aplica al arrancar; con `false`,
+  correr `migrate` primero.
+- **Kubernetes: actualizar la API sin que convivan las dos versiones,** con los pasos de
+  [«Actualizar desde 0.8.2»](#actualizar-desde-082) (escalar la API a cero y `Recreate`). Una réplica de 0.9.1 no
+  conoce el evento nuevo `ticketing.ticket-moved-to-product` ni la tarea `ticketing.copy-moved-attachments` y los
+  deja en `failed`. Después, comprobar que `tasuke_outbox_failed_events` y `tasuke_scheduler_failed_tasks` no subieron.
 - **Variable nueva opcional:** `WIDGET_BUNDLE_DIR` (por defecto `/app/widget`, donde lo trae la imagen). No hace falta
   ponerla.
 - **Páginas de los productos:** cambiar la etiqueta `<script>` del widget por la dirección de la API y sumar el origen de
@@ -50,6 +74,8 @@ Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actu
   versión con SRI debe cambiar la dirección y el `integrity` en cada actualización.
 - **Un proxy delante de la API** debe dejar pasar `/v1/widget/` sin autenticación.
 - **Desde 0.9.0:** vale además lo de [«Actualizar desde 0.9.0»](#actualizar-desde-090).
+- **Volver a 0.9.1:** por la migración, 0.9.1 se niega a arrancar (`MigrationDowngradeError`); lo indicado es restaurar
+  el respaldo.
 
 ### Limitaciones conocidas (0.10.0)
 

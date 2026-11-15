@@ -117,6 +117,13 @@ piloto y el widget para clientes va después. El diseño lo rige [ADR-0074](adr/
   organización con su proveedor de identidad y, si el correo verificado coincide con el de la invitación,
   queda como agente y miembro del equipo. Cuando exista el correo saliente, el enlace se envía solo. El paso
   se puede retomar desde la configuración del equipo.
+- Mover un ticket a otro producto: la mesa de ayuda corrige un ticket que llegó al producto equivocado con «Mover a
+  otro producto». El ticket de origen se descarta con el motivo `MOVED` (no se restaura) y se abre uno nuevo en el
+  producto destino, enlazado, con la conversación pública y las notas internas que el agente marca. «Dividir en un
+  ticket nuevo» también puede abrir el ticket nuevo en otro producto. El cliente recibe «Aviso al mover» o «Aviso al
+  dividir», dos reglas precreadas del destino, solo por correo. Lo rige
+  [ADR-0095](adr/0095-mover-un-ticket-a-otro-producto.md) (Aceptada); construido en la API, el panel y el widget, sin
+  publicar (0.10.0). Mover varios tickets a la vez y mover desde Slack quedan fuera.
 
 ## Fase 3 — Derivaciones
 
