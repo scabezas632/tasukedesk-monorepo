@@ -642,8 +642,16 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         uow: UnitOfWork,
         contexts: DomainContextFactory,
         sla: TicketSlaKeeper,
-      ) => new SplitTicket(tickets, messages, policy, intake, numbers, contacts, uow, contexts, sla),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TicketAccessPolicy, TICKET_INTAKE_DIRECTORY, TICKET_NUMBER_SEQUENCE, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
+        products: ProductExistenceDirectory,
+        topics: TopicDirectory,
+        mailboxes: ProductMailboxDirectory,
+        attachments: AttachmentRepository,
+        scheduler: Scheduler,
+      ) => new SplitTicket(tickets, messages, policy, intake, numbers, contacts, uow, contexts, sla, { products, topics, mailboxes, attachments, scheduler }), // ADR-0095 §10
+      inject: [
+        TICKET_REPOSITORY, MESSAGE_REPOSITORY, TicketAccessPolicy, TICKET_INTAKE_DIRECTORY, TICKET_NUMBER_SEQUENCE, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper,
+        PRODUCT_EXISTENCE_DIRECTORY, TICKET_TOPIC_DIRECTORY, PRODUCT_MAILBOX_DIRECTORY, ATTACHMENT_REPOSITORY, SCHEDULER,
+      ],
     },
     {
       provide: AssignTicket,

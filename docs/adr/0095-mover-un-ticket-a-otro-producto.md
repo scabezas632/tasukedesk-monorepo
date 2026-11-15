@@ -1,8 +1,8 @@
 # ADR-0095: Mover un ticket a otro producto
 
 - Estado: Aceptada (2026-11-14)
-- Implementación: Pendiente (en construcción: no hay todavía caso de uso ni ruta para mover un ticket ni para dividir
-  hacia otro producto)
+- Implementación: Parcial (la API mueve y divide hacia otro producto; faltan los avisos al cliente, los mensajes que
+  llegan tarde, los enlaces en las vistas, el panel y el widget)
 - Fecha: 2026-10-29
 - Modifica: [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) §5 (dividir
   con un producto destino), [ADR-0024](0024-descarte-de-tickets.md) (motivo de descarte `MOVED`, que no se restaura),
@@ -101,7 +101,8 @@ transacción, como en `OpenTicket` (un intento que falla deja un hueco, ADR-0018
     efectos de `ReplyDelivered` caerían en él (regla de oro 4). No se cancela sola: el agente espera el fin de la
     ventana o la deshace (ADR-0008). Una respuesta común en preparación cuenta (ADR-0076 §4).
   - `DESTINATION_HAS_NO_MAILBOX`: un ticket de correo y un destino sin buzón conectado; ni el aviso ni las respuestas
-    podrían salir.
+    podrían salir. Un buzón conectado en modo solo lectura (`READ_ONLY`) cuenta como ninguno, porque nunca envía al
+    cliente (decisión de producto, 2026-11-14).
 
 ### 3. El ticket de origen: descartado con `MOVED`
 - `DiscardReason` suma `MOVED` *(propuesto)*, y el contrato del evento lo replica. No se usa `NOT_SUPPORT`: ese motivo
@@ -255,7 +256,8 @@ cambio, `SplitTicket` acepta un **`productId` opcional**:
 - **Destino:** 409 `PRODUCT_NOT_ACCEPTING_TICKETS` si no recibe tickets, 404 si no es de la organización, y 409
   `TICKET_NOT_MOVABLE` con `DESTINATION_HAS_NO_MAILBOX` para un ticket de correo y un destino sin buzón. Los demás
   motivos de §2 no aplican: el original no se descarta, así que puede tener derivaciones abiertas, respuestas pendientes
-  o estar resuelto, como en la división de siempre.
+  o estar resuelto, como en la división de siempre. Un ticket cerrado (`CLOSED`) no recibe la nota del motivo, así que
+  dividirlo hacia otro producto se rechaza con 409 `TICKET_NOT_MODIFIABLE`; la división en el mismo producto sigue igual.
 - **Motivo:** obligatorio con otro producto (1 a 2000 caracteres), como nota interna en los dos tickets, autor el
   agente. No se copian otras notas: el ticket nuevo es un caso nuevo con un solo mensaje.
 - **Aviso al cliente (decisión de producto, 2026-11-14):** sí, solo cuando el destino es otro producto. Cada producto
@@ -276,8 +278,9 @@ cambio, `SplitTicket` acepta un **`productId` opcional**:
   esté en el producto que esté, sin escribir.
 - **Evento:** `ticketing.ticket-opened` del nuevo con su origen `SPLIT`, como hoy, que ya lleva el `productId` del
   destino. Ids solamente.
-- **API:** el cuerpo de la división suma `productId?`, `topicId?` y `reason?` (obligatorio si `productId` es otro
-  producto; 422 `VALIDATION_FAILED` si falta). **Panel:** la acción «Dividir» del mensaje suma el producto destino
+- **API:** el cuerpo de la división es opcional: sin cuerpo, o con `{}`, es la división de siempre. Suma `productId?`,
+  `topicId?` y `reason?` (obligatorio si `productId` es otro producto; si falta, 422 `INVALID_TICKET_DATA` con
+  `field: reason`, porque solo el caso de uso sabe el producto del ticket). **Panel:** la acción «Dividir» del mensaje suma el producto destino
   (por defecto, el del ticket), y al elegir otro pide el tema opcional y el motivo.
 
 ## Consecuencias

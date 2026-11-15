@@ -549,6 +549,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/tickets/{id}/messages/{messageId}/split': (a, b) => [
     probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/messages/${b.messageId}/split`, NOT_FOUND),
     probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/messages/${b.messageId}/split`, NOT_FOUND),
+    probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/messages/${a.messageId}/split`, NOT_FOUND, { productId: b.productId, reason: 'Hijack' }), // ADR-0095 §10: B's product is no destination of A
   ],
   'GET /v1/tickets/{id}/attachments/{attachmentId}': (a, b) => [
     probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/attachments/${b.messageId}`, NOT_FOUND),

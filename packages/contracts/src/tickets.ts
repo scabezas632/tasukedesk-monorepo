@@ -452,6 +452,21 @@ export const moveTicketToProductRequestSchema = z
   .meta({ id: 'MoveTicketToProductRequest' });
 export type MoveTicketToProductRequest = z.infer<typeof moveTicketToProductRequestSchema>;
 
+/**
+ * `POST /v1/tickets/:id/messages/:messageId/split` (ADR-0035 §5, ADR-0095 §10): no body, or `{}`, splits into the ticket's own product. `productId` names
+ * the product the new ticket opens in; another product than the ticket's needs `reason` (an internal note of the agent in both tickets, trimmed, 1 to 2000
+ * characters), which the split checks since only it knows the ticket's product, and may name an active `topicId` of it. STRICT: additive and optional.
+ */
+export const splitTicketRequestSchema = z
+  .strictObject({
+    productId: id.optional(),
+    topicId: id.optional(),
+    reason: z.string().trim().normalize('NFC').min(1).max(MAX_PRODUCT_MOVE_REASON).optional(),
+  })
+  .meta({ id: 'SplitTicketRequest' })
+  .optional();
+export type SplitTicketRequest = z.infer<typeof splitTicketRequestSchema>;
+
 /** The answer of a move (and of its repetition): the origin, discarded as MOVED, and the ticket of the destination with its number there. */
 export const ticketMovedToProductSchema = z.object({ fromTicketId: id, toTicketId: id, number: z.string() }).meta({ id: 'TicketMovedToProduct' });
 export type TicketMovedToProduct = z.infer<typeof ticketMovedToProductSchema>;

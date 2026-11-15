@@ -1,8 +1,8 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
-import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, changeTicketTagsRequestSchema, ticketTagsSchema, setTicketSatisfactionSurveySuppressedRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, moveTicketToProductRequestSchema, ticketMovedToProductSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema, searchTicketsRequestSchema, ticketSearchPageSchema } from '@tasuke/contracts';
-import type { Attachment, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, ChangeTicketTagsRequest, TicketTags, SetTicketSatisfactionSurveySuppressedRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, MoveTicketToProductRequest, TicketMovedToProduct, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
+import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, changeTicketTagsRequestSchema, ticketTagsSchema, setTicketSatisfactionSurveySuppressedRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, moveTicketToProductRequestSchema, splitTicketRequestSchema, ticketMovedToProductSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema, searchTicketsRequestSchema, ticketSearchPageSchema } from '@tasuke/contracts';
+import type { Attachment, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, ChangeTicketTagsRequest, TicketTags, SetTicketSatisfactionSurveySuppressedRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, MoveTicketToProductRequest, SplitTicketRequest, TicketMovedToProduct, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
 import { problemDetailsSchema, ticketHasOpenDependenciesProblemSchema } from '@tasuke/contracts';
-import { ApiResponse } from '@nestjs/swagger';
+import { ApiBody, ApiResponse } from '@nestjs/swagger';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -541,18 +541,33 @@ export class TicketsController {
    * message. The original does not change. 201 answers the ticket that was made; the same message split again answers the first ticket with 200 and writes
    * nothing. 422 when the message is an internal note or not the customer's; 404 when it is not a message of this ticket (or the ticket is not the agent's to see);
    * 409 for a discarded ticket or a product that takes no tickets.
+   *
+   * ADR-0095 §10: an optional body names another product of the organization to open the new ticket in, with the reason (required then) and an active topic
+   * of it: only the ticket's owner help desk does so (403 `SPLIT_NOT_ALLOWED`), 404 for a product outside the organization, 409 `TICKET_NOT_MOVABLE`
+   * (`DESTINATION_HAS_NO_MAILBOX`) for an e-mail ticket to a product without a usable mailbox. No problem repeats a value of the request.
    */
   @Post(':id/messages/:messageId/split')
   @UseGuards(AgentAuthGuard)
   @ApiOk(ticketOpenedSchema, { status: 201, description: 'The ticket was made from the message' })
   @ApiOk(ticketOpenedSchema, { status: 200, description: 'The message had been split before: the ticket of that split is answered and nothing was written' })
   @ApiProblems(401, 403, 404, 409, 422, 500)
+  @ApiBody({ required: false }) // ADR-0095 §10: no body is today's split, as before the destination product existed
   async split(
     @Param({ schema: messagePath }) path: MessagePath,
+    @Body({ schema: splitTicketRequestSchema }) body: SplitTicketRequest,
     @CurrentActor() actor: AgentActorRef,
     @Res({ passthrough: true }) response: { status(code: number): unknown },
   ): Promise<TicketOpened> {
-    const made = orProblem(await this.splitTicket.execute({ actor, ticketId: path.id, messageId: path.messageId }));
+    const made = orProblem(
+      await this.splitTicket.execute({
+        actor,
+        ticketId: path.id,
+        messageId: path.messageId,
+        ...(body?.productId === undefined ? {} : { productId: body.productId }),
+        ...(body?.topicId === undefined ? {} : { topicId: body.topicId }),
+        ...(body?.reason === undefined ? {} : { reason: body.reason }),
+      }),
+    );
     response.status(made.created ? 201 : 200);
     return { id: made.ticketId, number: made.number };
   }

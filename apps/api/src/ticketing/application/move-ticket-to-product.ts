@@ -84,7 +84,8 @@ export type MoveTicketToProductError =
 
 /**
  * ADR-0095 §4 «Adjuntos»: the scheduler task that copies the files of the copied messages and notes into files of the new ticket, one copy per file, idempotent
- * per file. Scheduled in the unit of work of the move. Ids only: never a name, a body or anything of the customer.
+ * per file. Scheduled in the unit of work of the move, or of a split to another product (§10), whose new ticket is `toTicketId`. Ids only: never a name, a
+ * body or anything of the customer.
  */
 export const COPY_MOVED_ATTACHMENTS_TASK = 'ticketing.copy-moved-attachments';
 
@@ -104,12 +105,53 @@ export interface CopyMovedAttachmentsPayload {
 /** One copy task per new ticket: a retry of the same unit of work schedules nothing more. */
 export const copyMovedAttachmentsTaskKeyOf = (toTicketId: string): string => `${COPY_MOVED_ATTACHMENTS_TASK}:${toTicketId}`;
 
-const copyMovedAttachmentsTaskOf = (payload: CopyMovedAttachmentsPayload, runAt: Date): ScheduleTask => ({
+/** The copy task of the files of `payload`, due at `runAt`; a split to another product schedules the same one (ADR-0095 §10). */
+export const copyMovedAttachmentsTaskOf = (payload: CopyMovedAttachmentsPayload, runAt: Date): ScheduleTask => ({
   type: COPY_MOVED_ATTACHMENTS_TASK,
   payload: { fromTicketId: payload.fromTicketId, toTicketId: payload.toTicketId, copies: payload.copies.map((copy) => ({ ...copy })) },
   runAt,
   dedupeKey: copyMovedAttachmentsTaskKeyOf(payload.toTicketId),
 });
+
+/** What copying messages into a new ticket writes: the copies, the rows of their files and the files whose bytes the copy task copies. */
+export interface CopiedMessages {
+  readonly messages: Message[];
+  readonly files: Attachment[];
+  readonly toCopy: MovedAttachmentCopy[];
+}
+
+/**
+ * ADR-0095 §4, §10: the copies (`Message.copyOf`, no events, no delivery) of `sources` in the ticket `into.ticketId`, the i-th with the id `into.ids[i]`, each
+ * file of them a file of its own of the new ticket (`Attachment.copyOf`): `COPYING` until the copy task copies its bytes, or already `EXPIRED` for an expired
+ * source, which has nothing to copy. A file that is not of its message is left out, as its thread does not show it either.
+ */
+export async function copyMessagesInto(
+  attachments: AttachmentRepository,
+  sources: readonly Message[],
+  into: { readonly ticketId: string; readonly ids: readonly string[] },
+  ctx: DomainContext,
+): Promise<Result<CopiedMessages, InvalidMessageDataError | InvalidAttachmentError | AttachmentNotAvailableError>> {
+  const stored = new Map((await attachments.findByIds(sources.flatMap((message) => message.attachmentIds))).map((file) => [file.id, file]));
+  const messages: Message[] = [];
+  const files: Attachment[] = [];
+  const toCopy: MovedAttachmentCopy[] = [];
+  for (const [index, source] of sources.entries()) {
+    const id = into.ids[index] as string;
+    const attachmentIds = source.attachmentIds.map(() => ctx.nextId());
+    const copy = Message.copyOf(source, { ticketId: into.ticketId, id, attachmentIds }, ctx);
+    if (copy.isErr()) return copy;
+    messages.push(copy.unwrap());
+    for (const [at, sourceAttachmentId] of source.attachmentIds.entries()) {
+      const file = stored.get(sourceAttachmentId);
+      if (file === undefined || file.toSnapshot().messageId !== source.id) continue; // not a file of that message: its thread does not show it either
+      const fileCopy = Attachment.copyOf(file, { id: attachmentIds[at] as string, ticketId: into.ticketId, messageId: id, copiedAt: ctx.now });
+      if (fileCopy.isErr()) return fileCopy;
+      files.push(fileCopy.unwrap());
+      if (fileCopy.unwrap().isCopying) toCopy.push({ sourceAttachmentId, attachmentId: fileCopy.unwrap().id, messageId: id }); // an expired one has nothing to copy
+    }
+  }
+  return Ok({ messages, files, toCopy });
+}
 
 /** ADR-0095 §4: how many internal notes a move carries at most. */
 export const MAX_MOVED_NOTES = 50;
@@ -241,25 +283,9 @@ export class MoveTicketToProduct {
     const moved = opened.unwrap();
     await this.deps.sla.start(moved, ctx); // its own clocks, from the move, with the destination's SLA (ADR-0058 §8)
 
-    const sources = new Map((await this.deps.attachments.findByIds(copied.flatMap((message) => message.attachmentIds))).map((file) => [file.id, file]));
-    const files: MovedAttachmentCopy[] = [];
-    const fileCopies: Attachment[] = [];
-    const copies: Message[] = [];
-    for (const [index, source] of copied.entries()) {
-      const id = copyIds[index] as string;
-      const attachmentIds = source.attachmentIds.map(() => ctx.nextId());
-      const copy = Message.copyOf(source, { ticketId: moved.id, id, attachmentIds }, ctx);
-      if (copy.isErr()) return copy;
-      copies.push(copy.unwrap());
-      for (const [at, sourceAttachmentId] of source.attachmentIds.entries()) {
-        const file = sources.get(sourceAttachmentId);
-        if (file === undefined || file.toSnapshot().messageId !== source.id) continue; // not a file of that message: its thread does not show it either
-        const fileCopy = Attachment.copyOf(file, { id: attachmentIds[at] as string, ticketId: moved.id, messageId: id, copiedAt: ctx.now });
-        if (fileCopy.isErr()) return fileCopy;
-        fileCopies.push(fileCopy.unwrap());
-        if (fileCopy.unwrap().isCopying) files.push({ sourceAttachmentId, attachmentId: fileCopy.unwrap().id, messageId: id }); // an expired one has nothing to copy
-      }
-    }
+    const copiedMessages = await copyMessagesInto(this.deps.attachments, copied, { ticketId: moved.id, ids: copyIds }, ctx);
+    if (copiedMessages.isErr()) return copiedMessages;
+    const { messages: copies, files: fileCopies, toCopy: files } = copiedMessages.unwrap();
     const toNote = Message.moveReasonNote({ id: toNoteId, ticketId: moved.id, agentId, body: move.reason }, ctx);
     if (toNote.isErr()) return toNote;
     const fromNote = Message.moveReasonNote({ id: fromNoteId, ticketId: origin.id, agentId, body: move.reason }, ctx);

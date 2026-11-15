@@ -5415,6 +5415,18 @@ export interface SlackChannelList {
   connected: boolean;
 }
 
+export interface SplitTicketRequest {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId?: string;
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  reason?: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  topicId?: string;
+}
+
 export interface StartIdentityLinkRequest {
   /** @pattern ^[a-z][a-z0-9-]{1,31}$ */
   provider: string;

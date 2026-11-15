@@ -1,7 +1,7 @@
 import { ticketMovedToProductSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
 import type { Connection } from 'mongoose';
 import type request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { SupportMailboxRepository } from '../src/email/domain/support-mailbox.repository.js';
 import { SupportMailbox } from '../src/email/domain/support-mailbox.js';
 import { SUPPORT_MAILBOX_REPOSITORY } from '../src/email/email.tokens.js';
@@ -39,10 +39,11 @@ describe('tickets through the app: POST /v1/tickets/:id/product-move', () => {
     for (const value of [SECRET_REASON, SECRET_NOTE, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ...values]) expect(text, value).not.toContain(value);
     return w.problem(res);
   };
-  const connectMailboxOf = async (productId: string): Promise<void> => {
+  const connectMailboxOf = async (productId: string, mode: 'ACTIVE' | 'READ_ONLY' = 'ACTIVE'): Promise<void> => {
     const ctx = w.app.get<DomainContextFactory>(DOMAIN_CONTEXT_FACTORY).create({ actor: admin });
     const mailbox = expectOk(SupportMailbox.register({ address: 'soporte-b@acme.example.com', aliases: [], productId }, ctx));
     mailbox.connect('v1.sealed' as SealedSecret, ctx);
+    if (mode === 'READ_ONLY') expectOk(mailbox.update({ mode: 'READ_ONLY' }, ctx));
     expectOk(await w.app.get<SupportMailboxRepository>(SUPPORT_MAILBOX_REPOSITORY).save(mailbox));
   };
   const clearMailboxes = async (): Promise<void> => {
@@ -50,6 +51,8 @@ describe('tickets through the app: POST /v1/tickets/:id/product-move', () => {
     await w.app.get<Connection>(DIRECTORY_CONNECTION).collection('mailbox_addresses').deleteMany({});
   };
   const asEmailTicket = (ticketId: string) => w.connection.collection('tickets').updateOne({ _id: toBinary(ticketId) }, { $set: { source: 'EMAIL' } });
+  // A connected mailbox outlives the world's per-test cleanup: it goes after every test, even one whose assertion failed.
+  afterEach(clearMailboxes);
 
   it('discards the origin as MOVED and opens the new ticket in the destination with the public conversation, the chosen note and the reason: 200 with both ids and the number', async () => {
     const fromTicketId = await openTicket();
@@ -129,7 +132,15 @@ describe('tickets through the app: POST /v1/tickets/:id/product-move', () => {
     expect(await w.count('tickets')).toBe(1);
     await connectMailboxOf(w.productB); // the e-mail context answers through the plugged directory, not the closed default
     expect(ticketMovedToProductSchema.parse((await move(ticketId, toB()).expect(200)).body)).toMatchObject({ fromTicketId: ticketId, number: 'BBB-1' });
+  });
+
+  it('refuses an e-mail ticket to a product whose mailbox is connected in READ_ONLY mode, which never sends: 409 TICKET_NOT_MOVABLE (DESTINATION_HAS_NO_MAILBOX)', async () => {
     await clearMailboxes();
+    await connectMailboxOf(w.productB, 'READ_ONLY');
+    const ticketId = await openTicket();
+    await asEmailTicket(ticketId);
+    expect(refused(await move(ticketId, toB()).expect(409), w.productB)).toMatchObject({ code: 'TICKET_NOT_MOVABLE', reason: 'DESTINATION_HAS_NO_MAILBOX' });
+    expect(await w.count('tickets')).toBe(1);
   });
 
   it('refuses a ticket in triage with 409 TICKET_NOT_MOVABLE (PENDING_TRIAGE) to the triage team, and tells everybody else it does not exist', async () => {

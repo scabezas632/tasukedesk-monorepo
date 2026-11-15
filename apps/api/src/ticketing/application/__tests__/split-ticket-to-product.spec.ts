@@ -1,0 +1,279 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import {
+  FakeContactDirectory,
+  FakeProductExistenceDirectory,
+  FakeProductIntakeDirectory,
+  FakeProductMailboxDirectory,
+  FakeSlaTermsDirectory,
+  FakeTopicDirectory,
+  slaKeeper,
+} from '../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
+import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
+import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
+import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
+import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ProductNotFoundError } from '../../../shared/kernel/product-access.errors.js';
+import { Attachment, AttachmentLimits, AttachmentState, ScanStatus } from '../../domain/attachment.js';
+import { Message } from '../../domain/message.js';
+import { Ticket } from '../../domain/ticket.js';
+import type { TicketSnapshot } from '../../domain/ticket.js';
+import { TicketNumber } from '../../domain/ticket-number.js';
+import {
+  InvalidTicketDataError,
+  ProductNotAcceptingTicketsError,
+  SplitNotAllowedError,
+  TicketNotFoundError,
+  TicketNotModifiableError,
+  TicketNotMovableError,
+  TopicNotAvailableError,
+} from '../../domain/ticketing.errors.js';
+import { COPY_MOVED_ATTACHMENTS_TASK } from '../move-ticket-to-product.js';
+import { SplitTicket } from '../split-ticket.js';
+import type { SplitTicketCommand } from '../split-ticket.js';
+import { TicketAccessPolicy } from '../ticket-access.policy.js';
+
+const FROM_PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const TO_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
+const NO_TICKETS_PRODUCT = '00000000-0000-7000-8000-0000000000cc';
+const FOREIGN_PRODUCT = '00000000-0000-7000-8000-0000000000dd';
+const FROM_DESK = '00000000-0000-7000-8000-0000000000b1';
+const TO_DESK = '00000000-0000-7000-8000-0000000000b2';
+const STATUS = '00000000-0000-7000-8000-0000000000c1';
+const FROM_NEW = '00000000-0000-7000-8000-0000000000c2';
+const TO_NEW = '00000000-0000-7000-8000-0000000000c3';
+const TOPIC = '00000000-0000-7000-8000-0000000000c4';
+const JANE = '00000000-0000-7000-8000-0000000000c9';
+const ADA = '00000000-0000-7000-8000-0000000000e1';
+const GRACE = '00000000-0000-7000-8000-0000000000e2';
+const FILE = '00000000-0000-7000-8000-0000000000f1';
+const REASON = 'Canary reason: the customer asks about the other product';
+const SECRET_BODY = 'Also, the other app crashes. Call me on +56 9 8765 4321';
+
+const agent = (agentId: string, role: ProductRole, teamIds: readonly string[]): ActorRef => ({
+  type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
+  agentId,
+  tenantAdmin: false,
+  memberships: [{ productId: FROM_PRODUCT, role }],
+  teamIds,
+});
+const ada = agent(ADA, 'AGENT', [FROM_DESK]);
+const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: FROM_PRODUCT, companyScope: false };
+
+/** ADR-0095 §10: splitting a customer message into ANOTHER product opens the new ticket there directly; the original is untouched. */
+describe('SplitTicket to another product (ADR-0095 §10)', () => {
+  let tickets: InMemoryTicketRepository;
+  let messages: InMemoryMessageRepository;
+  let attachments: InMemoryAttachmentRepository;
+  let products: FakeProductExistenceDirectory;
+  let intake: FakeProductIntakeDirectory;
+  let topics: FakeTopicDirectory;
+  let mailboxes: FakeProductMailboxDirectory;
+  let scheduler: InMemoryScheduler;
+  let clock: FakeClock;
+  let ids: FakeIdGenerator;
+  let contexts: DefaultDomainContextFactory;
+  let split: SplitTicket;
+  let originId: string;
+  let second: Message; // the later PUBLIC message of the customer, with a file: the other problem
+  const SPLIT_AT = new Date('2026-11-14T12:00:00.000Z');
+
+  beforeEach(async () => {
+    clock = new FakeClock(new Date('2026-11-10T09:00:00.000Z'));
+    ids = new FakeIdGenerator();
+    contexts = new DefaultDomainContextFactory(clock, ids);
+    tickets = new InMemoryTicketRepository();
+    messages = new InMemoryMessageRepository();
+    attachments = new InMemoryAttachmentRepository();
+    products = new FakeProductExistenceDirectory();
+    products.add(FROM_PRODUCT, TO_PRODUCT, NO_TICKETS_PRODUCT);
+    intake = new FakeProductIntakeDirectory();
+    intake.offer({ productId: FROM_PRODUCT, prefix: 'ABC', ownerTeamId: FROM_DESK, statusId: FROM_NEW, workflowVersion: 2 });
+    intake.offer({ productId: TO_PRODUCT, prefix: 'IBU', ownerTeamId: TO_DESK, statusId: TO_NEW, workflowVersion: 9 });
+    topics = new FakeTopicDirectory();
+    topics.allow(TO_PRODUCT, TOPIC);
+    mailboxes = new FakeProductMailboxDirectory();
+    mailboxes.connect(TO_PRODUCT);
+    scheduler = new InMemoryScheduler(ids);
+    const contacts = new FakeContactDirectory(ids);
+    contacts.add({ contactId: JANE, displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null });
+    split = new SplitTicket(tickets, messages, new TicketAccessPolicy(), intake, new InMemoryTicketNumberSequence(), contacts, new InMemoryUnitOfWork(), contexts, slaKeeper(new FakeSlaTermsDirectory()), {
+      products,
+      topics,
+      mailboxes,
+      attachments,
+      scheduler,
+    });
+
+    const ctx = contexts.create({ actor: customer });
+    const firstMessageId = ids.next();
+    const opened = expectOk(
+      Ticket.open(
+        {
+          number: expectOk(TicketNumber.of('ABC', 77)),
+          productId: FROM_PRODUCT,
+          ownerTeamId: FROM_DESK,
+          statusId: STATUS,
+          workflowVersion: 2,
+          source: 'API',
+          contactId: JANE,
+          contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
+          firstMessageId,
+          firstMessageBody: 'My invoice is wrong',
+        },
+        ctx,
+      ),
+    );
+    originId = opened.id;
+    expectOk(await tickets.save(Ticket.fromSnapshot({ ...opened.toSnapshot(), state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'OPEN', workflowVersion: 2 }, tagIds: [TOPIC] })));
+    const question = expectOk(Message.openingMessage({ id: firstMessageId, ticketId: originId, contactId: JANE, body: 'My invoice is wrong' }, ctx));
+    clock.advance({ minutes: 5 });
+    second = expectOk(Message.customerMessage({ ticketId: originId, productId: FROM_PRODUCT, contactId: JANE, body: SECRET_BODY, attachmentIds: [FILE] }, contexts.create({ actor: customer })));
+    for (const message of [question, second]) expectOk(await messages.save(message));
+    const file = { type: 'pdf', size: 2048, sha256: 'a'.repeat(64), scanStatus: ScanStatus.CLEAN } as const;
+    await attachments.add(expectOk(Attachment.received({ id: FILE, ticketId: originId, messageId: second.id, contactId: JANE, filename: 'crash Jane.pdf', ...file, receivedAt: clock.now(), derived: false }, AttachmentLimits.DEFAULTS)));
+    tickets.outbox.length = 0;
+    messages.outbox.length = 0;
+    clock.advance({ milliseconds: SPLIT_AT.getTime() - clock.now().getTime() });
+  });
+
+  /** The command with `override` on top; a field overridden with `undefined` is left out. */
+  const run = (override: { readonly [K in keyof SplitTicketCommand]?: SplitTicketCommand[K] | undefined } = {}) => {
+    const command = { actor: ada, ticketId: originId, messageId: second.id, productId: TO_PRODUCT, reason: REASON, ...override };
+    return split.execute(Object.fromEntries(Object.entries(command).filter(([, value]) => value !== undefined)) as unknown as SplitTicketCommand);
+  };
+  const ticket = async (id: string) => (await tickets.findById(id)).unwrap();
+  const putOrigin = async (override: Partial<TicketSnapshot>): Promise<void> => {
+    expectOk(await tickets.save(Ticket.fromSnapshot({ ...(await ticket(originId)).toSnapshot(), ...override })));
+    tickets.outbox.length = 0;
+  };
+  const nothingWritten = (): void => expect([tickets.outbox, messages.outbox, scheduler.tasks]).toEqual([[], [], []]);
+
+  describe('what it makes', () => {
+    it('opens the new ticket in the destination: its number, help desk, NEW status, workflow and the active topic; same contact and source; origin SPLIT; no tags or assignee', async () => {
+      const result = expectOk(await run({ topicId: TOPIC }));
+      expect(result).toEqual({ ticketId: expect.any(String), number: 'IBU-1', created: true });
+      expect((await ticket(result.ticketId)).toSnapshot()).toMatchObject({
+        number: 'IBU-1',
+        productId: TO_PRODUCT,
+        ownerTeamId: TO_DESK,
+        assigneeId: null,
+        state: { type: 'PRODUCT', statusId: TO_NEW, statusCategory: 'NEW', workflowVersion: 9 },
+        topicId: TOPIC,
+        tagIds: [],
+        source: 'API',
+        contactId: JANE,
+        origin: { kind: 'SPLIT', ticketId: originId, messageId: second.id },
+        createdAt: SPLIT_AT,
+        firstResponseAt: null,
+        messageCount: 2, // the copy and the note of the reason
+      });
+    });
+
+    it('copies the chosen message as its only customer message, with its file COPYING and one copy task; the reason is an INTERNAL note of the agent in both tickets', async () => {
+      const { ticketId } = expectOk(await run());
+      const thread = (await messages.findByTicket(ticketId)).map((message) => message.toSnapshot());
+      expect(thread).toHaveLength(2);
+      const [copy, note] = [thread.find((message) => message.visibility === 'PUBLIC'), thread.find((message) => message.visibility === 'INTERNAL')];
+      expect(copy).toMatchObject({ body: SECRET_BODY, author: { type: 'CONTACT', id: JANE }, copiedFrom: { ticketId: originId, messageId: second.id } });
+      expect(copy?.attachmentIds).toHaveLength(1);
+      expect(copy?.attachmentIds[0]).not.toBe(FILE);
+      expect(note).toMatchObject({ body: REASON, author: { type: 'AGENT', id: ADA } });
+      const fileCopy = (await attachments.findById(copy?.attachmentIds[0] as string)).unwrap().toSnapshot();
+      expect(fileCopy).toMatchObject({ ticketId, messageId: copy?.id, state: AttachmentState.COPYING });
+      expect(scheduler.tasks).toEqual([
+        expect.objectContaining({ type: COPY_MOVED_ATTACHMENTS_TASK, runAt: SPLIT_AT, payload: { fromTicketId: originId, toTicketId: ticketId, copies: [{ sourceAttachmentId: FILE, attachmentId: fileCopy.id, messageId: copy?.id }] } }),
+      ]);
+      const originNotes = (await messages.findByTicket(originId)).filter((message) => message.visibility === 'INTERNAL').map((message) => message.toSnapshot());
+      expect(originNotes).toEqual([expect.objectContaining({ body: REASON, author: { type: 'AGENT', id: ADA } })]);
+    });
+
+    it('leaves the original alive in its product (one note more), never MOVED, and announces ticket-opened only, with the destination and ids only', async () => {
+      const { ticketId } = expectOk(await run());
+      const origin = (await ticket(originId)).toSnapshot();
+      expect(origin).toMatchObject({ productId: FROM_PRODUCT, state: { type: 'PRODUCT', statusCategory: 'OPEN' }, messageCount: 2 }); // the fixture counts its opening message only
+      const types = tickets.outbox.map((event) => event.type);
+      expect(types).toEqual(['ticketing.ticket-opened']);
+      expect(tickets.outbox[0]).toMatchObject({ payload: { ticketId, productId: TO_PRODUCT, originKind: 'SPLIT', originTicketId: originId, originMessageId: second.id } });
+      const text = JSON.stringify([tickets.outbox, messages.outbox, scheduler.tasks]);
+      for (const secret of [REASON, SECRET_BODY, 'Jane', 'crash']) expect(text).not.toContain(secret);
+    });
+
+    it('splits a SOLVED original too: the other refusals of a move do not apply', async () => {
+      await putOrigin({ state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'SOLVED', workflowVersion: 2 } });
+      expect(expectOk(await run()).created).toBe(true);
+    });
+
+    it('is idempotent per ticket and message, whatever product the first split went to', async () => {
+      const first = expectOk(await run());
+      tickets.outbox.length = 0;
+      messages.outbox.length = 0;
+      scheduler.tasks.length = 0;
+      expect(expectOk(await run())).toEqual({ ...first, created: false });
+      expect(expectOk(await run({ productId: FROM_PRODUCT }))).toEqual({ ...first, created: false });
+      nothingWritten();
+    });
+
+    it('is today\'s split with the original\'s own product: no reason needed, no note, no file, in that product', async () => {
+      const result = expectOk(await run({ productId: FROM_PRODUCT, reason: undefined }));
+      expect(result.number).toBe('ABC-1');
+      expect((await messages.findByTicket(result.ticketId)).map((message) => message.visibility)).toEqual(['PUBLIC']);
+      expect(scheduler.tasks).toEqual([]);
+      expect((await ticket(originId)).toSnapshot().messageCount).toBe(1); // untouched
+    });
+  });
+
+  describe('who and where', () => {
+    it('is the owner help desk\'s, at least AGENT: a SUPERVISOR outside it gets SPLIT_NOT_ALLOWED, though it may split within the product', async () => {
+      const supervisor = agent(GRACE, 'SUPERVISOR', []);
+      expectErr(await run({ actor: supervisor }), SplitNotAllowedError);
+      nothingWritten();
+      expect(expectOk(await run({ actor: supervisor, productId: FROM_PRODUCT, reason: undefined })).created).toBe(true);
+    });
+
+    it('tells whoever does not see the ticket that it does not exist', async () => {
+      const outsider: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: GRACE, tenantAdmin: false, memberships: [{ productId: TO_PRODUCT, role: 'AGENT' }], teamIds: [TO_DESK] };
+      expectErr(await run({ actor: outsider }), TicketNotFoundError);
+    });
+
+    it('refuses a destination outside the organization (not found), one that takes no tickets, and a topic that is not an active one of it, writing nothing', async () => {
+      expectErr(await run({ productId: FOREIGN_PRODUCT }), ProductNotFoundError);
+      expectErr(await run({ productId: NO_TICKETS_PRODUCT }), ProductNotAcceptingTicketsError);
+      expectErr(await run({ topicId: '00000000-0000-7000-8000-0000000000c5' }), TopicNotAvailableError);
+      nothingWritten();
+    });
+
+    it('refuses an e-mail ticket to a destination without a usable mailbox (DESTINATION_HAS_NO_MAILBOX), and splits it once there is one', async () => {
+      await putOrigin({ source: 'EMAIL' });
+      mailboxes.disconnect(TO_PRODUCT);
+      const refused = expectErr(await run(), TicketNotMovableError);
+      expect(refused).toMatchObject({ reason: 'DESTINATION_HAS_NO_MAILBOX' });
+      nothingWritten();
+      mailboxes.connect(TO_PRODUCT);
+      expect(expectOk(await run()).created).toBe(true);
+    });
+
+    it('needs a reason of 1 to 2000 characters with another product, and ids that are ids, never echoing them', async () => {
+      for (const override of [{ reason: undefined }, { reason: '   ' }, { reason: 'x'.repeat(2001) }]) {
+        expect(expectErr(await run(override), InvalidTicketDataError)).toMatchObject({ field: 'reason' });
+      }
+      expect(expectErr(await run({ productId: 'Jane Doe' }), InvalidTicketDataError)).toMatchObject({ field: 'productId' });
+      expect(expectErr(await run({ topicId: 'Jane Doe' }), InvalidTicketDataError)).toMatchObject({ field: 'topicId' });
+      nothingWritten();
+    });
+
+    it('refuses a CLOSED original with another product: the note of the reason cannot be added to an immutable ticket', async () => {
+      await putOrigin({ state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'CLOSED', workflowVersion: 2 } });
+      expectErr(await run(), TicketNotModifiableError);
+      nothingWritten();
+    });
+  });
+});
