@@ -210,7 +210,9 @@ transacción, como en `OpenTicket` (un intento que falla deja un hueco, ADR-0018
   subdirección, en el producto del buzón). Si está descartado con `MOVED` **y el remitente está autenticado**, el filtro
   de ADR-0048 §3, sigue `movedToTicketId` **un salto** y agrega el mensaje al ticket nuevo con `AddCustomerMessage`, en
   lugar de guardarlo en el descartado. Si el ticket nuevo ya no recibe mensajes (descartado o movido otra vez), se
-  aplican sus reglas de siempre, sin otro salto. Un remitente sin autenticar abre un ticket nuevo, como hoy. Solo cambia
+  aplican sus reglas de siempre, sin otro salto. Lo mismo vale para un correo a un ticket cerrado cuya cadena de
+  seguimientos (ADR-0035 §2) termina en un ticket movido: sigue ese único salto hasta el ticket nuevo, con las mismas
+  condiciones. Un remitente sin autenticar abre un ticket nuevo, como hoy. Solo cambia
   el caso `MOVED`: los demás descartes siguen guardando el correo en el ticket descartado.
 
 ### 8. Eventos e historial

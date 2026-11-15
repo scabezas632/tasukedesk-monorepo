@@ -392,6 +392,44 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
         expect(outcome).toMatchObject({ kind: 'ADDED', ticketId: destinationId });
         expect((await ticketOf(destinationId)).state).toMatchObject({ type: 'DISCARDED', reason: 'SPAM' });
       });
+
+      // The thread of a CLOSED ticket leads to the last of its chain of follow-ups (ADR-0035 section 2); when that one was moved, the e-mail takes the hop.
+      describe('through the chain of follow-ups of a CLOSED ticket', () => {
+        const CLOSED_STATUS = '00000000-0000-7000-8000-0000000000c6';
+        /** A CLOSED ticket in the mailbox's product whose only follow-up was moved to a ticket of the same contact in another product. */
+        const closedChain = async (): Promise<{ closed: Awaited<ReturnType<typeof opened>>; followUpId: string; destinationId: string }> => {
+          statuses.set(PRODUCT, CLOSED_STATUS, StatusCategory.CLOSED);
+          const { origin: followUp, destinationId } = await movedPair();
+          const closed = await opened({ threadId: 'thread-closed' });
+          await tickets.save(Ticket.fromSnapshot({ ...(await ticketOf(closed.ticketId)), state: { type: 'PRODUCT', statusId: CLOSED_STATUS, statusCategory: 'CLOSED', workflowVersion: 1 } }));
+          await tickets.save(Ticket.fromSnapshot({ ...(await ticketOf(followUp.ticketId)), origin: { kind: 'FOLLOW_UP', ticketId: closed.ticketId } }));
+          return { closed, followUpId: followUp.ticketId, destinationId };
+        };
+
+        it('adds the e-mail of the requester to the ticket the moved follow-up became', async () => {
+          const { closed, followUpId, destinationId } = await closedChain();
+          const outcome = expectOk(await receive.execute(email({ references: [closed.command.messageId], subject: 'Re: My order' })));
+          expect(outcome).toMatchObject({ kind: 'ADDED', ticketId: destinationId });
+          expect([(await ticketOf(closed.ticketId)).messageCount, (await ticketOf(followUpId)).messageCount, (await ticketOf(destinationId)).messageCount]).toEqual([1, 1, 2]);
+          expect(await messages.findByTicket(followUpId)).toHaveLength(1);
+        });
+
+        it('never takes a second hop: a ticket the follow-up became that was moved again keeps the e-mail', async () => {
+          const { closed, destinationId } = await closedChain();
+          const third = await opened({ threadId: 'thread-3' });
+          await tickets.save(Ticket.fromSnapshot({ ...(await ticketOf(destinationId)), state: moved({ statusId: NEW_STATUS }, third.ticketId) }));
+          const outcome = expectOk(await receive.execute(email({ references: [closed.command.messageId] })));
+          expect(outcome).toMatchObject({ kind: 'ADDED', ticketId: destinationId });
+          expect((await ticketOf(third.ticketId)).messageCount).toBe(1);
+        });
+
+        it('opens a new ticket for an unauthenticated sender, writing on none of the three', async () => {
+          const { closed, followUpId, destinationId } = await closedChain();
+          const outcome = expectOk(await receive.execute(email({ references: [closed.command.messageId], senderAuthenticated: false })));
+          expect(outcome.kind).toBe('OPENED');
+          expect([closed.ticketId, followUpId, destinationId]).not.toContain(idsOf(outcome).ticketId);
+        });
+      });
     });
 
     it('keeps the e-mail of an active agent of the organization as an internal note of that agent, never forwarded', async () => {

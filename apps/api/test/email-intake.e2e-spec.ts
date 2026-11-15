@@ -2,11 +2,16 @@ import { randomBytes } from 'node:crypto';
 import type { Connection } from 'mongoose';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { PollMailbox } from '../src/email/application/poll-mailbox.js';
+import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
+import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
 import { DIRECTORY_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
+import { TransitionTicket } from '../src/ticketing/application/transition-ticket.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { FakeGoogle } from './support/fake-google-server.js';
 import { connectMailbox } from './support/mailbox-connection.js';
+import { expectOk } from './support/result.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
 import { gmailMail } from '../src/email/infrastructure/mime/__tests__/fixtures/synthetic-mail.js';
 import type { Headers } from './support/ticketing-world.js';
@@ -122,6 +127,30 @@ describe('email through the app: inbound mail', () => {
     const unverified = await w.connection.collection('messages').findOne({ 'email.messageId': 'unverified@example.org' });
     expect([fromTicketId, moved.toTicketId]).not.toContain(fromBinary(unverified?.['ticketId'] as never));
     expect((await tickets()).map((ticket) => String(ticket['number']))).toEqual(['AAA-1', 'BBB-1', 'AAA-2']);
+  });
+
+  // ADR-0095 section 7: the thread of a CLOSED ticket leads to the last of its follow-ups; when that one was moved, the e-mail takes the hop too.
+  it('adds an authenticated answer to the thread of a CLOSED ticket whose follow-up was moved to the ticket that follow-up became', async () => {
+    await connectMailbox(w, await world.productAdminOf(w.productB), google, BILLING, w.productB);
+    google.deliver(SUPPORT, mail(['From: jane@example.org', `To: ${SUPPORT}`, 'Subject: Mi pedido', 'Message-ID: <first@example.org>']));
+    await poll();
+    const [closed] = await tickets();
+    const closedId = fromBinary(closed?._id as never);
+    const catalog = (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot();
+    const actor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, tenantAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) };
+    for (const status of [catalog.statuses.find((s) => s.syncRole === 'REOPEN'), catalog.statuses.find((s) => s.category === 'SOLVED'), catalog.statuses.find((s) => s.category === 'CLOSED')]) {
+      expectOk(await w.app.get(TransitionTicket).execute({ actor, ticketId: closedId, toStatusId: status?.id as string }));
+    }
+    google.deliver(SUPPORT, mail(['From: jane@example.org', `To: ${SUPPORT}`, 'Subject: Re: Mi pedido', 'Message-ID: <again@example.org>', 'In-Reply-To: <first@example.org>'], 'Volvió a fallar'));
+    await poll();
+    const followUp = (await tickets()).find((ticket) => String(ticket['number']) === 'AAA-2');
+    const followUpId = fromBinary(followUp?._id as never);
+    const moved = (await w.as(w.http.post(`/v1/tickets/${followUpId}/product-move`), w.agent(w.ada)).send({ productId: w.productB, reason: 'Wrong product' }).expect(200)).body as { toTicketId: string };
+    google.deliver(SUPPORT, mail(['From: jane@example.org', `To: ${SUPPORT}`, 'Subject: Re: Mi pedido', 'Message-ID: <late@example.org>', 'In-Reply-To: <first@example.org>'], 'Sigo esperando'));
+    await poll();
+    const late = (await w.connection.collection('messages').find({ 'email.messageId': 'late@example.org' }).toArray()).map((message) => fromBinary(message['ticketId'] as never));
+    expect(late).toEqual([moved.toTicketId]);
+    expect((await tickets()).map((ticket) => String(ticket['number']))).toEqual(['AAA-1', 'AAA-2', 'BBB-1']);
   });
 
   it('threads the answer of a requester who is also an agent back as their customer message, not as a note (ADR-0048, update of 2026-10-19)', async () => {

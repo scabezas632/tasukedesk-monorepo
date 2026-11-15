@@ -18,7 +18,7 @@ import type { MessageRepository } from '../domain/message.repository.js';
 import { cleanSubject, Ticket } from '../domain/ticket.js';
 import { TicketNumber } from '../domain/ticket-number.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { DiscardReason, TicketSource } from '../domain/ticket-vocabulary.js';
+import { TicketSource } from '../domain/ticket-vocabulary.js';
 import { EmailAlreadyReceivedError, InvalidTicketDataError } from '../domain/ticketing.errors.js';
 import type { InvalidMessageDataError, RequesterConflictError, TicketAlreadyExistsError } from '../domain/ticketing.errors.js';
 import type { AddCustomerMessage, AddCustomerMessageError, ReceivedFiles } from './add-customer-message.js';
@@ -145,7 +145,7 @@ interface KeptFile {
  * 2. Its files are checked (count, size, type by content; a derived file is text) and their bytes stored; a refused one is named on the message with why.
  * 3. The ticket it answers is looked for: a stored `Message-ID` it refers to, else a number in one of our `Message-ID`s, else the subaddress it was sent to.
  *    NEVER the subject. The ticket must be of the product decided for the e-mail (or a triage ticket for triage mail).
- * 4. Found, and the sender passed SPF or DKIM aligned (a ticket moved to another product hands a customer message to the ticket it became, one hop, ADR-0095 section 7): the ticket's requester (its contact) adds a customer message, even when that address is an active
+ * 4. Found, and the sender passed SPF or DKIM aligned (a ticket moved to another product, or a CLOSED one whose chain ends in one, hands a customer message to the ticket it became, one hop, ADR-0095 section 7): the ticket's requester (its contact) adds a customer message, even when that address is an active
  *    agent's (ADR-0048, update of 2026-10-19); otherwise an ACTIVE agent of the organization leaves an internal note (with the note's policy; refused: an
  *    error, the adapter quarantines it); otherwise somebody in To/Cc of an accepted customer e-mail adds a customer message with their own contact as author.
  * 5. Otherwise a NEW ticket: of the product (or of triage when the product takes no tickets, or none was decided), from the sender's contact (ADR-0032, the
@@ -199,28 +199,15 @@ export class ReceiveEmail {
   }
 
   /**
-   * A customer message of the sender, with their own contact as author, on the ticket the e-mail answers; for a ticket moved to another product, on the ticket
-   * it became (ADR-0095 section 7). Only an authenticated sender gets here.
+   * A customer message of the sender, with their own contact as author, on the ticket the e-mail answers; for a ticket moved to another product (that one, or
+   * the last of the chain of a CLOSED one), `AddCustomerMessage` takes it to the ticket it became (ADR-0095 section 7). Only an authenticated sender gets here.
    */
-  private async add(command: ReceiveEmailCommand, ctx: DomainContext, answered: Ticket, body: string, email: EmailDetails, kept: readonly KeptFile[]): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
+  private async add(command: ReceiveEmailCommand, ctx: DomainContext, ticket: Ticket, body: string, email: EmailDetails, kept: readonly KeptFile[]): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
     const contact = await this.contactOf(command);
     if (contact.isErr()) return contact;
-    const ticket = await this.landingOf(answered);
     const added = await this.deps.addCustomerMessage.receiveEmail({ ctx, contactId: contact.unwrap(), ticketId: ticket.id, body, email, files: this.linker(command, ctx, kept) });
     if (added.isErr()) return added.unwrapErr() instanceof EmailAlreadyReceivedError ? Ok({ kind: 'DUPLICATE' }) : Err(added.unwrapErr() as ReceiveEmailError);
     return Ok({ kind: 'ADDED', ...added.unwrap() });
-  }
-
-  /**
-   * ADR-0095 section 7: the ticket a customer e-mail lands on. A ticket discarded as `MOVED` hands it to the ticket it became, ONE hop: whatever that one is now
-   * (discarded, moved again, closed), its own rules apply to the e-mail, never another hop. Every other ticket keeps it. A ticket it became that cannot be read
-   * (never expected: a move writes both in one transaction) leaves the e-mail on the moved one, as before the move existed.
-   */
-  private async landingOf(ticket: Ticket): Promise<Ticket> {
-    const discard = ticket.discardInfo();
-    if (discard?.reason !== DiscardReason.MOVED || discard.movedToTicketId === undefined) return ticket;
-    const destination = await this.deps.tickets.findById(discard.movedToTicketId);
-    return destination.isSome() ? destination.unwrap() : ticket;
   }
 
   /** ADR-0048 §4: the ticket the e-mail answers, by a stored Message-ID, a number in one of our Message-IDs, then a subaddress; of the decided product only. */
