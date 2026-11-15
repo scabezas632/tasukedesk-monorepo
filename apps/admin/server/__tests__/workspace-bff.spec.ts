@@ -301,6 +301,25 @@ describe('moving a ticket to another product', () => {
   });
 });
 
+// ADR-0095 section 2: the products a ticket may be moved to, which any agent of the organization reads (the API decides).
+describe('the destinations of a move', () => {
+  it('lists them with their active topics as the API answers them, read as the agent', async () => {
+    const targets = { items: [{ id: OTHER_PRODUCT, name: 'Obras', topics: [{ id: TOPIC, name: 'Accesos', parentTopicId: null, depth: 1 }] }] };
+    api.stub('GET', '/v1/ticket-move-targets', { status: 200, body: targets });
+    const response = await send(jar, '/api/ticket-move-targets');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(targets);
+    expect(callTo('GET', '/v1/ticket-move-targets')?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('forwards a refusal of the API with its code', async () => {
+    api.stub('GET', '/v1/ticket-move-targets', { status: 403, code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
+    const response = await send(jar, '/api/ticket-move-targets');
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ data: { code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' } });
+  });
+});
+
 describe('the products of the agent', () => {
   it('lists the products the agent has a role in, each once, by name', async () => {
     api.setMe({

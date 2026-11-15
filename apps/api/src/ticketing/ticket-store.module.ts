@@ -12,6 +12,8 @@ import type { TenantModels } from '../shared/infrastructure/persistence/tenant-m
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
+import type { TicketSplitsReader } from './application/ports/ticket-splits.reader.js';
+import type { TicketRepository } from './domain/ticket.repository.js';
 import { MongoTicketRepository } from './infrastructure/persistence/mongo-ticket.repository.js';
 import { TicketSchema } from './infrastructure/persistence/ticket.schema.js';
 import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
@@ -48,7 +50,9 @@ class TicketingEventRegistration implements OnModuleInit {
     { provide: TICKET_MODEL, useFactory: (models: TenantModels) => models.model<TicketDoc>('Ticket', TicketSchema), inject: [TENANT_MODELS] },
     {
       provide: TICKET_REPOSITORY,
-      useFactory: (model: Model<TicketDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoTicketRepository(new TenantScopedCollection(model, tenants), writer),
+      // Also TICKET_SPLITS_READER (`useExisting` in TicketingModule, ADR-0095 section 10): the return type makes any store bound here read the splits too.
+      useFactory: (model: Model<TicketDoc>, writer: AggregateWriter, tenants: TenantContext): TicketRepository & TicketSplitsReader =>
+        new MongoTicketRepository(new TenantScopedCollection(model, tenants), writer),
       inject: [TICKET_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
     // Implements the products context's `TeamTicketOwnershipReader`: a help desk that owns tickets cannot change level.

@@ -1,4 +1,4 @@
-import type { AgentTicketView, Product, Topic } from '@tasuke/sdk';
+import type { AgentTicketView, TicketMoveTargetList } from '@tasuke/sdk';
 import { problemMessageKey } from './problem';
 
 /** ADR-0095 section 2: the categories a ticket can be moved from; any other is refused by the API (`TICKET_NOT_MOVABLE`). */
@@ -19,25 +19,14 @@ export interface MoveDestination {
   readonly topics: readonly { readonly id: string; readonly name: string; readonly parentTopicId: string | null; readonly depth: number }[];
 }
 
-const byName = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
-
 /**
- * The products a ticket can be moved to: the other active products the agent works in, by name, each with its active topics by level and name. An interim source: the
- * products where the agent holds no role are missing until the API lists the destinations (task T9b swaps this function for that read; the dialog takes the same shape).
+ * The products a ticket can be moved to: the organization's destinations as the API lists them (`GET /v1/ticket-move-targets`: the products that take tickets, by
+ * name, each with its active topics, parents first, even the ones where the agent holds no role), without the product of the ticket. One read: when it fails, the
+ * dialog says so and offers to read again, never a partial list.
  */
-export async function readMoveDestinations(products: readonly Product[], ownProductId: string, readTopics: (productId: string) => Promise<readonly Topic[]>): Promise<MoveDestination[]> {
-  const others = products.filter((product) => product.active && product.id !== ownProductId);
-  const read = await Promise.all(
-    others.map(async (product) => ({
-      id: product.id,
-      name: product.name,
-      topics: (await readTopics(product.id))
-        .filter((topic) => !topic.archived)
-        .sort((a, b) => a.depth - b.depth || byName.compare(a.name, b.name))
-        .map(({ id, name, parentTopicId, depth }) => ({ id, name, parentTopicId, depth })),
-    })),
-  );
-  return read.sort((a, b) => byName.compare(a.name, b.name));
+export async function readMoveDestinations(ownProductId: string, readTargets: () => Promise<TicketMoveTargetList>): Promise<MoveDestination[]> {
+  const { items } = await readTargets();
+  return items.filter((target) => target.id !== ownProductId).map(({ id, name, topics }) => ({ id, name, topics: topics.map(({ id, name, parentTopicId, depth }) => ({ id, name, parentTopicId, depth })) }));
 }
 
 /** One internal note the agent may carry to the new ticket (ADR-0095 section 4): who wrote it, when, and the start of its text. */

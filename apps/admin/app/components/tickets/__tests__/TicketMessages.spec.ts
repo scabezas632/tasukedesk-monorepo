@@ -511,6 +511,17 @@ describe('the links of a message and its copied files', () => {
     expect(marks[1]!.find('a').exists()).toBe(false);
   });
 
+  it('marks each copied message once, an internal note and a public message alike', () => {
+    const copied = { number: 'ABC-77', ticketId: null, messageId: null };
+    expect(note!.visibility).toBe('INTERNAL');
+    expect(customer!.visibility).toBe('PUBLIC');
+    const wrapper = linked({ messages: [{ ...customer!, copiedFrom: copied }, { ...note!, copiedFrom: copied }] });
+    const items = wrapper.findAll('li.thread__item');
+    expect(items).toHaveLength(2);
+    expect(items.map((item) => item.findAll('[data-part="message-links"]').length)).toEqual([1, 1]);
+    expect(wrapper.findAll('[data-part="message-links"]')).toHaveLength(2);
+  });
+
   it('shows a file still being copied as such, with nothing to open or preview', () => {
     const file = { id: 'f1', filename: 'plano.png', contentType: 'image/png', size: 2048, scanStatus: 'CLEAN' as const, expiredAt: null, copying: true as const };
     const wrapper = linked({ messages: [{ ...customer!, attachments: [file] }] });

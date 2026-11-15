@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentTicketView, Product, Topic } from '@tasuke/sdk';
+import type { AgentTicketView, TicketMoveTarget } from '@tasuke/sdk';
 import { canMoveTicket, moveErrorKey, moveNoteChoices, readMoveDestinations } from '../ticket-move';
 
 type Message = AgentTicketView['messages'][number];
@@ -57,19 +57,23 @@ describe('the words of a refused move', () => {
 });
 
 describe('the products a ticket may be moved to', () => {
-  const product = (id: string, name: string, active = true): Product => ({ id, name, active, prefix: 'ABC', customerIdentity: null });
-  const topic = (id: string, name: string, parentTopicId: string | null, depth: number, archived = false): Topic => ({ id, productId: 'x', name, parentTopicId, depth, archived });
+  const target = (id: string, name: string, topics: TicketMoveTarget['topics'] = []): TicketMoveTarget => ({ id, name, topics });
 
-  it('are the other active products, by name, each with its active topics, parents first', async () => {
-    const asked: string[] = [];
-    const destinations = await readMoveDestinations([product('p1', 'Portal'), product('p2', 'Obras'), product('p3', 'Viejo', false), product('p4', 'Agenda')], 'p1', (id) => {
-      asked.push(id);
-      return Promise.resolve(id === 'p2' ? [topic('t2', 'Pagos', 't1', 2), topic('t1', 'Cuenta', null, 1), topic('t3', 'Antiguo', null, 1, true)] : []);
+  it('are the destinations the API lists, in its order, without the product of the ticket', async () => {
+    const reads: number[] = [];
+    const topics = [{ id: 't1', name: 'Cuenta', parentTopicId: null, depth: 1 }, { id: 't2', name: 'Pagos', parentTopicId: 't1', depth: 2 }];
+    const destinations = await readMoveDestinations('p1', () => {
+      reads.push(1);
+      return Promise.resolve({ items: [target('p4', 'Agenda'), target('p2', 'Obras', topics), target('p1', 'Portal')] });
     });
     expect(destinations).toEqual([
       { id: 'p4', name: 'Agenda', topics: [] },
-      { id: 'p2', name: 'Obras', topics: [{ id: 't1', name: 'Cuenta', parentTopicId: null, depth: 1 }, { id: 't2', name: 'Pagos', parentTopicId: 't1', depth: 2 }] },
+      { id: 'p2', name: 'Obras', topics },
     ]);
-    expect(asked.sort()).toEqual(['p2', 'p4']);
+    expect(reads).toHaveLength(1); // one read of the organization's destinations, never one per product
+  });
+
+  it('fails as the read fails: no partial list', async () => {
+    await expect(readMoveDestinations('p1', () => Promise.reject(new Error('down')))).rejects.toThrow('down');
   });
 });

@@ -268,6 +268,7 @@ import type {
   TicketEscalationList,
   TicketList,
   TicketMessageRequest,
+  TicketMoveTargetList,
   TicketMovedToProduct,
   TicketOpened,
   TicketSearchEngineView,
@@ -7088,6 +7089,27 @@ return tasukeFetch<TicketBulkActionResults>(getTicketBulkActionsApplyUrl(),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(ticketBulkActionRequest)
+  }
+);}
+
+
+
+export const getTicketMoveTargetsListUrl = () => {
+
+
+
+
+  return `/v1/ticket-move-targets`
+}
+
+export const ticketMoveTargetsList = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketMoveTargetList> => {
+
+  return tasukeFetch<TicketMoveTargetList>(getTicketMoveTargetsListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

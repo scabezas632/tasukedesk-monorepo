@@ -936,7 +936,8 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TicketAccessPolicy, AssignTicket, ChangeTicketPriority, ChangeTicketTopic, TransitionTicket, RelateTickets, DiscardTicket, RestoreDiscardedTicket],
     },
     { provide: TICKET_AUTOMATION_LIMIT_READER, useExisting: AUTOMATION_TICKET_LIMIT_READER },
-    // ADR-0095 §10: the Mongo ticket repository also reads the splits of a ticket. A binding of its own, so a store that does not read them must say so.
+    // ADR-0095 §10: the ticket store also reads the splits of a ticket. The TICKET_REPOSITORY factory (TicketStoreModule) returns
+    // `TicketRepository & TicketSplitsReader`, so this alias cannot point at a store without `splitsOf` and still compile.
     { provide: TICKET_SPLITS_READER, useExisting: TICKET_REPOSITORY },
     {
       provide: GetTicket,

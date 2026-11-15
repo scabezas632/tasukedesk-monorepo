@@ -92,7 +92,8 @@ function installApi(): void {
     if (url.includes('/workflow-versions/')) return Promise.resolve({ transitions: [] });
     if (url.endsWith('/split')) return Promise.resolve({ id: 'new', number: 'IBU-9' });
     if (url.endsWith('/product-move')) return failing.move === undefined ? Promise.resolve({ fromTicketId: 'tk1', toTicketId: 'nt1', number: 'AGE-12' }) : Promise.reject(failing.move);
-    if (url === '/api/products/p2/directory') return Promise.resolve({ topics: [{ id: 'tp2', productId: 'p2', name: 'Citas', parentTopicId: null, depth: 1, archived: false }] });
+    // ADR-0095 section 2: the organization's destinations, the ticket's own product among them (the panel leaves it out).
+    if (url === '/api/ticket-move-targets') return Promise.resolve({ items: [{ id: 'p2', name: 'Agenda', topics: [{ id: 'tp2', name: 'Citas', parentTopicId: null, depth: 1 }] }, { id: 'p', name: 'Portal de obras', topics: [] }] });
     if (url.endsWith('/notes') && failing.note !== undefined) return Promise.reject(failing.note);
     if (url.endsWith('/cancel') && undoneFiles !== undefined) return Promise.resolve({ id: 'm9', body: `Mirá ![la captura](attachment:${IMAGE}) y [log.txt](attachment:${FILE})`, bodyFormat: 'MARKDOWN', attachments: undoneFiles });
     if (url.endsWith('/cancel')) return Promise.resolve({ id: 'm9', body: 'El texto de la respuesta **deshecha**', bodyFormat: 'MARKDOWN' });

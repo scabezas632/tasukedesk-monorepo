@@ -66,6 +66,7 @@ import { WorkflowsController } from './infrastructure/http/workflows.controller.
 import { WorkflowCanvasController } from './infrastructure/http/workflow-canvas.controller.js';
 import { MyTopicsController } from './infrastructure/http/my-topics.controller.js';
 import { InternalRequestTargetsController } from './infrastructure/http/internal-request-targets.controller.js';
+import { TicketMoveTargetsController } from './infrastructure/http/ticket-move-targets.controller.js';
 import { CompanyTagsController } from './infrastructure/http/company-tags.controller.js';
 import { TagsController } from './infrastructure/http/tags.controller.js';
 import { TopicsController } from './infrastructure/http/topics.controller.js';
@@ -116,7 +117,7 @@ class SignatureFileExpiryRegistration implements OnModuleInit {
   // ContactsModule: the customer guard of `MyTopicsController` and the company registry; TicketingModule: the attachment store and the scanner of the signature's files
   // SchedulingModule, EventingModule: the purge of the detached signature files, its task and its audit event
   imports: [IdentityModule, ProductsModule, AnalyticsModule, ContactsModule, TicketingModule, MongoModule, SharedModule, SchedulingModule, EventingModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
-  controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, InternalRequestTargetsController, SlaPoliciesController, SignatureAttachmentsController, TagsController, CompanyTagsController, PublicWidgetAppearanceController, ProductWidgetLogosController, PublicWidgetLogoController],
+  controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, InternalRequestTargetsController, TicketMoveTargetsController, SlaPoliciesController, SignatureAttachmentsController, TagsController, CompanyTagsController, PublicWidgetAppearanceController, ProductWidgetLogosController, PublicWidgetLogoController],
   providers: [
     { provide: WIDGET_APPEARANCE_RATE_LIMITER, useFactory: (clock: Clock): RateLimiter => new InMemoryRateLimiter(clock, WIDGET_APPEARANCE_RATE_LIMIT), inject: [CLOCK] },
     WidgetAppearanceAddressGuard,

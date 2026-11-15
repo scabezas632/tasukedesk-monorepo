@@ -8,6 +8,8 @@ export const TEAM_READER = Symbol('TeamReader');
 export const TOPIC_READER = Symbol('TopicReader');
 /** `InternalRequestTargetsReader` (ADR-0110 §2): the products of the organization that receive internal requests, with their active topics. */
 export const INTERNAL_REQUEST_TARGETS_READER = Symbol('InternalRequestTargetsReader');
+/** `TicketMoveTargetsReader` (ADR-0095 section 2): the products of the organization that take tickets, with their active topics. */
+export const TICKET_MOVE_TARGETS_READER = Symbol('TicketMoveTargetsReader');
 export const WORKFLOW_READER = Symbol('WorkflowReader');
 export const TEAM_REPOSITORY = Symbol('TeamRepository');
 export const STATUS_CATALOG_MODEL = Symbol('StatusCatalogModel');

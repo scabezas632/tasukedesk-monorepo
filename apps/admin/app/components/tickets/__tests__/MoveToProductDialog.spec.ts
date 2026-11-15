@@ -119,6 +119,8 @@ describe('moving a ticket to another product', () => {
   it('waits while the destinations are read, and offers to read them again when that failed', async () => {
     expect(make({ status: 'loading' }).text()).toContain(es.tickets.move.loading);
     const failed = make({ status: 'error' });
+    expect(failed.text()).toContain(es.errors.UNKNOWN); // the read failed: a sentence, not an empty list
+    expect(failed.find('[data-part="move-no-destinations"]').exists()).toBe(false);
     await failed.get('[data-part="move-retry"]').trigger('click');
     expect(failed.emitted('retry')).toHaveLength(1);
   });
