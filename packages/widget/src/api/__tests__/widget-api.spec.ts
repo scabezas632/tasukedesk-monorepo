@@ -5,8 +5,8 @@ import { WidgetApi } from '../widget-api.js';
 
 const json = (status: number, body: unknown, type = 'application/json'): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': type } });
-const problem = (status: number, code: string): Response =>
-  json(status, { type: `https://errors.example.test/${code}`, title: 'x', status, detail: 'x', instance: '/v1/x', code }, 'application/problem+json');
+const problem = (status: number, code: string, extensions: Readonly<Record<string, unknown>> = {}): Response =>
+  json(status, { type: `https://errors.example.test/${code}`, title: 'x', status, detail: 'x', instance: '/v1/x', code, ...extensions }, 'application/problem+json');
 
 const customerView = { id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1c04', number: 'OBR-1', createdAt: '2026-10-12T12:00:00.000Z', viewer: 'CONTACT', messages: [] };
 
@@ -55,6 +55,12 @@ describe('WidgetApi', () => {
     const { api, fetch } = apiWith([problem(409, 'CONVERSATION_CLOSED')]);
     await expect(api.reply(customerView.id, 'hola')).rejects.toBeInstanceOf(TasukeApiError);
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  // ADR-0095 section 7: a reply to a ticket moved to another product is refused with the fixed reason MOVED, read from the problem body.
+  it('keeps the fixed reason of a refused reply, so the copy can tell a moved request apart', async () => {
+    const { api } = apiWith([problem(409, 'CONVERSATION_CLOSED', { reason: 'MOVED' })]);
+    await expect(api.reply(customerView.id, 'hola')).rejects.toMatchObject({ status: 409, code: 'CONVERSATION_CLOSED', reason: 'MOVED' });
   });
 
   it('opens a ticket with the subject only when the customer wrote one', async () => {

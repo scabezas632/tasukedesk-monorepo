@@ -4,7 +4,8 @@
 - Implementación: Parcial (la API mueve y divide hacia otro producto, con sus disparadores, la variable
   `{{ticket.previousNumber}}`, las reglas precreadas «Aviso al mover» y «Aviso al dividir», los mensajes que llegan
   tarde al ticket de origen, los enlaces en las vistas y el historial de cada ticket y la lista de destinos
-  `GET /v1/ticket-move-targets`; el panel mueve y divide hacia otro producto con esa lista; falta el widget)
+  `GET /v1/ticket-move-targets`; el panel mueve y divide hacia otro producto con esa lista; el widget muestra su texto
+  fijo cuando la consulta pasó a otro producto; faltan la documentación funcional y las pruebas de Playwright)
 - Fecha: 2026-10-29
 - Modifica: [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) §5 (dividir
   con un producto destino), [ADR-0024](0024-descarte-de-tickets.md) (motivo de descarte `MOVED`, que no se restaura),

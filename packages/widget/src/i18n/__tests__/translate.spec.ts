@@ -15,6 +15,16 @@ describe('translate', () => {
     expect(translate('en', 'thread.you')).toBe('You wrote');
   });
 
+  // ADR-0095 section 7: fixed copy, with no placeholder, so it can never name the new request or its product.
+  it('tells in both locales that a request moved to another support team, naming nothing', () => {
+    expect(translate('es', 'errors.CONVERSATION_MOVED')).toBe(
+      'Esta consulta pasó a otro equipo de soporte y ya no recibe mensajes. Tu texto sigue aquí: envíalo desde el producto que corresponde.',
+    );
+    expect(translate('en', 'errors.CONVERSATION_MOVED')).toBe(
+      'This request moved to another support team and no longer takes messages. Your text is still here: send it from the product it belongs to.',
+    );
+  });
+
   it('fills named parameters', () => {
     expect(translate('es', 'newTicket.sent.title', { number: 'OBR-1042' })).toBe('Enviamos tu consulta OBR-1042');
     expect(translate('en', 'newTicket.sent.title', { number: 'OBR-1042' })).toBe('We sent your request OBR-1042');

@@ -1656,6 +1656,21 @@ describe('splitting a message into another product', () => {
     wrapper.unmount();
   });
 
+  it('reads the list of products again on retry and offers them once it arrives', async () => {
+    failing = { targets: new Error('down') };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await openSplit(wrapper);
+    expect(wrapper.find('select#split-product').exists()).toBe(false);
+    failing = {}; // the second read succeeds
+    await wrapper.get('[data-part="split-retry"]').trigger('click');
+    await flushPromises();
+    expect(calls.filter((call) => call.url === '/api/ticket-move-targets')).toHaveLength(2);
+    expect(wrapper.find('[data-part="split-retry"]').exists()).toBe(false);
+    expect(wrapper.get('select#split-product').findAll('option').map((option) => option.text())).toEqual([es.tickets.split.thisProduct, 'Agenda']);
+    wrapper.unmount();
+  });
+
   it('offers no other product to who splits without being of the owner help desk', async () => {
     const wrapper = mountDetail('tk6', { ...me, teamIds: ['tech'] });
     await flushPromises();

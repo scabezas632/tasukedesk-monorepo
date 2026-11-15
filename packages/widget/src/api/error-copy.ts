@@ -21,9 +21,12 @@ const BY_CODE: Readonly<Record<string, MessageKey>> = {
   TOO_MANY_ATTACHMENTS: 'errors.ATTACHMENTS_LIMIT',
 };
 
-/** The copy for a failure, chosen by the Problem Details `code`, never by its `title` or `detail` (ADR-0014). */
+/**
+ * The copy for a failure, chosen by the Problem Details `code`, never by its `title` or `detail` (ADR-0014). A closed conversation
+ * with the fixed `reason` `MOVED` is a request moved to another product, which has copy of its own (ADR-0095 section 7).
+ */
 export function errorKeyOf(error: unknown): MessageKey {
   if (error instanceof TasukeNetworkError) return 'errors.NETWORK';
-  if (error instanceof TasukeApiError) return BY_CODE[error.code] ?? 'errors.UNKNOWN';
+  if (error instanceof TasukeApiError) return error.code === 'CONVERSATION_CLOSED' && error.reason === 'MOVED' ? 'errors.CONVERSATION_MOVED' : (BY_CODE[error.code] ?? 'errors.UNKNOWN');
   return 'errors.UNKNOWN';
 }

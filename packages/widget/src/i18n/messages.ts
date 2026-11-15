@@ -153,6 +153,8 @@ export const es = {
     CUSTOMER_IDENTITY_UNAVAILABLE: 'No pudimos confirmar tu sesión en este momento. Inténtalo en unos minutos.',
     TICKET_NOT_FOUND: 'No encontramos esta consulta. Puede que el enlace sea de otra cuenta.',
     CONVERSATION_CLOSED: 'Esta conversación ya no recibe mensajes. Tu texto sigue aquí: puedes enviarlo en una consulta nueva.',
+    /** ADR-0095 section 7: the request moved to another product. Fixed: it never names the new request or its product. */
+    CONVERSATION_MOVED: 'Esta consulta pasó a otro equipo de soporte y ya no recibe mensajes. Tu texto sigue aquí: envíalo desde el producto que corresponde.',
     PRODUCT_NOT_ACCEPTING_TICKETS: 'Por ahora no recibimos consultas nuevas por aquí.',
     VALIDATION_FAILED: 'Revisa lo que escribiste e inténtalo otra vez.',
     RATE_LIMITED: 'Enviaste muchas solicitudes seguidas. Espera un momento e inténtalo otra vez.',
@@ -310,6 +312,7 @@ export const en: Catalog<typeof es> = {
     CUSTOMER_IDENTITY_UNAVAILABLE: 'We cannot confirm your session right now. Try again in a few minutes.',
     TICKET_NOT_FOUND: 'We could not find this request. The link may belong to another account.',
     CONVERSATION_CLOSED: 'This conversation no longer takes messages. Your text is still here: you can send it as a new request.',
+    CONVERSATION_MOVED: 'This request moved to another support team and no longer takes messages. Your text is still here: send it from the product it belongs to.',
     PRODUCT_NOT_ACCEPTING_TICKETS: 'We are not taking new requests here for now.',
     VALIDATION_FAILED: 'Check what you wrote and try again.',
     RATE_LIMITED: 'You sent many requests in a row. Wait a moment and try again.',
