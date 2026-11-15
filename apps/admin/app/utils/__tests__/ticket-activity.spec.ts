@@ -218,6 +218,26 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     }
   });
 
+  // ADR-0095 §5, §8: «Movido a XYZ-12» on the origin and «Movido desde ABC-77» on the new ticket, by the number the page names and the product's name when known.
+  it('tells a move on each ticket by the number and product of the other ticket, linking to it', () => {
+    const withNumbers: ActivityContext = { ...context, ticketNumber: (id) => ({ tk7: 'XYZ-12', tk3: 'ABC-77' })[id] };
+    const to = describeFact(entry({ type: 'TICKET_MOVED_TO_PRODUCT', toTicketId: 'tk7', toProductId: 'p' }), withNumbers);
+    expect([text(to.summary), text(to.detail)]).toEqual(['Samuel movió el ticket a Portal de obras', 'Movido a XYZ-12. Este ticket quedó descartado y la conversación sigue en el ticket nuevo.']);
+    expect(to.links).toEqual([{ key: 'tickets.activity.link.newTicket', to: '/inbox/tk7' }]);
+    const from = describeFact(entry({ type: 'TICKET_MOVED_FROM_PRODUCT', fromTicketId: 'tk3', fromProductId: 'other' }), withNumbers);
+    expect([text(from.summary), text(from.detail)]).toEqual(['Samuel movió el ticket desde otro producto', 'Movido desde ABC-77.']);
+    expect(from.links).toEqual([{ key: 'tickets.activity.link.MOVE', to: '/inbox/tk3' }]);
+    // Without the numbers of the page, the other ticket is said as such.
+    expect(text(describeFact(entry({ type: 'TICKET_MOVED_FROM_PRODUCT', fromTicketId: 'tk3', fromProductId: 'p' }), context).detail)).toBe('Movido desde otro ticket.');
+    setLocale('en');
+    try {
+      expect(text(describeFact(entry({ type: 'TICKET_MOVED_TO_PRODUCT', toTicketId: 'tk7', toProductId: 'p' }), withNumbers).summary)).toBe('Samuel moved the ticket to Portal de obras');
+      expect(text(describeFact(entry({ type: 'TICKET_MOVED_FROM_PRODUCT', fromTicketId: 'tk3', fromProductId: 'p' }), withNumbers).detail)).toBe('Moved from ABC-77.');
+    } finally {
+      setLocale('es');
+    }
+  });
+
   // ADR-0110: the internal requests of the origin ticket, by the product they went to and a link to the request; never its content.
   it('tells an internal request opened, resolved and reopened, by its product, linking to the request', () => {
     const withTi: ActivityContext = { ...context, productName: (id) => (id === 'ti' ? 'TI' : products[id]) };

@@ -326,7 +326,7 @@ export class TicketsController {
   @ApiProblems(401, 403, 404, 422, 500)
   async activity(@Param({ schema: ticketPath }) path: TicketPath, @Query({ schema: listTicketActivityQuerySchema }) query: ListTicketActivityQuery, @CurrentActor() actor: AgentActorRef): Promise<TicketActivityPage> {
     const page = orProblem(await this.getTicketActivity.execute({ actor, ticketId: path.id, limit: query.limit, cursor: query.cursor }));
-    return { items: page.items.map(({ eventId, occurredAt, actor: by, fact }) => ({ id: eventId, occurredAt: iso(occurredAt), actor: { ...by }, ...fact })), nextCursor: page.nextCursor };
+    return { items: page.items.map(({ eventId, occurredAt, actor: by, fact }) => ({ id: eventId, occurredAt: iso(occurredAt), actor: { ...by }, ...fact })), nextCursor: page.nextCursor, ticketNumbers: page.ticketNumbers.map((linked) => ({ ...linked })) };
   }
 
   /**

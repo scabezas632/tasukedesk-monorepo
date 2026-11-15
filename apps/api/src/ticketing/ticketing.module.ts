@@ -186,6 +186,7 @@ import type { MessageDoc } from './infrastructure/persistence/message.schema.js'
 import { MongoMessageRepository } from './infrastructure/persistence/mongo-message.repository.js';
 import { MongoTicketListReader } from './infrastructure/persistence/mongo-ticket-list.reader.js';
 import { MongoTicketNumberSequence } from './infrastructure/persistence/mongo-ticket-number-sequence.js';
+import type { MongoTicketRepository } from './infrastructure/persistence/mongo-ticket.repository.js';
 import { TicketCounterSchema } from './infrastructure/persistence/ticket-counter.schema.js';
 import type { TicketCounterDoc } from './infrastructure/persistence/ticket-counter.schema.js';
 import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
@@ -938,7 +939,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     {
       provide: GetTicket,
       useFactory: (
-        tickets: TicketRepository,
+        tickets: MongoTicketRepository, // also the reader of the splits of a ticket (ADR-0095 §10)
         messages: MessageRepository,
         statuses: StatusDirectory,
         policy: TicketAccessPolicy,
@@ -949,7 +950,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         contacts: ContactDirectory,
         automationLimit: AutomationTicketLimitReader,
         settings: ReplySettingsDirectory,
-      ) => new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck, new NestAppLogger(GetTicket.name), escalatedTeams, sla, contacts, automationLimit, settings),
+      ) => new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck, new NestAppLogger(GetTicket.name), escalatedTeams, sla, contacts, automationLimit, settings, tickets),
       inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, CustomerChannelCheck, ESCALATED_TEAMS_READER, TicketSlaReadout, TICKET_CONTACT_DIRECTORY, TICKET_AUTOMATION_LIMIT_READER, TICKET_REPLY_SETTINGS_DIRECTORY],
     },
     {

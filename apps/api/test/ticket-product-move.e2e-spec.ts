@@ -209,6 +209,31 @@ describe('tickets through the app: POST /v1/tickets/:id/product-move', () => {
     expect(await w.count('tickets')).toBe(1);
   });
 
+  // ADR-0095 §4, §5, §8 (T8): each view names the other ticket by number, its id only to a reader of it; the copies say what they copy; each history tells the move.
+  it('links the two tickets in their views and their histories by number, the id only for whoever reads the other ticket, and never to the customer', async () => {
+    const fromTicketId = await openTicket();
+    const { toTicketId } = ticketMovedToProductSchema.parse((await move(fromTicketId, toB()).expect(200)).body);
+    await w.dispatcher.drain();
+
+    const origin = (await w.as(w.http.get(`/v1/tickets/${fromTicketId}`), w.agent(w.ada)).expect(200)).body as Record<string, unknown>;
+    expect(origin['movedTo']).toEqual({ number: 'BBB-1', ticketId: null }); // Ada has no role in B: she sees the number, not the link
+    const moved = (await w.as(w.http.get(`/v1/tickets/${toTicketId}`), w.agent(w.bob)).expect(200)).body as { origin: unknown; messages: Array<{ visibility: string; copiedFrom?: unknown }> };
+    expect(moved.origin).toEqual({ kind: 'MOVE', number: 'AAA-1', ticketId: null });
+    expect(moved.messages.filter((message) => message.copiedFrom !== undefined).map((message) => message.copiedFrom)).toEqual([{ number: 'AAA-1', ticketId: null, messageId: null }]);
+
+    const historyOf = async (ticketId: string, who: ReturnType<typeof w.agent>) => (await w.as(w.http.get(`/v1/tickets/${ticketId}/activity`), who).expect(200)).body as { items: Array<Record<string, unknown>>; ticketNumbers: unknown[] };
+    const before = await historyOf(fromTicketId, w.agent(w.ada));
+    expect(before.items).toContainEqual(expect.objectContaining({ type: 'TICKET_MOVED_TO_PRODUCT', toTicketId, toProductId: w.productB }));
+    expect(before.ticketNumbers).toContainEqual({ ticketId: toTicketId, number: 'BBB-1' });
+    const after = await historyOf(toTicketId, w.agent(w.bob));
+    expect(after.items).toContainEqual(expect.objectContaining({ type: 'TICKET_MOVED_FROM_PRODUCT', fromTicketId, fromProductId: w.productA }));
+    expect(after.ticketNumbers).toContainEqual({ ticketId: fromTicketId, number: 'AAA-1' });
+
+    // Golden rule 2: the customer's view of the origin says nothing of the move nor of the ticket it became.
+    const customerView = JSON.stringify((await w.as(w.http.get(`/v1/tickets/${fromTicketId}`), await w.customer()).expect(200)).body);
+    expect(customerView).not.toMatch(/movedTo|copiedFrom|origin|BBB-1/);
+  });
+
   it('records ids only: the reason, the bodies and the numbers are in no event and no audit entry', async () => {
     const ticketId = await openTicket();
     await move(ticketId, toB({ noteIds: [await addNote(ticketId)] })).expect(200);

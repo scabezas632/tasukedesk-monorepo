@@ -734,6 +734,7 @@
       "noTopic": "Sin tema",
       "unknownTeam": "otro equipo",
       "otherProduct": "otro producto",
+      "otherTicket": "otro ticket",
       "actor": {
         "unknownAgent": "Un agente",
         "CONTACT": "El cliente",
@@ -762,6 +763,7 @@
         "newTicket": "Abrir el ticket nuevo",
         "SPLIT": "Abrir el ticket de origen",
         "FOLLOW_UP": "Abrir el ticket anterior",
+        "MOVE": "Abrir el ticket de origen",
         "relatedTicket": "Abrir el otro ticket",
         "internalRequest": "Abrir la solicitud interna"
       },
@@ -776,6 +778,14 @@
       "TICKET_SPLIT": {
         "summary": "{actor} separó un mensaje en un ticket nuevo",
         "detail": "El mensaje pasó a ser el primero de un ticket nuevo."
+      },
+      "TICKET_MOVED_TO_PRODUCT": {
+        "summary": "{actor} movió el ticket a {product}",
+        "detail": "Movido a {number}. Este ticket quedó descartado y la conversación sigue en el ticket nuevo."
+      },
+      "TICKET_MOVED_FROM_PRODUCT": {
+        "summary": "{actor} movió el ticket desde {product}",
+        "detail": "Movido desde {number}."
       },
       "STATUS_CHANGED": {
         "summary": "{actor} cambió el estado a {to}",

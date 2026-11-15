@@ -326,6 +326,8 @@ export {
   openTicketDependencySchema,
   ticketHasOpenDependenciesProblemSchema,
 } from './tickets.js';
+export { copiedMessageLinkSchema, ticketLinkSchema, ticketOriginLinkSchema } from './tickets.js';
+export type { CopiedMessageLink, TicketLink, TicketOriginLink } from './tickets.js';
 export type {
   AgentTicketView,
   AssignTicketRequest,
@@ -463,8 +465,8 @@ export type {
   ReturnEscalationRequest,
   TicketEscalationList,
 } from './escalations.js';
-export { listTicketActivityQuerySchema, TICKET_ACTIVITY_TYPES, ticketActivityEntrySchema, ticketActivityPageSchema } from './ticket-activity.js';
-export type { ListTicketActivityQuery, TicketActivityEntry, TicketActivityPage, TicketActivityType } from './ticket-activity.js';
+export { listTicketActivityQuerySchema, TICKET_ACTIVITY_TYPES, ticketActivityEntrySchema, ticketActivityPageSchema, ticketActivityTicketNumberSchema } from './ticket-activity.js';
+export type { ListTicketActivityQuery, TicketActivityEntry, TicketActivityPage, TicketActivityTicketNumber, TicketActivityType } from './ticket-activity.js';
 export { MAX_RELATED_TICKETS, relatedTicketListSchema, relatedTicketSchema, relateTicketRequestSchema, ticketsRelatedSchema, ticketsUnrelatedSchema } from './ticket-relations.js';
 export type { RelatedTicket, RelatedTicketList, RelateTicketRequest, TicketsRelated, TicketsUnrelated } from './ticket-relations.js';
 export { MAX_BULK_ACTION_TICKETS, ticketBulkActionRequestSchema, ticketBulkActionResultSchema, ticketBulkActionResultsSchema, ticketBulkActionSchema } from './ticket-bulk-actions.js';

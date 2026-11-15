@@ -8,6 +8,7 @@ import {
   FakeProductIntakeDirectory,
   FakeProductMailboxDirectory,
   FakeSlaTermsDirectory,
+  FakeStatusDirectory,
   FakeTopicDirectory,
   slaKeeper,
   slaOn,
@@ -43,6 +44,7 @@ import {
   TicketNotMovableError,
   TopicNotAvailableError,
 } from '../../domain/ticketing.errors.js';
+import { GetTicket } from '../get-ticket.js';
 import { COPY_MOVED_ATTACHMENTS_TASK, MoveTicketToProduct } from '../move-ticket-to-product.js';
 import type { MoveTicketToProductCommand } from '../move-ticket-to-product.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
@@ -599,4 +601,51 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
     tickets.outbox.length = 0;
     return bare.id;
   }
+
+  // ADR-0095 §4, §5 (T8): each ticket names the other by its number; the link opens only for whoever reads that ticket (ADR-0017), the copies say what they copy.
+  describe('the views of the two tickets', () => {
+    const reader = () => {
+      const statuses = new FakeStatusDirectory();
+      statuses.set(FROM_PRODUCT, STATUS, 'OPEN');
+      statuses.set(TO_PRODUCT, TO_NEW, 'NEW');
+      return new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), attachments);
+    };
+    const agentView = async (actor: ActorRef, ticketId: string) => {
+      const view = expectOk(await reader().execute({ actor, ticketId }));
+      if (view.viewer !== 'AGENT') throw new Error("an agent reads the agents' view");
+      return view;
+    };
+    const grace = agent(GRACE, 'AGENT', [TO_DESK], TO_PRODUCT); // the destination's help desk
+    const both: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: FROM_PRODUCT, role: 'AGENT' }, { productId: TO_PRODUCT, role: 'AGENT' }], teamIds: [FROM_DESK] };
+
+    it('shows on the origin the number of the ticket it was moved to, and its id only to whoever reads that ticket', async () => {
+      const { ticketId, number } = expectOk(await run());
+      expect((await agentView(ada, originId)).movedTo).toEqual({ number, ticketId: null });
+      expect((await agentView(both, originId)).movedTo).toEqual({ number, ticketId });
+    });
+
+    it('shows on the new ticket where it was moved from, the copied messages with what they copy, and their files COPYING', async () => {
+      const { ticketId } = expectOk(await run({ noteIds: [note.id] }));
+      const view = await agentView(grace, ticketId);
+      expect(view.origin).toEqual({ kind: 'MOVE', number: 'ABC-77', ticketId: null });
+      expect(view.movedTo).toBeUndefined();
+      const copies = view.messages.filter((message) => message.copiedFrom !== undefined);
+      expect(copies.map((message) => message.copiedFrom)).toEqual([question, note, sentReply, later].map(() => ({ number: 'ABC-77', ticketId: null, messageId: null })));
+      expect(copies.flatMap((message) => message.attachments.map((file) => file.copying))).toEqual([true, true]);
+      expect(view.messages.filter((message) => message.copiedFrom === undefined)).toHaveLength(1); // the note of the reason is no copy
+
+      const reading = await agentView(both, ticketId);
+      expect(reading.origin).toEqual({ kind: 'MOVE', number: 'ABC-77', ticketId: originId });
+      expect(reading.messages.flatMap((message) => (message.copiedFrom === undefined ? [] : [message.copiedFrom.messageId]))).toEqual([question.id, note.id, sentReply.id, later.id]);
+    });
+
+    it('never tells the customer of the copies nor of the move: no origin, no copied mark, no file still being copied (golden rule 2)', async () => {
+      const { ticketId } = expectOk(await run({ noteIds: [note.id] }));
+      const view = expectOk(await reader().execute({ actor: { ...customer, productId: TO_PRODUCT }, ticketId }));
+      expect(view.viewer).toBe('CONTACT');
+      expect(JSON.stringify(view)).not.toMatch(/copiedFrom|copying|origin|movedTo|ABC-77/);
+      expect(view.messages.flatMap((message) => message.attachments)).toEqual([]);
+      expect(view.messages.map((message) => message.body)).toEqual(['My invoice of October is wrong', 'We are looking into it', 'Any news? Call me on +56 9 8765 4321']);
+    });
+  });
 });

@@ -7,6 +7,7 @@ import {
   FakeProductIntakeDirectory,
   FakeProductMailboxDirectory,
   FakeSlaTermsDirectory,
+  FakeStatusDirectory,
   FakeTopicDirectory,
   slaKeeper,
 } from '../../../../test/fakes/fake-ticketing-ports.js';
@@ -38,6 +39,7 @@ import {
   TopicNotAvailableError,
 } from '../../domain/ticketing.errors.js';
 import { COPY_MOVED_ATTACHMENTS_TASK } from '../move-ticket-to-product.js';
+import { GetTicket } from '../get-ticket.js';
 import { SplitTicket } from '../split-ticket.js';
 import type { SplitTicketCommand } from '../split-ticket.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
@@ -297,6 +299,42 @@ describe('SplitTicket to another product (ADR-0095 §10)', () => {
       await putOrigin({ state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'CLOSED', workflowVersion: 2 } });
       expectErr(await run(), TicketNotModifiableError);
       nothingWritten();
+    });
+  });
+
+  // ADR-0095 §10 (T8): «Dividido a IBU-1» on the original's message and «Dividido desde ABC-77» on the new ticket, ids only for whoever reads the other ticket.
+  describe('the views of the two tickets', () => {
+    const reader = () => {
+      const statuses = new FakeStatusDirectory();
+      statuses.set(FROM_PRODUCT, STATUS, 'OPEN');
+      statuses.set(TO_PRODUCT, TO_NEW, 'NEW');
+      return new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), attachments, undefined, undefined, undefined, undefined, undefined, undefined, undefined, tickets);
+    };
+    const agentView = async (actor: ActorRef, ticketId: string) => {
+      const view = expectOk(await reader().execute({ actor, ticketId }));
+      if (view.viewer !== 'AGENT') throw new Error("an agent reads the agents' view");
+      return view;
+    };
+    const grace: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: GRACE, tenantAdmin: false, memberships: [{ productId: TO_PRODUCT, role: 'AGENT' }], teamIds: [TO_DESK] };
+    const both: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: FROM_PRODUCT, role: 'AGENT' }, { productId: TO_PRODUCT, role: 'AGENT' }], teamIds: [FROM_DESK] };
+
+    it('marks the split message of the original with the new ticket, whose id only a reader of it gets; the original has no origin', async () => {
+      const { ticketId, number } = expectOk(await run());
+      const view = await agentView(ada, originId);
+      expect(view.messages.find((message) => message.id === second.id)?.splitTo).toEqual({ number, ticketId: null });
+      expect(view.messages.filter((message) => message.splitTo !== undefined)).toHaveLength(1);
+      expect(view.origin).toBeUndefined();
+      expect((await agentView(both, originId)).messages.find((message) => message.id === second.id)?.splitTo).toEqual({ number, ticketId });
+    });
+
+    it('shows on the new ticket where it was split from, and its copied message with what it copies and its file COPYING', async () => {
+      const { ticketId } = expectOk(await run());
+      const view = await agentView(grace, ticketId);
+      expect(view.origin).toEqual({ kind: 'SPLIT', number: 'ABC-77', ticketId: null });
+      const copy = view.messages.find((message) => message.visibility === 'PUBLIC');
+      expect(copy?.copiedFrom).toEqual({ number: 'ABC-77', ticketId: null, messageId: null });
+      expect(copy?.attachments.map((file) => file.copying)).toEqual([true]);
+      expect((await agentView(both, ticketId)).messages.find((message) => message.visibility === 'PUBLIC')?.copiedFrom).toEqual({ number: 'ABC-77', ticketId: originId, messageId: second.id });
     });
   });
 });

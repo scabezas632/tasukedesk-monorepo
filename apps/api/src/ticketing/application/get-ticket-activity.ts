@@ -26,7 +26,29 @@ export interface GetTicketActivityQuery {
 export interface TicketActivityPageView {
   readonly items: readonly TicketActivityEntry[];
   readonly nextCursor: string | null;
+  /** ADR-0095 §5, §8: the number of each ticket the lines link to (`linkedTicketIdOf`), read now: events carry ids only. A ticket not found is left out. */
+  readonly ticketNumbers: ReadonlyArray<{ readonly ticketId: string; readonly number: string }>;
 }
+
+/**
+ * The other ticket a line links to by id: the origin of an opening, the new ticket of a split, the two ends of a move. Its number is shown to whoever reads this
+ * history, even of a ticket they cannot open (ADR-0095 §5: «Movido a XYZ-12», whose link answers 404 to them).
+ */
+const linkedTicketIdOf = (entry: TicketActivityEntry): string | null => {
+  const { fact } = entry;
+  switch (fact.type) {
+    case 'TICKET_OPENED':
+      return fact.originTicketId;
+    case 'TICKET_SPLIT':
+      return fact.newTicketId;
+    case 'TICKET_MOVED_TO_PRODUCT':
+      return fact.toTicketId;
+    case 'TICKET_MOVED_FROM_PRODUCT':
+      return fact.fromTicketId;
+    default:
+      return null;
+  }
+};
 
 export interface GetTicketActivityDeps {
   readonly tickets: TicketRepository;
@@ -60,6 +82,8 @@ export class GetTicketActivity {
     const rows = await this.deps.activity.page({ ticketId: ticket.id, limit: limit + 1, after: after === undefined ? undefined : { occurredAt: after.createdAt, eventId: after.id }, escalationIds });
     const items = rows.slice(0, limit);
     const last = items.at(-1);
-    return Ok({ items, nextCursor: rows.length > limit && last !== undefined ? encodeTicketCursor({ createdAt: last.occurredAt, id: last.eventId }) : null });
+    const linked = [...new Set(items.flatMap((entry) => linkedTicketIdOf(entry) ?? []))];
+    const ticketNumbers = linked.length === 0 ? [] : (await this.deps.tickets.findByIds(linked)).map((other) => ({ ticketId: other.id, number: other.number }));
+    return Ok({ items, nextCursor: rows.length > limit && last !== undefined ? encodeTicketCursor({ createdAt: last.occurredAt, id: last.eventId }) : null, ticketNumbers });
   }
 }

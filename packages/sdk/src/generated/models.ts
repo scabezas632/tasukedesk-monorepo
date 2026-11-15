@@ -555,6 +555,7 @@ export const AttachmentScanStatus = {
 
 export interface Attachment {
   contentType: string;
+  copying?: true;
   derived?: boolean;
   /**
      * @nullable
@@ -580,6 +581,20 @@ export const MessageBodyFormat = {
   PLAIN: 'PLAIN',
   MARKDOWN: 'MARKDOWN',
 } as const;
+
+export interface CopiedMessageLink {
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  messageId: string | null;
+  number: string;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  ticketId: string | null;
+}
 
 export type MessageEmailRejectedAttachmentsItemReason = typeof MessageEmailRejectedAttachmentsItemReason[keyof typeof MessageEmailRejectedAttachmentsItemReason];
 
@@ -689,17 +704,28 @@ export interface ReplyDelivery {
   waitingForChannelSince: string | null;
 }
 
+export interface TicketLink {
+  number: string;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  ticketId: string | null;
+}
+
 export type AgentTicketViewMessagesItem = {
   attachments: Attachment[];
   author: AgentTicketViewMessagesItemAuthor;
   body: string;
   bodyFormat: MessageBodyFormat;
+  copiedFrom?: CopiedMessageLink;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   createdAt: string;
   email?: MessageEmail | null;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   reply: ReplyDelivery | null;
+  splitTo?: TicketLink;
   visibility: AgentTicketViewMessagesItemVisibility;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   writtenByAgentId?: string;
@@ -743,6 +769,25 @@ export type AgentTicketViewViewer = typeof AgentTicketViewViewer[keyof typeof Ag
 export const AgentTicketViewViewer = {
   AGENT: 'AGENT',
 } as const;
+
+export type TicketOriginLinkKind = typeof TicketOriginLinkKind[keyof typeof TicketOriginLinkKind];
+
+
+export const TicketOriginLinkKind = {
+  FOLLOW_UP: 'FOLLOW_UP',
+  SPLIT: 'SPLIT',
+  MOVE: 'MOVE',
+} as const;
+
+export interface TicketOriginLink {
+  kind: TicketOriginLinkKind;
+  number: string;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  ticketId: string | null;
+}
 
 export type TicketSlaClockStanding = typeof TicketSlaClockStanding[keyof typeof TicketSlaClockStanding];
 
@@ -825,7 +870,9 @@ export interface AgentTicketView {
      */
   messageCount: number;
   messages: AgentTicketViewMessagesItem[];
+  movedTo?: TicketLink;
   number: string;
+  origin?: TicketOriginLink;
   /**
      * @minLength 1
      * @maxLength 200
@@ -5667,6 +5714,28 @@ export type TicketActivityEntry = {
   type: 'TICKET_SPLIT';
 } | {
   actor: TicketActivityActor;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  occurredAt: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  toProductId: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  toTicketId: string;
+  type: 'TICKET_MOVED_TO_PRODUCT';
+} | {
+  actor: TicketActivityActor;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fromProductId: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fromTicketId: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  occurredAt: string;
+  type: 'TICKET_MOVED_FROM_PRODUCT';
+} | {
+  actor: TicketActivityActor;
   fromCategory: 'NEW' | 'OPEN' | 'WAITING_CUSTOMER' | 'ON_HOLD' | 'SOLVED' | 'CLOSED';
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   fromStatusId: string;
@@ -6146,10 +6215,17 @@ export type TicketActivityEntry = {
   type: 'SATISFACTION_RATED';
 };
 
+export interface TicketActivityTicketNumber {
+  number: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  ticketId: string;
+}
+
 export interface TicketActivityPage {
   items: TicketActivityEntry[];
   /** @nullable */
   nextCursor: string | null;
+  ticketNumbers?: TicketActivityTicketNumber[];
 }
 
 export interface TicketAssignment {

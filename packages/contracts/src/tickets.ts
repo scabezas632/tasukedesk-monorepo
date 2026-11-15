@@ -127,6 +127,11 @@ export const attachmentSchema = z
     scanStatus: attachmentScanStatusSchema,
     /** Made by Tasuke from an e-mail (ADR-0048 §6: the original HTML, the whole text of a long body): agents only, never in the customer's view. */
     derived: z.boolean().optional(),
+    /**
+     * ADR-0095 §4: present (true) only while the copy of a file of a moved or split ticket waits for its bytes («copiando»): agents only, and never downloaded
+     * meanwhile; the customer's view leaves the file out until it is copied.
+     */
+    copying: z.literal(true).optional(),
     /** When the retention of the organization deleted the file (ADR-0072 §8); `null` while it is kept. */
     expiredAt: instant.nullable(),
   })
@@ -317,6 +322,21 @@ export const ticketSlaDetailSchema = ticketSlaSchema
   .meta({ id: 'TicketSlaDetail' });
 export type TicketSlaDetail = z.infer<typeof ticketSlaDetailSchema>;
 
+/**
+ * ADR-0095 §5, §10: another ticket a ticket links to, by its number, which whoever reads this ticket sees («Movido a IBU-1042», «Dividido desde ABC-77»), and by
+ * its id only for whoever also reads that ticket (ADR-0017): `null` for anyone else, whose link would answer 404. Nothing else of the other ticket.
+ */
+export const ticketLinkSchema = z.object({ number: z.string(), ticketId: id.nullable() }).meta({ id: 'TicketLink' });
+export type TicketLink = z.infer<typeof ticketLinkSchema>;
+
+/** Where a ticket came from (ADR-0035 §2, §5; ADR-0095 §4): a follow-up of a closed ticket, a split of a message of another one, or a move from another product. */
+export const ticketOriginLinkSchema = ticketLinkSchema.extend({ kind: z.enum(['FOLLOW_UP', 'SPLIT', 'MOVE']) }).meta({ id: 'TicketOriginLink' });
+export type TicketOriginLink = z.infer<typeof ticketOriginLinkSchema>;
+
+/** ADR-0095 §4: what a copied message copies («copiado de ABC-77»); `messageId` (the source message), like `ticketId`, only for whoever reads that ticket. */
+export const copiedMessageLinkSchema = ticketLinkSchema.extend({ messageId: id.nullable() }).meta({ id: 'CopiedMessageLink' });
+export type CopiedMessageLink = z.infer<typeof copiedMessageLinkSchema>;
+
 export const agentTicketViewSchema = z
   .object({
     viewer: z.literal('AGENT'),
@@ -356,6 +376,10 @@ export const agentTicketViewSchema = z
      * `statusCategory` and `workflowVersion` above are the ones it had when it was discarded.
      */
     discard: z.object({ reason: discardReason, discardedAt: instant }).nullable(),
+    /** ADR-0035, ADR-0095 §5, §10: where the ticket came from, for a follow-up, a split or a move; absent for a ticket born on its own. Agents only. */
+    origin: ticketOriginLinkSchema.optional(),
+    /** ADR-0095 §5: of a ticket discarded as `MOVED`, the ticket the move opened in the other product («Movido a IBU-1042»); absent otherwise. */
+    movedTo: ticketLinkSchema.optional(),
     /** Present (true) only when the ticket's mailbox is READ_ONLY (decision of 2026-10-12): replies are refused (409 `MAILBOX_READ_ONLY`), notes are not. */
     mailboxReadOnly: z.literal(true).optional(),
     /** Present (true) only when automation rules reached the limit of automatic field and note changes on this ticket (ADR-0085 §4). */
@@ -394,6 +418,10 @@ export const agentTicketViewSchema = z
         author: z.discriminatedUnion('type', [z.object({ type: z.enum(['CONTACT', 'AGENT', 'AUTOMATION']), id }), z.object({ type: z.literal('IMPORTED'), displayName: z.string().min(1) })]),
         /** ADR-0110 §5: the agent who wrote this requester message of an internal request (its author is the requester contact); absent on every other message. */
         writtenByAgentId: id.optional(),
+        /** ADR-0095 §4: present only on a copy a move or a split made, naming what it copies («copiado de ABC-77»). Never in the customer's view. */
+        copiedFrom: copiedMessageLinkSchema.optional(),
+        /** ADR-0035 §5, ADR-0095 §10: present only on a customer message that was split into another ticket («Dividido a IBU-1043»), in this or another product. */
+        splitTo: ticketLinkSchema.optional(),
         body: z.string(),
         bodyFormat: messageBodyFormatSchema,
         createdAt: instant,

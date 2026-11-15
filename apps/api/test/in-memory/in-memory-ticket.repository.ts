@@ -1,3 +1,4 @@
+import type { TicketSplit, TicketSplitsReader } from '../../src/ticketing/application/ports/ticket-splits.reader.js';
 import { Ticket } from '../../src/ticketing/domain/ticket.js';
 import type { TicketSnapshot } from '../../src/ticketing/domain/ticket.js';
 import type { AssignedTicketPosition, EnteredStatusQuery, ExternalTicketKey, RetentionStartedTicket, StatusEnteredTicket, TicketRepository } from '../../src/ticketing/domain/ticket.repository.js';
@@ -22,7 +23,7 @@ const sameSplit = (a: TicketSnapshot, b: TicketSnapshot): boolean =>
 const sameMove = (a: TicketSnapshot, b: TicketSnapshot): boolean => a.origin?.kind === 'MOVE' && b.origin?.kind === 'MOVE' && a.origin.ticketId === b.origin.ticketId;
 
 /** Same contract as the Mongo repository, including the number and the key of idempotent intake unique per tenant (ADR-0030) and the canonical spelling of ids. */
-export class InMemoryTicketRepository implements TicketRepository {
+export class InMemoryTicketRepository implements TicketRepository, TicketSplitsReader {
   private readonly rows = new TenantRows<TicketSnapshot>();
   /** ADR-0091 §4: the read field `companyTagIds` of each ticket, outside the aggregate: `save` never touches it, as the Mongo store's `$set` never names it. */
   private readonly companyTags = new TenantRows<readonly string[]>();
@@ -64,6 +65,12 @@ export class InMemoryTicketRepository implements TicketRepository {
     const [ticket, message] = [canonicalUuid(ticketId), canonicalUuid(messageId)];
     const row = ticket === undefined || message === undefined ? undefined : [...this.rows.values()].find((r) => r.origin?.kind === 'SPLIT' && r.origin.ticketId === ticket && r.origin.messageId === message);
     return Promise.resolve(row === undefined ? None : Some(Ticket.fromSnapshot(row)));
+  }
+
+  splitsOf(ticketId: string): Promise<readonly TicketSplit[]> {
+    const ticket = canonicalUuid(ticketId);
+    if (ticket === undefined) return Promise.resolve([]);
+    return Promise.resolve([...this.rows.values()].flatMap((r) => (r.origin?.kind === 'SPLIT' && r.origin.ticketId === ticket ? [{ ticketId: r.id, messageId: r.origin.messageId }] : [])));
   }
 
   findIdsWithSlaRunningSince(productId: string, before: Date, limit: number, afterId?: string): Promise<readonly string[]> {

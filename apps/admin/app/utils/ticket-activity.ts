@@ -17,6 +17,8 @@ type FactType = TicketActivityEntry['type'];
 const TOLD: Record<FactType, true> = {
   TICKET_OPENED: true,
   TICKET_SPLIT: true,
+  TICKET_MOVED_TO_PRODUCT: true,
+  TICKET_MOVED_FROM_PRODUCT: true,
   STATUS_CHANGED: true,
   TICKET_ASSIGNED: true,
   TICKET_UNASSIGNED: true,
@@ -69,6 +71,8 @@ export interface ActivityContext {
   readonly productName: (id: string) => string | undefined;
   /** ADR-0085 §5: the name of a rule of the product, `undefined` for one the panel does not know (or when it has none at hand): it is then said by kind. */
   readonly automationRuleName?: (id: string) => string | undefined;
+  /** ADR-0095 §5, §8: the number of a ticket a line links to, from the page's `ticketNumbers`; `undefined` for one the page does not name: said as another ticket. */
+  readonly ticketNumber?: (id: string) => string | undefined;
   readonly t: (key: string, params?: Record<string, string>) => string;
 }
 
@@ -136,6 +140,15 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
     }
     case 'TICKET_SPLIT':
       return said(entry.type, {}, {}, [{ key: `${PREFIX}.link.newTicket`, to: ticketPath(entry.newTicketId) }]);
+    case 'TICKET_MOVED_TO_PRODUCT':
+    case 'TICKET_MOVED_FROM_PRODUCT': {
+      // ADR-0095 §5, §8: «Movido a XYZ-12» / «Movido desde ABC-77»: the other ticket by the number the page names, its product by name when the agent works in it.
+      const [ticketId, productId] = entry.type === 'TICKET_MOVED_TO_PRODUCT' ? [entry.toTicketId, entry.toProductId] : [entry.fromTicketId, entry.fromProductId];
+      const number = context.ticketNumber?.(ticketId) ?? t(`${PREFIX}.otherTicket`);
+      const product = context.productName(productId) ?? t(`${PREFIX}.otherProduct`);
+      const link = entry.type === 'TICKET_MOVED_TO_PRODUCT' ? `${PREFIX}.link.newTicket` : `${PREFIX}.link.MOVE`;
+      return said(entry.type, { number }, { product }, [{ key: link, to: ticketPath(ticketId) }]);
+    }
     case 'STATUS_CHANGED': {
       const to = status(entry.toStatusId);
       const detail = { from: status(entry.fromStatusId), fromCategory: t(`tickets.category.${entry.fromCategory}`), to, toCategory: t(`tickets.category.${entry.toCategory}`) };

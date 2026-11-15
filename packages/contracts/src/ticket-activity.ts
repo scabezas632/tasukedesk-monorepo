@@ -38,6 +38,10 @@ export const ticketActivityEntrySchema = z
     fact('TICKET_OPENED', { source: z.enum(['WEB', 'EMAIL', 'API', 'INTERNAL']), contactId: id, originKind: z.enum(['FOLLOW_UP', 'SPLIT', 'MOVE']).nullable(), originTicketId: id.nullable() }),
     /** On the original ticket: a message of it was split into `newTicketId` (ADR-0035). */
     fact('TICKET_SPLIT', { newTicketId: id, messageId: id }),
+    /** ADR-0095 §8: on the origin, «Movido a XYZ-12»: the ticket the move opened and its product, by id (the page's `ticketNumbers` names its number). */
+    fact('TICKET_MOVED_TO_PRODUCT', { toTicketId: id, toProductId: id }),
+    /** ADR-0095 §8: on the new ticket, «Movido desde ABC-77»: the ticket it was moved from and its product, by id. */
+    fact('TICKET_MOVED_FROM_PRODUCT', { fromTicketId: id, fromProductId: id }),
     /** A move of the workflow, or the reopening by a customer message (actor SYSTEM): the two statuses by id and their categories. */
     fact('STATUS_CHANGED', {
       fromStatusId: id,
@@ -123,8 +127,20 @@ export type TicketActivityType = TicketActivityEntry['type'];
 /** Every type of fact the history tells, in the order of the union. */
 export const TICKET_ACTIVITY_TYPES: readonly TicketActivityType[] = Object.freeze(ticketActivityEntrySchema.options.map((member) => member.shape.type.value));
 
-/** A page of `GET /v1/tickets/:id/activity` (ADR-0067 §7): newest first, `occurredAt` then the event id; `nextCursor` is opaque and `null` on the last page. */
-export const ticketActivityPageSchema = z.object({ items: z.array(ticketActivityEntrySchema), nextCursor: z.string().nullable() }).meta({ id: 'TicketActivityPage' });
+/**
+ * ADR-0095 §5, §8: the number of a ticket an entry of the page links to («Movido a XYZ-12», «Movido desde ABC-77», «Dividido desde ABC-77»), read when the page is
+ * read: events carry ids only. Whoever reads the history sees the number even when they cannot open that ticket (ADR-0017: it answers 404 to them).
+ */
+export const ticketActivityTicketNumberSchema = z.object({ ticketId: id, number: z.string() }).meta({ id: 'TicketActivityTicketNumber' });
+export type TicketActivityTicketNumber = z.infer<typeof ticketActivityTicketNumberSchema>;
+
+/**
+ * A page of `GET /v1/tickets/:id/activity` (ADR-0067 §7): newest first, `occurredAt` then the event id; `nextCursor` is opaque and `null` on the last page.
+ * `ticketNumbers`: the numbers of the tickets its moves and splits name (ADR-0095); optional so that clients built before keep compiling, the API always sends it.
+ */
+export const ticketActivityPageSchema = z
+  .object({ items: z.array(ticketActivityEntrySchema), nextCursor: z.string().nullable(), ticketNumbers: z.array(ticketActivityTicketNumberSchema).optional() })
+  .meta({ id: 'TicketActivityPage' });
 export type TicketActivityPage = z.infer<typeof ticketActivityPageSchema>;
 
 /** The page of the history. STRICT: a parameter nobody declared is refused. */

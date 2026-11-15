@@ -20,6 +20,10 @@ type SlaClock = 'FIRST_RESPONSE' | 'RESOLUTION';
 export type TicketActivityFact =
   | { readonly type: 'TICKET_OPENED'; readonly source: TicketSource; readonly contactId: string; readonly originKind: TicketOriginKind | null; readonly originTicketId: string | null }
   | { readonly type: 'TICKET_SPLIT'; readonly newTicketId: string; readonly messageId: string }
+  /** ADR-0095 §8: on the origin, the ticket was moved to `toTicketId` in another product («Movido a XYZ-12»); ids only. */
+  | { readonly type: 'TICKET_MOVED_TO_PRODUCT'; readonly toTicketId: string; readonly toProductId: string }
+  /** ADR-0095 §8: on the new ticket, it was opened by moving `fromTicketId` from another product («Movido desde ABC-77»); ids only. */
+  | { readonly type: 'TICKET_MOVED_FROM_PRODUCT'; readonly fromTicketId: string; readonly fromProductId: string }
   | {
       readonly type: 'STATUS_CHANGED';
       readonly fromStatusId: string;

@@ -1,3 +1,4 @@
+import type { TicketSplit, TicketSplitsReader } from '../../../application/ports/ticket-splits.reader.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
@@ -16,7 +17,7 @@ import { TicketAlreadyExistsError } from '../../../domain/ticketing.errors.js';
 import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
 export interface TicketRepositoryWorld {
-  readonly repository: TicketRepository;
+  readonly repository: TicketRepository & TicketSplitsReader;
   reset(): Promise<void>;
   /** How many outbox rows exist: what a failed save must not leave behind. */
   outboxRows(): Promise<number>;
@@ -636,6 +637,20 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
         expect((await world.repository.findSplitOf(OTHER_FROM, MESSAGE_1)).isNone()).toBe(true);
         expect((await world.repository.findSplitOf('IBU-1042', MESSAGE_1)).isNone()).toBe(true);
         expect((await world.repository.findSplitOf(FROM, 'm1')).isNone()).toBe(true);
+      });
+
+      // ADR-0035 §5, ADR-0095 §10: «Dividido a IBU-1043» on the original, for every message split from it, in its product or another one.
+      it('lists the splits of a ticket by the message each copied, and none for a follow-up, another ticket or a value that is not an id', async () => {
+        const [first, second] = [split(MESSAGE_1), split(MESSAGE_2)];
+        for (const ticket of [first, second, followUp(), split(MESSAGE_1, OTHER_FROM)]) expectOk(await world.repository.save(ticket));
+        const byMessage = (splits: readonly TicketSplit[]) => [...splits].sort((a, b) => a.messageId.localeCompare(b.messageId));
+        expect(byMessage(await world.repository.splitsOf(FROM))).toEqual([
+          { ticketId: first.id, messageId: MESSAGE_1 },
+          { ticketId: second.id, messageId: MESSAGE_2 },
+        ]);
+        expect(byMessage(await world.repository.splitsOf(FROM.toUpperCase()))).toHaveLength(2);
+        expect(await world.repository.splitsOf('00000000-0000-7000-8000-0000000000ff')).toEqual([]);
+        expect(await world.repository.splitsOf('IBU-1042')).toEqual([]);
       });
 
       it('refuses a second follow-up of the same ticket, writing nothing of it', async () => {

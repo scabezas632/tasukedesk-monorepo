@@ -1,3 +1,4 @@
+import type { TicketSplit, TicketSplitsReader } from '../../application/ports/ticket-splits.reader.js';
 import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { isDuplicateKeyOn } from '../../../shared/infrastructure/persistence/mongo-errors.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
@@ -204,7 +205,7 @@ const enteredStatusFilter = (query: EnteredStatusQuery & { readonly productId: s
   ...(after === undefined ? {} : { $or: [{ statusChangedAt: { $gt: after.statusChangedAt } }, { statusChangedAt: after.statusChangedAt, _id: { $gt: toBinary(after.id) } }] }),
 });
 
-export class MongoTicketRepository implements TicketRepository {
+export class MongoTicketRepository implements TicketRepository, TicketSplitsReader {
   constructor(
     private readonly tickets: TenantScopedCollection<TicketDoc>,
     private readonly writer: AggregateWriter,
@@ -240,6 +241,14 @@ export class MongoTicketRepository implements TicketRepository {
     if (id === undefined) return None;
     const doc = await this.tickets.findOne(followUpFilter(id));
     return doc === null ? None : Some(toAggregate(doc));
+  }
+
+  /** ADR-0035 §5, ADR-0095 §10: served by the partial unique index of splits, whose prefix is the kind and the original ticket; ids only. */
+  async splitsOf(ticketId: string): Promise<readonly TicketSplit[]> {
+    const ticket = canonicalUuid(ticketId);
+    if (ticket === undefined) return [];
+    const docs = await this.tickets.find({ 'origin.kind': TicketOriginKind.SPLIT, 'origin.ticketId': toBinary(ticket) }, { projection: { _id: 1, origin: 1 } });
+    return docs.flatMap((doc) => (doc.origin?.messageId === null || doc.origin?.messageId === undefined ? [] : [{ ticketId: fromBinary(doc._id), messageId: fromBinary(doc.origin.messageId) }]));
   }
 
   async findSplitOf(ticketId: string, messageId: string): Promise<Option<Ticket>> {

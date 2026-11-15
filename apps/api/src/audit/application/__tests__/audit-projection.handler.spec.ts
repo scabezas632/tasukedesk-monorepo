@@ -55,6 +55,15 @@ describe('AuditProjectionHandler', () => {
     expect(entries.entries[0]).toMatchObject({ actor: { type: 'AGENT', id: 'agent-1' }, facts: payload });
   });
 
+  // ADR-0095 §8: the move joins both tickets in the trail: one entry, on the new ticket, naming both tickets, both products and both notes of the reason, by id.
+  it('keeps both tickets and both products of a move, and never the reason a person wrote', async () => {
+    const entries = new InMemoryAuditEntries();
+    const ids = { fromTicketId: '00000000-0000-7000-8000-0000000000c1', toTicketId: '00000000-0000-7000-8000-0000000000c2', fromProductId: '00000000-0000-7000-8000-0000000000a1', toProductId: '00000000-0000-7000-8000-0000000000a2', fromNoteId: '00000000-0000-7000-8000-0000000000d1', toNoteId: '00000000-0000-7000-8000-0000000000d2' };
+    await new AuditProjectionHandler(entries).handle({ ...envelope, type: 'ticketing.ticket-moved-to-product', aggregateId: ids.toTicketId, productId: ids.toProductId, payload: { ...ids, reasonText: 'Wrong product for Jane' } });
+    expect(entries.entries[0]).toMatchObject({ eventType: 'ticketing.ticket-moved-to-product', aggregateId: ids.toTicketId, productId: ids.toProductId });
+    expect(entries.entries[0]?.facts).toEqual(ids);
+  });
+
   // ADR-0103 §7 (decided 2026-11-09): the MCP trail shows the client of a grant; the event type opens that key.
   it('keeps the client of a revoked MCP grant, read with the event type', async () => {
     const entries = new InMemoryAuditEntries();
