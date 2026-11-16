@@ -11,7 +11,9 @@ The per-ticket view of time spent in each status. Endpoint: `GET /v1/tickets/:ti
 The view MUST return, per status, the wall-clock time and the business hours, and the intervals in `aggregateVersion`
 order, each with status id, category, `enteredAt`, `exitedAt` (null when open) and duration. An open interval MUST be
 measured up to now from the `Clock`. System intervals (`PENDING_TRIAGE`, `DISCARDED`) MUST be included, marked as system
-intervals with no status or category, and MUST NOT be added to any status total. Responses carry ids, never names.
+intervals with no status or category, and MUST NOT be added to any status total. Each status interval carries its
+status id and the status's current name (a reader of a moved ticket's origin cannot read the origin product's catalog);
+no contact data or message content.
 
 #### Scenario: Ticket with several statuses
 - Given a ticket with intervals A (1 h), B (2 h), A (3 h), the last one open
@@ -102,8 +104,8 @@ include any origin time. Time MUST NOT be summed across the two tickets.
 ### Requirement: Origin section restricted fields (decision 9)
 
 The origin section MUST be visible to anyone who may read the destination ticket, even without a role in the origin's
-product. It MUST be limited to the origin's number and product and, per interval, status id, category, entered, exited and
-duration. It MUST NOT include messages, subject, contact data, excerpt, assignee, team or any other ticket field. Reading
+product. It MUST be limited to the origin's number and product and, per interval, status id, status name, category,
+entered, exited and duration. It MUST NOT include messages, subject, contact data, excerpt, assignee, team or any other ticket field. Reading
 the origin ticket itself MUST still follow ADR-0063.
 
 #### Scenario: Reader without a role in the origin product

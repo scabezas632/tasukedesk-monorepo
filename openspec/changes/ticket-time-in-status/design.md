@@ -1,7 +1,7 @@
 # Design: Time spent in each status
 
-Inputs: [proposal.md](proposal.md) (decisions 1-13 binding), [explore.md](explore.md),
-[ADR-0114](../../../docs/adr/0114-tiempo-en-cada-estado.md) (`Propuesta`: no implementation before the product owner accepts it).
+Inputs: [proposal.md](proposal.md) (decisions 1-14 binding), [explore.md](explore.md),
+[ADR-0114](../../../docs/adr/0114-tiempo-en-cada-estado.md) (`Aceptada` 2026-11-16).
 Mirror: Engram `sdd/ticket-time-in-status/design`.
 
 ## Technical Approach
