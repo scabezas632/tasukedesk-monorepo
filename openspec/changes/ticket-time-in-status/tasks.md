@@ -118,11 +118,11 @@ Specs: SI-1, SI-2 (category lookup), SI-3, SI-4, SI-5, SI-6, SI-7, SI-8 (importe
 
 Specs: SI-11 (backfill converges with the live handler), SI-8, SI-9.
 
-- [ ] 4.1 RED: create `apps/api/src/shared/infrastructure/migrations/scripts/__tests__/ticket-status-facts-backfill.mongo.spec.ts`: running twice yields identical documents; equals the live handler result on the same outbox fixture; imported ticket excluded with `marks = []`; paging across more than 500 tickets; overlap with live handler converges; ticket without status events gets no document.
-- [ ] 4.2 GREEN: create `scripts/<date>-001-ticket-status-facts-backfill.ts` (date set at implementation; target `organization`): load `status_catalogs` map once, keyset page `tickets` by `_id` (`PAGE = 500`), one outbox query per page using index `{ aggregateType, aggregateId, aggregateVersion }`, `bulkWrite` (`ordered: false`) of guarded `$push`, frozen derived-field pipeline.
-- [ ] 4.3 Register last in `apps/api/src/shared/infrastructure/migrations/registry.ts`.
-- [ ] 4.4 Update ADR-0114 `Implementación` to `Parcial (projection, handler and backfill live; APIs, panel pending)`.
-- [ ] 4.5 Checks: `pnpm --filter api test`, typecheck, lint, `pnpm check:boundaries`. Note in the PR: must ship in the same release as slices 2-3; outbox retention (ADR-0021) must outlive the backfill.
+- [x] 4.1 RED: create `apps/api/src/shared/infrastructure/migrations/scripts/__tests__/ticket-status-facts-backfill.mongo.spec.ts`: running twice yields identical documents; equals the live handler result on the same outbox fixture; imported ticket excluded with `marks = []`; paging across more than 500 tickets; overlap with live handler converges; ticket without status events gets no document.
+- [x] 4.2 GREEN: create `scripts/<date>-001-ticket-status-facts-backfill.ts` (date set at implementation; target `organization`): load `status_catalogs` map once, keyset page `tickets` by `_id` (`PAGE = 500`), one outbox query per page using index `{ aggregateType, aggregateId, aggregateVersion }`, `bulkWrite` (`ordered: false`) of guarded `$push`, frozen derived-field pipeline.
+- [x] 4.3 Register last in `apps/api/src/shared/infrastructure/migrations/registry.ts`.
+- [x] 4.4 Update ADR-0114 `Implementación` to `Parcial (projection, handler and backfill live; APIs, panel pending)`.
+- [ ] 4.5 Checks: `pnpm --filter api test`, typecheck, lint, `pnpm check:boundaries`. Note in the PR: must ship in the same release as slices 2-3; outbox retention (ADR-0021) must outlive the backfill. (Deferred to final verification by user instruction; the PR note stands.)
 
 ## Slice 5: Per-product setting (PR 5, `feat/ticket-time-in-status-05-product-setting`)
 
