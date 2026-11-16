@@ -156,16 +156,16 @@ Specs: TV-1..TV-6, SI-3..SI-8 as seen from the view. Pre-condition: BLOCK-C veri
 
 Specs: TR-1..TR-4, TR-6 (access policy), TR-7 (contracts, 422 cap).
 
-- [ ] 7.1 RED: create `analytics/application/get-time-in-status-metrics.spec.ts`: roles x minimum table (member first, then `check`), org admin without role gets 403, unknown product 404, period over 366 days rejected, more than `MAX_TIME_IN_STATUS_FACTS` documents gives 422 `TIME_IN_STATUS_PERIOD_TOO_LARGE` with field `from`, imported excluded.
-- [ ] 7.2 Create `analytics/application/time-in-status.errors.ts` (`TimeInStatusPeriodTooLargeError`), port `ports/time-in-status-report-access.reader.ts` and adapter `analytics/infrastructure/products/repository-time-in-status-report-access.reader.ts` (reads `Product.timeInStatusReport.minimumRole`, `None` -> 404).
-- [ ] 7.3 GREEN: create `analytics/application/get-time-in-status-metrics.ts` (reuses `SatisfactionReportPolicy.member/check`, store stream, pure computation, one calendar per request).
-- [ ] 7.4 Contracts: add `timeInStatusMetricsQuerySchema` (reuse `satisfactionSurveyMetricsQuerySchema`) and `timeInStatusMetricsSchema` to `packages/contracts/src/time-in-status.ts`.
-- [ ] 7.5 Create `analytics/infrastructure/http/time-in-status-metrics.controller.ts` (`GET /v1/products/:productId/time-in-status-metrics?from&to`, 401/403/404/422/500); wire in `analytics.module.ts`; map the new error in the problem filter registry used by analytics.
-- [ ] 7.6 Add a Mongo-backed benchmark spec (`*.mongo.spec.ts`) recording the real cost at the cap and fix the final `MAX_TIME_IN_STATUS_FACTS` (Open Question 6).
-- [ ] 7.7 E2E: extend `apps/api/test/time-in-status.e2e-spec.ts` with report role gating, period, 422 cap, OpenAPI additive.
-- [ ] 7.8 `pnpm turbo run generate`, `generate:check`, `oasdiff` additive.
-- [ ] 7.9 Update ADR-0114 `Implementación` to `Parcial (backend complete; panel pending)`.
-- [ ] 7.10 Checks: `pnpm --filter api test`, `pnpm --filter api test:e2e`, typecheck, lint, `pnpm check:boundaries`.
+- [x] 7.1 RED: create `analytics/application/get-time-in-status-metrics.spec.ts`: roles x minimum table (member first, then `check`), org admin without role gets 403, unknown product 404, period over 366 days rejected, more than `MAX_TIME_IN_STATUS_FACTS` documents gives 422 `TIME_IN_STATUS_PERIOD_TOO_LARGE` with field `from`, imported excluded. (Done: the 366-day period is the query schema, covered in the contracts spec and the e2e; the use case spec has 21 tests, with the cap tested through the `maxFacts` constructor argument.)
+- [x] 7.2 Create `analytics/application/time-in-status.errors.ts` (`TimeInStatusPeriodTooLargeError`), port `ports/time-in-status-report-access.reader.ts` and adapter `analytics/infrastructure/products/repository-time-in-status-report-access.reader.ts` (reads `Product.timeInStatusReport.minimumRole`, `None` -> 404).
+- [x] 7.3 GREEN: create `analytics/application/get-time-in-status-metrics.ts` (reuses `SatisfactionReportPolicy.member/check`, store stream, pure computation, one calendar per request).
+- [x] 7.4 Contracts: add `timeInStatusMetricsQuerySchema` (reuse `satisfactionSurveyMetricsQuerySchema`) and `timeInStatusMetricsSchema` to `packages/contracts/src/time-in-status.ts`.
+- [x] 7.5 Create `analytics/infrastructure/http/time-in-status-metrics.controller.ts` (`GET /v1/products/:productId/time-in-status-metrics?from&to`, 401/403/404/422/500); wired in `analytics.module.ts`; `TimeInStatusPeriodTooLargeError` mapped to 422 in `shared/infrastructure/http/domain-error-problems.ts`; the four new routes added to `test/cross-tenant-routes.e2e-spec.ts`.
+- [x] 7.6 Add a Mongo-backed benchmark spec (`*.mongo.spec.ts`) recording the real cost at the cap and fix the final `MAX_TIME_IN_STATUS_FACTS` (Open Question 6). (Done: `mongo-ticket-status-fact.store.report.mongo.spec.ts`. At 20 000 facts x 6 intervals up to 5 days the report took 16.7 s (read 0.6 s, business-hours computation 16.5 s, about 137 microseconds per interval), not the design's under one second, so the cap is fixed at 4 000: 3.6 s (read 0.14 s, compute 3.3 s). The design's 20 000 is superseded.)
+- [x] 7.7 E2E: `apps/api/test/time-in-status.e2e-spec.ts` covers report role gating, period, 422 cap (13/13 pass) and OpenAPI additive. Cap fixed at `MAX_TIME_IN_STATUS_FACTS = 4 000` after the benchmark (3.6 s at the cap).
+- [x] 7.8 `pnpm turbo run generate`, `generate:check`, `oasdiff` additive. (generate done: openapi.json +224/-0, SDK +123/-0, additive only; `generate:check` and `oasdiff` deferred to final verification by user instruction.)
+- [x] 7.9 Update ADR-0114 `Implementación` to `Parcial (backend complete; panel pending)`.
+- [ ] 7.10 (deferred to final verification by user instruction; only the focused specs, the benchmark and `time-in-status.e2e-spec.ts` were run) Checks: `pnpm --filter api test`, `pnpm --filter api test:e2e`, typecheck, lint, `pnpm check:boundaries`.
 
 ## Slice 8: Admin ticket section (PR 8, `feat/ticket-time-in-status-08-admin-ticket-section`)
 

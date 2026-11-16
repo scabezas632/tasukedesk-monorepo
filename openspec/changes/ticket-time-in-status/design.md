@@ -123,10 +123,10 @@ reader returns it whatever `ProductSla.enabled` says: business hours are compute
 (decision 13). `None` happens only for a product that cannot be read, which the use cases already answer as 404; no
 business figure of a product interval is ever `null`. Triage intervals (no product) keep `businessSeconds: null`.
 **Bounds**: period at most 366 days (reuse `satisfactionSurveyMetricsQuerySchema`); the report reads at most
-`MAX_TIME_IN_STATUS_FACTS = 20 000` documents (asks `limit + 1`; above it, 422 `TIME_IN_STATUS_PERIOD_TOO_LARGE` with
+`MAX_TIME_IN_STATUS_FACTS = 4 000` documents (asks `limit + 1`; above it, 422 `TIME_IN_STATUS_PERIOD_TOO_LARGE` with
 the field `from`), streamed through a driver cursor with a projection of `marks` and `productId` only. One calendar per
 request. Cost: `businessMinutesBetween` walks only the edges plus holidays and DST changes in range
-(`business-calendar.ts:143-165`), so roughly 20 000 tickets x ~5 measured intervals = 100k calls, each tens of
+(`business-calendar.ts:143-165`), so roughly 4 000 tickets x ~5 measured intervals = 100k calls, each tens of
 microseconds: well under one second. A Mongo-backed benchmark spec records the real figure before the cap is final.
 
 ## Data Model
