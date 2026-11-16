@@ -128,13 +128,13 @@ Specs: SI-11 (backfill converges with the live handler), SI-8, SI-9.
 
 Specs: TR-5 (per-product minimum role setting), contracts part of TR-7.
 
-- [ ] 5.1 RED: domain spec in `apps/api/src/products/domain/product.spec.ts` (default `PRODUCT_ADMIN` when absent, same lazy default as `product.ts:322-325`); use case specs `configure-time-in-status-report.spec.ts` (only `PRODUCT_ADMIN`, event `products.time-in-status-report-configured { productId }` recorded, 422 on bad role) and `get-time-in-status-report-settings.spec.ts` (any product role reads).
-- [ ] 5.2 GREEN: create `apps/api/src/shared/kernel/time-in-status-report-settings.ts` (type, default); modify `apps/api/src/products/domain/product.ts` plus the product schema and mapper (field optional in storage, no data migration).
-- [ ] 5.3 GREEN: create `apps/api/src/products/application/configure-time-in-status-report.ts` and `get-time-in-status-report-settings.ts` (use `ProductConfigurationPolicy`).
-- [ ] 5.4 Contracts: create `packages/contracts/src/time-in-status.ts` (`timeInStatusReportSettingsSchema`, `updateTimeInStatusReportSettingsRequestSchema`; interval/ticket/metrics schemas are added in slices 6-7), export from `packages/contracts/src/index.ts`, add the event to `packages/contracts/src/products-events.ts`.
-- [ ] 5.5 RED then GREEN: e2e `apps/api/test/time-in-status-report-settings.e2e-spec.ts` for `GET|PUT /v1/products/:productId/time-in-status-report` (PUT by non-admin forbidden, bad role 422); implement routes in `apps/api/src/products/infrastructure/http/products.controller.ts` beside `satisfaction-survey` with `@ApiOk`/`@ApiProblems`; wire in `products.module.ts`.
-- [ ] 5.6 Run `pnpm turbo run generate` (regenerates `apps/api/openapi.json`, `packages/sdk/src/generated/*`), then `pnpm turbo run generate:check`; confirm `oasdiff` shows no breaking changes.
-- [ ] 5.7 Checks: `pnpm --filter api test`, `pnpm --filter api test:e2e`, typecheck, lint, `pnpm check:boundaries`.
+- [x] 5.1 RED: domain spec in `apps/api/src/products/domain/product.spec.ts` (default `PRODUCT_ADMIN` when absent, same lazy default as `product.ts:322-325`); use case specs `configure-time-in-status-report.spec.ts` (only `PRODUCT_ADMIN`, event `products.time-in-status-report-configured { productId }` recorded, 422 on bad role) and `get-time-in-status-report-settings.spec.ts` (any product role reads).
+- [x] 5.2 GREEN: create `apps/api/src/shared/kernel/time-in-status-report-settings.ts` (type, default); modify `apps/api/src/products/domain/product.ts` plus the product schema and mapper (field optional in storage, no data migration).
+- [x] 5.3 GREEN: create `apps/api/src/products/application/configure-time-in-status-report.ts` and `get-time-in-status-report-settings.ts` (use `ProductConfigurationPolicy`).
+- [x] 5.4 Contracts: create `packages/contracts/src/time-in-status.ts` (`timeInStatusReportSettingsSchema`, `updateTimeInStatusReportSettingsRequestSchema`; interval/ticket/metrics schemas are added in slices 6-7), export from `packages/contracts/src/index.ts`, add the event to `packages/contracts/src/products-events.ts`.
+- [x] 5.5 RED then GREEN: e2e `apps/api/test/time-in-status-report-settings.e2e-spec.ts` for `GET|PUT /v1/products/:productId/time-in-status-report` (PUT by non-admin forbidden, bad role 422); implement routes in `apps/api/src/products/infrastructure/http/products.controller.ts` beside `satisfaction-survey` with `@ApiOk`/`@ApiProblems`; wire in `products.module.ts`.
+- [x] 5.6 Run `pnpm turbo run generate` (regenerates `apps/api/openapi.json`, `packages/sdk/src/generated/*`), then `pnpm turbo run generate:check`; confirm `oasdiff` shows no breaking changes. (generate done, diff is additive only; generate:check and oasdiff deferred to final verification by user instruction.)
+- [ ] 5.7 (deferred to final verification by user instruction) Checks: `pnpm --filter api test`, `pnpm --filter api test:e2e`, typecheck, lint, `pnpm check:boundaries`.
 
 ## Slice 6: Ticket view API (PR 6, `feat/ticket-time-in-status-06-ticket-view-api`)
 

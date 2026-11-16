@@ -6748,6 +6748,19 @@ export interface TicketsUnrelated {
   unrelated: boolean;
 }
 
+export type TimeInStatusReportSettingsMinimumRole = typeof TimeInStatusReportSettingsMinimumRole[keyof typeof TimeInStatusReportSettingsMinimumRole];
+
+
+export const TimeInStatusReportSettingsMinimumRole = {
+  AGENT: 'AGENT',
+  SUPERVISOR: 'SUPERVISOR',
+  PRODUCT_ADMIN: 'PRODUCT_ADMIN',
+} as const;
+
+export interface TimeInStatusReportSettings {
+  minimumRole: TimeInStatusReportSettingsMinimumRole;
+}
+
 export interface Topic {
   archived: boolean;
   /**
@@ -7680,6 +7693,19 @@ export interface UpdateSlaPolicyRequest {
      * @maxLength 200
      */
   name: string;
+}
+
+export type UpdateTimeInStatusReportSettingsRequestMinimumRole = typeof UpdateTimeInStatusReportSettingsRequestMinimumRole[keyof typeof UpdateTimeInStatusReportSettingsRequestMinimumRole];
+
+
+export const UpdateTimeInStatusReportSettingsRequestMinimumRole = {
+  AGENT: 'AGENT',
+  SUPERVISOR: 'SUPERVISOR',
+  PRODUCT_ADMIN: 'PRODUCT_ADMIN',
+} as const;
+
+export interface UpdateTimeInStatusReportSettingsRequest {
+  minimumRole: UpdateTimeInStatusReportSettingsRequestMinimumRole;
 }
 
 export type ValidationProblemDetailsCode = typeof ValidationProblemDetailsCode[keyof typeof ValidationProblemDetailsCode];
