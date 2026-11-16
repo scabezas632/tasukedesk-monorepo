@@ -138,6 +138,8 @@ Specs: TR-5 (per-product minimum role setting), contracts part of TR-7.
 
 ## Slice 6: Ticket view API (PR 6, `feat/ticket-time-in-status-06-ticket-view-api`)
 
+Delivery: one PR with `size:exception` (~1,020 authored lines, mostly the use-case spec), chosen by the product owner on 2026-11-16; 6.8 stays in PR 6 (no PR 6b).
+
 Specs: TV-1..TV-6, SI-3..SI-8 as seen from the view. Pre-condition: BLOCK-C verified (BLOCK-B resolved: one level).
 
 - [x] 6.1 Verify (read-only) `GetTicket` parity for a triage ticket (`canWorkTriage`) and record the result in the PR description (Open Question 5); confirm `STATUS_CATALOG_REPOSITORY` is exported by `PRODUCT_CONFIGURATION_EXPORTS` or export it (Open Question 6). Findings for the PR description: (a) `GetTicket` answers 404 to EVERY actor for a triage ticket: `TicketAccessPolicy.viewerOf` returns `None` when `productId === null` and `readerOf`/`canRead` need a role in the product, so `canWorkTriage` is never consulted there (triage tickets are read by `GetTriageTicket`). The view uses the same `canRead`, so a triage ticket's view is 404 for all (parity by construction); a ticket that left triage shows its triage interval with `businessSeconds: null`. (b) `STATUS_CATALOG_REPOSITORY` is already in `PRODUCT_CONFIGURATION_EXPORTS` (`product-configuration.providers.ts:261`, spread into `ProductsModule.exports`), and `PRODUCT_SLA_READER` is exported too: no change in `products` was needed.
