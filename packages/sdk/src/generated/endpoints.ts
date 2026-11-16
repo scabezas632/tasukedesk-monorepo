@@ -275,6 +275,7 @@ import type {
   TicketSearchPage,
   TicketStatusCounts,
   TicketTags,
+  TicketTimeInStatus,
   TicketTransition,
   TicketView,
   TicketsActivityParams,
@@ -8321,6 +8322,27 @@ return tasukeFetch<TicketTransition>(getTicketsTransitionUrl(id),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(transitionTicketRequest)
+  }
+);}
+
+
+
+export const getTicketTimeInStatusReadUrl = (ticketId: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(ticketId))}/time-in-status`
+}
+
+export const ticketTimeInStatusRead = async (ticketId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketTimeInStatus> => {
+
+  return tasukeFetch<TicketTimeInStatus>(getTicketTimeInStatusReadUrl(ticketId),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

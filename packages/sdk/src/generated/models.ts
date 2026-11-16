@@ -6712,6 +6712,133 @@ export interface TicketTags {
   tagIds: string[];
 }
 
+export type TicketTimeInStatusMeasurement = typeof TicketTimeInStatusMeasurement[keyof typeof TicketTimeInStatusMeasurement];
+
+
+export const TicketTimeInStatusMeasurement = {
+  MEASURED: 'MEASURED',
+  IMPORTED: 'IMPORTED',
+  PENDING: 'PENDING',
+} as const;
+
+export type TicketTimeInStatusOriginKind = typeof TicketTimeInStatusOriginKind[keyof typeof TicketTimeInStatusOriginKind];
+
+
+export const TicketTimeInStatusOriginKind = {
+  MOVE: 'MOVE',
+} as const;
+
+export type TimeInStatusIntervalKind = typeof TimeInStatusIntervalKind[keyof typeof TimeInStatusIntervalKind];
+
+
+export const TimeInStatusIntervalKind = {
+  STATUS: 'STATUS',
+  TRIAGE: 'TRIAGE',
+  DISCARDED: 'DISCARDED',
+} as const;
+
+/**
+ * @nullable
+ */
+export type TimeInStatusIntervalStatusCategory = typeof TimeInStatusIntervalStatusCategory[keyof typeof TimeInStatusIntervalStatusCategory] | null;
+
+
+export const TimeInStatusIntervalStatusCategory = {
+  NEW: 'NEW',
+  OPEN: 'OPEN',
+  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
+  ON_HOLD: 'ON_HOLD',
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+
+export interface TimeInStatusInterval {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     * @nullable
+     */
+  businessSeconds: number | null;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  enteredAt: string;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  exitedAt: string | null;
+  kind: TimeInStatusIntervalKind;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     * @nullable
+     */
+  seconds: number | null;
+  /** @nullable */
+  statusCategory: TimeInStatusIntervalStatusCategory;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  statusId: string | null;
+  /** @nullable */
+  statusName: string | null;
+}
+
+/**
+ * @nullable
+ */
+export type TicketTimeInStatusOrigin = {
+  intervals: TimeInStatusInterval[];
+  kind: TicketTimeInStatusOriginKind;
+  number: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  /** @nullable */
+  productName: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  ticketId: string;
+} | null;
+
+export type TicketTimeInStatusTotalsItemStatusCategory = typeof TicketTimeInStatusTotalsItemStatusCategory[keyof typeof TicketTimeInStatusTotalsItemStatusCategory];
+
+
+export const TicketTimeInStatusTotalsItemStatusCategory = {
+  NEW: 'NEW',
+  OPEN: 'OPEN',
+  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
+  ON_HOLD: 'ON_HOLD',
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+
+export type TicketTimeInStatusTotalsItem = {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  businessSeconds: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  seconds: number;
+  statusCategory: TicketTimeInStatusTotalsItemStatusCategory;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  statusId: string;
+  /** @nullable */
+  statusName: string | null;
+};
+
+export interface TicketTimeInStatus {
+  intervals: TimeInStatusInterval[];
+  measurement: TicketTimeInStatusMeasurement;
+  /** @nullable */
+  origin: TicketTimeInStatusOrigin;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  ticketId: string;
+  totals: TicketTimeInStatusTotalsItem[];
+}
+
 export type TicketTransitionStatusCategory = typeof TicketTransitionStatusCategory[keyof typeof TicketTransitionStatusCategory];
 
 
