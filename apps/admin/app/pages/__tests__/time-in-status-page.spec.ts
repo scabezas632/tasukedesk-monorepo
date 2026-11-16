@@ -78,7 +78,7 @@ afterEach(() => {
 const page = () => mount(TimeInStatusPage, { attachTo: document.body });
 const metricsUrls = (): string[] => api.mock.calls.map(([url]) => url).filter((url) => url.startsWith(METRICS_PATH));
 const query = (from: Date, to: Date) => `?${new URLSearchParams({ from: from.toISOString(), to: to.toISOString() }).toString()}`;
-const reject = (error: unknown) => api.mockImplementation((url: string) => (url === SETTINGS_URL ? Promise.resolve(SETTINGS) : Promise.reject(error)));
+const reject = (error: Error) => api.mockImplementation((url: string) => (url === SETTINGS_URL ? Promise.resolve(SETTINGS) : Promise.reject(error)));
 
 describe('the «Tiempo en estado» page of a product', () => {
   it('reads the last 30 days by default, from local midnight to the midnight after today, and shows the time by category with the names of the catalog', async () => {

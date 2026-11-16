@@ -203,10 +203,10 @@ describe('the sections of the navigation', () => {
     expect(outline(navigationSections(productAdmin, P1).product)).toEqual([
       ['teams', ['teams']],
       ['identity', ['identity']],
-      ['tickets', ['statuses', 'workflow', 'topics', 'tags', 'sla', 'automations', 'timeInStatus']],
+      ['tickets', ['statuses', 'workflow', 'topics', 'tags', 'sla', 'automations']],
       ['replies', ['replies', 'quickReplies']],
       ['channels', ['mailbox', 'slack', 'widget']],
-      ['satisfaction', ['satisfactionSurvey', 'satisfactionReport']],
+      ['satisfaction', ['satisfactionSurvey', 'satisfactionReport', 'timeInStatus']],
     ]);
   });
 

@@ -106,10 +106,11 @@ export const SECTIONS = {
   product: [
     { id: 'teams', labelKey: 'shell.product.teams', entries: ['teams'] },
     { id: 'identity', labelKey: 'shell.product.identity', entries: ['identity'] },
-    { id: 'tickets', labelKey: 'shell.product.sections.tickets', entries: ['statuses', 'workflow', 'topics', 'tags', 'sla', 'automations', 'timeInStatus'] },
+    { id: 'tickets', labelKey: 'shell.product.sections.tickets', entries: ['statuses', 'workflow', 'topics', 'tags', 'sla', 'automations'] },
     { id: 'replies', labelKey: 'shell.product.sections.replies', entries: ['replies', 'quickReplies'] },
     { id: 'channels', labelKey: 'shell.product.sections.channels', entries: ['mailbox', 'slack', 'widget'] },
-    { id: 'satisfaction', labelKey: 'shell.product.sections.satisfaction', entries: ['satisfactionSurvey', 'satisfactionReport'] },
+    // ADR-0114: «Tiempo en estado» sits with the product's other report, «Informe»; the row of «Tickets» already holds as many pages as fit on one line at 1024 px.
+    { id: 'satisfaction', labelKey: 'shell.product.sections.satisfaction', entries: ['satisfactionSurvey', 'satisfactionReport', 'timeInStatus'] },
   ],
   platform: [
     { id: 'products', labelKey: 'shell.platform.products', entries: ['products', 'widgetAppearance'] },

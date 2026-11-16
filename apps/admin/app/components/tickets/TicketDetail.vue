@@ -823,10 +823,6 @@ const onTouchEnd = (event: TouchEvent): void => {
         @count="(count) => (relatedCount = count)"
         @changed="relationChanged"
       />
-      <TicketTimeInStatus
-        :key="`time-in-status-${ticketId}`"
-        :ticket-id="ticket.id"
-      />
       </div>
       <div class="detail__main">
       <!-- ADR-0110 §5: with requests to other products, the conversations are tabs: the customer's (the activity and its composers) and one per request. -->
@@ -854,6 +850,13 @@ const onTouchEnd = (event: TouchEvent): void => {
         />
       </div>
       <div class="detail__body">
+        <!-- ADR-0114: the time in each status is part of the ticket's history, read on demand there; it never sits between the header and the tabs. -->
+        <TicketTimeInStatus
+          v-if="activityView === 'history'"
+          :key="`time-in-status-${ticketId}`"
+          class="detail__time-in-status"
+          :ticket-id="ticket.id"
+        />
         <TicketActivity
           id="ticket-activity"
           data-part="activity"
@@ -1183,6 +1186,13 @@ const onTouchEnd = (event: TouchEvent): void => {
 
 .detail__switch {
   padding: var(--space-1) var(--space-4);
+}
+
+/* On the ground of the history, a box like the list of facts under it. */
+.detail__body > .detail__time-in-status {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
 }
 
 .detail--wide .detail__switch {
