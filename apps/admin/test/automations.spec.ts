@@ -106,12 +106,18 @@ test.describe('automation rules of a product', () => {
       await page.keyboard.press('Enter');
       await expect(rows(page).first()).toContainText(ESC_RULE);
       await expect(row.locator('[data-part="automation-move-down"]'), 'the focus stays on the control, so the rule can keep moving').toBeFocused();
-      await page.keyboard.press('Enter');
+      const count = await rows(page).count();
+      for (let index = 2; index < count; index += 1) {
+        await page.keyboard.press('Enter');
+        await expect(rows(page).nth(index)).toContainText(ACK_RULE);
+      }
       await expect(rows(page).last()).toContainText(ACK_RULE);
       await expect(row.locator('[data-part="automation-move-up"]'), 'at the end of the list the focus goes to the control that still works').toBeFocused();
-      await page.keyboard.press('Space');
-      await expect(rows(page).nth(1)).toContainText(ACK_RULE);
-      await expect(row.locator('[data-part="automation-move-up"]'), 'the focus is back before the next press').toBeFocused();
+      for (let index = count - 2; index >= 1; index -= 1) {
+        await page.keyboard.press('Space');
+        await expect(rows(page).nth(index)).toContainText(ACK_RULE);
+        await expect(row.locator('[data-part="automation-move-up"]'), 'the focus is back before the next press').toBeFocused();
+      }
       await page.keyboard.press('Space');
       await expect(rows(page).first()).toContainText(ACK_RULE);
     });
@@ -377,15 +383,17 @@ test.describe('automation rules of a product', () => {
       await expect(add).toBeFocused();
     });
     await test.step('deleting a rule moves on to the next row', async () => {
-      const last = await rows(page).last().locator('.automations__name').innerText();
+      await expect(rows(page).nth(1)).toContainText(ESC_RULE);
+      const next = await rows(page).nth(2).locator('.automations__name').innerText();
       await confirmDelete(ESC_RULE);
-      await expect(menuButton(rowOf(page, last), last)).toBeFocused();
+      await expect(menuButton(rowOf(page, next), next)).toBeFocused();
       await test.step('deleting the last row moves on to «Nueva regla», and so does emptying the list', async () => {
-        await confirmDelete(last);
-        await expect(add).toBeFocused();
-        await confirmDelete(ACK_RULE);
+        const left = await rows(page).locator('.automations__name').allInnerTexts();
+        for (const name of left.reverse()) {
+          await confirmDelete(name);
+          await expect(add).toBeFocused();
+        }
         await expect(rows(page)).toHaveCount(0);
-        await expect(add).toBeFocused();
       });
     });
   });
