@@ -94,6 +94,15 @@ Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actu
   404 a la de la versión nueva.
 - Siguen las [limitaciones de 0.9.1](#limitaciones-conocidas-091).
 
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.10.0` (`sha256:cd7812311e4d335a8a3b99a2cd0abfad1e4966ee75269fd30ed274f92641f3fb`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.10.0` (`sha256:3143c0930fd2aab9fc69526d45167156fee7462a831a84c6a12476dfe12eb3f5`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.10.0` (`sha256:4df262c534d5370b1b9d1cfe06cb35ce1386fc88830dc989821da04b6a0d8329`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.10.0` |
+
 ## 0.9.1 — 2026-11-14
 
 Publicada desde la etiqueta `v0.9.1` (commit `2c9eeabb`). Las referencias de las imágenes y del chart están en
