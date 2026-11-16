@@ -107,12 +107,12 @@ Specs: SI-9 (idempotency/order), SI-10 (identified, tenant-scoped, id-only stora
 
 Specs: SI-1, SI-2 (category lookup), SI-3, SI-4, SI-5, SI-6, SI-7, SI-8 (imported), SI-9, SI-10.
 
-- [ ] 3.1 RED: create `apps/api/src/analytics/infrastructure/messaging/ticket-status-facts.handler.spec.ts` on the in-memory store: each of the seven event types maps per the design table; `originKind: MOVE` sets `origin`; invalid payload throws `PermanentHandlerError(..., 'INVALID_PAYLOAD')` without echoing it; unknown status stores `statusCategory: null` and logs `warn` with ids only; imported before and after other marks excludes the ticket; redelivery is a no-op.
-- [ ] 3.2 Create port `ports/status-category.lookup.ts` (`categoryOf(productId, statusId): Option`) and adapter `analytics/infrastructure/products/products-status-category.lookup.ts` over `TICKET_STATUS_DIRECTORY` (archived included); adapter spec.
-- [ ] 3.3 GREEN: create `ticket-status-facts.handler.ts` (consumer `analytics-ticket-status-facts`, never renamed; zod `safeParse` per event contract from `packages/contracts/src/ticketing-events.ts`).
-- [ ] 3.4 Register in `analytics.module.ts` (`AnalyticsHandlerRegistration`), import `products` exports if needed; confirm no cyclic import.
-- [ ] 3.5 Update ADR-0114 `Implementación` to `Parcial (projection and handler live; backfill, APIs, panel pending)`.
-- [ ] 3.6 Checks: `pnpm --filter api test`, `pnpm --filter api test:e2e` (boot with the new consumer), typecheck, lint, `pnpm check:boundaries`.
+- [x] 3.1 RED: create `apps/api/src/analytics/infrastructure/messaging/__tests__/ticket-status-facts.handler.spec.ts` (repo `__tests__` convention) on the in-memory store: each of the seven event types maps per the design table; `originKind: MOVE` sets `origin`; invalid payload throws `PermanentHandlerError(..., 'INVALID_PAYLOAD')` without echoing it; unknown status stores `statusCategory: null` and logs `warn` with ids only; imported before and after other marks excludes the ticket; redelivery is a no-op.
+- [x] 3.2 Create port `ports/status-category.lookup.ts` (`categoryOf(productId, statusId): Option`) and adapter `analytics/infrastructure/products/products-status-category.lookup.ts` over `TICKET_STATUS_DIRECTORY` (archived included); adapter spec.
+- [x] 3.3 GREEN: create `ticket-status-facts.handler.ts` (consumer `analytics-ticket-status-facts`, never renamed; zod `safeParse` per event contract from `packages/contracts/src/ticketing-events.ts`).
+- [x] 3.4 Register in `analytics.module.ts` (`AnalyticsHandlerRegistration`), import `products` exports if needed; confirm no cyclic import.
+- [x] 3.5 Update ADR-0114 `Implementación` to `Parcial (proyección y manejador activos; faltan la carga inicial, las API y el panel)`.
+- [ ] 3.6 (deferred to final verification by user instruction; not run in this slice) Checks: `pnpm --filter api test`, `pnpm --filter api test:e2e` (boot with the new consumer), typecheck, lint, `pnpm check:boundaries`.
 
 ## Slice 4: Backfill migration (PR 4, `feat/ticket-time-in-status-04-backfill`)
 

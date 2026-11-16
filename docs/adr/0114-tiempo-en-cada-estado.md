@@ -1,8 +1,7 @@
 # ADR-0114: Tiempo en cada estado del ticket
 
 - Estado: Aceptada (2026-11-16)
-- Implementación: Pendiente (aceptada el 2026-11-16; la implementación se hace por tramos encadenados sobre
-  `feat/ticket-time-in-status`)
+- Implementación: Parcial (proyección y manejador activos; faltan la carga inicial, las API y el panel)
 - Fecha: 2026-11-16
 - Decisiones del dueño del producto: 2026-11-16. Decidió quién usa la medición, quién la ve, sus unidades, qué pasa con
   los tickets importados y movidos, cómo se agrupa, qué pasa con `CLOSED`, qué ajuste da acceso al informe y con qué
