@@ -181,11 +181,11 @@ Specs: TV-1, TV-2, TV-4, TV-5 as rendered. Admin may import only `@tasuke/sdk` (
 
 Specs: TR-1, TR-5, TR-6 as rendered.
 
-- [ ] 9.1 RED: specs for `apps/admin/app/components/analytics/TimeInStatusReport.spec.ts` (category table, drill-down by status with names resolved from the catalog, both units, 403/422 states), `TimeInStatusReportSettings.spec.ts` (only `PRODUCT_ADMIN` sees the control), and page gating for `apps/admin/app/pages/product/time-in-status.vue`.
-- [ ] 9.2 GREEN: create `apps/admin/app/pages/product/time-in-status.vue` (period picker, max 366 days), `apps/admin/app/components/analytics/TimeInStatusReport.vue`, `TimeInStatusReportSettings.vue`.
-- [ ] 9.3 Modify the product navigation component to show the entry when the actor's role reaches the setting.
-- [ ] 9.4 i18n: `analytics.timeInStatus.*` and `config.timeInStatusReport.*` in `es.json` and `en.json` (neutral Spanish).
-- [ ] 9.5 Checks: `pnpm --filter admin test`, typecheck, lint; manual pass with `pnpm --filter admin dev` and `pnpm --filter dev-idp dev`. Playwright not required (design); add one smoke only if the admin suite already covers a report page.
+- [x] 9.1 RED: specs for `apps/admin/app/components/analytics/TimeInStatusReport.spec.ts` (category table, drill-down by status with names resolved from the catalog, both units, 403/422 states), `TimeInStatusReportSettings.spec.ts` (only `PRODUCT_ADMIN` sees the control), and page gating for `apps/admin/app/pages/product/time-in-status.vue`.
+- [x] 9.2 GREEN: create `apps/admin/app/pages/product/time-in-status.vue` (period picker, max 366 days), `apps/admin/app/components/analytics/TimeInStatusReport.vue`, `TimeInStatusReportSettings.vue`.
+- [x] 9.3 Modify the product navigation component to show the entry when the actor's role reaches the setting.
+- [x] 9.4 i18n: `analytics.timeInStatus.*` and `config.timeInStatusReport.*` in `es.json` and `en.json` (neutral Spanish).
+- [ ] 9.5 Checks: `pnpm --filter admin test`, typecheck, lint; manual pass with `pnpm --filter admin dev` and `pnpm --filter dev-idp dev`. Playwright not required (design); add one smoke only if the admin suite already covers a report page. (deferred to final verification)
 
 ## Slice 10: Docs closure (PR 10, `feat/ticket-time-in-status-10-docs-closure`)
 
