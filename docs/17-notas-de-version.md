@@ -12,7 +12,7 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
-## 0.10.0 — sin publicar
+## 0.10.0 — 2026-11-15
 
 La API sirve el archivo del widget: un producto lo carga desde el mismo origen que ya pone en `api-url`, siempre de la
 versión que corre, en vez de construirlo y alojarlo por su cuenta. La mesa de ayuda mueve un ticket que llegó al
