@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { satisfactionSurveyMetricsQuerySchema } from './satisfaction-survey-metrics.js';
 
 const id = z.uuid();
 const instant = z.iso.datetime();
@@ -57,3 +58,30 @@ export const ticketTimeInStatusSchema = z
   })
   .meta({ id: 'TicketTimeInStatus' });
 export type TicketTimeInStatus = z.infer<typeof ticketTimeInStatusSchema>;
+
+/** `GET /v1/products/:productId/time-in-status-metrics` (ADR-0114): inclusive `from`, exclusive `to`, at most 366 days, as the other reports of a product. */
+export const timeInStatusMetricsQuerySchema = satisfactionSurveyMetricsQuerySchema;
+export type TimeInStatusMetricsQuery = z.infer<typeof timeInStatusMetricsQuerySchema>;
+
+/** The figures of a group of the report: the tickets that spent time in it, the time in whole seconds and the average per ticket, in wall-clock and business seconds. */
+const figures = {
+  ticketCount: seconds,
+  totalSeconds: seconds,
+  averageSeconds: seconds,
+  totalBusinessSeconds: seconds,
+  averageBusinessSeconds: seconds,
+};
+
+/**
+ * `GET /v1/products/:productId/time-in-status-metrics` (ADR-0114): the time the tickets of a product spent in each status in a period, by `StatusCategory` with
+ * the drill-down by status, for the roles of the product that reach the product's own minimum role. Ids and figures only, never a status name, subject, contact
+ * or message: the panel names the statuses from the product's catalog (golden rule 7). Triage, discarded, `CLOSED` and imported time never counts. STRICT.
+ */
+export const timeInStatusMetricsSchema = z
+  .strictObject({
+    from: instant,
+    to: instant,
+    categories: z.array(z.strictObject({ category: statusCategory, ...figures, statuses: z.array(z.strictObject({ statusId: id, ...figures })) })),
+  })
+  .meta({ id: 'TimeInStatusMetrics' });
+export type TimeInStatusMetrics = z.infer<typeof timeInStatusMetricsSchema>;

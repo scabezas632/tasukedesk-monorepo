@@ -6875,6 +6875,86 @@ export interface TicketsUnrelated {
   unrelated: boolean;
 }
 
+export type TimeInStatusMetricsCategoriesItemCategory = typeof TimeInStatusMetricsCategoriesItemCategory[keyof typeof TimeInStatusMetricsCategoriesItemCategory];
+
+
+export const TimeInStatusMetricsCategoriesItemCategory = {
+  NEW: 'NEW',
+  OPEN: 'OPEN',
+  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
+  ON_HOLD: 'ON_HOLD',
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+
+export type TimeInStatusMetricsCategoriesItemStatusesItem = {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  averageBusinessSeconds: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  averageSeconds: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  statusId: string;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  ticketCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  totalBusinessSeconds: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  totalSeconds: number;
+};
+
+export type TimeInStatusMetricsCategoriesItem = {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  averageBusinessSeconds: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  averageSeconds: number;
+  category: TimeInStatusMetricsCategoriesItemCategory;
+  statuses: TimeInStatusMetricsCategoriesItemStatusesItem[];
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  ticketCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  totalBusinessSeconds: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  totalSeconds: number;
+};
+
+export interface TimeInStatusMetrics {
+  categories: TimeInStatusMetricsCategoriesItem[];
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  from: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  to: string;
+}
+
 export type TimeInStatusReportSettingsMinimumRole = typeof TimeInStatusReportSettingsMinimumRole[keyof typeof TimeInStatusReportSettingsMinimumRole];
 
 
@@ -8918,6 +8998,17 @@ limit?: number;
  * @maxLength 200
  */
 cursor?: string;
+};
+
+export type TimeInStatusMetricsReadParams = {
+/**
+ * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+ */
+from: string;
+/**
+ * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+ */
+to: string;
 };
 
 export type TopicsListParams = {

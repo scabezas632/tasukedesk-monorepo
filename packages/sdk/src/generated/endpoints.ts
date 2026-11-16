@@ -283,6 +283,8 @@ import type {
   TicketsRelated,
   TicketsStatusCountsParams,
   TicketsUnrelated,
+  TimeInStatusMetrics,
+  TimeInStatusMetricsReadParams,
   TimeInStatusReportSettings,
   TopicCreated,
   TopicList,
@@ -6243,6 +6245,36 @@ return tasukeFetch<TeamCreated>(getTeamsCreateUrl(productId),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(createTeamRequest)
+  }
+);}
+
+
+
+export const getTimeInStatusMetricsReadUrl = (productId: string,
+    params: TimeInStatusMetricsReadParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/products/${encodeURIComponent(String(productId))}/time-in-status-metrics?${stringifiedParams}` : `/v1/products/${encodeURIComponent(String(productId))}/time-in-status-metrics`
+}
+
+export const timeInStatusMetricsRead = async (productId: string,
+    params: TimeInStatusMetricsReadParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<TimeInStatusMetrics> => {
+
+  return tasukeFetch<TimeInStatusMetrics>(getTimeInStatusMetricsReadUrl(productId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 
