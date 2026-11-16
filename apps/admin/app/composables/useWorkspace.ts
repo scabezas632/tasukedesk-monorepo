@@ -33,10 +33,15 @@ export function useWorkspace() {
     () => readReportMinimumRole(agent.value, productId.value, (url) => api<{ reportMinimumRole: ProductRole }>(url)),
     { watch: [productId, agent] },
   );
+  const timeInStatusMinimum = useAsyncData(
+    () => `time-in-status-minimum-${productId.value ?? 'none'}-${agent.value?.id ?? 'none'}`,
+    () => readTimeInStatusMinimumRole(agent.value, productId.value, (url) => api<{ minimumRole: ProductRole }>(url)),
+    { watch: [productId, agent] },
+  );
   const nav = computed(() =>
     agent.value === undefined
       ? { work: null, product: null, platform: null, directory: null }
-      : navigationSections(agent.value, productId.value, BUILT_ENTRIES, { installation: selfHosted.value, satisfactionReportMinimumRole: reportMinimum.data.value ?? undefined }),
+      : navigationSections(agent.value, productId.value, BUILT_ENTRIES, { installation: selfHosted.value, satisfactionReportMinimumRole: reportMinimum.data.value ?? undefined, timeInStatusMinimumRole: timeInStatusMinimum.data.value ?? undefined }),
   );
   const view = computed(() => (isView(route.params.view) ? route.params.view : undefined));
 
@@ -70,6 +75,20 @@ export async function readReportMinimumRole(
   if (agent === undefined || productId === undefined || !memberOfProduct(agent, productId) || administersProduct(agent, productId)) return null;
   try {
     return (await read(`/api/products/${productId}/satisfaction-survey`)).reportMinimumRole;
+  } catch {
+    return null;
+  }
+}
+
+/** ADR-0114: the least role that sees the time in status report is its own setting, read the same way as the CSAT one: only a member below PRODUCT_ADMIN needs it, and a failed read leaves it unknown. */
+export async function readTimeInStatusMinimumRole(
+  agent: AgentMe | undefined,
+  productId: string | undefined,
+  read: (url: string) => Promise<{ readonly minimumRole: ProductRole }>,
+): Promise<ProductRole | null> {
+  if (agent === undefined || productId === undefined || !memberOfProduct(agent, productId) || administersProduct(agent, productId)) return null;
+  try {
+    return (await read(`/api/products/${productId}/time-in-status-report`)).minimumRole;
   } catch {
     return null;
   }
