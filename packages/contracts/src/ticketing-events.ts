@@ -10,7 +10,8 @@ const source = z.enum(['WEB', 'EMAIL', 'API', 'INTERNAL']);
 /** The categories of status (ADR-0002, golden rule 5): what an event says of a status, never its name. */
 const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']);
 /** Why a ticket was discarded (ADR-0024): a closed set, so that the audit trail can keep it. */
-const discardReason = z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']);
+/** ADR-0024, and MOVED (ADR-0095 §3): the origin of a move to another product. The domain owns the set (a test fails when they diverge). */
+const discardReason = z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT', 'MOVED']);
 const workflowVersion = z.number().int().min(1);
 /** Why a reply to the customer failed for good (ADR-0048 §9): a closed set, never an address or a provider message. */
 const replyFailureReason = z.enum(['RECIPIENT_REJECTED', 'MESSAGE_REJECTED', 'RETRIES_EXHAUSTED', 'ATTACHMENTS_NOT_CLEARED', 'ATTACHMENTS_EXPIRED', 'MAILBOX_READ_ONLY']);
@@ -23,7 +24,8 @@ const bounceCode = bounceCodeSchema;
 /** The two tickets of a dependency (ADR-0110 §3) and their products, by id only. */
 const ticketDependency = z.strictObject({ originTicketId: id, originProductId: id, dependentTicketId: id, dependentProductId: id });
 /** How a ticket was born from another one (ADR-0035): a closed set, so that the audit trail can keep it. */
-const originKind = z.enum(['FOLLOW_UP', 'SPLIT']);
+/** ADR-0035, and MOVE (ADR-0095 §4): a ticket opened by moving another one to this product. */
+const originKind = z.enum(['FOLLOW_UP', 'SPLIT', 'MOVE']);
 /** The two customer clocks of a ticket (ADR-0058 §1): a closed set. */
 const slaClock = z.enum(['FIRST_RESPONSE', 'RESOLUTION']);
 /** The target of a customer clock in business minutes, as the product set it for the ticket's priority: a whole number, never zero. */
@@ -80,6 +82,8 @@ export const ticketingEventSchemas = {
     originKind: originKind.nullable().optional(),
     originTicketId: id.nullable().optional(),
     originMessageId: id.nullable().optional(),
+    /** ADR-0095 section 10: the product of the original, only for a split into ANOTHER product; absent for every other ticket. */
+    originProductId: id.optional(),
   }).refine((event) => [event.ownerTeamId, event.statusId, event.workflowVersion].every((value) => (value === null) === (event.productId === null)), { message: 'A ticket in triage has none of product, team, status and version; any other has all four' }),
   /**
    * `productId` is null for an e-mail of the customer on a ticket that is still in triage (ADR-0018, ADR-0048). `writtenByAgentId` (ADR-0110 §5): the agent who
@@ -115,6 +119,12 @@ export const ticketingEventSchemas = {
   /** The ticket left the workflow for the system state `DISCARDED` (ADR-0024): why, and the status it was in. The customer is not told. */
   /** A ticket discarded from triage by the triage team (ADR-0018) had no product and no status: both are null. */
   'ticketing.ticket-discarded': z.strictObject({ ticketId: id, productId: id.nullable(), reason: discardReason, previousStatusId: id.nullable() }),
+  /**
+   * ADR-0095 §8: the help desk moved a ticket to another product. The origin (`fromTicketId`, discarded as MOVED) and the ticket it became (`toTicketId`, opened
+   * with the origin MOVE) with their products, and the internal notes of the reason in each (`fromNoteId`, `toNoteId`). Ids only: never the reason, a number or
+   * anything of the customer. It is what the destination's rules react to (ADR-0095 §6) and what joins the two tickets in the audit trail and their histories.
+   */
+  'ticketing.ticket-moved-to-product': z.strictObject({ fromTicketId: id, toTicketId: id, fromProductId: id, toProductId: id, fromNoteId: id, toNoteId: id }),
   /** A discarded ticket went back to a status: the one it had, or the product's default `NEW` when that one was archived since. */
   'ticketing.ticket-restored': z.strictObject({ ticketId: id, productId: id, statusId: id, workflowVersion }),
   /**

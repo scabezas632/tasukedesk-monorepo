@@ -28,7 +28,7 @@ export function dependencyStateKey(dependency: Pick<TicketDependency, 'discarded
 }
 
 /** The active topics of a target product in the order of their tree, each named by its whole path (ADR-0042), for the optional topic of a request. */
-export function targetTopicChoices(target: InternalRequestTarget, separator: string): { value: string; label: string }[] {
+export function targetTopicChoices(target: { readonly id: string; readonly topics: readonly InternalRequestTarget['topics'][number][] }, separator: string): { value: string; label: string }[] {
   return topicRows(target.topics.map((topic) => ({ ...topic, archived: false, productId: target.id }))).map((row) => ({ value: row.topic.id, label: row.path.join(separator) }));
 }
 

@@ -30,7 +30,7 @@ interface Call {
 
 let calls: Call[];
 /** What the fake API refuses: set by a test before it acts. */
-let failing: { readonly subject?: Error; readonly ticket?: string; readonly company?: Error; readonly count?: Error; readonly topic?: Error; readonly note?: Error };
+let failing: { readonly subject?: Error; readonly ticket?: string; readonly company?: Error; readonly count?: Error; readonly topic?: Error; readonly note?: Error; readonly move?: Error; readonly split?: Error; readonly targets?: Error };
 /** The files the fake API hands back with an undone reply. */
 let undoneFiles: unknown[] | undefined;
 /** How many other open tickets the fake API says the customer has (ADR-0041). */
@@ -90,7 +90,11 @@ function installApi(): void {
     if (url.endsWith('/dependency-origin')) return Promise.resolve({ origin });
     if (url === '/api/internal-request-targets') return Promise.resolve({ items: [] });
     if (url.includes('/workflow-versions/')) return Promise.resolve({ transitions: [] });
-    if (url.endsWith('/split')) return Promise.resolve({ id: 'new', number: 'IBU-9' });
+    if (url.endsWith('/split')) return failing.split === undefined ? Promise.resolve({ id: 'new', number: options?.body === undefined ? 'IBU-9' : 'AGE-13' }) : Promise.reject(failing.split);
+    if (url.endsWith('/product-move')) return failing.move === undefined ? Promise.resolve({ fromTicketId: 'tk1', toTicketId: 'nt1', number: 'AGE-12' }) : Promise.reject(failing.move);
+    // ADR-0095 section 2: the organization's destinations, the ticket's own product among them (the panel leaves it out).
+    if (url === '/api/ticket-move-targets' && failing.targets !== undefined) return Promise.reject(failing.targets);
+    if (url === '/api/ticket-move-targets') return Promise.resolve({ items: [{ id: 'p2', name: 'Agenda', topics: [{ id: 'tp2', name: 'Citas', parentTopicId: null, depth: 1 }] }, { id: 'p', name: 'Portal de obras', topics: [] }] });
     if (url.endsWith('/notes') && failing.note !== undefined) return Promise.reject(failing.note);
     if (url.endsWith('/cancel') && undoneFiles !== undefined) return Promise.resolve({ id: 'm9', body: `Mirá ![la captura](attachment:${IMAGE}) y [log.txt](attachment:${FILE})`, bodyFormat: 'MARKDOWN', attachments: undoneFiles });
     if (url.endsWith('/cancel')) return Promise.resolve({ id: 'm9', body: 'El texto de la respuesta **deshecha**', bodyFormat: 'MARKDOWN' });
@@ -1508,6 +1512,186 @@ describe('resolving a ticket with open requests to other products', () => {
     document.body.querySelector<HTMLButtonElement>('[data-part="confirm-resolve"]')!.click();
     await flushPromises();
     expect(transitions().map((call) => call.body)).toEqual([{ statusId: 's-done' }, { statusId: 's-done', confirmOpenDependencies: true }]);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0095 section 9: «Mover a otro producto» from «Más acciones»: the dialog lists the other products and the internal notes, and the move is the API's.
+describe('moving the ticket to another product', () => {
+  const products = [{ id: 'p', name: 'Portal de obras', active: true }, { id: 'p2', name: 'Agenda', active: true }] as never;
+  beforeEach(() => stubWorkspace(products));
+  afterEach(() => stubWorkspace());
+
+  async function openMove(wrapper: ReturnType<typeof mountDetail>): Promise<void> {
+    await wrapper.get('[data-part="more-actions"]').trigger('click');
+    await wrapper.get('[data-part="move-to-product"]').trigger('click');
+    await flushPromises();
+  }
+
+  it('moves it with the product, the topic, the reason and the notes checked, and says the new number', async () => {
+    toasts.value = [];
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await openMove(wrapper);
+    expect(wrapper.get('select#move-product').findAll('option').map((option) => option.text())).toEqual([es.tickets.move.chooseProduct, 'Agenda']);
+    await wrapper.get('select#move-product').setValue('p2');
+    await wrapper.get('select#move-topic').setValue('tp2');
+    const reason = wrapper.get('[data-part="move-notes"]').element.closest('form')!.querySelector('textarea')!;
+    reason.value = 'Es de Agenda';
+    reason.dispatchEvent(new Event('input'));
+    const boxes = wrapper.findAll('[data-part="move-notes"] input[type="checkbox"]');
+    expect(boxes.map((box) => (box.element as HTMLInputElement).checked)).toEqual([false]);
+    await boxes[0]!.setValue(true);
+    wrapper.get('[data-part="move-notes"]').element.closest('form')!.dispatchEvent(new Event('submit'));
+    await flushPromises();
+    expect(calls.find((call) => call.url === '/api/tickets/tk1/product-move')).toEqual({ url: '/api/tickets/tk1/product-move', method: 'POST', body: { productId: 'p2', reason: 'Es de Agenda', topicId: 'tp2', noteIds: ['m2'] } });
+    expect(toasts.value.at(-1)).toMatchObject({ kind: 'success', message: es.tickets.toast.movedToProduct.replace('{number}', 'AGE-12') });
+    expect((wrapper.get('select#move-product').element.closest('dialog') as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('says why the API refused, by its reason, and keeps the dialog open', async () => {
+    failing = { move: Object.assign(new Error('refused'), { data: { data: { code: 'TICKET_NOT_MOVABLE', reason: 'OPEN_ESCALATIONS' } } }) };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await openMove(wrapper);
+    await wrapper.get('select#move-product').setValue('p2');
+    const form = wrapper.get('[data-part="move-notes"]').element.closest('form')!;
+    const reason = form.querySelector('textarea')!;
+    reason.value = 'Es de Agenda';
+    reason.dispatchEvent(new Event('input'));
+    await flushPromises();
+    form.dispatchEvent(new Event('submit'));
+    await flushPromises();
+    expect(wrapper.get('[data-part="move-error"]').text()).toBe(es.tickets.move.notMovable.OPEN_ESCALATIONS);
+    expect(reason.value).toBe('Es de Agenda');
+    wrapper.unmount();
+  });
+
+  it('is not offered on a ticket that is already solved', async () => {
+    changedOnServer = { tk1: { statusCategory: 'SOLVED' } };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await wrapper.get('[data-part="more-actions"]').trigger('click');
+    expect(wrapper.find('[data-part="move-to-product"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0095 section 10: «Dividir» chooses where the new ticket opens: this product by default (the split of always, no body), or another one with its topic and a reason.
+describe('splitting a message into another product', () => {
+  async function openSplit(wrapper: ReturnType<typeof mountDetail>): Promise<void> {
+    await wrapper.get('[data-part="split"]').trigger('click');
+    await flushPromises();
+  }
+  const reasonField = (): HTMLTextAreaElement => document.body.querySelector<HTMLTextAreaElement>('[data-part="split-reason"] textarea')!;
+  async function writeReason(text: string): Promise<void> {
+    reasonField().value = text;
+    reasonField().dispatchEvent(new Event('input'));
+    await flushPromises();
+  }
+  const confirm = (wrapper: ReturnType<typeof mountDetail>) => wrapper.get('[data-part="confirm-split"]');
+
+  it('offers this product first, chosen, and the others after it', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await openSplit(wrapper);
+    const select = wrapper.get('select#split-product');
+    expect(select.findAll('option').map((option) => option.text())).toEqual([es.tickets.split.thisProduct, 'Agenda']);
+    expect((select.element as HTMLSelectElement).value).toBe('');
+    expect(document.body.querySelector('[data-part="split-reason"]')).toBeNull(); // the split of always asks for nothing more
+    wrapper.unmount();
+  });
+
+  it('splits into another product with the topic and the reason, says the new number and stays on this ticket', async () => {
+    toasts.value = [];
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await openSplit(wrapper);
+    await wrapper.get('select#split-product').setValue('p2');
+    expect(confirm(wrapper).attributes('disabled')).toBeDefined(); // the reason is required with another product
+    await wrapper.get('select#split-topic').setValue('tp2');
+    await writeReason('  Es de Agenda ');
+    expect(confirm(wrapper).attributes('disabled')).toBeUndefined();
+    await confirm(wrapper).trigger('click');
+    await flushPromises();
+    expect(calls.filter((call) => call.url.endsWith('/split'))).toEqual([{ url: '/api/tickets/tk1/messages/m1/split', method: 'POST', body: { productId: 'p2', topicId: 'tp2', reason: 'Es de Agenda' } }]);
+    expect(toasts.value.at(-1)).toMatchObject({ kind: 'success', message: es.tickets.toast.splitToProduct.replace('{number}', 'AGE-13') });
+    expect(splitDialog(wrapper).open).toBe(false);
+    expect(wrapper.emitted('back')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['TICKET_NOT_MOVABLE', 'DESTINATION_HAS_NO_MAILBOX', es.tickets.move.notMovable.DESTINATION_HAS_NO_MAILBOX],
+    ['TICKET_NOT_MODIFIABLE', undefined, es.errors.TICKET_NOT_MODIFIABLE],
+  ])('says why the API refused (%s %s) in the dialog, with what was typed kept', async (code, reason, text) => {
+    toasts.value = [];
+    failing = { split: Object.assign(new Error('refused'), { data: { data: { code, ...(reason === undefined ? {} : { reason }) } } }) };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await openSplit(wrapper);
+    await wrapper.get('select#split-product').setValue('p2');
+    await writeReason('Es de Agenda');
+    await confirm(wrapper).trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-part="split-error"]').text()).toBe(text);
+    expect(splitDialog(wrapper).open).toBe(true);
+    expect((wrapper.get('select#split-product').element as HTMLSelectElement).value).toBe('p2');
+    expect(reasonField().value).toBe('Es de Agenda');
+    expect(toasts.value.filter((toast) => toast.kind === 'error')).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it('still splits into this product when the list of products cannot be read', async () => {
+    failing = { targets: new Error('down') };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await openSplit(wrapper);
+    expect(wrapper.find('select#split-product').exists()).toBe(false);
+    expect(wrapper.find('[data-part="split-retry"]').exists()).toBe(true);
+    await confirm(wrapper).trigger('click');
+    await flushPromises();
+    expect(calls.filter((call) => call.url.endsWith('/split'))).toEqual([{ url: '/api/tickets/tk1/messages/m1/split', method: 'POST' }]);
+    wrapper.unmount();
+  });
+
+  it('reads the list of products again on retry and offers them once it arrives', async () => {
+    failing = { targets: new Error('down') };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await openSplit(wrapper);
+    expect(wrapper.find('select#split-product').exists()).toBe(false);
+    failing = {}; // the second read succeeds
+    await wrapper.get('[data-part="split-retry"]').trigger('click');
+    await flushPromises();
+    expect(calls.filter((call) => call.url === '/api/ticket-move-targets')).toHaveLength(2);
+    expect(wrapper.find('[data-part="split-retry"]').exists()).toBe(false);
+    expect(wrapper.get('select#split-product').findAll('option').map((option) => option.text())).toEqual([es.tickets.split.thisProduct, 'Agenda']);
+    wrapper.unmount();
+  });
+
+  it('offers no other product to who splits without being of the owner help desk', async () => {
+    const wrapper = mountDetail('tk6', { ...me, teamIds: ['tech'] });
+    await flushPromises();
+    await openSplit(wrapper);
+    expect(wrapper.find('select#split-product').exists()).toBe(false);
+    expect(calls.some((call) => call.url === '/api/ticket-move-targets')).toBe(false);
+    wrapper.unmount();
+  });
+
+  // A closed ticket offers no split at all (`capabilities.split`); the dialog can still be open when the ticket is read again closed, and a closed original takes no note (the API refuses).
+  it('offers no other product once the ticket is read again closed, even to the owner help desk', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await openSplit(wrapper);
+    expect(wrapper.find('select#split-product').exists()).toBe(true);
+    changedOnServer = { tk1: { statusCategory: 'CLOSED' } };
+    (wrapper.findComponent(EscalationsPanel).vm as unknown as { $emit: (event: 'changed') => void }).$emit('changed');
+    await flushPromises();
+    expect(wrapper.find('select#split-product').exists()).toBe(false);
+    expect(wrapper.find('[data-part="split-other-product"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="split-retry"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

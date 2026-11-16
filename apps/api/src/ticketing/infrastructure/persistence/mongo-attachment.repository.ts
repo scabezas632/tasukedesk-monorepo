@@ -50,7 +50,6 @@ export class MongoAttachmentRepository implements AttachmentRepository {
 
   async add(attachment: Attachment): Promise<void> {
     const s = attachment.toSnapshot();
-    if (s.state === AttachmentState.EXPIRED) throw new Error('An expired attachment is never added');
     await this.attachments.create([
       {
         _id: toBinary(s.id),
@@ -63,11 +62,11 @@ export class MongoAttachmentRepository implements AttachmentRepository {
         uploadedAt: s.uploadedAt,
         type: s.type,
         size: s.size,
-        sha256: s.sha256,
         scanStatus: s.scanStatus,
         ...(s.derived === true ? { derived: true } : {}),
         ...(s.externalId === undefined ? {} : { externalId: s.externalId }),
-        pii: { filename: s.filename },
+        // ADR-0095 §4: only the copy of an expired file is added expired, without its name nor its SHA-256 (ADR-0072 §8).
+        ...(s.state === AttachmentState.EXPIRED ? { expiredAt: s.expiredAt } : { sha256: s.sha256, pii: { filename: s.filename } }),
       },
     ]);
   }
@@ -187,6 +186,23 @@ export class MongoAttachmentRepository implements AttachmentRepository {
     if (id === undefined) return false;
     const { matchedCount } = await this.attachments.updateOne(
       { _id: toBinary(id), state: AttachmentState.EXPIRING },
+      { $set: { state: AttachmentState.EXPIRED, expiredAt: now }, $unset: { pii: '', sha256: '' } }, // ADR-0072 §8: nothing of the name nor of the content is left
+    );
+    return matchedCount === 1;
+  }
+
+  async finishCopy(attachmentId: string): Promise<boolean> {
+    const id = canonicalUuid(attachmentId);
+    if (id === undefined) return false;
+    const { matchedCount } = await this.attachments.updateOne({ _id: toBinary(id), state: AttachmentState.COPYING }, { $set: { state: AttachmentState.LINKED } });
+    return matchedCount === 1;
+  }
+
+  async markCopyLost(attachmentId: string, now: Date): Promise<boolean> {
+    const id = canonicalUuid(attachmentId);
+    if (id === undefined) return false;
+    const { matchedCount } = await this.attachments.updateOne(
+      { _id: toBinary(id), state: AttachmentState.COPYING },
       { $set: { state: AttachmentState.EXPIRED, expiredAt: now }, $unset: { pii: '', sha256: '' } }, // ADR-0072 §8: nothing of the name nor of the content is left
     );
     return matchedCount === 1;

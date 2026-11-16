@@ -1,3 +1,4 @@
+import type { TicketSplit, TicketSplitsReader } from '../../src/ticketing/application/ports/ticket-splits.reader.js';
 import { Ticket } from '../../src/ticketing/domain/ticket.js';
 import type { TicketSnapshot } from '../../src/ticketing/domain/ticket.js';
 import type { AssignedTicketPosition, EnteredStatusQuery, ExternalTicketKey, RetentionStartedTicket, StatusEnteredTicket, TicketRepository } from '../../src/ticketing/domain/ticket.repository.js';
@@ -19,8 +20,10 @@ const sameFollowUp = (a: TicketSnapshot, b: TicketSnapshot): boolean => a.origin
 const sameSplit = (a: TicketSnapshot, b: TicketSnapshot): boolean =>
   a.origin?.kind === 'SPLIT' && b.origin?.kind === 'SPLIT' && a.origin.ticketId === b.origin.ticketId && a.origin.messageId === b.origin.messageId;
 
+const sameMove = (a: TicketSnapshot, b: TicketSnapshot): boolean => a.origin?.kind === 'MOVE' && b.origin?.kind === 'MOVE' && a.origin.ticketId === b.origin.ticketId;
+
 /** Same contract as the Mongo repository, including the number and the key of idempotent intake unique per tenant (ADR-0030) and the canonical spelling of ids. */
-export class InMemoryTicketRepository implements TicketRepository {
+export class InMemoryTicketRepository implements TicketRepository, TicketSplitsReader {
   private readonly rows = new TenantRows<TicketSnapshot>();
   /** ADR-0091 §4: the read field `companyTagIds` of each ticket, outside the aggregate: `save` never touches it, as the Mongo store's `$set` never names it. */
   private readonly companyTags = new TenantRows<readonly string[]>();
@@ -62,6 +65,12 @@ export class InMemoryTicketRepository implements TicketRepository {
     const [ticket, message] = [canonicalUuid(ticketId), canonicalUuid(messageId)];
     const row = ticket === undefined || message === undefined ? undefined : [...this.rows.values()].find((r) => r.origin?.kind === 'SPLIT' && r.origin.ticketId === ticket && r.origin.messageId === message);
     return Promise.resolve(row === undefined ? None : Some(Ticket.fromSnapshot(row)));
+  }
+
+  splitsOf(ticketId: string): Promise<readonly TicketSplit[]> {
+    const ticket = canonicalUuid(ticketId);
+    if (ticket === undefined) return Promise.resolve([]);
+    return Promise.resolve([...this.rows.values()].flatMap((r) => (r.origin?.kind === 'SPLIT' && r.origin.ticketId === ticket ? [{ ticketId: r.id, messageId: r.origin.messageId }] : [])));
   }
 
   findIdsWithSlaRunningSince(productId: string, before: Date, limit: number, afterId?: string): Promise<readonly string[]> {
@@ -138,6 +147,7 @@ export class InMemoryTicketRepository implements TicketRepository {
     // The unique keys of a follow-up (one per ticket) and of a split (one per message of a ticket), as the partial indexes of the Mongo store say.
     if (others.some((r) => sameFollowUp(r, snapshot))) return Promise.resolve(Err(new TicketAlreadyExistsError('FOLLOW_UP')));
     if (others.some((r) => sameSplit(r, snapshot))) return Promise.resolve(Err(new TicketAlreadyExistsError('SPLIT')));
+    if (others.some((r) => sameMove(r, snapshot))) return Promise.resolve(Err(new TicketAlreadyExistsError('MOVE')));
     // A fault is a rejected promise, as a driver's error is, never an exception thrown before there is a promise.
     if (others.some((r) => r.number === snapshot.number)) return Promise.reject(new Error('E11000 duplicate key: ticket number'));
     this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });

@@ -44,6 +44,8 @@ import { MongoAttachmentRepository } from './infrastructure/persistence/mongo-at
 import { AttachmentsController } from './infrastructure/http/attachments.controller.js';
 import { AttachmentUploadInterceptor } from './infrastructure/http/attachment-upload.interceptor.js';
 import { PurgePendingAttachments } from './application/pending-attachments-purge.js';
+import { CopyMovedAttachments } from './application/copy-moved-attachments.js';
+import { CopyMovedAttachmentsTaskHandler } from './infrastructure/attachments/copy-moved-attachments.task-handler.js';
 import { UploadAttachment } from './application/upload-attachment.js';
 import { OpenAttachment } from './application/open-attachment.js';
 import type { MalwareScanner } from './application/ports/malware.scanner.js';
@@ -67,6 +69,10 @@ import { ReadSignatureAttachmentContent } from '../products/application/signatur
 import type { SignatureAttachmentRepository } from '../products/domain/signature-attachment.repository.js';
 import { NotConfiguredReplyChannel } from './infrastructure/delivery/not-configured-reply-channel.js';
 import { SwitchableMailboxModeGate } from './infrastructure/delivery/switchable-mailbox-mode-gate.js';
+import { SwitchableProductMailboxDirectory } from './infrastructure/delivery/switchable-product-mailbox-directory.js';
+import { MoveTicketToProduct } from './application/move-ticket-to-product.js';
+import type { ProductExistenceDirectory } from './application/ports/product-existence.directory.js';
+import type { ProductMailboxDirectory } from './application/ports/product-mailbox.directory.js';
 import { SwitchableReplyChannel } from './infrastructure/delivery/switchable-reply-channel.js';
 import { ReplyDeliveredHandler } from './infrastructure/delivery/reply-delivered.handler.js';
 import { AgentAuthGuard } from '../identity/infrastructure/http/agent-auth.guard.js';
@@ -79,7 +85,7 @@ import { SYSTEM_NOTICE_PROVIDERS } from './system-notices.providers.js';
 import { COMMON_REPLY_PROVIDERS } from './common-replies.providers.js';
 import { SendSystemNotice } from './application/send-system-notice.js';
 import { SendSystemNoticeTaskHandler } from './infrastructure/notices/send-system-notice.task-handler.js';
-import { AGENT_PRODUCT_ACCESS, PRODUCT_POLICY_SLA_READER, SIGNATURE_ATTACHMENT_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
+import { AGENT_PRODUCT_ACCESS, PRODUCT_EXISTENCE_DIRECTORY, PRODUCT_POLICY_SLA_READER, SIGNATURE_ATTACHMENT_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
@@ -180,6 +186,7 @@ import type { MessageDoc } from './infrastructure/persistence/message.schema.js'
 import { MongoMessageRepository } from './infrastructure/persistence/mongo-message.repository.js';
 import { MongoTicketListReader } from './infrastructure/persistence/mongo-ticket-list.reader.js';
 import { MongoTicketNumberSequence } from './infrastructure/persistence/mongo-ticket-number-sequence.js';
+import type { TicketSplitsReader } from './application/ports/ticket-splits.reader.js';
 import { TicketCounterSchema } from './infrastructure/persistence/ticket-counter.schema.js';
 import type { TicketCounterDoc } from './infrastructure/persistence/ticket-counter.schema.js';
 import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
@@ -202,7 +209,7 @@ import { SearchTickets } from './application/search-tickets.js';
 import { TicketSearchSettingSchema } from './infrastructure/persistence/ticket-search-settings.schema.js';
 import type { TicketSearchSettingDoc } from './infrastructure/persistence/ticket-search-settings.schema.js';
 import { CUSTOMER_UPLOAD_RATE_LIMITER } from './ticketing.tokens.js';
-import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, COMMON_REPLY_REPOSITORY, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY, RELATED_TICKETS_DEPS, TICKET_DEPENDENCY_MODEL, TICKET_DEPENDENCY_REPOSITORY, TICKET_REQUESTER_AGENT_DIRECTORY, OPEN_INTERNAL_REQUEST_DEPS, TICKET_DEPENDENCY_READ_DEPS, TICKET_SEARCH_SETTINGS_MODEL, TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, TEXT_TICKET_SEARCH, ATLAS_TICKET_SEARCH, TICKET_AUTOMATION_LIMIT_READER } from './ticketing.tokens.js';
+import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, COMMON_REPLY_REPOSITORY, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, MAILBOX_MODE_GATE, PRODUCT_MAILBOX_DIRECTORY, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY, RELATED_TICKETS_DEPS, TICKET_DEPENDENCY_MODEL, TICKET_DEPENDENCY_REPOSITORY, TICKET_REQUESTER_AGENT_DIRECTORY, OPEN_INTERNAL_REQUEST_DEPS, TICKET_DEPENDENCY_READ_DEPS, TICKET_SEARCH_SETTINGS_MODEL, TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, TEXT_TICKET_SEARCH, ATLAS_TICKET_SEARCH, TICKET_AUTOMATION_LIMIT_READER, TICKET_SPLITS_READER } from './ticketing.tokens.js';
 import { TicketActivityHandler } from './infrastructure/messaging/ticket-activity.handler.js';
 import { TicketCompanyDomainHandler } from './infrastructure/messaging/ticket-company-domain.handler.js';
 import { RefreshCompanyTagsFollowUpTaskHandler, RefreshCompanyTagsTaskHandler, TicketCompanyTagsHandler } from './infrastructure/messaging/ticket-company-tags.handler.js';
@@ -269,6 +276,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     @Inject(ApplyReplyDeliveredEffects) private readonly effects: ApplyReplyDeliveredEffects,
     @Inject(PurgePendingAttachments) private readonly purge: PurgePendingAttachments,
     @Inject(ExpireAttachments) private readonly expiry: ExpireAttachments,
+    @Inject(CopyMovedAttachments) private readonly copyMoved: CopyMovedAttachments,
     @Inject(SendSystemNotice) private readonly notices: SendSystemNotice,
     @Inject(RecomputeSlaDueInstants) private readonly slaRecompute: RecomputeSlaDueInstants,
     @Inject(UnassignDeactivatedAgentTickets) private readonly unassignDeactivated: UnassignDeactivatedAgentTickets,
@@ -296,6 +304,8 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     // ADR-0072 §7, §10: the daily expiry of the files whose retention ran out, brought forward when the retention is saved.
     this.tasks.register(new ExpireAttachmentsTaskHandler(this.expiry));
     this.events.register(new AttachmentRetentionConfiguredHandler(this.scheduler));
+    // ADR-0095 §4: the bytes of the files a move copied into the new ticket.
+    this.tasks.register(new CopyMovedAttachmentsTaskHandler(this.copyMoved));
     // ADR-0035 §3-4, ADR-0085 §3: the task sends a notice through the system notice port. The acknowledgement and the escalation notice are no longer
     // scheduled (their pre-created rules send them, ADR-0085 §9); one scheduled before the deploy still runs here.
     this.tasks.register(new SendSystemNoticeTaskHandler(this.notices));
@@ -486,6 +496,11 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       inject: [ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CLOCK],
     },
     {
+      provide: CopyMovedAttachments,
+      useFactory: (attachments: AttachmentRepository, store: AttachmentStore, clock: Clock) => new CopyMovedAttachments({ attachments, store, clock, logger: new NestAppLogger(CopyMovedAttachments.name) }),
+      inject: [ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CLOCK],
+    },
+    {
       provide: OpenAttachment,
       useFactory: (tickets: TicketRepository, messages: MessageRepository, attachments: AttachmentRepository, store: AttachmentStore, access: TicketAccessPolicy, escalatedTeams: EscalatedTeamsReader) =>
         new OpenAttachment({ tickets, messages, attachments, store, access, escalatedTeams }),
@@ -628,8 +643,17 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         uow: UnitOfWork,
         contexts: DomainContextFactory,
         sla: TicketSlaKeeper,
-      ) => new SplitTicket(tickets, messages, policy, intake, numbers, contacts, uow, contexts, sla),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TicketAccessPolicy, TICKET_INTAKE_DIRECTORY, TICKET_NUMBER_SEQUENCE, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
+        products: ProductExistenceDirectory,
+        topics: TopicDirectory,
+        mailboxes: ProductMailboxDirectory,
+        attachments: AttachmentRepository,
+        scheduler: Scheduler,
+        conversations: EmailConversationRepository,
+      ) => new SplitTicket(tickets, messages, policy, intake, numbers, contacts, uow, contexts, sla, { products, topics, mailboxes, attachments, scheduler, conversations }), // ADR-0095 §10
+      inject: [
+        TICKET_REPOSITORY, MESSAGE_REPOSITORY, TicketAccessPolicy, TICKET_INTAKE_DIRECTORY, TICKET_NUMBER_SEQUENCE, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper,
+        PRODUCT_EXISTENCE_DIRECTORY, TICKET_TOPIC_DIRECTORY, PRODUCT_MAILBOX_DIRECTORY, ATTACHMENT_REPOSITORY, SCHEDULER, EMAIL_CONVERSATION_REPOSITORY,
+      ],
     },
     {
       provide: AssignTicket,
@@ -815,6 +839,32 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
     },
     {
+      // ADR-0095: discards the origin as MOVED and opens the linked ticket in the destination, in one unit of work.
+      provide: MoveTicketToProduct,
+      useFactory: (
+        tickets: TicketRepository,
+        messages: MessageRepository,
+        conversations: EmailConversationRepository,
+        commonReplies: CommonReplyRepository,
+        attachments: AttachmentRepository,
+        access: TicketAccessPolicy,
+        products: ProductExistenceDirectory,
+        intake: ProductIntakeDirectory,
+        topics: TopicDirectory,
+        mailboxes: ProductMailboxDirectory,
+        escalations: OpenEscalationsReader,
+        numbers: TicketNumberSequence,
+        scheduler: Scheduler,
+        unitOfWork: UnitOfWork,
+        contexts: DomainContextFactory,
+        sla: TicketSlaKeeper,
+      ) => new MoveTicketToProduct({ tickets, messages, conversations, commonReplies, attachments, access, products, intake, topics, mailboxes, escalations, numbers, scheduler, unitOfWork, contexts, sla }),
+      inject: [
+        TICKET_REPOSITORY, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, COMMON_REPLY_REPOSITORY, ATTACHMENT_REPOSITORY, TicketAccessPolicy, PRODUCT_EXISTENCE_DIRECTORY, TICKET_INTAKE_DIRECTORY,
+        TICKET_TOPIC_DIRECTORY, PRODUCT_MAILBOX_DIRECTORY, OPEN_ESCALATIONS_READER, TICKET_NUMBER_SEQUENCE, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper,
+      ],
+    },
+    {
       provide: RestoreDiscardedTicket,
       useFactory: (
         tickets: TicketRepository,
@@ -886,6 +936,9 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TicketAccessPolicy, AssignTicket, ChangeTicketPriority, ChangeTicketTopic, TransitionTicket, RelateTickets, DiscardTicket, RestoreDiscardedTicket],
     },
     { provide: TICKET_AUTOMATION_LIMIT_READER, useExisting: AUTOMATION_TICKET_LIMIT_READER },
+    // ADR-0095 §10: the ticket store also reads the splits of a ticket. The TICKET_REPOSITORY factory (TicketStoreModule) returns
+    // `TicketRepository & TicketSplitsReader`, so this alias cannot point at a store without `splitsOf` and still compile.
+    { provide: TICKET_SPLITS_READER, useExisting: TICKET_REPOSITORY },
     {
       provide: GetTicket,
       useFactory: (
@@ -900,8 +953,9 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         contacts: ContactDirectory,
         automationLimit: AutomationTicketLimitReader,
         settings: ReplySettingsDirectory,
-      ) => new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck, new NestAppLogger(GetTicket.name), escalatedTeams, sla, contacts, automationLimit, settings),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, CustomerChannelCheck, ESCALATED_TEAMS_READER, TicketSlaReadout, TICKET_CONTACT_DIRECTORY, TICKET_AUTOMATION_LIMIT_READER, TICKET_REPLY_SETTINGS_DIRECTORY],
+        splits: TicketSplitsReader,
+      ) => new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck, new NestAppLogger(GetTicket.name), escalatedTeams, sla, contacts, automationLimit, settings, splits),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, CustomerChannelCheck, ESCALATED_TEAMS_READER, TicketSlaReadout, TICKET_CONTACT_DIRECTORY, TICKET_AUTOMATION_LIMIT_READER, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_SPLITS_READER],
     },
     {
       // ADR-0067 §4, §7: the history of a ticket, read with the rule of GetTicket and, for the facts of an escalation, the rule of the escalations of a ticket.
@@ -913,6 +967,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     // Replies to the customer (ADR-0008, ADR-0048, golden rules 1, 2 and 4).
     // The e-mail adapter plugs its channel in when its module starts (ADR-0048 §8); until then replies to e-mail tickets wait.
     { provide: MAILBOX_MODE_GATE, useFactory: () => new SwitchableMailboxModeGate() },
+    { provide: PRODUCT_MAILBOX_DIRECTORY, useFactory: () => new SwitchableProductMailboxDirectory() }, // ADR-0095 §2: closed until the e-mail context plugs in
     {
       provide: CustomerChannelCheck,
       useFactory: (gate: MailboxModeGate, conversations: EmailConversationRepository) => new CustomerChannelCheck(gate, conversations),
@@ -1095,6 +1150,6 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
   ],
   // ATTACHMENT_REPOSITORY: the Slack threads list the names of a message's files (ADR-0070 §2), never the files.
   // TICKET_NUMBER_SEQUENCE, ATTACHMENT_STORE, MALWARE_SCANNER, OPEN_ESCALATIONS_READER: the import command builds `ImportHistoricalTicket` with them (ADR-0078, ZendeskImportModule).
-  exports: [TICKET_ACTIVITY_STORE, AUTOMATION_TICKET_GATEWAY, TICKET_NUMBER_SEQUENCE, ATTACHMENT_STORE, MALWARE_SCANNER, OPEN_ESCALATIONS_READER, CANNED_RESPONSE_TARGET_DIRECTORY, CANNED_RESPONSE_FILE_STORE, CANNED_RESPONSE_ATTACHMENT_COPIER, TICKET_RELATION_MODEL, ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SyncTicketWithEscalations, ReceiveEmail, RecordReplyDeliveryReport, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, SUPPORT_ADDRESS_DIRECTORY, SendSystemNotice, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, ChangeTicketTags, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, CountTicketsByStatus, GetTicket, GetTicketSearchEngine, ChooseTicketSearchEngine, SearchTickets],
+  exports: [TICKET_ACTIVITY_STORE, AUTOMATION_TICKET_GATEWAY, TICKET_NUMBER_SEQUENCE, ATTACHMENT_STORE, MALWARE_SCANNER, OPEN_ESCALATIONS_READER, CANNED_RESPONSE_TARGET_DIRECTORY, CANNED_RESPONSE_FILE_STORE, CANNED_RESPONSE_ATTACHMENT_COPIER, TICKET_RELATION_MODEL, ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SyncTicketWithEscalations, ReceiveEmail, RecordReplyDeliveryReport, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, PRODUCT_MAILBOX_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, SUPPORT_ADDRESS_DIRECTORY, SendSystemNotice, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, ChangeTicketTags, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, MoveTicketToProduct, ListTickets, CountTicketsByStatus, GetTicket, GetTicketSearchEngine, ChooseTicketSearchEngine, SearchTickets],
 })
 export class TicketingModule {}

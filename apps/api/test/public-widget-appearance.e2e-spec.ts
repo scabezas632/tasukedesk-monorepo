@@ -41,7 +41,7 @@ const productAdminOf = (productId: string, tenantId: TenantId = TEST_TENANT_ID):
 const expectUnknownProduct = (res: request.Response): void => {
   expect(res.status).toBe(404);
   expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
-  expect(problemDetailsSchema.parse(res.body)).toMatchObject({ status: 404, code: 'PRODUCT_NOT_FOUND', detail: 'Product for this product-key does not exist', instance: PATH });
+  expect(problemDetailsSchema.parse(res.body)).toMatchObject({ status: 404, code: 'PRODUCT_NOT_FOUND', detail: 'The product does not exist', instance: PATH });
 };
 
 /** ADR-0107 §18, §22, ADR-0044 through the real app: the widget reads its resolved appearance by its product-key, across origins, revalidated by ETag. */

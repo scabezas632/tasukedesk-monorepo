@@ -1,9 +1,18 @@
 import { ticketOpenedSchema } from '@tasuke/contracts';
-import { describe, expect, it } from 'vitest';
+import type { Connection } from 'mongoose';
+import type request from 'supertest';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { SupportMailboxRepository } from '../src/email/domain/support-mailbox.repository.js';
+import { SupportMailbox } from '../src/email/domain/support-mailbox.js';
+import { SUPPORT_MAILBOX_REPOSITORY } from '../src/email/email.tokens.js';
+import { DIRECTORY_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
+import type { DomainContextFactory } from '../src/shared/kernel/domain-context.js';
+import type { SealedSecret } from '../src/shared/kernel/sealed-secret.js';
+import { DOMAIN_CONTEXT_FACTORY } from '../src/shared/shared.tokens.js';
 import { DiscardTicket } from '../src/ticketing/application/discard-ticket.js';
-import { SECRET_BODY, SECRET_EMAIL, SECRET_NAME, SECRET_NOTE, ticketingWorld } from './support/ticketing-world.js';
+import { admin, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, SECRET_NOTE, ticketingWorld, UNKNOWN } from './support/ticketing-world.js';
 import { expectOk } from './support/result.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
 
@@ -134,5 +143,99 @@ describe('tickets through the app: POST /v1/tickets/:id/messages/:messageId/spli
     expect([a.status, b.status].sort()).toEqual([200, 201]);
     expect((a.body as { id: string }).id).toBe((b.body as { id: string }).id);
     expect(await w.count('tickets', { 'origin.kind': 'SPLIT' })).toBe(1);
+  });
+
+  describe('to another product (ADR-0095 §10)', () => {
+    /** What the agent writes as the reason: an internal note in both tickets, never echoed by a problem, an event or the audit trail. */
+    const SECRET_REASON = 'Canary reason: the customer asks about the other product';
+    const toB = (extra: object = {}) => ({ productId: w.productB, reason: SECRET_REASON, ...extra });
+    const splitTo = (ticketId: string, messageId: string, body: object, who = w.agent(w.ada)): request.Test => split(ticketId, messageId, who).send(body);
+    /** The problem of a refusal, asserting it carries no value of the request (golden rule 7). */
+    const refused = (res: request.Response, ...values: string[]) => {
+      const text = JSON.stringify(res.body);
+      for (const value of [SECRET_REASON, SECRET_NOTE, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, w.productB, ...values]) expect(text, value).not.toContain(value);
+      return w.problem(res);
+    };
+    const connectMailboxOf = async (productId: string, mode: 'ACTIVE' | 'READ_ONLY' = 'ACTIVE'): Promise<void> => {
+      const ctx = w.app.get<DomainContextFactory>(DOMAIN_CONTEXT_FACTORY).create({ actor: admin });
+      const mailbox = expectOk(SupportMailbox.register({ address: 'soporte-b@acme.example.com', aliases: [], productId }, ctx));
+      mailbox.connect('v1.sealed' as SealedSecret, ctx);
+      if (mode === 'READ_ONLY') expectOk(mailbox.update({ mode: 'READ_ONLY' }, ctx));
+      expectOk(await w.app.get<SupportMailboxRepository>(SUPPORT_MAILBOX_REPOSITORY).save(mailbox));
+    };
+    const clearMailboxes = async (): Promise<void> => {
+      await w.connection.collection('support_mailboxes').deleteMany({});
+      await w.app.get<Connection>(DIRECTORY_CONNECTION).collection('mailbox_addresses').deleteMany({});
+    };
+    afterEach(clearMailboxes); // a connected mailbox outlives the world's per-test cleanup, even after a failed assertion
+    const asEmailTicket = (ticketId: string) => w.connection.collection('tickets').updateOne({ _id: toBinary(ticketId) }, { $set: { source: 'EMAIL' } });
+    const notesOf = async (ticketId: string) => (await w.connection.collection('messages').find({ ticketId: toBinary(ticketId), visibility: 'INTERNAL' }).toArray()).map((note) => (note['pii'] as { body?: string } | undefined)?.body);
+
+    it('opens the new ticket in the destination with a copy of the message and the reason as a note in both tickets: 201 with its number there', async () => {
+      const { ticketId, second } = await thread();
+      const res = await splitTo(ticketId, second, toB()).expect(201);
+      const { id } = ticketOpenedSchema.parse(res.body);
+      expect(res.body).toMatchObject({ number: 'BBB-1' });
+      expect(await w.stored(id)).toMatchObject({ productId: toBinary(w.productB), statusCategory: 'NEW', messageCount: 2, assigneeId: null, origin: { kind: 'SPLIT', ticketId: toBinary(ticketId), messageId: toBinary(second) } });
+      const copy = await w.connection.collection('messages').findOne({ ticketId: toBinary(id), visibility: 'PUBLIC' });
+      expect(copy).toMatchObject({ author: { type: 'CONTACT' }, pii: { body: SECRET_BODY }, copiedFrom: { ticketId: toBinary(ticketId), messageId: toBinary(second) } });
+      expect(await notesOf(id)).toEqual([SECRET_REASON]);
+      expect(await notesOf(ticketId)).toEqual([SECRET_NOTE, SECRET_REASON]);
+      expect(await w.stored(ticketId)).toMatchObject({ productId: toBinary(w.productA), state: 'PRODUCT' }); // alive in its product, not MOVED
+      await w.dispatcher.drain();
+      expect(await w.count('outbox', { type: 'ticketing.ticket-moved-to-product' })).toBe(0);
+      const everything = JSON.stringify([await w.connection.collection('outbox').find({}).toArray(), await w.connection.collection('audit_entries').find({}).toArray()]);
+      for (const secret of [SECRET_REASON, SECRET_BODY, SECRET_NOTE, SECRET_EMAIL, SECRET_NAME]) expect(everything, secret).not.toContain(secret);
+    });
+
+    it('is today\'s split with the ticket\'s own product: no reason needed, in that product, the original untouched', async () => {
+      const { ticketId, second } = await thread();
+      const before = await w.stored(ticketId);
+      const res = await splitTo(ticketId, second, { productId: w.productA }).expect(201);
+      expect(res.body).toMatchObject({ number: 'AAA-2' });
+      expect(await w.stored((res.body as { id: string }).id)).toMatchObject({ productId: toBinary(w.productA), messageCount: 1 });
+      expect(await w.stored(ticketId)).toEqual(before);
+    });
+
+    it('is idempotent: the same split again answers the first ticket with 200, whatever product it names', async () => {
+      const { ticketId, second } = await thread();
+      const first = (await splitTo(ticketId, second, toB()).expect(201)).body as { id: string; number: string };
+      expect((await splitTo(ticketId, second, toB()).expect(200)).body).toEqual(first);
+      expect((await split(ticketId, second, w.agent(w.ada)).expect(200)).body).toEqual(first);
+      expect(await w.count('tickets', { productId: toBinary(w.productB) })).toBe(1);
+    });
+
+    it('is the owner help desk\'s: a supervisor outside it gets 403 SPLIT_NOT_ALLOWED, though it may split within the product', async () => {
+      const { ticketId, second } = await thread();
+      expect(refused(await splitTo(ticketId, second, toB(), w.agent(w.sam)).expect(403))).toMatchObject({ code: 'SPLIT_NOT_ALLOWED' });
+      expect(await w.count('tickets')).toBe(1);
+    });
+
+    it('refuses a destination that is no product of the organization (404) or takes no tickets (409), never naming it', async () => {
+      const { ticketId, second } = await thread();
+      expect(refused(await splitTo(ticketId, second, toB({ productId: UNKNOWN })).expect(404), UNKNOWN)).toMatchObject({ code: 'PRODUCT_NOT_FOUND' });
+      expect(refused(await splitTo(ticketId, second, toB({ productId: w.productEmpty })).expect(409), w.productEmpty)).toMatchObject({ code: 'PRODUCT_NOT_ACCEPTING_TICKETS' });
+      expect(await w.count('tickets')).toBe(1);
+    });
+
+    it('needs a reason with another product: 422 INVALID_TICKET_DATA (reason) without one, and 422 VALIDATION_FAILED for a field outside the contract', async () => {
+      const { ticketId, second } = await thread();
+      expect(refused(await splitTo(ticketId, second, { productId: w.productB }).expect(422))).toMatchObject({ code: 'INVALID_TICKET_DATA', field: 'reason' });
+      expect(refused(await splitTo(ticketId, second, toB({ ownerTeamId: UNKNOWN })).expect(422), UNKNOWN)).toMatchObject({ code: 'VALIDATION_FAILED' });
+      expect(await w.count('tickets')).toBe(1);
+    });
+
+    it('refuses an e-mail ticket to a product without a usable mailbox, a READ_ONLY one too: 409 TICKET_NOT_MOVABLE (DESTINATION_HAS_NO_MAILBOX), 201 once it has one', async () => {
+      await clearMailboxes();
+      const { ticketId, second } = await thread();
+      await asEmailTicket(ticketId);
+      expect(refused(await splitTo(ticketId, second, toB()).expect(409))).toMatchObject({ code: 'TICKET_NOT_MOVABLE', reason: 'DESTINATION_HAS_NO_MAILBOX' });
+      await connectMailboxOf(w.productB, 'READ_ONLY');
+      expect(refused(await splitTo(ticketId, second, toB()).expect(409))).toMatchObject({ code: 'TICKET_NOT_MOVABLE', reason: 'DESTINATION_HAS_NO_MAILBOX' });
+      expect(await w.count('tickets')).toBe(1);
+      await clearMailboxes();
+      await connectMailboxOf(w.productB);
+      expect((await splitTo(ticketId, second, toB()).expect(201)).body).toMatchObject({ number: 'BBB-1' });
+    });
   });
 });

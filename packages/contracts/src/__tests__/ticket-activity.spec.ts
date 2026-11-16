@@ -25,6 +25,9 @@ const base = { id: EVENT, occurredAt: '2026-10-18T16:40:00.000Z', actor: { type:
 const valid: Record<string, Record<string, unknown>> = {
   TICKET_OPENED: { source: 'EMAIL', contactId: CONTACT, originKind: null, originTicketId: null },
   TICKET_SPLIT: { newTicketId: TICKET, messageId: MESSAGE },
+  // ADR-0095 §8: a move, on each ticket, by the other ticket and its product.
+  TICKET_MOVED_TO_PRODUCT: { toTicketId: TICKET, toProductId: PRODUCT },
+  TICKET_MOVED_FROM_PRODUCT: { fromTicketId: TICKET, fromProductId: PRODUCT },
   STATUS_CHANGED: { fromStatusId: STATUS, toStatusId: OTHER_STATUS, fromCategory: 'NEW', toCategory: 'OPEN' },
   TICKET_ASSIGNED: { fromAgentId: null, toAgentId: AGENT },
   TICKET_UNASSIGNED: { fromAgentId: AGENT },
@@ -105,6 +108,12 @@ describe('ticketActivityEntrySchema (ADR-0067)', () => {
     expect(ticketActivityEntrySchema.parse(entry('TICKET_OPENED', { originKind: 'SPLIT', originTicketId: TICKET }))).toMatchObject({ originKind: 'SPLIT', originTicketId: TICKET });
   });
 
+  // ADR-0095 §3, §8: the origin of a move is discarded as MOVED, and the ticket it opened says it came from a move.
+  it('keeps a discard by a move and the origin of a ticket opened by one', () => {
+    expect(ticketActivityEntrySchema.parse(entry('TICKET_DISCARDED', { reason: 'MOVED' }))).toMatchObject({ reason: 'MOVED' });
+    expect(ticketActivityEntrySchema.parse(entry('TICKET_OPENED', { originKind: 'MOVE', originTicketId: TICKET }))).toMatchObject({ originKind: 'MOVE', originTicketId: TICKET });
+  });
+
   // A response schema is an allowlist: whatever the use case hands over by mistake never leaves.
   // ADR-0078 §2: «Importado desde Zendesk #12345»: the help desk by a closed set and the number it had there, never the stored key.
   it('tells an imported ticket by where it came from and its number there', () => {
@@ -171,6 +180,14 @@ describe('ticketActivityPageSchema and its query', () => {
     const page = { items: [entry('TICKET_LINKED'), entry('SUBJECT_CHANGED')], nextCursor: 'abc' };
     expect(ticketActivityPageSchema.parse(page)).toEqual(page);
     expect(ticketActivityPageSchema.parse({ items: [], nextCursor: null }).nextCursor).toBeNull();
+  });
+
+  // ADR-0095 §5, §8: «Movido a XYZ-12», «Dividido desde ABC-77»: the numbers of the tickets the page names, read when the page is read (events carry ids only).
+  it('names the numbers of the tickets its entries link to, and nothing else of them', () => {
+    const page = { items: [entry('TICKET_MOVED_TO_PRODUCT')], nextCursor: null, ticketNumbers: [{ ticketId: TICKET, number: 'XYZ-12' }] };
+    expect(ticketActivityPageSchema.parse(page)).toEqual(page);
+    expect(ticketActivityPageSchema.parse({ ...page, ticketNumbers: [{ ticketId: TICKET, number: 'XYZ-12', subject: 'Refund' }] }).ticketNumbers).toEqual([{ ticketId: TICKET, number: 'XYZ-12' }]);
+    expect(ticketActivityPageSchema.safeParse({ ...page, ticketNumbers: [{ ticketId: 'XYZ-12', number: 'XYZ-12' }] }).success).toBe(false);
   });
 
   it('takes only a limit of 1 to 100 and a cursor', () => {

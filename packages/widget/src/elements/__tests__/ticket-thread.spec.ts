@@ -219,6 +219,22 @@ describe('<tasuke-ticket-thread>', () => {
     expect(text(shadow(element).querySelector('[part~="reply"] [role="alert"]'))).toContain('Esta conversación ya no recibe mensajes');
   });
 
+  // ADR-0095 section 7: the fixed text never names the new request or its product.
+  it('keeps the text and says the request moved to another support team when it was moved to another product', async () => {
+    stubApi({
+      [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView()),
+      [`POST /v1/tickets/${ids.a}/messages`]: respond.problem(409, 'CONVERSATION_CLOSED', { reason: 'MOVED' }),
+    });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    await write(element, 'Hola?');
+    reply(element).send.click();
+    await settle(element);
+    expect(reply(element).box.value).toBe('Hola?');
+    expect(text(shadow(element).querySelector('[part~="reply"] [role="alert"]'))).toBe(
+      'Esta consulta pasó a otro equipo de soporte y ya no recibe mensajes. Tu texto sigue aquí: envíalo desde el producto que corresponde.',
+    );
+  });
+
   it('shows Tasu searching for a request it cannot find', async () => {
     stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.problem(404, 'TICKET_NOT_FOUND') });
     const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });

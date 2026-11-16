@@ -107,7 +107,54 @@ describe('GetTicketActivity (ADR-0067 §4, §7)', () => {
     expect(first.items).toEqual([lines[2], lines[1]]);
     expect(first.nextCursor).toEqual(expect.any(String));
     const second = expectOk(await query().execute({ actor: helpDesk, ticketId, limit: 2, cursor: first.nextCursor ?? '' }));
-    expect(second).toEqual({ items: [lines[0]], nextCursor: null });
+    expect(second).toEqual({ items: [lines[0]], nextCursor: null, ticketNumbers: [] });
+  });
+
+  // ADR-0095 §5, §8: «Movido a XYZ-12», «Dividido desde IBU-3»: events carry ids only, so the page names the numbers of the tickets its lines link to, read now.
+  it('names the number of every ticket its moves, splits and origins link to, even of another product the reader cannot open', async () => {
+    const contexts = new DefaultDomainContextFactory(new FakeClock(AT), ids);
+    const other = (prefix: string, sequence: number, productId: string) =>
+      expectOk(
+        Ticket.open(
+          {
+            number: expectOk(TicketNumber.of(prefix, sequence)),
+            productId,
+            ownerTeamId: SPECIALISTS,
+            statusId: STATUS,
+            workflowVersion: 1,
+            source: 'EMAIL',
+            priority: 'NORMAL',
+            topicId: null,
+            contactId: JANE,
+            contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
+            firstMessageId: ids.next(),
+            firstMessageBody: 'Help',
+          },
+          contexts.create({ actor: customer }),
+        ),
+      );
+    const [moved, split, origin] = [other('XYZ', 12, OTHER_PRODUCT), other('IBU', 9, PRODUCT), other('IBU', 3, PRODUCT)];
+    for (const ticket of [moved, split, origin]) expectOk(await tickets.save(ticket));
+    const missing = '00000000-0000-7000-8000-00000000eeee';
+    await activity.append([
+      line({ type: 'TICKET_OPENED', source: 'EMAIL', contactId: JANE, originKind: 'SPLIT', originTicketId: origin.id }),
+      line({ type: 'TICKET_SPLIT', newTicketId: split.id, messageId: ids.next() }),
+      line({ type: 'TICKET_SPLIT', newTicketId: missing, messageId: ids.next() }),
+      line({ type: 'TICKET_MOVED_TO_PRODUCT', toTicketId: moved.id, toProductId: OTHER_PRODUCT }),
+      line({ type: 'SUBJECT_CHANGED' }),
+    ]);
+
+    const page = expectOk(await query().execute({ actor: agent(ADA, 'AGENT', [HELP_DESK]), ticketId }));
+    expect([...(page.ticketNumbers ?? [])].sort((a, b) => a.number.localeCompare(b.number))).toEqual([
+      { ticketId: origin.id, number: 'IBU-3' },
+      { ticketId: split.id, number: 'IBU-9' },
+      { ticketId: moved.id, number: 'XYZ-12' },
+    ]);
+  });
+
+  it('names the ticket a move came from on the history of the new one', async () => {
+    await activity.append([line({ type: 'TICKET_MOVED_FROM_PRODUCT', fromTicketId: ticketId, fromProductId: OTHER_PRODUCT })]);
+    expect(expectOk(await query().execute({ actor: agent(ADA, 'AGENT', [HELP_DESK]), ticketId })).ticketNumbers).toEqual([{ ticketId, number: 'IBU-7' }]);
   });
 
   it('finds the ticket by any spelling of its id', async () => {

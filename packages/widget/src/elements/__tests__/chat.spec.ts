@@ -211,6 +211,22 @@ describe('the chat composer (ADR-0107 point 16)', () => {
     expect(text(root(element).querySelector('[part~="composer"] [role="alert"]'))).toContain('Esta conversación ya no recibe mensajes');
   });
 
+  // ADR-0095 section 7: a request moved to another product refuses the reply with a fixed text of its own.
+  it('keeps the text of a reply to a request moved to another product and says it moved to another support team', async () => {
+    stubApi({
+      [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView()),
+      [`POST /v1/tickets/${ids.a}/messages`]: respond.problem(409, 'CONVERSATION_CLOSED', { reason: 'MOVED' }),
+    });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a, variant: 'chat' });
+    await write(element, 'Hola?');
+    composer(element).send.click();
+    await settle(element);
+    expect(composer(element).box.value).toBe('Hola?');
+    expect(text(root(element).querySelector('[part~="composer"] [role="alert"]'))).toBe(
+      'Esta consulta pasó a otro equipo de soporte y ya no recibe mensajes. Tu texto sigue aquí: envíalo desde el producto que corresponde.',
+    );
+  });
+
   it('says on a closed request that writing opens a follow-up, and follows the reply there (ADR-0035)', async () => {
     stubApi({
       [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView({ statusCategory: 'CLOSED' })),

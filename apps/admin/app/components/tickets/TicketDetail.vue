@@ -16,7 +16,6 @@ import { pushToast } from '../../utils/toasts';
 import { transitionsFrom } from '../../utils/transitions';
 import type { WorkflowVersions } from '../../utils/workflow-versions';
 import UiButton from '../ui/UiButton.vue';
-import UiDialog from '../ui/UiDialog.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiState from '../ui/UiState.vue';
 import UiNotice from '../ui/UiNotice.vue';
@@ -43,6 +42,11 @@ import EscalationsPanel from '../escalations/EscalationsPanel.vue';
 import RelatedTicketsSection from './RelatedTicketsSection.vue';
 import CommonReplyDialog from './CommonReplyDialog.vue';
 import { canRelateTickets } from '../../utils/ticket-relations';
+import { canMoveTicket, moveNoteChoices } from '../../utils/ticket-move';
+import { useMoveDestinations } from '../../composables/useMoveDestinations';
+import type { MoveTicketToProductRequest, SplitTicketRequest } from '@tasuke/sdk';
+import MoveToProductDialog from './MoveToProductDialog.vue';
+import SplitMessageDialog from './SplitMessageDialog.vue';
 import { asksDependencyConfirmation, canOpenInternalRequest, openDependencyLines, openerName } from '../../utils/internal-requests';
 import { CUSTOMER_TAB, NOTICE_HASH, hashOfTab, requestHash, tabOfHash, waitsOnThisSide } from '../../utils/conversation-tabs';
 import type { OpenDependencyLine } from '../../utils/internal-requests';
@@ -83,13 +87,33 @@ const composerAsked = ref<Composing>();
 const splitting = ref<string>();
 const splittingFor = ref<string>();
 const confirmingSplit = ref(false);
-async function confirmSplit(): Promise<void> {
-  const messageId = splitting.value;
-  const forTicket = splittingFor.value;
+/**
+ * ADR-0095 section 10: the split of always (no request) closes the dialog and says its outcome in a toast. A split into another product keeps the dialog open until the API
+ * answers: a refusal is said there with what was typed kept, and a split that went through announces the new number and stays on this ticket, which only gains the reason note
+ * and the «Dividido a» mark (the agent may not be able to open the new one, ADR-0017).
+ */
+const splitRefusal = ref<{ code: string; reason?: string }>();
+const splitDestinations = useMoveDestinations();
+const closeSplit = (): void => {
   confirmingSplit.value = false;
-  if (messageId !== undefined && forTicket === props.ticketId) await store.split(messageId);
   splitting.value = undefined;
   splittingFor.value = undefined;
+};
+async function confirmSplit(request: SplitTicketRequest | undefined): Promise<void> {
+  const messageId = splitting.value;
+  const forTicket = splittingFor.value;
+  if (messageId === undefined || forTicket !== props.ticketId) return closeSplit();
+  if (request === undefined) {
+    confirmingSplit.value = false;
+    await store.split(messageId);
+    if (forTicket === props.ticketId) closeSplit();
+    return;
+  }
+  splitRefusal.value = undefined;
+  const outcome = await store.splitToProduct(messageId, request);
+  if (forTicket !== props.ticketId) return;
+  if (outcome.split) closeSplit();
+  else splitRefusal.value = outcome.refusal;
 }
 /** Linking the customer of the open ticket to a company: the dialog belongs to the ticket it was opened on. */
 const linkingCompany = ref(false);
@@ -159,7 +183,11 @@ const removeTag = (tagId: string): Promise<boolean> => store.changeTags({ add: [
 const askSplit = (messageId: string): void => {
   splitting.value = messageId;
   splittingFor.value = props.ticketId;
+  splitRefusal.value = undefined;
   confirmingSplit.value = true;
+  // Another product is the owner help desk's choice (ADR-0095 section 10); anyone else who may split has the split of always only.
+  const current = ticket.value;
+  if (splitToOtherProduct.value && current !== undefined) void splitDestinations.read(current.productId);
 };
 
 /**
@@ -347,7 +375,42 @@ const canLink = computed(() => ticket.value !== undefined && canLinkTicket(props
 const related = useTemplateRef<{ openRelate: () => Promise<void> }>('related');
 const relatedCount = ref(0);
 const ownerHelpDesk = computed(() => capabilities.value?.escalate === true);
+/** ADR-0095 section 10: the split into another product is the owner help desk's, never on a closed ticket (a closed original takes no note; the API refuses it). */
+const splitToOtherProduct = computed(() => ownerHelpDesk.value && ticket.value?.statusCategory !== 'CLOSED');
 const canRelate = computed(() => ticket.value !== undefined && canRelateTickets(ownerHelpDesk.value, ticket.value));
+/**
+ * «Mover a otro producto» (ADR-0095 section 9): the owner help desk, on a ticket still being worked. The destinations are read when the dialog opens; the dialog belongs to the
+ * ticket it was opened on. A move that went through announces the new number and reads this ticket again, now discarded as moved with «Movido a» in its header; the agent
+ * may not be able to open the new ticket (ADR-0017), so the panel stays here. A refusal is said in the dialog, with what was typed kept.
+ */
+const canMove = computed(() => ticket.value !== undefined && canMoveTicket(ownerHelpDesk.value, ticket.value));
+const moving = ref(false);
+const moveRefusal = ref<{ code: string; reason?: string }>();
+const moveDestinations = useMoveDestinations();
+const moveNotes = computed(() => (ticket.value === undefined ? [] : moveNoteChoices(ticket.value.messages, (id) => props.lookup.agentName(id))));
+function openMove(): void {
+  const current = ticket.value;
+  if (current === undefined) return;
+  moveRefusal.value = undefined;
+  moving.value = true;
+  void moveDestinations.read(current.productId);
+}
+async function moveTicket(request: MoveTicketToProductRequest): Promise<void> {
+  const forTicket = props.ticketId;
+  moveRefusal.value = undefined;
+  const outcome = await store.moveToProduct(request);
+  if (forTicket !== props.ticketId) return;
+  if (outcome.moved) {
+    moving.value = false;
+    activityRevision.value += 1;
+  } else {
+    moveRefusal.value = outcome.refusal;
+  }
+}
+watch(
+  () => props.ticketId,
+  () => (moving.value = false),
+);
 /** A relation changed: the history of the ticket has a new fact. */
 const relationChanged = (): void => {
   activityRevision.value += 1;
@@ -553,6 +616,8 @@ const onTouchEnd = (event: TouchEvent): void => {
         :can-open-internal-request="canOpenRequest"
         @reply-related="replyingRelated = true"
         @open-internal-request="internalRequests?.openRequest()"
+        :can-move="canMove"
+        @move="openMove"
       />
       <!-- ADR-0068: «Ampliar» / «Reducir», a word that says what pressing it does; only on a wide screen, so the one-row bar of a phone does not grow. -->
       <UiButton
@@ -796,7 +861,7 @@ const onTouchEnd = (event: TouchEvent): void => {
           :revision="activityRevision"
           :automation-rule-name="automationRuleName"
         >
-          <template #default="{ facts }">
+          <template #default="{ facts, ticketNumber }">
             <TicketMessages
               :ticket-id="ticket.id"
               :product-id="ticket.productId"
@@ -810,6 +875,7 @@ const onTouchEnd = (event: TouchEvent): void => {
               :can-reply="capabilities.reply"
               :reply-busy="replyBusy"
               :facts="facts"
+              :ticket-number="ticketNumber"
               :contact-id="ticket.contact.contactId"
               :automation-rule-name="automationRuleName"
               :requester-agent-name="requesterAgentName"
@@ -916,6 +982,19 @@ const onTouchEnd = (event: TouchEvent): void => {
         @sent="commonReplySent"
         @close="replyingRelated = false"
       />
+      <MoveToProductDialog
+        :key="`move-${ticketId}`"
+        :open="moving"
+        :number="ticket.number"
+        :destinations="moveDestinations.destinations.value"
+        :status="moveDestinations.status.value"
+        :notes="moveNotes"
+        :busy="store.state.busy"
+        :refusal="moveRefusal"
+        @submit="moveTicket"
+        @retry="moveDestinations.read(ticket.productId)"
+        @close="moving = false"
+      />
       <TopicDialog
         :key="`topic-${ticketId}`"
         :open="changingTopic"
@@ -964,27 +1043,18 @@ const onTouchEnd = (event: TouchEvent): void => {
         @confirm="confirmResolve"
         @close="cancelResolve"
       />
-      <UiDialog
+      <SplitMessageDialog
+        :key="`split-${ticketId}`"
         :open="confirmingSplit"
-        :title="t('tickets.message.splitTitle')"
-        @close="confirmingSplit = false"
-      >
-        <p>{{ t('tickets.message.splitText') }}</p>
-        <template #footer>
-          <UiButton
-            variant="quiet"
-            @click="confirmingSplit = false"
-          >
-            {{ t('common.cancel') }}
-          </UiButton>
-          <UiButton
-            data-part="confirm-split"
-            @click="confirmSplit"
-          >
-            {{ t('tickets.message.splitConfirm') }}
-          </UiButton>
-        </template>
-      </UiDialog>
+        :choose-product="splitToOtherProduct"
+        :destinations="splitDestinations.destinations.value"
+        :status="splitDestinations.status.value"
+        :busy="store.state.busy"
+        :refusal="splitRefusal"
+        @submit="confirmSplit"
+        @retry="splitDestinations.read(ticket.productId)"
+        @close="closeSplit"
+      />
     </template>
   </section>
 </template>

@@ -6,7 +6,7 @@ import type { MarkdownBodyRejection } from '../../shared/kernel/message-body.js'
 /** A field of a ticket that the model refuses. Only its name travels: the value may be personal data. */
 export type TicketField =
   | 'number' | 'productId' | 'ownerTeamId' | 'statusId' | 'workflowVersion' | 'priority' | 'topicId' | 'source' | 'externalId' | 'contactId' | 'contact' | 'assigneeId' | 'messageId' | 'statusCategory' | 'reason' | 'origin' | 'subject' | 'companyId' | 'includeOtherOpenTickets'
-  | 'importedFrom' | 'createdAt' | 'statusChangedAt' | 'lastMessageAt' | 'messageCount' | 'ticketIds' | 'mainTicketId' | 'tagIds';
+  | 'importedFrom' | 'createdAt' | 'statusChangedAt' | 'lastMessageAt' | 'messageCount' | 'ticketIds' | 'mainTicketId' | 'tagIds' | 'movedToTicketId' | 'noteIds';
 
 export class InvalidTicketDataError extends DomainError {
   readonly code = 'INVALID_TICKET_DATA';
@@ -21,9 +21,15 @@ export class InvalidTicketDataError extends DomainError {
  */
 export class TicketAlreadyExistsError extends DomainError {
   readonly code = 'TICKET_ALREADY_EXISTS';
-  constructor(readonly reason: 'EXTERNAL_ID' | 'FOLLOW_UP' | 'SPLIT') {
+  constructor(readonly reason: 'EXTERNAL_ID' | 'FOLLOW_UP' | 'SPLIT' | 'MOVE') {
     super(
-      reason === 'EXTERNAL_ID' ? 'A ticket already exists for that external id' : reason === 'FOLLOW_UP' ? 'A follow-up ticket already exists for that ticket' : 'A ticket already exists for that message',
+      reason === 'EXTERNAL_ID'
+        ? 'A ticket already exists for that external id'
+        : reason === 'FOLLOW_UP'
+          ? 'A follow-up ticket already exists for that ticket'
+          : reason === 'SPLIT'
+            ? 'A ticket already exists for that message'
+            : 'The ticket was already moved to another product',
     );
   }
 }
@@ -31,7 +37,7 @@ export class TicketAlreadyExistsError extends DomainError {
 export class InvalidMessageDataError extends DomainError {
   readonly code = 'INVALID_MESSAGE_DATA';
   /** Only the name of the field: the body is whatever a person typed. */
-  constructor(readonly field: 'body' | 'ticketId' | 'productId' | 'authorId' | 'messageId' | 'sendAt' | 'attachmentIds' | 'email' | 'visibility' | 'author' | 'createdAt' | 'externalId' | 'knownMessageIds' | 'writtenByAgentId') {
+  constructor(readonly field: 'body' | 'ticketId' | 'productId' | 'authorId' | 'messageId' | 'sendAt' | 'attachmentIds' | 'email' | 'visibility' | 'author' | 'createdAt' | 'externalId' | 'knownMessageIds' | 'writtenByAgentId' | 'copiedFrom') {
     super(`Invalid message data: ${field}`, { problemField: { field } });
   }
 }
@@ -140,7 +146,34 @@ export class TransitionValidationFailedError extends DomainError {
 export class TicketNotDiscardableError extends DomainError {
   readonly code = 'TICKET_NOT_DISCARDABLE';
   constructor(readonly reason: 'NOT_NEW' | 'HAS_PUBLIC_REPLY' | 'ALREADY_DISCARDED' | 'PENDING_TRIAGE') {
-    super(`The ticket cannot be discarded: ${reason}`);
+    super(`The ticket cannot be discarded: ${reason}`, { problemField: { reason } });
+  }
+}
+
+/**
+ * ADR-0095 §2: a ticket moves to another product only while it is open work, in a status of category NEW, OPEN, WAITING_CUSTOMER or ON_HOLD. A ticket in triage
+ * is classified into the right product instead (`PENDING_TRIAGE`), a discarded one is out of the work (`DISCARDED`, a moved one too) and a SOLVED or CLOSED one
+ * is a finished case (`SOLVED`, `CLOSED`). The use case adds what the ticket alone does not know: the destination is its own product (`SAME_PRODUCT`), it has an
+ * open escalation as origin or linked (`OPEN_ESCALATIONS`, ADR-0066), a public reply is still on its way (`REPLY_PENDING`: SCHEDULED or SENDING, or a common
+ * reply in preparation, ADR-0076 §4), or it is an e-mail ticket and the destination has no connected mailbox (`DESTINATION_HAS_NO_MAILBOX`). A fixed code, never a value.
+ */
+export type TicketNotMovableReason = 'PENDING_TRIAGE' | 'DISCARDED' | 'SOLVED' | 'CLOSED' | 'SAME_PRODUCT' | 'OPEN_ESCALATIONS' | 'REPLY_PENDING' | 'DESTINATION_HAS_NO_MAILBOX';
+
+export class TicketNotMovableError extends DomainError {
+  readonly code = 'TICKET_NOT_MOVABLE';
+  constructor(readonly reason: TicketNotMovableReason) {
+    super(`The ticket cannot be moved to another product: ${reason}`, { problemField: { reason } }); // ADR-0095 §9: the Problem names the reason
+  }
+}
+
+/**
+ * ADR-0095 §2: only a member of the help desk that owns the ticket, with at least AGENT in its product, moves it to another product (the ones who reply and
+ * discard). Whoever sees the ticket without being one (a SUPERVISOR or PRODUCT_ADMIN outside the team, the customer) is refused; whoever does not see it is told it does not exist.
+ */
+export class TicketMoveNotAllowedError extends DomainError {
+  readonly code = 'TICKET_MOVE_NOT_ALLOWED';
+  constructor() {
+    super('Only the help desk that owns the ticket may move it to another product');
   }
 }
 
@@ -172,11 +205,13 @@ export class MessageNotSplittableError extends DomainError {
  * What a customer who writes on a conversation that cannot take messages is told (ADR-0035 section 3): the ticket was DISCARDED, or the follow-up chain of
  * a CLOSED ticket ends in a discarded one. The message is NOT stored (the customer still has the text, and the widget offers a new conversation) and nothing
  * here says why or even that it was discarded: confirming a discard to the sender of spam is what ADR-0024 avoids. Fixed words, no id, no reason, no date.
+ * The one exception is a ticket moved to another product (ADR-0095 section 7): the Problem names the reason `MOVED`, a fixed code, so the widget can say the
+ * case went to another support team; never the ticket it became, its number or its product.
  */
 export class ConversationClosedError extends DomainError {
   readonly code = 'CONVERSATION_CLOSED';
-  constructor() {
-    super('This conversation can no longer receive messages');
+  constructor(reason?: 'MOVED') {
+    super('This conversation can no longer receive messages', reason === undefined ? undefined : { problemField: { reason } });
   }
 }
 
@@ -191,11 +226,14 @@ export class TicketNotReopenableError extends DomainError {
   }
 }
 
-/** Only a discarded ticket is restored (`NOT_DISCARDED`), and only within 30 days of the discard (`WINDOW_EXPIRED`, ADR-0024). */
+/**
+ * Only a discarded ticket is restored (`NOT_DISCARDED`), and only within 30 days of the discard (`WINDOW_EXPIRED`, ADR-0024). A ticket moved to another product
+ * never is (`MOVED`, ADR-0095 §3): its case lives on in the ticket it became, and there are never two live tickets for one case.
+ */
 export class TicketNotRestorableError extends DomainError {
   readonly code = 'TICKET_NOT_RESTORABLE';
-  constructor(readonly reason: 'NOT_DISCARDED' | 'WINDOW_EXPIRED' | 'DISCARDED_FROM_TRIAGE') {
-    super(`The ticket cannot be restored: ${reason}`);
+  constructor(readonly reason: 'NOT_DISCARDED' | 'WINDOW_EXPIRED' | 'DISCARDED_FROM_TRIAGE' | 'MOVED') {
+    super(`The ticket cannot be restored: ${reason}`, { problemField: { reason } });
   }
 }
 
@@ -338,8 +376,8 @@ export class TicketTagLimitReachedError extends DomainError {
 
 export class ProductNotAcceptingTicketsError extends DomainError {
   readonly code = 'PRODUCT_NOT_ACCEPTING_TICKETS';
-  constructor(productId: string) {
-    super(`Product ${productId} does not take tickets`);
+  constructor() {
+    super('The product does not take tickets'); // ADR-0095 §9: a move names the destination it typed, and no error repeats a value of the request
   }
 }
 

@@ -15,6 +15,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
+import { EmailConversation } from '../../domain/email-conversation.js';
 import { Message } from '../../domain/message.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
@@ -30,6 +31,8 @@ const RULE = '00000000-0000-7000-8000-0000000000d1';
 const OTHER_RULE = '00000000-0000-7000-8000-0000000000d2';
 const ESCALATION_RULE = '00000000-0000-7000-8000-0000000000d3';
 const OTHER_ESCALATION_RULE = '00000000-0000-7000-8000-0000000000d4';
+const MOVE_RULE = '00000000-0000-7000-8000-0000000000d5';
+const MAILBOX = '00000000-0000-7000-8000-0000000000e9';
 const SOLVED_STATUS = '00000000-0000-7000-8000-0000000000c2';
 const WINDOW = '00000000-0000-7000-8000-0000000000e1';
 const KEY = '00000000-0000-7000-8000-0000000000f1';
@@ -43,6 +46,7 @@ class FakeTemplates implements AutomationNoticeTemplateDirectory {
     [OTHER_RULE, 'Tu consulta {{ticket.number}} sigue abierta.'],
     [ESCALATION_RULE, 'Hola {{contact.firstName}}: otro equipo revisa {{ticket.number}}.'],
     [OTHER_ESCALATION_RULE, 'Otro equipo sigue con {{ticket.number}}.'],
+    [MOVE_RULE, 'Hola {{contact.firstName}}: tu consulta {{ticket.previousNumber}} es ahora {{ticket.number}}.'],
   ]);
   /** The rules whose trigger is «escalation created». */
   readonly onEscalation = new Set<string>([ESCALATION_RULE, OTHER_ESCALATION_RULE]);
@@ -62,6 +66,7 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
   let templates: FakeTemplates;
   let quota: InMemorySystemNoticeQuota;
   let escalations: FakeOpenEscalationsReader;
+  let conversations: InMemoryEmailConversationRepository;
   let send: SendSystemNotice;
   let number = 3000;
   const clock = new FakeClock(new Date('2026-10-24T12:00:00.000Z'));
@@ -72,7 +77,7 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
   beforeEach(() => {
     tickets = new InMemoryTicketRepository();
     messages = new InMemoryMessageRepository();
-    const conversations = new InMemoryEmailConversationRepository();
+    conversations = new InMemoryEmailConversationRepository();
     const settings = new FakeReplySettingsDirectory();
     settings.set(PRODUCT, 'Acme', { escalationNotice: { enabled: true, template: 'Hola {{contact.firstName}}: otro equipo revisa {{ticket.number}}.' } });
     const teams = new FakeTeamDirectory();
@@ -129,6 +134,48 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
     expect(channel.handed).toHaveLength(1);
     await run(opened.ticketId, RULE, LATER_KEY); // another event of the rule: another notice
     expect(channel.handed).toHaveLength(2);
+  });
+
+  /**
+   * ADR-0095 sections 6 and 10: a move or a split into another product opens the ticket with copies, which keep no e-mail facts of their own; the sender check
+   * is the copied conversation's, and the notice may name the number of the ticket it came from.
+   */
+  describe('on a ticket a move or a split into another product opened', () => {
+    const openedFrom = async (kind: 'MOVE' | 'SPLIT', conversation: boolean | 'unauthenticated' = true): Promise<{ origin: { ticketId: string; number: string }; ticketId: string; number: string }> => {
+      const origin = await openTicket();
+      const [opening] = await messages.findByTicket(origin.ticketId);
+      number += 1;
+      const firstMessageId = ids.next();
+      const opened = expectOk(Ticket.open({
+        source: 'EMAIL', contactId: JANE, contact: { displayName: 'Jane Doe', email: 'jane@example.org', companyId: null }, firstMessageId, firstMessageBody: BODY,
+        number: expectOk(TicketNumber.of('ABC', number)), productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1,
+        ...(kind === 'SPLIT' ? { origin: { kind: 'SPLIT' as const, ticketId: origin.ticketId, messageId: (opening as Message).id } } : {}),
+      }, system()));
+      const ticket = kind === 'MOVE' ? Ticket.fromSnapshot({ ...opened.toSnapshot(), origin: { kind: 'MOVE', ticketId: origin.ticketId } }) : opened;
+      expectOk(await tickets.save(ticket));
+      expectOk(await messages.save(expectOk(Message.copyOf(opening as Message, { ticketId: ticket.id, id: firstMessageId }, system()))));
+      if (conversation !== false) {
+        const started = EmailConversation.start({ ticketId: origin.ticketId, participants: [], senderAuthenticated: conversation === true, thread: { mailboxId: MAILBOX, threadId: 'thread-1' } });
+        expectOk(await conversations.save(started.copyFor(ticket.id)));
+      }
+      return { origin, ticketId: ticket.id, number: ticket.number };
+    };
+
+    it.each([['MOVE'], ['SPLIT']] as const)('leaves for a %s with the number of the ticket it came from, the copied conversation standing for the sender check', async (kind) => {
+      const { origin, ticketId, number: newNumber } = await openedFrom(kind);
+      expect(await run(ticketId, MOVE_RULE)).toEqual({ kind: 'COMPLETED' });
+      expect(channel.handed.map((notice) => notice.text)).toEqual([`Hola Jane: tu consulta ${origin.number} es ahora ${newNumber}.`]);
+      expect(JSON.stringify(channel.handed)).not.toContain('4111');
+    });
+
+    it('still skips it when the copied conversation was never authenticated, or there is none', async () => {
+      const unauthenticated = await openedFrom('MOVE', 'unauthenticated');
+      await run(unauthenticated.ticketId, MOVE_RULE);
+      const none = await openedFrom('MOVE', false);
+      await run(none.ticketId, MOVE_RULE);
+      expect(channel.handed).toEqual([]);
+      expect(log.records().map((record) => record.reason)).toEqual(['SENDER_NOT_AUTHENTICATED', 'SENDER_NOT_AUTHENTICATED']);
+    });
   });
 
   it('skips the notice of a rule that was turned off or lost its notice meanwhile, and of a ticket that is not an e-mail one', async () => {

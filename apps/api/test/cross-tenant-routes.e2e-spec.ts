@@ -378,6 +378,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/products/{productId}/internal-requests': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/internal-requests`, NOT_FOUND)],
   'PUT /v1/products/{productId}/internal-requests': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/internal-requests`, NOT_FOUND, { receivesInternalRequests: false })],
   'GET /v1/internal-request-targets': () => [answering(probe('attacker', 'GET', '/v1/internal-request-targets', 200), { items: [] })],
+  // ADR-0095 section 2: B's product takes tickets (it has its help desk), yet A's list of destinations names A's own product only.
+  'GET /v1/ticket-move-targets': (a) => [answering(probe('attacker', 'GET', '/v1/ticket-move-targets', 200), { items: [expect.objectContaining({ id: a.productId })] })],
   'GET /v1/products/{productId}/internal-request-metrics': (_, b) => [
     probe('attacker', 'GET', `/v1/products/${b.productId}/internal-request-metrics?from=2026-01-01T00:00:00.000Z&to=2026-02-01T00:00:00.000Z`, NOT_FOUND),
   ],
@@ -541,9 +543,15 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/tickets/{id}/customer-open-tickets': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/customer-open-tickets`, NOT_FOUND)],
   'POST /v1/tickets/{id}/discard': (_, b) => [probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/discard`, NOT_FOUND, { reason: 'SPAM' })],
   'POST /v1/tickets/{id}/messages': (_, b) => [probe('customer', 'POST', `/v1/tickets/${b.ticketId}/messages`, NOT_FOUND, { body: 'Hijack' })],
+  // ADR-0095: B's ticket names nothing in A, and B's product is no destination of A (the problem never repeats its id).
+  'POST /v1/tickets/{id}/product-move': (a, b) => [
+    probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/product-move`, NOT_FOUND, { productId: a.productId, reason: 'Hijack' }),
+    probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/product-move`, NOT_FOUND, { productId: b.productId, reason: 'Hijack' }),
+  ],
   'POST /v1/tickets/{id}/messages/{messageId}/split': (a, b) => [
     probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/messages/${b.messageId}/split`, NOT_FOUND),
     probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/messages/${b.messageId}/split`, NOT_FOUND),
+    probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/messages/${a.messageId}/split`, NOT_FOUND, { productId: b.productId, reason: 'Hijack' }), // ADR-0095 §10: B's product is no destination of A
   ],
   'GET /v1/tickets/{id}/attachments/{attachmentId}': (a, b) => [
     probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/attachments/${b.messageId}`, NOT_FOUND),
@@ -777,6 +785,8 @@ describe.each<[string, WorldLocation]>([
     // B's product receives internal requests and is B's own target: A's empty list of targets is the tenancy, never a product that does not receive them.
     await b.http.put(`/v1/products/${b.productId}/internal-requests`).set(bossOfB).send({ receivesInternalRequests: true }).expect(204);
     expect(((await b.http.get('/v1/internal-request-targets').set(bossOfB).expect(200)).body as { items: Array<{ id: string }> }).items.map((item) => item.id)).toEqual([b.productId]);
+    // B's product takes tickets and is a destination of B's moves: A's list of destinations not naming it is the tenancy.
+    expect(((await b.http.get('/v1/ticket-move-targets').set(bossOfB).expect(200)).body as { items: Array<{ id: string }> }).items.map((item) => item.id)).toContain(b.productId);
     expect((await b.http.get('/v1/installation/attachment-retention/preview?days=30&startsFrom=UPLOADED').set(bossOfB).expect(200)).body).toEqual(ONE_SIGNATURE_FILE);
     attacker = await world.tokenOf('a', a.bossId);
     ROUTES['POST /v1/auth/exchange'] = () => [probe('anonymous', 'POST', '/v1/auth/exchange', 401, { subjectToken: subjectTokens.exchange })];

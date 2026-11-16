@@ -249,6 +249,8 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
   it('declares no tags in what a customer reads: their ticket or their list of tickets', () => {
     expect(Object.keys(customerTicketViewSchema.shape)).not.toContain('tagIds');
     expect(Object.keys(customerTicketListItemSchema.shape)).not.toContain('tagIds');
+    // ADR-0095 §4: a ticket opened by a move says the ticket it came from, by id, like a follow-up.
+    expect(customerTicketListItemSchema.shape.origin.unwrap().shape.kind.options).toEqual(['FOLLOW_UP', 'SPLIT', 'MOVE']);
     for (const schema of [customerTicketViewSchema, customerTicketListItemSchema]) expect(Object.keys(schema.shape)).not.toContain('companyTagIds'); // ADR-0091 §4, §6
   });
 
@@ -301,6 +303,7 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
 
     it('carries why and when, and nothing else of the discard', () => {
       expect(agentTicketViewSchema.parse(discarded)).toEqual(discarded);
+      expect(agentTicketViewSchema.parse({ ...discarded, discard: { reason: 'MOVED', discardedAt: WHEN } }).discard).toEqual({ reason: 'MOVED', discardedAt: WHEN }); // ADR-0095 §3
       expect(agentTicketViewSchema.parse({ ...discarded, discard: { ...discarded.discard, previous: { statusId: ID }, by: ID } }).discard).toEqual(discarded.discard);
     });
 
@@ -349,6 +352,7 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     it.each([
       ['no reason: it is mandatory', {}],
       ['a reason outside the three', { reason: 'OTHER' }],
+      ['MOVED: only moving a ticket to another product discards with it (ADR-0095 §3)', { reason: 'MOVED' }],
       ['a reason in lower case', { reason: 'spam' }],
       ['a free text next to the reason: the audit trail keeps the reason, and no one writes text there', { reason: 'SPAM', note: 'it was spam' }],
     ])('refuses %s', (_, body) => {

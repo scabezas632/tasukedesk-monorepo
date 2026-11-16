@@ -145,7 +145,7 @@ interface KeptFile {
  * 2. Its files are checked (count, size, type by content; a derived file is text) and their bytes stored; a refused one is named on the message with why.
  * 3. The ticket it answers is looked for: a stored `Message-ID` it refers to, else a number in one of our `Message-ID`s, else the subaddress it was sent to.
  *    NEVER the subject. The ticket must be of the product decided for the e-mail (or a triage ticket for triage mail).
- * 4. Found, and the sender passed SPF or DKIM aligned: the ticket's requester (its contact) adds a customer message, even when that address is an active
+ * 4. Found, and the sender passed SPF or DKIM aligned (a ticket moved to another product, or a CLOSED one whose chain ends in one, hands a customer message to the ticket it became, one hop, ADR-0095 section 7): the ticket's requester (its contact) adds a customer message, even when that address is an active
  *    agent's (ADR-0048, update of 2026-10-19); otherwise an ACTIVE agent of the organization leaves an internal note (with the note's policy; refused: an
  *    error, the adapter quarantines it); otherwise somebody in To/Cc of an accepted customer e-mail adds a customer message with their own contact as author.
  * 5. Otherwise a NEW ticket: of the product (or of triage when the product takes no tickets, or none was decided), from the sender's contact (ADR-0032, the
@@ -198,7 +198,10 @@ export class ReceiveEmail {
     return this.open(command, ctx, body, email, kept);
   }
 
-  /** A customer message of the sender, with their own contact as author, on the ticket the e-mail answers. */
+  /**
+   * A customer message of the sender, with their own contact as author, on the ticket the e-mail answers; for a ticket moved to another product (that one, or
+   * the last of the chain of a CLOSED one), `AddCustomerMessage` takes it to the ticket it became (ADR-0095 section 7). Only an authenticated sender gets here.
+   */
   private async add(command: ReceiveEmailCommand, ctx: DomainContext, ticket: Ticket, body: string, email: EmailDetails, kept: readonly KeptFile[]): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
     const contact = await this.contactOf(command);
     if (contact.isErr()) return contact;

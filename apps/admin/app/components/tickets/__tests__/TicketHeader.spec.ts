@@ -362,3 +362,24 @@ describe('the SLA of the open ticket', () => {
     });
   });
 });
+
+// ADR-0095 section 5, ADR-0035 section 5: the ticket this one came from, and where a moved one went, by number; a ticket the agent cannot read is its number, with no link.
+describe('the tickets this one is linked to', () => {
+  it('links the ticket it was moved from and the one it was moved to', () => {
+    const wrapper = header({ origin: { kind: 'MOVE', number: 'ABC-77', ticketId: 'tk3' }, movedTo: { number: 'XYZ-12', ticketId: 'tk7' } });
+    const links = wrapper.findAll('[data-part="ticket-links"] [data-part="ticket-link"]');
+    expect(links.map((link) => link.text())).toEqual(['Movido desde ABC-77', 'Movido a XYZ-12']);
+    expect(links.map((link) => link.find('a').attributes('href'))).toEqual(['/inbox/tk3', '/inbox/tk7']);
+  });
+
+  it('names a follow-up and a split by kind, and shows a ticket the agent cannot open as its number alone', () => {
+    expect(header({ origin: { kind: 'FOLLOW_UP', number: 'IBU-1', ticketId: 'tk1' } }).get('[data-part="ticket-link"]').text()).toBe('Seguimiento de IBU-1');
+    const split = header({ origin: { kind: 'SPLIT', number: 'IBU-2', ticketId: null } }).get('[data-part="ticket-link"]');
+    expect(split.text()).toBe('Dividido desde IBU-2');
+    expect(split.find('a').exists()).toBe(false);
+  });
+
+  it('shows nothing for a ticket linked to no other', () => {
+    expect(header().find('[data-part="ticket-links"]').exists()).toBe(false);
+  });
+});

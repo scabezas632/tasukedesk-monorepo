@@ -62,15 +62,17 @@ function extensionMembers(error: DomainError): Readonly<Record<string, unknown>>
 const REASON_MEMBER = /^[A-Z][A-Z0-9_]*$/;
 
 /**
- * The `field` and `reason` members of a field-scoped refusal: only what the error opted into (a field name and a fixed code), never a value. Members that break
+ * The `field` and `reason` members of a field-scoped refusal, or the `reason` alone of a refusal of the whole resource: only what the error opted into (a field
+ * name and a fixed code), never a value. Members that break
  * the contract are dropped whole (`dropped`, for the filter to log without them) rather than risk a value on the wire.
  */
 function problemFieldMembers(error: DomainError): { readonly members: Pick<ProblemDetails, 'field' | 'reason'>; readonly dropped: boolean } {
   const scoped = error.problemField;
   if (scoped === undefined) return { members: {}, dropped: false };
-  const conforms = FIELD_MEMBER.test(scoped.field) && (scoped.reason === undefined || REASON_MEMBER.test(scoped.reason));
+  const { field, reason } = scoped;
+  const conforms = (field !== undefined || reason !== undefined) && (field === undefined || FIELD_MEMBER.test(field)) && (reason === undefined || REASON_MEMBER.test(reason));
   if (!conforms) return { members: {}, dropped: true };
-  return { members: { field: scoped.field, ...(scoped.reason !== undefined && { reason: scoped.reason }) }, dropped: false };
+  return { members: { ...(field !== undefined && { field }), ...(reason !== undefined && { reason }) }, dropped: false };
 }
 
 export function buildProblem(source: ProblemSource, ctx: ProblemContext): ProblemOutcome {

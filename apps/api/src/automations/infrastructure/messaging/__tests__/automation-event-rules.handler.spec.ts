@@ -8,6 +8,8 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TICKET = '00000000-0000-7000-8000-0000000000a1';
 const EVENT = '00000000-0000-7000-8000-0000000000a9';
 const OTHER = '00000000-0000-7000-8000-0000000000b9';
+const ORIGIN_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
+const NOTE = '00000000-0000-7000-8000-0000000000c1';
 
 const envelope = (type: string, payload: Record<string, unknown>, overrides: Partial<EventEnvelope> = {}): EventEnvelope => ({
   id: EVENT,
@@ -60,6 +62,27 @@ describe('AutomationEventRulesHandler (ADR-0085 §1: the events of a ticket the 
 
   it('runs on what the system did on its own, such as the automatic status of the conversation', async () => {
     expect(await handled(envelope('ticketing.ticket-status-changed', { ticketId: TICKET, productId: PRODUCT }, { actor: { type: 'SYSTEM', id: 'reply-delivered-effects' } }))).toHaveLength(1);
+  });
+
+  // ADR-0095 section 6: a moved ticket runs the destination's «ticket creado por un movimiento», never «ticket creado» (the customer wrote nothing new).
+  it('runs the rules of a move as TICKET_CREATED_BY_MOVE on the new ticket, and no «ticket creado» rule on its ticket-opened', async () => {
+    const moved = { fromTicketId: OTHER, toTicketId: TICKET, fromProductId: ORIGIN_PRODUCT, toProductId: PRODUCT, fromNoteId: NOTE, toNoteId: EVENT };
+    expect(await handled(envelope('ticketing.ticket-moved-to-product', moved))).toEqual([{ tenantId: TEST_TENANT_ID, event: 'TICKET_CREATED_BY_MOVE', ticketId: TICKET, productId: PRODUCT, triggerEventId: EVENT }]);
+    expect(await handled(envelope('ticketing.ticket-opened', { ticketId: TICKET, productId: PRODUCT, originKind: 'MOVE', originTicketId: OTHER, originMessageId: null }))).toEqual([]);
+  });
+
+  // ADR-0095 section 10: a split from another product runs «ticket creado por una división desde otro producto» instead of «ticket creado».
+  it('runs a split from another product as TICKET_CREATED_BY_SPLIT_TO_PRODUCT, and a split within the product as TICKET_CREATED', async () => {
+    const split = { ticketId: TICKET, productId: PRODUCT, originKind: 'SPLIT', originTicketId: OTHER, originMessageId: NOTE };
+    expect(await handled(envelope('ticketing.ticket-opened', { ...split, originProductId: ORIGIN_PRODUCT }))).toEqual([
+      { tenantId: TEST_TENANT_ID, event: 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT', ticketId: TICKET, productId: PRODUCT, triggerEventId: EVENT },
+    ]);
+    expect((await handled(envelope('ticketing.ticket-opened', split))).map((command) => command.event)).toEqual(['TICKET_CREATED']);
+    expect((await handled(envelope('ticketing.ticket-opened', { ...split, originProductId: PRODUCT }))).map((command) => command.event)).toEqual(['TICKET_CREATED']);
+  });
+
+  it('refuses a move without the new ticket for good: its contract has one', async () => {
+    await expect(handled(envelope('ticketing.ticket-moved-to-product', { fromTicketId: OTHER }))).rejects.toMatchObject({ code: 'INVALID_PAYLOAD' });
   });
 
   it('listens to no imported ticket: an import records its own event, never ticket-opened', () => {

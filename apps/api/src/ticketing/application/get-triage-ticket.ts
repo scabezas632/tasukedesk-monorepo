@@ -5,7 +5,8 @@ import type { Result } from '../../shared/kernel/result.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { TicketNotFoundError } from '../domain/ticketing.errors.js';
-import type { DiscardReason, MessageVisibility, TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
+import { isDiscardRequestReason } from '../domain/ticket-vocabulary.js';
+import type { DiscardReason, DiscardRequestReason, MessageVisibility, TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
 import { loadTicket } from './load-ticket.js';
 import { isTriageTicket } from './ticket-access.policy.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
@@ -28,7 +29,7 @@ export interface TriageTicketView {
   readonly originalSubject: string | null;
   readonly excerpt: string;
   /** Why and when it was discarded from triage (ADR-0024), `null` while it waits in the queue. */
-  readonly discard: { readonly reason: DiscardReason; readonly discardedAt: Date } | null;
+  readonly discard: { readonly reason: DiscardRequestReason; readonly discardedAt: Date } | null; // never MOVED: a ticket in triage cannot move (ADR-0095 §2)
   readonly messages: ReadonlyArray<{
     readonly id: string;
     readonly visibility: MessageVisibility;
@@ -71,7 +72,7 @@ export class GetTriageTicket {
       subject: s.subject,
       originalSubject: s.originalSubject,
       excerpt: s.excerpt,
-      discard: s.state.type === 'DISCARDED' ? { reason: s.state.reason, discardedAt: s.state.discardedAt } : null,
+      discard: s.state.type === 'DISCARDED' ? { reason: triageDiscardReasonOf(s.id, s.state.reason), discardedAt: s.state.discardedAt } : null,
       messages: thread.map((message) => {
         const { id, visibility, author, body, bodyFormat, createdAt } = message.toSnapshot();
         // Imported messages belong to imported tickets, which always have a product (ADR-0078 §2): one here is a bug, never a view.
@@ -81,4 +82,10 @@ export class GetTriageTicket {
       }),
     });
   }
+}
+
+/** A ticket in triage has no product, and only a product ticket is moved (ADR-0095 §2): a MOVED discard here is a bug, never a view. */
+function triageDiscardReasonOf(ticketId: string, reason: DiscardReason): DiscardRequestReason {
+  if (!isDiscardRequestReason(reason)) throw new Error(`The ticket ${ticketId} in triage was discarded as ${reason}`);
+  return reason;
 }

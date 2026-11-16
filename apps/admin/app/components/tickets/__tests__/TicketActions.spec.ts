@@ -143,7 +143,9 @@ describe('the discard reasons', () => {
     setLocale('en');
     await nextTick();
     expect(labels()).not.toEqual(spanish);
-    expect(labels()).toEqual(expect.arrayContaining(Object.values(en.tickets.discard.reason)));
+    const { SPAM, AUTOMATED, NOT_SUPPORT, MOVED } = en.tickets.discard.reason;
+    expect(labels()).toEqual(expect.arrayContaining([SPAM, AUTOMATED, NOT_SUPPORT]));
+    expect(labels()).not.toContain(MOVED); // ADR-0095 §3: only a move to another product discards as MOVED
     wrapper.unmount();
   });
 });
@@ -264,6 +266,34 @@ describe('opening a request to another product', () => {
   it('is not offered where the parent does not allow it', () => {
     const wrapper = actions({ statusCategory: 'CLOSED' }, { canOpenInternalRequest: false, capabilities: capsWithoutSurveySuppress({ statusCategory: 'CLOSED' }) });
     expect(wrapper.find('[data-part="open-internal-request"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0095 section 9: «Mover a otro producto» behind «Más acciones», where the parent allows it (the owner help desk, on a ticket still being worked).
+describe('moving the ticket to another product', () => {
+  it('is offered behind «Más acciones» and asks the parent to open its dialog', async () => {
+    const wrapper = actions({ statusCategory: 'OPEN' }, { canMove: true });
+    await openMore(wrapper);
+    const move = wrapper.get('[data-part="menu-panel"] [data-part="move-to-product"]');
+    expect(move.text()).toBe(es.tickets.actions.move);
+    await move.trigger('click');
+    expect(wrapper.emitted('move')).toHaveLength(1);
+    expect(wrapper.find('[data-part="menu-panel"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('is not offered where the parent does not allow it', async () => {
+    const wrapper = actions({ statusCategory: 'OPEN' });
+    await openMore(wrapper);
+    expect(wrapper.find('[data-part="move-to-product"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('offers no restore on a ticket moved to another product, which is never restored (ADR-0095 section 3)', () => {
+    const wrapper = actions({ discard: { reason: 'MOVED', discardedAt: '2026-10-07T09:00:00.000Z' } });
+    expect(wrapper.find('[data-part="restore"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="more-actions"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

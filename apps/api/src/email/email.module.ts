@@ -56,7 +56,7 @@ import { ProductsModule } from '../products/products.module.js';
 import { PRODUCT_EXISTENCE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY } from '../products/products.tokens.js';
 import type { ReplySettingsDirectory } from '../ticketing/application/ports/reply-settings.directory.js';
 import type { CustomerReplyChannel } from '../ticketing/application/ports/customer-reply.channel.js';
-import { CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL } from '../ticketing/ticketing.tokens.js';
+import { CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, PRODUCT_MAILBOX_DIRECTORY, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL } from '../ticketing/ticketing.tokens.js';
 import type { SystemNoticeChannel } from '../ticketing/application/ports/system-notice.channel.js';
 import type { SupportAddressDirectory } from '../ticketing/application/ports/system-notice.log.js';
 import { SwitchableSupportAddressDirectory, SwitchableSystemNoticeChannel } from '../ticketing/infrastructure/notices/switchable-system-notices.js';
@@ -64,6 +64,9 @@ import { EmailSystemNoticeChannel } from './infrastructure/outbound/email-system
 import type { MailboxModeGate } from '../ticketing/application/ports/mailbox-mode.gate.js';
 import { SwitchableMailboxModeGate } from '../ticketing/infrastructure/delivery/switchable-mailbox-mode-gate.js';
 import { SupportMailboxModeGate } from './infrastructure/support-mailbox-mode.gate.js';
+import type { ProductMailboxDirectory } from '../ticketing/application/ports/product-mailbox.directory.js';
+import { SwitchableProductMailboxDirectory } from '../ticketing/infrastructure/delivery/switchable-product-mailbox-directory.js';
+import { SupportProductMailboxDirectory } from './infrastructure/support-product-mailbox.directory.js';
 import { SwitchableReplyChannel } from '../ticketing/infrastructure/delivery/switchable-reply-channel.js';
 import { EmailReplyChannel } from './infrastructure/outbound/email-reply.channel.js';
 import { MongoSentReplyLedger, SentReplySchema } from './infrastructure/persistence/mongo-sent-reply.ledger.js';
@@ -109,6 +112,7 @@ class EmailTaskRegistration implements OnModuleInit {
     @Inject(EmailSystemNoticeChannel) private readonly emailNotices: EmailSystemNoticeChannel,
     @Inject(SUPPORT_ADDRESS_DIRECTORY) private readonly supportAddresses: SupportAddressDirectory,
     @Inject(MAILBOX_ADDRESS_DIRECTORY) private readonly mailboxAddresses: MailboxAddressDirectory,
+    @Inject(PRODUCT_MAILBOX_DIRECTORY) private readonly productMailboxes: ProductMailboxDirectory,
   ) {}
 
   onModuleInit(): void {
@@ -118,6 +122,8 @@ class EmailTaskRegistration implements OnModuleInit {
     // ADR-0050 §5, ADR-0035 §4: the automatic notices leave by the same mailboxes, and never answer one of them.
     if (this.noticeChannel instanceof SwitchableSystemNoticeChannel) this.noticeChannel.use(this.emailNotices);
     if (this.supportAddresses instanceof SwitchableSupportAddressDirectory) this.supportAddresses.use(this.mailboxAddresses);
+    // ADR-0095 §2: an e-mail ticket moves only to a product whose own mailbox is connected.
+    if (this.productMailboxes instanceof SwitchableProductMailboxDirectory) this.productMailboxes.use(new SupportProductMailboxDirectory(this.mailboxes));
   }
 }
 

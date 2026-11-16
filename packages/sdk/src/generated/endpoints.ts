@@ -158,6 +158,7 @@ import type {
   McpSigningKeyRotation,
   Me,
   MessageCreated,
+  MoveTicketToProductRequest,
   MoveTopicRequest,
   MoveWorkflowCanvasNodeRequest,
   MyAccountNoticesListParams,
@@ -242,6 +243,7 @@ import type {
   SlackApp,
   SlackAppConnected,
   SlackChannelList,
+  SplitTicketRequest,
   StartIdentityLinkRequest,
   StartMcpSignInRequest,
   StartOidcSignInRequest,
@@ -266,6 +268,8 @@ import type {
   TicketEscalationList,
   TicketList,
   TicketMessageRequest,
+  TicketMoveTargetList,
+  TicketMovedToProduct,
   TicketOpened,
   TicketSearchEngineView,
   TicketSearchPage,
@@ -7090,6 +7094,27 @@ return tasukeFetch<TicketBulkActionResults>(getTicketBulkActionsApplyUrl(),
 
 
 
+export const getTicketMoveTargetsListUrl = () => {
+
+
+
+
+  return `/v1/ticket-move-targets`
+}
+
+export const ticketMoveTargetsList = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketMoveTargetList> => {
+
+  return tasukeFetch<TicketMoveTargetList>(getTicketMoveTargetsListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export const getTicketSearchEngineReadUrl = () => {
 
 
@@ -7743,14 +7768,29 @@ export const getTicketsSplitUrl = (id: string,
 }
 
 export const ticketsSplit = async (id: string,
-    messageId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketOpened> => {
+    messageId: string,
+    splitTicketRequest?: SplitTicketRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketOpened> => {
 
-  return tasukeFetch<TicketOpened>(getTicketsSplitUrl(id,messageId),
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<TicketOpened>(getTicketsSplitUrl(id,messageId),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(splitTicketRequest)
   }
 );}
 
@@ -7823,6 +7863,42 @@ return tasukeFetch<void>(getTicketsChangePriorityUrl(id),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(changeTicketPriorityRequest)
+  }
+);}
+
+
+
+export const getTicketsMoveToProductUrl = (id: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(id))}/product-move`
+}
+
+export const ticketsMoveToProduct = async (id: string,
+    moveTicketToProductRequest: MoveTicketToProductRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketMovedToProduct> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<TicketMovedToProduct>(getTicketsMoveToProductUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(moveTicketToProductRequest)
   }
 );}
 

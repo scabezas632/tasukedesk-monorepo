@@ -1,5 +1,7 @@
 export const TICKET_MODEL = Symbol('TicketModel');
 export const TICKET_REPOSITORY = Symbol('TicketRepository');
+/** ADR-0095 section 10: the reader of the splits of a ticket, for its view; bound to the Mongo ticket repository, which implements it. */
+export const TICKET_SPLITS_READER = Symbol('TicketSplitsReader');
 /** `TicketTeamOwnershipReader`: implements the products port `TeamTicketOwnershipReader` (ADR-0025). Bound in products through `TicketStoreModule`. */
 export const TICKET_TEAM_OWNERSHIP_READER = Symbol('TicketTeamOwnershipReader');
 /** `UnsentReplySignatureFilesReader`: implements the products port `SignatureFilesInUseReader` (decision D3). Bound in products through `TicketStoreModule`. */
@@ -33,6 +35,8 @@ export const TRIAGE_QUEUE_READER = Symbol('TriageQueueReader');
 export const EMAIL_CONVERSATION_REPOSITORY = Symbol('EmailConversationRepository');
 /** `MailboxModeGate`: whether a mailbox is READ_ONLY (decision of 2026-10-12); the e-mail context plugs its own into the switchable default. */
 export const MAILBOX_MODE_GATE = Symbol('MailboxModeGate');
+/** `ProductMailboxDirectory`: whether a product's own mailbox is connected (ADR-0095 §2); the e-mail context plugs its own into the switchable default, which fails closed. */
+export const PRODUCT_MAILBOX_DIRECTORY = Symbol('ProductMailboxDirectory');
 /** `SystemNoticeChannel`: the system notice port (golden rule 1, ADR-0035 §4, ADR-0050 §5), injected into `SendSystemNotice` only; the e-mail context plugs its own in. */
 export const SYSTEM_NOTICE_CHANNEL = Symbol('SystemNoticeChannel');
 /** `SupportAddressDirectory`: the installation's mailbox addresses, which a notice never answers (ADR-0048 §5); the e-mail context plugs its own in. */

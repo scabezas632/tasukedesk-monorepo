@@ -218,7 +218,7 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new NoteNotAllowedError(), 403, 'Note not allowed', 'NOTE_NOT_ALLOWED'],
     [new AssignmentNotAllowedError(), 403, 'Assignment not allowed', 'ASSIGNMENT_NOT_ALLOWED'],
     [new AssigneeNotInProductError(), 422, 'Assignee not in product', 'ASSIGNEE_NOT_IN_PRODUCT'],
-    [new ProductNotAcceptingTicketsError('00000000-0000-7000-8000-0000000000aa'), 409, 'Product not accepting tickets', 'PRODUCT_NOT_ACCEPTING_TICKETS'],
+    [new ProductNotAcceptingTicketsError(), 409, 'Product not accepting tickets', 'PRODUCT_NOT_ACCEPTING_TICKETS'],
     [new TopicNotAvailableError(), 422, 'Topic not available', 'TOPIC_NOT_AVAILABLE'],
     [new TagChangeNotAllowedError(), 403, 'Tag change not allowed', 'TAG_CHANGE_NOT_ALLOWED'],
     [new TagNotAvailableError(), 422, 'Tag not available', 'TAG_NOT_AVAILABLE'],

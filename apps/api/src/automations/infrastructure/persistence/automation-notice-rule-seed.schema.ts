@@ -15,6 +15,13 @@ export interface AutomationNoticeRuleSeedDoc {
   acknowledgementRuleId: Binary;
   escalationNoticeRuleId: Binary;
   seededAt: Date | null;
+  /**
+   * ADR-0095 sections 6 and 10: «Aviso al mover» and «Aviso al dividir», added to the mark of a product seeded before them (by `SeedExampleRules` or the
+   * migration `2026-11-14-001`). `productChangeSeededAt` is `null` only while that migration is half way through the product.
+   */
+  moveNoticeRuleId?: Binary;
+  splitNoticeRuleId?: Binary;
+  productChangeSeededAt?: Date | null;
 }
 
 export const AutomationNoticeRuleSeedSchema = new Schema<AutomationNoticeRuleSeedDoc>(
@@ -24,6 +31,9 @@ export const AutomationNoticeRuleSeedSchema = new Schema<AutomationNoticeRuleSee
     acknowledgementRuleId: { type: Schema.Types.UUID, required: true },
     escalationNoticeRuleId: { type: Schema.Types.UUID, required: true },
     seededAt: { type: Date, required: false, default: null },
+    moveNoticeRuleId: { type: Schema.Types.UUID, required: false },
+    splitNoticeRuleId: { type: Schema.Types.UUID, required: false },
+    productChangeSeededAt: { type: Date, required: false },
   },
   { collection: AUTOMATION_NOTICE_RULE_SEEDS_COLLECTION, versionKey: false, timestamps: false },
 );

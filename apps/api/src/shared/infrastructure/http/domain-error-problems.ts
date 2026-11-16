@@ -264,6 +264,8 @@ import {
   TicketRelationNotAllowedError,
   TicketNotReopenableError,
   TicketNotRestorableError,
+  TicketNotMovableError,
+  TicketMoveNotAllowedError,
   TopicNotAvailableError,
   TransitionNotAllowedError,
   TransitionValidationFailedError,
@@ -485,12 +487,14 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [TicketHasOpenDependenciesError, 409, 'Ticket has open dependencies'],
   [TicketNotDiscardableError, 409, 'Ticket not discardable'],
   [TicketNotRestorableError, 409, 'Ticket not restorable'],
+  [TicketNotMovableError, 409, 'Ticket not movable'], // ADR-0095 §2
   [TicketNotReopenableError, 409, 'Ticket not reopenable'],
   [ConversationClosedError, 409, 'Conversation closed'],
   [SplitNotAllowedError, 403, 'Split not allowed'],
   [MessageNotFoundError, 404, 'Message not found'],
   [MessageNotSplittableError, 422, 'Message not splittable'],
   [TicketDiscardNotAllowedError, 403, 'Ticket discard not allowed'],
+  [TicketMoveNotAllowedError, 403, 'Ticket move not allowed'], // ADR-0095 §2
   [SubjectChangeNotAllowedError, 403, 'Subject change not allowed'],
   [SatisfactionSurveySuppressNotAllowedError, 403, 'Satisfaction survey suppression not allowed'],
   [PriorityChangeNotAllowedError, 403, 'Priority change not allowed'],

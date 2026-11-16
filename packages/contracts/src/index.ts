@@ -233,6 +233,8 @@ export type {
 } from './workflow-canvas.js';
 export { configureInternalRequestsRequestSchema, internalRequestSettingsSchema, openInternalRequestRequestSchema, internalRequestTargetListSchema, internalRequestTargetSchema, internalRequestTargetTopicSchema, internalRequestMessageAuthorSchema, internalRequestMessageSchema, internalRequestInterlocutorSchema, ticketDependencySchema, ticketDependencyListSchema, replyToInternalRequestRequestSchema, internalRequestMessageAddedSchema, ticketDependencyOriginSchema, internalRequestMetricsQuerySchema, internalRequestMetricsProductSchema, internalRequestMetricsSchema } from './internal-requests.js';
 export type { ConfigureInternalRequestsRequest, InternalRequestSettings, OpenInternalRequestRequest, InternalRequestTarget, InternalRequestTargetList, InternalRequestTargetTopic, InternalRequestMessage, TicketDependency, TicketDependencyList, ReplyToInternalRequestRequest, InternalRequestMessageAdded, TicketDependencyOrigin, InternalRequestMetricsQuery, InternalRequestMetrics } from './internal-requests.js';
+export { ticketMoveTargetListSchema, ticketMoveTargetSchema, ticketMoveTargetTopicSchema } from './ticket-move-targets.js';
+export type { TicketMoveTarget, TicketMoveTargetList, TicketMoveTargetTopic } from './ticket-move-targets.js';
 export { addTopicRequestSchema, customerTopicListSchema, customerTopicSchema, listTopicsQuerySchema, MAX_TOPIC_DEPTH, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema } from './topics.js';
 export type { AddTopicRequest, CustomerTopic, CustomerTopicList, ListTopicsQuery, MoveTopicRequest, RenameTopicRequest, Topic, TopicCreated, TopicList } from './topics.js';
 export {
@@ -294,6 +296,11 @@ export {
   customerTicketListSchema,
   customerTicketViewSchema,
   discardTicketRequestSchema,
+  moveTicketToProductRequestSchema,
+  splitTicketRequestSchema,
+  ticketMovedToProductSchema,
+  MAX_PRODUCT_MOVE_REASON,
+  MAX_MOVED_NOTES,
   listMyTicketsQuerySchema,
   listTicketsQuerySchema,
   deliveryStatusSchema,
@@ -321,6 +328,8 @@ export {
   openTicketDependencySchema,
   ticketHasOpenDependenciesProblemSchema,
 } from './tickets.js';
+export { copiedMessageLinkSchema, ticketLinkSchema, ticketOriginLinkSchema } from './tickets.js';
+export type { CopiedMessageLink, TicketLink, TicketOriginLink } from './tickets.js';
 export type {
   AgentTicketView,
   AssignTicketRequest,
@@ -339,6 +348,9 @@ export type {
   CustomerTicketListItem,
   CustomerTicketView,
   DiscardTicketRequest,
+  MoveTicketToProductRequest,
+  SplitTicketRequest,
+  TicketMovedToProduct,
   ListMyTicketsQuery,
   ListTicketsQuery,
   DeliveryStatus,
@@ -455,8 +467,8 @@ export type {
   ReturnEscalationRequest,
   TicketEscalationList,
 } from './escalations.js';
-export { listTicketActivityQuerySchema, TICKET_ACTIVITY_TYPES, ticketActivityEntrySchema, ticketActivityPageSchema } from './ticket-activity.js';
-export type { ListTicketActivityQuery, TicketActivityEntry, TicketActivityPage, TicketActivityType } from './ticket-activity.js';
+export { listTicketActivityQuerySchema, TICKET_ACTIVITY_TYPES, ticketActivityEntrySchema, ticketActivityPageSchema, ticketActivityTicketNumberSchema } from './ticket-activity.js';
+export type { ListTicketActivityQuery, TicketActivityEntry, TicketActivityPage, TicketActivityTicketNumber, TicketActivityType } from './ticket-activity.js';
 export { MAX_RELATED_TICKETS, relatedTicketListSchema, relatedTicketSchema, relateTicketRequestSchema, ticketsRelatedSchema, ticketsUnrelatedSchema } from './ticket-relations.js';
 export type { RelatedTicket, RelatedTicketList, RelateTicketRequest, TicketsRelated, TicketsUnrelated } from './ticket-relations.js';
 export { MAX_BULK_ACTION_TICKETS, ticketBulkActionRequestSchema, ticketBulkActionResultSchema, ticketBulkActionResultsSchema, ticketBulkActionSchema } from './ticket-bulk-actions.js';

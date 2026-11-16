@@ -11,10 +11,10 @@ import type { SlaClockGoal, SlaClockSnapshot, SlaClockState } from './sla-clock.
 import type { TicketNumber } from './ticket-number.js';
 import { clockCalendarOf, copyTicketSla, rearmedNotices, lastCalendarChangeOf, slaClockOf, slaGoalOf, SlaNoticeKind, slaNoticeInstantOf, slaNoticeKeyOf } from './ticket-sla.js';
 import type { SlaNotice, TicketSlaSnapshot, TicketSlaTerms } from './ticket-sla.js';
-import { DEFAULT_PRIORITY, isDiscardReason, isImportSystem, isTicketPriority, isTicketSource, TicketOriginKind, TicketSource, TicketStateType } from './ticket-vocabulary.js';
-import type { DiscardReason, ImportSystem, ProductPlace, TicketOrigin, TicketPriority, TicketState } from './ticket-vocabulary.js';
+import { DEFAULT_PRIORITY, DiscardReason, isDiscardRequestReason, isImportSystem, isTicketPriority, isTicketSource, TicketOriginKind, TicketSource, TicketStateType } from './ticket-vocabulary.js';
+import type { ImportSystem, ProductPlace, TicketOrigin, TicketPriority, TicketState } from './ticket-vocabulary.js';
 import { TicketNotInTriageError } from './triage.errors.js';
-import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotReopenableError, TicketNotRestorableError, TicketTagLimitReachedError } from './ticketing.errors.js';
+import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotMovableError, TicketNotReopenableError, TicketNotRestorableError, TicketTagLimitReachedError } from './ticketing.errors.js';
 import type { TicketField } from './ticketing.errors.js';
 
 /**
@@ -147,6 +147,8 @@ export interface DiscardInfo {
   readonly discardedAt: Date;
   /** The place it had in its product, or `null` when it was discarded from triage (ADR-0018): it had none. */
   readonly previous: ProductPlace | null;
+  /** ADR-0095 §3, §5: the ticket it became in another product, for a ticket discarded as `MOVED`; absent for every other discard. */
+  readonly movedToTicketId?: string;
 }
 
 export interface OpenTicketInput {
@@ -167,10 +169,33 @@ export interface OpenTicketInput {
   readonly firstMessageId: string;
   /** The ticket this one continues or was split from (ADR-0035); none for a ticket opened by a request of its own. */
   readonly origin?: TicketOrigin | null;
+  /**
+   * ADR-0095 section 10: for a split into ANOTHER product, the product of the original, so that the destination's rules tell it apart from a split within one
+   * product. Only in the event (`originProductId`), never kept by the ticket; left out for every other ticket.
+   */
+  readonly originProductId?: string;
   /** The subject the creator sent, if any (ADR-0039). */
   readonly subject?: string | null;
   /** The text of the first message: the ticket keeps an excerpt of it (`excerptOf`) and never the text itself (that is the message's). */
   readonly firstMessageBody: string;
+}
+
+/**
+ * What the destination gives the new ticket of a move (ADR-0095 §4): its number, owner, default NEW status and workflow version, an optional ACTIVE topic of
+ * the destination (the use case checks it), the id of its first message (the first copy, or the reason when nothing was copied), how many messages it starts
+ * with (the copies and the note of the reason) and the notes of the reason in the origin and in it, which the move's event names.
+ */
+export interface MovedTicketInput {
+  readonly number: TicketNumber;
+  readonly productId: string;
+  readonly ownerTeamId: string;
+  readonly statusId: string;
+  readonly workflowVersion: number;
+  readonly topicId?: string | null;
+  readonly firstMessageId: string;
+  readonly messageCount: number;
+  readonly fromNoteId: string;
+  readonly toNoteId: string;
 }
 
 /** What opening a ticket in triage takes (ADR-0018): e-mail that names no single product (ADR-0048 §3). No product, owner team, status or topic yet. */
@@ -232,6 +257,8 @@ export const TICKET_ASSIGNED = 'ticketing.ticket-assigned';
 export const TICKET_UNASSIGNED = 'ticketing.ticket-unassigned';
 export const TICKET_STATUS_CHANGED = 'ticketing.ticket-status-changed';
 export const TICKET_DISCARDED = 'ticketing.ticket-discarded';
+/** ADR-0095 §8: a ticket was moved to another product. Recorded by the NEW ticket, so the destination's rules react to it (§6). Ids only. */
+export const TICKET_MOVED_TO_PRODUCT = 'ticketing.ticket-moved-to-product';
 export const TICKET_RESTORED = 'ticketing.ticket-restored';
 export const TICKET_REOPENED = 'ticketing.ticket-reopened';
 export const TICKET_SUBJECT_CHANGED = 'ticketing.ticket-subject-changed';
@@ -353,6 +380,7 @@ function cleanOrigin(raw: TicketOrigin | null): TicketOrigin | null | undefined 
   if (typeof ticketId !== 'string' || !isCanonicalUuid(ticketId)) return undefined;
   if (kind === TicketOriginKind.FOLLOW_UP) return messageId === undefined ? { kind: TicketOriginKind.FOLLOW_UP, ticketId } : undefined;
   if (kind === TicketOriginKind.SPLIT) return typeof messageId === 'string' && isCanonicalUuid(messageId) ? { kind: TicketOriginKind.SPLIT, ticketId, messageId } : undefined;
+  if (kind === TicketOriginKind.MOVE) return messageId === undefined ? { kind: TicketOriginKind.MOVE, ticketId } : undefined; // ADR-0095 §4
   return undefined;
 }
 
@@ -450,10 +478,51 @@ export class Ticket extends AggregateRoot<string> {
           originKind: origin === null ? null : origin.kind,
           originTicketId: origin === null ? null : origin.ticketId,
           originMessageId: origin?.kind === TicketOriginKind.SPLIT ? origin.messageId : null,
+          ...(origin?.kind === TicketOriginKind.SPLIT && input.originProductId !== undefined && input.originProductId !== input.productId ? { originProductId: input.originProductId } : {}),
         },
         ctx,
       ),
     );
+    return Ok(ticket);
+  }
+
+  /**
+   * ADR-0095 §4, §8: the ticket a move opens in the destination for the case of `from`. Like a split's, it is a new ticket of the destination (its number, owner,
+   * default NEW status, current workflow version, no assignee, no tags), with the origin `MOVE`; unlike a split's, it carries the case over: the same contact,
+   * company and customer snapshot, the same source (an e-mail ticket is still answered by e-mail), the priority (fixed, not the product's), the subject the
+   * help desk works with and the one it was opened with, and the excerpt. Never the topic of the origin (another product's catalog) nor its external id (the key
+   * of intake stays the origin's). It starts with `messageCount` messages, created now, and no first response: a copied reply is no delivery (golden rule 4).
+   * It records `ticket-opened` and then `ticket-moved-to-product`. Whether `from` may move, and the copies themselves, are the use case's.
+   */
+  static openMovedFrom(from: Ticket, input: MovedTicketInput, ctx: DomainContext): Result<Ticket, InvalidTicketDataError> {
+    const source = from.state;
+    if (source.productId === null) return invalid('origin'); // a ticket in triage is classified, never moved
+    if (input.productId === source.productId) return invalid('productId');
+    if (!Number.isSafeInteger(input.messageCount) || input.messageCount < 1) return invalid('messageCount');
+    if (!isCanonicalUuid(input.fromNoteId) || !isCanonicalUuid(input.toNoteId) || input.fromNoteId === input.toNoteId) return invalid('messageId');
+    const opened = Ticket.open(
+      {
+        number: input.number,
+        productId: input.productId,
+        ownerTeamId: input.ownerTeamId,
+        statusId: input.statusId,
+        workflowVersion: input.workflowVersion,
+        source: source.source,
+        priority: source.priority,
+        topicId: input.topicId ?? null,
+        contactId: source.contactId,
+        contact: { ...source.contact },
+        firstMessageId: input.firstMessageId,
+        origin: { kind: TicketOriginKind.MOVE, ticketId: from.id },
+        firstMessageBody: source.excerpt,
+      },
+      ctx,
+    );
+    if (opened.isErr()) return opened;
+    const ticket = opened.unwrap();
+    ticket.state = { ...ticket.state, subject: source.subject, originalSubject: source.originalSubject, excerpt: source.excerpt, messageCount: input.messageCount };
+    const payload = { fromTicketId: from.id, toTicketId: ticket.id, fromProductId: source.productId, toProductId: input.productId, fromNoteId: input.fromNoteId, toNoteId: input.toNoteId };
+    ticket.record(eventOf(TICKET_MOVED_TO_PRODUCT, { type: 'Ticket', id: ticket.id, productId: input.productId }, payload, ctx));
     return Ok(ticket);
   }
 
@@ -1061,7 +1130,7 @@ export class Ticket extends AggregateRoot<string> {
    * product, so it keeps `null` as the place it came from.
    */
   discard(reason: string, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotDiscardableError> {
-    if (!isDiscardReason(reason)) return invalid('reason');
+    if (!isDiscardRequestReason(reason)) return invalid('reason'); // MOVED is markMovedTo's alone (ADR-0095 §3)
     const current = this.state.state;
     if (current.type === TicketStateType.DISCARDED) return Err(new TicketNotDiscardableError('ALREADY_DISCARDED'));
     if (current.type === TicketStateType.PRODUCT && current.statusCategory !== StatusCategory.NEW) return Err(new TicketNotDiscardableError('NOT_NEW'));
@@ -1069,6 +1138,38 @@ export class Ticket extends AggregateRoot<string> {
     const { productId } = this.state; // null for a ticket in triage
     this.enter({ type: TicketStateType.DISCARDED, reason, discardedAt: ctx.now, previous }, ctx);
     this.record(eventOf(TICKET_DISCARDED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, reason, previousStatusId: previous === null ? null : previous.statusId }, ctx));
+    return Ok(undefined);
+  }
+
+  /**
+   * ADR-0095 §2: whether the ticket is open work that can move to another product (a status of category NEW, OPEN, WAITING_CUSTOMER or ON_HOLD). It changes
+   * nothing, so the use case asks it before it spends a number; `markMovedTo` asks it again.
+   */
+  movable(): Result<void, TicketNotMovableError> {
+    const current = this.state.state;
+    if (current.type === TicketStateType.PENDING_TRIAGE) return Err(new TicketNotMovableError('PENDING_TRIAGE'));
+    if (current.type === TicketStateType.DISCARDED) return Err(new TicketNotMovableError('DISCARDED'));
+    if (current.statusCategory === StatusCategory.SOLVED || current.statusCategory === StatusCategory.CLOSED) return Err(new TicketNotMovableError(current.statusCategory));
+    return Ok(undefined);
+  }
+
+  /**
+   * ADR-0095 §2, §3: the ticket was moved to another product, where `movedToTicketId` opened for the same case. It is discarded as `MOVED` from any status of
+   * open work (category NEW, OPEN, WAITING_CUSTOMER or ON_HOLD: unlike a discard, a move loses nothing, the conversation goes on in the new ticket) and
+   * remembers the new ticket, the one link from it to that one. Everything else is the usual discard: the same event, the place it was in, its number,
+   * messages and assignee, and clocks that pause (ADR-0059 §4) once the use case keeps them. Who may move it, and whether it can (its escalations, its
+   * pending replies, the destination), are the use case's to check.
+   */
+  markMovedTo(movedToTicketId: string, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotMovableError> {
+    const movable = this.movable();
+    if (movable.isErr()) return movable;
+    const current = this.state.state;
+    if (current.type !== TicketStateType.PRODUCT) return Err(new TicketNotMovableError('DISCARDED')); // `movable` refused the others; narrows the type
+    if (!isCanonicalUuid(movedToTicketId) || movedToTicketId === this.id) return invalid('movedToTicketId');
+    const previous = { statusId: current.statusId, statusCategory: current.statusCategory, workflowVersion: current.workflowVersion };
+    const productId = this.state.productId as string; // a ticket in a status is a product ticket
+    this.enter({ type: TicketStateType.DISCARDED, reason: DiscardReason.MOVED, discardedAt: ctx.now, previous, movedToTicketId }, ctx);
+    this.record(eventOf(TICKET_DISCARDED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, reason: DiscardReason.MOVED, previousStatusId: previous.statusId }, ctx));
     return Ok(undefined);
   }
 
@@ -1099,6 +1200,7 @@ export class Ticket extends AggregateRoot<string> {
   restorable(ctx: DomainContext): Result<DiscardInfo & { readonly previous: ProductPlace }, TicketNotRestorableError> {
     const info = this.discardInfo();
     if (info === undefined) return Err(new TicketNotRestorableError('NOT_DISCARDED'));
+    if (info.reason === DiscardReason.MOVED) return Err(new TicketNotRestorableError('MOVED')); // ADR-0095 §3: never two live tickets for one case
     if (info.previous === null) return Err(new TicketNotRestorableError('DISCARDED_FROM_TRIAGE')); // back to triage is ADR-0024's, and not built yet
     if (ctx.now.getTime() - info.discardedAt.getTime() > RESTORE_WINDOW_MS) return Err(new TicketNotRestorableError('WINDOW_EXPIRED'));
     return Ok({ ...info, previous: info.previous });
@@ -1108,7 +1210,12 @@ export class Ticket extends AggregateRoot<string> {
   discardInfo(): DiscardInfo | undefined {
     const current = this.state.state;
     if (current.type !== TicketStateType.DISCARDED) return undefined;
-    return { reason: current.reason, discardedAt: new Date(current.discardedAt), previous: current.previous === null ? null : { ...current.previous } };
+    return {
+      reason: current.reason,
+      discardedAt: new Date(current.discardedAt),
+      previous: current.previous === null ? null : { ...current.previous },
+      ...(current.movedToTicketId === undefined ? {} : { movedToTicketId: current.movedToTicketId }),
+    };
   }
 
   /** The customer's SLA clocks (ADR-0058), as a copy; `null` when the ticket has none. */

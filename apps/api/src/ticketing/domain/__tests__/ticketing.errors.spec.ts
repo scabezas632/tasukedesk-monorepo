@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
+import { ProductNotFoundError } from '../../../shared/kernel/product-access.errors.js';
 import {
   TagChangeNotAllowedError,
   TagNotAvailableError,
@@ -54,8 +55,9 @@ describe('the errors of ticketing carry no input in their message', () => {
     [new TagNotAvailableError(), 'TAG_NOT_AVAILABLE', 'The tag does not exist in this product or is archived'],
     [new TicketTagLimitReachedError(50), 'TICKET_TAG_LIMIT_REACHED', 'A ticket keeps at most 50 tags'],
     [new RequesterConflictError(), 'REQUESTER_CONFLICT', 'The requester could not be settled because of a concurrent request'],
-    // The one message that names an id: the product of the caller's own key or token, never something they typed.
-    [new ProductNotAcceptingTicketsError(PRODUCT), 'PRODUCT_NOT_ACCEPTING_TICKETS', `Product ${PRODUCT} does not take tickets`],
+    // ADR-0095 §9: a move names the destination it typed, and no error repeats a value of the request.
+    [new ProductNotAcceptingTicketsError(), 'PRODUCT_NOT_ACCEPTING_TICKETS', 'The product does not take tickets'],
+    [new ProductNotFoundError(PRODUCT), 'PRODUCT_NOT_FOUND', 'The product does not exist'],
   ])('%s says only its fixed words', (error, code, message) => {
     expect([error.code, error.message]).toEqual([code, message]);
   });

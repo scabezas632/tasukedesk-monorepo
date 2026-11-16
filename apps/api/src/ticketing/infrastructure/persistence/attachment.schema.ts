@@ -15,7 +15,7 @@ export interface AttachmentDoc {
   ticketId: Binary | null;
   /** `null` while pending. */
   messageId: Binary | null;
-  /** `PENDING`, `LINKED`, `DELETING`, `EXPIRING` or `EXPIRED`: the one field a link, the cleanup and the expiry race on (conditional updates). */
+  /** `PENDING`, `LINKED`, `DELETING`, `EXPIRING`, `EXPIRED` or `COPYING` (ADR-0095 §4): the one field a link, the cleanup, the expiry and a move's copy race on (conditional updates). */
   state: string;
   uploadedBy: Binary;
   /** ADR-0111 §1: `CONTACT` for a customer's upload from the widget. Absent on every other file (an agent's): no migration. */

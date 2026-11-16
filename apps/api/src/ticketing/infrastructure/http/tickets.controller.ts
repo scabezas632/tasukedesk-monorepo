@@ -1,8 +1,8 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
-import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, changeTicketTagsRequestSchema, ticketTagsSchema, setTicketSatisfactionSurveySuppressedRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema, searchTicketsRequestSchema, ticketSearchPageSchema } from '@tasuke/contracts';
-import type { Attachment, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, ChangeTicketTagsRequest, TicketTags, SetTicketSatisfactionSurveySuppressedRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
+import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, changeTicketTagsRequestSchema, ticketTagsSchema, setTicketSatisfactionSurveySuppressedRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, moveTicketToProductRequestSchema, splitTicketRequestSchema, ticketMovedToProductSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema, searchTicketsRequestSchema, ticketSearchPageSchema } from '@tasuke/contracts';
+import type { Attachment, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, ChangeTicketTagsRequest, TicketTags, SetTicketSatisfactionSurveySuppressedRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, MoveTicketToProductRequest, SplitTicketRequest, TicketMovedToProduct, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
 import { problemDetailsSchema, ticketHasOpenDependenciesProblemSchema } from '@tasuke/contracts';
-import { ApiResponse } from '@nestjs/swagger';
+import { ApiBody, ApiResponse } from '@nestjs/swagger';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -33,6 +33,7 @@ import { ListTickets } from '../../application/list-tickets.js';
 import { CountTicketsByStatus } from '../../application/count-tickets-by-status.js';
 import { OpenTicket } from '../../application/open-ticket.js';
 import { RestoreDiscardedTicket } from '../../application/restore-discarded-ticket.js';
+import { MoveTicketToProduct } from '../../application/move-ticket-to-product.js';
 import { SearchTickets } from '../../application/search-tickets.js';
 import type { TicketListItem } from '../../application/list-tickets.js';
 import { SplitTicket } from '../../application/split-ticket.js';
@@ -145,6 +146,7 @@ export class TicketsController {
     private readonly countByStatus: CountTicketsByStatus,
     private readonly getTicketActivity: GetTicketActivity,
     private readonly searchTickets: SearchTickets,
+    private readonly moveTicketToProduct: MoveTicketToProduct,
   ) {}
 
   /**
@@ -324,13 +326,14 @@ export class TicketsController {
   @ApiProblems(401, 403, 404, 422, 500)
   async activity(@Param({ schema: ticketPath }) path: TicketPath, @Query({ schema: listTicketActivityQuerySchema }) query: ListTicketActivityQuery, @CurrentActor() actor: AgentActorRef): Promise<TicketActivityPage> {
     const page = orProblem(await this.getTicketActivity.execute({ actor, ticketId: path.id, limit: query.limit, cursor: query.cursor }));
-    return { items: page.items.map(({ eventId, occurredAt, actor: by, fact }) => ({ id: eventId, occurredAt: iso(occurredAt), actor: { ...by }, ...fact })), nextCursor: page.nextCursor };
+    return { items: page.items.map(({ eventId, occurredAt, actor: by, fact }) => ({ id: eventId, occurredAt: iso(occurredAt), actor: { ...by }, ...fact })), nextCursor: page.nextCursor, ticketNumbers: page.ticketNumbers.map((linked) => ({ ...linked })) };
   }
 
   /**
    * The customer who owns the ticket writes on it: a PUBLIC message (ADR-0035). 201 answers the message and the ticket that RECEIVED it, which is the one they
    * wrote on unless it was CLOSED: then it is a follow-up (a new one, or the last of the chain), and the widget switches to it. A SOLVED ticket is reopened by the
-   * message. 409 `CONVERSATION_CLOSED` when the ticket was discarded (or the chain ends in a discarded one): nothing is stored and nothing says why. 409
+   * message. 409 `CONVERSATION_CLOSED` when the ticket was discarded (or the chain ends in a discarded one): nothing is stored and nothing says why, except
+   * the fixed `reason: 'MOVED'` of a ticket moved to another product (ADR-0095 section 7), never the ticket it became. 409
    * `PRODUCT_NOT_ACCEPTING_TICKETS` when a follow-up is needed and the product takes no tickets. The message may carry the customer's pending uploads
    * (`attachmentIds`, ADR-0111), and then no text: they go with it to the ticket that receives it (404, 409, 413 and 422 as for a new ticket).
    */
@@ -504,23 +507,68 @@ export class TicketsController {
   }
 
   /**
+   * ADR-0095: the help desk that owns a ticket that reached the wrong product moves it to another product of the organization. The origin is discarded as MOVED
+   * (never restorable) and a linked ticket opens in the destination, with a number of its own, the conversation the customer saw, the internal notes named in
+   * `noteIds` and the reason as an internal note in both. 200 answers both ids and the new number; moving it again to the same product answers the same ticket
+   * and writes nothing. 404 `TICKET_NOT_FOUND` to whoever does not see the ticket and `PRODUCT_NOT_FOUND` for a destination that is not a product of the
+   * organization; 403 `TICKET_MOVE_NOT_ALLOWED` to one who sees it outside its help desk; 409 `TICKET_NOT_MOVABLE` with its `reason` (`PENDING_TRIAGE`,
+   * `DISCARDED`, `SOLVED`, `CLOSED`, `SAME_PRODUCT`, `OPEN_ESCALATIONS`, `REPLY_PENDING`, `DESTINATION_HAS_NO_MAILBOX`), `PRODUCT_NOT_ACCEPTING_TICKETS` and
+   * `CONCURRENT_MODIFICATION`; 422 `VALIDATION_FAILED`, `INVALID_TICKET_DATA` (a note that is not an agent's note of the ticket, named by `field` only) and
+   * `TOPIC_NOT_AVAILABLE`. No problem repeats a value of the request.
+   */
+  @Post(':id/product-move')
+  @HttpCode(200)
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(ticketMovedToProductSchema, { description: 'The ticket was moved, or had been moved to that product before: the ticket of the destination is answered' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async moveToProduct(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: moveTicketToProductRequestSchema }) body: MoveTicketToProductRequest, @CurrentActor() actor: AgentActorRef): Promise<TicketMovedToProduct> {
+    const moved = orProblem(
+      await this.moveTicketToProduct.execute({
+        actor,
+        ticketId: path.id,
+        productId: body.productId,
+        reason: body.reason,
+        ...(body.topicId === undefined ? {} : { topicId: body.topicId }),
+        ...(body.noteIds === undefined ? {} : { noteIds: body.noteIds }),
+        ...(body.expectedVersion === undefined ? {} : { expectedVersion: body.expectedVersion }),
+      }),
+    );
+    return { fromTicketId: moved.fromTicketId, toTicketId: moved.ticketId, number: moved.number };
+  }
+
+  /**
    * ADR-0035 section 5: an agent who may add an internal note to the ticket makes a NEW ticket of one PUBLIC message of the customer ("oh, and this other thing
    * happens too"): same product, contact and source, the current help desk as owner, the body copied as its first message and `origin` naming this ticket and the
    * message. The original does not change. 201 answers the ticket that was made; the same message split again answers the first ticket with 200 and writes
    * nothing. 422 when the message is an internal note or not the customer's; 404 when it is not a message of this ticket (or the ticket is not the agent's to see);
    * 409 for a discarded ticket or a product that takes no tickets.
+   *
+   * ADR-0095 §10: an optional body names another product of the organization to open the new ticket in, with the reason (required then) and an active topic
+   * of it: only the ticket's owner help desk does so (403 `SPLIT_NOT_ALLOWED`), 404 for a product outside the organization, 409 `TICKET_NOT_MOVABLE`
+   * (`DESTINATION_HAS_NO_MAILBOX`) for an e-mail ticket to a product without a usable mailbox. No problem repeats a value of the request.
    */
   @Post(':id/messages/:messageId/split')
   @UseGuards(AgentAuthGuard)
   @ApiOk(ticketOpenedSchema, { status: 201, description: 'The ticket was made from the message' })
   @ApiOk(ticketOpenedSchema, { status: 200, description: 'The message had been split before: the ticket of that split is answered and nothing was written' })
   @ApiProblems(401, 403, 404, 409, 422, 500)
+  @ApiBody({ required: false }) // ADR-0095 §10: no body is today's split, as before the destination product existed
   async split(
     @Param({ schema: messagePath }) path: MessagePath,
+    @Body({ schema: splitTicketRequestSchema }) body: SplitTicketRequest,
     @CurrentActor() actor: AgentActorRef,
     @Res({ passthrough: true }) response: { status(code: number): unknown },
   ): Promise<TicketOpened> {
-    const made = orProblem(await this.splitTicket.execute({ actor, ticketId: path.id, messageId: path.messageId }));
+    const made = orProblem(
+      await this.splitTicket.execute({
+        actor,
+        ticketId: path.id,
+        messageId: path.messageId,
+        ...(body?.productId === undefined ? {} : { productId: body.productId }),
+        ...(body?.topicId === undefined ? {} : { topicId: body.topicId }),
+        ...(body?.reason === undefined ? {} : { reason: body.reason }),
+      }),
+    );
     response.status(made.created ? 201 : 200);
     return { id: made.ticketId, number: made.number };
   }

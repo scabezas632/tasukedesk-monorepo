@@ -281,3 +281,94 @@ describe('a contact upload (ADR-0111 §1-§2)', () => {
     expect(expectOk(byContact()).uploaderType).toBe('CONTACT');
   });
 });
+
+describe('the copy of a file of a moved ticket (ADR-0095 §4)', () => {
+  const NEW_TICKET = '00000000-0000-7000-8000-0000000000a9';
+  const COPIED_MESSAGE = '00000000-0000-7000-8000-0000000000f9';
+  const COPY = '00000000-0000-7000-8000-0000000000c1';
+  const LOST_AT = new Date('2026-11-14T12:05:00.000Z');
+  const linked = (overrides: Partial<Parameters<typeof Attachment.upload>[0]> = {}): Attachment => {
+    const file = expectOk(upload(overrides));
+    expectOk(file.linkTo(MESSAGE, { ticketId: TICKET, agentId: ADA }));
+    return file;
+  };
+  const expired = (): Attachment => {
+    const file = linked();
+    expectOk(file.claimForExpiry());
+    expectOk(file.expire(new Date('2026-11-01T00:00:00.000Z')));
+    return file;
+  };
+  const COPIED_AT = new Date('2026-11-14T12:00:00.000Z');
+  const copyOf = (source: Attachment): Attachment => expectOk(Attachment.copyOf(source, { id: COPY, ticketId: NEW_TICKET, messageId: COPIED_MESSAGE, copiedAt: COPIED_AT }));
+
+  it('is COPYING, on the new ticket and its copied message, with the facts of its source and the copy instant as its upload (ADR-0076 §4)', () => {
+    const source = linked({ scanStatus: ScanStatus.CLEAN });
+    const copy = copyOf(source);
+    expect(copy.toSnapshot()).toEqual({
+      ...source.toSnapshot(),
+      id: COPY,
+      ticketId: NEW_TICKET,
+      messageId: COPIED_MESSAGE,
+      state: AttachmentState.COPYING,
+      uploadedAt: COPIED_AT,
+    });
+    expect(source.toSnapshot().uploadedAt).not.toEqual(COPIED_AT);
+    expect(copy.isCopying).toBe(true);
+  });
+
+  it('keeps the mark of a derived file, and never the uploader type, the product or the import id of its source', () => {
+    const received = expectOk(
+      Attachment.received(
+        { id: '00000000-0000-7000-8000-0000000000c2', ticketId: TICKET, messageId: MESSAGE, contactId: GRACE, filename: 'mensaje.html', type: 'txt', size: 10, sha256: SHA, scanStatus: ScanStatus.NOT_SCANNED, receivedAt: new Date('2026-10-11T12:00:00.000Z'), derived: true, externalId: 'zendesk:42' },
+        limits,
+      ),
+    );
+    const snapshot = copyOf(received).toSnapshot();
+    expect(snapshot).toMatchObject({ derived: true, uploadedBy: GRACE });
+    expect(snapshot).not.toHaveProperty('externalId');
+    expect(snapshot).not.toHaveProperty('uploaderType');
+    expect(snapshot).not.toHaveProperty('productId');
+  });
+
+  it('is already EXPIRED, with no name nor SHA-256, when its source expired', () => {
+    const source = expired();
+    const copy = copyOf(source);
+    expect(copy.toSnapshot()).toMatchObject({ id: COPY, ticketId: NEW_TICKET, messageId: COPIED_MESSAGE, state: AttachmentState.EXPIRED, filename: null, sha256: null, expiredAt: source.toSnapshot().expiredAt });
+    expect(copy.isCopying).toBe(false);
+  });
+
+  it('copies a file that is itself still being copied (a ticket moved twice), but never a pending upload', () => {
+    expect(copyOf(copyOf(linked())).isCopying).toBe(true);
+    expectErr(Attachment.copyOf(expectOk(upload()), { id: COPY, ticketId: NEW_TICKET, messageId: COPIED_MESSAGE, copiedAt: COPIED_AT }), AttachmentNotAvailableError);
+  });
+
+  it('refuses ids that are not ids', () => {
+    expectErr(Attachment.copyOf(linked(), { id: 'nope', ticketId: NEW_TICKET, messageId: COPIED_MESSAGE, copiedAt: COPIED_AT }), InvalidAttachmentError);
+    expectErr(Attachment.copyOf(linked(), { id: COPY, ticketId: NEW_TICKET, messageId: 'nope', copiedAt: COPIED_AT }), InvalidAttachmentError);
+  });
+
+  it('is not available (never served, sent nor linked) until its bytes are copied, then LINKED like any file of a message', () => {
+    const copy = copyOf(linked());
+    expect(copy.isAvailable).toBe(false);
+    expectOk(copy.finishCopy());
+    expect(copy.toSnapshot().state).toBe(AttachmentState.LINKED);
+    expect(copy.isAvailable).toBe(true);
+    expectErr(copy.finishCopy(), AttachmentNotAvailableError);
+  });
+
+  it('expires when its source has nothing left to copy, losing its name and SHA-256', () => {
+    const copy = copyOf(linked());
+    expectOk(copy.loseCopy(LOST_AT));
+    expect(copy.toSnapshot()).toMatchObject({ state: AttachmentState.EXPIRED, filename: null, sha256: null, expiredAt: LOST_AT });
+    expectErr(copy.loseCopy(LOST_AT), AttachmentNotAvailableError);
+    const done = copyOf(linked());
+    expectOk(done.finishCopy());
+    expectErr(done.loseCopy(LOST_AT), AttachmentNotAvailableError);
+  });
+
+  it('is never claimed by the expiry nor unlinked while COPYING', () => {
+    const copy = copyOf(linked());
+    expectErr(copy.claimForExpiry(), AttachmentNotAvailableError);
+    expectErr(copy.unlinkFrom(COPIED_MESSAGE), AttachmentNotAvailableError);
+  });
+});

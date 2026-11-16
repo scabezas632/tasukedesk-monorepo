@@ -2,7 +2,7 @@ import type { SatisfactionScale, SurveySkipReason } from '@tasuke/contracts';
 import type { ActorSummary } from '../../shared/kernel/actor-ref.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { BounceCode } from '../domain/message.js';
-import type { DiscardReason, ImportSystem, TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
+import type { DiscardReason, ImportSystem, TicketOriginKind, TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
 
 /** Who did it (ADR-0067 §2): the kind of actor and its id, `null` for the system; an automation's is its rule's (ADR-0085 §5). Never a name nor an address: the panel resolves names. */
 export interface TicketActivityActor {
@@ -18,8 +18,12 @@ type SlaClock = 'FIRST_RESPONSE' | 'RESOLUTION';
  * numbers only (the target of an SLA mark, in business minutes), never an address, a phone or a word somebody wrote (golden rules 2 and 7).
  */
 export type TicketActivityFact =
-  | { readonly type: 'TICKET_OPENED'; readonly source: TicketSource; readonly contactId: string; readonly originKind: 'FOLLOW_UP' | 'SPLIT' | null; readonly originTicketId: string | null }
+  | { readonly type: 'TICKET_OPENED'; readonly source: TicketSource; readonly contactId: string; readonly originKind: TicketOriginKind | null; readonly originTicketId: string | null }
   | { readonly type: 'TICKET_SPLIT'; readonly newTicketId: string; readonly messageId: string }
+  /** ADR-0095 §8: on the origin, the ticket was moved to `toTicketId` in another product («Movido a XYZ-12»); ids only. */
+  | { readonly type: 'TICKET_MOVED_TO_PRODUCT'; readonly toTicketId: string; readonly toProductId: string }
+  /** ADR-0095 §8: on the new ticket, it was opened by moving `fromTicketId` from another product («Movido desde ABC-77»); ids only. */
+  | { readonly type: 'TICKET_MOVED_FROM_PRODUCT'; readonly fromTicketId: string; readonly fromProductId: string }
   | {
       readonly type: 'STATUS_CHANGED';
       readonly fromStatusId: string;

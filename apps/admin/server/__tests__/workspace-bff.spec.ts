@@ -249,6 +249,136 @@ describe('what an agent does to a ticket', () => {
   });
 });
 
+// ADR-0095 section 9: moving a ticket to another product. The BFF checks the shape; who may move it and to where is the API's.
+describe('moving a ticket to another product', () => {
+  const moved = { fromTicketId: TICKET, toTicketId: MESSAGE, number: 'ABC-12' };
+  const full = { productId: OTHER_PRODUCT, reason: 'Es de otro producto', topicId: TOPIC, noteIds: [MESSAGE], expectedVersion: 4 };
+
+  it.each([
+    ['with every field', full],
+    ['with the product and the reason only', { productId: OTHER_PRODUCT, reason: 'Es de otro producto' }],
+  ])('moves it %s: the API gets the same request as the agent, and the answer comes back as it is', async (_label, body) => {
+    api.stub('POST', `/v1/tickets/${TICKET}/product-move`, { status: 200, body: moved });
+    const response = await mutate(jar, 'POST', `/api/tickets/${TICKET}/product-move`, body);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(moved);
+    const call = callTo('POST', `/v1/tickets/${TICKET}/product-move`);
+    expect(call?.headers.authorization).toMatch(/^Bearer /);
+    expect(call?.body).toEqual(body);
+  });
+
+  it('refuses a malformed move without asking the API', async () => {
+    for (const body of [
+      { ...full, extra: true },
+      { ...full, productId: 'ABC' },
+      { reason: 'Es de otro producto' },
+      { ...full, reason: '   ' },
+      { ...full, reason: 'x'.repeat(2001) },
+      { ...full, topicId: 'Facturación' },
+      { ...full, noteIds: ['IBU-7'] },
+      { ...full, noteIds: Array.from({ length: 51 }, () => MESSAGE) },
+      { ...full, expectedVersion: -1 },
+    ]) {
+      expect((await mutate(jar, 'POST', `/api/tickets/${TICKET}/product-move`, body)).status, JSON.stringify(body).slice(0, 80)).toBe(422);
+    }
+    expect((await mutate(jar, 'POST', '/api/tickets/IBU-7/product-move', full)).status).toBe(422);
+    expect((await send(jar, `/api/tickets/${TICKET}/product-move`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(full) })).status).toBe(403);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it.each([
+    [409, 'TICKET_NOT_MOVABLE', 'OPEN_ESCALATIONS'],
+    [409, 'TICKET_NOT_MOVABLE', 'DESTINATION_HAS_NO_MAILBOX'],
+    [409, 'PRODUCT_NOT_ACCEPTING_TICKETS', undefined],
+    [409, 'CONCURRENT_MODIFICATION', undefined],
+    [403, 'TICKET_MOVE_NOT_ALLOWED', undefined],
+    [404, 'TICKET_NOT_FOUND', undefined],
+  ])('forwards %s %s (%s) with its code and reason', async (status, code, reason) => {
+    api.stub('POST', `/v1/tickets/${TICKET}/product-move`, { status, code, ...(reason === undefined ? {} : { reason }) });
+    const response = await mutate(jar, 'POST', `/api/tickets/${TICKET}/product-move`, full);
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ data: { code, ...(reason === undefined ? {} : { reason }) } });
+  });
+});
+
+// ADR-0095 section 10: splitting a message into a ticket of another product. Without a product it is the split of always, with no body; who may split and to where is the API's.
+describe('splitting a message into another product', () => {
+  const path = `/api/tickets/${TICKET}/messages/${MESSAGE}/split`;
+  const apiPath = `/v1/tickets/${TICKET}/messages/${MESSAGE}/split`;
+  const opened = { id: MESSAGE, number: 'ABC-12' };
+  const full = { productId: OTHER_PRODUCT, topicId: TOPIC, reason: 'Es de otro producto' };
+
+  it.each([
+    ['with the product, the topic and the reason', full],
+    ['with the product and the reason only', { productId: OTHER_PRODUCT, reason: 'Es de otro producto' }],
+  ])('splits it %s: the API gets the same request as the agent', async (_label, body) => {
+    api.stub('POST', apiPath, { status: 201, body: opened });
+    const response = await mutate(jar, 'POST', path, body);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(opened);
+    expect(callTo('POST', apiPath)?.body).toEqual(body);
+  });
+
+  it('trims the reason before the API reads it', async () => {
+    api.stub('POST', apiPath, { status: 201, body: opened });
+    await mutate(jar, 'POST', path, { productId: OTHER_PRODUCT, reason: '  Es de otro producto  ' });
+    expect(callTo('POST', apiPath)?.body).toEqual({ productId: OTHER_PRODUCT, reason: 'Es de otro producto' });
+  });
+
+  it('sends no body for an empty one: the split of always', async () => {
+    api.stub('POST', apiPath, { status: 201, body: opened });
+    expect((await mutate(jar, 'POST', path, {})).status).toBe(200);
+    expect(callTo('POST', apiPath)?.body).toBeUndefined();
+  });
+
+  it('refuses a malformed split without asking the API', async () => {
+    for (const body of [
+      { ...full, extra: true },
+      { ...full, productId: 'ABC' },
+      { productId: OTHER_PRODUCT },
+      { ...full, reason: '   ' },
+      { ...full, reason: 'x'.repeat(2001) },
+      { ...full, topicId: 'Facturación' },
+      { topicId: TOPIC, reason: 'Sin producto' },
+    ]) {
+      expect((await mutate(jar, 'POST', path, body)).status, JSON.stringify(body).slice(0, 80)).toBe(422);
+    }
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it.each([
+    [409, 'TICKET_NOT_MOVABLE', 'DESTINATION_HAS_NO_MAILBOX'],
+    [409, 'TICKET_NOT_MODIFIABLE', undefined],
+    [409, 'PRODUCT_NOT_ACCEPTING_TICKETS', undefined],
+    [403, 'SPLIT_NOT_ALLOWED', undefined],
+    [404, 'PRODUCT_NOT_FOUND', undefined],
+  ])('forwards %s %s (%s) with its code and reason', async (status, code, reason) => {
+    api.stub('POST', apiPath, { status, code, ...(reason === undefined ? {} : { reason }) });
+    const response = await mutate(jar, 'POST', path, full);
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ data: { code, ...(reason === undefined ? {} : { reason }) } });
+  });
+});
+
+// ADR-0095 section 2: the products a ticket may be moved to, which any agent of the organization reads (the API decides).
+describe('the destinations of a move', () => {
+  it('lists them with their active topics as the API answers them, read as the agent', async () => {
+    const targets = { items: [{ id: OTHER_PRODUCT, name: 'Obras', topics: [{ id: TOPIC, name: 'Accesos', parentTopicId: null, depth: 1 }] }] };
+    api.stub('GET', '/v1/ticket-move-targets', { status: 200, body: targets });
+    const response = await send(jar, '/api/ticket-move-targets');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(targets);
+    expect(callTo('GET', '/v1/ticket-move-targets')?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('forwards a refusal of the API with its code', async () => {
+    api.stub('GET', '/v1/ticket-move-targets', { status: 403, code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
+    const response = await send(jar, '/api/ticket-move-targets');
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ data: { code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' } });
+  });
+});
+
 describe('the products of the agent', () => {
   it('lists the products the agent has a role in, each once, by name', async () => {
     api.setMe({

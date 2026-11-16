@@ -53,9 +53,12 @@ describe('the rollout of the pre-created notice rules through the app: automatio
     const activated = await acknowledgementOf(w.productA);
     expect(activated).toMatchObject({ enabled: true });
     expect(activated).not.toHaveProperty('activation');
-    expect(await w.count('automation_rules', { productId: toBinary(billing) })).toBe(3);
+    // The two notice rules, «Aviso al mover» and «Aviso al dividir» (ADR-0095 sections 6 and 10), and the example.
+    expect(await w.count('automation_rules', { productId: toBinary(billing) })).toBe(5);
+    // The product the migration seeded before ADR-0095 is caught up with «Aviso al mover» and «Aviso al dividir», ON.
+    expect(await w.connection.collection('automation_rules').findOne({ productId: toBinary(w.productA), name: 'Aviso al mover' })).toMatchObject({ enabled: true });
     expect(await w.connection.collection('scheduled_tasks').findOne({ type: 'automations.finish-notice-rule-rollout' })).toMatchObject({ status: 'COMPLETED' });
     await settle(); // the event of its creation, delivered now, seeds nothing again
-    expect(await w.count('automation_rules', { productId: toBinary(billing) })).toBe(3);
+    expect(await w.count('automation_rules', { productId: toBinary(billing) })).toBe(5);
   });
 });

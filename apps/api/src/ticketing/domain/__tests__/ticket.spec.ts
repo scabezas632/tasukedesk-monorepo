@@ -9,7 +9,7 @@ import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { cleanExternalId, cleanSubject, excerptOf, Ticket } from '../ticket.js';
 import type { OpenTicketInput, TicketSnapshot } from '../ticket.js';
 import { TicketNumber } from '../ticket-number.js';
-import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotReopenableError, TicketNotRestorableError, TicketTagLimitReachedError } from '../ticketing.errors.js';
+import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotMovableError, TicketNotReopenableError, TicketNotRestorableError, TicketTagLimitReachedError } from '../ticketing.errors.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -132,7 +132,17 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
         expect(ticket.peekEvents()[0]?.payload).toMatchObject({ originKind: 'SPLIT', originTicketId: FROM, originMessageId: FROM_MESSAGE });
       });
 
+      it('is opened by moving another ticket to its product (ADR-0095 §4): the ticket it came from, by id, and ticket-opened says so', () => {
+        const ticket = aTicket({ origin: { kind: 'MOVE', ticketId: FROM } });
+        expect(ticket.toSnapshot().origin).toEqual({ kind: 'MOVE', ticketId: FROM });
+        expect(Ticket.fromSnapshot(ticket.toSnapshot()).origin).toEqual({ kind: 'MOVE', ticketId: FROM });
+        expect(ticket.peekEvents()[0]?.payload).toMatchObject({ originKind: 'MOVE', originTicketId: FROM, originMessageId: null });
+        expect(ticketingEventSchemas['ticketing.ticket-opened'].safeParse(ticket.peekEvents()[0]?.payload).success).toBe(true);
+      });
+
       it.each([
+        ['a move that names a message', { kind: 'MOVE', ticketId: FROM, messageId: FROM_MESSAGE }],
+        ['a move from a ticket that is not an id', { kind: 'MOVE', ticketId: 'IBU-77' }],
         ['a ticket that is not an id', { kind: 'FOLLOW_UP', ticketId: 'IBU-1' }],
         ['a split without the message', { kind: 'SPLIT', ticketId: FROM }],
         ['a split with a message that is not an id', { kind: 'SPLIT', ticketId: FROM, messageId: 'm1' }],
@@ -790,7 +800,7 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
       expect(loaded().discard(reason, ctx()).isOk()).toBe(true);
     });
 
-    it.each([[''], ['spam'], ['OTHER'], ['  SPAM ']])('refuses the reason %j: it is one of three, as they are written, changing nothing', (reason) => {
+    it.each([[''], ['spam'], ['OTHER'], ['  SPAM '], ['MOVED']])('refuses the reason %j: it is one of three, as they are written, changing nothing (MOVED is only markMovedTo\'s, ADR-0095 §3)', (reason) => {
       const ticket = loaded();
       const before = ticket.toSnapshot();
       expect(expectErr(ticket.discard(reason, ctx()), InvalidTicketDataError).field).toBe('reason');
@@ -823,6 +833,81 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
       const ticket = loaded();
       expectOk(ticket.discard('SPAM', ctx()));
       for (const secret of [SECRET_EMAIL, SECRET_NAME, 'IBU-1042', 'canary']) expect(JSON.stringify(ticket.peekEvents())).not.toContain(secret);
+    });
+  });
+
+  // ADR-0095 §2, §3: moving a ticket to another product discards the origin as MOVED, from any category of open work, and remembers the ticket it became.
+  describe('markMovedTo (ADR-0095 §3: the origin of a move is discarded as MOVED and points to the new ticket)', () => {
+    const TO = '00000000-0000-7000-8000-0000000000f9';
+    const inCategory = (statusCategory: StatusCategory): Ticket => loaded({ assigneeId: AGENT, state: { type: 'PRODUCT', statusId: STATUS, statusCategory, workflowVersion: 2 } });
+
+    it.each([StatusCategory.NEW, StatusCategory.OPEN, StatusCategory.WAITING_CUSTOMER, StatusCategory.ON_HOLD])(
+      'discards a ticket in a status of category %s as MOVED, remembering the place it was in and the ticket it was moved to, and records the usual discard',
+      (category) => {
+        const ticket = inCategory(category);
+        expectOk(ticket.markMovedTo(TO, ctx()));
+        expect(ticket.toSnapshot().state).toEqual({ type: 'DISCARDED', reason: 'MOVED', discardedAt: clock.now(), previous: { statusId: STATUS, statusCategory: category, workflowVersion: 2 }, movedToTicketId: TO });
+        expect(ticket.discardInfo()).toEqual({ reason: 'MOVED', discardedAt: clock.now(), previous: { statusId: STATUS, statusCategory: category, workflowVersion: 2 }, movedToTicketId: TO });
+        expect(eventsOf(ticket)).toEqual([['ticketing.ticket-discarded', { ticketId: ticket.id, productId: PRODUCT, reason: 'MOVED', previousStatusId: STATUS }]]);
+        expect(ticketingEventSchemas['ticketing.ticket-discarded'].safeParse(ticket.peekEvents()[0]?.payload).success).toBe(true);
+        expect(ticket.toSnapshot()).toMatchObject({ assigneeId: AGENT, number: 'IBU-1042', productId: PRODUCT, ownerTeamId: TEAM }); // it keeps its number, assignee and product
+      },
+    );
+
+    it.each([
+      ['a status of category SOLVED', { type: 'PRODUCT', statusId: STATUS, statusCategory: 'SOLVED', workflowVersion: 1 } as const, 'SOLVED'],
+      ['a status of category CLOSED', { type: 'PRODUCT', statusId: STATUS, statusCategory: 'CLOSED', workflowVersion: 1 } as const, 'CLOSED'],
+      ['triage', { type: 'PENDING_TRIAGE' } as const, 'PENDING_TRIAGE'],
+      ['the system state DISCARDED', DISCARDED_STATE, 'DISCARDED'],
+    ])('refuses a ticket in %s with a fixed reason, changing and recording nothing', (_, state, reason) => {
+      const ticket = loaded({ state, ...(state.type === 'PENDING_TRIAGE' ? { productId: null, ownerTeamId: null } : {}) });
+      const before = ticket.toSnapshot();
+      expect(expectErr(ticket.markMovedTo(TO, ctx()), TicketNotMovableError).reason).toBe(reason);
+      expect(ticket.toSnapshot()).toEqual(before);
+      expect(ticket.peekEvents()).toEqual([]);
+    });
+
+    it('refuses a ticket already moved: a second move is the use case\'s idempotency to answer', () => {
+      const ticket = loaded();
+      expectOk(ticket.markMovedTo(TO, ctx()));
+      expect(expectErr(ticket.markMovedTo('00000000-0000-7000-8000-0000000000fa', ctx()), TicketNotMovableError).reason).toBe('DISCARDED');
+      expect(ticket.toSnapshot().state).toMatchObject({ movedToTicketId: TO });
+    });
+
+    it.each([['an id that is not one', 'IBU-1043'], ['the ticket itself', 'self']])('refuses %s as the ticket it was moved to', (_, raw) => {
+      const ticket = loaded();
+      const to = raw === 'self' ? ticket.id : raw;
+      expect(expectErr(ticket.markMovedTo(to, ctx()), InvalidTicketDataError).field).toBe('movedToTicketId');
+      expect(ticket.peekEvents()).toEqual([]);
+    });
+
+    it('is not restorable: there are never two live tickets for one case', () => {
+      const ticket = loaded();
+      expectOk(ticket.markMovedTo(TO, ctx()));
+      expect(expectErr(ticket.restorable(ctx()), TicketNotRestorableError).reason).toBe('MOVED');
+      expect(expectErr(ticket.restore({ statusId: STATUS, statusCategory: StatusCategory.NEW, workflowVersion: 1 }, ctx()), TicketNotRestorableError).reason).toBe('MOVED');
+      expect(ticket.toSnapshot().state.type).toBe('DISCARDED');
+    });
+
+    it('takes nothing once it is moved, and keeps the link through a snapshot, as a copy', () => {
+      const ticket = loaded();
+      expectOk(ticket.markMovedTo(TO, ctx()));
+      expect(expectErr(ticket.acceptMessage(undefined, ctx()), TicketNotModifiableError).reason).toBe('DISCARDED');
+      const snapshot = ticket.toSnapshot();
+      (snapshot.state as { movedToTicketId: string }).movedToTicketId = 'tampered';
+      expect(Ticket.fromSnapshot(ticket.toSnapshot()).discardInfo()?.movedToTicketId).toBe(TO);
+    });
+
+    it('never puts a name, an address or the number in the event', () => {
+      const ticket = loaded();
+      expectOk(ticket.markMovedTo(TO, ctx()));
+      for (const secret of [SECRET_EMAIL, SECRET_NAME, 'IBU-1042', 'canary']) expect(JSON.stringify(ticket.peekEvents())).not.toContain(secret);
+    });
+
+    it('a plain discard points to no ticket', () => {
+      const ticket = loaded();
+      expectOk(ticket.discard('SPAM', ctx()));
+      expect(ticket.discardInfo()).not.toHaveProperty('movedToTicketId');
     });
   });
 

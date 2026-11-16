@@ -48,6 +48,8 @@ export interface MessageDoc extends VersionedDoc {
   importVersion?: number;
   /** ADR-0110 §5: the agent who signed a requester message of an internal request, by id (not personal data). Absent on every other message and before it. */
   writtenByAgentId?: Binary;
+  /** ADR-0095 §4: the ticket and the message a copied message comes from, by id (not personal data). Absent on every other message and before it. */
+  copiedFrom?: { ticketId: Binary; messageId: Binary };
 }
 
 export interface ReplyDoc {
@@ -156,6 +158,11 @@ export const MessageSchema = new Schema<MessageDoc>(
     knownMessageIds: { type: [String], required: false, default: undefined },
     importVersion: { type: Number, required: false, default: undefined },
     writtenByAgentId: { type: Schema.Types.UUID, required: false, default: undefined },
+    copiedFrom: {
+      type: new Schema<NonNullable<MessageDoc['copiedFrom']>>({ ticketId: { type: Schema.Types.UUID, required: true }, messageId: { type: Schema.Types.UUID, required: true } }, { _id: false }),
+      required: false,
+      default: undefined,
+    },
   },
   { collection: MESSAGES_COLLECTION, versionKey: false, timestamps: false },
 );

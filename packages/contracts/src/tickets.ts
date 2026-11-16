@@ -32,8 +32,10 @@ const priority = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
 /** Slack is not an intake source: ADR-0033 is only a proposal. `INTERNAL`: an internal request opened from another ticket (ADR-0110 §2). */
 const source = z.enum(['WEB', 'EMAIL', 'API', 'INTERNAL']);
 const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']);
-/** Why a ticket is discarded (ADR-0024): the same closed set as the event. */
-const discardReason = z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']);
+/** Why a ticket is discarded (ADR-0024): the same closed set as the event. `MOVED` (ADR-0095 §3): it was moved to another product. */
+const discardReason = z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT', 'MOVED']);
+/** The reasons a request to discard takes: every one but `MOVED`, which only a move to another product gives (ADR-0095 §3). */
+const discardRequestReason = z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']);
 /**
  * ADR-0078 §5: where an imported ticket came from and the number it had there (`ZENDESK`, `12345`: the panel shows «Zendesk #12345»). Both present only for an
  * imported ticket, absent for every other one; agents only, the customer's views never carry them. Optional, so clients of before keep reading (ADR-0016).
@@ -125,6 +127,11 @@ export const attachmentSchema = z
     scanStatus: attachmentScanStatusSchema,
     /** Made by Tasuke from an e-mail (ADR-0048 §6: the original HTML, the whole text of a long body): agents only, never in the customer's view. */
     derived: z.boolean().optional(),
+    /**
+     * ADR-0095 §4: present (true) only while the copy of a file of a moved or split ticket waits for its bytes («copiando»): agents only, and never downloaded
+     * meanwhile; the customer's view leaves the file out until it is copied.
+     */
+    copying: z.literal(true).optional(),
     /** When the retention of the organization deleted the file (ADR-0072 §8); `null` while it is kept. */
     expiredAt: instant.nullable(),
   })
@@ -315,6 +322,21 @@ export const ticketSlaDetailSchema = ticketSlaSchema
   .meta({ id: 'TicketSlaDetail' });
 export type TicketSlaDetail = z.infer<typeof ticketSlaDetailSchema>;
 
+/**
+ * ADR-0095 §5, §10: another ticket a ticket links to, by its number, which whoever reads this ticket sees («Movido a IBU-1042», «Dividido desde ABC-77»), and by
+ * its id only for whoever also reads that ticket (ADR-0017): `null` for anyone else, whose link would answer 404. Nothing else of the other ticket.
+ */
+export const ticketLinkSchema = z.object({ number: z.string(), ticketId: id.nullable() }).meta({ id: 'TicketLink' });
+export type TicketLink = z.infer<typeof ticketLinkSchema>;
+
+/** Where a ticket came from (ADR-0035 §2, §5; ADR-0095 §4): a follow-up of a closed ticket, a split of a message of another one, or a move from another product. */
+export const ticketOriginLinkSchema = ticketLinkSchema.extend({ kind: z.enum(['FOLLOW_UP', 'SPLIT', 'MOVE']) }).meta({ id: 'TicketOriginLink' });
+export type TicketOriginLink = z.infer<typeof ticketOriginLinkSchema>;
+
+/** ADR-0095 §4: what a copied message copies («copiado de ABC-77»); `messageId` (the source message), like `ticketId`, only for whoever reads that ticket. */
+export const copiedMessageLinkSchema = ticketLinkSchema.extend({ messageId: id.nullable() }).meta({ id: 'CopiedMessageLink' });
+export type CopiedMessageLink = z.infer<typeof copiedMessageLinkSchema>;
+
 export const agentTicketViewSchema = z
   .object({
     viewer: z.literal('AGENT'),
@@ -354,6 +376,10 @@ export const agentTicketViewSchema = z
      * `statusCategory` and `workflowVersion` above are the ones it had when it was discarded.
      */
     discard: z.object({ reason: discardReason, discardedAt: instant }).nullable(),
+    /** ADR-0035, ADR-0095 §5, §10: where the ticket came from, for a follow-up, a split or a move; absent for a ticket born on its own. Agents only. */
+    origin: ticketOriginLinkSchema.optional(),
+    /** ADR-0095 §5: of a ticket discarded as `MOVED`, the ticket the move opened in the other product («Movido a IBU-1042»); absent otherwise. */
+    movedTo: ticketLinkSchema.optional(),
     /** Present (true) only when the ticket's mailbox is READ_ONLY (decision of 2026-10-12): replies are refused (409 `MAILBOX_READ_ONLY`), notes are not. */
     mailboxReadOnly: z.literal(true).optional(),
     /** Present (true) only when automation rules reached the limit of automatic field and note changes on this ticket (ADR-0085 §4). */
@@ -392,6 +418,10 @@ export const agentTicketViewSchema = z
         author: z.discriminatedUnion('type', [z.object({ type: z.enum(['CONTACT', 'AGENT', 'AUTOMATION']), id }), z.object({ type: z.literal('IMPORTED'), displayName: z.string().min(1) })]),
         /** ADR-0110 §5: the agent who wrote this requester message of an internal request (its author is the requester contact); absent on every other message. */
         writtenByAgentId: id.optional(),
+        /** ADR-0095 §4: present only on a copy a move or a split made, naming what it copies («copiado de ABC-77»). Never in the customer's view. */
+        copiedFrom: copiedMessageLinkSchema.optional(),
+        /** ADR-0035 §5, ADR-0095 §10: present only on a customer message that was split into another ticket («Dividido a IBU-1043»), in this or another product. */
+        splitTo: ticketLinkSchema.optional(),
         body: z.string(),
         bodyFormat: messageBodyFormatSchema,
         createdAt: instant,
@@ -414,12 +444,60 @@ export type AgentTicketView = z.infer<typeof agentTicketViewSchema>;
  * `POST /v1/tickets/:id/discard` (ADR-0024): why a ticket is discarded, one of three words. Mandatory, and no free text next to it: the audit
  * trail keeps the reason, and a note somebody types is text the trail does not keep. STRICT.
  */
-export const discardTicketRequestSchema = z.strictObject({ reason: discardReason }).meta({ id: 'DiscardTicketRequest' });
+export const discardTicketRequestSchema = z.strictObject({ reason: discardRequestReason }).meta({ id: 'DiscardTicketRequest' });
 export type DiscardTicketRequest = z.infer<typeof discardTicketRequestSchema>;
 
 /** Why and when the ticket was discarded. Restoring answers a `TicketTransition`: the status it went back to. */
 export const ticketDiscardSchema = z.object({ reason: discardReason, discardedAt: instant }).meta({ id: 'TicketDiscard' });
 export type TicketDiscard = z.infer<typeof ticketDiscardSchema>;
+
+/** ADR-0095 §2: how long the reason of a move may be, in characters (code points of the NFC form, as the domain counts them). */
+export const MAX_PRODUCT_MOVE_REASON = 2000;
+/** ADR-0095 §4: how many internal notes of the origin a move carries at most. */
+export const MAX_MOVED_NOTES = 50;
+
+/**
+ * `POST /v1/tickets/:id/product-move` (ADR-0095 §9): the product the ticket goes to, why (an internal note of the agent in both tickets, trimmed, 1 to 2000
+ * characters), optionally an active topic of the destination, the internal notes of the origin it takes (at most 50, each once; none by default) and the
+ * `version` of the origin the agent saw. STRICT: the destination's team, status and number are never the caller's to choose.
+ */
+export const moveTicketToProductRequestSchema = z
+  .strictObject({
+    productId: id,
+    reason: z.string().trim().normalize('NFC').min(1).max(MAX_PRODUCT_MOVE_REASON),
+    topicId: id.optional(),
+    noteIds: z.array(id).max(MAX_MOVED_NOTES).optional(),
+    expectedVersion: z.number().int().min(0).optional(),
+  })
+  .superRefine((value, ctx) => {
+    const seen = new Set<string>();
+    (value.noteIds ?? []).forEach((noteId, index) => {
+      const key = noteId.toLowerCase(); // UUID text is case insensitive: the same id in another case is the same note
+      if (seen.has(key)) ctx.addIssue({ code: 'custom', path: ['noteIds', index], message: 'validation.duplicate' });
+      seen.add(key);
+    });
+  })
+  .meta({ id: 'MoveTicketToProductRequest' });
+export type MoveTicketToProductRequest = z.infer<typeof moveTicketToProductRequestSchema>;
+
+/**
+ * `POST /v1/tickets/:id/messages/:messageId/split` (ADR-0035 §5, ADR-0095 §10): no body, or `{}`, splits into the ticket's own product. `productId` names
+ * the product the new ticket opens in; another product than the ticket's needs `reason` (an internal note of the agent in both tickets, trimmed, 1 to 2000
+ * characters), which the split checks since only it knows the ticket's product, and may name an active `topicId` of it. STRICT: additive and optional.
+ */
+export const splitTicketRequestSchema = z
+  .strictObject({
+    productId: id.optional(),
+    topicId: id.optional(),
+    reason: z.string().trim().normalize('NFC').min(1).max(MAX_PRODUCT_MOVE_REASON).optional(),
+  })
+  .meta({ id: 'SplitTicketRequest' })
+  .optional();
+export type SplitTicketRequest = z.infer<typeof splitTicketRequestSchema>;
+
+/** The answer of a move (and of its repetition): the origin, discarded as MOVED, and the ticket of the destination with its number there. */
+export const ticketMovedToProductSchema = z.object({ fromTicketId: id, toTicketId: id, number: z.string() }).meta({ id: 'TicketMovedToProduct' });
+export type TicketMovedToProduct = z.infer<typeof ticketMovedToProductSchema>;
 
 /**
  * `POST /v1/tickets/:id/transitions` (docs/04 "Cambiar estado"): the status the ticket is asked to move to, by id: golden rule 5 (a name
@@ -707,7 +785,7 @@ export type ListMyTicketsQuery = z.infer<typeof listMyTicketsQuerySchema>;
  * Where a ticket came from when it was born from another one (ADR-0035), as the customer is told: the kind and the ticket, by id. Not the message a split copied: the
  * customer needs to know which conversation a ticket continues, nothing more.
  */
-const customerOrigin = z.object({ kind: z.enum(['FOLLOW_UP', 'SPLIT']), ticketId: id });
+const customerOrigin = z.object({ kind: z.enum(['FOLLOW_UP', 'SPLIT', 'MOVE']), ticketId: id }); // MOVE: opened by moving that ticket to another product (ADR-0095 §4)
 
 /**
  * What a customer reads of a ticket in their list (ADR-0035 section 6): ADR-0034 section 6 without the messages. The id, the number and when it was opened, where it

@@ -1,11 +1,9 @@
 /**
- * The input a field-scoped refusal names: the field as the API calls it and, when the error has one, a fixed SCREAMING_SNAKE_CASE reason code. Never a value of the
- * request (golden rule 7). The HTTP adapter writes it as the `field` and `reason` Problem Details members, so clients never parse `detail` (ADR-0014).
+ * The input a field-scoped refusal names: the field as the API calls it and, when the error has one, a fixed SCREAMING_SNAKE_CASE reason code. A refusal of the
+ * whole resource names no field, only its reason (`TICKET_NOT_MOVABLE` → `SAME_PRODUCT`, ADR-0095 §9). Never a value of the request (golden rule 7). The HTTP
+ * adapter writes it as the `field` and `reason` Problem Details members, so clients never parse `detail` (ADR-0014).
  */
-export interface ProblemField {
-  readonly field: string;
-  readonly reason?: string;
-}
+export type ProblemField = { readonly field: string; readonly reason?: string } | { readonly field?: undefined; readonly reason: string };
 
 /** A JSON value: what an extension member of a problem may carry (ids, fixed codes, numbers), never an object of a class. */
 export type ProblemMemberValue = string | number | boolean | null | readonly ProblemMemberValue[] | { readonly [key: string]: ProblemMemberValue };

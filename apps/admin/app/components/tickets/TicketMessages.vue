@@ -20,6 +20,8 @@ import EmailText from './EmailText.vue';
 import InternalNote from './InternalNote.vue';
 import LinkedText from './LinkedText.vue';
 import MessageAttachments from './MessageAttachments.vue';
+import TicketLinkMarks from './TicketLinkMarks.vue';
+import { messageLinkMarks } from '../../utils/ticket-links';
 import MessageMarkdown from './MessageMarkdown.vue';
 
 /**
@@ -47,6 +49,8 @@ const props = withDefaults(
     /** «Todo»: the facts of the history to place among the messages, in the order the API gave them; none in «Conversación». */
     facts?: readonly TicketActivityEntry[];
     automationRuleName?: (id: string) => string | undefined;
+    /** ADR-0095 section 5: the number of another ticket a fact of «Todo» names. */
+    ticketNumber?: (id: string) => string | undefined;
     /** ADR-0110 §5: the name of an agent of the origin product who wrote as the requester of an INTERNAL ticket, when this product's directory does not know them. */
     requesterAgentName?: (agentId: string) => string | undefined;
     /** The customer of the ticket, to name them in a fact. */
@@ -198,6 +202,7 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
         :contact-name="contactName"
         :product-name="productName"
         :automation-rule-name="automationRuleName"
+        :ticket-number="ticketNumber"
       />
     </li>
     <li
@@ -375,6 +380,10 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
             {{ t('tickets.delivery.resend') }}
           </UiButton>
         </div>
+        <TicketLinkMarks
+          part="message-links"
+          :marks="messageLinkMarks(item.message)"
+        />
         <footer class="message__foot">
           <span data-part="author">{{ author(item.message, contactName, lookup) }}</span>
           <time :datetime="item.message.createdAt">{{ formatDateTime(item.message.createdAt, locale) }}</time>
@@ -394,6 +403,11 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
           </UiButton>
         </footer>
       </article>
+      <TicketLinkMarks
+        v-if="item.message.visibility === 'INTERNAL'"
+        part="message-links"
+        :marks="messageLinkMarks(item.message)"
+      />
     </li>
     </template>
   </ol>

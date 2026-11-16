@@ -243,7 +243,9 @@ describe('MongoTicketRepository', () => {
     // ADR-0035: one follow-up per ticket and one split per message, each a PARTIAL unique index on its own kind of origin (a ticket without one is in neither).
     expect(unique.find((i) => JSON.stringify(i.key) === JSON.stringify({ tenantId: 1, 'origin.kind': 1, 'origin.ticketId': 1 }))).toMatchObject({ partialFilterExpression: { 'origin.kind': 'FOLLOW_UP' } });
     expect(unique.find((i) => JSON.stringify(i.key) === JSON.stringify({ tenantId: 1, 'origin.kind': 1, 'origin.ticketId': 1, 'origin.messageId': 1 }))).toMatchObject({ partialFilterExpression: { 'origin.kind': 'SPLIT' } });
-    expect(unique).toHaveLength(4);
+    // ADR-0095 §9: at most one ticket per MOVE origin, on a set of fields of its own so its refusal is never read as the follow-up's.
+    expect(unique.find((i) => JSON.stringify(i.key) === JSON.stringify({ tenantId: 1, 'origin.ticketId': 1 }))).toMatchObject({ partialFilterExpression: { 'origin.kind': 'MOVE' } });
+    expect(unique).toHaveLength(5);
     expect(indexes.find((i) => JSON.stringify(i.key) === JSON.stringify({ tenantId: 1, ownerTeamId: 1, createdAt: -1, _id: -1 }))).toBeDefined(); // ADR-0025: "los índices de tickets por equipo usan ownerTeamId"
   });
 
@@ -263,6 +265,7 @@ describe('MongoTicketRepository', () => {
   it.each([
     ['follow-ups of the same ticket', 'FOLLOW_UP' as const, () => ({ kind: 'FOLLOW_UP' as const, ticketId: '00000000-0000-7000-8000-0000000000a1' })],
     ['splits of the same message', 'SPLIT' as const, () => ({ kind: 'SPLIT' as const, ticketId: '00000000-0000-7000-8000-0000000000a1', messageId: '00000000-0000-7000-8000-0000000000d1' })],
+    ['moves of the same ticket (ADR-0095 §9)', 'MOVE' as const, () => ({ kind: 'MOVE' as const, ticketId: '00000000-0000-7000-8000-0000000000a1' })],
   ])('lets exactly one of two concurrent %s succeed, and leaves one ticket and its event', async (_, reason, origin) => {
     for (let round = 0; round < 5; round += 1) {
       await reset();

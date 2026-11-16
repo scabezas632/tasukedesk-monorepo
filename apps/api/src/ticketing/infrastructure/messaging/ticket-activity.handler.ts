@@ -35,7 +35,7 @@ const INTERNAL_REQUEST_FACTS = {
 
 /**
  * Every event the history tells (ADR-0067 §3): the facts of the ticket, the steps of its escalations with linking and unlinking, assigning (ADR-0071) and the
- * release of one by an agent or because its agent was deactivated (ADR-0065), and the system's notices, SLA marks, bounces and expired attachments (ADR-0072 §9), relating and unrelating tickets (ADR-0076 §1), the internal requests of a ticket (ADR-0110), the import of a ticket (ADR-0078 §2) and the change of its tags (ADR-0091 §7). Never a message or a note (they are the conversation), a reply delivery
+ * release of one by an agent or because its agent was deactivated (ADR-0065), and the system's notices, SLA marks, bounces and expired attachments (ADR-0072 §9), relating and unrelating tickets (ADR-0076 §1), the internal requests of a ticket (ADR-0110), the import of a ticket (ADR-0078 §2), a move to another product (ADR-0095 §8) and the change of its tags (ADR-0091 §7). Never a message or a note (they are the conversation), a reply delivery
  * nor any technical event.
  */
 const TICKET_ACTIVITY_EVENT_TYPES = [
@@ -53,6 +53,7 @@ const TICKET_ACTIVITY_EVENT_TYPES = [
   'ticketing.ticket-discarded',
   'ticketing.ticket-restored',
   'ticketing.ticket-triaged',
+  'ticketing.ticket-moved-to-product',
   'ticketing.acknowledgement-sent',
   'ticketing.escalation-notice-sent',
   'ticketing.automation-notice-sent',
@@ -148,6 +149,14 @@ function factsOf(type: ActivityEventType, payload: unknown): ReadonlyArray<reado
     case 'ticketing.ticket-triaged': {
       const triaged = parse(type, payload);
       return [[triaged.ticketId, { type: 'TICKET_TRIAGED', productId: triaged.productId, ownerTeamId: triaged.ownerTeamId, statusId: triaged.statusId }]];
+    }
+    case 'ticketing.ticket-moved-to-product': {
+      // ADR-0095 §8: the move joins both histories, each naming the other ticket and its product; the notes of the reason are the conversation, never a line.
+      const move = parse(type, payload);
+      return [
+        [move.fromTicketId, { type: 'TICKET_MOVED_TO_PRODUCT', toTicketId: move.toTicketId, toProductId: move.toProductId }],
+        [move.toTicketId, { type: 'TICKET_MOVED_FROM_PRODUCT', fromTicketId: move.fromTicketId, fromProductId: move.fromProductId }],
+      ];
     }
     case 'ticketing.acknowledgement-sent':
       return [[parse(type, payload).ticketId, { type: 'ACKNOWLEDGEMENT_SENT' }]];

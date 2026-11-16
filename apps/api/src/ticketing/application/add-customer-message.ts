@@ -129,7 +129,7 @@ const MAX_CHAIN = 1000;
  *   its first one and `origin: FOLLOW_UP` of the ticket it continues. A product that takes no tickets refuses it, like `OpenTicket`. The follow-up of a
  *   ticket is unique (the store's key), so under a race the loser reads the winner in a new transaction and adds its message there.
  * - DISCARDED, or a chain that ends in a discarded ticket (section 3): `ConversationClosedError`, nothing is stored, and the customer is told nothing of
- *   the discard.
+ *   the discard, except that a ticket moved to another product says `MOVED` (ADR-0095 section 7), never the ticket it became.
  * - WAITING_CUSTOMER (P18): the message is added and the ticket goes back to work, in the same transaction, in the same REOPEN status, as a change of status
  *   of the SYSTEM (`ticket-status-changed`). Any other category (NEW, OPEN, ON_HOLD) only takes the message: a ticket the agent parked stays parked.
  *
@@ -171,7 +171,8 @@ export class AddCustomerMessage {
   /**
    * An e-mail of a customer joins a ticket (ADR-0048 §4) the way a message of the widget does (section 1: a SOLVED ticket reopens; section 2: a CLOSED one goes
    * to its follow-up), with two differences: the e-mail adapter vouched for the sender (no viewer check: it may be a person in copy), and a DISCARDED ticket
-   * (or a chain that ends in one) stores it without reopening, announcing nothing (ADR-0035 §3, mail is asynchronous: there is nobody to answer 409). A
+   * (or a chain that ends in one) stores it without reopening, announcing nothing (ADR-0035 §3, mail is asynchronous: there is nobody to answer 409), except
+   * one discarded as `MOVED`, which hands it to the ticket it became, one hop (ADR-0095 section 7). A
    * `Message-ID` received before answers `EmailAlreadyReceivedError` and writes nothing.
    */
   async receiveEmail(command: ReceiveCustomerEmailCommand): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError | EmailAlreadyReceivedError>> {
@@ -182,20 +183,29 @@ export class AddCustomerMessage {
     }
   }
 
-  private async onceEmail(command: ReceiveCustomerEmailCommand): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError | EmailAlreadyReceivedError>> {
+  /**
+   * `mayHop`: ADR-0095 section 7, a ticket discarded as `MOVED` (the one the e-mail answers, or the last of the chain of a CLOSED one) hands the e-mail to the
+   * ticket it became, whose own rules then apply; never a second hop. A ticket it became that cannot be read leaves the e-mail on the moved one.
+   */
+  private async onceEmail(command: ReceiveCustomerEmailCommand, ticketId = command.ticketId, mayHop = true): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError | EmailAlreadyReceivedError>> {
     const { ctx } = command;
     const extras = emailExtras(command.email, command.files);
-    const loaded = await loadTicket(this.tickets, command.ticketId);
+    const loaded = await loadTicket(this.tickets, ticketId);
     if (loaded.isErr()) return loaded;
     const ticket = loaded.unwrap();
     // ADR-0110 §2: an internal request takes no message through a customer channel, e-mail included; it is "not found" for the mail too.
     if (ticket.source === TicketSource.INTERNAL) return Err(new TicketNotFoundError());
     const contact = { contactId: command.contactId, productId: ticket.productId };
-    if (ticket.ticketState.type === TicketStateType.DISCARDED) return this.storeOnDiscarded(ticket, contact.contactId, command.body, extras, ctx);
+    const onDiscarded = async (discarded: Ticket): Promise<Result<AddCustomerMessageResult, AddCustomerMessageError | EmailAlreadyReceivedError>> => {
+      const movedTo = mayHop ? discarded.discardInfo()?.movedToTicketId : undefined;
+      if (movedTo !== undefined && (await this.tickets.findById(movedTo)).isSome()) return this.onceEmail(command, movedTo, false);
+      return this.storeOnDiscarded(discarded, contact.contactId, command.body, extras, ctx);
+    };
+    if (ticket.ticketState.type === TicketStateType.DISCARDED) return onDiscarded(ticket);
     const category = await categoryOfTicket(this.statuses, ticket);
     if (category !== StatusCategory.CLOSED) return this.addTo(ticket, category, contact, command.body, ctx, extras);
     const last = await this.lastOfChain(ticket);
-    if (last.ticketState.type === TicketStateType.DISCARDED) return this.storeOnDiscarded(last, contact.contactId, command.body, extras, ctx);
+    if (last.ticketState.type === TicketStateType.DISCARDED) return onDiscarded(last);
     const lastCategory = await categoryOfTicket(this.statuses, last);
     if (lastCategory !== StatusCategory.CLOSED) return this.addTo(last, lastCategory, { contactId: contact.contactId, productId: last.productId }, command.body, ctx, extras);
     const productId = last.productId as string; // a CLOSED ticket is a product's
@@ -237,12 +247,12 @@ export class AddCustomerMessage {
     if (files.isErr()) return files;
     const extras = files.unwrap();
 
-    if (ticket.ticketState.type === TicketStateType.DISCARDED) return Err(new ConversationClosedError()); // section 3: not stored, not explained
+    if (ticket.ticketState.type === TicketStateType.DISCARDED) return Err(conversationClosed(ticket)); // section 3: not stored, not explained
     const category = await categoryOfTicket(this.statuses, ticket);
     if (category !== StatusCategory.CLOSED) return withoutEmail(this.addTo(ticket, category, contact, command.body, ctx, extras));
 
     const last = await this.lastOfChain(ticket);
-    if (last.ticketState.type === TicketStateType.DISCARDED) return Err(new ConversationClosedError());
+    if (last.ticketState.type === TicketStateType.DISCARDED) return Err(conversationClosed(last));
     const lastCategory = await categoryOfTicket(this.statuses, last);
     if (lastCategory !== StatusCategory.CLOSED) {
       if (this.access.viewerOf(command.actor, last).isNone()) return Err(new TicketNotFoundError()); // a chain is one contact's: anything else is not theirs
@@ -308,7 +318,7 @@ export class AddCustomerMessage {
     const acceptable = extras?.email !== undefined ? body.length <= 20_000 : (extras?.attachmentIds.length ?? 0) > 0 ? isAcceptableBodyWithFiles(body) : isAcceptableMessageBody(body);
     if (!acceptable) return Err(new InvalidMessageDataError('body'));
     const ready = await this.followUp.intake.intakeFor(contact.productId);
-    if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError(contact.productId));
+    if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError());
     const product = ready.unwrap();
     const snapshot = await this.followUp.contacts.snapshotOf(contact.contactId);
     if (snapshot.isNone()) return Err(new InvalidTicketDataError('contactId')); // the actor names a contact that does not exist
@@ -348,4 +358,9 @@ export class AddCustomerMessage {
     if (linked?.isErr() === true) return linked;
     return Ok({ messageId: firstMessageId, ticketId: ticket.id });
   }
+}
+
+/** ADR-0035 section 3, ADR-0095 section 7: the refusal of a message to a discarded ticket; only a move is named, by its fixed reason. */
+function conversationClosed(ticket: Ticket): ConversationClosedError {
+  return ticket.discardInfo()?.reason === DiscardReason.MOVED ? new ConversationClosedError('MOVED') : new ConversationClosedError();
 }

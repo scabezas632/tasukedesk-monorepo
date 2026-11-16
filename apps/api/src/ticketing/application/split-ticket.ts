@@ -1,17 +1,25 @@
+import type { Scheduler } from '../../shared/application/scheduler.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { ProductNotFoundError } from '../../shared/kernel/product-access.errors.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { StatusCategory } from '../../shared/kernel/status-category.js';
+import { characterCount } from '../../shared/kernel/text.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import { Message } from '../domain/message.js';
+import type { AttachmentRepository } from '../domain/attachment.repository.js';
+import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
+import { MAX_MOVE_REASON, Message } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import { Ticket } from '../domain/ticket.js';
 import { TicketNumber } from '../domain/ticket-number.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { MessageVisibility, TicketOriginKind, TicketStateType } from '../domain/ticket-vocabulary.js';
+import { MessageVisibility, TicketOriginKind, TicketSource, TicketStateType } from '../domain/ticket-vocabulary.js';
 import {
+  AttachmentNotAvailableError,
+  InvalidAttachmentError,
   InvalidMessageDataError,
   InvalidTicketDataError,
   MessageNotFoundError,
@@ -21,11 +29,17 @@ import {
   TicketAlreadyExistsError,
   TicketNotFoundError,
   TicketNotModifiableError,
+  TicketNotMovableError,
+  TopicNotAvailableError,
 } from '../domain/ticketing.errors.js';
 import { loadTicket } from './load-ticket.js';
+import { copyMessagesInto, copyMovedAttachmentsTaskOf } from './move-ticket-to-product.js';
 import type { ContactDirectory } from './ports/contact.directory.js';
-import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
+import type { ProductExistenceDirectory } from './ports/product-existence.directory.js';
+import type { ProductIntake, ProductIntakeDirectory } from './ports/product-intake.directory.js';
+import type { ProductMailboxDirectory } from './ports/product-mailbox.directory.js';
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
+import type { TopicDirectory } from './ports/topic.directory.js';
 import { NO_TEXT } from './receive-email.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
@@ -36,7 +50,30 @@ export interface SplitTicketCommand {
   readonly ticketId: string;
   /** The PUBLIC message of the customer that becomes the first message of the new ticket. */
   readonly messageId: string;
+  /**
+   * ADR-0095 §10: the product the new ticket opens in. Without it, or with the original's own, it is the split of ADR-0035 §5. Another product of the
+   * organization takes it directly, and then only the owner help desk of the original splits, with a `reason`.
+   */
+  readonly productId?: string;
+  /** With another product: an ACTIVE topic of it; without it the new ticket has none. Ignored for the original's own product. */
+  readonly topicId?: string;
+  /** With another product, required: why, 1 to 2000 characters, an internal note of the agent in both tickets. Personal data: never in an event or a log. */
+  readonly reason?: string;
   readonly correlationId?: string;
+}
+
+/** ADR-0095 §10: what a split to another product needs besides a split's: the destination, its topics and mailbox, and the copy of the message's files. */
+export interface SplitToProductDeps {
+  /** Whether the destination is a product of the organization (404 otherwise). */
+  readonly products: ProductExistenceDirectory;
+  readonly topics: TopicDirectory;
+  /** Whether the destination has a usable mailbox, for an e-mail ticket (`DESTINATION_HAS_NO_MAILBOX`). */
+  readonly mailboxes: ProductMailboxDirectory;
+  /** The copies of the message's files, `COPYING` until the copy task of a move copies their bytes (§4). */
+  readonly attachments: AttachmentRepository;
+  readonly scheduler: Scheduler;
+  /** The e-mail conversation of the original, copied for the new ticket as a move copies it (participants and sender check, no threads). */
+  readonly conversations: EmailConversationRepository;
 }
 
 export interface SplitTicketResult {
@@ -58,7 +95,27 @@ export type SplitTicketError =
   | InvalidTicketDataError
   | InvalidMessageDataError
   | TicketAlreadyExistsError
+  | ProductNotFoundError
+  | TopicNotAvailableError
+  | TicketNotMovableError
+  | InvalidAttachmentError
+  | AttachmentNotAvailableError
   | ConcurrencyError;
+
+/** The command once checked on its own: `productId` and `topicId` canonical ids when given, `reason` 1 to 2000 characters when given. Nothing is echoed. */
+interface CheckedSplit {
+  readonly productId: string | undefined;
+  readonly topicId: string | undefined;
+  readonly reason: string | undefined;
+}
+
+/** A split to another product: the destination that answered, and the reason. */
+interface CrossSplit {
+  readonly productId: string;
+  readonly intake: ProductIntake;
+  readonly topicId: string | null;
+  readonly reason: string;
+}
 
 /** A request that loses the race for the split of a message reads the winner and answers it: once is enough, a few are allowed. */
 const MAX_ATTEMPTS = 3;
@@ -80,6 +137,15 @@ const MAX_ATTEMPTS = 3;
  *
  * Only the refusal of the key of a split is retried. A write conflict between two transactions is not a `ConcurrencyError`: the store throws it (a
  * TransientTransactionError) and the unit of work re-runs the whole transaction, which then reads the winner; a real-store test pins both.
+ *
+ * ADR-0095 §10, a split to ANOTHER product of the organization (`productId`): the new ticket opens there directly, as a moved ticket's would (§4: the
+ * destination's number, owner, NEW status, current workflow and SLA; the same contact, company and source; the topic only if it is an active one of the
+ * destination; no tags, no assignee). Its customer message is a copy (`Message.copyOf`, with `copiedFrom`) whose files are copied by the copy task of a move;
+ * the reason is an INTERNAL note of the agent in both tickets. Only the owner help desk of the original with at least AGENT splits so (`SPLIT_NOT_ALLOWED`),
+ * with a reason; the destination exists (404), takes tickets (409), and has a usable mailbox for an e-mail ticket (`TICKET_NOT_MOVABLE`,
+ * `DESTINATION_HAS_NO_MAILBOX`). The original stays alive (it may be escalated, have replies on their way, or be SOLVED; a CLOSED one takes no note and is
+ * refused). The event is the new ticket's `ticket-opened`, with the destination and ids only. Idempotent per ticket and message whatever product the first
+ * split went to.
  */
 export class SplitTicket {
   constructor(
@@ -93,24 +159,30 @@ export class SplitTicket {
     private readonly contexts: DomainContextFactory,
     /** The customer's SLA clocks (ADR-0058), kept in the unit of work of the change. */
     private readonly sla: TicketSlaKeeper,
+    /** ADR-0095 §10; without it, no destination other than the original's product exists (`PRODUCT_NOT_FOUND`). */
+    private readonly toProduct?: SplitToProductDeps,
   ) {}
 
   async execute(command: SplitTicketCommand): Promise<Result<SplitTicketResult, SplitTicketError>> {
+    const checked = checkCommand(command);
+    if (checked.isErr()) return checked;
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     for (let attempt = 1; ; attempt += 1) {
-      const result = await this.unitOfWork.run((): Promise<Result<SplitTicketResult, SplitTicketError>> => this.once(command, ctx));
+      const result = await this.unitOfWork.run((): Promise<Result<SplitTicketResult, SplitTicketError>> => this.once(command, checked.unwrap(), ctx));
       const lostTheRace = result.isErr() && result.unwrapErr() instanceof TicketAlreadyExistsError && (result.unwrapErr() as TicketAlreadyExistsError).reason === 'SPLIT';
       if (!lostTheRace || attempt >= MAX_ATTEMPTS) return result;
     }
   }
 
-  private async once(command: SplitTicketCommand, ctx: DomainContext): Promise<Result<SplitTicketResult, SplitTicketError>> {
+  private async once(command: SplitTicketCommand, split: CheckedSplit, ctx: DomainContext): Promise<Result<SplitTicketResult, SplitTicketError>> {
     const loaded = await loadTicket(this.tickets, command.ticketId);
     if (loaded.isErr()) return loaded;
     const original = loaded.unwrap();
     const viewer = this.access.workerOf(command.actor, original); // ADR-0063 §7: its current assignee too
     if (viewer.isNone()) return Err(new TicketNotFoundError());
     if (viewer.unwrap() !== 'AGENT' || command.actor.type !== 'AGENT') return Err(new SplitNotAllowedError()); // who may add a note may split
+    const toOther = split.productId !== undefined && split.productId !== original.productId;
+    if (toOther && !this.access.canDiscard(command.actor, original)) return Err(new SplitNotAllowedError()); // ADR-0095 §10: the owner help desk, as for a move
     const { type } = original.ticketState;
     if (type !== TicketStateType.PRODUCT) return Err(new TicketNotModifiableError(type === TicketStateType.DISCARDED ? 'DISCARDED' : 'PENDING_TRIAGE'));
 
@@ -121,11 +193,18 @@ export class SplitTicket {
 
     const earlier = await this.tickets.findSplitOf(original.id, messageId);
     if (earlier.isSome()) return Ok({ ticketId: earlier.unwrap().id, number: earlier.unwrap().number, created: false });
+    // After the lookup: a retry that names another product without a reason still answers the earlier ticket.
+    if (toOther && split.reason === undefined) return Err(new InvalidTicketDataError('reason'));
+    if (toOther) {
+      const destination = await this.destinationOf(original, split);
+      if (destination.isErr()) return destination;
+      return this.toAnotherProduct(original, message, destination.unwrap(), command.actor.agentId, ctx);
+    }
 
     const body = await this.copiedBody(message, original.id);
     const productId = original.productId as string; // a product ticket has one
     const ready = await this.intake.intakeFor(productId);
-    if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError(productId));
+    if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError());
     const product = ready.unwrap();
     const snapshot = await this.contacts.snapshotOf(original.contactId);
     if (snapshot.isNone()) return Err(new InvalidTicketDataError('contactId'));
@@ -161,6 +240,82 @@ export class SplitTicket {
     return Ok({ ticketId: ticket.id, number: ticket.number, created: true });
   }
 
+  /** ADR-0095 §10: the destination is a product of the organization (404), takes tickets, has the topic if one is named, and a usable mailbox for e-mail. */
+  private async destinationOf(original: Ticket, split: CheckedSplit): Promise<Result<CrossSplit, ProductNotFoundError | ProductNotAcceptingTicketsError | TopicNotAvailableError | TicketNotMovableError>> {
+    const productId = split.productId as string;
+    const deps = this.toProduct;
+    if (deps === undefined || !(await deps.products.exists(productId))) return Err(new ProductNotFoundError(productId));
+    const intake = await this.intake.intakeFor(productId);
+    if (intake.isNone()) return Err(new ProductNotAcceptingTicketsError());
+    if (split.topicId !== undefined && !(await deps.topics.isActiveTopicOf(productId, split.topicId))) return Err(new TopicNotAvailableError());
+    if (original.source === TicketSource.EMAIL && !(await deps.mailboxes.hasConnectedMailbox(productId))) return Err(new TicketNotMovableError('DESTINATION_HAS_NO_MAILBOX'));
+    return Ok({ productId, intake: intake.unwrap(), topicId: split.topicId ?? null, reason: split.reason as string });
+  }
+
+  /**
+   * ADR-0095 §10: the new ticket in the destination, with a copy of `message` (its files copied by the copy task of a move) and the reason as a note of the
+   * agent in both tickets. The original takes that note only (a CLOSED one takes none and is refused before a number is spent) and records no event.
+   */
+  private async toAnotherProduct(original: Ticket, message: Message, to: CrossSplit, agentId: string, ctx: DomainContext): Promise<Result<SplitTicketResult, SplitTicketError>> {
+    const deps = this.toProduct as SplitToProductDeps;
+    const state = original.ticketState;
+    const counted = original.acceptMessage(state.type === TicketStateType.PRODUCT ? state.statusCategory : undefined, ctx); // the note of the reason
+    if (counted.isErr()) return counted;
+    const snapshot = await this.contacts.snapshotOf(original.contactId);
+    if (snapshot.isNone()) return Err(new InvalidTicketDataError('contactId'));
+    const number = TicketNumber.of(to.intake.prefix, await this.numbers.next(to.intake.prefix));
+    if (number.isErr()) return number;
+
+    const [firstMessageId, toNoteId, fromNoteId] = [ctx.nextId(), ctx.nextId(), ctx.nextId()];
+    const opened = Ticket.open(
+      {
+        number: number.unwrap(),
+        productId: to.productId,
+        ownerTeamId: to.intake.ownerTeamId, // the level-1 team the destination has now (ADR-0025)
+        statusId: to.intake.statusId,
+        workflowVersion: to.intake.workflowVersion,
+        source: original.toSnapshot().source,
+        topicId: to.topicId,
+        contactId: original.contactId,
+        contact: snapshot.unwrap(),
+        firstMessageId,
+        firstMessageBody: message.plainText(),
+        origin: { kind: TicketOriginKind.SPLIT, ticketId: original.id, messageId: message.id },
+        originProductId: original.productId as string, // a product ticket has one
+      },
+      ctx,
+    );
+    if (opened.isErr()) return opened;
+    const ticket = opened.unwrap();
+    const noted = ticket.acceptMessage(StatusCategory.NEW, ctx); // the note of the reason
+    if (noted.isErr()) return noted;
+    await this.sla.start(ticket, ctx); // its own clocks, from its own creation, with the destination's SLA (ADR-0058 §8)
+    const copied = await copyMessagesInto(deps.attachments, [message], { ticketId: ticket.id, ids: [firstMessageId] }, ctx);
+    if (copied.isErr()) return copied;
+    const { messages: copies, files, toCopy } = copied.unwrap();
+    const toNote = Message.moveReasonNote({ id: toNoteId, ticketId: ticket.id, agentId, body: to.reason }, ctx);
+    if (toNote.isErr()) return toNote;
+    const fromNote = Message.moveReasonNote({ id: fromNoteId, ticketId: original.id, agentId, body: to.reason }, ctx);
+    if (fromNote.isErr()) return fromNote;
+
+    const savedTicket = await this.tickets.save(ticket);
+    if (savedTicket.isErr()) return savedTicket; // the key of the split refused it: the caller reads the winner in a new transaction
+    const savedOriginal = await this.tickets.save(original);
+    if (savedOriginal.isErr()) return savedOriginal;
+    for (const written of [...copies, toNote.unwrap(), fromNote.unwrap()]) {
+      const saved = await this.messages.save(written);
+      if (saved.isErr()) return saved;
+    }
+    for (const file of files) await deps.attachments.add(file);
+    const conversation = await deps.conversations.findByTicket(original.id);
+    if (conversation.isSome()) {
+      const saved = await deps.conversations.save(conversation.unwrap().copyFor(ticket.id));
+      if (saved.isErr()) return saved;
+    }
+    if (toCopy.length > 0) await deps.scheduler.schedule(copyMovedAttachmentsTaskOf({ fromTicketId: original.id, toTicketId: ticket.id, copies: toCopy }, ctx.now));
+    return Ok({ ticketId: ticket.id, number: ticket.number, created: true });
+  }
+
   /**
    * Decision D1 (ADR-0072 §8): the copy has no file and no expiry reaches it, so it says no marker of a file of the thread, the ones the message quotes included. A
    * message that said nothing else reads as one with no text: a copy without files needs a body.
@@ -182,4 +337,15 @@ export class SplitTicket {
     if (author.type !== 'CONTACT') return Err(new MessageNotSplittableError('NOT_FROM_CUSTOMER')); // an agent's, or an imported author's (ADR-0078 §4)
     return Ok({ message, contactId: author.id });
   }
+}
+
+/** The input on its own (ADR-0095 §10): the destination and the topic are ids, the reason 1 to 2000 characters. Which product it is, is the split's to read. */
+function checkCommand(command: SplitTicketCommand): Result<CheckedSplit, InvalidTicketDataError> {
+  const productId = command.productId === undefined ? undefined : canonicalUuid(command.productId);
+  if (command.productId !== undefined && productId === undefined) return Err(new InvalidTicketDataError('productId'));
+  const topicId = command.topicId === undefined ? undefined : canonicalUuid(command.topicId);
+  if (command.topicId !== undefined && topicId === undefined) return Err(new InvalidTicketDataError('topicId'));
+  const { reason } = command;
+  if (reason !== undefined && (reason.trim() === '' || characterCount(reason) > MAX_MOVE_REASON)) return Err(new InvalidTicketDataError('reason'));
+  return Ok({ productId, topicId, reason });
 }

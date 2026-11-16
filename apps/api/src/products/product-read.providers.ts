@@ -10,7 +10,9 @@ import { ListProducts } from './application/list-products.js';
 import { ListTeams } from './application/list-teams.js';
 import { ListCustomerTopics } from './application/list-customer-topics.js';
 import { ListInternalRequestTargets } from './application/list-internal-request-targets.js';
+import { ListTicketMoveTargets } from './application/list-ticket-move-targets.js';
 import type { InternalRequestTargetsReader } from './application/ports/internal-request-targets.reader.js';
+import type { TicketMoveTargetsReader } from './application/ports/ticket-move-targets.reader.js';
 import { ListTopics } from './application/list-topics.js';
 import { ListWorkflowVersions } from './application/list-workflow-versions.js';
 import type { ProductReader } from './application/ports/product.reader.js';
@@ -21,6 +23,7 @@ import { ProductMemberReadPolicy } from './application/product-member-read.polic
 import { ProductReadPolicy } from './application/product-read.policy.js';
 import { MongoInternalRequestTargetsReader } from './infrastructure/persistence/mongo-internal-request-targets.reader.js';
 import { MongoProductReader } from './infrastructure/persistence/mongo-product.reader.js';
+import { MongoTicketMoveTargetsReader } from './infrastructure/persistence/mongo-ticket-move-targets.reader.js';
 import { MongoTeamReader } from './infrastructure/persistence/mongo-team.reader.js';
 import { MongoTopicReader } from './infrastructure/persistence/mongo-topic.reader.js';
 import { MongoWorkflowReader } from './infrastructure/persistence/mongo-workflow.reader.js';
@@ -28,7 +31,7 @@ import type { ProductDoc } from './infrastructure/persistence/product.schema.js'
 import type { TeamDoc } from './infrastructure/persistence/team.schema.js';
 import type { TopicTreeDoc } from './infrastructure/persistence/topic-tree.schema.js';
 import type { WorkflowDoc } from './infrastructure/persistence/workflow.schema.js';
-import { INTERNAL_REQUEST_TARGETS_READER, PRODUCT_MODEL, PRODUCT_READER, TEAM_MODEL, TEAM_READER, TOPIC_TREE_MODEL, TOPIC_READER, WORKFLOW_MODEL, WORKFLOW_READER } from './products.tokens.js';
+import { INTERNAL_REQUEST_TARGETS_READER, PRODUCT_MODEL, PRODUCT_READER, TEAM_MODEL, TEAM_READER, TICKET_MOVE_TARGETS_READER, TOPIC_TREE_MODEL, TOPIC_READER, WORKFLOW_MODEL, WORKFLOW_READER } from './products.tokens.js';
 
 /** The read side of the products context: read ports over their own projections, and the queries that use them (the policy of each decides who reads). */
 export const PRODUCT_READ_PROVIDERS: readonly Provider[] = [
@@ -50,6 +53,14 @@ export const PRODUCT_READ_PROVIDERS: readonly Provider[] = [
     inject: [PRODUCT_MODEL, TOPIC_TREE_MODEL, TENANT_CONTEXT],
   },
   { provide: ListInternalRequestTargets, useFactory: (reader: InternalRequestTargetsReader) => new ListInternalRequestTargets(reader), inject: [INTERNAL_REQUEST_TARGETS_READER] },
+  // ADR-0095 section 2: the products a ticket may be moved to, with their active topics.
+  {
+    provide: TICKET_MOVE_TARGETS_READER,
+    useFactory: (products: Model<ProductDoc>, teams: Model<TeamDoc>, trees: Model<TopicTreeDoc>, tenants: TenantContext) =>
+      new MongoTicketMoveTargetsReader(new TenantScopedCollection(products, tenants), new TenantScopedCollection(teams, tenants), new TenantScopedCollection(trees, tenants)),
+    inject: [PRODUCT_MODEL, TEAM_MODEL, TOPIC_TREE_MODEL, TENANT_CONTEXT],
+  },
+  { provide: ListTicketMoveTargets, useFactory: (reader: TicketMoveTargetsReader) => new ListTicketMoveTargets(reader), inject: [TICKET_MOVE_TARGETS_READER] },
   {
     provide: ListTopics,
     useFactory: (reader: TopicReader, policy: ProductMemberReadPolicy) => new ListTopics(reader, policy),
@@ -69,4 +80,4 @@ export const PRODUCT_READ_PROVIDERS: readonly Provider[] = [
 ];
 
 /** Exported for the HTTP module of the products context; the team reader also for the targets of the Zendesk import (ADR-0079), which skip the read policy. */
-export const PRODUCT_READ_EXPORTS = [ListProducts, GetProduct, ListTeams, GetTeam, ListWorkflowVersions, GetWorkflowVersion, ListTopics, ListCustomerTopics, ListInternalRequestTargets, TEAM_READER, INTERNAL_REQUEST_TARGETS_READER];
+export const PRODUCT_READ_EXPORTS = [ListProducts, GetProduct, ListTeams, GetTeam, ListWorkflowVersions, GetWorkflowVersion, ListTopics, ListCustomerTopics, ListInternalRequestTargets, ListTicketMoveTargets, TEAM_READER, INTERNAL_REQUEST_TARGETS_READER];

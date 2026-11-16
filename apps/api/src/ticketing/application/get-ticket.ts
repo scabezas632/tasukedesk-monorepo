@@ -14,7 +14,7 @@ import type { ImportedSource, Ticket, TicketSnapshot } from '../domain/ticket.js
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { TicketNotFoundError } from '../domain/ticketing.errors.js';
 import type { MessageVisibility } from '../domain/ticket-vocabulary.js';
-import type { DiscardReason, TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
+import type { DiscardReason, TicketOriginKind, TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { ContactAddressBounce, ContactDirectory } from './ports/contact.directory.js';
 import type { EscalatedTeamsReader } from './ports/escalated-teams.reader.js';
@@ -27,6 +27,7 @@ import { customerStatusCategoryOf } from './customer-status-category.js';
 import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { TicketSlaDetailView, TicketSlaReadout } from './ticket-sla-readout.js';
 import type { AutomationTicketLimitReader } from './ports/automation-ticket-limit.reader.js';
+import type { TicketSplitsReader } from './ports/ticket-splits.reader.js';
 
 /**
  * A file of a message as its readers see it (ADR-0049): never where its bytes are. The name is personal data, for whoever reads the message only; it is `null`
@@ -41,6 +42,17 @@ export interface AttachmentView {
   readonly scanStatus: ScanStatus;
   /** Made by Tasuke from an e-mail (ADR-0048 §6): agents only. Set for the agents' view only. */
   readonly derived?: boolean;
+  /** ADR-0095 §4: the copy of a file of a moved or split ticket whose bytes are not copied yet («copiando»). Agents only: the customer never sees such a file. */
+  readonly copying?: true;
+}
+
+/**
+ * ADR-0095 §5, §10: another ticket by its number, which whoever reads this ticket sees, and by its id only for whoever also reads that one (ADR-0017); `null`
+ * for anyone else, whose link would answer 404.
+ */
+export interface TicketLinkView {
+  readonly number: string;
+  readonly ticketId: string | null;
 }
 
 export interface GetTicketQuery {
@@ -98,6 +110,10 @@ export interface AgentTicketView extends Partial<ImportedSource> {
   readonly excerpt: string;
   /** Why and when the ticket was discarded (ADR-0024), `null` when it was not. Of a discarded ticket the status above is the one it had. */
   readonly discard: { readonly reason: DiscardReason; readonly discardedAt: Date } | null;
+  /** ADR-0035, ADR-0095 §5, §10: where the ticket came from (a follow-up, a split, a move); absent for a ticket born on its own or whose origin is not found. */
+  readonly origin?: TicketLinkView & { readonly kind: TicketOriginKind };
+  /** ADR-0095 §5: of a ticket discarded as MOVED, the ticket the move opened in the other product («Movido a IBU-1042»). */
+  readonly movedTo?: TicketLinkView;
   /** ADR-0086 §4: when true, the ticket never receives a satisfaction survey while the flag is on. */
   readonly satisfactionSurveySuppressed: boolean;
   /** ADR-0091 §2: the tags of the ticket by id, in the order they were added. Internal marks: the customer's view never carries them (§6). */
@@ -127,6 +143,10 @@ export interface AgentTicketView extends Partial<ImportedSource> {
     readonly author: { readonly type: 'CONTACT' | 'AGENT' | 'AUTOMATION'; readonly id: string } | { readonly type: 'IMPORTED'; readonly displayName: string };
     /** ADR-0110 §5: the agent who wrote this requester message of an internal request (the author stays the requester contact); absent on every other message. */
     readonly writtenByAgentId?: string;
+    /** ADR-0095 §4: on a copy a move or a split made, what it copies («copiado de ABC-77»); the source message's id, like the ticket's, only for whoever reads it. */
+    readonly copiedFrom?: TicketLinkView & { readonly messageId: string | null };
+    /** ADR-0035 §5, ADR-0095 §10: on a customer message split into another ticket, that ticket («Dividido a IBU-1043»). */
+    readonly splitTo?: TicketLinkView;
     readonly body: string;
     /** ADR-0087 §1: `MARKDOWN` for a body of the subset an agent wrote, `PLAIN` for the rest (shown as text, as before). */
     readonly bodyFormat: MessageBodyFormat;
@@ -192,6 +212,8 @@ export class GetTicket {
     private readonly automationLimit?: AutomationTicketLimitReader,
     /** ADR-0087 §8: the language of the product, for the label of an image in a customer's view; without it, the default language. */
     private readonly settings?: Pick<ReplySettingsDirectory, 'replySettingsFor'>,
+    /** ADR-0035 §5, ADR-0095 §10: the tickets split from a ticket, for «Dividido a» on its messages; without it, no message names one. */
+    private readonly splits?: TicketSplitsReader,
   ) {}
 
   async execute(query: GetTicketQuery): Promise<Result<TicketView, TicketNotFoundError>> {
@@ -204,7 +226,7 @@ export class GetTicket {
       const view = await this.customerView(ticket);
       return view === undefined ? Err(new TicketNotFoundError()) : Ok(view);
     }
-    const view = await this.agentView(ticket);
+    const view = await this.agentView(ticket, query.actor);
     const reader = viewer.unwrap();
     // ADR-0063 §7: the current assignee outside the owner team works the ticket; derived from the ticket now, never stored.
     const assignee = reader !== 'AGENT' && this.access.workerOf(query.actor, ticket).isSome();
@@ -276,7 +298,26 @@ export class GetTicket {
     return policy === undefined ? sla : { ...sla, ...policy };
   }
 
-  private async agentView(ticket: Ticket): Promise<AgentTicketView> {
+  /**
+   * ADR-0095 §5, §10: the tickets this one links to (its origin, the ticket a move opened, the sources of its copies, the tickets split from it), read in one
+   * query. Each is named by its number; its id only for whoever reads it (ADR-0017). A ticket that is not found is left out (a ticket is never deleted).
+   */
+  private async linksOf(ticket: TicketSnapshot, thread: readonly Message[], actor: ActorRef): Promise<{ readonly link: (ticketId: string) => TicketLinkView | undefined; readonly splitOf: (messageId: string) => string | undefined }> {
+    const splits = this.splits === undefined ? [] : await this.splits.splitsOf(ticket.id);
+    const movedTo = ticket.state.type === 'DISCARDED' ? ticket.state.movedToTicketId : undefined;
+    const ids = new Set([...(ticket.origin === null ? [] : [ticket.origin.ticketId]), ...(movedTo === undefined ? [] : [movedTo]), ...thread.flatMap((message) => message.copiedFrom?.ticketId ?? []), ...splits.map((split) => split.ticketId)]);
+    const others = new Map((ids.size === 0 ? [] : await this.tickets.findByIds([...ids])).map((other) => [other.id, other]));
+    const splitByMessage = new Map(splits.map((split) => [split.messageId, split.ticketId]));
+    return {
+      link: (ticketId) => {
+        const other = others.get(ticketId);
+        return other === undefined ? undefined : { number: other.number, ticketId: this.access.canRead(actor, other) ? other.id : null };
+      },
+      splitOf: (messageId) => splitByMessage.get(messageId),
+    };
+  }
+
+  private async agentView(ticket: Ticket, actor: ActorRef): Promise<AgentTicketView> {
     const [thread, category] = await Promise.all([this.messages.findByTicket(ticket.id), categoryOfTicket(this.statuses, ticket)]);
     const snapshot = ticket.toSnapshot();
     // A discarded ticket is in no workflow (ADR-0024): the agent reads the place it had when it was discarded, and why and when.
@@ -285,12 +326,15 @@ export class GetTicket {
       throw new Error(`The ticket ${ticket.id} is not a product ticket, which is all an agent can see`); // the policy never lets an agent see one in triage
     }
     const files = await this.filesOf(thread, 'AGENT');
-    const [readOnly, reviewAutomationRules, sla, addressBounce] = await Promise.all([
+    const [readOnly, reviewAutomationRules, sla, addressBounce, links] = await Promise.all([
       this.readOnly(snapshot),
       this.reviewAutomationRulesOf(snapshot.id),
       this.slaOf(snapshot.productId, snapshot.sla),
       this.addressBounceOf(snapshot),
+      this.linksOf(snapshot, thread, actor),
     ]);
+    const origin = snapshot.origin === null ? undefined : links.link(snapshot.origin.ticketId);
+    const movedTo = snapshot.state.type === 'DISCARDED' && snapshot.state.movedToTicketId !== undefined ? links.link(snapshot.state.movedToTicketId) : undefined;
     return {
       viewer: 'AGENT',
       id: snapshot.id,
@@ -313,18 +357,25 @@ export class GetTicket {
       originalSubject: snapshot.originalSubject,
       excerpt: snapshot.excerpt,
       discard: snapshot.state.type === 'DISCARDED' ? { reason: snapshot.state.reason, discardedAt: snapshot.state.discardedAt } : null,
+      ...(origin === undefined || snapshot.origin === null ? {} : { origin: { kind: snapshot.origin.kind, ...origin } }),
+      ...(movedTo === undefined ? {} : { movedTo }),
       satisfactionSurveySuppressed: snapshot.satisfactionSurveySuppressed,
       tagIds: snapshot.tagIds,
       ...(readOnly ? { mailboxReadOnly: true as const } : {}),
       ...(reviewAutomationRules ? { reviewAutomationRules: true as const } : {}),
       ...(sla === undefined ? {} : { sla }),
       messages: thread.map((message: Message) => {
-        const { id, visibility, author, body, bodyFormat, createdAt, reply, email, writtenByAgentId } = message.toSnapshot();
+        const { id, visibility, author, body, bodyFormat, createdAt, reply, email, writtenByAgentId, copiedFrom } = message.toSnapshot();
+        const source = copiedFrom === undefined ? undefined : links.link(copiedFrom.ticketId);
+        const splitId = links.splitOf(id);
+        const splitTo = splitId === undefined ? undefined : links.link(splitId);
         return {
           id,
           visibility,
           author,
           ...(writtenByAgentId === undefined ? {} : { writtenByAgentId }),
+          ...(source === undefined || copiedFrom === undefined ? {} : { copiedFrom: { ...source, messageId: source.ticketId === null ? null : copiedFrom.messageId } }),
+          ...(splitTo === undefined ? {} : { splitTo }),
           body,
           bodyFormat,
           createdAt,
@@ -399,7 +450,8 @@ export class GetTicket {
     const byId = new Map(rows.map((row) => [row.id, row]));
     const view = (attachment: Attachment): AttachmentView => {
       const { id, filename, size, scanStatus, expiredAt } = attachment.toSnapshot();
-      return { id, filename, expiredAt, contentType: attachment.contentType, size, scanStatus, ...(reader === 'AGENT' && attachment.isDerived ? { derived: true } : {}) };
+      const agentOnly = reader === 'AGENT' ? { ...(attachment.isDerived ? { derived: true } : {}), ...(attachment.isCopying ? { copying: true as const } : {}) } : {};
+      return { id, filename, expiredAt, contentType: attachment.contentType, size, scanStatus, ...agentOnly };
     };
     return (message) =>
       message.attachmentIds.flatMap((id) => {

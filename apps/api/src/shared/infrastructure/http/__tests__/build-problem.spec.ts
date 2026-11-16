@@ -24,7 +24,7 @@ import { InvalidTopicDataError } from '../../../../products/domain/topic.errors.
 import { InvalidWorkflowDataError } from '../../../../products/domain/workflow.errors.js';
 import { InvalidSlackTokensError, SlackTokensRejectedError } from '../../../../slack/domain/slack.errors.js';
 import { InvalidTenantDataError } from '../../../../tenancy/domain/tenant.errors.js';
-import { InvalidMessageDataError, InvalidTicketDataError, InvalidTicketQueryError, TicketAlreadyExistsError, TransitionValidationFailedError } from '../../../../ticketing/domain/ticketing.errors.js';
+import { ConversationClosedError, InvalidMessageDataError, InvalidTicketDataError, InvalidTicketQueryError, TicketAlreadyExistsError, TicketNotDiscardableError, TicketNotMovableError, TicketNotRestorableError, TransitionValidationFailedError } from '../../../../ticketing/domain/ticketing.errors.js';
 import { buildProblem, RESERVED_PROBLEM_MEMBERS } from '../build-problem.js';
 import type { ProblemContext } from '../build-problem.js';
 
@@ -133,6 +133,33 @@ describe('buildProblem', () => {
       expect(outcome.problem).not.toHaveProperty('reason');
       expect(outcome.droppedProblemField).toBe(true);
       expect(problemDetailsSchema.strict().safeParse(outcome.problem).success).toBe(true);
+    });
+
+    // ADR-0095 §9: a refusal of the whole ticket names no field, only its fixed reason, which the panel picks its message by.
+    it.each([
+      [new TicketNotMovableError('SAME_PRODUCT'), 'SAME_PRODUCT'],
+      [new TicketNotMovableError('DESTINATION_HAS_NO_MAILBOX'), 'DESTINATION_HAS_NO_MAILBOX'],
+      [new TicketNotRestorableError('MOVED'), 'MOVED'],
+      [new TicketNotDiscardableError('HAS_PUBLIC_REPLY'), 'HAS_PUBLIC_REPLY'],
+      [new ConversationClosedError('MOVED'), 'MOVED'], // ADR-0095 section 7: the widget explains a move by it
+    ] as const)('%s names its reason as a structured member, and no field', (error, reason) => {
+      const outcome = buildProblem({ kind: 'domain', error }, ctx);
+      expect(outcome.problem).toMatchObject({ status: 409, code: error.code, reason });
+      expect(outcome.problem).not.toHaveProperty('field');
+      expect(outcome).not.toHaveProperty('droppedProblemField');
+      expect(problemDetailsSchema.strict().parse(outcome.problem)).toEqual(outcome.problem);
+    });
+
+    it('drops a reason that is not a code even without a field, and says so for the log', () => {
+      class NonConformingReasonError extends TicketNotMovableError {
+        constructor() {
+          super('SAME_PRODUCT');
+          Object.defineProperty(this, 'problemField', { value: { reason: 'the product ana@example.com' } });
+        }
+      }
+      const outcome = buildProblem({ kind: 'domain', error: new NonConformingReasonError() }, ctx);
+      expect(outcome.problem).not.toHaveProperty('reason');
+      expect(outcome.droppedProblemField).toBe(true);
     });
 
     it('reports nothing dropped for a conforming or absent member', () => {

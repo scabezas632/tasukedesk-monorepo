@@ -163,6 +163,15 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     for (const type of ['ticketing.tickets-related', 'ticketing.tickets-unrelated', 'ticketing.common-reply-requested']) expect(TICKET_THREAD_EVENT_TYPES).not.toContain(type);
   });
 
+  // ADR-0095 §8: a move joins the two tickets in their histories, «Movido a XYZ-12» on the origin and «Movido desde ABC-77» on the new one, by ids only.
+  it('writes a move on both tickets, each naming the other and its product, and never the notes of the reason', async () => {
+    const payload = { fromTicketId: TICKET, toTicketId: OTHER_TICKET, fromProductId: PRODUCT, toProductId: OTHER_TEAM, fromNoteId: MESSAGE, toNoteId: REQUEST };
+    expect(await project(envelope('ticketing.ticket-moved-to-product', payload))).toEqual([
+      line({ type: 'TICKET_MOVED_TO_PRODUCT', toTicketId: OTHER_TICKET, toProductId: OTHER_TEAM }, TICKET),
+      line({ type: 'TICKET_MOVED_FROM_PRODUCT', fromTicketId: TICKET, fromProductId: PRODUCT }, OTHER_TICKET),
+    ]);
+  });
+
   // ADR-0110: the internal requests of a ticket are told on the ORIGIN ticket only, by the dependent ticket and its product; the dependent ticket's own history tells its own facts.
   it.each([
     ['ticketing.internal-request-opened', 'INTERNAL_REQUEST_OPENED', BY_AGENT, BY_AGENT],
@@ -212,7 +221,7 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     for (const excluded of ['ticketing.customer-message-added', 'ticketing.internal-note-added', 'ticketing.reply-scheduled', 'ticketing.reply-delivered', 'ticketing.reply-failed', 'escalations.note-added']) {
       expect(types).not.toContain(excluded);
     }
-    expect(types).toHaveLength(38); // ADR-0110: the internal requests of the ticket
+    expect(types).toHaveLength(39); // ADR-0095 §8: a move to another product; ADR-0110: the internal requests of the ticket
   });
 
   it('fails an event that breaks its contract for good, without echoing it', async () => {

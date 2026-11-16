@@ -82,6 +82,7 @@ const toAggregate = (doc: MessageDoc): Message =>
       ...(doc.knownMessageIds === undefined || doc.knownMessageIds === null || doc.knownMessageIds.length === 0 ? {} : { knownMessageIds: [...doc.knownMessageIds] }),
       ...(typeof doc.importVersion === 'number' ? { importVersion: doc.importVersion } : {}), // absent before ADR-0106: the first, never migrated
       ...(doc.writtenByAgentId === undefined || doc.writtenByAgentId === null ? {} : { writtenByAgentId: fromBinary(doc.writtenByAgentId) }), // absent before ADR-0110: unsigned
+      ...(doc.copiedFrom === undefined || doc.copiedFrom === null ? {} : { copiedFrom: { ticketId: fromBinary(doc.copiedFrom.ticketId), messageId: fromBinary(doc.copiedFrom.messageId) } }), // absent before ADR-0095: written here
     },
     doc.bodyFormat === 'MARKDOWN' && typeof doc.pii.markdown === 'string' ? { searchText: doc.pii.body } : {}, // none before its search form: derived when saved
   );
@@ -129,6 +130,7 @@ export class MongoMessageRepository implements MessageRepository {
       ...(s.knownMessageIds === undefined || s.knownMessageIds.length === 0 ? {} : { knownMessageIds: [...s.knownMessageIds] }),
       ...(s.importVersion === undefined ? {} : { importVersion: s.importVersion }),
       ...(s.writtenByAgentId === undefined ? {} : { writtenByAgentId: toBinary(s.writtenByAgentId) }),
+      ...(s.copiedFrom === undefined ? {} : { copiedFrom: { ticketId: toBinary(s.copiedFrom.ticketId), messageId: toBinary(s.copiedFrom.messageId) } }),
     };
     return this.writer.saveAggregate(this.messages, message, { aggregateType: 'Message', document });
   }

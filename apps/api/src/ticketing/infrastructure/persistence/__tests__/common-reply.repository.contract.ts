@@ -140,6 +140,33 @@ export function commonReplyRepositoryContract(make: () => Promise<CommonReplyRep
     expect((await reload(reply.id)).toSnapshot().tickets.map((ticket) => ticket.result)).toEqual([1, 2, 3].map(() => ({ status: 'CANCELLED', messageId: null })));
   });
 
+  // ADR-0095 §2 (REPLY_PENDING), ADR-0076 §4: a common reply still preparing holds the tickets it has not settled, so none of them may move meanwhile.
+  it('says whether a common reply is still preparing a reply for a ticket, in its own organization only', async () => {
+    const reply = requested();
+    expectOk(await world.repository.save(reply));
+    const T4 = '00000000-0000-7000-8000-0000000000a4';
+    expect(await world.repository.hasPreparingReplyFor(T1)).toBe(true); // not processed yet
+    expect(await world.repository.hasPreparingReplyFor(T1.toUpperCase())).toBe(true);
+    expect(await world.repository.hasPreparingReplyFor(T4)).toBe(false); // not one of its tickets
+    expect(await world.repository.hasPreparingReplyFor('IBU-1042')).toBe(false);
+    expect(await inTenant(OTHER_TENANT_ID, () => world.repository.hasPreparingReplyFor(T1))).toBe(false);
+
+    const loaded = await reload(reply.id);
+    loaded.prepare(T1, M1); // written and held: still on its way
+    loaded.skip(T2, 'REPLY_NOT_ALLOWED'); // left out: nothing will leave
+    expectOk(await world.repository.save(loaded));
+    expect(await world.repository.hasPreparingReplyFor(T1)).toBe(true);
+    expect(await world.repository.hasPreparingReplyFor(T2)).toBe(false);
+    expect(await world.repository.hasPreparingReplyFor(T3)).toBe(true);
+
+    const released = await reload(reply.id);
+    released.prepare(T3, M3);
+    released.release(clock.now(), clock.now()); // from here on the replies are SCHEDULED messages of their tickets
+    expectOk(await world.repository.save(released));
+    expect(await world.repository.hasPreparingReplyFor(T1)).toBe(false);
+    expect(await world.repository.hasPreparingReplyFor(T3)).toBe(false);
+  });
+
   it('refuses a stale write with ConcurrencyError and writes nothing', async () => {
     const reply = requested();
     expectOk(await world.repository.save(reply));

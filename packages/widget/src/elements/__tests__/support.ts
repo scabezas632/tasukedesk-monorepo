@@ -10,8 +10,8 @@ export interface StubbedCall {
 
 type Answer = Response | (() => Response) | ((call: StubbedCall) => Response);
 
-const problem = (status: number, code: string): Response =>
-  new Response(JSON.stringify({ type: 'https://errors.example.test/x', title: code, status, detail: 'x', instance: '/v1/x', code }), {
+const problem = (status: number, code: string, extensions: Readonly<Record<string, unknown>> = {}): Response =>
+  new Response(JSON.stringify({ type: 'https://errors.example.test/x', title: code, status, detail: 'x', instance: '/v1/x', code, ...extensions }), {
     status,
     headers: { 'content-type': 'application/problem+json' },
   });

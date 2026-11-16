@@ -10,6 +10,11 @@ describe('attachments in the panel (ADR-0049)', () => {
     expect(isDownloadable({ scanStatus: 'PENDING' })).toBe(false);
   });
 
+  it('offers no file whose bytes are still being copied to a moved ticket (ADR-0095 section 4)', () => {
+    expect(isDownloadable({ scanStatus: 'CLEAN', copying: true })).toBe(false);
+    expect(isPreviewable({ contentType: 'image/png', scanStatus: 'CLEAN', copying: true })).toBe(false);
+  });
+
   it('tells an expired file by its expiry instant (ADR-0072 §8)', () => {
     expect(isExpired({ expiredAt: '2027-01-11T03:00:00.000Z' })).toBe(true);
     expect(isExpired({ expiredAt: null })).toBe(false);

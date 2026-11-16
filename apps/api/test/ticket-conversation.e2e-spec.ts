@@ -84,15 +84,14 @@ describe('tickets through the app: a customer writes on a CLOSED or a DISCARDED 
       await w.as(w.http.get(`/v1/tickets/${closed}`), await w.customer()).expect(200);
     });
 
-    // The title used to promise that the agent "reads where it came from". The agent's view (`AgentTicketView`) has no `origin`: nothing in docs/03, docs/04 or
-    // ADR-0035 asks for it, and adding one is a change of the contract that is not made here. The origin is a fact of the ticket (and of `TicketOpened`), which the
-    // store has, so that is what is asserted, next to what the agent does read.
+    // ADR-0095 §5, §10 added `origin` to the agent's view for every ticket born from another one: the follow-up names the ticket it continues by number, and by id
+    // to whoever reads that ticket. The store keeps it as a fact of the ticket (and of `TicketOpened`).
     it('is the help desk\'s: the agents of the owner team see the follow-up, and the ticket records the one it continues', async () => {
       const closed = await closedTicket();
       const followUp = await received(closed);
       const view = (await w.as(w.http.get(`/v1/tickets/${followUp}`), w.agent(w.ada)).expect(200)).body as Record<string, unknown>;
       expect(view).toMatchObject({ viewer: 'AGENT', ownerTeamId: w.helpDeskA, statusCategory: 'NEW' });
-      expect(view).not.toHaveProperty('origin'); // not part of the agent's view (see above)
+      expect(view['origin']).toEqual({ kind: 'FOLLOW_UP', number: 'AAA-1', ticketId: closed });
       expect(await w.stored(followUp)).toMatchObject({ origin: { kind: 'FOLLOW_UP', ticketId: toBinary(closed) } });
     });
 

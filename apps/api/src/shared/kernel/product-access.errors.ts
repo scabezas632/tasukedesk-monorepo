@@ -16,7 +16,8 @@ export class ProductAdministrationNotAllowedError extends DomainError {
 /** A product id that names no product. In the kernel so a context that reads a product through its own port (analytics) answers the same stable code. */
 export class ProductNotFoundError extends DomainError {
   readonly code = 'PRODUCT_NOT_FOUND';
-  constructor(productId: string) {
-    super(`Product ${productId} does not exist`);
+  /** `productId` is what the caller asked for: kept for the code that refused it, never in the message, which becomes the Problem `detail` (ADR-0095 §9). */
+  constructor(readonly productId: string) {
+    super('The product does not exist');
   }
 }

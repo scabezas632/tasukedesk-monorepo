@@ -7,8 +7,8 @@ import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
-import { noticeRulesOf } from '../domain/automation-notice-rules.js';
-import type { AutomationNoticeRuleSeeds, PrecreatedRule } from '../domain/automation-notice-rules.js';
+import { noticeRulesOf, productChangeNoticeRulesOf } from '../domain/automation-notice-rules.js';
+import type { AutomationNoticeRuleSeeds, PrecreatedRule, ProductCustomerNotices } from '../domain/automation-notice-rules.js';
 import { AutomationRuleOrder } from '../domain/automation-rule-order.js';
 import { AUTO_CLOSE_SOLVED_EXAMPLE } from '../domain/automation-rule-examples.js';
 import type { AutomationExampleSeeds } from '../domain/automation-rule-examples.js';
@@ -38,6 +38,8 @@ export interface SeedExampleRulesDeps {
  *
  * - ADR-0085 §9: the acknowledgement and the escalation notice as pre-created rules, FIRST in its list (an earlier «stop» never blocks them), on or off and
  *   with the text the product has (a new product has none configured: off, with the suggested text in its customer's language);
+ * - ADR-0095 sections 6 and 10: «Aviso al mover» and «Aviso al dividir», ON, right after the escalation notice (first when the list holds neither earlier
+ *   notice rule), with the suggested texts in its customer's language; a product seeded before them gets them alone, and they are added to its mark;
  * - ADR-0085 §8: the example «Cerrar los resueltos tras 4 días», DISABLED and last.
  *
  * Each group has its own mark, which outlives its rules: a product marked gets nothing of that group again, so a redelivered event changes nothing and a rule
@@ -54,24 +56,35 @@ export class SeedExampleRules {
     if (productId === undefined) throw new Error('A product is seeded by its id'); // the event's contract has one
     const outcome = await this.deps.unitOfWork.run(async (): Promise<Result<void, ConcurrencyError>> => {
       const ctx = this.deps.contexts.create({ actor: { type: 'SYSTEM', tenantId: command.tenantId, reason: 'automation-examples' } });
-      const notices = (await this.deps.noticeSeeds.isSeeded(productId)) ? undefined : await this.noticeRulesOf(productId, ctx);
-      if (notices === null) {
+      const { noticeSeeds } = this.deps;
+      const seeded = await noticeSeeds.isSeeded(productId);
+      const changeSeeded = seeded && (await noticeSeeds.hasProductChangeRules(productId));
+      const product = seeded && changeSeeded ? undefined : await this.deps.products.customerNoticesOf(productId);
+      if (product !== undefined && product.isNone()) {
         this.deps.logger.warn('automation_seed_product_not_found', { productId });
         return Ok(undefined);
       }
+      const read: ProductCustomerNotices | undefined = product?.unwrap();
+      const notices = seeded || read === undefined ? undefined : noticeRuleAggregatesOf(productId, read, ctx);
+      const changes = changeSeeded || read === undefined ? undefined : productChangeAggregatesOf(productId, read, ctx);
       const example = (await this.deps.seeds.isSeeded(productId)) ? undefined : createRule(productId, { enabled: false, definition: AUTO_CLOSE_SOLVED_EXAMPLE }, ctx);
-      if (example === undefined && notices === undefined) return Ok(undefined);
+      if (example === undefined && notices === undefined && changes === undefined) return Ok(undefined);
       const order = (await this.deps.orders.findByProduct(productId)).unwrapOr(AutomationRuleOrder.empty(productId));
       if (notices !== undefined) order.prepend([notices.acknowledgement.id, notices.escalationNotice.id]);
+      if (changes !== undefined) {
+        const earlier = notices === undefined ? await noticeSeeds.seededRulesOf(productId) : { acknowledgementRuleId: notices.acknowledgement.id, escalationNoticeRuleId: notices.escalationNotice.id };
+        order.insertAfter(earlier === undefined ? [] : [earlier.acknowledgementRuleId, earlier.escalationNoticeRuleId], [changes.moveNotice.id, changes.splitNotice.id]);
+      }
       if (example !== undefined) order.append(example.id);
       const savedOrder = await this.deps.orders.save(order);
       if (savedOrder.isErr()) return savedOrder;
-      for (const rule of [notices?.acknowledgement, notices?.escalationNotice, example]) {
+      for (const rule of [notices?.acknowledgement, notices?.escalationNotice, changes?.moveNotice, changes?.splitNotice, example]) {
         if (rule === undefined) continue;
         const saved = await this.deps.rules.save(rule);
         if (saved.isErr()) return saved;
       }
-      if (notices !== undefined) await this.deps.noticeSeeds.markSeeded(productId, { acknowledgementRuleId: notices.acknowledgement.id, escalationNoticeRuleId: notices.escalationNotice.id }, ctx.now);
+      if (notices !== undefined) await noticeSeeds.markSeeded(productId, { acknowledgementRuleId: notices.acknowledgement.id, escalationNoticeRuleId: notices.escalationNotice.id }, ctx.now);
+      if (changes !== undefined) await noticeSeeds.markProductChangeSeeded(productId, { moveNoticeRuleId: changes.moveNotice.id, splitNoticeRuleId: changes.splitNotice.id }, ctx.now);
       if (example !== undefined) await this.deps.seeds.markSeeded(productId, example.id, ctx.now);
       return Ok(undefined);
     });
@@ -79,13 +92,16 @@ export class SeedExampleRules {
     if (outcome.isErr()) throw outcome.unwrapErr();
   }
 
-  /** `null` for a product whose notices cannot be read. */
-  private async noticeRulesOf(productId: string, ctx: DomainContext): Promise<{ readonly acknowledgement: AutomationRule; readonly escalationNotice: AutomationRule } | null> {
-    const notices = await this.deps.products.customerNoticesOf(productId);
-    if (notices.isNone()) return null;
-    const rules = noticeRulesOf(notices.unwrap());
-    return { acknowledgement: createRule(productId, rules.acknowledgement, ctx), escalationNotice: createRule(productId, rules.escalationNotice, ctx) };
-  }
+}
+
+function noticeRuleAggregatesOf(productId: string, notices: ProductCustomerNotices, ctx: DomainContext): { readonly acknowledgement: AutomationRule; readonly escalationNotice: AutomationRule } {
+  const rules = noticeRulesOf(notices);
+  return { acknowledgement: createRule(productId, rules.acknowledgement, ctx), escalationNotice: createRule(productId, rules.escalationNotice, ctx) };
+}
+
+function productChangeAggregatesOf(productId: string, notices: ProductCustomerNotices, ctx: DomainContext): { readonly moveNotice: AutomationRule; readonly splitNotice: AutomationRule } {
+  const rules = productChangeNoticeRulesOf(notices.customerLanguage);
+  return { moveNotice: createRule(productId, rules.moveNotice, ctx), splitNotice: createRule(productId, rules.splitNotice, ctx) };
 }
 
 /** A rule every product starts with: one that is invalid is a bug of ours (the example, or a template the products context already parsed), never input. */

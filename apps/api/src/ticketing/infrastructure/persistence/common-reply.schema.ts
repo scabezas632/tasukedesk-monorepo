@@ -82,3 +82,5 @@ export const CommonReplySchema = new Schema<CommonReplyDoc>(
 // ADR-0072 §8: what the expiry asks when a file goes: which records hold it, as a source or as a ticket's copy.
 CommonReplySchema.index({ tenantId: 1, attachmentIds: 1 });
 CommonReplySchema.index({ tenantId: 1, 'tickets.attachmentIds': 1 });
+// ADR-0095 §2 (REPLY_PENDING): whether a common reply still preparing holds a ticket. Only the records being prepared, a handful at any time.
+CommonReplySchema.index({ tenantId: 1, 'tickets.ticketId': 1 }, { partialFilterExpression: { status: 'PREPARING' } });

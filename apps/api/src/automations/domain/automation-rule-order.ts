@@ -65,6 +65,17 @@ export class AutomationRuleOrder extends AggregateRoot<string> {
     this.ids = [...ids, ...this.ids];
   }
 
+  /**
+   * Rules that go right after the last of `anchorIds` the list holds, in this order, or first when it holds none of them (the pre-created notices of ADR-0095
+   * after the earlier ones of ADR-0085 §9); one the list holds already stays where it is.
+   */
+  insertAfter(anchorIds: readonly string[], ruleIds: readonly string[]): void {
+    const ids = [...new Set(ruleIds.map(canonical))].filter((id) => !this.ids.includes(id));
+    const anchors = new Set(anchorIds.map(canonical));
+    const at = this.ids.reduce((last, id, index) => (anchors.has(id) ? index + 1 : last), 0);
+    this.ids = [...this.ids.slice(0, at), ...ids, ...this.ids.slice(at)];
+  }
+
   /** A deleted rule leaves the list, by any letter case of its id; the others keep their order. Idempotent. */
   remove(ruleId: string): void {
     const id = canonical(ruleId);

@@ -141,6 +141,31 @@ describe('«Historial»', () => {
     expect(lines(wrapper)).toEqual(['Bruno Baja cambió el asunto']);
   });
 
+  it('names the other ticket of a move by the numbers the pages give, the earlier pages included (ADR-0095 section 5)', async () => {
+    const movedTo: TicketActivityEntry = { id: 'e8', type: 'TICKET_MOVED_TO_PRODUCT', occurredAt: '2026-10-18T18:00:00.000Z', actor: { type: 'AGENT', id: 'a1' }, toTicketId: 'tk7', toProductId: 'p1' };
+    const movedFrom: TicketActivityEntry = { id: 'e7', type: 'TICKET_MOVED_FROM_PRODUCT', occurredAt: '2026-10-18T17:00:00.000Z', actor: { type: 'AGENT', id: 'a1' }, fromTicketId: 'tk3', fromProductId: 'p1' };
+    pages['/api/tickets/tk1/activity'] = { items: [movedTo], nextCursor: 'c1', ticketNumbers: [{ ticketId: 'tk7', number: 'XYZ-12' }] };
+    pages['/api/tickets/tk1/activity#c1'] = { items: [movedFrom], nextCursor: null, ticketNumbers: [{ ticketId: 'tk3', number: 'ABC-77' }] };
+    const wrapper = make({ view: 'history' });
+    await flushPromises();
+    await wrapper.get('[data-part="more"]').trigger('click');
+    await flushPromises();
+    const details = wrapper.findAll('[data-part="fact-detail"]').map((detail) => detail.text());
+    expect(details[0]).toContain('Movido a XYZ-12');
+    expect(details[1]).toContain('Movido desde ABC-77');
+  });
+
+  it('hands the numbers of the other tickets to the conversation of «Todo»', async () => {
+    pages['/api/tickets/tk1/activity'] = { items: [fact(1)], nextCursor: null, ticketNumbers: [{ ticketId: 'tk7', number: 'XYZ-12' }] };
+    const wrapper = mount(TicketActivity, {
+      props: { ticketId: 'tk1', productId: 'p', view: 'all', lookup, contactId: 'ct1', contactName: 'Jane Customer', revision: 0 },
+      slots: { default: (scope: { ticketNumber: (id: string) => string | undefined }) => h('div', { 'data-part': 'conversation', 'data-number': scope.ticketNumber('tk7') ?? 'none' }) },
+      global: { stubs: { NuxtLink } },
+    });
+    await flushPromises();
+    expect(wrapper.get('[data-part="conversation"]').attributes('data-number')).toBe('XYZ-12');
+  });
+
   it('says when the history has no facts yet', async () => {
     const wrapper = make({ view: 'history' });
     await flushPromises();

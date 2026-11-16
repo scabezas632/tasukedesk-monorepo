@@ -19,6 +19,18 @@ describe('errorKeyOf', () => {
     expect(errorKeyOf(new TasukeApiError({ status, code, title: 'ignored', detail: 'ignored' }))).toBe(key);
   });
 
+  // ADR-0095 section 7: a moved request has copy of its own, fixed, never naming the new request or its product.
+  it('tells a request moved to another product apart from any other closed conversation by its reason', () => {
+    const closed = (reason?: string): TasukeApiError => new TasukeApiError({ status: 409, code: 'CONVERSATION_CLOSED', title: 'ignored', detail: 'ignored', reason });
+    expect(errorKeyOf(closed('MOVED'))).toBe('errors.CONVERSATION_MOVED');
+    expect(errorKeyOf(closed())).toBe('errors.CONVERSATION_CLOSED');
+    expect(errorKeyOf(closed('SOMETHING_NEW'))).toBe('errors.CONVERSATION_CLOSED');
+  });
+
+  it('reads the reason MOVED only on a closed conversation', () => {
+    expect(errorKeyOf(new TasukeApiError({ status: 404, code: 'TICKET_NOT_FOUND', reason: 'MOVED' }))).toBe('errors.TICKET_NOT_FOUND');
+  });
+
   it('tells the customer to check the connection when no answer arrived', () => {
     expect(errorKeyOf(new TasukeNetworkError(new TypeError('fetch failed')))).toBe('errors.NETWORK');
   });

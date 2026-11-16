@@ -117,6 +117,13 @@ piloto y el widget para clientes va después. El diseño lo rige [ADR-0074](adr/
   organización con su proveedor de identidad y, si el correo verificado coincide con el de la invitación,
   queda como agente y miembro del equipo. Cuando exista el correo saliente, el enlace se envía solo. El paso
   se puede retomar desde la configuración del equipo.
+- Mover un ticket a otro producto: la mesa de ayuda corrige un ticket que llegó al producto equivocado con «Mover a
+  otro producto». El ticket de origen se descarta con el motivo `MOVED` (no se restaura) y se abre uno nuevo en el
+  producto destino, enlazado, con la conversación pública y las notas internas que el agente marca. «Dividir en un
+  ticket nuevo» también puede abrir el ticket nuevo en otro producto. El cliente recibe «Aviso al mover» o «Aviso al
+  dividir», dos reglas precreadas del destino, solo por correo. Lo rige
+  [ADR-0095](adr/0095-mover-un-ticket-a-otro-producto.md) (Aceptada); construido en la API, el panel y el widget, sin
+  publicar (0.10.0). Mover varios tickets a la vez y mover desde Slack quedan fuera.
 
 ## Fase 3 — Derivaciones
 
@@ -227,8 +234,8 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
   organización y una base o un cluster propio para cada organización grande. Las cuotas, las herramientas
   del operador y el traslado a un cluster propio requieren ADRs propios.
 - Hito de publicación: licencia, SDK, widget y contratos públicos y documentación en inglés: sujeto a
-  [ADR-0029](adr/0029-licencia-del-nucleo.md) (Propuesta); ver conflicto C6. Antes del hito, la API puede servir el
-  bundle del widget desde la propia instalación ([ADR-0090](adr/0090-bundle-del-widget-servido-por-la-api.md), Propuesta).
+  [ADR-0029](adr/0029-licencia-del-nucleo.md) (Propuesta); ver conflicto C6. Antes del hito, la API ya sirve el
+  bundle del widget desde la propia instalación ([ADR-0113](adr/0113-distribuir-el-widget-desde-la-api.md), Completa).
 - Importadores desde Zendesk, Freshdesk, Help Scout y Jira. Zendesk: [ADR-0078](adr/0078-importador-de-tickets-desde-zendesk.md),
   construido (comando `import zendesk`, sin publicar; guía en
   [Importar tickets desde Zendesk](14-operacion/08-importar-tickets-desde-zendesk.md)), y la importación desde el panel

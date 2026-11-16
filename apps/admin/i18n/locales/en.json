@@ -335,7 +335,9 @@
     "WIDGET_LOGO_NOT_FOUND": "That logo is no longer there. Reload the page.",
     "LENGTH_REQUIRED": "The file could not be sent. Try again.",
     "WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT": "Some colours do not have enough contrast. Fix them or use the colour suggested beside each one.",
-    "WIDGET_APPEARANCE_BREAKS_PRODUCTS": "This change leaves products that inherit these colours without enough contrast. Fix the colour or customize those products first."
+    "WIDGET_APPEARANCE_BREAKS_PRODUCTS": "This change leaves products that inherit these colours without enough contrast. Fix the colour or customize those products first.",
+    "TICKET_NOT_MOVABLE": "This ticket cannot be moved to another product now.",
+    "TICKET_MOVE_NOT_ALLOWED": "Only the help desk that owns the ticket can move it to another product."
   },
   "errorPage": {
     "notFound": {
@@ -407,7 +409,8 @@
       "reason": {
         "SPAM": "Spam",
         "AUTOMATED": "Automated",
-        "NOT_SUPPORT": "Not support"
+        "NOT_SUPPORT": "Not support",
+        "MOVED": "Moved"
       },
       "restoreBy": "Can be restored until {date}",
       "expired": "The restore window ended on {date}",
@@ -467,7 +470,8 @@
       "discardConfirm": "Discard ticket",
       "restore": "Restore ticket",
       "skipSurvey": "Skip satisfaction survey",
-      "allowSurvey": "Allow satisfaction survey"
+      "allowSurvey": "Allow satisfaction survey",
+      "move": "Move to another product"
     },
     "message": {
       "conversation": "Conversation",
@@ -504,7 +508,9 @@
       "replyScheduled": "Reply scheduled: you can undo it for a few seconds",
       "replyCancelled": "Reply undone: the text is back in the editor",
       "replyResent": "Reply resent",
-      "tagsChanged": "Tags updated."
+      "tagsChanged": "Tags updated.",
+      "movedToProduct": "Ticket moved: {number} opened in the other product.",
+      "splitToProduct": "Ticket split: {number} opened in the other product."
     },
     "company": {
       "title": "Company of {name}",
@@ -666,7 +672,8 @@
       },
       "derived": "Made from the e-mail · agents only",
       "expired": "Expired attachment",
-      "expiredOn": "Deleted on {date} under the retention policy"
+      "expiredOn": "Deleted on {date} under the retention policy",
+      "copying": "Copying…"
     },
     "email": {
       "unverified": "Unverified sender",
@@ -733,6 +740,7 @@
       "noTopic": "No topic",
       "unknownTeam": "another team",
       "otherProduct": "another product",
+      "otherTicket": "another ticket",
       "actor": {
         "unknownAgent": "An agent",
         "CONTACT": "The customer",
@@ -761,6 +769,7 @@
         "newTicket": "Open the new ticket",
         "SPLIT": "Open the original ticket",
         "FOLLOW_UP": "Open the previous ticket",
+        "MOVE": "Open the original ticket",
         "relatedTicket": "Open the other ticket",
         "internalRequest": "Open the internal request"
       },
@@ -775,6 +784,14 @@
       "TICKET_SPLIT": {
         "summary": "{actor} split a message into a new ticket",
         "detail": "The message became the first one of a new ticket."
+      },
+      "TICKET_MOVED_TO_PRODUCT": {
+        "summary": "{actor} moved the ticket to {product}",
+        "detail": "Moved to {number}. This ticket was discarded and the conversation goes on in the new ticket."
+      },
+      "TICKET_MOVED_FROM_PRODUCT": {
+        "summary": "{actor} moved the ticket from {product}",
+        "detail": "Moved from {number}."
       },
       "STATUS_CHANGED": {
         "summary": "{actor} changed the status to {to}",
@@ -1144,6 +1161,51 @@
       "EMAIL": "Email",
       "API": "API",
       "INTERNAL": "Internal request"
+    },
+    "move": {
+      "title": "Move {number} to another product",
+      "submit": "Move ticket",
+      "warning": "This ticket will be discarded and another one, with a new number, will open in the product you choose. The conversation with the customer goes on in the new ticket, and you may not be able to open it if you have no role in that product.",
+      "loading": "Loading products…",
+      "noDestinations": "There is no other product you can move this ticket to.",
+      "product": "Destination product",
+      "chooseProduct": "Select a product",
+      "topic": "Topic in the destination product",
+      "noTopic": "No topic",
+      "reason": "Reason",
+      "reasonHelp": "Saved as an internal note on both tickets.",
+      "notes": "Internal notes to copy",
+      "notesHelp": "Check the ones the other product's team needs; if you check none, none is copied. Make sure they do not name escalations or teams of this product.",
+      "noNotes": "This ticket has no internal notes.",
+      "noteLabel": "{author}, {date}: {excerpt}",
+      "unknownAuthor": "Agent",
+      "notMovable": {
+        "PENDING_TRIAGE": "A ticket in triage is classified into its product: it is not moved.",
+        "DISCARDED": "This ticket is already discarded: it cannot be moved.",
+        "SOLVED": "A solved ticket is not moved to another product.",
+        "CLOSED": "A closed ticket is not moved to another product.",
+        "SAME_PRODUCT": "The ticket already belongs to that product.",
+        "OPEN_ESCALATIONS": "It has an open escalation: close it or unlink the ticket before moving it.",
+        "REPLY_PENDING": "It has a reply to the customer on its way: wait until it leaves or undo it before moving it.",
+        "DESTINATION_HAS_NO_MAILBOX": "That product has no mailbox that sends: this is an e-mail ticket and could not be answered from there."
+      }
+    },
+    "split": {
+      "product": "Product of the new ticket",
+      "thisProduct": "This product",
+      "otherProductHelp": "The new ticket opens in that product, with a new number, and you may not be able to open it if you have no role there. This ticket stays in its product.",
+      "productsFailed": "The other products could not be loaded. You can split into this product or try again."
+    },
+    "links": {
+      "label": "Linked tickets",
+      "origin": {
+        "FOLLOW_UP": "Follow-up of {number}",
+        "SPLIT": "Split from {number}",
+        "MOVE": "Moved from {number}"
+      },
+      "movedTo": "Moved to {number}",
+      "splitTo": "Split to {number}",
+      "copiedFrom": "copied from {number}"
     }
   },
   "common": {
@@ -2294,7 +2356,9 @@
           "PRIORITY_CHANGED": "When the priority changes",
           "TOPIC_CHANGED": "When the topic changes",
           "SLA_BREACHED": "When an SLA is breached",
-          "ESCALATION_CREATED": "When an escalation is created"
+          "ESCALATION_CREATED": "When an escalation is created",
+          "TICKET_CREATED_BY_MOVE": "When a ticket is created by a move from another product",
+          "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "When a ticket is created by a split from another product"
         }
       },
       "statusCategory": {
@@ -2377,6 +2441,7 @@
           "NEW": "New request",
           "FOLLOW_UP": "Follow-up",
           "SPLIT": "Split",
+          "MOVED": "Moved from another product",
           "IMPORTED": "Imported"
         },
         "sla": {

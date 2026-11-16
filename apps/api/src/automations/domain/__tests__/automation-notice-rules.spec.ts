@@ -3,7 +3,12 @@ import { DEFAULT_ACKNOWLEDGEMENT_TEMPLATES } from '../../../shared/kernel/acknow
 import { DEFAULT_ESCALATION_NOTICE_TEMPLATES } from '../../../shared/kernel/escalation-notice-template.js';
 import { matchesConditions } from '../automation-conditions.js';
 import type { AutomationTicketFacts } from '../automation-conditions.js';
-import { noticeRulesOf } from '../automation-notice-rules.js';
+import { DEFAULT_MOVE_NOTICE_TEMPLATES, DEFAULT_SPLIT_NOTICE_TEMPLATES, noticeRulesOf, productChangeNoticeRulesOf } from '../automation-notice-rules.js';
+import { AutomationRule } from '../automation-rule.js';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { ProductCustomerNotices } from '../automation-notice-rules.js';
 
 const UNCONFIGURED: ProductCustomerNotices = { customerLanguage: 'es', acknowledgement: null, escalationNotice: null };
@@ -56,5 +61,49 @@ describe('noticeRulesOf (ADR-0085 §9: the acknowledgement and the escalation no
     const rules = noticeRulesOf({ customerLanguage, acknowledgement: null, escalationNotice: { enabled: false, template: null } });
     expect(rules.acknowledgement).toMatchObject({ enabled: false, definition: { actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: DEFAULT_ACKNOWLEDGEMENT_TEMPLATES[customerLanguage] }] } });
     expect(rules.escalationNotice).toMatchObject({ enabled: false, definition: { actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: DEFAULT_ESCALATION_NOTICE_TEMPLATES[customerLanguage] }] } });
+  });
+});
+
+describe('productChangeNoticeRulesOf (ADR-0095 sections 6 and 10: «Aviso al mover» and «Aviso al dividir»)', () => {
+  const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+
+  it.each(['es', 'en'] as const)('makes both rules ON, with no condition, one notice each with the suggested text in %s', (language) => {
+    const { moveNotice, splitNotice } = productChangeNoticeRulesOf(language);
+    expect(moveNotice).toEqual({
+      enabled: true,
+      definition: {
+        name: 'Aviso al mover',
+        trigger: { type: 'EVENT', event: 'TICKET_CREATED_BY_MOVE' },
+        conditions: { all: [], any: [] },
+        actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: DEFAULT_MOVE_NOTICE_TEMPLATES[language] }],
+        stopProcessing: false,
+      },
+    });
+    expect(splitNotice).toEqual({
+      enabled: true,
+      definition: {
+        name: 'Aviso al dividir',
+        trigger: { type: 'EVENT', event: 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT' },
+        conditions: { all: [], any: [] },
+        actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: DEFAULT_SPLIT_NOTICE_TEMPLATES[language] }],
+        stopProcessing: false,
+      },
+    });
+  });
+
+  it('suggests the texts of the ADR in Spanish, naming the previous and the new number, never a reason, a team or a note', () => {
+    expect(DEFAULT_MOVE_NOTICE_TEMPLATES.es).toBe(
+      'Hola {{contact.firstName}}: tu consulta {{ticket.previousNumber}} ahora la atiende el equipo de {{product.name}} con el número {{ticket.number}}. Si quieres agregar algo, responde a este correo.',
+    );
+    expect(DEFAULT_SPLIT_NOTICE_TEMPLATES.es).toBe(
+      'Hola {{contact.firstName}}: lo que nos contaste en tu consulta {{ticket.previousNumber}} lo atiende ahora el equipo de {{product.name}} con el número {{ticket.number}}. Tu consulta {{ticket.previousNumber}} sigue abierta.',
+    );
+  });
+
+  it.each(['es', 'en'] as const)('makes rules the domain accepts, with the allowed fields only (%s)', (language) => {
+    const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+    for (const rule of Object.values(productChangeNoticeRulesOf(language))) {
+      expect(AutomationRule.create({ productId: '00000000-0000-7000-8000-0000000000aa', enabled: rule.enabled, ...rule.definition }, ctx).isOk()).toBe(true);
+    }
   });
 });

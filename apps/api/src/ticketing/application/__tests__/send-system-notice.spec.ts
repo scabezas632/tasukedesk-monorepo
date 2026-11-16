@@ -358,6 +358,45 @@ describe('SendSystemNotice', () => {
       expect(records.map((r) => r.windowKey).sort()).toEqual([surveyA, surveyB].sort());
       expect(records.every((r) => r.status === 'SENT')).toBe(true);
     });
+
+    // ADR-0095 sections 4 and 10: a ticket a move opened starts with copies, which keep no e-mail facts; the copied conversation stands for the sender check.
+    describe('on a ticket a move to another product opened', () => {
+      const solvedMovedTicket = async (authenticated: boolean): Promise<string> => {
+        settings.set(PRODUCT, 'Acme', {
+          satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 7, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', excludedCompanyIds: [], excludedTopicIds: [], template: 'Hi {{contact.firstName}}, rate us: {{survey.link}}' },
+        });
+        const origin = await openTicket({ authenticated });
+        const [opening] = await messages.findByTicket(origin.ticketId);
+        number += 1;
+        const firstMessageId = ids.next();
+        const opened = expectOk(Ticket.open({
+          source: 'EMAIL', contactId: JANE, contact: { displayName: 'Jane Doe', email: 'jane@example.org', companyId: null }, firstMessageId, firstMessageBody: BODY, subject: 'My order',
+          number: expectOk(TicketNumber.of('ABC', number)), productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1,
+        }, system()));
+        const ticket = Ticket.fromSnapshot({ ...opened.toSnapshot(), origin: { kind: 'MOVE', ticketId: origin.ticketId } });
+        expectOk(ticket.transitionTo({ statusId: SOLVED_STATUS, statusCategory: StatusCategory.SOLVED }, system()));
+        expectOk(await tickets.save(ticket));
+        expectOk(await messages.save(expectOk(Message.copyOf(opening as Message, { ticketId: ticket.id, id: firstMessageId }, system()))));
+        expectOk(await conversations.save((await conversations.findByTicket(origin.ticketId)).unwrap().copyFor(ticket.id)));
+        return ticket.id;
+      };
+      const survey = (ticketId: string) => send.execute({ tenantId: TEST_TENANT_ID, ticketId, kind: 'SATISFACTION_SURVEY', surveyId: ids.next(), surveyLink: 'https://desk.example/s/m', attempt: 1 });
+
+      it('leaves on the ticket the case became, the copied conversation standing for the sender check', async () => {
+        const ticketId = await solvedMovedTicket(true);
+        channel.answer({ kind: 'SENT' });
+        await survey(ticketId);
+        expect(channel.handed).toEqual([expect.objectContaining({ kind: 'SATISFACTION_SURVEY', ticketId, text: 'Hi Jane, rate us: https://desk.example/s/m' })]);
+        expect(recordOf(ticketId)).toMatchObject({ kind: 'SATISFACTION_SURVEY', status: 'SENT' });
+      });
+
+      it('still skips it when the copied conversation was never authenticated', async () => {
+        const ticketId = await solvedMovedTicket(false);
+        await survey(ticketId);
+        expect(channel.handed).toEqual([]);
+        expect(recordOf(ticketId)).toMatchObject({ kind: 'SATISFACTION_SURVEY', status: 'SKIPPED', reason: 'SENDER_NOT_AUTHENTICATED' });
+      });
+    });
   });
 
   describe('metrics (SP-14): by kind and reason, never an address or an id', () => {

@@ -74,6 +74,69 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
       expect('externalId' in (await added()).toSnapshot()).toBe(false); // an upload has none
     });
 
+    describe('the copies of a moved ticket (ADR-0095 §4)', () => {
+      const NEW_TICKET = '00000000-0000-7000-8000-0000000000a9';
+      const COPIED_MESSAGE = '00000000-0000-7000-8000-0000000000d9';
+      const copyOf = async (source: Attachment): Promise<Attachment> => {
+        const copy = expectOk(Attachment.copyOf(source, { id: `00000000-0000-7000-8000-${String((next += 1)).padStart(12, '0')}`, ticketId: NEW_TICKET, messageId: COPIED_MESSAGE, copiedAt: new Date('2026-11-14T12:00:00.000Z') }));
+        await world.repository.add(copy);
+        return copy;
+      };
+      const linkedSource = async (): Promise<Attachment> => {
+        const source = await added();
+        expect(await linked(source)).toBe(true);
+        return source;
+      };
+
+      it('persists a copy COPYING on its copied message, which the thread lists and nothing else selects', async () => {
+        const copy = await copyOf(await linkedSource());
+        expect((await world.repository.findById(copy.id)).unwrap().toSnapshot()).toEqual(copy.toSnapshot());
+        expect((await world.repository.findByMessages([COPIED_MESSAGE])).map((file) => file.id)).toEqual([copy.id]);
+        expect(await world.repository.findPurgeable(at(60 * 24 * 365), 10)).toEqual([]);
+        expect(await world.repository.findExpirable({ mode: AttachmentRetentionStart.TICKET_RESOLVED, ticketIds: [NEW_TICKET] }, 10)).toEqual([]);
+        expect(await world.repository.findExpirable({ mode: AttachmentRetentionStart.UPLOADED, uploadedBefore: at(60) }, 10)).toHaveLength(1); // the source only
+        expect(await world.repository.claimForExpiry(copy.id)).toBe(false);
+        expect(await world.repository.claimForDeletion(copy.id)).toBe(false);
+        expect(await world.repository.unlink(copy.id, COPIED_MESSAGE)).toBe(false);
+      });
+
+      it('persists the copy of an expired file as expired, with no name nor SHA-256', async () => {
+        const source = await linkedSource();
+        expect(await world.repository.claimForExpiry(source.id)).toBe(true);
+        expect(await world.repository.markExpired(source.id, at(60))).toBe(true);
+        const copy = await copyOf((await world.repository.findById(source.id)).unwrap());
+        expect((await world.repository.findById(copy.id)).unwrap().toSnapshot()).toMatchObject({ state: AttachmentState.EXPIRED, filename: null, sha256: null, expiredAt: at(60), ticketId: NEW_TICKET, messageId: COPIED_MESSAGE });
+      });
+
+      it('finishes a copy once (COPYING → LINKED), after which the expiry selects it like any file of its ticket', async () => {
+        const copy = await copyOf(await linkedSource());
+        expect(await world.repository.finishCopy(copy.id)).toBe(true);
+        expect(await world.repository.finishCopy(copy.id)).toBe(false);
+        expect(await world.repository.markCopyLost(copy.id, at(60))).toBe(false);
+        expect((await world.repository.findById(copy.id)).unwrap().toSnapshot()).toEqual({ ...copy.toSnapshot(), state: AttachmentState.LINKED });
+        expect((await world.repository.findExpirable({ mode: AttachmentRetentionStart.TICKET_RESOLVED, ticketIds: [NEW_TICKET] }, 10)).map((file) => file.id)).toEqual([copy.id]);
+      });
+
+      it('loses a copy once (COPYING → EXPIRED), deleting its name and SHA-256', async () => {
+        const copy = await copyOf(await linkedSource());
+        expect(await world.repository.markCopyLost(copy.id, at(60))).toBe(true);
+        expect(await world.repository.markCopyLost(copy.id, at(61))).toBe(false);
+        expect(await world.repository.finishCopy(copy.id)).toBe(false);
+        expect((await world.repository.findById(copy.id)).unwrap().toSnapshot()).toMatchObject({ state: AttachmentState.EXPIRED, filename: null, sha256: null, expiredAt: at(60) });
+      });
+
+      it('finds no copy of another organization to finish or lose, and an id that is not one finds nothing', async () => {
+        const copy = await copyOf(await linkedSource());
+        await inTenant(OTHER_TENANT_ID, async () => {
+          expect(await world.repository.finishCopy(copy.id)).toBe(false);
+          expect(await world.repository.markCopyLost(copy.id, at(60))).toBe(false);
+        });
+        expect(await world.repository.finishCopy('nope')).toBe(false);
+        expect(await world.repository.markCopyLost('nope', at(60))).toBe(false);
+        expect((await world.repository.findById(copy.id)).unwrap().isCopying).toBe(true);
+      });
+    });
+
     describe('a contact upload (ADR-0111 §1)', () => {
       const JANE = '00000000-0000-7000-8000-0000000000c1';
       const JOHN = '00000000-0000-7000-8000-0000000000c2';

@@ -9,6 +9,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
+import { DEFAULT_MOVE_NOTICE_TEMPLATES, DEFAULT_SPLIT_NOTICE_TEMPLATES } from '../../domain/automation-notice-rules.js';
 import type { ProductCustomerNotices } from '../../domain/automation-notice-rules.js';
 import type { AutomationProductNotices } from '../ports/automation-product.directory.js';
 import { AutomationRuleOrder } from '../../domain/automation-rule-order.js';
@@ -51,6 +52,10 @@ describe('SeedExampleRules (ADR-0085 §8: every product gets the auto-close exam
     seed = new SeedExampleRules({ rules, orders, seeds, noticeSeeds, products, unitOfWork: new InMemoryUnitOfWork(), contexts, logger });
   });
 
+  const productChangeRules = async () => {
+    const all = await rules.listByProduct(PRODUCT);
+    return { moveNotice: all.find((rule) => rule.name === 'Aviso al mover'), splitNotice: all.find((rule) => rule.name === 'Aviso al dividir') };
+  };
   const exampleOf = async () => (await rules.listByProduct(PRODUCT)).find((rule) => rule.name === AUTO_CLOSE_SOLVED_EXAMPLE.name);
 
   it('creates the example, disabled, last in the product\'s list, as the system, and marks the product', async () => {
@@ -76,8 +81,8 @@ describe('SeedExampleRules (ADR-0085 §8: every product gets the auto-close exam
   it('seeds a product once: again, nothing changes', async () => {
     await seedProduct();
     await seedProduct();
-    expect(await rules.listByProduct(PRODUCT)).toHaveLength(3);
-    expect((await orders.findByProduct(PRODUCT)).unwrap().ruleIds).toHaveLength(3);
+    expect(await rules.listByProduct(PRODUCT)).toHaveLength(5);
+    expect((await orders.findByProduct(PRODUCT)).unwrap().ruleIds).toHaveLength(5);
   });
 
   it('never seeds again a product whose admin deleted the example', async () => {
@@ -112,7 +117,8 @@ describe('SeedExampleRules (ADR-0085 §8: every product gets the auto-close exam
 
       const { acknowledgement, escalationNotice } = await noticeRules();
       const example = await exampleOf();
-      expect((await orders.findByProduct(PRODUCT)).unwrap().ruleIds).toEqual([acknowledgement?.id, escalationNotice?.id, example?.id]);
+      const { moveNotice, splitNotice } = await productChangeRules();
+      expect((await orders.findByProduct(PRODUCT)).unwrap().ruleIds).toEqual([acknowledgement?.id, escalationNotice?.id, moveNotice?.id, splitNotice?.id, example?.id]);
       expect(acknowledgement?.trigger).toEqual({ type: 'EVENT', event: 'TICKET_CREATED' });
       expect(acknowledgement?.conditions).toEqual({ all: [{ field: 'CHANNEL', operator: 'IS', value: 'EMAIL' }, { field: 'ORIGIN', operator: 'IS_NOT', value: 'SPLIT' }], any: [] });
       expect(escalationNotice?.trigger).toEqual({ type: 'EVENT', event: 'ESCALATION_CREATED' });
@@ -143,7 +149,8 @@ describe('SeedExampleRules (ADR-0085 §8: every product gets the auto-close exam
       await seedProduct();
 
       const { acknowledgement, escalationNotice } = await noticeRules();
-      expect((await orders.findByProduct(PRODUCT)).unwrap().ruleIds.slice(0, 3)).toEqual([acknowledgement?.id, escalationNotice?.id, other.id]);
+      const { moveNotice, splitNotice } = await productChangeRules();
+      expect((await orders.findByProduct(PRODUCT)).unwrap().ruleIds.slice(0, 5)).toEqual([acknowledgement?.id, escalationNotice?.id, moveNotice?.id, splitNotice?.id, other.id]);
     });
 
     it('never seeds them again, even after the admin deleted one', async () => {
@@ -164,7 +171,51 @@ describe('SeedExampleRules (ADR-0085 §8: every product gets the auto-close exam
 
       await seedProduct();
 
-      expect((await rules.listByProduct(PRODUCT)).map((rule) => rule.name).sort()).toEqual(['Acuse de recibo', 'Aviso al derivar']);
+      expect((await rules.listByProduct(PRODUCT)).map((rule) => rule.name).sort()).toEqual(['Acuse de recibo', 'Aviso al derivar', 'Aviso al dividir', 'Aviso al mover']);
+    });
+  });
+
+  describe('the pre-created notices of a move and of a split into another product (ADR-0095 sections 6 and 10)', () => {
+    const ACK = '00000000-0000-7000-8000-0000000000e1';
+    const ESC = '00000000-0000-7000-8000-0000000000e2';
+    const ADMIN = '00000000-0000-7000-8000-0000000000e3';
+    /** A product an earlier release seeded: its two notice rules and the example are marked, and its list holds what the test puts there. */
+    const seededBefore = async (ruleIds: string[]) => {
+      const order = AutomationRuleOrder.empty(PRODUCT);
+      for (const id of ruleIds) order.append(id);
+      expectOk(await orders.save(order));
+      await noticeSeeds.markSeeded(PRODUCT, { acknowledgementRuleId: ACK, escalationNoticeRuleId: ESC }, NOW);
+      await seeds.markSeeded(PRODUCT, '00000000-0000-7000-8000-0000000000ee', NOW);
+    };
+
+    it('gives a new product both rules ON, with the suggested texts in its customer\'s language, and marks them', async () => {
+      products.notices.set(PRODUCT, { customerLanguage: 'en', acknowledgement: null, escalationNotice: null });
+      await seedProduct();
+      const { moveNotice, splitNotice } = await productChangeRules();
+      expect(moveNotice?.toSnapshot()).toMatchObject({ enabled: true, trigger: { type: 'EVENT', event: 'TICKET_CREATED_BY_MOVE' }, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: DEFAULT_MOVE_NOTICE_TEMPLATES.en }] });
+      expect(splitNotice?.toSnapshot()).toMatchObject({ enabled: true, trigger: { type: 'EVENT', event: 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT' }, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: DEFAULT_SPLIT_NOTICE_TEMPLATES.en }] });
+      expect(await noticeSeeds.hasProductChangeRules(PRODUCT)).toBe(true);
+    });
+
+    it('catches up a product seeded before them: both rules right after its escalation notice, nothing else added', async () => {
+      await seededBefore([ACK, ESC, ADMIN]);
+      await seedProduct();
+      const { moveNotice, splitNotice } = await productChangeRules();
+      expect((await rules.listByProduct(PRODUCT)).map((rule) => rule.name).sort()).toEqual(['Aviso al dividir', 'Aviso al mover']);
+      expect((await orders.findByProduct(PRODUCT)).unwrap().ruleIds).toEqual([ACK, ESC, moveNotice?.id, splitNotice?.id, ADMIN]);
+      expect(await noticeSeeds.seededRulesOf(PRODUCT)).toEqual({ acknowledgementRuleId: ACK, escalationNoticeRuleId: ESC });
+    });
+
+    it('puts them first for a product whose admin deleted both earlier notice rules, and never seeds them again once deleted', async () => {
+      await seededBefore([ADMIN]);
+      await seedProduct();
+      const { moveNotice, splitNotice } = await productChangeRules();
+      expect((await orders.findByProduct(PRODUCT)).unwrap().ruleIds).toEqual([moveNotice?.id, splitNotice?.id, ADMIN]);
+      moveNotice?.delete(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+      expectOk(await rules.save(moveNotice as AutomationRule));
+      await seedProduct();
+      expect((await productChangeRules()).moveNotice).toBeUndefined();
+      expect(await rules.listByProduct(PRODUCT)).toHaveLength(1);
     });
   });
 });

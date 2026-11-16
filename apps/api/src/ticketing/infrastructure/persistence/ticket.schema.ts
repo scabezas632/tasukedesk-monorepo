@@ -32,7 +32,13 @@ export interface TicketDoc extends VersionedDoc {
    * where the three fields above went (`previous` null for a ticket discarded from triage, which had none). Not personal data: a reason from a closed set,
    * an instant and ids.
    */
-  discard: { reason: string; discardedAt: Date; previous: { statusId: Binary; statusCategory: string; workflowVersion: number } | null } | null;
+  discard: {
+    reason: string;
+    discardedAt: Date;
+    previous: { statusId: Binary; statusCategory: string; workflowVersion: number } | null;
+    /** ADR-0095 §3, §5: the ticket a ticket discarded as MOVED became. Absent for every other discard, and on every discard stored before it. */
+    movedToTicketId?: Binary | null;
+  } | null;
   priority: string;
   /** `PRIORITY_RANK` of `priority` (URGENT 0 to LOW 3), kept next to it because the list sorts by it and a store cannot sort the words in that order. Derived, never chosen. */
   priorityRank: number;
@@ -156,6 +162,7 @@ const DiscardSchema = new Schema<NonNullable<TicketDoc['discard']>>(
       required: false, // null for a ticket discarded from triage (ADR-0018): it had no place in a product
       default: null,
     },
+    movedToTicketId: { type: Schema.Types.UUID, required: false }, // ADR-0095 §3: only a MOVED discard has one; no default, so older discards stay as they are
   },
   { _id: false },
 );
@@ -253,6 +260,10 @@ export const TICKET_FOLLOW_UP_INDEX_KEY = { tenantId: 1, 'origin.kind': 1, 'orig
 TicketSchema.index(TICKET_FOLLOW_UP_INDEX_KEY, { unique: true, partialFilterExpression: { 'origin.kind': 'FOLLOW_UP' } });
 export const TICKET_SPLIT_INDEX_KEY = { tenantId: 1, 'origin.kind': 1, 'origin.ticketId': 1, 'origin.messageId': 1 } as const;
 TicketSchema.index(TICKET_SPLIT_INDEX_KEY, { unique: true, partialFilterExpression: { 'origin.kind': 'SPLIT' } });
+// ADR-0095 §9: a ticket is moved to another product at most once (it stays discarded as MOVED), so at most one ticket has it as its MOVE origin. Its own set of
+// fields (no `origin.kind` key), so a refusal of this key is never mistaken for the follow-up's, whose fields are the same set with the kind.
+export const TICKET_MOVE_INDEX_KEY = { tenantId: 1, 'origin.ticketId': 1 } as const;
+TicketSchema.index(TICKET_MOVE_INDEX_KEY, { unique: true, partialFilterExpression: { 'origin.kind': 'MOVE' } });
 // The list of tickets (docs/04 "Consultas"): the newest tickets of what an agent may see, in the order `(createdAt, _id)` descending, which no
 // write changes. Every index starts with the tenant (the chokepoint adds it to every query, ADR-0030) and ends in that order so that the planner reads in order and stops at the limit instead of sorting what it found.
 // By product (a supervisor's scope and the filter of a product), by owner team (an agent's scope, the queue of a team; ADR-0025: "los índices de

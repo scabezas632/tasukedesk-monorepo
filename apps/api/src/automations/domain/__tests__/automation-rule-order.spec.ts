@@ -41,6 +41,18 @@ describe('AutomationRuleOrder (ADR-0085 §4, §7: the ordered list of a product\
     expect(list.ruleIds).toEqual([R1, R3, R2]);
   });
 
+  it('puts later pre-created rules right after the last earlier one it holds, or first when it holds none (ADR-0095 sections 6 and 10)', () => {
+    const R4 = '00000000-0000-7000-8000-000000000104';
+    const list = order([R1, R2, R3]);
+    list.insertAfter([R1, R2.toUpperCase()], [R4]);
+    expect(list.ruleIds).toEqual([R1, R2, R4, R3]);
+    list.insertAfter([R1], [R4]);
+    expect(list.ruleIds).toEqual([R1, R2, R4, R3]); // held already: stays
+    const none = order([R3]);
+    none.insertAfter([R1, R2], [R4, R1]);
+    expect(none.ruleIds).toEqual([R4, R1, R3]);
+  });
+
   // Ids are canonical inside (`canonicalUuid`): any letter case of a rule's id is the same rule, so an entry never outlives its rule.
   it('keeps every rule id canonical, whatever letter case it is appended, removed or stored in', () => {
     const list = AutomationRuleOrder.empty(PRODUCT);
