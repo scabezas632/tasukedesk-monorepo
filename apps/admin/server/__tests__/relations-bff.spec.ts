@@ -38,6 +38,25 @@ beforeEach(async () => {
 const callTo = (method: string, path: string) => api.calls.find((call) => call.method === method && call.path === path);
 const related = { id: OTHER_TICKET, number: 'IBU-8', subject: 'Caída', statusId: OTHER_TICKET, statusCategory: 'OPEN', assigneeId: null, discard: null, relatedAt: '2026-10-21T10:00:00.000Z' };
 
+describe('the time in each status of a ticket (ADR-0114)', () => {
+  it('reads it as the agent and answers it as it is, the origin included', async () => {
+    const body = { ticketId: TICKET, measurement: 'MEASURED', intervals: [], totals: [], origin: { kind: 'MOVE', ticketId: OTHER_TICKET, number: 'TEC-7', productId: OTHER_TICKET, productName: 'Tecnología', intervals: [] } };
+    api.stub('GET', `/v1/tickets/${TICKET}/time-in-status`, { status: 200, body });
+    const response = await send(jar, `/api/tickets/${TICKET}/time-in-status`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(body);
+    expect(callTo('GET', `/v1/tickets/${TICKET}/time-in-status`)?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('forwards the refusal of the API and refuses a ticket that is not an id without asking it', async () => {
+    api.stub('GET', `/v1/tickets/${TICKET}/time-in-status`, { status: 404, code: 'TICKET_NOT_FOUND' });
+    expect((await send(jar, `/api/tickets/${TICKET}/time-in-status`)).status).toBe(404);
+    api.clearCalls();
+    expect((await send(jar, `/api/tickets/IBU-7/time-in-status`)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+});
+
 describe('the related tickets of a ticket (ADR-0076 §1)', () => {
   it('reads them as the agent and answers them as they are', async () => {
     api.stub('GET', `/v1/tickets/${TICKET}/related-tickets`, { status: 200, body: { items: [related] } });
