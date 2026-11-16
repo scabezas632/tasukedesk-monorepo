@@ -50,8 +50,19 @@ nuevas y sin cambios en el chart.
 
 ### Cambios que rompen
 
-Ninguno. Las rutas nuevas se suman a `/v1`. Quien lee el motivo de descarte de un ticket puede recibir el valor nuevo
-`MOVED`, y una respuesta del cliente a un ticket movido se rechaza con `CONVERSATION_CLOSED` y `reason: 'MOVED'`.
+- **Cambios aceptados en `/v1` por mover un ticket a otro producto**
+  ([ADR-0095](adr/0095-mover-un-ticket-a-otro-producto.md)). El dueño del producto los aceptó el 2026-11-15
+  (ADR-0016); son los 17 hallazgos de `oasdiff` contra `v0.9.1`, listados en
+  `.github/oasdiff/accepted-breaks-v0.9.1.txt`. Las rutas nuevas se suman a `/v1`. Un cliente tiene que tolerar
+  valores de enumeración que no conoce:
+  - **El motivo de descarte `MOVED`** puede llegar en `discard.reason` de `GET /v1/tickets`, `POST /v1/tickets/search`,
+    `GET /v1/tickets/{id}` y `GET /v1/tickets/{id}/related-tickets`, y en `reason` de `POST /v1/tickets/{id}/discard`.
+  - **El origen `MOVE`** puede llegar en `origin.kind` de `GET /v1/me/tickets`.
+  - **Las reglas de automatización** pueden traer los disparadores `TICKET_CREATED_BY_MOVE` y
+    `TICKET_CREATED_BY_SPLIT_TO_PRODUCT` y el valor `MOVED` de la condición de origen, en
+    `GET /v1/products/{productId}/automation-rules`, `.../automation-rules/{ruleId}` y `.../automation-rules/{ruleId}/runs`.
+  - **El historial** (`GET /v1/tickets/{id}/activity`) suma las entradas de mover y dividir a otro producto.
+- **Una respuesta del cliente a un ticket movido** se rechaza con `CONVERSATION_CLOSED` y `reason: 'MOVED'`.
 
 ### Actualizar desde 0.9.1
 
