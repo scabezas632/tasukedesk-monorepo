@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TicketStatusMark } from '../ports/ticket-status-fact.store.js';
 import { InMemoryTicketStatusFactStore } from '../../../../test/in-memory/in-memory-ticket-status-fact.store.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { ticketStatusFactStoreContract } from '../ports/ticket-status-fact.store.contract.js';
 
 const TICKET = '00000000-0000-7000-8000-0000000000c1';
 const OTHER_TICKET = '00000000-0000-7000-8000-0000000000c2';
@@ -115,3 +116,15 @@ describe('InMemoryTicketStatusFactStore (the fake of TicketStatusFactStore)', ()
     });
   });
 });
+
+describe('InMemoryTicketStatusFactStore', () =>
+  ticketStatusFactStoreContract(() => {
+    let store = new InMemoryTicketStatusFactStore();
+    return Promise.resolve({
+      get store() { return store; },
+      reset: () => {
+        store = new InMemoryTicketStatusFactStore();
+        return Promise.resolve();
+      },
+    });
+  }));
