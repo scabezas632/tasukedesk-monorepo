@@ -84,13 +84,13 @@ Strict TDD: in each group the RED task precedes the GREEN task; run the spec and
 
 Specs: SI-1 (event to mark), SI-3 (triage), SI-4/SI-5 (discard/restore), SI-6 (CLOSED ends), SI-7 (MOVED final), SI-9 (ordering), TR-1..TR-4.
 
-- [ ] 1.1 RED: create `apps/api/src/analytics/application/ticket-status-intervals.spec.ts`: table per mapping row of the design, triage, discard + restore, MOVED final, CLOSED terminal (`exitedAt: null`, `seconds: null`), reopen after CLOSED, clock skew (`max(next.at, at)`), missing version widens, every permutation of marks gives equal intervals.
-- [ ] 1.2 GREEN: create `apps/api/src/analytics/application/ticket-status-intervals.ts` (`statusIntervalsOf(marks, now)`, `measuredIntervals`, mark types shared with the store port).
-- [ ] 1.3 RED: create `apps/api/src/analytics/application/time-in-status-metrics.spec.ts` with `FakeClock` and kernel `BusinessCalendar`: clipping to `[from, min(to, now))`, open interval to `now`, floor of whole seconds, ticket count (positive clipped time only), averages, business hours with SLA off, CLOSED/TRIAGE/DISCARDED never summed, reopen after CLOSED resumes.
-- [ ] 1.4 GREEN: create `apps/api/src/analytics/application/time-in-status-metrics.ts` (pure computation; business seconds = `businessMinutesBetween * 60`, floored).
-- [ ] 1.5 Create port `apps/api/src/analytics/application/ports/ticket-status-fact.store.ts` (`recordMark`, `markImported`, `factOf`, `streamMeasuredBetween`) and token in `analytics.tokens.ts`.
-- [ ] 1.6 Create `apps/api/test/in-memory/in-memory-ticket-status-fact.store.ts` (fake with the same idempotency: `(ticketId, version)` unique, `excluded` blocks pushes).
-- [ ] 1.7 Checks: `pnpm --filter api test`, `pnpm typecheck`, `pnpm lint`, `pnpm check:boundaries` (domain/application import nothing from Nest/Mongoose).
+- [x] 1.1 RED: create `apps/api/src/analytics/application/__tests__/ticket-status-intervals.spec.ts` (repo `__tests__` convention): table per mapping row of the design, triage, discard + restore, MOVED final, CLOSED terminal (`exitedAt: null`, `seconds: null`), reopen after CLOSED, clock skew (`max(next.at, at)`), missing version widens, every permutation of marks gives equal intervals.
+- [x] 1.2 GREEN: create `apps/api/src/analytics/application/ticket-status-intervals.ts` (`statusIntervalsOf(marks, now)`, `measuredIntervals`, mark types shared with the store port).
+- [x] 1.3 RED: create `apps/api/src/analytics/application/__tests__/time-in-status-metrics.spec.ts` (repo `__tests__` convention) with `FakeClock` and kernel `BusinessCalendar`: clipping to `[from, min(to, now))`, open interval to `now`, floor of whole seconds, ticket count (positive clipped time only), averages, business hours with SLA off, CLOSED/TRIAGE/DISCARDED never summed, reopen after CLOSED resumes.
+- [x] 1.4 GREEN: create `apps/api/src/analytics/application/time-in-status-metrics.ts` (pure computation; business seconds = `businessMinutesBetween * 60`, floored).
+- [x] 1.5 Create port `apps/api/src/analytics/application/ports/ticket-status-fact.store.ts` (`recordMark`, `markImported`, `factOf`, `streamMeasuredBetween`) and token in `analytics.tokens.ts`.
+- [x] 1.6 Create `apps/api/test/in-memory/in-memory-ticket-status-fact.store.ts` (fake with the same idempotency: `(ticketId, version)` unique, `excluded` blocks pushes).
+- [ ] 1.7 (deferred to final verification by user instruction; not run in this slice) Checks: `pnpm --filter api test`, `pnpm typecheck`, `pnpm lint`, `pnpm check:boundaries` (domain/application import nothing from Nest/Mongoose).
 
 ## Slice 2: Mongo schema, store and contract suite (PR 2, `feat/ticket-time-in-status-02-mongo-store`)
 
