@@ -206,6 +206,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: [],
     reason: 'Gives every seeded product its «Aviso al mover» and «Aviso al dividir» rules (ADR-0095 sections 6 and 10) and schedules the post-rollout step, in every organization location: of every tenant there.',
   },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2026-11-16-001-ticket-status-facts-backfill.ts',
+    classes: [],
+    reason: 'Seeds the time in status projection of analytics (ADR-0114) once from the stored ticket events, in every organization location: each fact carries the tenant of its ticket.',
+  },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {
     file: 'doctor/mongo-doctor-database.ts',

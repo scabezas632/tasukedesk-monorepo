@@ -11,6 +11,7 @@ import { TICKET_STATUS_FACTS_COLLECTION, TicketStatusFactSchema } from '../../..
 import type { TicketStatusFactDoc } from '../../../../../analytics/infrastructure/persistence/ticket-status-fact.schema.js';
 import type { EventEnvelope } from '../../../../application/event-envelope.js';
 import { toBinary } from '../../../persistence/uuid-binary.js';
+import type { Binary } from '../../../persistence/uuid-binary.js';
 import type { MigrationDb } from '../../migration.js';
 import { MIGRATIONS } from '../../registry.js';
 import { ticketStatusFactsBackfill } from '../2026-11-16-001-ticket-status-facts-backfill.js';
@@ -29,6 +30,12 @@ const GHOST = '00000000-0000-7000-8000-0000000000d9';
 const T0 = new Date('2026-11-02T10:00:00.000Z');
 const at = (hours: number): Date => new Date(T0.getTime() + hours * 3_600_000);
 const tid = (n: number): string => `00000000-0000-7000-8000-000000003${n.toString(16).padStart(3, '0')}`;
+
+/** A raw row of a seeded collection: a BSON UUID `_id`, the rest as stored. */
+interface Row {
+  _id: Binary;
+  [field: string]: unknown;
+}
 
 let counter = 0;
 interface Event {
@@ -67,7 +74,7 @@ const imported = (ticket: number, version: number): Event =>
 const priorityChanged = (ticket: number, version: number): Event => event(ticket, 'ticketing.ticket-priority-changed', version, { productId: PRODUCT, from: 'NORMAL', to: 'HIGH' });
 
 /** The outbox row of an event, as the outbox stores it: BSON UUID ids, payload ids as text. */
-const row = (e: Event) => {
+const row = (e: Event): Row => {
   counter += 1;
   return {
     _id: toBinary(`00000000-0000-7000-8000-000000004${counter.toString(16).padStart(3, '0')}`),
@@ -136,8 +143,8 @@ describe('migration 2026-11-16-001-ticket-status-facts-backfill', () => {
   const facts = () => db.collection(TICKET_STATUS_FACTS_COLLECTION).find({}, { sort: { _id: 1 } }).toArray();
 
   const seed = async (events: readonly Event[], ticketCount = 8): Promise<void> => {
-    await db.collection('tickets').insertMany(Array.from({ length: ticketCount }, (_, i) => ({ _id: toBinary(tid(i + 1)), tenantId: TENANT })));
-    await db.collection('outbox').insertMany(events.map(row));
+    await db.collection<Row>('tickets').insertMany(Array.from({ length: ticketCount }, (_, i) => ({ _id: toBinary(tid(i + 1)), tenantId: TENANT })));
+    await db.collection<Row>('outbox').insertMany(events.map(row));
   };
 
   /** The live handler over the same events, through the same store, into an empty projection. */
@@ -164,7 +171,7 @@ describe('migration 2026-11-16-001-ticket-status-facts-backfill', () => {
   });
   beforeEach(async () => {
     await Promise.all(['tickets', 'outbox', 'status_catalogs', TICKET_STATUS_FACTS_COLLECTION].map((name) => db.collection(name).deleteMany({})));
-    await db.collection('status_catalogs').insertMany([
+    await db.collection<Row>('status_catalogs').insertMany([
       {
         _id: toBinary(PRODUCT),
         tenantId: TENANT,
