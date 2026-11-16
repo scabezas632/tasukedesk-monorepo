@@ -51,7 +51,7 @@ const figuresOf = (tally: Tally): TimeInStatusFigures => ({
 });
 
 /** Business seconds of a span. The calendar answers fractional minutes: rounding to the millisecond removes the float noise before the floor. */
-const businessSecondsBetween = (calendar: BusinessCalendar, start: Date, end: Date): number => Math.floor(Math.round(calendar.businessMinutesBetween(start, end) * 60_000) / 1000);
+export const businessSecondsBetween = (calendar: BusinessCalendar, start: Date, end: Date): number => Math.floor(Math.round(calendar.businessMinutesBetween(start, end) * 60_000) / 1000);
 
 const BY_TIME_THEN_ID = (a: TimeInStatusByStatus, b: TimeInStatusByStatus): number => b.totalSeconds - a.totalSeconds || (a.statusId < b.statusId ? -1 : a.statusId > b.statusId ? 1 : 0);
 
