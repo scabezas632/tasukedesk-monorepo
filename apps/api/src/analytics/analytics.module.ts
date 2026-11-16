@@ -2,11 +2,12 @@ import { Inject, Injectable, Module, type OnModuleInit } from '@nestjs/common';
 import type { Model } from 'mongoose';
 import { IdentityModule } from '../identity/identity.module.js';
 import { ProductsModule } from '../products/products.module.js';
-import { PRODUCT_REPOSITORY } from '../products/products.tokens.js';
+import { PRODUCT_REPOSITORY, TICKET_STATUS_DIRECTORY } from '../products/products.tokens.js';
 import type { ProductRepository } from '../products/domain/product.repository.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
 import { EVENT_HANDLER_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { TENANT_MODELS } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
@@ -20,13 +21,17 @@ import { GetInternalRequestMetrics } from './application/get-internal-request-me
 import { GetSatisfactionSurveyBreakdown } from './application/get-satisfaction-survey-breakdown.js';
 import { GetSatisfactionSurveyMetrics } from './application/get-satisfaction-survey-metrics.js';
 import type { CsatSurveyFactStore } from './application/ports/csat-survey-fact.store.js';
+import type { StatusCategoryLookup } from './application/ports/status-category.lookup.js';
 import type { TicketDependencyFactStore } from './application/ports/ticket-dependency-fact.store.js';
+import type { TicketStatusFactStore } from './application/ports/ticket-status-fact.store.js';
 import { SatisfactionReportPolicy } from './application/satisfaction-report.policy.js';
 import { InternalRequestMetricsController } from './infrastructure/http/internal-request-metrics.controller.js';
+import { ProductsStatusCategoryLookup } from './infrastructure/products/products-status-category.lookup.js';
 import { RepositoryProductNameReader } from './infrastructure/products/repository-product-name.reader.js';
 import { RepositoryProductReportAccessReader } from './infrastructure/products/repository-product-report-access.reader.js';
 import { CsatSurveyFactsHandler } from './infrastructure/messaging/csat-survey-facts.handler.js';
 import { TicketDependencyFactsHandler } from './infrastructure/messaging/ticket-dependency-facts.handler.js';
+import { TicketStatusFactsHandler } from './infrastructure/messaging/ticket-status-facts.handler.js';
 import { CsatSurveyFactSchema } from './infrastructure/persistence/csat-survey-fact.schema.js';
 import type { CsatSurveyFactDoc } from './infrastructure/persistence/csat-survey-fact.schema.js';
 import { MongoCsatSurveyFactStore } from './infrastructure/persistence/mongo-csat-survey-fact.store.js';
@@ -36,7 +41,7 @@ import { TicketDependencyFactSchema } from './infrastructure/persistence/ticket-
 import type { TicketDependencyFactDoc } from './infrastructure/persistence/ticket-dependency-fact.schema.js';
 import { TicketStatusFactSchema } from './infrastructure/persistence/ticket-status-fact.schema.js';
 import type { TicketStatusFactDoc } from './infrastructure/persistence/ticket-status-fact.schema.js';
-import { CSAT_SURVEY_FACT_MODEL, CSAT_SURVEY_FACT_STORE, TICKET_DEPENDENCY_FACT_MODEL, TICKET_DEPENDENCY_FACT_STORE, TICKET_STATUS_FACT_STORE } from './analytics.tokens.js';
+import { CSAT_SURVEY_FACT_MODEL, CSAT_SURVEY_FACT_STORE, TICKET_DEPENDENCY_FACT_MODEL, TICKET_DEPENDENCY_FACT_STORE, TICKET_STATUS_FACT_STORE, STATUS_CATEGORY_LOOKUP } from './analytics.tokens.js';
 
 @Injectable()
 class AnalyticsHandlerRegistration implements OnModuleInit {
@@ -44,18 +49,22 @@ class AnalyticsHandlerRegistration implements OnModuleInit {
     @Inject(EVENT_HANDLER_REGISTRY) private readonly events: EventHandlerRegistry,
     @Inject(CSAT_SURVEY_FACT_STORE) private readonly facts: CsatSurveyFactStore,
     @Inject(TICKET_DEPENDENCY_FACT_STORE) private readonly dependencies: TicketDependencyFactStore,
+    @Inject(TICKET_STATUS_FACT_STORE) private readonly statuses: TicketStatusFactStore,
+    @Inject(STATUS_CATEGORY_LOOKUP) private readonly categories: StatusCategoryLookup,
   ) {}
 
   onModuleInit(): void {
     this.events.register(new CsatSurveyFactsHandler(this.facts));
     this.events.register(new TicketDependencyFactsHandler(this.dependencies));
+    this.events.register(new TicketStatusFactsHandler(this.statuses, this.categories, new NestAppLogger(TicketStatusFactsHandler.name)));
   }
 }
 
 /**
  * Read models for statistics (ADR-0089 §1): projections of outbox events that `analytics` owns, never another context's collections. The first one is the
  * CSAT projection behind the satisfaction report; its event contracts are registered by the satisfaction context, which writes them. The second one is the
- * dependency projection behind the internal request metrics (ADR-0110 §6), fed by the ticketing events of a dependency.
+ * dependency projection behind the internal request metrics (ADR-0110 §6), fed by the ticketing events of a dependency. The third one is the status projection
+ * behind the time in each status (ADR-0114), fed by the ticketing events that put a ticket into a state; the category of a status comes from `products`.
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, ProductsModule, IdentityModule],
@@ -92,6 +101,11 @@ class AnalyticsHandlerRegistration implements OnModuleInit {
       useFactory: (models: TenantModels, tenants: TenantContext) =>
         new MongoTicketStatusFactStore(new TenantScopedCollection(models.model<TicketStatusFactDoc>('TicketStatusFact', TicketStatusFactSchema), tenants)),
       inject: [TENANT_MODELS, TENANT_CONTEXT],
+    },
+    {
+      provide: STATUS_CATEGORY_LOOKUP,
+      useFactory: (statuses: ConstructorParameters<typeof ProductsStatusCategoryLookup>[0]) => new ProductsStatusCategoryLookup(statuses),
+      inject: [TICKET_STATUS_DIRECTORY],
     },
     {
       provide: GetInternalRequestMetrics,
