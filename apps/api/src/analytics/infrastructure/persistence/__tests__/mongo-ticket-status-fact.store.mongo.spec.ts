@@ -92,7 +92,7 @@ describe('MongoTicketStatusFactStore', () => {
 
     it('repairs the derived instants when a mark was already stored and the same event arrives again', async () => {
       await store.recordMark(statusFactTicket(1), statusMark(1, 10));
-      await raw().updateOne({ _id: toBinary(statusFactTicket(1)) } as never, { $set: { measuredFrom: null, productId: null } });
+      await raw().updateOne({ _id: toBinary(statusFactTicket(1)) }, { $set: { measuredFrom: null, productId: null } });
       await store.recordMark(statusFactTicket(1), statusMark(1, 10));
       expect((await store.factOf(statusFactTicket(1))).unwrap()).toMatchObject({ productId: STATUS_FACT_PRODUCT, measuredFrom: statusFactAt(10) });
     });

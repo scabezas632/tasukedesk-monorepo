@@ -1,4 +1,4 @@
-import { timeInStatusReportSettingsSchema } from '@tasuke/contracts';
+import { satisfactionSurveySettingsSchema, timeInStatusReportSettingsSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { configurationWorld } from './support/configuration-world.js';
@@ -29,7 +29,7 @@ describe('the time in status report setting through the app: /v1/products/:produ
 
   it('is independent of the CSAT report role', async () => {
     const admin = await world.productAdminOf(w.productA);
-    const csat = async () => (await w.as(w.http.get(`/v1/products/${w.productA}/satisfaction-survey`), admin).expect(200)).body.reportMinimumRole;
+    const csat = async () => satisfactionSurveySettingsSchema.parse((await w.as(w.http.get(`/v1/products/${w.productA}/satisfaction-survey`), admin).expect(200)).body).reportMinimumRole;
     const before = await csat();
     await configure(admin, w.productA, { minimumRole: 'AGENT' }).expect(204);
     expect(await csat()).toBe(before);

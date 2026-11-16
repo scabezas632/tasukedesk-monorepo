@@ -234,7 +234,7 @@ describe('the time in each status of a product through the app: GET /v1/products
     });
     try {
       // The earlier tests of this file already left measured tickets of product A in the period: fill only up to the cap.
-      const already = await facts.countDocuments({ productId: toBinary(w.productA), excluded: false, measuredFrom: { $lt: new Date('2026-04-01T00:00:00.000Z') } } as never);
+      const already = await facts.countDocuments({ productId: toBinary(w.productA), excluded: false, measuredFrom: { $lt: new Date('2026-04-01T00:00:00.000Z') } });
       await facts.insertMany(Array.from({ length: MAX_TIME_IN_STATUS_FACTS - already }, row) as never[]);
       const at = timeInStatusMetricsSchema.parse((await report(agent(pia), 200, 'from=2026-01-01T00:00:00.000Z&to=2026-04-01T00:00:00.000Z')).body);
       expect(at.categories.reduce((sum, c) => sum + c.ticketCount, 0)).toBe(MAX_TIME_IN_STATUS_FACTS);
@@ -245,7 +245,7 @@ describe('the time in each status of a product through the app: GET /v1/products
       // A period that ends before they started answers (their intervals are open, so any later period still reaches them).
       await report(agent(pia), 200, 'from=2026-01-01T00:00:00.000Z&to=2026-03-01T00:00:00.000Z');
     } finally {
-      await facts.deleteMany({ productId: toBinary(w.productA) } as never);
+      await facts.deleteMany({ productId: toBinary(w.productA) });
     }
   }, 60_000);
 
