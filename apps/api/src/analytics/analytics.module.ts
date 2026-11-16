@@ -31,9 +31,12 @@ import { CsatSurveyFactSchema } from './infrastructure/persistence/csat-survey-f
 import type { CsatSurveyFactDoc } from './infrastructure/persistence/csat-survey-fact.schema.js';
 import { MongoCsatSurveyFactStore } from './infrastructure/persistence/mongo-csat-survey-fact.store.js';
 import { MongoTicketDependencyFactStore } from './infrastructure/persistence/mongo-ticket-dependency-fact.store.js';
+import { MongoTicketStatusFactStore } from './infrastructure/persistence/mongo-ticket-status-fact.store.js';
 import { TicketDependencyFactSchema } from './infrastructure/persistence/ticket-dependency-fact.schema.js';
 import type { TicketDependencyFactDoc } from './infrastructure/persistence/ticket-dependency-fact.schema.js';
-import { CSAT_SURVEY_FACT_MODEL, CSAT_SURVEY_FACT_STORE, TICKET_DEPENDENCY_FACT_MODEL, TICKET_DEPENDENCY_FACT_STORE } from './analytics.tokens.js';
+import { TicketStatusFactSchema } from './infrastructure/persistence/ticket-status-fact.schema.js';
+import type { TicketStatusFactDoc } from './infrastructure/persistence/ticket-status-fact.schema.js';
+import { CSAT_SURVEY_FACT_MODEL, CSAT_SURVEY_FACT_STORE, TICKET_DEPENDENCY_FACT_MODEL, TICKET_DEPENDENCY_FACT_STORE, TICKET_STATUS_FACT_STORE } from './analytics.tokens.js';
 
 @Injectable()
 class AnalyticsHandlerRegistration implements OnModuleInit {
@@ -83,6 +86,12 @@ class AnalyticsHandlerRegistration implements OnModuleInit {
       provide: TICKET_DEPENDENCY_FACT_STORE,
       useFactory: (model: Model<TicketDependencyFactDoc>, tenants: TenantContext) => new MongoTicketDependencyFactStore(new TenantScopedCollection(model, tenants)),
       inject: [TICKET_DEPENDENCY_FACT_MODEL, TENANT_CONTEXT],
+    },
+    {
+      provide: TICKET_STATUS_FACT_STORE,
+      useFactory: (models: TenantModels, tenants: TenantContext) =>
+        new MongoTicketStatusFactStore(new TenantScopedCollection(models.model<TicketStatusFactDoc>('TicketStatusFact', TicketStatusFactSchema), tenants)),
+      inject: [TENANT_MODELS, TENANT_CONTEXT],
     },
     {
       provide: GetInternalRequestMetrics,

@@ -96,12 +96,12 @@ Specs: SI-1 (event to mark), SI-3 (triage), SI-4/SI-5 (discard/restore), SI-6 (C
 
 Specs: SI-9 (idempotency/order), SI-10 (identified, tenant-scoped, id-only storage).
 
-- [ ] 2.1 RED: create `apps/api/src/analytics/application/ports/ticket-status-fact.store.contract.ts` (shared suite) and run it against the in-memory fake from 1.6; add fake fixes if it fails.
-- [ ] 2.2 RED: create `apps/api/src/analytics/infrastructure/persistence/mongo-ticket-status-fact.store.mongo.spec.ts` running the contract on `MongoMemoryReplSet`, plus: concurrent duplicate and concurrent different versions of one ticket converge, `explain` of the report query uses the partial index (docs examined bounded), `markImported` then later pushes are no-ops.
-- [ ] 2.3 GREEN: create `ticket-status-fact.schema.ts` (Binary ids, `tenantId` UUID, `versionKey: false`, collection `ticket_status_facts`, index `{ tenantId, productId, measuredFrom }` with `partialFilterExpression: { excluded: false }`).
-- [ ] 2.4 GREEN: create `mongo-ticket-status-fact.store.ts`: `$setOnInsert` upsert, `$push ... $sort` guarded by `'marks.version': { $ne }` and `excluded: false`, then pipeline `updateOne` deriving `measuredFrom`, `measuredUntil`, `productId` from `$marks`; `streamMeasuredBetween` through a cursor with projection `marks`, `productId`, ask `limit + 1`.
-- [ ] 2.5 Wire the model in `TENANT_MODELS` and a `TenantScopedCollection` provider in `analytics.module.ts`; extend `apps/api/test/tenant-index-audit.e2e-spec.ts` expectations if it enumerates collections.
-- [ ] 2.6 Checks: `pnpm --filter api test`, `pnpm --filter api test:e2e -- tenant-index-audit`, typecheck, lint, `pnpm check:boundaries`.
+- [x] 2.1 RED: create `apps/api/src/analytics/application/ports/ticket-status-fact.store.contract.ts` (shared suite) and run it against the in-memory fake from 1.6; add fake fixes if it fails.
+- [x] 2.2 RED: create `apps/api/src/analytics/infrastructure/persistence/mongo-ticket-status-fact.store.mongo.spec.ts` running the contract on `MongoMemoryReplSet`, plus: concurrent duplicate and concurrent different versions of one ticket converge, `explain` of the report query uses the partial index (docs examined bounded), `markImported` then later pushes are no-ops.
+- [x] 2.3 GREEN: create `ticket-status-fact.schema.ts` (Binary ids, `tenantId` UUID, `versionKey: false`, collection `ticket_status_facts`, index `{ tenantId, productId, measuredFrom }` with `partialFilterExpression: { excluded: false }`).
+- [x] 2.4 GREEN: create `mongo-ticket-status-fact.store.ts`: `$setOnInsert` upsert, `$push ... $sort` guarded by `'marks.version': { $ne }` and `excluded: false`, then pipeline `updateOne` deriving `measuredFrom`, `measuredUntil`, `productId` from `$marks`; `streamMeasuredBetween` through a cursor with projection `marks`, `productId`, ask `limit + 1`.
+- [x] 2.5 Wire the model in `TENANT_MODELS` and a `TenantScopedCollection` provider in `analytics.module.ts`; extend `apps/api/test/tenant-index-audit.e2e-spec.ts` expectations if it enumerates collections.
+- [ ] 2.6 (deferred to final verification by user instruction; not run in this slice; `tenant-index-audit` expectations changed: `ticket_status_facts` added to the `_id` index allow-list) Checks: `pnpm --filter api test`, `pnpm --filter api test:e2e -- tenant-index-audit`, typecheck, lint, `pnpm check:boundaries`.
 
 ## Slice 3: Handler, category lookup, wiring (PR 3, `feat/ticket-time-in-status-03-handler`)
 
