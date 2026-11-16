@@ -11,6 +11,9 @@ import { DEFAULT_ACKNOWLEDGEMENT_SETTINGS, parseAcknowledgementTemplate } from '
 import type { AcknowledgementSettings } from '../../shared/kernel/acknowledgement-template.js';
 import { DEFAULT_ESCALATION_NOTICE_SETTINGS, parseEscalationNoticeTemplate } from '../../shared/kernel/escalation-notice-template.js';
 import type { EscalationNoticeSettings } from '../../shared/kernel/escalation-notice-template.js';
+import { isProductRole } from '../../shared/kernel/actor-ref.js';
+import { DEFAULT_TIME_IN_STATUS_REPORT_SETTINGS } from '../../shared/kernel/time-in-status-report-settings.js';
+import type { TimeInStatusReportSettings } from '../../shared/kernel/time-in-status-report-settings.js';
 import { DEFAULT_SATISFACTION_SURVEY_SETTINGS, fieldOfSatisfactionSettingsProblem, parseSatisfactionSurveySettings } from '../../shared/kernel/satisfaction-survey-settings.js';
 import type { SatisfactionSurveySettings, SatisfactionSurveySettingsInput } from '../../shared/kernel/satisfaction-survey-settings.js';
 import { parseWidgetAppearance, sameWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
@@ -56,6 +59,8 @@ export interface ProductSnapshot {
   widgetAppearance: WidgetAppearanceOptions | null;
   /** ADR-0110 §1: whether the product is a target of internal requests from the tickets of the other products. Off for a new product and one stored before. */
   receivesInternalRequests: boolean;
+  /** ADR-0114 decision 12: who reads the time in status report; `null` until a PRODUCT_ADMIN sets it (and on a product stored before): PRODUCT_ADMIN. Configuration, not personal data. */
+  timeInStatusReport: TimeInStatusReportSettings | null;
   /**
    * The SLA of the product (ADR-0058): calendar, targets and flags. Seeded ON with the defaults by `CreateProduct`; `null` for a product stored before
    * ADR-0058, whose SLA is off until a PRODUCT_ADMIN configures it. Configuration, not personal data.
@@ -113,6 +118,7 @@ export const ESCALATION_NOTICE_CONFIGURED = 'products.escalation-notice-configur
 export const SATISFACTION_SURVEY_CONFIGURED = 'products.satisfaction-survey-configured';
 export const WIDGET_APPEARANCE_CONFIGURED = 'products.widget-appearance-configured';
 export const INTERNAL_REQUESTS_CONFIGURED = 'products.internal-requests-configured';
+export const TIME_IN_STATUS_REPORT_CONFIGURED = 'products.time-in-status-report-configured';
 export const SLA_CONFIGURED = 'products.sla-configured';
 export const SLA_POLICY_CREATED = 'products.sla-policy-created';
 export const SLA_POLICY_UPDATED = 'products.sla-policy-updated';
@@ -152,7 +158,7 @@ export class Product extends AggregateRoot<string> {
     const id = ctx.nextId();
     // ADR-0060 §8.1: born with one policy, «Estándar», the default, with the default targets; it takes the product's id, as a product stored before the policies does.
     const slaPolicies = initialSlaPolicySet(id, sla.unwrap());
-    const product = new Product({ id, version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, signatureFiles: [], acknowledgement: null, escalationNotice: null, satisfactionSurvey: null, widgetAppearance: null, receivesInternalRequests: false, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarHistory: [] }, slaPolicies });
+    const product = new Product({ id, version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, signatureFiles: [], acknowledgement: null, escalationNotice: null, satisfactionSurvey: null, widgetAppearance: null, receivesInternalRequests: false, timeInStatusReport: null, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarHistory: [] }, slaPolicies });
     product.record(eventOf(PRODUCT_CREATED, { type: 'Product', id: product.id, productId: product.id }, { productId: product.id, prefix: input.prefix }, ctx));
     return Ok(product);
   }
@@ -163,7 +169,7 @@ export class Product extends AggregateRoot<string> {
    * inherited and no internal requests.
    */
   static fromSnapshot(
-    snapshot: Omit<ProductSnapshot, 'replySettings' | 'signatureFiles' | 'acknowledgement' | 'escalationNotice' | 'satisfactionSurvey' | 'widgetAppearance' | 'receivesInternalRequests' | 'sla' | 'slaTimeline' | 'slaPolicies'> & {
+    snapshot: Omit<ProductSnapshot, 'replySettings' | 'signatureFiles' | 'acknowledgement' | 'escalationNotice' | 'satisfactionSurvey' | 'widgetAppearance' | 'receivesInternalRequests' | 'timeInStatusReport' | 'sla' | 'slaTimeline' | 'slaPolicies'> & {
       readonly sla?: ProductSlaSettings | null;
       readonly slaPolicies?: SlaPolicySet | null;
       readonly slaTimeline?: SlaTimeline | null;
@@ -174,6 +180,7 @@ export class Product extends AggregateRoot<string> {
       readonly satisfactionSurvey?: SatisfactionSurveySettings | null;
       readonly widgetAppearance?: WidgetAppearanceOptions | null;
       readonly receivesInternalRequests?: boolean;
+      readonly timeInStatusReport?: TimeInStatusReportSettings | null;
     },
   ): Product {
     return new Product({
@@ -186,6 +193,7 @@ export class Product extends AggregateRoot<string> {
       satisfactionSurvey: snapshot.satisfactionSurvey === null || snapshot.satisfactionSurvey === undefined ? null : { ...snapshot.satisfactionSurvey, lowRatingReasons: [...snapshot.satisfactionSurvey.lowRatingReasons] },
       widgetAppearance: snapshot.widgetAppearance === null || snapshot.widgetAppearance === undefined ? null : copyAppearance(snapshot.widgetAppearance),
       receivesInternalRequests: snapshot.receivesInternalRequests ?? false,
+      timeInStatusReport: snapshot.timeInStatusReport === null || snapshot.timeInStatusReport === undefined ? null : { ...snapshot.timeInStatusReport },
       sla: snapshot.sla === null || snapshot.sla === undefined ? null : copySlaSettings(snapshot.sla),
       slaTimeline: snapshot.slaTimeline === null || snapshot.slaTimeline === undefined ? null : copySlaTimeline(snapshot.slaTimeline),
       slaPolicies: snapshot.slaPolicies === null || snapshot.slaPolicies === undefined ? null : copySlaPolicySet(snapshot.slaPolicies),
@@ -381,6 +389,23 @@ export class Product extends AggregateRoot<string> {
     if (this.state.receivesInternalRequests === receives) return;
     this.state = { ...this.state, receivesInternalRequests: receives };
     this.record(eventOf(INTERNAL_REQUESTS_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
+  }
+
+  /** ADR-0114 decision 12: the least role that reads the time in status report; PRODUCT_ADMIN until a PRODUCT_ADMIN sets it. Independent of the CSAT report role. */
+  get timeInStatusReport(): TimeInStatusReportSettings {
+    return { ...(this.state.timeInStatusReport ?? DEFAULT_TIME_IN_STATUS_REPORT_SETTINGS) };
+  }
+
+  /**
+   * ADR-0114 decision 12: sets the least role that reads the time in status report. `minimumRole` is the caller's text: one that is not a product role is
+   * refused. The same role changes nothing and records nothing; the event says that it changed (the id only), as every setting of a product.
+   */
+  configureTimeInStatusReport(minimumRole: string, ctx: DomainContext): Result<void, InvalidProductDataError> {
+    if (!isProductRole(minimumRole)) return Err(new InvalidProductDataError('minimumRole'));
+    if (this.timeInStatusReport.minimumRole === minimumRole) return Ok(undefined);
+    this.state = { ...this.state, timeInStatusReport: { minimumRole } };
+    this.record(eventOf(TIME_IN_STATUS_REPORT_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
+    return Ok(undefined);
   }
 
   /**

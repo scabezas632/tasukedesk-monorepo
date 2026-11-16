@@ -14,10 +14,11 @@ import type { ProductSlaSettings } from '../../domain/product-sla.js';
 import type { SlaPolicySet } from '../../domain/sla-policy.js';
 import type { ProductRepository } from '../../domain/product.repository.js';
 import { PREFIX_INDEX_KEY } from './product.schema.js';
-import type { ProductDoc, SatisfactionSurveyDoc, SlaDoc, SlaPoliciesDoc, WidgetAppearanceDoc } from './product.schema.js';
+import type { ProductDoc, SatisfactionSurveyDoc, TimeInStatusReportDoc, SlaDoc, SlaPoliciesDoc, WidgetAppearanceDoc } from './product.schema.js';
 import { QuoteMode } from '../../../shared/kernel/reply-settings.js';
 import type { CustomerLanguage, SenderNameOption } from '../../../shared/kernel/reply-settings.js';
 import { isSatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
+import type { TimeInStatusReportSettings } from '../../../shared/kernel/time-in-status-report-settings.js';
 import type { SatisfactionSurveySettings } from '../../../shared/kernel/satisfaction-survey-settings.js';
 import { isProductRole, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { parseWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
@@ -49,6 +50,12 @@ const slaPoliciesDocOf = (set: SlaPolicySet | null): SlaPoliciesDoc | null =>
   set === null ? null : { defaultPolicyId: toBinary(set.defaultPolicyId), policies: set.policies.map((p) => ({ id: toBinary(p.id), name: p.name, ...copySlaTargets(p) })) };
 
 /** ADR-0086: stored settings match what configuration validated; a bad `scale` is corruption, not a business outcome. */
+const timeInStatusReportOf = (doc: TimeInStatusReportDoc | null | undefined): TimeInStatusReportSettings | null => {
+  if (doc === null || doc === undefined) return null; // absent: the default (PRODUCT_ADMIN) applies, no migration
+  if (!isProductRole(doc.minimumRole)) throw new Error('The product has a corrupt time in status report setting');
+  return { minimumRole: doc.minimumRole };
+};
+
 const satisfactionSurveyOf = (doc: SatisfactionSurveyDoc): SatisfactionSurveySettings => {
   if (!isSatisfactionScale(doc.scale)) throw new Error('The product has corrupt satisfaction survey settings');
   const reportMinimumRole = doc.reportMinimumRole ?? ProductRole.PRODUCT_ADMIN; // stored before ADR-0089: the report stays the PRODUCT_ADMIN's
@@ -121,6 +128,7 @@ export class MongoProductRepository implements ProductRepository {
       satisfactionSurvey: doc.satisfactionSurvey === null || doc.satisfactionSurvey === undefined ? null : satisfactionSurveyOf(doc.satisfactionSurvey),
       widgetAppearance: widgetAppearanceOf(doc.widgetAppearance),
       receivesInternalRequests: doc.receivesInternalRequests ?? false, // stored before ADR-0110: off
+      timeInStatusReport: timeInStatusReportOf(doc.timeInStatusReport),
       sla: slaOf(doc.sla),
       slaTimeline: doc.slaTimeline === null || doc.slaTimeline === undefined ? null : copySlaTimeline({ enabledAt: doc.slaTimeline.enabledAt ?? null, calendarHistory: doc.slaTimeline.calendarHistory ?? [] }),
       slaPolicies: slaPoliciesOf(doc.slaPolicies),
@@ -157,6 +165,7 @@ export class MongoProductRepository implements ProductRepository {
                   },
             widgetAppearance: widgetAppearanceDocOf(s.widgetAppearance),
             receivesInternalRequests: s.receivesInternalRequests,
+            timeInStatusReport: s.timeInStatusReport === null ? null : { ...s.timeInStatusReport },
             sla: slaDocOf(s.sla),
             slaTimeline: s.slaTimeline === null ? null : copySlaTimeline(s.slaTimeline),
             slaPolicies: slaPoliciesDocOf(s.slaPolicies),

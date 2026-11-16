@@ -11,8 +11,11 @@ export { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../.
 
 export class InvalidProductDataError extends DomainError {
   readonly code = 'INVALID_PRODUCT_DATA';
-  /** `timeZone`: the IANA zone of the product's SLA calendar (ADR-0058 §8), chosen by whoever creates it. */
-  constructor(readonly field: 'name' | 'prefix' | 'timeZone') {
+  /**
+   * `timeZone`: the IANA zone of the product's SLA calendar (ADR-0058 §8), chosen by whoever creates it. `minimumRole`: the role that reads the time in status
+   * report (ADR-0114 decision 12) is not a product role.
+   */
+  constructor(readonly field: 'name' | 'prefix' | 'timeZone' | 'minimumRole') {
     super(`Invalid product data: ${field}`, { problemField: { field } });
   }
 }

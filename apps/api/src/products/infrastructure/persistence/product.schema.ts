@@ -62,6 +62,8 @@ export interface ProductDoc extends VersionedDoc {
   widgetAppearance?: WidgetAppearanceDoc | null;
   /** ADR-0110 §1: whether the product receives internal requests; absent on a product stored before it, which reads as off (no migration). */
   receivesInternalRequests?: boolean;
+  /** ADR-0114 decision 12: who reads the time in status report; absent or `null` until set (and on a product stored before): PRODUCT_ADMIN (no migration). */
+  timeInStatusReport?: TimeInStatusReportDoc | null;
   /** ADR-0058: the SLA of the product, as the domain normalized it; absent or `null` on a product stored before ADR-0058 (off). Configuration, not personal data. */
   sla?: SlaDoc | null;
   /** ADR-0059: when the SLA was last enabled and the calendar its last change replaced; absent or `null` on a product stored before (none of either). */
@@ -142,6 +144,10 @@ const AcknowledgementSchema = new Schema<AcknowledgementDoc>(
   },
   { _id: false },
 );
+
+export interface TimeInStatusReportDoc {
+  minimumRole: string;
+}
 
 export interface SatisfactionSurveyDoc {
   enabled: boolean;
@@ -269,6 +275,7 @@ export const ProductSchema = new Schema<ProductDoc>(
     satisfactionSurvey: { type: SatisfactionSurveySchema, required: false, default: null },
     widgetAppearance: { type: WidgetAppearanceSchema, required: false, default: null },
     receivesInternalRequests: { type: Boolean, required: false, default: false },
+    timeInStatusReport: { type: new Schema<TimeInStatusReportDoc>({ minimumRole: { type: String, required: true } }, { _id: false }), required: false, default: null },
     sla: { type: SlaSchema, required: false, default: null },
     slaPolicies: { type: SlaPoliciesSchema, required: false, default: null },
     slaTimeline: {
