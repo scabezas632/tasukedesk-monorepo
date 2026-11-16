@@ -171,11 +171,11 @@ Specs: TR-1..TR-4, TR-6 (access policy), TR-7 (contracts, 422 cap).
 
 Specs: TV-1, TV-2, TV-4, TV-5 as rendered. Admin may import only `@tasuke/sdk` (lint-enforced).
 
-- [ ] 8.1 RED: component spec `apps/admin/app/components/tickets/TicketTimeInStatus.spec.ts` (Vitest + Vue test utils, mocked SDK): intervals list, totals, `PENDING` and `IMPORTED` states, terminal intervals without a duration, origin block with link to the origin ticket, both units shown.
-- [ ] 8.2 RED: spec for `apps/admin/app/utils/durations.ts` formatting (seconds to `Xd Yh Zm`, zero, null).
-- [ ] 8.3 GREEN: create `apps/admin/app/utils/durations.ts` (create or extend), `apps/admin/app/components/tickets/TicketTimeInStatus.vue`; modify `TicketDetail.vue` to include the section.
-- [ ] 8.4 i18n: add `tickets.timeInStatus.*` to `apps/admin/i18n/locales/es.json` (neutral Spanish, no voseo) and `en.json`; no hardcoded copy.
-- [ ] 8.5 Checks: `pnpm --filter admin test`, `pnpm typecheck`, `pnpm lint` (including the SDK-only import rule); manual pass in `pnpm --filter admin dev`.
+- [x] 8.1 RED: component spec `apps/admin/app/components/tickets/TicketTimeInStatus.spec.ts` (Vitest + Vue test utils, mocked SDK): intervals list, totals, `PENDING` and `IMPORTED` states, terminal intervals without a duration, origin block with link to the origin ticket, both units shown.
+- [x] 8.2 RED: spec for `apps/admin/app/utils/durations.ts` formatting (seconds to `Xd Yh Zm`, zero, null).
+- [x] 8.3 GREEN: create `apps/admin/app/utils/durations.ts` (create or extend), `apps/admin/app/components/tickets/TicketTimeInStatus.vue`; modify `TicketDetail.vue` to include the section.
+- [x] 8.4 i18n: add `tickets.timeInStatus.*` to `apps/admin/i18n/locales/es.json` (neutral Spanish, no voseo) and `en.json`; no hardcoded copy.
+- [ ] 8.5 Checks: `pnpm --filter admin test`, `pnpm typecheck`, `pnpm lint` (including the SDK-only import rule); manual pass in `pnpm --filter admin dev`. (deferred to final verification)
 
 ## Slice 9: Admin report page, setting control, navigation (PR 9, `feat/ticket-time-in-status-09-admin-report-page`)
 

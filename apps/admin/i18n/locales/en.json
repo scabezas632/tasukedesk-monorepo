@@ -994,6 +994,30 @@
         "ZENDESK": "Zendesk"
       }
     },
+    "timeInStatus": {
+      "title": "Time in each status",
+      "loadError": "We could not read the time in each status.",
+      "pending": "The time in each status is not available for this ticket yet. Check again in a few minutes.",
+      "imported": "This ticket was imported: its time in each status is not measured.",
+      "empty": "This ticket has no recorded time yet.",
+      "totals": "Total per status",
+      "status": "Status",
+      "wallClock": "Wall-clock time",
+      "business": "Business hours",
+      "intervals": "History",
+      "kind": {
+        "TRIAGE": "Triage · system",
+        "DISCARDED": "Discarded · system"
+      },
+      "system": "System",
+      "running": "Running",
+      "noDuration": "No duration",
+      "origin": {
+        "title": "Origin ticket",
+        "open": "Open {number}",
+        "note": "its time is shown apart and is not added to this ticket's."
+      }
+    },
     "related": {
       "title": "Related tickets",
       "count": "{count} related ticket | {count} related tickets",

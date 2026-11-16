@@ -994,6 +994,30 @@
         "ZENDESK": "Zendesk"
       }
     },
+    "timeInStatus": {
+      "title": "Tiempo en cada estado",
+      "loadError": "No pudimos leer el tiempo en cada estado.",
+      "pending": "El tiempo en cada estado aún no está disponible para este ticket. Vuelve a revisar en unos minutos.",
+      "imported": "Este ticket se importó: su tiempo en cada estado no se mide.",
+      "empty": "Este ticket todavía no tiene tiempo registrado.",
+      "totals": "Total por estado",
+      "status": "Estado",
+      "wallClock": "Tiempo real",
+      "business": "Horas hábiles",
+      "intervals": "Recorrido",
+      "kind": {
+        "TRIAGE": "Triage · sistema",
+        "DISCARDED": "Descartado · sistema"
+      },
+      "system": "Sistema",
+      "running": "En curso",
+      "noDuration": "Sin duración",
+      "origin": {
+        "title": "Ticket de origen",
+        "open": "Abrir {number}",
+        "note": "su tiempo se muestra aparte y no se suma al de este ticket."
+      }
+    },
     "related": {
       "title": "Tickets relacionados",
       "count": "{count} ticket relacionado | {count} tickets relacionados",

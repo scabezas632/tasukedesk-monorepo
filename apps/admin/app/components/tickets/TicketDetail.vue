@@ -40,6 +40,7 @@ import { readActivityView, storeActivityView } from '../../utils/ticket-activity
 import type { ActivityView } from '../../utils/ticket-activity';
 import EscalationsPanel from '../escalations/EscalationsPanel.vue';
 import RelatedTicketsSection from './RelatedTicketsSection.vue';
+import TicketTimeInStatus from './TicketTimeInStatus.vue';
 import CommonReplyDialog from './CommonReplyDialog.vue';
 import { canRelateTickets } from '../../utils/ticket-relations';
 import { canMoveTicket, moveNoteChoices } from '../../utils/ticket-move';
@@ -821,6 +822,10 @@ const onTouchEnd = (event: TouchEvent): void => {
         :owner-help-desk="ownerHelpDesk"
         @count="(count) => (relatedCount = count)"
         @changed="relationChanged"
+      />
+      <TicketTimeInStatus
+        :key="`time-in-status-${ticketId}`"
+        :ticket-id="ticket.id"
       />
       </div>
       <div class="detail__main">
