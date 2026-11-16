@@ -1,7 +1,8 @@
 # ADR-0114: Tiempo en cada estado del ticket
 
 - Estado: Aceptada (2026-11-16)
-- Implementación: Parcial (backend completo; falta el panel)
+- Implementación: Completa (proyección `ticket_status_facts`, carga inicial, ajuste de acceso, API de la vista del ticket
+  y del informe, sección en el ticket y página del informe en el panel)
 - Fecha: 2026-11-16
 - Decisiones del dueño del producto: 2026-11-16. Decidió quién usa la medición, quién la ve, sus unidades, qué pasa con
   los tickets importados y movidos, cómo se agrupa, qué pasa con `CLOSED`, qué ajuste da acceso al informe y con qué
@@ -151,6 +152,11 @@ estado no es el tiempo de SLA: las pausas del SLA dependen también de la marca 
   la política del caso de uso (regla de oro 9): la API y el panel muestran lo mismo, y el panel solo oculta la entrada.
 - **Panel:** una página del informe y una sección en la vista del ticket. Todo texto visible sale de claves de i18n.
 - Los dos endpoints son aditivos en `/v1` (ADR-0016): OpenAPI y el SDK se regeneran.
+- **Tope del informe (implementación):** el periodo va de 1 a 366 días y el informe mide a lo sumo 4 000 tickets
+  (`MAX_TIME_IN_STATUS_FACTS`). Por encima responde 422 `TIME_IN_STATUS_PERIOD_TOO_LARGE` sobre `from`, para que se
+  pida un periodo más corto. El motivo es el costo de calcular las horas hábiles de cada tramo con el calendario del
+  producto: en la medición del 2026-11-16, el informe tardó unos 3,6 s con 4 000 tickets. El tope es un límite de
+  costo, no una decisión del producto, y puede subir si el cálculo se abarata.
 
 ### 7. Carga inicial desde el outbox
 

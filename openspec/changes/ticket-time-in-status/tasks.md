@@ -189,8 +189,8 @@ Specs: TR-1, TR-5, TR-6 as rendered.
 
 ## Slice 10: Docs closure (PR 10, `feat/ticket-time-in-status-10-docs-closure`)
 
-- [ ] 10.1 Set ADR-0114 `Implementación: Completa`; list any deferred item explicitly instead.
-- [ ] 10.2 Update Spanish functional docs `docs/03-modelo-de-dominio.md` (glossary: status-entry mark, interval, business hours), `docs/04-*` (API / read model entries) and `docs/08-roadmap.md` (mark delivered); keep domain terms per glossary.
+- [x] 10.1 Set ADR-0114 `Implementación: Completa`; list any deferred item explicitly instead.
+- [x] 10.2 Update Spanish functional docs `docs/03-modelo-de-dominio.md` (glossary: status-entry mark, interval, business hours), `docs/04-*` (API / read model entries) and `docs/08-roadmap.md` (mark delivered); keep domain terms per glossary.
 - [ ] 10.3 Checks: `pnpm lint`; read back links. Then the tracker `feat/ticket-time-in-status` merges to main (user decision; release tag runs CI, no per-change dispatch).
 
 ---

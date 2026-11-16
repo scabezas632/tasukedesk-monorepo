@@ -743,3 +743,6 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Número de ticket | `TicketNumber` (`{PREFIJO}-{secuencia}`, prefijo reservado `TRI`) |
 | Meta interna por nivel (antes "SLA interno de equipo", OLA) | `LevelTarget` (ADR-0019) |
 | Política de SLA | `SlaPolicy` (ADR-0060) |
+| Marca de entrada a un estado | status-entry mark (una por `aggregateVersion` en `ticket_status_facts`, [ADR-0114](adr/0114-tiempo-en-cada-estado.md) §2) |
+| Tramo de estado | status interval (de una marca de entrada a la siguiente; el último queda abierto; se calcula al leer, ADR-0114 §2) |
+| Tiempo en cada estado (del ticket; informe por producto) | time in status (`GET /v1/tickets/:ticketId/time-in-status`, `GET /v1/products/:productId/time-in-status-metrics`; ajuste `timeInStatusReport.minimumRole`, ADR-0114 §6) |
