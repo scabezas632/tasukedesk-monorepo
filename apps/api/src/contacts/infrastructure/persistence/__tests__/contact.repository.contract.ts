@@ -155,6 +155,47 @@ export function contactRepositoryContract(make: () => Promise<ContactRepositoryW
       });
     });
 
+    // ADR-0116 §3: a customer of a group's widget is found by (groupId, sub), with a unique index of its own beside the products' one.
+    describe('a system user identified by the token of a group (ADR-0116 §3)', () => {
+      const GROUP = '00000000-0000-7000-8000-0000000000ee';
+      const OTHER_GROUP = '00000000-0000-7000-8000-0000000000ef';
+      const aGroupContact = (email: string, groupId: string, externalUserId: string): Contact =>
+        expectOk(Contact.create({ email, displayName: 'Jane Doe', groupIdentity: { groupId, externalUserId } }, ctx));
+
+      it('persists the group identity and finds the contact by it, only when group AND user id belong to the same identity', async () => {
+        const jane = aGroupContact('jane@acme.example.com', GROUP, 'u-1');
+        expectOk(jane.linkGroupIdentity({ groupId: OTHER_GROUP, externalUserId: 'u-2' }));
+        expectOk(await world.repository.save(jane));
+        expect((await stored(jane)).toSnapshot()).toEqual({ ...jane.toSnapshot(), version: 1 });
+        expect((await world.repository.findByGroupIdentity({ groupId: GROUP.toUpperCase(), externalUserId: 'u-1' })).unwrap().id).toBe(jane.id);
+        expect((await world.repository.findByGroupIdentity({ groupId: GROUP, externalUserId: 'u-2' })).isNone()).toBe(true);
+        expect((await world.repository.findByGroupIdentity({ groupId: 'not-a-uuid', externalUserId: 'u-1' })).isNone()).toBe(true);
+        // A group id is never a product id: the same pair as a product identity is nobody.
+        expect((await world.repository.findByIdentity({ productId: GROUP, externalUserId: 'u-1' })).isNone()).toBe(true);
+      });
+
+      it('lets the same sub exist in two groups and in a product, and contacts with group identities only coexist', async () => {
+        expectOk(await world.repository.save(aGroupContact('jane@acme.example.com', GROUP, 'u-1')));
+        expectOk(await world.repository.save(aGroupContact('john@acme.example.com', OTHER_GROUP, 'u-1')));
+        expectOk(await world.repository.save(aContact('ann@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' })));
+        expectOk(await world.repository.save(aGroupContact('bob@acme.example.com', GROUP, 'u-9')));
+      });
+
+      it('refuses a second contact with the same group identity, writing nothing of it', async () => {
+        expectOk(await world.repository.save(aGroupContact('jane@acme.example.com', GROUP, 'u-1')));
+        const rival = aGroupContact('john@acme.example.com', GROUP, 'u-1');
+        expect(expectErr(await world.repository.save(rival), ContactAlreadyExistsError).reason).toBe('IDENTITY');
+        expect((await world.repository.findById(rival.id)).isNone()).toBe(true);
+      });
+
+      it('keeps a group identity unique per tenant only', async () => {
+        expectOk(await world.repository.save(aGroupContact('jane@acme.example.com', GROUP, 'u-1')));
+        const there = inTenant(OTHER_TENANT_ID, () => aGroupContact('jane@acme.example.com', GROUP, 'u-1'));
+        expectOk(await inTenant(OTHER_TENANT_ID, () => world.repository.save(there)));
+        expect((await inTenant(OTHER_TENANT_ID, () => world.repository.findByGroupIdentity({ groupId: GROUP, externalUserId: 'u-1' }))).unwrap().id).toBe(there.id);
+      });
+    });
+
     it('lets many contacts without an identity coexist (the e-mail channel creates most of them)', async () => {
       for (const name of ['a', 'b', 'c']) expectOk(await world.repository.save(aContact(`${name}@acme.example.com`)));
     });

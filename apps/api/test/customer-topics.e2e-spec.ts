@@ -49,4 +49,12 @@ describe('the customer topics (GET /v1/me/topics)', () => {
     const res = await w.as(w.http.get('/v1/me/topics'), await w.customer()).set('Origin', 'https://app.obrapro.example.com').expect(200);
     expect(res.headers['access-control-allow-origin']).toBe('https://app.obrapro.example.com');
   });
+
+  // ADR-0116 §9: a group's widget reads its topics under its aliases (`GET /v1/me/aliases`); this route answers it a 422 that says so.
+  it('answers a customer of a product group 422 TOPICS_REQUIRE_PRODUCT_KEY', async () => {
+    const group = await w.group();
+    const res = await w.as(w.http.get('/v1/me/topics'), await w.groupCustomer(group)).expect(422);
+    expect(w.problem(res)).toMatchObject({ status: 422, code: 'TOPICS_REQUIRE_PRODUCT_KEY' });
+    expect(w.problem(res).detail).toContain('/v1/me/aliases');
+  });
 });

@@ -1,7 +1,7 @@
 import { createParamDecorator, Inject, Injectable } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { ContactAuthGuard, contactActorOf } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
-import { PRODUCT_KEY_HEADER } from '../../../contacts/infrastructure/http/product-key.header.js';
+import { GROUP_KEY_HEADER, PRODUCT_KEY_HEADER } from '../../../contacts/infrastructure/http/product-key.header.js';
 import { AgentAuthGuard, agentActorOf } from '../../../identity/infrastructure/http/agent-auth.guard.js';
 import { ApiKeyGuard, serviceActorOf } from '../../../identity/infrastructure/http/api-key.guard.js';
 import { API_KEY_HEADER } from '../../../identity/infrastructure/http/api-key.header.js';
@@ -80,6 +80,9 @@ export class ContactOrAgentGuard implements CanActivate {
   ) {}
 
   canActivate(context: ExecutionContext): Promise<boolean> {
-    return carries(requestOf(context), PRODUCT_KEY_HEADER) ? authenticateWith(this.contact, contactActorOf, context) : authenticateWith(this.agent, agentActorOf, context);
+    // ADR-0116 §2: a group's widget names its group with `group-key`: a customer's request too.
+    const request = requestOf(context);
+    const isCustomer = carries(request, PRODUCT_KEY_HEADER) || carries(request, GROUP_KEY_HEADER);
+    return isCustomer ? authenticateWith(this.contact, contactActorOf, context) : authenticateWith(this.agent, agentActorOf, context);
   }
 }

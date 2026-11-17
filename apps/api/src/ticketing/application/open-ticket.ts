@@ -1,6 +1,7 @@
 import type { InsufficientScopeError } from '../../identity/domain/api-key.errors.js';
 import { requireScopes } from '../../identity/application/require-scopes.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
+import { isGroupContact } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
@@ -215,7 +216,11 @@ export class OpenTicket {
 
   /** Who may open a ticket, and where and how it comes in. A service must hold `tickets:create` (golden rule 9: the use case asks, not only the guard). */
   private originOf(actor: ActorRef): Result<Origin, InsufficientScopeError | OpenTicketNotAllowedError> {
-    if (actor.type === 'CONTACT') return Ok({ productId: actor.productId, source: TicketSource.WEB });
+    if (actor.type === 'CONTACT') {
+      // ADR-0116 §9: a group's widget opens a ticket through an alias, which names the product; until that is built, its customer opens none.
+      if (isGroupContact(actor)) return Err(new OpenTicketNotAllowedError());
+      return Ok({ productId: actor.productId, source: TicketSource.WEB });
+    }
     if (actor.type === 'SERVICE') {
       const scoped = requireScopes(actor, ['tickets:create']);
       return scoped.isErr() ? scoped : Ok({ productId: actor.productId, source: TicketSource.API });

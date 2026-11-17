@@ -1,4 +1,4 @@
-import { hasAtLeast, roleIn } from '../../shared/kernel/actor-ref.js';
+import { hasAtLeast, isGroupContact, roleIn } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
@@ -43,6 +43,8 @@ export class TicketAccessPolicy {
     if (actor.type === 'CONTACT') {
       // ADR-0110 §2: an internal request is in no view of a customer, not even of the contact it was opened with; it is "not found" for them.
       if (ticket.source === TicketSource.INTERNAL) return None;
+      // ADR-0116 §9: which tickets a customer of a group's widget sees («Mis consultas» of a group) is not built yet; until it is, a ticket is in no view of theirs.
+      if (isGroupContact(actor)) return None;
       return actor.contactId === ticket.contactId && actor.productId === productId ? Some('CONTACT') : None;
     }
     if (actor.type !== 'AGENT') return None;

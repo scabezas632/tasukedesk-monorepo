@@ -8,7 +8,7 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { CustomerTopicsNotAllowedError } from '../../domain/topic.errors.js';
 import { TopicTree } from '../../domain/topic-tree.js';
-import { ListCustomerTopics } from '../list-customer-topics.js';
+import { ListCustomerTopics, TopicsRequireProductKeyError } from '../list-customer-topics.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -56,5 +56,12 @@ describe('ListCustomerTopics', () => {
     ['a service', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create'] }],
   ])('is refused to %s: the customer topics are the customer\'s read (agents have the configuration)', async (_, actor) => {
     expectErr(await list.execute({ actor }), CustomerTopicsNotAllowedError);
+  });
+
+  // ADR-0116 §9: the widget of a group reads its topics under its aliases (`GET /v1/me/aliases`); `GET /v1/me/topics` is the product widget's only, so there is one way to read them.
+  it('refuses a customer of a product group with TOPICS_REQUIRE_PRODUCT_KEY, reading nothing', async () => {
+    await plant(PRODUCT, [['Facturación', null]]);
+    const ofGroup: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: '00000000-0000-7000-8000-0000000000c9', groupId: '00000000-0000-7000-8000-0000000000ee', companyScope: false };
+    expect(expectErr(await list.execute({ actor: ofGroup }), TopicsRequireProductKeyError).code).toBe('TOPICS_REQUIRE_PRODUCT_KEY');
   });
 });

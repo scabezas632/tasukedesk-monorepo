@@ -1,4 +1,4 @@
-import { isTenantAdmin } from '../../shared/kernel/actor-ref.js';
+import { isGroupContact, isTenantAdmin } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef, ProductMembership } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -71,6 +71,8 @@ export class GetMe {
         });
       }
       case 'CONTACT': {
+        // ADR-0116 §9: what `GET /v1/me` tells a customer of a group's widget (it has no product) is not built yet; until it is, the generic failure, as at the door.
+        if (isGroupContact(actor)) return Err(new AuthenticationFailedError('INVALID_TOKEN'));
         const name = await this.contacts.displayNameOf(actor.contactId);
         if (name.isNone()) return Err(new AuthenticationFailedError('INVALID_TOKEN'));
         return Ok({ kind: 'CONTACT', id: actor.contactId, displayName: name.unwrap(), productId: actor.productId });

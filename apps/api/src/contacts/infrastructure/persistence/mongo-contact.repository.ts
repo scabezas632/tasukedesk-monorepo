@@ -7,13 +7,13 @@ import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { CONTACT_BOUNCE_CODES, Contact } from '../../domain/contact.js';
-import type { BouncedAddress, ContactBounceCode, ExternalIdentity } from '../../domain/contact.js';
+import type { BouncedAddress, ContactBounceCode, ExternalIdentity, GroupIdentity } from '../../domain/contact.js';
 import { ContactAlreadyExistsError } from '../../domain/contact.errors.js';
 import type { ContactIdPage, ContactRepository } from '../../domain/contact.repository.js';
 import { normalizeDomain } from '../../domain/company-domain.js';
 import { emailDomainOf, normalizeEmail } from '../../domain/email.js';
 import { searchTokens } from '../../application/contact-search.js';
-import { CONTACT_EMAIL_INDEX_KEY, CONTACT_IDENTITY_INDEX_KEY } from './contact.schema.js';
+import { CONTACT_EMAIL_INDEX_KEY, CONTACT_GROUP_IDENTITY_INDEX_KEY, CONTACT_IDENTITY_INDEX_KEY } from './contact.schema.js';
 import type { ContactDoc } from './contact.schema.js';
 
 /** The flag as the aggregate holds it: only a whole one (date, known code and address) is a flag. */
@@ -32,6 +32,7 @@ const toAggregate = (doc: ContactDoc): Contact =>
     displayName: doc.pii.displayName,
     companyId: doc.companyId === null ? null : fromBinary(doc.companyId),
     identities: doc.identities.map((i) => ({ productId: fromBinary(i.productId), externalUserId: i.externalUserId })),
+    groupIdentities: (doc.groupIdentities ?? []).map((i) => ({ groupId: fromBinary(i.groupId), externalUserId: i.externalUserId })),
     bouncedAddress: bouncedAddressOf(doc),
     bounceClearedAt: doc.bounceClearedAt ?? null,
   });
@@ -43,6 +44,10 @@ export const emailFilter = (email: string) => ({ 'pii.email': { $eq: email, $typ
 export const identityFilter = (identity: ExternalIdentity) => ({
   identities: { $elemMatch: { productId: toBinary(identity.productId), externalUserId: identity.externalUserId } },
   'identities.externalUserId': { $exists: true },
+});
+export const groupIdentityFilter = (identity: GroupIdentity) => ({
+  groupIdentities: { $elemMatch: { groupId: toBinary(identity.groupId), externalUserId: identity.externalUserId } },
+  'groupIdentities.externalUserId': { $exists: true },
 });
 
 /** ADR-0092 §1: the contacts of a (normalized) domain that have no company, what the index on the domain of the address serves. The tenant is added by the chokepoint. */
@@ -75,6 +80,13 @@ export class MongoContactRepository implements ContactRepository {
     return doc === null ? None : Some(toAggregate(doc));
   }
 
+  async findByGroupIdentity(identity: GroupIdentity): Promise<Option<Contact>> {
+    const groupId = canonicalUuid(identity.groupId);
+    if (groupId === undefined) return None; // BSON UUIDs would throw on it
+    const doc = await this.contacts.findOne(groupIdentityFilter({ groupId, externalUserId: identity.externalUserId }));
+    return doc === null ? None : Some(toAggregate(doc));
+  }
+
   async idsWithoutCompanyByDomain(domain: string, page: ContactIdPage): Promise<string[]> {
     const normalized = normalizeDomain(domain);
     if (normalized === undefined) return [];
@@ -104,6 +116,8 @@ export class MongoContactRepository implements ContactRepository {
       _id: toBinary(s.id),
       companyId: s.companyId === null ? null : toBinary(s.companyId),
       identities: s.identities.map((i) => ({ productId: toBinary(i.productId), externalUserId: i.externalUserId })),
+      // Written only when there is one: a contact without group identities keeps its document as it was (no empty array added to every contact).
+      ...(s.groupIdentities.length === 0 ? {} : { groupIdentities: s.groupIdentities.map((i) => ({ groupId: toBinary(i.groupId), externalUserId: i.externalUserId })) }),
       bounce: s.bouncedAddress === null ? null : { at: s.bouncedAddress.at, code: s.bouncedAddress.code },
       bounceClearedAt: s.bounceClearedAt,
       pii: { email: s.email, displayName: s.displayName, nameTokens: searchTokens(s.displayName), bouncedEmail: s.bouncedAddress?.email ?? null, emailDomain: emailDomainOf(s.email) ?? null },
@@ -121,6 +135,7 @@ export class MongoContactRepository implements ContactRepository {
       const keyPattern = (error as { keyPattern?: unknown }).keyPattern;
       if (isDuplicateKeyOn(error, ...(Object.keys(CONTACT_EMAIL_INDEX_KEY) as [string, string]))) return Err(new ContactAlreadyExistsError('EMAIL'));
       if (sameKeys(keyPattern, CONTACT_IDENTITY_INDEX_KEY) && isDuplicateKeyOn(error, ...(Object.keys(CONTACT_IDENTITY_INDEX_KEY) as [string, string, string]))) return Err(new ContactAlreadyExistsError('IDENTITY'));
+      if (sameKeys(keyPattern, CONTACT_GROUP_IDENTITY_INDEX_KEY) && isDuplicateKeyOn(error, ...(Object.keys(CONTACT_GROUP_IDENTITY_INDEX_KEY) as [string, string, string]))) return Err(new ContactAlreadyExistsError('IDENTITY'));
       throw error;
     }
   }

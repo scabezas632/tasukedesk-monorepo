@@ -8,6 +8,12 @@ export type CustomerAuthenticationFailureReason =
   | 'INVALID_PRODUCT_KEY'
   | 'UNKNOWN_PRODUCT'
   | 'PRODUCT_NOT_CONFIGURED'
+  /** ADR-0116 §2: the widget of a group names it with `group-key`. */
+  | 'INVALID_GROUP_KEY'
+  | 'UNKNOWN_GROUP'
+  | 'GROUP_NOT_CONFIGURED'
+  /** A request with both `product-key` and `group-key`: a widget is one or the other. */
+  | 'CONFLICTING_KEYS'
   | 'MALFORMED_TOKEN'
   | 'TOKEN_EXPIRED'
   | 'INVALID_CLAIMS'

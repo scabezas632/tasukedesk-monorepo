@@ -5,6 +5,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { Contact } from '../contact.js';
+import type { ContactSnapshot } from '../contact.js';
 import { InvalidContactDataError } from '../contact.errors.js';
 import { emailDomainOf, normalizeEmail } from '../email.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -73,7 +74,7 @@ describe('Contact (docs/03: the requester, identified by a product token, an e-m
   describe('create', () => {
     it('keeps the normalized address and the trimmed name, and records ids only', () => {
       const contact = aContact({ email: '  Jane.Doe@ACME.example.com ', displayName: '  Jane Doe ', companyId: COMPANY });
-      expect(contact.toSnapshot()).toEqual({ id: contact.id, version: 0, email: JANE, displayName: 'Jane Doe', companyId: COMPANY, identities: [], bouncedAddress: null, bounceClearedAt: null });
+      expect(contact.toSnapshot()).toEqual({ id: contact.id, version: 0, email: JANE, displayName: 'Jane Doe', companyId: COMPANY, identities: [], groupIdentities: [], bouncedAddress: null, bounceClearedAt: null });
       expect(eventsOf(contact)).toEqual([['contacts.contact-created', { contactId: contact.id, companyId: COMPANY }]]);
       expect(contact.peekEvents()[0]).toMatchObject({ aggregateType: 'Contact', aggregateId: contact.id, productId: null });
       expect(JSON.stringify(contact.peekEvents())).not.toMatch(/jane|Jane|acme/i);
@@ -137,6 +138,49 @@ describe('Contact (docs/03: the requester, identified by a product token, an e-m
       const contact = aContact();
       for (let i = 0; i < 20; i += 1) expectOk(contact.linkIdentity({ productId: PRODUCT, externalUserId: `u-${i}` }, ctx()));
       expect(expectErr(contact.linkIdentity({ productId: PRODUCT, externalUserId: 'u-20' }, ctx()), InvalidContactDataError).field).toBe('identity');
+    });
+  });
+
+  // ADR-0116 §3: the external identity of a customer of a group's widget is (groupId, sub), next to the (productId, sub) of a product's widget.
+  describe('group identities (ADR-0116 §3)', () => {
+    const GROUP = '00000000-0000-7000-8000-0000000000ee';
+
+    it('creates a contact with a group identity, kept apart from the product identities: the group is no product that knows it', () => {
+      const contact = aContact({ groupIdentity: { groupId: GROUP, externalUserId: 'u-1' } });
+      expect(contact.hasGroupIdentity({ groupId: GROUP, externalUserId: 'u-1' })).toBe(true);
+      expect(contact.toSnapshot()).toMatchObject({ identities: [], groupIdentities: [{ groupId: GROUP, externalUserId: 'u-1' }] });
+      expect(contact.isKnownIn(GROUP)).toBe(false);
+    });
+
+    it('links a group identity once, and a product identity with the same sub stays another identity', () => {
+      const contact = aContact({ identity: { productId: PRODUCT, externalUserId: 'u-1' } });
+      contact.acknowledgeEvents(contact.peekEvents());
+      expectOk(contact.linkGroupIdentity({ groupId: GROUP, externalUserId: 'u-1' }));
+      expectOk(contact.linkGroupIdentity({ groupId: GROUP, externalUserId: 'u-1' }));
+      expect(contact.toSnapshot().groupIdentities).toEqual([{ groupId: GROUP, externalUserId: 'u-1' }]);
+      expect(contact.hasIdentity({ productId: PRODUCT, externalUserId: 'u-1' })).toBe(true);
+      expect(contact.hasGroupIdentity({ groupId: GROUP, externalUserId: 'u-2' })).toBe(false);
+    });
+
+    it.each([
+      ['a group that is not a UUID', { groupId: 'portal', externalUserId: 'u' }],
+      ['no external user id', { groupId: GROUP, externalUserId: '' }],
+      ['an external user id with a control character', { groupId: GROUP, externalUserId: 'u\u0000' }],
+    ])('refuses a group identity with %s', (_, groupIdentity) => {
+      expect(expectErr(Contact.create({ email: JANE, displayName: 'Jane Doe', groupIdentity }, ctx()), InvalidContactDataError).field).toBe('identity');
+      expect(expectErr(aContact().linkGroupIdentity(groupIdentity), InvalidContactDataError).field).toBe('identity');
+    });
+
+    it('counts group and product identities together against the 20 a contact may hold', () => {
+      const contact = aContact();
+      for (let i = 0; i < 20; i += 1) expectOk(contact.linkIdentity({ productId: PRODUCT, externalUserId: `u-${i}` }, ctx()));
+      expect(expectErr(contact.linkGroupIdentity({ groupId: GROUP, externalUserId: 'g-1' }), InvalidContactDataError).field).toBe('identity');
+    });
+
+    it('reads a snapshot stored before groups as a contact with no group identity', () => {
+      const before: Partial<ContactSnapshot> = aContact().toSnapshot();
+      delete before.groupIdentities;
+      expect(Contact.fromSnapshot(before as Omit<ContactSnapshot, 'groupIdentities'>).toSnapshot().groupIdentities).toEqual([]);
     });
   });
 

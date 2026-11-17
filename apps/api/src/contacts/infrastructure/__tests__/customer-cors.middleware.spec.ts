@@ -1,24 +1,35 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
 import { None, Some } from '../../../shared/kernel/result.js';
-import type { CustomerIdentityLookup, ProductCustomerIdentity } from '../../application/ports/customer-identity.lookup.js';
+import type { CustomerIdentityLookup, GroupCustomerIdentity, ProductCustomerIdentity } from '../../application/ports/customer-identity.lookup.js';
 import { OriginNotAllowedError } from '../../domain/customer-authentication.errors.js';
-import { CustomerCorsMiddleware, RESOLVED_CUSTOMER_PRODUCT } from '../http/customer-cors.middleware.js';
+import { CUSTOMER_ROUTES, CustomerCorsMiddleware, RESOLVED_CUSTOMER_GROUP, RESOLVED_CUSTOMER_PRODUCT } from '../http/customer-cors.middleware.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const GROUP = '00000000-0000-7000-8000-0000000000ee';
 const ALLOWED = 'https://app.acme.example.com';
+const PORTAL = 'https://portal.acme.example.com';
 const identity: ProductCustomerIdentity = {
   tenantId: TEST_TENANT_ID,
   productId: PRODUCT,
   config: { productId: PRODUCT, issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [ALLOWED] },
 };
 
+const groupIdentity: GroupCustomerIdentity = {
+  tenantId: TEST_TENANT_ID,
+  groupId: GROUP,
+  config: { productId: GROUP, issuer: 'https://auth.portal.example.com', jwksUri: 'https://auth.portal.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [PORTAL] },
+};
+
 function lookupOf(overrides: Partial<CustomerIdentityLookup> = {}) {
   const findByProductKey = vi.fn<CustomerIdentityLookup['findByProductKey']>(() => Promise.resolve(Some(identity)));
   // The real directory's rule (products: `isOriginAllowedByAnyProduct` normalizes with the same kernel function); here, one allowed origin.
   const isOriginAllowedByAnyProduct = vi.fn<CustomerIdentityLookup['isOriginAllowedByAnyProduct']>((origin) => Promise.resolve(origin.toLowerCase().replace(/:443$/, '') === ALLOWED));
-  return { findByProductKey, isOriginAllowedByAnyProduct, ...overrides };
+  // ADR-0116 §2: a group allows its own origins; here, the portal only.
+  const findByGroupKey = vi.fn<CustomerIdentityLookup['findByGroupKey']>((key) => Promise.resolve(key === GROUP ? Some(groupIdentity) : None));
+  const isOriginAllowedByAnyGroup = vi.fn<CustomerIdentityLookup['isOriginAllowedByAnyGroup']>((origin) => Promise.resolve(origin === PORTAL));
+  return { findByProductKey, isOriginAllowedByAnyProduct, findByGroupKey, isOriginAllowedByAnyGroup, ...overrides };
 }
 
 function run(lookup: CustomerIdentityLookup, request: { method: string; path: string; headers: Record<string, string> }) {
@@ -90,7 +101,7 @@ describe('CustomerCorsMiddleware (ADR-0044)', () => {
       const { headers } = await run(lookupOf(), { method: 'OPTIONS', path: '/v1/widget/appearance', headers: { origin: ALLOWED, 'access-control-request-method': 'GET' } });
       expect(headers['access-control-allow-origin']).toBe(ALLOWED);
       expect(headers['access-control-allow-methods']).toBe('GET');
-      expect(headers['access-control-allow-headers']).toBe('authorization, content-type, product-key, if-none-match');
+      expect(headers['access-control-allow-headers']).toBe('authorization, content-type, product-key, group-key, if-none-match');
     });
 
     it('serves an origin of its product, exposing the ETag to the page and varying by Origin', async () => {
@@ -115,5 +126,50 @@ describe('CustomerCorsMiddleware (ADR-0044)', () => {
 
   it('exposes the ETag on every customer route it serves, so the page can read it', async () => {
     expect((await run(lookupOf(), real(ALLOWED))).headers['access-control-expose-headers']).toBe('ETag');
+  });
+
+  // ADR-0116 §2, §9: the widget of a group calls the same customer routes with `group-key`; the preflight cannot name it, so it passes when a product OR a group allows the
+  // origin, and the request that follows must come from an origin of THE group it names.
+  describe('a group widget (group-key, ADR-0116)', () => {
+    const groupRequest = (origin: string, groupKey = GROUP) => ({ method: 'GET', path: '/v1/me/tickets', headers: { origin, 'group-key': groupKey } });
+
+    it('lets a preflight through for an origin only a group allows', async () => {
+      const lookup = lookupOf();
+      const { headers } = await run(lookup, preflight(PORTAL));
+      expect(headers['access-control-allow-origin']).toBe(PORTAL);
+      expect(headers['access-control-allow-headers']).toContain('group-key');
+      expect((await run(lookup, preflight('https://evil.example.org'))).headers['access-control-allow-origin']).toBeUndefined();
+    });
+
+    it('lets a request from an origin of its group through, and leaves the group it read for the guard', async () => {
+      const lookup = lookupOf();
+      const { headers, next, request } = await run(lookup, groupRequest(PORTAL));
+      expect(next).toHaveBeenCalledWith();
+      expect(headers['access-control-allow-origin']).toBe(PORTAL);
+      expect((request[RESOLVED_CUSTOMER_GROUP] as { groupKey: string; group: { unwrap(): unknown } }).group.unwrap()).toEqual(groupIdentity);
+      expect(lookup.findByProductKey).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['an origin only a product allows', ALLOWED, GROUP],
+      ['a group it does not know', PORTAL, '00000000-0000-7000-8000-0000000000ef'],
+    ])('refuses %s with 403 ORIGIN_NOT_ALLOWED', async (_, origin, groupKey) => {
+      const { headers, next } = await run(lookupOf(), groupRequest(origin, groupKey));
+      expect((next.mock.calls[0]?.[0] as DomainProblemException).domainError).toBeInstanceOf(OriginNotAllowedError);
+      expect(headers['access-control-allow-origin']).toBeUndefined();
+    });
+
+    it('leaves a request with both keys to the guard (its generic 401), reading neither and allowing no origin', async () => {
+      const lookup = lookupOf();
+      const { headers, next } = await run(lookup, { method: 'GET', path: '/v1/me/tickets', headers: { origin: PORTAL, 'group-key': GROUP, 'product-key': PRODUCT } });
+      expect(next).toHaveBeenCalledWith();
+      expect(headers['access-control-allow-origin']).toBeUndefined();
+      expect(lookup.findByGroupKey).not.toHaveBeenCalled();
+      expect(lookup.findByProductKey).not.toHaveBeenCalled();
+    });
+
+    it('answers CORS on the aliases of the group (GET /v1/me/aliases)', () => {
+      expect(CUSTOMER_ROUTES.some((route) => route.path.test('/v1/me/aliases') && route.methods.includes('GET'))).toBe(true);
+    });
   });
 });

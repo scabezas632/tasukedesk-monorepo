@@ -7,23 +7,27 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { CompanyRepository } from '../domain/company.repository.js';
-import { Contact, ContactCompanyChangeReason, cleanDisplayName, isValidExternalIdentity } from '../domain/contact.js';
-import type { ExternalIdentity } from '../domain/contact.js';
+import { Contact, ContactCompanyChangeReason, cleanDisplayName, isValidExternalIdentity, isValidGroupIdentity } from '../domain/contact.js';
+import type { ExternalIdentity, GroupIdentity } from '../domain/contact.js';
 import { ContactAlreadyExistsError, InvalidContactDataError } from '../domain/contact.errors.js';
 import type { ContactRepository } from '../domain/contact.repository.js';
 import { emailDomainOf, normalizeEmail } from '../domain/email.js';
 import type { FreeEmailProviders } from '../domain/free-email-providers.js';
 
-/** The claims of a product's signed customer token, already verified (ADR-0023). Personal data: it only reaches the aggregate. */
-export interface SystemUserClaims {
-  readonly productId: string;
-  /** The `sub` of the token: the product's own id for its user. */
+/**
+ * The claims of a product's (or, ADR-0116 §3, a product group's) signed customer token, already verified (ADR-0023). Personal data: it only reaches the aggregate.
+ * Exactly one of `productId` and `groupId` says whose token it was.
+ */
+export type SystemUserClaims = SystemUserClaimsOf<{ readonly productId: string; readonly groupId?: never }> | SystemUserClaimsOf<{ readonly groupId: string; readonly productId?: never }>;
+
+type SystemUserClaimsOf<Issuer> = Issuer & {
+  /** The `sub` of the token: the product's (or group's) own id for its user. */
   readonly externalUserId: string;
   readonly email: string;
   readonly displayName: string;
   /** The optional `company` claim. It is matched against the NAME of an existing company; a claim never creates one. */
   readonly companyName?: string;
-}
+};
 
 export interface ResolveContactCommand {
   /** Who runs it: the authentication of a customer token, an e-mail adapter, the API. Stamped on every event. */
@@ -59,7 +63,7 @@ const lostRace = (error: unknown): boolean => error instanceof ContactAlreadyExi
  * The ContactResolver chain of docs/03 and ADR-0023, as one application service that answers the id of the contact (and of
  * its company) and creates or updates it when needed:
  *
- *   1. the system user the product identified by its signed token, by `(productId, externalUserId)`;
+ *   1. the system user the product identified by its signed token, by `(productId, externalUserId)`, or the group (ADR-0116 §3), by `(groupId, externalUserId)`;
  *   2. the contact already known by e-mail address (a token for an address a contact already has links the identity to it);
  *   3. the company that owns the domain of the address, free mailbox providers excluded;
  *   4. otherwise a contact without a company, linkable later.
@@ -100,16 +104,27 @@ export class ResolveContact {
     const email = normalizeEmail(claims?.email ?? command.email ?? '');
     if (email === undefined) return Err(new InvalidContactDataError('email'));
     let identity: ExternalIdentity | undefined;
-    if (claims !== undefined) {
+    let groupIdentity: GroupIdentity | undefined;
+    if (claims?.groupId !== undefined) {
+      groupIdentity = { groupId: canonicalUuid(claims.groupId) ?? claims.groupId, externalUserId: claims.externalUserId };
+      if (!isValidGroupIdentity(groupIdentity)) return Err(new InvalidContactDataError('identity'));
+    } else if (claims?.productId !== undefined) {
       identity = { productId: canonicalUuid(claims.productId) ?? claims.productId, externalUserId: claims.externalUserId };
       if (!isValidExternalIdentity(identity)) return Err(new InvalidContactDataError('identity'));
     }
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
 
     let contact: Contact | undefined;
+    let groupLinked = false; // a group identity records no event (Contact.linkGroupIdentity), so the save below is told
     if (identity !== undefined) contact = orUndefined(await this.contacts.findByIdentity(identity)); // step 1
+    if (groupIdentity !== undefined) contact = orUndefined(await this.contacts.findByGroupIdentity(groupIdentity)); // step 1, for a group's widget (ADR-0116 §3)
     if (contact === undefined) {
       contact = orUndefined(await this.contacts.findByEmail(email)); // step 2
+      if (contact !== undefined && groupIdentity !== undefined) {
+        const linked = contact.linkGroupIdentity(groupIdentity); // as for a product's identity below: a convenience that never refuses a sign in
+        if (linked.isOk()) groupLinked = linked.unwrap().changed;
+        else this.logger.warn('contact_identity_link_skipped', { code: linked.unwrapErr().code, field: linked.unwrapErr().field, contactId: contact.id, groupId: groupIdentity.groupId });
+      }
       if (contact !== undefined && identity !== undefined) {
         // Remembering the identity is a convenience: the address finds this contact the same way next time. The only way to fail
         // is a contact that already holds the most identities it may (the identity itself was validated above), and that is no
@@ -137,7 +152,7 @@ export class ResolveContact {
       }
       // One save per authenticated e-mail: the confirmation advances even with no flag, since a bounce event may still be on its way (ADR-0061 §8).
       const confirmed = command.senderAuthenticated === true && contact.confirmAddress(email, ctx).changed;
-      if (confirmed || contact.peekEvents().length > 0) {
+      if (confirmed || groupLinked || contact.peekEvents().length > 0) {
         const saved = await this.contacts.save(contact);
         if (saved.isErr()) return saved;
       }
@@ -146,7 +161,7 @@ export class ResolveContact {
 
     const companyId = claimedCompany ?? (await this.companyOwning(email)) ?? null; // steps 3 and 4
     const displayName = claims?.displayName ?? cleanDisplayName(command.displayName ?? '') ?? email.split('@')[0] ?? email;
-    const created = Contact.create({ email, displayName, companyId, ...(identity === undefined ? {} : { identity }) }, ctx);
+    const created = Contact.create({ email, displayName, companyId, ...(identity === undefined ? {} : { identity }), ...(groupIdentity === undefined ? {} : { groupIdentity }) }, ctx);
     if (created.isErr()) return created;
     const newContact = created.unwrap();
     const saved = await this.contacts.save(newContact);

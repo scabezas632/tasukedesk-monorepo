@@ -17,7 +17,7 @@ import { Contact } from '../../../domain/contact.js';
 import { ContactAlreadyExistsError } from '../../../domain/contact.errors.js';
 import { ContactSchema } from '../contact.schema.js';
 import type { ContactDoc } from '../contact.schema.js';
-import { emailFilter, identityFilter, MongoContactRepository, withoutCompanyByDomainFilter } from '../mongo-contact.repository.js';
+import { emailFilter, groupIdentityFilter, identityFilter, MongoContactRepository, withoutCompanyByDomainFilter } from '../mongo-contact.repository.js';
 import { MongoContactKnownProducts } from '../mongo-contact-known-products.js';
 import { COMPANY, contactRepositoryContract, OTHER_PRODUCT, PRODUCT } from './contact.repository.contract.js';
 import { inTenant, OTHER_TENANT_ID, scoped, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
@@ -164,12 +164,13 @@ describe('MongoContactRepository', () => {
     expect(subtypes).toEqual([4, 4, 4]);
   });
 
-  it('backs the uniqueness with two unique PARTIAL indexes per tenant: contacts without an address or an identity are not indexed', async () => {
+  it('backs the uniqueness with three unique PARTIAL indexes per tenant: contacts without an address, an identity or a group identity are not indexed', async () => {
     const unique = (await contacts.collection.indexes()).filter((i) => i.unique === true && i.name !== '_id_');
-    expect(unique.map((i) => i.key)).toEqual(expect.arrayContaining([{ tenantId: 1, 'pii.email': 1 }, { tenantId: 1, 'identities.productId': 1, 'identities.externalUserId': 1 }]));
+    expect(unique.map((i) => i.key)).toEqual(expect.arrayContaining([{ tenantId: 1, 'pii.email': 1 }, { tenantId: 1, 'identities.productId': 1, 'identities.externalUserId': 1 }, { tenantId: 1, 'groupIdentities.groupId': 1, 'groupIdentities.externalUserId': 1 }]));
     expect(unique.find((i) => 'pii.email' in (i.key as object))).toMatchObject({ partialFilterExpression: { 'pii.email': { $type: 'string' } } });
     expect(unique.find((i) => 'identities.productId' in (i.key as object))).toMatchObject({ partialFilterExpression: { 'identities.externalUserId': { $exists: true } } });
-    expect(unique).toHaveLength(2);
+    expect(unique.find((i) => 'groupIdentities.groupId' in (i.key as object))).toMatchObject({ partialFilterExpression: { 'groupIdentities.externalUserId': { $exists: true } } });
+    expect(unique).toHaveLength(3);
   });
 
   it('looks a contact up by address and by identity through an index, never a scan', async () => {
@@ -179,10 +180,20 @@ describe('MongoContactRepository', () => {
       // What the chokepoint sends: the filter within the tenant.
       ['address', await contacts.find({ ...emailFilter('jane@acme.example.com'), tenantId: toBinary(TEST_TENANT_ID) }).explain('queryPlanner')],
       ['identity', await contacts.find({ ...identityFilter({ productId: PRODUCT, externalUserId: 'u-1' }), tenantId: toBinary(TEST_TENANT_ID) }).explain('queryPlanner')],
+      ['group identity', await contacts.find({ ...groupIdentityFilter({ groupId: PRODUCT, externalUserId: 'u-1' }), tenantId: toBinary(TEST_TENANT_ID) }).explain('queryPlanner')],
     ] as const) {
       expect(JSON.stringify(plan), name).toContain('IXSCAN');
       expect(JSON.stringify(plan), name).not.toContain('COLLSCAN');
     }
+  });
+
+  // ADR-0116 §3: the field is forward compatible: the contacts stored before groups have none, read as none, and a save of a contact without one writes none.
+  it('writes no group identities field for a contact without one, and reads its absence as none', async () => {
+    await reset();
+    const contact = aContact('jane@acme.example.com', 'u-1');
+    expectOk(await repository.save(contact));
+    expect(await contacts.collection.findOne({})).not.toHaveProperty('groupIdentities');
+    expect((await repository.findById(contact.id)).unwrap().toSnapshot().groupIdentities).toEqual([]);
   });
 
   it('rewrites the domain of the address when the address changes (ADR-0092 §1)', async () => {

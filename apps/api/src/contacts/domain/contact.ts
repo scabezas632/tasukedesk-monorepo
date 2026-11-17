@@ -13,6 +13,15 @@ export interface ExternalIdentity {
   readonly externalUserId: string;
 }
 
+/**
+ * ADR-0116 §3: who a product GROUP says a person is: the group's own id for its user (the `sub` of a token signed with the group's keys). Kept apart from the product
+ * identities: a group is no product, so it never makes a product know the contact (ADR-0057), and its unique index is its own.
+ */
+export interface GroupIdentity {
+  readonly groupId: string;
+  readonly externalUserId: string;
+}
+
 /** Why a reply to the contact bounced (ADR-0061 §6): a closed set, as the audit trail and the panel may keep it. Never the text of the report. */
 export const ContactBounceCode = {
   UNKNOWN_RECIPIENT: 'UNKNOWN_RECIPIENT',
@@ -57,6 +66,8 @@ export interface ContactSnapshot {
   displayName: string;
   companyId: string | null;
   identities: ExternalIdentity[];
+  /** ADR-0116 §3: the identities of the contact at product groups; a contact stored before groups has none. */
+  groupIdentities: GroupIdentity[];
   bouncedAddress: BouncedAddress | null;
   /**
    * When bounces were last settled: the flag was cleared, or an authenticated e-mail confirmed the current address even with no flag. A bounce recorded at
@@ -70,6 +81,8 @@ export interface CreateContactInput {
   readonly displayName: string;
   readonly companyId?: string | null;
   readonly identity?: ExternalIdentity;
+  /** ADR-0116 §3: the identity of a customer who first came through a group's widget. */
+  readonly groupIdentity?: GroupIdentity;
 }
 
 export const CONTACT_CREATED = 'contacts.contact-created';
@@ -91,9 +104,15 @@ export function cleanDisplayName(raw: string): string | undefined {
   return name === '' || name.length > MAX_NAME || CONTROL_OR_SEPARATOR.test(name) ? undefined : name; // a line break would travel into message headers
 }
 
+const isValidExternalUserId = (externalUserId: string): boolean => externalUserId !== '' && externalUserId.length <= MAX_EXTERNAL_USER_ID && !CONTROL_OR_SEPARATOR.test(externalUserId);
+
 export function isValidExternalIdentity(identity: ExternalIdentity): boolean {
-  const { productId, externalUserId } = identity;
-  return isCanonicalUuid(productId) && externalUserId !== '' && externalUserId.length <= MAX_EXTERNAL_USER_ID && !CONTROL_OR_SEPARATOR.test(externalUserId);
+  return isCanonicalUuid(identity.productId) && isValidExternalUserId(identity.externalUserId);
+}
+
+/** ADR-0116 §3: the same rules as a product identity, for the identity at a group. */
+export function isValidGroupIdentity(identity: GroupIdentity): boolean {
+  return isCanonicalUuid(identity.groupId) && isValidExternalUserId(identity.externalUserId);
 }
 
 /**
@@ -117,15 +136,18 @@ export class Contact extends AggregateRoot<string> {
     const companyId = input.companyId ?? null;
     if (companyId !== null && !isCanonicalUuid(companyId)) return Err(new InvalidContactDataError('companyId'));
     if (input.identity !== undefined && !isValidExternalIdentity(input.identity)) return Err(new InvalidContactDataError('identity'));
+    if (input.groupIdentity !== undefined && !isValidGroupIdentity(input.groupIdentity)) return Err(new InvalidContactDataError('identity'));
     const identities = input.identity === undefined ? [] : [{ productId: input.identity.productId, externalUserId: input.identity.externalUserId }];
-    const contact = new Contact({ id: ctx.nextId(), version: 0, email, displayName, companyId, identities, bouncedAddress: null, bounceClearedAt: null });
+    const groupIdentities = input.groupIdentity === undefined ? [] : [{ groupId: input.groupIdentity.groupId, externalUserId: input.groupIdentity.externalUserId }];
+    const contact = new Contact({ id: ctx.nextId(), version: 0, email, displayName, companyId, identities, groupIdentities, bouncedAddress: null, bounceClearedAt: null });
     contact.emit(CONTACT_CREATED, { companyId }, ctx);
     if (input.identity !== undefined) contact.emit(CONTACT_IDENTITY_LINKED, { productId: input.identity.productId }, ctx);
     return Ok(contact);
   }
 
-  static fromSnapshot(snapshot: ContactSnapshot): Contact {
-    return new Contact({ ...snapshot, identities: snapshot.identities.map((i) => ({ ...i })) });
+  /** `groupIdentities` may be left out: a contact stored before ADR-0116 has none. */
+  static fromSnapshot(snapshot: Omit<ContactSnapshot, 'groupIdentities'> & { readonly groupIdentities?: readonly GroupIdentity[] }): Contact {
+    return new Contact({ ...snapshot, identities: snapshot.identities.map((i) => ({ ...i })), groupIdentities: (snapshot.groupIdentities ?? []).map((i) => ({ ...i })) });
   }
 
   get companyId(): string | null {
@@ -161,10 +183,31 @@ export class Contact extends AggregateRoot<string> {
   linkIdentity(identity: ExternalIdentity, ctx: DomainContext): Result<void, InvalidContactDataError> {
     if (!isValidExternalIdentity(identity)) return Err(new InvalidContactDataError('identity'));
     if (this.hasIdentity(identity)) return Ok(undefined);
-    if (this.state.identities.length >= MAX_IDENTITIES) return Err(new InvalidContactDataError('identity'));
+    if (this.identityCount() >= MAX_IDENTITIES) return Err(new InvalidContactDataError('identity'));
     this.state = { ...this.state, identities: [...this.state.identities, { productId: identity.productId, externalUserId: identity.externalUserId }] };
     this.emit(CONTACT_IDENTITY_LINKED, { productId: identity.productId }, ctx);
     return Ok(undefined);
+  }
+
+  hasGroupIdentity(identity: GroupIdentity): boolean {
+    return this.state.groupIdentities.some((i) => i.groupId === identity.groupId && i.externalUserId === identity.externalUserId);
+  }
+
+  /**
+   * ADR-0116 §3: remembers the contact's identity at a group, as `linkIdentity` does for a product, and against the same total of identities. Idempotent: `changed` says
+   * whether it was new, so a caller saves it. It records no event: `contacts.contact-identity-linked` names a product (the products that know a contact, ADR-0057), and
+   * a group is none.
+   */
+  linkGroupIdentity(identity: GroupIdentity): Result<{ readonly changed: boolean }, InvalidContactDataError> {
+    if (!isValidGroupIdentity(identity)) return Err(new InvalidContactDataError('identity'));
+    if (this.hasGroupIdentity(identity)) return Ok({ changed: false });
+    if (this.identityCount() >= MAX_IDENTITIES) return Err(new InvalidContactDataError('identity'));
+    this.state = { ...this.state, groupIdentities: [...this.state.groupIdentities, { groupId: identity.groupId, externalUserId: identity.externalUserId }] };
+    return Ok({ changed: true });
+  }
+
+  private identityCount(): number {
+    return this.state.identities.length + this.state.groupIdentities.length;
   }
 
   /** Idempotent: details that are the same once normalized change nothing and record nothing. Nothing changes when either is invalid. */
@@ -229,7 +272,7 @@ export class Contact extends AggregateRoot<string> {
   }
 
   toSnapshot(): ContactSnapshot {
-    return { ...this.state, version: this.version, identities: this.state.identities.map((i) => ({ ...i })) };
+    return { ...this.state, version: this.version, identities: this.state.identities.map((i) => ({ ...i })), groupIdentities: this.state.groupIdentities.map((i) => ({ ...i })) };
   }
 
   private emit(type: string, payload: Record<string, unknown>, ctx: DomainContext, schemaVersion?: number): void {

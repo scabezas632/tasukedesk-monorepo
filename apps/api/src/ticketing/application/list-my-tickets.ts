@@ -1,3 +1,4 @@
+import { isGroupContact } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
@@ -45,7 +46,8 @@ export class ListMyTickets {
 
   async execute(query: ListMyTicketsQuery): Promise<Result<MyTicketPage, ListMyTicketsError>> {
     const { actor } = query;
-    if (actor.type !== 'CONTACT') return Err(new TicketListNotAllowedError());
+    // ADR-0116 §9: «Mis consultas» of a group's widget (the tickets of every member product) is not built yet; until it is, its customer lists none.
+    if (actor.type !== 'CONTACT' || isGroupContact(actor)) return Err(new TicketListNotAllowedError());
     const paged = pageOf(query);
     if (paged.isErr()) return paged;
     const { limit, after } = paged.unwrap();

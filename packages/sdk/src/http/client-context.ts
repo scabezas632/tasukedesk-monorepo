@@ -7,6 +7,12 @@ export const API_KEY_HEADER = 'X-API-Key';
  */
 export const PRODUCT_KEY_HEADER = 'product-key';
 
+/**
+ * Header carrying the `group-key` of a product group's widget, in place of `product-key` (ADR-0116 §2). It must equal `GROUP_KEY_HEADER` of the API
+ * (`product-key.header.ts`, a test of the API fails when the two drift).
+ */
+export const GROUP_KEY_HEADER = 'group-key';
+
 export type TasukeAuth =
   /** Agent or customer token: Nuxt BFF, widget, product fronts. `getToken` runs on every request. */
   | { readonly type: 'bearer'; readonly getToken: () => string | Promise<string> }

@@ -1,6 +1,7 @@
 import { RateLimitedError } from '../../identity/domain/identity.errors.js';
 import type { RateLimiter } from '../../shared/application/rate-limiter.js';
 import type { Scheduler } from '../../shared/application/scheduler.js';
+import { isGroupContact } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { Err } from '../../shared/kernel/result.js';
@@ -65,7 +66,8 @@ export class UploadCustomerAttachment {
 
   async execute(command: UploadCustomerAttachmentCommand): Promise<Result<UploadedAttachment, UploadCustomerAttachmentError>> {
     const { actor } = command;
-    if (actor.type !== 'CONTACT') return Err(new AttachmentUploadNotAllowedError());
+    // ADR-0116 §9: an upload belongs to the product of the customer's widget; a group's widget names none until its tickets are built, so its customer uploads nothing yet.
+    if (actor.type !== 'CONTACT' || isGroupContact(actor)) return Err(new AttachmentUploadNotAllowedError());
     const { attachments, store, scanner, scheduler, contexts, limits, allowedTypes, rateLimiter, maxPendingPerContact } = this.deps;
 
     // The file is checked first: a refused file costs nothing to check (the interceptor already bounded its read) and spends no slot of the customer's budget.

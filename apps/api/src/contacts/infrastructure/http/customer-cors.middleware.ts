@@ -3,10 +3,10 @@ import type { NestMiddleware } from '@nestjs/common';
 import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
 import { normalizeOrigin } from '../../../shared/kernel/origin.js';
 import type { Option } from '../../../shared/kernel/result.js';
-import type { CustomerIdentityLookup, ProductCustomerIdentity } from '../../application/ports/customer-identity.lookup.js';
+import type { CustomerIdentityLookup, GroupCustomerIdentity, ProductCustomerIdentity } from '../../application/ports/customer-identity.lookup.js';
 import { OriginNotAllowedError } from '../../domain/customer-authentication.errors.js';
 import { CUSTOMER_IDENTITY_LOOKUP } from '../../contacts.tokens.js';
-import { PRODUCT_KEY_HEADER } from './product-key.header.js';
+import { GROUP_KEY_HEADER, PRODUCT_KEY_HEADER } from './product-key.header.js';
 
 /** A route the customer's token is accepted on, and the methods it takes (ADR-0044 section 2). No other route ever answers CORS. */
 interface CustomerRoute {
@@ -14,11 +14,13 @@ interface CustomerRoute {
   readonly methods: readonly string[];
 }
 
-/** The customer routes of ADR-0044: open a ticket, my tickets, read a ticket, write in it, download its files, the customer topics, and the widget's appearance. */
+/** The customer routes of ADR-0044: open a ticket, my tickets, read a ticket, write in it, download its files, the customer topics or a group's aliases, and the widget's appearance. */
 export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
   { path: /^\/v1\/tickets\/?$/, methods: ['POST'] },
   { path: /^\/v1\/me\/tickets\/?$/, methods: ['GET'] },
   { path: /^\/v1\/me\/topics\/?$/, methods: ['GET'] },
+  // ADR-0116 §9: the aliases a group's widget offers, with the topics under each.
+  { path: /^\/v1\/me\/aliases\/?$/, methods: ['GET'] },
   { path: /^\/v1\/tickets\/[^/]+\/?$/, methods: ['GET'] },
   { path: /^\/v1\/tickets\/[^/]+\/messages\/?$/, methods: ['POST'] },
   // A file of the conversation, downloaded by the widget with the customer's token (ADR-0049 §4) and shown inline when it is an image (ADR-0087 §8).
@@ -27,8 +29,8 @@ export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
   { path: /^\/v1\/widget\/appearance\/?$/, methods: ['GET'] },
 ];
 
-/** What the widget sends: its token, a JSON body, the key of its product and the ETag it revalidates (ADR-0107 §18). Nothing else is allowed across origins. */
-const ALLOWED_HEADERS = 'authorization, content-type, product-key, if-none-match';
+/** What the widget sends: its token, a JSON body, the key of its product or group (ADR-0116 §2) and the ETag it revalidates (ADR-0107 §18). Nothing else is allowed across origins. */
+const ALLOWED_HEADERS = 'authorization, content-type, product-key, group-key, if-none-match';
 /** What a page may read of a customer answer besides the safe-listed headers: the ETag it sends back in `If-None-Match`. */
 const EXPOSED_HEADERS = 'ETag';
 /** Ten minutes (ADR-0044): a browser asks again at most this often for a route. */
@@ -45,6 +47,14 @@ export interface ResolvedCustomerProduct {
   readonly product: Option<ProductCustomerIdentity>;
 }
 
+/** ADR-0116 §2: the same, for the group a request of a group's widget names with `group-key`. */
+export const RESOLVED_CUSTOMER_GROUP = 'tasukeCustomerGroup';
+
+export interface ResolvedCustomerGroup {
+  readonly groupKey: string;
+  readonly group: Option<GroupCustomerIdentity>;
+}
+
 /** What the middleware reads of a request and writes on a response (Express under Nest), typed here so the context does not depend on Express. */
 interface CorsRequest {
   readonly method: string;
@@ -52,6 +62,7 @@ interface CorsRequest {
   readonly path: string;
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
   [RESOLVED_CUSTOMER_PRODUCT]?: ResolvedCustomerProduct;
+  [RESOLVED_CUSTOMER_GROUP]?: ResolvedCustomerGroup;
 }
 interface CorsResponse {
   getHeader(name: string): number | string | string[] | undefined;
@@ -82,6 +93,8 @@ const headerOf = (request: CorsRequest, name: string): string | undefined => {
  *   route takes the method asked for, and answered with no CORS header otherwise. It never reaches a controller.
  * - A request with an `Origin` and a `product-key` must come from an origin THAT product allows, or it is refused with 403 `ORIGIN_NOT_ALLOWED` before anything runs.
  *   A request without `Origin` (a server) or without `product-key` (not a customer: an agent or a service, whose guards decide) is left as it is.
+ * - ADR-0116 §2: the widget of a product group sends `group-key` instead. The preflight passes when a product OR a group allows the origin; the request must come from an
+ *   origin of THE group it names. A request with both keys is left to the guard, with no CORS header: the guard answers its generic 401.
  * - `Access-Control-Allow-Origin` repeats the allowed origin, never `*`; `Access-Control-Allow-Credentials` is never sent (the token travels in a header, not a cookie).
  */
 @Injectable()
@@ -98,7 +111,11 @@ export class CustomerCorsMiddleware implements NestMiddleware {
       const asked = headerOf(request, 'access-control-request-method')?.toUpperCase();
       let allowed: boolean;
       try {
-        allowed = origin !== undefined && asked !== undefined && route.methods.includes(asked) && (await this.products.isOriginAllowedByAnyProduct(origin));
+        allowed =
+          origin !== undefined &&
+          asked !== undefined &&
+          route.methods.includes(asked) &&
+          ((await this.products.isOriginAllowedByAnyProduct(origin)) || (await this.products.isOriginAllowedByAnyGroup(origin)));
       } catch (error) {
         return next(error); // the store failed: a 500 problem, never an origin allowed by default
       }
@@ -114,17 +131,26 @@ export class CustomerCorsMiddleware implements NestMiddleware {
     }
 
     const productKey = headerOf(request, PRODUCT_KEY_HEADER.toLowerCase());
-    if (origin === undefined || productKey === undefined || !route.methods.includes(request.method)) return next();
-    let product: Option<ProductCustomerIdentity>;
+    const groupKey = headerOf(request, GROUP_KEY_HEADER.toLowerCase());
+    if (origin === undefined || (productKey === undefined && groupKey === undefined) || !route.methods.includes(request.method)) return next();
+    if (productKey !== undefined && groupKey !== undefined) return next(); // the guard refuses the two keys together, with its generic 401
+    let widget: Option<ProductCustomerIdentity> | Option<GroupCustomerIdentity>;
     try {
-      product = await this.products.findByProductKey(productKey);
+      if (groupKey !== undefined) {
+        const group = await this.products.findByGroupKey(groupKey);
+        request[RESOLVED_CUSTOMER_GROUP] = { groupKey, group };
+        widget = group;
+      } else {
+        const product = await this.products.findByProductKey(productKey as string);
+        request[RESOLVED_CUSTOMER_PRODUCT] = { productKey: productKey as string, product };
+        widget = product;
+      }
     } catch (error) {
       return next(error); // the store failed: a 500 problem, never a request let through nor a 403 that blames the page
     }
-    request[RESOLVED_CUSTOMER_PRODUCT] = { productKey, product };
     // The same rule as the preflight and the configuration (`normalizeOrigin`): any spelling of an allowed origin is that origin, and `null` or a wildcard is none.
     const normalized = normalizeOrigin(origin);
-    const allowed = normalized !== undefined && product.isSome() && (product.unwrap().config?.allowedOrigins.includes(normalized) ?? false);
+    const allowed = normalized !== undefined && widget.isSome() && (widget.unwrap().config?.allowedOrigins.includes(normalized) ?? false);
     if (!allowed) return next(new DomainProblemException(new OriginNotAllowedError()));
     response.setHeader('Access-Control-Allow-Origin', origin);
     response.setHeader('Access-Control-Expose-Headers', EXPOSED_HEADERS);

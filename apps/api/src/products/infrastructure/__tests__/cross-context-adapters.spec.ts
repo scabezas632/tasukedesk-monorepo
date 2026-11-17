@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryProductGroupRepository } from '../../../../test/in-memory/in-memory-product-group.repository.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
 import { InMemoryTeamRepository } from '../../../../test/in-memory/in-memory-team.repository.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { Product } from '../../domain/product.js';
+import { ProductGroup } from '../../domain/product-group.js';
 import { Team } from '../../domain/team.js';
 import { CustomerIdentityDirectory } from '../customer-identity.directory.js';
 import { ProductExistenceDirectory } from '../product-existence.directory.js';
@@ -83,26 +85,32 @@ describe('what the products context offers the rest of the system', () => {
     const origins = { anyActiveProductAllows: (origin: string): Promise<boolean> => (asked.push(origin), Promise.resolve(origin === 'https://app.acme.example.com')) };
     /** The directory knows every product (in the test tenant); the tests of an unknown key replace it. */
     const requestTenant = { stampFromProduct: (): Promise<Option<TenantId>> => Promise.resolve(Some(TEST_TENANT_ID)) };
+    /** The product tests never reach a group: a group read there is a bug. */
+    const noGroups = {
+      groups: { findById: () => Promise.reject(new Error('no group read expected')) },
+      origins: { anyGroupAllows: () => Promise.reject(new Error('no group origin read expected')) },
+      tenants: { stampFromGroup: () => Promise.reject(new Error('no group tenant expected')) },
+    };
     const identity = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: ['https://app.acme.example.com'] };
 
     it('answers the product and how it verifies its customers, for the key of a configured product', async () => {
       const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
       expectOk(product.configureCustomerIdentity(identity, ctx));
       expectOk(await products.save(product));
-      const found = (await new CustomerIdentityDirectory(products, origins, requestTenant).findByProductKey(product.id)).unwrap();
+      const found = (await new CustomerIdentityDirectory(products, origins, requestTenant, noGroups).findByProductKey(product.id)).unwrap();
       expect(found).toEqual({ tenantId: TEST_TENANT_ID, productId: product.id, config: { productId: product.id, ...identity } });
     });
 
     it('answers the product with no configuration for one that never configured its customer identity: no token can be valid for it', async () => {
       const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
       expectOk(await products.save(product));
-      expect((await new CustomerIdentityDirectory(products, origins, requestTenant).findByProductKey(product.id)).unwrap()).toEqual({ tenantId: TEST_TENANT_ID, productId: product.id, config: null });
+      expect((await new CustomerIdentityDirectory(products, origins, requestTenant, noGroups).findByProductKey(product.id)).unwrap()).toEqual({ tenantId: TEST_TENANT_ID, productId: product.id, config: null });
     });
 
     it('finds the product whatever the letter case of its key, and answers the canonical id', async () => {
       const id = '00000000-0000-7000-8000-0000000000ab';
       expectOk(await products.save(Product.fromSnapshot({ id, version: 0, name: 'iBuilder', prefix: 'IBU', active: true, customerIdentity: null })));
-      expect((await new CustomerIdentityDirectory(products, origins, requestTenant).findByProductKey(id.toUpperCase())).unwrap().productId).toBe(id);
+      expect((await new CustomerIdentityDirectory(products, origins, requestTenant, noGroups).findByProductKey(id.toUpperCase())).unwrap().productId).toBe(id);
     });
 
     // An inactive product takes no tickets (ADR-0020); its customers must not be authenticated either, or the guard
@@ -110,7 +118,7 @@ describe('what the products context offers the rest of the system', () => {
     it('answers None for an inactive product, whatever its configuration: it identifies no customer', async () => {
       const id = '00000000-0000-7000-8000-0000000000ac';
       expectOk(await products.save(Product.fromSnapshot({ id, version: 0, name: 'iBuilder', prefix: 'IBU', active: false, customerIdentity: { ...identity } })));
-      expect((await new CustomerIdentityDirectory(products, origins, requestTenant).findByProductKey(id)).isNone()).toBe(true);
+      expect((await new CustomerIdentityDirectory(products, origins, requestTenant, noGroups).findByProductKey(id)).isNone()).toBe(true);
     });
 
     // ADR-0044: the preflight of the customer routes asks the global directory whether any active product allows the page's origin, normalized first.
@@ -119,7 +127,7 @@ describe('what the products context offers the rest of the system', () => {
       const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
       expectOk(product.configureCustomerIdentity(identity, ctx));
       expectOk(await products.save(product));
-      const directory = new CustomerIdentityDirectory(products, origins, requestTenant);
+      const directory = new CustomerIdentityDirectory(products, origins, requestTenant, noGroups);
       expect(await directory.isOriginAllowedByAnyProduct('https://APP.acme.example.com')).toBe(true);
       expect(await directory.isOriginAllowedByAnyProduct('https://other.example.com')).toBe(false);
       expect(await directory.isOriginAllowedByAnyProduct('null')).toBe(false);
@@ -138,7 +146,7 @@ describe('what the products context offers the rest of the system', () => {
         return read(id);
       };
       const resolver = { stampFromProduct: (key: string): Promise<Option<TenantId>> => (calls.push(`resolve ${key}`), Promise.resolve(Some(OTHER_TENANT_ID))) };
-      const found = await new CustomerIdentityDirectory(products, origins, resolver).findByProductKey(product.id.toUpperCase());
+      const found = await new CustomerIdentityDirectory(products, origins, resolver, noGroups).findByProductKey(product.id.toUpperCase());
       expect(found.unwrap().tenantId).toBe(OTHER_TENANT_ID);
       expect(calls).toEqual([`resolve ${product.id}`, 'read']); // the canonical id, and the directory first
     });
@@ -148,14 +156,71 @@ describe('what the products context offers the rest of the system', () => {
       expectOk(await products.save(product));
       products.findById = () => Promise.reject(new Error('the store must not be asked'));
       const unknown = { stampFromProduct: (): Promise<Option<TenantId>> => Promise.resolve(None) };
-      expect((await new CustomerIdentityDirectory(products, origins, unknown).findByProductKey(product.id)).isNone()).toBe(true);
+      expect((await new CustomerIdentityDirectory(products, origins, unknown, noGroups).findByProductKey(product.id)).isNone()).toBe(true);
     });
 
     it('answers None for a product that does not exist and, without asking the store, for a key that is not an id', async () => {
-      const directory = new CustomerIdentityDirectory(products, origins, requestTenant);
+      const directory = new CustomerIdentityDirectory(products, origins, requestTenant, noGroups);
       expect((await directory.findByProductKey('00000000-0000-7000-8000-0000000000ee')).isNone()).toBe(true);
       products.findById = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
       expect((await directory.findByProductKey('not-a-uuid')).isNone()).toBe(true);
+    });
+  });
+
+  // ADR-0116 §2: the widget of a group names it with `group-key` (its id, like a product key); the group's own identity verifies the token, in the tenant the
+  // global directory holds for the group. A group has no active flag: it is there or it is not.
+  describe('CustomerIdentityDirectory for a product group (ADR-0116 §2)', () => {
+    const identity = { issuer: 'https://auth.portal.example.com', jwksUri: 'https://auth.portal.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: ['https://portal.acme.example.com'] };
+    const productOrigins = { anyActiveProductAllows: (): Promise<boolean> => Promise.resolve(false) };
+    const productTenants = { stampFromProduct: (): Promise<Option<TenantId>> => Promise.reject(new Error('no product tenant expected')) };
+    let groups: InMemoryProductGroupRepository;
+    const calls: string[] = [];
+    const directoryWith = (tenant: Option<TenantId> = Some(OTHER_TENANT_ID)) =>
+      new CustomerIdentityDirectory(products, productOrigins, productTenants, {
+        groups,
+        origins: { anyGroupAllows: (origin: string) => (calls.push(`origin ${origin}`), Promise.resolve(origin === 'https://portal.acme.example.com')) },
+        tenants: { stampFromGroup: (id: string) => (calls.push(`resolve ${id}`), Promise.resolve(tenant)) },
+      });
+    const aGroup = async (configured: boolean): Promise<ProductGroup> => {
+      const group = expectOk(ProductGroup.create({ name: 'Portal' }, ctx));
+      if (configured) expectOk(group.configureCustomerIdentity(identity, ctx));
+      expectOk(await groups.save(group));
+      return group;
+    };
+    beforeEach(() => {
+      groups = new InMemoryProductGroupRepository();
+      calls.length = 0;
+    });
+
+    it('answers the group and its identity, in the tenant the directory stamped first, for any spelling of its key', async () => {
+      const group = await aGroup(true);
+      const found = (await directoryWith().findByGroupKey(group.id.toUpperCase())).unwrap();
+      expect(found).toEqual({ tenantId: OTHER_TENANT_ID, groupId: group.id, config: { productId: group.id, ...identity } });
+      expect(calls).toEqual([`resolve ${group.id}`]);
+    });
+
+    it('answers the group with no configuration when it never configured its customer identity', async () => {
+      const group = await aGroup(false);
+      expect((await directoryWith().findByGroupKey(group.id)).unwrap()).toEqual({ tenantId: OTHER_TENANT_ID, groupId: group.id, config: null });
+    });
+
+    it('answers None, reading no group, for a key the directory does not know or that is not an id', async () => {
+      const group = await aGroup(true);
+      groups.findById = () => Promise.reject(new Error('the store must not be asked'));
+      expect((await directoryWith(None).findByGroupKey(group.id)).isNone()).toBe(true);
+      expect((await directoryWith().findByGroupKey('not-a-uuid')).isNone()).toBe(true);
+      expect(calls).toEqual([`resolve ${group.id}`]);
+    });
+
+    it('answers None for a group the directory knows but the store does not hold', async () => {
+      expect((await directoryWith().findByGroupKey('00000000-0000-7000-8000-0000000000ef')).isNone()).toBe(true);
+    });
+
+    it('asks the directory whether a group allows an origin, normalized, and never for something that is not an origin', async () => {
+      const directory = directoryWith();
+      expect(await directory.isOriginAllowedByAnyGroup('https://PORTAL.acme.example.com')).toBe(true);
+      expect(await directory.isOriginAllowedByAnyGroup('null')).toBe(false);
+      expect(calls).toEqual(['origin https://portal.acme.example.com']);
     });
   });
 });

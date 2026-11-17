@@ -1,14 +1,22 @@
-import type { CustomerIdentityLookup, ProductCustomerIdentity } from '../../contacts/application/ports/customer-identity.lookup.js';
+import type { CustomerIdentityLookup, GroupCustomerIdentity, ProductCustomerIdentity } from '../../contacts/application/ports/customer-identity.lookup.js';
 import type { TenantResolver } from '../../shared/infrastructure/tenancy/tenant-resolver.js';
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import type { OriginDirectory } from '../../shared/infrastructure/directory/global-directory.js';
+import type { GroupOriginDirectory, OriginDirectory } from '../../shared/infrastructure/directory/global-directory.js';
 import { parseOrigin } from '../domain/customer-identity.js';
+import type { ProductGroupRepository } from '../domain/product-group.repository.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 
+/** ADR-0116 §2: what the directory reads to answer a group's widget: the groups, their origins in the global directory and the tenant of a group key. */
+export interface GroupIdentitySources {
+  readonly groups: Pick<ProductGroupRepository, 'findById'>;
+  readonly origins: GroupOriginDirectory;
+  readonly tenants: Pick<TenantResolver, 'stampFromGroup'>;
+}
+
 /**
- * Adapter of the contacts context's `CustomerIdentityLookup` over the products repository (ADR-0023).
+ * Adapter of the contacts context's `CustomerIdentityLookup` over the products and product groups repositories (ADR-0023, ADR-0116 §2).
  *
  * The widget names its product with `product-key`. Widget keys belong to the intake sources of a later slice; until then the
  * key IS the id of the product. An id is not a secret and opens nothing: a request is authenticated by a token signed with
@@ -25,6 +33,7 @@ export class CustomerIdentityDirectory implements CustomerIdentityLookup {
     private readonly origins: OriginDirectory,
     /** ADR-0030 §3: the tenant of a product key comes from the global directory, stamped before the product is read. */
     private readonly tenants: Pick<TenantResolver, 'stampFromProduct'>,
+    private readonly groupSources: GroupIdentitySources,
   ) {}
 
   async isOriginAllowedByAnyProduct(origin: string): Promise<boolean> {
@@ -45,5 +54,26 @@ export class CustomerIdentityDirectory implements CustomerIdentityLookup {
     const product = found.unwrap();
     const identity = product.customerIdentity;
     return Some({ tenantId: tenant.unwrap(), productId: product.id, config: identity === null ? null : { productId: product.id, ...identity } });
+  }
+
+  async isOriginAllowedByAnyGroup(origin: string): Promise<boolean> {
+    const normalized = parseOrigin(origin);
+    return normalized === undefined ? false : this.groupSources.origins.anyGroupAllows(normalized);
+  }
+
+  /**
+   * ADR-0116 §2: as a product key, the group key IS the id of the group, and its tenant comes from the global directory, stamped before the group is read. A group has no
+   * active flag: it exists or it does not (its members' activity decides what it offers, not whether its customers are who they say).
+   */
+  async findByGroupKey(groupKey: string): Promise<Option<GroupCustomerIdentity>> {
+    const id = canonicalUuid(groupKey);
+    if (id === undefined) return None;
+    const tenant = await this.groupSources.tenants.stampFromGroup(id);
+    if (tenant.isNone()) return None;
+    const found = await this.groupSources.groups.findById(id);
+    if (found.isNone()) return None;
+    const group = found.unwrap();
+    const identity = group.customerIdentity;
+    return Some({ tenantId: tenant.unwrap(), groupId: group.id, config: identity === null ? null : { productId: group.id, ...identity } });
   }
 }

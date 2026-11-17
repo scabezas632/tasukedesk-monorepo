@@ -3,6 +3,7 @@ import type { CustomerAuthenticationFailedError, CustomerIdentityUnavailableErro
 
 /** How a product proves who its customers are (ADR-0023), as the contacts context needs it. The products context owns where it comes from. */
 export interface CustomerIdentityConfig {
+  /** The id of the product whose identity this is or, for a group's widget (ADR-0116 §2), of the group: for the log only, never a scope. */
   readonly productId: string;
   readonly issuer: string;
   /** Where the product publishes its key set, or `null` when it configured its keys instead (`publicKeys`). One source or the other, never both. */

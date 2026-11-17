@@ -3,11 +3,11 @@ import type { ExecutionContext } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
-import { Err, Ok, Some } from '../../../shared/kernel/result.js';
+import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import type { ResolveContact, ResolveContactError, ResolvedContact } from '../../application/resolve-contact.js';
 import type { CustomerIdentityLookup } from '../../application/ports/customer-identity.lookup.js';
-import type { CustomerTokenClaims, CustomerTokenVerifier } from '../../application/ports/customer-token.verifier.js';
+import type { CustomerIdentityConfig, CustomerTokenClaims, CustomerTokenVerifier } from '../../application/ports/customer-token.verifier.js';
 import { ContactAlreadyExistsError, InvalidContactDataError } from '../../domain/contact.errors.js';
 import { CustomerAuthenticationFailedError } from '../../domain/customer-authentication.errors.js';
 import { ContactAuthGuard } from '../http/contact-auth.guard.js';
@@ -15,6 +15,7 @@ import type { ContactActor } from '../http/contact-auth.guard.js';
 import { OTHER_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const GROUP = '00000000-0000-7000-8000-0000000000ee';
 const CONTACT = '00000000-0000-7000-8000-0000000000cc';
 const SECRET_EMAIL = 'canary-guard@example.test';
 const SECRET_NAME = 'Canary Guard';
@@ -27,12 +28,18 @@ describe('ContactAuthGuard (golden rules 3, 9, 10; ADR-0023): the paths after th
   let lines: string[];
   const request: { headers: Record<string, string>; tasukeContact?: ContactActor } = { headers: {} };
   let lookups = 0;
+  let groupLookups = 0;
+  let groupConfig: CustomerIdentityConfig | null = { productId: GROUP, issuer: 'https://auth.portal.example.com', jwksUri: 'https://auth.portal.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [] };
+  const verified: CustomerIdentityConfig[] = [];
   // The tenant comes with the product: the lookup resolved it through the global directory (ADR-0030 §3).
   const lookup: CustomerIdentityLookup = {
     findByProductKey: () => ((lookups += 1), Promise.resolve(Some({ tenantId: OTHER_TENANT_ID, productId: PRODUCT, config: { productId: PRODUCT, issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [] } }))),
     isOriginAllowedByAnyProduct: () => Promise.resolve(false),
+    // ADR-0116 §2: a group's widget names its group with `group-key`; the group has its own issuer and keys.
+    findByGroupKey: (key: string) => ((groupLookups += 1), Promise.resolve(key === GROUP ? Some({ tenantId: OTHER_TENANT_ID, groupId: GROUP, config: groupConfig }) : None)),
+    isOriginAllowedByAnyGroup: () => Promise.resolve(false),
   };
-  const verifier: CustomerTokenVerifier = { verify: () => Promise.resolve(Ok(claims)) };
+  const verifier: CustomerTokenVerifier = { verify: (_token, config) => (verified.push(config), Promise.resolve(Ok(claims))) };
   const resolveCalls: unknown[] = [];
   const resolve = { execute: (command: unknown) => (resolveCalls.push(command), Promise.resolve(outcome)) } as unknown as ResolveContact;
   const context = { switchToHttp: () => ({ getRequest: () => request }) } as unknown as ExecutionContext;
@@ -47,6 +54,9 @@ describe('ContactAuthGuard (golden rules 3, 9, 10; ADR-0023): the paths after th
     outcome = Ok({ contactId: CONTACT, companyId: null, created: false });
     resolveCalls.length = 0;
     lookups = 0;
+    groupLookups = 0;
+    verified.length = 0;
+    groupConfig = { productId: GROUP, issuer: 'https://auth.portal.example.com', jwksUri: 'https://auth.portal.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [] };
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -105,5 +115,54 @@ describe('ContactAuthGuard (golden rules 3, 9, 10; ADR-0023): the paths after th
     expect(await once.canActivate(context)).toBe(true);
     expect(counting.findByProductKey).toHaveBeenCalledOnce();
     delete (request as Record<string, unknown>)['tasukeCustomerProduct'];
+  });
+
+  // ADR-0116 §2: the widget of a group sends `group-key` instead of `product-key`; the token is verified with the GROUP's keys and issuer only, the contact is
+  // resolved by (groupId, sub), and the actor is scoped to the group (no product).
+  describe('a customer of a product group (ADR-0116 §2)', () => {
+    it('verifies the token with the group\'s identity and leaves a CONTACT actor of the group, without a product', async () => {
+      request.headers = { 'group-key': GROUP, authorization: 'Bearer a.b.c' };
+      expect(await guard.canActivate(context)).toBe(true);
+      expect(request.tasukeContact).toEqual({ type: 'CONTACT', tenantId: OTHER_TENANT_ID, contactId: CONTACT, groupId: GROUP, companyScope: false });
+      expect(verified).toEqual([groupConfig]);
+      expect([lookups, groupLookups]).toEqual([0, 1]);
+      expect(resolveCalls).toMatchObject([{ actor: { type: 'SYSTEM', tenantId: OTHER_TENANT_ID }, systemUser: { groupId: GROUP, externalUserId: SECRET_USER } }]);
+      expect((resolveCalls[0] as { systemUser: object }).systemUser).not.toHaveProperty('productId');
+    });
+
+    it.each([
+      ['both keys at once', { 'product-key': PRODUCT, 'group-key': GROUP, authorization: 'Bearer a.b.c' }],
+      ['a group key that is not a key', { 'group-key': 'not a key!', authorization: 'Bearer a.b.c' }],
+      ['a group the directory does not know', { 'group-key': '00000000-0000-7000-8000-0000000000ef', authorization: 'Bearer a.b.c' }],
+    ])('answers the one generic 401 challenge for %s, with no actor', async (_, headers) => {
+      request.headers = headers;
+      const thrown = (await failure()) as DomainProblemException;
+      expect(thrown.domainError).toBeInstanceOf(CustomerAuthenticationFailedError);
+      expect(thrown.headers).toEqual({ 'WWW-Authenticate': 'Bearer' });
+      expect(request.tasukeContact).toBeUndefined();
+      expect(verified).toEqual([]);
+    });
+
+    it('asks the directory nothing when both keys are sent', async () => {
+      request.headers = { 'product-key': PRODUCT, 'group-key': GROUP, authorization: 'Bearer a.b.c' };
+      await failure();
+      expect([lookups, groupLookups]).toEqual([0, 0]);
+    });
+
+    it('answers the generic 401 for a group that never configured its customer identity', async () => {
+      groupConfig = null;
+      request.headers = { 'group-key': GROUP, authorization: 'Bearer a.b.c' };
+      expect(((await failure()) as DomainProblemException).domainError).toBeInstanceOf(CustomerAuthenticationFailedError);
+    });
+
+    it('uses the group the CORS middleware read for this request, without reading it again', async () => {
+      request.headers = { 'group-key': GROUP, authorization: 'Bearer a.b.c' };
+      const group = await lookup.findByGroupKey(GROUP);
+      groupLookups = 0;
+      Object.assign(request, { tasukeCustomerGroup: { groupKey: GROUP, group } });
+      expect(await guard.canActivate(context)).toBe(true);
+      expect(groupLookups).toBe(0);
+      delete (request as Record<string, unknown>)['tasukeCustomerGroup'];
+    });
   });
 });

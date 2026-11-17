@@ -1,5 +1,6 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
+import { isGroupContact } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
@@ -241,7 +242,8 @@ export class AddCustomerMessage {
     const ticket = loaded.unwrap();
     const viewer = this.access.viewerOf(command.actor, ticket);
     if (viewer.isNone()) return Err(new TicketNotFoundError());
-    if (viewer.unwrap() !== 'CONTACT' || command.actor.type !== 'CONTACT') return Err(new MessageNotAllowedError());
+    // A customer of a group's widget sees no ticket yet (`TicketAccessPolicy`, ADR-0116 §9), so it never gets this far; the check keeps it so if that changes alone.
+    if (viewer.unwrap() !== 'CONTACT' || command.actor.type !== 'CONTACT' || isGroupContact(command.actor)) return Err(new MessageNotAllowedError());
     const contact = { contactId: command.actor.contactId, productId: command.actor.productId };
     const files = this.customerFiles(command.attachmentIds, contact);
     if (files.isErr()) return files;

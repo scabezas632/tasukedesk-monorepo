@@ -216,6 +216,7 @@ import {
   ProductGroupNotFoundError,
 } from '../../../products/domain/product-group.errors.js';
 import { AliasTopicNotAvailableError } from '../../../products/application/group-alias.errors.js';
+import { TopicsRequireProductKeyError } from '../../../products/application/list-customer-topics.js';
 import { TicketNotInTriageError, TriageNotAllowedError } from '../../../ticketing/domain/triage.errors.js';
 
 import {
@@ -465,6 +466,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CompanyTagLimitReachedError, 422, 'Company tag limit reached'],
   [TopicParentArchivedError, 409, 'Topic parent archived'],
   [CustomerTopicsNotAllowedError, 403, 'Customer topics not allowed'],
+  [TopicsRequireProductKeyError, 422, 'Topics require a product key'],
   [CompanyNotFoundError, 404, 'Company not found'],
   [CompanySuggestionNotFoundError, 404, 'Company suggestion not found'],
   [InvalidCompanyDataError, 422, 'Invalid company data'],

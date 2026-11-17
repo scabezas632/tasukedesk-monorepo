@@ -4,15 +4,16 @@ import { DomainProblemException } from '../../../shared/infrastructure/http/prob
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import { ResolveContact } from '../../application/resolve-contact.js';
+import type { SystemUserClaims } from '../../application/resolve-contact.js';
 import type { CustomerIdentityLookup } from '../../application/ports/customer-identity.lookup.js';
-import type { CustomerTokenVerifier } from '../../application/ports/customer-token.verifier.js';
+import type { CustomerIdentityConfig, CustomerTokenVerifier } from '../../application/ports/customer-token.verifier.js';
 import { InvalidContactDataError } from '../../domain/contact.errors.js';
 import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } from '../../domain/customer-authentication.errors.js';
 import type { CustomerAuthenticationFailureReason } from '../../domain/customer-authentication.errors.js';
 import { CUSTOMER_IDENTITY_LOOKUP, CUSTOMER_TOKEN_VERIFIER } from '../../contacts.tokens.js';
-import { RESOLVED_CUSTOMER_PRODUCT } from './customer-cors.middleware.js';
-import type { ResolvedCustomerProduct } from './customer-cors.middleware.js';
-import { PRODUCT_KEY_HEADER } from './product-key.header.js';
+import { RESOLVED_CUSTOMER_GROUP, RESOLVED_CUSTOMER_PRODUCT } from './customer-cors.middleware.js';
+import type { ResolvedCustomerGroup, ResolvedCustomerProduct } from './customer-cors.middleware.js';
+import { GROUP_KEY_HEADER, PRODUCT_KEY_HEADER } from './product-key.header.js';
 
 /** The CONTACT `ActorRef` the guard leaves on the request (the framework request object is not typed here). */
 export type ContactActor = Extract<ActorRef, { type: 'CONTACT' }>;
@@ -25,6 +26,17 @@ interface AuthenticatedRequest {
   [CONTACT_ACTOR_KEY]?: ContactActor;
   /** The product the CORS middleware already read for a browser request (ADR-0044). */
   readonly [RESOLVED_CUSTOMER_PRODUCT]?: ResolvedCustomerProduct;
+  /** The group the CORS middleware already read for a browser request of a group's widget (ADR-0116 §2). */
+  readonly [RESOLVED_CUSTOMER_GROUP]?: ResolvedCustomerGroup;
+}
+
+/** Whose widget the request came through, once its key named something the directory knows: the scope of the actor and of the contact's identity. */
+type WidgetOwner = { readonly productId: string } | { readonly groupId: string };
+
+interface NamedWidget {
+  readonly tenantId: TenantId;
+  readonly owner: WidgetOwner;
+  readonly config: CustomerIdentityConfig | null;
 }
 
 /** RFC 9110 requires every 401 to challenge; RFC 6750: the bare scheme. */
@@ -33,8 +45,8 @@ const BEARER_CHALLENGE = { 'WWW-Authenticate': 'Bearer' } as const;
 /** RFC 6750 `b64token`: a JWT is base64url segments joined by dots. */
 const BEARER = /^Bearer ([A-Za-z0-9\-._~+/]+=*)$/i;
 
-/** What the widget's `product-key` looks like: short and plain, so nothing else is ever looked up or logged. */
-const PRODUCT_KEY = /^[A-Za-z0-9-]{1,64}$/;
+/** What the widget's `product-key` (and a group's `group-key`, ADR-0116 §2) looks like: short and plain, so nothing else is ever looked up or logged. */
+const WIDGET_KEY = /^[A-Za-z0-9-]{1,64}$/;
 
 /** The actor of the authentication itself: the contact does not exist yet when the token is verified, so it cannot be the actor of its own creation. */
 const authenticationIn = (tenantId: TenantId): ActorRef => ({ type: 'SYSTEM', tenantId, reason: 'contact-authentication' });
@@ -43,7 +55,9 @@ const authenticationIn = (tenantId: TenantId): ActorRef => ({ type: 'SYSTEM', te
  * Authenticates a customer (golden rules 3, 9, 10; ADR-0023). The widget names its product with `product-key`; the bearer token
  * is verified ONLY with that product's keys and issuer, with the audience `tasuke-contact` (agent tokens and staff provider
  * tokens fail here), and the `ContactResolver` turns its claims into a contact, creating or updating it when needed. The
- * result is the CONTACT `ActorRef` { tenantId, contactId, productId, companyScope }, in the tenant of its product (the global directory, ADR-0030). It only authenticates: authorization stays in
+ * result is the CONTACT `ActorRef` { tenantId, contactId, productId, companyScope }, in the tenant of its product (the global directory, ADR-0030). The widget of a product
+ * group (ADR-0116 §2) names the group with `group-key` instead: the token is verified with the GROUP's keys and issuer, the contact is resolved by `(groupId, sub)`, and the
+ * actor carries the `groupId` and no product. A request with both keys is the generic 401. It only authenticates: authorization stays in
  * the use case policies, and a customer only ever sees their own tickets (or their company's, with `companyScope`).
  *
  * Every authentication failure is the same 401 problem (with a `Bearer` challenge): the caller cannot tell a bad token from
@@ -64,18 +78,20 @@ export class ContactAuthGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const productKey = request.headers[PRODUCT_KEY_HEADER.toLowerCase()];
-    if (typeof productKey !== 'string' || !PRODUCT_KEY.test(productKey)) return this.reject('INVALID_PRODUCT_KEY');
+    const groupKey = request.headers[GROUP_KEY_HEADER.toLowerCase()];
+    // ADR-0116 §2: a widget is a product's or a group's, never both: a request with the two keys is refused before anything is read.
+    if (productKey !== undefined && groupKey !== undefined) return this.reject('CONFLICTING_KEYS');
+    if (groupKey !== undefined && (typeof groupKey !== 'string' || !WIDGET_KEY.test(groupKey))) return this.reject('INVALID_GROUP_KEY');
+    if (groupKey === undefined && (typeof productKey !== 'string' || !WIDGET_KEY.test(productKey))) return this.reject('INVALID_PRODUCT_KEY');
     const header = request.headers['authorization'];
     const token = typeof header === 'string' ? BEARER.exec(header)?.[1] : undefined;
     if (token === undefined) return this.reject('MISSING_CREDENTIALS');
 
-    // ADR-0030 §3: the product key names the tenant through the global directory, which the lookup stamps before it reads the product; the contact is
+    // ADR-0030 §3: the key names the tenant through the global directory, which the lookup stamps before it reads the product (or the group); the contact is
     // then resolved in it. A key the directory does not know is the same 401 as any other failure.
-    const readByCors = request[RESOLVED_CUSTOMER_PRODUCT];
-    const product = readByCors?.productKey === productKey ? readByCors.product : await this.products.findByProductKey(productKey);
-    if (product.isNone()) return this.reject('UNKNOWN_PRODUCT');
-    const { tenantId, productId, config } = product.unwrap();
-    if (config === null) return this.reject('PRODUCT_NOT_CONFIGURED');
+    const named = typeof groupKey === 'string' ? await this.groupNamed(request, groupKey) : await this.productNamed(request, productKey as string);
+    const { tenantId, owner, config } = named;
+    if (config === null) return this.reject('productId' in owner ? 'PRODUCT_NOT_CONFIGURED' : 'GROUP_NOT_CONFIGURED');
 
     const verified = await this.tokens.verify(token, config);
     if (verified.isErr()) {
@@ -88,16 +104,14 @@ export class ContactAuthGuard implements CanActivate {
     }
     const claims = verified.unwrap();
 
-    const resolved = await this.resolveContact.execute({
-      actor: authenticationIn(tenantId),
-      systemUser: {
-        productId,
-        externalUserId: claims.externalUserId,
-        email: claims.email,
-        displayName: claims.displayName,
-        ...(claims.companyName === undefined ? {} : { companyName: claims.companyName }),
-      },
-    });
+    const person = {
+      externalUserId: claims.externalUserId,
+      email: claims.email,
+      displayName: claims.displayName,
+      ...(claims.companyName === undefined ? {} : { companyName: claims.companyName }),
+    };
+    const systemUser: SystemUserClaims = 'productId' in owner ? { productId: owner.productId, ...person } : { groupId: owner.groupId, ...person };
+    const resolved = await this.resolveContact.execute({ actor: authenticationIn(tenantId), systemUser });
     if (resolved.isErr()) {
       const error = resolved.unwrapErr();
       if (error instanceof InvalidContactDataError) return this.reject('INVALID_CLAIMS'); // claims a contact cannot be made of
@@ -106,9 +120,29 @@ export class ContactAuthGuard implements CanActivate {
       throw new DomainProblemException(error);
     }
     const { contactId, companyId } = resolved.unwrap();
-    // The scope is the product's word AND a company to scope to: a company-wide view of nothing is no view at all.
-    request[CONTACT_ACTOR_KEY] = { type: 'CONTACT', tenantId, contactId, productId, companyScope: claims.companyScope && companyId !== null };
+    // The scope is the token's word AND a company to scope to: a company-wide view of nothing is no view at all.
+    const companyScope = claims.companyScope && companyId !== null;
+    request[CONTACT_ACTOR_KEY] = 'productId' in owner
+      ? { type: 'CONTACT', tenantId, contactId, productId: owner.productId, companyScope }
+      : { type: 'CONTACT', tenantId, contactId, groupId: owner.groupId, companyScope };
     return true;
+  }
+
+  private async productNamed(request: AuthenticatedRequest, productKey: string): Promise<NamedWidget> {
+    const readByCors = request[RESOLVED_CUSTOMER_PRODUCT];
+    const product = readByCors?.productKey === productKey ? readByCors.product : await this.products.findByProductKey(productKey);
+    if (product.isNone()) return this.reject('UNKNOWN_PRODUCT');
+    const { tenantId, productId, config } = product.unwrap();
+    return { tenantId, owner: { productId }, config };
+  }
+
+  /** ADR-0116 §2: the group a `group-key` names, read by the CORS middleware for a browser request or here; the token is verified with the group's identity only. */
+  private async groupNamed(request: AuthenticatedRequest, groupKey: string): Promise<NamedWidget> {
+    const readByCors = request[RESOLVED_CUSTOMER_GROUP];
+    const group = readByCors?.groupKey === groupKey ? readByCors.group : await this.products.findByGroupKey(groupKey);
+    if (group.isNone()) return this.reject('UNKNOWN_GROUP');
+    const { tenantId, groupId, config } = group.unwrap();
+    return { tenantId, owner: { groupId }, config };
   }
 
   private reject(reason: CustomerAuthenticationFailureReason): never {

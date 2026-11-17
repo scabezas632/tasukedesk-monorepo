@@ -299,8 +299,9 @@ class ProductsHandlerRegistration implements OnModuleInit {
     { provide: PRODUCT_EXISTENCE_DIRECTORY, useFactory: (products: ProductRepository) => new ProductExistenceDirectory(products), inject: [PRODUCT_REPOSITORY] },
     {
       provide: CUSTOMER_IDENTITY_DIRECTORY,
-      useFactory: (products: ProductRepository, directory: GlobalDirectory, tenants: TenantResolver) => new CustomerIdentityDirectory(products, directory, tenants),
-      inject: [PRODUCT_REPOSITORY, GLOBAL_DIRECTORY, TENANT_RESOLVER],
+      useFactory: (products: ProductRepository, directory: GlobalDirectory, tenants: TenantResolver, groups: ProductGroupRepository) =>
+        new CustomerIdentityDirectory(products, directory, tenants, { groups, origins: directory, tenants }),
+      inject: [PRODUCT_REPOSITORY, GLOBAL_DIRECTORY, TENANT_RESOLVER, PRODUCT_GROUP_REPOSITORY],
     },
     { provide: ProductCreationPolicy, useFactory: () => new ProductCreationPolicy() },
     { provide: TeamAdministrationPolicy, useFactory: () => new TeamAdministrationPolicy() },
