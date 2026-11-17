@@ -204,6 +204,17 @@ import {
   TeamNotFoundError,
   TeamOwnsTicketsError,
 } from '../../../products/domain/team.errors.js';
+import {
+  AliasLabelTakenError,
+  AliasLimitReachedError,
+  AliasNotFoundError,
+  AliasProductNotInGroupError,
+  InvalidProductGroupDataError,
+  ProductGroupMemberAlreadyExistsError,
+  ProductGroupMemberLimitReachedError,
+  ProductGroupMemberNotFoundError,
+  ProductGroupNotFoundError,
+} from '../../../products/domain/product-group.errors.js';
 import { TicketNotInTriageError, TriageNotAllowedError } from '../../../ticketing/domain/triage.errors.js';
 
 import {
@@ -413,6 +424,16 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [TeamMemberAlreadyExistsError, 409, 'Team member already exists'],
   [TeamMemberNotFoundError, 404, 'Team member not found'],
   [MemberNotInProductError, 422, 'Member not in product'],
+  // ADR-0116: product groups and their aliases.
+  [ProductGroupNotFoundError, 404, 'Product group not found'],
+  [InvalidProductGroupDataError, 422, 'Invalid product group data'],
+  [ProductGroupMemberAlreadyExistsError, 409, 'Product group member already exists'],
+  [ProductGroupMemberNotFoundError, 404, 'Product group member not found'],
+  [ProductGroupMemberLimitReachedError, 409, 'Product group member limit reached'],
+  [AliasProductNotInGroupError, 422, 'Alias product not in group'],
+  [AliasLabelTakenError, 409, 'Alias label taken'],
+  [AliasNotFoundError, 404, 'Alias not found'],
+  [AliasLimitReachedError, 409, 'Alias limit reached'],
   [StatusNotFoundError, 404, 'Status not found'],
   [InvalidStatusDataError, 422, 'Invalid status data'],
   [StatusNameTakenError, 409, 'Status name taken'],
