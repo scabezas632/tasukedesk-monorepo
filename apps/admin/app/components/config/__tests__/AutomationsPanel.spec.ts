@@ -89,6 +89,14 @@ describe('a row of the list', () => {
     wrapper.unmount();
   });
 
+  it('warns on a rule left without actions, which does nothing even when turned on (ADR-0114)', () => {
+    const { wrapper } = make(undefined, { rules: [{ ...rule, enabled: false, actions: [] }, second] });
+    const [empty, full] = wrapper.findAll('[data-part="automation-rule"]');
+    expect(empty!.get('[data-part="automation-no-actions"]').text()).toBe(es.config.automations.noActions);
+    expect(full!.find('[data-part="automation-no-actions"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('holds the rare actions in a menu named for the rule, closed until it is asked for', async () => {
     const { wrapper } = make();
     expect(wrapper.find('[data-part="automation-runs"]').exists()).toBe(false);

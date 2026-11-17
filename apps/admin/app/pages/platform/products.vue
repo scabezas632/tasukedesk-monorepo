@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import type { ProductUsages } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import ProductsPanel from '../../components/platform/ProductsPanel.vue';
 import { runConfigAction } from '../../utils/config-actions';
@@ -31,9 +32,14 @@ const screen = computed(() =>
 );
 const retry = (): Promise<unknown> => Promise.all([me.refresh(), catalog.refresh()]);
 
+const loadUsages = (productId: string) => api<ProductUsages>(`/api/products/${encodeURIComponent(productId)}/usages`);
+
 const create = (input: NewProduct) => createProduct((url, options) => api(url, options as never), input);
 
-/** Renaming a product (only its name, ADR-0018): the list and the products of the workspace (the selector, the screen titles) are read again so the new name shows everywhere. */
+/**
+ * Renaming a product (only its name, ADR-0018), deactivating, reactivating and deleting it (ADR-0114): the list and the products of the workspace (the selector, the screen titles) are
+ * read again so the change shows everywhere.
+ */
 const submit = (action: ConfigAction) =>
   runConfigAction(action, {
     api: (url, options) => api(url, options as never),
@@ -72,6 +78,7 @@ async function onCreated(product: { readonly id: string; readonly ownerMembershi
       :products="catalog.data.value?.items ?? []"
       :create-product="create"
       :submit="submit"
+      :load-usages="loadUsages"
       @created="onCreated"
     />
   </ConfigPage>

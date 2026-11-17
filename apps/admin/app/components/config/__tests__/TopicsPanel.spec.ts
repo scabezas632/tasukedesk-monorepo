@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
-import type { Topic } from '@tasuke/sdk';
+import type { Topic, TopicUsages } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import type { ConfigAction, ConfigOutcome } from '../../../utils/config-actions';
 import TopicsPanel from '../TopicsPanel.vue';
@@ -13,8 +13,19 @@ const topics: Topic[] = [
 ];
 const ok: ConfigOutcome = { ok: true };
 
-function make(list: Topic[] = topics, submit: (action: ConfigAction) => Promise<ConfigOutcome> = vi.fn(() => Promise.resolve(ok))) {
-  const wrapper = mount(TopicsPanel, { props: { productId: 'p', topics: list, submit }, attachTo: document.body });
+const usagesOf = (topicId: string, tickets = 0): TopicUsages => ({
+  topicId,
+  productId: 'p',
+  tickets: { count: tickets, capped: false },
+  children: [],
+  cannedResponses: [],
+  personalCannedResponses: 0,
+  automationRules: [],
+  excludedFromSatisfactionSurvey: false,
+});
+
+function make(list: Topic[] = topics, submit: (action: ConfigAction) => Promise<ConfigOutcome> = vi.fn(() => Promise.resolve(ok)), loadUsages = vi.fn((topicId: string) => Promise.resolve(usagesOf(topicId)))) {
+  const wrapper = mount(TopicsPanel, { props: { productId: 'p', topics: list, submit, loadUsages }, attachTo: document.body });
   return { wrapper, submit: submit as ReturnType<typeof vi.fn> };
 }
 type W = ReturnType<typeof make>['wrapper'];
@@ -41,13 +52,13 @@ describe('the topics of a product', () => {
     wrapper.unmount();
   });
 
-  it('keeps adding a subtopic in sight on an active topic and puts rename, move and archive (last) in a menu named for it; an archived one only comes back (restore)', async () => {
+  it('keeps adding a subtopic in sight on an active topic and puts rename, move, archive and delete (last) in a menu named for it; an archived one comes back (restore) or is deleted', async () => {
     const { wrapper } = make();
     const parts = (name: string) => row(wrapper, name).findAll('button').map((button) => button.attributes('data-part'));
     expect(parts('Acceso')).toEqual(['add-child', 'row-menu']);
     expect(row(wrapper, 'Acceso').get('[data-part="row-menu"]').attributes('aria-label')).toBe('Más acciones de Acceso');
-    expect(await menuItems(row(wrapper, 'Acceso'))).toEqual(['rename', 'move', 'archive']);
-    expect(parts('Antiguo')).toEqual(['restore']);
+    expect(await menuItems(row(wrapper, 'Acceso'))).toEqual(['rename', 'move', 'archive', 'delete']);
+    expect(parts('Antiguo')).toEqual(['restore', 'delete']);
     wrapper.unmount();
   });
 
@@ -260,7 +271,7 @@ describe('the tree of topics', () => {
   it('keeps renaming in sight on a third-level topic, where there is no subtopic to add', async () => {
     const { wrapper } = make(tree);
     expect(row(wrapper, 'Android').findAll('button').map((button) => button.attributes('data-part'))).toEqual(['rename', 'row-menu']);
-    expect(await menuItems(row(wrapper, 'Android'))).toEqual(['move', 'archive']);
+    expect(await menuItems(row(wrapper, 'Android'))).toEqual(['move', 'archive', 'delete']);
     wrapper.unmount();
   });
 
@@ -352,6 +363,27 @@ describe('the name field', () => {
     const { wrapper } = make();
     await wrapper.get('[data-part="new-topic"]').trigger('click');
     expect(dialogOf(wrapper, 'Nuevo tema').get('input').attributes('maxlength')).toBeUndefined();
+    wrapper.unmount();
+  });
+});
+
+describe('deleting a topic (ADR-0114 §2)', () => {
+  it('opens the deletion of an active or archived topic, which reads where it is used', async () => {
+    const loadUsages = vi.fn((topicId: string) => Promise.resolve(usagesOf(topicId)));
+    const { wrapper } = make(topics, undefined, loadUsages);
+    await act(row(wrapper, 'Antiguo'), 'delete');
+    expect(loadUsages).toHaveBeenCalledWith('tp3');
+    expect(dialogOf(wrapper, 'Eliminar Antiguo').find('[data-part="topic-delete"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('goes on to archive an active topic that tickets have', async () => {
+    const { wrapper } = make(topics, undefined, vi.fn((topicId: string) => Promise.resolve(usagesOf(topicId, 2))));
+    await act(row(wrapper, 'Acceso'), 'delete');
+    await dialogOf(wrapper, 'Eliminar Acceso').get('[data-part="archive"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="topic-delete"]').exists()).toBe(false);
+    expect(dialogOf(wrapper, 'Archivar Acceso').element.open).toBe(true);
     wrapper.unmount();
   });
 });

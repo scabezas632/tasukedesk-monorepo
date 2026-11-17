@@ -2,7 +2,9 @@
 import { computed, ref } from 'vue';
 import type { TriageProductList, TriageTicketView } from '@tasuke/sdk';
 import { formatDateTime } from '../../utils/format';
+import { ticketLinkMarks } from '../../utils/ticket-links';
 import LinkedText from '../tickets/LinkedText.vue';
+import TicketLinkMarks from '../tickets/TicketLinkMarks.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
@@ -47,6 +49,12 @@ function discard(): void {
       <h1 class="ticket__subject">
         {{ ticket.subject ?? ticket.excerpt }}
       </h1>
+      <!-- ADR-0114 §4: the ticket of an inactive product this one answers, a link only when the agent may open it. -->
+      <TicketLinkMarks
+        class="ticket__muted"
+        :marks="ticketLinkMarks(ticket)"
+        :label="t('tickets.links.label')"
+      />
       <p class="ticket__muted">
         {{ t('triageQueue.requester') }}: {{ ticket.contact.displayName }} · {{ t('triageQueue.received', { date: formatDateTime(ticket.createdAt, locale) }) }}
       </p>

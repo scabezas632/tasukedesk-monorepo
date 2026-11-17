@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { Topic } from '@tasuke/sdk';
+import type { Topic, TopicUsages } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import { cleanName } from '../../utils/product-config';
@@ -14,13 +14,14 @@ import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiState from '../ui/UiState.vue';
 import ConfigDialog from './ConfigDialog.vue';
+import TopicDeleteDialog from './TopicDeleteDialog.vue';
 
 /**
  * The topics of the product as a tree of up to three levels (ADR-0042): each topic under its parent, indented by its level, active ones first. A topic gets subtopics, is renamed,
- * moved with its subtree, archived (never deleted: tickets keep pointing at it) and restored. The panel only offers what can work (no fourth level, no archiving over active
- * subtopics); the API decides, and its refusals are said in words.
+ * moved with its subtree, archived and restored, and deleted when no ticket has it and it has no subtopics (ADR-0114 §2: the dialog reads where it is used first). The panel only
+ * offers what can work (no fourth level, no archiving over active subtopics); the API decides, and its refusals are said in words.
  */
-const props = defineProps<{ productId: string; topics: readonly Topic[]; submit: SubmitAction }>();
+const props = defineProps<{ productId: string; topics: readonly Topic[]; submit: SubmitAction; loadUsages: (topicId: string) => Promise<TopicUsages> }>();
 const { t } = useI18n();
 
 const rows = computed(() => topicRows(props.topics));
@@ -104,6 +105,14 @@ async function archive(): Promise<void> {
   const row = archiving.value;
   if (row === undefined || row.activeChildren > 0) return;
   if (await archiveAction.run({ kind: 'topic.archive', topicId: row.topic.id })) archiving.value = undefined;
+}
+
+// Deleting (ADR-0114 §2): a topic that tickets have can be archived instead, from the same dialog.
+const deleting = ref<Topic>();
+function archiveInstead(topic: Topic): void {
+  deleting.value = undefined;
+  const row = rows.value.find((candidate) => candidate.topic.id === topic.id);
+  if (row !== undefined) openArchive(row);
 }
 
 // Restoring.
@@ -267,18 +276,33 @@ async function restore(): Promise<void> {
                       >
                         {{ t('config.topics.archive') }}
                       </UiButton>
+                      <UiButton
+                        variant="quiet"
+                        data-part="delete"
+                        @click="choose(() => (deleting = row.topic))"
+                      >
+                        {{ t('config.topics.delete') }}
+                      </UiButton>
                     </div>
                   </template>
                 </UiMenu>
               </template>
-              <UiButton
-                v-else
-                variant="quiet"
-                data-part="restore"
-                @click="openRestore(row.topic)"
-              >
-                {{ t('config.topics.restore') }}
-              </UiButton>
+              <template v-else>
+                <UiButton
+                  variant="quiet"
+                  data-part="restore"
+                  @click="openRestore(row.topic)"
+                >
+                  {{ t('config.topics.restore') }}
+                </UiButton>
+                <UiButton
+                  variant="quiet"
+                  data-part="delete"
+                  @click="deleting = row.topic"
+                >
+                  {{ t('config.topics.delete') }}
+                </UiButton>
+              </template>
             </div>
           </td>
         </tr>
@@ -371,6 +395,14 @@ async function restore(): Promise<void> {
         {{ t('config.topics.activeChildren', { count: archiving?.activeChildren ?? 0 }) }}
       </UiNotice>
     </ConfigDialog>
+
+    <TopicDeleteDialog
+      :topic="deleting"
+      :load-usages="loadUsages"
+      :submit="submit"
+      @close="deleting = undefined"
+      @archive="archiveInstead"
+    />
 
     <ConfigDialog
       :open="restoring !== undefined"

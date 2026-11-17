@@ -36,6 +36,19 @@ describe('a ticket in triage', () => {
     expect(wrapper.text()).not.toMatch(/Responder/);
   });
 
+  it('names the ticket of an inactive product it answers, linked when the agent may open it and as a plain number otherwise (ADR-0114)', () => {
+    const linked = mount(TriageTicketPanel, {
+      props: { ticket: { ...ticket, origin: { kind: 'INACTIVE_PRODUCT_REPLY' as const, number: 'IBU-1042', ticketId: 'tk1' } }, products, classifying: false, discarding: false } as never,
+      global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } },
+    });
+    expect(linked.get('[data-part="ticket-link"]').text()).toBe('Respuesta a IBU-1042');
+    expect(linked.get('[data-part="ticket-link"] a').attributes('href')).toBe('/inbox/tk1');
+    const plain = mountPanel({ ticket: { ...ticket, origin: { kind: 'INACTIVE_PRODUCT_REPLY' as const, number: 'IBU-1042', ticketId: null } } });
+    expect(plain.get('[data-part="ticket-link"]').text()).toBe('Respuesta a IBU-1042');
+    expect(plain.find('[data-part="ticket-link"] a').exists()).toBe(false);
+    expect(mountPanel().find('[data-part="ticket-link"]').exists()).toBe(false);
+  });
+
   it('assigns it to the product chosen, and only once one is chosen', async () => {
     const wrapper = mountPanel();
     const form = wrapper.get('[data-part="classify"]');
