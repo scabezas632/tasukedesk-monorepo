@@ -1,6 +1,6 @@
 import { computed, onMounted, watch } from 'vue';
 import type { Ref } from 'vue';
-import type { AgentMe, Product } from '@tasuke/sdk';
+import type { AgentMe, Me, Product } from '@tasuke/sdk';
 import { administersProduct, BUILT_ENTRIES, isView, memberOfProduct, navigationSections } from '../utils/navigation';
 import type { ProductRef, ProductRole } from '../utils/navigation';
 import { productInUse, requestedProduct, withoutRequestedProduct } from '../utils/product-address';
@@ -13,8 +13,8 @@ import { productInUse, requestedProduct, withoutRequestedProduct } from '../util
 export function useWorkspace() {
   const api = useApi();
   const route = useRoute();
-  const me = useFetch('/api/me', { key: 'me', $fetch: api });
-  const products = useFetch('/api/products', { key: 'products', $fetch: api });
+  const me = useFetch<Me>('/api/me', { key: 'me', $fetch: api });
+  const products = useFetch<{ items: Product[] }>('/api/products', { key: 'products', $fetch: api });
   // S9: what the BFF says of this panel; a self-hosted installation (single mode) has its «Instalación» page (ADR-0052 §5). Shared with the pages that ask it, by its key.
   const organization = useFetch('/api/organization', { key: 'panel-organization', $fetch: api });
   const selfHosted = computed(() => (organization.data.value as { mode?: unknown } | null | undefined)?.mode === 'SINGLE');
