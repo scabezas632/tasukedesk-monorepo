@@ -11,8 +11,19 @@ import { fromBinary, toBinary } from '../persistence/uuid-binary.js';
 import type { Binary } from '../persistence/uuid-binary.js';
 import type { TenantContext } from '../tenancy/tenant-context.js';
 import { DIRECTORY_COLLECTIONS } from './directory.schema.js';
-import type { DirectoryModels } from './directory.schema.js';
-import type { AgentIdentitiesRecording, DirectoryAgentIdentities, DirectoryApiKeyEntry, DirectoryOrganization, DirectoryProductEntry, DirectoryTenantStatus, GlobalDirectory, ProductRecording } from './global-directory.js';
+import type { CustomerIssuerDoc, DirectoryModels } from './directory.schema.js';
+import type {
+  AgentIdentitiesRecording,
+  DirectoryAgentIdentities,
+  DirectoryApiKeyEntry,
+  DirectoryOrganization,
+  DirectoryProductEntry,
+  DirectoryProductGroupEntry,
+  DirectoryTenantStatus,
+  GlobalDirectory,
+  ProductGroupRecording,
+  ProductRecording,
+} from './global-directory.js';
 
 /** A tenant slug is a DNS label (ADR-0030 §7). */
 const MAX_SLUG = 63;
@@ -21,6 +32,22 @@ const MAX_SLUG = 63;
 const MAX_UPSERT_ATTEMPTS = 3;
 
 const tenantOf = (doc: { tenantId: Binary } | null): Option<TenantId> => (doc === null ? None : Some(TenantId(fromBinary(doc.tenantId))));
+
+const uuidOf = (binary: Binary | undefined): string | undefined => (binary === undefined ? undefined : fromBinary(binary));
+
+type IssuerHolder = Pick<CustomerIssuerDoc, 'ownerKind' | 'productId' | 'groupId'>;
+const ISSUER_HOLDER = { ownerKind: 1, productId: 1, groupId: 1 } as const;
+const productOwner = (productId: string): string => `PRODUCT:${productId}`;
+const groupOwner = (groupId: string): string => `GROUP:${groupId}`;
+
+/**
+ * The owner of a stored issuer, as one text (ADR-0116 §1). A document stored before groups has a product id and no owner kind: it is the product's. One that names
+ * no owner of its kind is nobody's that could ask, so it is never handed over (fails closed).
+ */
+const issuerOwnerOf = (holder: IssuerHolder): string => {
+  if (holder.ownerKind === 'GROUP') return holder.groupId === undefined ? 'GROUP:?' : groupOwner(fromBinary(holder.groupId));
+  return holder.productId === undefined ? 'PRODUCT:?' : productOwner(fromBinary(holder.productId));
+};
 
 /** The key of an agent identity: the tenant first (Q1), as JSON so that no provider or subject can be read as another. */
 const identityKey = (tenantId: TenantId, provider: string, subject: string): string => JSON.stringify([tenantId, provider, subject]);
@@ -50,6 +77,11 @@ export class MongoGlobalDirectory implements GlobalDirectory {
   async tenantOfProduct(productId: string): Promise<Option<TenantId>> {
     if (!isCanonicalUuid(productId)) return None; // a BSON UUID would throw on it
     return tenantOf(await this.models.products.findById(toBinary(productId), { tenantId: 1 }).lean<{ tenantId: Binary }>().exec());
+  }
+
+  async tenantOfGroup(groupId: string): Promise<Option<TenantId>> {
+    if (!isCanonicalUuid(groupId)) return None; // a BSON UUID would throw on it
+    return tenantOf(await this.models.productGroups.findById(toBinary(groupId), { tenantId: 1 }).lean<{ tenantId: Binary }>().exec());
   }
 
   async tenantOfApiKey(secretHash: string): Promise<Option<TenantId>> {
@@ -96,7 +128,15 @@ export class MongoGlobalDirectory implements GlobalDirectory {
 
   async anyActiveProductAllows(origin: string): Promise<boolean> {
     // Only a product of an ACTIVE organization counts (F84): its requests would be refused anyway. A status read as stored, anything but ACTIVE fails closed.
-    const owners = (await this.models.products.distinct('tenantId', { allowedOrigins: origin, active: true }).exec());
+    return this.anyActiveTenantOf(await this.models.products.distinct('tenantId', { allowedOrigins: origin, active: true }).exec());
+  }
+
+  async anyGroupAllows(origin: string): Promise<boolean> {
+    // As for products (F84): only a group of an ACTIVE organization counts.
+    return this.anyActiveTenantOf(await this.models.productGroups.distinct('tenantId', { allowedOrigins: origin }).exec());
+  }
+
+  private async anyActiveTenantOf(owners: unknown[]): Promise<boolean> {
     if (owners.length === 0) return false;
     return (await this.connection.collection(DIRECTORY_COLLECTIONS.tenants).findOne({ _id: { $in: owners as never[] }, status: 'ACTIVE' }, { projection: { _id: 1 } })) !== null;
   }
@@ -105,36 +145,74 @@ export class MongoGlobalDirectory implements GlobalDirectory {
     const tenantId = toBinary(this.tenants.current());
     const productId = toBinary(entry.productId);
     // The issuer's owner is checked before any write (F20), so a refusal leaves the directory as it was even without a unit of work.
-    if (entry.issuer !== null) {
-      const holder = await this.models.customerIssuers.findById(entry.issuer, { productId: 1 }).lean<{ productId: Binary }>().exec();
-      if (holder !== null && fromBinary(holder.productId) !== entry.productId) return 'ISSUER_TAKEN';
-    }
+    if (await this.issuerHeldByOther(entry.issuer, productOwner(entry.productId))) return 'ISSUER_TAKEN';
     const product = await this.upsertKey(
       () => this.models.products.updateOne({ _id: productId, tenantId }, { $set: { active: entry.active, allowedOrigins: [...entry.allowedOrigins] } }, { upsert: true }).exec(),
-      async () => (await this.models.products.findById(productId, { tenantId: 1 }).session(null).lean<{ tenantId: Binary }>().exec())?.tenantId,
-      tenantId,
+      async () => uuidOf((await this.models.products.findById(productId, { tenantId: 1 }).session(null).lean<{ tenantId: Binary }>().exec())?.tenantId),
+      fromBinary(tenantId),
     );
     if (product === 'OTHER_OWNER') throw new TenantIsolationError('A product of another tenant cannot be recorded in this one');
     if (entry.issuer !== null) {
-      const issuer = entry.issuer;
-      // Matches only this product's own entry: an issuer held by another product makes the upsert insert a second `_id`, which the store refuses.
-      const recorded = await this.upsertKey(
-        () => this.models.customerIssuers.updateOne({ _id: issuer, productId }, { $set: { tenantId } }, { upsert: true }).exec(),
-        async () => (await this.models.customerIssuers.findById(issuer, { productId: 1 }).session(null).lean<{ productId: Binary }>().exec())?.productId,
-        productId,
-      );
+      // Matches only this product's own entry (never a group's, whose kind is GROUP): an issuer held by another owner makes the upsert insert a second `_id`,
+      // which the store refuses.
+      const recorded = await this.upsertIssuer(entry.issuer, { productId, ownerKind: { $ne: 'GROUP' } }, { tenantId, ownerKind: 'PRODUCT' }, productOwner(entry.productId));
       if (recorded === 'OTHER_OWNER') return 'ISSUER_TAKEN'; // taken by a concurrent writer after the check: only the unit of work undoes the product entry
     }
     await this.models.customerIssuers.deleteMany({ productId, ...(entry.issuer === null ? {} : { _id: { $ne: entry.issuer } }) }).exec(); // the issuer it stopped using is free again
     return 'RECORDED';
   }
 
+  async recordGroup(entry: DirectoryProductGroupEntry): Promise<ProductGroupRecording> {
+    const tenantId = toBinary(this.tenants.current());
+    const groupId = toBinary(entry.groupId);
+    // As for a product (F20): the issuer's owner is checked before any write, of products and groups alike (ADR-0116 §1).
+    if (await this.issuerHeldByOther(entry.issuer, groupOwner(entry.groupId))) return 'ISSUER_TAKEN';
+    const recordedGroup = await this.upsertKey(
+      () => this.models.productGroups.updateOne({ _id: groupId, tenantId }, { $set: { allowedOrigins: [...entry.allowedOrigins] } }, { upsert: true }).exec(),
+      async () => uuidOf((await this.models.productGroups.findById(groupId, { tenantId: 1 }).session(null).lean<{ tenantId: Binary }>().exec())?.tenantId),
+      fromBinary(tenantId),
+    );
+    if (recordedGroup === 'OTHER_OWNER') throw new TenantIsolationError('A product group of another tenant cannot be recorded in this one');
+    if (entry.issuer !== null) {
+      // Matches only this group's own entry: an issuer held by a product or another group makes the upsert insert a second `_id`, which the store refuses.
+      const recorded = await this.upsertIssuer(entry.issuer, { ownerKind: 'GROUP', groupId }, { tenantId }, groupOwner(entry.groupId));
+      if (recorded === 'OTHER_OWNER') return 'ISSUER_TAKEN'; // taken by a concurrent writer after the check: only the unit of work undoes the group entry
+    }
+    await this.models.customerIssuers.deleteMany({ ownerKind: 'GROUP', groupId, ...(entry.issuer === null ? {} : { _id: { $ne: entry.issuer } }) }).exec(); // the issuer it stopped using is free again
+    return 'RECORDED';
+  }
+
+  async forgetGroup(groupId: string): Promise<void> {
+    const [tenantId, group] = [toBinary(this.tenants.current()), toBinary(groupId)];
+    await this.models.productGroups.deleteOne({ _id: group, tenantId }).exec();
+    await this.models.customerIssuers.deleteMany({ ownerKind: 'GROUP', groupId: group, tenantId }).exec();
+  }
+
+  /** Whether an owner other than `owner` (a product or a group, of any tenant) holds `issuer` now. */
+  private async issuerHeldByOther(issuer: string | null, owner: string): Promise<boolean> {
+    if (issuer === null) return false;
+    const holder = await this.models.customerIssuers.findById(issuer, ISSUER_HOLDER).lean<IssuerHolder>().exec();
+    return holder !== null && issuerOwnerOf(holder) !== owner;
+  }
+
+  /** The issuer upserted on a filter that names its owner, so it never takes over another owner's entry. */
+  private upsertIssuer(issuer: string, ownedBy: Record<string, unknown>, set: Record<string, unknown>, owner: string): Promise<'WRITTEN' | 'OTHER_OWNER'> {
+    return this.upsertKey(
+      () => this.models.customerIssuers.updateOne({ _id: issuer, ...ownedBy }, { $set: set }, { upsert: true }).exec(),
+      async () => {
+        const holder = await this.models.customerIssuers.findById(issuer, ISSUER_HOLDER).session(null).lean<IssuerHolder>().exec();
+        return holder === null ? undefined : issuerOwnerOf(holder);
+      },
+      owner,
+    );
+  }
+
   async recordApiKey(entry: DirectoryApiKeyEntry): Promise<void> {
     const tenantId = toBinary(this.tenants.current());
     const recorded = await this.upsertKey(
       () => this.models.apiKeys.updateOne({ _id: entry.secretHash, tenantId }, { $set: { apiKeyId: toBinary(entry.apiKeyId) } }, { upsert: true }).exec(),
-      async () => (await this.models.apiKeys.findById(entry.secretHash, { tenantId: 1 }).session(null).lean<{ tenantId: Binary }>().exec())?.tenantId,
-      tenantId,
+      async () => uuidOf((await this.models.apiKeys.findById(entry.secretHash, { tenantId: 1 }).session(null).lean<{ tenantId: Binary }>().exec())?.tenantId),
+      fromBinary(tenantId),
     );
     if (recorded === 'OTHER_OWNER') throw new TenantIsolationError('An API key of another tenant cannot be recorded in this one');
   }
@@ -164,8 +242,8 @@ export class MongoGlobalDirectory implements GlobalDirectory {
       const key = identityKey(tenant, provider, subject);
       const recorded = await this.upsertKey(
         () => this.models.agentIdentities.updateOne({ _id: key, agentId }, { $set: { tenantId, provider, subject } }, { upsert: true }).exec(),
-        async () => (await this.models.agentIdentities.findById(key, { agentId: 1 }).session(null).lean<{ agentId: Binary }>().exec())?.agentId,
-        agentId,
+        async () => uuidOf((await this.models.agentIdentities.findById(key, { agentId: 1 }).session(null).lean<{ agentId: Binary }>().exec())?.agentId),
+        fromBinary(agentId),
       );
       if (recorded === 'OTHER_OWNER') return { kind: 'IDENTITY_TAKEN', provider }; // taken by a concurrent writer after the check: only the unit of work undoes what ran
     }
@@ -178,7 +256,7 @@ export class MongoGlobalDirectory implements GlobalDirectory {
    * again, and this time the upsert finds the key. Inside a transaction the store has aborted it, so writing again fails with a transient error and the unit of work
    * is re-run whole, which then finds the entry. Other faults propagate.
    */
-  private async upsertKey(write: () => Promise<unknown>, committedOwner: () => Promise<Binary | undefined>, owner: Binary): Promise<'WRITTEN' | 'OTHER_OWNER'> {
+  private async upsertKey(write: () => Promise<unknown>, committedOwner: () => Promise<string | undefined>, owner: string): Promise<'WRITTEN' | 'OTHER_OWNER'> {
     for (let attempt = 1; ; attempt += 1) {
       try {
         await write();
@@ -186,7 +264,7 @@ export class MongoGlobalDirectory implements GlobalDirectory {
       } catch (error) {
         if (!isDuplicateKeyOn(error, '_id')) throw error;
         const holder = await committedOwner();
-        if (holder !== undefined && fromBinary(holder) !== fromBinary(owner)) return 'OTHER_OWNER';
+        if (holder !== undefined && holder !== owner) return 'OTHER_OWNER';
         if (attempt >= MAX_UPSERT_ATTEMPTS) throw error;
       }
     }

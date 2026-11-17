@@ -36,6 +36,7 @@ describe('ApiKeyGuard and the tenant of a key (ADR-0030 §3)', () => {
   const guardOver = (known: boolean | 'SUSPENDED'): ApiKeyGuard => {
     const directory: TenantDirectoryReader = {
       tenantOfProduct: () => Promise.resolve(None),
+      tenantOfGroup: () => Promise.resolve(None),
       tenantOfApiKey: (hash) => (directoryAsked.push(hash), Promise.resolve(known === false ? None : Some(OTHER_TENANT_ID))),
       statusOfTenant: () => Promise.resolve(Some(known === 'SUSPENDED' ? ('SUSPENDED' as const) : ('ACTIVE' as const))),
       tenantOfSessionToken: () => Promise.resolve(None),

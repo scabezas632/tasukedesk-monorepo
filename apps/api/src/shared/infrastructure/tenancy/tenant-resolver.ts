@@ -29,6 +29,11 @@ export class TenantResolver {
     return this.stampedIfActive(await this.directory.tenantOfProduct(productId));
   }
 
+  /** ADR-0116 §2: a customer request of a group's widget: stamps the tenant of the group its `group-key` names, if ACTIVE, and answers it. */
+  async stampFromGroup(groupId: string): Promise<Option<TenantId>> {
+    return this.stampedIfActive(await this.directory.tenantOfGroup(groupId));
+  }
+
   /** A service request: stamps the tenant of the key whose secret hashes to `secretHash`, if ACTIVE, and answers it. */
   async stampFromApiKey(secretHash: string): Promise<Option<TenantId>> {
     return this.stampedIfActive(await this.directory.tenantOfApiKey(secretHash));

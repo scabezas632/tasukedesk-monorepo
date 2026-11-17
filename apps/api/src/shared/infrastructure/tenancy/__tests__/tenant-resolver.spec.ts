@@ -13,11 +13,14 @@ const HASH = 'ab'.repeat(32);
 const SUSPENDED = TenantId('00000000-0000-7000-a000-0000000000c9');
 const SUSPENDED_PRODUCT = '00000000-0000-7000-8000-0000000000a2';
 const SUSPENDED_HASH = 'ef'.repeat(32);
+const GROUP = '00000000-0000-7000-8000-0000000000a3';
+const SUSPENDED_GROUP = '00000000-0000-7000-8000-0000000000a4';
 
-/** A directory that knows one product and one key of OTHER_TENANT_ID (ACTIVE) and of SUSPENDED, and those tenants only. */
+/** A directory that knows one product, one group and one key of OTHER_TENANT_ID (ACTIVE) and of SUSPENDED, and those tenants only. */
 const directory: TenantDirectoryReader = {
   tenantOfProduct: (productId): Promise<Option<TenantId>> =>
     Promise.resolve(productId === PRODUCT ? Some(OTHER_TENANT_ID) : productId === SUSPENDED_PRODUCT ? Some(SUSPENDED) : None),
+  tenantOfGroup: (groupId): Promise<Option<TenantId>> => Promise.resolve(groupId === GROUP ? Some(OTHER_TENANT_ID) : groupId === SUSPENDED_GROUP ? Some(SUSPENDED) : None),
   tenantOfApiKey: (hash): Promise<Option<TenantId>> => Promise.resolve(hash === HASH ? Some(OTHER_TENANT_ID) : hash === SUSPENDED_HASH ? Some(SUSPENDED) : None),
   statusOfTenant: (tenantId) => Promise.resolve(tenantId === OTHER_TENANT_ID ? Some('ACTIVE' as const) : tenantId === SUSPENDED ? Some('SUSPENDED' as const) : None),
   tenantOfSessionToken: (hash): Promise<Option<TenantId>> => Promise.resolve(hash === HASH ? Some(OTHER_TENANT_ID) : hash === SUSPENDED_HASH ? Some(SUSPENDED) : None),
@@ -41,6 +44,7 @@ describe('TenantResolver (ADR-0030 §3: a request belongs to the tenant of the k
 
   it.each([
     ['a product key', (r: TenantResolver) => r.stampFromProduct(PRODUCT)],
+    ['a group key (ADR-0116 §2)', (r: TenantResolver) => r.stampFromGroup(GROUP)],
     ['an API key (by the hash of its secret)', (r: TenantResolver) => r.stampFromApiKey(HASH)],
     ['a sign-in that names its organization (ADR-0046 §8)', (r: TenantResolver) => r.stampFromTenantSlug('acme')],
     ['the return of an OIDC sign-in (by the tenant of its attempt, ADR-0046 §3)', (r: TenantResolver) => r.stampFromSignInAttempt(OTHER_TENANT_ID)],
@@ -53,6 +57,10 @@ describe('TenantResolver (ADR-0030 §3: a request belongs to the tenant of the k
   it.each([
     ['an unknown product key', (r: TenantResolver) => r.stampFromProduct('00000000-0000-7000-8000-0000000000ff')],
     ['an unknown API key', (r: TenantResolver) => r.stampFromApiKey('cd'.repeat(32))],
+    ['an unknown group key', (r: TenantResolver) => r.stampFromGroup('00000000-0000-7000-8000-0000000000fe')],
+    ['a product key that names a group (the kinds never stand for each other)', (r: TenantResolver) => r.stampFromProduct(GROUP)],
+    ['a group key that names a product', (r: TenantResolver) => r.stampFromGroup(PRODUCT)],
+    ['a group key of a suspended tenant (Q4)', (r: TenantResolver) => r.stampFromGroup(SUSPENDED_GROUP)],
     ['a product key of a suspended tenant (Q4: its customers get the generic 401)', (r: TenantResolver) => r.stampFromProduct(SUSPENDED_PRODUCT)],
     ['an API key of a suspended tenant (Q4)', (r: TenantResolver) => r.stampFromApiKey(SUSPENDED_HASH)],
     ['the return of an OIDC sign-in whose tenant was suspended since it started', (r: TenantResolver) => r.stampFromSignInAttempt(SUSPENDED)],

@@ -11,12 +11,22 @@ export interface DirectoryProductEntry {
   readonly issuer: string | null;
 }
 
+/** What the directory keeps of a product group (ADR-0116 §1): its tenant (the context's), the origins of its widget (ADR-0044) and its customer issuer. */
+export interface DirectoryProductGroupEntry {
+  readonly groupId: string;
+  readonly allowedOrigins: readonly string[];
+  /** `null`: the group configured no customer identity. */
+  readonly issuer: string | null;
+}
+
 /**
- * `ISSUER_TAKEN`: another product, of any tenant, already holds the customer issuer (ADR-0030 §6). The issuer's owner is checked before any write, so nothing
- * was written; only an issuer taken by a concurrent writer between that check and its own write is refused after the product entry was written, which the
- * caller's unit of work rolls back (it must roll back on this answer).
+ * `ISSUER_TAKEN`: another owner, a product or a group of any tenant, already holds the customer issuer (ADR-0030 §6, ADR-0116 §1). The issuer's owner is checked
+ * before any write, so nothing was written; only an issuer taken by a concurrent writer between that check and its own write is refused after the owner's entry
+ * was written, which the caller's unit of work rolls back (it must roll back on this answer).
  */
-export type ProductRecording = 'RECORDED' | 'ISSUER_TAKEN';
+export type IssuerRecording = 'RECORDED' | 'ISSUER_TAKEN';
+export type ProductRecording = IssuerRecording;
+export type ProductGroupRecording = IssuerRecording;
 
 export interface DirectoryApiKeyEntry {
   readonly apiKeyId: string;
@@ -46,6 +56,8 @@ export type DirectoryTenantStatus = 'ACTIVE' | 'SUSPENDED';
  */
 export interface TenantDirectoryReader {
   tenantOfProduct(productId: string): Promise<Option<TenantId>>;
+  /** ADR-0116 §2: the tenant of the group a `group-key` names. */
+  tenantOfGroup(groupId: string): Promise<Option<TenantId>>;
   tenantOfApiKey(secretHash: string): Promise<Option<TenantId>>;
   /**
    * The status of the tenant with this id (an agent token or a sign-in attempt names one, F17), or `None` when there is none. Any status but `ACTIVE`, stored or
@@ -76,19 +88,29 @@ export interface OriginDirectory {
   anyActiveProductAllows(origin: string): Promise<boolean>;
 }
 
+/** ADR-0116, ADR-0044: the same question of the product groups, whose widget has origins of its own. A group has no active flag: every one counts. */
+export interface GroupOriginDirectory {
+  /** `origin` is already normalized (`normalizeOrigin`). */
+  anyGroupAllows(origin: string): Promise<boolean>;
+}
+
 /**
  * The writes of the directory, always in the tenant of the work in progress (the `TenantContext`: never an argument) and joining the unit of work of
  * the aggregate they describe, so an entry exists exactly when its aggregate does. An entry of another tenant is never taken over: that throws.
  */
 export interface DirectoryWriter {
   recordProduct(entry: DirectoryProductEntry): Promise<ProductRecording>;
+  /** ADR-0116 §1: a group and its customer issuer, unique among the issuers of every product and group. */
+  recordGroup(entry: DirectoryProductGroupEntry): Promise<ProductGroupRecording>;
   recordApiKey(entry: DirectoryApiKeyEntry): Promise<void>;
   recordAgentIdentities(entry: DirectoryAgentIdentities): Promise<AgentIdentitiesRecording>;
   /** ADR-0115 §3: a deleted product leaves the directory, with its customer issuer (free again). Only an entry of this tenant; forgetting what is not there is fine. */
   forgetProduct(productId: string): Promise<void>;
   /** ADR-0115 §3: the keys of a deleted product, by the hash of their secret. Only entries of this tenant. */
   forgetApiKeys(secretHashes: readonly string[]): Promise<void>;
+  /** A deleted group leaves the directory, with its customer issuer (free again). Only an entry of this tenant; forgetting what is not there is fine. */
+  forgetGroup(groupId: string): Promise<void>;
 }
 
 /** `TenantLocationDirectory`: where each tenant's data lives (ADR-0030 §2), kept in its document of the `tenants` collection; `TenantModels` asks it. */
-export interface GlobalDirectory extends TenantDirectoryReader, OrganizationDirectory, OriginDirectory, DirectoryWriter, TenantLocationDirectory {}
+export interface GlobalDirectory extends TenantDirectoryReader, OrganizationDirectory, OriginDirectory, GroupOriginDirectory, DirectoryWriter, TenantLocationDirectory {}

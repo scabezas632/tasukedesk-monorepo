@@ -1,3 +1,4 @@
+import type { DirectoryWriter } from '../../../shared/infrastructure/directory/global-directory.js';
 import type { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
@@ -6,7 +7,7 @@ import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { parseWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
 import type { WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
-import type { CustomerIssuerTakenError } from '../../domain/product.errors.js';
+import { CustomerIssuerTakenError } from '../../domain/product.errors.js';
 import type { StoredCustomerIdentity } from '../../domain/product.js';
 import { ProductGroup } from '../../domain/product-group.js';
 import type { ProductGroupRepository } from '../../domain/product-group.repository.js';
@@ -60,6 +61,8 @@ export class MongoProductGroupRepository implements ProductGroupRepository {
   constructor(
     private readonly groups: TenantScopedCollection<ProductGroupDoc>,
     private readonly writer: AggregateWriter,
+    /** The global directory (ADR-0030 §3, ADR-0116 §1): the tenant of the group, its widget's origins and its customer issuer, unique among products and groups. */
+    private readonly directory: Pick<DirectoryWriter, 'recordGroup' | 'forgetGroup'>,
   ) {}
 
   async findById(id: string): Promise<Option<ProductGroup>> {
@@ -73,31 +76,38 @@ export class MongoProductGroupRepository implements ProductGroupRepository {
     return docs.map(groupOf);
   }
 
-  /** The issuer unique among products and groups (ADR-0116 §1) is the global directory's, written with the group once it knows groups. */
+  /** The group and its directory entry in one unit of work: neither exists without the other. */
   async save(group: ProductGroup): Promise<Result<void, ConcurrencyError | CustomerIssuerTakenError>> {
     if (group.isDeleted) return this.remove(group);
     const s = group.toSnapshot();
-    return this.writer.saveAggregate(this.groups, group, {
-      aggregateType: 'ProductGroup',
-      document: {
-        _id: toBinary(s.id),
-        name: s.name,
-        members: s.members.map((id) => toBinary(id)),
-        customerIdentity: identityDocOf(s.customerIdentity),
-        widgetAppearance: widgetAppearanceDocOf(s.widgetAppearance),
-        aliases: s.aliases.map((alias) => ({ id: toBinary(alias.id), productId: toBinary(alias.productId), topicId: toBinary(alias.topicId), label: alias.label })),
-        createdAt: s.createdAt,
-        updatedAt: s.updatedAt,
-      },
+    return this.writer.atomically(async (): Promise<Result<void, ConcurrencyError | CustomerIssuerTakenError>> => {
+      const saved = await this.writer.saveAggregate(this.groups, group, {
+        aggregateType: 'ProductGroup',
+        document: {
+          _id: toBinary(s.id),
+          name: s.name,
+          members: s.members.map((id) => toBinary(id)),
+          customerIdentity: identityDocOf(s.customerIdentity),
+          widgetAppearance: widgetAppearanceDocOf(s.widgetAppearance),
+          aliases: s.aliases.map((alias) => ({ id: toBinary(alias.id), productId: toBinary(alias.productId), topicId: toBinary(alias.topicId), label: alias.label })),
+          createdAt: s.createdAt,
+          updatedAt: s.updatedAt,
+        },
+      });
+      if (saved.isErr()) return saved;
+      const recorded = await this.directory.recordGroup({ groupId: s.id, allowedOrigins: s.customerIdentity?.allowedOrigins ?? [], issuer: s.customerIdentity?.issuer ?? null });
+      // ADR-0116 §1: one issuer belongs to one product or group in the whole installation; the directory's unique key decides, also under a race.
+      return recorded === 'ISSUER_TAKEN' ? Err(new CustomerIssuerTakenError()) : Ok(undefined);
     });
   }
 
-  /** The document goes, conditional on the version it was loaded with, with its event, in one unit of work: a delete that fails leaves both. */
+  /** The document goes, conditional on the version it was loaded with, with its directory entry (and its issuer) and its event, in one unit of work: a delete that fails leaves all three. */
   private async remove(group: ProductGroup): Promise<Result<void, ConcurrencyError>> {
     const events = group.peekEvents();
     const outcome = await this.writer.atomically(async (): Promise<Result<void, ConcurrencyError>> => {
       const { deletedCount } = await this.groups.deleteOne({ _id: toBinary(group.id), version: group.version });
       if (deletedCount === 0) return Err(new ConcurrencyError('ProductGroup', group.id));
+      await this.directory.forgetGroup(group.id);
       await this.writer.record(events);
       return Ok(undefined);
     });

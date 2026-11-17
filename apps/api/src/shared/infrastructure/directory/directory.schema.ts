@@ -9,6 +9,8 @@ import type { Binary } from '../persistence/uuid-binary.js';
  */
 export const DIRECTORY_COLLECTIONS = {
   products: 'products',
+  /** ADR-0116: a product group, by its id (the key its widget names, `group-key`). */
+  productGroups: 'product_groups',
   customerIssuers: 'customer_issuers',
   apiKeys: 'api_keys',
   agentIdentities: 'agent_identities',
@@ -26,11 +28,29 @@ export interface DirectoryProductDoc {
   allowedOrigins: string[];
 }
 
-/** The issuer of a product's customer tokens (ADR-0030 §6): unique in the whole installation, the key is the issuer itself. */
+/** A product group, by its id (ADR-0116 §1): its tenant and the origins its widget may be embedded in, which the browser preflight asks too (ADR-0044). */
+export interface DirectoryProductGroupDoc {
+  _id: Binary;
+  tenantId: Binary;
+  allowedOrigins: string[];
+}
+
+/** Who holds a customer issuer: a product or, since ADR-0116, a product group. */
+export const ISSUER_OWNER_KINDS = ['PRODUCT', 'GROUP'] as const;
+export type IssuerOwnerKind = (typeof ISSUER_OWNER_KINDS)[number];
+
+/**
+ * The issuer of the customer tokens of a product or a product group (ADR-0030 §6, ADR-0116 §1): unique in the whole installation, the key is the issuer itself,
+ * so one issuer never belongs to two owners of any kind. A document stored before groups has a `productId` and no `ownerKind`: it is the product's (no migration).
+ */
 export interface CustomerIssuerDoc {
   _id: string;
   tenantId: Binary;
-  productId: Binary;
+  ownerKind?: IssuerOwnerKind;
+  /** Present when the owner is a product. */
+  productId?: Binary;
+  /** Present when the owner is a group. */
+  groupId?: Binary;
 }
 
 /** An API key, by the SHA-256 hex of its secret (never the secret). */
@@ -62,16 +82,30 @@ const DirectoryProductSchema = new Schema<DirectoryProductDoc>(
 // ADR-0044: the preflight of a browser asks whether ANY active product allows an origin; it cannot name a product, nor a tenant.
 DirectoryProductSchema.index({ allowedOrigins: 1, active: 1 });
 
+const DirectoryProductGroupSchema = new Schema<DirectoryProductGroupDoc>(
+  {
+    _id: { type: Schema.Types.UUID, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
+    allowedOrigins: { type: [String], required: true },
+  },
+  { collection: DIRECTORY_COLLECTIONS.productGroups, versionKey: false, timestamps: false },
+);
+// ADR-0044 for groups: the preflight asks whether ANY group allows an origin, as it asks of the products.
+DirectoryProductGroupSchema.index({ allowedOrigins: 1 });
+
 const CustomerIssuerSchema = new Schema<CustomerIssuerDoc>(
   {
     _id: { type: String, required: true },
     tenantId: { type: Schema.Types.UUID, required: true },
-    productId: { type: Schema.Types.UUID, required: true },
+    ownerKind: { type: String, enum: ISSUER_OWNER_KINDS, required: false },
+    productId: { type: Schema.Types.UUID, required: false },
+    groupId: { type: Schema.Types.UUID, required: false },
   },
   { collection: DIRECTORY_COLLECTIONS.customerIssuers, versionKey: false, timestamps: false },
 );
-// The issuers a product no longer uses are removed by product.
+// The issuers a product or a group no longer uses are removed by owner.
 CustomerIssuerSchema.index({ productId: 1 });
+CustomerIssuerSchema.index({ groupId: 1 }, { sparse: true });
 
 const DirectoryApiKeySchema = new Schema<DirectoryApiKeyDoc>(
   {
@@ -98,6 +132,7 @@ AgentIdentitySchema.index({ agentId: 1 });
 
 export interface DirectoryModels {
   readonly products: Model<DirectoryProductDoc>;
+  readonly productGroups: Model<DirectoryProductGroupDoc>;
   readonly customerIssuers: Model<CustomerIssuerDoc>;
   readonly apiKeys: Model<DirectoryApiKeyDoc>;
   readonly agentIdentities: Model<AgentIdentityDoc>;
@@ -108,6 +143,7 @@ export function directoryModelsOf(directory: Connection): DirectoryModels {
   const model = <T>(name: string, schema: Schema<T>): Model<T> => (directory.models[name] as Model<T> | undefined) ?? directory.model<T>(name, schema);
   return {
     products: model('DirectoryProduct', DirectoryProductSchema),
+    productGroups: model('DirectoryProductGroup', DirectoryProductGroupSchema),
     customerIssuers: model('DirectoryCustomerIssuer', CustomerIssuerSchema),
     apiKeys: model('DirectoryApiKey', DirectoryApiKeySchema),
     agentIdentities: model('DirectoryAgentIdentity', AgentIdentitySchema),
