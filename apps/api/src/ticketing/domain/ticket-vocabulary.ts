@@ -97,7 +97,7 @@ export const isDiscardRequestReason = (value: string): value is DiscardRequestRe
 
 /**
  * Where a ticket came from, when it was born from another one (ADR-0035): the follow-up a customer message opens on a CLOSED ticket, the
- * ticket an agent splits out of one PUBLIC message of a thread, (ADR-0095 §4) the ticket a move to another product opens, and (ADR-0114 §4) the triage
+ * ticket an agent splits out of one PUBLIC message of a thread, (ADR-0095 §4) the ticket a move to another product opens, and (ADR-0115 §4) the triage
  * ticket an e-mail answering a ticket of an inactive product opens instead of joining it. Ids only: the origin never carries a word of the conversation.
  */
 export const TicketOriginKind = {
@@ -114,7 +114,7 @@ export type TicketOrigin =
   | { readonly kind: 'FOLLOW_UP'; readonly ticketId: string }
   | { readonly kind: 'SPLIT'; readonly ticketId: string; readonly messageId: string }
   | { readonly kind: 'MOVE'; readonly ticketId: string }
-  /** ADR-0114 §4: a triage ticket only, and a one-way link for the agents (the customer is never told it). */
+  /** ADR-0115 §4: a triage ticket only, and a one-way link for the agents (the customer is never told it). */
   | { readonly kind: 'INACTIVE_PRODUCT_REPLY'; readonly ticketId: string };
 
 export type TicketState =

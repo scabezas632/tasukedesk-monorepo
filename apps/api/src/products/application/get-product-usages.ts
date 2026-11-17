@@ -42,7 +42,7 @@ export type GetProductUsagesError = ProductAdministrationNotAllowedError | Produ
 const capped = (count: number): CappedCount => ({ count: Math.min(count, PRODUCT_USAGE_LIMIT), capped: count > PRODUCT_USAGE_LIMIT });
 
 /**
- * ADR-0114 §3: where a product is used, for the delete dialog: the tickets and escalations that block a delete, and how much of each kind a delete takes with it
+ * ADR-0115 §3: where a product is used, for the delete dialog: the tickets and escalations that block a delete, and how much of each kind a delete takes with it
  * (asked of the same erasers `DeleteProduct` runs). The tenant admin only, like deleting it; policy first.
  */
 export class GetProductUsages {

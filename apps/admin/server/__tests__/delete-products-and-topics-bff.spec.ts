@@ -7,7 +7,7 @@ import { startFakeApi } from './support/fake-api';
 import { PANEL_SETUP_TIMEOUT_MS, panelTestEnv } from './support/panel-env';
 
 /**
- * The routes of ADR-0114 as the panel meets them: the built Nuxt server against a stand-in for the API. They pass the request to the API through the SDK as the agent and forward the
+ * The routes of ADR-0115 as the panel meets them: the built Nuxt server against a stand-in for the API. They pass the request to the API through the SDK as the agent and forward the
  * answer or the Problem Details as they are; whether a topic or a product may go is the API's to judge.
  */
 const api = await startFakeApi();
@@ -36,7 +36,7 @@ beforeEach(async () => {
 
 const called = (method: string, path: string) => api.calls.some((call) => call.method === method && call.path === path);
 
-describe('deleting a topic (ADR-0114 §2)', () => {
+describe('deleting a topic (ADR-0115 §2)', () => {
   it('reads where a topic is used as the API answers it', async () => {
     const usages = { topicId: TOPIC, productId: PRODUCT, tickets: { count: 0, capped: false }, children: [], cannedResponses: [], personalCannedResponses: 1, automationRules: [], excludedFromSatisfactionSurvey: true };
     api.stub('GET', `/v1/topics/${TOPIC}/usages`, { status: 200, body: usages });
@@ -61,7 +61,7 @@ describe('deleting a topic (ADR-0114 §2)', () => {
   });
 });
 
-describe('deactivating, reactivating and deleting a product (ADR-0114 §3, §4)', () => {
+describe('deactivating, reactivating and deleting a product (ADR-0115 §3, §4)', () => {
   it('deactivates and reactivates a product answering 204', async () => {
     for (const path of ['deactivate', 'reactivate']) {
       api.stub('POST', `/v1/products/${PRODUCT}/${path}`, { status: 204 });

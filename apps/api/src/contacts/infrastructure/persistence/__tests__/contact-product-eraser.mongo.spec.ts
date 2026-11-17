@@ -13,7 +13,7 @@ const TICKETS = 'tickets';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-00000000e0c1';
 const [WITH_TRIAGE_TICKET, WITH_UNMARKED_TICKET, WITHOUT_TICKETS] = ['00000000-0000-7000-8000-00000000c0d1', '00000000-0000-7000-8000-00000000c0d2', '00000000-0000-7000-8000-00000000c0d3'];
 
-/** ADR-0114 §3: a deleted product takes the contacts only it knows; a contact other products know stays, without it. Never another tenant's. */
+/** ADR-0115 §3: a deleted product takes the contacts only it knows; a contact other products know stays, without it. Never another tenant's. */
 describe('ContactProductEraser (the contacts of a deleted product)', () => {
   let db: TestDatabase;
   let eraser: ContactProductEraser;

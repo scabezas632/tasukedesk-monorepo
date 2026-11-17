@@ -131,7 +131,7 @@ const readCase = <T>(type: new (deps: CannedResponseReadingDeps) => T) => ({ pro
     readCase(RenderCannedResponse),
     readCase(ListCannedResponses),
     readCase(GetCannedResponseHistory),
-    // ADR-0114 §3: a deleted product takes its quick replies with it, their files included (registered here: the file store is bound by ticketing).
+    // ADR-0115 §3: a deleted product takes its quick replies with it, their files included (registered here: the file store is bound by ticketing).
     productEraserRegistration(
       'canned-responses',
       (tenants: TenantContext, replies: Model<CannedResponseDoc>, files: Model<CannedResponseAttachmentDoc>, fileStore: CannedResponseFileStore) =>

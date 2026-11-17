@@ -37,7 +37,7 @@ export interface TopicUsages {
 export type GetTopicUsagesError = ProductAdministrationNotAllowedError | TopicNotFoundError;
 
 /**
- * ADR-0114 §2: where a topic is used, for the delete dialog: the tickets and children that block a delete, and the configuration a delete would clean. The PRODUCT_ADMIN
+ * ADR-0115 §2: where a topic is used, for the delete dialog: the tickets and children that block a delete, and the configuration a delete would clean. The PRODUCT_ADMIN
  * of the topic's product, like deleting it (quick-reply titles and rule names are configuration). Reads the other contexts through the ports `DeleteTopic` cleans with.
  */
 export class GetTopicUsages {

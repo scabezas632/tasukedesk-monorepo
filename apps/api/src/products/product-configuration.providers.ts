@@ -226,7 +226,7 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
     useFactory: (trees: TopicTreeRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new useCase(trees, policy, uow, contexts),
     inject: [TOPIC_TREE_REPOSITORY, ...COMMON],
   })),
-  // ADR-0114 §2: a topic no ticket has is deleted, with its references in the other contexts (read and cleaned through the ports they bind).
+  // ADR-0115 §2: a topic no ticket has is deleted, with its references in the other contexts (read and cleaned through the ports they bind).
   {
     provide: DeleteTopic,
     useFactory: (trees: TopicTreeRepository, products: ProductRepository, tickets: TopicTicketUsageReader, replies: TopicCannedResponseReferences, rules: TopicAutomationRuleReferences, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) =>

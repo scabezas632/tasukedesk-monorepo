@@ -9,7 +9,7 @@ import { ZendeskImportProductEraser } from '../import/zendesk-import-product-era
 import { commonReplyProductEraser } from '../persistence/common-reply-product-eraser.js';
 import { TicketProductUsageReader } from '../ticket-product-usage.reader.js';
 
-/** ADR-0114 §3: what ticketing tells and erases of a deleted product: its tickets (which block it), its common replies and its brands in the Zendesk setup. */
+/** ADR-0115 §3: what ticketing tells and erases of a deleted product: its tickets (which block it), its common replies and its brands in the Zendesk setup. */
 describe('the ticketing side of deleting a product', () => {
   let db: TestDatabase;
 

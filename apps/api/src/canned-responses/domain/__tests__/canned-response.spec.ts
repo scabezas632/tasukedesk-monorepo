@@ -50,7 +50,7 @@ const created = (overrides: Partial<CreateCannedResponseInput> = {}): CannedResp
 
 /** ADR-0080: a quick reply is saved text of one product, in one scope, that an agent inserts in a composer. */
 describe('CannedResponse', () => {
-  describe('forgetTopic (ADR-0114 §2: a deleted topic leaves every reply that named it)', () => {
+  describe('forgetTopic (ADR-0115 §2: a deleted topic leaves every reply that named it)', () => {
     it('removes the topic, keeps the others in order, and records the update', () => {
       const reply = created({ topicIds: [TOPIC_A, TOPIC_B] });
       reply.forgetTopic(TOPIC_A, ctx());

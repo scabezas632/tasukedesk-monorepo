@@ -395,7 +395,7 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
     });
   });
 
-  describe('deleting a topic no ticket has (ADR-0114 §2)', () => {
+  describe('deleting a topic no ticket has (ADR-0115 §2)', () => {
     const SECRET_REPLY_TITLE = 'Secret reply title';
     const SECRET_RULE_NAME = 'Secret rule name';
     const SECRET_PERSONAL_TITLE = 'Secret personal reply title';

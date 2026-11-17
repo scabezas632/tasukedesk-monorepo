@@ -9,7 +9,7 @@ import type { AutomationProductCollections } from '../automation-product-eraser.
 const BY_PRODUCT = { rules: 'automation_rules', tombstones: 'automation_rule_tombstones', runs: 'automation_rule_runs', tallies: 'automation_ticket_tallies', timeRuleApplications: 'automation_time_rule_applications' } as const;
 const ONE_PER_PRODUCT = { orders: 'automation_rule_orders', exampleSeeds: 'automation_example_seeds', noticeRuleSeeds: 'automation_notice_rule_seeds' } as const;
 
-/** ADR-0114 §3: what a deleted product takes with it in the automations context, and nothing of another product or another tenant. */
+/** ADR-0115 §3: what a deleted product takes with it in the automations context, and nothing of another product or another tenant. */
 describe('automationProductEraser (the automations data of a deleted product)', () => {
   let db: TestDatabase;
   let eraser: ReturnType<typeof automationProductEraser>;

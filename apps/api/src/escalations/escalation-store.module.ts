@@ -57,7 +57,7 @@ class EscalationEventRegistration implements OnModuleInit {
       useFactory: (escalations: EscalationRepository) => new ReadableEscalationsOfTicket(escalations, new EscalationPolicy()),
       inject: [ESCALATION_REPOSITORY],
     },
-    // Implements the products port `ProductEscalationUsageReader`: a product an escalation relates is not deleted (ADR-0114 §3).
+    // Implements the products port `ProductEscalationUsageReader`: a product an escalation relates is not deleted (ADR-0115 §3).
     {
       provide: PRODUCT_ESCALATION_USAGE_READER,
       useFactory: (model: Model<EscalationDoc>, tenants: TenantContext) => new EscalationProductUsageReader(new TenantScopedCollection(model, tenants)),

@@ -74,7 +74,7 @@ const usageCount = z.object({ count: z.int().min(0), capped: z.boolean() });
 const erasedCount = z.int().min(0);
 
 /**
- * `GET /v1/products/:productId/usages` (ADR-0114 §3): what relates a product, for the delete dialog of the tenant admin. The tickets that have it (any state) and the
+ * `GET /v1/products/:productId/usages` (ADR-0115 §3): what relates a product, for the delete dialog of the tenant admin. The tickets that have it (any state) and the
  * escalations that reach one of its teams block a delete (each counted up to a limit: `capped` says there are more), and so does `active` (deactivate it first). `toDelete` counts what a delete takes with it, by
  * kind: counts only (the quick replies include personal ones, never a title; the contacts are those the product alone knows and that have no ticket, never an address). `agentsLosingRole` are
  * the agents that hold a role in the product: they stay, without it. A response schema is an allowlist.

@@ -56,7 +56,7 @@ export const moveTopicRequestSchema = z.strictObject({ parentTopicId: id.nullabl
 export type MoveTopicRequest = z.infer<typeof moveTopicRequestSchema>;
 
 /**
- * `GET /v1/topics/:topicId/usages` (ADR-0114 §2): where a topic is used, for the delete dialog of a PRODUCT_ADMIN. The tickets that have it (any state, counted up to
+ * `GET /v1/topics/:topicId/usages` (ADR-0115 §2): where a topic is used, for the delete dialog of a PRODUCT_ADMIN. The tickets that have it (any state, counted up to
  * a limit: `capped` says there are more) and its children (archived ones included) block a delete; the quick replies (shared ones listed, personal ones only counted), the automation rules (paused by a delete) and
  * the survey's excluded topics are what a delete cleans. A response schema is an allowlist.
  */

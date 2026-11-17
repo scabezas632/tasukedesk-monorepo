@@ -11,7 +11,7 @@ import { ApiKeyProductEraser } from '../api-key-product-eraser.js';
 const AGENTS = 'agents';
 const KEYS = 'api_keys';
 
-/** ADR-0114 §3: a deleted product's agents lose their role in it (and stay), and its keys go with their directory entries; never another product's or tenant's. */
+/** ADR-0115 §3: a deleted product's agents lose their role in it (and stay), and its keys go with their directory entries; never another product's or tenant's. */
 describe('the identity erasers of a deleted product', () => {
   let db: TestDatabase;
   let roles: AgentProductRoles;

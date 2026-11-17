@@ -5,7 +5,7 @@ import { copiesLeft, ERASURE_TARGET, looseModel, seedForProducts } from '../../.
 import { inTenant, scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { agentNotificationProductEraser } from '../agent-notification-product-eraser.js';
 
-/** ADR-0114 §3: a deleted product takes the agents' notifications about it, and nothing else. */
+/** ADR-0115 §3: a deleted product takes the agents' notifications about it, and nothing else. */
 describe('agentNotificationProductEraser (the notifications about a deleted product)', () => {
   let db: TestDatabase;
   let eraser: ReturnType<typeof agentNotificationProductEraser>;

@@ -1,4 +1,4 @@
-# ADR-0114: Eliminar productos y temas sin tickets, y desactivar productos
+# ADR-0115: Eliminar productos y temas sin tickets, y desactivar productos
 
 - Estado: Aceptada (2026-11-16)
 - Implementación: Pendiente (en curso en `feat/delete-products-and-topics`)

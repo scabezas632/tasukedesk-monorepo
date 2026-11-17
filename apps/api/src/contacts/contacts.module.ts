@@ -145,7 +145,7 @@ class ContactsHandlerRegistration implements OnModuleInit {
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, ProductsModule, TicketStoreModule, ProductErasureModule],
   providers: [
-    // ADR-0114 §3: a deleted product takes the contacts only it knows that have no ticket (asked of ticketing), and leaves the others.
+    // ADR-0115 §3: a deleted product takes the contacts only it knows that have no ticket (asked of ticketing), and leaves the others.
     productEraserRegistration(
       'contacts',
       (tenants: TenantContext, contacts: Model<ContactDoc>, tickets: ContactTicketHolderReader) => new ContactProductEraser(new TenantScopedCollection(contacts, tenants), tickets),

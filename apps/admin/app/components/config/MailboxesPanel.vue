@@ -32,7 +32,7 @@ const props = defineProps<{
 const { t, te, locale } = useI18n();
 
 const rows = computed(() => mailboxRows(props.mailboxes, props.products));
-/** ADR-0114 §4: a new mailbox never goes to an inactive product, which still names the mailboxes it has. */
+/** ADR-0115 §4: a new mailbox never goes to an inactive product, which still names the mailboxes it has. */
 const offeredProducts = computed(() => props.products.filter((product) => product.active !== false));
 const formOpen = ref(false);
 const editing = ref<Mailbox>();

@@ -36,7 +36,7 @@ describe('a ticket in triage', () => {
     expect(wrapper.text()).not.toMatch(/Responder/);
   });
 
-  it('names the ticket of an inactive product it answers, linked when the agent may open it and as a plain number otherwise (ADR-0114)', () => {
+  it('names the ticket of an inactive product it answers, linked when the agent may open it and as a plain number otherwise (ADR-0115)', () => {
     const linked = mount(TriageTicketPanel, {
       props: { ticket: { ...ticket, origin: { kind: 'INACTIVE_PRODUCT_REPLY' as const, number: 'IBU-1042', ticketId: 'tk1' } }, products, classifying: false, discarding: false } as never,
       global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } },

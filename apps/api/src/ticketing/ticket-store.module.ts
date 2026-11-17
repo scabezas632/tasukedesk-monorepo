@@ -64,13 +64,13 @@ class TicketingEventRegistration implements OnModuleInit {
       useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new TicketTeamOwnershipReader(new TenantScopedCollection(model, tenants)),
       inject: [TICKET_MODEL, TENANT_CONTEXT],
     },
-    // Implements the products context's `TopicTicketUsageReader`: a topic some ticket has is not deleted (ADR-0114).
+    // Implements the products context's `TopicTicketUsageReader`: a topic some ticket has is not deleted (ADR-0115).
     {
       provide: TICKET_TOPIC_USAGE_READER,
       useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new TicketTopicUsageReader(new TenantScopedCollection(model, tenants)),
       inject: [TICKET_MODEL, TENANT_CONTEXT],
     },
-    // Implements the products context's `ProductTicketUsageReader`: a product some ticket has is not deleted (ADR-0114 §3).
+    // Implements the products context's `ProductTicketUsageReader`: a product some ticket has is not deleted (ADR-0115 §3).
     {
       provide: PRODUCT_TICKET_USAGE_READER,
       useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new TicketProductUsageReader(new TenantScopedCollection(model, tenants)),

@@ -52,7 +52,7 @@ const REFERENCES = [PRODUCT_TICKET_USAGE_READER, PRODUCT_ESCALATION_USAGE_READER
 const referencesOf = (tickets: ProductTicketUsageReader, escalations: ProductEscalationUsageReader, teams: TeamReader, erasers: ProductDataErasers): DeleteProductReferences => ({ tickets, escalations, teams, erasers });
 
 /**
- * ADR-0114 §3: deleting a product and reading its usages. The tickets come from ticketing (`TicketStoreModule`), the escalations from escalations
+ * ADR-0115 §3: deleting a product and reading its usages. The tickets come from ticketing (`TicketStoreModule`), the escalations from escalations
  * (`EscalationStoreModule`), the agents with a role from identity (`AgentStoreModule`) and every context's data from the erasers each registers in
  * `ProductErasureModule`. The products context's own collections are handed to `ProductsHttpModule`, which registers their eraser next to the signature file store.
  */

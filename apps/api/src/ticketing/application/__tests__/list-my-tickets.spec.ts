@@ -89,7 +89,7 @@ describe('ListMyTickets (ADR-0035 section 6: a customer lists their own tickets)
     expect(JSON.stringify(page)).not.toMatch(/jane@acme|Jane|statusId|assigneeId|ownerTeamId|messageCount|lastMessageAt|originalSubject|excerpt/);
   });
 
-  // ADR-0114 §4: the link of a triage ticket to the ticket of an inactive product it answered is the agents' alone, also once it is classified into this product.
+  // ADR-0115 §4: the link of a triage ticket to the ticket of an inactive product it answered is the agents' alone, also once it is classified into this product.
   it('tells the customer no origin for a ticket opened by a reply to a ticket of an inactive product', async () => {
     await seed({ minutes: 1, origin: { kind: 'INACTIVE_PRODUCT_REPLY', ticketId: '00000000-0000-7000-8000-0000000000a1' } });
     expect(expectOk(await run(jane())).items.map((item) => item.origin)).toEqual([null]);

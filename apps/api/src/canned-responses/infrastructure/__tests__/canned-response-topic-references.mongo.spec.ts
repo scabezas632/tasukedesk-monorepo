@@ -32,7 +32,7 @@ const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-11
 const ctx = () =>
   contextOfCurrentTenant(contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [TEAM] } }));
 
-/** ADR-0114 §2: the quick replies that name a topic, for the usages, and their cleanup when the topic is deleted. */
+/** ADR-0115 §2: the quick replies that name a topic, for the usages, and their cleanup when the topic is deleted. */
 describe('CannedResponseTopicReferences (what DeleteTopic and GetTopicUsages ask of quick replies)', () => {
   let db: TestDatabase;
   let docs: Model<CannedResponseDoc>;

@@ -1,6 +1,6 @@
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 
-/** What a product deletion counts for the delete dialog (ADR-0114 §3), by kind: the keys of `toDelete` in `GET /v1/products/:productId/usages`. */
+/** What a product deletion counts for the delete dialog (ADR-0115 §3), by kind: the keys of `toDelete` in `GET /v1/products/:productId/usages`. */
 export const PRODUCT_DATA_KINDS = [
   'teams', 'statuses', 'topics', 'tags', 'workflowVersions', 'slaPolicies', 'automationRules', 'cannedResponses', 'contacts', 'mailboxes', 'apiKeys', 'signatureFiles', 'widgetLogos',
 ] as const;
@@ -21,7 +21,7 @@ export interface ProductErasureTarget {
 export type AfterProductErasure = () => Promise<void>;
 
 /**
- * ADR-0114 §3: the data of ONE bounded context that exists only for a product. Each context implements it over its own collections only (products never reads or
+ * ADR-0115 §3: the data of ONE bounded context that exists only for a product. Each context implements it over its own collections only (products never reads or
  * writes another context's collections) and registers it in `ProductDataErasers`. Every read and write is scoped to the tenant of the work in progress AND to the product.
  */
 export interface ProductDataEraser {

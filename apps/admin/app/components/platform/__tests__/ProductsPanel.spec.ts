@@ -71,7 +71,7 @@ describe('the products of the organization', () => {
     wrapper.unmount();
   });
 
-  it('marks an inactive product with a badge and offers to reactivate or delete it; an active one is deactivated first (ADR-0114)', () => {
+  it('marks an inactive product with a badge and offers to reactivate or delete it; an active one is deactivated first (ADR-0115)', () => {
     const { wrapper } = make();
     const parts = (name: string) => row(wrapper, name).findAll('button').map((button) => button.attributes('data-part'));
     expect(row(wrapper, 'Zeta').get('[data-part="state"]').classes()).toContain('cfg-tag');
@@ -337,7 +337,7 @@ describe('renaming a product (only its name: the prefix never changes, ADR-0018)
   });
 });
 
-describe('deactivating and reactivating a product (ADR-0114 §4)', () => {
+describe('deactivating and reactivating a product (ADR-0115 §4)', () => {
   const activationDialog = (wrapper: W) => wrapper.findAll('dialog').find((d) => d.find('[data-part="activation"]').exists())!;
 
   it('says what stops working and how many tickets it has before deactivating it', async () => {

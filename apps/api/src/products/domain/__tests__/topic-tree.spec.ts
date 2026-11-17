@@ -262,7 +262,7 @@ describe('TopicTree (ADR-0042: the topics of a product as one tree of up to thre
     });
   });
 
-  describe('deleteTopic (ADR-0114 §2: only a topic without children, active or archived)', () => {
+  describe('deleteTopic (ADR-0115 §2: only a topic without children, active or archived)', () => {
     it('removes an active leaf and records it with its parent, by ids only', () => {
       const { tree, login, android } = aChain();
       expectOk(tree.deleteTopic(android, ctx()));

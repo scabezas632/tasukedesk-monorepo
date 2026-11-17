@@ -5,7 +5,7 @@ import { toBinary } from '../../../shared/infrastructure/persistence/uuid-binary
 import type { ApiKeyDoc } from './api-key.schema.js';
 
 /**
- * Implements the products port `ProductDataEraser` (ADR-0114 §3) for the service API keys of a product, revoked or not (counted), and their entries in the global
+ * Implements the products port `ProductDataEraser` (ADR-0115 §3) for the service API keys of a product, revoked or not (counted), and their entries in the global
  * directory (by the hash of the secret, the only thing it keeps), in the same unit of work: a key of a deleted product never authenticates again.
  */
 export class ApiKeyProductEraser implements ProductDataEraser {

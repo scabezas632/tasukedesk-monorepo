@@ -181,7 +181,7 @@ export class MongoProductRepository implements ProductRepository {
   }
 
   /**
-   * ADR-0114 §3: the definitive delete. The document goes, conditional on the version it was loaded with, with its directory entry (and its customer issuer) and its
+   * ADR-0115 §3: the definitive delete. The document goes, conditional on the version it was loaded with, with its directory entry (and its customer issuer) and its
    * event, in one unit of work: a delete that fails leaves all three.
    */
   private async remove(product: Product): Promise<Result<void, ConcurrencyError>> {

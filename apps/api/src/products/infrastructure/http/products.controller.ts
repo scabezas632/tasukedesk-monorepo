@@ -159,7 +159,7 @@ export class ProductsController {
   }
 
   /**
-   * ADR-0114 §4: the tenant admin deactivates a product it cannot delete (it has tickets). It stops opening tickets by every channel and authenticating its customers;
+   * ADR-0115 §4: the tenant admin deactivates a product it cannot delete (it has tickets). It stops opening tickets by every channel and authenticating its customers;
    * its tickets, their messages and the configuration stay, and its agents keep working the open ones. Idempotent; audited with the id only. 403 to anybody else, a
    * PRODUCT_ADMIN included, before it is known whether the product exists.
    */
@@ -171,7 +171,7 @@ export class ProductsController {
     orProblem(await this.deactivateProduct.execute({ actor, productId: path.productId }));
   }
 
-  /** ADR-0114 §4: the tenant admin reactivates a product, which takes tickets again with the configuration it had. Idempotent; audited with the id only. */
+  /** ADR-0115 §4: the tenant admin reactivates a product, which takes tickets again with the configuration it had. Idempotent; audited with the id only. */
   @Post(':productId/reactivate')
   @UseGuards(AgentAuthGuard)
   @ApiNoContent({ description: 'The product is active' })
@@ -181,7 +181,7 @@ export class ProductsController {
   }
 
   /**
-   * ADR-0114 §3: where a product is used, for the delete dialog of the tenant admin: how many tickets and escalations relate it (they block a delete), how much of each
+   * ADR-0115 §3: where a product is used, for the delete dialog of the tenant admin: how many tickets and escalations relate it (they block a delete), how much of each
    * kind a delete takes with it (counts only) and which agents lose their role in it. 403 to anybody else, a PRODUCT_ADMIN included.
    */
   @Get(':productId/usages')
@@ -194,7 +194,7 @@ export class ProductsController {
   }
 
   /**
-   * ADR-0114 §3: the tenant admin deletes a product for good, once deactivated (409 `PRODUCT_ACTIVE` otherwise), when no ticket has it (any state) and no escalation
+   * ADR-0115 §3: the tenant admin deletes a product for good, once deactivated (409 `PRODUCT_ACTIVE` otherwise), when no ticket has it (any state) and no escalation
    * reaches one of its teams: 409 `PRODUCT_HAS_TICKETS` otherwise (it stays deactivated). Everything that exists only for it goes with it in one transaction; its agents stay without their role in it; the audit trail
    * stays and records the deletion with the id only. 403 to anybody else, a PRODUCT_ADMIN included, before it is known whether the product exists.
    */

@@ -361,7 +361,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
   imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ProductErasureModule, ContactsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, AutomationRuleStoreModule, NotificationsModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(customerUploadsConfig)],
   controllers: [TicketsController, MyTicketsController, MyAttachmentsController, RepliesController, AttachmentsController, TriageController, RelatedTicketsController, InternalRequestsController, CommonRepliesController, TicketBulkActionsController, TicketSearchEngineController],
   providers: [
-    // ADR-0114 §3: a deleted product takes its common replies with it (none without tickets).
+    // ADR-0115 §3: a deleted product takes its common replies with it (none without tickets).
     productEraserRegistration('ticketing.common-replies', (tenants: TenantContext, replies: Model<object>) => commonReplyProductEraser(new TenantScopedCollection(replies, tenants)), [TENANT_CONTEXT, COMMON_REPLY_MODEL]),
     // The history of each ticket (ADR-0067 §6).
     { provide: TICKET_ACTIVITY_MODEL, useFactory: (models: TenantModels) => models.model<TicketActivityDoc>('TicketActivity', TicketActivitySchema), inject: [TENANT_MODELS] },

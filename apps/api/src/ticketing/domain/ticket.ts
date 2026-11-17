@@ -207,7 +207,7 @@ export interface OpenInTriageInput {
   readonly firstMessageId: string;
   readonly firstMessageBody: string;
   readonly subject?: string | null;
-  /** ADR-0114 §4: the ticket of an inactive product the e-mail answers, which it does not join. Only that kind: no other origin is born in triage. */
+  /** ADR-0115 §4: the ticket of an inactive product the e-mail answers, which it does not join. Only that kind: no other origin is born in triage. */
   readonly origin?: TicketOrigin | null;
 }
 
@@ -383,7 +383,7 @@ function cleanOrigin(raw: TicketOrigin | null): TicketOrigin | null | undefined 
   if (kind === TicketOriginKind.FOLLOW_UP) return messageId === undefined ? { kind: TicketOriginKind.FOLLOW_UP, ticketId } : undefined;
   if (kind === TicketOriginKind.SPLIT) return typeof messageId === 'string' && isCanonicalUuid(messageId) ? { kind: TicketOriginKind.SPLIT, ticketId, messageId } : undefined;
   if (kind === TicketOriginKind.MOVE) return messageId === undefined ? { kind: TicketOriginKind.MOVE, ticketId } : undefined; // ADR-0095 §4
-  if (kind === TicketOriginKind.INACTIVE_PRODUCT_REPLY) return messageId === undefined ? { kind: TicketOriginKind.INACTIVE_PRODUCT_REPLY, ticketId } : undefined; // ADR-0114 §4
+  if (kind === TicketOriginKind.INACTIVE_PRODUCT_REPLY) return messageId === undefined ? { kind: TicketOriginKind.INACTIVE_PRODUCT_REPLY, ticketId } : undefined; // ADR-0115 §4
   return undefined;
 }
 
@@ -424,7 +424,7 @@ export class Ticket extends AggregateRoot<string> {
     if (!isValidContact(input.contact)) return invalid('contact');
     const { displayName, email, companyId } = input.contact;
     const origin = cleanOrigin(input.origin ?? null);
-    if (origin === undefined || origin?.kind === TicketOriginKind.INACTIVE_PRODUCT_REPLY) return invalid('origin'); // ADR-0114 §4: born in triage only
+    if (origin === undefined || origin?.kind === TicketOriginKind.INACTIVE_PRODUCT_REPLY) return invalid('origin'); // ADR-0115 §4: born in triage only
     let subject: string | null = null;
     if (input.subject !== undefined && input.subject !== null) {
       const cleaned = cleanSubject(input.subject);
@@ -532,7 +532,7 @@ export class Ticket extends AggregateRoot<string> {
   /**
    * A ticket in triage (ADR-0018): only e-mail lands here (ADR-0048 §3: the default mailbox, or recipients of several products); widget and API requests without
    * a product are refused, never triaged. It has the reserved `TRI` number for good, no product, no owner team and the system state `PENDING_TRIAGE`. Its only
-   * possible origin is the ticket of an inactive product the e-mail answers (ADR-0114 §4), which it keeps once it is classified.
+   * possible origin is the ticket of an inactive product the e-mail answers (ADR-0115 §4), which it keeps once it is classified.
    */
   static openInTriage(input: OpenInTriageInput, ctx: DomainContext): Result<Ticket, InvalidTicketDataError> {
     if (!input.number.isTriage()) return invalid('number');

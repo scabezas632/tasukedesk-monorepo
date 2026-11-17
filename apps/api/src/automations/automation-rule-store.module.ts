@@ -136,10 +136,10 @@ class AutomationEventRegistration implements OnModuleInit {
     { provide: AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, useFactory: (rules: AutomationRuleRepository) => new AutomationRuleNoticeTemplates(rules), inject: [AUTOMATION_RULE_REPOSITORY] },
     // ADR-0085 §9: ticketing tells an old notice from the notice of the rule that replaced it.
     { provide: PRECREATED_NOTICE_RULE_DIRECTORY, useFactory: (seeds: AutomationNoticeRuleSeeds) => new AutomationPrecreatedNoticeRules(seeds), inject: [AUTOMATION_NOTICE_RULE_SEEDS] },
-    // ADR-0114 §2: what products asks of the rules when a topic is deleted (the rules that name it, and their cleanup).
+    // ADR-0115 §2: what products asks of the rules when a topic is deleted (the rules that name it, and their cleanup).
     { provide: TOPIC_AUTOMATION_RULE_REFERENCES, useFactory: (rules: AutomationRuleRepository) => new AutomationRuleTopicReferences(rules), inject: [AUTOMATION_RULE_REPOSITORY] },
     AutomationEventRegistration,
-    // ADR-0114 §3: what a deleted product takes with it here (its rules and everything kept for them).
+    // ADR-0115 §3: what a deleted product takes with it here (its rules and everything kept for them).
     productEraserRegistration(
       'automations',
       (tenants: TenantContext, rules: Model<object>, orders: Model<object>, tombstones: Model<object>, runs: Model<object>, tallies: Model<object>, timeRuleApplications: Model<object>, exampleSeeds: Model<object>, noticeRuleSeeds: Model<object>) => {

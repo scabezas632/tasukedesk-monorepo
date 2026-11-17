@@ -57,7 +57,7 @@ export class FakeProductIntakeDirectory implements ProductIntakeDirectory {
   }
 }
 
-/** ADR-0114 §4: the products a test deactivated; any other one (unknown ones too) is not inactive. */
+/** ADR-0115 §4: the products a test deactivated; any other one (unknown ones too) is not inactive. */
 export class FakeProductActivityDirectory implements ProductActivityDirectory {
   private readonly inactive = new Set<string>();
 

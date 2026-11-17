@@ -89,7 +89,7 @@ describe('a row of the list', () => {
     wrapper.unmount();
   });
 
-  it('warns on a rule left without actions, which does nothing even when turned on (ADR-0114)', () => {
+  it('warns on a rule left without actions, which does nothing even when turned on (ADR-0115)', () => {
     const { wrapper } = make(undefined, { rules: [{ ...rule, enabled: false, actions: [] }, second] });
     const [empty, full] = wrapper.findAll('[data-part="automation-rule"]');
     expect(empty!.get('[data-part="automation-no-actions"]').text()).toBe(es.config.automations.noActions);

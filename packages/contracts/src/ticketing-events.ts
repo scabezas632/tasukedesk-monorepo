@@ -24,7 +24,7 @@ const bounceCode = bounceCodeSchema;
 /** The two tickets of a dependency (ADR-0110 §3) and their products, by id only. */
 const ticketDependency = z.strictObject({ originTicketId: id, originProductId: id, dependentTicketId: id, dependentProductId: id });
 /** How a ticket was born from another one (ADR-0035): a closed set, so that the audit trail can keep it. */
-/** ADR-0035, MOVE (ADR-0095 §4): a ticket opened by moving another one to this product, and INACTIVE_PRODUCT_REPLY (ADR-0114 §4): a triage ticket opened by
+/** ADR-0035, MOVE (ADR-0095 §4): a ticket opened by moving another one to this product, and INACTIVE_PRODUCT_REPLY (ADR-0115 §4): a triage ticket opened by
  * an e-mail answering a ticket of an inactive product. */
 const originKind = z.enum(['FOLLOW_UP', 'SPLIT', 'MOVE', 'INACTIVE_PRODUCT_REPLY']);
 /** The two customer clocks of a ticket (ADR-0058 §1): a closed set. */

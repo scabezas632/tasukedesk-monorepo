@@ -13,7 +13,7 @@ export interface TopicCannedResponseReference {
 }
 
 /**
- * ADR-0114 §2: the quick replies of a product that name a topic, archived ones included (the shared ones listed, the personal ones counted), and their cleanup when the topic is deleted. The canned-responses context
+ * ADR-0115 §2: the quick replies of a product that name a topic, archived ones included (the shared ones listed, the personal ones counted), and their cleanup when the topic is deleted. The canned-responses context
  * implements it (`CannedResponseTopicReferences`, bound through its `CannedResponseStoreModule`): products never reads quick replies itself. `forget` joins the unit
  * of work it is called in, so the topic and its references go in one transaction. Ids are canonical text.
  */

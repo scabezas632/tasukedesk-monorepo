@@ -37,7 +37,7 @@ describe('the links of a ticket to other tickets', () => {
     expect(ticketLinkMarks({})).toEqual([]);
   });
 
-  it('says which ticket of an inactive product a triage ticket answers, as a link only when the agent may open it (ADR-0114)', () => {
+  it('says which ticket of an inactive product a triage ticket answers, as a link only when the agent may open it (ADR-0115)', () => {
     expect(ticketLinkMarks({ origin: { kind: 'INACTIVE_PRODUCT_REPLY', number: 'IBU-1042', ticketId: 'tk1' } })).toEqual([{ key: 'tickets.links.origin.INACTIVE_PRODUCT_REPLY', number: 'IBU-1042', to: '/inbox/tk1' }]);
     expect(ticketLinkMarks({ origin: { kind: 'INACTIVE_PRODUCT_REPLY', number: 'IBU-1042', ticketId: null } })).toEqual([{ key: 'tickets.links.origin.INACTIVE_PRODUCT_REPLY', number: 'IBU-1042' }]);
   });

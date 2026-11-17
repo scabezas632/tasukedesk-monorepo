@@ -132,7 +132,7 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
     });
   });
 
-  describe('forgetting a deleted product and its keys (ADR-0114 §3)', () => {
+  describe('forgetting a deleted product and its keys (ADR-0115 §3)', () => {
     it('removes the entry of the product and its issuer in this tenant only, leaving every other product as it was', async () => {
       await inA(() => directory.recordProduct(product(PRODUCT_A, ISSUER)));
       await inA(() => directory.recordProduct(product(PRODUCT_A2, 'https://auth.a2.example.com')));

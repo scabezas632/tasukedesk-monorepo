@@ -5,7 +5,7 @@ import { toBinary } from '../../src/shared/infrastructure/persistence/uuid-binar
 import type { Binary } from '../../src/shared/infrastructure/persistence/uuid-binary.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from './tenant.js';
 
-/** The product a test deletes, and the one it keeps (ADR-0114 §3). */
+/** The product a test deletes, and the one it keeps (ADR-0115 §3). */
 export const ERASED_PRODUCT = '00000000-0000-7000-8000-00000000e0a1';
 export const KEPT_PRODUCT = '00000000-0000-7000-8000-00000000e0b1';
 export const ERASURE_TARGET = { tenantId: TEST_TENANT_ID, productId: ERASED_PRODUCT } as const;

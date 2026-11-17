@@ -14,10 +14,10 @@ export const productsEventSchemas = {
   'products.product-created': z.strictObject({ productId: id, prefix }),
   /** The product was renamed: which one, never the old or the new name. The prefix never changes (ADR-0018). */
   'products.product-renamed': z.strictObject({ productId: id }),
-  /** ADR-0114 §4: the product stopped (deactivated) or resumed (reactivated) taking tickets and authenticating customers: which one, ids only. */
+  /** ADR-0115 §4: the product stopped (deactivated) or resumed (reactivated) taking tickets and authenticating customers: which one, ids only. */
   'products.product-deactivated': z.strictObject({ productId: id }),
   'products.product-reactivated': z.strictObject({ productId: id }),
-  /** ADR-0114 §3: the product, without tickets, was deleted for good with everything that existed only for it: which one, ids only. */
+  /** ADR-0115 §3: the product, without tickets, was deleted for good with everything that existed only for it: which one, ids only. */
   'products.product-deleted': z.strictObject({ productId: id }),
   'products.team-created': z.strictObject({ teamId: id, productId: id, level }),
   'products.team-level-changed': z.strictObject({ teamId: id, productId: id, from: level, to: level }),

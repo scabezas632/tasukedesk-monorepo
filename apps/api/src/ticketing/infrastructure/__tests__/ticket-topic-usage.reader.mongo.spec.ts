@@ -29,7 +29,7 @@ const CONTACT = '00000000-0000-7000-8000-0000000000cc';
 const TOPIC = '00000000-0000-7000-8000-0000000000d1';
 const OTHER_TOPIC = '00000000-0000-7000-8000-0000000000d2';
 
-/** ADR-0114 §1-2: a topic some ticket has, in any state, is not deleted; the usages say how many tickets have it. */
+/** ADR-0115 §1-2: a topic some ticket has, in any state, is not deleted; the usages say how many tickets have it. */
 describe('TicketTopicUsageReader (what DeleteTopic and GetTopicUsages ask of ticketing)', () => {
   let db: TestDatabase;
   let tickets: Model<TicketDoc>;

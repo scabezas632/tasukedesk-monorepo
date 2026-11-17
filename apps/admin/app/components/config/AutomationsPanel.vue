@@ -254,7 +254,7 @@ async function confirmDelete(): Promise<void> {
                 <span>{{ t('config.automations.stopProcessing') }}</span>
               </template>
             </p>
-            <!-- ADR-0114 §2: deleting a topic can leave a rule without actions, paused; turned on, it would do nothing. -->
+            <!-- ADR-0115 §2: deleting a topic can leave a rule without actions, paused; turned on, it would do nothing. -->
             <UiNotice
               v-if="automationActionCount(rule) === 0"
               tone="warning"

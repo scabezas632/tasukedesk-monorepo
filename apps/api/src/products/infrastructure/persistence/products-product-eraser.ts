@@ -38,7 +38,7 @@ export interface ProductsOwnFileStores {
 }
 
 /**
- * The products context's `ProductDataEraser` (ADR-0114 §3): the teams, the status catalog, the topic tree, the tag catalog, the workflow versions and their canvas,
+ * The products context's `ProductDataEraser` (ADR-0115 §3): the teams, the status catalog, the topic tree, the tag catalog, the workflow versions and their canvas,
  * the companies' SLA policies and tags, and the signature files of a product; the SLA policies and the widget logos live in the product document, which its
  * repository removes. The bytes of the logos and of the signature files go once the deletion committed.
  */

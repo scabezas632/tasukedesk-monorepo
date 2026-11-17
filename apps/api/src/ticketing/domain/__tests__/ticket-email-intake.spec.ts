@@ -47,7 +47,7 @@ describe('a ticket opened in triage (ADR-0018, ADR-0048 §3: mail that names no 
     expect(expectErr(Ticket.openInTriage(input(overrides), ctx), InvalidTicketDataError).field).toBe(field);
   });
 
-  describe('the reply to a ticket of an inactive product (ADR-0114 §4)', () => {
+  describe('the reply to a ticket of an inactive product (ADR-0115 §4)', () => {
     const origin = { kind: 'INACTIVE_PRODUCT_REPLY', ticketId: ORIGINAL } as const;
 
     it('links to the ticket it answered by its origin, which the event names by id', () => {

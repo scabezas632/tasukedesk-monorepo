@@ -245,7 +245,7 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
     });
   });
 
-  describe('an e-mail to an inactive product (ADR-0114 §4)', () => {
+  describe('an e-mail to an inactive product (ADR-0115 §4)', () => {
     /** The product stops taking tickets as the products context does it: inactive, so its intake answers `None` too. */
     const deactivate = (): void => {
       activity.deactivate(PRODUCT);

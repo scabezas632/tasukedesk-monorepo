@@ -44,7 +44,7 @@ export const API_KEY_PROVIDERS: readonly Provider[] = [
     inject: [API_KEY_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT, GLOBAL_DIRECTORY],
   },
   { provide: API_KEY_SECRETS, useFactory: () => new CryptoApiKeySecrets() },
-  // ADR-0114 §3: a deleted product takes its keys with it, and their directory entries.
+  // ADR-0115 §3: a deleted product takes its keys with it, and their directory entries.
   productEraserRegistration(
     'identity.api-keys',
     (model: Model<ApiKeyDoc>, tenants: TenantContext, directory: GlobalDirectory) => new ApiKeyProductEraser(new TenantScopedCollection(model, tenants), directory),

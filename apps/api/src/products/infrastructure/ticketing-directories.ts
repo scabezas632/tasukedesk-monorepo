@@ -55,7 +55,7 @@ export class ProductsIntakeDirectory implements ProductIntakeDirectory {
   }
 }
 
-/** ADR-0114 §4: a product its organization deactivated. An unknown one, or an id that is not one, is not inactive: it is no product at all. */
+/** ADR-0115 §4: a product its organization deactivated. An unknown one, or an id that is not one, is not inactive: it is no product at all. */
 export class ProductsActivityDirectory implements ProductActivityDirectory {
   constructor(private readonly products: ProductRepository) {}
 

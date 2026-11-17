@@ -4,7 +4,7 @@ import { toBinary } from '../../../shared/infrastructure/persistence/uuid-binary
 import type { ZendeskImportSetupDoc } from '../persistence/zendesk-import-setup.schema.js';
 
 /**
- * Implements the products port `ProductDataEraser` (ADR-0114 §3) for the Zendesk import: the organization's one setup keeps the brands mapped to the deleted product
+ * Implements the products port `ProductDataEraser` (ADR-0115 §3) for the Zendesk import: the organization's one setup keeps the brands mapped to the deleted product
  * no more (at a new version); the rest of the setup stays. Not counted.
  */
 export class ZendeskImportProductEraser implements ProductDataEraser {

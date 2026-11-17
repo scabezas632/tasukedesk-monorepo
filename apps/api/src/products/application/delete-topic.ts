@@ -39,7 +39,7 @@ export interface DeleteTopicReferences {
 }
 
 /**
- * ADR-0114 §2: the PRODUCT_ADMIN of the topic's product deletes a topic, active or archived, that no ticket has (any state) and that has no children (archived ones
+ * ADR-0115 §2: the PRODUCT_ADMIN of the topic's product deletes a topic, active or archived, that no ticket has (any state) and that has no children (archived ones
  * included). In ONE unit of work, so a reference is never left behind: the topic leaves its tree, the survey's excluded topics, the quick replies that name it and
  * the automation rules that name it (paused). The ticket check runs in that same unit of work. A conflict on any of them retries the whole attempt.
  */

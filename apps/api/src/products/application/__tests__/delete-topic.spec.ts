@@ -70,7 +70,7 @@ class FakeCannedResponseReferences extends FakeReferences<TopicCannedResponseRef
   }
 }
 
-describe('DeleteTopic and GetTopicUsages (ADR-0114 §2)', () => {
+describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
   let products: InMemoryProductRepository;
   let trees: InMemoryTopicTreeRepository;
   let tickets: FakeTopicTickets;

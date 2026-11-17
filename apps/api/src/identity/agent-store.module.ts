@@ -31,7 +31,7 @@ import { MongoAgentRepository } from './infrastructure/persistence/mongo-agent.r
 @Module({
   imports: [MongoModule, EventingModule, ProductErasureModule],
   providers: [
-    // ADR-0114 §3: the agents that hold a role in a product, and the eraser that takes it away when the product is deleted.
+    // ADR-0115 §3: the agents that hold a role in a product, and the eraser that takes it away when the product is deleted.
     { provide: PRODUCT_MEMBER_READER, useFactory: (model: Model<AgentDoc>, tenants: TenantContext) => new AgentProductRoles(new TenantScopedCollection(model, tenants)), inject: [AGENT_MODEL, TENANT_CONTEXT] },
     productEraserRegistration('identity.agent-roles', (roles: AgentProductRoles) => roles, [PRODUCT_MEMBER_READER]),
     { provide: AGENT_MODEL, useFactory: (models: TenantModels) => models.model<AgentDoc>('Agent', AgentSchema), inject: [TENANT_MODELS] },

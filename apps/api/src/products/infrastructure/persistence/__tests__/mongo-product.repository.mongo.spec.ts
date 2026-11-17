@@ -62,7 +62,7 @@ describe('MongoProductRepository', () => {
   const system = () => contextOfCurrentTenant(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
   const aProduct = (prefix: string, name = 'iBuilder'): Product => expectOk(Product.create({ name, prefix, timeZone: 'America/Santiago' }, system()));
 
-  it('removes a deleted product and its directory entry with its event, in its tenant only, refusing a stale one (ADR-0114 §3)', async () => {
+  it('removes a deleted product and its directory entry with its event, in its tenant only, refusing a stale one (ADR-0115 §3)', async () => {
     await reset();
     const kept = aProduct('KEP');
     expectOk(await repository.save(kept));

@@ -222,7 +222,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
     },
     // Implemented by the ticketing context (its `TicketStoreModule`): a help desk that owns tickets cannot change level (ADR-0025).
     { provide: TEAM_TICKET_OWNERSHIP_READER, useExisting: TICKET_TEAM_OWNERSHIP_READER },
-    // Implemented by the ticketing context (its `TicketStoreModule`): a topic some ticket has is not deleted (ADR-0114). The quick replies and the rules that name
+    // Implemented by the ticketing context (its `TicketStoreModule`): a topic some ticket has is not deleted (ADR-0115). The quick replies and the rules that name
     // a topic come from their store modules (`TOPIC_CANNED_RESPONSE_REFERENCES`, `TOPIC_AUTOMATION_RULE_REFERENCES`).
     { provide: TOPIC_TICKET_USAGE_READER, useExisting: TICKET_TOPIC_USAGE_READER },
     { provide: TEAM_MEMBERSHIP_DIRECTORY, useFactory: (teams: TeamRepository) => new TeamMembershipDirectory(teams), inject: [TEAM_REPOSITORY] },
@@ -311,7 +311,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
       inject: [ProductReadiness, PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY],
     },
     { provide: TICKET_TOPIC_DIRECTORY, useFactory: (trees: TopicTreeRepository) => new ProductsTopicDirectory(trees), inject: [TOPIC_TREE_REPOSITORY] },
-    // ADR-0114 §4: whether a product was deactivated, asked by ReceiveEmail (its mail goes to triage without joining its tickets).
+    // ADR-0115 §4: whether a product was deactivated, asked by ReceiveEmail (its mail goes to triage without joining its tickets).
     { provide: TICKET_PRODUCT_ACTIVITY_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsActivityDirectory(products), inject: [PRODUCT_REPOSITORY] },
     // ADR-0110 §2: whether a product receives internal requests, asked by OpenInternalRequest.
     { provide: TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsInternalRequestTargetDirectory(products), inject: [PRODUCT_REPOSITORY] },
@@ -347,7 +347,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
       useFactory: (products: ProductReader, readiness: ProductReadiness) => new ProductsTriageDirectory(products, readiness),
       inject: [PRODUCT_READER, ProductReadiness],
     },
-    ...PRODUCT_DELETION_PROVIDERS, // ADR-0114 §3: deleting a product and reading its usages
+    ...PRODUCT_DELETION_PROVIDERS, // ADR-0115 §3: deleting a product and reading its usages
     ...WIDGET_LOGO_PROVIDERS, // ADR-0107 §21: the logos of both levels, their store and their public read
     ProductsEventRegistration,
     ProductsHandlerRegistration,

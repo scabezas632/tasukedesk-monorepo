@@ -54,7 +54,7 @@ export const triageTicketViewSchema = z
     excerpt,
     /** Why and when it was discarded from triage (ADR-0024), `null` while it waits in the queue. */
     discard: z.object({ reason: z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']), discardedAt: instant }).nullable(),
-    /** ADR-0114 §4: the ticket of an inactive product the e-mail answered («Respuesta a IBU-1042»), its id only for whoever reads it; absent otherwise. */
+    /** ADR-0115 §4: the ticket of an inactive product the e-mail answered («Respuesta a IBU-1042»), its id only for whoever reads it; absent otherwise. */
     origin: ticketOriginLinkSchema.optional(),
     messages: z.array(z.object({ id, visibility: z.enum(['PUBLIC', 'INTERNAL']), author: z.object({ type: z.enum(['CONTACT', 'AGENT']), id }), body: z.string(), bodyFormat: messageBodyFormatSchema, createdAt: instant })),
   })

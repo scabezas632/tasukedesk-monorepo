@@ -7,7 +7,7 @@ import type { CannedResponseAttachmentDoc } from './persistence/canned-response-
 import type { CannedResponseDoc } from './persistence/canned-response.schema.js';
 
 /**
- * Implements the products port `ProductDataEraser` (ADR-0114 §3) for the quick replies: every reply of a product, of every scope (personal ones included, only
+ * Implements the products port `ProductDataEraser` (ADR-0115 §3) for the quick replies: every reply of a product, of every scope (personal ones included, only
  * counted: nobody but the owner sees one), archived ones included, with the rows of their own files; the bytes of those files go once the deletion committed, like
  * `DeleteCannedResponse`. Copies already sent on tickets are attachments of those tickets (none, for a product without tickets).
  */

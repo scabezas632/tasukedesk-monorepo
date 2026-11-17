@@ -18,7 +18,7 @@ import TopicDeleteDialog from './TopicDeleteDialog.vue';
 
 /**
  * The topics of the product as a tree of up to three levels (ADR-0042): each topic under its parent, indented by its level, active ones first. A topic gets subtopics, is renamed,
- * moved with its subtree, archived and restored, and deleted when no ticket has it and it has no subtopics (ADR-0114 §2: the dialog reads where it is used first). The panel only
+ * moved with its subtree, archived and restored, and deleted when no ticket has it and it has no subtopics (ADR-0115 §2: the dialog reads where it is used first). The panel only
  * offers what can work (no fourth level, no archiving over active subtopics); the API decides, and its refusals are said in words.
  */
 const props = defineProps<{ productId: string; topics: readonly Topic[]; submit: SubmitAction; loadUsages: (topicId: string) => Promise<TopicUsages> }>();
@@ -107,7 +107,7 @@ async function archive(): Promise<void> {
   if (await archiveAction.run({ kind: 'topic.archive', topicId: row.topic.id })) archiving.value = undefined;
 }
 
-// Deleting (ADR-0114 §2): a topic that tickets have can be archived instead, from the same dialog.
+// Deleting (ADR-0115 §2): a topic that tickets have can be archived instead, from the same dialog.
 const deleting = ref<Topic>();
 function archiveInstead(topic: Topic): void {
   deleting.value = undefined;

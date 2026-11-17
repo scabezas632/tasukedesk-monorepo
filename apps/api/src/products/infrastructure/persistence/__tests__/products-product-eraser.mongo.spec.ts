@@ -13,7 +13,7 @@ import type { ProductsOwnCollections } from '../products-product-eraser.js';
 const BY_PRODUCT = { teams: 'teams', workflows: 'workflows', companySlaAssignments: 'company_sla_policies', companyTags: 'company_tags', signatureAttachments: 'product_signature_attachments' } as const;
 const ONE_PER_PRODUCT = { statusCatalogs: 'status_catalogs', topicTrees: 'topic_trees', tagCatalogs: 'tag_catalogs', canvasLayouts: 'workflow_canvas_layouts', products: 'products' } as const;
 
-/** ADR-0114 §3: what a deleted product takes with it in the products context, and nothing of another product or another tenant. */
+/** ADR-0115 §3: what a deleted product takes with it in the products context, and nothing of another product or another tenant. */
 describe('ProductsProductEraser (the products data of a deleted product)', () => {
   let db: TestDatabase;
   let eraser: ProductsProductEraser;

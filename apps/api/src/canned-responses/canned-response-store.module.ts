@@ -58,7 +58,7 @@ class CannedResponseEventRegistration implements OnModuleInit {
     },
     // ADR-0085 §3: what the automation rules ask of quick replies (an active product reply for a note).
     { provide: AUTOMATION_QUICK_REPLY_DIRECTORY, useFactory: (replies: CannedResponseRepository) => new CannedResponsesAutomationQuickReplyDirectory(replies), inject: [CANNED_RESPONSE_REPOSITORY] },
-    // ADR-0114 §2: what products asks of quick replies when a topic is deleted (the replies that name it, and their cleanup).
+    // ADR-0115 §2: what products asks of quick replies when a topic is deleted (the replies that name it, and their cleanup).
     {
       provide: TOPIC_CANNED_RESPONSE_REFERENCES,
       useFactory: (model: Model<CannedResponseDoc>, tenants: TenantContext, replies: CannedResponseRepository) => new CannedResponseTopicReferences(new TenantScopedCollection(model, tenants), replies),

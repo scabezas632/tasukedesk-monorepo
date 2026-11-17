@@ -20,7 +20,7 @@ import UiState from '../ui/UiState.vue';
  * changed, ADR-0018), the time zone of its SLA calendar (ADR-0058 §8, the browser's zone to start with) and whether the creator becomes its initial owner (ADR-0030 §4,
  * ticked by default). The form checks what it can before asking (the same rules as the API); a prefix another
  * product already has is said next to the prefix. The API decides who may create one. A product is also renamed here: only its name, never its prefix.
- * ADR-0114: a product is deactivated (with how many tickets it has as context) and reactivated here, and an inactive one is deleted (`ProductDeleteDialog`): Desactivar, then Eliminar.
+ * ADR-0115: a product is deactivated (with how many tickets it has as context) and reactivated here, and an inactive one is deleted (`ProductDeleteDialog`): Desactivar, then Eliminar.
  */
 const props = defineProps<{
   products: readonly ProductChoice[];
@@ -81,7 +81,7 @@ async function rename(): Promise<void> {
   if (await renameAction.run({ kind: 'product.rename', productId: product.id, name: cleaned.value })) renaming.value = undefined;
 }
 
-// Deactivating and reactivating (ADR-0114 §4). Deactivating says how many tickets the product has, which keep being read and worked; a count that cannot be read is left out.
+// Deactivating and reactivating (ADR-0115 §4). Deactivating says how many tickets the product has, which keep being read and worked; a count that cannot be read is left out.
 const toggling = ref<ProductChoice>();
 const toggleAction = useDialogAction(props.submit);
 const ticketCount = ref<ProductUsages['tickets']>();

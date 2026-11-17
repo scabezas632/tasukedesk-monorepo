@@ -94,7 +94,7 @@ describe('email through the app: replies', () => {
     expect(await w.connection.collection('messages').countDocuments({ 'email.messageId': 'answer@example.org' })).toBe(1);
   });
 
-  // ADR-0114 §4: the product is deactivated; the customer's answer to its ticket goes to triage, linked to that ticket, which neither gets it nor changes.
+  // ADR-0115 §4: the product is deactivated; the customer's answer to its ticket goes to triage, linked to that ticket, which neither gets it nor changes.
   it('sends the customer\'s answer to a ticket of an inactive product to triage, linked to that ticket, which does not change', async () => {
     const tickets = w.connection.collection('tickets');
     const original = await tickets.findOne({});

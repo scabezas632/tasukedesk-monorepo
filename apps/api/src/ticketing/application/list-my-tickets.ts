@@ -52,7 +52,7 @@ export class ListMyTickets {
     const rows = await this.reader.pageOfContact({ contactId: actor.contactId, productId: actor.productId, ...(after === undefined ? {} : { after }), limit: limit + 1 });
     const escalationStatusIds = rows.length === 0 ? [] : await this.statuses.escalationStatusIdsOf(actor.productId);
     // The status id is read for the label rule only (ADR-0053 §7): the row the customer reads never carries it. The solved date goes with the SOLVED label only (ADR-0107 §15).
-    // ADR-0114 §4: the link of a triage ticket to the ticket of an inactive product it answered is the agents' alone, so the customer reads no origin for it.
+    // ADR-0115 §4: the link of a triage ticket to the ticket of an inactive product it answered is the agents' alone, so the customer reads no origin for it.
     const items: CustomerTicketRow[] = rows.slice(0, limit).map(({ statusId, statusCategory, solvedAt, origin, ...row }) => {
       const category = customerStatusCategoryOf(statusCategory, statusId, escalationStatusIds);
       return { ...row, origin: origin === null || origin.kind === TicketOriginKind.INACTIVE_PRODUCT_REPLY ? null : { kind: origin.kind, ticketId: origin.ticketId }, statusCategory: category, ...(category === StatusCategory.SOLVED && solvedAt !== undefined ? { solvedAt } : {}) };

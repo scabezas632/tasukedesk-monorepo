@@ -54,7 +54,7 @@ const refused = (overrides: Partial<AutomationRuleDefinition>): { field: string;
 };
 
 describe('AutomationRule (ADR-0085 §1-§4)', () => {
-  describe('forgetTopic (ADR-0114 §2: a deleted topic leaves the rules that named it, which are paused)', () => {
+  describe('forgetTopic (ADR-0115 §2: a deleted topic leaves the rules that named it, which are paused)', () => {
     const OTHER_TOPIC = '00000000-0000-7000-8000-0000000000c9';
     const naming = (): Partial<AutomationRuleDefinition> => ({
       conditions: {

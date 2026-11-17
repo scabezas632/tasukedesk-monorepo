@@ -114,7 +114,7 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
   imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, ProductsModule, ProductErasureModule, ContactsModule, TicketStoreModule, TicketingModule, NotificationsModule, SecretSealingModule, ConfigModule.forFeature(secretSealingConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
   controllers: [PublicSatisfactionSurveyController],
   providers: [
-    // ADR-0114 §3: a deleted product takes its surveys with it (none without tickets).
+    // ADR-0115 §3: a deleted product takes its surveys with it (none without tickets).
     productEraserRegistration('satisfaction', (tenants: TenantContext, surveys: Model<object>) => satisfactionSurveyProductEraser(new TenantScopedCollection(surveys, tenants)), [TENANT_CONTEXT, SATISFACTION_SURVEY_MODEL]),
     { provide: SATISFACTION_SURVEY_MODEL, useFactory: (models: TenantModels) => models.model<SatisfactionSurveyDoc>('SatisfactionSurvey', SatisfactionSurveySchema), inject: [TENANT_MODELS] },
     {

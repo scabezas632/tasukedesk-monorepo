@@ -49,7 +49,7 @@ function discard(): void {
       <h1 class="ticket__subject">
         {{ ticket.subject ?? ticket.excerpt }}
       </h1>
-      <!-- ADR-0114 §4: the ticket of an inactive product this one answers, a link only when the agent may open it. -->
+      <!-- ADR-0115 §4: the ticket of an inactive product this one answers, a link only when the agent may open it. -->
       <TicketLinkMarks
         class="ticket__muted"
         :marks="ticketLinkMarks(ticket)"

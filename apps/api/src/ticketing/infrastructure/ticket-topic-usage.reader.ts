@@ -5,7 +5,7 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { TicketDoc } from './persistence/ticket.schema.js';
 
 /**
- * Implements the products port `TopicTicketUsageReader` (ADR-0114 §1-2): how many tickets of the tenant of the context have a topic today, in any state (triage
+ * Implements the products port `TopicTicketUsageReader` (ADR-0115 §1-2): how many tickets of the tenant of the context have a topic today, in any state (triage
  * tickets have no product, so none of them counts for a product's topic). Served by the index `{ tenantId, productId, topicId, createdAt, _id }`: the ids of at most
  * `limit` keys, never a document.
  */

@@ -367,7 +367,7 @@ describe('the name field', () => {
   });
 });
 
-describe('deleting a topic (ADR-0114 §2)', () => {
+describe('deleting a topic (ADR-0115 §2)', () => {
   it('opens the deletion of an active or archived topic, which reads where it is used', async () => {
     const loadUsages = vi.fn((topicId: string) => Promise.resolve(usagesOf(topicId)));
     const { wrapper } = make(topics, undefined, loadUsages);

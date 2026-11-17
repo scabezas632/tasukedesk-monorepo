@@ -30,7 +30,7 @@ export interface TriageTicketView {
   readonly excerpt: string;
   /** Why and when it was discarded from triage (ADR-0024), `null` while it waits in the queue. */
   readonly discard: { readonly reason: DiscardRequestReason; readonly discardedAt: Date } | null; // never MOVED: a ticket in triage cannot move (ADR-0095 §2)
-  /** ADR-0114 §4: the ticket of an inactive product the e-mail answered, by its number; its id only for whoever reads that ticket (ADR-0017). Absent otherwise. */
+  /** ADR-0115 §4: the ticket of an inactive product the e-mail answered, by its number; its id only for whoever reads that ticket (ADR-0017). Absent otherwise. */
   readonly origin?: { readonly kind: TicketOriginKind; readonly number: string; readonly ticketId: string | null };
   readonly messages: ReadonlyArray<{
     readonly id: string;

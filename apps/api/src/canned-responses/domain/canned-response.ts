@@ -327,7 +327,7 @@ export class CannedResponse extends AggregateRoot<string> {
   }
 
   /**
-   * ADR-0114 §2: a deleted topic leaves the reply (its canonical id), archived replies included, which would otherwise come back naming it. Records the update
+   * ADR-0115 §2: a deleted topic leaves the reply (its canonical id), archived replies included, which would otherwise come back naming it. Records the update
    * only when it named the topic.
    */
   forgetTopic(topicId: string, ctx: DomainContext): void {

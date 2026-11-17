@@ -255,7 +255,7 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     for (const schema of [customerTicketViewSchema, customerTicketListItemSchema]) expect(Object.keys(schema.shape)).not.toContain('companyTagIds'); // ADR-0091 §4, §6
   });
 
-  // ADR-0114 §4: a triage ticket opened by a reply to a ticket of an inactive product links to it, for the agents only (the customer is never told).
+  // ADR-0115 §4: a triage ticket opened by a reply to a ticket of an inactive product links to it, for the agents only (the customer is never told).
   it('lets an agent read the origin of a reply to a ticket of an inactive product, in triage and after it, and never tells the customer', () => {
     expect(agentTicketViewSchema.shape.origin.unwrap().shape.kind.options).toEqual(['FOLLOW_UP', 'SPLIT', 'MOVE', 'INACTIVE_PRODUCT_REPLY']);
     expect(triageTicketViewSchema.shape.origin.unwrap().shape.kind.options).toContain('INACTIVE_PRODUCT_REPLY'); // the panel names it on the triage ticket

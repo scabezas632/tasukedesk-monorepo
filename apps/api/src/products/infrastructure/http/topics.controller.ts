@@ -113,7 +113,7 @@ export class TopicsController {
   }
 
   /**
-   * ADR-0114 §2: where the topic is used, for the delete dialog: the tickets and children that block a delete and the quick replies, automation rules and survey exclusion
+   * ADR-0115 §2: where the topic is used, for the delete dialog: the tickets and children that block a delete and the quick replies, automation rules and survey exclusion
    * a delete cleans. The PRODUCT_ADMIN of the product of the topic, like deleting it.
    */
   @Get('topics/:topicId/usages')
@@ -126,7 +126,7 @@ export class TopicsController {
   }
 
   /**
-   * ADR-0114 §2: a PRODUCT_ADMIN of the product of the topic deletes it, active or archived, for good. 409 `TOPIC_HAS_TICKETS` when any ticket has it (archive it instead)
+   * ADR-0115 §2: a PRODUCT_ADMIN of the product of the topic deletes it, active or archived, for good. 409 `TOPIC_HAS_TICKETS` when any ticket has it (archive it instead)
    * and `TOPIC_HAS_CHILDREN` when it has children, archived ones included. It leaves the quick replies, the automation rules (which are paused) and the survey's excluded
    * topics in the same transaction.
    */

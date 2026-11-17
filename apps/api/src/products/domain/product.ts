@@ -221,19 +221,19 @@ export class Product extends AggregateRoot<string> {
   }
 
   /**
-   * ADR-0114 §4: the product stops taking tickets and authenticating customers; its tickets and configuration stay as they are, so reactivating restores it. Open tickets
+   * ADR-0115 §4: the product stops taking tickets and authenticating customers; its tickets and configuration stay as they are, so reactivating restores it. Open tickets
    * do not prevent it. Idempotent; the event carries the id only.
    */
   deactivate(ctx: DomainContext): void {
     this.setActive(false, PRODUCT_DEACTIVATED, ctx);
   }
 
-  /** ADR-0114 §4: an inactive product takes tickets again, with the configuration it had. Idempotent; the event carries the id only. */
+  /** ADR-0115 §4: an inactive product takes tickets again, with the configuration it had. Idempotent; the event carries the id only. */
   reactivate(ctx: DomainContext): void {
     this.setActive(true, PRODUCT_REACTIVATED, ctx);
   }
 
-  /** ADR-0114 §3: the definitive delete, decided by `DeleteProduct` (no ticket relates the product). The repository removes it on save. Idempotent; the event carries the id only. */
+  /** ADR-0115 §3: the definitive delete, decided by `DeleteProduct` (no ticket relates the product). The repository removes it on save. Idempotent; the event carries the id only. */
   delete(ctx: DomainContext): void {
     if (this.deleted) return;
     this.deleted = true;
@@ -383,7 +383,7 @@ export class Product extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** ADR-0114 §2: a deleted topic (its canonical id) leaves the survey's excluded topics; the rest of the settings stay. Records the change only when it was listed. */
+  /** ADR-0115 §2: a deleted topic (its canonical id) leaves the survey's excluded topics; the rest of the settings stay. Records the change only when it was listed. */
   forgetSurveyExcludedTopic(topicId: string, ctx: DomainContext): void {
     const stored = this.state.satisfactionSurvey;
     if (stored === null || !stored.excludedTopicIds.includes(topicId)) return;

@@ -4,7 +4,7 @@ export const TICKET_REPOSITORY = Symbol('TicketRepository');
 export const TICKET_SPLITS_READER = Symbol('TicketSplitsReader');
 /** `TicketTeamOwnershipReader`: implements the products port `TeamTicketOwnershipReader` (ADR-0025). Bound in products through `TicketStoreModule`. */
 export const TICKET_TEAM_OWNERSHIP_READER = Symbol('TicketTeamOwnershipReader');
-/** `TicketTopicUsageReader`: implements the products port `TopicTicketUsageReader` (ADR-0114). Bound in products through `TicketStoreModule`. */
+/** `TicketTopicUsageReader`: implements the products port `TopicTicketUsageReader` (ADR-0115). Bound in products through `TicketStoreModule`. */
 export const TICKET_TOPIC_USAGE_READER = Symbol('TicketTopicUsageReader');
 /** `UnsentReplySignatureFilesReader`: implements the products port `SignatureFilesInUseReader` (decision D3). Bound in products through `TicketStoreModule`. */
 export const TICKET_SIGNATURE_FILES_IN_USE_READER = Symbol('UnsentReplySignatureFilesReader');

@@ -9,7 +9,7 @@ import { satisfactionSurveyProductEraser } from '../satisfaction-survey-product-
 import { SatisfactionSurveySchema } from '../satisfaction-survey.schema.js';
 import type { SatisfactionSurveyDoc } from '../satisfaction-survey.schema.js';
 
-/** ADR-0114 §3: a deleted product takes its surveys. Written and erased through the real schema, whose ids are cast as `Buffer`, like the repository's. */
+/** ADR-0115 §3: a deleted product takes its surveys. Written and erased through the real schema, whose ids are cast as `Buffer`, like the repository's. */
 describe('satisfactionSurveyProductEraser (the surveys of a deleted product)', () => {
   let db: TestDatabase;
   let eraser: ReturnType<typeof satisfactionSurveyProductEraser>;

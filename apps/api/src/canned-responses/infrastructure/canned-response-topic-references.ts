@@ -14,7 +14,7 @@ import type { CannedResponseDoc } from './persistence/canned-response.schema.js'
 const SHARED_SCOPES = ['PRODUCT', 'TEAM'] as const;
 
 /**
- * Implements the products port `TopicCannedResponseReferences` (ADR-0114 §2): the quick replies of a product, archived ones included, whose `topicIds` name a topic;
+ * Implements the products port `TopicCannedResponseReferences` (ADR-0115 §2): the quick replies of a product, archived ones included, whose `topicIds` name a topic;
  * the shared ones listed, the personal ones only counted, and a delete cleans every scope. A product keeps a bounded number of replies (ADR-0080 §6), found by the index that starts with the product. A delete removes the topic
  * from each through the aggregate and its repository, so every change writes its version and its event in the unit of work it is called in.
  */

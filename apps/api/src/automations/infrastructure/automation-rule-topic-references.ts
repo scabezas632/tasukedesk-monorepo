@@ -8,7 +8,7 @@ import type { AutomationRule } from '../domain/automation-rule.js';
 import type { AutomationRuleRepository } from '../domain/automation-rule.repository.js';
 
 /**
- * Implements the products port `TopicAutomationRuleReferences` (ADR-0114 §2): the rules of a product that name a topic in a `TOPIC` condition or a `SET_TOPIC`
+ * Implements the products port `TopicAutomationRuleReferences` (ADR-0115 §2): the rules of a product that name a topic in a `TOPIC` condition or a `SET_TOPIC`
  * action, read with the product's rules (`listByProduct`). A delete removes those parts through the aggregate (`forgetTopic`, which pauses the rule) and saves each
  * with its events in the unit of work it is called in.
  */

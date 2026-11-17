@@ -13,7 +13,7 @@ const HOLDER_BATCH = 500;
 /**
  * Implements the contacts port `ContactTicketPresenceReader` (ADR-0032, ADR-0057): whether a contact has a ticket in a product of the tenant of the context, discarded ones included (they wrote to it). One indexed read
  * (`contactId`, `productId`, ...), however many tickets there are. A value that is not an id has no tickets, and BSON UUIDs would throw on it. Also implements
- * `ContactTicketHolderReader` (ADR-0114 §3): which contacts have any ticket, so deleting a product never takes a contact that has one.
+ * `ContactTicketHolderReader` (ADR-0115 §3): which contacts have any ticket, so deleting a product never takes a contact that has one.
  */
 export class TicketContactPresenceReader implements ContactTicketPresenceReader, ContactTicketHolderReader {
   constructor(private readonly tickets: TenantScopedCollection<TicketDoc>) {}

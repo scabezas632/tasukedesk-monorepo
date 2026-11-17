@@ -30,7 +30,7 @@ export interface TicketLinkMark {
 const markOf = (key: string, link: LinkedTicket): TicketLinkMark => ({ key, number: link.number, ...(link.ticketId === null ? {} : { to: ticketPath(link.ticketId) }) });
 
 /**
- * ADR-0095 section 5, ADR-0035 section 5: where a ticket came from («Seguimiento de», «Dividido desde», «Movido desde»; ADR-0114 §4: «Respuesta a», the ticket of an inactive product a
+ * ADR-0095 section 5, ADR-0035 section 5: where a ticket came from («Seguimiento de», «Dividido desde», «Movido desde»; ADR-0115 §4: «Respuesta a», the ticket of an inactive product a
  * triage ticket answers) and, for a moved one, where it went («Movido a»).
  */
 export function ticketLinkMarks(ticket: { readonly origin?: LinkedTicket & { readonly kind: TicketOriginLinkKind }; readonly movedTo?: LinkedTicket }): TicketLinkMark[] {

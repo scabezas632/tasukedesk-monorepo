@@ -28,7 +28,7 @@ const OTHER_TOPIC = '00000000-0000-7000-8000-0000000000c2';
 const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
 const ctx = () => contextOfCurrentTenant(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
 
-/** ADR-0114 §2: the automation rules that name a topic, for the usages, and their cleanup (and pause) when the topic is deleted. */
+/** ADR-0115 §2: the automation rules that name a topic, for the usages, and their cleanup (and pause) when the topic is deleted. */
 describe('AutomationRuleTopicReferences (what DeleteTopic and GetTopicUsages ask of automations)', () => {
   let db: TestDatabase;
   let outbox: Model<OutboxDoc>;

@@ -13,7 +13,7 @@ const OTHER_TEAM = '00000000-0000-7000-8000-00000000e1b1';
 let next = 0;
 const id = () => toBinary(`00000000-0000-7000-8000-${(++next).toString(16).padStart(12, '0')}`);
 
-/** ADR-0114 §3: the escalations that relate a product block its delete: of its tickets, or reaching one of its teams in any leg. */
+/** ADR-0115 §3: the escalations that relate a product block its delete: of its tickets, or reaching one of its teams in any leg. */
 describe('EscalationProductUsageReader (the escalations that relate a product)', () => {
   let db: TestDatabase;
   let reader: EscalationProductUsageReader;

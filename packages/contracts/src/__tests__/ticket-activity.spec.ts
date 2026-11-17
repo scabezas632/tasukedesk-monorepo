@@ -114,7 +114,7 @@ describe('ticketActivityEntrySchema (ADR-0067)', () => {
     expect(ticketActivityEntrySchema.parse(entry('TICKET_OPENED', { originKind: 'MOVE', originTicketId: TICKET }))).toMatchObject({ originKind: 'MOVE', originTicketId: TICKET });
   });
 
-  // ADR-0114 §4: a reply to a ticket of an inactive product opens a triage ticket that links to it.
+  // ADR-0115 §4: a reply to a ticket of an inactive product opens a triage ticket that links to it.
   it('keeps the origin of a triage ticket opened by a reply to a ticket of an inactive product', () => {
     expect(ticketActivityEntrySchema.parse(entry('TICKET_OPENED', { originKind: 'INACTIVE_PRODUCT_REPLY', originTicketId: TICKET }))).toMatchObject({ originKind: 'INACTIVE_PRODUCT_REPLY', originTicketId: TICKET });
   });

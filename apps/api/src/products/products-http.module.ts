@@ -124,7 +124,7 @@ class SignatureFileExpiryRegistration implements OnModuleInit {
   imports: [IdentityModule, ProductsModule, ProductErasureModule, AnalyticsModule, ContactsModule, TicketingModule, MongoModule, SharedModule, SchedulingModule, EventingModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
   controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, InternalRequestTargetsController, TicketMoveTargetsController, SlaPoliciesController, SignatureAttachmentsController, TagsController, CompanyTagsController, PublicWidgetAppearanceController, ProductWidgetLogosController, PublicWidgetLogoController],
   providers: [
-    // ADR-0114 §3: what a deleted product takes with it in this context. Registered here, not in ProductsModule, because the signature file store is bound here.
+    // ADR-0115 §3: what a deleted product takes with it in this context. Registered here, not in ProductsModule, because the signature file store is bound here.
     productEraserRegistration(
       'products',
       (docs: ProductsOwnCollections, widgetLogos: WidgetLogoStore, signatureFiles: SignatureFileStore) => new ProductsProductEraser(docs, { widgetLogos, signatureFiles, logger: new NestAppLogger(ProductsProductEraser.name) }),

@@ -5,7 +5,7 @@ import { copiesLeft, ERASURE_TARGET, looseModel, seedForProducts } from '../../.
 import { inTenant, scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { supportMailboxProductEraser } from '../support-mailbox-product-eraser.js';
 
-/** ADR-0114 §3: a deleted product takes its support mailboxes; the organization's default mailbox (no product) and other products' stay. */
+/** ADR-0115 §3: a deleted product takes its support mailboxes; the organization's default mailbox (no product) and other products' stay. */
 describe('supportMailboxProductEraser (the mailboxes of a deleted product)', () => {
   let db: TestDatabase;
   let eraser: ReturnType<typeof supportMailboxProductEraser>;

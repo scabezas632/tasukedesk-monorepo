@@ -37,7 +37,7 @@ const loadUsages = (productId: string) => api<ProductUsages>(`/api/products/${en
 const create = (input: NewProduct) => createProduct((url, options) => api(url, options as never), input);
 
 /**
- * Renaming a product (only its name, ADR-0018), deactivating, reactivating and deleting it (ADR-0114): the list and the products of the workspace (the selector, the screen titles) are
+ * Renaming a product (only its name, ADR-0018), deactivating, reactivating and deleting it (ADR-0115): the list and the products of the workspace (the selector, the screen titles) are
  * read again so the change shows everywhere.
  */
 const submit = (action: ConfigAction) =>

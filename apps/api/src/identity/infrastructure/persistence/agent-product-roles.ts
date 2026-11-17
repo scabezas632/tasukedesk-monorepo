@@ -6,7 +6,7 @@ import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { AgentDoc } from './agent.schema.js';
 
 /**
- * ADR-0114 §3, for the identity context: the agents that hold a role in a product (the products port `ProductMemberReader`, newest first, by the index
+ * ADR-0115 §3, for the identity context: the agents that hold a role in a product (the products port `ProductMemberReader`, newest first, by the index
  * `memberships.productId + _id`; only the id and the display name), and the eraser that takes the role away from each when the product is deleted (the products port
  * `ProductDataEraser`). The agents stay, at a new version, so a writer that loaded one before conflicts. Their sessions follow: roles are read from Tasuke on every
  * request (golden rule 9).

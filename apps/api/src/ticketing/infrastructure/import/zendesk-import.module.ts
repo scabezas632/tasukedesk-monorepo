@@ -306,7 +306,7 @@ class ZendeskImportRunRegistration implements OnModuleInit {
 @Module({
   imports: [MongoModule, SharedModule, EventingModule, SchedulingModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, ProductErasureModule, ContactsModule, TicketStoreModule, TicketingModule, EmailModule, ConfigModule.forFeature(attachmentsConfig)],
   providers: [
-    // ADR-0114 §3: the import setup forgets the brands mapped to a deleted product.
+    // ADR-0115 §3: the import setup forgets the brands mapped to a deleted product.
     productEraserRegistration('ticketing.zendesk-import', (tenants: TenantContext, setups: Model<ZendeskImportSetupDoc>) => new ZendeskImportProductEraser(new TenantScopedCollection(setups, tenants)), [TENANT_CONTEXT, ZENDESK_IMPORT_SETUP_MODEL]),
     { provide: ZENDESK_IMPORT_RUN_MODEL, useFactory: (models: TenantModels) => models.model<ZendeskImportRunDoc>('ZendeskImportRun', ZendeskImportRunSchema), inject: [TENANT_MODELS] },
     { provide: ZENDESK_IMPORT_ITEM_MODEL, useFactory: (models: TenantModels) => models.model<ZendeskImportItemDoc>('ZendeskImportItem', ZendeskImportItemSchema), inject: [TENANT_MODELS] },

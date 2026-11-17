@@ -100,7 +100,7 @@ describe('what the products context offers ticketing', () => {
     });
   });
 
-  describe('ProductsActivityDirectory (ReceiveEmail: mail never joins a ticket of an inactive product, ADR-0114 §4)', () => {
+  describe('ProductsActivityDirectory (ReceiveEmail: mail never joins a ticket of an inactive product, ADR-0115 §4)', () => {
     const directory = () => new ProductsActivityDirectory(products);
 
     it('answers a product its organization deactivated as inactive', async () => {

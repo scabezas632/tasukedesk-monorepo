@@ -17,7 +17,7 @@ export interface AutomationProductCollections {
 }
 
 /**
- * Implements the products port `ProductDataEraser` (ADR-0114 §3) for the automations context: the rules of a product (counted), their order, their tombstones, their
+ * Implements the products port `ProductDataEraser` (ADR-0115 §3) for the automations context: the rules of a product (counted), their order, their tombstones, their
  * runs and the per-ticket tallies and time-rule marks (none for a product without tickets), and the marks that it got its example and notice rules (`_id` the product).
  */
 export const automationProductEraser = (c: AutomationProductCollections): CollectionsProductEraser<ProductDataKind> =>

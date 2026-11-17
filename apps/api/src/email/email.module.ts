@@ -147,7 +147,7 @@ class EmailEventRegistration implements OnModuleInit {
   imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, SchedulingModule, IdentityModule, ProductsModule, ProductErasureModule, TicketingModule, ConfigModule.forFeature(gmailConfig), ConfigModule.forFeature(tenancyConfig)],
   controllers: [MailboxesController],
   providers: [
-    // ADR-0114 §3: a deleted product takes its support mailboxes with it.
+    // ADR-0115 §3: a deleted product takes its support mailboxes with it.
     productEraserRegistration('email', (tenants: TenantContext, mailboxes: Model<object>) => supportMailboxProductEraser(new TenantScopedCollection(mailboxes, tenants)), [TENANT_CONTEXT, SUPPORT_MAILBOX_MODEL]),
     AgentAuthGuard,
     EmailEventRegistration,

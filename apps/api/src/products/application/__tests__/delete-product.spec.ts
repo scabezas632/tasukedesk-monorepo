@@ -45,7 +45,7 @@ class FakeEraser implements ProductDataEraser {
   }
 }
 
-describe('deleting a product without tickets (ADR-0114 §3)', () => {
+describe('deleting a product without tickets (ADR-0115 §3)', () => {
   let products: InMemoryProductRepository;
   let teams: InMemoryTeamRepository;
   let contexts: DomainContextFactory;
@@ -90,7 +90,7 @@ describe('deleting a product without tickets (ADR-0114 §3)', () => {
     usages = new GetProductUsages(products, references, members, new ProductCreationPolicy());
     const ctx = contexts.create({ actor: tenantAdmin });
     const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
-    product.deactivate(ctx); // ADR-0114 §3: only an inactive product is deleted
+    product.deactivate(ctx); // ADR-0115 §3: only an inactive product is deleted
     expectOk(await products.save(product));
     productId = product.id;
     const team = expectOk(Team.create({ productId, name: 'Mesa de ayuda', level: 1 }, ctx));

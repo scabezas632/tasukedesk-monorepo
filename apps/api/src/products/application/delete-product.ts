@@ -38,7 +38,7 @@ export async function teamIdsOf(teams: TeamReader, productId: string): Promise<s
   }
 }
 
-/** How many tickets and escalations relate the product, each up to `limit` (ADR-0114 §1, §3). */
+/** How many tickets and escalations relate the product, each up to `limit` (ADR-0115 §1, §3). */
 export async function relationsOf(references: DeleteProductReferences, productId: string, limit: number): Promise<{ readonly tickets: number; readonly escalations: number }> {
   const teamIds = await teamIdsOf(references.teams, productId);
   const [tickets, escalations] = await Promise.all([references.tickets.countOfProduct(productId, limit), references.escalations.countRelating(productId, teamIds, limit)]);
@@ -56,7 +56,7 @@ export type DeleteProductError =
   | ProductAdministrationNotAllowedError | ProductNotFoundError | ProductActiveError | ProductHasTicketsError | ConcurrencyError | ProductPrefixTakenError | CustomerIssuerTakenError; // the last two are in the repository's contract and cannot happen here
 
 /**
- * ADR-0114 §3: only the tenant admin deletes a product (`ProductCreationPolicy`, policy first: a 403 says nothing about whether it exists), and only one that no ticket
+ * ADR-0115 §3: only the tenant admin deletes a product (`ProductCreationPolicy`, policy first: a 403 says nothing about whether it exists), and only one that no ticket
  * is inactive (`PRODUCT_ACTIVE` otherwise: deactivating it first stops the intake, so no first ticket commits while it is deleted), that no ticket has (any state) and
  * no escalation reaches through one of its teams: `PRODUCT_HAS_TICKETS` otherwise (it stays deactivated). In ONE unit of work, so a ticket opened meanwhile is never
  * left pointing at nothing: the check, every context's data that exists only for the product (its `ProductDataErasers`), and the product

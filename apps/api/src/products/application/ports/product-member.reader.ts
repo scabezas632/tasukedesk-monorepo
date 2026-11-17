@@ -5,7 +5,7 @@ export interface ProductMember {
 }
 
 /**
- * ADR-0114 §3: the agents that hold a role in a product, who lose it when the product is deleted (they stay agents). The identity context implements it
+ * ADR-0115 §3: the agents that hold a role in a product, who lose it when the product is deleted (they stay agents). The identity context implements it
  * (`AgentProductMembers`, bound through its `AgentStoreModule`). Ids are canonical text.
  */
 export interface ProductMemberReader {

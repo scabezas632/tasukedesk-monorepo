@@ -14,7 +14,7 @@ export interface TopicAutomationRuleReference {
 }
 
 /**
- * ADR-0114 §2: the automation rules of a product that name a topic, and their cleanup when the topic is deleted: the conditions and actions on it are removed and the
+ * ADR-0115 §2: the automation rules of a product that name a topic, and their cleanup when the topic is deleted: the conditions and actions on it are removed and the
  * rule is paused. The automations context implements it (`AutomationRuleTopicReferences`, bound through its `AutomationRuleStoreModule`): products never reads rules
  * itself. `forget` joins the unit of work it is called in. Ids are canonical text.
  */

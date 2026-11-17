@@ -40,7 +40,7 @@ export class CustomerIssuerTakenError extends DomainError {
   }
 }
 
-/** ADR-0114 §1, §3: some ticket has the product (any state), or some escalation reaches one of its teams: it is deactivated instead of deleted. */
+/** ADR-0115 §1, §3: some ticket has the product (any state), or some escalation reaches one of its teams: it is deactivated instead of deleted. */
 export class ProductHasTicketsError extends DomainError {
   readonly code = 'PRODUCT_HAS_TICKETS';
   constructor() {
@@ -48,7 +48,7 @@ export class ProductHasTicketsError extends DomainError {
   }
 }
 
-/** ADR-0114 §3: an active product is not deleted: deactivating it first stops new tickets, so none can commit while it is deleted. */
+/** ADR-0115 §3: an active product is not deleted: deactivating it first stops new tickets, so none can commit while it is deleted. */
 export class ProductActiveError extends DomainError {
   readonly code = 'PRODUCT_ACTIVE';
   constructor() {

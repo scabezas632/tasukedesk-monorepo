@@ -5,7 +5,7 @@ export interface MailboxProduct {
   readonly id: string;
   readonly name: string;
   readonly prefix: string;
-  /** ADR-0114 §4: an inactive product keeps naming its mailboxes but is not offered for a new one. Absent: taken as active. */
+  /** ADR-0115 §4: an inactive product keeps naming its mailboxes but is not offered for a new one. Absent: taken as active. */
   readonly active?: boolean;
 }
 

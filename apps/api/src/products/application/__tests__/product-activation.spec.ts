@@ -17,7 +17,7 @@ const ADMIN_ID = '00000000-0000-7000-8000-00000000ad01';
 const PRODUCT_ADMIN_ID = '00000000-0000-7000-8000-00000000ad02';
 const UNKNOWN = '00000000-0000-7000-8000-0000000000ee';
 
-describe('deactivating and reactivating a product (ADR-0114 §4)', () => {
+describe('deactivating and reactivating a product (ADR-0115 §4)', () => {
   let products: InMemoryProductRepository;
   let contexts: DomainContextFactory;
   let deactivate: DeactivateProduct;

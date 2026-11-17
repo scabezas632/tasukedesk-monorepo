@@ -9,7 +9,7 @@ import type { ContactDoc } from './contact.schema.js';
 const onlyIn = (productId: Binary) => ({ knownInProductIds: [productId] });
 
 /**
- * Implements the products port `ProductDataEraser` (ADR-0114 §3) for the contacts: a contact that only the deleted product knows AND that has no ticket at all (asked of
+ * Implements the products port `ProductDataEraser` (ADR-0115 §3) for the contacts: a contact that only the deleted product knows AND that has no ticket at all (asked of
  * the tickets: `knownInProductIds` misses triage and lags the outbox) is deleted (counted); every other contact the product knows stays, without the product and without
  * its identity in it (a new version, so a writer that loaded it before conflicts). Companies are the organization's, not a product's: they stay.
  */

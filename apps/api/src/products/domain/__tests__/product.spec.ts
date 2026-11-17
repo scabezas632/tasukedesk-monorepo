@@ -66,7 +66,7 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
     });
   });
 
-  describe('delete (ADR-0114 §3)', () => {
+  describe('delete (ADR-0115 §3)', () => {
     it('marks the product deleted once, recording the product id only', () => {
       const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
       product.acknowledgeEvents(product.peekEvents());
@@ -80,7 +80,7 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
     });
   });
 
-  describe('deactivate and reactivate (ADR-0114 §4)', () => {
+  describe('deactivate and reactivate (ADR-0115 §4)', () => {
     const aProduct = (): Product => {
       const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
       product.acknowledgeEvents(product.peekEvents());

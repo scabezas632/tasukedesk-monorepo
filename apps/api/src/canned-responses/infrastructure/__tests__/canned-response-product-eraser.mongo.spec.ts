@@ -11,7 +11,7 @@ import { CannedResponseProductEraser } from '../canned-response-product-eraser.j
 const REPLIES = 'canned_responses';
 const FILES = 'canned_response_attachments';
 
-/** ADR-0114 §3: a deleted product takes its quick replies, of every scope, and their files; nothing of another product or another tenant. */
+/** ADR-0115 §3: a deleted product takes its quick replies, of every scope, and their files; nothing of another product or another tenant. */
 describe('CannedResponseProductEraser (the quick replies of a deleted product)', () => {
   let db: TestDatabase;
   let deleted: string[];

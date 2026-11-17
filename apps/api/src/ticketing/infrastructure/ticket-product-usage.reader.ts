@@ -5,7 +5,7 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { TicketDoc } from './persistence/ticket.schema.js';
 
 /**
- * Implements the products port `ProductTicketUsageReader` (ADR-0114 §1, §3): how many tickets of the tenant of the context have a product today, in any state.
+ * Implements the products port `ProductTicketUsageReader` (ADR-0115 §1, §3): how many tickets of the tenant of the context have a product today, in any state.
  * Served by the index `{ tenantId, productId, createdAt, _id }`: the ids of at most `limit` keys, never a document.
  */
 export class TicketProductUsageReader implements ProductTicketUsageReader {

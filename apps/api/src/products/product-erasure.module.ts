@@ -5,7 +5,7 @@ import type { ProductDataEraser } from './application/ports/product-data-eraser.
 import { PRODUCT_DATA_ERASERS } from './products.tokens.js';
 
 /**
- * ADR-0114 §3: the registry of every context's `ProductDataEraser`. A module of its own, importing nothing, so that each context's module (the store modules the
+ * ADR-0115 §3: the registry of every context's `ProductDataEraser`. A module of its own, importing nothing, so that each context's module (the store modules the
  * products module imports among them) registers its eraser without a cycle; `DeleteProduct` and `GetProductUsages` read it when they run, after the boot.
  */
 @Module({

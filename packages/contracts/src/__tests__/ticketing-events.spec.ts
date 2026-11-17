@@ -178,7 +178,7 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
       expect(schema.safeParse({ ...opened, originKind: 'MOVE', originTicketId: FROM_TICKET, originMessageId: null }).success).toBe(true);
     });
 
-    it('accepts a triage ticket opened by a reply to a ticket of an inactive product, by id (ADR-0114 §4)', () => {
+    it('accepts a triage ticket opened by a reply to a ticket of an inactive product, by id (ADR-0115 §4)', () => {
       expect(schema.safeParse({ ...opened, productId: null, ownerTeamId: null, statusId: null, workflowVersion: null, source: 'EMAIL', originKind: 'INACTIVE_PRODUCT_REPLY', originTicketId: FROM_TICKET, originMessageId: null }).success).toBe(true);
     });
 

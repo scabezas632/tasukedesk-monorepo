@@ -110,7 +110,7 @@ export interface ReceiveEmailDeps {
   readonly messages: MessageRepository;
   readonly conversations: EmailConversationRepository;
   readonly intake: ProductIntakeDirectory;
-  /** ADR-0114 §4: an inactive product's mail goes to triage, never onto its tickets. */
+  /** ADR-0115 §4: an inactive product's mail goes to triage, never onto its tickets. */
   readonly activity: ProductActivityDirectory;
   readonly numbers: TicketNumberSequence;
   readonly contacts: ContactDirectory;
@@ -154,7 +154,7 @@ interface KeptFile {
  *    error, the adapter quarantines it); otherwise somebody in To/Cc of an accepted customer e-mail adds a customer message with their own contact as author.
  * 5. Otherwise a NEW ticket: of the product (or of triage when the product takes no tickets, or none was decided), from the sender's contact (ADR-0032, the
  *    name of From only when the contact is created). `ticket-opened` is the hook of the acknowledgement (ADR-0050, built later).
- * The mail of an INACTIVE product's mailbox, or mail of no product answering a ticket of an inactive product (ADR-0114 §4), is checked before 4: it always opens
+ * The mail of an INACTIVE product's mailbox, or mail of no product answering a ticket of an inactive product (ADR-0115 §4), is checked before 4: it always opens
  * a triage ticket (none of its tickets gets it or changes), linked by its origin to the ticket it answers when 4 would have added it there.
  * Nothing personal is logged: ids and closed codes only.
  */
@@ -237,7 +237,7 @@ export class ReceiveEmail {
   }
 
   /**
-   * ADR-0114 §4: the inactive product the e-mail would reach, if any: its mailbox's, or, for mail of no product, the product of the ticket it answers (a
+   * ADR-0115 §4: the inactive product the e-mail would reach, if any: its mailbox's, or, for mail of no product, the product of the ticket it answers (a
    * triage ticket classified since keeps its TRI- number and still threads it). Mail never joins a ticket of an inactive product.
    */
   private async inactiveProductOf(command: ReceiveEmailCommand, target: Ticket | undefined): Promise<string | undefined> {
@@ -246,7 +246,7 @@ export class ReceiveEmail {
   }
 
   /**
-   * ADR-0114 §4: the ticket of the inactive product the e-mail answers, by the rules of step 4 (an authenticated sender who is its requester, an active agent
+   * ADR-0115 §4: the ticket of the inactive product the e-mail answers, by the rules of step 4 (an authenticated sender who is its requester, an active agent
    * or in copy), as the origin of the triage ticket it opens instead; `null` when it would not have joined it.
    */
   private async inactiveReplyOrigin(command: ReceiveEmailCommand, target: Ticket | undefined): Promise<TicketOrigin | null> {
@@ -297,7 +297,7 @@ export class ReceiveEmail {
     return plain.isOk() ? Ok(plain.unwrap().contactId) : Err(plain.unwrapErr());
   }
 
-  /** A new ticket for the e-mail (ADR-0048 §3-7): of its product, or of triage; `triage` always to triage, with its origin (ADR-0114 §4: an inactive product). */
+  /** A new ticket for the e-mail (ADR-0048 §3-7): of its product, or of triage; `triage` always to triage, with its origin (ADR-0115 §4: an inactive product). */
   private async open(
     command: ReceiveEmailCommand,
     ctx: DomainContext,

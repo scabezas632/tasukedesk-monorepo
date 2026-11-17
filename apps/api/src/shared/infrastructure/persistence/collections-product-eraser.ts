@@ -3,7 +3,7 @@ import { toBinary } from './uuid-binary.js';
 import type { Binary } from './uuid-binary.js';
 
 /**
- * One collection of a context whose documents exist only for a product (ADR-0114 §3): the filter that finds them (`productId`, or `_id` for a document per product)
+ * One collection of a context whose documents exist only for a product (ADR-0115 §3): the filter that finds them (`productId`, or `_id` for a document per product)
  * and, when the delete dialog shows them, the kind they are counted as. The collection is tenant-scoped, so every count and delete is also scoped to the tenant.
  */
 export interface ProductScopedCollection<K extends string> {

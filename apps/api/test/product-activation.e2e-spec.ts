@@ -4,7 +4,7 @@ import { SECRET_BODY, UNKNOWN } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
 
 /**
- * ADR-0114 §4: a product with tickets cannot be deleted; the tenant admin deactivates it instead. Through the real app: who may, that it is idempotent, and that an
+ * ADR-0115 §4: a product with tickets cannot be deleted; the tenant admin deactivates it instead. Through the real app: who may, that it is idempotent, and that an
  * inactive product opens no tickets and authenticates no customers until it is reactivated, with the configuration it had.
  */
 describe('deactivating and reactivating a product through the app: /v1/products/:productId/(de|re)activate', () => {

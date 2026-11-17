@@ -17,7 +17,7 @@ interface Usages {
 }
 
 /**
- * ADR-0114 §3: the tenant admin deletes a product no ticket relates, with everything that exists only for it, through the real app: who may, what blocks it, what
+ * ADR-0115 §3: the tenant admin deletes a product no ticket relates, with everything that exists only for it, through the real app: who may, what blocks it, what
  * the usages say, and that nothing of another product goes with it.
  */
 describe('deleting a product through the app: DELETE /v1/products/:productId and GET /v1/products/:productId/usages', () => {

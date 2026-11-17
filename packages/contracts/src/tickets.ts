@@ -330,7 +330,7 @@ export const ticketLinkSchema = z.object({ number: z.string(), ticketId: id.null
 export type TicketLink = z.infer<typeof ticketLinkSchema>;
 
 /**
- * Where a ticket came from (ADR-0035 §2, §5; ADR-0095 §4; ADR-0114 §4): a follow-up of a closed ticket, a split of a message of another one, a move from another
+ * Where a ticket came from (ADR-0035 §2, §5; ADR-0095 §4; ADR-0115 §4): a follow-up of a closed ticket, a split of a message of another one, a move from another
  * product, or the ticket of an inactive product an e-mail answered, which opened this one in triage instead of joining it.
  */
 export const ticketOriginLinkSchema = ticketLinkSchema.extend({ kind: z.enum(['FOLLOW_UP', 'SPLIT', 'MOVE', 'INACTIVE_PRODUCT_REPLY']) }).meta({ id: 'TicketOriginLink' });

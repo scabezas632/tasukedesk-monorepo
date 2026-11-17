@@ -22,7 +22,7 @@ export type ProductActivationError =
   | ProductAdministrationNotAllowedError | ProductNotFoundError | ConcurrencyError | ProductPrefixTakenError | CustomerIssuerTakenError; // the last two are in the repository's contract and cannot happen here
 
 /**
- * ADR-0114 §4: only the tenant admin, as for creating and deleting a product (`ProductCreationPolicy`). Policy first, so a 403 says nothing about whether the product
+ * ADR-0115 §4: only the tenant admin, as for creating and deleting a product (`ProductCreationPolicy`). Policy first, so a 403 says nothing about whether the product
  * exists; the state it already has writes nothing. The repository mirrors `active` into the global directory in the same unit of work, so customer authentication,
  * the public widget appearance and intake follow at once.
  */

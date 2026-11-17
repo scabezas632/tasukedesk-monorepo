@@ -493,7 +493,7 @@ export class AutomationRule extends AggregateRoot<string> {
     this.emit(AUTOMATION_RULE_DISABLED, ctx);
   }
 
-  /** ADR-0114 §2: whether the rule names the topic (its canonical id) in a `TOPIC` condition, of `all` or `any`, and in a `SET_TOPIC` action. */
+  /** ADR-0115 §2: whether the rule names the topic (its canonical id) in a `TOPIC` condition, of `all` or `any`, and in a `SET_TOPIC` action. */
   topicReference(topicId: string): { readonly byCondition: boolean; readonly byAction: boolean } {
     const { all, any } = this.state.conditions;
     return {
@@ -503,7 +503,7 @@ export class AutomationRule extends AggregateRoot<string> {
   }
 
   /**
-   * ADR-0114 §2: a deleted topic leaves the rule: every `TOPIC` condition on it and its `SET_TOPIC` action are removed, and the rule is paused (`disable`), because it
+   * ADR-0115 §2: a deleted topic leaves the rule: every `TOPIC` condition on it and its `SET_TOPIC` action are removed, and the rule is paused (`disable`), because it
    * no longer does what its author wrote (without conditions it would reach every ticket); an admin turns it on again by hand. The rest is kept as it is, even when
    * nothing valid is left (no action): the stored rule is not parsed again, so it stays storable and paused, and an edit must complete it. Nothing for a rule that does
    * not name the topic.

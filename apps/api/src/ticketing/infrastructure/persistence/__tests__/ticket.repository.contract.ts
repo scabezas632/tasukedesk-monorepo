@@ -730,7 +730,7 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect(loaded.toSnapshot()).toMatchObject({ productId: null, ownerTeamId: null, state: { type: 'PENDING_TRIAGE' }, source: 'EMAIL', subject: 'Help' });
     });
 
-    // ADR-0114 §4: a reply to a ticket of an inactive product opens a triage ticket that points to it by its origin, kept once it is classified.
+    // ADR-0115 §4: a reply to a ticket of an inactive product opens a triage ticket that points to it by its origin, kept once it is classified.
     it('persists the origin of a triage ticket opened by a reply to a ticket of an inactive product, also once it is classified', async () => {
       const original = aTicket();
       expectOk(await world.repository.save(original));

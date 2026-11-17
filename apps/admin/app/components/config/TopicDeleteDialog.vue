@@ -9,7 +9,7 @@ import UiDialog from '../ui/UiDialog.vue';
 import UiNotice from '../ui/UiNotice.vue';
 
 /**
- * ADR-0114 §2: deleting a topic. It opens by reading where the topic is used: tickets and subtopics block it (then it only closes, or goes on to archive an active topic); quick replies,
+ * ADR-0115 §2: deleting a topic. It opens by reading where the topic is used: tickets and subtopics block it (then it only closes, or goes on to archive an active topic); quick replies,
  * rules and the survey lose it, and the rules that do are paused, which it says before anything is sent. The API decides; its refusal is said in words.
  */
 const props = defineProps<{ topic: Topic | undefined; loadUsages: (topicId: string) => Promise<TopicUsages>; submit: SubmitAction }>();

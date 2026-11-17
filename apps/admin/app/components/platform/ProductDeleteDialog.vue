@@ -11,7 +11,7 @@ import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
 
 /**
- * ADR-0114 §3: deleting an inactive product. It opens by reading what relates to it: tickets and escalations block it (it only closes); otherwise it lists what goes with it and the
+ * ADR-0115 §3: deleting an inactive product. It opens by reading what relates to it: tickets and escalations block it (it only closes); otherwise it lists what goes with it and the
  * agents who lose their role, and deletes once the product's name is typed. An active product is deactivated first. The API decides; its refusal is said in words.
  */
 const props = defineProps<{ product: ProductChoice | undefined; loadUsages: (productId: string) => Promise<ProductUsages>; submit: SubmitAction }>();

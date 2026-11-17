@@ -78,7 +78,7 @@ class NotificationHandlerRegistration implements OnModuleInit {
   imports: [MongoModule, EventingModule, SharedModule, TicketStoreModule, EscalationStoreModule, IdentityModule, ProductsModule, AgentStoreModule, ProductErasureModule],
   controllers: [MyNotificationsController, MyAccountNoticesController],
   providers: [
-    // ADR-0114 §3: a deleted product takes the notifications about it with it.
+    // ADR-0115 §3: a deleted product takes the notifications about it with it.
     productEraserRegistration('notifications', (tenants: TenantContext, notifications: Model<object>) => agentNotificationProductEraser(new TenantScopedCollection(notifications, tenants)), [TENANT_CONTEXT, AGENT_NOTIFICATION_MODEL]),
     { provide: AGENT_NOTIFICATION_MODEL, useFactory: (models: TenantModels) => models.model<AgentNotificationDoc>('AgentNotification', AgentNotificationSchema), inject: [TENANT_MODELS] },
     {
