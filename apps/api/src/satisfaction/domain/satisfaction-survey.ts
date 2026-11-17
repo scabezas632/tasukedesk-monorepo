@@ -134,8 +134,7 @@ export class SatisfactionSurvey extends AggregateRoot<string> {
       assigneeId: input.assigneeId,
       ownerTeamId: input.ownerTeamId,
       topicId: input.topicId,
-      groupId: input.groupId ?? null,
-      aliasId: input.aliasId ?? null,
+      ...entryOf(input.groupId ?? null, input.aliasId ?? null),
       sentAt: null,
       expiresAt: input.expiresAt,
       rating: null,
@@ -284,7 +283,6 @@ export function validateOpenSurveyInput(input: OpenSatisfactionSurveyInput): boo
     isCanonicalUuid(input.contactId) &&
     isCanonicalUuid(input.ownerTeamId) &&
     (input.topicId === null || isCanonicalUuid(input.topicId)) &&
-    isValidEntry(input.groupId ?? null, input.aliasId ?? null) &&
     Number.isInteger(input.resolutionCycle) &&
     input.resolutionCycle >= 1 &&
     SURVEY_SOURCES.has(input.source) &&
@@ -292,6 +290,9 @@ export function validateOpenSurveyInput(input: OpenSatisfactionSurveyInput): boo
   );
 }
 
-/** ADR-0116 §15: a ticket entered through a group names the group and the alias, as ids; any other names neither. */
-const isValidEntry = (groupId: string | null, aliasId: string | null): boolean =>
-  groupId === null ? aliasId === null : aliasId !== null && isCanonicalUuid(groupId) && isCanonicalUuid(aliasId);
+/**
+ * ADR-0116 §15: the group and the alias the ticket entered through, as ids, or neither. Group bookkeeping never blocks a survey: a partial pair, or one
+ * that is not ids, opens the survey with no entry instead of refusing it.
+ */
+const entryOf = (groupId: string | null, aliasId: string | null): { readonly groupId: string | null; readonly aliasId: string | null } =>
+  groupId !== null && aliasId !== null && isCanonicalUuid(groupId) && isCanonicalUuid(aliasId) ? { groupId, aliasId } : { groupId: null, aliasId: null };

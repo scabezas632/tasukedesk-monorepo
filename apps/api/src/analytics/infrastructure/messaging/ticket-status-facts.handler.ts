@@ -87,7 +87,10 @@ const originOf = (type: StatusEventType, data: Record<string, unknown>): TicketS
   return typeof origin === 'string' ? { ticketId: origin } : null;
 };
 
-/** The group and the alias a ticket entered through, only on `ticket-opened` and only when it names both (the contract never lets it name one alone). */
+/**
+ * The group and the alias a ticket entered through, only on `ticket-opened` and only when it names both. The contract parse in `handle` already refused a
+ * partial pair or one that is not ids as a permanent INVALID_PAYLOAD, as the CSAT facts handler does, so both are ids here.
+ */
 const entryOf = (type: StatusEventType, data: Record<string, unknown>): TicketStatusEntry | null => {
   if (type !== 'ticketing.ticket-opened') return null;
   const groupId = data['groupId'];

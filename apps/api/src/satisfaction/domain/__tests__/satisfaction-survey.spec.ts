@@ -95,8 +95,11 @@ describe('SatisfactionSurvey (ADR-0086 §5, §9)', () => {
     ['an alias without a group', { groupId: null, aliasId: ALIAS }],
     ['a group that is not an id', { groupId: 'Mesa de Ayuda', aliasId: ALIAS }],
     ['an alias that is not an id', { groupId: GROUP, aliasId: 'Nueva Obra' }],
-  ])('refuses %s', (_, entry) => {
-    expectErr(SatisfactionSurvey.open({ ...entered, ...entry }, ctx()), InvalidSatisfactionSurveyDataError);
+  ])('opens the survey with no entry for %s, so group bookkeeping never blocks it', (_, entry) => {
+    const survey = SatisfactionSurvey.open({ ...entered, ...entry }, ctx()).unwrap();
+    survey.markSent(ctx());
+    expect(survey.peekEvents()[0]?.payload).toMatchObject({ groupId: null, aliasId: null });
+    expect(survey.toSnapshot()).toMatchObject({ groupId: null, aliasId: null });
   });
 
   it('opens a survey without a topic when the ticket has none', () => {
