@@ -22,7 +22,7 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
     it('starts active and unversioned, with the trimmed name and the prefix as given', () => {
       const product = expectOk(Product.create({ name: '  iBuilder  ', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
       expect(product.toSnapshot()).toEqual({ id: product.id, version: 0, name: 'iBuilder', prefix: 'IBU', active: true, customerIdentity: null, replySettings: null, signatureFiles: [], acknowledgement: null, escalationNotice: null,
-      satisfactionSurvey: null, widgetAppearance: null, receivesInternalRequests: false, sla: product.sla, slaTimeline: { enabledAt: ctx.now, calendarHistory: [] }, slaPolicies: product.slaPolicies });
+      satisfactionSurvey: null, timeInStatusReport: null, widgetAppearance: null, receivesInternalRequests: false, sla: product.sla, slaTimeline: { enabledAt: ctx.now, calendarHistory: [] }, slaPolicies: product.slaPolicies });
       expect(product.sla).toMatchObject({ enabled: true, calendar: { timeZone: 'America/Santiago' } });
     });
 
@@ -203,7 +203,7 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
     const configured = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [] };
     const product = Product.fromSnapshot({ id: 'p-1', version: 3, name: 'P', prefix: 'PP', active: true, customerIdentity: configured, replySettings: null });
     expect(product.toSnapshot()).toEqual({ id: 'p-1', version: 3, name: 'P', prefix: 'PP', active: true, customerIdentity: configured, replySettings: null, signatureFiles: [], acknowledgement: null, escalationNotice: null,
-      satisfactionSurvey: null, widgetAppearance: null, receivesInternalRequests: false, sla: null, slaTimeline: null, slaPolicies: null });
+      satisfactionSurvey: null, timeInStatusReport: null, widgetAppearance: null, receivesInternalRequests: false, sla: null, slaTimeline: null, slaPolicies: null });
     expect(product.peekEvents()).toEqual([]);
   });
 });

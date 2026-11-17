@@ -13,6 +13,7 @@ const SECTION_OF: Readonly<Record<string, string>> = {
   replies: 'replies', quickReplies: 'replies',
   mailbox: 'channels', slack: 'channels', widget: 'channels',
   satisfactionSurvey: 'satisfaction', satisfactionReport: 'satisfaction',
+  timeInStatus: 'reports',
   identityProviders: 'access', apiKeys: 'access',
   mailboxes: 'integrations',
   zendeskImport: 'migration',

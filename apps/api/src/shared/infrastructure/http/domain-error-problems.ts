@@ -59,6 +59,7 @@ import { SecretSealingNotConfiguredError } from '../../domain/secret-sealing.err
 import { McpAuthorizationFailedError } from '../../../mcp/domain/mcp-authorization.errors.js';
 import { InvalidMcpGrantDataError, McpGrantNotFoundError, McpGrantTokenRejectedError } from '../../../mcp/domain/mcp-grant.errors.js';
 import { McpSigningKeyUnavailableError, McpTokenRefusedError, McpTokenServerError } from '../../../mcp/domain/mcp-token.errors.js';
+import { TimeInStatusPeriodTooLargeError } from '../../../analytics/application/time-in-status.errors.js';
 import {
   InvalidSlackTokensError,
   SlackChannelAdministrationNotAllowedError,
@@ -573,6 +574,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [InternalRequestTargetNotAvailableError, 422, 'Internal request target not available'],
   // ADR-0110 §5: only the interlocutor of an internal request writes to the other product.
   [InternalRequestReplyNotAllowedError, 403, 'Internal request reply not allowed'],
+  // ADR-0114 §6: the report's period holds more tickets than one request computes.
+  [TimeInStatusPeriodTooLargeError, 422, 'Time in status period too large'],
   // ADR-0076 §3-5: the common reply, its group and the tickets chosen; only the help desk sends it and only its author undoes it.
   [CommonReplyNotFoundError, 404, 'Common reply not found'],
   [CommonReplyGroupNotFoundError, 404, 'Common reply group not found'],

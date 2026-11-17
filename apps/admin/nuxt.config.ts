@@ -17,11 +17,27 @@ const catalogGate: NuxtModule = (_options, nuxt) => {
   });
 };
 
+/**
+ * The BFF routes Nitro's typed routes (`InternalApi`) keep: a `useFetch` without a type argument on one of them reads the answer's shape from the route's handler. Every
+ * other route is left out, and its callers name the answer they expect (`api<Ticket>(url)`, `useFetch<Me>(url)`). Nitro matches a call against every key of `InternalApi`,
+ * at a cost that grows with the square of their count: with all the BFF's routes in it (268) a single `useFetch` or `$fetch` reached TypeScript's instantiation limit
+ * (TS2589, and the answers silently typed as errors), so the cost must not depend on how many routes the BFF has. Only leaf routes belong here: Nitro also matches a key as
+ * a prefix, so a kept `/api/me` would answer the type and methods of `/api/me` for `/api/me/preferences` too.
+ */
+const TYPED_BFF_ROUTES: ReadonlySet<string> = new Set(['/api/auth/providers', '/api/setup']);
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-10-01',
   ssr: false,
   devtools: { enabled: false },
   modules: ['@nuxtjs/i18n', 'nuxt-auth-utils', catalogGate],
+  nitro: {
+    hooks: {
+      'types:extend': (types) => {
+        types.routes = Object.fromEntries(Object.entries(types.routes).filter(([route]) => TYPED_BFF_ROUTES.has(route)));
+      },
+    },
+  },
   // The development server of the browser tests builds into a folder of its own (test/support/design-server.ts), so it never rewrites the `.nuxt/` that typecheck and the build use.
   ...(process.env.TASUKE_BUILD_DIR === undefined ? {} : { buildDir: process.env.TASUKE_BUILD_DIR }),
   // Fonts are self-hosted: Zen Kaku Gothic New for the interface, M PLUS Rounded 1c for titles, numbers and tape codes, Klee One for the planner date and the kanji of a seal (assets/css/fonts.css). Nothing is fetched from a font service at runtime.

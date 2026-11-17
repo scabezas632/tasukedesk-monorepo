@@ -3,7 +3,7 @@ import { nextTick, ref } from 'vue';
 import type { ProductRef } from '../../utils/navigation';
 import { productInUse, requestedProduct } from '../../utils/product-address';
 import type { AgentMe } from '@tasuke/sdk';
-import { readReportMinimumRole, replaceQueryOf, selectProductFromAddress, selectProductFromAddressOnClient } from '../useWorkspace';
+import { readReportMinimumRole, readTimeInStatusMinimumRole, replaceQueryOf, selectProductFromAddress, selectProductFromAddressOnClient } from '../useWorkspace';
 
 const PRODUCTS: ProductRef[] = [
   { id: 'p-ibu', name: 'iBuilder', prefix: 'IBU' },
@@ -147,5 +147,39 @@ describe('the least role that sees the CSAT report, for the menu (ADR-0089 §3, 
   it('leaves it unknown when the settings cannot be read, which offers no entry', async () => {
     const read = vi.fn(() => Promise.reject(new Error('unavailable')));
     expect(await readReportMinimumRole(agent([{ productId: P, role: 'AGENT' }]), P, read)).toBeNull();
+  });
+});
+
+describe('the least role that sees the time in status report, for the menu (ADR-0114)', () => {
+  const P = 'p-ibu';
+  const agent = (memberships: AgentMe['memberships']): AgentMe => ({
+    kind: 'AGENT',
+    id: 'a',
+    displayName: 'Ada',
+    active: true,
+    platformAdmin: false,
+    memberships,
+    teamIds: [],
+    tenant: { id: '00000000-0000-7000-a000-000000000001', slug: 'default', name: 'Default organization' },
+  });
+
+  it('reads it from the setting of the report for a member below PRODUCT_ADMIN', async () => {
+    const read = vi.fn(() => Promise.resolve({ minimumRole: 'AGENT' as const }));
+    expect(await readTimeInStatusMinimumRole(agent([{ productId: P, role: 'SUPERVISOR' }]), P, read)).toBe('AGENT');
+    expect(read).toHaveBeenCalledExactlyOnceWith(`/api/products/${P}/time-in-status-report`);
+  });
+
+  it('reads nothing for the PRODUCT_ADMIN, nor for who has no role in the product, nor without an agent or a product', async () => {
+    const read = vi.fn();
+    expect(await readTimeInStatusMinimumRole(agent([{ productId: P, role: 'PRODUCT_ADMIN' }]), P, read)).toBeNull();
+    expect(await readTimeInStatusMinimumRole(agent([{ productId: 'p-pay', role: 'AGENT' }]), P, read)).toBeNull();
+    expect(await readTimeInStatusMinimumRole(undefined, P, read)).toBeNull();
+    expect(await readTimeInStatusMinimumRole(agent([{ productId: P, role: 'AGENT' }]), undefined, read)).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('leaves it unknown when the setting cannot be read, which offers no entry', async () => {
+    const read = vi.fn(() => Promise.reject(new Error('unavailable')));
+    expect(await readTimeInStatusMinimumRole(agent([{ productId: P, role: 'AGENT' }]), P, read)).toBeNull();
   });
 });

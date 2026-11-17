@@ -446,6 +446,17 @@ archivarlo (un id que el producto nunca tuvo se rechaza); conserva su nombre edi
 Los motivos que se quitaron antes de existir el archivo vuelven como archivados con el último texto que guardó una
 encuesta (migración de datos). Hay a lo sumo 20 motivos activos y 100 en total. Solicitudes a otros productos ([ADR-0110](adr/0110-solicitudes-internas-a-otro-producto.md) §6: `GET /v1/products/{productId}/internal-request-metrics`, con el periodo y el acceso del informe de satisfacción; en el panel, la tarjeta «Solicitudes a otros productos» del «Informe de satisfacción»): para el producto de origen, los tickets que dependieron de otro producto en el periodo y el tiempo con al menos una solicitud abierta, en total y por producto destino; cuando un ticket espera a dos productos a la vez, ese tramo cuenta en los dos, así que la suma por producto puede superar el total. Salen de la proyección `ticket_dependency_facts` de `analytics`. Todo filtrable por producto.
 
+Tiempo en cada estado ([ADR-0114](adr/0114-tiempo-en-cada-estado.md) §6). Sale de la proyección `ticket_status_facts`
+de `analytics`: un documento por ticket con una marca de entrada por estado y `aggregateVersion`, alimentado por el
+consumidor `analytics-ticket-status-facts` y cargado al inicio desde el outbox por la migración
+`2026-11-16-001-ticket-status-facts-backfill`; los tramos se calculan al leer y solo llevan ids.
+
+| Endpoint | Respuesta | Reglas |
+|---|---|---|
+| `GET /v1/tickets/:ticketId/time-in-status` | 200, tramos por estado | Tiempo de reloj y horas hábiles por estado, con los tramos en orden y los del sistema marcados. Lo ve quien puede leer el ticket (ADR-0063). Un ticket movido incluye los tramos de su origen directo, solo con los campos de ADR-0114 §1.9. En el panel, la sección «Tiempo en cada estado» del ticket, que se abre a pedido |
+| `GET /v1/products/:productId/time-in-status-metrics?from&to` | 200, por categoría con desglose por estado | Tiempo total, tickets que pasaron por ahí y promedio por ticket, en segundos de reloj y en horas hábiles con el calendario vigente del producto. Periodo de hasta 366 días; con más de 4 000 tickets medidos, 422 `TIME_IN_STATUS_PERIOD_TOO_LARGE` sobre `from`. Acceso desde el rol del ajuste. En el panel, «Tiempo en cada estado» bajo Tickets (`/product/time-in-status`) |
+| `GET` / `PUT /v1/products/:productId/time-in-status-report` | 200 `{ minimumRole }` / 204 | Rol mínimo del informe (`timeInStatusReport.minimumRole`: `AGENT`, `SUPERVISOR` o `PRODUCT_ADMIN`; por defecto `PRODUCT_ADMIN`). Lo lee cualquier agente con un rol en el producto y lo cambia el `PRODUCT_ADMIN`, con auditoría. Es independiente del rol del informe de satisfacción (ADR-0089) |
+
 ## Casillas de correo (ADR-0048)
 
 Las administra el administrador de la organización (todas, y la casilla por defecto) y el `PRODUCT_ADMIN` de la casilla

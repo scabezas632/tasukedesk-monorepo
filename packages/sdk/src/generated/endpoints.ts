@@ -275,6 +275,7 @@ import type {
   TicketSearchPage,
   TicketStatusCounts,
   TicketTags,
+  TicketTimeInStatus,
   TicketTransition,
   TicketView,
   TicketsActivityParams,
@@ -282,6 +283,9 @@ import type {
   TicketsRelated,
   TicketsStatusCountsParams,
   TicketsUnrelated,
+  TimeInStatusMetrics,
+  TimeInStatusMetricsReadParams,
+  TimeInStatusReportSettings,
   TopicCreated,
   TopicList,
   TopicsListParams,
@@ -301,6 +305,7 @@ import type {
   UpdateMailboxRequest,
   UpdateProductSlaRequest,
   UpdateSlaPolicyRequest,
+  UpdateTimeInStatusReportSettingsRequest,
   WidgetAppearanceOptions,
   WorkflowCanvas,
   WorkflowVersion,
@@ -6245,6 +6250,93 @@ return tasukeFetch<TeamCreated>(getTeamsCreateUrl(productId),
 
 
 
+export const getTimeInStatusMetricsReadUrl = (productId: string,
+    params: TimeInStatusMetricsReadParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/products/${encodeURIComponent(String(productId))}/time-in-status-metrics?${stringifiedParams}` : `/v1/products/${encodeURIComponent(String(productId))}/time-in-status-metrics`
+}
+
+export const timeInStatusMetricsRead = async (productId: string,
+    params: TimeInStatusMetricsReadParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<TimeInStatusMetrics> => {
+
+  return tasukeFetch<TimeInStatusMetrics>(getTimeInStatusMetricsReadUrl(productId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductsTimeInStatusReportUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/time-in-status-report`
+}
+
+export const productsTimeInStatusReport = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TimeInStatusReportSettings> => {
+
+  return tasukeFetch<TimeInStatusReportSettings>(getProductsTimeInStatusReportUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductsConfigureTimeInStatusReportUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/time-in-status-report`
+}
+
+export const productsConfigureTimeInStatusReport = async (productId: string,
+    updateTimeInStatusReportSettingsRequest: UpdateTimeInStatusReportSettingsRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getProductsConfigureTimeInStatusReportUrl(productId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(updateTimeInStatusReportSettingsRequest)
+  }
+);}
+
+
+
 export const getTopicsListUrl = (productId: string,
     params?: TopicsListParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -8262,6 +8354,27 @@ return tasukeFetch<TicketTransition>(getTicketsTransitionUrl(id),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(transitionTicketRequest)
+  }
+);}
+
+
+
+export const getTicketTimeInStatusReadUrl = (ticketId: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(ticketId))}/time-in-status`
+}
+
+export const ticketTimeInStatusRead = async (ticketId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketTimeInStatus> => {
+
+  return tasukeFetch<TicketTimeInStatus>(getTicketTimeInStatusReadUrl(ticketId),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

@@ -76,7 +76,7 @@ describe('MongoProductRepository', () => {
     expectOk(await repository.save(product));
     const raw = await products.collection.findOne({});
     expect((raw?._id as unknown as { sub_type: number }).sub_type).toBe(4); // Binary subtype 4: UUID, never text (ADR-0018)
-    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'acknowledgement', 'active', 'customerIdentity', 'escalationNotice', 'name', 'prefix', 'receivesInternalRequests', 'replySettings', 'satisfactionSurvey', 'signatureFiles', 'sla', 'slaPolicies', 'slaTimeline', 'tenantId', 'version', 'widgetAppearance']); // the configuration of the customer token verification, of the replies, of the notices, of the CSAT survey, of the SLA, of the widget appearance and of the internal requests is not personal data
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'acknowledgement', 'active', 'customerIdentity', 'escalationNotice', 'name', 'prefix', 'receivesInternalRequests', 'replySettings', 'satisfactionSurvey', 'signatureFiles', 'sla', 'slaPolicies', 'slaTimeline', 'tenantId', 'timeInStatusReport', 'version', 'widgetAppearance']); // the configuration of the customer token verification, of the replies, of the notices, of the CSAT survey, of the SLA, of the time in status report, of the widget appearance and of the internal requests is not personal data
     expect(raw?.['customerIdentity']).toBeNull();
     // ADR-0060: the ids of the SLA policies are BSON UUIDs too.
     const policies = raw?.['slaPolicies'] as { defaultPolicyId: { sub_type: number }; policies: { id: { sub_type: number }; name: string }[] };

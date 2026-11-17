@@ -2,11 +2,14 @@ import { Inject, Injectable, Module, type OnModuleInit } from '@nestjs/common';
 import type { Model } from 'mongoose';
 import { IdentityModule } from '../identity/identity.module.js';
 import { ProductsModule } from '../products/products.module.js';
-import { PRODUCT_REPOSITORY } from '../products/products.tokens.js';
+import { PRODUCT_REPOSITORY, PRODUCT_SLA_READER, STATUS_CATALOG_REPOSITORY, TICKET_STATUS_DIRECTORY } from '../products/products.tokens.js';
+import type { ProductSlaReader } from '../products/application/ports/product-sla.reader.js';
+import type { StatusCatalogRepository } from '../products/domain/status-catalog.repository.js';
 import type { ProductRepository } from '../products/domain/product.repository.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
 import { EVENT_HANDLER_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { TENANT_MODELS } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
@@ -15,25 +18,44 @@ import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { Clock } from '../shared/kernel/clock.js';
 import { SharedModule } from '../shared/shared.module.js';
+import { TicketAccessPolicy } from '../ticketing/application/ticket-access.policy.js';
+import type { TicketRepository } from '../ticketing/domain/ticket.repository.js';
+import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
+import { TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
 import { CLOCK } from '../shared/shared.tokens.js';
 import { GetInternalRequestMetrics } from './application/get-internal-request-metrics.js';
 import { GetSatisfactionSurveyBreakdown } from './application/get-satisfaction-survey-breakdown.js';
 import { GetSatisfactionSurveyMetrics } from './application/get-satisfaction-survey-metrics.js';
+import { GetTicketTimeInStatus } from './application/get-ticket-time-in-status.js';
+import { GetTimeInStatusMetrics } from './application/get-time-in-status-metrics.js';
 import type { CsatSurveyFactStore } from './application/ports/csat-survey-fact.store.js';
+import type { StatusCategoryLookup } from './application/ports/status-category.lookup.js';
 import type { TicketDependencyFactStore } from './application/ports/ticket-dependency-fact.store.js';
+import type { TicketStatusFactStore } from './application/ports/ticket-status-fact.store.js';
 import { SatisfactionReportPolicy } from './application/satisfaction-report.policy.js';
 import { InternalRequestMetricsController } from './infrastructure/http/internal-request-metrics.controller.js';
+import { TicketTimeInStatusController } from './infrastructure/http/ticket-time-in-status.controller.js';
+import { TimeInStatusMetricsController } from './infrastructure/http/time-in-status-metrics.controller.js';
+import { ProductsStatusCategoryLookup } from './infrastructure/products/products-status-category.lookup.js';
+import { ProductCalendarReaderOverSla } from './infrastructure/products/product-calendar.reader.js';
+import { ProductsStatusNamesReader } from './infrastructure/products/status-names.reader.js';
 import { RepositoryProductNameReader } from './infrastructure/products/repository-product-name.reader.js';
 import { RepositoryProductReportAccessReader } from './infrastructure/products/repository-product-report-access.reader.js';
+import { RepositoryTimeInStatusReportAccessReader } from './infrastructure/products/repository-time-in-status-report-access.reader.js';
+import { RepositoryTicketTimeInStatusAccess } from './infrastructure/ticketing/repository-ticket-time-in-status.access.js';
 import { CsatSurveyFactsHandler } from './infrastructure/messaging/csat-survey-facts.handler.js';
 import { TicketDependencyFactsHandler } from './infrastructure/messaging/ticket-dependency-facts.handler.js';
+import { TicketStatusFactsHandler } from './infrastructure/messaging/ticket-status-facts.handler.js';
 import { CsatSurveyFactSchema } from './infrastructure/persistence/csat-survey-fact.schema.js';
 import type { CsatSurveyFactDoc } from './infrastructure/persistence/csat-survey-fact.schema.js';
 import { MongoCsatSurveyFactStore } from './infrastructure/persistence/mongo-csat-survey-fact.store.js';
 import { MongoTicketDependencyFactStore } from './infrastructure/persistence/mongo-ticket-dependency-fact.store.js';
+import { MongoTicketStatusFactStore } from './infrastructure/persistence/mongo-ticket-status-fact.store.js';
 import { TicketDependencyFactSchema } from './infrastructure/persistence/ticket-dependency-fact.schema.js';
 import type { TicketDependencyFactDoc } from './infrastructure/persistence/ticket-dependency-fact.schema.js';
-import { CSAT_SURVEY_FACT_MODEL, CSAT_SURVEY_FACT_STORE, TICKET_DEPENDENCY_FACT_MODEL, TICKET_DEPENDENCY_FACT_STORE } from './analytics.tokens.js';
+import { TicketStatusFactSchema } from './infrastructure/persistence/ticket-status-fact.schema.js';
+import type { TicketStatusFactDoc } from './infrastructure/persistence/ticket-status-fact.schema.js';
+import { CSAT_SURVEY_FACT_MODEL, CSAT_SURVEY_FACT_STORE, TICKET_DEPENDENCY_FACT_MODEL, TICKET_DEPENDENCY_FACT_STORE, TICKET_STATUS_FACT_STORE, STATUS_CATEGORY_LOOKUP } from './analytics.tokens.js';
 
 @Injectable()
 class AnalyticsHandlerRegistration implements OnModuleInit {
@@ -41,22 +63,26 @@ class AnalyticsHandlerRegistration implements OnModuleInit {
     @Inject(EVENT_HANDLER_REGISTRY) private readonly events: EventHandlerRegistry,
     @Inject(CSAT_SURVEY_FACT_STORE) private readonly facts: CsatSurveyFactStore,
     @Inject(TICKET_DEPENDENCY_FACT_STORE) private readonly dependencies: TicketDependencyFactStore,
+    @Inject(TICKET_STATUS_FACT_STORE) private readonly statuses: TicketStatusFactStore,
+    @Inject(STATUS_CATEGORY_LOOKUP) private readonly categories: StatusCategoryLookup,
   ) {}
 
   onModuleInit(): void {
     this.events.register(new CsatSurveyFactsHandler(this.facts));
     this.events.register(new TicketDependencyFactsHandler(this.dependencies));
+    this.events.register(new TicketStatusFactsHandler(this.statuses, this.categories, new NestAppLogger(TicketStatusFactsHandler.name)));
   }
 }
 
 /**
  * Read models for statistics (ADR-0089 §1): projections of outbox events that `analytics` owns, never another context's collections. The first one is the
  * CSAT projection behind the satisfaction report; its event contracts are registered by the satisfaction context, which writes them. The second one is the
- * dependency projection behind the internal request metrics (ADR-0110 §6), fed by the ticketing events of a dependency.
+ * dependency projection behind the internal request metrics (ADR-0110 §6), fed by the ticketing events of a dependency. The third one is the status projection
+ * behind the time in each status (ADR-0114), fed by the ticketing events that put a ticket into a state; the category of a status comes from `products`.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, ProductsModule, IdentityModule],
-  controllers: [InternalRequestMetricsController],
+  imports: [MongoModule, EventingModule, SharedModule, ProductsModule, IdentityModule, TicketStoreModule],
+  controllers: [InternalRequestMetricsController, TicketTimeInStatusController, TimeInStatusMetricsController],
   providers: [
     { provide: CSAT_SURVEY_FACT_MODEL, useFactory: (models: TenantModels) => models.model<CsatSurveyFactDoc>('CsatSurveyFact', CsatSurveyFactSchema), inject: [TENANT_MODELS] },
     {
@@ -85,10 +111,35 @@ class AnalyticsHandlerRegistration implements OnModuleInit {
       inject: [TICKET_DEPENDENCY_FACT_MODEL, TENANT_CONTEXT],
     },
     {
+      provide: TICKET_STATUS_FACT_STORE,
+      useFactory: (models: TenantModels, tenants: TenantContext) =>
+        new MongoTicketStatusFactStore(new TenantScopedCollection(models.model<TicketStatusFactDoc>('TicketStatusFact', TicketStatusFactSchema), tenants)),
+      inject: [TENANT_MODELS, TENANT_CONTEXT],
+    },
+    {
+      provide: STATUS_CATEGORY_LOOKUP,
+      useFactory: (statuses: ConstructorParameters<typeof ProductsStatusCategoryLookup>[0]) => new ProductsStatusCategoryLookup(statuses),
+      inject: [TICKET_STATUS_DIRECTORY],
+    },
+    {
       provide: GetInternalRequestMetrics,
       useFactory: (facts: TicketDependencyFactStore, products: ProductRepository, clock: Clock) =>
         new GetInternalRequestMetrics(facts, new RepositoryProductReportAccessReader(products), new RepositoryProductNameReader(products), new SatisfactionReportPolicy(), clock),
       inject: [TICKET_DEPENDENCY_FACT_STORE, PRODUCT_REPOSITORY, CLOCK],
+    },
+    // ADR-0114: the ticket view. Who reads a ticket is `TicketAccessPolicy` over the ticketing store (ADR-0063), the calendar and the status names come through `products`.
+    {
+      provide: GetTicketTimeInStatus,
+      useFactory: (facts: TicketStatusFactStore, tickets: TicketRepository, catalogs: StatusCatalogRepository, sla: ProductSlaReader, products: ProductRepository, clock: Clock) =>
+        new GetTicketTimeInStatus(facts, new RepositoryTicketTimeInStatusAccess(tickets, new TicketAccessPolicy()), new ProductsStatusNamesReader(catalogs), new ProductCalendarReaderOverSla(sla), new RepositoryProductNameReader(products), clock),
+      inject: [TICKET_STATUS_FACT_STORE, TICKET_REPOSITORY, STATUS_CATALOG_REPOSITORY, PRODUCT_SLA_READER, PRODUCT_REPOSITORY, CLOCK],
+    },
+    // ADR-0114: the report of a product. Who reads it is the minimum role of the product's own time in status setting (`SatisfactionReportPolicy.member/check`).
+    {
+      provide: GetTimeInStatusMetrics,
+      useFactory: (facts: TicketStatusFactStore, products: ProductRepository, sla: ProductSlaReader, clock: Clock) =>
+        new GetTimeInStatusMetrics(facts, new RepositoryTimeInStatusReportAccessReader(products), new ProductCalendarReaderOverSla(sla), new SatisfactionReportPolicy(), clock),
+      inject: [TICKET_STATUS_FACT_STORE, PRODUCT_REPOSITORY, PRODUCT_SLA_READER, CLOCK],
     },
     AnalyticsHandlerRegistration,
   ],

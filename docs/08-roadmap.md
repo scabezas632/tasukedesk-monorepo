@@ -196,6 +196,9 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
   opcionalmente, por el id de un estado concreto (nunca por nombre).
 - Encuesta CSAT al resolver ([ADR-0086](adr/0086-encuesta-csat.md), aceptada): llega al cliente como aviso del
   sistema (regla de oro 1), con un clic y por canal (correo en esta fase; widget en 8d).
+- Tiempo en cada estado del ticket ([ADR-0114](adr/0114-tiempo-en-cada-estado.md), Completa): en la vista del ticket
+  y en un informe por producto, por categoría y estado, en tiempo de reloj y en horas hábiles; acceso con un ajuste
+  propio de rol mínimo.
 - Retención y anonimización, incluida la retención del outbox y de la auditoría (ADR-0021). La retención de los
   adjuntos (contenido y nombre) ya no espera a esta fase: la cubre
   [ADR-0072](adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md).

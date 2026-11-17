@@ -372,6 +372,12 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/products/{productId}/satisfaction-survey/metrics/breakdown': (_, b) => [
     probe('attacker', 'GET', `/v1/products/${b.productId}/satisfaction-survey/metrics/breakdown?from=2026-01-01T00:00:00.000Z&to=2026-02-01T00:00:00.000Z&dimension=topic`, NOT_FOUND),
   ],
+  // ADR-0114 §6: B's report, its setting and its tickets' time in status are nobody's to read or change from A.
+  'GET /v1/products/{productId}/time-in-status-report': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/time-in-status-report`, NOT_FOUND)],
+  'PUT /v1/products/{productId}/time-in-status-report': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/time-in-status-report`, NOT_FOUND, { minimumRole: 'AGENT' })],
+  'GET /v1/products/{productId}/time-in-status-metrics': (_, b) => [
+    probe('attacker', 'GET', `/v1/products/${b.productId}/time-in-status-metrics?from=2026-01-01T00:00:00.000Z&to=2026-02-01T00:00:00.000Z`, NOT_FOUND),
+  ],
   'PUT /v1/products/{productId}/satisfaction-survey': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/satisfaction-survey`, NOT_FOUND, SATISFACTION_SURVEY_PUT)],
   'GET /v1/products/{productId}/widget-appearance': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/widget-appearance`, NOT_FOUND)],
   // ADR-0110 §1, §2: B's product receives internal requests (set up below), yet it is never a target in A, and its flag is nobody's to read or change from A.
@@ -532,6 +538,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/tickets/{id}': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}`, NOT_FOUND), probe('customer', 'GET', `/v1/tickets/${b.ticketId}`, NOT_FOUND)],
   // ADR-0067 §7: the history of B's ticket is B's; the attacker's forged role in B's product never reaches it.
   'GET /v1/tickets/{id}/activity': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/activity`, NOT_FOUND)],
+  'GET /v1/tickets/{ticketId}/time-in-status': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/time-in-status`, NOT_FOUND)],
   'PUT /v1/tickets/{id}/assignee': (a, b) => [
     probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/assignee`, NOT_FOUND, { agentId: b.bobId }),
     probe('attacker', 'PUT', `/v1/tickets/${a.ticketId}/assignee`, UNKNOWN_REFERENCE, { agentId: b.bobId }),
