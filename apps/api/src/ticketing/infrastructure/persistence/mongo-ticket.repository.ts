@@ -73,6 +73,16 @@ export function slaOf(doc: TicketDoc): TicketSlaSnapshot | null {
   return { policyId: optionalId(sla.policyId ?? null), pausedForCustomerReply: sla.pausedForCustomerReply, firstResponse: clockOf(doc, sla.firstResponse), resolution: clockOf(doc, sla.resolution), noticesSent, suspended: sla.suspended === true };
 }
 
+/** A ticket stored before ADR-0116 §8 has none of the three: it did not enter through a group. One with only some is storage we did not write. */
+function entryOf(doc: TicketDoc): Pick<TicketSnapshot, 'groupId' | 'aliasId' | 'aliasLabel'> {
+  const groupId = optionalId(doc.groupId ?? null);
+  const aliasId = optionalId(doc.aliasId ?? null);
+  const aliasLabel = doc.aliasLabel ?? null;
+  const stored = [groupId, aliasId, aliasLabel].filter((field) => field !== null).length;
+  if (stored === 0 || stored === 3) return { groupId, aliasId, aliasLabel };
+  throw new Error(`The ticket ${fromBinary(doc._id)} has an entry that is not one of the model's: only some of its group, alias and label are stored`);
+}
+
 const clockDocOf = (clock: SlaClockSnapshot): SlaClockDoc => ({ ...clock });
 
 const originDocOf = (origin: TicketOrigin | null): TicketDoc['origin'] =>
@@ -110,10 +120,7 @@ const toAggregate = (doc: TicketDoc): Ticket =>
     resolutionCycle: doc.resolutionCycle ?? 0,
     satisfactionSurveySuppressed: doc.satisfactionSurveySuppressed ?? false,
     tagIds: (doc.tagIds ?? []).map(fromBinary), // a ticket stored before ADR-0091 has no tags
-    // A ticket stored before ADR-0116 §8 has none of the three: it did not enter through a group.
-    groupId: optionalId(doc.groupId ?? null),
-    aliasId: optionalId(doc.aliasId ?? null),
-    aliasLabel: doc.aliasLabel ?? null,
+    ...entryOf(doc),
   });
 
 function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> {
