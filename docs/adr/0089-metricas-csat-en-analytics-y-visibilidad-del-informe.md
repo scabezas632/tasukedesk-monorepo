@@ -6,6 +6,8 @@
 - Aceptada: 2026-10-28 (dueño del producto)
 - Modifica: [ADR-0086](0086-encuesta-csat.md) (§7: dónde viven las métricas y quién ve el informe; §8: los motivos se
   identifican por id y se archivan en lugar de borrarse)
+- Modificada por: [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (§1: los eventos de la encuesta y la proyección de CSAT llevan
+  el grupo y el alias del ticket, y el informe y su desglose se filtran por ellos)
 - Relacionada con: [ADR-0063](0063-tema-prioridad-y-asignado-para-los-agentes-del-producto.md) (todo agente con un rol
   en el producto lee sus tickets), [ADR-0038](0038-lectura-de-la-configuracion-para-los-miembros-de-un-producto.md) (lectura de la
   configuración del producto), [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (outbox e inbox por consumidor),
@@ -51,6 +53,9 @@ existe una herramienta para volver a reproducir eventos del outbox.
   momento en que se leen las encuestas guardadas; después, la proyección se alimenta solo de eventos.
 - Una encuesta **vencida no emite nada** (como dice ADR-0086 §9): el vencimiento no cambia la proyección.
 - El **desglose** por agente, equipo, tema y canal se construye después sobre esta misma proyección.
+
+> Modificado por [ADR-0116](0116-grupos-de-productos-en-el-widget.md) §15: los eventos y la proyección llevan también el
+> `groupId` y el `aliasId` del ticket, y el informe y su desglose se filtran por grupo y por alias.
 
 ### 2. Los motivos se identifican por id y se archivan, no se borran
 - Cada motivo de calificación baja gana la marca **`archived`**.

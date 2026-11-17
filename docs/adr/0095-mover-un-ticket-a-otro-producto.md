@@ -10,6 +10,8 @@
   «ticket creado por un movimiento» y «ticket creado por una división desde otro producto»; §9: dos reglas precreadas
   más; una variable más para sus avisos). La regla de oro 1 de `CLAUDE.md` suma estos dos avisos a sus excepciones
   (puntos 6 y 10)
+- Modificada por: [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (§2, §4 y §10: el ticket nuevo hereda el grupo y el alias, y el
+  destino de un ticket de un grupo debe ser un producto de ese grupo)
 - Decisiones de producto (2026-10-29): mover **no cambia** el producto ni la mesa de ayuda de ningún ticket. El ticket
   de origen se descarta y se abre uno nuevo en el producto destino, enlazados entre sí. El cliente recibe un aviso del
   sistema desde el producto destino. (2026-11-14): el agente elige qué notas internas del origen se copian al ticket
@@ -102,6 +104,9 @@ transacción, como en `OpenTicket` (un intento que falla deja un hueco, ADR-0018
     podrían salir. Un buzón conectado en modo solo lectura (`READ_ONLY`) cuenta como ninguno, porque nunca envía al
     cliente (decisión de producto, 2026-11-14).
 
+> Modificado por [ADR-0116](0116-grupos-de-productos-en-el-widget.md) §13: un ticket con `groupId` solo se mueve a un
+> producto que es miembro de ese grupo; si no, 409 (`PRODUCT_NOT_IN_TICKET_GROUP`, nombre indicativo).
+
 ### 3. El ticket de origen: descartado con `MOVED`
 - `DiscardReason` suma `MOVED`, y el contrato del evento lo replica. No se usa `NOT_SUPPORT`: ese motivo
   dispara el aviso de ADR-0035 («escribe un mensaje nuevo»), que aquí sería falso.
@@ -163,6 +168,9 @@ transacción, como en `OpenTicket` (un intento que falla deja un hueco, ADR-0018
   muestra el adjunto como «copiando». Cada copia tiene la retención de su ticket (ADR-0072 §6).
 - **Motivo:** el comando exige un motivo (1 a 2000 caracteres), que se guarda como **nota interna** en los dos
   tickets, autor el agente. Es texto de una persona: nunca va en un evento, un log ni la auditoría.
+
+> Modificado por [ADR-0116](0116-grupos-de-productos-en-el-widget.md) §13: el ticket nuevo hereda el `groupId`, el
+> `aliasId` y la etiqueta guardada del alias del ticket de origen.
 
 ### 5. El enlace entre los dos
 - El ticket nuevo apunta al de origen por su `origin` (`MOVE`) y el de origen al nuevo por `discard.movedToTicketId`.
@@ -280,6 +288,9 @@ cambio, `SplitTicket` acepta un **`productId` opcional**:
   `topicId?` y `reason?` (obligatorio si `productId` es otro producto; si falta, 422 `INVALID_TICKET_DATA` con
   `field: reason`, porque solo el caso de uso sabe el producto del ticket). **Panel:** la acción «Dividir» del mensaje suma el producto destino
   (por defecto, el del ticket), y al elegir otro pide el tema opcional y el motivo.
+
+> Modificado por [ADR-0116](0116-grupos-de-productos-en-el-widget.md) §13: el ticket nuevo de una división hereda el grupo
+> y el alias, y un ticket con `groupId` solo se divide hacia otro producto que sea miembro de ese grupo.
 
 ## Consecuencias
 - Un mensaje del cliente que pide algo de otro producto se divide directamente hacia él: dos tickets para dos casos,

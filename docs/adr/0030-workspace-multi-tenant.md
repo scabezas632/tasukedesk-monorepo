@@ -10,7 +10,9 @@
   (contactos y empresas)
 - Modificada por: [ADR-0046](0046-proveedores-de-identidad-por-organizacion.md) (§7 y la consecuencia sobre los
   proveedores de identidad: tipos, administración y elección de la organización al iniciar sesión),
-  [ADR-0052](0052-instalacion-sin-friccion.md) (§7 en el modo `single`: un solo nombre público y `PUBLIC_URL`)
+  [ADR-0052](0052-instalacion-sin-friccion.md) (§7 en el modo `single`: un solo nombre público y `PUBLIC_URL`),
+  [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (§3 y §6: el directorio global guarda también el emisor de cada grupo, y la
+  organización se deduce también de la clave del grupo)
 - Resuelve: conflictos C2 y C3 de [11](../11-oportunidades-y-paridad.md)
 - Fecha: 2026-10-09
 
@@ -45,6 +47,9 @@ límite.
 - Toda petición se resuelve a una organización desde lo que trae: `product-key`, API key, sesión del agente o
   subdominio del panel. Los ids siguen siendo únicos en toda la instalación.
 
+> Modificado por [ADR-0116](0116-grupos-de-productos-en-el-widget.md) §1-2: el directorio guarda también el emisor de cada
+> grupo de productos, y una petición se resuelve a una organización también por `group-key`.
+
 ### 4. Roles
 - `PLATFORM_ADMIN` pasa a ser el **administrador de la organización** (`TENANT_ADMIN` en el código): lo mismo que
   hoy, acotado a su tenant. Sigue sin ver tickets salvo que sea miembro de un equipo (ADR-0017).
@@ -71,6 +76,9 @@ límite.
 - El emisor (`iss`) del token del cliente es único **en toda la instalación** y está en el directorio: un token
   emitido para un producto nunca sirve en el producto de otra organización. El token no lleva `tenantId`; la
   organización se deduce de `product-key`.
+
+> Modificado por [ADR-0116](0116-grupos-de-productos-en-el-widget.md) §1-2: el emisor de un grupo de productos también es
+> único en toda la instalación, y la organización se deduce también de `group-key`.
 
 ### 7. Panel y dominios
 - Un subdominio por organización (`<organizacion>.<dominio-del-producto>`), servido por **un único** despliegue del

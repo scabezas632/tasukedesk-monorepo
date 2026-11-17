@@ -4,6 +4,8 @@
 - Implementación: Completa
 - Fecha: 2026-11-09
 - Aceptada: 2026-11-09 (dueño del producto)
+- Modificada por: [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (punto 22: un grupo hereda la apariencia de la organización
+  como un producto)
 - Relacionada con: [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (responder a una consulta resuelta o cerrada),
   [ADR-0043](0043-lo-que-ve-el-cliente-estado-y-asunto.md) (los textos de estado no cambian),
   [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) (el cuerpo en MARKDOWN se sigue dibujando igual),
@@ -165,6 +167,9 @@ rediseño permite personalizar sin tocar el código del anfitrión.
       color o personalizar esos productos primero.
     - **Productos nuevos:** un producto recién creado no tiene valores propios, así que hereda todo y se ve con la marca
       de la organización desde el primer día.
+
+    > Modificado por [ADR-0116](0116-grupos-de-productos-en-el-widget.md) §5: un grupo de productos tiene su propia apariencia y
+    > la hereda de la organización opción por opción, como un producto.
 
 ## Consecuencias
 

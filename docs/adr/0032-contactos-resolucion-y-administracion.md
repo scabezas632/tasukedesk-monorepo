@@ -5,7 +5,9 @@
 - Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (contactos y empresas por organización),
   [ADR-0057](0057-lectura-de-contactos-en-el-panel.md) (lectura, búsqueda y listado de contactos en el panel),
   [ADR-0092](0092-vinculo-de-contactos-por-dominio-y-sugerencia-de-empresas.md) (paso 4: el contacto sin empresa también
-  se vincula cuando su dominio se agrega a una empresa)
+  se vincula cuando su dominio se agrega a una empresa),
+  [ADR-0116](0116-grupos-de-productos-en-el-widget.md) («Clave del widget y emisor por producto»: un emisor pertenece a un producto
+  **o** a un grupo; el contacto se resuelve también por `(groupId, sub)`)
 - Fecha: 2026-10-04
 
 ## Contexto
@@ -81,6 +83,9 @@ El anonimizador no existe todavía (Fase 4).
 - La configuración (emisor, URL de JWKS, algoritmos asimétricos permitidos) es de `PRODUCT_ADMIN` y su
   cambio se audita sin el contenido. Todavía no hay clave pública estática (ADR-0023 la prevé solo para
   productos sin JWKS).
+
+> Modificado por [ADR-0116](0116-grupos-de-productos-en-el-widget.md) §1 y §3: un emisor pertenece a un producto **o** a
+> un grupo de productos, nunca a los dos, y la identidad externa del contacto en un grupo es `(groupId, sub)`.
 
 ### `ContactAuthGuard` y la URL de JWKS (SSRF)
 - Verifica el token solo con las claves y el emisor del producto del `product-key`, con audiencia

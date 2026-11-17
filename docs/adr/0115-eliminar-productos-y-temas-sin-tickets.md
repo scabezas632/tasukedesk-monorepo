@@ -2,6 +2,8 @@
 
 - Estado: Aceptada (2026-11-16)
 - Implementación: Completa
+- Modificada por: [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (§2 y §3: los alias cuentan como uso de un tema y se borran
+  con el tema o el producto)
 - Numeración: durante el desarrollo fue ADR-0114; los commits anteriores a `23946202` la nombran así.
 - Decidida por: el dueño del producto, 2026-11-16: un producto o un tema se puede eliminar solo si no tiene ningún
   ticket relacionado; el mismo día pidió que el diálogo diga dónde se relaciona y ofrezca eliminar o no, y que se agregue desactivar un producto, con el correo a un producto inactivo a triage, enlazado al ticket original.
@@ -68,6 +70,9 @@ tanto no quede apuntando a algo eliminado.
 - Errores: 409 `TOPIC_HAS_TICKETS`, 409 `TOPIC_HAS_CHILDREN`, 404 `TOPIC_NOT_FOUND`.
 - Evento `products.topic-deleted` con el id del tema y el de su padre; queda en la auditoría.
 
+> Modificado por [ADR-0116](0116-grupos-de-productos-en-el-widget.md) §10 y §14: los alias que apuntan al tema cuentan como
+> uso y se borran en la misma transacción; las reglas que los nombran pierden esa condición y se pausan.
+
 ### 3. Eliminar un producto (`DeleteProduct`)
 
 - `DELETE /v1/products/:productId`, 204. Solo el administrador de la organización (`TENANT_ADMIN`), quien también lo
@@ -98,6 +103,9 @@ tanto no quede apuntando a algo eliminado.
   los dos productos se puede eliminar.
 - Errores: 409 `PRODUCT_ACTIVE`, 409 `PRODUCT_HAS_TICKETS`, 404 `PRODUCT_NOT_FOUND`.
 - Evento `products.product-deleted` con el id del producto.
+
+> Modificado por [ADR-0116](0116-grupos-de-productos-en-el-widget.md) §10: eliminar un producto también lo quita de sus
+> grupos y borra sus alias.
 
 ### 4. Desactivar y reactivar un producto (`DeactivateProduct`, `ReactivateProduct`)
 
