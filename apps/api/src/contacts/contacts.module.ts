@@ -23,6 +23,7 @@ import { CLOCK, DOMAIN_CONTEXT_FACTORY, ID_GENERATOR } from '../shared/shared.to
 import type { Clock } from '../shared/kernel/clock.js';
 import { ProductsModule } from '../products/products.module.js';
 import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
+import type { ContactTicketHolderReader } from './application/ports/contact-ticket-holder.reader.js';
 import { ContactProductEraser } from './infrastructure/persistence/contact-product-eraser.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TICKET_CONTACT_PRESENCE_READER } from '../ticketing/ticketing.tokens.js';
@@ -144,8 +145,12 @@ class ContactsHandlerRegistration implements OnModuleInit {
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, ProductsModule, TicketStoreModule, ProductErasureModule],
   providers: [
-    // ADR-0114 §3: a deleted product takes the contacts only it knows, and leaves the others.
-    productEraserRegistration('contacts', (tenants: TenantContext, contacts: Model<ContactDoc>) => new ContactProductEraser(new TenantScopedCollection(contacts, tenants)), [TENANT_CONTEXT, CONTACT_MODEL]),
+    // ADR-0114 §3: a deleted product takes the contacts only it knows that have no ticket (asked of ticketing), and leaves the others.
+    productEraserRegistration(
+      'contacts',
+      (tenants: TenantContext, contacts: Model<ContactDoc>, tickets: ContactTicketHolderReader) => new ContactProductEraser(new TenantScopedCollection(contacts, tenants), tickets),
+      [TENANT_CONTEXT, CONTACT_MODEL, TICKET_CONTACT_PRESENCE_READER],
+    ),
     { provide: COMPANY_MODEL, useFactory: (models: TenantModels) => models.model<CompanyDoc>('Company', CompanySchema), inject: [TENANT_MODELS] },
     { provide: CONTACT_MODEL, useFactory: (models: TenantModels) => models.model<ContactDoc>('Contact', ContactSchema), inject: [TENANT_MODELS] },
     {

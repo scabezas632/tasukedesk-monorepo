@@ -25,6 +25,8 @@ interface CappedCount {
 
 export interface ProductUsages {
   readonly productId: string;
+  /** Whether the product is active: an active product is not deleted (`PRODUCT_ACTIVE`), so the panel asks to deactivate it first. */
+  readonly active: boolean;
   /** Tickets that have the product, any state: they block a delete. `count` stops at `PRODUCT_USAGE_LIMIT`; `capped` says there are more. */
   readonly tickets: CappedCount;
   /** Escalations of its tickets or that reach one of its teams: they block a delete. Capped like the tickets. */
@@ -56,7 +58,8 @@ export class GetProductUsages {
     if (allowed.isErr()) return allowed;
     const productId = canonicalUuid(query.productId);
     if (productId === undefined) return Err(new ProductNotFoundError('unknown'));
-    if ((await this.products.findById(productId)).isNone()) return Err(new ProductNotFoundError(productId));
+    const found = await this.products.findById(productId);
+    if (found.isNone()) return Err(new ProductNotFoundError(productId));
     const target = { tenantId: query.actor.tenantId, productId };
     const [relations, counts, agentsLosingRole] = await Promise.all([
       relationsOf(this.references, productId, PRODUCT_USAGE_LIMIT + 1),
@@ -64,6 +67,6 @@ export class GetProductUsages {
       this.members.listWithRole(productId),
     ]);
     const toDelete = Object.fromEntries(PRODUCT_DATA_KINDS.map((kind) => [kind, counts.reduce((sum, of) => sum + (of[kind] ?? 0), 0)])) as Record<ProductDataKind, number>;
-    return Ok({ productId, tickets: capped(relations.tickets), escalations: capped(relations.escalations), toDelete, agentsLosingRole });
+    return Ok({ productId, active: found.unwrap().active, tickets: capped(relations.tickets), escalations: capped(relations.escalations), toDelete, agentsLosingRole });
   }
 }

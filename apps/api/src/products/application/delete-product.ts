@@ -5,7 +5,7 @@ import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import { ProductHasTicketsError, ProductNotFoundError } from '../domain/product.errors.js';
+import { ProductActiveError, ProductHasTicketsError, ProductNotFoundError } from '../domain/product.errors.js';
 import type { CustomerIssuerTakenError, ProductAdministrationNotAllowedError, ProductPrefixTakenError } from '../domain/product.errors.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import type { AfterProductErasure, ProductDataErasers, ProductErasureTarget } from './ports/product-data-eraser.js';
@@ -53,12 +53,13 @@ export interface DeleteProductCommand {
 }
 
 export type DeleteProductError =
-  | ProductAdministrationNotAllowedError | ProductNotFoundError | ProductHasTicketsError | ConcurrencyError | ProductPrefixTakenError | CustomerIssuerTakenError; // the last two are in the repository's contract and cannot happen here
+  | ProductAdministrationNotAllowedError | ProductNotFoundError | ProductActiveError | ProductHasTicketsError | ConcurrencyError | ProductPrefixTakenError | CustomerIssuerTakenError; // the last two are in the repository's contract and cannot happen here
 
 /**
  * ADR-0114 §3: only the tenant admin deletes a product (`ProductCreationPolicy`, policy first: a 403 says nothing about whether it exists), and only one that no ticket
- * has (any state) and no escalation reaches through one of its teams: `PRODUCT_HAS_TICKETS` otherwise (it is deactivated instead). In ONE unit of work, so a ticket
- * opened meanwhile is never left pointing at nothing: the check, every context's data that exists only for the product (its `ProductDataErasers`), and the product
+ * is inactive (`PRODUCT_ACTIVE` otherwise: deactivating it first stops the intake, so no first ticket commits while it is deleted), that no ticket has (any state) and
+ * no escalation reaches through one of its teams: `PRODUCT_HAS_TICKETS` otherwise (it stays deactivated). In ONE unit of work, so a ticket opened meanwhile is never
+ * left pointing at nothing: the check, every context's data that exists only for the product (its `ProductDataErasers`), and the product
  * with its directory entry and its `products.product-deleted` event. The audit trail, the outbox and the analytics facts stay. Stored files go once it committed.
  */
 export class DeleteProduct {
@@ -82,6 +83,7 @@ export class DeleteProduct {
       followUps = []; // the work may be re-run after a transient error: only the last attempt's follow-ups count
       const found = await this.products.findById(productId);
       if (found.isNone()) return Err(new ProductNotFoundError(productId));
+      if (found.unwrap().active) return Err(new ProductActiveError());
       const { tickets, escalations } = await relationsOf(this.references, productId, 1);
       if (tickets > 0 || escalations > 0) return Err(new ProductHasTicketsError());
       for (const eraser of this.references.erasers.all()) {

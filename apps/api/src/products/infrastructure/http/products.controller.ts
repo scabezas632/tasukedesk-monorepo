@@ -194,8 +194,8 @@ export class ProductsController {
   }
 
   /**
-   * ADR-0114 §3: the tenant admin deletes a product for good, when no ticket has it (any state) and no escalation reaches one of its teams: 409 `PRODUCT_HAS_TICKETS`
-   * otherwise (deactivate it instead). Everything that exists only for it goes with it in one transaction; its agents stay without their role in it; the audit trail
+   * ADR-0114 §3: the tenant admin deletes a product for good, once deactivated (409 `PRODUCT_ACTIVE` otherwise), when no ticket has it (any state) and no escalation
+   * reaches one of its teams: 409 `PRODUCT_HAS_TICKETS` otherwise (it stays deactivated). Everything that exists only for it goes with it in one transaction; its agents stay without their role in it; the audit trail
    * stays and records the deletion with the id only. 403 to anybody else, a PRODUCT_ADMIN included, before it is known whether the product exists.
    */
   @Delete(':productId')

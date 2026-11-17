@@ -10,7 +10,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import { ProductAdministrationNotAllowedError, ProductHasTicketsError, ProductNotFoundError } from '../../domain/product.errors.js';
+import { ProductActiveError, ProductAdministrationNotAllowedError, ProductHasTicketsError, ProductNotFoundError } from '../../domain/product.errors.js';
 import { Product } from '../../domain/product.js';
 import { Team } from '../../domain/team.js';
 import { DeleteProduct, PRODUCT_USAGE_LIMIT } from '../delete-product.js';
@@ -90,6 +90,7 @@ describe('deleting a product without tickets (ADR-0114 §3)', () => {
     usages = new GetProductUsages(products, references, members, new ProductCreationPolicy());
     const ctx = contexts.create({ actor: tenantAdmin });
     const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
+    product.deactivate(ctx); // ADR-0114 §3: only an inactive product is deleted
     expectOk(await products.save(product));
     productId = product.id;
     const team = expectOk(Team.create({ productId, name: 'Mesa de ayuda', level: 1 }, ctx));
@@ -106,6 +107,28 @@ describe('deleting a product without tickets (ADR-0114 §3)', () => {
     expect(files.followedUp).toEqual([productId]);
     expect(askedTeams).toEqual([teamId]);
     expect(products.outbox.map((e) => [e.type, e.payload, e.actor])).toEqual([['products.product-deleted', { productId }, { type: 'AGENT', id: ADMIN_ID }]]);
+  });
+
+  const reactivate = async (): Promise<void> => {
+    const product = (await products.findById(productId)).unwrap();
+    product.reactivate(contexts.create({ actor: tenantAdmin }));
+    expectOk(await products.save(product));
+    products.outbox.length = 0;
+  };
+
+  it('refuses with PRODUCT_ACTIVE an active product, before asking for its tickets, erasing nothing', async () => {
+    await reactivate();
+    tickets = 1; // the active product is refused as such: deactivate it first
+    expectErr(await deleteProduct.execute({ actor: tenantAdmin, productId }), ProductActiveError);
+    expect(contacts.erased).toEqual([]);
+    expect(products.outbox).toEqual([]);
+    expect((await products.findById(productId)).isSome()).toBe(true);
+  });
+
+  it('checks authorization and existence before whether the product is active', async () => {
+    await reactivate();
+    expectErr(await deleteProduct.execute({ actor: productAdmin(), productId }), ProductAdministrationNotAllowedError);
+    expectErr(await deleteProduct.execute({ actor: tenantAdmin, productId: UNKNOWN }), ProductNotFoundError);
   });
 
   it('refuses with PRODUCT_HAS_TICKETS when a ticket has the product, erasing nothing', async () => {
@@ -141,11 +164,18 @@ describe('deleting a product without tickets (ADR-0114 §3)', () => {
       const read = expectOk(await usages.execute({ actor: tenantAdmin, productId: productId.toUpperCase() }));
       expect(read).toEqual({
         productId,
+        active: false,
         tickets: { count: 2, capped: false },
         escalations: { count: 0, capped: false },
         toDelete: { teams: 1, statuses: 5, topics: 0, tags: 0, workflowVersions: 0, slaPolicies: 0, automationRules: 0, cannedResponses: 0, contacts: 3, mailboxes: 0, apiKeys: 0, signatureFiles: 0, widgetLogos: 2 },
         agentsLosingRole: [{ id: PRODUCT_ADMIN_ID, name: 'Pat Admin' }],
       });
+    });
+
+    it('says whether the product is active, which a delete refuses', async () => {
+      expect(expectOk(await usages.execute({ actor: tenantAdmin, productId })).active).toBe(false);
+      await reactivate();
+      expect(expectOk(await usages.execute({ actor: tenantAdmin, productId })).active).toBe(true);
     });
 
     it('caps the counts of tickets and escalations at the limit', async () => {
