@@ -32,7 +32,7 @@ test.describe('the configuration of a product', () => {
     await signIn(page, world.agent);
 
     await test.step('the Product area is in the rail, one link per section that has screens', async () => {
-      await expect(productSection(page).getByRole('link')).toHaveText(sectionNames(['teams', 'identity', 'tickets', 'replies', 'channels', 'satisfaction']));
+      await expect(productSection(page).getByRole('link')).toHaveText(sectionNames(['teams', 'identity', 'tickets', 'replies', 'channels', 'satisfaction', 'reports']));
       await expect(productSection(page).getByRole('button')).toHaveCount(0);
     });
 

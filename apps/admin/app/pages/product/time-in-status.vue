@@ -76,7 +76,7 @@ useHead({ title: () => t('analytics.timeInStatus.title') });
 
 <template>
   <ConfigPage
-    section="satisfaction"
+    section="reports"
     :title="t('analytics.timeInStatus.title')"
     :description="t('analytics.timeInStatus.description')"
     :product-name="productName"

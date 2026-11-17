@@ -199,21 +199,22 @@ describe('the sections of the navigation', () => {
   const everything = me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] });
   const outline = (sections: readonly NavSection[] | null): Array<[string, string[]]> | null => sections?.map((section) => [section.id, section.pages.map((page) => page.id)]) ?? null;
 
-  it('split the product configuration of its admin into Equipos, Identidad de clientes, Tickets, Respuestas, Canales and Satisfacción, each with its pages in order', () => {
+  it('split the product configuration of its admin into Equipos, Identidad de clientes, Tickets, Respuestas, Canales, Satisfacción and Informes, each with its pages in order', () => {
     expect(outline(navigationSections(productAdmin, P1).product)).toEqual([
       ['teams', ['teams']],
       ['identity', ['identity']],
       ['tickets', ['statuses', 'workflow', 'topics', 'tags', 'sla', 'automations']],
       ['replies', ['replies', 'quickReplies']],
       ['channels', ['mailbox', 'slack', 'widget']],
-      ['satisfaction', ['satisfactionSurvey', 'satisfactionReport', 'timeInStatus']],
+      ['satisfaction', ['satisfactionSurvey', 'satisfactionReport']],
+      ['reports', ['timeInStatus']],
     ]);
   });
 
   it('name each section in words, and lead its rail entry to its first page', () => {
     const product = navigationSections(productAdmin, P1).product ?? [];
-    expect(product.map((section) => section.labelKey)).toEqual(['shell.product.teams', 'shell.product.identity', 'shell.product.sections.tickets', 'shell.product.sections.replies', 'shell.product.sections.channels', 'shell.product.sections.satisfaction']);
-    expect(product.map((section) => section.to)).toEqual(['/product/teams', '/product/identity', '/product/statuses', '/product/replies', '/product/mailbox', '/product/satisfaction-survey']);
+    expect(product.map((section) => section.labelKey)).toEqual(['shell.product.teams', 'shell.product.identity', 'shell.product.sections.tickets', 'shell.product.sections.replies', 'shell.product.sections.channels', 'shell.product.sections.satisfaction', 'shell.product.sections.reports']);
+    expect(product.map((section) => section.to)).toEqual(['/product/teams', '/product/identity', '/product/statuses', '/product/replies', '/product/mailbox', '/product/satisfaction-survey', '/product/time-in-status']);
   });
 
   it('give a member who does not administer the product only the pages they are entitled to, and lead each entry to the first of them', () => {

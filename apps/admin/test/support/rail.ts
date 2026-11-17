@@ -9,10 +9,11 @@ export const sectionNav = (page: Page): Locator => page.locator('[data-part="sec
 
 /** The section that lists each page of several, by the page's entry; a page missing here is a section of its own (Equipos, Agentes...). */
 const SECTION_OF: Readonly<Record<string, string>> = {
-  statuses: 'tickets', workflow: 'tickets', topics: 'tickets', sla: 'tickets', automations: 'tickets', timeInStatus: 'tickets',
+  statuses: 'tickets', workflow: 'tickets', topics: 'tickets', sla: 'tickets', automations: 'tickets',
   replies: 'replies', quickReplies: 'replies',
   mailbox: 'channels', slack: 'channels', widget: 'channels',
   satisfactionSurvey: 'satisfaction', satisfactionReport: 'satisfaction',
+  timeInStatus: 'reports',
   identityProviders: 'access', apiKeys: 'access',
   mailboxes: 'integrations',
   zendeskImport: 'migration',
