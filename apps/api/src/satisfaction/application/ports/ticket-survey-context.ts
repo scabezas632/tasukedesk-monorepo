@@ -9,6 +9,9 @@ export interface TicketSurveyContext {
   readonly companyId: string | null;
   readonly ownerTeamId: string;
   readonly topicId: string | null;
+  /** ADR-0116 §15: the group and the alias the ticket entered through, ids only (never the alias label); both null without one. */
+  readonly groupId: string | null;
+  readonly aliasId: string | null;
   readonly assigneeId: string | null;
   readonly source: TicketSource;
   readonly resolutionCycle: number;

@@ -111,7 +111,7 @@ describe('GetSatisfactionSurveyMetrics: who sees the CSAT report (ADR-0089 §3)'
 
   it('computes the report from the CSAT projection of analytics (ADR-0089 §1)', async () => {
     const facts = new InMemoryCsatSurveyFactStore();
-    const survey = { productId, resolutionCycle: 1, assigneeId: null, ownerTeamId: OTHER_PRODUCT, scale: SatisfactionScale.THUMBS, source: 'EMAIL', topicId: null } as const;
+    const survey = { productId, resolutionCycle: 1, assigneeId: null, ownerTeamId: OTHER_PRODUCT, scale: SatisfactionScale.THUMBS, source: 'EMAIL', topicId: null, groupId: null, aliasId: null } as const;
     const sentAt = new Date('2026-10-10T00:00:00.000Z');
     await facts.recordSent({ ...survey, surveyId: GHOST, ticketId: GHOST, sentAt });
     await facts.recordRating({ ...survey, surveyId: GHOST, ticketId: GHOST, rating: 0, ratedAt: sentAt, reasonIds: [ADA], version: 3 });
@@ -119,5 +119,23 @@ describe('GetSatisfactionSurveyMetrics: who sees the CSAT report (ADR-0089 §3)'
     const report = new GetSatisfactionSurveyMetrics(facts, new InMemoryProductReportAccessReader(products), new SatisfactionReportPolicy());
     const view = expectOk(await report.execute({ actor: agent([{ productId, role: 'PRODUCT_ADMIN' }]), productId, from: FROM, to: TO }));
     expect(view).toMatchObject({ sentCount: 2, respondedCount: 1, csatPercent: 0, responseRatePercent: 50, lowRatingReasons: [{ reasonId: ADA, count: 1 }], from: FROM.toISOString(), to: TO.toISOString() });
+  });
+
+  it('reads only the surveys of the tickets that entered through the group and the alias of the query (ADR-0116 §15)', async () => {
+    const GROUP = '00000000-0000-7000-8000-0000000000f1';
+    const ALIAS = '00000000-0000-7000-8000-0000000000f2';
+    const OTHER_ALIAS = '00000000-0000-7000-8000-0000000000f3';
+    const facts = new InMemoryCsatSurveyFactStore();
+    const survey = { productId, resolutionCycle: 1, assigneeId: null, ownerTeamId: OTHER_PRODUCT, scale: SatisfactionScale.THUMBS, source: 'WEB', topicId: null } as const;
+    const sentAt = new Date('2026-10-10T00:00:00.000Z');
+    await facts.recordSent({ ...survey, surveyId: GHOST, ticketId: GHOST, sentAt, groupId: GROUP, aliasId: ALIAS });
+    await facts.recordSent({ ...survey, surveyId: OTHER_PRODUCT, ticketId: OTHER_PRODUCT, sentAt, groupId: GROUP, aliasId: OTHER_ALIAS });
+    await facts.recordSent({ ...survey, surveyId: ADA, ticketId: ADA, sentAt, groupId: null, aliasId: null });
+    const report = new GetSatisfactionSurveyMetrics(facts, new InMemoryProductReportAccessReader(products), new SatisfactionReportPolicy());
+    const actor = agent([{ productId, role: 'PRODUCT_ADMIN' }]);
+    expect(expectOk(await report.execute({ actor, productId, from: FROM, to: TO })).sentCount).toBe(3);
+    expect(expectOk(await report.execute({ actor, productId, from: FROM, to: TO, groupId: GROUP })).sentCount).toBe(2);
+    expect(expectOk(await report.execute({ actor, productId, from: FROM, to: TO, aliasId: ALIAS })).sentCount).toBe(1);
+    expect(expectOk(await report.execute({ actor, productId, from: FROM, to: TO, groupId: GROUP.toUpperCase(), aliasId: OTHER_ALIAS })).sentCount).toBe(1);
   });
 });

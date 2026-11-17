@@ -19,6 +19,9 @@ export interface SatisfactionSurveyDoc extends VersionedDoc {
   ownerTeamId: Binary;
   /** Absent on surveys stored before ADR-0089: read as no topic. */
   topicId?: Binary | null;
+  /** ADR-0116 §15: absent on surveys stored before groups: read as no group and no alias. */
+  groupId?: Binary | null;
+  aliasId?: Binary | null;
   sentAt: Date | null;
   expiresAt: Date | null;
   rating: number | null;
@@ -44,6 +47,8 @@ export const SatisfactionSurveySchema = new Schema<SatisfactionSurveyDoc>(
     assigneeId: { type: Buffer, required: false, default: null },
     ownerTeamId: { type: Buffer, required: true },
     topicId: { type: Buffer, required: false, default: null },
+    groupId: { type: Buffer, required: false, default: null },
+    aliasId: { type: Buffer, required: false, default: null },
     sentAt: { type: Date, required: false, default: null },
     expiresAt: { type: Date, required: false, default: null },
     rating: { type: Number, required: false, default: null },

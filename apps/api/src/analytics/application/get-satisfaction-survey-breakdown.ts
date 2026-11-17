@@ -4,6 +4,7 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { reportEntryFilterOf } from './ports/report-entry-filter.js';
 import type { ProductReportAccessReader } from './ports/product-report-access.reader.js';
 import type { CsatBreakdownDimension, CsatSurveyFactStore } from './ports/csat-survey-fact.store.js';
 import { computeSatisfactionSurveyBreakdown } from './satisfaction-survey-breakdown.js';
@@ -18,6 +19,9 @@ export interface GetSatisfactionSurveyBreakdownQuery {
   readonly productId: string;
   readonly from: Date;
   readonly to: Date;
+  /** ADR-0116 §15: only the tickets that entered through this group, and/or through this alias of a group (ids). */
+  readonly groupId?: string | undefined;
+  readonly aliasId?: string | undefined;
   readonly dimension: CsatBreakdownDimension;
 }
 
@@ -51,7 +55,7 @@ export class GetSatisfactionSurveyBreakdown {
     const allowed = this.policy.checkBreakdown(query.actor, productId, minimum.unwrap(), query.dimension);
     if (allowed.isErr()) return allowed;
 
-    const tallies = await this.facts.tallySentBetween(productId, query.from, query.to, query.dimension);
+    const tallies = await this.facts.tallySentBetween(productId, query.from, query.to, query.dimension, reportEntryFilterOf(query));
     return Ok({
       from: query.from.toISOString(),
       to: query.to.toISOString(),

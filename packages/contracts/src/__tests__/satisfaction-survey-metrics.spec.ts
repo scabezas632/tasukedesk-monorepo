@@ -113,3 +113,20 @@ describe('satisfactionSurveyBreakdownSchema', () => {
     expect(parsed.groups).toEqual([{ key: '00000000-0000-7000-8000-000000000301', ...group }, { key: null, ...group, csatPercent: null }]);
   });
 });
+
+describe('the group and alias filters of the CSAT report (ADR-0116 §15)', () => {
+  const period = { from: '2026-10-01T00:00:00.000Z', to: '2026-10-02T00:00:00.000Z' };
+  const GROUP = '00000000-0000-7000-8000-000000000008';
+  const ALIAS = '00000000-0000-7000-8000-000000000009';
+
+  it('takes an optional group id and alias id on the metrics and the breakdown', () => {
+    expect(satisfactionSurveyMetricsQuerySchema.parse({ ...period, groupId: GROUP, aliasId: ALIAS })).toEqual({ ...period, groupId: GROUP, aliasId: ALIAS });
+    expect(satisfactionSurveyMetricsQuerySchema.parse(period)).toEqual(period);
+    expect(satisfactionSurveyBreakdownQuerySchema.parse({ ...period, dimension: 'topic', aliasId: ALIAS })).toEqual({ ...period, dimension: 'topic', aliasId: ALIAS });
+  });
+
+  it.each([['groupId'], ['aliasId']])('rejects a %s that is not an id', (field) => {
+    expect(satisfactionSurveyMetricsQuerySchema.safeParse({ ...period, [field]: 'Mesa de Ayuda' }).success).toBe(false);
+    expect(satisfactionSurveyBreakdownQuerySchema.safeParse({ ...period, dimension: 'topic', [field]: '' }).success).toBe(false);
+  });
+});

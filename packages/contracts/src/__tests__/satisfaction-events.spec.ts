@@ -82,4 +82,16 @@ describe('satisfactionEventSchemas (ADR-0086 §9)', () => {
   it('refuses survey-skipped with resolution cycle zero', () => {
     expect(satisfactionEventSchemas['satisfaction.survey-skipped'].safeParse({ ...valid['satisfaction.survey-skipped'], resolutionCycle: 0 }).success).toBe(false);
   });
+
+  // ADR-0116 §15: the group and the alias the ticket entered through, ids only; optional under both contracts, so the rows written before keep parsing.
+  const GROUP = '00000000-0000-7000-8000-000000000008';
+  const ALIAS = '00000000-0000-7000-8000-000000000009';
+  it.each(['satisfaction.survey-sent', 'satisfaction.rated'] as const)('accepts %s with the group and the alias of the ticket, or null without them', (type) => {
+    for (const schemas of [satisfactionEventSchemas, satisfactionEventSchemasV2]) {
+      expect(schemas[type].safeParse({ ...v2[type], groupId: GROUP, aliasId: ALIAS }).success).toBe(true);
+      expect(schemas[type].safeParse({ ...v2[type], groupId: null, aliasId: null }).success).toBe(true);
+      expect(schemas[type].safeParse(v2[type]).success).toBe(true);
+      expect(schemas[type].safeParse({ ...v2[type], groupId: GROUP, aliasId: 'Nueva Obra' }).success).toBe(false);
+    }
+  });
 });

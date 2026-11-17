@@ -5,7 +5,7 @@ import type { EventHandler } from '../../../shared/application/event-handler.js'
 import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import type { StatusCategoryLookup } from '../../application/ports/status-category.lookup.js';
-import type { TicketStatusFactStore, TicketStatusMark, TicketStatusOrigin } from '../../application/ports/ticket-status-fact.store.js';
+import type { TicketStatusEntry, TicketStatusFactStore, TicketStatusMark, TicketStatusOrigin } from '../../application/ports/ticket-status-fact.store.js';
 
 const EVENT_TYPES = [
   'ticketing.ticket-opened',
@@ -49,6 +49,9 @@ export class TicketStatusFactsHandler implements EventHandler {
       await this.facts.markImported(ticketId);
       return;
     }
+    // ADR-0116 §15: the way in, recorded before the mark so the report never lists the ticket without it. Ids only; a ticket opened through no group has neither.
+    const entry = entryOf(type, data);
+    if (entry !== null) await this.facts.recordEntry(ticketId, entry);
     const body = await this.bodyOf(type, data, ticketId);
     await this.facts.recordMark(ticketId, { version: event.aggregateVersion, at: event.occurredAt, ...body }, originOf(type, data));
   }
@@ -82,4 +85,12 @@ const originOf = (type: StatusEventType, data: Record<string, unknown>): TicketS
   if (type !== 'ticketing.ticket-opened' || data['originKind'] !== 'MOVE') return null;
   const origin = data['originTicketId'];
   return typeof origin === 'string' ? { ticketId: origin } : null;
+};
+
+/** The group and the alias a ticket entered through, only on `ticket-opened` and only when it names both (the contract never lets it name one alone). */
+const entryOf = (type: StatusEventType, data: Record<string, unknown>): TicketStatusEntry | null => {
+  if (type !== 'ticketing.ticket-opened') return null;
+  const groupId = data['groupId'];
+  const aliasId = data['aliasId'];
+  return typeof groupId === 'string' && typeof aliasId === 'string' ? { groupId, aliasId } : null;
 };

@@ -58,6 +58,10 @@ export interface SatisfactionSurveySnapshot {
   readonly ownerTeamId: string;
   /** The ticket's topic when the survey was opened (ADR-0089 §1); null without one, and on surveys stored before it. */
   readonly topicId: string | null;
+  /** ADR-0116 §15: the group the ticket entered through; null without one, and on surveys stored before groups. */
+  readonly groupId: string | null;
+  /** The alias of that group the customer chose (an id, never its label); null exactly when `groupId` is. */
+  readonly aliasId: string | null;
   readonly sentAt: Date | null;
   readonly expiresAt: Date | null;
   readonly rating: number | null;
@@ -77,6 +81,9 @@ export interface OpenSatisfactionSurveyInput {
   readonly assigneeId: string | null;
   readonly ownerTeamId: string;
   readonly topicId: string | null;
+  /** ADR-0116 §15: the group and the alias the ticket entered through; both null (or left out) when it entered through no group. */
+  readonly groupId?: string | null;
+  readonly aliasId?: string | null;
   readonly expiresAt: Date;
 }
 
@@ -127,6 +134,8 @@ export class SatisfactionSurvey extends AggregateRoot<string> {
       assigneeId: input.assigneeId,
       ownerTeamId: input.ownerTeamId,
       topicId: input.topicId,
+      groupId: input.groupId ?? null,
+      aliasId: input.aliasId ?? null,
       sentAt: null,
       expiresAt: input.expiresAt,
       rating: null,
@@ -180,8 +189,14 @@ export class SatisfactionSurvey extends AggregateRoot<string> {
   }
 
   /** What the CSAT projection of `analytics` needs on every survey event, so it never reads this context's store (ADR-0089 §1). */
-  private projectionFacts(): { readonly scale: SatisfactionScale; readonly source: SatisfactionSurveySource; readonly topicId: string | null } {
-    return { scale: this.state.scale, source: this.state.source, topicId: this.state.topicId };
+  private projectionFacts(): {
+    readonly scale: SatisfactionScale;
+    readonly source: SatisfactionSurveySource;
+    readonly topicId: string | null;
+    readonly groupId: string | null;
+    readonly aliasId: string | null;
+  } {
+    return { scale: this.state.scale, source: this.state.source, topicId: this.state.topicId, groupId: this.state.groupId, aliasId: this.state.aliasId };
   }
 
   static recordSkipped(
@@ -269,9 +284,14 @@ export function validateOpenSurveyInput(input: OpenSatisfactionSurveyInput): boo
     isCanonicalUuid(input.contactId) &&
     isCanonicalUuid(input.ownerTeamId) &&
     (input.topicId === null || isCanonicalUuid(input.topicId)) &&
+    isValidEntry(input.groupId ?? null, input.aliasId ?? null) &&
     Number.isInteger(input.resolutionCycle) &&
     input.resolutionCycle >= 1 &&
     SURVEY_SOURCES.has(input.source) &&
     (input.assigneeId === null || isCanonicalUuid(input.assigneeId))
   );
 }
+
+/** ADR-0116 §15: a ticket entered through a group names the group and the alias, as ids; any other names neither. */
+const isValidEntry = (groupId: string | null, aliasId: string | null): boolean =>
+  groupId === null ? aliasId === null : aliasId !== null && isCanonicalUuid(groupId) && isCanonicalUuid(aliasId);

@@ -5,6 +5,7 @@ import { None, Some, type Option } from '../../../shared/kernel/result.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type {
+  TicketStatusEntry,
   TicketStatusFact,
   TicketStatusFactStore,
   TicketStatusMark,
@@ -12,6 +13,7 @@ import type {
   TicketStatusMeasuredFact,
   TicketStatusOrigin,
 } from '../../application/ports/ticket-status-fact.store.js';
+import type { ReportEntryFilter } from '../../application/ports/report-entry-filter.js';
 import { measuredBoundsOf } from '../../application/ticket-status-intervals.js';
 import type { TicketStatusFactDoc, TicketStatusMarkDoc } from './ticket-status-fact.schema.js';
 
@@ -46,6 +48,8 @@ const toFact = (doc: TicketStatusFactDoc): TicketStatusFact => ({
   productId: optionalText(doc.productId),
   excluded: doc.excluded,
   origin: doc.origin === null || doc.origin === undefined ? null : { ticketId: fromBinary(doc.origin.ticketId) },
+  groupId: optionalText(doc.groupId),
+  aliasId: optionalText(doc.aliasId),
   marks: doc.marks.map(toMark),
   measuredFrom: doc.measuredFrom === null ? null : new Date(doc.measuredFrom),
   measuredUntil: doc.measuredUntil === null ? null : new Date(doc.measuredUntil),
@@ -55,12 +59,23 @@ const toFact = (doc: TicketStatusFactDoc): TicketStatusFact => ({
  * The tickets of a product that may have been measured in `[from, to)`, in the store's filter (the tenant is added by the chokepoint): first measured before `to`,
  * and not ended before `from`. `excluded: false` is what makes the partial `tenantId + productId + measuredFrom` index usable (ADR-0114 §4).
  */
-export const measuredBetweenFilter = (productId: string, from: Date, to: Date): Record<string, unknown> => ({
+export const measuredBetweenFilter = (productId: string, from: Date, to: Date, filter: ReportEntryFilter = {}): Record<string, unknown> => ({
   productId: toBinary(productId),
   excluded: false,
   measuredFrom: { $lt: to },
   $or: [{ measuredUntil: null }, { measuredUntil: { $gte: from } }],
+  // ADR-0116 §15: narrows what the index finds; a row stored before groups has neither field and never matches. The ids are canonical (the caller checked them).
+  ...(filter.groupId === undefined ? {} : { groupId: toBinary(filter.groupId) }),
+  ...(filter.aliasId === undefined ? {} : { aliasId: toBinary(filter.aliasId) }),
 });
+
+/** The filter with canonical ids, or undefined when one of them is not an id (it matches nothing). */
+const canonicalFilter = (filter: ReportEntryFilter): ReportEntryFilter | undefined => {
+  const groupId = filter.groupId === undefined ? undefined : canonicalUuid(filter.groupId);
+  const aliasId = filter.aliasId === undefined ? undefined : canonicalUuid(filter.aliasId);
+  if ((filter.groupId !== undefined && groupId === undefined) || (filter.aliasId !== undefined && aliasId === undefined)) return undefined;
+  return { ...(groupId === undefined ? {} : { groupId }), ...(aliasId === undefined ? {} : { aliasId }) };
+};
 
 const isDuplicateKey = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 11000;
 
@@ -102,6 +117,13 @@ export class MongoTicketStatusFactStore implements TicketStatusFactStore {
     }
   }
 
+  async recordEntry(ticketId: string, entry: TicketStatusEntry): Promise<void> {
+    const _id = toBinary(ticketId);
+    await this.ensureRow(_id);
+    // The row is created without the entry fields (as the backfill of ADR-0114 writes it), so `groupId: null` matches a row without one: the first entry wins.
+    await this.facts.updateOne({ _id, groupId: null }, { $set: { groupId: toBinary(entry.groupId), aliasId: toBinary(entry.aliasId) } });
+  }
+
   async markImported(ticketId: string): Promise<void> {
     const _id = toBinary(ticketId);
     await this.ensureRow(_id);
@@ -115,11 +137,12 @@ export class MongoTicketStatusFactStore implements TicketStatusFactStore {
     return doc === null ? None : Some(toFact(doc));
   }
 
-  async *streamMeasuredBetween(productId: string, from: Date, to: Date, limit: number): AsyncIterable<TicketStatusMeasuredFact> {
+  async *streamMeasuredBetween(productId: string, from: Date, to: Date, limit: number, filter: ReportEntryFilter = {}): AsyncIterable<TicketStatusMeasuredFact> {
     const product = canonicalUuid(productId);
-    if (product === undefined || limit < 1) return;
+    const entry = canonicalFilter(filter);
+    if (product === undefined || entry === undefined || limit < 1) return;
     // The index order is the sort, so the cap needs no in-memory sort; only the marks and the product travel (the report reads nothing else).
-    const docs = await this.facts.driver.find(measuredBetweenFilter(product, from, to), { projection: { marks: 1, productId: 1 }, sort: { measuredFrom: 1 }, limit });
+    const docs = await this.facts.driver.find(measuredBetweenFilter(product, from, to, entry), { projection: { marks: 1, productId: 1 }, sort: { measuredFrom: 1 }, limit });
     for (const doc of docs) yield { ticketId: fromBinary(doc._id), productId: optionalText(doc.productId), marks: doc.marks.map(toMark) };
   }
 

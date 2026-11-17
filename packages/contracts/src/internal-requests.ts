@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { MESSAGE_BODY_FORMATS } from './message-markdown.js';
-import { satisfactionSurveyMetricsQuerySchema } from './satisfaction-survey-metrics.js';
+import { reportPeriodQuerySchema } from './satisfaction-survey-metrics.js';
 import { MAX_TOPIC_DEPTH } from './topics.js';
 
 const id = z.uuid();
@@ -138,7 +138,7 @@ export type TicketDependencyOrigin = z.infer<typeof ticketDependencyOriginSchema
  * `GET /v1/products/:productId/internal-request-metrics` (ADR-0110 §6): the period of the satisfaction report, with its bounds (inclusive `from`, exclusive `to`,
  * at most 366 days).
  */
-export const internalRequestMetricsQuerySchema = satisfactionSurveyMetricsQuerySchema;
+export const internalRequestMetricsQuerySchema = reportPeriodQuerySchema;
 export type InternalRequestMetricsQuery = z.infer<typeof internalRequestMetricsQuerySchema>;
 
 const count = z.number().int().nonnegative();

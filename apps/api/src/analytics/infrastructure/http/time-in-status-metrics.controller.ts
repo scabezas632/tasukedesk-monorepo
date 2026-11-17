@@ -20,7 +20,8 @@ export class TimeInStatusMetricsController {
 
   /**
    * The time the tickets of the product spent in each status in `[from, to)`, by category with the drill-down by status, in wall-clock and business seconds (the
-   * product's calendar now). Ids and figures only. A period that holds too many tickets is a 422 on `from`.
+   * product's calendar now). Ids and figures only. `groupId` and `aliasId` keep only the tickets that entered through that group or alias (ADR-0116 §15). A
+   * period that holds too many tickets is a 422 on `from`.
    */
   @Get()
   @UseGuards(AgentAuthGuard)
@@ -31,7 +32,9 @@ export class TimeInStatusMetricsController {
     @Query({ schema: timeInStatusMetricsQuerySchema }) query: TimeInStatusMetricsQuery,
     @CurrentActor() actor: AgentActorRef,
   ): Promise<TimeInStatusMetrics> {
-    const view = orProblem(await this.getTimeInStatusMetrics.execute({ actor, productId: path.productId, from: new Date(query.from), to: new Date(query.to) }));
+    const view = orProblem(
+      await this.getTimeInStatusMetrics.execute({ actor, productId: path.productId, from: new Date(query.from), to: new Date(query.to), groupId: query.groupId, aliasId: query.aliasId }),
+    );
     return { ...view, categories: view.categories.map((category) => ({ ...category, statuses: category.statuses.map((status) => ({ ...status })) })) };
   }
 }

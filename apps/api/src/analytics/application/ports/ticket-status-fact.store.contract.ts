@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { inTenant, OTHER_TENANT_ID } from '../../../../test/support/tenant.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import type { ReportEntryFilter } from './report-entry-filter.js';
 import type { TicketStatusFactStore, TicketStatusMark } from './ticket-status-fact.store.js';
 
 const hex = (n: number): string => n.toString(16).padStart(2, '0');
@@ -12,6 +13,10 @@ const STATUS_B = '00000000-0000-7000-8000-0000000007b2';
 const STATUS_CLOSED = '00000000-0000-7000-8000-0000000007b3';
 const ORIGIN_TICKET = '00000000-0000-7000-8000-0000000007c1';
 const OTHER_ORIGIN_TICKET = '00000000-0000-7000-8000-0000000007c2';
+const GROUP = '00000000-0000-7000-8000-0000000007d1';
+const OTHER_GROUP = '00000000-0000-7000-8000-0000000007d2';
+const ALIAS = '00000000-0000-7000-8000-0000000007d3';
+const OTHER_ALIAS = '00000000-0000-7000-8000-0000000007d4';
 const BASE = new Date('2026-10-20T10:00:00.000Z');
 export const statusFactAt = (hours: number): Date => new Date(BASE.getTime() + hours * 3_600_000);
 
@@ -42,7 +47,8 @@ const collect = async <T>(source: AsyncIterable<T>): Promise<T[]> => {
 export function ticketStatusFactStoreContract(make: () => Promise<{ readonly store: TicketStatusFactStore; readonly reset: () => Promise<void> }>): void {
   let store: TicketStatusFactStore;
   const factOf = async (n: number) => (await store.factOf(statusFactTicket(n))).unwrap();
-  const measured = async (from: number, to: number, limit = 100, productId = STATUS_FACT_PRODUCT) => collect(store.streamMeasuredBetween(productId, statusFactAt(from), statusFactAt(to), limit));
+  const measured = async (from: number, to: number, limit = 100, productId = STATUS_FACT_PRODUCT, filter: ReportEntryFilter = {}) =>
+    collect(store.streamMeasuredBetween(productId, statusFactAt(from), statusFactAt(to), limit, filter));
   const idsMeasured = async (from: number, to: number) => (await measured(from, to)).map((fact) => fact.ticketId).sort();
 
   beforeEach(async () => {
@@ -66,7 +72,7 @@ export function ticketStatusFactStoreContract(make: () => Promise<{ readonly sto
 
   it('stores a ticket with its id, its product and no origin when none was given', async () => {
     await store.recordMark(statusFactTicket(1), statusMark(1, 10));
-    expect(await factOf(1)).toEqual({ ticketId: statusFactTicket(1), productId: STATUS_FACT_PRODUCT, excluded: false, origin: null, marks: [statusMark(1, 10)], measuredFrom: statusFactAt(10), measuredUntil: null });
+    expect(await factOf(1)).toEqual({ ticketId: statusFactTicket(1), productId: STATUS_FACT_PRODUCT, excluded: false, origin: null, groupId: null, aliasId: null, marks: [statusMark(1, 10)], measuredFrom: statusFactAt(10), measuredUntil: null });
   });
 
   it('keeps the origin of the first call that carries one', async () => {
@@ -176,6 +182,42 @@ export function ticketStatusFactStoreContract(make: () => Promise<{ readonly sto
       expect(await measured(0, 100, 1)).toHaveLength(1);
       expect(await measured(0, 100, 2)).toHaveLength(2);
       expect(await measured(0, 100, 3)).toHaveLength(2);
+    });
+  });
+
+  describe('the group and the alias the ticket entered through (ADR-0116 §15)', () => {
+    it('keeps them in any order with the marks, and the first entry recorded wins', async () => {
+      await store.recordEntry(statusFactTicket(1), { groupId: GROUP, aliasId: ALIAS });
+      await store.recordMark(statusFactTicket(1), statusMark(1, 10));
+      await store.recordEntry(statusFactTicket(1), { groupId: OTHER_GROUP, aliasId: OTHER_ALIAS });
+      await store.recordMark(statusFactTicket(2), statusMark(1, 10));
+      await store.recordEntry(statusFactTicket(2), { groupId: GROUP, aliasId: OTHER_ALIAS });
+      expect(await factOf(1)).toMatchObject({ groupId: GROUP, aliasId: ALIAS, marks: [statusMark(1, 10)] });
+      expect(await factOf(2)).toMatchObject({ groupId: GROUP, aliasId: OTHER_ALIAS, measuredFrom: statusFactAt(10) });
+    });
+
+    it('lists only the tickets of the group, of the alias, or of both together', async () => {
+      await store.recordEntry(statusFactTicket(1), { groupId: GROUP, aliasId: ALIAS });
+      await store.recordMark(statusFactTicket(1), statusMark(1, 10));
+      await store.recordEntry(statusFactTicket(2), { groupId: GROUP, aliasId: OTHER_ALIAS });
+      await store.recordMark(statusFactTicket(2), statusMark(1, 10));
+      await store.recordEntry(statusFactTicket(3), { groupId: OTHER_GROUP, aliasId: OTHER_ALIAS });
+      await store.recordMark(statusFactTicket(3), statusMark(1, 10));
+      await store.recordMark(statusFactTicket(4), statusMark(1, 10));
+      const ids = async (filter: ReportEntryFilter) => (await measured(0, 100, 100, STATUS_FACT_PRODUCT, filter)).map((fact) => fact.ticketId).sort();
+      expect(await ids({})).toHaveLength(4);
+      expect(await ids({ groupId: GROUP })).toEqual([statusFactTicket(1), statusFactTicket(2)]);
+      expect(await ids({ aliasId: OTHER_ALIAS })).toEqual([statusFactTicket(2), statusFactTicket(3)]);
+      expect(await ids({ groupId: OTHER_GROUP, aliasId: OTHER_ALIAS })).toEqual([statusFactTicket(3)]);
+      expect(await ids({ groupId: OTHER_GROUP, aliasId: ALIAS })).toEqual([]);
+      expect(await ids({ groupId: GROUP.toUpperCase() })).toEqual([statusFactTicket(1), statusFactTicket(2)]);
+      expect(await ids({ aliasId: 'not-an-id' })).toEqual([]);
+    });
+
+    it('applies the limit to the tickets of the filter', async () => {
+      for (const n of [1, 2, 3]) await store.recordMark(statusFactTicket(n), statusMark(1, 10));
+      await store.recordEntry(statusFactTicket(3), { groupId: GROUP, aliasId: ALIAS });
+      expect((await measured(0, 100, 1, STATUS_FACT_PRODUCT, { groupId: GROUP })).map((fact) => fact.ticketId)).toEqual([statusFactTicket(3)]);
     });
   });
 

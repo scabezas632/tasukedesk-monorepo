@@ -425,7 +425,8 @@ export class ProductsController {
 
   /**
    * ADR-0086 §7: aggregate CSAT metrics for the sent cohort of the product: surveys sent in `[from, to)`, responded whenever they rated. Read by the agents whose role in
-   * the product reaches the survey's `reportMinimumRole` (ADR-0089 §3, PRODUCT_ADMIN by default); never by a tenant admin without a role in it (403).
+   * the product reaches the survey's `reportMinimumRole` (ADR-0089 §3, PRODUCT_ADMIN by default); never by a tenant admin without a role in it (403). `groupId` and
+   * `aliasId` keep only the surveys of the tickets that entered through that group or alias (ADR-0116 §15).
    */
   @Get(':productId/satisfaction-survey/metrics')
   @UseGuards(AgentAuthGuard)
@@ -442,6 +443,8 @@ export class ProductsController {
         productId: path.productId,
         from: new Date(query.from),
         to: new Date(query.to),
+        groupId: query.groupId,
+        aliasId: query.aliasId,
       }),
     );
     return {
@@ -471,6 +474,8 @@ export class ProductsController {
         from: new Date(query.from),
         to: new Date(query.to),
         dimension: query.dimension,
+        groupId: query.groupId,
+        aliasId: query.aliasId,
       }),
     );
     return { ...view, groups: view.groups.map((group) => ({ ...group })) };

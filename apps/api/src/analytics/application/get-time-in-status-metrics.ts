@@ -5,6 +5,7 @@ import type { Clock } from '../../shared/kernel/clock.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { reportEntryFilterOf } from './ports/report-entry-filter.js';
 import type { ProductCalendarReader } from './ports/product-calendar.reader.js';
 import type { TicketStatusFactStore, TicketStatusMeasuredFact } from './ports/ticket-status-fact.store.js';
 import type { TimeInStatusReportAccessReader } from './ports/time-in-status-report-access.reader.js';
@@ -29,6 +30,9 @@ export interface GetTimeInStatusMetricsQuery {
   readonly productId: string;
   readonly from: Date;
   readonly to: Date;
+  /** ADR-0116 §15: only the tickets that entered through this group, and/or through this alias of a group (ids). */
+  readonly groupId?: string | undefined;
+  readonly aliasId?: string | undefined;
 }
 
 export type GetTimeInStatusMetricsError = ProductAdministrationNotAllowedError | ProductNotFoundError | TimeInStatusPeriodTooLargeError;
@@ -70,7 +74,7 @@ export class GetTimeInStatusMetrics {
 
     // One beyond the cap tells that there are more, without reading them all.
     const facts: TicketStatusMeasuredFact[] = [];
-    for await (const fact of this.facts.streamMeasuredBetween(productId, query.from, query.to, this.maxFacts + 1)) {
+    for await (const fact of this.facts.streamMeasuredBetween(productId, query.from, query.to, this.maxFacts + 1, reportEntryFilterOf(query))) {
       facts.push(fact);
       if (facts.length > this.maxFacts) return Err(new TimeInStatusPeriodTooLargeError());
     }

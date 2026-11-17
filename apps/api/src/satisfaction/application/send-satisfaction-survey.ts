@@ -87,6 +87,8 @@ export class SendSatisfactionSurvey {
           assigneeId: ticket.assigneeId,
           ownerTeamId: ticket.ownerTeamId,
           topicId: ticket.topicId,
+          groupId: ticket.groupId,
+          aliasId: ticket.aliasId,
           expiresAt,
         },
         ctx,

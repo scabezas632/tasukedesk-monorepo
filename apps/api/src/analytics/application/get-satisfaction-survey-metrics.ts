@@ -3,6 +3,7 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { reportEntryFilterOf } from './ports/report-entry-filter.js';
 import type { ProductReportAccessReader } from './ports/product-report-access.reader.js';
 import type { ProductAdministrationNotAllowedError } from '../../shared/kernel/product-access.errors.js';
 import { computeSatisfactionSurveyMetrics } from './satisfaction-survey-metrics.js';
@@ -17,6 +18,9 @@ export interface GetSatisfactionSurveyMetricsQuery {
   readonly productId: string;
   readonly from: Date;
   readonly to: Date;
+  /** ADR-0116 §15: only the tickets that entered through this group, and/or through this alias of a group (ids). */
+  readonly groupId?: string | undefined;
+  readonly aliasId?: string | undefined;
 }
 
 export type GetSatisfactionSurveyMetricsError = ProductAdministrationNotAllowedError | ProductNotFoundError;
@@ -44,7 +48,7 @@ export class GetSatisfactionSurveyMetrics {
     const allowed = this.policy.check(query.actor, productId, minimum.unwrap());
     if (allowed.isErr()) return allowed;
 
-    const rows = await this.facts.listSentBetween(productId, query.from, query.to);
+    const rows = await this.facts.listSentBetween(productId, query.from, query.to, reportEntryFilterOf(query));
     const computed = computeSatisfactionSurveyMetrics(rows, productId, query.from, query.to);
     return Ok({
       ...computed,

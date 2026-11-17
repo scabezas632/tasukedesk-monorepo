@@ -12,6 +12,7 @@ import type {
   CsatSurveySource,
   CsatSurveyTally,
 } from '../../application/ports/csat-survey-fact.store.js';
+import type { ReportEntryFilter } from '../../application/ports/report-entry-filter.js';
 import type { CsatSurveyFactDoc } from './csat-survey-fact.schema.js';
 
 const NO_RATING = { rating: null, ratedAt: null, reasonIds: [], ratingVersion: 0 } as const;
@@ -35,6 +36,8 @@ const factsUpdate = (facts: CsatSurveyFacts): { readonly set: Record<string, unk
     scale: facts.scale,
     source: facts.source,
     topicId: facts.topicId === undefined ? undefined : binaryOrNull(facts.topicId),
+    groupId: facts.groupId === undefined ? undefined : binaryOrNull(facts.groupId),
+    aliasId: facts.aliasId === undefined ? undefined : binaryOrNull(facts.aliasId),
   };
   for (const [field, value] of Object.entries(optional)) {
     if (value === undefined) onInsert[field] = null;
@@ -54,17 +57,32 @@ const toFact = (doc: CsatSurveyFactDoc): CsatSurveyFact => ({
   assigneeId: doc.assigneeId === null ? null : fromBinary(doc.assigneeId),
   ownerTeamId: doc.ownerTeamId === null ? null : fromBinary(doc.ownerTeamId),
   topicId: doc.topicId === null ? null : fromBinary(doc.topicId),
+  groupId: doc.groupId === null || doc.groupId === undefined ? null : fromBinary(doc.groupId),
+  aliasId: doc.aliasId === null || doc.aliasId === undefined ? null : fromBinary(doc.aliasId),
   rating: doc.rating,
   ratedAt: doc.ratedAt === null ? null : new Date(doc.ratedAt),
   reasonIds: doc.reasonIds.map(fromBinary),
   ratingVersion: doc.ratingVersion,
 });
 
-/** The sent cohort in the store's filter (the tenant is added by the chokepoint), served by the `tenantId + productId + sentAt` index. */
-export const sentCohortFilter = (productId: string, from: Date, to: Date): Record<string, unknown> => ({
+/**
+ * The sent cohort in the store's filter (the tenant is added by the chokepoint), served by the `tenantId + productId + sentAt` index; the group and the alias
+ * (ADR-0116 §15) narrow the rows the index finds, which a row stored before groups never matches. The ids are canonical (the caller checked them).
+ */
+export const sentCohortFilter = (productId: string, from: Date, to: Date, filter: ReportEntryFilter = {}): Record<string, unknown> => ({
   productId: toBinary(productId),
   sentAt: { $gte: from, $lt: to },
+  ...(filter.groupId === undefined ? {} : { groupId: toBinary(filter.groupId) }),
+  ...(filter.aliasId === undefined ? {} : { aliasId: toBinary(filter.aliasId) }),
 });
+
+/** The filter with canonical ids, or undefined when one of them is not an id (it matches nothing). */
+const canonicalFilter = (filter: ReportEntryFilter): ReportEntryFilter | undefined => {
+  const groupId = filter.groupId === undefined ? undefined : canonicalUuid(filter.groupId);
+  const aliasId = filter.aliasId === undefined ? undefined : canonicalUuid(filter.aliasId);
+  if ((filter.groupId !== undefined && groupId === undefined) || (filter.aliasId !== undefined && aliasId === undefined)) return undefined;
+  return { ...(groupId === undefined ? {} : { groupId }), ...(aliasId === undefined ? {} : { aliasId }) };
+};
 
 /** The field of a row that holds the key of each dimension of the breakdown. */
 const DIMENSION_FIELD = { assignee: 'assigneeId', ownerTeam: 'ownerTeamId', topic: 'topicId', channel: 'source' } as const satisfies Record<CsatBreakdownDimension, keyof CsatSurveyFactDoc>;
@@ -90,22 +108,24 @@ export class MongoCsatSurveyFactStore implements CsatSurveyFactStore {
     );
   }
 
-  async listSentBetween(productId: string, from: Date, to: Date): Promise<readonly CsatSurveyFact[]> {
+  async listSentBetween(productId: string, from: Date, to: Date, filter: ReportEntryFilter = {}): Promise<readonly CsatSurveyFact[]> {
     const product = canonicalUuid(productId);
-    if (product === undefined) return [];
-    return (await this.facts.find(sentCohortFilter(product, from, to))).map(toFact);
+    const entry = canonicalFilter(filter);
+    if (product === undefined || entry === undefined) return [];
+    return (await this.facts.find(sentCohortFilter(product, from, to, entry))).map(toFact);
   }
 
   /**
    * The chokepoint offers no aggregation pipeline (a stage could read past the tenant's filter), so the cohort is read through its cursor (`each`, the sum over many of
    * ADR-0072 §10) with the index of the cohort and only the four fields a tally needs; one row at a time, adding into one counter per key and rating.
    */
-  async tallySentBetween(productId: string, from: Date, to: Date, dimension: CsatBreakdownDimension): Promise<readonly CsatSurveyTally[]> {
+  async tallySentBetween(productId: string, from: Date, to: Date, dimension: CsatBreakdownDimension, filter: ReportEntryFilter = {}): Promise<readonly CsatSurveyTally[]> {
     const product = canonicalUuid(productId);
-    if (product === undefined) return [];
+    const entry = canonicalFilter(filter);
+    if (product === undefined || entry === undefined) return [];
     const field = DIMENSION_FIELD[dimension];
     const tallies = new Map<string, CsatSurveyTally>();
-    await this.facts.driver.each(sentCohortFilter(product, from, to), { projection: { _id: 0, [field]: 1, scale: 1, rating: 1, ratedAt: 1 } }, (doc) => {
+    await this.facts.driver.each(sentCohortFilter(product, from, to, entry), { projection: { _id: 0, [field]: 1, scale: 1, rating: 1, ratedAt: 1 } }, (doc) => {
       const raw = doc[field];
       const key = raw === null || raw === undefined ? null : typeof raw === 'string' ? raw : fromBinary(raw);
       const rating = doc.ratedAt === null || doc.ratedAt === undefined ? null : (doc.rating ?? null);

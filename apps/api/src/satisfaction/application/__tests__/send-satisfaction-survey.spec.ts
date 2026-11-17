@@ -24,6 +24,8 @@ const TICKET = '00000000-0000-7000-8000-0000000000e1';
 const CONTACT = '00000000-0000-7000-8000-0000000000c9';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const TOPIC = '00000000-0000-7000-8000-0000000000f1';
+const GROUP = '00000000-0000-7000-8000-0000000000f2';
+const ALIAS = '00000000-0000-7000-8000-0000000000f3';
 const COMPANY = '00000000-0000-7000-8000-0000000000a1';
 const OTHER_COMPANY = '00000000-0000-7000-8000-0000000000a2';
 const OTHER_TOPIC = '00000000-0000-7000-8000-0000000000f2';
@@ -35,6 +37,8 @@ const baseContext = (): TicketSurveyContext => ({
   companyId: null,
   ownerTeamId: TEAM,
   topicId: null,
+  groupId: null,
+  aliasId: null,
   assigneeId: null,
   source: 'EMAIL',
   resolutionCycle: 1,
@@ -85,7 +89,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
       }),
     };
     const send = new SendSatisfactionSurvey(
-      { contextOf: () => Promise.resolve({ ...baseContext(), topicId: TOPIC }) },
+      { contextOf: () => Promise.resolve({ ...baseContext(), topicId: TOPIC, groupId: GROUP, aliasId: ALIAS }) },
       surveys,
       products,
       notices as unknown as SendSystemNotice,
@@ -102,6 +106,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
     expect(saved.isSome()).toBe(true);
     expect(saved.unwrap().toSnapshot().sentAt).not.toBeNull();
     expect(saved.unwrap().toSnapshot().topicId).toBe(TOPIC); // ADR-0089 §1: the CSAT projection breaks down by topic
+    expect(saved.unwrap().toSnapshot()).toMatchObject({ groupId: GROUP, aliasId: ALIAS }); // ADR-0116 §15: and filters by group and alias
   });
 
   it.each([
