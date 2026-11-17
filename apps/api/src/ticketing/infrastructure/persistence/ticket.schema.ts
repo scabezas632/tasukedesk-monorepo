@@ -97,6 +97,13 @@ export interface TicketDoc extends VersionedDoc {
   /** ADR-0091 §2: the ids of the ticket's tags, in the order they were added; absent on a ticket stored before it → no tags. */
   tagIds?: Binary[];
   /**
+   * ADR-0116 §8: the product group and the alias the ticket entered through, and the alias label it stored (configuration an administrator wrote, not personal
+   * data, so not under `pii`). All three null for a ticket that entered otherwise; absent on a ticket stored before ADR-0116 → read as null, with no migration.
+   */
+  groupId?: Binary | null;
+  aliasId?: Binary | null;
+  aliasLabel?: string | null;
+  /**
    * ADR-0091 §4: a READ field, outside the aggregate: the tags the ticket's company (`contact.companyId`) has in the ticket's product, for the inbox to show and filter.
    * No use case of the ticket writes it and the repository never names it (its `$set` leaves it as it is); `RefreshTicketCompanyTags` keeps it from the outbox. Absent → none.
    */
@@ -237,6 +244,9 @@ export const TicketSchema = new Schema<TicketDoc>(
     resolutionCycle: { type: Number, required: false, default: 0 },
     satisfactionSurveySuppressed: { type: Boolean, required: false, default: false },
     tagIds: { type: [{ type: Schema.Types.UUID }], required: false, default: [] },
+    groupId: { type: Schema.Types.UUID, required: false, default: null },
+    aliasId: { type: Schema.Types.UUID, required: false, default: null },
+    aliasLabel: { type: String, required: false, default: null },
     companyTagIds: { type: [{ type: Schema.Types.UUID }], required: false, default: undefined },
     companyTagsRevision: { type: Number, required: false },
   },

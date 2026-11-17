@@ -105,6 +105,25 @@ export interface TicketSnapshot {
    * in a customer view, a notice or an integration (§6). A tag archived later stays until somebody removes it.
    */
   tagIds: string[];
+  /**
+   * ADR-0116 §8: the product group the ticket entered through. Only in its stored document: no view, widget, panel or integration shows it; it bounds moves (§13),
+   * rules (§14) and reports (§15). `null` for a ticket that did not enter through a group, and for one stored before ADR-0116. A move or a split inherits it (§13).
+   */
+  groupId: string | null;
+  /** ADR-0116 §8: the alias of the group the customer chose; `null` exactly when `groupId` is. It may later point to another product (§13): it records the way in. */
+  aliasId: string | null;
+  /**
+   * The label of the alias when the ticket was opened, which the customer reads in «Mis consultas» and the panel shows; a rename of the alias never changes it.
+   * Text an administrator wrote: never in an event, a log line or a span. `null` exactly when `aliasId` is.
+   */
+  aliasLabel: string | null;
+}
+
+/** ADR-0116 §8: the group and the alias a ticket entered through, with the label it stored; the three always together. */
+export interface TicketEntry {
+  readonly groupId: string;
+  readonly aliasId: string;
+  readonly aliasLabel: string;
 }
 
 /** How many tags a ticket keeps (ADR-0091 §2). */
@@ -178,6 +197,13 @@ export interface OpenTicketInput {
   readonly subject?: string | null;
   /** The text of the first message: the ticket keeps an excerpt of it (`excerptOf`) and never the text itself (that is the message's). */
   readonly firstMessageBody: string;
+  /**
+   * ADR-0116 §8, §13: the group and the alias the ticket entered through and the alias label to keep, all three or none: a request through a group, or a split
+   * of a ticket that entered through one (it inherits them). Left out, or null, for every other ticket.
+   */
+  readonly groupId?: string | null;
+  readonly aliasId?: string | null;
+  readonly aliasLabel?: string | null;
 }
 
 /**
@@ -353,6 +379,28 @@ export function cleanSubject(raw: string): string | undefined {
   return subject === '' || characterCount(subject) > MAX_SUBJECT || CONTROL_OR_SEPARATOR.test(subject) ? undefined : subject;
 }
 
+/** The limit of an alias label, the same as the name of a topic (its default) in the products context (ADR-0116 §6). */
+const MAX_ALIAS_LABEL = 100;
+
+type TicketEntryFields = Pick<TicketSnapshot, 'groupId' | 'aliasId' | 'aliasLabel'>;
+const NO_ENTRY: TicketEntryFields = { groupId: null, aliasId: null, aliasLabel: null };
+
+/**
+ * ADR-0116 §8: the group, the alias and its label a ticket keeps, all three or none. The ids are UUIDs; the label is trimmed, in NFC, 1 to 100 characters on one
+ * line, as the group keeps it. The first field that breaks the rule is the one refused (`groupId` when only an alias or a label came).
+ */
+function entryOf(input: Pick<OpenTicketInput, 'groupId' | 'aliasId' | 'aliasLabel'>): Result<TicketEntryFields, InvalidTicketDataError> {
+  const groupId = input.groupId ?? null;
+  const aliasId = input.aliasId ?? null;
+  const aliasLabel = input.aliasLabel ?? null;
+  if (groupId === null && aliasId === null && aliasLabel === null) return Ok(NO_ENTRY);
+  if (groupId === null || !isCanonicalUuid(groupId)) return invalid('groupId');
+  if (aliasId === null || !isCanonicalUuid(aliasId)) return invalid('aliasId');
+  const label = aliasLabel === null ? '' : aliasLabel.trim().normalize('NFC');
+  if (label === '' || characterCount(label) > MAX_ALIAS_LABEL || CONTROL_OR_SEPARATOR.test(label)) return invalid('aliasLabel');
+  return Ok({ groupId, aliasId, aliasLabel: label });
+}
+
 const BLANKS = /[\s\p{Cc}]+/gu;
 const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' });
 
@@ -431,6 +479,9 @@ export class Ticket extends AggregateRoot<string> {
       if (cleaned === undefined) return invalid('subject');
       subject = cleaned;
     }
+    const entry = entryOf(input);
+    if (entry.isErr()) return entry;
+    const { groupId, aliasId, aliasLabel } = entry.unwrap();
 
     const ticket = new Ticket({
       id: ctx.nextId(),
@@ -462,6 +513,9 @@ export class Ticket extends AggregateRoot<string> {
       resolutionCycle: 0,
       satisfactionSurveySuppressed: false,
       tagIds: [],
+      groupId,
+      aliasId,
+      aliasLabel,
     });
     ticket.record(
       eventOf(
@@ -482,6 +536,8 @@ export class Ticket extends AggregateRoot<string> {
           originTicketId: origin === null ? null : origin.ticketId,
           originMessageId: origin?.kind === TicketOriginKind.SPLIT ? origin.messageId : null,
           ...(origin?.kind === TicketOriginKind.SPLIT && input.originProductId !== undefined && input.originProductId !== input.productId ? { originProductId: input.originProductId } : {}),
+          // ADR-0116 §8: by id, and only for a ticket that entered through a group; never the label, which an administrator wrote.
+          ...(groupId === null ? {} : { groupId, aliasId }),
         },
         ctx,
       ),
@@ -493,7 +549,7 @@ export class Ticket extends AggregateRoot<string> {
    * ADR-0095 §4, §8: the ticket a move opens in the destination for the case of `from`. Like a split's, it is a new ticket of the destination (its number, owner,
    * default NEW status, current workflow version, no assignee, no tags), with the origin `MOVE`; unlike a split's, it carries the case over: the same contact,
    * company and customer snapshot, the same source (an e-mail ticket is still answered by e-mail), the priority (fixed, not the product's), the subject the
-   * help desk works with and the one it was opened with, and the excerpt. Never the topic of the origin (another product's catalog) nor its external id (the key
+   * help desk works with and the one it was opened with, the excerpt, and the group, alias and label it entered through (ADR-0116 §13). Never the topic of the origin (another product's catalog) nor its external id (the key
    * of intake stays the origin's). It starts with `messageCount` messages, created now, and no first response: a copied reply is no delivery (golden rule 4).
    * It records `ticket-opened` and then `ticket-moved-to-product`. Whether `from` may move, and the copies themselves, are the use case's.
    */
@@ -518,6 +574,10 @@ export class Ticket extends AggregateRoot<string> {
         firstMessageId: input.firstMessageId,
         origin: { kind: TicketOriginKind.MOVE, ticketId: from.id },
         firstMessageBody: source.excerpt,
+        // ADR-0116 §13: the case keeps the way it came in, even when the alias points to another product.
+        groupId: source.groupId,
+        aliasId: source.aliasId,
+        aliasLabel: source.aliasLabel,
       },
       ctx,
     );
@@ -578,6 +638,7 @@ export class Ticket extends AggregateRoot<string> {
       resolutionCycle: 0,
       satisfactionSurveySuppressed: false,
       tagIds: [],
+      ...NO_ENTRY, // only a widget of a product group opens a ticket with an entry (ADR-0116 §8)
     });
     ticket.record(
       eventOf(
@@ -660,6 +721,7 @@ export class Ticket extends AggregateRoot<string> {
       resolutionCycle,
       satisfactionSurveySuppressed: false,
       tagIds: [],
+      ...NO_ENTRY, // only a widget of a product group opens a ticket with an entry (ADR-0116 §8)
     });
     ticket.record(
       eventOf(
@@ -687,6 +749,12 @@ export class Ticket extends AggregateRoot<string> {
 
   static fromSnapshot(snapshot: TicketSnapshot): Ticket {
     return new Ticket(copy(snapshot));
+  }
+
+  /** ADR-0116 §8: the group and the alias the ticket entered through, with the label it stored; `null` for a ticket that did not enter through a group. */
+  get entry(): TicketEntry | null {
+    const { groupId, aliasId, aliasLabel } = this.state;
+    return groupId === null || aliasId === null || aliasLabel === null ? null : { groupId, aliasId, aliasLabel };
   }
 
   /** The help desk an imported ticket came from (ADR-0078 §2); `undefined` for every other ticket. */
@@ -1463,5 +1531,9 @@ function copy(snapshot: TicketSnapshot): TicketSnapshot {
     resolutionCycle: snapshot.resolutionCycle ?? 0,
     satisfactionSurveySuppressed: snapshot.satisfactionSurveySuppressed ?? false,
     tagIds: [...(snapshot.tagIds ?? [])], // a snapshot of before ADR-0091 has no tags
+    // A snapshot of before ADR-0116 §8 has none: the ticket did not enter through a group.
+    groupId: snapshot.groupId ?? null,
+    aliasId: snapshot.aliasId ?? null,
+    aliasLabel: snapshot.aliasLabel ?? null,
   };
 }

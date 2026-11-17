@@ -121,6 +121,37 @@ describe('MongoTicketRepository', () => {
     expect((await repository.findById(ticket.id)).unwrap().toSnapshot()).toMatchObject({ subject: null, excerpt: '' });
   });
 
+  // ADR-0116 §8: staging and production hold tickets stored before the fields existed; they read as tickets that did not enter through a group, with no migration.
+  it('stores the group and the alias as ids and the label as text, and reads a ticket stored before ADR-0116, which has none of them, as one without them', async () => {
+    await reset();
+    const group = '00000000-0000-7000-8000-0000000000a5';
+    const alias = '00000000-0000-7000-8000-0000000000a6';
+    const ticket = expectOk(
+      Ticket.open(
+        {
+          number: expectOk(TicketNumber.of('IBU', 4242)),
+          productId: PRODUCT,
+          ownerTeamId: TEAM,
+          statusId: STATUS,
+          workflowVersion: 1,
+          source: 'WEB',
+          contactId: CONTACT,
+          contact: { displayName: CANARY_NAME, email: CANARY_EMAIL, companyId: COMPANY },
+          firstMessageId: system().nextId(),
+          firstMessageBody: 'My invoice is wrong',
+          groupId: group,
+          aliasId: alias,
+          aliasLabel: 'Facturación',
+        },
+        system(),
+      ),
+    );
+    expectOk(await repository.save(ticket));
+    expect(await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never)).toMatchObject({ groupId: new mongo.UUID(group), aliasId: new mongo.UUID(alias), aliasLabel: 'Facturación' });
+    await tickets.collection.updateOne({ _id: new mongo.UUID(ticket.id) } as never, { $unset: { groupId: '', aliasId: '', aliasLabel: '' } });
+    expect((await repository.findById(ticket.id)).unwrap().toSnapshot()).toMatchObject({ groupId: null, aliasId: null, aliasLabel: null });
+  });
+
   it('stores the tags of a ticket as ids, and reads a ticket stored before ADR-0091, which has no tags, as one without tags', async () => {
     await reset();
     const ticket = aTicket();

@@ -94,6 +94,9 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
         resolutionCycle: 0,
         satisfactionSurveySuppressed: false,
         tagIds: [], // ADR-0091 §2: a ticket opens without tags
+        groupId: null, // ADR-0116 §8: it did not enter through a product group
+        aliasId: null,
+        aliasLabel: null,
       });
     });
 
@@ -108,6 +111,60 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
         ['ticketing.ticket-opened', { ticketId: ticket.id, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1, priority: 'NORMAL', source: 'API', contactId: CONTACT, topicId: TOPIC, messageId: MESSAGE, originKind: null, originTicketId: null, originMessageId: null }],
       ]);
       expect(ticket.peekEvents()[0]).toMatchObject({ aggregateType: 'Ticket', aggregateId: ticket.id, productId: PRODUCT, actor: { type: 'SERVICE' }, correlationId: 'corr-1' });
+    });
+
+    // ADR-0116 §8: a ticket opened through a product group keeps the group and the alias, and the label it showed; every other ticket keeps none of the three.
+    describe('the group and the alias it entered through (ADR-0116 §8)', () => {
+      const GROUP = '00000000-0000-7000-8000-0000000000a5';
+      const ALIAS = '00000000-0000-7000-8000-0000000000a6';
+      const entered = { groupId: GROUP, aliasId: ALIAS, aliasLabel: '  Facturación  ' };
+
+      it('keeps the group, the alias and its label, trimmed', () => {
+        expect(aTicket(entered).toSnapshot()).toMatchObject({ groupId: GROUP, aliasId: ALIAS, aliasLabel: 'Facturación' });
+        expect(aTicket(entered).entry).toEqual({ groupId: GROUP, aliasId: ALIAS, aliasLabel: 'Facturación' });
+      });
+
+      it('keeps none of the three for a ticket that did not enter through a group', () => {
+        expect(aTicket().toSnapshot()).toMatchObject({ groupId: null, aliasId: null, aliasLabel: null });
+        expect(aTicket({ groupId: null, aliasId: null, aliasLabel: null }).entry).toBeNull();
+      });
+
+      it('names the group and the alias in the event by id, never the label (an administrator wrote it)', () => {
+        const ticket = aTicket(entered);
+        const [, payload] = eventsOf(ticket)[0]!;
+        expect(payload).toMatchObject({ groupId: GROUP, aliasId: ALIAS });
+        expect(JSON.stringify(payload)).not.toContain('Facturación');
+        expect(ticketingEventSchemas['ticketing.ticket-opened'].safeParse(payload).success).toBe(true);
+      });
+
+      it('leaves the group and the alias out of the event of a ticket that did not enter through one', () => {
+        expect(eventsOf(aTicket())[0]![1]).not.toHaveProperty('groupId');
+        expect(eventsOf(aTicket())[0]![1]).not.toHaveProperty('aliasId');
+      });
+
+      it.each([
+        ['a group without an alias', { groupId: GROUP }, 'aliasId'],
+        ['an alias without a group', { aliasId: ALIAS, aliasLabel: 'Facturación' }, 'groupId'],
+        ['a label without a group', { aliasLabel: 'Facturación' }, 'groupId'],
+        ['a group and an alias without a label', { groupId: GROUP, aliasId: ALIAS }, 'aliasLabel'],
+        ['a blank label', { ...entered, aliasLabel: '   ' }, 'aliasLabel'],
+        ['a label over 100 characters', { ...entered, aliasLabel: 'a'.repeat(101) }, 'aliasLabel'],
+        ['a label on two lines', { ...entered, aliasLabel: 'Factu\nración' }, 'aliasLabel'],
+        ['a group that is not an id', { ...entered, groupId: 'Portal Acme' }, 'groupId'],
+        ['an alias that is not an id', { ...entered, aliasId: 'facturacion' }, 'aliasId'],
+      ] as const)('refuses %s', (_, override, field) => {
+        expect(expectErr(Ticket.open(input(override), ctx()), InvalidTicketDataError).field).toBe(field);
+      });
+
+      it('reloads the three from a snapshot, and none from a snapshot stored before ADR-0116', () => {
+        const stored = aTicket(entered).toSnapshot();
+        expect(Ticket.fromSnapshot(stored).entry).toEqual({ groupId: GROUP, aliasId: ALIAS, aliasLabel: 'Facturación' });
+        const before: Partial<TicketSnapshot> = { ...stored };
+        delete before.groupId;
+        delete before.aliasId;
+        delete before.aliasLabel;
+        expect(Ticket.fromSnapshot(before as TicketSnapshot).toSnapshot()).toMatchObject({ groupId: null, aliasId: null, aliasLabel: null });
+      });
     });
 
     // ADR-0035: a ticket that was born from another one says so (a follow-up of a CLOSED ticket, or a message split out of a thread), by ids.
