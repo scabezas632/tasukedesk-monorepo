@@ -42,6 +42,7 @@ import { AddTeamMember } from './application/add-team-member.js';
 import { ChangeTeamLevel } from './application/change-team-level.js';
 import { ProductRenamePolicy } from './application/product-rename.policy.js';
 import { RenameProduct } from './application/rename-product.js';
+import { DeactivateProduct, ReactivateProduct } from './application/product-activation.js';
 import { RenameTeam } from './application/rename-team.js';
 import { CreateProduct } from './application/create-product.js';
 import type { ProductOwnerGrant } from './application/ports/product-owner-grant.port.js';
@@ -261,6 +262,16 @@ class ProductsHandlerRegistration implements OnModuleInit {
       inject: [PRODUCT_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
+      provide: DeactivateProduct,
+      useFactory: (products: ProductRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new DeactivateProduct(products, policy, uow, contexts),
+      inject: [PRODUCT_REPOSITORY, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: ReactivateProduct,
+      useFactory: (products: ProductRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new ReactivateProduct(products, policy, uow, contexts),
+      inject: [PRODUCT_REPOSITORY, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
       provide: RenameTeam,
       useFactory: (teams: TeamRepository, policy: TeamAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new RenameTeam(teams, policy, uow, contexts),
       inject: [TEAM_REPOSITORY, TeamAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
@@ -337,7 +348,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
   exports: [
     GetPublicWidgetAppearance,
     ...WIDGET_LOGO_EXPORTS,
-    CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, RenameProduct, RenameTeam,
+    CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, RenameProduct, RenameTeam, DeactivateProduct, ReactivateProduct,
     TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_EXPIRY_PREVIEW, SIGNATURE_FILES_IN_USE_READER, PRODUCT_WIDGET_APPEARANCES,
     TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,
     ...PRODUCT_CONFIGURATION_EXPORTS,

@@ -106,6 +106,8 @@ export interface CreateProductInput {
 
 export const PRODUCT_CREATED = 'products.product-created';
 export const PRODUCT_RENAMED = 'products.product-renamed';
+export const PRODUCT_DEACTIVATED = 'products.product-deactivated';
+export const PRODUCT_REACTIVATED = 'products.product-reactivated';
 export const CUSTOMER_IDENTITY_CONFIGURED = 'products.customer-identity-configured';
 export const REPLY_SETTINGS_CONFIGURED = 'products.reply-settings-configured';
 export const ACKNOWLEDGEMENT_CONFIGURED = 'products.acknowledgement-configured';
@@ -213,6 +215,25 @@ export class Product extends AggregateRoot<string> {
   /** An inactive product takes no tickets and authenticates no customers. */
   get active(): boolean {
     return this.state.active;
+  }
+
+  /**
+   * ADR-0114 §4: the product stops taking tickets and authenticating customers; its tickets and configuration stay as they are, so reactivating restores it. Open tickets
+   * do not prevent it. Idempotent; the event carries the id only.
+   */
+  deactivate(ctx: DomainContext): void {
+    this.setActive(false, PRODUCT_DEACTIVATED, ctx);
+  }
+
+  /** ADR-0114 §4: an inactive product takes tickets again, with the configuration it had. Idempotent; the event carries the id only. */
+  reactivate(ctx: DomainContext): void {
+    this.setActive(true, PRODUCT_REACTIVATED, ctx);
+  }
+
+  private setActive(active: boolean, eventType: string, ctx: DomainContext): void {
+    if (this.state.active === active) return;
+    this.state = { ...this.state, active };
+    this.record(eventOf(eventType, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
   }
 
   /** ADR-0020: an inactive product, or one without its level-1 team, rejects `OpenTicket` and `TriageTicket`. */
