@@ -215,6 +215,7 @@ import {
   ProductGroupMemberNotFoundError,
   ProductGroupNotFoundError,
 } from '../../../products/domain/product-group.errors.js';
+import { AliasTopicNotAvailableError } from '../../../products/application/group-alias.errors.js';
 import { TicketNotInTriageError, TriageNotAllowedError } from '../../../ticketing/domain/triage.errors.js';
 
 import {
@@ -434,6 +435,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [AliasLabelTakenError, 409, 'Alias label taken'],
   [AliasNotFoundError, 404, 'Alias not found'],
   [AliasLimitReachedError, 409, 'Alias limit reached'],
+  [AliasTopicNotAvailableError, 422, 'Alias topic not available'],
   [StatusNotFoundError, 404, 'Status not found'],
   [InvalidStatusDataError, 422, 'Invalid status data'],
   [StatusNameTakenError, 409, 'Status name taken'],
