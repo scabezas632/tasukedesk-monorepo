@@ -729,6 +729,26 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       const loaded = (await world.repository.findByNumber('TRI-7')).unwrap();
       expect(loaded.toSnapshot()).toMatchObject({ productId: null, ownerTeamId: null, state: { type: 'PENDING_TRIAGE' }, source: 'EMAIL', subject: 'Help' });
     });
+
+    // ADR-0114 §4: a reply to a ticket of an inactive product opens a triage ticket that points to it by its origin, kept once it is classified.
+    it('persists the origin of a triage ticket opened by a reply to a ticket of an inactive product, also once it is classified', async () => {
+      const original = aTicket();
+      expectOk(await world.repository.save(original));
+      const origin = { kind: 'INACTIVE_PRODUCT_REPLY', ticketId: original.id } as const;
+      const ticket = expectOk(
+        Ticket.openInTriage(
+          { number: expectOk(TicketNumber.of('TRI', 8)), source: 'EMAIL', contactId: CONTACT, contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null }, firstMessageId: ctx.nextId(), firstMessageBody: 'Hello', origin },
+          ctx,
+        ),
+      );
+      expectOk(await world.repository.save(ticket));
+      expect((await stored(ticket)).origin).toEqual(origin);
+      const triaging = await stored(ticket);
+      expectOk(triaging.triage({ productId: OTHER_PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1 }, ctx));
+      expectOk(await world.repository.save(triaging));
+      expect((await stored(ticket)).toSnapshot()).toMatchObject({ productId: OTHER_PRODUCT, origin });
+      expect((await stored(original)).toSnapshot()).toEqual({ ...original.toSnapshot(), version: 1 });
+    });
   });
 
   describe('TicketRepository isolation between tenants (ADR-0030)', () => {

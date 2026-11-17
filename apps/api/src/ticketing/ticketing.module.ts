@@ -85,7 +85,7 @@ import { SYSTEM_NOTICE_PROVIDERS } from './system-notices.providers.js';
 import { COMMON_REPLY_PROVIDERS } from './common-replies.providers.js';
 import { SendSystemNotice } from './application/send-system-notice.js';
 import { SendSystemNoticeTaskHandler } from './infrastructure/notices/send-system-notice.task-handler.js';
-import { AGENT_PRODUCT_ACCESS, PRODUCT_EXISTENCE_DIRECTORY, PRODUCT_POLICY_SLA_READER, SIGNATURE_ATTACHMENT_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
+import { AGENT_PRODUCT_ACCESS, PRODUCT_EXISTENCE_DIRECTORY, PRODUCT_POLICY_SLA_READER, SIGNATURE_ATTACHMENT_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_PRODUCT_ACTIVITY_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
@@ -150,6 +150,7 @@ import type { EscalatedTicketsReader } from './application/ports/escalated-ticke
 import type { TicketListReader } from './application/ports/ticket-list.reader.js';
 import type { ContactDirectory } from './application/ports/contact.directory.js';
 import type { ProductIntakeDirectory } from './application/ports/product-intake.directory.js';
+import type { ProductActivityDirectory } from './application/ports/product-activity.directory.js';
 import type { StatusDirectory } from './application/ports/status.directory.js';
 import type { TeamDirectory } from './application/ports/team.directory.js';
 import type { TicketNumberSequence } from './application/ports/ticket-number-sequence.js';
@@ -1104,14 +1105,16 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         config: AttachmentsConfig,
         sla: TicketSlaKeeper,
         scheduler: Scheduler,
+        activity: ProductActivityDirectory,
       ) =>
         new ReceiveEmail({
-          tickets, messages, conversations, intake, numbers, contacts, internalSenders, addCustomerMessage, addInternalNote, unitOfWork, contexts, logger: new NestAppLogger(ReceiveEmail.name), sla,
+          tickets, messages, conversations, intake, activity, numbers, contacts, internalSenders, addCustomerMessage, addInternalNote, unitOfWork, contexts, logger: new NestAppLogger(ReceiveEmail.name), sla,
           files: { attachments, store, scanner, scheduler, limits: config.limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, ...config.extraTypes] },
         }),
       inject: [
         TICKET_REPOSITORY, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_NUMBER_SEQUENCE, TICKET_CONTACT_DIRECTORY, TICKET_INTERNAL_SENDER_DIRECTORY,
         AddCustomerMessage, AddInternalNote, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, MALWARE_SCANNER, attachmentsConfig.KEY, TicketSlaKeeper, SCHEDULER,
+        TICKET_PRODUCT_ACTIVITY_DIRECTORY,
       ],
     },
     // ADR-0080 §5: the ticket a quick reply composer writes on, for the canned-responses context.

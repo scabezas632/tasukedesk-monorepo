@@ -87,6 +87,8 @@ const originOf = (ticket: TicketSnapshot): AutomationOrigin => {
       return 'NEW';
     case 'MOVE':
       return 'MOVED';
+    case 'INACTIVE_PRODUCT_REPLY': // ADR-0114 §4: a new request in the product it is classified into; the ticket it answered stays in the inactive one
+      return 'NEW';
     case 'FOLLOW_UP':
     case 'SPLIT':
       return kind;

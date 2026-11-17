@@ -190,18 +190,19 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
     expect(tickets.outbox).toEqual([]);
   });
 
-  it('answers where the ticket came from: new, a follow-up of a closed ticket, split out of a message, moved from another product, or imported (ADR-0035, ADR-0078, ADR-0095)', async () => {
+  it('answers where the ticket came from: new, a follow-up of a closed ticket, split out of a message, moved from another product, or imported (ADR-0035, ADR-0078, ADR-0095); a reply to a ticket of an inactive product is new (ADR-0114)', async () => {
     const origins = [];
     for (const override of [
       { origin: { kind: 'FOLLOW_UP' as const, ticketId: OTHER_TICKET } },
       { origin: { kind: 'SPLIT' as const, ticketId: OTHER_TICKET, messageId: OTHER_MESSAGE } },
       { origin: { kind: 'MOVE' as const, ticketId: OTHER_TICKET } },
+      { origin: { kind: 'INACTIVE_PRODUCT_REPLY' as const, ticketId: OTHER_TICKET } }, // ADR-0114 §4: a new request of the product it was classified into
       { importedFrom: 'ZENDESK' as const, externalId: 'zendesk:12345' },
     ]) {
       ticketId = await store(override);
       origins.push((await gateway.factsOf(ticketId)).unwrap().origin);
     }
-    expect(origins).toEqual(['FOLLOW_UP', 'SPLIT', 'MOVED', 'IMPORTED']);
+    expect(origins).toEqual(['FOLLOW_UP', 'SPLIT', 'MOVED', 'NEW', 'IMPORTED']);
   });
 
   it('answers when the ticket entered its current status (ADR-0085 §1): the instant of its last change of status', async () => {

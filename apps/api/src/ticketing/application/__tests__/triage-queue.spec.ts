@@ -150,6 +150,16 @@ describe('the triage queue (ADR-0018, ADR-0051)', () => {
       expect(JSON.stringify(read)).not.toContain('jane.canary');
     });
 
+    // ADR-0114 §4: the panel names the ticket of the inactive product the e-mail answered; its id only for whoever reads that ticket (ADR-0017).
+    it('names the ticket of an inactive product it answers by its number, and by its id only to who reads that ticket', async () => {
+      const original = await store({ number: 'IBU-9', productId: PRODUCT, ownerTeamId: TEAM, state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 } });
+      const ticketId = await store({ origin: { kind: 'INACTIVE_PRODUCT_REPLY', ticketId: original } });
+      expect(expectOk(await view.execute({ actor: member, ticketId })).origin).toEqual({ kind: 'INACTIVE_PRODUCT_REPLY', number: 'IBU-9', ticketId: original });
+      const elsewhere = agent({ teamIds: ['00000000-0000-7000-8000-0000000000b9'], memberships: [{ productId: OTHER_PRODUCT, role: 'AGENT' }] });
+      expect(expectOk(await view.execute({ actor: elsewhere, ticketId })).origin).toEqual({ kind: 'INACTIVE_PRODUCT_REPLY', number: 'IBU-9', ticketId: null });
+      expect(expectOk(await view.execute({ actor: member, ticketId: await store() }))).not.toHaveProperty('origin');
+    });
+
     it('answers not found to an agent in no team, for a product ticket and for one that does not exist', async () => {
       const ticketId = await store();
       const product = await store({ productId: PRODUCT, ownerTeamId: TEAM, state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 } });

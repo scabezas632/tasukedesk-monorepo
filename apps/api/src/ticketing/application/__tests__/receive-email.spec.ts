@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeContactDirectory, FakeProductIntakeDirectory, FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeContactDirectory, FakeProductActivityDirectory, FakeProductIntakeDirectory, FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryAttachmentStore } from '../../../../test/in-memory/in-memory-attachment.store.js';
 import { InMemoryEmailConversationRepository } from '../../../../test/in-memory/in-memory-email-conversation.repository.js';
@@ -62,6 +62,7 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
   let attachments: InMemoryAttachmentRepository;
   let store: InMemoryAttachmentStore;
   let intake: FakeProductIntakeDirectory;
+  let activity: FakeProductActivityDirectory;
   let contacts: FakeContactDirectory;
   let senders: FakeInternalSenders;
   let statuses: FakeStatusDirectory;
@@ -81,6 +82,7 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
     attachments = new InMemoryAttachmentRepository();
     store = new InMemoryAttachmentStore();
     intake = new FakeProductIntakeDirectory();
+    activity = new FakeProductActivityDirectory();
     intake.offer({ productId: PRODUCT, prefix: 'IBU', ownerTeamId: TEAM, statusId: NEW_STATUS, workflowVersion: 1 });
     contacts = new FakeContactDirectory(ids);
     senders = new FakeInternalSenders();
@@ -100,7 +102,7 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
     const addCustomerMessage = new AddCustomerMessage(tickets, messages, statuses, access, unitOfWork, contexts, workflows, logger, { intake, numbers, contacts, scheduler }, slaKeeper(slaTerms));
     const addInternalNote = new AddInternalNote(tickets, messages, statuses, access, unitOfWork, contexts, { attachments, limits: AttachmentLimits.DEFAULTS });
     receive = new ReceiveEmail({
-      tickets, messages, conversations, intake, numbers, contacts, internalSenders: senders, addCustomerMessage, addInternalNote, unitOfWork, contexts, logger,
+      tickets, messages, conversations, intake, activity, numbers, contacts, internalSenders: senders, addCustomerMessage, addInternalNote, unitOfWork, contexts, logger,
       files: { attachments, store, scanner: { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) }, limits: AttachmentLimits.DEFAULTS, allowedTypes: DEFAULT_ATTACHMENT_TYPES, scheduler },
       sla: slaKeeper(slaTerms),
     });
@@ -240,6 +242,68 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
       expect(again).toEqual({ kind: 'DUPLICATE' });
       expect(await tickets.findByNumber('TRI-1')).toEqual(None);
       expect(tickets.outbox).toHaveLength(1);
+    });
+  });
+
+  describe('an e-mail to an inactive product (ADR-0114 §4)', () => {
+    /** The product stops taking tickets as the products context does it: inactive, so its intake answers `None` too. */
+    const deactivate = (): void => {
+      activity.deactivate(PRODUCT);
+      intake.withdraw(PRODUCT);
+    };
+
+    it('opens a triage ticket linked to the ticket it answers, which neither gets the message nor changes', async () => {
+      const first = await opened();
+      const before = await ticketOf(first.ticketId);
+      deactivate();
+      tickets.outbox.length = 0;
+      const outcome = expectOk(await receive.execute(email({ references: [first.command.messageId], subject: 'Re: My order' })));
+      expect(outcome.kind).toBe('OPENED');
+      expect(await ticketOf(idsOf(outcome).ticketId)).toMatchObject({ number: 'TRI-1', productId: null, state: { type: 'PENDING_TRIAGE' }, origin: { kind: 'INACTIVE_PRODUCT_REPLY', ticketId: first.ticketId } });
+      expect(await ticketOf(first.ticketId)).toEqual(before);
+      expect((await messages.findByTicket(first.ticketId)).map((message) => message.id)).toEqual([first.messageId]);
+      expect(tickets.outbox.map((event) => [event.type, event.payload['ticketId'], event.payload['originKind'], event.payload['originTicketId']])).toEqual([['ticketing.ticket-opened', idsOf(outcome).ticketId, 'INACTIVE_PRODUCT_REPLY', first.ticketId]]);
+      expect(logger.warnings.map((line) => line.event)).toContain('email_product_inactive');
+    });
+
+    it.each<[string, Partial<ReceiveEmailCommand>]>([
+      ['by the number in our Message-ID', { referencedNumbers: ['IBU-1'] }],
+      ['by the subaddress it was sent to', { plusNumbers: ['IBU-1'] }],
+      ['from somebody in copy', { references: ['first@example.org'], from: { address: 'bo@example.org', displayName: 'Bo' } }],
+    ])('links it when it answers that ticket %s', async (_, overrides) => {
+      const first = await opened({ messageId: 'first@example.org' });
+      deactivate();
+      const outcome = expectOk(await receive.execute(email(overrides)));
+      expect((await ticketOf(idsOf(outcome).ticketId)).origin).toEqual({ kind: 'INACTIVE_PRODUCT_REPLY', ticketId: first.ticketId });
+    });
+
+    it.each<[string, Partial<ReceiveEmailCommand>]>([
+      ['a new e-mail', {}],
+      ['an unauthenticated sender (who would not have joined the ticket either)', { referencedNumbers: ['IBU-1'], senderAuthenticated: false }],
+      ['an authenticated sender who does not take part', { referencedNumbers: ['IBU-1'], from: { address: 'mallory@example.net', displayName: 'Mallory' } }],
+    ])('opens a triage ticket without a link for %s', async (_, overrides) => {
+      await opened();
+      deactivate();
+      const outcome = expectOk(await receive.execute(email(overrides)));
+      expect(await ticketOf(idsOf(outcome).ticketId)).toMatchObject({ number: 'TRI-1', productId: null, origin: null });
+    });
+
+    it('opens a triage ticket for the e-mail of an active agent too, never an internal note on the inactive product\'s ticket', async () => {
+      const first = await opened();
+      senders.agents.set('ada@acme.example.com', { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM] });
+      deactivate();
+      const outcome = expectOk(await receive.execute(email({ references: [first.command.messageId], from: { address: 'ada@acme.example.com', displayName: 'Ada' } })));
+      expect(outcome.kind).toBe('OPENED');
+      expect((await ticketOf(idsOf(outcome).ticketId)).origin).toEqual({ kind: 'INACTIVE_PRODUCT_REPLY', ticketId: first.ticketId });
+      expect((await ticketOf(first.ticketId)).messageCount).toBe(1);
+    });
+
+    it('keeps the e-mail on the ticket of an active product, and the triage of a product without its help desk unlinked as before', async () => {
+      const first = await opened();
+      expect(expectOk(await receive.execute(email({ references: [first.command.messageId] })))).toMatchObject({ kind: 'ADDED', ticketId: first.ticketId });
+      const elsewhere = expectOk(await receive.execute(email({ productId: OTHER_PRODUCT })));
+      expect(await ticketOf(idsOf(elsewhere).ticketId)).toMatchObject({ number: 'TRI-1', origin: null });
+      expect(logger.warnings.map((line) => line.event)).not.toContain('email_product_inactive');
     });
   });
 

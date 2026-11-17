@@ -10,6 +10,7 @@ import type { SatisfactionSurveySettings } from '../../src/shared/kernel/satisfa
 import type { ReplySettings } from '../../src/shared/kernel/reply-settings.js';
 import type { ContactAddressBounce, ContactDirectory, RequesterClaims, ResolveRequesterError } from '../../src/ticketing/application/ports/contact.directory.js';
 import type { ProductIntake, ProductIntakeDirectory } from '../../src/ticketing/application/ports/product-intake.directory.js';
+import type { ProductActivityDirectory } from '../../src/ticketing/application/ports/product-activity.directory.js';
 import type { ProductSlaTerms, SlaTermsDirectory } from '../../src/ticketing/application/ports/sla-terms.directory.js';
 import type { StatusDirectory } from '../../src/ticketing/application/ports/status.directory.js';
 import type { ImportAgentDirectory, ImportedAgentMatch } from '../../src/ticketing/application/ports/import-agent.directory.js';
@@ -53,6 +54,19 @@ export class FakeProductIntakeDirectory implements ProductIntakeDirectory {
   intakeFor(productId: string): Promise<Option<ProductIntake>> {
     const intake = this.intakes.get(productId);
     return Promise.resolve(intake === undefined ? None : Some(intake));
+  }
+}
+
+/** ADR-0114 §4: the products a test deactivated; any other one (unknown ones too) is not inactive. */
+export class FakeProductActivityDirectory implements ProductActivityDirectory {
+  private readonly inactive = new Set<string>();
+
+  deactivate(productId: string): void {
+    this.inactive.add(productId);
+  }
+
+  isInactive(productId: string): Promise<boolean> {
+    return Promise.resolve(this.inactive.has(productId));
   }
 }
 

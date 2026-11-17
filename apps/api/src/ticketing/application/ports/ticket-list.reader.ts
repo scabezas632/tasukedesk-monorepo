@@ -149,7 +149,8 @@ export interface ContactTicketListCriteria {
 
 /** Where a ticket came from, by the id of the ticket only: the customer needs to know which conversation it continues, not which message of it was split. */
 export interface CustomerTicketOrigin {
-  readonly kind: TicketOriginKind;
+  /** ADR-0114 §4: never the link of a triage ticket to the ticket of an inactive product it answered, which is the agents' alone. */
+  readonly kind: Exclude<TicketOriginKind, 'INACTIVE_PRODUCT_REPLY'>;
   readonly ticketId: string;
 }
 
@@ -171,8 +172,12 @@ export interface CustomerTicketRow {
   readonly solvedAt?: Date;
 }
 
-/** A customer's row as the store reads it: the row, and the id of the ticket's status, which the use case needs for the label rule (ADR-0053 §7) and never hands over. */
-export interface CustomerTicketListRow extends CustomerTicketRow {
+/**
+ * A customer's row as the store reads it: the row, with the origin as stored (the use case drops the one the customer is not told, ADR-0114 §4), and the id of the
+ * ticket's status, which the use case needs for the label rule (ADR-0053 §7) and never hands over.
+ */
+export interface CustomerTicketListRow extends Omit<CustomerTicketRow, 'origin'> {
+  readonly origin: { readonly kind: TicketOriginKind; readonly ticketId: string } | null;
   readonly statusId: string;
 }
 
