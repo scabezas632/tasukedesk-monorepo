@@ -26,8 +26,10 @@ export interface TopicUsages {
   readonly tickets: { readonly count: number; readonly capped: boolean };
   /** Its children, archived ones included: they block a delete. In the order they were added. */
   readonly children: readonly { readonly id: string; readonly name: string; readonly archived: boolean }[];
-  /** What a delete cleans: the quick replies that name it, the automation rules that name it (paused by the delete) and the survey's excluded topics. */
+  /** What a delete cleans: the shared quick replies that name it (personal ones counted below), the automation rules that name it (paused by the delete) and the survey's excluded topics. */
   readonly cannedResponses: readonly TopicCannedResponseReference[];
+  /** The personal quick replies of any agent that name it: only how many, since nobody but the owner sees one (ADR-0080), not even the PRODUCT_ADMIN. */
+  readonly personalCannedResponses: number;
   readonly automationRules: readonly TopicAutomationRuleReference[];
   readonly excludedFromSatisfactionSurvey: boolean;
 }
@@ -53,9 +55,10 @@ export class GetTopicUsages {
     const { productId } = tree;
     const allowed = this.policy.check(query.actor, productId); // the product comes from the topic, so the topic is read first
     if (allowed.isErr()) return allowed;
-    const [count, cannedResponses, automationRules, product] = await Promise.all([
+    const [count, cannedResponses, personalCannedResponses, automationRules, product] = await Promise.all([
       this.references.tickets.countWithTopic(productId, topicId, TOPIC_USAGE_TICKET_LIMIT + 1),
       this.references.cannedResponses.listNaming(productId, topicId),
+      this.references.cannedResponses.countPersonalNaming(productId, topicId),
       this.references.automationRules.listNaming(productId, topicId),
       this.products.findById(productId),
     ]);
@@ -65,6 +68,7 @@ export class GetTopicUsages {
       tickets: { count: Math.min(count, TOPIC_USAGE_TICKET_LIMIT), capped: count > TOPIC_USAGE_TICKET_LIMIT },
       children: tree.topics().filter((t) => t.parentTopicId === topicId).map((t) => ({ id: t.id, name: t.name, archived: t.archived })),
       cannedResponses,
+      personalCannedResponses,
       automationRules,
       excludedFromSatisfactionSurvey: product.isSome() && product.unwrap().satisfactionSurvey.excludedTopicIds.includes(topicId),
     });

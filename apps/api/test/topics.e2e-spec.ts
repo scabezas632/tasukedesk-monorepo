@@ -398,8 +398,12 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
   describe('deleting a topic no ticket has (ADR-0114 §2)', () => {
     const SECRET_REPLY_TITLE = 'Secret reply title';
     const SECRET_RULE_NAME = 'Secret rule name';
+    const SECRET_PERSONAL_TITLE = 'Secret personal reply title';
     const replyNaming = async (topicIds: string[]): Promise<string> =>
       expectOk(await w.app.get(CreateCannedResponse).execute({ actor: adminOf(w.productA), productId: w.productA, scope: 'PRODUCT', usage: 'ANY', title: SECRET_REPLY_TITLE, shortcut: null, topicIds, text: 'Hola' })).cannedResponseId;
+    /** A personal quick reply of another agent (ADA): ADR-0080 lets nobody but its owner see it, not even the PRODUCT_ADMIN. */
+    const personalReplyNaming = async (topicIds: string[]): Promise<string> =>
+      ((await w.as(w.http.post('/v1/canned-responses'), w.agent(w.ada)).send({ productId: w.productA, scope: 'PERSONAL', usage: 'ANY', title: SECRET_PERSONAL_TITLE, topicIds, text: 'Hola' }).expect(201)).body as { id: string }).id;
     const ruleNaming = async (admin: Headers, topicId: string): Promise<string> =>
       ((await w.as(w.http.post(`/v1/products/${w.productA}/automation-rules`), admin).send({
         name: SECRET_RULE_NAME,
@@ -424,6 +428,7 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
       const topic = await create(admin.headers, SECRET_TOPIC_NAME, w.productA, parent);
       const kept = await create(admin.headers, 'Portal Web');
       const reply = await replyNaming([topic, kept]);
+      const personal = await personalReplyNaming([topic, kept]);
       const rule = await ruleNaming(admin.headers, topic);
       await excludeFromSurvey([topic, kept]);
       const res = await usages(admin.headers, topic.toUpperCase()).expect(200);
@@ -434,15 +439,19 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
         tickets: { count: 0, capped: false },
         children: [],
         cannedResponses: [{ id: reply, title: SECRET_REPLY_TITLE, scope: 'PRODUCT' }],
+        personalCannedResponses: 1,
         automationRules: [{ id: rule, name: SECRET_RULE_NAME, enabled: true, byCondition: true, byAction: true }],
         excludedFromSatisfactionSurvey: true,
       });
+      expect(JSON.stringify(res.body)).not.toMatch(new RegExp(`${SECRET_PERSONAL_TITLE}|${personal}|${w.ada}`));
 
       await remove(admin.headers, topic).expect(204);
       expect(await storedTopic(topic)).toBeUndefined();
       expect(await storedTopic(parent)).toMatchObject({ archived: false });
       const storedReply = await w.connection.collection('canned_responses').findOne({ _id: toBinary(reply) });
       expect((storedReply?.['topicIds'] as Binary[]).map((id) => fromBinary(id))).toEqual([kept]);
+      const storedPersonal = await w.connection.collection('canned_responses').findOne({ _id: toBinary(personal) });
+      expect((storedPersonal?.['topicIds'] as Binary[]).map((id) => fromBinary(id))).toEqual([kept]);
       const storedRule = (await w.as(w.http.get(`/v1/products/${w.productA}/automation-rules/${rule}`), admin.headers).expect(200)).body as Record<string, unknown>;
       expect(storedRule).toMatchObject({ enabled: false, conditions: { all: [], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] });
       const survey = (await w.as(w.http.get(`/v1/products/${w.productA}/satisfaction-survey`), admin.headers).expect(200)).body as { excludedTopicIds: string[] };

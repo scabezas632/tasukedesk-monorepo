@@ -25,6 +25,7 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
+const OTHER_AGENT = '00000000-0000-7000-8000-0000000000e2';
 const TOPIC = '00000000-0000-7000-8000-0000000000c1';
 const OTHER_TOPIC = '00000000-0000-7000-8000-0000000000c2';
 const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-11-16T12:00:00.000Z')), new FakeIdGenerator());
@@ -64,20 +65,24 @@ describe('CannedResponseTopicReferences (what DeleteTopic and GetTopicUsages ask
   };
   const topicsOf = async (id: string): Promise<string[]> => (await repository.findById(id)).unwrap().topicIds;
 
-  it('lists the replies of the product that name the topic, of every scope and archived ones included, with their title and scope', async () => {
+  it('lists the shared replies of the product that name the topic, archived ones included, with their title and scope, and only counts the personal ones', async () => {
     const product = await reply('Reembolso', [TOPIC, OTHER_TOPIC]);
-    const team = await reply('Equipo', [TOPIC], { scope: 'TEAM', teamId: TEAM });
-    const personal = await reply('Mía', [TOPIC], { scope: 'PERSONAL', agentId: ADA }, PRODUCT, true);
+    const team = await reply('Equipo', [TOPIC], { scope: 'TEAM', teamId: TEAM }, PRODUCT, true);
+    await reply('Mía', [TOPIC], { scope: 'PERSONAL', agentId: ADA }, PRODUCT, true);
+    await reply('De otro agente', [TOPIC], { scope: 'PERSONAL', agentId: OTHER_AGENT });
+    await reply('Mía sin el tema', [OTHER_TOPIC], { scope: 'PERSONAL', agentId: ADA });
     await reply('Otra', [OTHER_TOPIC]);
     await reply('Otro producto', [TOPIC], { scope: 'PRODUCT' }, OTHER_PRODUCT);
     const listed = await references.listNaming(PRODUCT, TOPIC.toUpperCase());
     expect([...listed].sort((a, b) => a.title.localeCompare(b.title))).toEqual([
       { id: team, title: 'Equipo', scope: 'TEAM' },
-      { id: personal, title: 'Mía', scope: 'PERSONAL' },
       { id: product, title: 'Reembolso', scope: 'PRODUCT' },
     ]);
+    expect(await references.countPersonalNaming(PRODUCT, TOPIC.toUpperCase())).toBe(2);
     expect(await references.listNaming(PRODUCT, 'billing')).toEqual([]);
+    expect(await references.countPersonalNaming(PRODUCT, 'billing')).toBe(0);
     expect(await inTenant(OTHER_TENANT_ID, () => references.listNaming(PRODUCT, TOPIC))).toEqual([]);
+    expect(await inTenant(OTHER_TENANT_ID, () => references.countPersonalNaming(PRODUCT, TOPIC))).toBe(0);
   });
 
   it('removes the topic from every reply of the product that names it, with one update event each, and leaves the others alone', async () => {

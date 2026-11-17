@@ -61,11 +61,20 @@ class FakeReferences<T> {
   }
 }
 
+/** The quick replies of the canned-responses context: the shared ones it lists, and how many personal ones name a topic (ADR-0080: nobody but the owner sees one). */
+class FakeCannedResponseReferences extends FakeReferences<TopicCannedResponseReference> {
+  readonly personal = new Map<string, number>();
+
+  countPersonalNaming(productId: string, topicId: string): Promise<number> {
+    return Promise.resolve(this.personal.get(`${productId}|${topicId}`) ?? 0);
+  }
+}
+
 describe('DeleteTopic and GetTopicUsages (ADR-0114 §2)', () => {
   let products: InMemoryProductRepository;
   let trees: InMemoryTopicTreeRepository;
   let tickets: FakeTopicTickets;
-  let replies: FakeReferences<TopicCannedResponseReference> & TopicCannedResponseReferences;
+  let replies: FakeCannedResponseReferences & TopicCannedResponseReferences;
   let rules: FakeReferences<TopicAutomationRuleReference> & TopicAutomationRuleReferences;
   let add: AddTopic;
   let archive: ArchiveTopic;
@@ -84,7 +93,7 @@ describe('DeleteTopic and GetTopicUsages (ADR-0114 §2)', () => {
     products = new InMemoryProductRepository();
     trees = new InMemoryTopicTreeRepository();
     tickets = new FakeTopicTickets();
-    replies = new FakeReferences<TopicCannedResponseReference>();
+    replies = new FakeCannedResponseReferences();
     rules = new FakeReferences<TopicAutomationRuleReference>();
     const references: DeleteTopicReferences = { tickets, cannedResponses: replies, automationRules: rules };
     const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
@@ -180,6 +189,7 @@ describe('DeleteTopic and GetTopicUsages (ADR-0114 §2)', () => {
       expectOk(await archive.execute({ actor: admin, topicId: child }));
       tickets.counts.set(`${productId}|${parent}`, 2);
       replies.naming.set(`${productId}|${parent}`, [{ id: REPLY, title: 'Reembolso', scope: 'PRODUCT' }]);
+      replies.personal.set(`${productId}|${parent}`, 3);
       rules.naming.set(`${productId}|${parent}`, [{ id: RULE, name: 'Urgentes', enabled: true, byCondition: true, byAction: false }]);
       expectOk(await survey.execute(surveyExcluding([parent])));
       expect(expectOk(await usages.execute({ actor: admin, topicId: parent.toUpperCase() }))).toEqual({
@@ -188,6 +198,7 @@ describe('DeleteTopic and GetTopicUsages (ADR-0114 §2)', () => {
         tickets: { count: 2, capped: false },
         children: [{ id: child, name: 'Problema de Login', archived: true }],
         cannedResponses: [{ id: REPLY, title: 'Reembolso', scope: 'PRODUCT' }],
+        personalCannedResponses: 3,
         automationRules: [{ id: RULE, name: 'Urgentes', enabled: true, byCondition: true, byAction: false }],
         excludedFromSatisfactionSurvey: true,
       });
@@ -195,7 +206,7 @@ describe('DeleteTopic and GetTopicUsages (ADR-0114 §2)', () => {
 
     it('answers a topic used nowhere, and caps the ticket count', async () => {
       const topic = await addTopic('Facturación');
-      expect(expectOk(await usages.execute({ actor: admin, topicId: topic }))).toMatchObject({ tickets: { count: 0, capped: false }, children: [], cannedResponses: [], automationRules: [], excludedFromSatisfactionSurvey: false });
+      expect(expectOk(await usages.execute({ actor: admin, topicId: topic }))).toMatchObject({ tickets: { count: 0, capped: false }, children: [], cannedResponses: [], personalCannedResponses: 0, automationRules: [], excludedFromSatisfactionSurvey: false });
       tickets.counts.set(`${productId}|${topic}`, TOPIC_USAGE_TICKET_LIMIT + 50);
       expect(expectOk(await usages.execute({ actor: admin, topicId: topic })).tickets).toEqual({ count: TOPIC_USAGE_TICKET_LIMIT, capped: true });
     });
