@@ -73,9 +73,17 @@ describe('the members of a product group (ADR-0116 §4, §10): AddProductGroupMe
     expect(expectOk(await remove.execute({ actor: TENANT_ADMIN, groupId: group.id, productId: GHOST_ID }))).toEqual({ removedAliasIds: [] });
   });
 
-  it('refuses to remove a product that is not a member', async () => {
-    const group = await world.aGroup('Portal');
-    expectErr(await remove.execute({ actor: TENANT_ADMIN, groupId: group.id, productId: helpDeskId }), ProductGroupMemberNotFoundError);
+  it('removes a member named by its id in upper case', async () => {
+    const group = await world.aGroup('Portal', [helpDeskId, billingId]);
+    expectOk(await remove.execute({ actor: TENANT_ADMIN, groupId: group.id, productId: helpDeskId.toUpperCase() }));
+    expect((await world.group(group.id)).members).toEqual([billingId]);
+  });
+
+  it('refuses to remove a product that is not a member, or a value that is not an id', async () => {
+    const group = await world.aGroup('Portal', [helpDeskId]);
+    expectErr(await remove.execute({ actor: TENANT_ADMIN, groupId: group.id, productId: billingId }), ProductGroupMemberNotFoundError);
+    expectErr(await remove.execute({ actor: TENANT_ADMIN, groupId: group.id, productId: 'not-an-id' }), ProductGroupMemberNotFoundError);
+    expect((await world.group(group.id)).members).toEqual([helpDeskId]);
   });
 
   it('refuses anyone but the TENANT_ADMIN before looking for the group, and answers PRODUCT_GROUP_NOT_FOUND for an unknown one', async () => {

@@ -226,6 +226,21 @@ describe('ProductGroup (ADR-0116)', () => {
       expect(restored.updatedAt).toEqual(ctx.now);
     });
 
+    it('tells a stored public key apart from the configured one by a change in any of its members', () => {
+      const key = { kid: 'k1', kty: 'OKP' as const, crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' };
+      const configured = aGroup();
+      expectOk(configured.configureCustomerIdentity({ issuer: 'https://auth.ibuilder.example.com', publicKeys: [key], algorithms: ['EdDSA'] }, ctx));
+      const snapshot = configured.toSnapshot();
+      const kept = snapshot.customerIdentity;
+      if (kept === null) throw new Error('the identity was not configured');
+      const changes = { kid: 'k2', kty: 'EC', crv: 'P-256', x: 'another', y: 'set', n: 'set', e: 'set' } satisfies Record<keyof (typeof kept.publicKeys)[number], string>;
+      for (const [member, value] of Object.entries(changes)) {
+        const stored = ProductGroup.fromSnapshot({ ...snapshot, customerIdentity: { ...kept, publicKeys: [{ ...key, [member]: value }] } });
+        expectOk(stored.configureCustomerIdentity({ issuer: 'https://auth.ibuilder.example.com', publicKeys: [key], algorithms: ['EdDSA'] }, later()));
+        expect(stored.peekEvents().map((event) => event.type), member).toEqual([PRODUCT_GROUP_CUSTOMER_IDENTITY_CONFIGURED]);
+      }
+    });
+
     it("rejects the issuer of Tasuke's own tokens and keeps what it had", () => {
       const group = aGroup();
       expect(expectErr(group.configureCustomerIdentity({ ...identity, issuer: RESERVED_CUSTOMER_ISSUER }, ctx), InvalidCustomerIdentityError).field).toBe('issuer');

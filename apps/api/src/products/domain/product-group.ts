@@ -8,7 +8,7 @@ import { canonicalUuid, isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { parseWidgetAppearance, sameWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
 import type { WidgetAppearanceOptions } from '../../shared/kernel/widget-appearance.js';
 import { parseCustomerIdentity } from './customer-identity.js';
-import type { CustomerIdentity, CustomerIdentityInput } from './customer-identity.js';
+import type { CustomerIdentity, CustomerIdentityInput, CustomerPublicKey } from './customer-identity.js';
 import { InvalidWidgetAppearanceError } from './product.errors.js';
 import type { InvalidCustomerIdentityError } from './product.errors.js';
 import type { StoredCustomerIdentity } from './product.js';
@@ -99,8 +99,8 @@ const idOf = (raw: string): string => (typeof raw === 'string' ? (canonicalUuid(
 const copyAlias = (alias: ProductGroupAlias): ProductGroupAlias => ({ id: alias.id, productId: alias.productId, topicId: alias.topicId, label: alias.label });
 const copyIdentity = (identity: StoredCustomerIdentity | null): StoredCustomerIdentity | null =>
   identity === null ? null : { ...identity, publicKeys: identity.publicKeys.map((key) => ({ ...key })), algorithms: [...identity.algorithms], allowedOrigins: [...identity.allowedOrigins] };
-/** The modeled members of a public key (ADR-0023, ADR-0044). */
-const PUBLIC_KEY_MEMBERS = ['kid', 'kty', 'crv', 'x', 'y', 'n', 'e'] as const;
+/** The modeled members of a public key (ADR-0023, ADR-0044): a member added to `CustomerPublicKey` and left out here fails the type check. */
+const PUBLIC_KEY_MEMBERS = Object.keys({ kid: true, kty: true, crv: true, x: true, y: true, n: true, e: true } satisfies Record<keyof CustomerPublicKey, true>) as (keyof CustomerPublicKey)[];
 const sameList = <T>(a: readonly T[], b: readonly T[], same: (x: T, y: T) => boolean): boolean => a.length === b.length && a.every((x, i) => same(x, b[i] as T));
 /**
  * The same configuration, member by member: what a group read back from storage holds may list its keys in another order or carry keys the domain does not model, so

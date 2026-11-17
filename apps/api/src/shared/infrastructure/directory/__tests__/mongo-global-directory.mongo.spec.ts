@@ -14,7 +14,7 @@ import { TenantContext, TenantContextError } from '../../tenancy/tenant-context.
 import { DIRECTORY_COLLECTIONS, directoryModelsOf } from '../directory.schema.js';
 import type { DirectoryModels } from '../directory.schema.js';
 import { MongoGlobalDirectory } from '../mongo-global-directory.js';
-import type { ProductRecording } from '../global-directory.js';
+import type { IssuerRecording } from '../global-directory.js';
 
 const PRODUCT_A = '00000000-0000-7000-8000-0000000000a1';
 const PRODUCT_A2 = '00000000-0000-7000-8000-0000000000a2';
@@ -373,7 +373,7 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
     it('records a new product from three concurrent units of work: a loser is re-run whole and finds the entry', async () => {
       for (let round = 0; round < ROUNDS; round += 1) {
         const entry = product(productOf(1000 + round), `https://auth.tx-race-${round}.example.com`);
-        const inUnit = (): Promise<Result<ProductRecording, string>> => unitOfWork.run(async () => Ok(await directory.recordProduct(entry)));
+        const inUnit = (): Promise<Result<IssuerRecording, string>> => unitOfWork.run(async () => Ok(await directory.recordProduct(entry)));
         const outcomes = await inA(() => Promise.allSettled([inUnit(), inUnit(), inUnit()]));
         expect(outcomes.map((outcome) => (outcome.status === 'fulfilled' ? outcome.value.unwrap() : String(outcome.reason)))).toEqual(['RECORDED', 'RECORDED', 'RECORDED']);
       }

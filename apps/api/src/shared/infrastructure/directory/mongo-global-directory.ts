@@ -21,8 +21,7 @@ import type {
   DirectoryProductGroupEntry,
   DirectoryTenantStatus,
   GlobalDirectory,
-  ProductGroupRecording,
-  ProductRecording,
+  IssuerRecording,
 } from './global-directory.js';
 
 /** A tenant slug is a DNS label (ADR-0030 §7). */
@@ -141,7 +140,7 @@ export class MongoGlobalDirectory implements GlobalDirectory {
     return (await this.connection.collection(DIRECTORY_COLLECTIONS.tenants).findOne({ _id: { $in: owners as never[] }, status: 'ACTIVE' }, { projection: { _id: 1 } })) !== null;
   }
 
-  async recordProduct(entry: DirectoryProductEntry): Promise<ProductRecording> {
+  async recordProduct(entry: DirectoryProductEntry): Promise<IssuerRecording> {
     const tenantId = toBinary(this.tenants.current());
     const productId = toBinary(entry.productId);
     // The issuer's owner is checked before any write (F20), so a refusal leaves the directory as it was even without a unit of work.
@@ -162,7 +161,7 @@ export class MongoGlobalDirectory implements GlobalDirectory {
     return 'RECORDED';
   }
 
-  async recordGroup(entry: DirectoryProductGroupEntry): Promise<ProductGroupRecording> {
+  async recordGroup(entry: DirectoryProductGroupEntry): Promise<IssuerRecording> {
     const tenantId = toBinary(this.tenants.current());
     const groupId = toBinary(entry.groupId);
     // As for a product (F20): the issuer's owner is checked before any write, of products and groups alike (ADR-0116 §1).

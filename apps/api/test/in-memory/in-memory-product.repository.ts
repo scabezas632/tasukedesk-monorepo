@@ -32,14 +32,19 @@ export class InMemoryProductRepository implements ProductRepository {
   save(product: Product): Promise<Result<void, ConcurrencyError | ProductPrefixTakenError | CustomerIssuerTakenError>> {
     const snapshot = product.toSnapshot();
     if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('Product', snapshot.id)));
-    const others = [...this.rows.values()].filter((row) => row.id !== snapshot.id);
-    if (others.some((row) => row.prefix === snapshot.prefix)) return Promise.resolve(Err(new ProductPrefixTakenError(snapshot.prefix)));
-    if (snapshot.customerIdentity !== null && this.rows.inAnyTenant().some((row) => row.id !== snapshot.id && row.customerIdentity?.issuer === snapshot.customerIdentity?.issuer)) return Promise.resolve(Err(new CustomerIssuerTakenError())); // the issuer is unique in the installation (ADR-0030 §6)
     const owner = { kind: 'PRODUCT', id: snapshot.id } as const;
-    const issuer = snapshot.customerIdentity?.issuer ?? null;
-    if (this.issuers.heldByOther(issuer, owner)) return Promise.resolve(Err(new CustomerIssuerTakenError())); // a product group holds it (ADR-0116 §1)
-    this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
-    this.issuers.record(owner, issuer);
+    if (product.isDeleted) {
+      if (snapshot.version === 0) return Promise.resolve(Err(new ConcurrencyError('Product', snapshot.id))); // never stored: nothing to remove, as in Mongo
+      this.rows.delete(snapshot.id);
+      this.issuers.release(owner); // ADR-0115 §3: the issuer goes with the product
+    } else {
+      const others = [...this.rows.values()].filter((row) => row.id !== snapshot.id);
+      if (others.some((row) => row.prefix === snapshot.prefix)) return Promise.resolve(Err(new ProductPrefixTakenError(snapshot.prefix)));
+      const issuer = snapshot.customerIdentity?.issuer ?? null;
+      if (this.issuers.heldByOther(issuer, owner)) return Promise.resolve(Err(new CustomerIssuerTakenError())); // another product or a group holds it, in any tenant (ADR-0030 §6, ADR-0116 §1)
+      this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
+      this.issuers.record(owner, issuer);
+    }
     this.outbox.push(...product.pullEvents());
     return Promise.resolve(Ok(undefined));
   }

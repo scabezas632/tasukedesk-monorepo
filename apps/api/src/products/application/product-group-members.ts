@@ -7,11 +7,11 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { ProductNotFoundError } from '../domain/product.errors.js';
 import type { ProductAdministrationNotAllowedError } from '../domain/product.errors.js';
 import type { ProductRepository } from '../domain/product.repository.js';
+import { ProductGroupMemberNotFoundError } from '../domain/product-group.errors.js';
 import type {
   InvalidProductGroupDataError,
   ProductGroupMemberAlreadyExistsError,
   ProductGroupMemberLimitReachedError,
-  ProductGroupMemberNotFoundError,
   ProductGroupNotFoundError,
 } from '../domain/product-group.errors.js';
 import type { ProductGroupRepository } from '../domain/product-group.repository.js';
@@ -88,7 +88,9 @@ export class RemoveProductGroupMember {
       const loaded = await loadGroup(this.groups, command.groupId);
       if (loaded.isErr()) return loaded;
       const group = loaded.unwrap();
-      const removed = group.removeMember(command.productId, ctx);
+      const productId = canonicalUuid(command.productId);
+      if (productId === undefined) return Err(new ProductGroupMemberNotFoundError(group.id)); // not an id: never a member
+      const removed = group.removeMember(productId, ctx);
       if (removed.isErr()) return removed;
       const saved = await this.groups.save(group);
       return saved.isErr() ? saved : Ok({ removedAliasIds: removed.unwrap().removedAliasIds });

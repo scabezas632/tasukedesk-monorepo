@@ -25,8 +25,6 @@ export interface DirectoryProductGroupEntry {
  * was written, which the caller's unit of work rolls back (it must roll back on this answer).
  */
 export type IssuerRecording = 'RECORDED' | 'ISSUER_TAKEN';
-export type ProductRecording = IssuerRecording;
-export type ProductGroupRecording = IssuerRecording;
 
 export interface DirectoryApiKeyEntry {
   readonly apiKeyId: string;
@@ -99,9 +97,9 @@ export interface GroupOriginDirectory {
  * the aggregate they describe, so an entry exists exactly when its aggregate does. An entry of another tenant is never taken over: that throws.
  */
 export interface DirectoryWriter {
-  recordProduct(entry: DirectoryProductEntry): Promise<ProductRecording>;
+  recordProduct(entry: DirectoryProductEntry): Promise<IssuerRecording>;
   /** ADR-0116 §1: a group and its customer issuer, unique among the issuers of every product and group. */
-  recordGroup(entry: DirectoryProductGroupEntry): Promise<ProductGroupRecording>;
+  recordGroup(entry: DirectoryProductGroupEntry): Promise<IssuerRecording>;
   recordApiKey(entry: DirectoryApiKeyEntry): Promise<void>;
   recordAgentIdentities(entry: DirectoryAgentIdentities): Promise<AgentIdentitiesRecording>;
   /** ADR-0115 §3: a deleted product leaves the directory, with its customer issuer (free again). Only an entry of this tenant; forgetting what is not there is fine. */
