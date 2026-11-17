@@ -181,6 +181,7 @@ import type {
   ProductCreated,
   ProductList,
   ProductSla,
+  ProductUsages,
   ProductWidgetAppearance,
   ProductWidgetLogosUploadBody,
   ProductsListParams,
@@ -284,6 +285,7 @@ import type {
   TicketsUnrelated,
   TopicCreated,
   TopicList,
+  TopicUsages,
   TopicsListParams,
   TransitionTicketRequest,
   TriageListParams,
@@ -4636,6 +4638,27 @@ return tasukeFetch<ProductCreated>(getProductsCreateUrl(),
 
 
 
+export const getProductsDeleteUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}`
+}
+
+export const productsDelete = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getProductsDeleteUrl(productId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
 export const getProductsGetUrl = (productId: string,) => {
 
 
@@ -5170,6 +5193,27 @@ return tasukeFetch<void>(getProductsConfigureIdentityUrl(productId),
 
 
 
+export const getProductsDeactivateUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/deactivate`
+}
+
+export const productsDeactivate = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getProductsDeactivateUrl(productId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
 export const getStatusesSetDefaultUrl = (productId: string,) => {
 
 
@@ -5389,6 +5433,27 @@ return tasukeFetch<void>(getProductsRenameUrl(productId),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(renameProductRequest)
+  }
+);}
+
+
+
+export const getProductsReactivateUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/reactivate`
+}
+
+export const productsReactivate = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getProductsReactivateUrl(productId),
+  {
+    ...options,
+    method: 'POST'
+
+
   }
 );}
 
@@ -6306,6 +6371,27 @@ return tasukeFetch<TopicCreated>(getTopicsAddUrl(productId),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(addTopicRequest)
+  }
+);}
+
+
+
+export const getProductsUsagesUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/usages`
+}
+
+export const productsUsages = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductUsages> => {
+
+  return tasukeFetch<ProductUsages>(getProductsUsagesUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 
@@ -8267,6 +8353,27 @@ return tasukeFetch<TicketTransition>(getTicketsTransitionUrl(id),
 
 
 
+export const getTopicsDeleteUrl = (topicId: string,) => {
+
+
+
+
+  return `/v1/topics/${encodeURIComponent(String(topicId))}`
+}
+
+export const topicsDelete = async (topicId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getTopicsDeleteUrl(topicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
 export const getTopicsArchiveUrl = (topicId: string,) => {
 
 
@@ -8374,6 +8481,27 @@ export const topicsRestore = async (topicId: string, options?: Parameters<typeof
   {
     ...options,
     method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getTopicsUsagesUrl = (topicId: string,) => {
+
+
+
+
+  return `/v1/topics/${encodeURIComponent(String(topicId))}/usages`
+}
+
+export const topicsUsages = async (topicId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TopicUsages> => {
+
+  return tasukeFetch<TopicUsages>(getTopicsUsagesUrl(topicId),
+  {
+    ...options,
+    method: 'GET'
 
 
   }

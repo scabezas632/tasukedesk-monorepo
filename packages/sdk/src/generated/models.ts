@@ -777,6 +777,7 @@ export const TicketOriginLinkKind = {
   FOLLOW_UP: 'FOLLOW_UP',
   SPLIT: 'SPLIT',
   MOVE: 'MOVE',
+  INACTIVE_PRODUCT_REPLY: 'INACTIVE_PRODUCT_REPLY',
 } as const;
 
 export interface TicketOriginLink {
@@ -4484,6 +4485,108 @@ export interface ProductSla {
   pauseOnHold: boolean;
 }
 
+export type ProductUsagesAgentsLosingRoleItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+};
+
+export type ProductUsagesEscalations = {
+  capped: boolean;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  count: number;
+};
+
+export type ProductUsagesTickets = {
+  capped: boolean;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  count: number;
+};
+
+export type ProductUsagesToDelete = {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  apiKeys: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  automationRules: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  cannedResponses: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  contacts: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  mailboxes: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  signatureFiles: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  slaPolicies: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  statuses: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  tags: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  teams: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  topics: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  widgetLogos: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  workflowVersions: number;
+};
+
+export interface ProductUsages {
+  active: boolean;
+  agentsLosingRole: ProductUsagesAgentsLosingRoleItem[];
+  escalations: ProductUsagesEscalations;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  tickets: ProductUsagesTickets;
+  toDelete: ProductUsagesToDelete;
+}
+
 export interface ProductWidgetAppearance {
   options: WidgetAppearanceLevel;
   organization: WidgetAppearanceLevel;
@@ -5693,7 +5796,7 @@ export type TicketActivityEntry = {
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   occurredAt: string;
   /** @nullable */
-  originKind: 'FOLLOW_UP' | 'SPLIT' | 'MOVE' | null;
+  originKind: 'FOLLOW_UP' | 'SPLIT' | 'MOVE' | 'INACTIVE_PRODUCT_REPLY' | null;
   /**
      * @nullable
      * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
@@ -6778,6 +6881,63 @@ export interface TopicList {
   nextCursor: string | null;
 }
 
+export type TopicUsagesAutomationRulesItem = {
+  byAction: boolean;
+  byCondition: boolean;
+  enabled: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+};
+
+export type TopicUsagesCannedResponsesItemScope = typeof TopicUsagesCannedResponsesItemScope[keyof typeof TopicUsagesCannedResponsesItemScope];
+
+
+export const TopicUsagesCannedResponsesItemScope = {
+  PRODUCT: 'PRODUCT',
+  TEAM: 'TEAM',
+} as const;
+
+export type TopicUsagesCannedResponsesItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  scope: TopicUsagesCannedResponsesItemScope;
+  title: string;
+};
+
+export type TopicUsagesChildrenItem = {
+  archived: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+};
+
+export type TopicUsagesTickets = {
+  capped: boolean;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  count: number;
+};
+
+export interface TopicUsages {
+  automationRules: TopicUsagesAutomationRulesItem[];
+  cannedResponses: TopicUsagesCannedResponsesItem[];
+  children: TopicUsagesChildrenItem[];
+  excludedFromSatisfactionSurvey: boolean;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  personalCannedResponses: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  tickets: TopicUsagesTickets;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  topicId: string;
+}
+
 export interface TransitionTicketRequest {
   confirmOpenDependencies?: boolean;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -6979,6 +7139,7 @@ export interface TriageTicketView {
   messageCount: number;
   messages: TriageTicketViewMessagesItem[];
   number: string;
+  origin?: TicketOriginLink;
   /**
      * @minLength 1
      * @maxLength 200
