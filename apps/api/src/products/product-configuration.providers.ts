@@ -28,6 +28,8 @@ import { ConfigureAcknowledgement, GetAcknowledgement } from './application/ackn
 import { ConfigureEscalationNotice, GetEscalationNotice } from './application/escalation-notice-settings.js';
 import { ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings } from './application/satisfaction-survey-settings.js';
 import { ConfigureInternalRequests, GetInternalRequestSettings } from './application/internal-request-settings.js';
+import { ConfigureTimeInStatusReport } from './application/configure-time-in-status-report.js';
+import { GetTimeInStatusReportSettings } from './application/get-time-in-status-report-settings.js';
 import { ConfigureProductWidgetAppearance, GetProductWidgetAppearance } from './application/product-widget-appearance.js';
 import type { OrganizationWidgetAppearanceReader, WidgetAppearanceRevision } from './application/product-widget-appearance.js';
 import { GetProductSla, UpdateProductSla } from './application/product-sla.js';
@@ -203,6 +205,13 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
     inject: [PRODUCT_REPOSITORY, ...COMMON],
   },
   { provide: GetInternalRequestSettings, useFactory: (products: ProductRepository) => new GetInternalRequestSettings(products, new ProductReadPolicy()), inject: [PRODUCT_REPOSITORY] },
+  // ADR-0114 decision 12: the least role that reads the time in status report of the product.
+  {
+    provide: ConfigureTimeInStatusReport,
+    useFactory: (products: ProductRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new ConfigureTimeInStatusReport(products, policy, uow, contexts),
+    inject: [PRODUCT_REPOSITORY, ...COMMON],
+  },
+  { provide: GetTimeInStatusReportSettings, useFactory: (products: ProductRepository) => new GetTimeInStatusReportSettings(products, new ProductReadPolicy()), inject: [PRODUCT_REPOSITORY] },
   // ADR-0107 §17, §22: the product's widget appearance, resolved over the organization's (read through installation's store).
   {
     provide: ConfigureProductWidgetAppearance,
@@ -269,7 +278,7 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
 
 /** Exported for the admin endpoints of a later slice and for the ticketing slices, which read statuses, workflow versions and topics. */
 export const PRODUCT_CONFIGURATION_EXPORTS = [
-  AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, AddTopic, RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic, DeleteTopic, GetTopicUsages, ConfigureCustomerIdentity, ConfigureReplySettings, GetReplySettings, ConfigureAcknowledgement, GetAcknowledgement, ConfigureEscalationNotice, GetEscalationNotice, ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings, ConfigureInternalRequests, GetInternalRequestSettings, ConfigureProductWidgetAppearance, GetProductWidgetAppearance, UpdateProductSla, GetProductSla,
+  AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, AddTopic, RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic, DeleteTopic, GetTopicUsages, ConfigureCustomerIdentity, ConfigureReplySettings, GetReplySettings, ConfigureAcknowledgement, GetAcknowledgement, ConfigureEscalationNotice, GetEscalationNotice, ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings, ConfigureInternalRequests, GetInternalRequestSettings, ConfigureTimeInStatusReport, GetTimeInStatusReportSettings, ConfigureProductWidgetAppearance, GetProductWidgetAppearance, UpdateProductSla, GetProductSla,
   GetStatusCatalog, GetWorkflowCanvas, MoveWorkflowCanvasNode, StyleWorkflowCanvasEdge,
   AddTag, RenameTag, RecolorTag, ArchiveTag, RestoreTag, ListTags,
   STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, TOPIC_TREE_REPOSITORY, TAG_CATALOG_REPOSITORY, COMPANY_TAG_ASSIGNMENTS,

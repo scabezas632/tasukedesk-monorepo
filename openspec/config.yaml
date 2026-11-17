@@ -1,0 +1,33 @@
+schema: spec-driven
+context: |
+  Tasuke Desk: internal multi-product support ticketing system (pnpm + Turborepo monorepo).
+  apps/api: NestJS 12, hexagonal/DDD, MongoDB replica set (Mongoose only in infrastructure adapters), outbox.
+  apps/admin: Nuxt 4.5 panel (imports only @tasuke/sdk). apps/site: Astro docs site.
+  packages: @tasuke/contracts (zod), @tasuke/sdk, @tasuke/widget (Lit). tools: dev-idp, dev-seed.
+  Code, comments, commits in English; /docs functional docs in Spanish; UI copy via i18n keys.
+  Golden rules and ADRs (docs/adr) are binding; skills live in .claude/skills.
+strict_tdd: true
+testing:
+  workspace_test_command: "pnpm test"   # turbo run test, covers every project
+  e2e_command: "pnpm test:e2e"
+  lint: "pnpm lint"
+  typecheck: "pnpm typecheck"
+  build: "pnpm build"
+  boundaries: "pnpm check:boundaries"
+  runner: vitest
+  coverage: none-configured
+  formatter: none-detected
+projects:
+  - {path: apps/api, stack: NestJS 12 / TS, test: "vitest run", e2e: "vitest run --config vitest.e2e.config.ts (mongodb-memory-server, supertest)", lint: "eslint .", typecheck: "tsc --noEmit"}
+  - {path: apps/admin, stack: Nuxt 4.5 / Vue, test: "vitest run", e2e: "playwright test", lint: "eslint . + color/action-role scripts", typecheck: "nuxt typecheck && tsc -p test/tsconfig.json"}
+  - {path: apps/site, stack: Astro / Starlight, test: "vitest run", lint: "astro sync && eslint .", typecheck: "astro check"}
+  - {path: packages/contracts, stack: TS / zod 4, test: "vitest run", lint: "eslint .", typecheck: "tsc --noEmit"}
+  - {path: packages/sdk, stack: TS, test: "vitest run", lint: "eslint .", typecheck: "tsc --noEmit"}
+  - {path: packages/widget, stack: Lit, test: "vitest run", e2e: "playwright test", lint: "eslint .", typecheck: "tsc --noEmit"}
+  - {path: tools/dev-idp, stack: TS, test: "vitest run", lint: "eslint .", typecheck: "tsc --noEmit"}
+  - {path: tools/dev-seed, stack: TS, test: "vitest run", e2e: "vitest run --config vitest.e2e.config.ts", lint: "eslint .", typecheck: "tsc --noEmit"}
+rules:
+  proposal: [Respect golden rules and accepted ADRs; a new decision needs a new ADR]
+  tasks: [Test first per task; ODD feature doc at odd/tasks/<feature>.md]
+  apply: [TDD red-green-refactor; use pnpm test per package via turbo filter]
+  verify: [Run pnpm test, pnpm lint, pnpm typecheck, pnpm check:boundaries]

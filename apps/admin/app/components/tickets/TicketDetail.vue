@@ -40,6 +40,7 @@ import { readActivityView, storeActivityView } from '../../utils/ticket-activity
 import type { ActivityView } from '../../utils/ticket-activity';
 import EscalationsPanel from '../escalations/EscalationsPanel.vue';
 import RelatedTicketsSection from './RelatedTicketsSection.vue';
+import TicketTimeInStatus from './TicketTimeInStatus.vue';
 import CommonReplyDialog from './CommonReplyDialog.vue';
 import { canRelateTickets } from '../../utils/ticket-relations';
 import { canMoveTicket, moveNoteChoices } from '../../utils/ticket-move';
@@ -849,6 +850,13 @@ const onTouchEnd = (event: TouchEvent): void => {
         />
       </div>
       <div class="detail__body">
+        <!-- ADR-0114: the time in each status is part of the ticket's history, read on demand there; it never sits between the header and the tabs. -->
+        <TicketTimeInStatus
+          v-if="activityView === 'history'"
+          :key="`time-in-status-${ticketId}`"
+          class="detail__time-in-status"
+          :ticket-id="ticket.id"
+        />
         <TicketActivity
           id="ticket-activity"
           data-part="activity"
@@ -1178,6 +1186,13 @@ const onTouchEnd = (event: TouchEvent): void => {
 
 .detail__switch {
   padding: var(--space-1) var(--space-4);
+}
+
+/* On the ground of the history, a box like the list of facts under it. */
+.detail__body > .detail__time-in-status {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
 }
 
 .detail--wide .detail__switch {

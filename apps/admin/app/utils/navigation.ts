@@ -18,13 +18,15 @@ export interface NavItem {
 }
 
 /** The entries of the Product and Platform areas that have a screen. Each is added here when its screen lands (B5 to B8): the rail never names a screen that is not there. */
-export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'widget', 'companies', 'contacts', 'products', 'widgetAppearance', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation', 'retention', 'zendeskImport', 'search', 'aiAssistants']);
+export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'widget', 'companies', 'contacts', 'products', 'widgetAppearance', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation', 'retention', 'zendeskImport', 'search', 'aiAssistants']);
 
 /** What the rail knows of the installation besides the agent: a self-hosted one (single mode) has an «Instalación» page (ADR-0052 §5) and a «Retención de datos» page (ADR-0072 §5). */
 export interface NavigationOptions {
   readonly installation?: boolean;
   /** ADR-0089 §3: the least role that sees the CSAT report of the product in use, from its survey settings; unknown (not read yet, or unreadable) reads as PRODUCT_ADMIN, the default. */
   readonly satisfactionReportMinimumRole?: ProductRole | undefined;
+  /** ADR-0114: the least role that sees the time in status report of the product in use, a setting apart from the CSAT one; unknown reads as PRODUCT_ADMIN, the default. */
+  readonly timeInStatusMinimumRole?: ProductRole | undefined;
 }
 
 /** The entries with pages under them: «Instalación» is the diagnosis (general, at the entry's own address), Slack and Gmail, each at its own address. */
@@ -61,6 +63,9 @@ export const seesSatisfactionReport = (me: AgentMe, productId: string | undefine
   return role !== undefined && ROLE_RANK[role] >= ROLE_RANK[minimum ?? 'PRODUCT_ADMIN'];
 };
 
+/** ADR-0114: the same rule for the time in status report, with the minimum of its own setting. */
+export const seesTimeInStatusReport = seesSatisfactionReport;
+
 /** The entries a role is entitled to, built or not. The API still decides what each screen may do (the UI hides what the API forbids). */
 export function entitledEntries(me: AgentMe, productId: string | undefined, options: NavigationOptions = {}): { readonly product: NavItem[]; readonly platform: NavItem[]; readonly directory: NavItem[] } {
   // The registry of companies is read by every agent with a role in some product (ADR-0038) and by the platform admin, who keeps it (ADR-0032): one entry for all of them, at one address.
@@ -73,9 +78,9 @@ export function entitledEntries(me: AgentMe, productId: string | undefined, opti
     // one is its owner's; the product's scope is its administrator's). The CSAT report is for
     // the roles that reach the product's minimum (ADR-0089 §3).
     product: administersProduct(me, productId)
-      ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'widget'])
+      ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'widget'])
       : memberOfProduct(me, productId)
-        ? items('product', ['sla', ...(seesSatisfactionReport(me, productId, options.satisfactionReportMinimumRole) ? ['satisfactionReport'] : []), 'quickReplies'])
+        ? items('product', ['sla', ...(seesSatisfactionReport(me, productId, options.satisfactionReportMinimumRole) ? ['satisfactionReport'] : []), ...(seesTimeInStatusReport(me, productId, options.timeInStatusMinimumRole) ? ['timeInStatus'] : []), 'quickReplies'])
         : [],
     platform: [
       // ADR-0079 §1: «Importar desde Zendesk» belongs to the organization, so it is there in single and hosted mode alike; so do «Búsqueda de tickets» (ADR-0082 §2)
@@ -105,6 +110,8 @@ export const SECTIONS = {
     { id: 'replies', labelKey: 'shell.product.sections.replies', entries: ['replies', 'quickReplies'] },
     { id: 'channels', labelKey: 'shell.product.sections.channels', entries: ['mailbox', 'slack', 'widget'] },
     { id: 'satisfaction', labelKey: 'shell.product.sections.satisfaction', entries: ['satisfactionSurvey', 'satisfactionReport'] },
+    // ADR-0114: the product's reports that are not about one channel or survey; «Tiempo en estado» is the first, and later reports join it here.
+    { id: 'reports', labelKey: 'shell.product.sections.reports', entries: ['timeInStatus'] },
   ],
   platform: [
     { id: 'products', labelKey: 'shell.platform.products', entries: ['products', 'widgetAppearance'] },

@@ -158,6 +158,7 @@
     "MESSAGE_NOT_SPLITTABLE": "Solo se puede dividir un mensaje público que escribió el cliente.",
     "MESSAGE_NOT_FOUND": "El mensaje ya no existe.",
     "PRODUCT_ADMINISTRATION_NOT_ALLOWED": "Solo el administrador de este producto puede cambiar su configuración.",
+    "TIME_IN_STATUS_PERIOD_TOO_LARGE": "El periodo tiene demasiados tickets para informar. Elige un periodo más corto.",
     "PRODUCT_PREFIX_TAKEN": "Otro producto de la organización ya usa ese prefijo. Elige otro.",
     "PRODUCT_OWNER_UNAVAILABLE": "Tu cuenta ya no puede ser la administradora inicial del producto (¿se desactivó?). No se creó nada.",
     "INVALID_PRODUCT_DATA": "El nombre, el prefijo o la zona horaria del producto no son válidos.",
@@ -999,6 +1000,30 @@
         "ZENDESK": "Zendesk"
       }
     },
+    "timeInStatus": {
+      "title": "Tiempo en cada estado",
+      "loadError": "No pudimos leer el tiempo en cada estado.",
+      "pending": "El tiempo en cada estado aún no está disponible para este ticket. Vuelve a revisar en unos minutos.",
+      "imported": "Este ticket se importó: su tiempo en cada estado no se mide.",
+      "empty": "Este ticket todavía no tiene tiempo registrado.",
+      "totals": "Total por estado",
+      "status": "Estado",
+      "wallClock": "Tiempo real",
+      "business": "Horas hábiles",
+      "intervals": "Recorrido",
+      "kind": {
+        "TRIAGE": "Triage · sistema",
+        "DISCARDED": "Descartado · sistema"
+      },
+      "system": "Sistema",
+      "running": "En curso",
+      "noDuration": "Sin duración",
+      "origin": {
+        "title": "Ticket de origen",
+        "open": "Abrir {number}",
+        "note": "su tiempo se muestra aparte y no se suma al de este ticket."
+      }
+    },
     "related": {
       "title": "Tickets relacionados",
       "count": "{count} ticket relacionado | {count} tickets relacionados",
@@ -1256,7 +1281,8 @@
         "tickets": "Tickets",
         "replies": "Respuestas",
         "channels": "Canales",
-        "satisfaction": "Satisfacción"
+        "satisfaction": "Satisfacción",
+        "reports": "Informes"
       },
       "teams": "Equipos",
       "statuses": "Estados",
@@ -1265,6 +1291,7 @@
       "sla": "SLA",
       "satisfactionSurvey": "Encuesta",
       "satisfactionReport": "Informe",
+      "timeInStatus": "Tiempo en estado",
       "identity": "Identidad de clientes",
       "replies": "Envío de respuestas",
       "automations": "Automatizaciones",
@@ -1957,6 +1984,7 @@
       "topicRestored": "Tema restaurado.",
       "repliesConfigured": "Configuración de respuestas guardada",
       "satisfactionSurveyConfigured": "Encuesta de satisfacción guardada",
+      "timeInStatusReportConfigured": "Configuración del informe de tiempo en cada estado guardada",
       "slaConfigured": "SLA guardado",
       "slaPolicyCreated": "Política creada.",
       "slaPolicyUpdated": "Política guardada.",
@@ -2629,6 +2657,13 @@
       },
       "save": "Guardar encuesta"
     },
+      "timeInStatusReport": {
+        "label": "Quién ve el informe de tiempo en cada estado",
+        "hint": "El rol mínimo en el producto para ver este informe. Es un ajuste aparte del informe de satisfacción.",
+        "AGENT": "Todos los agentes del producto",
+        "SUPERVISOR": "Supervisores y administradores",
+        "PRODUCT_ADMIN": "Solo administradores del producto"
+      },
     "satisfactionReport": {
       "title": "Informe de satisfacción",
       "description": "Cómo valoran los clientes la atención: las encuestas enviadas en el periodo y lo que respondieron, cuando sea que respondieran.",
@@ -5325,6 +5360,47 @@
     "toast": {
       "opened": "Se abrió la solicitud {number}.",
       "sent": "Mensaje enviado a {product}."
+    }
+  },
+  "analytics": {
+    "timeInStatus": {
+      "title": "Tiempo en cada estado",
+      "description": "Cuánto tiempo pasaron los tickets del producto en cada estado durante el periodo, por categoría y con el detalle por estado.",
+      "range": {
+        "label": "Periodo",
+        "start": "Desde",
+        "end": "Hasta",
+        "hint": "Ambos días incluidos, en tu zona horaria.",
+        "invalid": "Elige dos fechas válidas, la de fin igual o posterior a la de inicio.",
+        "tooLong": "El periodo puede abarcar hasta 366 días.",
+        "tooLarge": "El periodo tiene demasiados tickets para informar. Elige un periodo más corto."
+      },
+      "forbidden": {
+        "title": "El informe de tiempo en cada estado no está disponible para tu rol",
+        "text": "El administrador de {product} elige qué roles ven este informe. Si lo necesitas, pídeselo."
+      },
+      "notMember": {
+        "title": "Necesitas un rol en este producto",
+        "text": "El informe de tiempo en cada estado de {product} es para quienes trabajan en él. Si lo necesitas, pide un rol a su administrador."
+      },
+      "table": {
+        "category": "Categoría",
+        "tickets": "Tickets",
+        "total": "Total",
+        "average": "Promedio por ticket",
+        "status": "Estado",
+        "statuses": "Estados"
+      },
+      "wallClock": "Tiempo real",
+      "business": "Horas hábiles",
+      "removedStatus": "Estado desconocido",
+      "expand": "Ver los estados de {category}",
+      "collapse": "Ocultar los estados de {category}",
+      "note": "No cuenta el tiempo en triage, en descartado ni en Cerrado, ni el de los tickets importados.",
+      "empty": {
+        "title": "Sin tiempo medido en este periodo",
+        "text": "Ningún ticket del producto pasó por un estado en estas fechas. Prueba con otro periodo."
+      }
     }
   },
   "profile": {

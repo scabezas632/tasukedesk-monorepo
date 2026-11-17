@@ -4,6 +4,8 @@ import type { ProductSla, UpdateProductSlaRequest, AcknowledgementSettings, Esca
 import { ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { configureInternalRequestsRequestSchema, internalRequestSettingsSchema } from '@tasuke/contracts';
 import type { ConfigureInternalRequestsRequest, InternalRequestSettings } from '@tasuke/contracts';
+import { timeInStatusReportSettingsSchema, updateTimeInStatusReportSettingsRequestSchema } from '@tasuke/contracts';
+import type { TimeInStatusReportSettings, UpdateTimeInStatusReportSettingsRequest } from '@tasuke/contracts';
 import { productWidgetAppearanceSchema, validationProblemDetailsSchema, widgetAppearanceContrastProblemSchema, widgetAppearanceOptionsSchema } from '@tasuke/contracts';
 import type { ProductWidgetAppearance, WidgetAppearanceOptions } from '@tasuke/contracts';
 import { z } from 'zod';
@@ -21,6 +23,8 @@ import { NoticeSettingsMovedToAutomationRulesError } from '../../domain/product.
 import { Err } from '../../../shared/kernel/result.js';
 import { ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings } from '../../application/satisfaction-survey-settings.js';
 import { ConfigureInternalRequests, GetInternalRequestSettings } from '../../application/internal-request-settings.js';
+import { ConfigureTimeInStatusReport } from '../../application/configure-time-in-status-report.js';
+import { GetTimeInStatusReportSettings } from '../../application/get-time-in-status-report-settings.js';
 import { ConfigureProductWidgetAppearance, GetProductWidgetAppearance } from '../../application/product-widget-appearance.js';
 import type { ProductWidgetAppearanceView } from '../../application/product-widget-appearance.js';
 import { GetSatisfactionSurveyBreakdown } from '../../../analytics/application/get-satisfaction-survey-breakdown.js';
@@ -99,6 +103,8 @@ export class ProductsController {
     private readonly reactivateProduct: ReactivateProduct,
     private readonly deleteProduct: DeleteProduct,
     private readonly getProductUsages: GetProductUsages,
+    private readonly configureTimeInStatusReportOf: ConfigureTimeInStatusReport,
+    private readonly getTimeInStatusReportSettings: GetTimeInStatusReportSettings,
   ) {}
 
   /**
@@ -359,6 +365,31 @@ export class ProductsController {
     @CurrentActor() actor: AgentActorRef,
   ): Promise<void> {
     orProblem(await this.configureInternalRequestsOf.execute({ actor, productId: path.productId, receivesInternalRequests: body.receivesInternalRequests }));
+  }
+
+  /** ADR-0114 decision 12: the least role in the product that reads the time in status report, read by every agent with a role in it (PRODUCT_ADMIN until set). */
+  @Get(':productId/time-in-status-report')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(timeInStatusReportSettingsSchema)
+  @ApiProblems(401, 403, 404, 500)
+  async timeInStatusReport(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<TimeInStatusReportSettings> {
+    return { ...orProblem(await this.getTimeInStatusReportSettings.execute({ actor, productId: path.productId })) };
+  }
+
+  /**
+   * ADR-0114 decision 12: the PRODUCT_ADMIN of the product sets the least role that reads its time in status report; a setting of its own, independent of the CSAT
+   * report role. Authorization lives in the use case. The same role writes nothing. Audited.
+   */
+  @Put(':productId/time-in-status-report')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The time in status report of the product is read from the role set' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async configureTimeInStatusReport(
+    @Param({ schema: productPath }) path: ProductPath,
+    @Body({ schema: updateTimeInStatusReportSettingsRequestSchema }) body: UpdateTimeInStatusReportSettingsRequest,
+    @CurrentActor() actor: AgentActorRef,
+  ): Promise<void> {
+    orProblem(await this.configureTimeInStatusReportOf.execute({ actor, productId: path.productId, minimumRole: body.minimumRole }));
   }
 
   /**

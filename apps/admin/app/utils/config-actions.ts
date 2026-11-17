@@ -1,5 +1,5 @@
 import type { IdentityRequest } from './product-config';
-import type { ConfigureReplySettingsRequest, ConfigureSatisfactionSurveyRequest } from '@tasuke/sdk';
+import type { ConfigureReplySettingsRequest, ConfigureSatisfactionSurveyRequest, UpdateTimeInStatusReportSettingsRequest } from '@tasuke/sdk';
 import type { ProviderRequest } from './identity-providers';
 import type { MailboxMode, RemoveAgentAvatarRequestReason, StatusCategory, TagColor, WidgetAppearanceBreaksProductsProblemProductsItem, WidgetContrastViolation } from '@tasuke/sdk';
 import { problemCode, problemContrastBreaks, problemContrastViolations, problemReason } from './problem';
@@ -11,6 +11,7 @@ export type ConfigAction =
   | { readonly kind: 'team.rename'; readonly teamId: string; readonly name: string }
   | { readonly kind: 'product.rename'; readonly productId: string; readonly name: string }
   | { readonly kind: 'product.internalRequests'; readonly productId: string; readonly receivesInternalRequests: boolean }
+  | { readonly kind: 'timeInStatusReport.configure'; readonly productId: string; readonly minimumRole: UpdateTimeInStatusReportSettingsRequest['minimumRole'] }
   | { readonly kind: 'team.addMember'; readonly teamId: string; readonly agentId: string }
   | { readonly kind: 'team.removeMember'; readonly teamId: string; readonly agentId: string }
   | { readonly kind: 'status.add'; readonly productId: string; readonly name: string; readonly category: StatusCategory }
@@ -199,6 +200,8 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'DELETE', url: `/api/mailboxes/${id(action.mailboxId)}/connection`, successKey: 'mailboxes.toast.disconnected' };
     case 'satisfactionSurvey.configure':
       return { method: 'PUT', url: `/api/products/${id(action.productId)}/satisfaction-survey`, body: action.body, successKey: 'config.toast.satisfactionSurveyConfigured' };
+    case 'timeInStatusReport.configure':
+      return { method: 'PUT', url: `/api/products/${id(action.productId)}/time-in-status-report`, body: { minimumRole: action.minimumRole }, successKey: 'config.toast.timeInStatusReportConfigured' };
     case 'replies.configure':
       return { method: 'PUT', url: `/api/products/${id(action.productId)}/reply-settings`, body: { ...action.settings }, successKey: 'config.toast.repliesConfigured' };
     case 'identity.configure':
