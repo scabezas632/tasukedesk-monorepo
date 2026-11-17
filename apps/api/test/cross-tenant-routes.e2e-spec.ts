@@ -639,7 +639,9 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', `/v1/triage/tickets/${a.ticketId}/classification`, NOT_FOUND, { productId: b.productId }),
   ],
   // Topics.
+  'DELETE /v1/topics/{topicId}': (_, b) => [probe('attacker', 'DELETE', `/v1/topics/${b.topicId}`, NOT_FOUND)],
   'POST /v1/topics/{topicId}/archive': (_, b) => [probe('attacker', 'POST', `/v1/topics/${b.topicId}/archive`, NOT_FOUND)],
+  'GET /v1/topics/{topicId}/usages': (_, b) => [probe('attacker', 'GET', `/v1/topics/${b.topicId}/usages`, NOT_FOUND)],
   'PUT /v1/topics/{topicId}/name': (_, b) => [probe('attacker', 'PUT', `/v1/topics/${b.topicId}/name`, NOT_FOUND, { name: 'Hijack' })],
   'PUT /v1/topics/{topicId}/parent': (a, b) => [
     probe('attacker', 'PUT', `/v1/topics/${b.topicId}/parent`, NOT_FOUND, { parentTopicId: b.topicId }),

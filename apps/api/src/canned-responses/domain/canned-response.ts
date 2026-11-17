@@ -321,6 +321,21 @@ export class CannedResponse extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
+  /** The topics it is offered for (ADR-0080 §5), canonical ids in the order they were set. */
+  get topicIds(): string[] {
+    return [...this.state.topicIds];
+  }
+
+  /**
+   * ADR-0114 §2: a deleted topic leaves the reply (its canonical id), archived replies included, which would otherwise come back naming it. Records the update
+   * only when it named the topic.
+   */
+  forgetTopic(topicId: string, ctx: DomainContext): void {
+    if (!this.state.topicIds.includes(topicId)) return;
+    this.state = { ...this.state, topicIds: this.state.topicIds.filter((id) => id !== topicId), updatedAt: ctx.now };
+    this.emit(CANNED_RESPONSE_UPDATED, ctx);
+  }
+
   /** ADR-0080 §8: an archived reply is not offered. Idempotent. */
   archive(ctx: DomainContext): Result<void, never> {
     if (this.isArchived) return Ok(undefined);

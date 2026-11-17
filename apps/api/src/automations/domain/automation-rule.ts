@@ -493,6 +493,35 @@ export class AutomationRule extends AggregateRoot<string> {
     this.emit(AUTOMATION_RULE_DISABLED, ctx);
   }
 
+  /** ADR-0114 §2: whether the rule names the topic (its canonical id) in a `TOPIC` condition, of `all` or `any`, and in a `SET_TOPIC` action. */
+  topicReference(topicId: string): { readonly byCondition: boolean; readonly byAction: boolean } {
+    const { all, any } = this.state.conditions;
+    return {
+      byCondition: [...all, ...any].some((condition) => isTopicCondition(condition, topicId)),
+      byAction: this.state.actions.some((action) => action.type === 'SET_TOPIC' && action.topicId === topicId),
+    };
+  }
+
+  /**
+   * ADR-0114 §2: a deleted topic leaves the rule: every `TOPIC` condition on it and its `SET_TOPIC` action are removed, and the rule is paused (`disable`), because it
+   * no longer does what its author wrote (without conditions it would reach every ticket); an admin turns it on again by hand. The rest is kept as it is, even when
+   * nothing valid is left (no action): the stored rule is not parsed again, so it stays storable and paused, and an edit must complete it. Nothing for a rule that does
+   * not name the topic.
+   */
+  forgetTopic(topicId: string, ctx: DomainContext): void {
+    const { byCondition, byAction } = this.topicReference(topicId);
+    if (!byCondition && !byAction) return;
+    const keep = (conditions: readonly AutomationCondition[]): AutomationCondition[] => conditions.filter((condition) => !isTopicCondition(condition, topicId));
+    this.state = {
+      ...this.state,
+      conditions: { all: keep(this.state.conditions.all), any: keep(this.state.conditions.any) },
+      actions: this.state.actions.filter((action) => !(action.type === 'SET_TOPIC' && action.topicId === topicId)),
+      updatedAt: ctx.now,
+    };
+    this.emit(AUTOMATION_RULE_UPDATED, ctx);
+    this.disable(ctx);
+  }
+
   /** §7: the definitive delete, on or off. Idempotent once deleted. */
   delete(ctx: DomainContext): void {
     if (this.deleted) return;
@@ -509,6 +538,8 @@ export class AutomationRule extends AggregateRoot<string> {
     this.record(eventOf(type, { type: 'AutomationRule', id: this.id, productId }, { ruleId: this.id, productId }, ctx));
   }
 }
+
+const isTopicCondition = (condition: AutomationCondition, topicId: string): boolean => condition.field === 'TOPIC' && condition.value === topicId;
 
 function copySnapshot(snapshot: AutomationRuleSnapshot): AutomationRuleSnapshot {
   return {

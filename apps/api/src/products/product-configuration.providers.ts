@@ -15,6 +15,12 @@ import { AddStatus } from './application/add-status.js';
 import { AddTopic } from './application/add-topic.js';
 import { ArchiveStatus } from './application/archive-status.js';
 import { ArchiveTopic } from './application/archive-topic.js';
+import { DeleteTopic } from './application/delete-topic.js';
+import type { DeleteTopicReferences } from './application/delete-topic.js';
+import { GetTopicUsages } from './application/get-topic-usages.js';
+import type { TopicAutomationRuleReferences } from './application/ports/topic-automation-rule-references.js';
+import type { TopicCannedResponseReferences } from './application/ports/topic-canned-response-references.js';
+import type { TopicTicketUsageReader } from './application/ports/topic-ticket-usage.reader.js';
 import { MoveTopic } from './application/move-topic.js';
 import { ConfigureCustomerIdentity } from './application/configure-customer-identity.js';
 import { ConfigureReplySettings, GetReplySettings } from './application/reply-settings.js';
@@ -75,6 +81,9 @@ import {
   TAG_CATALOG_MODEL,
   TAG_CATALOG_REPOSITORY,
   TEAM_REPOSITORY,
+  TOPIC_AUTOMATION_RULE_REFERENCES,
+  TOPIC_CANNED_RESPONSE_REFERENCES,
+  TOPIC_TICKET_USAGE_READER,
   TOPIC_TREE_MODEL,
   TOPIC_TREE_REPOSITORY,
   WORKFLOW_CANVAS_LAYOUT_MODEL,
@@ -85,6 +94,7 @@ import {
 
 type Config = { policy: ProductConfigurationPolicy; uow: UnitOfWork; contexts: DomainContextFactory };
 const COMMON = [ProductConfigurationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY];
+const topicReferences = (tickets: TopicTicketUsageReader, cannedResponses: TopicCannedResponseReferences, automationRules: TopicAutomationRuleReferences): DeleteTopicReferences => ({ tickets, cannedResponses, automationRules });
 
 /** What the products module provides for the product's configuration (ADR-0020: statuses, workflow, topics; ADR-0023: the customer identity), kept out of the module to keep it readable. */
 export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
@@ -216,6 +226,19 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
     useFactory: (trees: TopicTreeRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new useCase(trees, policy, uow, contexts),
     inject: [TOPIC_TREE_REPOSITORY, ...COMMON],
   })),
+  // ADR-0114 §2: a topic no ticket has is deleted, with its references in the other contexts (read and cleaned through the ports they bind).
+  {
+    provide: DeleteTopic,
+    useFactory: (trees: TopicTreeRepository, products: ProductRepository, tickets: TopicTicketUsageReader, replies: TopicCannedResponseReferences, rules: TopicAutomationRuleReferences, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) =>
+      new DeleteTopic(trees, products, topicReferences(tickets, replies, rules), policy, uow, contexts),
+    inject: [TOPIC_TREE_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TICKET_USAGE_READER, TOPIC_CANNED_RESPONSE_REFERENCES, TOPIC_AUTOMATION_RULE_REFERENCES, ...COMMON],
+  },
+  {
+    provide: GetTopicUsages,
+    useFactory: (trees: TopicTreeRepository, products: ProductRepository, tickets: TopicTicketUsageReader, replies: TopicCannedResponseReferences, rules: TopicAutomationRuleReferences, policy: Config['policy']) =>
+      new GetTopicUsages(trees, products, topicReferences(tickets, replies, rules), policy),
+    inject: [TOPIC_TREE_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TICKET_USAGE_READER, TOPIC_CANNED_RESPONSE_REFERENCES, TOPIC_AUTOMATION_RULE_REFERENCES, ProductConfigurationPolicy],
+  },
   // ADR-0091 §1: the tag catalog of a product, one document per product like the topic tree.
   { provide: TAG_CATALOG_MODEL, useFactory: (models: TenantModels) => models.model<TagCatalogDoc>('TagCatalog', TagCatalogSchema), inject: [TENANT_MODELS] },
   {
@@ -246,7 +269,7 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
 
 /** Exported for the admin endpoints of a later slice and for the ticketing slices, which read statuses, workflow versions and topics. */
 export const PRODUCT_CONFIGURATION_EXPORTS = [
-  AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, AddTopic, RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic, ConfigureCustomerIdentity, ConfigureReplySettings, GetReplySettings, ConfigureAcknowledgement, GetAcknowledgement, ConfigureEscalationNotice, GetEscalationNotice, ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings, ConfigureInternalRequests, GetInternalRequestSettings, ConfigureProductWidgetAppearance, GetProductWidgetAppearance, UpdateProductSla, GetProductSla,
+  AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, AddTopic, RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic, DeleteTopic, GetTopicUsages, ConfigureCustomerIdentity, ConfigureReplySettings, GetReplySettings, ConfigureAcknowledgement, GetAcknowledgement, ConfigureEscalationNotice, GetEscalationNotice, ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings, ConfigureInternalRequests, GetInternalRequestSettings, ConfigureProductWidgetAppearance, GetProductWidgetAppearance, UpdateProductSla, GetProductSla,
   GetStatusCatalog, GetWorkflowCanvas, MoveWorkflowCanvasNode, StyleWorkflowCanvasEdge,
   AddTag, RenameTag, RecolorTag, ArchiveTag, RestoreTag, ListTags,
   STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, TOPIC_TREE_REPOSITORY, TAG_CATALOG_REPOSITORY, COMPANY_TAG_ASSIGNMENTS,

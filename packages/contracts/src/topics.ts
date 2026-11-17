@@ -54,3 +54,21 @@ export type RenameTopicRequest = z.infer<typeof renameTopicRequestSchema>;
 /** `PUT /v1/topics/:topicId/parent` (ADR-0042): the topic and its subtree move under `parentTopicId`, or to the root with `null`; tickets keep the same topic ids. STRICT. */
 export const moveTopicRequestSchema = z.strictObject({ parentTopicId: id.nullable() }).meta({ id: 'MoveTopicRequest' });
 export type MoveTopicRequest = z.infer<typeof moveTopicRequestSchema>;
+
+/**
+ * `GET /v1/topics/:topicId/usages` (ADR-0114 §2): where a topic is used, for the delete dialog of a PRODUCT_ADMIN. The tickets that have it (any state, counted up to
+ * a limit: `capped` says there are more) and its children (archived ones included) block a delete; the quick replies, the automation rules (paused by a delete) and
+ * the survey's excluded topics are what a delete cleans. A response schema is an allowlist.
+ */
+export const topicUsagesSchema = z
+  .object({
+    topicId: id,
+    productId: id,
+    tickets: z.object({ count: z.int().min(0), capped: z.boolean() }),
+    children: z.array(z.object({ id, name: z.string(), archived: z.boolean() })),
+    cannedResponses: z.array(z.object({ id, title: z.string(), scope: z.enum(['PRODUCT', 'TEAM', 'PERSONAL']) })),
+    automationRules: z.array(z.object({ id, name: z.string(), enabled: z.boolean(), byCondition: z.boolean(), byAction: z.boolean() })),
+    excludedFromSatisfactionSurvey: z.boolean(),
+  })
+  .meta({ id: 'TopicUsages' });
+export type TopicUsages = z.infer<typeof topicUsagesSchema>;

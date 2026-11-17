@@ -180,6 +180,25 @@ describe('archivable low-rating reasons (ADR-0089 §2)', () => {
   });
 
   describe('the exclusion list (ADR-0086 §11)', () => {
+    it('forgets a deleted topic (ADR-0114 §2): it leaves the list, the rest stays, and the change is recorded', () => {
+      const p = product();
+      expectOk(p.configureSatisfactionSurvey(validInput({ excludedCompanyIds: [COMPANY], excludedTopicIds: [TOPIC, ...ids(2)] }), ctx));
+      p.pullEvents();
+      p.forgetSurveyExcludedTopic(TOPIC, ctx);
+      expect(p.satisfactionSurvey).toMatchObject({ excludedCompanyIds: [COMPANY], excludedTopicIds: ids(2) });
+      expect(p.pullEvents().map((e) => [e.type, e.payload])).toEqual([['products.satisfaction-survey-configured', { productId: p.id }]]);
+    });
+
+    it('records nothing when the topic is not excluded, nor for a product that never configured the survey', () => {
+      const p = product();
+      p.forgetSurveyExcludedTopic(TOPIC, ctx);
+      expect(p.peekEvents()).toEqual([]);
+      expectOk(p.configureSatisfactionSurvey(validInput({ excludedTopicIds: ids(1) }), ctx));
+      p.pullEvents();
+      p.forgetSurveyExcludedTopic(TOPIC, ctx);
+      expect(p.peekEvents()).toEqual([]);
+    });
+
     it('excludes no company and no topic by default', () => {
       expect(product().satisfactionSurvey).toMatchObject({ excludedCompanyIds: [], excludedTopicIds: [] });
     });

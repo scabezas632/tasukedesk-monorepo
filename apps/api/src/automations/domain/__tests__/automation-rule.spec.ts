@@ -54,6 +54,60 @@ const refused = (overrides: Partial<AutomationRuleDefinition>): { field: string;
 };
 
 describe('AutomationRule (ADR-0085 §1-§4)', () => {
+  describe('forgetTopic (ADR-0114 §2: a deleted topic leaves the rules that named it, which are paused)', () => {
+    const OTHER_TOPIC = '00000000-0000-7000-8000-0000000000c9';
+    const naming = (): Partial<AutomationRuleDefinition> => ({
+      conditions: {
+        all: [{ field: 'TOPIC', operator: 'IS', value: TOPIC }, { field: 'PRIORITY', operator: 'IS', value: 'URGENT' }],
+        any: [{ field: 'TOPIC', operator: 'IS_NOT', value: TOPIC }, { field: 'TOPIC', operator: 'IS', value: OTHER_TOPIC }],
+      },
+      actions: [{ type: 'SET_TOPIC', topicId: TOPIC }, { type: 'SET_PRIORITY', priority: 'HIGH' }],
+    });
+
+    it('says where a rule names the topic: by a condition, by an action, or not at all', () => {
+      expect(created(naming()).topicReference(TOPIC)).toEqual({ byCondition: true, byAction: true });
+      expect(created({ conditions: { all: [], any: [{ field: 'TOPIC', operator: 'IS', value: TOPIC }] } }).topicReference(TOPIC)).toEqual({ byCondition: true, byAction: false });
+      expect(created({ actions: [{ type: 'SET_TOPIC', topicId: TOPIC }] }).topicReference(TOPIC)).toEqual({ byCondition: false, byAction: true });
+      expect(created(naming()).topicReference(OTHER_TOPIC)).toEqual({ byCondition: true, byAction: false });
+      expect(created().topicReference(TOPIC)).toEqual({ byCondition: false, byAction: false });
+    });
+
+    it('removes every condition on the topic and its SET_TOPIC action, keeps the rest, and pauses an enabled rule', () => {
+      const rule = created(naming());
+      rule.forgetTopic(TOPIC, ctx());
+      expect(rule.toSnapshot()).toMatchObject({
+        enabled: false,
+        conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'URGENT' }], any: [{ field: 'TOPIC', operator: 'IS', value: OTHER_TOPIC }] },
+        actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }],
+      });
+      expect(rule.pullEvents().map((e) => e.type)).toEqual([AUTOMATION_RULE_UPDATED, AUTOMATION_RULE_DISABLED]);
+    });
+
+    it('keeps a rule whose only action was SET_TOPIC storable, paused and without actions: an edit must add one before it is valid again', () => {
+      const rule = created({ actions: [{ type: 'SET_TOPIC', topicId: TOPIC }] });
+      rule.forgetTopic(TOPIC, ctx());
+      expect(rule.toSnapshot()).toMatchObject({ enabled: false, actions: [] });
+      expect(AutomationRule.fromSnapshot(rule.toSnapshot()).toSnapshot()).toEqual(rule.toSnapshot());
+      expect(expectErr(rule.update(definition({ actions: [] }), ctx()), InvalidAutomationRuleError)).toMatchObject({ field: 'actions', reason: 'REQUIRED' });
+    });
+
+    it('records only the update for a rule that was already paused', () => {
+      const rule = created(naming());
+      rule.disable(ctx());
+      rule.pullEvents();
+      rule.forgetTopic(TOPIC, ctx());
+      expect(rule.pullEvents().map((e) => e.type)).toEqual([AUTOMATION_RULE_UPDATED]);
+    });
+
+    it('changes and records nothing for a rule that does not name the topic', () => {
+      const rule = created(naming());
+      const before = rule.toSnapshot();
+      rule.forgetTopic('00000000-0000-7000-8000-0000000000c8', ctx());
+      expect(rule.toSnapshot()).toEqual(before);
+      expect(rule.peekEvents()).toEqual([]);
+    });
+  });
+
   it('is created for its product, trimmed, with its definition, and announces itself by ids only', () => {
     const rule = expectOk(create());
     expect(rule.toSnapshot()).toMatchObject({

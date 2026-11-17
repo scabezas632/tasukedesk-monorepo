@@ -15,4 +15,6 @@ export const productsTopicEventSchemas = {
   'products.topic-moved': z.strictObject({ productId: id, topicId: id, fromParentTopicId: parent, toParentTopicId: parent }),
   'products.topic-archived': z.strictObject({ productId: id, topicId: id }),
   'products.topic-restored': z.strictObject({ productId: id, topicId: id }),
+  /** ADR-0114 §2: a topic no ticket had, removed with the parent it hung from (`null`: a root). */
+  'products.topic-deleted': z.strictObject({ productId: id, topicId: id, parentTopicId: parent }),
 } as const;

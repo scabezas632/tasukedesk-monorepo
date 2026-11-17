@@ -1,0 +1,72 @@
+import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import { Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import type { ProductAdministrationNotAllowedError } from '../domain/product.errors.js';
+import type { ProductRepository } from '../domain/product.repository.js';
+import type { TopicNotFoundError } from '../domain/topic.errors.js';
+import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
+import type { DeleteTopicReferences } from './delete-topic.js';
+import { loadTreeOfTopic } from './load-topic-tree.js';
+import type { TopicAutomationRuleReference } from './ports/topic-automation-rule-references.js';
+import type { TopicCannedResponseReference } from './ports/topic-canned-response-references.js';
+import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
+
+/** The most tickets the usages count: past it the answer only says "at least this many", which is all a delete needs (any one blocks it). */
+export const TOPIC_USAGE_TICKET_LIMIT = 1000;
+
+export interface GetTopicUsagesQuery {
+  readonly actor: ActorRef;
+  readonly topicId: string;
+}
+
+export interface TopicUsages {
+  readonly topicId: string;
+  readonly productId: string;
+  /** Tickets that have the topic today, any state: they block a delete. `count` stops at `TOPIC_USAGE_TICKET_LIMIT`; `capped` says there are more. */
+  readonly tickets: { readonly count: number; readonly capped: boolean };
+  /** Its children, archived ones included: they block a delete. In the order they were added. */
+  readonly children: readonly { readonly id: string; readonly name: string; readonly archived: boolean }[];
+  /** What a delete cleans: the quick replies that name it, the automation rules that name it (paused by the delete) and the survey's excluded topics. */
+  readonly cannedResponses: readonly TopicCannedResponseReference[];
+  readonly automationRules: readonly TopicAutomationRuleReference[];
+  readonly excludedFromSatisfactionSurvey: boolean;
+}
+
+export type GetTopicUsagesError = ProductAdministrationNotAllowedError | TopicNotFoundError;
+
+/**
+ * ADR-0114 §2: where a topic is used, for the delete dialog: the tickets and children that block a delete, and the configuration a delete would clean. The PRODUCT_ADMIN
+ * of the topic's product, like deleting it (quick-reply titles and rule names are configuration). Reads the other contexts through the ports `DeleteTopic` cleans with.
+ */
+export class GetTopicUsages {
+  constructor(
+    private readonly trees: TopicTreeRepository,
+    private readonly products: ProductRepository,
+    private readonly references: DeleteTopicReferences,
+    private readonly policy: ProductConfigurationPolicy,
+  ) {}
+
+  async execute(query: GetTopicUsagesQuery): Promise<Result<TopicUsages, GetTopicUsagesError>> {
+    const loaded = await loadTreeOfTopic(this.trees, query.topicId);
+    if (loaded.isErr()) return loaded;
+    const { tree, topicId } = loaded.unwrap();
+    const { productId } = tree;
+    const allowed = this.policy.check(query.actor, productId); // the product comes from the topic, so the topic is read first
+    if (allowed.isErr()) return allowed;
+    const [count, cannedResponses, automationRules, product] = await Promise.all([
+      this.references.tickets.countWithTopic(productId, topicId, TOPIC_USAGE_TICKET_LIMIT + 1),
+      this.references.cannedResponses.listNaming(productId, topicId),
+      this.references.automationRules.listNaming(productId, topicId),
+      this.products.findById(productId),
+    ]);
+    return Ok({
+      topicId,
+      productId,
+      tickets: { count: Math.min(count, TOPIC_USAGE_TICKET_LIMIT), capped: count > TOPIC_USAGE_TICKET_LIMIT },
+      children: tree.topics().filter((t) => t.parentTopicId === topicId).map((t) => ({ id: t.id, name: t.name, archived: t.archived })),
+      cannedResponses,
+      automationRules,
+      excludedFromSatisfactionSurvey: product.isSome() && product.unwrap().satisfactionSurvey.excludedTopicIds.includes(topicId),
+    });
+  }
+}

@@ -348,6 +348,14 @@ export class Product extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
+  /** ADR-0114 §2: a deleted topic (its canonical id) leaves the survey's excluded topics; the rest of the settings stay. Records the change only when it was listed. */
+  forgetSurveyExcludedTopic(topicId: string, ctx: DomainContext): void {
+    const stored = this.state.satisfactionSurvey;
+    if (stored === null || !stored.excludedTopicIds.includes(topicId)) return;
+    this.state = { ...this.state, satisfactionSurvey: { ...stored, excludedTopicIds: stored.excludedTopicIds.filter((id) => id !== topicId) } };
+    this.record(eventOf(SATISFACTION_SURVEY_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
+  }
+
   /** ADR-0107 §22: the product's own widget options; empty (inherit everything from the organization) until a PRODUCT_ADMIN configures them. A copy. */
   get widgetAppearance(): WidgetAppearanceOptions {
     return copyAppearance(this.state.widgetAppearance ?? {});

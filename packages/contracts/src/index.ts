@@ -235,8 +235,8 @@ export { configureInternalRequestsRequestSchema, internalRequestSettingsSchema, 
 export type { ConfigureInternalRequestsRequest, InternalRequestSettings, OpenInternalRequestRequest, InternalRequestTarget, InternalRequestTargetList, InternalRequestTargetTopic, InternalRequestMessage, TicketDependency, TicketDependencyList, ReplyToInternalRequestRequest, InternalRequestMessageAdded, TicketDependencyOrigin, InternalRequestMetricsQuery, InternalRequestMetrics } from './internal-requests.js';
 export { ticketMoveTargetListSchema, ticketMoveTargetSchema, ticketMoveTargetTopicSchema } from './ticket-move-targets.js';
 export type { TicketMoveTarget, TicketMoveTargetList, TicketMoveTargetTopic } from './ticket-move-targets.js';
-export { addTopicRequestSchema, customerTopicListSchema, customerTopicSchema, listTopicsQuerySchema, MAX_TOPIC_DEPTH, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema } from './topics.js';
-export type { AddTopicRequest, CustomerTopic, CustomerTopicList, ListTopicsQuery, MoveTopicRequest, RenameTopicRequest, Topic, TopicCreated, TopicList } from './topics.js';
+export { addTopicRequestSchema, customerTopicListSchema, customerTopicSchema, listTopicsQuerySchema, MAX_TOPIC_DEPTH, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema, topicUsagesSchema } from './topics.js';
+export type { AddTopicRequest, CustomerTopic, CustomerTopicList, ListTopicsQuery, MoveTopicRequest, RenameTopicRequest, Topic, TopicCreated, TopicList, TopicUsages } from './topics.js';
 export {
   addTagRequestSchema,
   companyTagAssignmentListSchema,

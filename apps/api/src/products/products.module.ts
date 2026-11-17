@@ -14,6 +14,8 @@ import type { Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { AgentStoreModule } from '../identity/agent-store.module.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
+import { AutomationRuleStoreModule } from '../automations/automation-rule-store.module.js';
+import { CannedResponseStoreModule } from '../canned-responses/canned-response-store.module.js';
 import type { WidgetAppearanceSettings } from '../installation/application/ports/widget-appearance-settings.js';
 import type { ProductWidgetAppearances } from '../installation/application/ports/product-widget-appearances.js';
 import { WIDGET_APPEARANCE_SETTINGS } from '../installation/installation.tokens.js';
@@ -24,7 +26,7 @@ import { ProductsPublicWidgetAppearanceDirectory } from './infrastructure/public
 import { GetPublicWidgetAppearance } from './application/public-widget-appearance.js';
 import type { OrganizationWidgetAppearanceReader } from './application/product-widget-appearance.js';
 import { ORGANIZATION_WIDGET_APPEARANCE_READER, PRODUCT_WIDGET_APPEARANCES, WIDGET_APPEARANCE_REVISION } from './products.tokens.js';
-import { TICKET_SIGNATURE_FILES_IN_USE_READER, TICKET_TEAM_OWNERSHIP_READER } from '../ticketing/ticketing.tokens.js';
+import { TICKET_SIGNATURE_FILES_IN_USE_READER, TICKET_TEAM_OWNERSHIP_READER, TICKET_TOPIC_USAGE_READER } from '../ticketing/ticketing.tokens.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
 import { AGGREGATE_WRITER, EVENT_HANDLER_REGISTRY, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
@@ -99,6 +101,7 @@ import {
   TEAM_REPOSITORY,
   SIGNATURE_FILES_IN_USE_READER,
   TEAM_TICKET_OWNERSHIP_READER,
+  TOPIC_TICKET_USAGE_READER,
   TICKET_INTAKE_DIRECTORY,
   TICKET_STATUS_DIRECTORY,
   TICKET_TEAM_DIRECTORY,
@@ -163,7 +166,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
  */
 @Module({
   // ConfigModule: the attachments' store choice, which the widget logos follow (ADR-0107 §21)
-  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, TicketStoreModule, WidgetAppearanceSettingsModule, ConfigModule.forFeature(attachmentsConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, TicketStoreModule, CannedResponseStoreModule, AutomationRuleStoreModule, WidgetAppearanceSettingsModule, ConfigModule.forFeature(attachmentsConfig)],
   providers: [
     { provide: PRODUCT_MODEL, useFactory: (models: TenantModels) => models.model<ProductDoc>('Product', ProductSchema), inject: [TENANT_MODELS] },
     { provide: TEAM_MODEL, useFactory: (models: TenantModels) => models.model<TeamDoc>('Team', TeamSchema), inject: [TENANT_MODELS] },
@@ -214,6 +217,9 @@ class ProductsHandlerRegistration implements OnModuleInit {
     },
     // Implemented by the ticketing context (its `TicketStoreModule`): a help desk that owns tickets cannot change level (ADR-0025).
     { provide: TEAM_TICKET_OWNERSHIP_READER, useExisting: TICKET_TEAM_OWNERSHIP_READER },
+    // Implemented by the ticketing context (its `TicketStoreModule`): a topic some ticket has is not deleted (ADR-0114). The quick replies and the rules that name
+    // a topic come from their store modules (`TOPIC_CANNED_RESPONSE_REFERENCES`, `TOPIC_AUTOMATION_RULE_REFERENCES`).
+    { provide: TOPIC_TICKET_USAGE_READER, useExisting: TICKET_TOPIC_USAGE_READER },
     { provide: TEAM_MEMBERSHIP_DIRECTORY, useFactory: (teams: TeamRepository) => new TeamMembershipDirectory(teams), inject: [TEAM_REPOSITORY] },
     { provide: PRODUCT_EXISTENCE_DIRECTORY, useFactory: (products: ProductRepository) => new ProductExistenceDirectory(products), inject: [PRODUCT_REPOSITORY] },
     {

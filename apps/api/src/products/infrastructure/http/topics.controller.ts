@@ -1,6 +1,6 @@
-import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { addTopicRequestSchema, listTopicsQuerySchema, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema } from '@tasuke/contracts';
-import type { AddTopicRequest, ListTopicsQuery, MoveTopicRequest, RenameTopicRequest, TopicCreated, TopicList } from '@tasuke/contracts';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { addTopicRequestSchema, listTopicsQuerySchema, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicUsagesSchema } from '@tasuke/contracts';
+import type { AddTopicRequest, ListTopicsQuery, MoveTopicRequest, RenameTopicRequest, TopicCreated, TopicList, TopicUsages } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -10,6 +10,8 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { AddTopic } from '../../application/add-topic.js';
 import { ArchiveTopic } from '../../application/archive-topic.js';
+import { DeleteTopic } from '../../application/delete-topic.js';
+import { GetTopicUsages } from '../../application/get-topic-usages.js';
 import { ListTopics } from '../../application/list-topics.js';
 import { MoveTopic } from '../../application/move-topic.js';
 import { RenameTopic } from '../../application/rename-topic.js';
@@ -36,6 +38,8 @@ export class TopicsController {
     private readonly archiveTopic: ArchiveTopic,
     private readonly moveTopic: MoveTopic,
     private readonly restoreTopic: RestoreTopic,
+    private readonly deleteTopic: DeleteTopic,
+    private readonly getTopicUsages: GetTopicUsages,
   ) {}
 
   /** ADR-0020, ADR-0042: a PRODUCT_ADMIN adds a topic to the tree of the product, under `parentTopicId` or as a root. 409 `TOPIC_NAME_TAKEN` when an active sibling already
@@ -106,5 +110,31 @@ export class TopicsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async restore(@Param({ schema: topicPath }) path: TopicPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.restoreTopic.execute({ actor, topicId: path.topicId }));
+  }
+
+  /**
+   * ADR-0114 §2: where the topic is used, for the delete dialog: the tickets and children that block a delete and the quick replies, automation rules and survey exclusion
+   * a delete cleans. The PRODUCT_ADMIN of the product of the topic, like deleting it.
+   */
+  @Get('topics/:topicId/usages')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(topicUsagesSchema)
+  @ApiProblems(401, 403, 404, 500)
+  async usages(@Param({ schema: topicPath }) path: TopicPath, @CurrentActor() actor: AgentActorRef): Promise<TopicUsages> {
+    const usages = orProblem(await this.getTopicUsages.execute({ actor, topicId: path.topicId }));
+    return { ...usages, children: [...usages.children], cannedResponses: [...usages.cannedResponses], automationRules: [...usages.automationRules] };
+  }
+
+  /**
+   * ADR-0114 §2: a PRODUCT_ADMIN of the product of the topic deletes it, active or archived, for good. 409 `TOPIC_HAS_TICKETS` when any ticket has it (archive it instead)
+   * and `TOPIC_HAS_CHILDREN` when it has children, archived ones included. It leaves the quick replies, the automation rules (which are paused) and the survey's excluded
+   * topics in the same transaction.
+   */
+  @Delete('topics/:topicId')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The topic was deleted' })
+  @ApiProblems(401, 403, 404, 409, 500)
+  async delete(@Param({ schema: topicPath }) path: TopicPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.deleteTopic.execute({ actor, topicId: path.topicId }));
   }
 }

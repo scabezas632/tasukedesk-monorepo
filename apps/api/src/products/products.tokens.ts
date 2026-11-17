@@ -32,6 +32,12 @@ export const AGENT_PRODUCT_ACCESS = Symbol('AgentProductAccess');
 export const PRODUCT_OWNER_GRANT = Symbol('ProductOwnerGrant');
 /** `TeamTicketOwnershipReader`: implemented by the ticketing context (`TicketTeamOwnershipReader`, from its `TicketStoreModule`). */
 export const TEAM_TICKET_OWNERSHIP_READER = Symbol('TeamTicketOwnershipReader');
+/** `TopicTicketUsageReader` (ADR-0114): implemented by the ticketing context (`TicketTopicUsageReader`, from its `TicketStoreModule`). */
+export const TOPIC_TICKET_USAGE_READER = Symbol('TopicTicketUsageReader');
+/** `TopicCannedResponseReferences` (ADR-0114): implemented by the canned-responses context (`CannedResponseTopicReferences`), bound by its `CannedResponseStoreModule`. */
+export const TOPIC_CANNED_RESPONSE_REFERENCES = Symbol('TopicCannedResponseReferences');
+/** `TopicAutomationRuleReferences` (ADR-0114): implemented by the automations context (`AutomationRuleTopicReferences`), bound by its `AutomationRuleStoreModule`. */
+export const TOPIC_AUTOMATION_RULE_REFERENCES = Symbol('TopicAutomationRuleReferences');
 /** `SignatureFilesInUseReader`: implemented by the ticketing context (`UnsentReplySignatureFilesReader`, from its `TicketStoreModule`). */
 export const SIGNATURE_FILES_IN_USE_READER = Symbol('SignatureFilesInUseReader');
 /** What products offers identity: an implementation of identity's `TeamMembershipReader`. */
