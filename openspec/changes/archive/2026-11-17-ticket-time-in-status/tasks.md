@@ -75,9 +75,9 @@ Strict TDD: in each group the RED task precedes the GREEN task; run the spec and
 
 ## Slice 0: Docs PR (PR 0, `feat/ticket-time-in-status-00-docs`)
 
-- [ ] 0.1 Commit `docs/adr/0114-tiempo-en-cada-estado.md` with `Implementación: Pendiente (ADR not yet accepted)` and `Estado: Propuesta`.
-- [ ] 0.2 Commit `openspec/changes/ticket-time-in-status/{proposal,explore,design,tasks}.md` and the three `specs/*/spec.md`.
-- [ ] 0.3 Check: `pnpm lint`; read back that the ADR header fields are valid. Open PR 0 against the tracker branch.
+- [x] 0.1 Commit `docs/adr/0114-tiempo-en-cada-estado.md` with `Implementación: Pendiente (ADR not yet accepted)` and `Estado: Propuesta`. Done in slice 00-docs (the ADR was later accepted).
+- [x] 0.2 Commit `openspec/changes/ticket-time-in-status/{proposal,explore,design,tasks}.md` and the three `specs/*/spec.md`. Done in slice 00-docs.
+- [x] 0.3 Check: `pnpm lint`; read back that the ADR header fields are valid. Open PR 0 against the tracker branch. Done; only the tracker PR #23 was opened (user decision).
 - BLOCKED until merge + acceptance: product owner accepts ADR-0114 (BLOCK-A). Do not start slice 1 before that.
 
 ## Slice 1: Pure interval rules and report computation (PR 1, `feat/ticket-time-in-status-01-interval-rules`)
@@ -90,7 +90,7 @@ Specs: SI-1 (event to mark), SI-3 (triage), SI-4/SI-5 (discard/restore), SI-6 (C
 - [x] 1.4 GREEN: create `apps/api/src/analytics/application/time-in-status-metrics.ts` (pure computation; business seconds = `businessMinutesBetween * 60`, floored).
 - [x] 1.5 Create port `apps/api/src/analytics/application/ports/ticket-status-fact.store.ts` (`recordMark`, `markImported`, `factOf`, `streamMeasuredBetween`) and token in `analytics.tokens.ts`.
 - [x] 1.6 Create `apps/api/test/in-memory/in-memory-ticket-status-fact.store.ts` (fake with the same idempotency: `(ticketId, version)` unique, `excluded` blocks pushes).
-- [ ] 1.7 (deferred to final verification by user instruction; not run in this slice) Checks: `pnpm --filter api test`, `pnpm typecheck`, `pnpm lint`, `pnpm check:boundaries` (domain/application import nothing from Nest/Mongoose).
+- [x] 1.7 (deferred to final verification by user instruction; not run in this slice) Checks: `pnpm --filter api test`, `pnpm typecheck`, `pnpm lint`, `pnpm check:boundaries` (domain/application import nothing from Nest/Mongoose). Done at final verification: full local run (generate:check, check:boundaries, typecheck, lint, test, test:e2e) and CI run 44009499129 on b2c0eee6 green.
 
 ## Slice 2: Mongo schema, store and contract suite (PR 2, `feat/ticket-time-in-status-02-mongo-store`)
 
@@ -101,7 +101,7 @@ Specs: SI-9 (idempotency/order), SI-10 (identified, tenant-scoped, id-only stora
 - [x] 2.3 GREEN: create `ticket-status-fact.schema.ts` (Binary ids, `tenantId` UUID, `versionKey: false`, collection `ticket_status_facts`, index `{ tenantId, productId, measuredFrom }` with `partialFilterExpression: { excluded: false }`).
 - [x] 2.4 GREEN: create `mongo-ticket-status-fact.store.ts`: `$setOnInsert` upsert, `$push ... $sort` guarded by `'marks.version': { $ne }` and `excluded: false`, then pipeline `updateOne` deriving `measuredFrom`, `measuredUntil`, `productId` from `$marks`; `streamMeasuredBetween` through a cursor with projection `marks`, `productId`, ask `limit + 1`.
 - [x] 2.5 Wire the model in `TENANT_MODELS` and a `TenantScopedCollection` provider in `analytics.module.ts`; extend `apps/api/test/tenant-index-audit.e2e-spec.ts` expectations if it enumerates collections.
-- [ ] 2.6 (deferred to final verification by user instruction; not run in this slice; `tenant-index-audit` expectations changed: `ticket_status_facts` added to the `_id` index allow-list) Checks: `pnpm --filter api test`, `pnpm --filter api test:e2e -- tenant-index-audit`, typecheck, lint, `pnpm check:boundaries`.
+- [x] 2.6 (deferred to final verification by user instruction; not run in this slice; `tenant-index-audit` expectations changed: `ticket_status_facts` added to the `_id` index allow-list) Checks: `pnpm --filter api test`, `pnpm --filter api test:e2e -- tenant-index-audit`, typecheck, lint, `pnpm check:boundaries`. Done at final verification: full local run (generate:check, check:boundaries, typecheck, lint, test, test:e2e) and CI run 44009499129 on b2c0eee6 green.
 
 ## Slice 3: Handler, category lookup, wiring (PR 3, `feat/ticket-time-in-status-03-handler`)
 
@@ -112,7 +112,7 @@ Specs: SI-1, SI-2 (category lookup), SI-3, SI-4, SI-5, SI-6, SI-7, SI-8 (importe
 - [x] 3.3 GREEN: create `ticket-status-facts.handler.ts` (consumer `analytics-ticket-status-facts`, never renamed; zod `safeParse` per event contract from `packages/contracts/src/ticketing-events.ts`).
 - [x] 3.4 Register in `analytics.module.ts` (`AnalyticsHandlerRegistration`), import `products` exports if needed; confirm no cyclic import.
 - [x] 3.5 Update ADR-0114 `Implementación` to `Parcial (proyección y manejador activos; faltan la carga inicial, las API y el panel)`.
-- [ ] 3.6 (deferred to final verification by user instruction; not run in this slice) Checks: `pnpm --filter api test`, `pnpm --filter api test:e2e` (boot with the new consumer), typecheck, lint, `pnpm check:boundaries`.
+- [x] 3.6 (deferred to final verification by user instruction; not run in this slice) Checks: `pnpm --filter api test`, `pnpm --filter api test:e2e` (boot with the new consumer), typecheck, lint, `pnpm check:boundaries`. Done at final verification: full local run (generate:check, check:boundaries, typecheck, lint, test, test:e2e) and CI run 44009499129 on b2c0eee6 green.
 
 ## Slice 4: Backfill migration (PR 4, `feat/ticket-time-in-status-04-backfill`)
 
@@ -122,7 +122,7 @@ Specs: SI-11 (backfill converges with the live handler), SI-8, SI-9.
 - [x] 4.2 GREEN: create `scripts/<date>-001-ticket-status-facts-backfill.ts` (date set at implementation; target `organization`): load `status_catalogs` map once, keyset page `tickets` by `_id` (`PAGE = 500`), one outbox query per page using index `{ aggregateType, aggregateId, aggregateVersion }`, `bulkWrite` (`ordered: false`) of guarded `$push`, frozen derived-field pipeline.
 - [x] 4.3 Register last in `apps/api/src/shared/infrastructure/migrations/registry.ts`.
 - [x] 4.4 Update ADR-0114 `Implementación` to `Parcial (projection, handler and backfill live; APIs, panel pending)`.
-- [ ] 4.5 Checks: `pnpm --filter api test`, typecheck, lint, `pnpm check:boundaries`. Note in the PR: must ship in the same release as slices 2-3; outbox retention (ADR-0021) must outlive the backfill. (Deferred to final verification by user instruction; the PR note stands.)
+- [x] 4.5 Checks: `pnpm --filter api test`, typecheck, lint, `pnpm check:boundaries`. Note in the PR: must ship in the same release as slices 2-3; outbox retention (ADR-0021) must outlive the backfill. (Deferred to final verification by user instruction; the PR note stands.) Done at final verification: full local run (generate:check, check:boundaries, typecheck, lint, test, test:e2e) and CI run 44009499129 on b2c0eee6 green.
 
 ## Slice 5: Per-product setting (PR 5, `feat/ticket-time-in-status-05-product-setting`)
 
@@ -134,7 +134,7 @@ Specs: TR-5 (per-product minimum role setting), contracts part of TR-7.
 - [x] 5.4 Contracts: create `packages/contracts/src/time-in-status.ts` (`timeInStatusReportSettingsSchema`, `updateTimeInStatusReportSettingsRequestSchema`; interval/ticket/metrics schemas are added in slices 6-7), export from `packages/contracts/src/index.ts`, add the event to `packages/contracts/src/products-events.ts`.
 - [x] 5.5 RED then GREEN: e2e `apps/api/test/time-in-status-report-settings.e2e-spec.ts` for `GET|PUT /v1/products/:productId/time-in-status-report` (PUT by non-admin forbidden, bad role 422); implement routes in `apps/api/src/products/infrastructure/http/products.controller.ts` beside `satisfaction-survey` with `@ApiOk`/`@ApiProblems`; wire in `products.module.ts`.
 - [x] 5.6 Run `pnpm turbo run generate` (regenerates `apps/api/openapi.json`, `packages/sdk/src/generated/*`), then `pnpm turbo run generate:check`; confirm `oasdiff` shows no breaking changes. (generate done, diff is additive only; generate:check and oasdiff deferred to final verification by user instruction.)
-- [ ] 5.7 (deferred to final verification by user instruction) Checks: `pnpm --filter api test`, `pnpm --filter api test:e2e`, typecheck, lint, `pnpm check:boundaries`.
+- [x] 5.7 (deferred to final verification by user instruction) Checks: `pnpm --filter api test`, `pnpm --filter api test:e2e`, typecheck, lint, `pnpm check:boundaries`. Done at final verification: full local run (generate:check, check:boundaries, typecheck, lint, test, test:e2e) and CI run 44009499129 on b2c0eee6 green.
 
 ## Slice 6: Ticket view API (PR 6, `feat/ticket-time-in-status-06-ticket-view-api`)
 
@@ -150,7 +150,7 @@ Specs: TV-1..TV-6, SI-3..SI-8 as seen from the view. Pre-condition: BLOCK-C veri
 - [x] 6.6 Create `analytics/infrastructure/http/ticket-time-in-status.controller.ts` (`GET /v1/tickets/:ticketId/time-in-status`, `AgentAuthGuard`, 401/404/500); wire in `analytics.module.ts` (import `TicketStoreModule`, tokens). (Done: specs live in `__tests__/` folders; the use case builds `TicketAccessPolicy` itself in the factory, it is pure; `businessSecondsBetween` of the metrics is now exported and shared.)
 - [x] 6.7 `pnpm turbo run generate`, `generate:check`, `oasdiff` additive. (generate done: openapi.json +253/-0, SDK +149/-0, additive only; `generate:check` and `oasdiff` deferred to final verification by user instruction.)
 - [x] 6.8 Split-able last commit (move to its own PR 6b `feat/ticket-time-in-status-06b-ticket-view-e2e` if PR 6 exceeds ~400 authored lines): `apps/api/test/time-in-status.e2e-spec.ts` ticket flow open -> transitions -> view, move -> destination shows origin, imported ticket, 404 parity. (Done: 5 tests green; the imported-ticket case is covered by the use case and handler specs, not the e2e, because importing needs the Zendesk fakes and a mailbox.)
-- [ ] 6.9 (deferred to final verification by user instruction; only the focused specs and `time-in-status.e2e-spec.ts` were run) Checks: `pnpm --filter api test`, `pnpm --filter api test:e2e -- time-in-status`, typecheck, lint, `pnpm check:boundaries`.
+- [x] 6.9 (deferred to final verification by user instruction; only the focused specs and `time-in-status.e2e-spec.ts` were run) Checks: `pnpm --filter api test`, `pnpm --filter api test:e2e -- time-in-status`, typecheck, lint, `pnpm check:boundaries`. Done at final verification: full local run (generate:check, check:boundaries, typecheck, lint, test, test:e2e) and CI run 44009499129 on b2c0eee6 green.
 
 ## Slice 7: Report API (PR 7, `feat/ticket-time-in-status-07-report-api`)
 
@@ -165,7 +165,7 @@ Specs: TR-1..TR-4, TR-6 (access policy), TR-7 (contracts, 422 cap).
 - [x] 7.7 E2E: `apps/api/test/time-in-status.e2e-spec.ts` covers report role gating, period, 422 cap (13/13 pass) and OpenAPI additive. Cap fixed at `MAX_TIME_IN_STATUS_FACTS = 4 000` after the benchmark (3.6 s at the cap).
 - [x] 7.8 `pnpm turbo run generate`, `generate:check`, `oasdiff` additive. (generate done: openapi.json +224/-0, SDK +123/-0, additive only; `generate:check` and `oasdiff` deferred to final verification by user instruction.)
 - [x] 7.9 Update ADR-0114 `Implementación` to `Parcial (backend complete; panel pending)`.
-- [ ] 7.10 (deferred to final verification by user instruction; only the focused specs, the benchmark and `time-in-status.e2e-spec.ts` were run) Checks: `pnpm --filter api test`, `pnpm --filter api test:e2e`, typecheck, lint, `pnpm check:boundaries`.
+- [x] 7.10 (deferred to final verification by user instruction; only the focused specs, the benchmark and `time-in-status.e2e-spec.ts` were run) Checks: `pnpm --filter api test`, `pnpm --filter api test:e2e`, typecheck, lint, `pnpm check:boundaries`. Done at final verification: full local run (generate:check, check:boundaries, typecheck, lint, test, test:e2e) and CI run 44009499129 on b2c0eee6 green.
 
 ## Slice 8: Admin ticket section (PR 8, `feat/ticket-time-in-status-08-admin-ticket-section`)
 
@@ -175,7 +175,7 @@ Specs: TV-1, TV-2, TV-4, TV-5 as rendered. Admin may import only `@tasuke/sdk` (
 - [x] 8.2 RED: spec for `apps/admin/app/utils/durations.ts` formatting (seconds to `Xd Yh Zm`, zero, null).
 - [x] 8.3 GREEN: create `apps/admin/app/utils/durations.ts` (create or extend), `apps/admin/app/components/tickets/TicketTimeInStatus.vue`; modify `TicketDetail.vue` to include the section.
 - [x] 8.4 i18n: add `tickets.timeInStatus.*` to `apps/admin/i18n/locales/es.json` (neutral Spanish, no voseo) and `en.json`; no hardcoded copy.
-- [ ] 8.5 Checks: `pnpm --filter admin test`, `pnpm typecheck`, `pnpm lint` (including the SDK-only import rule); manual pass in `pnpm --filter admin dev`. (deferred to final verification)
+- [x] 8.5 Checks: `pnpm --filter admin test`, `pnpm typecheck`, `pnpm lint` (including the SDK-only import rule); manual pass in `pnpm --filter admin dev`. (deferred to final verification) Done at final verification: full local run (generate:check, check:boundaries, typecheck, lint, test, test:e2e) and CI run 44009499129 on b2c0eee6 green. The manual pass in dev was not run; the Playwright ticket specs cover the section.
 
 ## Slice 9: Admin report page, setting control, navigation (PR 9, `feat/ticket-time-in-status-09-admin-report-page`)
 
@@ -185,13 +185,13 @@ Specs: TR-1, TR-5, TR-6 as rendered.
 - [x] 9.2 GREEN: create `apps/admin/app/pages/product/time-in-status.vue` (period picker, max 366 days), `apps/admin/app/components/analytics/TimeInStatusReport.vue`, `TimeInStatusReportSettings.vue`.
 - [x] 9.3 Modify the product navigation component to show the entry when the actor's role reaches the setting.
 - [x] 9.4 i18n: `analytics.timeInStatus.*` and `config.timeInStatusReport.*` in `es.json` and `en.json` (neutral Spanish).
-- [ ] 9.5 Checks: `pnpm --filter admin test`, typecheck, lint; manual pass with `pnpm --filter admin dev` and `pnpm --filter dev-idp dev`. Playwright not required (design); add one smoke only if the admin suite already covers a report page. (deferred to final verification)
+- [x] 9.5 Checks: `pnpm --filter admin test`, typecheck, lint; manual pass with `pnpm --filter admin dev` and `pnpm --filter dev-idp dev`. Playwright not required (design); add one smoke only if the admin suite already covers a report page. (deferred to final verification) Done at final verification: full local run (generate:check, check:boundaries, typecheck, lint, test, test:e2e) and CI run 44009499129 on b2c0eee6 green. The manual pass in dev was not run.
 
 ## Slice 10: Docs closure (PR 10, `feat/ticket-time-in-status-10-docs-closure`)
 
 - [x] 10.1 Set ADR-0114 `Implementación: Completa`; list any deferred item explicitly instead.
 - [x] 10.2 Update Spanish functional docs `docs/03-modelo-de-dominio.md` (glossary: status-entry mark, interval, business hours), `docs/04-*` (API / read model entries) and `docs/08-roadmap.md` (mark delivered); keep domain terms per glossary.
-- [ ] 10.3 Checks: `pnpm lint`; read back links. Then the tracker `feat/ticket-time-in-status` merges to main (user decision; release tag runs CI, no per-change dispatch).
+- [x] 10.3 Checks: `pnpm lint`; read back links. Then the tracker `feat/ticket-time-in-status` merges to main (user decision; release tag runs CI, no per-change dispatch). Done at final verification: full local run (generate:check, check:boundaries, typecheck, lint, test, test:e2e) and CI run 44009499129 on b2c0eee6 green. Tracker PR #23 merged to main.
 
 ---
 
