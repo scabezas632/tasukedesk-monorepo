@@ -235,8 +235,8 @@ export { configureInternalRequestsRequestSchema, internalRequestSettingsSchema, 
 export type { ConfigureInternalRequestsRequest, InternalRequestSettings, OpenInternalRequestRequest, InternalRequestTarget, InternalRequestTargetList, InternalRequestTargetTopic, InternalRequestMessage, TicketDependency, TicketDependencyList, ReplyToInternalRequestRequest, InternalRequestMessageAdded, TicketDependencyOrigin, InternalRequestMetricsQuery, InternalRequestMetrics } from './internal-requests.js';
 export { ticketTimeInStatusSchema, timeInStatusIntervalSchema, timeInStatusMetricsQuerySchema, timeInStatusMetricsSchema, timeInStatusReportSettingsSchema, updateTimeInStatusReportSettingsRequestSchema } from './time-in-status.js';
 export type { TicketTimeInStatus, TimeInStatusInterval, TimeInStatusMetrics, TimeInStatusMetricsQuery, TimeInStatusReportSettings, UpdateTimeInStatusReportSettingsRequest } from './time-in-status.js';
-export { ticketMoveTargetListSchema, ticketMoveTargetSchema, ticketMoveTargetTopicSchema } from './ticket-move-targets.js';
-export type { TicketMoveTarget, TicketMoveTargetList, TicketMoveTargetTopic } from './ticket-move-targets.js';
+export { ticketMoveTargetListSchema, ticketMoveTargetSchema, ticketMoveTargetsQuerySchema, ticketMoveTargetTopicSchema } from './ticket-move-targets.js';
+export type { TicketMoveTarget, TicketMoveTargetList, TicketMoveTargetsQuery, TicketMoveTargetTopic } from './ticket-move-targets.js';
 export { addTopicRequestSchema, customerTopicListSchema, customerTopicSchema, listTopicsQuerySchema, MAX_TOPIC_DEPTH, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema, topicUsagesSchema } from './topics.js';
 export type { AddTopicRequest, CustomerTopic, CustomerTopicList, ListTopicsQuery, MoveTopicRequest, RenameTopicRequest, Topic, TopicCreated, TopicList, TopicUsages } from './topics.js';
 export {

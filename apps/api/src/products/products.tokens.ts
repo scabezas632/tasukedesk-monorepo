@@ -114,3 +114,5 @@ export const PRODUCTS_OWN_COLLECTIONS = Symbol('ProductsOwnCollections');
 /** ADR-0116: the product groups of the organization (the `product_groups` collection) and their repository, which writes their entries in the global directory. */
 export const PRODUCT_GROUP_MODEL = Symbol('ProductGroupModel');
 export const PRODUCT_GROUP_REPOSITORY = Symbol('ProductGroupRepository');
+/** ADR-0116 §13: the current members of a group (`MongoGroupMembershipDirectory`), ticketing's `TicketGroupMembershipDirectory` and the products' `ProductGroupMembershipReader` (the destinations of a move). */
+export const GROUP_MEMBERSHIP_DIRECTORY = Symbol('GroupMembershipDirectory');

@@ -13,6 +13,7 @@ import {
 } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryEmailConversationRepository } from '../../../../test/in-memory/in-memory-email-conversation.repository.js';
+import { InMemoryGroupMembershipDirectory } from '../../../../test/in-memory/in-memory-group-membership.directory.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
@@ -32,6 +33,7 @@ import { TicketNumber } from '../../domain/ticket-number.js';
 import {
   InvalidTicketDataError,
   ProductNotAcceptingTicketsError,
+  ProductNotInTicketGroupError,
   SplitNotAllowedError,
   TicketNotFoundError,
   TicketNotModifiableError,
@@ -59,6 +61,8 @@ const ADA = '00000000-0000-7000-8000-0000000000e1';
 const GRACE = '00000000-0000-7000-8000-0000000000e2';
 const FILE = '00000000-0000-7000-8000-0000000000f1';
 const REASON = 'Canary reason: the customer asks about the other product';
+const GROUP = '00000000-0000-7000-8000-0000000000d1';
+const ALIAS = '00000000-0000-7000-8000-0000000000d3';
 const SECRET_BODY = 'Also, the other app crashes. Call me on +56 9 8765 4321';
 
 const agent = (agentId: string, role: ProductRole, teamIds: readonly string[]): ActorRef => ({
@@ -83,6 +87,7 @@ describe('SplitTicket to another product (ADR-0095 §10)', () => {
   let mailboxes: FakeProductMailboxDirectory;
   let scheduler: InMemoryScheduler;
   let conversations: InMemoryEmailConversationRepository;
+  let groups: InMemoryGroupMembershipDirectory;
   let clock: FakeClock;
   let ids: FakeIdGenerator;
   let contexts: DefaultDomainContextFactory;
@@ -109,6 +114,7 @@ describe('SplitTicket to another product (ADR-0095 §10)', () => {
     mailboxes.connect(TO_PRODUCT);
     scheduler = new InMemoryScheduler(ids);
     conversations = new InMemoryEmailConversationRepository();
+    groups = new InMemoryGroupMembershipDirectory();
     const contacts = new FakeContactDirectory(ids);
     contacts.add({ contactId: JANE, displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null });
     split = new SplitTicket(tickets, messages, new TicketAccessPolicy(), intake, new InMemoryTicketNumberSequence(), contacts, new InMemoryUnitOfWork(), contexts, slaKeeper(new FakeSlaTermsDirectory()), {
@@ -118,6 +124,7 @@ describe('SplitTicket to another product (ADR-0095 §10)', () => {
       attachments,
       scheduler,
       conversations,
+      groups,
     });
 
     const ctx = contexts.create({ actor: customer });
@@ -335,6 +342,43 @@ describe('SplitTicket to another product (ADR-0095 §10)', () => {
       expect(copy?.copiedFrom).toEqual({ number: 'ABC-77', ticketId: null, messageId: null });
       expect(copy?.attachments.map((file) => file.copying)).toEqual([true]);
       expect((await agentView(both, ticketId)).messages.find((message) => message.visibility === 'PUBLIC')?.copiedFrom).toEqual({ number: 'ABC-77', ticketId: originId, messageId: second.id });
+    });
+  });
+
+  describe('a ticket that entered through a product group (ADR-0116 §13)', () => {
+    const entry = { groupId: GROUP, aliasId: ALIAS, aliasLabel: 'Facturación' };
+
+    it('splits into a product that is a member of the ticket\'s group now, and the new ticket inherits the group, the alias and its label', async () => {
+      groups.add(GROUP, FROM_PRODUCT, TO_PRODUCT);
+      await putOrigin(entry);
+      const { ticketId } = expectOk(await run());
+      expect((await ticket(ticketId)).entry).toEqual(entry);
+    });
+
+    it('splits within its own product as today, whatever the group, and the new ticket inherits the group, the alias and its label', async () => {
+      await putOrigin(entry);
+      const { ticketId, number } = expectOk(await run({ productId: FROM_PRODUCT, reason: undefined }));
+      expect(number).toBe('ABC-1');
+      expect((await ticket(ticketId)).entry).toEqual(entry);
+      expect(groups.asked).toEqual([]);
+    });
+
+    it.each([
+      ['a product outside the group', () => groups.add(GROUP, FROM_PRODUCT)],
+      ['a product that left the group', () => { groups.add(GROUP, FROM_PRODUCT, TO_PRODUCT); groups.remove(GROUP, TO_PRODUCT); }],
+    ])('refuses %s with PRODUCT_NOT_IN_TICKET_GROUP, writing nothing', async (_, arrange) => {
+      arrange();
+      await putOrigin(entry);
+      const refused = expectErr(await run(), ProductNotInTicketGroupError);
+      expect(refused.message).not.toContain(TO_PRODUCT);
+      nothingWritten();
+      expect((await ticket(originId)).toSnapshot().messageCount).toBe(1); // untouched: no note of the reason
+    });
+
+    it('asks no group for a ticket that did not enter through one: it splits as today, and the new ticket has no group', async () => {
+      const { ticketId } = expectOk(await run());
+      expect((await ticket(ticketId)).entry).toBeNull();
+      expect(groups.asked).toEqual([]);
     });
   });
 });

@@ -281,6 +281,7 @@ import type {
   TicketList,
   TicketMessageRequest,
   TicketMoveTargetList,
+  TicketMoveTargetsListParams,
   TicketMovedToProduct,
   TicketOpened,
   TicketSearchEngineView,
@@ -7702,17 +7703,24 @@ return tasukeFetch<TicketBulkActionResults>(getTicketBulkActionsApplyUrl(),
 
 
 
-export const getTicketMoveTargetsListUrl = () => {
+export const getTicketMoveTargetsListUrl = (params?: TicketMoveTargetsListParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/v1/ticket-move-targets`
+  return stringifiedParams.length > 0 ? `/v1/ticket-move-targets?${stringifiedParams}` : `/v1/ticket-move-targets`
 }
 
-export const ticketMoveTargetsList = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketMoveTargetList> => {
+export const ticketMoveTargetsList = async (params?: TicketMoveTargetsListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketMoveTargetList> => {
 
-  return tasukeFetch<TicketMoveTargetList>(getTicketMoveTargetsListUrl(),
+  return tasukeFetch<TicketMoveTargetList>(getTicketMoveTargetsListUrl(params),
   {
     ...options,
     method: 'GET'

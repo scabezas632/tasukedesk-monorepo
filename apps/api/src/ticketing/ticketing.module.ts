@@ -74,6 +74,7 @@ import { SwitchableMailboxModeGate } from './infrastructure/delivery/switchable-
 import { SwitchableProductMailboxDirectory } from './infrastructure/delivery/switchable-product-mailbox-directory.js';
 import { MoveTicketToProduct } from './application/move-ticket-to-product.js';
 import type { ProductExistenceDirectory } from './application/ports/product-existence.directory.js';
+import type { TicketGroupMembershipDirectory } from './application/ports/ticket-group-membership.directory.js';
 import type { ProductMailboxDirectory } from './application/ports/product-mailbox.directory.js';
 import { SwitchableReplyChannel } from './infrastructure/delivery/switchable-reply-channel.js';
 import { ReplyDeliveredHandler } from './infrastructure/delivery/reply-delivered.handler.js';
@@ -87,7 +88,7 @@ import { SYSTEM_NOTICE_PROVIDERS } from './system-notices.providers.js';
 import { COMMON_REPLY_PROVIDERS } from './common-replies.providers.js';
 import { SendSystemNotice } from './application/send-system-notice.js';
 import { SendSystemNoticeTaskHandler } from './infrastructure/notices/send-system-notice.task-handler.js';
-import { AGENT_PRODUCT_ACCESS, PRODUCT_EXISTENCE_DIRECTORY, PRODUCT_POLICY_SLA_READER, SIGNATURE_ATTACHMENT_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_PRODUCT_ACTIVITY_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
+import { AGENT_PRODUCT_ACCESS, GROUP_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, PRODUCT_POLICY_SLA_READER, SIGNATURE_ATTACHMENT_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_PRODUCT_ACTIVITY_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
@@ -654,10 +655,11 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         attachments: AttachmentRepository,
         scheduler: Scheduler,
         conversations: EmailConversationRepository,
-      ) => new SplitTicket(tickets, messages, policy, intake, numbers, contacts, uow, contexts, sla, { products, topics, mailboxes, attachments, scheduler, conversations }), // ADR-0095 §10
+        groups: TicketGroupMembershipDirectory,
+      ) => new SplitTicket(tickets, messages, policy, intake, numbers, contacts, uow, contexts, sla, { products, topics, mailboxes, attachments, scheduler, conversations, groups }), // ADR-0095 §10, ADR-0116 §13
       inject: [
         TICKET_REPOSITORY, MESSAGE_REPOSITORY, TicketAccessPolicy, TICKET_INTAKE_DIRECTORY, TICKET_NUMBER_SEQUENCE, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper,
-        PRODUCT_EXISTENCE_DIRECTORY, TICKET_TOPIC_DIRECTORY, PRODUCT_MAILBOX_DIRECTORY, ATTACHMENT_REPOSITORY, SCHEDULER, EMAIL_CONVERSATION_REPOSITORY,
+        PRODUCT_EXISTENCE_DIRECTORY, TICKET_TOPIC_DIRECTORY, PRODUCT_MAILBOX_DIRECTORY, ATTACHMENT_REPOSITORY, SCHEDULER, EMAIL_CONVERSATION_REPOSITORY, GROUP_MEMBERSHIP_DIRECTORY,
       ],
     },
     {
@@ -863,10 +865,11 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         unitOfWork: UnitOfWork,
         contexts: DomainContextFactory,
         sla: TicketSlaKeeper,
-      ) => new MoveTicketToProduct({ tickets, messages, conversations, commonReplies, attachments, access, products, intake, topics, mailboxes, escalations, numbers, scheduler, unitOfWork, contexts, sla }),
+        groups: TicketGroupMembershipDirectory,
+      ) => new MoveTicketToProduct({ tickets, messages, conversations, commonReplies, attachments, access, products, intake, topics, mailboxes, escalations, numbers, scheduler, unitOfWork, contexts, sla, groups }),
       inject: [
         TICKET_REPOSITORY, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, COMMON_REPLY_REPOSITORY, ATTACHMENT_REPOSITORY, TicketAccessPolicy, PRODUCT_EXISTENCE_DIRECTORY, TICKET_INTAKE_DIRECTORY,
-        TICKET_TOPIC_DIRECTORY, PRODUCT_MAILBOX_DIRECTORY, OPEN_ESCALATIONS_READER, TICKET_NUMBER_SEQUENCE, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper,
+        TICKET_TOPIC_DIRECTORY, PRODUCT_MAILBOX_DIRECTORY, OPEN_ESCALATIONS_READER, TICKET_NUMBER_SEQUENCE, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper, GROUP_MEMBERSHIP_DIRECTORY,
       ],
     },
     {

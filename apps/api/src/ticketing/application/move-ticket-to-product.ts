@@ -21,6 +21,7 @@ import { DiscardReason, MessageVisibility, TicketSource, TicketStateType } from 
 import {
   InvalidTicketDataError,
   ProductNotAcceptingTicketsError,
+  ProductNotInTicketGroupError,
   TicketAlreadyExistsError,
   TicketMoveNotAllowedError,
   TicketNotFoundError,
@@ -33,6 +34,7 @@ import type { OpenEscalationsReader } from './ports/open-escalations.reader.js';
 import type { ProductExistenceDirectory } from './ports/product-existence.directory.js';
 import type { ProductIntake, ProductIntakeDirectory } from './ports/product-intake.directory.js';
 import type { ProductMailboxDirectory } from './ports/product-mailbox.directory.js';
+import type { TicketGroupMembershipDirectory } from './ports/ticket-group-membership.directory.js';
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
 import type { TopicDirectory } from './ports/topic.directory.js';
 import { isTriageTicket } from './ticket-access.policy.js';
@@ -73,6 +75,7 @@ export type MoveTicketToProductError =
   | TicketNotMovableError
   | ProductNotFoundError
   | ProductNotAcceptingTicketsError
+  | ProductNotInTicketGroupError
   | TopicNotAvailableError
   | InvalidTicketDataError
   | InvalidMessageDataError
@@ -181,6 +184,8 @@ export interface MoveTicketToProductDeps {
   readonly contexts: DomainContextFactory;
   /** The customer's SLA clocks: the new ticket's start with the destination's policy; the origin's pause as for any discard (ADR-0059 §4). */
   readonly sla: TicketSlaKeeper;
+  /** ADR-0116 §13: a ticket that entered through a group goes only to a current member of that group (`PRODUCT_NOT_IN_TICKET_GROUP`). */
+  readonly groups: TicketGroupMembershipDirectory;
 }
 
 /** What the command says once it was checked on its own, before anything is read. */
@@ -207,7 +212,8 @@ interface Destination {
  *   customer) is refused (`TICKET_MOVE_NOT_ALLOWED`). A ticket in triage is the triage team's to classify (`PENDING_TRIAGE`); nobody else knows it exists.
  * - What (§2): open work only (`movable`), not to its own product, without an open escalation (as origin or linked), without a public reply on its way (SCHEDULED
  *   or SENDING, or held by a common reply being prepared), and an e-mail ticket only to a destination with a connected mailbox. The destination is a product of
- *   the organization (404) that takes tickets; the topic, if given, an active one of it.
+ *   the organization (404) that takes tickets; the topic, if given, an active one of it. A ticket that entered through a product group goes only to a
+ *   current member of that group (`PRODUCT_NOT_IN_TICKET_GROUP`, ADR-0116 §13), and the new ticket keeps its group, alias and label.
  * - The new ticket (§4): `Ticket.openMovedFrom`, with a number of the destination asked AFTER every refusal the use case can make by itself (a lost race still
  *   spends one: ADR-0018 accepts gaps), its clocks started now with the destination's SLA. It takes copies (`Message.copyOf`, no events, no delivery) of the
  *   conversation the customer saw (PUBLIC messages that are not replies, and the replies that were SENT), in order and with their instants, plus the internal notes of
@@ -249,6 +255,7 @@ export class MoveTicketToProduct {
     if (move.productId === origin.productId) return Err(new TicketNotMovableError('SAME_PRODUCT'));
     const movable = origin.movable();
     if (movable.isErr()) return movable;
+    if (!(await isInTicketGroup(this.deps.groups, origin, move.productId))) return Err(new ProductNotInTicketGroupError());
     const destination = await this.destinationOf(move);
     if (destination.isErr()) return destination;
     const thread = await messages.findByTicket(origin.id);
@@ -355,6 +362,15 @@ function checkCommand(command: MoveTicketToProductCommand): Result<CheckedMove, 
   const noteIds = raw.map(canonicalUuid);
   if (noteIds.some((id) => id === undefined)) return Err(new InvalidTicketDataError('noteIds'));
   return Ok({ productId, reason: command.reason, topicId, noteIds: new Set(noteIds as string[]) });
+}
+
+/**
+ * ADR-0116 §13: a ticket that entered through a product group goes only to a product that is a member of THAT group now (not of any group of its product); one
+ * that did not enter through a group goes anywhere, as before. A split into another product asks the same.
+ */
+export async function isInTicketGroup(groups: TicketGroupMembershipDirectory, ticket: Ticket, productId: string): Promise<boolean> {
+  const entry = ticket.entry;
+  return entry === null || groups.isMember(entry.groupId, productId);
 }
 
 /** Only the refusal of the key of a move is retried, and a stale write when the caller named no version of its own. */

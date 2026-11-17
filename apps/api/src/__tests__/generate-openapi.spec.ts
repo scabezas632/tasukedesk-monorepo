@@ -314,7 +314,7 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
       ['/v1/products/{productId}/internal-requests', 'put', 'productsConfigureInternalRequests', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/internal-request-targets', 'get', 'internalRequestTargetsList', '200', 'InternalRequestTargetList', ['401', '403', '500']],
       // ADR-0095 section 2: the products a ticket may be moved to.
-      ['/v1/ticket-move-targets', 'get', 'ticketMoveTargetsList', '200', 'TicketMoveTargetList', ['401', '403', '500']],
+      ['/v1/ticket-move-targets', 'get', 'ticketMoveTargetsList', '200', 'TicketMoveTargetList', ['401', '403', '422', '500']], // ADR-0116 §13: 422 for a groupId that is not an id
       // ADR-0110 §6: the tickets of a product that waited on other products, and for how long.
       ['/v1/products/{productId}/internal-request-metrics', 'get', 'internalRequestMetricsRead', '200', 'InternalRequestMetrics', ['401', '403', '404', '422', '500']],
     ])('documents %s %s as %s: it answers %s (%s) and promises exactly the failures %j, all of them problems', async (path, method, operationId, status, schema, failures) => {

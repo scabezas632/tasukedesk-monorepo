@@ -284,6 +284,7 @@ import {
   TicketNotRestorableError,
   TicketNotMovableError,
   TicketMoveNotAllowedError,
+  ProductNotInTicketGroupError,
   TopicNotAvailableError,
   TransitionNotAllowedError,
   TransitionValidationFailedError,
@@ -529,6 +530,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [MessageNotSplittableError, 422, 'Message not splittable'],
   [TicketDiscardNotAllowedError, 403, 'Ticket discard not allowed'],
   [TicketMoveNotAllowedError, 403, 'Ticket move not allowed'], // ADR-0095 §2
+  [ProductNotInTicketGroupError, 409, 'Product not in ticket group'], // ADR-0116 §13
   [SubjectChangeNotAllowedError, 403, 'Subject change not allowed'],
   [SatisfactionSurveySuppressNotAllowedError, 403, 'Satisfaction survey suppression not allowed'],
   [PriorityChangeNotAllowedError, 403, 'Priority change not allowed'],

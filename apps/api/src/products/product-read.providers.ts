@@ -12,6 +12,7 @@ import { ListCustomerTopics } from './application/list-customer-topics.js';
 import { ListInternalRequestTargets } from './application/list-internal-request-targets.js';
 import { ListTicketMoveTargets } from './application/list-ticket-move-targets.js';
 import type { InternalRequestTargetsReader } from './application/ports/internal-request-targets.reader.js';
+import type { ProductGroupMembershipReader } from './application/ports/product-group-membership.reader.js';
 import type { TicketMoveTargetsReader } from './application/ports/ticket-move-targets.reader.js';
 import { ListTopics } from './application/list-topics.js';
 import { ListWorkflowVersions } from './application/list-workflow-versions.js';
@@ -31,7 +32,7 @@ import type { ProductDoc } from './infrastructure/persistence/product.schema.js'
 import type { TeamDoc } from './infrastructure/persistence/team.schema.js';
 import type { TopicTreeDoc } from './infrastructure/persistence/topic-tree.schema.js';
 import type { WorkflowDoc } from './infrastructure/persistence/workflow.schema.js';
-import { INTERNAL_REQUEST_TARGETS_READER, PRODUCT_MODEL, PRODUCT_READER, TEAM_MODEL, TEAM_READER, TICKET_MOVE_TARGETS_READER, TOPIC_TREE_MODEL, TOPIC_READER, WORKFLOW_MODEL, WORKFLOW_READER } from './products.tokens.js';
+import { GROUP_MEMBERSHIP_DIRECTORY, INTERNAL_REQUEST_TARGETS_READER, PRODUCT_MODEL, PRODUCT_READER, TEAM_MODEL, TEAM_READER, TICKET_MOVE_TARGETS_READER, TOPIC_TREE_MODEL, TOPIC_READER, WORKFLOW_MODEL, WORKFLOW_READER } from './products.tokens.js';
 
 /** The read side of the products context: read ports over their own projections, and the queries that use them (the policy of each decides who reads). */
 export const PRODUCT_READ_PROVIDERS: readonly Provider[] = [
@@ -60,7 +61,11 @@ export const PRODUCT_READ_PROVIDERS: readonly Provider[] = [
       new MongoTicketMoveTargetsReader(new TenantScopedCollection(products, tenants), new TenantScopedCollection(teams, tenants), new TenantScopedCollection(trees, tenants)),
     inject: [PRODUCT_MODEL, TEAM_MODEL, TOPIC_TREE_MODEL, TENANT_CONTEXT],
   },
-  { provide: ListTicketMoveTargets, useFactory: (reader: TicketMoveTargetsReader) => new ListTicketMoveTargets(reader), inject: [TICKET_MOVE_TARGETS_READER] },
+  {
+    provide: ListTicketMoveTargets,
+    useFactory: (reader: TicketMoveTargetsReader, groups: ProductGroupMembershipReader) => new ListTicketMoveTargets(reader, groups), // ADR-0116 §13
+    inject: [TICKET_MOVE_TARGETS_READER, GROUP_MEMBERSHIP_DIRECTORY],
+  },
   {
     provide: ListTopics,
     useFactory: (reader: TopicReader, policy: ProductMemberReadPolicy) => new ListTopics(reader, policy),

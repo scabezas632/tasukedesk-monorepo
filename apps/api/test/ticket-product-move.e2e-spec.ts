@@ -54,6 +54,17 @@ describe('tickets through the app: POST /v1/tickets/:id/product-move', () => {
   // A connected mailbox outlives the world's per-test cleanup: it goes after every test, even one whose assertion failed.
   afterEach(clearMailboxes);
 
+  const GROUP = '00000000-0000-7000-8000-0000000000d1';
+  const ALIAS = '00000000-0000-7000-8000-0000000000d3';
+  /** ADR-0116 §13: the ticket entered through a group whose members are `members` now (the group is seeded as stored: its HTTP routes are another slice's). */
+  const enterThroughGroup = async (ticketId: string, members: readonly string[]): Promise<void> => {
+    const tenantId: unknown = (await w.stored(ticketId))?.['tenantId'];
+    const at = new Date('2026-11-17T09:00:00.000Z');
+    await w.connection.collection('product_groups').insertOne({ _id: toBinary(GROUP) as never, tenantId, version: 1, name: 'Portal Acme', members: members.map(toBinary), aliases: [], createdAt: at, updatedAt: at });
+    await w.connection.collection('tickets').updateOne({ _id: toBinary(ticketId) }, { $set: { groupId: toBinary(GROUP), aliasId: toBinary(ALIAS), aliasLabel: 'Facturación' } });
+  };
+  afterEach(() => w.connection.collection('product_groups').deleteMany({}));
+
   it('discards the origin as MOVED and opens the new ticket in the destination with the public conversation, the chosen note and the reason: 200 with both ids and the number', async () => {
     const fromTicketId = await openTicket();
     const carried = await addNote(fromTicketId);
@@ -232,6 +243,20 @@ describe('tickets through the app: POST /v1/tickets/:id/product-move', () => {
     // Golden rule 2: the customer's view of the origin says nothing of the move nor of the ticket it became.
     const customerView = JSON.stringify((await w.as(w.http.get(`/v1/tickets/${fromTicketId}`), await w.customer()).expect(200)).body);
     expect(customerView).not.toMatch(/movedTo|copiedFrom|origin|BBB-1/);
+  });
+
+  it('moves a ticket that entered through a product group only to a current member of that group: 409 PRODUCT_NOT_IN_TICKET_GROUP otherwise, writing nothing (ADR-0116 §13)', async () => {
+    const ticketId = await openTicket();
+    await enterThroughGroup(ticketId, [w.productA]);
+    const before = await w.stored(ticketId);
+    const res = await move(ticketId, toB()).expect(409);
+    expect(refused(res, w.productB, GROUP)).toMatchObject({ code: 'PRODUCT_NOT_IN_TICKET_GROUP' });
+    expect(await w.stored(ticketId)).toEqual(before);
+    expect(await w.count('tickets', { 'origin.kind': 'MOVE' })).toBe(0);
+
+    await w.connection.collection('product_groups').updateOne({ _id: toBinary(GROUP) }, { $push: { members: toBinary(w.productB) } as never });
+    const { toTicketId } = ticketMovedToProductSchema.parse((await move(ticketId, toB()).expect(200)).body);
+    expect(await w.stored(toTicketId)).toMatchObject({ productId: toBinary(w.productB), groupId: toBinary(GROUP), aliasId: toBinary(ALIAS), aliasLabel: 'Facturación' });
   });
 
   it('records ids only: the reason, the bodies and the numbers are in no event and no audit entry', async () => {

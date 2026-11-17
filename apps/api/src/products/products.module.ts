@@ -68,6 +68,7 @@ import { ProductRoleRevokedHandler } from './infrastructure/messaging/product-ro
 import { MongoProductRepository } from './infrastructure/persistence/mongo-product.repository.js';
 import { MongoTeamRepository } from './infrastructure/persistence/mongo-team.repository.js';
 import { ProductSchema } from './infrastructure/persistence/product.schema.js';
+import { MongoGroupMembershipDirectory } from './infrastructure/persistence/mongo-group-membership.directory.js';
 import type { ProductDoc } from './infrastructure/persistence/product.schema.js';
 import { TeamSchema } from './infrastructure/persistence/team.schema.js';
 import { MongoSignatureAttachmentRepository } from './infrastructure/persistence/mongo-signature-attachment.repository.js';
@@ -129,7 +130,7 @@ import type { CompanyTagAssignments } from './application/ports/company-tag-assi
 import type { ProductReader } from './application/ports/product.reader.js';
 import { ProductsTriageDirectory } from './infrastructure/ticketing-directories.js';
 import { PRODUCT_READER, TICKET_TRIAGE_DIRECTORY } from './products.tokens.js';
-import { PRODUCT_GROUP_MODEL, PRODUCT_GROUP_REPOSITORY } from './products.tokens.js';
+import { GROUP_MEMBERSHIP_DIRECTORY, PRODUCT_GROUP_MODEL, PRODUCT_GROUP_REPOSITORY } from './products.tokens.js';
 import { MongoProductGroupRepository } from './infrastructure/persistence/mongo-product-group.repository.js';
 import { ProductGroupSchema } from './infrastructure/persistence/product-group.schema.js';
 import type { ProductGroupDoc } from './infrastructure/persistence/product-group.schema.js';
@@ -296,6 +297,12 @@ class ProductsHandlerRegistration implements OnModuleInit {
     // a topic come from their store modules (`TOPIC_CANNED_RESPONSE_REFERENCES`, `TOPIC_AUTOMATION_RULE_REFERENCES`).
     { provide: TOPIC_TICKET_USAGE_READER, useExisting: TICKET_TOPIC_USAGE_READER },
     { provide: TEAM_MEMBERSHIP_DIRECTORY, useFactory: (teams: TeamRepository) => new TeamMembershipDirectory(teams), inject: [TEAM_REPOSITORY] },
+    // ADR-0116 §13: the current members of a group, for the destinations of a ticket that entered through it (ticketing's move and split, and their list).
+    {
+      provide: GROUP_MEMBERSHIP_DIRECTORY,
+      useFactory: (model: Model<ProductGroupDoc>, tenants: TenantContext) => new MongoGroupMembershipDirectory(new TenantScopedCollection(model, tenants)),
+      inject: [PRODUCT_GROUP_MODEL, TENANT_CONTEXT],
+    },
     { provide: PRODUCT_EXISTENCE_DIRECTORY, useFactory: (products: ProductRepository) => new ProductExistenceDirectory(products), inject: [PRODUCT_REPOSITORY] },
     {
       provide: CUSTOMER_IDENTITY_DIRECTORY,
@@ -429,7 +436,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
     ...WIDGET_LOGO_EXPORTS,
     ...PRODUCT_DELETION_EXPORTS,
     CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, RenameProduct, RenameTeam, DeactivateProduct, ReactivateProduct,
-    TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_EXPIRY_PREVIEW, SIGNATURE_FILES_IN_USE_READER, PRODUCT_WIDGET_APPEARANCES,
+    TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, GROUP_MEMBERSHIP_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_EXPIRY_PREVIEW, SIGNATURE_FILES_IN_USE_READER, PRODUCT_WIDGET_APPEARANCES,
     TICKET_INTAKE_DIRECTORY, TICKET_PRODUCT_ACTIVITY_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,
     ...PRODUCT_CONFIGURATION_EXPORTS,
     ...PRODUCT_READ_EXPORTS,

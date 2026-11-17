@@ -178,6 +178,17 @@ export class TicketMoveNotAllowedError extends DomainError {
   }
 }
 
+/**
+ * ADR-0116 §13: a ticket that entered through a product group is moved, or split into another product, only to a product that is a member of THAT group now.
+ * Neither the group nor the destination is named: a product that left the group, or is in another group of the origin's product, is refused alike.
+ */
+export class ProductNotInTicketGroupError extends DomainError {
+  readonly code = 'PRODUCT_NOT_IN_TICKET_GROUP';
+  constructor() {
+    super('The ticket entered through a product group and may only go to a product of that group');
+  }
+}
+
 /** An agent splits a ticket they may add an internal note to (ADR-0035 section 5): the customer who owns it knows it exists, so they are refused instead of told "not found". */
 export class SplitNotAllowedError extends DomainError {
   readonly code = 'SPLIT_NOT_ALLOWED';

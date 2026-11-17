@@ -20,3 +20,10 @@ export type TicketMoveTarget = z.infer<typeof ticketMoveTargetSchema>;
  */
 export const ticketMoveTargetListSchema = z.object({ items: z.array(ticketMoveTargetSchema) }).meta({ id: 'TicketMoveTargetList' });
 export type TicketMoveTargetList = z.infer<typeof ticketMoveTargetListSchema>;
+
+/**
+ * The query of `GET /v1/ticket-move-targets` (ADR-0116 §13): with the `groupId` of a ticket that entered through a product group, only the products that are
+ * members of that group now; without it, every product that takes tickets.
+ */
+export const ticketMoveTargetsQuerySchema = z.strictObject({ groupId: id.optional() }); // no component of its own: the document expands the properties of a query schema into the parameters
+export type TicketMoveTargetsQuery = z.infer<typeof ticketMoveTargetsQuerySchema>;
