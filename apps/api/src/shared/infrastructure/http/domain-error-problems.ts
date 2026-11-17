@@ -162,6 +162,7 @@ import {
   WidgetLogoTooLargeError,
   InvalidProductDataError,
   ProductAdministrationNotAllowedError,
+  ProductHasTicketsError,
   ProductNotFoundError,
   ProductOwnerUnavailableError,
   ProductPrefixTakenError,
@@ -394,6 +395,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [SatisfactionReasonRemovalNotAllowedError, 422, 'Satisfaction reason removal not allowed'],
   [CustomerIssuerTakenError, 409, 'Customer issuer taken'],
   [ProductPrefixTakenError, 409, 'Product prefix taken'],
+  [ProductHasTicketsError, 409, 'Product has tickets'],
   [ProductOwnerUnavailableError, 409, 'Product owner unavailable'],
   // ADR-0030: only the seeder of the default tenant creates tenants today; the operator API will answer these.
   [InvalidTenantDataError, 422, 'Invalid tenant data'],

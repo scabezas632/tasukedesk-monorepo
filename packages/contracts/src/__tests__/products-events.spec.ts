@@ -14,6 +14,8 @@ const valid = {
   // ADR-0114 §4: which product stopped or resumed taking tickets, ids only.
   'products.product-deactivated': { productId: ID },
   'products.product-reactivated': { productId: ID },
+  // ADR-0114 §3: which product was deleted for good, ids only.
+  'products.product-deleted': { productId: ID },
   'products.team-created': { teamId: TEAM, productId: ID, level: 1 },
   'products.team-level-changed': { teamId: TEAM, productId: ID, from: 2, to: 1 },
   'products.team-renamed': { teamId: TEAM, productId: ID },

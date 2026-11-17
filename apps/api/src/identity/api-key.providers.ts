@@ -30,6 +30,8 @@ import { GLOBAL_DIRECTORY } from '../shared/infrastructure/directory/directory.t
 import type { GlobalDirectory } from '../shared/infrastructure/directory/global-directory.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import { MongoApiKeyReader } from './infrastructure/persistence/mongo-api-key.reader.js';
+import { ApiKeyProductEraser } from './infrastructure/persistence/api-key-product-eraser.js';
+import { productEraserRegistration } from '../products/product-erasure.module.js';
 import { MongoApiKeyRepository } from './infrastructure/persistence/mongo-api-key.repository.js';
 
 /** What the identity module provides for service API keys, kept out of the module to keep it readable. */
@@ -42,6 +44,12 @@ export const API_KEY_PROVIDERS: readonly Provider[] = [
     inject: [API_KEY_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT, GLOBAL_DIRECTORY],
   },
   { provide: API_KEY_SECRETS, useFactory: () => new CryptoApiKeySecrets() },
+  // ADR-0114 §3: a deleted product takes its keys with it, and their directory entries.
+  productEraserRegistration(
+    'identity.api-keys',
+    (model: Model<ApiKeyDoc>, tenants: TenantContext, directory: GlobalDirectory) => new ApiKeyProductEraser(new TenantScopedCollection(model, tenants), directory),
+    [API_KEY_MODEL, TENANT_CONTEXT, GLOBAL_DIRECTORY],
+  ),
   { provide: ApiKeyAdministrationPolicy, useFactory: () => new ApiKeyAdministrationPolicy() },
   {
     provide: CreateApiKey,

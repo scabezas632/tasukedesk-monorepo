@@ -101,3 +101,13 @@ export const WIDGET_LOGO_NORMALIZER = Symbol('WidgetLogoNormalizer');
 export const WIDGET_LOGO_RATE_LIMITER = Symbol('WidgetLogoRateLimiter');
 /** `WidgetLogoUrls` (ADR-0107 §21): the public URL of a logo, on the API's public URL. */
 export const WIDGET_LOGO_URLS = Symbol('WidgetLogoUrls');
+/** `ProductDataErasers` (ADR-0114 §3): every context's eraser of a deleted product's data, from `ProductErasureModule`. */
+export const PRODUCT_DATA_ERASERS = Symbol('ProductDataErasers');
+/** `ProductTicketUsageReader` (ADR-0114 §3): implemented by the ticketing context (`TicketProductUsageReader`, from its `TicketStoreModule`). */
+export const PRODUCT_TICKET_USAGE_READER = Symbol('ProductTicketUsageReader');
+/** `ProductEscalationUsageReader` (ADR-0114 §3): implemented by the escalations context (`EscalationProductUsageReader`, from its `EscalationStoreModule`). */
+export const PRODUCT_ESCALATION_USAGE_READER = Symbol('ProductEscalationUsageReader');
+/** `ProductMemberReader` (ADR-0114 §3): implemented by the identity context (`AgentProductMembers`, from its `AgentStoreModule`). */
+export const PRODUCT_MEMBER_READER = Symbol('ProductMemberReader');
+/** `ProductsOwnCollections` (ADR-0114 §3): the products context's collections of a product, for its eraser (registered by `ProductsHttpModule`). */
+export const PRODUCTS_OWN_COLLECTIONS = Symbol('ProductsOwnCollections');

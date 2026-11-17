@@ -1,4 +1,6 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
+import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
+import { supportMailboxProductEraser } from './infrastructure/persistence/support-mailbox-product-eraser.js';
 import { NOOP_METRICS } from '../shared/application/metrics.js';
 import type { Metrics } from '../shared/application/metrics.js';
 import { METRICS } from '../shared/infrastructure/metrics/metrics.tokens.js';
@@ -142,9 +144,11 @@ class EmailEventRegistration implements OnModuleInit {
  * port. The installation's OAuth client and Google's endpoints come from `GMAIL_*` (`gmail.config.ts`).
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, SchedulingModule, IdentityModule, ProductsModule, TicketingModule, ConfigModule.forFeature(gmailConfig), ConfigModule.forFeature(tenancyConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, SchedulingModule, IdentityModule, ProductsModule, ProductErasureModule, TicketingModule, ConfigModule.forFeature(gmailConfig), ConfigModule.forFeature(tenancyConfig)],
   controllers: [MailboxesController],
   providers: [
+    // ADR-0114 §3: a deleted product takes its support mailboxes with it.
+    productEraserRegistration('email', (tenants: TenantContext, mailboxes: Model<object>) => supportMailboxProductEraser(new TenantScopedCollection(mailboxes, tenants)), [TENANT_CONTEXT, SUPPORT_MAILBOX_MODEL]),
     AgentAuthGuard,
     EmailEventRegistration,
     { provide: SUPPORT_MAILBOX_MODEL, useFactory: (models: TenantModels) => models.model<SupportMailboxDoc>('SupportMailbox', SupportMailboxSchema), inject: [TENANT_MODELS] },

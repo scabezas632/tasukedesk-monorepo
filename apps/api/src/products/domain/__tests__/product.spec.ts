@@ -66,6 +66,20 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
     });
   });
 
+  describe('delete (ADR-0114 §3)', () => {
+    it('marks the product deleted once, recording the product id only', () => {
+      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
+      product.acknowledgeEvents(product.peekEvents());
+      expect(product.isDeleted).toBe(false);
+      product.delete(ctx);
+      product.delete(ctx);
+      expect(product.isDeleted).toBe(true);
+      expect(product.peekEvents().map((e) => [e.type, e.payload, e.productId, e.aggregateType, e.actor])).toEqual([
+        ['products.product-deleted', { productId: product.id }, product.id, 'Product', { type: 'AGENT', id: ADMIN }],
+      ]);
+    });
+  });
+
   describe('deactivate and reactivate (ADR-0114 §4)', () => {
     const aProduct = (): Product => {
       const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));

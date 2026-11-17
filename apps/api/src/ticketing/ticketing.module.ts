@@ -1,4 +1,6 @@
 import { NOOP_METRICS } from '../shared/application/metrics.js';
+import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
+import { commonReplyProductEraser } from './infrastructure/persistence/common-reply-product-eraser.js';
 import { withTimeLimit } from '../shared/application/metrics.js';
 import type { Metrics } from '../shared/application/metrics.js';
 import { METRICS } from '../shared/infrastructure/metrics/metrics.tokens.js';
@@ -209,7 +211,7 @@ import type { TicketSearch } from './application/ports/ticket-search.js';
 import { SearchTickets } from './application/search-tickets.js';
 import { TicketSearchSettingSchema } from './infrastructure/persistence/ticket-search-settings.schema.js';
 import type { TicketSearchSettingDoc } from './infrastructure/persistence/ticket-search-settings.schema.js';
-import { CUSTOMER_UPLOAD_RATE_LIMITER } from './ticketing.tokens.js';
+import { COMMON_REPLY_MODEL, CUSTOMER_UPLOAD_RATE_LIMITER } from './ticketing.tokens.js';
 import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, COMMON_REPLY_REPOSITORY, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, MAILBOX_MODE_GATE, PRODUCT_MAILBOX_DIRECTORY, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY, RELATED_TICKETS_DEPS, TICKET_DEPENDENCY_MODEL, TICKET_DEPENDENCY_REPOSITORY, TICKET_REQUESTER_AGENT_DIRECTORY, OPEN_INTERNAL_REQUEST_DEPS, TICKET_DEPENDENCY_READ_DEPS, TICKET_SEARCH_SETTINGS_MODEL, TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, TEXT_TICKET_SEARCH, ATLAS_TICKET_SEARCH, TICKET_AUTOMATION_LIMIT_READER, TICKET_SPLITS_READER } from './ticketing.tokens.js';
 import { TicketActivityHandler } from './infrastructure/messaging/ticket-activity.handler.js';
 import { TicketCompanyDomainHandler } from './infrastructure/messaging/ticket-company-domain.handler.js';
@@ -356,9 +358,11 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
  * controller and the two that choose between mechanisms (`ServiceOrContactGuard`, `ContactOrAgentGuard`) inject them.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, AutomationRuleStoreModule, NotificationsModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(customerUploadsConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ProductErasureModule, ContactsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, AutomationRuleStoreModule, NotificationsModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(customerUploadsConfig)],
   controllers: [TicketsController, MyTicketsController, MyAttachmentsController, RepliesController, AttachmentsController, TriageController, RelatedTicketsController, InternalRequestsController, CommonRepliesController, TicketBulkActionsController, TicketSearchEngineController],
   providers: [
+    // ADR-0114 §3: a deleted product takes its common replies with it (none without tickets).
+    productEraserRegistration('ticketing.common-replies', (tenants: TenantContext, replies: Model<object>) => commonReplyProductEraser(new TenantScopedCollection(replies, tenants)), [TENANT_CONTEXT, COMMON_REPLY_MODEL]),
     // The history of each ticket (ADR-0067 §6).
     { provide: TICKET_ACTIVITY_MODEL, useFactory: (models: TenantModels) => models.model<TicketActivityDoc>('TicketActivity', TicketActivitySchema), inject: [TENANT_MODELS] },
     {

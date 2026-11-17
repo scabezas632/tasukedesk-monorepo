@@ -21,6 +21,8 @@ import { EscalationSchema } from './infrastructure/persistence/escalation.schema
 import type { EscalationDoc } from './infrastructure/persistence/escalation.schema.js';
 import { MongoEscalationRepository } from './infrastructure/persistence/mongo-escalation.repository.js';
 import { MongoEscalationTicketReader } from './infrastructure/persistence/mongo-escalation-ticket.reader.js';
+import { EscalationProductUsageReader } from './infrastructure/persistence/escalation-product-usage.reader.js';
+import { PRODUCT_ESCALATION_USAGE_READER } from '../products/products.tokens.js';
 
 /** Registers the payload contract of every escalations event before the dispatcher starts (ADR-0021): an event without one is refused by the outbox mapper. */
 @Injectable()
@@ -55,8 +57,14 @@ class EscalationEventRegistration implements OnModuleInit {
       useFactory: (escalations: EscalationRepository) => new ReadableEscalationsOfTicket(escalations, new EscalationPolicy()),
       inject: [ESCALATION_REPOSITORY],
     },
+    // Implements the products port `ProductEscalationUsageReader`: a product an escalation relates is not deleted (ADR-0114 §3).
+    {
+      provide: PRODUCT_ESCALATION_USAGE_READER,
+      useFactory: (model: Model<EscalationDoc>, tenants: TenantContext) => new EscalationProductUsageReader(new TenantScopedCollection(model, tenants)),
+      inject: [ESCALATION_MODEL, TENANT_CONTEXT],
+    },
     EscalationEventRegistration,
   ],
-  exports: [ESCALATION_MODEL, ESCALATION_REPOSITORY, ESCALATION_TICKET_READER, ESCALATION_READ_ACCESS],
+  exports: [ESCALATION_MODEL, ESCALATION_REPOSITORY, ESCALATION_TICKET_READER, ESCALATION_READ_ACCESS, PRODUCT_ESCALATION_USAGE_READER],
 })
 export class EscalationStoreModule {}

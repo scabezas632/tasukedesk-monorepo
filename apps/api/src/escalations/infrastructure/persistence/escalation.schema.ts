@@ -191,6 +191,8 @@ EscalationSchema.index({ tenantId: 1, 'windows.contactId': 1 });
 EscalationSchema.index({ tenantId: 1, 'windows.companyId': 1 });
 // ADR-0059 §3: the open escalations of a product, in id order, whose level clocks a change of its calendar rebases (a cursor walk).
 EscalationSchema.index({ tenantId: 1, productId: 1, state: 1, _id: 1 });
+// ADR-0114 §3: whether an escalation, of any product's ticket, ever reached a team of a product being deleted (any leg, so the current team too).
+EscalationSchema.index({ tenantId: 1, 'legs.teamId': 1 });
 // ADR-0065 §3: the escalations an agent took on any leg (multikey), in id order, which a deactivation walks to release them. The state is a residual filter:
 // an agent takes few.
 EscalationSchema.index({ tenantId: 1, 'legs.takenBy': 1, _id: 1 });

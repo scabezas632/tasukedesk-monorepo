@@ -13,6 +13,9 @@ import { productsEventSchemas, productsStatusEventSchemas, productsTagEventSchem
 import type { Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { AgentStoreModule } from '../identity/agent-store.module.js';
+import { EscalationStoreModule } from '../escalations/escalation-store.module.js';
+import { ProductErasureModule } from './product-erasure.module.js';
+import { PRODUCT_DELETION_EXPORTS, PRODUCT_DELETION_PROVIDERS } from './product-deletion.providers.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { AutomationRuleStoreModule } from '../automations/automation-rule-store.module.js';
 import { CannedResponseStoreModule } from '../canned-responses/canned-response-store.module.js';
@@ -168,7 +171,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
  */
 @Module({
   // ConfigModule: the attachments' store choice, which the widget logos follow (ADR-0107 §21)
-  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, TicketStoreModule, CannedResponseStoreModule, AutomationRuleStoreModule, WidgetAppearanceSettingsModule, ConfigModule.forFeature(attachmentsConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, TicketStoreModule, EscalationStoreModule, ProductErasureModule, CannedResponseStoreModule, AutomationRuleStoreModule, WidgetAppearanceSettingsModule, ConfigModule.forFeature(attachmentsConfig)],
   providers: [
     { provide: PRODUCT_MODEL, useFactory: (models: TenantModels) => models.model<ProductDoc>('Product', ProductSchema), inject: [TENANT_MODELS] },
     { provide: TEAM_MODEL, useFactory: (models: TenantModels) => models.model<TeamDoc>('Team', TeamSchema), inject: [TENANT_MODELS] },
@@ -344,6 +347,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
       useFactory: (products: ProductReader, readiness: ProductReadiness) => new ProductsTriageDirectory(products, readiness),
       inject: [PRODUCT_READER, ProductReadiness],
     },
+    ...PRODUCT_DELETION_PROVIDERS, // ADR-0114 §3: deleting a product and reading its usages
     ...WIDGET_LOGO_PROVIDERS, // ADR-0107 §21: the logos of both levels, their store and their public read
     ProductsEventRegistration,
     ProductsHandlerRegistration,
@@ -351,6 +355,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
   exports: [
     GetPublicWidgetAppearance,
     ...WIDGET_LOGO_EXPORTS,
+    ...PRODUCT_DELETION_EXPORTS,
     CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, RenameProduct, RenameTeam, DeactivateProduct, ReactivateProduct,
     TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_EXPIRY_PREVIEW, SIGNATURE_FILES_IN_USE_READER, PRODUCT_WIDGET_APPEARANCES,
     TICKET_INTAKE_DIRECTORY, TICKET_PRODUCT_ACTIVITY_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,

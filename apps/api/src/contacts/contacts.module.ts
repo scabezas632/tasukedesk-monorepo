@@ -22,6 +22,8 @@ import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY, ID_GENERATOR } from '../shared/shared.tokens.js';
 import type { Clock } from '../shared/kernel/clock.js';
 import { ProductsModule } from '../products/products.module.js';
+import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
+import { ContactProductEraser } from './infrastructure/persistence/contact-product-eraser.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TICKET_CONTACT_PRESENCE_READER } from '../ticketing/ticketing.tokens.js';
 import type { ContactTicketPresenceReader } from './application/ports/contact-ticket-presence.reader.js';
@@ -140,8 +142,10 @@ class ContactsHandlerRegistration implements OnModuleInit {
  * this one, which exports what it injects.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, ProductsModule, TicketStoreModule],
+  imports: [MongoModule, EventingModule, SharedModule, ProductsModule, TicketStoreModule, ProductErasureModule],
   providers: [
+    // ADR-0114 §3: a deleted product takes the contacts only it knows, and leaves the others.
+    productEraserRegistration('contacts', (tenants: TenantContext, contacts: Model<ContactDoc>) => new ContactProductEraser(new TenantScopedCollection(contacts, tenants)), [TENANT_CONTEXT, CONTACT_MODEL]),
     { provide: COMPANY_MODEL, useFactory: (models: TenantModels) => models.model<CompanyDoc>('Company', CompanySchema), inject: [TENANT_MODELS] },
     { provide: CONTACT_MODEL, useFactory: (models: TenantModels) => models.model<ContactDoc>('Contact', ContactSchema), inject: [TENANT_MODELS] },
     {

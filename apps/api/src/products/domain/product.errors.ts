@@ -40,6 +40,14 @@ export class CustomerIssuerTakenError extends DomainError {
   }
 }
 
+/** ADR-0114 §1, §3: some ticket has the product (any state), or some escalation reaches one of its teams: it is deactivated instead of deleted. */
+export class ProductHasTicketsError extends DomainError {
+  readonly code = 'PRODUCT_HAS_TICKETS';
+  constructor() {
+    super('Some ticket or escalation relates the product');
+  }
+}
+
 /** Prefixes are unique across products (ADR-0018). Raised by the repository, whose unique index is the only race-free check. */
 export class ProductPrefixTakenError extends DomainError {
   readonly code = 'PRODUCT_PREFIX_TAKEN';

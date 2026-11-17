@@ -24,6 +24,7 @@ import { productRepositoryContract } from './product.repository.contract.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID, inTenant, scoped, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 import { testDirectory } from '../../../../../test/support/directory.js';
 import type { DirectoryModels } from '../../../../shared/infrastructure/directory/directory.schema.js';
+import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { Err } from '../../../../shared/kernel/result.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 
@@ -60,6 +61,24 @@ describe('MongoProductRepository', () => {
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()); // one id sequence: two products never share an id
   const system = () => contextOfCurrentTenant(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
   const aProduct = (prefix: string, name = 'iBuilder'): Product => expectOk(Product.create({ name, prefix, timeZone: 'America/Santiago' }, system()));
+
+  it('removes a deleted product and its directory entry with its event, in its tenant only, refusing a stale one (ADR-0114 §3)', async () => {
+    await reset();
+    const kept = aProduct('KEP');
+    expectOk(await repository.save(kept));
+    expectOk(await repository.save(aProduct('IBU')));
+    const product = (await repository.findByPrefix('IBU')).unwrap();
+    const stale = (await repository.findById(product.id)).unwrap();
+    product.delete(system());
+    expectOk(await repository.save(product));
+    expect((await repository.findById(product.id)).isNone()).toBe(true);
+    expect(await directory.products.countDocuments({ _id: toBinary(product.id) })).toBe(0);
+    expect((await repository.findById(kept.id)).isSome()).toBe(true);
+    expect(await directory.products.countDocuments({ _id: toBinary(kept.id) })).toBe(1);
+    expect((await outbox.find({ type: 'products.product-deleted' }).lean()).map((r) => [fromBinary(r.aggregateId), r.payload])).toEqual([[product.id, { productId: product.id }]]);
+    stale.delete(system());
+    expectErr(await repository.save(stale), ConcurrencyError);
+  });
 
   it('writes the event with the aggregate, validated against the products contracts, without the name', async () => {
     await reset();

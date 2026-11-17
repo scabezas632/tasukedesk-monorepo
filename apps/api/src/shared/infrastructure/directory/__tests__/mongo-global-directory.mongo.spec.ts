@@ -132,6 +132,37 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
     });
   });
 
+  describe('forgetting a deleted product and its keys (ADR-0114 §3)', () => {
+    it('removes the entry of the product and its issuer in this tenant only, leaving every other product as it was', async () => {
+      await inA(() => directory.recordProduct(product(PRODUCT_A, ISSUER)));
+      await inA(() => directory.recordProduct(product(PRODUCT_A2, 'https://auth.a2.example.com')));
+      await inB(() => directory.recordProduct(product(PRODUCT_B, 'https://auth.b.example.com')));
+      await inB(() => directory.forgetProduct(PRODUCT_A)); // another tenant cannot forget it
+      expect((await directory.tenantOfProduct(PRODUCT_A)).isSome()).toBe(true);
+      await inA(() => directory.forgetProduct(PRODUCT_A));
+      expect((await directory.tenantOfProduct(PRODUCT_A)).isNone()).toBe(true);
+      expect(await models.customerIssuers.countDocuments({ _id: ISSUER })).toBe(0);
+      expect((await directory.tenantOfProduct(PRODUCT_A2)).unwrap()).toBe(TEST_TENANT_ID);
+      expect((await directory.tenantOfProduct(PRODUCT_B)).unwrap()).toBe(OTHER_TENANT_ID);
+      expect(await models.customerIssuers.countDocuments({})).toBe(2);
+    });
+
+    it('removes the API keys whose hashes it is given in this tenant only', async () => {
+      const other = 'cd'.repeat(32);
+      await inA(() => directory.recordApiKey({ apiKeyId: KEY_A, secretHash: HASH }));
+      await inB(() => directory.recordApiKey({ apiKeyId: KEY_A, secretHash: other }));
+      await inA(() => directory.forgetApiKeys([HASH, other]));
+      expect((await directory.tenantOfApiKey(HASH)).isNone()).toBe(true);
+      expect((await directory.tenantOfApiKey(other)).unwrap()).toBe(OTHER_TENANT_ID);
+    });
+
+    it('forgets nothing when the unit of work it joined rolls back', async () => {
+      await inA(() => directory.recordProduct(product(PRODUCT_A, ISSUER)));
+      await inA(() => rolledBack(() => directory.forgetProduct(PRODUCT_A)));
+      expect((await directory.tenantOfProduct(PRODUCT_A)).unwrap()).toBe(TEST_TENANT_ID);
+    });
+  });
+
   describe('agent identities (Q1: unique per tenant)', () => {
     const identities = async (): Promise<unknown[]> =>
       (await models.agentIdentities.find().sort({ _id: 1 }).lean()).map(({ provider, subject, tenantId, agentId }) => ({ provider, subject, tenantId: fromBinary(tenantId), agentId: fromBinary(agentId) }));

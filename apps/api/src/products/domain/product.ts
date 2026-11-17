@@ -108,6 +108,7 @@ export const PRODUCT_CREATED = 'products.product-created';
 export const PRODUCT_RENAMED = 'products.product-renamed';
 export const PRODUCT_DEACTIVATED = 'products.product-deactivated';
 export const PRODUCT_REACTIVATED = 'products.product-reactivated';
+export const PRODUCT_DELETED = 'products.product-deleted';
 export const CUSTOMER_IDENTITY_CONFIGURED = 'products.customer-identity-configured';
 export const REPLY_SETTINGS_CONFIGURED = 'products.reply-settings-configured';
 export const ACKNOWLEDGEMENT_CONFIGURED = 'products.acknowledgement-configured';
@@ -140,6 +141,8 @@ const parseProductName = (raw: string): string | undefined => {
  * (ADR-0023) is configuration of the product: replacing it is allowed any time and the change is recorded without its content.
  */
 export class Product extends AggregateRoot<string> {
+  private deleted = false;
+
   private constructor(private state: ProductSnapshot) {
     super(state.id, state.version);
   }
@@ -228,6 +231,17 @@ export class Product extends AggregateRoot<string> {
   /** ADR-0114 §4: an inactive product takes tickets again, with the configuration it had. Idempotent; the event carries the id only. */
   reactivate(ctx: DomainContext): void {
     this.setActive(true, PRODUCT_REACTIVATED, ctx);
+  }
+
+  /** ADR-0114 §3: the definitive delete, decided by `DeleteProduct` (no ticket relates the product). The repository removes it on save. Idempotent; the event carries the id only. */
+  delete(ctx: DomainContext): void {
+    if (this.deleted) return;
+    this.deleted = true;
+    this.record(eventOf(PRODUCT_DELETED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
+  }
+
+  get isDeleted(): boolean {
+    return this.deleted;
   }
 
   private setActive(active: boolean, eventType: string, ctx: DomainContext): void {

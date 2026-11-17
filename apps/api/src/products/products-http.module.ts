@@ -26,6 +26,11 @@ import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/ev
 import { EVENT_HANDLER_REGISTRY, EVENT_RECORDER } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import { METRICS } from '../shared/infrastructure/metrics/metrics.tokens.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
+import { ProductErasureModule, productEraserRegistration } from './product-erasure.module.js';
+import { ProductsProductEraser } from './infrastructure/persistence/products-product-eraser.js';
+import type { ProductsOwnCollections } from './infrastructure/persistence/products-product-eraser.js';
+import type { WidgetLogoStore } from './application/ports/widget-logos.js';
+import { PRODUCTS_OWN_COLLECTIONS, WIDGET_LOGO_STORE } from './products.tokens.js';
 import type { ScheduledTaskHandlerRegistry } from '../shared/infrastructure/scheduling/scheduled-task-handler-registry.js';
 import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
 import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULER } from '../shared/infrastructure/scheduling/scheduling.tokens.js';
@@ -116,9 +121,15 @@ class SignatureFileExpiryRegistration implements OnModuleInit {
 @Module({
   // ContactsModule: the customer guard of `MyTopicsController` and the company registry; TicketingModule: the attachment store and the scanner of the signature's files
   // SchedulingModule, EventingModule: the purge of the detached signature files, its task and its audit event
-  imports: [IdentityModule, ProductsModule, AnalyticsModule, ContactsModule, TicketingModule, MongoModule, SharedModule, SchedulingModule, EventingModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
+  imports: [IdentityModule, ProductsModule, ProductErasureModule, AnalyticsModule, ContactsModule, TicketingModule, MongoModule, SharedModule, SchedulingModule, EventingModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
   controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, InternalRequestTargetsController, TicketMoveTargetsController, SlaPoliciesController, SignatureAttachmentsController, TagsController, CompanyTagsController, PublicWidgetAppearanceController, ProductWidgetLogosController, PublicWidgetLogoController],
   providers: [
+    // ADR-0114 §3: what a deleted product takes with it in this context. Registered here, not in ProductsModule, because the signature file store is bound here.
+    productEraserRegistration(
+      'products',
+      (docs: ProductsOwnCollections, widgetLogos: WidgetLogoStore, signatureFiles: SignatureFileStore) => new ProductsProductEraser(docs, { widgetLogos, signatureFiles, logger: new NestAppLogger(ProductsProductEraser.name) }),
+      [PRODUCTS_OWN_COLLECTIONS, WIDGET_LOGO_STORE, SIGNATURE_FILE_STORE],
+    ),
     { provide: WIDGET_APPEARANCE_RATE_LIMITER, useFactory: (clock: Clock): RateLimiter => new InMemoryRateLimiter(clock, WIDGET_APPEARANCE_RATE_LIMIT), inject: [CLOCK] },
     WidgetAppearanceAddressGuard,
     { provide: WIDGET_LOGO_RATE_LIMITER, useFactory: (clock: Clock): RateLimiter => new InMemoryRateLimiter(clock, WIDGET_LOGO_RATE_LIMIT), inject: [CLOCK] },

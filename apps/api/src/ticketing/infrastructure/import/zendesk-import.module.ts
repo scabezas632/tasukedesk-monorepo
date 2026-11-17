@@ -1,4 +1,6 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
+import { ProductErasureModule, productEraserRegistration } from '../../../products/product-erasure.module.js';
+import { ZendeskImportProductEraser } from './zendesk-import-product-eraser.js';
 import type { OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { Model } from 'mongoose';
@@ -302,8 +304,10 @@ class ZendeskImportRunRegistration implements OnModuleInit {
  * (ADR-0079 §4): their repositories, the connection of each organization and the handler of `ticketing.zendesk-import-run`.
  */
 @Module({
-  imports: [MongoModule, SharedModule, EventingModule, SchedulingModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EmailModule, ConfigModule.forFeature(attachmentsConfig)],
+  imports: [MongoModule, SharedModule, EventingModule, SchedulingModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, ProductErasureModule, ContactsModule, TicketStoreModule, TicketingModule, EmailModule, ConfigModule.forFeature(attachmentsConfig)],
   providers: [
+    // ADR-0114 §3: the import setup forgets the brands mapped to a deleted product.
+    productEraserRegistration('ticketing.zendesk-import', (tenants: TenantContext, setups: Model<ZendeskImportSetupDoc>) => new ZendeskImportProductEraser(new TenantScopedCollection(setups, tenants)), [TENANT_CONTEXT, ZENDESK_IMPORT_SETUP_MODEL]),
     { provide: ZENDESK_IMPORT_RUN_MODEL, useFactory: (models: TenantModels) => models.model<ZendeskImportRunDoc>('ZendeskImportRun', ZendeskImportRunSchema), inject: [TENANT_MODELS] },
     { provide: ZENDESK_IMPORT_ITEM_MODEL, useFactory: (models: TenantModels) => models.model<ZendeskImportItemDoc>('ZendeskImportItem', ZendeskImportItemSchema), inject: [TENANT_MODELS] },
     {

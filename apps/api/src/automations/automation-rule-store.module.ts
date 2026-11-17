@@ -3,6 +3,8 @@ import type { OnModuleInit } from '@nestjs/common';
 import { automationsEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
+import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
+import { automationProductEraser } from './infrastructure/persistence/automation-product-eraser.js';
 import { AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
@@ -68,7 +70,7 @@ class AutomationEventRegistration implements OnModuleInit {
 
 /** The automation rules store (ADR-0085): a module of its own, like the other stores, so the engine (a later reader) imports it without a cycle. */
 @Module({
-  imports: [MongoModule, EventingModule],
+  imports: [MongoModule, EventingModule, ProductErasureModule],
   providers: [
     { provide: AUTOMATION_RULE_MODEL, useFactory: (models: TenantModels) => models.model<AutomationRuleDoc>('AutomationRule', AutomationRuleSchema), inject: [TENANT_MODELS] },
     // ADR-0085 §5: what a deleted rule leaves, so the history keeps its name.
@@ -137,6 +139,23 @@ class AutomationEventRegistration implements OnModuleInit {
     // ADR-0114 §2: what products asks of the rules when a topic is deleted (the rules that name it, and their cleanup).
     { provide: TOPIC_AUTOMATION_RULE_REFERENCES, useFactory: (rules: AutomationRuleRepository) => new AutomationRuleTopicReferences(rules), inject: [AUTOMATION_RULE_REPOSITORY] },
     AutomationEventRegistration,
+    // ADR-0114 §3: what a deleted product takes with it here (its rules and everything kept for them).
+    productEraserRegistration(
+      'automations',
+      (tenants: TenantContext, rules: Model<object>, orders: Model<object>, tombstones: Model<object>, runs: Model<object>, tallies: Model<object>, timeRuleApplications: Model<object>, exampleSeeds: Model<object>, noticeRuleSeeds: Model<object>) => {
+        return automationProductEraser({
+          rules: new TenantScopedCollection(rules, tenants),
+          orders: new TenantScopedCollection(orders, tenants),
+          tombstones: new TenantScopedCollection(tombstones, tenants),
+          runs: new TenantScopedCollection(runs, tenants),
+          tallies: new TenantScopedCollection(tallies, tenants),
+          timeRuleApplications: new TenantScopedCollection(timeRuleApplications, tenants),
+          exampleSeeds: new TenantScopedCollection(exampleSeeds, tenants),
+          noticeRuleSeeds: new TenantScopedCollection(noticeRuleSeeds, tenants),
+        });
+      },
+      [TENANT_CONTEXT, AUTOMATION_RULE_MODEL, AUTOMATION_RULE_ORDER_MODEL, AUTOMATION_RULE_TOMBSTONE_MODEL, AUTOMATION_RULE_RUN_MODEL, AUTOMATION_TICKET_TALLY_MODEL, AUTOMATION_TIME_RULE_APPLICATION_MODEL, AUTOMATION_EXAMPLE_SEED_MODEL, AUTOMATION_NOTICE_RULE_SEED_MODEL],
+    ),
   ],
   exports: [AUTOMATION_PENDING_RULES, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_TALLY, AUTOMATION_TICKET_LIMIT_READER, AUTOMATION_TIME_RULE_APPLICATIONS, AUTOMATION_EXAMPLE_SEEDS, AUTOMATION_NOTICE_RULE_SEEDS, AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, PRECREATED_NOTICE_RULE_DIRECTORY, TOPIC_AUTOMATION_RULE_REFERENCES],
 })

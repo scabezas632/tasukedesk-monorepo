@@ -84,6 +84,10 @@ export interface DirectoryWriter {
   recordProduct(entry: DirectoryProductEntry): Promise<ProductRecording>;
   recordApiKey(entry: DirectoryApiKeyEntry): Promise<void>;
   recordAgentIdentities(entry: DirectoryAgentIdentities): Promise<AgentIdentitiesRecording>;
+  /** ADR-0114 §3: a deleted product leaves the directory, with its customer issuer (free again). Only an entry of this tenant; forgetting what is not there is fine. */
+  forgetProduct(productId: string): Promise<void>;
+  /** ADR-0114 §3: the keys of a deleted product, by the hash of their secret. Only entries of this tenant. */
+  forgetApiKeys(secretHashes: readonly string[]): Promise<void>;
 }
 
 /** `TenantLocationDirectory`: where each tenant's data lives (ADR-0030 §2), kept in its document of the `tenants` collection; `TenantModels` asks it. */
