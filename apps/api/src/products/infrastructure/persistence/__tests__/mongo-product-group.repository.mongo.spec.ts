@@ -1,7 +1,6 @@
 import { productsEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { z } from 'zod';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
@@ -23,25 +22,6 @@ import type { ProductGroupDoc } from '../product-group.schema.js';
 import { PRODUCT_A, TOPIC_A, productGroupRepositoryContract } from './product-group.repository.contract.js';
 import { TEST_TENANT_ID, scoped, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
-/**
- * The payload contracts of the group's events, strict like every products contract (ids only). Registered here until they join `productsEventSchemas` in
- * `@tasuke/contracts`; then the real contracts replace them, as for every other repository of the context.
- */
-const id = z.uuid();
-const productGroupEventSchemas = {
-  'products.product-group-created': z.strictObject({ groupId: id }),
-  'products.product-group-renamed': z.strictObject({ groupId: id }),
-  'products.product-group-deleted': z.strictObject({ groupId: id }),
-  'products.product-group-member-added': z.strictObject({ groupId: id, productId: id }),
-  'products.product-group-member-removed': z.strictObject({ groupId: id, productId: id, removedAliasIds: z.array(id) }),
-  'products.product-group-customer-identity-configured': z.strictObject({ groupId: id }),
-  'products.product-group-widget-appearance-configured': z.strictObject({ groupId: id }),
-  'products.product-group-alias-added': z.strictObject({ groupId: id, aliasId: id, productId: id, topicId: id }),
-  'products.product-group-alias-renamed': z.strictObject({ groupId: id, aliasId: id }),
-  'products.product-group-alias-removed': z.strictObject({ groupId: id, aliasId: id }),
-  'products.product-group-aliases-reordered': z.strictObject({ groupId: id, aliasIds: z.array(id) }),
-};
-
 describe('MongoProductGroupRepository', () => {
   let db: TestDatabase;
   let groups: Model<ProductGroupDoc>;
@@ -54,7 +34,7 @@ describe('MongoProductGroupRepository', () => {
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
     await Promise.all([groups.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
-    for (const [type, schema] of Object.entries({ ...productsEventSchemas, ...productGroupEventSchemas })) schemas.register(type, schema);
+    for (const [type, schema] of Object.entries(productsEventSchemas)) schemas.register(type, schema);
     repository = new MongoProductGroupRepository(scoped(groups), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {

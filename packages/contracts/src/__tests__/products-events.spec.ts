@@ -6,6 +6,10 @@ const TEAM = '00000000-0000-7000-8000-0000000000bb';
 const AGENT = '00000000-0000-7000-8000-00000000a001';
 const POLICY = '00000000-0000-7000-8000-0000000000cc';
 const COMPANY = '00000000-0000-7000-8000-0000000000dd';
+const GROUP = '00000000-0000-7000-8000-0000000000ee';
+const ALIAS = '00000000-0000-7000-8000-0000000000e1';
+const ALIAS_2 = '00000000-0000-7000-8000-0000000000e2';
+const TOPIC = '00000000-0000-7000-8000-0000000000f1';
 
 const valid = {
   'products.product-created': { productId: ID, prefix: 'IBU' },
@@ -38,6 +42,18 @@ const valid = {
   'products.company-sla-policy-assigned': { productId: ID, companyId: COMPANY, policyId: POLICY },
   // ADR-0072 §9, ADR-0087 §5: detached signature files purged by their retention, by id, count and bytes; never a name nor a hash.
   'products.signature-attachments-expired': { productId: ID, attachmentIds: [TEAM, POLICY], count: 2, bytes: 2048 },
+  // ADR-0116: product groups. Ids only: never the group's name nor an alias label (golden rule 7).
+  'products.product-group-created': { groupId: GROUP },
+  'products.product-group-renamed': { groupId: GROUP },
+  'products.product-group-deleted': { groupId: GROUP },
+  'products.product-group-member-added': { groupId: GROUP, productId: ID },
+  'products.product-group-member-removed': { groupId: GROUP, productId: ID, removedAliasIds: [ALIAS] },
+  'products.product-group-customer-identity-configured': { groupId: GROUP },
+  'products.product-group-widget-appearance-configured': { groupId: GROUP },
+  'products.product-group-alias-added': { groupId: GROUP, aliasId: ALIAS, productId: ID, topicId: TOPIC },
+  'products.product-group-alias-renamed': { groupId: GROUP, aliasId: ALIAS },
+  'products.product-group-alias-removed': { groupId: GROUP, aliasId: ALIAS },
+  'products.product-group-aliases-reordered': { groupId: GROUP, aliasIds: [ALIAS_2, ALIAS] },
 } as const;
 
 describe('productsEventSchemas (outbox payload contracts, ADR-0021)', () => {
@@ -79,11 +95,23 @@ describe('productsEventSchemas (outbox payload contracts, ADR-0021)', () => {
     ['a signature purge with negative bytes', 'products.signature-attachments-expired', { productId: ID, attachmentIds: [TEAM], count: 1, bytes: -1 }],
     ['a signature purge with the hash in it', 'products.signature-attachments-expired', { productId: ID, attachmentIds: [TEAM], count: 1, bytes: 10, sha256: 'a'.repeat(64) }],
     ['a customer identity event with the key set URL in it', 'products.customer-identity-configured', { productId: ID, jwksUri: 'https://auth.acme.example.com/jwks.json' }],
+    ['a group rename with the name in it', 'products.product-group-renamed', { groupId: GROUP, name: 'iBuilder' }],
+    ['a group identity event with the issuer in it', 'products.product-group-customer-identity-configured', { groupId: GROUP, issuer: 'https://auth.acme.example.com' }],
+    ['an alias added with its label in it', 'products.product-group-alias-added', { groupId: GROUP, aliasId: ALIAS, productId: ID, topicId: TOPIC, label: 'Anomalía' }],
+    ['an alias rename with the label in it', 'products.product-group-alias-renamed', { groupId: GROUP, aliasId: ALIAS, label: 'Anomalía' }],
+    ['a member removal that names an alias by its label', 'products.product-group-member-removed', { groupId: GROUP, productId: ID, removedAliasIds: ['Anomalía'] }],
+    ['a group id that is not a UUID', 'products.product-group-created', { groupId: 'ibuilder' }],
+    ['a reorder of a single alias', 'products.product-group-aliases-reordered', { groupId: GROUP, aliasIds: [ALIAS] }],
+    ['a reorder that repeats an alias', 'products.product-group-aliases-reordered', { groupId: GROUP, aliasIds: [ALIAS, ALIAS] }],
   ] as const)('refuses %s', (_, type, payload) => {
     expect(productsEventSchemas[type].safeParse(payload).success).toBe(false);
   });
 
   it('accepts the clearing of a company assignment (ADR-0060 §3: no policy, the default applies)', () => {
     expect(productsEventSchemas['products.company-sla-policy-assigned'].safeParse({ productId: ID, companyId: COMPANY, policyId: null }).success).toBe(true);
+  });
+
+  it('accepts the removal of a member that had no aliases in the group (ADR-0116 §10)', () => {
+    expect(productsEventSchemas['products.product-group-member-removed'].safeParse({ groupId: GROUP, productId: ID, removedAliasIds: [] }).success).toBe(true);
   });
 });

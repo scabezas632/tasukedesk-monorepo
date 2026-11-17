@@ -99,6 +99,20 @@ const idOf = (raw: string): string => (typeof raw === 'string' ? (canonicalUuid(
 const copyAlias = (alias: ProductGroupAlias): ProductGroupAlias => ({ id: alias.id, productId: alias.productId, topicId: alias.topicId, label: alias.label });
 const copyIdentity = (identity: StoredCustomerIdentity | null): StoredCustomerIdentity | null =>
   identity === null ? null : { ...identity, publicKeys: identity.publicKeys.map((key) => ({ ...key })), algorithms: [...identity.algorithms], allowedOrigins: [...identity.allowedOrigins] };
+/** The modeled members of a public key (ADR-0023, ADR-0044). */
+const PUBLIC_KEY_MEMBERS = ['kid', 'kty', 'crv', 'x', 'y', 'n', 'e'] as const;
+const sameList = <T>(a: readonly T[], b: readonly T[], same: (x: T, y: T) => boolean): boolean => a.length === b.length && a.every((x, i) => same(x, b[i] as T));
+/**
+ * The same configuration, member by member: what a group read back from storage holds may list its keys in another order or carry keys the domain does not model, so
+ * neither the order of the keys nor an extra key makes two identities different.
+ */
+const sameIdentity = (a: CustomerIdentity | null, b: CustomerIdentity): boolean =>
+  a !== null &&
+  a.issuer === b.issuer &&
+  a.jwksUri === b.jwksUri &&
+  sameList(a.algorithms, b.algorithms, (x, y) => x === y) &&
+  sameList(a.allowedOrigins, b.allowedOrigins, (x, y) => x === y) &&
+  sameList(a.publicKeys, b.publicKeys, (x, y) => PUBLIC_KEY_MEMBERS.every((member) => x[member] === y[member]));
 /** Plain data (strings, numbers, booleans, nested objects): a structured clone is a deep copy. */
 const copyAppearance = (appearance: WidgetAppearanceOptions | null): WidgetAppearanceOptions | null => (appearance === null ? null : structuredClone(appearance));
 
@@ -216,9 +230,8 @@ export class ProductGroup extends AggregateRoot<string> {
     const parsed = parseCustomerIdentity(input);
     if (parsed.isErr()) return Err(parsed.unwrapErr());
     const next = parsed.unwrap();
+    if (sameIdentity(this.state.customerIdentity, next)) return Ok(undefined);
     const stored = copyIdentity({ issuer: next.issuer, jwksUri: next.jwksUri, publicKeys: [...next.publicKeys], algorithms: [...next.algorithms], allowedOrigins: [...next.allowedOrigins] });
-    // Both are in the parser's normalized form (every key built member by member, in one order), so equal text is the same configuration.
-    if (JSON.stringify(this.state.customerIdentity) === JSON.stringify(stored)) return Ok(undefined);
     this.change({ customerIdentity: stored }, ctx);
     this.emit(PRODUCT_GROUP_CUSTOMER_IDENTITY_CONFIGURED, {}, ctx);
     return Ok(undefined);

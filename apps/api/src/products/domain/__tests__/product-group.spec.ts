@@ -197,6 +197,35 @@ describe('ProductGroup (ADR-0116)', () => {
       expect(group.peekEvents()).toEqual([]);
     });
 
+    it('is idempotent on a group read back from storage, whatever the order of its keys or the extra keys stored with it', () => {
+      const stored = {
+        allowedOrigins: ['https://app.ibuilder.example.com'],
+        algorithms: ['RS256', 'ES256', 'EdDSA'],
+        publicKeys: [],
+        jwksUri: 'https://auth.ibuilder.example.com/jwks.json',
+        issuer: 'https://auth.ibuilder.example.com',
+        _id: 'kept by the database', // a key the domain does not model
+      };
+      const group = ProductGroup.fromSnapshot({ id: UNKNOWN, version: 2, name: 'iBuilder', members: [], aliases: [], customerIdentity: stored, createdAt: ctx.now, updatedAt: ctx.now });
+      expectOk(group.configureCustomerIdentity(identity, later()));
+      expect(group.peekEvents()).toEqual([]);
+      expect(group.updatedAt).toEqual(ctx.now);
+    });
+
+    it('is idempotent for public keys read back with their members in another order', () => {
+      const key = { kid: 'k1', kty: 'OKP' as const, crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' };
+      const group = aGroup();
+      expectOk(group.configureCustomerIdentity({ issuer: 'https://auth.ibuilder.example.com', publicKeys: [key], algorithms: ['EdDSA'] }, ctx));
+      const snapshot = group.toSnapshot();
+      const kept = snapshot.customerIdentity;
+      if (kept === null) throw new Error('the identity was not configured');
+      const reordered = { ...snapshot, customerIdentity: { ...kept, publicKeys: kept.publicKeys.map((k) => Object.fromEntries(Object.entries(k).reverse()) as typeof k) } };
+      const restored = ProductGroup.fromSnapshot(reordered);
+      expectOk(restored.configureCustomerIdentity({ issuer: 'https://auth.ibuilder.example.com', publicKeys: [key], algorithms: ['EdDSA'] }, later()));
+      expect(restored.peekEvents()).toEqual([]);
+      expect(restored.updatedAt).toEqual(ctx.now);
+    });
+
     it("rejects the issuer of Tasuke's own tokens and keeps what it had", () => {
       const group = aGroup();
       expect(expectErr(group.configureCustomerIdentity({ ...identity, issuer: RESERVED_CUSTOMER_ISSUER }, ctx), InvalidCustomerIdentityError).field).toBe('issuer');
@@ -271,6 +300,14 @@ describe('ProductGroup (ADR-0116)', () => {
       const group = aGroup(HELP_DESK, ONBOARDING);
       expectOk(group.addAlias({ productId: HELP_DESK, topicId: ANOMALY, label: 'Anomalía' }, ctx));
       expectErr(group.addAlias({ productId: ONBOARDING, topicId: NEW_SITE, label: ' ANOMALÍA ' }, ctx), AliasLabelTakenError);
+    });
+
+    it('rejects a label in decomposed Unicode (NFD) that another alias has in composed form (NFC)', () => {
+      const group = aGroup(HELP_DESK, ONBOARDING);
+      expectOk(group.addAlias({ productId: HELP_DESK, topicId: ANOMALY, label: 'Anomalía'.normalize('NFC') }, ctx));
+      const decomposed = 'Anomalía'.normalize('NFD');
+      expect(decomposed).not.toBe('Anomalía'.normalize('NFC'));
+      expectErr(group.addAlias({ productId: ONBOARDING, topicId: NEW_SITE, label: decomposed }, ctx), AliasLabelTakenError);
     });
 
     it(`holds at most ${MAX_GROUP_ALIASES} aliases`, () => {

@@ -5,6 +5,8 @@ const id = z.uuid();
 const prefix = z.string().regex(/^[A-Z]{2,5}$/).refine((value) => value !== 'TRI');
 /** The rung of the support chain (ADR-0019): an integer from 1, where 1 is the help desk. */
 const level = z.number().int().min(1);
+/** Ids that name each item once (the aliases of a group). */
+const distinctIds = z.array(id).refine((ids) => new Set(ids).size === ids.length);
 
 /**
  * Payload contract of the products events (outbox, ADR-0021). Strict on purpose: a key that is not listed here, such
@@ -61,4 +63,24 @@ export const productsEventSchemas = {
     count: z.number().int().min(1),
     bytes: z.number().int().min(0),
   }),
+  /**
+   * ADR-0116: the product groups of the organization (one widget for several products). Ids only: the group's name, its customer identity, its widget options and
+   * the labels of its aliases are configuration written by a TENANT_ADMIN, never in the audit trail (golden rule 7).
+   */
+  'products.product-group-created': z.strictObject({ groupId: id }),
+  'products.product-group-renamed': z.strictObject({ groupId: id }),
+  'products.product-group-deleted': z.strictObject({ groupId: id }),
+  'products.product-group-member-added': z.strictObject({ groupId: id, productId: id }),
+  /** §10: the member's aliases in the group leave with it, by id (none when it had none), so the automation rules that name them pause (§14). */
+  'products.product-group-member-removed': z.strictObject({ groupId: id, productId: id, removedAliasIds: distinctIds }),
+  /** §1: that the group's customer identity changed, never its issuer, keys, algorithms or origins (as ADR-0023 for a product). */
+  'products.product-group-customer-identity-configured': z.strictObject({ groupId: id }),
+  /** §5: that the group's own widget options changed, never the values. */
+  'products.product-group-widget-appearance-configured': z.strictObject({ groupId: id }),
+  /** §6: the alias names its product and its level-1 topic, never the label the customer reads. */
+  'products.product-group-alias-added': z.strictObject({ groupId: id, aliasId: id, productId: id, topicId: id }),
+  'products.product-group-alias-renamed': z.strictObject({ groupId: id, aliasId: id }),
+  'products.product-group-alias-removed': z.strictObject({ groupId: id, aliasId: id }),
+  /** §6: the whole new order, every alias once; a reorder that changes something moves at least two. */
+  'products.product-group-aliases-reordered': z.strictObject({ groupId: id, aliasIds: distinctIds.min(2) }),
 } as const;
