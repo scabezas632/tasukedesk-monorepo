@@ -18,7 +18,9 @@ import type { CannedResponseAttachmentDoc } from './infrastructure/persistence/c
 import { MongoCannedResponseAttachmentRepository } from './infrastructure/persistence/mongo-canned-response-attachment.repository.js';
 import { AUTOMATION_QUICK_REPLY_DIRECTORY } from '../automations/automations.tokens.js';
 import type { CannedResponseRepository } from './domain/canned-response.repository.js';
+import { TOPIC_CANNED_RESPONSE_REFERENCES } from '../products/products.tokens.js';
 import { CannedResponsesAutomationQuickReplyDirectory } from './infrastructure/automation-quick-reply.directory.js';
+import { CannedResponseTopicReferences } from './infrastructure/canned-response-topic-references.js';
 import { CannedResponseSchema } from './infrastructure/persistence/canned-response.schema.js';
 import type { CannedResponseDoc } from './infrastructure/persistence/canned-response.schema.js';
 import { MongoCannedResponseRepository } from './infrastructure/persistence/mongo-canned-response.repository.js';
@@ -56,8 +58,14 @@ class CannedResponseEventRegistration implements OnModuleInit {
     },
     // ADR-0085 §3: what the automation rules ask of quick replies (an active product reply for a note).
     { provide: AUTOMATION_QUICK_REPLY_DIRECTORY, useFactory: (replies: CannedResponseRepository) => new CannedResponsesAutomationQuickReplyDirectory(replies), inject: [CANNED_RESPONSE_REPOSITORY] },
+    // ADR-0115 §2: what products asks of quick replies when a topic is deleted (the replies that name it, and their cleanup).
+    {
+      provide: TOPIC_CANNED_RESPONSE_REFERENCES,
+      useFactory: (model: Model<CannedResponseDoc>, tenants: TenantContext, replies: CannedResponseRepository) => new CannedResponseTopicReferences(new TenantScopedCollection(model, tenants), replies),
+      inject: [CANNED_RESPONSE_MODEL, TENANT_CONTEXT, CANNED_RESPONSE_REPOSITORY],
+    },
     CannedResponseEventRegistration,
   ],
-  exports: [CANNED_RESPONSE_REPOSITORY, CANNED_RESPONSE_ATTACHMENT_REPOSITORY, AUTOMATION_QUICK_REPLY_DIRECTORY],
+  exports: [CANNED_RESPONSE_MODEL, CANNED_RESPONSE_ATTACHMENT_MODEL, CANNED_RESPONSE_REPOSITORY, CANNED_RESPONSE_ATTACHMENT_REPOSITORY, AUTOMATION_QUICK_REPLY_DIRECTORY, TOPIC_CANNED_RESPONSE_REFERENCES],
 })
 export class CannedResponseStoreModule {}

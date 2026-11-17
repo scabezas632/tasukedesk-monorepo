@@ -50,6 +50,31 @@ const created = (overrides: Partial<CreateCannedResponseInput> = {}): CannedResp
 
 /** ADR-0080: a quick reply is saved text of one product, in one scope, that an agent inserts in a composer. */
 describe('CannedResponse', () => {
+  describe('forgetTopic (ADR-0115 §2: a deleted topic leaves every reply that named it)', () => {
+    it('removes the topic, keeps the others in order, and records the update', () => {
+      const reply = created({ topicIds: [TOPIC_A, TOPIC_B] });
+      reply.forgetTopic(TOPIC_A, ctx());
+      expect(reply.toSnapshot().topicIds).toEqual([TOPIC_B]);
+      expect(reply.pullEvents().map((e) => e.type)).toEqual([CANNED_RESPONSE_UPDATED]);
+    });
+
+    it('works on an archived reply too, which would otherwise come back naming a topic that no longer exists', () => {
+      const reply = created({ topicIds: [TOPIC_A] });
+      reply.archive(ctx());
+      reply.pullEvents();
+      reply.forgetTopic(TOPIC_A, ctx());
+      expect(reply.toSnapshot()).toMatchObject({ topicIds: [], status: 'ARCHIVED' });
+      expect(reply.pullEvents().map((e) => e.type)).toEqual([CANNED_RESPONSE_UPDATED]);
+    });
+
+    it('records nothing for a topic it does not name', () => {
+      const reply = created({ topicIds: [TOPIC_B] });
+      reply.forgetTopic(TOPIC_A, ctx());
+      expect(reply.toSnapshot().topicIds).toEqual([TOPIC_B]);
+      expect(reply.peekEvents()).toEqual([]);
+    });
+  });
+
   describe('create', () => {
     it.each<[string, CannedResponseOwner]>([
       ['a product reply', { scope: 'PRODUCT' }],

@@ -69,6 +69,42 @@ export type RenameProductRequest = z.infer<typeof renameProductRequestSchema>;
 
 /** What creating a product answers: its id. */
 export const productCreatedSchema = z.object({ id }).meta({ id: 'ProductCreated' });
+
+const usageCount = z.object({ count: z.int().min(0), capped: z.boolean() });
+const erasedCount = z.int().min(0);
+
+/**
+ * `GET /v1/products/:productId/usages` (ADR-0115 §3): what relates a product, for the delete dialog of the tenant admin. The tickets that have it (any state) and the
+ * escalations that reach one of its teams block a delete (each counted up to a limit: `capped` says there are more), and so does `active` (deactivate it first). `toDelete` counts what a delete takes with it, by
+ * kind: counts only (the quick replies include personal ones, never a title; the contacts are those the product alone knows and that have no ticket, never an address). `agentsLosingRole` are
+ * the agents that hold a role in the product: they stay, without it. A response schema is an allowlist.
+ */
+export const productUsagesSchema = z
+  .object({
+    productId: id,
+    /** An active product is not deleted (409 `PRODUCT_ACTIVE`): it is deactivated first. */
+    active: z.boolean(),
+    tickets: usageCount,
+    escalations: usageCount,
+    toDelete: z.object({
+      teams: erasedCount,
+      statuses: erasedCount,
+      topics: erasedCount,
+      tags: erasedCount,
+      workflowVersions: erasedCount,
+      slaPolicies: erasedCount,
+      automationRules: erasedCount,
+      cannedResponses: erasedCount,
+      contacts: erasedCount,
+      mailboxes: erasedCount,
+      apiKeys: erasedCount,
+      signatureFiles: erasedCount,
+      widgetLogos: erasedCount,
+    }),
+    agentsLosingRole: z.array(z.object({ id, name: z.string() })),
+  })
+  .meta({ id: 'ProductUsages' });
+export type ProductUsages = z.infer<typeof productUsagesSchema>;
 export type ProductCreated = z.infer<typeof productCreatedSchema>;
 
 /** The asymmetric algorithms a product's customer tokens may use (ADR-0023); `apps/api/test/products-contract-limits.spec.ts` ties it to the domain's. */

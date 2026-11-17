@@ -1,4 +1,6 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
+import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
+import { agentNotificationProductEraser } from './infrastructure/persistence/agent-notification-product-eraser.js';
 import type { OnModuleInit } from '@nestjs/common';
 import type { Model } from 'mongoose';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
@@ -73,9 +75,11 @@ class NotificationHandlerRegistration implements OnModuleInit {
  */
 @Module({
   // IdentityModule: the agent guard of the controller. ProductsModule and AgentStoreModule: the supervisors of a help desk (ADR-0058 §5).
-  imports: [MongoModule, EventingModule, SharedModule, TicketStoreModule, EscalationStoreModule, IdentityModule, ProductsModule, AgentStoreModule],
+  imports: [MongoModule, EventingModule, SharedModule, TicketStoreModule, EscalationStoreModule, IdentityModule, ProductsModule, AgentStoreModule, ProductErasureModule],
   controllers: [MyNotificationsController, MyAccountNoticesController],
   providers: [
+    // ADR-0115 §3: a deleted product takes the notifications about it with it.
+    productEraserRegistration('notifications', (tenants: TenantContext, notifications: Model<object>) => agentNotificationProductEraser(new TenantScopedCollection(notifications, tenants)), [TENANT_CONTEXT, AGENT_NOTIFICATION_MODEL]),
     { provide: AGENT_NOTIFICATION_MODEL, useFactory: (models: TenantModels) => models.model<AgentNotificationDoc>('AgentNotification', AgentNotificationSchema), inject: [TENANT_MODELS] },
     {
       provide: AGENT_NOTIFICATIONS,

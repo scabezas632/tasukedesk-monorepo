@@ -4,6 +4,14 @@ import { AuditModule } from '../audit/audit.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { TICKET_AGENT_DIRECTORY } from '../identity/identity.tokens.js';
 import { ProductsModule } from '../products/products.module.js';
+import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
+import type { Model } from 'mongoose';
+import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
+import { CannedResponseProductEraser } from './infrastructure/canned-response-product-eraser.js';
+import type { CannedResponseAttachmentDoc } from './infrastructure/persistence/canned-response-attachment.schema.js';
+import type { CannedResponseDoc } from './infrastructure/persistence/canned-response.schema.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
@@ -34,9 +42,11 @@ import { CannedResponseStoreModule } from './canned-response-store.module.js';
 import {
   CANNED_RESPONSE_ADMINISTRATION_DEPS,
   CANNED_RESPONSE_ATTACHMENT_COPIER,
+  CANNED_RESPONSE_ATTACHMENT_MODEL,
   CANNED_RESPONSE_ATTACHMENT_REPOSITORY,
   CANNED_RESPONSE_FILE_STORE,
   CANNED_RESPONSE_HISTORY,
+  CANNED_RESPONSE_MODEL,
   CANNED_RESPONSE_PRODUCT_DIRECTORY,
   CANNED_RESPONSE_READING_DEPS,
   CANNED_RESPONSE_REPOSITORY,
@@ -58,7 +68,7 @@ const readCase = <T>(type: new (deps: CannedResponseReadingDeps) => T) => ({ pro
  */
 @Module({
   // attachmentsConfig: the limits of an outbound reply (ADR-0049 §2) are a quick reply's too (ADR-0080 §7), and the upload interceptor reads the per-file one.
-  imports: [SharedModule, MongoModule, CannedResponseStoreModule, ProductsModule, TicketingModule, IdentityModule, AuditModule, ConfigModule.forFeature(attachmentsConfig)],
+  imports: [SharedModule, MongoModule, CannedResponseStoreModule, ProductsModule, ProductErasureModule, TicketingModule, IdentityModule, AuditModule, ConfigModule.forFeature(attachmentsConfig)],
   controllers: [CannedResponsesController],
   providers: [
     {
@@ -121,6 +131,13 @@ const readCase = <T>(type: new (deps: CannedResponseReadingDeps) => T) => ({ pro
     readCase(RenderCannedResponse),
     readCase(ListCannedResponses),
     readCase(GetCannedResponseHistory),
+    // ADR-0115 §3: a deleted product takes its quick replies with it, their files included (registered here: the file store is bound by ticketing).
+    productEraserRegistration(
+      'canned-responses',
+      (tenants: TenantContext, replies: Model<CannedResponseDoc>, files: Model<CannedResponseAttachmentDoc>, fileStore: CannedResponseFileStore) =>
+        new CannedResponseProductEraser(new TenantScopedCollection(replies, tenants), new TenantScopedCollection(files, tenants), fileStore, new NestAppLogger(CannedResponseProductEraser.name)),
+      [TENANT_CONTEXT, CANNED_RESPONSE_MODEL, CANNED_RESPONSE_ATTACHMENT_MODEL, CANNED_RESPONSE_FILE_STORE],
+    ),
   ],
   exports: [AddCannedResponseAttachment, RemoveCannedResponseAttachment, OpenCannedResponseAttachment, CreateCannedResponse, UpdateCannedResponse, ArchiveCannedResponse, RestoreCannedResponse, DeleteCannedResponse, ListOfferedCannedResponses, RenderCannedResponse, ListCannedResponses, GetCannedResponseHistory],
 })

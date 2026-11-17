@@ -1,3 +1,5 @@
+import type { TicketOriginLinkKind } from '@tasuke/sdk';
+
 /** What a link to a ticket may ask for: its escalations, or its requests to other products (ADR-0110), in view (the detail scrolls to them). */
 export interface TicketPathOptions {
   readonly escalations?: boolean;
@@ -27,8 +29,11 @@ export interface TicketLinkMark {
 
 const markOf = (key: string, link: LinkedTicket): TicketLinkMark => ({ key, number: link.number, ...(link.ticketId === null ? {} : { to: ticketPath(link.ticketId) }) });
 
-/** ADR-0095 section 5, ADR-0035 section 5: where a ticket came from («Seguimiento de», «Dividido desde», «Movido desde») and, for a moved one, where it went («Movido a»). */
-export function ticketLinkMarks(ticket: { readonly origin?: LinkedTicket & { readonly kind: 'FOLLOW_UP' | 'SPLIT' | 'MOVE' }; readonly movedTo?: LinkedTicket }): TicketLinkMark[] {
+/**
+ * ADR-0095 section 5, ADR-0035 section 5: where a ticket came from («Seguimiento de», «Dividido desde», «Movido desde»; ADR-0115 §4: «Respuesta a», the ticket of an inactive product a
+ * triage ticket answers) and, for a moved one, where it went («Movido a»).
+ */
+export function ticketLinkMarks(ticket: { readonly origin?: LinkedTicket & { readonly kind: TicketOriginLinkKind }; readonly movedTo?: LinkedTicket }): TicketLinkMark[] {
   return [
     ...(ticket.origin === undefined ? [] : [markOf(`tickets.links.origin.${ticket.origin.kind}`, ticket.origin)]),
     ...(ticket.movedTo === undefined ? [] : [markOf('tickets.links.movedTo', ticket.movedTo)]),

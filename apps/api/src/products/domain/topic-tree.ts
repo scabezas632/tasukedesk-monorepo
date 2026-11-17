@@ -10,6 +10,7 @@ import {
   TopicArchivedError,
   TopicDepthExceededError,
   TopicHasActiveChildrenError,
+  TopicHasChildrenError,
   TopicMoveCycleError,
   TopicNameTakenError,
   TopicNotFoundError,
@@ -26,7 +27,7 @@ export interface TopicSnapshot {
   parentTopicId: string | null;
   /** Free text chosen by a product admin ("Aplicación Mobile", "Problema de Login"): never in events or logs. */
   name: string;
-  /** A topic in use is archived, never deleted: tickets keep pointing at it. */
+  /** A topic in use is archived, never deleted: tickets keep pointing at it (ADR-0115 deletes only one no ticket has). */
   archived: boolean;
 }
 
@@ -54,6 +55,7 @@ export const TOPIC_RENAMED = 'products.topic-renamed';
 export const TOPIC_MOVED = 'products.topic-moved';
 export const TOPIC_ARCHIVED = 'products.topic-archived';
 export const TOPIC_RESTORED = 'products.topic-restored';
+export const TOPIC_DELETED = 'products.topic-deleted';
 
 const MAX_NAME = 100;
 
@@ -107,7 +109,7 @@ function assertSnapshotInvariants(snapshot: TopicTreeSnapshot): void {
  * The topics of ONE product (ADR-0042, modifying the topics of ADR-0027): a single aggregate, because its rules span topics (at most three levels, no
  * cycle on a move, a name unique among active siblings, a parent is not archived under active children) and a single document under optimistic
  * concurrency is what keeps two admins from each moving "the other one" under theirs. Its id is the product's: one tree per product, by construction.
- * Topics are never removed, only archived, and their ids never change: tickets keep only `topicId`. Any topic of the tree can be a ticket's topic.
+ * A topic in use is archived; only one no ticket has is deleted (ADR-0115, checked by the use case), and ids never change nor come back: tickets keep only `topicId`. Any topic of the tree can be a ticket's topic.
  * Events carry ids only.
  */
 export class TopicTree extends AggregateRoot<string> {
@@ -236,6 +238,19 @@ export class TopicTree extends AggregateRoot<string> {
     if (this.siblingNamed(topic.parentTopicId, topic.name) !== undefined) return Err(new TopicNameTakenError());
     this.replace(topicId, { archived: false });
     this.emit(TOPIC_RESTORED, { topicId }, ctx);
+    return Ok(undefined);
+  }
+
+  /**
+   * ADR-0115 §2: removes a topic, active or archived, that has no children (archived ones count: no cascade over a subtree). Whether a ticket has it is the use
+   * case's check, in the same unit of work. Records the topic and the parent it hung from.
+   */
+  deleteTopic(topicId: string, ctx: DomainContext): Result<void, TopicNotFoundError | TopicHasChildrenError> {
+    const topic = this.find(topicId);
+    if (topic === undefined) return Err(new TopicNotFoundError());
+    if (this.childrenOf(topicId).length > 0) return Err(new TopicHasChildrenError());
+    this.state = { ...this.state, topics: this.state.topics.filter((t) => t.id !== topicId) };
+    this.emit(TOPIC_DELETED, { topicId, parentTopicId: topic.parentTopicId }, ctx);
     return Ok(undefined);
   }
 

@@ -111,6 +111,9 @@ export interface CreateProductInput {
 
 export const PRODUCT_CREATED = 'products.product-created';
 export const PRODUCT_RENAMED = 'products.product-renamed';
+export const PRODUCT_DEACTIVATED = 'products.product-deactivated';
+export const PRODUCT_REACTIVATED = 'products.product-reactivated';
+export const PRODUCT_DELETED = 'products.product-deleted';
 export const CUSTOMER_IDENTITY_CONFIGURED = 'products.customer-identity-configured';
 export const REPLY_SETTINGS_CONFIGURED = 'products.reply-settings-configured';
 export const ACKNOWLEDGEMENT_CONFIGURED = 'products.acknowledgement-configured';
@@ -144,6 +147,8 @@ const parseProductName = (raw: string): string | undefined => {
  * (ADR-0023) is configuration of the product: replacing it is allowed any time and the change is recorded without its content.
  */
 export class Product extends AggregateRoot<string> {
+  private deleted = false;
+
   private constructor(private state: ProductSnapshot) {
     super(state.id, state.version);
   }
@@ -221,6 +226,36 @@ export class Product extends AggregateRoot<string> {
   /** An inactive product takes no tickets and authenticates no customers. */
   get active(): boolean {
     return this.state.active;
+  }
+
+  /**
+   * ADR-0115 §4: the product stops taking tickets and authenticating customers; its tickets and configuration stay as they are, so reactivating restores it. Open tickets
+   * do not prevent it. Idempotent; the event carries the id only.
+   */
+  deactivate(ctx: DomainContext): void {
+    this.setActive(false, PRODUCT_DEACTIVATED, ctx);
+  }
+
+  /** ADR-0115 §4: an inactive product takes tickets again, with the configuration it had. Idempotent; the event carries the id only. */
+  reactivate(ctx: DomainContext): void {
+    this.setActive(true, PRODUCT_REACTIVATED, ctx);
+  }
+
+  /** ADR-0115 §3: the definitive delete, decided by `DeleteProduct` (no ticket relates the product). The repository removes it on save. Idempotent; the event carries the id only. */
+  delete(ctx: DomainContext): void {
+    if (this.deleted) return;
+    this.deleted = true;
+    this.record(eventOf(PRODUCT_DELETED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
+  }
+
+  get isDeleted(): boolean {
+    return this.deleted;
+  }
+
+  private setActive(active: boolean, eventType: string, ctx: DomainContext): void {
+    if (this.state.active === active) return;
+    this.state = { ...this.state, active };
+    this.record(eventOf(eventType, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
   }
 
   /** ADR-0020: an inactive product, or one without its level-1 team, rejects `OpenTicket` and `TriageTicket`. */
@@ -354,6 +389,14 @@ export class Product extends AggregateRoot<string> {
     this.state = { ...this.state, satisfactionSurvey: next };
     this.record(eventOf(SATISFACTION_SURVEY_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
     return Ok(undefined);
+  }
+
+  /** ADR-0115 §2: a deleted topic (its canonical id) leaves the survey's excluded topics; the rest of the settings stay. Records the change only when it was listed. */
+  forgetSurveyExcludedTopic(topicId: string, ctx: DomainContext): void {
+    const stored = this.state.satisfactionSurvey;
+    if (stored === null || !stored.excludedTopicIds.includes(topicId)) return;
+    this.state = { ...this.state, satisfactionSurvey: { ...stored, excludedTopicIds: stored.excludedTopicIds.filter((id) => id !== topicId) } };
+    this.record(eventOf(SATISFACTION_SURVEY_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
   }
 
   /** ADR-0107 §22: the product's own widget options; empty (inherit everything from the organization) until a PRODUCT_ADMIN configures them. A copy. */

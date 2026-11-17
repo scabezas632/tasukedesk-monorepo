@@ -329,8 +329,11 @@ export type TicketSlaDetail = z.infer<typeof ticketSlaDetailSchema>;
 export const ticketLinkSchema = z.object({ number: z.string(), ticketId: id.nullable() }).meta({ id: 'TicketLink' });
 export type TicketLink = z.infer<typeof ticketLinkSchema>;
 
-/** Where a ticket came from (ADR-0035 §2, §5; ADR-0095 §4): a follow-up of a closed ticket, a split of a message of another one, or a move from another product. */
-export const ticketOriginLinkSchema = ticketLinkSchema.extend({ kind: z.enum(['FOLLOW_UP', 'SPLIT', 'MOVE']) }).meta({ id: 'TicketOriginLink' });
+/**
+ * Where a ticket came from (ADR-0035 §2, §5; ADR-0095 §4; ADR-0115 §4): a follow-up of a closed ticket, a split of a message of another one, a move from another
+ * product, or the ticket of an inactive product an e-mail answered, which opened this one in triage instead of joining it.
+ */
+export const ticketOriginLinkSchema = ticketLinkSchema.extend({ kind: z.enum(['FOLLOW_UP', 'SPLIT', 'MOVE', 'INACTIVE_PRODUCT_REPLY']) }).meta({ id: 'TicketOriginLink' });
 export type TicketOriginLink = z.infer<typeof ticketOriginLinkSchema>;
 
 /** ADR-0095 §4: what a copied message copies («copiado de ABC-77»); `messageId` (the source message), like `ticketId`, only for whoever reads that ticket. */

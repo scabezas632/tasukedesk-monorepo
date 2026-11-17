@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { productSlaSchema, updateProductSlaRequestSchema, acknowledgementSettingsSchema, configureAcknowledgementRequestSchema, configureEscalationNoticeRequestSchema, escalationNoticeSettingsSchema, configureSatisfactionSurveyRequestSchema, satisfactionSurveySettingsSchema, satisfactionSurveyMetricsQuerySchema, satisfactionSurveyMetricsSchema, satisfactionSurveyBreakdownQuerySchema, satisfactionSurveyBreakdownSchema, configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, replySettingsSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema, renameProductRequestSchema } from '@tasuke/contracts';
 import type { ProductSla, UpdateProductSlaRequest, AcknowledgementSettings, EscalationNoticeSettings, ConfigureSatisfactionSurveyRequest, SatisfactionSurveySettings, SatisfactionSurveyMetrics, SatisfactionSurveyMetricsQuery, SatisfactionSurveyBreakdown, SatisfactionSurveyBreakdownQuery, ConfigureCustomerIdentityRequest, ConfigureReplySettingsRequest, CreateProductRequest, ReplySettings, ListProductsQuery, Product, ProductCreated, ProductList, RenameProductRequest } from '@tasuke/contracts';
 import { ApiOperation, ApiResponse } from '@nestjs/swagger';
@@ -36,6 +36,11 @@ import type { ProductSlaSettings } from '../../domain/product-sla.js';
 import { GetProduct } from '../../application/get-product.js';
 import { ListProducts } from '../../application/list-products.js';
 import { RenameProduct } from '../../application/rename-product.js';
+import { DeactivateProduct, ReactivateProduct } from '../../application/product-activation.js';
+import { DeleteProduct } from '../../application/delete-product.js';
+import { GetProductUsages } from '../../application/get-product-usages.js';
+import { productUsagesSchema } from '@tasuke/contracts';
+import type { ProductUsages } from '@tasuke/contracts';
 import type { ProductRow } from '../../application/ports/product.reader.js';
 
 /** The id of a product in a path. Any text up to a bound: what is not a product's id is "not found" (404), the same as an id that does not exist. */
@@ -94,6 +99,10 @@ export class ProductsController {
     private readonly configureWidgetAppearanceOf: ConfigureProductWidgetAppearance,
     private readonly configureInternalRequestsOf: ConfigureInternalRequests,
     private readonly getInternalRequestSettings: GetInternalRequestSettings,
+    private readonly deactivateProduct: DeactivateProduct,
+    private readonly reactivateProduct: ReactivateProduct,
+    private readonly deleteProduct: DeleteProduct,
+    private readonly getProductUsages: GetProductUsages,
     private readonly configureTimeInStatusReportOf: ConfigureTimeInStatusReport,
     private readonly getTimeInStatusReportSettings: GetTimeInStatusReportSettings,
   ) {}
@@ -153,6 +162,54 @@ export class ProductsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async rename(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: renameProductRequestSchema }) body: RenameProductRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.renameProduct.execute({ actor, productId: path.productId, name: body.name }));
+  }
+
+  /**
+   * ADR-0115 §4: the tenant admin deactivates a product it cannot delete (it has tickets). It stops opening tickets by every channel and authenticating its customers;
+   * its tickets, their messages and the configuration stay, and its agents keep working the open ones. Idempotent; audited with the id only. 403 to anybody else, a
+   * PRODUCT_ADMIN included, before it is known whether the product exists.
+   */
+  @Post(':productId/deactivate')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The product is inactive' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async deactivate(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.deactivateProduct.execute({ actor, productId: path.productId }));
+  }
+
+  /** ADR-0115 §4: the tenant admin reactivates a product, which takes tickets again with the configuration it had. Idempotent; audited with the id only. */
+  @Post(':productId/reactivate')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The product is active' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async reactivate(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.reactivateProduct.execute({ actor, productId: path.productId }));
+  }
+
+  /**
+   * ADR-0115 §3: where a product is used, for the delete dialog of the tenant admin: how many tickets and escalations relate it (they block a delete), how much of each
+   * kind a delete takes with it (counts only) and which agents lose their role in it. 403 to anybody else, a PRODUCT_ADMIN included.
+   */
+  @Get(':productId/usages')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(productUsagesSchema)
+  @ApiProblems(401, 403, 404, 500)
+  async usages(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<ProductUsages> {
+    const usages = orProblem(await this.getProductUsages.execute({ actor, productId: path.productId }));
+    return { ...usages, toDelete: { ...usages.toDelete }, agentsLosingRole: usages.agentsLosingRole.map((agent) => ({ ...agent })) };
+  }
+
+  /**
+   * ADR-0115 §3: the tenant admin deletes a product for good, once deactivated (409 `PRODUCT_ACTIVE` otherwise), when no ticket has it (any state) and no escalation
+   * reaches one of its teams: 409 `PRODUCT_HAS_TICKETS` otherwise (it stays deactivated). Everything that exists only for it goes with it in one transaction; its agents stay without their role in it; the audit trail
+   * stays and records the deletion with the id only. 403 to anybody else, a PRODUCT_ADMIN included, before it is known whether the product exists.
+   */
+  @Delete(':productId')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The product was deleted' })
+  @ApiProblems(401, 403, 404, 409, 500)
+  async delete(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.deleteProduct.execute({ actor, productId: path.productId }));
   }
 
   /**

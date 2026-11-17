@@ -51,6 +51,7 @@ function originOf(doc: TicketDoc): TicketOrigin | null {
   if (origin.kind === TicketOriginKind.FOLLOW_UP) return { kind: TicketOriginKind.FOLLOW_UP, ticketId: fromBinary(origin.ticketId) };
   if (origin.kind === TicketOriginKind.SPLIT && origin.messageId !== null && origin.messageId !== undefined) return { kind: TicketOriginKind.SPLIT, ticketId: fromBinary(origin.ticketId), messageId: fromBinary(origin.messageId) };
   if (origin.kind === TicketOriginKind.MOVE) return { kind: TicketOriginKind.MOVE, ticketId: fromBinary(origin.ticketId) }; // ADR-0095 §4
+  if (origin.kind === TicketOriginKind.INACTIVE_PRODUCT_REPLY) return { kind: TicketOriginKind.INACTIVE_PRODUCT_REPLY, ticketId: fromBinary(origin.ticketId) }; // ADR-0115 §4
   throw new Error(`The ticket ${fromBinary(doc._id)} has an origin that is not one of the model's: ${origin.kind}`);
 }
 

@@ -64,6 +64,22 @@ export class TopicHasActiveChildrenError extends DomainError {
   }
 }
 
+/** ADR-0115 §2: a topic with children, archived ones included, is not deleted; they are deleted or moved first (no cascade over a subtree). */
+export class TopicHasChildrenError extends DomainError {
+  readonly code = 'TOPIC_HAS_CHILDREN';
+  constructor() {
+    super('The topic has child topics');
+  }
+}
+
+/** ADR-0115 §1-2: a topic some ticket has, in any state, is not deleted; it is archived instead. */
+export class TopicHasTicketsError extends DomainError {
+  readonly code = 'TOPIC_HAS_TICKETS';
+  constructor() {
+    super('Some ticket has the topic');
+  }
+}
+
 /** ADR-0042: a topic is restored only under an active parent. */
 export class TopicParentArchivedError extends DomainError {
   readonly code = 'TOPIC_PARENT_ARCHIVED';

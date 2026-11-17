@@ -6,7 +6,7 @@ import type { MessageRepository } from '../domain/message.repository.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { TicketNotFoundError } from '../domain/ticketing.errors.js';
 import { isDiscardRequestReason } from '../domain/ticket-vocabulary.js';
-import type { DiscardReason, DiscardRequestReason, MessageVisibility, TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
+import type { DiscardReason, DiscardRequestReason, MessageVisibility, TicketOriginKind, TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
 import { loadTicket } from './load-ticket.js';
 import { isTriageTicket } from './ticket-access.policy.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
@@ -30,6 +30,8 @@ export interface TriageTicketView {
   readonly excerpt: string;
   /** Why and when it was discarded from triage (ADR-0024), `null` while it waits in the queue. */
   readonly discard: { readonly reason: DiscardRequestReason; readonly discardedAt: Date } | null; // never MOVED: a ticket in triage cannot move (ADR-0095 §2)
+  /** ADR-0115 §4: the ticket of an inactive product the e-mail answered, by its number; its id only for whoever reads that ticket (ADR-0017). Absent otherwise. */
+  readonly origin?: { readonly kind: TicketOriginKind; readonly number: string; readonly ticketId: string | null };
   readonly messages: ReadonlyArray<{
     readonly id: string;
     readonly visibility: MessageVisibility;
@@ -59,6 +61,9 @@ export class GetTriageTicket {
     if (!isTriageTicket(ticket) || !this.access.canWorkTriage(query.actor)) return Err(new TicketNotFoundError());
     const s = ticket.toSnapshot();
     const thread = await this.messages.findByTicket(ticket.id);
+    const found = s.origin === null ? undefined : await this.tickets.findById(s.origin.ticketId);
+    const original = found?.isSome() === true ? found.unwrap() : undefined; // a ticket is never deleted: one not found is left out
+    const origin = s.origin === null || original === undefined ? undefined : { kind: s.origin.kind, number: original.number, ticketId: this.access.canRead(query.actor, original) ? original.id : null };
     return Ok({
       id: s.id,
       number: s.number,
@@ -73,6 +78,7 @@ export class GetTriageTicket {
       originalSubject: s.originalSubject,
       excerpt: s.excerpt,
       discard: s.state.type === 'DISCARDED' ? { reason: triageDiscardReasonOf(s.id, s.state.reason), discardedAt: s.state.discardedAt } : null,
+      ...(origin === undefined ? {} : { origin }),
       messages: thread.map((message) => {
         const { id, visibility, author, body, bodyFormat, createdAt } = message.toSnapshot();
         // Imported messages belong to imported tickets, which always have a product (ADR-0078 §2): one here is a bug, never a view.

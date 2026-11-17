@@ -32,6 +32,12 @@ export const AGENT_PRODUCT_ACCESS = Symbol('AgentProductAccess');
 export const PRODUCT_OWNER_GRANT = Symbol('ProductOwnerGrant');
 /** `TeamTicketOwnershipReader`: implemented by the ticketing context (`TicketTeamOwnershipReader`, from its `TicketStoreModule`). */
 export const TEAM_TICKET_OWNERSHIP_READER = Symbol('TeamTicketOwnershipReader');
+/** `TopicTicketUsageReader` (ADR-0115): implemented by the ticketing context (`TicketTopicUsageReader`, from its `TicketStoreModule`). */
+export const TOPIC_TICKET_USAGE_READER = Symbol('TopicTicketUsageReader');
+/** `TopicCannedResponseReferences` (ADR-0115): implemented by the canned-responses context (`CannedResponseTopicReferences`), bound by its `CannedResponseStoreModule`. */
+export const TOPIC_CANNED_RESPONSE_REFERENCES = Symbol('TopicCannedResponseReferences');
+/** `TopicAutomationRuleReferences` (ADR-0115): implemented by the automations context (`AutomationRuleTopicReferences`), bound by its `AutomationRuleStoreModule`. */
+export const TOPIC_AUTOMATION_RULE_REFERENCES = Symbol('TopicAutomationRuleReferences');
 /** `SignatureFilesInUseReader`: implemented by the ticketing context (`UnsentReplySignatureFilesReader`, from its `TicketStoreModule`). */
 export const SIGNATURE_FILES_IN_USE_READER = Symbol('SignatureFilesInUseReader');
 /** What products offers identity: an implementation of identity's `TeamMembershipReader`. */
@@ -43,6 +49,8 @@ export const CUSTOMER_IDENTITY_DIRECTORY = Symbol('CustomerIdentityDirectory');
 /** What products offers ticketing: implementations of ticketing's `ProductIntakeDirectory`, `TopicDirectory`, `StatusDirectory` and `TeamDirectory`. */
 export const TICKET_INTAKE_DIRECTORY = Symbol('TicketIntakeDirectory');
 export const TICKET_TOPIC_DIRECTORY = Symbol('TicketTopicDirectory');
+/** What products offers ticketing: an implementation of ticketing's `ProductActivityDirectory` (ADR-0115 §4), whether a product was deactivated. */
+export const TICKET_PRODUCT_ACTIVITY_DIRECTORY = Symbol('TicketProductActivityDirectory');
 /** What products offers ticketing: an implementation of ticketing's `InternalRequestTargetDirectory` (ADR-0110 §2), whether a product receives internal requests. */
 export const TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY = Symbol('TicketInternalRequestTargetDirectory');
 /** What products offers ticketing: an implementation of ticketing's `TagDirectory` (ADR-0091 §2), the active tags of a product's catalog. */
@@ -93,3 +101,13 @@ export const WIDGET_LOGO_NORMALIZER = Symbol('WidgetLogoNormalizer');
 export const WIDGET_LOGO_RATE_LIMITER = Symbol('WidgetLogoRateLimiter');
 /** `WidgetLogoUrls` (ADR-0107 §21): the public URL of a logo, on the API's public URL. */
 export const WIDGET_LOGO_URLS = Symbol('WidgetLogoUrls');
+/** `ProductDataErasers` (ADR-0115 §3): every context's eraser of a deleted product's data, from `ProductErasureModule`. */
+export const PRODUCT_DATA_ERASERS = Symbol('ProductDataErasers');
+/** `ProductTicketUsageReader` (ADR-0115 §3): implemented by the ticketing context (`TicketProductUsageReader`, from its `TicketStoreModule`). */
+export const PRODUCT_TICKET_USAGE_READER = Symbol('ProductTicketUsageReader');
+/** `ProductEscalationUsageReader` (ADR-0115 §3): implemented by the escalations context (`EscalationProductUsageReader`, from its `EscalationStoreModule`). */
+export const PRODUCT_ESCALATION_USAGE_READER = Symbol('ProductEscalationUsageReader');
+/** `ProductMemberReader` (ADR-0115 §3): implemented by the identity context (`AgentProductMembers`, from its `AgentStoreModule`). */
+export const PRODUCT_MEMBER_READER = Symbol('ProductMemberReader');
+/** `ProductsOwnCollections` (ADR-0115 §3): the products context's collections of a product, for its eraser (registered by `ProductsHttpModule`). */
+export const PRODUCTS_OWN_COLLECTIONS = Symbol('ProductsOwnCollections');

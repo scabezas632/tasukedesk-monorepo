@@ -52,7 +52,7 @@ describe('the vocabulary of a ticket (docs/03, ADR-0020)', () => {
     expect([...DISCARD_REQUEST_REASONS]).toEqual(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']);
   });
 
-  it('knows the tickets a ticket is born from: a follow-up, a split and a move (ADR-0035, ADR-0095 §4)', () => {
-    expect([...TICKET_ORIGIN_KINDS]).toEqual(['FOLLOW_UP', 'SPLIT', 'MOVE']);
+  it('knows the tickets a ticket is born from: a follow-up, a split, a move and a reply to a ticket of an inactive product (ADR-0035, ADR-0095 §4, ADR-0115 §4)', () => {
+    expect([...TICKET_ORIGIN_KINDS]).toEqual(['FOLLOW_UP', 'SPLIT', 'MOVE', 'INACTIVE_PRODUCT_REPLY']);
   });
 });

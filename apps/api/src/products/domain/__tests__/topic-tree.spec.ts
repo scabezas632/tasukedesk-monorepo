@@ -9,6 +9,7 @@ import {
   TopicArchivedError,
   TopicDepthExceededError,
   TopicHasActiveChildrenError,
+  TopicHasChildrenError,
   TopicMoveCycleError,
   TopicNameTakenError,
   TopicNotFoundError,
@@ -258,6 +259,48 @@ describe('TopicTree (ADR-0042: the topics of a product as one tree of up to thre
 
     it('refuses an unknown topic', () => {
       expectErr(aTree().archiveTopic(GHOST, ctx()), TopicNotFoundError);
+    });
+  });
+
+  describe('deleteTopic (ADR-0115 §2: only a topic without children, active or archived)', () => {
+    it('removes an active leaf and records it with its parent, by ids only', () => {
+      const { tree, login, android } = aChain();
+      expectOk(tree.deleteTopic(android, ctx()));
+      expect(tree.topic(android)).toBeUndefined();
+      expect(tree.subtreeOf(login)).toEqual([login]);
+      expect(eventsOf(tree)).toEqual([['products.topic-deleted', { productId: PRODUCT, topicId: android, parentTopicId: login }]]);
+    });
+
+    it('removes an archived root, recording a null parent', () => {
+      const { tree, web } = aChain();
+      expectOk(tree.archiveTopic(web, ctx()));
+      forget(tree);
+      expectOk(tree.deleteTopic(web, ctx()));
+      expect(tree.topics().map((t) => t.id)).not.toContain(web);
+      expect(eventsOf(tree)).toEqual([['products.topic-deleted', { productId: PRODUCT, topicId: web, parentTopicId: null }]]);
+    });
+
+    it('refuses a topic with children, archived children included: there is no cascade', () => {
+      const { tree, login, android } = aChain();
+      expectErr(tree.deleteTopic(login, ctx()), TopicHasChildrenError);
+      expectOk(tree.archiveTopic(android, ctx()));
+      forget(tree);
+      expectErr(tree.deleteTopic(login, ctx()), TopicHasChildrenError);
+      expect(tree.topic(login)).toBeDefined();
+      expect(tree.peekEvents()).toEqual([]);
+    });
+
+    it('refuses an unknown topic, and a topic already deleted', () => {
+      const { tree, android } = aChain();
+      expectErr(tree.deleteTopic(GHOST, ctx()), TopicNotFoundError);
+      expectOk(tree.deleteTopic(android, ctx()));
+      expectErr(tree.deleteTopic(android, ctx()), TopicNotFoundError);
+    });
+
+    it('frees the name: a sibling can take it after the delete', () => {
+      const { tree, login, android } = aChain();
+      expectOk(tree.deleteTopic(android, ctx()));
+      expect(add(tree, 'Android', login)).not.toBe(android);
     });
   });
 

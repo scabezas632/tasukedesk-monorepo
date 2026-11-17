@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import type { ProductUsages } from '@tasuke/sdk';
 import type { ProductChoice } from '../../utils/platform-admin';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import { browserTimeZone, cleanPrefix, cleanProductName, productFieldOf, timeZoneChoices } from '../../utils/products';
 import type { CreatedProduct, NewProduct } from '../../utils/products';
 import ConfigDialog from '../config/ConfigDialog.vue';
+import ProductDeleteDialog from './ProductDeleteDialog.vue';
 import UiButton from '../ui/UiButton.vue';
 import ConfigPageAction from '../config/ConfigPageAction.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
@@ -18,8 +20,14 @@ import UiState from '../ui/UiState.vue';
  * changed, ADR-0018), the time zone of its SLA calendar (ADR-0058 §8, the browser's zone to start with) and whether the creator becomes its initial owner (ADR-0030 §4,
  * ticked by default). The form checks what it can before asking (the same rules as the API); a prefix another
  * product already has is said next to the prefix. The API decides who may create one. A product is also renamed here: only its name, never its prefix.
+ * ADR-0115: a product is deactivated (with how many tickets it has as context) and reactivated here, and an inactive one is deleted (`ProductDeleteDialog`): Desactivar, then Eliminar.
  */
-const props = defineProps<{ products: readonly ProductChoice[]; createProduct: (input: NewProduct) => Promise<CreatedProduct>; submit: SubmitAction }>();
+const props = defineProps<{
+  products: readonly ProductChoice[];
+  createProduct: (input: NewProduct) => Promise<CreatedProduct>;
+  submit: SubmitAction;
+  loadUsages: (productId: string) => Promise<ProductUsages>;
+}>();
 const emit = defineEmits<{ created: [product: { readonly id: string; readonly ownerMembership: boolean }] }>();
 const { t, te } = useI18n();
 
@@ -71,6 +79,42 @@ async function rename(): Promise<void> {
   renameError.value = undefined;
   if (cleaned.value === product.name) return void (renaming.value = undefined); // nothing to ask
   if (await renameAction.run({ kind: 'product.rename', productId: product.id, name: cleaned.value })) renaming.value = undefined;
+}
+
+// Deactivating and reactivating (ADR-0115 §4). Deactivating says how many tickets the product has, which keep being read and worked; a count that cannot be read is left out.
+const toggling = ref<ProductChoice>();
+const toggleAction = useDialogAction(props.submit);
+const ticketCount = ref<ProductUsages['tickets']>();
+let counting = 0;
+async function openToggle(product: ProductChoice): Promise<void> {
+  toggling.value = product;
+  toggleAction.reset();
+  ticketCount.value = undefined;
+  if (!product.active) return;
+  const turn = ++counting;
+  try {
+    const usages = await props.loadUsages(product.id);
+    if (turn === counting) ticketCount.value = usages.tickets;
+  } catch {
+    // Only context: deactivating does not depend on it.
+  }
+}
+const ticketsText = computed(() => {
+  const tickets = ticketCount.value;
+  if (tickets === undefined) return undefined;
+  return tickets.capped ? t('platform.products.activationTicketsCapped', { count: tickets.count }) : t('platform.products.activationTickets', { count: tickets.count }, tickets.count);
+});
+async function toggle(): Promise<void> {
+  const product = toggling.value;
+  if (product === undefined) return;
+  const action = product.active ? ({ kind: 'product.deactivate', productId: product.id } as const) : ({ kind: 'product.reactivate', productId: product.id } as const);
+  if (await toggleAction.run(action)) toggling.value = undefined;
+}
+
+// Deleting: only an inactive product (the API answers 409 PRODUCT_ACTIVE otherwise).
+const deleting = ref<ProductChoice>();
+function openDelete(product: ProductChoice): void {
+  if (!product.active) deleting.value = product;
 }
 
 async function create(): Promise<void> {
@@ -185,22 +229,47 @@ async function create(): Promise<void> {
             :data-label="t('platform.products.columns.state')"
           >
             <span
-              :class="{ 'cfg-muted': !product.active }"
+              v-if="product.active"
               data-part="state"
-            >{{ product.active ? t('platform.products.active') : t('platform.products.inactive') }}</span>
+            >{{ t('platform.products.active') }}</span>
+            <span
+              v-else
+              class="cfg-tag cfg-tag--archived"
+              data-part="state"
+            >{{ t('platform.products.inactive') }}</span>
           </td>
           <td
             role="cell"
             :data-label="t('config.actions')"
           >
-            <UiButton
-              variant="quiet"
-              data-part="rename"
-              :aria-label="t('platform.products.renameOf', { product: product.name })"
-              @click="openRename(product)"
-            >
-              {{ t('platform.products.rename') }}
-            </UiButton>
+            <div class="cfg-actions">
+              <UiButton
+                variant="quiet"
+                data-part="rename"
+                :aria-label="t('platform.products.renameOf', { product: product.name })"
+                @click="openRename(product)"
+              >
+                {{ t('platform.products.rename') }}
+              </UiButton>
+              <UiButton
+                variant="quiet"
+                :data-part="product.active ? 'deactivate' : 'reactivate'"
+                :aria-label="t(product.active ? 'platform.products.deactivateOf' : 'platform.products.reactivateOf', { product: product.name })"
+                @click="openToggle(product)"
+              >
+                {{ product.active ? t('platform.products.deactivate') : t('platform.products.reactivate') }}
+              </UiButton>
+              <UiButton
+                variant="quiet"
+                data-part="delete"
+                :aria-label="t('platform.products.deleteOf', { product: product.name })"
+                :blocked="product.active"
+                :blocked-reason="product.active ? t('platform.products.deleteNeedsInactive') : undefined"
+                @click="openDelete(product)"
+              >
+                {{ t('platform.products.delete') }}
+              </UiButton>
+            </div>
           </td>
         </tr>
       </tbody>
@@ -268,6 +337,45 @@ async function create(): Promise<void> {
     </ConfigDialog>
 
     <ConfigDialog
+      :open="toggling !== undefined"
+      :title="t(toggling?.active === false ? 'platform.products.reactivateTitle' : 'platform.products.deactivateTitle', { product: toggling?.name ?? '' })"
+      :submit-label="t(toggling?.active === false ? 'platform.products.reactivateSubmit' : 'platform.products.deactivateSubmit')"
+      :busy="toggleAction.busy.value"
+      :error="toggleAction.error.value"
+      @submit="toggle"
+      @close="toggling = undefined"
+    >
+      <div
+        v-if="toggling !== undefined"
+        class="activation"
+        data-part="activation"
+      >
+        <p>{{ toggling.active ? t('platform.products.deactivateText') : t('platform.products.reactivateText') }}</p>
+        <template v-if="toggling.active">
+          <p
+            v-if="ticketsText !== undefined"
+            data-part="activation-tickets"
+          >
+            {{ ticketsText }}
+          </p>
+          <p
+            v-else
+            class="cfg-muted"
+          >
+            {{ t('platform.products.activationLoading') }}
+          </p>
+        </template>
+      </div>
+    </ConfigDialog>
+
+    <ProductDeleteDialog
+      :product="deleting"
+      :load-usages="loadUsages"
+      :submit="submit"
+      @close="deleting = undefined"
+    />
+
+    <ConfigDialog
       :open="renaming !== undefined"
       :title="t('platform.products.renameTitle', { product: renaming?.name ?? '' })"
       :submit-label="t('platform.products.renameSubmit')"
@@ -298,6 +406,15 @@ async function create(): Promise<void> {
   gap: var(--space-3);
 }
 
+
+.activation {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.activation p {
+  margin: 0;
+}
 
 .prefix {
   font-family: var(--font-title);

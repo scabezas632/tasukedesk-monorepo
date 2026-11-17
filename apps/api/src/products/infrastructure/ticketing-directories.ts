@@ -1,6 +1,7 @@
 import type { ProductReplySettings, ReplySettingsDirectory } from '../../ticketing/application/ports/reply-settings.directory.js';
 import type { ProductTeamDirectory } from '../../ticketing/application/ports/product-team.directory.js';
 import type { ProductIntake, ProductIntakeDirectory } from '../../ticketing/application/ports/product-intake.directory.js';
+import type { ProductActivityDirectory } from '../../ticketing/application/ports/product-activity.directory.js';
 import type { StatusDirectory } from '../../ticketing/application/ports/status.directory.js';
 import type { CompanyTagDirectory } from '../../ticketing/application/ports/company-tag.directory.js';
 import type { TagDirectory } from '../../ticketing/application/ports/tag.directory.js';
@@ -51,6 +52,18 @@ export class ProductsIntakeDirectory implements ProductIntakeDirectory {
       statusId: catalog.unwrap().toSnapshot().defaultNewStatusId,
       workflowVersion: workflow.unwrap().number,
     });
+  }
+}
+
+/** ADR-0115 §4: a product its organization deactivated. An unknown one, or an id that is not one, is not inactive: it is no product at all. */
+export class ProductsActivityDirectory implements ProductActivityDirectory {
+  constructor(private readonly products: ProductRepository) {}
+
+  async isInactive(productId: string): Promise<boolean> {
+    const id = canonicalUuid(productId);
+    if (id === undefined) return false;
+    const found = await this.products.findById(id);
+    return found.isSome() && !found.unwrap().active;
   }
 }
 

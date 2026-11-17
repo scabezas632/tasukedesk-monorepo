@@ -338,7 +338,11 @@
     "WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT": "Some colours do not have enough contrast. Fix them or use the colour suggested beside each one.",
     "WIDGET_APPEARANCE_BREAKS_PRODUCTS": "This change leaves products that inherit these colours without enough contrast. Fix the colour or customize those products first.",
     "TICKET_NOT_MOVABLE": "This ticket cannot be moved to another product now.",
-    "TICKET_MOVE_NOT_ALLOWED": "Only the help desk that owns the ticket can move it to another product."
+    "TICKET_MOVE_NOT_ALLOWED": "Only the help desk that owns the ticket can move it to another product.",
+    "TOPIC_HAS_TICKETS": "Some tickets have that topic: it cannot be deleted. Archive it to stop offering it.",
+    "TOPIC_HAS_CHILDREN": "That topic has subtopics: delete or move them first.",
+    "PRODUCT_HAS_TICKETS": "The product has tickets or escalations: it cannot be deleted. It can stay deactivated.",
+    "PRODUCT_ACTIVE": "The product is active: deactivate it before deleting it."
   },
   "errorPage": {
     "notFound": {
@@ -772,7 +776,8 @@
         "FOLLOW_UP": "Open the previous ticket",
         "MOVE": "Open the original ticket",
         "relatedTicket": "Open the other ticket",
-        "internalRequest": "Open the internal request"
+        "internalRequest": "Open the internal request",
+        "INACTIVE_PRODUCT_REPLY": "Open the original ticket"
       },
       "unknown": {
         "summary": "{actor} recorded a change",
@@ -1226,7 +1231,8 @@
       "origin": {
         "FOLLOW_UP": "Follow-up of {number}",
         "SPLIT": "Split from {number}",
-        "MOVE": "Moved from {number}"
+        "MOVE": "Moved from {number}",
+        "INACTIVE_PRODUCT_REPLY": "Reply to {number}"
       },
       "movedTo": "Moved to {number}",
       "splitTo": "Split to {number}",
@@ -1872,7 +1878,7 @@
       "renameTitle": "Rename {topic}",
       "archive": "Archive",
       "archiveTitle": "Archive {topic}",
-      "archiveText": "Topics are not deleted: tickets that have it keep it, but it is no longer offered and its name becomes free.",
+      "archiveText": "It is no longer offered and its name is freed, but the tickets that have it keep it.",
       "archiveSubmit": "Archive topic",
       "recommendation": "We recommend two levels: the service and the problem (for example, “Mobile app › Login problem”). Use a third level only when the product needs an area in between.",
       "addChild": "Subtopic",
@@ -1889,7 +1895,28 @@
       "restore": "Restore",
       "restoreTitle": "Restore {topic}",
       "restoreText": "The topic is offered again with its name. Its parent topic must be active.",
-      "restoreSubmit": "Restore topic"
+      "restoreSubmit": "Restore topic",
+      "delete": "Delete",
+      "deleteTitle": "Delete {topic}",
+      "deleteDialog": {
+        "loading": "Looking for where the topic is used…",
+        "unused": "No ticket, quick reply or rule uses it.",
+        "tickets": "{count} ticket has it. | {count} tickets have it.",
+        "ticketsCapped": "More than {count} tickets have it.",
+        "ticketsBlock": "A topic with tickets is not deleted: archive it to stop offering it.",
+        "children": "It has subtopics: {names}. Delete or move them first.",
+        "cannedResponses": "Quick replies that name it (they stop naming it):",
+        "personal": "{count} personal quick reply | {count} personal quick replies",
+        "rules": "Automation rules that use it:",
+        "byCondition": "{name} (condition)",
+        "byAction": "{name} (action)",
+        "byBoth": "{name} (condition and action)",
+        "survey": "It is among the topics excluded from the satisfaction survey; it leaves that list.",
+        "rulesPaused": "The rules listed are paused when the topic is deleted, because they no longer do what was defined. They are turned back on by hand.",
+        "text": "The topic is deleted for good. This cannot be undone.",
+        "submit": "Delete topic",
+        "archive": "Archive instead"
+      }
     },
     "identity": {
       "title": "Customer identity",
@@ -1975,7 +2002,8 @@
       "tagRecolored": "Tag color changed.",
       "tagArchived": "Tag archived.",
       "tagRestored": "Tag restored.",
-      "companyTagsChanged": "Company tags updated."
+      "companyTagsChanged": "Company tags updated.",
+      "topicDeleted": "Topic deleted."
     },
     "roles": {
       "AGENT": "Agent",
@@ -2555,7 +2583,8 @@
           "tagRepeated": "A rule names each tag only once across its tag actions."
         },
         "tag": "Tag"
-      }
+      },
+      "noActions": "No actions: the rule was paused because its topic was deleted. Edit it before turning it on."
     },
     "satisfactionSurvey": {
       "title": "Satisfaction survey",
@@ -3309,7 +3338,10 @@
       "keyRotated": "New key published. It starts signing in a few minutes.",
       "clientKeyRemoved": "Key removed.",
       "agentReactivated": "Agent reactivated. They can sign in again.",
-      "avatarRemoved": "Image removed. The agent will get a notice with the reason."
+      "avatarRemoved": "Image removed. The agent will get a notice with the reason.",
+      "productDeactivated": "Product deactivated.",
+      "productReactivated": "Product reactivated.",
+      "productDeleted": "Product deleted."
     },
     "roles": {
       "AGENT": "Agent",
@@ -3362,7 +3394,55 @@
       "renameOf": "Rename the product {product}",
       "renameTitle": "Rename {product}",
       "renameSubmit": "Save name",
-      "renameText": "Only the name changes: the prefix {prefix} stays in every ticket number. E-mails and the widget use the new name from now on."
+      "renameText": "Only the name changes: the prefix {prefix} stays in every ticket number. E-mails and the widget use the new name from now on.",
+      "deactivate": "Deactivate",
+      "reactivate": "Reactivate",
+      "delete": "Delete",
+      "deleteNeedsInactive": "Deactivate it first",
+      "deactivateOf": "Deactivate the product {product}",
+      "reactivateOf": "Reactivate the product {product}",
+      "deleteOf": "Delete the product {product}",
+      "deactivateTitle": "Deactivate {product}",
+      "deactivateText": "No new tickets open through any channel, the widget and customer sign-in stop working and mail to its mailboxes goes to triage. The configuration does not change: reactivating it brings everything back as it was.",
+      "deactivateSubmit": "Deactivate product",
+      "activationLoading": "Counting its tickets…",
+      "activationTickets": "It has no tickets yet. | It has {count} ticket: it can still be read and, if open, worked and closed. | It has {count} tickets: they can still be read, and the open ones worked and closed.",
+      "activationTicketsCapped": "It has more than {count} tickets: they can still be read, and the open ones worked and closed.",
+      "reactivateTitle": "Reactivate {product}",
+      "reactivateText": "It receives tickets again, and the widget and customer sign-in work again, with the same configuration as before.",
+      "reactivateSubmit": "Reactivate product",
+      "deleteTitle": "Delete {product}",
+      "deleteDialog": {
+        "loading": "Looking for what relates to the product…",
+        "stillActive": "The product is active. Deactivate it before deleting it.",
+        "blocking": "It has {what}. A product with tickets or escalations is not deleted: it stays deactivated.",
+        "and": " and ",
+        "tickets": "{count} ticket | {count} tickets",
+        "ticketsCapped": "more than {count} tickets",
+        "escalations": "{count} escalation | {count} escalations",
+        "escalationsCapped": "more than {count} escalations",
+        "text": "The product is deleted for good with everything that only exists for it. The audit is kept. This cannot be undone.",
+        "toDelete": "Deleted with it:",
+        "nothingElse": "It has nothing else to delete.",
+        "agentsLosingRole": "They lose their role in the product: {names}.",
+        "confirmLabel": "Type {product} to confirm",
+        "submit": "Delete product",
+        "kinds": {
+          "teams": "{count} team | {count} teams",
+          "statuses": "{count} status | {count} statuses",
+          "topics": "{count} topic | {count} topics",
+          "tags": "{count} tag | {count} tags",
+          "workflowVersions": "{count} workflow version | {count} workflow versions",
+          "slaPolicies": "{count} SLA policy | {count} SLA policies",
+          "automationRules": "{count} automation rule | {count} automation rules",
+          "cannedResponses": "{count} quick reply | {count} quick replies",
+          "contacts": "{count} contact | {count} contacts",
+          "mailboxes": "{count} mailbox | {count} mailboxes",
+          "apiKeys": "{count} service key | {count} service keys",
+          "signatureFiles": "{count} signature file | {count} signature files",
+          "widgetLogos": "{count} widget logo | {count} widget logos"
+        }
+      }
     },
     "agents": {
       "title": "Agents",

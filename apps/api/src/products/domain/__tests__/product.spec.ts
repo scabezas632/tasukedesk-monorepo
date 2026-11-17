@@ -66,6 +66,62 @@ describe('Product (ADR-0017, ADR-0018, ADR-0020)', () => {
     });
   });
 
+  describe('delete (ADR-0115 §3)', () => {
+    it('marks the product deleted once, recording the product id only', () => {
+      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
+      product.acknowledgeEvents(product.peekEvents());
+      expect(product.isDeleted).toBe(false);
+      product.delete(ctx);
+      product.delete(ctx);
+      expect(product.isDeleted).toBe(true);
+      expect(product.peekEvents().map((e) => [e.type, e.payload, e.productId, e.aggregateType, e.actor])).toEqual([
+        ['products.product-deleted', { productId: product.id }, product.id, 'Product', { type: 'AGENT', id: ADMIN }],
+      ]);
+    });
+  });
+
+  describe('deactivate and reactivate (ADR-0115 §4)', () => {
+    const aProduct = (): Product => {
+      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
+      product.acknowledgeEvents(product.peekEvents());
+      return product;
+    };
+
+    it('deactivates a product: it opens no tickets and records the product id only, keeping its configuration', () => {
+      const product = aProduct();
+      const before = product.toSnapshot();
+      product.deactivate(ctx);
+      expect(product.active).toBe(false);
+      expect(product.canOpenTickets(true)).toBe(false);
+      expect(product.toSnapshot()).toEqual({ ...before, active: false });
+      expect(product.peekEvents().map((e) => [e.type, e.payload, e.productId, e.aggregateType, e.actor])).toEqual([
+        ['products.product-deactivated', { productId: product.id }, product.id, 'Product', { type: 'AGENT', id: ADMIN }],
+      ]);
+    });
+
+    it('reactivates it as it was, recording the product id only', () => {
+      const product = aProduct();
+      const before = product.toSnapshot();
+      product.deactivate(ctx);
+      product.acknowledgeEvents(product.peekEvents());
+      product.reactivate(ctx);
+      expect(product.toSnapshot()).toEqual(before);
+      expect(product.canOpenTickets(true)).toBe(true);
+      expect(product.peekEvents().map((e) => [e.type, e.payload])).toEqual([['products.product-reactivated', { productId: product.id }]]);
+    });
+
+    it('is idempotent: deactivating an inactive product or reactivating an active one records nothing', () => {
+      const product = aProduct();
+      product.reactivate(ctx);
+      expect(product.peekEvents()).toEqual([]);
+      product.deactivate(ctx);
+      product.acknowledgeEvents(product.peekEvents());
+      product.deactivate(ctx);
+      expect(product.peekEvents()).toEqual([]);
+      expect(product.active).toBe(false);
+    });
+  });
+
   describe('rename (only the name changes; the prefix numbers every ticket and never does, ADR-0018)', () => {
     const aProduct = (): Product => {
       const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));

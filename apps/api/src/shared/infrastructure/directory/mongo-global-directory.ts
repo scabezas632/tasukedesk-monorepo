@@ -139,6 +139,17 @@ export class MongoGlobalDirectory implements GlobalDirectory {
     if (recorded === 'OTHER_OWNER') throw new TenantIsolationError('An API key of another tenant cannot be recorded in this one');
   }
 
+  async forgetProduct(productId: string): Promise<void> {
+    const [tenantId, product] = [toBinary(this.tenants.current()), toBinary(productId)];
+    await this.models.products.deleteOne({ _id: product, tenantId }).exec();
+    await this.models.customerIssuers.deleteMany({ productId: product, tenantId }).exec();
+  }
+
+  async forgetApiKeys(secretHashes: readonly string[]): Promise<void> {
+    if (secretHashes.length === 0) return;
+    await this.models.apiKeys.deleteMany({ _id: { $in: [...secretHashes] }, tenantId: toBinary(this.tenants.current()) }).exec();
+  }
+
   async recordAgentIdentities(entry: DirectoryAgentIdentities): Promise<AgentIdentitiesRecording> {
     const tenant = this.tenants.current();
     const [tenantId, agentId] = [toBinary(tenant), toBinary(entry.agentId)];

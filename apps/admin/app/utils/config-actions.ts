@@ -23,6 +23,10 @@ export type ConfigAction =
   | { readonly kind: 'topic.archive'; readonly topicId: string }
   | { readonly kind: 'topic.restore'; readonly topicId: string }
   | { readonly kind: 'topic.move'; readonly topicId: string; readonly parentTopicId: string | null }
+  | { readonly kind: 'topic.delete'; readonly topicId: string }
+  | { readonly kind: 'product.deactivate'; readonly productId: string }
+  | { readonly kind: 'product.reactivate'; readonly productId: string }
+  | { readonly kind: 'product.delete'; readonly productId: string }
   | { readonly kind: 'tag.add'; readonly productId: string; readonly name: string; readonly color: TagColor | null }
   | { readonly kind: 'tag.rename'; readonly tagId: string; readonly name: string }
   | { readonly kind: 'tag.recolor'; readonly tagId: string; readonly color: TagColor | null }
@@ -112,6 +116,14 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'POST', url: `/api/topics/${id(action.topicId)}/restore`, successKey: 'config.toast.topicRestored' };
     case 'topic.move':
       return { method: 'PUT', url: `/api/topics/${id(action.topicId)}/parent`, body: { parentTopicId: action.parentTopicId }, successKey: 'config.toast.topicMoved' };
+    case 'topic.delete':
+      return { method: 'DELETE', url: `/api/topics/${id(action.topicId)}`, successKey: 'config.toast.topicDeleted' };
+    case 'product.deactivate':
+      return { method: 'POST', url: `/api/products/${id(action.productId)}/deactivate`, successKey: 'platform.toast.productDeactivated' };
+    case 'product.reactivate':
+      return { method: 'POST', url: `/api/products/${id(action.productId)}/reactivate`, successKey: 'platform.toast.productReactivated' };
+    case 'product.delete':
+      return { method: 'DELETE', url: `/api/products/${id(action.productId)}`, successKey: 'platform.toast.productDeleted' };
     case 'tag.add':
       return { method: 'POST', url: `/api/products/${id(action.productId)}/tags`, body: { name: action.name, color: action.color }, successKey: 'config.toast.tagAdded' };
     case 'tag.rename':

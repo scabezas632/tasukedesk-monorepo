@@ -178,6 +178,10 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
       expect(schema.safeParse({ ...opened, originKind: 'MOVE', originTicketId: FROM_TICKET, originMessageId: null }).success).toBe(true);
     });
 
+    it('accepts a triage ticket opened by a reply to a ticket of an inactive product, by id (ADR-0115 §4)', () => {
+      expect(schema.safeParse({ ...opened, productId: null, ownerTeamId: null, statusId: null, workflowVersion: null, source: 'EMAIL', originKind: 'INACTIVE_PRODUCT_REPLY', originTicketId: FROM_TICKET, originMessageId: null }).success).toBe(true);
+    });
+
     // The outbox mapper validates an event again when it is read to be dispatched: one persisted before ADR-0035 has no such keys and must still pass.
     it('still accepts the payload of an event written before the origin existed', () => {
       expect(schema.safeParse(opened).success).toBe(true);

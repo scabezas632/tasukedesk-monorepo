@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import type { ConfigAction, ConfigOutcome } from '../../../utils/config-actions';
+import type { ProductUsages } from '@tasuke/sdk';
 import type { CreatedProduct, NewProduct } from '../../../utils/products';
 import ProductsPanel from '../ProductsPanel.vue';
 
@@ -19,10 +20,16 @@ function maker(...answers: CreatedProduct[]): Mock<(input: NewProduct) => Promis
   return fn;
 }
 
-function make(options: { list?: typeof products; createProduct?: Mock<(input: NewProduct) => Promise<CreatedProduct>>; submit?: (action: ConfigAction) => Promise<ConfigOutcome> } = {}) {
+const none = { teams: 0, statuses: 0, topics: 0, tags: 0, workflowVersions: 0, slaPolicies: 0, automationRules: 0, cannedResponses: 0, contacts: 0, mailboxes: 0, apiKeys: 0, signatureFiles: 0, widgetLogos: 0 };
+const usagesOf = (productId: string, tickets = 0): ProductUsages => ({ productId, active: true, tickets: { count: tickets, capped: false }, escalations: { count: 0, capped: false }, toDelete: none, agentsLosingRole: [] });
+
+function make(
+  options: { list?: typeof products; createProduct?: Mock<(input: NewProduct) => Promise<CreatedProduct>>; submit?: (action: ConfigAction) => Promise<ConfigOutcome>; loadUsages?: (productId: string) => Promise<ProductUsages> } = {},
+) {
   const createProduct = options.createProduct ?? maker({ ok: true, id: 'p9' });
   const submit = options.submit ?? vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: true }));
-  const wrapper = mount(ProductsPanel, { props: { products: options.list ?? products, createProduct, submit }, attachTo: document.body });
+  const loadUsages = options.loadUsages ?? vi.fn((productId: string) => Promise.resolve(usagesOf(productId)));
+  const wrapper = mount(ProductsPanel, { props: { products: options.list ?? products, createProduct, submit, loadUsages }, attachTo: document.body });
   return { wrapper, createProduct, submit: submit as ReturnType<typeof vi.fn> };
 }
 type W = ReturnType<typeof make>['wrapper'];
@@ -61,6 +68,18 @@ describe('the products of the organization', () => {
   it('labels every cell for the phone layout', () => {
     const { wrapper } = make();
     expect(row(wrapper, 'Alfa').findAll('td').map((cell) => cell.attributes('data-label'))).toEqual(['Producto', 'Prefijo', 'Estado', 'Acciones']);
+    wrapper.unmount();
+  });
+
+  it('marks an inactive product with a badge and offers to reactivate or delete it; an active one is deactivated first (ADR-0115)', () => {
+    const { wrapper } = make();
+    const parts = (name: string) => row(wrapper, name).findAll('button').map((button) => button.attributes('data-part'));
+    expect(row(wrapper, 'Zeta').get('[data-part="state"]').classes()).toContain('cfg-tag');
+    expect(parts('Zeta')).toEqual(['rename', 'reactivate', 'delete']);
+    expect(parts('Alfa')).toEqual(['rename', 'deactivate', 'delete']);
+    expect(row(wrapper, 'Alfa').get('[data-part="delete"]').attributes('aria-disabled')).toBe('true');
+    expect(row(wrapper, 'Alfa').get('[data-part="delete"]').text()).toContain(es.platform.products.deleteNeedsInactive);
+    expect(row(wrapper, 'Zeta').get('[data-part="delete"]').attributes('aria-disabled')).toBeUndefined();
     wrapper.unmount();
   });
 
@@ -314,6 +333,48 @@ describe('renaming a product (only its name: the prefix never changes, ADR-0018)
     await open.get('form').trigger('submit');
     await flushPromises();
     expect(open.get('[data-part="error"]').text()).toBe(es.errors.PRODUCT_NOT_FOUND);
+    wrapper.unmount();
+  });
+});
+
+describe('deactivating and reactivating a product (ADR-0115 §4)', () => {
+  const activationDialog = (wrapper: W) => wrapper.findAll('dialog').find((d) => d.find('[data-part="activation"]').exists())!;
+
+  it('says what stops working and how many tickets it has before deactivating it', async () => {
+    const loadUsages = vi.fn((productId: string) => Promise.resolve(usagesOf(productId, 12)));
+    const { wrapper, submit } = make({ loadUsages });
+    await row(wrapper, 'Alfa').get('[data-part="deactivate"]').trigger('click');
+    await flushPromises();
+    const found = activationDialog(wrapper);
+    expect(loadUsages).toHaveBeenCalledWith('p2');
+    expect(found.text()).toContain(es.platform.products.deactivateText);
+    expect(found.get('[data-part="activation-tickets"]').text()).toBe('Tiene 12 tickets: se siguen leyendo, y los abiertos se pueden atender y cerrar.');
+    await found.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({ kind: 'product.deactivate', productId: 'p2' });
+    wrapper.unmount();
+  });
+
+  it('reactivates an inactive product after asking', async () => {
+    const { wrapper, submit } = make();
+    await row(wrapper, 'Zeta').get('[data-part="reactivate"]').trigger('click');
+    await flushPromises();
+    const found = activationDialog(wrapper);
+    expect(found.text()).toContain(es.platform.products.reactivateText);
+    await found.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({ kind: 'product.reactivate', productId: 'p3' });
+    wrapper.unmount();
+  });
+
+  it('opens the deletion of an inactive product, never of an active one', async () => {
+    const { wrapper } = make();
+    await row(wrapper, 'Alfa').get('[data-part="delete"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="product-delete"]').exists()).toBe(false);
+    await row(wrapper, 'Zeta').get('[data-part="delete"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="product-delete"]').exists()).toBe(true);
     wrapper.unmount();
   });
 });

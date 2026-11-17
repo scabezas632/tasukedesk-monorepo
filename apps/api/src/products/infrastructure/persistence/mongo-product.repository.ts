@@ -3,7 +3,7 @@ import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggr
 import { isDuplicateKeyOn } from '../../../shared/infrastructure/persistence/mongo-errors.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
-import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { CustomerIssuerTakenError, ProductPrefixTakenError } from '../../domain/product.errors.js';
@@ -90,7 +90,7 @@ export class MongoProductRepository implements ProductRepository {
     private readonly products: TenantScopedCollection<ProductDoc>,
     private readonly writer: AggregateWriter,
     /** The global directory (ADR-0030 §3): the tenant of the product, what the widget's preflight asks, and its customer issuer, unique in the installation. */
-    private readonly directory: Pick<DirectoryWriter, 'recordProduct'>,
+    private readonly directory: Pick<DirectoryWriter, 'recordProduct' | 'forgetProduct'>,
   ) {}
 
   async findById(id: string): Promise<Option<Product>> {
@@ -136,6 +136,7 @@ export class MongoProductRepository implements ProductRepository {
   }
 
   async save(product: Product): Promise<Result<void, ConcurrencyError | ProductPrefixTakenError | CustomerIssuerTakenError>> {
+    if (product.isDeleted) return this.remove(product);
     const s = product.toSnapshot();
     try {
       // The product and its directory entry in one unit of work: neither exists without the other.
@@ -186,5 +187,22 @@ export class MongoProductRepository implements ProductRepository {
       if (isDuplicateKeyOn(error, ...(Object.keys(PREFIX_INDEX_KEY) as [string, ...string[]]))) return Err(new ProductPrefixTakenError(s.prefix));
       throw error;
     }
+  }
+
+  /**
+   * ADR-0115 §3: the definitive delete. The document goes, conditional on the version it was loaded with, with its directory entry (and its customer issuer) and its
+   * event, in one unit of work: a delete that fails leaves all three.
+   */
+  private async remove(product: Product): Promise<Result<void, ConcurrencyError>> {
+    const events = product.peekEvents();
+    const outcome = await this.writer.atomically(async (): Promise<Result<void, ConcurrencyError>> => {
+      const { deletedCount } = await this.products.deleteOne({ _id: toBinary(product.id), version: product.version });
+      if (deletedCount === 0) return Err(new ConcurrencyError('Product', product.id));
+      await this.directory.forgetProduct(product.id);
+      await this.writer.record(events);
+      return Ok(undefined);
+    });
+    if (outcome.isOk()) product.acknowledgeEvents(events);
+    return outcome;
   }
 }

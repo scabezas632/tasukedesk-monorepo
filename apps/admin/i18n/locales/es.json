@@ -338,7 +338,11 @@
     "WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT": "Algunos colores no tienen contraste suficiente. Corrígelos o usa el color sugerido junto a cada uno.",
     "WIDGET_APPEARANCE_BREAKS_PRODUCTS": "Este cambio deja sin contraste suficiente a productos que heredan estos colores. Corrige el color o personaliza esos productos primero.",
     "TICKET_NOT_MOVABLE": "Este ticket no se puede mover a otro producto ahora.",
-    "TICKET_MOVE_NOT_ALLOWED": "Solo la mesa de ayuda dueña del ticket puede moverlo a otro producto."
+    "TICKET_MOVE_NOT_ALLOWED": "Solo la mesa de ayuda dueña del ticket puede moverlo a otro producto.",
+    "TOPIC_HAS_TICKETS": "Hay tickets con ese tema: no se puede eliminar. Archívalo para dejar de ofrecerlo.",
+    "TOPIC_HAS_CHILDREN": "Ese tema tiene subtemas: elimínalos o muévelos antes.",
+    "PRODUCT_HAS_TICKETS": "El producto tiene tickets o derivaciones: no se puede eliminar. Puede quedar desactivado.",
+    "PRODUCT_ACTIVE": "El producto está activo: hay que desactivarlo antes de eliminarlo."
   },
   "errorPage": {
     "notFound": {
@@ -772,7 +776,8 @@
         "FOLLOW_UP": "Abrir el ticket anterior",
         "MOVE": "Abrir el ticket de origen",
         "relatedTicket": "Abrir el otro ticket",
-        "internalRequest": "Abrir la solicitud interna"
+        "internalRequest": "Abrir la solicitud interna",
+        "INACTIVE_PRODUCT_REPLY": "Abrir el ticket original"
       },
       "unknown": {
         "summary": "{actor} registró un cambio",
@@ -1226,7 +1231,8 @@
       "origin": {
         "FOLLOW_UP": "Seguimiento de {number}",
         "SPLIT": "Dividido desde {number}",
-        "MOVE": "Movido desde {number}"
+        "MOVE": "Movido desde {number}",
+        "INACTIVE_PRODUCT_REPLY": "Respuesta a {number}"
       },
       "movedTo": "Movido a {number}",
       "splitTo": "Dividido a {number}",
@@ -1872,7 +1878,7 @@
       "renameTitle": "Renombrar {topic}",
       "archive": "Archivar",
       "archiveTitle": "Archivar {topic}",
-      "archiveText": "Los temas no se borran: los tickets que lo tienen lo conservan, pero deja de ofrecerse y su nombre queda libre.",
+      "archiveText": "Deja de ofrecerse y su nombre queda libre, pero los tickets que lo tienen lo conservan.",
       "archiveSubmit": "Archivar tema",
       "recommendation": "Recomendamos dos niveles: el servicio y el problema (por ejemplo, «Aplicación Mobile › Problema de Login»). Usa un tercer nivel solo si el producto necesita un área intermedia.",
       "addChild": "Subtema",
@@ -1889,7 +1895,28 @@
       "restore": "Restaurar",
       "restoreTitle": "Restaurar {topic}",
       "restoreText": "El tema vuelve a ofrecerse con su nombre. Su tema padre tiene que estar activo.",
-      "restoreSubmit": "Restaurar tema"
+      "restoreSubmit": "Restaurar tema",
+      "delete": "Eliminar",
+      "deleteTitle": "Eliminar {topic}",
+      "deleteDialog": {
+        "loading": "Buscando dónde se usa el tema…",
+        "unused": "No se usa en ningún ticket, respuesta rápida ni regla.",
+        "tickets": "Lo tiene {count} ticket. | Lo tienen {count} tickets.",
+        "ticketsCapped": "Lo tienen más de {count} tickets.",
+        "ticketsBlock": "Un tema con tickets no se elimina: archívalo para dejar de ofrecerlo.",
+        "children": "Tiene subtemas: {names}. Elimínalos o muévelos antes.",
+        "cannedResponses": "Respuestas rápidas que lo nombran (dejan de nombrarlo):",
+        "personal": "{count} respuesta rápida personal | {count} respuestas rápidas personales",
+        "rules": "Reglas de automatización que lo usan:",
+        "byCondition": "{name} (condición)",
+        "byAction": "{name} (acción)",
+        "byBoth": "{name} (condición y acción)",
+        "survey": "Está entre los temas excluidos de la encuesta de satisfacción; sale de esa lista.",
+        "rulesPaused": "Las reglas de la lista se pausan al eliminar el tema, porque dejan de hacer lo que se definió. Se reactivan a mano.",
+        "text": "El tema se elimina para siempre. No se puede deshacer.",
+        "submit": "Eliminar tema",
+        "archive": "Archivar en su lugar"
+      }
     },
     "identity": {
       "title": "Identidad de clientes",
@@ -1975,7 +2002,8 @@
       "tagRecolored": "Color de la etiqueta cambiado.",
       "tagArchived": "Etiqueta archivada.",
       "tagRestored": "Etiqueta restaurada.",
-      "companyTagsChanged": "Etiquetas de la empresa actualizadas."
+      "companyTagsChanged": "Etiquetas de la empresa actualizadas.",
+      "topicDeleted": "Tema eliminado."
     },
     "roles": {
       "AGENT": "Agente",
@@ -2555,7 +2583,8 @@
           "tagRepeated": "Una regla nombra cada etiqueta una sola vez entre sus acciones de etiqueta."
         },
         "tag": "Etiqueta"
-      }
+      },
+      "noActions": "Sin acciones: la regla quedó pausada porque se eliminó su tema. Edítala antes de activarla."
     },
     "satisfactionSurvey": {
       "title": "Encuesta de satisfacción",
@@ -3309,7 +3338,10 @@
       "keyRotated": "Clave nueva publicada. Empezará a firmar en unos minutos.",
       "clientKeyRemoved": "Clave retirada.",
       "agentReactivated": "Agente reactivado. Puede volver a iniciar sesión.",
-      "avatarRemoved": "Imagen quitada. El agente recibirá un aviso con el motivo."
+      "avatarRemoved": "Imagen quitada. El agente recibirá un aviso con el motivo.",
+      "productDeactivated": "Producto desactivado.",
+      "productReactivated": "Producto reactivado.",
+      "productDeleted": "Producto eliminado."
     },
     "roles": {
       "AGENT": "Agente",
@@ -3362,7 +3394,55 @@
       "renameOf": "Renombrar el producto {product}",
       "renameTitle": "Renombrar {product}",
       "renameSubmit": "Guardar nombre",
-      "renameText": "Solo cambia el nombre: el prefijo {prefix} sigue igual en cada número de ticket. Los correos y el widget usan el nombre nuevo desde ahora."
+      "renameText": "Solo cambia el nombre: el prefijo {prefix} sigue igual en cada número de ticket. Los correos y el widget usan el nombre nuevo desde ahora.",
+      "deactivate": "Desactivar",
+      "reactivate": "Reactivar",
+      "delete": "Eliminar",
+      "deleteNeedsInactive": "Hay que desactivarlo antes",
+      "deactivateOf": "Desactivar el producto {product}",
+      "reactivateOf": "Reactivar el producto {product}",
+      "deleteOf": "Eliminar el producto {product}",
+      "deactivateTitle": "Desactivar {product}",
+      "deactivateText": "No se abren tickets nuevos por ningún canal, el widget y el acceso de los clientes dejan de funcionar y el correo a sus buzones va a triage. La configuración no cambia: al reactivarlo todo vuelve a como estaba.",
+      "deactivateSubmit": "Desactivar producto",
+      "activationLoading": "Contando sus tickets…",
+      "activationTickets": "Aún no tiene tickets. | Tiene {count} ticket: se sigue leyendo, y si está abierto se puede atender y cerrar. | Tiene {count} tickets: se siguen leyendo, y los abiertos se pueden atender y cerrar.",
+      "activationTicketsCapped": "Tiene más de {count} tickets: se siguen leyendo, y los abiertos se pueden atender y cerrar.",
+      "reactivateTitle": "Reactivar {product}",
+      "reactivateText": "Vuelve a recibir tickets, el widget y el acceso de los clientes vuelven a funcionar, con la misma configuración de antes.",
+      "reactivateSubmit": "Reactivar producto",
+      "deleteTitle": "Eliminar {product}",
+      "deleteDialog": {
+        "loading": "Buscando qué relaciona al producto…",
+        "stillActive": "El producto está activo. Desactívalo antes de eliminarlo.",
+        "blocking": "Tiene {what}. Un producto con tickets o derivaciones no se elimina: queda desactivado.",
+        "and": " y ",
+        "tickets": "{count} ticket | {count} tickets",
+        "ticketsCapped": "más de {count} tickets",
+        "escalations": "{count} derivación | {count} derivaciones",
+        "escalationsCapped": "más de {count} derivaciones",
+        "text": "El producto se elimina para siempre con todo lo que solo existe por él. La auditoría se conserva. No se puede deshacer.",
+        "toDelete": "Se elimina con él:",
+        "nothingElse": "No tiene nada más que eliminar.",
+        "agentsLosingRole": "Pierden su rol en el producto: {names}.",
+        "confirmLabel": "Escribe {product} para confirmar",
+        "submit": "Eliminar producto",
+        "kinds": {
+          "teams": "{count} equipo | {count} equipos",
+          "statuses": "{count} estado | {count} estados",
+          "topics": "{count} tema | {count} temas",
+          "tags": "{count} etiqueta | {count} etiquetas",
+          "workflowVersions": "{count} versión del flujo de trabajo | {count} versiones del flujo de trabajo",
+          "slaPolicies": "{count} política de SLA | {count} políticas de SLA",
+          "automationRules": "{count} regla de automatización | {count} reglas de automatización",
+          "cannedResponses": "{count} respuesta rápida | {count} respuestas rápidas",
+          "contacts": "{count} contacto | {count} contactos",
+          "mailboxes": "{count} buzón | {count} buzones",
+          "apiKeys": "{count} clave de servicio | {count} claves de servicio",
+          "signatureFiles": "{count} archivo de firma | {count} archivos de firma",
+          "widgetLogos": "{count} logo del widget | {count} logos del widget"
+        }
+      }
     },
     "agents": {
       "title": "Agentes",

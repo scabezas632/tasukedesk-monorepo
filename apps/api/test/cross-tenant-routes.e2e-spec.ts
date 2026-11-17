@@ -309,6 +309,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/products': () => [probe('attacker', 'POST', '/v1/products', 201, { name: 'Alpha Two', prefix: 'TWO', timeZone: 'America/Santiago' })],
   'GET /v1/products/{productId}': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}`, NOT_FOUND)],
   'PUT /v1/products/{productId}/name': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/name`, NOT_FOUND, { name: 'Hijack' })],
+  'POST /v1/products/{productId}/deactivate': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/deactivate`, NOT_FOUND)],
+  'DELETE /v1/products/{productId}': (_, b) => [probe('attacker', 'DELETE', `/v1/products/${b.productId}`, NOT_FOUND)],
+  'GET /v1/products/{productId}/usages': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/usages`, NOT_FOUND)],
+  'POST /v1/products/{productId}/reactivate': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/reactivate`, NOT_FOUND)],
   'GET /v1/products/{productId}/agents': (_, b) => [ownRows(probe('attacker', 'GET', `/v1/products/${b.productId}/agents`, 200))], // A's agents only (the forged role names B's id)
   // The directory of contacts (ADR-0057): B's contact is nobody's in A, by its id or through B's company, even for an attacker whose forged memberships name B's product.
   'GET /v1/contacts': (_, b) => [probe('attacker', 'GET', '/v1/contacts', 200), probe('attacker', 'GET', `/v1/contacts?companyId=${b.companyId}`, 200), probe('attacker', 'GET', `/v1/contacts?productId=${b.productId}`, 200)],
@@ -646,7 +650,9 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', `/v1/triage/tickets/${a.ticketId}/classification`, NOT_FOUND, { productId: b.productId }),
   ],
   // Topics.
+  'DELETE /v1/topics/{topicId}': (_, b) => [probe('attacker', 'DELETE', `/v1/topics/${b.topicId}`, NOT_FOUND)],
   'POST /v1/topics/{topicId}/archive': (_, b) => [probe('attacker', 'POST', `/v1/topics/${b.topicId}/archive`, NOT_FOUND)],
+  'GET /v1/topics/{topicId}/usages': (_, b) => [probe('attacker', 'GET', `/v1/topics/${b.topicId}/usages`, NOT_FOUND)],
   'PUT /v1/topics/{topicId}/name': (_, b) => [probe('attacker', 'PUT', `/v1/topics/${b.topicId}/name`, NOT_FOUND, { name: 'Hijack' })],
   'PUT /v1/topics/{topicId}/parent': (a, b) => [
     probe('attacker', 'PUT', `/v1/topics/${b.topicId}/parent`, NOT_FOUND, { parentTopicId: b.topicId }),

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import PostalMime from 'postal-mime';
+import { triageTicketViewSchema } from '@tasuke/contracts';
 import type { Connection } from 'mongoose';
 import type { Headers } from './support/ticketing-world.js';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
@@ -91,6 +92,32 @@ describe('email through the app: replies', () => {
     await poll();
     expect(await w.connection.collection('tickets').countDocuments()).toBe(1);
     expect(await w.connection.collection('messages').countDocuments({ 'email.messageId': 'answer@example.org' })).toBe(1);
+  });
+
+  // ADR-0115 §4: the product is deactivated; the customer's answer to its ticket goes to triage, linked to that ticket, which neither gets it nor changes.
+  it('sends the customer\'s answer to a ticket of an inactive product to triage, linked to that ticket, which does not change', async () => {
+    const tickets = w.connection.collection('tickets');
+    const original = await tickets.findOne({});
+    await w.as(w.http.post(`/v1/products/${w.productA}/deactivate`), world.owner).expect(204);
+    try {
+      google.deliver(SUPPORT, ['From: jane@example.org', `To: ${SUPPORT}`, 'Subject: Re: Mi pedido', 'Message-ID: <late@example.org>', 'In-Reply-To: <first@example.org>', 'Authentication-Results: mx.google.com; dkim=pass header.d=example.org', '', 'Sigo esperando'].join('\r\n'));
+      await poll();
+      const triage = await tickets.findOne({ number: { $regex: '^TRI-' } });
+      expect(triage).toMatchObject({ productId: null, state: 'PENDING_TRIAGE', origin: { kind: 'INACTIVE_PRODUCT_REPLY' } });
+      expect(fromBinary(triage?.['origin']?.ticketId as never)).toBe(ticketId);
+      expect(await tickets.findOne({ _id: original?.['_id'] as never })).toEqual(original);
+      expect(await w.connection.collection('messages').countDocuments({ ticketId: original?.['_id'] })).toBe(1);
+      // The triage team reads the number of the original; its id only whoever reads that ticket (Ada, of product A's help desk).
+      const triageId = fromBinary(triage?._id as never);
+      const inTriage = triageTicketViewSchema.parse((await w.as(w.http.get(`/v1/triage/tickets/${triageId}`), w.agent(w.ada)).expect(200)).body);
+      expect(inTriage.origin).toEqual({ kind: 'INACTIVE_PRODUCT_REPLY', number: 'AAA-1', ticketId });
+      // Classified into product B, it keeps the link: Bob, of B only, reads the number and not the id of a ticket he cannot open.
+      await w.as(w.http.post(`/v1/triage/tickets/${triageId}/classification`), w.agent(w.ada)).send({ productId: w.productB }).expect(200);
+      const classified = (await w.as(w.http.get(`/v1/tickets/${triageId}`), w.agent(w.bob)).expect(200)).body as { origin: unknown };
+      expect(classified.origin).toEqual({ kind: 'INACTIVE_PRODUCT_REPLY', number: 'AAA-1', ticketId: null });
+    } finally {
+      await w.as(w.http.post(`/v1/products/${w.productA}/reactivate`), world.owner).expect(204);
+    }
   });
 
   it('quotes the customer\'s last message, without its signature, once the PRODUCT_ADMIN turns the quote on (ADR-0073 §3)', async () => {

@@ -12,6 +12,7 @@ const valid = {
   'products.topic-moved': { productId: PRODUCT, topicId: TOPIC, fromParentTopicId: PARENT, toParentTopicId: null },
   'products.topic-archived': { productId: PRODUCT, topicId: TOPIC },
   'products.topic-restored': { productId: PRODUCT, topicId: TOPIC },
+  'products.topic-deleted': { productId: PRODUCT, topicId: TOPIC, parentTopicId: PARENT },
 } as const;
 type TopicEvent = keyof typeof valid;
 const types = Object.keys(valid) as TopicEvent[];

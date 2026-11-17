@@ -19,10 +19,13 @@ import { TicketSchema } from './infrastructure/persistence/ticket.schema.js';
 import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
 import { TicketContactPresenceReader } from './infrastructure/ticket-contact-presence.reader.js';
 import { TicketTeamOwnershipReader } from './infrastructure/ticket-team-ownership.reader.js';
+import { TicketTopicUsageReader } from './infrastructure/ticket-topic-usage.reader.js';
+import { TicketProductUsageReader } from './infrastructure/ticket-product-usage.reader.js';
+import { PRODUCT_TICKET_USAGE_READER } from '../products/products.tokens.js';
 import { MessageSchema } from './infrastructure/persistence/message.schema.js';
 import type { MessageDoc } from './infrastructure/persistence/message.schema.js';
 import { UnsentReplySignatureFilesReader } from './infrastructure/unsent-reply-signature-files.reader.js';
-import { TICKET_CONTACT_PRESENCE_READER, TICKET_MODEL, TICKET_REPOSITORY, TICKET_SIGNATURE_FILES_IN_USE_READER, TICKET_TEAM_OWNERSHIP_READER } from './ticketing.tokens.js';
+import { TICKET_CONTACT_PRESENCE_READER, TICKET_MODEL, TICKET_REPOSITORY, TICKET_SIGNATURE_FILES_IN_USE_READER, TICKET_TEAM_OWNERSHIP_READER, TICKET_TOPIC_USAGE_READER } from './ticketing.tokens.js';
 
 /**
  * Registers the payload contract of every ticketing event before the dispatcher starts (ADR-0021). Here, and not in the module that
@@ -61,6 +64,18 @@ class TicketingEventRegistration implements OnModuleInit {
       useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new TicketTeamOwnershipReader(new TenantScopedCollection(model, tenants)),
       inject: [TICKET_MODEL, TENANT_CONTEXT],
     },
+    // Implements the products context's `TopicTicketUsageReader`: a topic some ticket has is not deleted (ADR-0115).
+    {
+      provide: TICKET_TOPIC_USAGE_READER,
+      useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new TicketTopicUsageReader(new TenantScopedCollection(model, tenants)),
+      inject: [TICKET_MODEL, TENANT_CONTEXT],
+    },
+    // Implements the products context's `ProductTicketUsageReader`: a product some ticket has is not deleted (ADR-0115 §3).
+    {
+      provide: PRODUCT_TICKET_USAGE_READER,
+      useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new TicketProductUsageReader(new TenantScopedCollection(model, tenants)),
+      inject: [TICKET_MODEL, TENANT_CONTEXT],
+    },
     // Implements the contacts context's `ContactTicketPresenceReader`: a product knows a contact that has a ticket in it (ADR-0032).
     {
       provide: TICKET_CONTACT_PRESENCE_READER,
@@ -75,6 +90,6 @@ class TicketingEventRegistration implements OnModuleInit {
     },
     TicketingEventRegistration,
   ],
-  exports: [TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_CONTACT_PRESENCE_READER, TICKET_SIGNATURE_FILES_IN_USE_READER],
+  exports: [TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_TOPIC_USAGE_READER, PRODUCT_TICKET_USAGE_READER, TICKET_CONTACT_PRESENCE_READER, TICKET_SIGNATURE_FILES_IN_USE_READER],
 })
 export class TicketStoreModule {}

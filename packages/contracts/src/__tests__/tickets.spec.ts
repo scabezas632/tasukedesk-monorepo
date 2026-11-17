@@ -34,6 +34,7 @@ import {
   replyRequestSchema,
 } from '../index.js';
 import { MAX_MARKDOWN_MESSAGE_BODY } from '../message-markdown.js';
+import { triageTicketViewSchema } from '../triage.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
 const OTHER = '00000000-0000-7000-8000-0000000000b1';
@@ -252,6 +253,13 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     // ADR-0095 §4: a ticket opened by a move says the ticket it came from, by id, like a follow-up.
     expect(customerTicketListItemSchema.shape.origin.unwrap().shape.kind.options).toEqual(['FOLLOW_UP', 'SPLIT', 'MOVE']);
     for (const schema of [customerTicketViewSchema, customerTicketListItemSchema]) expect(Object.keys(schema.shape)).not.toContain('companyTagIds'); // ADR-0091 §4, §6
+  });
+
+  // ADR-0115 §4: a triage ticket opened by a reply to a ticket of an inactive product links to it, for the agents only (the customer is never told).
+  it('lets an agent read the origin of a reply to a ticket of an inactive product, in triage and after it, and never tells the customer', () => {
+    expect(agentTicketViewSchema.shape.origin.unwrap().shape.kind.options).toEqual(['FOLLOW_UP', 'SPLIT', 'MOVE', 'INACTIVE_PRODUCT_REPLY']);
+    expect(triageTicketViewSchema.shape.origin.unwrap().shape.kind.options).toContain('INACTIVE_PRODUCT_REPLY'); // the panel names it on the triage ticket
+    expect(customerTicketListItemSchema.shape.origin.unwrap().shape.kind.options).not.toContain('INACTIVE_PRODUCT_REPLY');
   });
 
   // ADR-0091 §2: the agent reads the tags of the ticket, by id, at most the 50 a ticket keeps.

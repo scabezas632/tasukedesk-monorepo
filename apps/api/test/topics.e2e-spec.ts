@@ -1,11 +1,15 @@
-import { topicCreatedSchema, topicListSchema } from '@tasuke/contracts';
+import { topicCreatedSchema, topicListSchema, topicUsagesSchema } from '@tasuke/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { LETTERED_PRODUCT, LETTERED_TOPIC, storeProduct, storeTopic } from './support/lettered-ids.js';
 import { captureLogs } from './support/log-capture.js';
-import { UNKNOWN } from './support/ticketing-world.js';
+import { CreateCannedResponse } from '../src/canned-responses/application/canned-response-administration.js';
+import { ConfigureSatisfactionSurvey } from '../src/products/application/satisfaction-survey-settings.js';
+import { SatisfactionScale } from '../src/shared/kernel/satisfaction-scale.js';
+import { expectOk } from './support/result.js';
+import { adminOf, UNKNOWN } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
 
@@ -33,6 +37,8 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
   const archive = (who: Headers, topicId: string) => w.as(w.http.post(`/v1/topics/${topicId}/archive`), who);
   const restore = (who: Headers, topicId: string) => w.as(w.http.post(`/v1/topics/${topicId}/restore`), who);
   const move = (who: Headers, topicId: string, body: unknown) => w.as(w.http.put(`/v1/topics/${topicId}/parent`), who).send(body as object);
+  const remove = (who: Headers, topicId: string) => w.as(w.http.delete(`/v1/topics/${topicId}`), who);
+  const usages = (who: Headers, topicId: string) => w.as(w.http.get(`/v1/topics/${topicId}/usages`), who);
   /** A stored topic as its tree has it (ADR-0042: one document per product), with the product of the tree. */
   const storedTopic = async (id: string): Promise<Record<string, unknown> | undefined> => {
     const tree = await w.connection.collection('topic_trees').findOne({ 'topics.id': toBinary(id) });
@@ -386,6 +392,128 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
       await create(admin, 'acceso');
       expect(w.problem(await restore(admin, old).expect(409)).code).toBe('TOPIC_NAME_TAKEN');
       expect(w.problem(await restore(admin, UNKNOWN).expect(404)).code).toBe('TOPIC_NOT_FOUND');
+    });
+  });
+
+  describe('deleting a topic no ticket has (ADR-0115 §2)', () => {
+    const SECRET_REPLY_TITLE = 'Secret reply title';
+    const SECRET_RULE_NAME = 'Secret rule name';
+    const SECRET_PERSONAL_TITLE = 'Secret personal reply title';
+    const replyNaming = async (topicIds: string[]): Promise<string> =>
+      expectOk(await w.app.get(CreateCannedResponse).execute({ actor: adminOf(w.productA), productId: w.productA, scope: 'PRODUCT', usage: 'ANY', title: SECRET_REPLY_TITLE, shortcut: null, topicIds, text: 'Hola' })).cannedResponseId;
+    /** A personal quick reply of another agent (ADA): ADR-0080 lets nobody but its owner see it, not even the PRODUCT_ADMIN. */
+    const personalReplyNaming = async (topicIds: string[]): Promise<string> =>
+      ((await w.as(w.http.post('/v1/canned-responses'), w.agent(w.ada)).send({ productId: w.productA, scope: 'PERSONAL', usage: 'ANY', title: SECRET_PERSONAL_TITLE, topicIds, text: 'Hola' }).expect(201)).body as { id: string }).id;
+    const ruleNaming = async (admin: Headers, topicId: string): Promise<string> =>
+      ((await w.as(w.http.post(`/v1/products/${w.productA}/automation-rules`), admin).send({
+        name: SECRET_RULE_NAME,
+        trigger: { type: 'EVENT', event: 'TICKET_CREATED' },
+        conditions: { all: [{ field: 'TOPIC', operator: 'IS', value: topicId }], any: [] },
+        actions: [{ type: 'SET_TOPIC', topicId }, { type: 'SET_PRIORITY', priority: 'HIGH' }],
+        stopProcessing: false,
+        enabled: true,
+      }).expect(201)).body as { id: string }).id;
+    const excludeFromSurvey = async (excludedTopicIds: string[]): Promise<void> => {
+      expectOk(await w.app.get(ConfigureSatisfactionSurvey).execute({
+        actor: adminOf(w.productA), productId: w.productA, enabled: false, delayHours: 24, frequencyCapDays: 7, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: null, excludedTopicIds,
+      }));
+    };
+    const openTicketWith = async (topicId: string): Promise<void> => {
+      await w.as(w.http.post('/v1/tickets'), w.service(w.serviceKeyA)).send({ body: 'My invoice is wrong', requester: { email: 'jane@acme.example.test' }, topicId }).expect(201);
+    };
+
+    it('lists where the topic is used, then deletes it (204) and cleans the quick replies, the rules (paused) and the survey in one go, audited with ids only', async () => {
+      const admin = await world.agentWith(w.productA, 'PRODUCT_ADMIN');
+      const parent = await create(admin.headers, 'Aplicación Mobile');
+      const topic = await create(admin.headers, SECRET_TOPIC_NAME, w.productA, parent);
+      const kept = await create(admin.headers, 'Portal Web');
+      const reply = await replyNaming([topic, kept]);
+      const personal = await personalReplyNaming([topic, kept]);
+      const rule = await ruleNaming(admin.headers, topic);
+      await excludeFromSurvey([topic, kept]);
+      const res = await usages(admin.headers, topic.toUpperCase()).expect(200);
+      expect(topicUsagesSchema.parse(res.body)).toEqual(res.body);
+      expect(res.body).toEqual({
+        topicId: topic,
+        productId: w.productA,
+        tickets: { count: 0, capped: false },
+        children: [],
+        cannedResponses: [{ id: reply, title: SECRET_REPLY_TITLE, scope: 'PRODUCT' }],
+        personalCannedResponses: 1,
+        automationRules: [{ id: rule, name: SECRET_RULE_NAME, enabled: true, byCondition: true, byAction: true }],
+        excludedFromSatisfactionSurvey: true,
+      });
+      expect(JSON.stringify(res.body)).not.toMatch(new RegExp(`${SECRET_PERSONAL_TITLE}|${personal}|${w.ada}`));
+
+      await remove(admin.headers, topic).expect(204);
+      expect(await storedTopic(topic)).toBeUndefined();
+      expect(await storedTopic(parent)).toMatchObject({ archived: false });
+      const storedReply = await w.connection.collection('canned_responses').findOne({ _id: toBinary(reply) });
+      expect((storedReply?.['topicIds'] as Binary[]).map((id) => fromBinary(id))).toEqual([kept]);
+      const storedPersonal = await w.connection.collection('canned_responses').findOne({ _id: toBinary(personal) });
+      expect((storedPersonal?.['topicIds'] as Binary[]).map((id) => fromBinary(id))).toEqual([kept]);
+      const storedRule = (await w.as(w.http.get(`/v1/products/${w.productA}/automation-rules/${rule}`), admin.headers).expect(200)).body as Record<string, unknown>;
+      expect(storedRule).toMatchObject({ enabled: false, conditions: { all: [], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] });
+      const survey = (await w.as(w.http.get(`/v1/products/${w.productA}/satisfaction-survey`), admin.headers).expect(200)).body as { excludedTopicIds: string[] };
+      expect(survey.excludedTopicIds).toEqual([kept]);
+      expect(w.problem(await usages(admin.headers, topic).expect(404)).code).toBe('TOPIC_NOT_FOUND');
+
+      await w.dispatcher.drain();
+      const deleted = (await auditOf(topic)).filter((e) => e.eventType === 'products.topic-deleted');
+      expect(deleted.map((e) => [e.facts, e.actor])).toEqual([[{ productId: w.productA, topicId: topic, parentTopicId: parent }, { type: 'AGENT', id: admin.id }]]);
+      logs.expectLive();
+      expect(JSON.stringify([logs.lines, await w.connection.collection('outbox').find().toArray()])).not.toMatch(new RegExp(`${SECRET_TOPIC_NAME}|${SECRET_REPLY_TITLE}|${SECRET_RULE_NAME}`));
+    });
+
+    it('deletes an archived topic too', async () => {
+      const admin = await world.productAdminOf(w.productA);
+      const topic = await create(admin, 'Facturación');
+      await archive(admin, topic).expect(204);
+      await remove(admin, topic).expect(204);
+      expect(await storedTopic(topic)).toBeUndefined();
+    });
+
+    it('answers 409 TOPIC_HAS_TICKETS while any ticket has it, archived or not, writing nothing; the usages count the tickets', async () => {
+      const admin = await world.productAdminOf(w.productA);
+      const topic = await create(admin, 'Facturación');
+      await openTicketWith(topic);
+      await openTicketWith(topic);
+      expect(((await usages(admin, topic).expect(200)).body as { tickets: unknown }).tickets).toEqual({ count: 2, capped: false });
+      const outbox = await w.count('outbox');
+      expect(w.problem(await remove(admin, topic).expect(409))).toMatchObject({ code: 'TOPIC_HAS_TICKETS', status: 409 });
+      await archive(admin, topic).expect(204);
+      expect(w.problem(await remove(admin, topic).expect(409)).code).toBe('TOPIC_HAS_TICKETS');
+      expect(await storedTopic(topic)).toMatchObject({ archived: true });
+      expect(await w.count('outbox')).toBe(outbox + 1); // the archive only
+    });
+
+    it('answers 409 TOPIC_HAS_CHILDREN for a topic with children, archived ones included; the usages list them', async () => {
+      const admin = await world.productAdminOf(w.productA);
+      const parent = await create(admin, 'Aplicación Mobile');
+      const child = await create(admin, 'Problema de Login', w.productA, parent);
+      await archive(admin, child).expect(204);
+      expect(((await usages(admin, parent).expect(200)).body as { children: unknown }).children).toEqual([{ id: child, name: 'Problema de Login', archived: true }]);
+      expect(w.problem(await remove(admin, parent).expect(409)).code).toBe('TOPIC_HAS_CHILDREN');
+      expect(await storedTopic(parent)).toBeDefined();
+    });
+
+    it('answers 404 TOPIC_NOT_FOUND for a topic that does not exist or is not an id, on both routes', async () => {
+      const admin = await world.productAdminOf(w.productA);
+      expect(w.problem(await remove(admin, UNKNOWN).expect(404)).code).toBe('TOPIC_NOT_FOUND');
+      expect(w.problem(await remove(admin, 'facturacion').expect(404)).code).toBe('TOPIC_NOT_FOUND');
+      expect(w.problem(await usages(admin, UNKNOWN).expect(404)).code).toBe('TOPIC_NOT_FOUND');
+    });
+
+    it('refuses everybody who is not a PRODUCT_ADMIN of the product of the topic (403), and anybody without an agent token (401)', async () => {
+      const topic = await create(await world.productAdminOf(w.productA), 'Facturación');
+      for (const who of await world.notAdminsOfA()) {
+        expect(w.problem(await remove(who, topic).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+        expect(w.problem(await usages(who, topic).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+      }
+      await remove(w.service(w.serviceKeyA), topic).expect(401);
+      await w.http.delete(`/v1/topics/${topic}`).expect(401);
+      await w.http.get(`/v1/topics/${topic}/usages`).expect(401);
+      expect(await storedTopic(topic)).toBeDefined();
     });
   });
 

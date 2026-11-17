@@ -34,3 +34,19 @@ describe('the dialog that registers a mailbox', () => {
     wrapper.unmount();
   });
 });
+
+/** ADR-0115 §4: editing a mailbox of an inactive product changes its settings only, never whose it is. */
+describe('the dialog that edits a mailbox of an inactive product', () => {
+  it('asks for no owner and saves without naming a product', async () => {
+    const inactive = { id: '00000000-0000-7000-8000-0000000000a2', name: 'Beta', prefix: 'BET', active: false };
+    const mailbox = { id: 'm1', address: 'soporte@beta.example.com', aliases: [], productId: inactive.id, isDefault: false, plusAddressing: false, mode: 'ACTIVE', status: 'CONNECTED', connectedAt: null, disconnectedAt: null, disconnectReason: null, lastSyncAt: null } as const;
+    const submit = vi.fn<(action: ConfigAction) => Promise<ConfigOutcome>>(() => Promise.resolve({ ok: true }));
+    const wrapper = mount(MailboxDialog, { props: { open: true, mailbox: { ...mailbox, aliases: [] }, products: [PRODUCT, inactive], allowDefault: true, submit }, attachTo: document.body });
+    expect(wrapper.find('[data-part="owner"]').exists()).toBe(false);
+    await wrapper.get('[data-part="aliases"] textarea').setValue('ayuda@beta.example.com');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({ kind: 'mailbox.update', mailboxId: 'm1', aliases: ['ayuda@beta.example.com'], plusAddressing: false, mode: 'ACTIVE' });
+    wrapper.unmount();
+  });
+});

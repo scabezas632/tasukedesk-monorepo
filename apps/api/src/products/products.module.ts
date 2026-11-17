@@ -13,7 +13,12 @@ import { productsEventSchemas, productsStatusEventSchemas, productsTagEventSchem
 import type { Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { AgentStoreModule } from '../identity/agent-store.module.js';
+import { EscalationStoreModule } from '../escalations/escalation-store.module.js';
+import { ProductErasureModule } from './product-erasure.module.js';
+import { PRODUCT_DELETION_EXPORTS, PRODUCT_DELETION_PROVIDERS } from './product-deletion.providers.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
+import { AutomationRuleStoreModule } from '../automations/automation-rule-store.module.js';
+import { CannedResponseStoreModule } from '../canned-responses/canned-response-store.module.js';
 import type { WidgetAppearanceSettings } from '../installation/application/ports/widget-appearance-settings.js';
 import type { ProductWidgetAppearances } from '../installation/application/ports/product-widget-appearances.js';
 import { WIDGET_APPEARANCE_SETTINGS } from '../installation/installation.tokens.js';
@@ -24,7 +29,7 @@ import { ProductsPublicWidgetAppearanceDirectory } from './infrastructure/public
 import { GetPublicWidgetAppearance } from './application/public-widget-appearance.js';
 import type { OrganizationWidgetAppearanceReader } from './application/product-widget-appearance.js';
 import { ORGANIZATION_WIDGET_APPEARANCE_READER, PRODUCT_WIDGET_APPEARANCES, WIDGET_APPEARANCE_REVISION } from './products.tokens.js';
-import { TICKET_SIGNATURE_FILES_IN_USE_READER, TICKET_TEAM_OWNERSHIP_READER } from '../ticketing/ticketing.tokens.js';
+import { TICKET_SIGNATURE_FILES_IN_USE_READER, TICKET_TEAM_OWNERSHIP_READER, TICKET_TOPIC_USAGE_READER } from '../ticketing/ticketing.tokens.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
 import { AGGREGATE_WRITER, EVENT_HANDLER_REGISTRY, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
@@ -40,6 +45,7 @@ import { AddTeamMember } from './application/add-team-member.js';
 import { ChangeTeamLevel } from './application/change-team-level.js';
 import { ProductRenamePolicy } from './application/product-rename.policy.js';
 import { RenameProduct } from './application/rename-product.js';
+import { DeactivateProduct, ReactivateProduct } from './application/product-activation.js';
 import { RenameTeam } from './application/rename-team.js';
 import { CreateProduct } from './application/create-product.js';
 import type { ProductOwnerGrant } from './application/ports/product-owner-grant.port.js';
@@ -80,7 +86,7 @@ import { ProductsCannedResponseProductDirectory, ProductsCannedResponseTeamDirec
 import { AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_LIST, AUTOMATION_PRODUCT_NOTICES } from '../automations/automations.tokens.js';
 import { ProductsAutomationDirectory } from './infrastructure/automation-directories.js';
 import { CANNED_RESPONSE_PRODUCT_DIRECTORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
-import { ProductsCompanyTagDirectory, ProductsIntakeDirectory, ProductsInternalRequestTargetDirectory, ProductsStatusDirectory, ProductsReplySettingsDirectory, ProductsTagDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from './infrastructure/ticketing-directories.js';
+import { ProductsActivityDirectory, ProductsCompanyTagDirectory, ProductsIntakeDirectory, ProductsInternalRequestTargetDirectory, ProductsStatusDirectory, ProductsReplySettingsDirectory, ProductsTagDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from './infrastructure/ticketing-directories.js';
 import { TeamMembershipDirectory } from './infrastructure/team-membership.directory.js';
 import { SLA_POLICY_EXPORTS, SLA_POLICY_PROVIDERS } from './sla-policies.providers.js';
 import {
@@ -99,7 +105,9 @@ import {
   TEAM_REPOSITORY,
   SIGNATURE_FILES_IN_USE_READER,
   TEAM_TICKET_OWNERSHIP_READER,
+  TOPIC_TICKET_USAGE_READER,
   TICKET_INTAKE_DIRECTORY,
+  TICKET_PRODUCT_ACTIVITY_DIRECTORY,
   TICKET_STATUS_DIRECTORY,
   TICKET_TEAM_DIRECTORY,
   ESCALATION_TEAM_DIRECTORY,
@@ -163,7 +171,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
  */
 @Module({
   // ConfigModule: the attachments' store choice, which the widget logos follow (ADR-0107 §21)
-  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, TicketStoreModule, WidgetAppearanceSettingsModule, ConfigModule.forFeature(attachmentsConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, TicketStoreModule, EscalationStoreModule, ProductErasureModule, CannedResponseStoreModule, AutomationRuleStoreModule, WidgetAppearanceSettingsModule, ConfigModule.forFeature(attachmentsConfig)],
   providers: [
     { provide: PRODUCT_MODEL, useFactory: (models: TenantModels) => models.model<ProductDoc>('Product', ProductSchema), inject: [TENANT_MODELS] },
     { provide: TEAM_MODEL, useFactory: (models: TenantModels) => models.model<TeamDoc>('Team', TeamSchema), inject: [TENANT_MODELS] },
@@ -214,6 +222,9 @@ class ProductsHandlerRegistration implements OnModuleInit {
     },
     // Implemented by the ticketing context (its `TicketStoreModule`): a help desk that owns tickets cannot change level (ADR-0025).
     { provide: TEAM_TICKET_OWNERSHIP_READER, useExisting: TICKET_TEAM_OWNERSHIP_READER },
+    // Implemented by the ticketing context (its `TicketStoreModule`): a topic some ticket has is not deleted (ADR-0115). The quick replies and the rules that name
+    // a topic come from their store modules (`TOPIC_CANNED_RESPONSE_REFERENCES`, `TOPIC_AUTOMATION_RULE_REFERENCES`).
+    { provide: TOPIC_TICKET_USAGE_READER, useExisting: TICKET_TOPIC_USAGE_READER },
     { provide: TEAM_MEMBERSHIP_DIRECTORY, useFactory: (teams: TeamRepository) => new TeamMembershipDirectory(teams), inject: [TEAM_REPOSITORY] },
     { provide: PRODUCT_EXISTENCE_DIRECTORY, useFactory: (products: ProductRepository) => new ProductExistenceDirectory(products), inject: [PRODUCT_REPOSITORY] },
     {
@@ -255,6 +266,16 @@ class ProductsHandlerRegistration implements OnModuleInit {
       inject: [PRODUCT_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
+      provide: DeactivateProduct,
+      useFactory: (products: ProductRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new DeactivateProduct(products, policy, uow, contexts),
+      inject: [PRODUCT_REPOSITORY, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: ReactivateProduct,
+      useFactory: (products: ProductRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new ReactivateProduct(products, policy, uow, contexts),
+      inject: [PRODUCT_REPOSITORY, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
       provide: RenameTeam,
       useFactory: (teams: TeamRepository, policy: TeamAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new RenameTeam(teams, policy, uow, contexts),
       inject: [TEAM_REPOSITORY, TeamAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
@@ -290,6 +311,8 @@ class ProductsHandlerRegistration implements OnModuleInit {
       inject: [ProductReadiness, PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY],
     },
     { provide: TICKET_TOPIC_DIRECTORY, useFactory: (trees: TopicTreeRepository) => new ProductsTopicDirectory(trees), inject: [TOPIC_TREE_REPOSITORY] },
+    // ADR-0115 §4: whether a product was deactivated, asked by ReceiveEmail (its mail goes to triage without joining its tickets).
+    { provide: TICKET_PRODUCT_ACTIVITY_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsActivityDirectory(products), inject: [PRODUCT_REPOSITORY] },
     // ADR-0110 §2: whether a product receives internal requests, asked by OpenInternalRequest.
     { provide: TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsInternalRequestTargetDirectory(products), inject: [PRODUCT_REPOSITORY] },
     { provide: TICKET_TAG_DIRECTORY, useFactory: (catalogs: TagCatalogRepository) => new ProductsTagDirectory(catalogs), inject: [TAG_CATALOG_REPOSITORY] },
@@ -324,6 +347,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
       useFactory: (products: ProductReader, readiness: ProductReadiness) => new ProductsTriageDirectory(products, readiness),
       inject: [PRODUCT_READER, ProductReadiness],
     },
+    ...PRODUCT_DELETION_PROVIDERS, // ADR-0115 §3: deleting a product and reading its usages
     ...WIDGET_LOGO_PROVIDERS, // ADR-0107 §21: the logos of both levels, their store and their public read
     ProductsEventRegistration,
     ProductsHandlerRegistration,
@@ -331,9 +355,10 @@ class ProductsHandlerRegistration implements OnModuleInit {
   exports: [
     GetPublicWidgetAppearance,
     ...WIDGET_LOGO_EXPORTS,
-    CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, RenameProduct, RenameTeam,
+    ...PRODUCT_DELETION_EXPORTS,
+    CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, RenameProduct, RenameTeam, DeactivateProduct, ReactivateProduct,
     TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_EXPIRY_PREVIEW, SIGNATURE_FILES_IN_USE_READER, PRODUCT_WIDGET_APPEARANCES,
-    TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,
+    TICKET_INTAKE_DIRECTORY, TICKET_PRODUCT_ACTIVITY_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,
     ...PRODUCT_CONFIGURATION_EXPORTS,
     ...PRODUCT_READ_EXPORTS,
     ...SLA_POLICY_EXPORTS,

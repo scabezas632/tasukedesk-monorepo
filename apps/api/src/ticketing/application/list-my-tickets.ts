@@ -3,6 +3,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { InvalidTicketQueryError, TicketListNotAllowedError } from '../domain/ticketing.errors.js';
+import { TicketOriginKind } from '../domain/ticket-vocabulary.js';
 import { pageOf } from './list-tickets.js';
 import { customerStatusCategoryOf } from './customer-status-category.js';
 import type { StatusDirectory } from './ports/status.directory.js';
@@ -51,9 +52,10 @@ export class ListMyTickets {
     const rows = await this.reader.pageOfContact({ contactId: actor.contactId, productId: actor.productId, ...(after === undefined ? {} : { after }), limit: limit + 1 });
     const escalationStatusIds = rows.length === 0 ? [] : await this.statuses.escalationStatusIdsOf(actor.productId);
     // The status id is read for the label rule only (ADR-0053 §7): the row the customer reads never carries it. The solved date goes with the SOLVED label only (ADR-0107 §15).
-    const items: CustomerTicketRow[] = rows.slice(0, limit).map(({ statusId, statusCategory, solvedAt, ...row }) => {
+    // ADR-0115 §4: the link of a triage ticket to the ticket of an inactive product it answered is the agents' alone, so the customer reads no origin for it.
+    const items: CustomerTicketRow[] = rows.slice(0, limit).map(({ statusId, statusCategory, solvedAt, origin, ...row }) => {
       const category = customerStatusCategoryOf(statusCategory, statusId, escalationStatusIds);
-      return { ...row, statusCategory: category, ...(category === StatusCategory.SOLVED && solvedAt !== undefined ? { solvedAt } : {}) };
+      return { ...row, origin: origin === null || origin.kind === TicketOriginKind.INACTIVE_PRODUCT_REPLY ? null : { kind: origin.kind, ticketId: origin.ticketId }, statusCategory: category, ...(category === StatusCategory.SOLVED && solvedAt !== undefined ? { solvedAt } : {}) };
     });
     const last = items[items.length - 1];
     return Ok({ items, nextCursor: rows.length > limit && last !== undefined ? encodeTicketCursor({ createdAt: last.createdAt, id: last.id }) : null });

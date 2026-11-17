@@ -34,6 +34,8 @@ const { t, te, locale } = useI18n();
 const rows = computed(() => mailboxRows(props.mailboxes, props.products));
 const formOpen = ref(false);
 const editing = ref<Mailbox>();
+/** ADR-0115 §4: a new mailbox never goes to an inactive product; a mailbox being edited keeps its own product even when inactive, so the dialog never loses it. */
+const offeredProducts = computed(() => props.products.filter((product) => product.active !== false || product.id === editing.value?.productId));
 function openRegister(): void {
   editing.value = undefined;
   formOpen.value = true;
@@ -212,7 +214,7 @@ const when = (value: string | null): string => (value === null ? '' : formatDate
     <MailboxDialog
       :open="formOpen"
       :mailbox="editing"
-      :products="products"
+      :products="offeredProducts"
       :allow-default="allowDefault"
       :submit="submit"
       @close="formOpen = false"

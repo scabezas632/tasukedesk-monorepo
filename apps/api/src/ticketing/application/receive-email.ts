@@ -18,7 +18,8 @@ import type { MessageRepository } from '../domain/message.repository.js';
 import { cleanSubject, Ticket } from '../domain/ticket.js';
 import { TicketNumber } from '../domain/ticket-number.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { TicketSource } from '../domain/ticket-vocabulary.js';
+import { TicketOriginKind, TicketSource } from '../domain/ticket-vocabulary.js';
+import type { TicketOrigin } from '../domain/ticket-vocabulary.js';
 import { EmailAlreadyReceivedError, InvalidTicketDataError } from '../domain/ticketing.errors.js';
 import type { InvalidMessageDataError, RequesterConflictError, TicketAlreadyExistsError } from '../domain/ticketing.errors.js';
 import type { AddCustomerMessage, AddCustomerMessageError, ReceivedFiles } from './add-customer-message.js';
@@ -28,6 +29,7 @@ import type { AttachmentStore } from './ports/attachment.store.js';
 import type { ContactDirectory } from './ports/contact.directory.js';
 import type { InternalSenderDirectory } from './ports/internal-sender.directory.js';
 import type { MalwareScanner } from './ports/malware.scanner.js';
+import type { ProductActivityDirectory } from './ports/product-activity.directory.js';
 import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
 import { sniffAttachment } from './sniff-attachment.js';
@@ -108,6 +110,8 @@ export interface ReceiveEmailDeps {
   readonly messages: MessageRepository;
   readonly conversations: EmailConversationRepository;
   readonly intake: ProductIntakeDirectory;
+  /** ADR-0115 §4: an inactive product's mail goes to triage, never onto its tickets. */
+  readonly activity: ProductActivityDirectory;
   readonly numbers: TicketNumberSequence;
   readonly contacts: ContactDirectory;
   readonly internalSenders: InternalSenderDirectory;
@@ -150,6 +154,8 @@ interface KeptFile {
  *    error, the adapter quarantines it); otherwise somebody in To/Cc of an accepted customer e-mail adds a customer message with their own contact as author.
  * 5. Otherwise a NEW ticket: of the product (or of triage when the product takes no tickets, or none was decided), from the sender's contact (ADR-0032, the
  *    name of From only when the contact is created). `ticket-opened` is the hook of the acknowledgement (ADR-0050, built later).
+ * The mail of an INACTIVE product's mailbox, or mail of no product answering a ticket of an inactive product (ADR-0115 §4), is checked before 4: it always opens
+ * a triage ticket (none of its tickets gets it or changes), linked by its origin to the ticket it answers when 4 would have added it there.
  * Nothing personal is logged: ids and closed codes only.
  */
 export class ReceiveEmail {
@@ -188,6 +194,11 @@ export class ReceiveEmail {
 
   private async receive(command: ReceiveEmailCommand, ctx: DomainContext, body: string, email: EmailDetails, kept: readonly KeptFile[]): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
     const target = await this.threadTarget(command);
+    const inactiveProductId = await this.inactiveProductOf(command, target);
+    if (inactiveProductId !== undefined) {
+      this.deps.logger.warn('email_product_inactive', { mailboxId: command.mailboxId, productId: inactiveProductId }); // to triage: no mail is lost for it
+      return this.open(command, ctx, body, email, kept, { origin: await this.inactiveReplyOrigin(command, target) });
+    }
     if (target !== undefined && command.senderAuthenticated) {
       const from = command.from.address.trim().toLowerCase(); // addresses are compared normalized (ADR-0032)
       if (isRequester(target, from)) return this.add(command, ctx, target, body, email, kept); // the requester wins, even an agent (ADR-0048, 2026-10-19)
@@ -223,6 +234,26 @@ export class ReceiveEmail {
       if (ticket.isSome() && belongs(ticket.unwrap())) return ticket.unwrap();
     }
     return undefined;
+  }
+
+  /**
+   * ADR-0115 §4: the inactive product the e-mail would reach, if any: its mailbox's, or, for mail of no product, the product of the ticket it answers (a
+   * triage ticket classified since keeps its TRI- number and still threads it). Mail never joins a ticket of an inactive product.
+   */
+  private async inactiveProductOf(command: ReceiveEmailCommand, target: Ticket | undefined): Promise<string | undefined> {
+    const productId = command.productId ?? target?.productId ?? null;
+    return productId !== null && (await this.deps.activity.isInactive(productId)) ? productId : undefined;
+  }
+
+  /**
+   * ADR-0115 §4: the ticket of the inactive product the e-mail answers, by the rules of step 4 (an authenticated sender who is its requester, an active agent
+   * or in copy), as the origin of the triage ticket it opens instead; `null` when it would not have joined it.
+   */
+  private async inactiveReplyOrigin(command: ReceiveEmailCommand, target: Ticket | undefined): Promise<TicketOrigin | null> {
+    if (target === undefined || !command.senderAuthenticated) return null;
+    const from = command.from.address.trim().toLowerCase();
+    const answers = isRequester(target, from) || (await this.deps.internalSenders.activeAgentByEmail(from)).isSome() || (await this.inCopy(target, from));
+    return answers ? { kind: TicketOriginKind.INACTIVE_PRODUCT_REPLY, ticketId: target.id } : null;
   }
 
   /** An address that was in To or Cc of an accepted customer e-mail of the ticket (ADR-0048 §4). */
@@ -266,16 +297,23 @@ export class ReceiveEmail {
     return plain.isOk() ? Ok(plain.unwrap().contactId) : Err(plain.unwrapErr());
   }
 
-  /** A new ticket for the e-mail (ADR-0048 §3-7): of its product, or of triage. */
-  private async open(command: ReceiveEmailCommand, ctx: DomainContext, body: string, email: EmailDetails, kept: readonly KeptFile[]): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
+  /** A new ticket for the e-mail (ADR-0048 §3-7): of its product, or of triage; `triage` always to triage, with its origin (ADR-0115 §4: an inactive product). */
+  private async open(
+    command: ReceiveEmailCommand,
+    ctx: DomainContext,
+    body: string,
+    email: EmailDetails,
+    kept: readonly KeptFile[],
+    triage?: { readonly origin: TicketOrigin | null },
+  ): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
     const contact = await this.contactOf(command);
     if (contact.isErr()) return contact;
     const contactId = contact.unwrap();
     const snapshot = await this.deps.contacts.snapshotOf(contactId);
     if (snapshot.isNone()) return Err(new InvalidTicketDataError('contactId'));
-    const ready = command.productId === null ? undefined : await this.deps.intake.intakeFor(command.productId);
+    const ready = command.productId === null || triage !== undefined ? undefined : await this.deps.intake.intakeFor(command.productId);
     const product = ready?.isSome() === true ? ready.unwrap() : undefined;
-    if (command.productId !== null && product === undefined) this.deps.logger.warn('email_product_not_accepting_tickets', { mailboxId: command.mailboxId, productId: command.productId }); // to triage: no mail is lost for it
+    if (command.productId !== null && triage === undefined && product === undefined) this.deps.logger.warn('email_product_not_accepting_tickets', { mailboxId: command.mailboxId, productId: command.productId }); // to triage: no mail is lost for it
     const prefix = product?.prefix ?? TRIAGE_PREFIX;
     const number = TicketNumber.of(prefix, await this.deps.numbers.next(prefix));
     if (number.isErr()) return number;
@@ -286,7 +324,7 @@ export class ReceiveEmail {
       const common = { number: number.unwrap(), source: TicketSource.EMAIL, contactId, contact: snapshot.unwrap(), firstMessageId, firstMessageBody: body === '' ? NO_TEXT : body, subject };
       const opened =
         product === undefined
-          ? Ticket.openInTriage(common, ctx)
+          ? Ticket.openInTriage({ ...common, origin: triage?.origin ?? null }, ctx)
           : Ticket.open({ ...common, productId: product.productId, ownerTeamId: product.ownerTeamId, statusId: product.statusId, workflowVersion: product.workflowVersion }, ctx);
       if (opened.isErr()) return opened;
       const ticket = opened.unwrap();
