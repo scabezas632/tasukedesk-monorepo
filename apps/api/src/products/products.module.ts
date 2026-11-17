@@ -129,6 +129,76 @@ import type { CompanyTagAssignments } from './application/ports/company-tag-assi
 import type { ProductReader } from './application/ports/product.reader.js';
 import { ProductsTriageDirectory } from './infrastructure/ticketing-directories.js';
 import { PRODUCT_READER, TICKET_TRIAGE_DIRECTORY } from './products.tokens.js';
+import { PRODUCT_GROUP_MODEL, PRODUCT_GROUP_REPOSITORY } from './products.tokens.js';
+import { MongoProductGroupRepository } from './infrastructure/persistence/mongo-product-group.repository.js';
+import { ProductGroupSchema } from './infrastructure/persistence/product-group.schema.js';
+import type { ProductGroupDoc } from './infrastructure/persistence/product-group.schema.js';
+import type { ProductGroupRepository } from './domain/product-group.repository.js';
+import { ConfigureProductGroupCustomerIdentity, CreateProductGroup, DeleteProductGroup, GetProductGroup, ListProductGroups, RenameProductGroup } from './application/product-group-administration.js';
+import { AddProductGroupMember, RemoveProductGroupMember } from './application/product-group-members.js';
+import { AddGroupAlias, RemoveGroupAlias, RenameGroupAlias, ReorderGroupAliases } from './application/product-group-aliases.js';
+import { ConfigureProductGroupWidgetAppearance, GetProductGroupWidgetAppearance } from './application/product-group-widget-appearance.js';
+import type { WidgetAppearanceRevision } from './application/product-widget-appearance.js';
+
+/** The use cases of the product groups (ADR-0116 §1, §4-§6, §10), all for the TENANT_ADMIN (`ProductCreationPolicy`), exported for the HTTP module. */
+const PRODUCT_GROUP_USE_CASES = [
+  CreateProductGroup, RenameProductGroup, DeleteProductGroup, ConfigureProductGroupCustomerIdentity, ListProductGroups, GetProductGroup,
+  AddProductGroupMember, RemoveProductGroupMember, AddGroupAlias, RenameGroupAlias, ReorderGroupAliases, RemoveGroupAlias,
+  GetProductGroupWidgetAppearance, ConfigureProductGroupWidgetAppearance,
+] as const;
+
+/** One group change: the repository, the policy and a unit of work (the shape of every group command but the members, the aliases and the appearance). */
+const groupChange = <T>(useCase: new (groups: ProductGroupRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => T) => ({
+  provide: useCase,
+  useFactory: (groups: ProductGroupRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new useCase(groups, policy, uow, contexts),
+  inject: [PRODUCT_GROUP_REPOSITORY, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+});
+
+const PRODUCT_GROUP_PROVIDERS = [
+  { provide: PRODUCT_GROUP_MODEL, useFactory: (models: TenantModels) => models.model<ProductGroupDoc>('ProductGroup', ProductGroupSchema), inject: [TENANT_MODELS] },
+  {
+    provide: PRODUCT_GROUP_REPOSITORY,
+    // The group and its entries in the global directory (ADR-0030 §3, ADR-0116 §1: its issuer unique among products and groups), written in one unit of work.
+    useFactory: (model: Model<ProductGroupDoc>, writer: AggregateWriter, tenants: TenantContext, directory: GlobalDirectory) => new MongoProductGroupRepository(new TenantScopedCollection(model, tenants), writer, directory),
+    inject: [PRODUCT_GROUP_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT, GLOBAL_DIRECTORY],
+  },
+  groupChange(CreateProductGroup),
+  groupChange(RenameProductGroup),
+  groupChange(DeleteProductGroup),
+  groupChange(ConfigureProductGroupCustomerIdentity),
+  groupChange(RemoveProductGroupMember),
+  groupChange(RenameGroupAlias),
+  groupChange(ReorderGroupAliases),
+  groupChange(RemoveGroupAlias),
+  { provide: ListProductGroups, useFactory: (groups: ProductGroupRepository, policy: ProductCreationPolicy) => new ListProductGroups(groups, policy), inject: [PRODUCT_GROUP_REPOSITORY, ProductCreationPolicy] },
+  {
+    provide: GetProductGroup,
+    useFactory: (groups: ProductGroupRepository, products: ProductRepository, trees: TopicTreeRepository, policy: ProductCreationPolicy) => new GetProductGroup(groups, products, trees, policy),
+    inject: [PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TREE_REPOSITORY, ProductCreationPolicy],
+  },
+  {
+    provide: AddProductGroupMember,
+    useFactory: (groups: ProductGroupRepository, products: ProductRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new AddProductGroupMember(groups, products, policy, uow, contexts),
+    inject: [PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  },
+  {
+    provide: AddGroupAlias,
+    useFactory: (groups: ProductGroupRepository, trees: TopicTreeRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new AddGroupAlias(groups, trees, policy, uow, contexts),
+    inject: [PRODUCT_GROUP_REPOSITORY, TOPIC_TREE_REPOSITORY, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  },
+  {
+    provide: GetProductGroupWidgetAppearance,
+    useFactory: (groups: ProductGroupRepository, organization: OrganizationWidgetAppearanceReader, policy: ProductCreationPolicy) => new GetProductGroupWidgetAppearance(groups, organization, policy),
+    inject: [PRODUCT_GROUP_REPOSITORY, ORGANIZATION_WIDGET_APPEARANCE_READER, ProductCreationPolicy],
+  },
+  {
+    provide: ConfigureProductGroupWidgetAppearance,
+    // The shared revision of the organization's appearance (ADR-0107 §22), bumped in the same unit of work as a product's save.
+    useFactory: (groups: ProductGroupRepository, organization: OrganizationWidgetAppearanceReader, revision: WidgetAppearanceRevision, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+      new ConfigureProductGroupWidgetAppearance(groups, organization, revision, policy, uow, contexts),
+    inject: [PRODUCT_GROUP_REPOSITORY, ORGANIZATION_WIDGET_APPEARANCE_READER, WIDGET_APPEARANCE_REVISION, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  },
+];
 
 /** Registers the payload contract of every products event before the dispatcher starts (ADR-0021). */
 @Injectable()
@@ -349,6 +419,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
     },
     ...PRODUCT_DELETION_PROVIDERS, // ADR-0115 §3: deleting a product and reading its usages
     ...WIDGET_LOGO_PROVIDERS, // ADR-0107 §21: the logos of both levels, their store and their public read
+    ...PRODUCT_GROUP_PROVIDERS, // ADR-0116: the product groups, their repository and their administration
     ProductsEventRegistration,
     ProductsHandlerRegistration,
   ],
@@ -365,6 +436,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
     TICKET_TRIAGE_DIRECTORY,
     CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY, CANNED_RESPONSE_PRODUCT_DIRECTORY,
     AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_NOTICES, AUTOMATION_PRODUCT_LIST,
+    PRODUCT_GROUP_REPOSITORY, ...PRODUCT_GROUP_USE_CASES,
   ],
 })
 export class ProductsModule {}

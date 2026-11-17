@@ -9,6 +9,8 @@ import type {
   AccountNoticeList,
   AcknowledgementSettings,
   AddCompanyDomainRequest,
+  AddProductGroupAliasRequest,
+  AddProductGroupMemberRequest,
   AddStatusRequest,
   AddTagRequest,
   AddTeamMemberRequest,
@@ -100,6 +102,7 @@ import type {
   CreateCannedResponseRequest,
   CreateCompanyRequest,
   CreateIdentityProviderRequest,
+  CreateProductGroupRequest,
   CreateProductRequest,
   CreateSlaPolicyRequest,
   CreateTeamRequest,
@@ -179,6 +182,11 @@ import type {
   ProductAgentList,
   ProductAgentsListParams,
   ProductCreated,
+  ProductGroup,
+  ProductGroupAliasCreated,
+  ProductGroupCreated,
+  ProductGroupList,
+  ProductGroupWidgetAppearance,
   ProductList,
   ProductSla,
   ProductUsages,
@@ -206,6 +214,8 @@ import type {
   RelatedTicketList,
   RemoveAgentAvatarRequest,
   RenameCompanyRequest,
+  RenameProductGroupAliasRequest,
+  RenameProductGroupRequest,
   RenameProductRequest,
   RenameStatusRequest,
   RenameTagRequest,
@@ -214,6 +224,7 @@ import type {
   RenderCannedResponseRequest,
   RenderedCannedResponse,
   ReorderAutomationRulesRequest,
+  ReorderProductGroupAliasesRequest,
   ReplyCancelled,
   ReplyRequest,
   ReplyScheduled,
@@ -4575,6 +4586,425 @@ return tasukeFetch<OidcAuthorization>(getMcpAuthorizationTransactionsStartSignIn
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(startMcpSignInRequest)
+  }
+);}
+
+
+
+export const getProductGroupsListUrl = () => {
+
+
+
+
+  return `/v1/product-groups`
+}
+
+export const productGroupsList = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductGroupList> => {
+
+  return tasukeFetch<ProductGroupList>(getProductGroupsListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductGroupsCreateUrl = () => {
+
+
+
+
+  return `/v1/product-groups`
+}
+
+export const productGroupsCreate = async (createProductGroupRequest: CreateProductGroupRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductGroupCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ProductGroupCreated>(getProductGroupsCreateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(createProductGroupRequest)
+  }
+);}
+
+
+
+export const getProductGroupsDeleteUrl = (groupId: string,) => {
+
+
+
+
+  return `/v1/product-groups/${encodeURIComponent(String(groupId))}`
+}
+
+export const productGroupsDelete = async (groupId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getProductGroupsDeleteUrl(groupId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getProductGroupsGetUrl = (groupId: string,) => {
+
+
+
+
+  return `/v1/product-groups/${encodeURIComponent(String(groupId))}`
+}
+
+export const productGroupsGet = async (groupId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductGroup> => {
+
+  return tasukeFetch<ProductGroup>(getProductGroupsGetUrl(groupId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductGroupsAddAliasToUrl = (groupId: string,) => {
+
+
+
+
+  return `/v1/product-groups/${encodeURIComponent(String(groupId))}/aliases`
+}
+
+export const productGroupsAddAliasTo = async (groupId: string,
+    addProductGroupAliasRequest: AddProductGroupAliasRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductGroupAliasCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ProductGroupAliasCreated>(getProductGroupsAddAliasToUrl(groupId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(addProductGroupAliasRequest)
+  }
+);}
+
+
+
+export const getProductGroupsReorderAliasesOfUrl = (groupId: string,) => {
+
+
+
+
+  return `/v1/product-groups/${encodeURIComponent(String(groupId))}/aliases/order`
+}
+
+export const productGroupsReorderAliasesOf = async (groupId: string,
+    reorderProductGroupAliasesRequest: ReorderProductGroupAliasesRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getProductGroupsReorderAliasesOfUrl(groupId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(reorderProductGroupAliasesRequest)
+  }
+);}
+
+
+
+export const getProductGroupsRemoveAliasOfUrl = (groupId: string,
+    aliasId: string,) => {
+
+
+
+
+  return `/v1/product-groups/${encodeURIComponent(String(groupId))}/aliases/${encodeURIComponent(String(aliasId))}`
+}
+
+export const productGroupsRemoveAliasOf = async (groupId: string,
+    aliasId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getProductGroupsRemoveAliasOfUrl(groupId,aliasId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getProductGroupsRenameAliasOfUrl = (groupId: string,
+    aliasId: string,) => {
+
+
+
+
+  return `/v1/product-groups/${encodeURIComponent(String(groupId))}/aliases/${encodeURIComponent(String(aliasId))}/label`
+}
+
+export const productGroupsRenameAliasOf = async (groupId: string,
+    aliasId: string,
+    renameProductGroupAliasRequest: RenameProductGroupAliasRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getProductGroupsRenameAliasOfUrl(groupId,aliasId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(renameProductGroupAliasRequest)
+  }
+);}
+
+
+
+export const getProductGroupsConfigureCustomerIdentityUrl = (groupId: string,) => {
+
+
+
+
+  return `/v1/product-groups/${encodeURIComponent(String(groupId))}/customer-identity`
+}
+
+export const productGroupsConfigureCustomerIdentity = async (groupId: string,
+    configureCustomerIdentityRequest: ConfigureCustomerIdentityRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getProductGroupsConfigureCustomerIdentityUrl(groupId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configureCustomerIdentityRequest)
+  }
+);}
+
+
+
+export const getProductGroupsAddMemberToUrl = (groupId: string,) => {
+
+
+
+
+  return `/v1/product-groups/${encodeURIComponent(String(groupId))}/members`
+}
+
+export const productGroupsAddMemberTo = async (groupId: string,
+    addProductGroupMemberRequest: AddProductGroupMemberRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getProductGroupsAddMemberToUrl(groupId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(addProductGroupMemberRequest)
+  }
+);}
+
+
+
+export const getProductGroupsRemoveMemberFromUrl = (groupId: string,
+    productId: string,) => {
+
+
+
+
+  return `/v1/product-groups/${encodeURIComponent(String(groupId))}/members/${encodeURIComponent(String(productId))}`
+}
+
+export const productGroupsRemoveMemberFrom = async (groupId: string,
+    productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getProductGroupsRemoveMemberFromUrl(groupId,productId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getProductGroupsRenameUrl = (groupId: string,) => {
+
+
+
+
+  return `/v1/product-groups/${encodeURIComponent(String(groupId))}/name`
+}
+
+export const productGroupsRename = async (groupId: string,
+    renameProductGroupRequest: RenameProductGroupRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getProductGroupsRenameUrl(groupId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(renameProductGroupRequest)
+  }
+);}
+
+
+
+export const getProductGroupsWidgetAppearanceUrl = (groupId: string,) => {
+
+
+
+
+  return `/v1/product-groups/${encodeURIComponent(String(groupId))}/widget-appearance`
+}
+
+export const productGroupsWidgetAppearance = async (groupId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductGroupWidgetAppearance> => {
+
+  return tasukeFetch<ProductGroupWidgetAppearance>(getProductGroupsWidgetAppearanceUrl(groupId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductGroupsConfigureWidgetAppearanceUrl = (groupId: string,) => {
+
+
+
+
+  return `/v1/product-groups/${encodeURIComponent(String(groupId))}/widget-appearance`
+}
+
+export const productGroupsConfigureWidgetAppearance = async (groupId: string,
+    widgetAppearanceOptions: WidgetAppearanceOptions, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductGroupWidgetAppearance> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ProductGroupWidgetAppearance>(getProductGroupsConfigureWidgetAppearanceUrl(groupId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(widgetAppearanceOptions)
   }
 );}
 

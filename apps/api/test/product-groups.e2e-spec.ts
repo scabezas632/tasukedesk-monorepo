@@ -1,0 +1,153 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { productGroupListSchema, productGroupSchema, productGroupWidgetAppearanceSchema } from '@tasuke/contracts';
+import type { ProductGroup } from '@tasuke/contracts';
+import { configurationWorld } from './support/configuration-world.js';
+import { UNKNOWN } from './support/ticketing-world.js';
+import type { Headers } from './support/ticketing-world.js';
+
+/** The issuer the world configured for product A (`ticketing-world.ts`): a group cannot take it (ADR-0116 §1). */
+const ISSUER_OF_PRODUCT_A = 'https://auth.acme.example.com';
+const GROUP_ISSUER = 'https://login.suite.example.com';
+
+/**
+ * ADR-0116 §1, §4-§6, §10: the TENANT_ADMIN administers product groups through the real app: the group, its customer identity, its members, its aliases and its
+ * widget appearance. Nobody else may, and an issuer is unique among products and groups. Another organization never sees a group (`cross-tenant-routes`).
+ */
+describe('product groups through the app: /v1/product-groups', () => {
+  const world = configurationWorld();
+  const { w } = world;
+  const owner = (): Headers => world.owner;
+  const base = '/v1/product-groups';
+
+  beforeEach(async () => {
+    await w.connection.collection('product_groups').deleteMany({}); // the world clears only the collections it knows
+  });
+
+  const create = async (name = 'Acme suite'): Promise<string> => ((await w.as(w.http.post(base), owner()).send({ name }).expect(201)).body as { id: string }).id;
+  const read = async (groupId: string): Promise<ProductGroup> => productGroupSchema.parse((await w.as(w.http.get(`${base}/${groupId}`), owner()).expect(200)).body);
+  const levelOneTopicOf = async (productId: string, name: string): Promise<string> => {
+    const admin = await world.productAdminOf(productId);
+    return ((await w.as(w.http.post(`/v1/products/${productId}/topics`), admin).send({ name }).expect(201)).body as { id: string }).id;
+  };
+
+  it('lets the TENANT_ADMIN create, list, read, rename and delete a group', async () => {
+    const groupId = await create();
+    expect(productGroupListSchema.parse((await w.as(w.http.get(base), owner()).expect(200)).body).items).toEqual([
+      { id: groupId, name: 'Acme suite', memberIds: [], aliasCount: 0, customerIdentityConfigured: false },
+    ]);
+    await w.as(w.http.put(`${base}/${groupId}/name`), owner()).send({ name: 'Acme' }).expect(204);
+    expect(await read(groupId)).toMatchObject({ id: groupId, name: 'Acme', memberIds: [], customerIdentity: null, aliases: [] });
+    await w.as(w.http.delete(`${base}/${groupId}`), owner()).expect(204);
+    expect(w.problem(await w.as(w.http.get(`${base}/${groupId}`), owner()).expect(404))).toMatchObject({ code: 'PRODUCT_GROUP_NOT_FOUND' });
+    expect(await w.count('product_groups')).toBe(0);
+  });
+
+  it('configures the customer identity, never answering the key set URL', async () => {
+    const groupId = await create();
+    await w.as(w.http.put(`${base}/${groupId}/customer-identity`), owner()).send({ issuer: GROUP_ISSUER, jwksUri: 'https://keys.suite.example.com/jwks.json?k=canary', allowedOrigins: ['https://app.suite.example.com'] }).expect(204);
+    const res = await w.as(w.http.get(`${base}/${groupId}`), owner()).expect(200);
+    expect(productGroupSchema.parse(res.body).customerIdentity).toMatchObject({ issuer: GROUP_ISSUER, keySource: 'JWKS', jwksHost: 'keys.suite.example.com', allowedOrigins: ['https://app.suite.example.com'] });
+    expect(JSON.stringify(res.body)).not.toMatch(/canary|jwksUri/);
+  });
+
+  it('refuses with 409 CUSTOMER_ISSUER_TAKEN the issuer of a product, and the issuer of another group', async () => {
+    const [first, second] = [await create('First'), await create('Second')];
+    const identity = (issuer: string) => ({ issuer, jwksUri: 'https://keys.suite.example.com/jwks.json' });
+    expect(w.problem(await w.as(w.http.put(`${base}/${first}/customer-identity`), owner()).send(identity(ISSUER_OF_PRODUCT_A)).expect(409))).toMatchObject({ code: 'CUSTOMER_ISSUER_TAKEN' });
+    await w.as(w.http.put(`${base}/${first}/customer-identity`), owner()).send(identity(GROUP_ISSUER)).expect(204);
+    expect(w.problem(await w.as(w.http.put(`${base}/${second}/customer-identity`), owner()).send(identity(GROUP_ISSUER)).expect(409))).toMatchObject({ code: 'CUSTOMER_ISSUER_TAKEN' });
+  });
+
+  it('adds and removes members; removing one takes its aliases with it', async () => {
+    const groupId = await create();
+    const topicId = await levelOneTopicOf(w.productA, 'Billing');
+    await w.as(w.http.post(`${base}/${groupId}/members`), owner()).send({ productId: w.productA }).expect(204);
+    await w.as(w.http.post(`${base}/${groupId}/members`), owner()).send({ productId: w.productB }).expect(204);
+    expect(w.problem(await w.as(w.http.post(`${base}/${groupId}/members`), owner()).send({ productId: w.productA }).expect(409))).toMatchObject({ code: 'PRODUCT_GROUP_MEMBER_ALREADY_EXISTS' });
+    expect(w.problem(await w.as(w.http.post(`${base}/${groupId}/members`), owner()).send({ productId: UNKNOWN }).expect(404))).toMatchObject({ code: 'PRODUCT_NOT_FOUND' });
+    await w.as(w.http.post(`${base}/${groupId}/aliases`), owner()).send({ productId: w.productA, topicId }).expect(201);
+    await w.as(w.http.delete(`${base}/${groupId}/members/${w.productA}`), owner()).expect(204);
+    expect(await read(groupId)).toMatchObject({ memberIds: [w.productB], aliases: [] });
+    expect(w.problem(await w.as(w.http.delete(`${base}/${groupId}/members/${w.productA}`), owner()).expect(404))).toMatchObject({ code: 'PRODUCT_GROUP_MEMBER_NOT_FOUND' });
+  });
+
+  it('adds, renames, reorders and removes aliases', async () => {
+    const groupId = await create();
+    const [billing, access] = [await levelOneTopicOf(w.productA, 'Billing'), await levelOneTopicOf(w.productA, 'Access')];
+    await w.as(w.http.post(`${base}/${groupId}/members`), owner()).send({ productId: w.productA }).expect(204);
+    const add = async (body: object): Promise<string> => ((await w.as(w.http.post(`${base}/${groupId}/aliases`), owner()).send(body).expect(201)).body as { id: string }).id;
+    const first = await add({ productId: w.productA, topicId: billing });
+    const second = await add({ productId: w.productA, topicId: access, label: 'Sign-in' });
+    expect(w.problem(await w.as(w.http.post(`${base}/${groupId}/aliases`), owner()).send({ productId: w.productA, topicId: access, label: 'Billing' }).expect(409))).toMatchObject({ code: 'ALIAS_LABEL_TAKEN' });
+    await w.as(w.http.put(`${base}/${groupId}/aliases/${first}/label`), owner()).send({ label: 'Payments' }).expect(204);
+    await w.as(w.http.put(`${base}/${groupId}/aliases/order`), owner()).send({ aliasIds: [second, first] }).expect(204);
+    expect((await read(groupId)).aliases).toEqual([
+      { id: second, productId: w.productA, topicId: access, label: 'Sign-in', available: true },
+      { id: first, productId: w.productA, topicId: billing, label: 'Payments', available: true },
+    ]);
+    await w.as(w.http.delete(`${base}/${groupId}/aliases/${second}`), owner()).expect(204);
+    expect(w.problem(await w.as(w.http.delete(`${base}/${groupId}/aliases/${second}`), owner()).expect(404))).toMatchObject({ code: 'ALIAS_NOT_FOUND' });
+    expect((await read(groupId)).aliases.map((alias) => alias.id)).toEqual([first]);
+  });
+
+  it('refuses with 422 an alias of a product that is not a member, or of a topic that is not an active level-1 topic of it', async () => {
+    const groupId = await create();
+    const topicOfB = await levelOneTopicOf(w.productB, 'Billing');
+    expect(w.problem(await w.as(w.http.post(`${base}/${groupId}/aliases`), owner()).send({ productId: w.productB, topicId: topicOfB }).expect(422))).toMatchObject({ code: 'ALIAS_PRODUCT_NOT_IN_GROUP' });
+    await w.as(w.http.post(`${base}/${groupId}/members`), owner()).send({ productId: w.productA }).expect(204);
+    expect(w.problem(await w.as(w.http.post(`${base}/${groupId}/aliases`), owner()).send({ productId: w.productA, topicId: topicOfB }).expect(422))).toMatchObject({ code: 'ALIAS_TOPIC_NOT_AVAILABLE' });
+  });
+
+  it('reads and replaces the widget appearance of the group over the organization', async () => {
+    const groupId = await create();
+    const initial = productGroupWidgetAppearanceSchema.parse((await w.as(w.http.get(`${base}/${groupId}/widget-appearance`), owner()).expect(200)).body);
+    expect(initial.options).toEqual({});
+    const saved = productGroupWidgetAppearanceSchema.parse((await w.as(w.http.put(`${base}/${groupId}/widget-appearance`), owner()).send({ theme: 'dark' }).expect(200)).body);
+    expect(saved.options).toMatchObject({ theme: 'dark' });
+    expect(productGroupWidgetAppearanceSchema.parse((await w.as(w.http.get(`${base}/${groupId}/widget-appearance`), owner()).expect(200)).body).options).toMatchObject({ theme: 'dark' });
+  });
+
+  it('answers 404 PRODUCT_GROUP_NOT_FOUND for a group that does not exist, or for text that is not an id', async () => {
+    for (const groupId of [UNKNOWN, 'not-an-id']) {
+      expect(w.problem(await w.as(w.http.get(`${base}/${groupId}`), owner()).expect(404))).toMatchObject({ code: 'PRODUCT_GROUP_NOT_FOUND' });
+      expect(w.problem(await w.as(w.http.put(`${base}/${groupId}/name`), owner()).send({ name: 'X' }).expect(404))).toMatchObject({ code: 'PRODUCT_GROUP_NOT_FOUND' });
+    }
+  });
+
+  it('refuses every agent that is not a TENANT_ADMIN with 403 PRODUCT_ADMINISTRATION_NOT_ALLOWED, a PRODUCT_ADMIN and an AGENT included, writing nothing', async () => {
+    const groupId = await create();
+    const refused = [await world.productAdminOf(w.productA), w.agent(w.ada)];
+    for (const who of refused) {
+      for (const send of [
+        () => w.as(w.http.get(base), who),
+        () => w.as(w.http.post(base), who).send({ name: 'Hijack' }),
+        () => w.as(w.http.get(`${base}/${groupId}`), who),
+        () => w.as(w.http.put(`${base}/${groupId}/name`), who).send({ name: 'Hijack' }),
+        () => w.as(w.http.post(`${base}/${groupId}/members`), who).send({ productId: w.productA }),
+        () => w.as(w.http.put(`${base}/${groupId}/widget-appearance`), who).send({ theme: 'dark' }),
+        () => w.as(w.http.delete(`${base}/${groupId}`), who),
+      ]) {
+        expect(w.problem(await send().expect(403))).toMatchObject({ code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
+      }
+    }
+    expect(await read(groupId)).toMatchObject({ name: 'Acme suite', memberIds: [] });
+  });
+
+  it('answers 401 without a credential', async () => {
+    await w.http.get(base).expect(401);
+  });
+
+  it.each([
+    ['a blank name', 'POST', '', { name: '  ' }],
+    ['an unknown member of the body', 'POST', '', { name: 'Acme', members: [] }],
+    ['an alias without its topic', 'POST', '/aliases', { productId: UNKNOWN }],
+    ['an order that is not a list', 'PUT', '/aliases/order', { aliasIds: 'all' }],
+    ['an identity without its issuer', 'PUT', '/customer-identity', { jwksUri: 'https://keys.suite.example.com/jwks.json' }],
+  ] as const)('refuses %s with 422 VALIDATION_FAILED as a problem', async (_, method, suffix, body) => {
+    const groupId = suffix === '' ? '' : `/${await create()}`;
+    const path = `${base}${groupId}${suffix}`;
+    const res = await w.as(method === 'POST' ? w.http.post(path) : w.http.put(path), owner()).send(body).expect(422);
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    expect(w.problem(res)).toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+});

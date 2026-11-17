@@ -618,3 +618,33 @@ export type {
   WidgetTheme,
   WidgetVariant,
 } from './widget-appearance.js';
+export {
+  addProductGroupAliasRequestSchema,
+  addProductGroupMemberRequestSchema,
+  createProductGroupRequestSchema,
+  productGroupAliasCreatedSchema,
+  productGroupAliasSchema,
+  productGroupCreatedSchema,
+  productGroupListSchema,
+  productGroupSchema,
+  productGroupSummarySchema,
+  productGroupWidgetAppearanceSchema,
+  renameProductGroupAliasRequestSchema,
+  renameProductGroupRequestSchema,
+  reorderProductGroupAliasesRequestSchema,
+} from './product-groups.js';
+export type {
+  AddProductGroupAliasRequest,
+  AddProductGroupMemberRequest,
+  CreateProductGroupRequest,
+  ProductGroup,
+  ProductGroupAlias,
+  ProductGroupAliasCreated,
+  ProductGroupCreated,
+  ProductGroupList,
+  ProductGroupSummary,
+  ProductGroupWidgetAppearance,
+  RenameProductGroupAliasRequest,
+  RenameProductGroupRequest,
+  ReorderProductGroupAliasesRequest,
+} from './product-groups.js';

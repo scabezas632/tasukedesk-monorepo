@@ -111,3 +111,6 @@ export const PRODUCT_ESCALATION_USAGE_READER = Symbol('ProductEscalationUsageRea
 export const PRODUCT_MEMBER_READER = Symbol('ProductMemberReader');
 /** `ProductsOwnCollections` (ADR-0115 §3): the products context's collections of a product, for its eraser (registered by `ProductsHttpModule`). */
 export const PRODUCTS_OWN_COLLECTIONS = Symbol('ProductsOwnCollections');
+/** ADR-0116: the product groups of the organization (the `product_groups` collection) and their repository, which writes their entries in the global directory. */
+export const PRODUCT_GROUP_MODEL = Symbol('ProductGroupModel');
+export const PRODUCT_GROUP_REPOSITORY = Symbol('ProductGroupRepository');

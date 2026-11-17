@@ -115,6 +115,32 @@ export interface AddCompanyDomainRequest {
   domain: string;
 }
 
+export interface AddProductGroupAliasRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  label?: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  productId: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  topicId: string;
+}
+
+export interface AddProductGroupMemberRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  productId: string;
+}
+
 export type AddStatusRequestCategory = typeof AddStatusRequestCategory[keyof typeof AddStatusRequestCategory];
 
 
@@ -2257,6 +2283,14 @@ export interface CreateIdentityProviderRequest {
   ssoUrl?: string;
 }
 
+export interface CreateProductGroupRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+}
+
 export interface CreateProductRequest {
   /**
      * @minLength 1
@@ -4203,6 +4237,86 @@ export interface ProductCreated {
   id: string;
 }
 
+export type ProductGroupCustomerIdentityKeySource = typeof ProductGroupCustomerIdentityKeySource[keyof typeof ProductGroupCustomerIdentityKeySource];
+
+
+export const ProductGroupCustomerIdentityKeySource = {
+  JWKS: 'JWKS',
+  PUBLIC_KEYS: 'PUBLIC_KEYS',
+} as const;
+
+/**
+ * @nullable
+ */
+export type ProductGroupCustomerIdentity = {
+  algorithms: string[];
+  allowedOrigins: string[];
+  issuer: string;
+  jwksHost: string;
+  keySource: ProductGroupCustomerIdentityKeySource;
+  publicKeyIds: string[];
+} | null;
+
+export interface ProductGroupAlias {
+  available: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  label: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  topicId: string;
+}
+
+export interface ProductGroup {
+  aliases: ProductGroupAlias[];
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  /** @nullable */
+  customerIdentity: ProductGroupCustomerIdentity;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  memberIds: string[];
+  name: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  updatedAt: string;
+}
+
+export interface ProductGroupAliasCreated {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+}
+
+export interface ProductGroupCreated {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+}
+
+export interface ProductGroupSummary {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  aliasCount: number;
+  customerIdentityConfigured: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  memberIds: string[];
+  name: string;
+}
+
+export interface ProductGroupList {
+  items: ProductGroupSummary[];
+}
+
+export interface ProductGroupWidgetAppearance {
+  options: WidgetAppearanceLevel;
+  organization: WidgetAppearanceLevel;
+  resolved: ResolvedWidgetAppearance;
+}
+
 export interface ProductList {
   items: Product[];
   /** @nullable */
@@ -4851,6 +4965,22 @@ export interface RenameCompanyRequest {
   name: string;
 }
 
+export interface RenameProductGroupAliasRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  label: string;
+}
+
+export interface RenameProductGroupRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+}
+
 export interface RenameProductRequest {
   /**
      * @minLength 1
@@ -4941,6 +5071,15 @@ export interface ReorderAutomationRulesRequest {
      * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   ruleIds: string[];
+}
+
+export interface ReorderProductGroupAliasesRequest {
+  /**
+     * @maxItems 50
+     * @items.minLength 1
+     * @items.maxLength 100
+     */
+  aliasIds: string[];
 }
 
 export interface ReplyCancelled {

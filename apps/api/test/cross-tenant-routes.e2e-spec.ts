@@ -394,6 +394,36 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'GET', `/v1/products/${b.productId}/internal-request-metrics?from=2026-01-01T00:00:00.000Z&to=2026-02-01T00:00:00.000Z`, NOT_FOUND),
   ],
   'PUT /v1/products/{productId}/widget-appearance': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/widget-appearance`, NOT_FOUND, { radius: 4 })],
+  // ADR-0116: B's product groups are not found in A; A's own group never takes B's product or topic (from A's side they name nothing).
+  'GET /v1/product-groups': () => [probe('attacker', 'GET', '/v1/product-groups', 200)],
+  'POST /v1/product-groups': () => [probe('attacker', 'POST', '/v1/product-groups', 201, { name: 'Alpha Group Two' })],
+  'GET /v1/product-groups/{groupId}': (_, b) => [probe('attacker', 'GET', `/v1/product-groups/${b.productGroupId}`, NOT_FOUND)],
+  'PUT /v1/product-groups/{groupId}/name': (_, b) => [probe('attacker', 'PUT', `/v1/product-groups/${b.productGroupId}/name`, NOT_FOUND, { name: 'Hijack' })],
+  'DELETE /v1/product-groups/{groupId}': (_, b) => [probe('attacker', 'DELETE', `/v1/product-groups/${b.productGroupId}`, NOT_FOUND)],
+  'PUT /v1/product-groups/{groupId}/customer-identity': (_, b) => [
+    probe('attacker', 'PUT', `/v1/product-groups/${b.productGroupId}/customer-identity`, NOT_FOUND, { issuer: 'https://hijack.example.com', jwksUri: 'https://hijack.example.com/jwks.json' }),
+  ],
+  'POST /v1/product-groups/{groupId}/members': (a, b) => [
+    probe('attacker', 'POST', `/v1/product-groups/${b.productGroupId}/members`, NOT_FOUND, { productId: a.productId }),
+    probe('attacker', 'POST', `/v1/product-groups/${a.productGroupId}/members`, NOT_FOUND, { productId: b.productId }),
+  ],
+  'DELETE /v1/product-groups/{groupId}/members/{productId}': (_, b) => [probe('attacker', 'DELETE', `/v1/product-groups/${b.productGroupId}/members/${b.productId}`, NOT_FOUND)],
+  'POST /v1/product-groups/{groupId}/aliases': (a, b) => [
+    probe('attacker', 'POST', `/v1/product-groups/${b.productGroupId}/aliases`, NOT_FOUND, { productId: b.productId, topicId: b.topicId }),
+    probe('attacker', 'POST', `/v1/product-groups/${a.productGroupId}/aliases`, UNKNOWN_REFERENCE, { productId: b.productId, topicId: b.topicId }),
+    probe('attacker', 'POST', `/v1/product-groups/${a.productGroupId}/aliases`, UNKNOWN_REFERENCE, { productId: a.productId, topicId: b.topicId }),
+  ],
+  'PUT /v1/product-groups/{groupId}/aliases/order': (_, b) => [probe('attacker', 'PUT', `/v1/product-groups/${b.productGroupId}/aliases/order`, NOT_FOUND, { aliasIds: [b.aliasId] })],
+  'PUT /v1/product-groups/{groupId}/aliases/{aliasId}/label': (a, b) => [
+    probe('attacker', 'PUT', `/v1/product-groups/${b.productGroupId}/aliases/${b.aliasId}/label`, NOT_FOUND, { label: 'Hijack' }),
+    probe('attacker', 'PUT', `/v1/product-groups/${a.productGroupId}/aliases/${b.aliasId}/label`, NOT_FOUND, { label: 'Hijack' }),
+  ],
+  'DELETE /v1/product-groups/{groupId}/aliases/{aliasId}': (a, b) => [
+    probe('attacker', 'DELETE', `/v1/product-groups/${b.productGroupId}/aliases/${b.aliasId}`, NOT_FOUND),
+    probe('attacker', 'DELETE', `/v1/product-groups/${a.productGroupId}/aliases/${b.aliasId}`, NOT_FOUND),
+  ],
+  'GET /v1/product-groups/{groupId}/widget-appearance': (_, b) => [probe('attacker', 'GET', `/v1/product-groups/${b.productGroupId}/widget-appearance`, NOT_FOUND)],
+  'PUT /v1/product-groups/{groupId}/widget-appearance': (_, b) => [probe('attacker', 'PUT', `/v1/product-groups/${b.productGroupId}/widget-appearance`, NOT_FOUND, { radius: 4 })],
   // ADR-0107 §21: B's product is not found before any upload is decoded.
   'PUT /v1/products/{productId}/widget-appearance/logos/{theme}': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/widget-appearance/logos/light`, NOT_FOUND)],
   'DELETE /v1/products/{productId}/widget-appearance/logos/{theme}': (_, b) => [probe('attacker', 'DELETE', `/v1/products/${b.productId}/widget-appearance/logos/light`, NOT_FOUND)],
