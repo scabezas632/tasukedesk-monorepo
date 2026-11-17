@@ -63,7 +63,9 @@ estado es fija, así que la del ticket cambia solo cuando el ticket pasa a otro 
 `statusChangedAt` (instante del último cambio de estado; un ticket guardado sin él lo toma de `createdAt`), `solvedAt` (ADR-0107: instante en que entró por última vez en un estado de categoría `SOLVED`; un cambio dentro de `SOLVED` lo conserva y salir de `SOLVED` lo deja en `null`), `firstResponseAt`, `lastMessageAt`, `messageCount`, `origin`, `subject` y `excerpt` (ADR-0039: asunto opcional y extracto del primer mensaje del cliente; datos personales bajo `pii`, que el anonimizador vacía), `version`. Un ticket descartado guarda además, en `discard`, el motivo, el
 instante y el lugar que tenía (`statusId`, `statusCategory`, `workflowVersion`), que es lo que necesita restaurarlo. `origin` (ADR-0035)
 es `null` salvo en un ticket que nació de otro: `{ kind: FOLLOW_UP, ticketId }` (el seguimiento de un `CLOSED`) o
-`{ kind: SPLIT, ticketId, messageId }` (un mensaje dividido de un hilo); solo ids.
+`{ kind: SPLIT, ticketId, messageId }` (un mensaje dividido de un hilo), `{ kind: MOVE, ticketId }` (el ticket de origen de
+uno movido a otro producto, ADR-0095) o `{ kind: INACTIVE_PRODUCT_REPLY, ticketId }` (un ticket de triage abierto por un
+correo que respondía a un ticket de un producto inactivo, ADR-0115 §4; nace solo en triage); solo ids.
 
 ### Equipo dueño (ADR-0025)
 
@@ -227,6 +229,8 @@ casillas de producto a la vez. Widget y API sin producto resoluble se rechazan.
   solo como agente.
 - Sin respuesta pública hasta clasificar; las notas internas están permitidas para el equipo
   de quien atiende triage (el evento `internal-note-added` lleva `productId` nulo).
+- El correo a un buzón de un producto inactivo, o una respuesta que se enlaza a un ticket de un producto inactivo, también abre un
+  ticket en triage, con `origin` `INACTIVE_PRODUCT_REPLY` hacia el ticket que respondía cuando se habría agregado a él (ADR-0115 §4).
 - `TriageTicket` admite cualquier producto de la organización que recibe tickets. Es idempotente
   para el mismo producto; otro producto es `TICKET_NOT_IN_TRIAGE` (409), y una versión del ticket
   distinta de la indicada, `CONCURRENT_MODIFICATION` (409).
@@ -363,7 +367,14 @@ sobre cuál se editó y que referencie el estado `REOPEN` (ADR-0035). Los temas 
 (`MoveTopic`) mueve su subárbol sin cambiar ningún id y se rechaza si crea un ciclo o si alguna hoja, archivadas incluidas, quedaría en un cuarto nivel; un tema con
 hijos activos no se archiva, y uno archivado se restaura (`RestoreTopic`) solo bajo un padre activo. El árbol entero es un documento con versión: dos escrituras
 concurrentes sobre él no pueden ganar las dos. Eventos `products.topic-added` (con `parentTopicId`), `-renamed`, `-moved` (padres de origen y destino), `-archived`
-y `-restored`, solo con ids.
+y `-restored`, solo con ids. Un tema que ningún ticket tiene y sin hijos, archivados incluidos, se puede **eliminar** (`DeleteTopic`,
+[ADR-0115](adr/0115-eliminar-productos-y-temas-sin-tickets.md) §2): sale del árbol, de las respuestas rápidas, de las reglas (que se pausan) y de
+los temas excluidos de la encuesta en la misma transacción (`products.topic-deleted`); uno que algún ticket tiene solo se archiva.
+
+**Producto activo o inactivo** (ADR-0115 §3-4). El `TENANT_ADMIN` desactiva (`DeactivateProduct`) y reactiva un producto sin tocar
+su configuración: uno inactivo no abre ni clasifica tickets, no autentica clientes y su correo va a triage, pero sus tickets se siguen
+leyendo y trabajando. Solo un producto inactivo y sin tickets ni derivaciones se elimina (`DeleteProduct`), con todo lo que solo
+existe por él; la auditoría y analytics se conservan.
 
 ### Valores iniciales de un producto (ADR-0020)
 
