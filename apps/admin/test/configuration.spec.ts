@@ -159,7 +159,8 @@ test.describe('the configuration of a product', () => {
     await dialog(page).getByRole('button', { name: message('config.topics.archiveSubmit') }).click();
     await expect(toast(page, 'config.toast.topicArchived')).toBeVisible();
     await expect(row).toContainText(message('config.archived'));
-    await expect(row.getByRole('button')).toHaveText([message('config.topics.restore')]);
+    // ADR-0115 §2: an archived topic can be restored or deleted.
+    await expect(row.getByRole('button')).toHaveText([message('config.topics.restore'), message('config.topics.delete')]);
   });
 
   // ADR-0042: the topics of a product are a tree of up to three levels, two recommended.
