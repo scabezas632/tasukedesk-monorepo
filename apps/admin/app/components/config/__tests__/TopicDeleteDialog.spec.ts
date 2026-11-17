@@ -111,4 +111,34 @@ describe('deleting a topic', () => {
     expect(parts(wrapper)).toEqual(['done']);
     wrapper.unmount();
   });
+
+  it('shows only the uses of the latest topic when two readings answer out of order', async () => {
+    const answers = new Map<string, (usages: TopicUsages) => void>();
+    const loadUsages = vi.fn((topicId: string) => new Promise<TopicUsages>((resolve) => answers.set(topicId, resolve)));
+    const later: Topic = { ...topic, id: 'tp2', name: 'Facturas' };
+    const wrapper = mount(TopicDeleteDialog, { props: { topic, loadUsages, submit: vi.fn() }, attachTo: document.body });
+    await wrapper.setProps({ topic: later });
+    answers.get('tp2')!({ ...unused, topicId: 'tp2' });
+    await flushPromises();
+    answers.get('tp1')!({ ...unused, tickets: { count: 3, capped: false } });
+    await flushPromises();
+    expect(wrapper.find('[data-part="usage-tickets"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="usage-none"]').text()).toBe(es.config.topics.deleteDialog.unused);
+    expect(parts(wrapper)).toEqual(['cancel', 'submit']);
+    wrapper.unmount();
+  });
+
+  it('drops a failed reading of an earlier topic that answers after the latest one', async () => {
+    const answers = new Map<string, { resolve: (usages: TopicUsages) => void; reject: (error: unknown) => void }>();
+    const loadUsages = vi.fn((topicId: string) => new Promise<TopicUsages>((resolve, reject) => answers.set(topicId, { resolve, reject })));
+    const wrapper = mount(TopicDeleteDialog, { props: { topic, loadUsages, submit: vi.fn() }, attachTo: document.body });
+    await wrapper.setProps({ topic: { ...topic, id: 'tp2', name: 'Facturas' } });
+    answers.get('tp2')!.resolve({ ...unused, topicId: 'tp2' });
+    await flushPromises();
+    answers.get('tp1')!.reject(Object.assign(new Error('x'), { data: { code: 'TOPIC_NOT_FOUND' } }));
+    await flushPromises();
+    expect(wrapper.find('[data-part="usages-error"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="usage-none"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
 });

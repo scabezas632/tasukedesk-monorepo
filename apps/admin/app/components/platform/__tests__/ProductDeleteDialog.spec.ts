@@ -67,4 +67,38 @@ describe('deleting a product', () => {
     expect(wrapper.emitted('close')).toBeUndefined();
     wrapper.unmount();
   });
+
+  it('says when there are more tickets and escalations than it counted', async () => {
+    const { wrapper } = make({ tickets: { count: 500, capped: true }, escalations: { count: 500, capped: true } });
+    await flushPromises();
+    expect(wrapper.get('[data-part="usage-blocking"]').text()).toContain('Tiene más de 500 tickets y más de 500 derivaciones.');
+    expect(parts(wrapper)).toEqual(['done']);
+    wrapper.unmount();
+  });
+
+  it('says it could not read what relates to it and offers nothing to delete', async () => {
+    const loadUsages = vi.fn(() => Promise.reject(Object.assign(new Error('x'), { data: { code: 'PRODUCT_NOT_FOUND' } })));
+    const wrapper = mount(ProductDeleteDialog, { props: { product, loadUsages, submit: vi.fn() }, attachTo: document.body });
+    await flushPromises();
+    expect(wrapper.get('[data-part="usages-error"]').text()).toBe(es.errors.PRODUCT_NOT_FOUND);
+    expect(wrapper.find('[data-part="confirm-name"]').exists()).toBe(false);
+    expect(parts(wrapper)).toEqual(['done']);
+    wrapper.unmount();
+  });
+
+  it('shows only what relates to the latest product when two readings answer out of order', async () => {
+    const answers = new Map<string, (usages: ProductUsages) => void>();
+    const loadUsages = vi.fn((productId: string) => new Promise<ProductUsages>((resolve) => answers.set(productId, resolve)));
+    const later: ProductChoice = { id: 'p2', name: 'Demo', prefix: 'DEM', active: false };
+    const wrapper = mount(ProductDeleteDialog, { props: { product, loadUsages, submit: vi.fn() }, attachTo: document.body });
+    await wrapper.setProps({ product: later });
+    answers.get('p2')!({ ...empty, productId: 'p2', toDelete: { ...none, teams: 1 } });
+    await flushPromises();
+    answers.get('p1')!({ ...empty, tickets: { count: 4, capped: false } });
+    await flushPromises();
+    expect(wrapper.find('[data-part="usage-blocking"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-part="to-delete"] li').map((item) => item.text())).toEqual(['1 equipo']);
+    expect(parts(wrapper)).toEqual(['cancel', 'submit']);
+    wrapper.unmount();
+  });
 });

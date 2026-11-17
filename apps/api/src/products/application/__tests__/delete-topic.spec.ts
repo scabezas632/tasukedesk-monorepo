@@ -9,11 +9,14 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
-import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
-import { Ok } from '../../../shared/kernel/result.js';
-import type { Result } from '../../../shared/kernel/result.js';
+import { Err, Ok } from '../../../shared/kernel/result.js';
+import type { Option, Result } from '../../../shared/kernel/result.js';
+import type { UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { Product } from '../../domain/product.js';
+import type { TopicTree } from '../../domain/topic-tree.js';
+import type { TopicTreeRepository } from '../../domain/topic-tree.repository.js';
 import { ProductAdministrationNotAllowedError } from '../../domain/product.errors.js';
 import { TopicHasChildrenError, TopicHasTicketsError, TopicNotFoundError } from '../../domain/topic.errors.js';
 import { AddTopic } from '../add-topic.js';
@@ -25,6 +28,7 @@ import type { TopicAutomationRuleReference, TopicAutomationRuleReferences } from
 import type { TopicCannedResponseReference, TopicCannedResponseReferences } from '../ports/topic-canned-response-references.js';
 import type { TopicTicketUsageReader } from '../ports/topic-ticket-usage.reader.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
+import { TOPIC_TREE_ATTEMPTS } from '../retry-on-tree-conflict.js';
 import { ConfigureSatisfactionSurvey } from '../satisfaction-survey-settings.js';
 
 const ADMIN_ID = '00000000-0000-7000-8000-00000000ad02';
@@ -50,6 +54,8 @@ class FakeTopicTickets implements TopicTicketUsageReader {
 class FakeReferences<T> {
   readonly naming = new Map<string, T[]>();
   readonly forgotten: Array<{ productId: string; topicId: string; actor: ActorRef }> = [];
+  /** How many of the next `forget` calls answer a conflict, as another admin writing the same quick reply or rule would. */
+  conflicts = 0;
 
   listNaming(productId: string, topicId: string): Promise<readonly T[]> {
     return Promise.resolve(this.naming.get(`${productId}|${topicId}`) ?? []);
@@ -57,6 +63,10 @@ class FakeReferences<T> {
 
   forget(productId: string, topicId: string, ctx: DomainContext): Promise<Result<void, ConcurrencyError>> {
     this.forgotten.push({ productId, topicId, actor: ctx.actor });
+    if (this.conflicts > 0) {
+      this.conflicts -= 1;
+      return Promise.resolve(Err(new ConcurrencyError('Reference', topicId)));
+    }
     return Promise.resolve(Ok(undefined));
   }
 }
@@ -67,6 +77,37 @@ class FakeCannedResponseReferences extends FakeReferences<TopicCannedResponseRef
 
   countPersonalNaming(productId: string, topicId: string): Promise<number> {
     return Promise.resolve(this.personal.get(`${productId}|${topicId}`) ?? 0);
+  }
+}
+
+/**
+ * The trees as a transaction keeps them: a save waits for the unit of work and is dropped when it answers Err, as the Mongo transaction does
+ * (the shared in-memory unit of work rolls nothing back). Only for the retry tests, where a later attempt must find what the earlier one left.
+ */
+class TransactionalTrees implements TopicTreeRepository {
+  private staged: TopicTree[] = [];
+  constructor(private readonly committed: InMemoryTopicTreeRepository) {}
+  findByProduct(productId: string): Promise<Option<TopicTree>> {
+    return this.committed.findByProduct(productId);
+  }
+  findByTopic(topicId: string): Promise<Option<TopicTree>> {
+    return this.committed.findByTopic(topicId);
+  }
+  save(tree: TopicTree): Promise<Result<void, ConcurrencyError>> {
+    this.staged.push(tree);
+    return Promise.resolve(Ok(undefined));
+  }
+  unitOfWork(): UnitOfWork {
+    return {
+      run: async (work) => {
+        this.staged = [];
+        const result = await work();
+        if (result.isOk()) for (const tree of this.staged) expectOk(await this.committed.save(tree));
+        this.staged = [];
+        return result;
+      },
+      afterCommit: (callback) => callback(),
+    };
   }
 }
 
@@ -179,6 +220,39 @@ describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
       products.outbox.length = 0;
       expectOk(await remove.execute({ actor: admin, topicId: topic }));
       expect(products.outbox).toEqual([]);
+    });
+
+    describe('when another write conflicts with the cleanup', () => {
+      const transactional = (): DeleteTopic => {
+        const staged = new TransactionalTrees(trees);
+        const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+        return new DeleteTopic(staged, products, { tickets, cannedResponses: replies, automationRules: rules }, new ProductConfigurationPolicy(), staged.unitOfWork(), contexts);
+      };
+
+      it.each([
+        ['a quick reply', () => replies],
+        ['an automation rule', () => rules],
+      ])('retries the whole attempt when cleaning %s conflicts, and deletes the topic once', async (_, referencesOf) => {
+        const topic = await addTopic('Facturación');
+        trees.outbox.length = 0;
+        referencesOf().conflicts = 1;
+        expectOk(await transactional().execute({ actor: admin, topicId: topic }));
+        expect((await trees.findByProduct(productId)).unwrap().topic(topic)).toBeUndefined();
+        expect(topicEvents()).toEqual([['products.topic-deleted', { productId, topicId: topic, parentTopicId: null }]]);
+        expect(tickets.asked).toHaveLength(2);
+        expect(referencesOf().forgotten).toHaveLength(2);
+      });
+
+      it('answers the conflict after the last attempt and leaves the topic in its tree', async () => {
+        const topic = await addTopic('Facturación');
+        trees.outbox.length = 0;
+        replies.conflicts = TOPIC_TREE_ATTEMPTS;
+        expectErr(await transactional().execute({ actor: admin, topicId: topic }), ConcurrencyError);
+        expect((await trees.findByProduct(productId)).unwrap().topic(topic)).toBeDefined();
+        expect(trees.outbox).toEqual([]);
+        expect(replies.forgotten).toHaveLength(TOPIC_TREE_ATTEMPTS);
+        expect(rules.forgotten).toEqual([]);
+      });
     });
   });
 
