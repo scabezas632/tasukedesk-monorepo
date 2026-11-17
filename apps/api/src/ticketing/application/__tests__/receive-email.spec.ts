@@ -298,6 +298,33 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
       expect((await ticketOf(first.ticketId)).messageCount).toBe(1);
     });
 
+    it('opens a triage ticket for mail of no product that answers a classified ticket of an inactive product, which neither gets it nor changes', async () => {
+      const first = await opened({ productId: null });
+      const classified = (await tickets.findById(first.ticketId)).unwrap();
+      const triageCtx = new DefaultDomainContextFactory(clock, ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      expectOk(classified.triage({ productId: PRODUCT, ownerTeamId: TEAM, statusId: NEW_STATUS, workflowVersion: 1 }, triageCtx));
+      expectOk(await tickets.save(classified));
+      const before = await ticketOf(first.ticketId);
+      expect(before).toMatchObject({ number: 'TRI-1', productId: PRODUCT });
+      deactivate();
+      tickets.outbox.length = 0;
+      const outcome = expectOk(await receive.execute(email({ productId: null, references: [first.command.messageId], subject: 'Re: My order' })));
+      expect(outcome.kind).toBe('OPENED');
+      expect(await ticketOf(idsOf(outcome).ticketId)).toMatchObject({ number: 'TRI-2', productId: null, state: { type: 'PENDING_TRIAGE' }, origin: { kind: 'INACTIVE_PRODUCT_REPLY', ticketId: first.ticketId } });
+      expect(await ticketOf(first.ticketId)).toEqual(before);
+      expect((await messages.findByTicket(first.ticketId)).map((message) => message.id)).toEqual([first.messageId]);
+      expect(logger.warnings.map((line) => line.event)).toContain('email_product_inactive');
+    });
+
+    it('keeps mail of no product on a classified ticket of an active product', async () => {
+      const first = await opened({ productId: null });
+      const classified = (await tickets.findById(first.ticketId)).unwrap();
+      const triageCtx = new DefaultDomainContextFactory(clock, ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      expectOk(classified.triage({ productId: PRODUCT, ownerTeamId: TEAM, statusId: NEW_STATUS, workflowVersion: 1 }, triageCtx));
+      expectOk(await tickets.save(classified));
+      expect(expectOk(await receive.execute(email({ productId: null, references: [first.command.messageId] })))).toMatchObject({ kind: 'ADDED', ticketId: first.ticketId });
+    });
+
     it('keeps the e-mail on the ticket of an active product, and the triage of a product without its help desk unlinked as before', async () => {
       const first = await opened();
       expect(expectOk(await receive.execute(email({ references: [first.command.messageId] })))).toMatchObject({ kind: 'ADDED', ticketId: first.ticketId });

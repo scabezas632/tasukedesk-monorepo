@@ -154,8 +154,8 @@ interface KeptFile {
  *    error, the adapter quarantines it); otherwise somebody in To/Cc of an accepted customer e-mail adds a customer message with their own contact as author.
  * 5. Otherwise a NEW ticket: of the product (or of triage when the product takes no tickets, or none was decided), from the sender's contact (ADR-0032, the
  *    name of From only when the contact is created). `ticket-opened` is the hook of the acknowledgement (ADR-0050, built later).
- * The product of an INACTIVE product's mailbox (ADR-0114 §4) is checked before 4: its mail always opens a triage ticket (none of its tickets gets it or changes),
- * linked by its origin to the ticket it answers when 4 would have added it there.
+ * The mail of an INACTIVE product's mailbox, or mail of no product answering a ticket of an inactive product (ADR-0114 §4), is checked before 4: it always opens
+ * a triage ticket (none of its tickets gets it or changes), linked by its origin to the ticket it answers when 4 would have added it there.
  * Nothing personal is logged: ids and closed codes only.
  */
 export class ReceiveEmail {
@@ -194,8 +194,9 @@ export class ReceiveEmail {
 
   private async receive(command: ReceiveEmailCommand, ctx: DomainContext, body: string, email: EmailDetails, kept: readonly KeptFile[]): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
     const target = await this.threadTarget(command);
-    if (command.productId !== null && (await this.deps.activity.isInactive(command.productId))) {
-      this.deps.logger.warn('email_product_inactive', { mailboxId: command.mailboxId, productId: command.productId }); // to triage: no mail is lost for it
+    const inactiveProductId = await this.inactiveProductOf(command, target);
+    if (inactiveProductId !== undefined) {
+      this.deps.logger.warn('email_product_inactive', { mailboxId: command.mailboxId, productId: inactiveProductId }); // to triage: no mail is lost for it
       return this.open(command, ctx, body, email, kept, { origin: await this.inactiveReplyOrigin(command, target) });
     }
     if (target !== undefined && command.senderAuthenticated) {
@@ -233,6 +234,15 @@ export class ReceiveEmail {
       if (ticket.isSome() && belongs(ticket.unwrap())) return ticket.unwrap();
     }
     return undefined;
+  }
+
+  /**
+   * ADR-0114 §4: the inactive product the e-mail would reach, if any: its mailbox's, or, for mail of no product, the product of the ticket it answers (a
+   * triage ticket classified since keeps its TRI- number and still threads it). Mail never joins a ticket of an inactive product.
+   */
+  private async inactiveProductOf(command: ReceiveEmailCommand, target: Ticket | undefined): Promise<string | undefined> {
+    const productId = command.productId ?? target?.productId ?? null;
+    return productId !== null && (await this.deps.activity.isInactive(productId)) ? productId : undefined;
   }
 
   /**

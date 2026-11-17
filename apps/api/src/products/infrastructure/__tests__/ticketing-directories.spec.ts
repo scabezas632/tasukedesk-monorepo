@@ -15,7 +15,7 @@ import { StatusCatalog } from '../../domain/status-catalog.js';
 import { Team } from '../../domain/team.js';
 import { TopicTree } from '../../domain/topic-tree.js';
 import { TransitionValidator, Workflow } from '../../domain/workflow.js';
-import { ProductsImportTeamDirectory, ProductsInternalRequestTargetDirectory, ProductsIntakeDirectory, ProductsReplySettingsDirectory, ProductsStatusDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from '../ticketing-directories.js';
+import { ProductsActivityDirectory, ProductsImportTeamDirectory, ProductsInternalRequestTargetDirectory, ProductsIntakeDirectory, ProductsReplySettingsDirectory, ProductsStatusDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from '../ticketing-directories.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const ADA = '00000000-0000-7000-8000-00000000a001';
@@ -97,6 +97,30 @@ describe('what the products context offers ticketing', () => {
       expect((await directory().intakeFor(GHOST)).isNone()).toBe(true);
       products.findById = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
       expect((await directory().intakeFor('not-a-uuid')).isNone()).toBe(true);
+    });
+  });
+
+  describe('ProductsActivityDirectory (ReceiveEmail: mail never joins a ticket of an inactive product, ADR-0114 §4)', () => {
+    const directory = () => new ProductsActivityDirectory(products);
+
+    it('answers a product its organization deactivated as inactive', async () => {
+      const { productId } = await seedProduct({ active: false });
+      expect(await directory().isInactive(productId)).toBe(true);
+    });
+
+    it('answers an active product as not inactive', async () => {
+      const { productId } = await seedProduct();
+      expect(await directory().isInactive(productId)).toBe(false);
+    });
+
+    it('answers an unknown product, or an id that is not one, as not inactive: it is no product at all', async () => {
+      expect(await directory().isInactive(GHOST)).toBe(false);
+      expect(await directory().isInactive('acme')).toBe(false);
+    });
+
+    it('finds a product by an id written in upper case', async () => {
+      const { productId } = await seedProduct({ active: false });
+      expect(await directory().isInactive(productId.toUpperCase())).toBe(true);
     });
   });
 
