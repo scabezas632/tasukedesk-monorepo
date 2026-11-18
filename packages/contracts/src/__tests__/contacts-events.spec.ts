@@ -4,6 +4,7 @@ import { contactCompanyChangeReasonSchema, contactsEventSchemas, contactsEventSc
 const CONTACT = '00000000-0000-7000-8000-0000000000cc';
 const COMPANY = '00000000-0000-7000-8000-0000000000dd';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const GROUP = '00000000-0000-7000-8000-0000000000ab';
 const SUGGESTION = '00000000-0000-7000-8000-0000000000ee';
 
 const valid = {
@@ -13,6 +14,7 @@ const valid = {
   'contacts.company-domain-removed': { companyId: COMPANY, domain: 'acme.example.com' },
   'contacts.contact-created': { contactId: CONTACT, companyId: COMPANY },
   'contacts.contact-identity-linked': { contactId: CONTACT, productId: PRODUCT },
+  'contacts.contact-group-identity-linked': { contactId: CONTACT, groupId: GROUP },
   'contacts.contact-details-changed': { contactId: CONTACT },
   'contacts.contact-company-changed': { contactId: CONTACT, from: null, to: COMPANY, reason: 'DOMAIN_ADDED' },
   'contacts.contact-address-bounced': { contactId: CONTACT, reason: 'UNKNOWN_RECIPIENT' },

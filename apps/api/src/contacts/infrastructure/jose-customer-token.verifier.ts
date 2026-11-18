@@ -90,7 +90,7 @@ export class JoseCustomerTokenVerifier implements CustomerTokenVerifier {
       if (reason !== undefined) return invalid(reason);
       if (error instanceof errors.JWKSNoMatchingKey) return invalid('UNKNOWN_KEY');
       const unavailable = unavailableReason(error);
-      if (unavailable !== undefined) return Err(new CustomerIdentityUnavailableError(config.productId, unavailable));
+      if (unavailable !== undefined) return Err(new CustomerIdentityUnavailableError('productId' in config.owner ? config.owner.productId : config.owner.groupId, unavailable));
       throw error;
     }
   }

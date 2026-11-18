@@ -20,7 +20,7 @@ export class MyTopicsController {
   @Get()
   @UseGuards(ContactAuthGuard)
   @ApiOk(customerTopicListSchema)
-  @ApiProblems(401, 403, 500, 503) // 403: ORIGIN_NOT_ALLOWED, a page of another product's origin (ADR-0044)
+  @ApiProblems(401, 403, 422, 500, 503) // 403: ORIGIN_NOT_ALLOWED (ADR-0044); 422: TOPICS_REQUIRE_PRODUCT_KEY, a group's customer (ADR-0116 §9)
   async list(@CurrentContact() actor: ContactActor): Promise<CustomerTopicList> {
     const { items } = orProblem(await this.listCustomerTopics.execute({ actor }));
     return { items: [...items] };

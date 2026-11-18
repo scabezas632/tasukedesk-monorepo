@@ -202,10 +202,11 @@ export function ticketingWorld(options: Pick<TestAppOptions, 'tenancy' | 'schedu
       return groupId;
     },
     /** The headers of a customer of a product group's widget: its `group-key` and the token the group signed. */
-    groupCustomer: async (groupId: string, claims: Record<string, unknown> = {}): Promise<Headers> => ({
-      'group-key': groupId,
-      Authorization: `Bearer ${await customerToken(claims, keyA, groupIssuers.get(groupId) ?? groupIssuer(0))}`,
-    }),
+    groupCustomer: async (groupId: string, claims: Record<string, unknown> = {}): Promise<Headers> => {
+      const issuer = groupIssuers.get(groupId);
+      if (issuer === undefined) throw new Error(`groupCustomer: ${groupId} is no group of this world (make it with group())`);
+      return { 'group-key': groupId, Authorization: `Bearer ${await customerToken(claims, keyA, issuer)}` };
+    },
     agent: (agentId: string): Headers => ({ Authorization: `Bearer ${tokens.get(agentId) as string}` }),
     service: (key: string): Headers => ({ [API_KEY_HEADER]: key }),
     as: (req: request.Test, headers: Headers): request.Test => {

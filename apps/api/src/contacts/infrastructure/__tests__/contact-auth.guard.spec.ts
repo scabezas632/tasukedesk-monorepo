@@ -29,11 +29,11 @@ describe('ContactAuthGuard (golden rules 3, 9, 10; ADR-0023): the paths after th
   const request: { headers: Record<string, string>; tasukeContact?: ContactActor } = { headers: {} };
   let lookups = 0;
   let groupLookups = 0;
-  let groupConfig: CustomerIdentityConfig | null = { productId: GROUP, issuer: 'https://auth.portal.example.com', jwksUri: 'https://auth.portal.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [] };
+  let groupConfig: CustomerIdentityConfig | null = { owner: { groupId: GROUP }, issuer: 'https://auth.portal.example.com', jwksUri: 'https://auth.portal.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [] };
   const verified: CustomerIdentityConfig[] = [];
   // The tenant comes with the product: the lookup resolved it through the global directory (ADR-0030 §3).
   const lookup: CustomerIdentityLookup = {
-    findByProductKey: () => ((lookups += 1), Promise.resolve(Some({ tenantId: OTHER_TENANT_ID, productId: PRODUCT, config: { productId: PRODUCT, issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [] } }))),
+    findByProductKey: () => ((lookups += 1), Promise.resolve(Some({ tenantId: OTHER_TENANT_ID, productId: PRODUCT, config: { owner: { productId: PRODUCT }, issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [] } }))),
     isOriginAllowedByAnyProduct: () => Promise.resolve(false),
     // ADR-0116 §2: a group's widget names its group with `group-key`; the group has its own issuer and keys.
     findByGroupKey: (key: string) => ((groupLookups += 1), Promise.resolve(key === GROUP ? Some({ tenantId: OTHER_TENANT_ID, groupId: GROUP, config: groupConfig }) : None)),
@@ -56,7 +56,7 @@ describe('ContactAuthGuard (golden rules 3, 9, 10; ADR-0023): the paths after th
     lookups = 0;
     groupLookups = 0;
     verified.length = 0;
-    groupConfig = { productId: GROUP, issuer: 'https://auth.portal.example.com', jwksUri: 'https://auth.portal.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [] };
+    groupConfig = { owner: { groupId: GROUP }, issuer: 'https://auth.portal.example.com', jwksUri: 'https://auth.portal.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [] };
   });
   afterEach(() => {
     vi.restoreAllMocks();

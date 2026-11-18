@@ -53,7 +53,7 @@ export class CustomerIdentityDirectory implements CustomerIdentityLookup {
     if (found.isNone() || !found.unwrap().active) return None;
     const product = found.unwrap();
     const identity = product.customerIdentity;
-    return Some({ tenantId: tenant.unwrap(), productId: product.id, config: identity === null ? null : { productId: product.id, ...identity } });
+    return Some({ tenantId: tenant.unwrap(), productId: product.id, config: identity === null ? null : { owner: { productId: product.id }, ...identity } });
   }
 
   async isOriginAllowedByAnyGroup(origin: string): Promise<boolean> {
@@ -74,6 +74,6 @@ export class CustomerIdentityDirectory implements CustomerIdentityLookup {
     if (found.isNone()) return None;
     const group = found.unwrap();
     const identity = group.customerIdentity;
-    return Some({ tenantId: tenant.unwrap(), groupId: group.id, config: identity === null ? null : { productId: group.id, ...identity } });
+    return Some({ tenantId: tenant.unwrap(), groupId: group.id, config: identity === null ? null : { owner: { groupId: group.id }, ...identity } });
   }
 }

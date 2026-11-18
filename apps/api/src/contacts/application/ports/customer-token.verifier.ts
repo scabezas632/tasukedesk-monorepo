@@ -1,10 +1,13 @@
 import type { Result } from '../../../shared/kernel/result.js';
 import type { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } from '../../domain/customer-authentication.errors.js';
 
-/** How a product proves who its customers are (ADR-0023), as the contacts context needs it. The products context owns where it comes from. */
+/** Whose customer identity a configuration is: a product's or, for a group's widget (ADR-0116 §2), a group's. A group id is never called a product id. */
+export type CustomerIdentityOwner = { readonly productId: string } | { readonly groupId: string };
+
+/** How a product (or a product group) proves who its customers are (ADR-0023), as the contacts context needs it. The products context owns where it comes from. */
 export interface CustomerIdentityConfig {
-  /** The id of the product whose identity this is or, for a group's widget (ADR-0116 §2), of the group: for the log only, never a scope. */
-  readonly productId: string;
+  /** The product or the group whose identity this is: for the log only, never a scope. */
+  readonly owner: CustomerIdentityOwner;
   readonly issuer: string;
   /** Where the product publishes its key set, or `null` when it configured its keys instead (`publicKeys`). One source or the other, never both. */
   readonly jwksUri: string | null;

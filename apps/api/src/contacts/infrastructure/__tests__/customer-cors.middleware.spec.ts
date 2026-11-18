@@ -13,13 +13,13 @@ const PORTAL = 'https://portal.acme.example.com';
 const identity: ProductCustomerIdentity = {
   tenantId: TEST_TENANT_ID,
   productId: PRODUCT,
-  config: { productId: PRODUCT, issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [ALLOWED] },
+  config: { owner: { productId: PRODUCT }, issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [ALLOWED] },
 };
 
 const groupIdentity: GroupCustomerIdentity = {
   tenantId: TEST_TENANT_ID,
   groupId: GROUP,
-  config: { productId: GROUP, issuer: 'https://auth.portal.example.com', jwksUri: 'https://auth.portal.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [PORTAL] },
+  config: { owner: { groupId: GROUP }, issuer: 'https://auth.portal.example.com', jwksUri: 'https://auth.portal.example.com/jwks.json', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [PORTAL] },
 };
 
 function lookupOf(overrides: Partial<CustomerIdentityLookup> = {}) {
@@ -166,6 +166,23 @@ describe('CustomerCorsMiddleware (ADR-0044)', () => {
       expect(headers['access-control-allow-origin']).toBeUndefined();
       expect(lookup.findByGroupKey).not.toHaveBeenCalled();
       expect(lookup.findByProductKey).not.toHaveBeenCalled();
+    });
+
+    // R4, as for products: a group store that fails is a 500 through the error handling, never an origin allowed by default nor a 403 that blames the page.
+    it('hands a failure of the group origin lookup on the preflight to the error handling, allowing no origin', async () => {
+      const outage = new Error('store down');
+      const { headers, next, response } = await run(lookupOf({ isOriginAllowedByAnyGroup: () => Promise.reject(outage) }), preflight(PORTAL));
+      expect(next).toHaveBeenCalledExactlyOnceWith(outage);
+      expect(headers['access-control-allow-origin']).toBeUndefined();
+      expect(response.end).not.toHaveBeenCalled();
+    });
+
+    it('hands a failure of the group store on the request to the error handling, letting nothing through', async () => {
+      const outage = new Error('store down');
+      const { headers, next, request } = await run(lookupOf({ findByGroupKey: () => Promise.reject(outage) }), groupRequest(PORTAL));
+      expect(next).toHaveBeenCalledExactlyOnceWith(outage);
+      expect(headers['access-control-allow-origin']).toBeUndefined();
+      expect(request[RESOLVED_CUSTOMER_GROUP]).toBeUndefined();
     });
 
     it('answers CORS on the aliases of the group (GET /v1/me/aliases)', () => {

@@ -164,7 +164,7 @@ export function contactRepositoryContract(make: () => Promise<ContactRepositoryW
 
       it('persists the group identity and finds the contact by it, only when group AND user id belong to the same identity', async () => {
         const jane = aGroupContact('jane@acme.example.com', GROUP, 'u-1');
-        expectOk(jane.linkGroupIdentity({ groupId: OTHER_GROUP, externalUserId: 'u-2' }));
+        expectOk(jane.linkGroupIdentity({ groupId: OTHER_GROUP, externalUserId: 'u-2' }, ctx));
         expectOk(await world.repository.save(jane));
         expect((await stored(jane)).toSnapshot()).toEqual({ ...jane.toSnapshot(), version: 1 });
         expect((await world.repository.findByGroupIdentity({ groupId: GROUP.toUpperCase(), externalUserId: 'u-1' })).unwrap().id).toBe(jane.id);

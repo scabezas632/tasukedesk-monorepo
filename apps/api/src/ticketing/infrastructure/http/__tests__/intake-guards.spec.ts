@@ -1,7 +1,7 @@
 import type { ExecutionContext } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { CONTACT_ACTOR_KEY } from '../../../../contacts/infrastructure/http/contact-auth.guard.js';
-import { PRODUCT_KEY_HEADER } from '../../../../contacts/infrastructure/http/product-key.header.js';
+import { GROUP_KEY_HEADER, PRODUCT_KEY_HEADER } from '../../../../contacts/infrastructure/http/product-key.header.js';
 import { AGENT_ACTOR_KEY } from '../../../../identity/infrastructure/http/agent-auth.guard.js';
 import { SERVICE_ACTOR_KEY } from '../../../../identity/infrastructure/http/api-key.guard.js';
 import { API_KEY_HEADER } from '../../../../identity/infrastructure/http/api-key.header.js';
@@ -14,6 +14,8 @@ import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const service: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000a9', scopes: ['tickets:create'] };
 const contact: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: '00000000-0000-7000-8000-0000000000c9', productId: PRODUCT, companyScope: false };
+const GROUP = '00000000-0000-7000-8000-0000000000ab';
+const groupContact: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: '00000000-0000-7000-8000-0000000000c9', groupId: GROUP, companyScope: false };
 const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e1', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] };
 
 /** A request as the framework hands it over. Node lower-cases the names of the headers; each inner guard leaves its actor under the key its own file exports. */
@@ -32,7 +34,7 @@ const innerGuard = (key: (typeof KEY)[keyof typeof KEY], actor: ActorRef | 'fail
 
 describe('the guards that choose the mechanism of a route that two kinds of caller share (golden rules 3, 9, 10)', () => {
   it('names the headers it chooses by the way the guards that own them do (the wire names the SDK and the widget send)', () => {
-    expect([API_KEY_HEADER, PRODUCT_KEY_HEADER]).toEqual(['X-API-Key', 'product-key']);
+    expect([API_KEY_HEADER, PRODUCT_KEY_HEADER, GROUP_KEY_HEADER]).toEqual(['X-API-Key', 'product-key', 'group-key']);
   });
 
   describe('ServiceOrContactGuard (POST /v1/tickets: a product backend with an API key, or a customer through the widget)', () => {
@@ -95,6 +97,19 @@ describe('the guards that choose the mechanism of a route that two kinds of call
       expect(await guards(byToken, byAgent).canActivate(contextOf(request))).toBe(true);
       expect(byAgent.canActivate).not.toHaveBeenCalled();
       expect(ticketActorOf(request)).toBe(contact);
+    });
+
+    // ADR-0116 §2: a group's widget names its group with `group-key`; it is a customer's request too, and both keys at once go to the customer guard, which refuses them.
+    it.each([
+      ['a group with `group-key`', { [GROUP_KEY_HEADER.toLowerCase()]: GROUP }],
+      ['both a product and a group', { [PRODUCT_KEY_HEADER.toLowerCase()]: PRODUCT, [GROUP_KEY_HEADER.toLowerCase()]: GROUP }],
+    ])('authenticates a customer when the request names %s, and only so', async (_, headers) => {
+      const [byToken, byAgent] = [innerGuard(KEY.contact, groupContact), innerGuard(KEY.agent, agent)];
+      const request: Request = { headers };
+      expect(await guards(byToken, byAgent).canActivate(contextOf(request))).toBe(true);
+      expect(byToken.canActivate).toHaveBeenCalledOnce();
+      expect(byAgent.canActivate).not.toHaveBeenCalled();
+      expect(ticketActorOf(request)).toBe(groupContact);
     });
 
     it('authenticates an agent otherwise, and only so', async () => {

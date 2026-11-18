@@ -150,14 +150,20 @@ describe('Contact (docs/03: the requester, identified by a product token, an e-m
       expect(contact.hasGroupIdentity({ groupId: GROUP, externalUserId: 'u-1' })).toBe(true);
       expect(contact.toSnapshot()).toMatchObject({ identities: [], groupIdentities: [{ groupId: GROUP, externalUserId: 'u-1' }] });
       expect(contact.isKnownIn(GROUP)).toBe(false);
+      // The ids only, under an event of its own: `contacts.contact-identity-linked` names the products that know a contact (ADR-0057), and a group is none.
+      expect(eventsOf(contact)).toEqual([
+        ['contacts.contact-created', { contactId: contact.id, companyId: null }],
+        ['contacts.contact-group-identity-linked', { contactId: contact.id, groupId: GROUP }],
+      ]);
     });
 
     it('links a group identity once, and a product identity with the same sub stays another identity', () => {
       const contact = aContact({ identity: { productId: PRODUCT, externalUserId: 'u-1' } });
       contact.acknowledgeEvents(contact.peekEvents());
-      expectOk(contact.linkGroupIdentity({ groupId: GROUP, externalUserId: 'u-1' }));
-      expectOk(contact.linkGroupIdentity({ groupId: GROUP, externalUserId: 'u-1' }));
+      expectOk(contact.linkGroupIdentity({ groupId: GROUP, externalUserId: 'u-1' }, ctx()));
+      expectOk(contact.linkGroupIdentity({ groupId: GROUP, externalUserId: 'u-1' }, ctx()));
       expect(contact.toSnapshot().groupIdentities).toEqual([{ groupId: GROUP, externalUserId: 'u-1' }]);
+      expect(eventsOf(contact)).toEqual([['contacts.contact-group-identity-linked', { contactId: contact.id, groupId: GROUP }]]); // once: the second link changed nothing
       expect(contact.hasIdentity({ productId: PRODUCT, externalUserId: 'u-1' })).toBe(true);
       expect(contact.hasGroupIdentity({ groupId: GROUP, externalUserId: 'u-2' })).toBe(false);
     });
@@ -168,13 +174,13 @@ describe('Contact (docs/03: the requester, identified by a product token, an e-m
       ['an external user id with a control character', { groupId: GROUP, externalUserId: 'u\u0000' }],
     ])('refuses a group identity with %s', (_, groupIdentity) => {
       expect(expectErr(Contact.create({ email: JANE, displayName: 'Jane Doe', groupIdentity }, ctx()), InvalidContactDataError).field).toBe('identity');
-      expect(expectErr(aContact().linkGroupIdentity(groupIdentity), InvalidContactDataError).field).toBe('identity');
+      expect(expectErr(aContact().linkGroupIdentity(groupIdentity, ctx()), InvalidContactDataError).field).toBe('identity');
     });
 
     it('counts group and product identities together against the 20 a contact may hold', () => {
       const contact = aContact();
       for (let i = 0; i < 20; i += 1) expectOk(contact.linkIdentity({ productId: PRODUCT, externalUserId: `u-${i}` }, ctx()));
-      expect(expectErr(contact.linkGroupIdentity({ groupId: GROUP, externalUserId: 'g-1' }), InvalidContactDataError).field).toBe('identity');
+      expect(expectErr(contact.linkGroupIdentity({ groupId: GROUP, externalUserId: 'g-1' }, ctx()), InvalidContactDataError).field).toBe('identity');
     });
 
     it('reads a snapshot stored before groups as a contact with no group identity', () => {

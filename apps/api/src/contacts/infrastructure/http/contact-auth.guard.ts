@@ -48,6 +48,17 @@ const BEARER = /^Bearer ([A-Za-z0-9\-._~+/]+=*)$/i;
 /** What the widget's `product-key` (and a group's `group-key`, ADR-0116 §2) looks like: short and plain, so nothing else is ever looked up or logged. */
 const WIDGET_KEY = /^[A-Za-z0-9-]{1,64}$/;
 
+/** The key a widget named, once its shape was checked: a product's `product-key` or a group's `group-key` (ADR-0116 §2), or why neither can be read. */
+type WidgetKey =
+  | { readonly kind: 'PRODUCT' | 'GROUP'; readonly key: string }
+  | { readonly kind: 'INVALID'; readonly reason: Extract<CustomerAuthenticationFailureReason, 'INVALID_PRODUCT_KEY' | 'INVALID_GROUP_KEY'> };
+
+/** A `group-key`, when present, decides the kind (the guard refused both keys together before); otherwise the `product-key` must be there. */
+function widgetKeyOf(productKey: string | string[] | undefined, groupKey: string | string[] | undefined): WidgetKey {
+  if (groupKey !== undefined) return typeof groupKey === 'string' && WIDGET_KEY.test(groupKey) ? { kind: 'GROUP', key: groupKey } : { kind: 'INVALID', reason: 'INVALID_GROUP_KEY' };
+  return typeof productKey === 'string' && WIDGET_KEY.test(productKey) ? { kind: 'PRODUCT', key: productKey } : { kind: 'INVALID', reason: 'INVALID_PRODUCT_KEY' };
+}
+
 /** The actor of the authentication itself: the contact does not exist yet when the token is verified, so it cannot be the actor of its own creation. */
 const authenticationIn = (tenantId: TenantId): ActorRef => ({ type: 'SYSTEM', tenantId, reason: 'contact-authentication' });
 
@@ -81,15 +92,15 @@ export class ContactAuthGuard implements CanActivate {
     const groupKey = request.headers[GROUP_KEY_HEADER.toLowerCase()];
     // ADR-0116 §2: a widget is a product's or a group's, never both: a request with the two keys is refused before anything is read.
     if (productKey !== undefined && groupKey !== undefined) return this.reject('CONFLICTING_KEYS');
-    if (groupKey !== undefined && (typeof groupKey !== 'string' || !WIDGET_KEY.test(groupKey))) return this.reject('INVALID_GROUP_KEY');
-    if (groupKey === undefined && (typeof productKey !== 'string' || !WIDGET_KEY.test(productKey))) return this.reject('INVALID_PRODUCT_KEY');
+    const widget = widgetKeyOf(productKey, groupKey);
+    if (widget.kind === 'INVALID') return this.reject(widget.reason);
     const header = request.headers['authorization'];
     const token = typeof header === 'string' ? BEARER.exec(header)?.[1] : undefined;
     if (token === undefined) return this.reject('MISSING_CREDENTIALS');
 
     // ADR-0030 §3: the key names the tenant through the global directory, which the lookup stamps before it reads the product (or the group); the contact is
     // then resolved in it. A key the directory does not know is the same 401 as any other failure.
-    const named = typeof groupKey === 'string' ? await this.groupNamed(request, groupKey) : await this.productNamed(request, productKey as string);
+    const named = widget.kind === 'GROUP' ? await this.groupNamed(request, widget.key) : await this.productNamed(request, widget.key);
     const { tenantId, owner, config } = named;
     if (config === null) return this.reject('productId' in owner ? 'PRODUCT_NOT_CONFIGURED' : 'GROUP_NOT_CONFIGURED');
 
@@ -97,7 +108,7 @@ export class ContactAuthGuard implements CanActivate {
     if (verified.isErr()) {
       const error = verified.unwrapErr();
       if (error instanceof CustomerIdentityUnavailableError) {
-        this.logger.warn(`contact_auth_identity_unavailable product=${error.productId} reason=${error.reason}`);
+        this.logger.warn(`contact_auth_identity_unavailable ${'productId' in owner ? 'product' : 'group'}=${error.ownerId} reason=${error.reason}`);
         throw new DomainProblemException(error);
       }
       return this.reject(error.reason);

@@ -87,6 +87,8 @@ export interface CreateContactInput {
 
 export const CONTACT_CREATED = 'contacts.contact-created';
 export const CONTACT_IDENTITY_LINKED = 'contacts.contact-identity-linked';
+/** ADR-0116 §3: a group identity has an event of its own; a group is no product that knows the contact (ADR-0057). */
+export const CONTACT_GROUP_IDENTITY_LINKED = 'contacts.contact-group-identity-linked';
 export const CONTACT_DETAILS_CHANGED = 'contacts.contact-details-changed';
 export const CONTACT_COMPANY_CHANGED = 'contacts.contact-company-changed';
 export const CONTACT_ADDRESS_BOUNCED = 'contacts.contact-address-bounced';
@@ -142,6 +144,7 @@ export class Contact extends AggregateRoot<string> {
     const contact = new Contact({ id: ctx.nextId(), version: 0, email, displayName, companyId, identities, groupIdentities, bouncedAddress: null, bounceClearedAt: null });
     contact.emit(CONTACT_CREATED, { companyId }, ctx);
     if (input.identity !== undefined) contact.emit(CONTACT_IDENTITY_LINKED, { productId: input.identity.productId }, ctx);
+    if (input.groupIdentity !== undefined) contact.emit(CONTACT_GROUP_IDENTITY_LINKED, { groupId: input.groupIdentity.groupId }, ctx);
     return Ok(contact);
   }
 
@@ -194,16 +197,16 @@ export class Contact extends AggregateRoot<string> {
   }
 
   /**
-   * ADR-0116 §3: remembers the contact's identity at a group, as `linkIdentity` does for a product, and against the same total of identities. Idempotent: `changed` says
-   * whether it was new, so a caller saves it. It records no event: `contacts.contact-identity-linked` names a product (the products that know a contact, ADR-0057), and
-   * a group is none.
+   * ADR-0116 §3: remembers the contact's identity at a group, as `linkIdentity` does for a product, and against the same total of identities. Idempotent. It records
+   * `contacts.contact-group-identity-linked` (ids only), not `contacts.contact-identity-linked`, which names a product (the products that know a contact, ADR-0057).
    */
-  linkGroupIdentity(identity: GroupIdentity): Result<{ readonly changed: boolean }, InvalidContactDataError> {
+  linkGroupIdentity(identity: GroupIdentity, ctx: DomainContext): Result<void, InvalidContactDataError> {
     if (!isValidGroupIdentity(identity)) return Err(new InvalidContactDataError('identity'));
-    if (this.hasGroupIdentity(identity)) return Ok({ changed: false });
+    if (this.hasGroupIdentity(identity)) return Ok(undefined);
     if (this.identityCount() >= MAX_IDENTITIES) return Err(new InvalidContactDataError('identity'));
     this.state = { ...this.state, groupIdentities: [...this.state.groupIdentities, { groupId: identity.groupId, externalUserId: identity.externalUserId }] };
-    return Ok({ changed: true });
+    this.emit(CONTACT_GROUP_IDENTITY_LINKED, { groupId: identity.groupId }, ctx);
+    return Ok(undefined);
   }
 
   private identityCount(): number {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { SECRET_BODY, ticketingWorld } from './support/ticketing-world.js';
 
 /**
@@ -32,8 +33,12 @@ describe('the customer routes for a customer of a product group, before they are
     expect(w.problem(res)).toMatchObject({ code: 'ATTACHMENT_UPLOAD_NOT_ALLOWED' });
   });
 
-  it('is never taken for an agent on the routes agents share: GET /v1/me answers the generic 401', async () => {
+  // The 401 comes from the group branch, after the customer guard authenticated the group's customer (their contact now holds the group identity): not from the agent
+  // guard, and not from a customer authentication that failed (whose code is CUSTOMER_AUTHENTICATION_FAILED).
+  it('is never taken for an agent on the routes agents share: GET /v1/me authenticates the group customer, then answers the generic 401', async () => {
     const group = await w.group();
-    await w.as(w.http.get('/v1/me'), await w.groupCustomer(group)).expect(401);
+    const res = await w.as(w.http.get('/v1/me'), await w.groupCustomer(group)).expect(401);
+    expect(w.problem(res)).toMatchObject({ code: 'AUTHENTICATION_FAILED' });
+    expect(await w.count('contacts', { 'groupIdentities.groupId': toBinary(group) })).toBe(1);
   });
 });

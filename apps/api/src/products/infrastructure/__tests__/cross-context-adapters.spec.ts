@@ -16,6 +16,9 @@ import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
+import type { TenantDirectoryReader } from '../../../shared/infrastructure/directory/global-directory.js';
+import { TenantContext } from '../../../shared/infrastructure/tenancy/tenant-context.js';
+import { TenantResolver } from '../../../shared/infrastructure/tenancy/tenant-resolver.js';
 
 const ADA = '00000000-0000-7000-8000-00000000a001';
 const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
@@ -98,7 +101,7 @@ describe('what the products context offers the rest of the system', () => {
       expectOk(product.configureCustomerIdentity(identity, ctx));
       expectOk(await products.save(product));
       const found = (await new CustomerIdentityDirectory(products, origins, requestTenant, noGroups).findByProductKey(product.id)).unwrap();
-      expect(found).toEqual({ tenantId: TEST_TENANT_ID, productId: product.id, config: { productId: product.id, ...identity } });
+      expect(found).toEqual({ tenantId: TEST_TENANT_ID, productId: product.id, config: { owner: { productId: product.id }, ...identity } });
     });
 
     it('answers the product with no configuration for one that never configured its customer identity: no token can be valid for it', async () => {
@@ -195,7 +198,7 @@ describe('what the products context offers the rest of the system', () => {
     it('answers the group and its identity, in the tenant the directory stamped first, for any spelling of its key', async () => {
       const group = await aGroup(true);
       const found = (await directoryWith().findByGroupKey(group.id.toUpperCase())).unwrap();
-      expect(found).toEqual({ tenantId: OTHER_TENANT_ID, groupId: group.id, config: { productId: group.id, ...identity } });
+      expect(found).toEqual({ tenantId: OTHER_TENANT_ID, groupId: group.id, config: { owner: { groupId: group.id }, ...identity } });
       expect(calls).toEqual([`resolve ${group.id}`]);
     });
 
@@ -214,6 +217,31 @@ describe('what the products context offers the rest of the system', () => {
 
     it('answers None for a group the directory knows but the store does not hold', async () => {
       expect((await directoryWith().findByGroupKey('00000000-0000-7000-8000-0000000000ef')).isNone()).toBe(true);
+    });
+
+    // R1-001: like a product's, a group's customers are not authenticated while its organization is suspended: the real resolver stamps nothing and the group is not read.
+    it('answers None, reading no group, for a group of a suspended organization, as it does for a product of one', async () => {
+      const group = await aGroup(true);
+      const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
+      expectOk(product.configureCustomerIdentity({ ...identity, issuer: 'https://auth.acme.example.com' }, ctx));
+      expectOk(await products.save(product));
+      groups.findById = () => Promise.reject(new Error('the store must not be asked'));
+      products.findById = () => Promise.reject(new Error('the store must not be asked'));
+      const suspended: TenantDirectoryReader = {
+        tenantOfProduct: () => Promise.resolve(Some(OTHER_TENANT_ID)),
+        tenantOfGroup: () => Promise.resolve(Some(OTHER_TENANT_ID)),
+        tenantOfApiKey: () => Promise.resolve(None),
+        statusOfTenant: () => Promise.resolve(Some('SUSPENDED' as const)),
+        tenantOfSessionToken: () => Promise.resolve(None),
+        tenantOfSlug: () => Promise.resolve(None),
+      };
+      const tenants = new TenantContext();
+      await tenants.open(async () => {
+        const resolver = new TenantResolver(tenants, suspended);
+        const directory = new CustomerIdentityDirectory(products, productOrigins, resolver, { groups, origins: { anyGroupAllows: () => Promise.resolve(false) }, tenants: resolver });
+        expect((await directory.findByGroupKey(group.id)).isNone()).toBe(true);
+        expect((await directory.findByProductKey(product.id)).isNone()).toBe(true);
+      });
     });
 
     it('asks the directory whether a group allows an origin, normalized, and never for something that is not an origin', async () => {
