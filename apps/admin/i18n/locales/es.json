@@ -3420,6 +3420,16 @@
       "deleteText": "Su widget deja de funcionar. Los tickets que entraron por el grupo no cambian.",
       "deleteSubmit": "Eliminar grupo",
       "back": "Grupos de productos",
+      "tabs": {
+        "label": "Secciones del grupo",
+        "aliases": "Alias y productos",
+        "identity": "Identidad de clientes",
+        "appearance": "Apariencia del widget"
+      },
+      "groupKey": {
+        "title": "Clave del grupo",
+        "description": "El valor del atributo group-key con que se monta el widget del grupo, en lugar de product-key."
+      },
       "notFound": {
         "title": "Este grupo no existe",
         "text": "Puede que lo hayan eliminado. Vuelve a la lista de grupos."
