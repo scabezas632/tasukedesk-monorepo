@@ -187,6 +187,11 @@
     "PRODUCT_GROUP_MEMBER_ALREADY_EXISTS": "That product is already in the group.",
     "PRODUCT_GROUP_MEMBER_NOT_FOUND": "That product is no longer in the group.",
     "PRODUCT_GROUP_MEMBER_LIMIT_REACHED": "The group already has the maximum number of products (50).",
+    "ALIAS_LABEL_TAKEN": "Another alias of the group already has that label. Choose another one.",
+    "ALIAS_LIMIT_REACHED": "The group already has the maximum number of aliases (50).",
+    "ALIAS_NOT_FOUND": "That alias is no longer in the group. Refresh the page.",
+    "ALIAS_PRODUCT_NOT_IN_GROUP": "That product is no longer in the group. Refresh the page.",
+    "ALIAS_TOPIC_NOT_AVAILABLE": "That topic is no longer available: choose an active top-level topic of the product.",
     "CONCURRENT_MODIFICATION": "Someone else changed this at the same time. Reload and try again.",
     "TRANSITION_STATUS_NOT_AVAILABLE": "A step of the workflow points at a status that is archived or not part of this product. Remove that step.",
     "SOLVED_TRANSITION_REQUIRES_VALIDATOR": "Every step that leads to a Solved status must require that there are no open escalations.",
@@ -1919,6 +1924,8 @@
         "byBoth": "{name} (condition and action)",
         "survey": "It is among the topics excluded from the satisfaction survey; it leaves that list.",
         "rulesPaused": "The rules listed are paused when the topic is deleted, because they no longer do what was defined. They are turned back on by hand.",
+        "groupAliases": "Aliases of product groups deleted with the topic:",
+        "groupAlias": "«{label}», of the group {group}",
         "text": "The topic is deleted for good. This cannot be undone.",
         "submit": "Delete topic",
         "archive": "Archive instead"
@@ -3164,6 +3171,7 @@
         "title": "Brand",
         "purpose": "The logo in the header and the pieces of the Tasuke brand.",
         "logoHint": "PNG, WebP or JPEG, up to 256 KB. Shown at most 32 px high. SVG is not accepted.",
+        "logoInherited": "A group shows the organization's logos: it has no logos of its own.",
         "logo": {
           "light": "Logo for the light theme",
           "dark": "Logo for the dark theme",
@@ -3352,7 +3360,11 @@
       "productGroupRenamed": "Group renamed.",
       "productGroupDeleted": "Group deleted.",
       "productGroupMemberAdded": "Product added to the group.",
-      "productGroupMemberRemoved": "Product removed from the group."
+      "productGroupMemberRemoved": "Product removed from the group.",
+      "productGroupAliasAdded": "Alias added.",
+      "productGroupAliasRenamed": "Alias renamed.",
+      "productGroupAliasesReordered": "Alias order saved.",
+      "productGroupAliasRemoved": "Alias deleted."
     },
     "roles": {
       "AGENT": "Agent",
@@ -3440,6 +3452,53 @@
         "removeAliases": "It has no aliases in this group. | Its alias in this group is deleted. | Its {count} aliases in this group are deleted.",
         "removeText": "The group's widget stops offering it. The tickets that already came in through the group do not change.",
         "removeSubmit": "Remove from group"
+      },
+      "aliases": {
+        "title": "Aliases",
+        "description": "What the customer picks first in the group's widget, in this order. Each alias leads to a top-level topic of a product of the group; the customer never sees the product.",
+        "add": "Add alias",
+        "addTitle": "Add an alias to {group}",
+        "addSubmit": "Add alias",
+        "productLabel": "Product",
+        "productPlaceholder": "Choose a product of the group",
+        "topicLabel": "Top-level topic",
+        "topicPlaceholder": "Choose a topic",
+        "topicEmpty": "Choose the product and the topic the alias leads to.",
+        "labelLabel": "Label",
+        "labelHint": "What the customer sees. Left empty, the topic's name is used.",
+        "labelEmpty": "Write the alias label.",
+        "labelTooLong": "The label can have up to 100 characters.",
+        "noneToAdd": "No product of the group has active topics you can see.",
+        "unknownTopic": "Topic not visible",
+        "unavailable": "Unavailable",
+        "unavailableText": "The widget does not offer unavailable aliases, because their product is inactive or their topic is archived. They are kept and offered again when the product is reactivated or the topic restored.",
+        "columns": {
+          "order": "Order",
+          "label": "Label",
+          "product": "Product",
+          "topic": "Topic"
+        },
+        "empty": {
+          "title": "No aliases in this group yet",
+          "text": "Without aliases the group's widget has nothing to offer. Add one for each option you want to show the customer."
+        },
+        "moveUp": "Move {alias} up",
+        "moveDown": "Move {alias} down",
+        "rename": "Rename",
+        "renameOf": "Rename {alias}",
+        "renameTitle": "Rename {alias}",
+        "renameSubmit": "Save label",
+        "renameHint": "Tickets already created keep the label they had.",
+        "remove": "Delete",
+        "removeOf": "Delete {alias}",
+        "removeTitle": "Delete the alias {alias}?",
+        "removeText": "The group's widget stops offering it. The tickets that came in with this alias keep its label.",
+        "removeRules": "The automation rules that use this alias are paused and turned back on by hand.",
+        "removeSubmit": "Delete alias"
+      },
+      "appearance": {
+        "title": "Widget appearance",
+        "description": "How the group's widget looks. Each option is inherited from the organization until you customize it."
       }
     },
     "products": {
@@ -3526,7 +3585,8 @@
           "mailboxes": "{count} mailbox | {count} mailboxes",
           "apiKeys": "{count} service key | {count} service keys",
           "signatureFiles": "{count} signature file | {count} signature files",
-          "widgetLogos": "{count} widget logo | {count} widget logos"
+          "widgetLogos": "{count} widget logo | {count} widget logos",
+          "groupAliases": "{count} alias of a product group | {count} aliases of product groups"
         }
       }
     },

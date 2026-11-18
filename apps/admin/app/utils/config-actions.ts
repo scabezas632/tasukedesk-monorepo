@@ -62,6 +62,10 @@ export type ConfigAction =
   | { readonly kind: 'productGroup.delete'; readonly groupId: string }
   | { readonly kind: 'productGroup.addMember'; readonly groupId: string; readonly productId: string }
   | { readonly kind: 'productGroup.removeMember'; readonly groupId: string; readonly productId: string }
+  | { readonly kind: 'productGroup.addAlias'; readonly groupId: string; readonly productId: string; readonly topicId: string; readonly label?: string }
+  | { readonly kind: 'productGroup.renameAlias'; readonly groupId: string; readonly aliasId: string; readonly label: string }
+  | { readonly kind: 'productGroup.reorderAliases'; readonly groupId: string; readonly aliasIds: readonly string[] }
+  | { readonly kind: 'productGroup.removeAlias'; readonly groupId: string; readonly aliasId: string }
   | ({ readonly kind: 'productGroup.identity'; readonly groupId: string } & IdentityRequest)
   | { readonly kind: 'replies.configure'; readonly productId: string; readonly settings: ConfigureReplySettingsRequest }
   | { readonly kind: 'satisfactionSurvey.configure'; readonly productId: string; readonly body: ConfigureSatisfactionSurveyRequest }
@@ -220,6 +224,19 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'POST', url: `/api/product-groups/${id(action.groupId)}/members`, body: { productId: action.productId }, successKey: 'platform.toast.productGroupMemberAdded' };
     case 'productGroup.removeMember':
       return { method: 'DELETE', url: `/api/product-groups/${id(action.groupId)}/members/${id(action.productId)}`, successKey: 'platform.toast.productGroupMemberRemoved' };
+    case 'productGroup.addAlias':
+      return {
+        method: 'POST',
+        url: `/api/product-groups/${id(action.groupId)}/aliases`,
+        body: { productId: action.productId, topicId: action.topicId, ...(action.label === undefined ? {} : { label: action.label }) },
+        successKey: 'platform.toast.productGroupAliasAdded',
+      };
+    case 'productGroup.renameAlias':
+      return { method: 'PUT', url: `/api/product-groups/${id(action.groupId)}/aliases/${id(action.aliasId)}/label`, body: { label: action.label }, successKey: 'platform.toast.productGroupAliasRenamed' };
+    case 'productGroup.reorderAliases':
+      return { method: 'PUT', url: `/api/product-groups/${id(action.groupId)}/aliases/order`, body: { aliasIds: [...action.aliasIds] }, successKey: 'platform.toast.productGroupAliasesReordered' };
+    case 'productGroup.removeAlias':
+      return { method: 'DELETE', url: `/api/product-groups/${id(action.groupId)}/aliases/${id(action.aliasId)}`, successKey: 'platform.toast.productGroupAliasRemoved' };
     case 'productGroup.identity':
       return { method: 'PUT', url: `/api/product-groups/${id(action.groupId)}/customer-identity`, body: identityBody(action), successKey: 'config.toast.identityConfigured' };
   }

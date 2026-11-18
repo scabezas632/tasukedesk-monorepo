@@ -57,6 +57,20 @@ describe('deleting a product', () => {
     wrapper.unmount();
   });
 
+  it('counts the aliases of product groups that go with it (ADR-0116 §10)', async () => {
+    const { wrapper } = make({ toDelete: { ...none, teams: 1 }, groupAliases: 3 });
+    await flushPromises();
+    expect(wrapper.findAll('[data-part="to-delete"] li').map((item) => item.text())).toEqual(['1 equipo', '3 alias de grupos de productos']);
+    wrapper.unmount();
+  });
+
+  it('lists the aliases of product groups even when nothing else goes with it', async () => {
+    const { wrapper } = make({ groupAliases: 1 });
+    await flushPromises();
+    expect(wrapper.findAll('[data-part="to-delete"] li').map((item) => item.text())).toEqual(['1 alias de un grupo de productos']);
+    wrapper.unmount();
+  });
+
   it('stays open and says why when the API refuses', async () => {
     const { wrapper } = make({}, { submit: () => Promise.resolve<ConfigOutcome>({ ok: false, code: 'PRODUCT_HAS_TICKETS' }) });
     await flushPromises();

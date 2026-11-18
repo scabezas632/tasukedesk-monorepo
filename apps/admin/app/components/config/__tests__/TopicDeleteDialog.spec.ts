@@ -68,6 +68,22 @@ describe('deleting a topic', () => {
     wrapper.unmount();
   });
 
+  it('lists the aliases of product groups that are removed with it and pauses the rules that name them (ADR-0116 §10, §14)', async () => {
+    const { wrapper } = make({
+      groupAliases: [
+        { groupId: 'g1', groupName: 'Suite', aliasId: 'a1', label: 'Anomalía en el sistema' },
+        { groupId: 'g2', groupName: 'Portal', aliasId: 'a2', label: 'Accesos' },
+      ],
+      automationRules: [{ id: 'r1', name: 'Anomalías urgentes', byCondition: true, byAction: false, enabled: true }],
+    });
+    await flushPromises();
+    expect(wrapper.find('[data-part="usage-none"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-part="usage-group-alias"]').map((item) => item.text())).toEqual(['«Anomalía en el sistema», del grupo Suite', '«Accesos», del grupo Portal']);
+    expect(wrapper.findAll('[data-part="usage-rule"]').map((item) => item.text())).toEqual(['Anomalías urgentes (condición)']);
+    expect(wrapper.get('[data-part="rules-paused"]').text()).toBe(es.config.topics.deleteDialog.rulesPaused);
+    wrapper.unmount();
+  });
+
   it('only closes, or archives an active topic, when tickets have it', async () => {
     const { wrapper, submit } = make({ tickets: { count: 3, capped: false } });
     await flushPromises();

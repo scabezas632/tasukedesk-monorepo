@@ -29,6 +29,15 @@ const cases: Array<[string, ConfigAction, { method: string; url: string; body?: 
   ['adds a product to a group', { kind: 'productGroup.addMember', groupId: 'g', productId: P }, { method: 'POST', url: '/api/product-groups/g/members', body: { productId: P }, successKey: 'platform.toast.productGroupMemberAdded' }],
   ['removes a product from a group', { kind: 'productGroup.removeMember', groupId: 'g', productId: P }, { method: 'DELETE', url: `/api/product-groups/g/members/${P}`, successKey: 'platform.toast.productGroupMemberRemoved' }],
   [
+    'adds an alias to a group',
+    { kind: 'productGroup.addAlias', groupId: 'g', productId: P, topicId: 'tp', label: 'Pagos' },
+    { method: 'POST', url: '/api/product-groups/g/aliases', body: { productId: P, topicId: 'tp', label: 'Pagos' }, successKey: 'platform.toast.productGroupAliasAdded' },
+  ],
+  ['adds an alias named after its topic', { kind: 'productGroup.addAlias', groupId: 'g', productId: P, topicId: 'tp' }, { method: 'POST', url: '/api/product-groups/g/aliases', body: { productId: P, topicId: 'tp' }, successKey: 'platform.toast.productGroupAliasAdded' }],
+  ['renames an alias of a group', { kind: 'productGroup.renameAlias', groupId: 'g', aliasId: 'a', label: 'Cobros' }, { method: 'PUT', url: '/api/product-groups/g/aliases/a/label', body: { label: 'Cobros' }, successKey: 'platform.toast.productGroupAliasRenamed' }],
+  ['reorders the aliases of a group', { kind: 'productGroup.reorderAliases', groupId: 'g', aliasIds: ['b', 'a'] }, { method: 'PUT', url: '/api/product-groups/g/aliases/order', body: { aliasIds: ['b', 'a'] }, successKey: 'platform.toast.productGroupAliasesReordered' }],
+  ['removes an alias of a group', { kind: 'productGroup.removeAlias', groupId: 'g', aliasId: 'a' }, { method: 'DELETE', url: '/api/product-groups/g/aliases/a', successKey: 'platform.toast.productGroupAliasRemoved' }],
+  [
     'configures the customer identity of a product group',
     { kind: 'productGroup.identity', groupId: 'g', issuer: 'https://g.test', publicKeys: [{ kid: 'k', kty: 'OKP' }], allowedOrigins: ['https://g.test'] },
     { method: 'PUT', url: '/api/product-groups/g/customer-identity', body: { issuer: 'https://g.test', publicKeys: [{ kid: 'k', kty: 'OKP' }], allowedOrigins: ['https://g.test'] }, successKey: 'config.toast.identityConfigured' },

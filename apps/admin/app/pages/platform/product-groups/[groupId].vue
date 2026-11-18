@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { ProductGroup } from '@tasuke/sdk';
+import type { ProductGroup, ProductGroupWidgetAppearance, WidgetAppearanceOptions } from '@tasuke/sdk';
 import ConfigPage from '../../../components/config/ConfigPage.vue';
 import IdentityPanel from '../../../components/config/IdentityPanel.vue';
+import ProductGroupAliasesPanel from '../../../components/platform/ProductGroupAliasesPanel.vue';
 import ProductGroupMembersPanel from '../../../components/platform/ProductGroupMembersPanel.vue';
+import GroupWidgetAppearance from '../../../components/platform/ProductGroupWidgetAppearance.vue';
 import UiState from '../../../components/ui/UiState.vue';
 import { runConfigAction } from '../../../utils/config-actions';
 import type { ConfigAction } from '../../../utils/config-actions';
@@ -11,6 +13,7 @@ import type { ProductChoice } from '../../../utils/platform-admin';
 import { platformScreenState } from '../../../utils/platform-screen';
 import { problemCode } from '../../../utils/problem';
 import { PRODUCT_GROUPS_ADDRESS } from '../../../utils/product-groups';
+import type { GroupProductTopics } from '../../../utils/product-groups';
 import { pushToast } from '../../../utils/toasts';
 
 /** A group id as the API names them; anything else is not an address of this page. */
@@ -23,11 +26,23 @@ const route = useRoute();
 const groupId = computed(() => String(route.params.groupId));
 const { me, agent } = useWorkspace();
 
-// ADR-0116 §1: one product group of the organization, for its administrator: its customer identity and its products. T16 adds its aliases and its widget appearance here.
+// ADR-0116 §1, §5, §6: one product group of the organization, for its administrator: its customer identity, its products, its aliases and its widget appearance.
 const entitled = computed(() => agent.value?.platformAdmin === true);
 const group = useAsyncData(
   () => `product-group-${groupId.value}`,
   () => (entitled.value ? api<ProductGroup>(`/api/product-groups/${encodeURIComponent(groupId.value)}`) : Promise.resolve(null)),
+  { watch: [entitled, groupId] },
+);
+const address = (path = ''): string => `/api/product-groups/${encodeURIComponent(groupId.value)}${path}`;
+// The level-1 topics of each product of the group, for its aliases; a product whose topics the agent cannot read comes with none.
+const topics = useAsyncData(
+  () => `product-group-topics-${groupId.value}`,
+  () => (entitled.value ? api<{ items: GroupProductTopics[] }>(address('/topics')) : Promise.resolve(null)),
+  { watch: [entitled, groupId] },
+);
+const appearance = useAsyncData(
+  () => `product-group-appearance-${groupId.value}`,
+  () => (entitled.value ? api<ProductGroupWidgetAppearance>(address('/widget-appearance')) : Promise.resolve(null)),
   { watch: [entitled, groupId] },
 );
 const catalog = useAsyncData('platform-products', () => (entitled.value ? api<{ items: ProductChoice[] }>('/api/platform/products') : Promise.resolve(null)), { watch: [entitled] });
@@ -41,18 +56,22 @@ const screen = computed(() =>
     workspaceLoading: me.status.value === 'pending' && agent.value === undefined,
     workspaceError: failure(me.error.value),
     entitled: entitled.value,
-    dataError: (missing.value ? undefined : failure(group.error.value)) ?? failure(catalog.error.value),
-    dataReady: missing.value || (group.data.value !== undefined && group.data.value !== null && catalog.data.value !== undefined && catalog.data.value !== null),
+    dataError: missing.value ? undefined : (failure(group.error.value) ?? failure(catalog.error.value) ?? failure(topics.error.value) ?? failure(appearance.error.value)),
+    dataReady: missing.value || [group, catalog, topics, appearance].every((read) => read.data.value !== undefined && read.data.value !== null),
   }),
 );
-const retry = (): Promise<unknown> => Promise.all([me.refresh(), group.refresh(), catalog.refresh()]);
+const retry = (): Promise<unknown> => Promise.all([me.refresh(), group.refresh(), catalog.refresh(), topics.refresh(), appearance.refresh()]);
 
 const submit = (action: ConfigAction) =>
   runConfigAction(action, {
     api: (url, options) => api(url, options as never),
-    refresh: () => group.refresh(),
+    refresh: () => Promise.all([group.refresh(), topics.refresh()]),
     notify: (key) => pushToast({ kind: 'success', message: t(key) }),
   });
+
+const saveAppearance = (body: WidgetAppearanceOptions): Promise<ProductGroupWidgetAppearance> => api<ProductGroupWidgetAppearance>(address('/widget-appearance'), { method: 'PUT', body });
+/** A group shows the organization's logos (it has none of its own); the ref in the query makes a new logo a new image for the browser. */
+const logoUrl = (theme: 'light' | 'dark', ref: string): string => `/api/installation/widget-appearance/logos/${theme}?v=${encodeURIComponent(ref)}`;
 </script>
 
 <template>
@@ -98,6 +117,20 @@ const submit = (action: ConfigAction) =>
         :group="group.data.value"
         :products="catalog.data.value?.items ?? []"
         :submit="submit"
+      />
+      <ProductGroupAliasesPanel
+        :group="group.data.value"
+        :products="catalog.data.value?.items ?? []"
+        :topics="topics.data.value?.items ?? []"
+        :submit="submit"
+      />
+      <GroupWidgetAppearance
+        v-if="appearance.data.value"
+        :group-id="group.data.value.id"
+        :group-name="group.data.value.name"
+        :view="appearance.data.value"
+        :save="saveAppearance"
+        :logo-url="logoUrl"
       />
     </div>
   </ConfigPage>

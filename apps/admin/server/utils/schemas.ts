@@ -390,6 +390,11 @@ export const productParams = z.object({ productId: uuid });
 export const productGroupParams = z.object({ groupId: uuid });
 export const productGroupMemberParams = z.object({ groupId: uuid, productId: uuid });
 export const productGroupMemberBody = z.object({ productId: uuid }).strict();
+/** ADR-0116 §6: an alias of a group, its label (the topic's name when left out), and the whole order of the group's aliases. */
+export const productGroupAliasParams = z.object({ groupId: uuid, aliasId: uuid });
+export const productGroupAliasBody = z.object({ productId: uuid, topicId: uuid, label: configName.optional() }).strict();
+export const productGroupAliasLabelBody = z.object({ label: configName }).strict();
+export const productGroupAliasOrderBody = z.object({ aliasIds: z.array(uuid).max(50) }).strict();
 /** ADR-0107 §15: one colour of a theme of the widget, `#rrggbb` in either case (the API stores it in lower case). */
 const widgetColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const widgetColors = z

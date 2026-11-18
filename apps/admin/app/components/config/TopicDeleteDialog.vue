@@ -10,7 +10,7 @@ import UiNotice from '../ui/UiNotice.vue';
 
 /**
  * ADR-0115 §2: deleting a topic. It opens by reading where the topic is used: tickets and subtopics block it (then it only closes, or goes on to archive an active topic); quick replies,
- * rules and the survey lose it, and the rules that do are paused, which it says before anything is sent. The API decides; its refusal is said in words.
+ * rules, the survey and the aliases of product groups (ADR-0116 §10) lose it, and the rules that do are paused, which it says before anything is sent. The API decides; its refusal is said in words.
  */
 const props = defineProps<{ topic: Topic | undefined; loadUsages: (topicId: string) => Promise<TopicUsages>; submit: SubmitAction }>();
 const emit = defineEmits<{ close: []; archive: [topic: Topic] }>();
@@ -40,10 +40,12 @@ watch(
   { immediate: true },
 );
 
+// ADR-0116 §10: the aliases of product groups that point to the topic go with it; the rules that name them come in `automationRules` and are paused too.
+const groupAliases = computed(() => usages.value?.groupAliases ?? []);
 const blocked = computed(() => usages.value !== undefined && (usages.value.tickets.count > 0 || usages.value.children.length > 0));
 const unused = computed(() => {
   const read = usages.value;
-  return read !== undefined && !blocked.value && read.cannedResponses.length === 0 && read.personalCannedResponses === 0 && read.automationRules.length === 0 && !read.excludedFromSatisfactionSurvey;
+  return read !== undefined && !blocked.value && read.cannedResponses.length === 0 && read.personalCannedResponses === 0 && read.automationRules.length === 0 && groupAliases.value.length === 0 && !read.excludedFromSatisfactionSurvey;
 });
 const ruleKey = (rule: TopicUsages['automationRules'][number]): string =>
   rule.byCondition && rule.byAction ? 'config.topics.deleteDialog.byBoth' : rule.byAction ? 'config.topics.deleteDialog.byAction' : 'config.topics.deleteDialog.byCondition';
@@ -144,6 +146,20 @@ async function confirm(): Promise<void> {
                 data-part="usage-rule"
               >
                 {{ t(ruleKey(rule), { name: rule.name }) }}
+              </li>
+            </ul>
+          </div>
+          <div v-if="groupAliases.length > 0">
+            <p class="usages__head">
+              {{ t('config.topics.deleteDialog.groupAliases') }}
+            </p>
+            <ul class="usages__list">
+              <li
+                v-for="alias in groupAliases"
+                :key="alias.aliasId"
+                data-part="usage-group-alias"
+              >
+                {{ t('config.topics.deleteDialog.groupAlias', { label: alias.label, group: alias.groupName }) }}
               </li>
             </ul>
           </div>

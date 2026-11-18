@@ -41,3 +41,27 @@ export const nonMembersOf = (memberIds: readonly string[], products: readonly Pr
 
 /** How many aliases of the group point to this product: the ones removing it from the group removes too (ADR-0116 §10). */
 export const aliasCountOf = (aliases: ReadonlyArray<{ readonly productId: string }>, productId: string): number => aliases.filter((alias) => alias.productId === productId).length;
+
+/** A level-1 topic of a product of a group, the target of its aliases (ADR-0116 §6): archived ones too, so an unavailable alias still names its topic. */
+export interface GroupTopic {
+  readonly id: string;
+  readonly name: string;
+  readonly archived: boolean;
+}
+
+/** The level-1 topics of one product of the group, or `null` when the agent cannot read that product's topics (the API reads them to its members only). */
+export interface GroupProductTopics {
+  readonly productId: string;
+  readonly topics: readonly GroupTopic[] | null;
+}
+
+/** The order of the aliases with one of them moved by one place, or `undefined` when it cannot move that way. */
+export function movedAliasIds(aliasIds: readonly string[], aliasId: string, offset: -1 | 1): string[] | undefined {
+  const index = aliasIds.indexOf(aliasId);
+  const target = index + offset;
+  if (index < 0 || target < 0 || target >= aliasIds.length) return undefined;
+  const next = [...aliasIds];
+  next[index] = aliasIds[target] ?? aliasId;
+  next[target] = aliasId;
+  return next;
+}

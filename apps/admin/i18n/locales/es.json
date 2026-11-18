@@ -187,6 +187,11 @@
     "PRODUCT_GROUP_MEMBER_ALREADY_EXISTS": "Ese producto ya está en el grupo.",
     "PRODUCT_GROUP_MEMBER_NOT_FOUND": "Ese producto ya no está en el grupo.",
     "PRODUCT_GROUP_MEMBER_LIMIT_REACHED": "El grupo ya tiene el máximo de productos (50).",
+    "ALIAS_LABEL_TAKEN": "Otro alias del grupo ya tiene esa etiqueta. Elige otra.",
+    "ALIAS_LIMIT_REACHED": "El grupo ya tiene el máximo de alias (50).",
+    "ALIAS_NOT_FOUND": "Ese alias ya no está en el grupo. Actualiza la página.",
+    "ALIAS_PRODUCT_NOT_IN_GROUP": "Ese producto ya no está en el grupo. Actualiza la página.",
+    "ALIAS_TOPIC_NOT_AVAILABLE": "Ese tema ya no está disponible: elige un tema activo de primer nivel del producto.",
     "CONCURRENT_MODIFICATION": "Otra persona cambió esto al mismo tiempo. Recarga y vuelve a intentarlo.",
     "TRANSITION_STATUS_NOT_AVAILABLE": "Un paso del flujo llega a un estado archivado o que no es de este producto. Quita ese paso.",
     "SOLVED_TRANSITION_REQUIRES_VALIDATOR": "Todo paso que lleva a un estado Resuelto debe exigir que no haya derivaciones abiertas.",
@@ -1919,6 +1924,8 @@
         "byBoth": "{name} (condición y acción)",
         "survey": "Está entre los temas excluidos de la encuesta de satisfacción; sale de esa lista.",
         "rulesPaused": "Las reglas de la lista se pausan al eliminar el tema, porque dejan de hacer lo que se definió. Se reactivan a mano.",
+        "groupAliases": "Alias de grupos de productos que se borran con el tema:",
+        "groupAlias": "«{label}», del grupo {group}",
         "text": "El tema se elimina para siempre. No se puede deshacer.",
         "submit": "Eliminar tema",
         "archive": "Archivar en su lugar"
@@ -3164,6 +3171,7 @@
         "title": "Marca",
         "purpose": "El logotipo que aparece en el encabezado y las piezas de la marca Tasuke.",
         "logoHint": "PNG, WebP o JPEG, hasta 256 KB. Se muestra a 32 px de alto como máximo. No se aceptan SVG.",
+        "logoInherited": "Un grupo muestra los logos de la organización: no tiene logos propios.",
         "logo": {
           "light": "Logotipo para tema claro",
           "dark": "Logotipo para tema oscuro",
@@ -3352,7 +3360,11 @@
       "productGroupRenamed": "Grupo renombrado.",
       "productGroupDeleted": "Grupo eliminado.",
       "productGroupMemberAdded": "Producto agregado al grupo.",
-      "productGroupMemberRemoved": "Producto quitado del grupo."
+      "productGroupMemberRemoved": "Producto quitado del grupo.",
+      "productGroupAliasAdded": "Alias agregado.",
+      "productGroupAliasRenamed": "Alias renombrado.",
+      "productGroupAliasesReordered": "Orden de los alias guardado.",
+      "productGroupAliasRemoved": "Alias eliminado."
     },
     "roles": {
       "AGENT": "Agente",
@@ -3440,6 +3452,53 @@
         "removeAliases": "No tiene alias en este grupo. | Se borra su alias en este grupo. | Se borran sus {count} alias en este grupo.",
         "removeText": "El widget del grupo deja de ofrecerlo. Los tickets que ya entraron por el grupo no cambian.",
         "removeSubmit": "Quitar del grupo"
+      },
+      "aliases": {
+        "title": "Alias",
+        "description": "Lo primero que elige el cliente en el widget del grupo, en este orden. Cada alias lleva a un tema de primer nivel de un producto del grupo; el cliente nunca ve el producto.",
+        "add": "Agregar alias",
+        "addTitle": "Agregar un alias a {group}",
+        "addSubmit": "Agregar alias",
+        "productLabel": "Producto",
+        "productPlaceholder": "Elige un producto del grupo",
+        "topicLabel": "Tema de primer nivel",
+        "topicPlaceholder": "Elige un tema",
+        "topicEmpty": "Elige el producto y el tema al que lleva el alias.",
+        "labelLabel": "Etiqueta",
+        "labelHint": "Lo que ve el cliente. Si la dejas vacía, se usa el nombre del tema.",
+        "labelEmpty": "Escribe la etiqueta del alias.",
+        "labelTooLong": "La etiqueta puede tener hasta 100 caracteres.",
+        "noneToAdd": "Ningún producto del grupo tiene temas activos que puedas ver.",
+        "unknownTopic": "Tema no visible",
+        "unavailable": "No disponible",
+        "unavailableText": "El widget no ofrece los alias no disponibles, porque su producto está inactivo o su tema está archivado. Se conservan y vuelven a ofrecerse al reactivar el producto o restaurar el tema.",
+        "columns": {
+          "order": "Orden",
+          "label": "Etiqueta",
+          "product": "Producto",
+          "topic": "Tema"
+        },
+        "empty": {
+          "title": "Aún no hay alias en este grupo",
+          "text": "Sin alias, el widget del grupo no tiene nada que ofrecer. Agrega uno por cada opción que quieras mostrar al cliente."
+        },
+        "moveUp": "Subir {alias}",
+        "moveDown": "Bajar {alias}",
+        "rename": "Renombrar",
+        "renameOf": "Renombrar {alias}",
+        "renameTitle": "Renombrar {alias}",
+        "renameSubmit": "Guardar etiqueta",
+        "renameHint": "Los tickets ya creados conservan la etiqueta que tenían.",
+        "remove": "Eliminar",
+        "removeOf": "Eliminar {alias}",
+        "removeTitle": "¿Eliminar el alias {alias}?",
+        "removeText": "El widget del grupo deja de ofrecerlo. Los tickets que entraron con este alias conservan su etiqueta.",
+        "removeRules": "Las reglas de automatización que usan este alias se pausan y se reactivan a mano.",
+        "removeSubmit": "Eliminar alias"
+      },
+      "appearance": {
+        "title": "Apariencia del widget",
+        "description": "Cómo se ve el widget del grupo. Cada opción se hereda de la organización hasta que la personalizas."
       }
     },
     "products": {
@@ -3526,7 +3585,8 @@
           "mailboxes": "{count} buzón | {count} buzones",
           "apiKeys": "{count} clave de servicio | {count} claves de servicio",
           "signatureFiles": "{count} archivo de firma | {count} archivos de firma",
-          "widgetLogos": "{count} logo del widget | {count} logos del widget"
+          "widgetLogos": "{count} logo del widget | {count} logos del widget",
+          "groupAliases": "{count} alias de un grupo de productos | {count} alias de grupos de productos"
         }
       }
     },

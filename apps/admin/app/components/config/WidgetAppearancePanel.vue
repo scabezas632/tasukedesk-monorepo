@@ -58,8 +58,9 @@ const props = defineProps<{
   view: WidgetAppearanceView;
   logoUrl: (theme: Theme, ref: string) => string;
   save: (body: WidgetAppearanceOptions) => Promise<WidgetAppearanceView>;
-  uploadLogo: (theme: Theme, file: File) => Promise<WidgetAppearanceView>;
-  removeLogo: (theme: Theme) => Promise<WidgetAppearanceView>;
+  /** The change of a logo; a level without logos of its own (a product group, ADR-0116 §5) leaves both out and shows the ones it inherits. */
+  uploadLogo?: (theme: Theme, file: File) => Promise<WidgetAppearanceView>;
+  removeLogo?: (theme: Theme) => Promise<WidgetAppearanceView>;
   /** Whose options these are: the organization's have nothing above them but the Tasuke defaults, which their way back says. */
   level?: 'product' | 'organization';
 }>();
@@ -208,6 +209,14 @@ async function changeLogo(theme: Theme, change: () => Promise<WidgetAppearanceVi
     logoBusy.value = undefined;
   }
 }
+function upload(theme: Theme, file: File): void {
+  const call = props.uploadLogo;
+  if (call !== undefined) void changeLogo(theme, () => call(theme, file), t('config.widget.brand.logo.uploaded'));
+}
+function remove(theme: Theme): void {
+  const call = props.removeLogo;
+  if (call !== undefined) void changeLogo(theme, () => call(theme), t('config.widget.brand.logo.removed'));
+}
 
 async function submit(): Promise<void> {
   if (saving.value || !dirty.value) return;
@@ -292,7 +301,10 @@ const brokenPairs = (violations: readonly { readonly theme: string; readonly pai
           :purpose="t('config.widget.brand.purpose')"
           :state="brandState"
         >
-          <div class="wpanel__grid">
+          <div
+            v-if="uploadLogo !== undefined && removeLogo !== undefined"
+            class="wpanel__grid"
+          >
             <WidgetLogoField
               v-for="theme in THEMES"
               :key="theme"
@@ -305,12 +317,22 @@ const brokenPairs = (violations: readonly { readonly theme: string; readonly pai
               :busy="logoBusy === theme"
               :error="logoErrors[theme]"
               :hint="theme === 'dark' && current.resolved.logo.dark === current.resolved.logo.light ? t('config.widget.brand.logo.darkFallback') : undefined"
-              @upload="(file) => changeLogo(theme, () => uploadLogo(theme, file), t('config.widget.brand.logo.uploaded'))"
-              @remove="changeLogo(theme, () => removeLogo(theme), t('config.widget.brand.logo.removed'))"
+              @upload="(file) => upload(theme, file)"
+              @remove="remove(theme)"
             />
           </div>
-          <p class="wpanel__fact">
+          <p
+            v-if="uploadLogo !== undefined && removeLogo !== undefined"
+            class="wpanel__fact"
+          >
             {{ t('config.widget.brand.logoHint') }}
+          </p>
+          <p
+            v-else
+            class="wpanel__fact"
+            data-part="logos-inherited"
+          >
+            {{ t('config.widget.brand.logoInherited') }}
           </p>
           <div class="wpanel__grid">
             <WidgetOption
