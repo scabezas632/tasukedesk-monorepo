@@ -39,7 +39,11 @@ test.describe('the sections of the panel', () => {
 
     await products.click();
     await expect(page).toHaveURL(/\/platform\/products$/);
-    await expect(sectionNav(page).getByRole('link')).toHaveText([message('shell.platform.products'), message('shell.platform.widgetAppearance')]);
+    await expect(sectionNav(page).getByRole('link')).toHaveText([
+      message('shell.platform.products'),
+      message('shell.platform.productGroups'),
+      message('shell.platform.widgetAppearance'),
+    ]);
     await sectionNav(page).getByRole('link', { name: message('shell.platform.widgetAppearance') }).click();
     await expect(page).toHaveURL(/\/platform\/widget-appearance$/);
     await expect(page.getByRole('heading', { level: 1, name: message('config.orgWidget.title') })).toBeVisible();
