@@ -9,6 +9,7 @@ import { ProductActiveError, ProductHasTicketsError, ProductNotFoundError } from
 import type { CustomerIssuerTakenError, ProductAdministrationNotAllowedError, ProductPrefixTakenError } from '../domain/product.errors.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import type { ProductGroupRepository } from '../domain/product-group.repository.js';
+import type { ProductGroupMemberNotFoundError } from '../domain/product-group.errors.js';
 import { removeProductFromGroups } from './group-alias-cascade.js';
 import type { AfterProductErasure, ProductDataErasers, ProductErasureTarget } from './ports/product-data-eraser.js';
 import type { ProductEscalationUsageReader } from './ports/product-escalation-usage.reader.js';
@@ -57,7 +58,8 @@ export interface DeleteProductCommand {
 }
 
 export type DeleteProductError =
-  | ProductAdministrationNotAllowedError | ProductNotFoundError | ProductActiveError | ProductHasTicketsError | ConcurrencyError | ProductPrefixTakenError | CustomerIssuerTakenError; // the last two are in the repository's contract and cannot happen here
+  | ProductAdministrationNotAllowedError | ProductNotFoundError | ProductActiveError | ProductHasTicketsError | ConcurrencyError | ProductPrefixTakenError | CustomerIssuerTakenError // these two are in the repository's contract and cannot happen here
+  | ProductGroupMemberNotFoundError; // a group that refuses to let the product go: the delete fails rather than leave the group naming a deleted product
 
 /**
  * ADR-0115 §3: only the tenant admin deletes a product (`ProductCreationPolicy`, policy first: a 403 says nothing about whether it exists), and only one that no ticket

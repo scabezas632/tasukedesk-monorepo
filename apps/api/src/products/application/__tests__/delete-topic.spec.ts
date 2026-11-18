@@ -19,6 +19,8 @@ import { Product } from '../../domain/product.js';
 import { ProductGroup } from '../../domain/product-group.js';
 import type { TopicTree } from '../../domain/topic-tree.js';
 import type { TopicTreeRepository } from '../../domain/topic-tree.repository.js';
+import type { ProductGroupRepository } from '../../domain/product-group.repository.js';
+import type { CustomerIssuerTakenError } from '../../domain/product.errors.js';
 import { ProductAdministrationNotAllowedError } from '../../domain/product.errors.js';
 import { TopicHasChildrenError, TopicHasTicketsError, TopicNotFoundError } from '../../domain/topic.errors.js';
 import { AddTopic } from '../add-topic.js';
@@ -110,6 +112,25 @@ class TransactionalTrees implements TopicTreeRepository {
       },
       afterCommit: (callback) => callback(),
     };
+  }
+}
+
+/** The groups with another admin's write landing between the read and the first save of a group, as a concurrent `AddGroupAlias` would. */
+class RacingGroups implements ProductGroupRepository {
+  /** Runs once, right before the next save, against the stored groups. */
+  meanwhile: (() => Promise<void>) | undefined;
+  constructor(private readonly stored: InMemoryProductGroupRepository) {}
+  findById(id: string): Promise<Option<ProductGroup>> {
+    return this.stored.findById(id);
+  }
+  findAll(): Promise<readonly ProductGroup[]> {
+    return this.stored.findAll();
+  }
+  async save(group: ProductGroup): Promise<Result<void, ConcurrencyError | CustomerIssuerTakenError>> {
+    const write = this.meanwhile;
+    this.meanwhile = undefined;
+    if (write !== undefined) await write();
+    return this.stored.save(group);
   }
 }
 
@@ -290,6 +311,28 @@ describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
         expect(topicEvents()).toEqual([['products.topic-deleted', { productId, topicId: topic, parentTopicId: null }]]);
         expect(tickets.asked).toHaveLength(2);
         expect(referencesOf().forgotten).toHaveLength(2);
+      });
+
+      it('retries the whole attempt when a group changed meanwhile, and also removes the alias added to it then (characterization of ADR-0116 §10)', async () => {
+        const topic = await addTopic('Facturación');
+        const { groupId, aliasIds } = await seedGroup('Portal', [topic]);
+        trees.outbox.length = 0;
+        const racing = new RacingGroups(groups);
+        let addedMeanwhile = '';
+        racing.meanwhile = async () => {
+          const other = (await groups.findById(groupId)).unwrap();
+          addedMeanwhile = expectOk(other.addAlias({ productId, topicId: topic, label: 'Portal late' }, contexts.create({ actor: admin })));
+          expectOk(await groups.save(other));
+          groups.outbox.length = 0;
+        };
+        const staged = new TransactionalTrees(trees);
+        const fresh = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+        const remove = new DeleteTopic(staged, products, { tickets, cannedResponses: replies, automationRules: rules, groups: racing }, new ProductConfigurationPolicy(), staged.unitOfWork(), fresh);
+        const { removedAliasIds } = expectOk(await remove.execute({ actor: admin, topicId: topic }));
+        expect(removedAliasIds).toEqual([aliasIds[0], addedMeanwhile]);
+        expect(await aliasIdsOf(groupId)).toEqual([]);
+        expect(tickets.asked).toHaveLength(2);
+        expect(topicEvents()).toEqual([['products.topic-deleted', { productId, topicId: topic, parentTopicId: null }]]);
       });
 
       it('answers the conflict after the last attempt and leaves the topic in its tree', async () => {

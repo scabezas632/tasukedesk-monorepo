@@ -2,11 +2,11 @@
 
 - Estado: Aceptada (2026-11-17)
 - Implementación: Parcial (la API ya tiene los grupos, su identidad de cliente, sus miembros, sus alias y su apariencia,
-  la autenticación del cliente con `group-key`, los campos del grupo y del alias en el ticket, mover y dividir dentro
-  del grupo y los filtros de los informes; faltan el widget con `group-key`, las pantallas del panel de administración,
-  «Mis consultas» del grupo, abrir un ticket eligiendo un alias, la apariencia pública del widget del grupo, el borrado
-  de los alias al eliminar un tema o un producto, la condición de alias en las automatizaciones y la documentación
-  funcional)
+  la apariencia pública del widget del grupo con sus logos, la autenticación del cliente con `group-key`, abrir un
+  ticket eligiendo un alias, «Mis consultas» del grupo, los campos del grupo y del alias en el ticket, su herencia al
+  mover, al dividir y en el ticket de seguimiento, mover y dividir dentro del grupo, el borrado de los alias al eliminar
+  un tema o un producto y los filtros de los informes; faltan la condición de alias en las automatizaciones, las
+  pantallas del panel de administración, el widget con `group-key` y la documentación funcional)
 - Decisiones del dueño del producto: 2026-11-17. Decidió que el administrador de la organización cree **grupos de
   productos** con su propia identidad de cliente y su propia apariencia; que la pertenencia al grupo sea lo único que
   decide qué productos ofrece; que un producto pueda estar en varios grupos; que «Mis consultas» muestre los tickets
@@ -78,7 +78,7 @@ corresponde.
    un producto ni con el de otro grupo; `tasuke` sigue reservado (`RESERVED_CUSTOMER_ISSUER`).
 2. **Montaje y verificación.** El widget de un grupo es el mismo elemento `<tasuke-widget>`, montado con un atributo
    nuevo, `group-key`, en lugar de `product-key`. Las peticiones llevan la cabecera `group-key`, con el mismo nombre que
-   el atributo, como hoy `product-key` (`apps/api/src/contacts/infrastructure/http/product-key.header.ts`). Los dos
+   el atributo, como hoy `product-key` (`apps/api/src/contacts/infrastructure/http/widget-key.headers.ts`). Los dos
    atributos son excluyentes: un widget con los dos es un error de configuración y no envía ninguna petición; una
    petición con las dos cabeceras recibe el mismo 401 genérico que cualquier fallo de autenticación del cliente. El
    token se verifica solo con las claves y el emisor del grupo, con las mismas reglas que hoy (audiencia
@@ -154,6 +154,9 @@ corresponde.
       (ADR-0035 §5, ADR-0095 §10), hereda el `groupId`, el `aliasId` y la etiqueta guardada del ticket de origen. El
       alias queda como registro de por dónde entró el caso, aunque apunte a otro producto, y el cliente sigue viendo esa
       etiqueta en «Mis consultas».
+      El ticket de seguimiento que abre un mensaje del cliente en un ticket cerrado (ADR-0035 §2) también hereda el
+      grupo, el alias y la etiqueta del ticket original, así que el cliente del grupo lo sigue viendo aunque el producto
+      salga del grupo (decidido por el dueño del producto, 2026-11-18).
     - **Destino acotado.** Un ticket con `groupId` solo se mueve, o se divide hacia otro producto, a un producto que es
       miembro de **ese** grupo en ese momento: el del `groupId` del ticket, no cualquier grupo del producto de origen,
       porque un producto puede estar en varios. Si no, 409 (nombre indicativo: `PRODUCT_NOT_IN_TICKET_GROUP`), sin

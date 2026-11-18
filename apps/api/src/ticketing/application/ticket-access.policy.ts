@@ -40,7 +40,7 @@ export const isTriageTicket = (ticket: Ticket): boolean => ticket.productId === 
 export class TicketAccessPolicy {
   viewerOf(actor: ActorRef, ticket: Ticket): Option<TicketViewer> {
     const { productId, ownerTeamId } = ticket;
-    if (productId === null || ownerTeamId === null) return None;
+    if (productId === null || ownerTeamId === null) return None; // only triage: it never carries a group entry (ADR-0116 §8), so this hides no group ticket
     if (actor.type === 'CONTACT') {
       // ADR-0110 §2: an internal request is in no view of a customer, not even of the contact it was opened with; it is "not found" for them.
       if (ticket.source === TicketSource.INTERNAL) return None;

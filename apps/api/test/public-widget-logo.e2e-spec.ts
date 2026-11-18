@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ChangeOrganizationWidgetLogo } from '../src/installation/application/organization-widget-appearance-logo.js';
 import { ConfigureCustomerIdentity } from '../src/products/application/configure-customer-identity.js';
 import { CreateProduct } from '../src/products/application/create-product.js';
+import { ConfigureProductGroupCustomerIdentity, CreateProductGroup } from '../src/products/application/product-group-administration.js';
 import { ChangeProductWidgetLogo } from '../src/products/application/product-widget-logo.js';
 import { WIDGET_APPEARANCE_RATE_LIMITER, WIDGET_LOGO_RATE_LIMITER } from '../src/products/products.tokens.js';
 import type { RateLimiter } from '../src/shared/application/rate-limiter.js';
@@ -69,7 +70,7 @@ describe('the public widget logos: GET /v1/widget/logos/{productId}/{ref}', () =
   const appearance = async (): Promise<request.Response> => http.get('/v1/widget/appearance').set('product-key', productId).expect(200);
 
   beforeEach(async () => {
-    await Promise.all(['products', 'widget_appearance_settings', 'outbox', 'widget_logos.files', 'widget_logos.chunks'].map((name) => connection().collection(name).deleteMany({})));
+    await Promise.all(['products', 'product_groups', 'widget_appearance_settings', 'outbox', 'widget_logos.files', 'widget_logos.chunks'].map((name) => connection().collection(name).deleteMany({})));
     ({ productId } = expectOk(await app.get(CreateProduct).execute({ actor: root, name: 'Billing', prefix: 'BIL', ownerMembership: false, timeZone: 'America/Santiago' })));
     const configured = await app.get(ConfigureCustomerIdentity).execute({ actor: productAdminOf(productId), productId, issuer: `https://auth-logo-${(issuers += 1)}.acme.example.com`, jwksUri: 'https://keys.acme.example.com/jwks.json', allowedOrigins: [PAGE] });
     if (configured.isErr()) throw new Error(configured.unwrapErr().code);
@@ -104,6 +105,19 @@ describe('the public widget logos: GET /v1/widget/logos/{productId}/{ref}', () =
     await http.get(pathOf(body.logo.light)).expect(200);
     await uploadProduct(30);
     expectNotServed(await http.get(`/v1/widget/logos/${productId}/${inherited}`)); // overridden: not the product's logo any more
+  });
+
+  it('serves the organization logo a product group shows, at the URL its public appearance names with the group id (ADR-0116 §5)', async () => {
+    const { groupId } = expectOk(await app.get(CreateProductGroup).execute({ actor: root, name: 'Acme suite' }));
+    const configured = await app.get(ConfigureProductGroupCustomerIdentity).execute({ actor: root, groupId, issuer: `https://auth-logo-${(issuers += 1)}.acme.example.com`, jwksUri: 'https://keys.acme.example.com/jwks.json', allowedOrigins: [PAGE] });
+    if (configured.isErr()) throw new Error(configured.unwrapErr().code);
+    const replaced = await uploadOrganization(40);
+    const current = await uploadOrganization(41);
+    const body = publicWidgetAppearanceSchema.parse((await http.get('/v1/widget/appearance').set('group-key', groupId).expect(200)).body);
+    expect(pathOf(body.logo.light)).toBe(`/v1/widget/logos/${groupId}/${current}`);
+    const res = await http.get(pathOf(body.logo.light)).buffer(true).expect(200);
+    expect(res.headers['content-type']).toBe('image/webp');
+    expectNotServed(await http.get(`/v1/widget/logos/${groupId}/${replaced}`));
   });
 
   it('answers the same 404 for a replaced logo, an unknown reference, another product, an inactive product and a key that is not an id', async () => {

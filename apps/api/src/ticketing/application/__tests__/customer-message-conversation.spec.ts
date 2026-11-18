@@ -157,6 +157,20 @@ describe('AddCustomerMessage on a CLOSED or a DISCARDED ticket (ADR-0035 section
       });
     });
 
+    // ADR-0116 §8, §13 (decided 2026-11-18): like a move, a follow-up keeps the way the case came in, so a group's customer still sees it after its product left the group.
+    it('keeps the group, the alias and the label the closed ticket entered through', async () => {
+      const entry = { groupId: '00000000-0000-7000-8000-0000000000a5', aliasId: '00000000-0000-7000-8000-0000000000a6', aliasLabel: 'Facturación' };
+      const closed = await store('CLOSED', entry);
+      const { ticketId } = expectOk(await write(customer(), closed.id));
+      expect(await snapshot(ticketId)).toMatchObject(entry);
+    });
+
+    it('enters through no group when the closed ticket did not', async () => {
+      const closed = await store('CLOSED');
+      const { ticketId } = expectOk(await write(customer(), closed.id));
+      expect(await snapshot(ticketId)).toMatchObject({ groupId: null, aliasId: null, aliasLabel: null });
+    });
+
     it('takes a number of its own, the next one of the product', async () => {
       const closed = await store('CLOSED');
       const first = expectOk(await write(customer(), closed.id));

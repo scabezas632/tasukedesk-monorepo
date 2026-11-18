@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { expectOk } from './support/result.js';
 import { admin, SECRET_BODY, ticketingWorld } from './support/ticketing-world.js';
 import { RemoveProductGroupMember } from '../src/products/application/product-group-members.js';
+import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
+import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
+import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
+import { TransitionTicket } from '../src/ticketing/application/transition-ticket.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 
 /**
  * ADR-0116 §9: a customer of a product group's widget (the group's token and `group-key`) opens a ticket through an alias and, in «Mis consultas», lists, reads
@@ -50,6 +56,28 @@ describe('the customer routes for a customer of a product group (ADR-0116 §9)',
     expect((await listed(group)).map((row) => row.id)).toEqual([entered]);
     await w.as(w.http.get(`/v1/tickets/${entered}`), await w.groupCustomer(group)).expect(200);
     await w.as(w.http.get(`/v1/tickets/${elsewhere}`), await w.groupCustomer(group)).expect(404);
+  });
+
+  /** Walks the ticket to CLOSED through the real transitions, as its help desk would: the status with the REOPEN role, SOLVED, CLOSED. */
+  const close = async (ticketId: string): Promise<void> => {
+    const catalog = (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot();
+    const actor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: w.ada, tenantAdmin: false, memberships: [{ productId: w.productA, role: 'AGENT' }], teamIds: await w.teamIdsOf(w.ada) };
+    const path = [catalog.statuses.find((s) => s.syncRole === 'REOPEN'), catalog.statuses.find((s) => s.category === 'SOLVED'), catalog.statuses.find((s) => s.category === 'CLOSED')];
+    for (const status of path) expectOk(await w.app.get(TransitionTicket).execute({ actor, ticketId, toStatusId: status?.id as string }));
+  };
+
+  it('keeps the follow-up of a CLOSED ticket that entered through the group visible to its customer once the product leaves the group', async () => {
+    const group = await w.group();
+    const { aliasId } = await w.groupAlias(group, w.productA, 'Anomalía en el sistema', 'Algo no funciona');
+    const entered = ((await w.as(w.http.post('/v1/tickets'), await w.groupCustomer(group)).send({ body: SECRET_BODY, aliasId }).expect(201)).body as { id: string }).id;
+    await close(entered);
+    const written = await w.as(w.http.post(`/v1/tickets/${entered}/messages`), await w.groupCustomer(group)).send({ body: 'It broke again' }).expect(201);
+    const followUp = (written.body as { ticketId: string }).ticketId;
+    expect(followUp).not.toBe(entered);
+    expect(await w.stored(followUp)).toMatchObject({ groupId: toBinary(group), aliasId: toBinary(aliasId), aliasLabel: 'Algo no funciona' });
+    expectOk(await w.app.get(RemoveProductGroupMember).execute({ actor: admin, groupId: group, productId: w.productA }));
+    await w.as(w.http.get(`/v1/tickets/${followUp}`), await w.groupCustomer(group)).expect(200);
+    expect(await listed(group)).toEqual(expect.arrayContaining([expect.objectContaining({ id: followUp, aliasLabel: 'Algo no funciona' })]));
   });
 
   it('uploads a file for the group and sends it with the first message of a ticket opened through an alias', async () => {

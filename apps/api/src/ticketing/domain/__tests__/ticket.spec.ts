@@ -156,6 +156,15 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
         expect(expectErr(Ticket.open(input(override), ctx()), InvalidTicketDataError).field).toBe(field);
       });
 
+      // Characterization: a ticket that entered through a group always has a product and an owner team (only the triage queue opens a ticket without them, and
+      // it carries no entry), so the access policy's guard on a null product or owner team never hides a group customer's ticket that entered through the group.
+      it.each([
+        ['a product', { productId: null }, 'productId'],
+        ['an owner team', { ownerTeamId: null }, 'ownerTeamId'],
+      ] as const)('never opens a ticket that entered through a group without %s', (_, override, field) => {
+        expect(expectErr(Ticket.open(input({ ...entered, ...(override as unknown as Partial<OpenTicketInput>) }), ctx()), InvalidTicketDataError).field).toBe(field);
+      });
+
       it('reloads the three from a snapshot, and none from a snapshot stored before ADR-0116', () => {
         const stored = aTicket(entered).toSnapshot();
         expect(Ticket.fromSnapshot(stored).entry).toEqual({ groupId: GROUP, aliasId: ALIAS, aliasLabel: 'Facturación' });

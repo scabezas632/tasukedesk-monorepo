@@ -1,6 +1,7 @@
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import type { ProductGroupMemberNotFoundError } from '../domain/product-group.errors.js';
 import type { ProductGroup } from '../domain/product-group.js';
 import type { ProductGroupRepository } from '../domain/product-group.repository.js';
 import type { ProductGroupSaveError, RemovedAliases } from './product-group-administration.js';
@@ -30,16 +31,19 @@ export async function aliasCountOfProduct(groups: ProductGroupRepository, produc
  * Answers their ids, for the automation rules that name them (§14).
  */
 export function removeAliasesOfTopic(groups: ProductGroupRepository, topicId: string, ctx: DomainContext): Promise<Result<RemovedAliases, ProductGroupSaveError>> {
-  return everyGroup(groups, (group) => group.removeAliasesOfTopic(topicId, ctx));
+  return everyGroup(groups, (group) => Ok(group.removeAliasesOfTopic(topicId, ctx)));
 }
 
-/** ADR-0116 §10 with ADR-0115 §3: a deleted product leaves every group it is a member of, with its aliases there, inside the caller's unit of work. */
-export function removeProductFromGroups(groups: ProductGroupRepository, productId: string, ctx: DomainContext): Promise<Result<RemovedAliases, ProductGroupSaveError>> {
-  return everyGroup(groups, (group) => {
-    if (!group.hasMember(productId)) return [];
-    const removed = group.removeMember(productId, ctx);
-    return removed.isOk() ? removed.unwrap().removedAliasIds : [];
-  });
+/**
+ * ADR-0116 §10 with ADR-0115 §3: a deleted product leaves every group it is a member of, with its aliases there, inside the caller's unit of work.
+ * A group that refuses to let it go fails the whole deletion (never a product deleted while a group still names it).
+ */
+export function removeProductFromGroups(
+  groups: ProductGroupRepository,
+  productId: string,
+  ctx: DomainContext,
+): Promise<Result<RemovedAliases, ProductGroupSaveError | ProductGroupMemberNotFoundError>> {
+  return everyGroup(groups, (group) => (group.hasMember(productId) ? group.removeMember(productId, ctx).map((removed) => removed.removedAliasIds) : Ok([])));
 }
 
 /**
@@ -47,10 +51,15 @@ export function removeProductFromGroups(groups: ProductGroupRepository, productI
  * `AddGroupAlias` (it reads the topic tree) or `AddProductGroupMember` (it reads the product) conflicts on the group and re-reads, instead of both
  * committing and leaving an alias or a member that names what was just deleted (a write skew). Groups are few per organization.
  */
-async function everyGroup(groups: ProductGroupRepository, change: (group: ProductGroup) => readonly string[]): Promise<Result<RemovedAliases, ProductGroupSaveError>> {
+async function everyGroup<E>(
+  groups: ProductGroupRepository,
+  change: (group: ProductGroup) => Result<readonly string[], E>,
+): Promise<Result<RemovedAliases, ProductGroupSaveError | E>> {
   const removedAliasIds: string[] = [];
   for (const group of await groups.findAll()) {
-    removedAliasIds.push(...change(group));
+    const changed = change(group);
+    if (changed.isErr()) return changed;
+    removedAliasIds.push(...changed.unwrap());
     const saved = await groups.save(group);
     if (saved.isErr()) return saved;
   }

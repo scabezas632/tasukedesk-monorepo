@@ -349,6 +349,10 @@ export class AddCustomerMessage {
         firstMessageId,
         firstMessageBody: body, // the excerpt of the follow-up is that of the message that opened it (ADR-0039)
         origin: { kind: TicketOriginKind.FOLLOW_UP, ticketId: closed.id },
+        // ADR-0116 §8: like a move, the follow-up keeps the group, alias and label the case came in through, so it stays the group customer's after its product leaves.
+        groupId: closed.entry?.groupId ?? null,
+        aliasId: closed.entry?.aliasId ?? null,
+        aliasLabel: closed.entry?.aliasLabel ?? null,
       },
       ctx,
     );

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryProductGroupRepository } from '../../../../test/in-memory/in-memory-product-group.repository.js';
@@ -10,9 +10,11 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { Err } from '../../../shared/kernel/result.js';
 import type { DomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ProductActiveError, ProductAdministrationNotAllowedError, ProductHasTicketsError, ProductNotFoundError } from '../../domain/product.errors.js';
 import { Product } from '../../domain/product.js';
+import { ProductGroupMemberNotFoundError } from '../../domain/product-group.errors.js';
 import { ProductGroup } from '../../domain/product-group.js';
 import { Team } from '../../domain/team.js';
 import { DeleteProduct, PRODUCT_USAGE_LIMIT } from '../delete-product.js';
@@ -149,6 +151,18 @@ describe('deleting a product without tickets (ADR-0115 §3)', () => {
       expect(expectOk(await deleteProduct.execute({ actor: tenantAdmin, productId })).removedAliasIds).toEqual([]);
       expect((await groupOf(groupId)).version).toBe(before + 1);
       expect(groups.outbox).toEqual([]);
+    });
+
+    describe('when a group refuses to let the product go', () => {
+      afterEach(() => vi.restoreAllMocks());
+
+      it('answers the group error and deletes nothing, instead of deleting the product with the group still naming it', async () => {
+        const { groupId } = await seedGroup('Portal', [productId]);
+        vi.spyOn(ProductGroup.prototype, 'removeMember').mockReturnValueOnce(Err(new ProductGroupMemberNotFoundError(groupId)));
+        expectErr(await deleteProduct.execute({ actor: tenantAdmin, productId }), ProductGroupMemberNotFoundError);
+        expect((await products.findById(productId)).isSome()).toBe(true);
+        expect(products.outbox).toEqual([]);
+      });
     });
 
     it('leaves the groups when the delete is refused', async () => {
