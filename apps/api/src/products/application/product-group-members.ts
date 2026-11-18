@@ -1,7 +1,7 @@
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
-import { Err, Ok } from '../../shared/kernel/result.js';
+import { Err } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { ProductNotFoundError } from '../domain/product.errors.js';
@@ -15,6 +15,8 @@ import type {
   ProductGroupNotFoundError,
 } from '../domain/product-group.errors.js';
 import type { ProductGroupRepository } from '../domain/product-group.repository.js';
+import { forgetRulesOfAliases } from './group-alias-cascade.js';
+import type { AliasAutomationRuleReferences } from './ports/alias-automation-rule-references.js';
 import { loadGroup } from './product-group-administration.js';
 import type { ProductGroupAdministrationPolicy, ProductGroupSaveError, RemovedAliases } from './product-group-administration.js';
 
@@ -67,8 +69,8 @@ export class AddProductGroupMember {
 }
 
 /**
- * ADR-0116 §10: the TENANT_ADMIN removes a product from a group, and its aliases in that group go with it. Answers their ids, for the rules that name them to be
- * paused (§14); tickets that entered through the group keep their alias. Only membership is checked: a product deleted meanwhile can still be removed.
+ * ADR-0116 §10: the TENANT_ADMIN removes a product from a group, and its aliases in that group go with it; the product's rules that name them are paused in the
+ * same unit of work (§14). Answers their ids; tickets that entered through the group keep their alias. Only membership is checked: a product deleted meanwhile can still be removed.
  */
 export class RemoveProductGroupMember {
   constructor(
@@ -76,6 +78,7 @@ export class RemoveProductGroupMember {
     private readonly policy: ProductGroupAdministrationPolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
+    private readonly rules: AliasAutomationRuleReferences,
   ) {}
 
   async execute(
@@ -93,7 +96,7 @@ export class RemoveProductGroupMember {
       const removed = group.removeMember(productId, ctx);
       if (removed.isErr()) return removed;
       const saved = await this.groups.save(group);
-      return saved.isErr() ? saved : Ok({ removedAliasIds: removed.unwrap().removedAliasIds });
+      return saved.isErr() ? saved : forgetRulesOfAliases(this.rules, removed.unwrap().removedAliasIds.map((id) => ({ id, productId })), ctx);
     });
   }
 }

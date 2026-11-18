@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { ADMIN_ID, GHOST_ID, ProductGroupWorld, SERVICE, SYSTEM, TENANT_ADMIN, productAdminOf } from '../../../../test/support/product-group-world.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { CustomerIssuerTakenError, InvalidCustomerIdentityError, ProductAdministrationNotAllowedError } from '../../domain/product.errors.js';
 import { InvalidProductGroupDataError, ProductGroupNotFoundError } from '../../domain/product-group.errors.js';
 import { ConfigureCustomerIdentity } from '../configure-customer-identity.js';
@@ -31,7 +32,7 @@ describe('product group administration (ADR-0116 §1, §4, §10): only the TENAN
     world = new ProductGroupWorld();
     create = new CreateProductGroup(world.groups, world.policy, world.unitOfWork, world.contexts);
     rename = new RenameProductGroup(world.groups, world.policy, world.unitOfWork, world.contexts);
-    remove = new DeleteProductGroup(world.groups, world.policy, world.unitOfWork, world.contexts);
+    remove = new DeleteProductGroup(world.groups, world.policy, world.unitOfWork, world.contexts, world.rules);
     list = new ListProductGroups(world.groups, world.policy);
     get = new GetProductGroup(world.groups, world.products, world.trees, world.policy);
     configure = new ConfigureProductGroupCustomerIdentity(world.groups, world.policy, world.unitOfWork, world.contexts);
@@ -98,6 +99,28 @@ describe('product group administration (ADR-0116 §1, §4, §10): only the TENAN
       expect(expectOk(await remove.execute({ actor: TENANT_ADMIN, groupId: group.id }))).toEqual({ removedAliasIds: [first, second] });
       expect((await world.groups.findById(group.id)).isNone()).toBe(true);
       expect(world.groupEvents()).toEqual(['products.product-group-deleted']);
+      expect(world.rules.forgotten).toEqual([{ productId: helpDeskId, aliasIds: [first, second] }]);
+    });
+
+    it('pauses the rules naming its aliases product by product, and answers a conflict of one of them', async () => {
+      const billingId = (await world.aProduct('Facturaciones', 'FAC')).id;
+      const [ours, theirs] = [await world.topicsOf(helpDeskId, [['Anomalía', null]]), await world.topicsOf(billingId, [['Baja', null]])];
+      const portal = await world.aGroup('Portal', [helpDeskId, billingId]);
+      const partners = await world.aGroup('Partners', [helpDeskId]);
+      const ctx = world.seedContext();
+      const first = expectOk(portal.addAlias({ productId: helpDeskId, topicId: ours['Anomalía'] ?? '', label: 'Anomalía' }, ctx));
+      const second = expectOk(portal.addAlias({ productId: billingId, topicId: theirs['Baja'] ?? '', label: 'Baja' }, ctx));
+      const third = expectOk(portal.addAlias({ productId: helpDeskId, topicId: ours['Anomalía'] ?? '', label: 'Otra anomalía' }, ctx));
+      expectOk(partners.addAlias({ productId: helpDeskId, topicId: ours['Anomalía'] ?? '', label: 'Anomalía' }, ctx));
+      expectOk(await world.groups.save(portal));
+      expectOk(await world.groups.save(partners));
+      expectOk(await remove.execute({ actor: TENANT_ADMIN, groupId: portal.id }));
+      expect(world.rules.forgotten).toEqual([
+        { productId: helpDeskId, aliasIds: [first, third] },
+        { productId: billingId, aliasIds: [second] },
+      ]);
+      world.rules.conflicts = 1;
+      expectErr(await remove.execute({ actor: TENANT_ADMIN, groupId: partners.id }), ConcurrencyError);
     });
 
     it('frees the issuer of the deleted group for a product', async () => {

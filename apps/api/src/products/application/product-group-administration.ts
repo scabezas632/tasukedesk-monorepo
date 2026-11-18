@@ -14,6 +14,8 @@ import { ProductGroup } from '../domain/product-group.js';
 import type { ProductGroupAlias } from '../domain/product-group.js';
 import type { ProductGroupRepository } from '../domain/product-group.repository.js';
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
+import { forgetRulesOfAliases } from './group-alias-cascade.js';
+import type { AliasAutomationRuleReferences } from './ports/alias-automation-rule-references.js';
 import type { ProductCreationPolicy } from './product-creation.policy.js';
 
 /** Every product group use case answers to the TENANT_ADMIN only (ADR-0116 §1): the same policy that creates and deletes products (ADR-0115). */
@@ -155,7 +157,8 @@ export interface DeleteProductGroupCommand {
 
 /**
  * The TENANT_ADMIN deletes a group, its aliases and its directory entry (its issuer is free again). Tickets that entered through it keep their `groupId`, `aliasId`
- * and stored label (ADR-0116 §8). Answers the ids of the aliases it took with it, for the rules that name them to be paused (§14).
+ * and stored label (ADR-0116 §8). The rules that name its aliases are paused in the same unit of work
+ * (§14); answers the aliases' ids.
  */
 export class DeleteProductGroup {
   constructor(
@@ -163,6 +166,7 @@ export class DeleteProductGroup {
     private readonly policy: ProductGroupAdministrationPolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
+    private readonly rules: AliasAutomationRuleReferences,
   ) {}
 
   async execute(command: DeleteProductGroupCommand): Promise<Result<RemovedAliases, ProductAdministrationNotAllowedError | ProductGroupNotFoundError | ProductGroupSaveError>> {
@@ -173,10 +177,10 @@ export class DeleteProductGroup {
       const loaded = await loadGroup(this.groups, command.groupId);
       if (loaded.isErr()) return loaded;
       const group = loaded.unwrap();
-      const removedAliasIds = group.aliases.map((alias) => alias.id);
+      const removed = [...group.aliases];
       group.delete(ctx);
       const saved = await this.groups.save(group);
-      return saved.isErr() ? saved : Ok({ removedAliasIds });
+      return saved.isErr() ? saved : forgetRulesOfAliases(this.rules, removed, ctx);
     });
   }
 }

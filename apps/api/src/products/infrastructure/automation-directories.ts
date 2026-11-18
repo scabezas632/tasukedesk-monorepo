@@ -5,6 +5,7 @@ import type { Option } from '../../shared/kernel/result.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ProductReader } from '../application/ports/product.reader.js';
+import type { ProductGroupRepository } from '../domain/product-group.repository.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import type { StatusCatalogRepository } from '../domain/status-catalog.repository.js';
 import type { TagCatalogRepository } from '../domain/tag-catalog.repository.js';
@@ -14,7 +15,7 @@ import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
 const PAGE = 100;
 
 /**
- * Implements the automations ports (ADR-0085 §2, §3, §9; ADR-0091 §5): the topics, statuses, teams and tags of THE product a rule names, and the customer notices its pre-created
+ * Implements the automations ports (ADR-0085 §2, §3, §9; ADR-0091 §5): the topics, statuses, teams, tags and group aliases (ADR-0116 §14) of THE product a rule names, and the customer notices its pre-created
  * rules start from, from the aggregates of this context. An id that is not an id never reaches a store (the BSON conversion would throw on it): it is "not found".
  */
 export class ProductsAutomationDirectory implements AutomationProductDirectory, AutomationProductNotices, AutomationProductList {
@@ -25,6 +26,7 @@ export class ProductsAutomationDirectory implements AutomationProductDirectory, 
     private readonly products: ProductRepository,
     private readonly reader: ProductReader,
     private readonly tags: TagCatalogRepository,
+    private readonly groups: ProductGroupRepository,
     /** The rows of each page `productIds` reads; smaller only in tests, to cross pages with few products. */
     private readonly pageSize: number = PAGE,
   ) {}
@@ -70,6 +72,13 @@ export class ProductsAutomationDirectory implements AutomationProductDirectory, 
     const catalog = await this.tags.findByProduct(product);
     const tag = catalog.isSome() ? catalog.unwrap().tag(id) : undefined;
     return tag === undefined ? None : Some({ active: !tag.archived });
+  }
+
+  /** ADR-0116 §14: an alias of any group of the organization that points at the product, available or not (§10). Groups are few per organization. */
+  async isAliasOf(productId: string, aliasId: string): Promise<boolean> {
+    const [product, id] = [canonicalUuid(productId), canonicalUuid(aliasId)];
+    if (product === undefined || id === undefined) return false;
+    return (await this.groups.findAll()).some((group) => group.aliases.some((alias) => alias.id === id && alias.productId === product));
   }
 
   async isTeamOf(productId: string, teamId: string): Promise<boolean> {

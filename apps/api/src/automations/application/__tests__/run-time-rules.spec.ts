@@ -50,6 +50,7 @@ const aTicket = (n: number, overrides: Partial<AutomationTicketFacts> = {}): Aut
   statusEnteredAt: hoursAgo(100),
   tagIds: [],
   companyTagIds: [],
+  aliasId: null,
   ...overrides,
 });
 

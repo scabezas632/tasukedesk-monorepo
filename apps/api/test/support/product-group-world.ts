@@ -1,3 +1,4 @@
+import type { AliasAutomationRuleReferences } from '../../src/products/application/ports/alias-automation-rule-references.js';
 import { ProductCreationPolicy } from '../../src/products/application/product-creation.policy.js';
 import type { OrganizationWidgetAppearanceReader, WidgetAppearanceRevision } from '../../src/products/application/product-widget-appearance.js';
 import { ProductGroup } from '../../src/products/domain/product-group.js';
@@ -6,6 +7,9 @@ import { TopicTree } from '../../src/products/domain/topic-tree.js';
 import type { ActorRef } from '../../src/shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../src/shared/kernel/domain-context.js';
 import type { DomainContext } from '../../src/shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
+import { Err, Ok } from '../../src/shared/kernel/result.js';
+import type { Result } from '../../src/shared/kernel/result.js';
 import type { WidgetAppearanceOptions } from '../../src/shared/kernel/widget-appearance.js';
 import { FakeClock } from '../fakes/fake-clock.js';
 import { FakeIdGenerator } from '../fakes/fake-id-generator.js';
@@ -49,6 +53,22 @@ export class CountingRevision implements WidgetAppearanceRevision {
   }
 }
 
+/** The automation rules that name aliases (ADR-0116 §14), as automations implements them: records each cleanup; `conflicts` answers that many conflicts first. */
+export class RecordingAliasRules implements AliasAutomationRuleReferences {
+  readonly forgotten: { productId: string; aliasIds: readonly string[] }[] = [];
+  conflicts = 0;
+
+  forgetAliases(productId: string, aliasIds: readonly string[], ctx: DomainContext): Promise<Result<void, ConcurrencyError>> {
+    void ctx;
+    if (this.conflicts > 0) {
+      this.conflicts -= 1;
+      return Promise.resolve(Err(new ConcurrencyError('AutomationRule', productId)));
+    }
+    this.forgotten.push({ productId, aliasIds: [...aliasIds] });
+    return Promise.resolve(Ok(undefined));
+  }
+}
+
 /**
  * The in-memory world of the product group use cases (ADR-0116): products and groups share one issuer directory, so an issuer is unique among both (§1), plus the
  * topic trees the aliases point into and the organization's widget appearance the groups inherit (§5).
@@ -60,6 +80,7 @@ export class ProductGroupWorld {
   readonly trees = new InMemoryTopicTreeRepository();
   readonly organization = new FakeOrganizationAppearance();
   readonly revision = new CountingRevision();
+  readonly rules = new RecordingAliasRules();
   readonly unitOfWork = new InMemoryUnitOfWork();
   readonly policy = new ProductCreationPolicy();
   readonly contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());

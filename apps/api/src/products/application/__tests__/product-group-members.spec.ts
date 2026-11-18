@@ -16,7 +16,7 @@ describe('the members of a product group (ADR-0116 §4, §10): AddProductGroupMe
   beforeEach(async () => {
     world = new ProductGroupWorld();
     add = new AddProductGroupMember(world.groups, world.products, world.policy, world.unitOfWork, world.contexts);
-    remove = new RemoveProductGroupMember(world.groups, world.policy, world.unitOfWork, world.contexts);
+    remove = new RemoveProductGroupMember(world.groups, world.policy, world.unitOfWork, world.contexts, world.rules);
     helpDeskId = (await world.aProduct('Mesa de Ayuda', 'MDA')).id;
     billingId = (await world.aProduct('Facturaciones', 'FAC')).id;
   });
@@ -66,11 +66,13 @@ describe('the members of a product group (ADR-0116 §4, §10): AddProductGroupMe
     expect(stored.members).toEqual([billingId]);
     expect(stored.aliases.map((alias) => alias.id)).toEqual([kept]);
     expect(world.groupEvents()).toEqual(['products.product-group-member-removed']);
+    expect(world.rules.forgotten).toEqual([{ productId: helpDeskId, aliasIds: [anomaly] }]); // §14: the rules of the product that name them are paused
   });
 
   it('removes a member whose product was deleted meanwhile: only membership is checked', async () => {
     const group = await world.aGroup('Portal', [GHOST_ID]);
     expect(expectOk(await remove.execute({ actor: TENANT_ADMIN, groupId: group.id, productId: GHOST_ID }))).toEqual({ removedAliasIds: [] });
+    expect(world.rules.forgotten).toEqual([]);
   });
 
   it('removes a member named by its id in upper case', async () => {

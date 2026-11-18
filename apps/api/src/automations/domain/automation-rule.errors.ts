@@ -89,3 +89,11 @@ export class AutomationRuleTagUnavailableError extends DomainError {
     super('The automation rule names a tag its product cannot use there', { problemField: { field: part } });
   }
 }
+
+/** ADR-0116 §14: an alias the rule names is not an alias of the organization's product groups that points at its product. */
+export class AutomationRuleAliasUnavailableError extends DomainError {
+  readonly code = 'AUTOMATION_RULE_ALIAS_UNAVAILABLE';
+  constructor(readonly part: AutomationRuleReferencePart) {
+    super('The automation rule names an alias that does not point at its product', { problemField: { field: part } });
+  }
+}

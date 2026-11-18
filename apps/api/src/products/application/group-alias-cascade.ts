@@ -2,8 +2,9 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { ProductGroupMemberNotFoundError } from '../domain/product-group.errors.js';
-import type { ProductGroup } from '../domain/product-group.js';
+import type { ProductGroup, ProductGroupAlias } from '../domain/product-group.js';
 import type { ProductGroupRepository } from '../domain/product-group.repository.js';
+import type { AliasAutomationRuleReferences } from './ports/alias-automation-rule-references.js';
 import type { ProductGroupSaveError, RemovedAliases } from './product-group-administration.js';
 
 /** An alias that points at a topic, with its group: what the delete dialog of the topic lists (ADR-0116 §10). Configuration, never personal data. */
@@ -64,4 +65,22 @@ async function everyGroup<E>(
     if (saved.isErr()) return saved;
   }
   return Ok({ removedAliasIds });
+}
+
+/**
+ * ADR-0116 §14: the automation rules that name the removed aliases lose those conditions and are paused, product by product (a rule names only aliases of its
+ * product), in the caller's unit of work. Answers the aliases' ids.
+ */
+export async function forgetRulesOfAliases(
+  rules: AliasAutomationRuleReferences,
+  removed: readonly Pick<ProductGroupAlias, 'id' | 'productId'>[],
+  ctx: DomainContext,
+): Promise<Result<RemovedAliases, ProductGroupSaveError>> {
+  const byProduct = new Map<string, string[]>();
+  for (const alias of removed) byProduct.set(alias.productId, [...(byProduct.get(alias.productId) ?? []), alias.id]);
+  for (const [productId, aliasIds] of byProduct) {
+    const forgotten = await rules.forgetAliases(productId, aliasIds, ctx);
+    if (forgotten.isErr()) return forgotten;
+  }
+  return Ok({ removedAliasIds: removed.map((alias) => alias.id) });
 }

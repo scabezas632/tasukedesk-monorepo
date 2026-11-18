@@ -11,7 +11,9 @@ import type { ProductGroup } from '../domain/product-group.js';
 import type { ProductGroupRepository } from '../domain/product-group.repository.js';
 import type { TopicSnapshot } from '../domain/topic-tree.js';
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
+import { forgetRulesOfAliases } from './group-alias-cascade.js';
 import { AliasTopicNotAvailableError } from './group-alias.errors.js';
+import type { AliasAutomationRuleReferences } from './ports/alias-automation-rule-references.js';
 import { loadGroup, saveIfChanged } from './product-group-administration.js';
 import type { ProductGroupAdministrationPolicy, ProductGroupSaveError, RemovedAliases } from './product-group-administration.js';
 
@@ -155,11 +157,20 @@ export interface RemoveGroupAliasCommand extends GroupCommand {
   readonly aliasId: string;
 }
 
-/** The TENANT_ADMIN removes an alias. Answers its id, for the rules that name it to be paused (ADR-0116 §14); tickets that entered with it keep it. */
+/**
+ * The TENANT_ADMIN removes an alias; the automation rules that name it lose that condition and are paused in the same unit of work (ADR-0116 §14). Answers its
+ * id; tickets that entered with it keep it.
+ */
 export class RemoveGroupAlias {
   private readonly deps: GroupChangeDeps;
 
-  constructor(groups: ProductGroupRepository, policy: ProductGroupAdministrationPolicy, unitOfWork: UnitOfWork, contexts: DomainContextFactory) {
+  constructor(
+    groups: ProductGroupRepository,
+    policy: ProductGroupAdministrationPolicy,
+    unitOfWork: UnitOfWork,
+    contexts: DomainContextFactory,
+    private readonly rules: AliasAutomationRuleReferences,
+  ) {
     this.deps = { groups, policy, unitOfWork, contexts };
   }
 
@@ -167,10 +178,11 @@ export class RemoveGroupAlias {
     return changeGroup(this.deps, command, async (group, ctx): Promise<Result<RemovedAliases, AliasNotFoundError | ProductGroupSaveError>> => {
       const aliasId = canonicalUuid(command.aliasId);
       if (aliasId === undefined) return Err(new AliasNotFoundError('unknown')); // not an id: never repeated
+      const alias = group.aliases.find((candidate) => candidate.id === aliasId);
       const removed = group.removeAlias(aliasId, ctx);
       if (removed.isErr()) return removed;
       const saved = await this.deps.groups.save(group);
-      return saved.isErr() ? saved : Ok({ removedAliasIds: [aliasId] });
+      return saved.isErr() ? saved : forgetRulesOfAliases(this.rules, alias === undefined ? [] : [alias], ctx); // removed, so it was found
     });
   }
 }

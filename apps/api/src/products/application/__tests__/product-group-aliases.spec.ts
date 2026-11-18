@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { GHOST_ID, ProductGroupWorld, SERVICE, TENANT_ADMIN, productAdminOf } from '../../../../test/support/product-group-world.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { ProductAdministrationNotAllowedError } from '../../domain/product.errors.js';
 import {
   AliasLabelTakenError,
@@ -30,7 +31,7 @@ describe('the aliases of a product group (ADR-0116 §6, §10): AddGroupAlias, Re
     add = new AddGroupAlias(world.groups, world.trees, world.policy, world.unitOfWork, world.contexts);
     rename = new RenameGroupAlias(world.groups, world.policy, world.unitOfWork, world.contexts);
     reorder = new ReorderGroupAliases(world.groups, world.policy, world.unitOfWork, world.contexts);
-    remove = new RemoveGroupAlias(world.groups, world.policy, world.unitOfWork, world.contexts);
+    remove = new RemoveGroupAlias(world.groups, world.policy, world.unitOfWork, world.contexts, world.rules);
     helpDeskId = (await world.aProduct('Mesa de Ayuda', 'MDA')).id;
     billingId = (await world.aProduct('Facturaciones', 'FAC')).id;
     topics = await world.topicsOf(helpDeskId, [
@@ -134,6 +135,14 @@ describe('the aliases of a product group (ADR-0116 §6, §10): AddGroupAlias, Re
       expect((await world.group(group.id)).aliases.map((alias) => alias.id)).toEqual([second]);
       expect(world.groupEvents()).toEqual(['products.product-group-alias-removed']);
       expectErr(await remove.execute({ actor: TENANT_ADMIN, groupId: group.id, aliasId: first }), AliasNotFoundError);
+      expect(world.rules.forgotten).toEqual([{ productId: group.members[0], aliasIds: [first] }]);
+    });
+
+    it('answers the conflict of a rule that names the alias, so the removal is tried again', async () => {
+      const first = await addAlias('Anomalía en el sistema');
+      world.rules.conflicts = 1;
+      expectErr(await remove.execute({ actor: TENANT_ADMIN, groupId: group.id, aliasId: first }), ConcurrencyError);
+      expect(world.rules.forgotten).toEqual([]);
     });
   });
 

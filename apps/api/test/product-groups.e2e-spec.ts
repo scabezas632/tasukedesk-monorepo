@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { productGroupListSchema, productGroupSchema, productGroupWidgetAppearanceSchema } from '@tasuke/contracts';
+import { automationRuleSchema, productGroupListSchema, productGroupSchema, productGroupWidgetAppearanceSchema } from '@tasuke/contracts';
 import type { ProductGroup } from '@tasuke/contracts';
 import { configurationWorld } from './support/configuration-world.js';
 import { UNKNOWN } from './support/ticketing-world.js';
@@ -207,6 +207,68 @@ describe('product groups through the app: /v1/product-groups', () => {
       expect(((await w.as(w.http.get(`/v1/products/${w.productA}/usages`), owner()).expect(200)).body as { groupAliases: number }).groupAliases).toBe(1);
       await w.as(w.http.delete(`/v1/products/${w.productA}`), owner()).expect(204);
       expect(await read(groupId)).toMatchObject({ memberIds: [w.productB], aliases: [{ id: kept }] });
+    });
+  });
+  describe('automation rules on an alias (ADR-0116 §14)', () => {
+    beforeEach(async () => {
+      await Promise.all(['automation_rules', 'automation_rule_orders', 'automation_rule_tombstones'].map((name) => w.connection.collection(name).deleteMany({})));
+    });
+
+    const aliasOf = async (groupId: string, productId: string, topicName: string): Promise<string> => {
+      const topicId = await levelOneTopicOf(productId, topicName);
+      await w.as(w.http.post(`${base}/${groupId}/members`), owner()).send({ productId }).expect(204);
+      return ((await w.as(w.http.post(`${base}/${groupId}/aliases`), owner()).send({ productId, topicId }).expect(201)).body as { id: string }).id;
+    };
+    const ruleOn = (aliasId: string, name = 'Por alias') => ({
+      name,
+      enabled: true,
+      trigger: { type: 'EVENT', event: 'TICKET_CREATED' },
+      conditions: { all: [{ field: 'ALIAS', operator: 'IS', value: aliasId }, { field: 'PRIORITY', operator: 'IS', value: 'URGENT' }], any: [] },
+      actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }],
+      stopProcessing: false,
+    });
+    const createRule = async (productId: string, body: object): Promise<string> =>
+      ((await w.as(w.http.post(`/v1/products/${productId}/automation-rules`), await world.productAdminOf(productId)).send(body).expect(201)).body as { id: string }).id;
+    const ruleOf = async (productId: string, ruleId: string) =>
+      automationRuleSchema.parse((await w.as(w.http.get(`/v1/products/${productId}/automation-rules/${ruleId}`), await world.productAdminOf(productId)).expect(200)).body);
+
+    it('takes only an alias that points at the rule\'s product, and refuses another with 422 AUTOMATION_RULE_ALIAS_UNAVAILABLE', async () => {
+      const groupId = await create();
+      const [ours, theirs] = [await aliasOf(groupId, w.productA, 'Billing'), await aliasOf(groupId, w.productB, 'Access')];
+      const ruleId = await createRule(w.productA, ruleOn(ours));
+      expect((await ruleOf(w.productA, ruleId)).conditions.all[0]).toEqual({ field: 'ALIAS', operator: 'IS', value: ours });
+      for (const aliasId of [theirs, UNKNOWN]) {
+        const res = await w.as(w.http.post(`/v1/products/${w.productA}/automation-rules`), await world.productAdminOf(w.productA)).send(ruleOn(aliasId)).expect(422);
+        expect(w.problem(res)).toMatchObject({ code: 'AUTOMATION_RULE_ALIAS_UNAVAILABLE', field: 'conditions' });
+      }
+    });
+
+    it('pauses the rules that name an alias, without that condition, when the alias, its member or its group is removed', async () => {
+      const groupId = await create();
+      const [byHand, byMember] = [await aliasOf(groupId, w.productA, 'Billing'), await aliasOf(groupId, w.productB, 'Access')];
+      const other = await create('Partners');
+      const inOther = await aliasOf(other, w.productA, 'Support');
+      const [first, second, third] = [await createRule(w.productA, ruleOn(byHand, 'Uno')), await createRule(w.productB, ruleOn(byMember, 'Dos')), await createRule(w.productA, ruleOn(inOther, 'Tres'))];
+      await w.as(w.http.delete(`${base}/${groupId}/aliases/${byHand}`), owner()).expect(204);
+      await w.as(w.http.delete(`${base}/${groupId}/members/${w.productB}`), owner()).expect(204);
+      expect(await ruleOf(w.productA, third)).toMatchObject({ enabled: true });
+      await w.as(w.http.delete(`${base}/${other}`), owner()).expect(204);
+      for (const [productId, ruleId] of [[w.productA, first], [w.productB, second], [w.productA, third]] as const) {
+        expect(await ruleOf(productId, ruleId)).toMatchObject({ enabled: false, conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'URGENT' }], any: [] } });
+      }
+    });
+
+    it('lists the rules that name an alias of a topic in its usages, and its delete pauses them', async () => {
+      const groupId = await create();
+      const aliasId = await aliasOf(groupId, w.productA, 'Billing');
+      const topicId = (await read(groupId)).aliases[0]?.topicId as string;
+      const ruleId = await createRule(w.productA, ruleOn(aliasId));
+      const admin = await world.productAdminOf(w.productA);
+      expect((await w.as(w.http.get(`/v1/topics/${topicId}/usages`), admin).expect(200)).body).toMatchObject({
+        automationRules: [{ id: ruleId, name: 'Por alias', enabled: true, byCondition: true, byAction: false }],
+      });
+      await w.as(w.http.delete(`/v1/topics/${topicId}`), admin).expect(204);
+      expect(await ruleOf(w.productA, ruleId)).toMatchObject({ enabled: false, conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'URGENT' }], any: [] } });
     });
   });
 });

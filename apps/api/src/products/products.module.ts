@@ -130,11 +130,12 @@ import type { CompanyTagAssignments } from './application/ports/company-tag-assi
 import type { ProductReader } from './application/ports/product.reader.js';
 import { ProductsTriageDirectory } from './infrastructure/ticketing-directories.js';
 import { PRODUCT_READER, TICKET_TRIAGE_DIRECTORY } from './products.tokens.js';
-import { GROUP_MEMBERSHIP_DIRECTORY, PRODUCT_GROUP_MODEL, PRODUCT_GROUP_REPOSITORY, TICKET_ALIAS_DIRECTORY } from './products.tokens.js';
+import { ALIAS_AUTOMATION_RULE_REFERENCES, GROUP_MEMBERSHIP_DIRECTORY, PRODUCT_GROUP_MODEL, PRODUCT_GROUP_REPOSITORY, TICKET_ALIAS_DIRECTORY } from './products.tokens.js';
 import { MongoProductGroupRepository } from './infrastructure/persistence/mongo-product-group.repository.js';
 import { ProductGroupSchema } from './infrastructure/persistence/product-group.schema.js';
 import type { ProductGroupDoc } from './infrastructure/persistence/product-group.schema.js';
 import type { ProductGroupRepository } from './domain/product-group.repository.js';
+import type { AliasAutomationRuleReferences } from './application/ports/alias-automation-rule-references.js';
 import { ConfigureProductGroupCustomerIdentity, CreateProductGroup, DeleteProductGroup, GetProductGroup, ListProductGroups, RenameProductGroup } from './application/product-group-administration.js';
 import { AddProductGroupMember, RemoveProductGroupMember } from './application/product-group-members.js';
 import { AddGroupAlias, RemoveGroupAlias, RenameGroupAlias, ReorderGroupAliases } from './application/product-group-aliases.js';
@@ -159,6 +160,18 @@ const groupChange = <T>(useCase: new (groups: ProductGroupRepository, policy: Pr
   inject: [PRODUCT_GROUP_REPOSITORY, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
 });
 
+/**
+ * A group change that removes aliases (ADR-0116 §14): it also pauses the automation rules that name them, through the automations adapter, in its unit of work.
+ */
+const aliasRemoval = <T>(
+  useCase: new (groups: ProductGroupRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory, rules: AliasAutomationRuleReferences) => T,
+) => ({
+  provide: useCase,
+  useFactory: (groups: ProductGroupRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory, rules: AliasAutomationRuleReferences) =>
+    new useCase(groups, policy, uow, contexts, rules),
+  inject: [PRODUCT_GROUP_REPOSITORY, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ALIAS_AUTOMATION_RULE_REFERENCES],
+});
+
 const PRODUCT_GROUP_PROVIDERS = [
   { provide: PRODUCT_GROUP_MODEL, useFactory: (models: TenantModels) => models.model<ProductGroupDoc>('ProductGroup', ProductGroupSchema), inject: [TENANT_MODELS] },
   {
@@ -169,12 +182,12 @@ const PRODUCT_GROUP_PROVIDERS = [
   },
   groupChange(CreateProductGroup),
   groupChange(RenameProductGroup),
-  groupChange(DeleteProductGroup),
+  aliasRemoval(DeleteProductGroup),
   groupChange(ConfigureProductGroupCustomerIdentity),
-  groupChange(RemoveProductGroupMember),
+  aliasRemoval(RemoveProductGroupMember),
   groupChange(RenameGroupAlias),
   groupChange(ReorderGroupAliases),
-  groupChange(RemoveGroupAlias),
+  aliasRemoval(RemoveGroupAlias),
   {
     provide: ListCustomerAliases,
     useFactory: (groups: ProductGroupRepository, products: ProductRepository, trees: TopicTreeRepository) => new ListCustomerAliases(groups, products, trees),
@@ -417,12 +430,19 @@ class ProductsHandlerRegistration implements OnModuleInit {
     { provide: CANNED_RESPONSE_TEAM_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsCannedResponseTeamDirectory(teams), inject: [TEAM_REPOSITORY] },
     { provide: CANNED_RESPONSE_TOPIC_DIRECTORY, useFactory: (trees: TopicTreeRepository) => new ProductsCannedResponseTopicDirectory(trees), inject: [TOPIC_TREE_REPOSITORY] },
     { provide: CANNED_RESPONSE_PRODUCT_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsCannedResponseProductDirectory(products), inject: [PRODUCT_REPOSITORY] },
-    // ADR-0085: what the automation rules ask of products (the topics, statuses and teams a rule names; ADR-0091 §5: the tags).
+    // ADR-0085: what the automation rules ask of products (the topics, statuses and teams a rule names; ADR-0091 §5: the tags; ADR-0116 §14: the aliases).
     {
       provide: AUTOMATION_PRODUCT_DIRECTORY,
-      useFactory: (trees: TopicTreeRepository, catalogs: StatusCatalogRepository, teams: TeamRepository, products: ProductRepository, reader: ProductReader, tags: TagCatalogRepository) =>
-        new ProductsAutomationDirectory(trees, catalogs, teams, products, reader, tags),
-      inject: [TOPIC_TREE_REPOSITORY, STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY, PRODUCT_REPOSITORY, PRODUCT_READER, TAG_CATALOG_REPOSITORY],
+      useFactory: (
+        trees: TopicTreeRepository,
+        catalogs: StatusCatalogRepository,
+        teams: TeamRepository,
+        products: ProductRepository,
+        reader: ProductReader,
+        tags: TagCatalogRepository,
+        groups: ProductGroupRepository,
+      ) => new ProductsAutomationDirectory(trees, catalogs, teams, products, reader, tags, groups),
+      inject: [TOPIC_TREE_REPOSITORY, STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY, PRODUCT_REPOSITORY, PRODUCT_READER, TAG_CATALOG_REPOSITORY, PRODUCT_GROUP_REPOSITORY],
     },
     // ADR-0085 §9: the acknowledgement and escalation notice a product's pre-created notice rules start from.
     { provide: AUTOMATION_PRODUCT_NOTICES, useExisting: AUTOMATION_PRODUCT_DIRECTORY },

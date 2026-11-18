@@ -16,6 +16,8 @@ export interface AutomationProductDirectory {
   isTeamOf(productId: string, teamId: string): Promise<boolean>;
   /** ADR-0091 §1, §5: the tag of that product's catalog and whether it is active (archived, never deleted); `None` for one that is not the product's. */
   tagOf(productId: string, tagId: string): Promise<Option<{ readonly active: boolean }>>;
+  /** ADR-0116 §14: an alias of a group of the organization that points at that product, available or not (§10); another product's or an unknown one is not. */
+  isAliasOf(productId: string, aliasId: string): Promise<boolean>;
 }
 
 /**

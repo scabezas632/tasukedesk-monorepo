@@ -108,6 +108,48 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
     });
   });
 
+  describe('forgetAliases (ADR-0116 §14: a removed alias leaves the rules that named it, which are paused)', () => {
+    const ALIAS = '00000000-0000-7000-8000-0000000000a7';
+    const OTHER_ALIAS = '00000000-0000-7000-8000-0000000000a8';
+    const naming = (): Partial<AutomationRuleDefinition> => ({
+      conditions: {
+        all: [{ field: 'ALIAS', operator: 'IS', value: ALIAS }, { field: 'PRIORITY', operator: 'IS', value: 'URGENT' }],
+        any: [{ field: 'ALIAS', operator: 'IS_NOT', value: ALIAS }, { field: 'ALIAS', operator: 'IS', value: OTHER_ALIAS }],
+      },
+    });
+
+    it('says whether a rule names any of the aliases in a condition, of "all" or "any"', () => {
+      expect(created(naming()).namesAlias([ALIAS])).toBe(true);
+      expect(created(naming()).namesAlias(['00000000-0000-7000-8000-0000000000a9', OTHER_ALIAS])).toBe(true);
+      expect(created(naming()).namesAlias([])).toBe(false);
+      expect(created({ conditions: { all: [{ field: 'TOPIC', operator: 'IS', value: ALIAS }], any: [] } }).namesAlias([ALIAS])).toBe(false);
+    });
+
+    it('removes every condition on those aliases, keeps the rest, and pauses an enabled rule', () => {
+      const rule = created(naming());
+      rule.forgetAliases([ALIAS], ctx());
+      expect(rule.toSnapshot()).toMatchObject({
+        enabled: false,
+        conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'URGENT' }], any: [{ field: 'ALIAS', operator: 'IS', value: OTHER_ALIAS }] },
+        actions: [{ type: 'SET_ASSIGNEE', agentId: ADA }],
+      });
+      expect(rule.pullEvents().map((e) => e.type)).toEqual([AUTOMATION_RULE_UPDATED, AUTOMATION_RULE_DISABLED]);
+    });
+
+    it('records only the update for a paused rule, and nothing for a rule that names none of them', () => {
+      const paused = created(naming());
+      paused.disable(ctx());
+      paused.pullEvents();
+      paused.forgetAliases([OTHER_ALIAS], ctx());
+      expect(paused.pullEvents().map((e) => e.type)).toEqual([AUTOMATION_RULE_UPDATED]);
+      const other = created(naming());
+      const before = other.toSnapshot();
+      other.forgetAliases(['00000000-0000-7000-8000-0000000000a9'], ctx());
+      expect(other.toSnapshot()).toEqual(before);
+      expect(other.peekEvents()).toEqual([]);
+    });
+  });
+
   it('is created for its product, trimmed, with its definition, and announces itself by ids only', () => {
     const rule = expectOk(create());
     expect(rule.toSnapshot()).toMatchObject({
@@ -201,6 +243,8 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       { field: 'TICKET_TAG', operator: 'IS_NOT', value: TAG },
       { field: 'COMPANY_TAG', operator: 'IS', value: TAG },
       { field: 'COMPANY_TAG', operator: 'IS_NOT', value: TAG },
+      { field: 'ALIAS', operator: 'IS', value: TAG },
+      { field: 'ALIAS', operator: 'IS_NOT', value: TAG },
     ])('takes %j, in "all" and in "any"', (condition) => {
       expect(expectOk(create({ conditions: { all: [condition], any: [condition] } })).toSnapshot().conditions).toEqual({ all: [condition], any: [condition] });
     });
@@ -227,6 +271,9 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       ['no ticket tag', { field: 'TICKET_TAG', operator: 'IS', value: null }],
       ['a company tag by name', { field: 'COMPANY_TAG', operator: 'IS', value: 'Churn' }],
       ['no company tag', { field: 'COMPANY_TAG', operator: 'IS_NOT', value: null }],
+      // ADR-0116 §14: an alias by its id, never its label; "no alias" is not an alias condition.
+      ['an alias by label', { field: 'ALIAS', operator: 'IS', value: 'Facturación' }],
+      ['no alias', { field: 'ALIAS', operator: 'IS', value: null }],
     ])('refuses %s', (_, condition) => {
       expect(refused({ conditions: { all: [condition as AutomationCondition], any: [] } })).toEqual({ field: 'conditions', reason: 'INVALID' });
     });

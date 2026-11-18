@@ -155,7 +155,15 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
       statusEnteredAt: clock.now(),
       tagIds: [],
       companyTagIds: [],
+      aliasId: null,
     });
+  });
+
+  // ADR-0116 §14: the alias condition reads the alias the ticket stored when it entered through a product group.
+  it('answers the alias a ticket entered through', async () => {
+    const [group, alias] = ['00000000-0000-7000-8000-0000000000a6', '00000000-0000-7000-8000-0000000000a7'];
+    ticketId = await store({ groupId: group, aliasId: alias, aliasLabel: 'Facturación' });
+    expect((await gateway.factsOf(ticketId)).unwrap().aliasId).toBe(alias);
   });
 
   // ADR-0091 §5: the company condition reads the tags the company has in the product NOW, never the inbox's read field of the ticket (§4).

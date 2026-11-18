@@ -13,6 +13,8 @@ const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const COMPANY = '00000000-0000-7000-8000-0000000000d1';
 const CHURN = '00000000-0000-7000-8000-0000000000f1';
 const SALES = '00000000-0000-7000-8000-0000000000f2';
+const ALIAS = '00000000-0000-7000-8000-0000000000a7';
+const OTHER_ALIAS = '00000000-0000-7000-8000-0000000000a8';
 
 const ENTERED = new Date('2026-10-20T12:00:00.000Z');
 const HOUR_MS = 3_600_000;
@@ -33,6 +35,7 @@ const facts = (overrides: Partial<AutomationTicketFacts> = {}): AutomationTicket
   statusEnteredAt: ENTERED,
   tagIds: [SALES],
   companyTagIds: [CHURN],
+  aliasId: ALIAS,
   ...overrides,
 });
 
@@ -77,6 +80,18 @@ describe('matchesConditions', () => {
     ['a ticket without company has no company tag', { field: 'COMPANY_TAG', operator: 'IS', value: CHURN }, { companyId: null, companyTagIds: [] }, false],
     ['a ticket without company has not the company tag', { field: 'COMPANY_TAG', operator: 'IS_NOT', value: CHURN }, { companyId: null, companyTagIds: [] }, true],
   ])('tags: %s → %s', (_, condition, overrides, expected) => {
+    expect(matchesConditions({ all: [condition], any: [] }, facts(overrides))).toBe(expected);
+  });
+
+  // ADR-0116 §14: «el ticket entró con el alias X», on the alias the ticket stored; a ticket without one never IS an alias.
+  it.each<[string, AutomationCondition, Partial<AutomationTicketFacts>, boolean]>([
+    ['the ticket entered with the alias', { field: 'ALIAS', operator: 'IS', value: ALIAS }, {}, true],
+    ['the ticket entered with another alias', { field: 'ALIAS', operator: 'IS', value: OTHER_ALIAS }, {}, false],
+    ['the ticket did not enter with its alias', { field: 'ALIAS', operator: 'IS_NOT', value: ALIAS }, {}, false],
+    ['the ticket did not enter with another alias', { field: 'ALIAS', operator: 'IS_NOT', value: OTHER_ALIAS }, {}, true],
+    ['a ticket without an alias', { field: 'ALIAS', operator: 'IS', value: ALIAS }, { aliasId: null }, false],
+    ['a ticket without an alias is not the alias', { field: 'ALIAS', operator: 'IS_NOT', value: ALIAS }, { aliasId: null }, true],
+  ])('alias: %s → %s', (_, condition, overrides, expected) => {
     expect(matchesConditions({ all: [condition], any: [] }, facts(overrides))).toBe(expected);
   });
 

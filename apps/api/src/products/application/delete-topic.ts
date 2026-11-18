@@ -10,7 +10,7 @@ import { TopicHasTicketsError } from '../domain/topic.errors.js';
 import type { TopicHasChildrenError, TopicNotFoundError } from '../domain/topic.errors.js';
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
 import type { ProductGroupRepository } from '../domain/product-group.repository.js';
-import { removeAliasesOfTopic } from './group-alias-cascade.js';
+import { forgetRulesOfAliases, removeAliasesOfTopic } from './group-alias-cascade.js';
 import { loadTreeOfTopic } from './load-topic-tree.js';
 import type { TopicAutomationRuleReferences } from './ports/topic-automation-rule-references.js';
 import type { TopicCannedResponseReferences } from './ports/topic-canned-response-references.js';
@@ -45,8 +45,8 @@ export interface DeleteTopicReferences {
 /**
  * ADR-0115 §2: the PRODUCT_ADMIN of the topic's product deletes a topic, active or archived, that no ticket has (any state) and that has no children (archived ones
  * included). In ONE unit of work, so a reference is never left behind: the topic leaves its tree, the survey's excluded topics, the quick replies that name it,
- * the automation rules that name it (paused) and the aliases of the product groups that point at it (ADR-0116 §10; their ids are answered, for the rules that
- * name them). The ticket check runs in that same unit of work. A conflict on any of them retries the whole attempt.
+ * the automation rules that name it (paused) and the aliases of the product groups that point at it (ADR-0116 §10; their ids are answered), with the rules that
+ * name those aliases (paused, §14). The ticket check runs in that same unit of work. A conflict on any of them retries the whole attempt.
  */
 export class DeleteTopic {
   constructor(
@@ -78,7 +78,10 @@ export class DeleteTopic {
       if (replies.isErr()) return replies;
       const rules = await this.references.automationRules.forget(productId, topicId, ctx);
       if (rules.isErr()) return rules;
-      return removeAliasesOfTopic(this.references.groups, topicId, ctx);
+      const aliases = await removeAliasesOfTopic(this.references.groups, topicId, ctx);
+      if (aliases.isErr()) return aliases;
+      const { removedAliasIds } = aliases.unwrap(); // every alias of the topic points at the topic's product
+      return forgetRulesOfAliases(this.references.automationRules, removedAliasIds.map((id) => ({ id, productId })), ctx);
     }));
   }
 

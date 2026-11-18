@@ -63,7 +63,7 @@ export class GetTopicUsages {
       this.references.tickets.countWithTopic(productId, topicId, TOPIC_USAGE_TICKET_LIMIT + 1),
       this.references.cannedResponses.listNaming(productId, topicId),
       this.references.cannedResponses.countPersonalNaming(productId, topicId),
-      this.references.automationRules.listNaming(productId, topicId),
+      this.rulesNaming(productId, topicId),
       this.products.findById(productId),
       aliasesOfTopic(this.references.groups, topicId),
     ]);
@@ -78,5 +78,20 @@ export class GetTopicUsages {
       excludedFromSatisfactionSurvey: product.isSome() && product.unwrap().satisfactionSurvey.excludedTopicIds.includes(topicId),
       groupAliases,
     });
+  }
+
+  /**
+   * The rules a delete pauses: those that name the topic, and those that name an alias pointing at it (ADR-0116 §14), which lose an `ALIAS` condition and so
+   * count as rules by condition. Each rule once.
+   */
+  private async rulesNaming(productId: string, topicId: string): Promise<TopicAutomationRuleReference[]> {
+    const aliasIds = (await aliasesOfTopic(this.references.groups, topicId)).map((alias) => alias.aliasId);
+    const [byTopic, byAlias] = await Promise.all([this.references.automationRules.listNaming(productId, topicId), this.references.automationRules.listNamingAliases(productId, aliasIds)]);
+    const aliased = new Set(byAlias.map((rule) => rule.id));
+    const known = new Set(byTopic.map((rule) => rule.id));
+    return [
+      ...byTopic.map((rule) => (aliased.has(rule.id) ? { ...rule, byCondition: true } : rule)),
+      ...byAlias.filter((rule) => !known.has(rule.id)).map((rule) => ({ ...rule, byCondition: true, byAction: false })),
+    ];
   }
 }

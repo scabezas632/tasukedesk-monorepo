@@ -28,7 +28,7 @@ import { ArchiveTopic } from '../archive-topic.js';
 import { DeleteTopic } from '../delete-topic.js';
 import type { DeleteTopicReferences } from '../delete-topic.js';
 import { GetTopicUsages, TOPIC_USAGE_TICKET_LIMIT } from '../get-topic-usages.js';
-import type { TopicAutomationRuleReference, TopicAutomationRuleReferences } from '../ports/topic-automation-rule-references.js';
+import type { TopicAutomationRuleAliasReference, TopicAutomationRuleReference, TopicAutomationRuleReferences } from '../ports/topic-automation-rule-references.js';
 import type { TopicCannedResponseReference, TopicCannedResponseReferences } from '../ports/topic-canned-response-references.js';
 import type { TopicTicketUsageReader } from '../ports/topic-ticket-usage.reader.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
@@ -71,6 +71,23 @@ class FakeReferences<T> {
       this.conflicts -= 1;
       return Promise.resolve(Err(new ConcurrencyError('Reference', topicId)));
     }
+    return Promise.resolve(Ok(undefined));
+  }
+}
+
+/** The automation rules (ADR-0115 §2, ADR-0116 §14): those that name the topic, those that name its aliases, and each cleanup of aliases. */
+class FakeAutomationRuleReferences extends FakeReferences<TopicAutomationRuleReference> implements TopicAutomationRuleReferences {
+  readonly namingAliases = new Map<string, TopicAutomationRuleAliasReference[]>();
+  readonly forgottenAliases: Array<{ productId: string; aliasIds: readonly string[] }> = [];
+
+  listNamingAliases(productId: string, aliasIds: readonly string[]): Promise<readonly TopicAutomationRuleAliasReference[]> {
+    const listed = aliasIds.flatMap((aliasId) => this.namingAliases.get(`${productId}|${aliasId}`) ?? []);
+    return Promise.resolve(listed.filter((rule, index) => listed.findIndex((other) => other.id === rule.id) === index));
+  }
+
+  forgetAliases(productId: string, aliasIds: readonly string[], ctx: DomainContext): Promise<Result<void, ConcurrencyError>> {
+    void ctx;
+    this.forgottenAliases.push({ productId, aliasIds: [...aliasIds] });
     return Promise.resolve(Ok(undefined));
   }
 }
@@ -141,7 +158,7 @@ describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
   let trees: InMemoryTopicTreeRepository;
   let tickets: FakeTopicTickets;
   let replies: FakeCannedResponseReferences & TopicCannedResponseReferences;
-  let rules: FakeReferences<TopicAutomationRuleReference> & TopicAutomationRuleReferences;
+  let rules: FakeAutomationRuleReferences;
   let add: AddTopic;
   let archive: ArchiveTopic;
   let remove: DeleteTopic;
@@ -172,7 +189,7 @@ describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
     trees = new InMemoryTopicTreeRepository();
     tickets = new FakeTopicTickets();
     replies = new FakeCannedResponseReferences();
-    rules = new FakeReferences<TopicAutomationRuleReference>();
+    rules = new FakeAutomationRuleReferences();
     const references: DeleteTopicReferences = { tickets, cannedResponses: replies, automationRules: rules, groups };
     contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
     const [policy, uow] = [new ProductConfigurationPolicy(), new InMemoryUnitOfWork()];
@@ -271,6 +288,8 @@ describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
           ['products.product-group-alias-removed', { groupId: portal.groupId, aliasId: portal.aliasIds[0] }, { type: 'AGENT', id: ADMIN_ID }],
           ['products.product-group-alias-removed', { groupId: app.groupId, aliasId: app.aliasIds[0] }, { type: 'AGENT', id: ADMIN_ID }],
         ]);
+        // §14: the product's rules that name those aliases lose the condition and are paused, in the same unit of work.
+        expect(rules.forgottenAliases).toEqual([{ productId, aliasIds: [portal.aliasIds[0], app.aliasIds[0]] }]);
       });
 
       it('writes every group even when no alias points at the topic, so an alias added to it meanwhile conflicts instead of naming a deleted topic', async () => {
@@ -378,6 +397,19 @@ describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
       expect(expectOk(await usages.execute({ actor: admin, topicId: topic })).groupAliases).toEqual([
         { groupId: portal.groupId, groupName: 'Portal', aliasId: portal.aliasIds[1], label: 'Portal 1' },
         { groupId: app.groupId, groupName: 'App', aliasId: app.aliasIds[0], label: 'App 0' },
+      ]);
+    });
+
+    it('lists the rules that name an alias of the topic as rules by condition, once each, with those that name the topic (ADR-0116 §14)', async () => {
+      const topic = await addTopic('Facturación');
+      const portal = await seedGroup('Portal', [topic, topic]);
+      const ALIAS_RULE = '00000000-0000-7000-8000-0000000000f9';
+      rules.naming.set(`${productId}|${topic}`, [{ id: RULE, name: 'Mover', enabled: true, byCondition: false, byAction: true }]);
+      rules.namingAliases.set(`${productId}|${portal.aliasIds[0]}`, [{ id: RULE, name: 'Mover', enabled: true }, { id: ALIAS_RULE, name: 'Por alias', enabled: false }]);
+      rules.namingAliases.set(`${productId}|${portal.aliasIds[1]}`, [{ id: ALIAS_RULE, name: 'Por alias', enabled: false }]);
+      expect(expectOk(await usages.execute({ actor: admin, topicId: topic })).automationRules).toEqual([
+        { id: RULE, name: 'Mover', enabled: true, byCondition: true, byAction: true },
+        { id: ALIAS_RULE, name: 'Por alias', enabled: false, byCondition: true, byAction: false },
       ]);
     });
 

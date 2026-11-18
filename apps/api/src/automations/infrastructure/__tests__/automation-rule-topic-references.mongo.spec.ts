@@ -25,6 +25,8 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
 const TOPIC = '00000000-0000-7000-8000-0000000000c1';
 const OTHER_TOPIC = '00000000-0000-7000-8000-0000000000c2';
+const ALIAS = '00000000-0000-7000-8000-0000000000a7';
+const OTHER_ALIAS = '00000000-0000-7000-8000-0000000000a8';
 const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
 const ctx = () => contextOfCurrentTenant(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
 
@@ -87,6 +89,27 @@ describe('AutomationRuleTopicReferences (what DeleteTopic and GetTopicUsages ask
     const written = await outbox.find().sort({ occurredAt: 1, _id: 1 }).lean();
     expect(written.map((row) => [row.type, (row.payload as { ruleId: string }).ruleId]).sort()).toEqual(
       [['automations.rule-disabled', both], ['automations.rule-disabled', onlyAction], ['automations.rule-updated', both], ['automations.rule-updated', onlyAction]].sort(),
+    );
+  });
+  // ADR-0116 §14: a removed alias leaves the rules of its product that name it, which are paused, as a deleted topic does.
+  it('lists the rules of the product that name any of the aliases, once each, and removes those conditions pausing each rule, with its events', async () => {
+    const both = await rule('Ambos alias', { conditions: { all: [{ field: 'ALIAS', operator: 'IS', value: ALIAS }], any: [{ field: 'ALIAS', operator: 'IS_NOT', value: OTHER_ALIAS }, { field: 'PRIORITY', operator: 'IS', value: 'URGENT' }] }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] });
+    const one = await rule('Un alias', { conditions: { all: [], any: [{ field: 'ALIAS', operator: 'IS', value: OTHER_ALIAS }] }, actions: [{ type: 'SET_PRIORITY', priority: 'LOW' }] }, PRODUCT, false);
+    const other = await rule('Otro producto', { conditions: { all: [{ field: 'ALIAS', operator: 'IS', value: ALIAS }], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'LOW' }] }, OTHER_PRODUCT);
+    const listed = await references.listNamingAliases(PRODUCT, [ALIAS.toUpperCase(), OTHER_ALIAS, 'not-an-id']);
+    expect([...listed].sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+      { id: both, name: 'Ambos alias', enabled: true },
+      { id: one, name: 'Un alias', enabled: false },
+    ]);
+    expect(await references.listNamingAliases(PRODUCT, [])).toEqual([]);
+    await outbox.deleteMany({});
+    expectOk(await references.forgetAliases(PRODUCT, [ALIAS, OTHER_ALIAS.toUpperCase()], ctx()));
+    expect(await stored(both)).toMatchObject({ enabled: false, conditions: { all: [], any: [{ field: 'PRIORITY', operator: 'IS', value: 'URGENT' }] } });
+    expect(await stored(one)).toMatchObject({ enabled: false, conditions: none });
+    expect(await stored(other)).toMatchObject({ enabled: true, conditions: { all: [{ field: 'ALIAS', operator: 'IS', value: ALIAS }], any: [] } }); // reloaded: the alias id survives storage
+    const written = await outbox.find().lean();
+    expect(written.map((row) => [row.type, (row.payload as { ruleId: string }).ruleId]).sort()).toEqual(
+      [['automations.rule-disabled', both], ['automations.rule-updated', both], ['automations.rule-updated', one]].sort(),
     );
   });
 });

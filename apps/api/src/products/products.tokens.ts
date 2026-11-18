@@ -38,6 +38,8 @@ export const TOPIC_TICKET_USAGE_READER = Symbol('TopicTicketUsageReader');
 export const TOPIC_CANNED_RESPONSE_REFERENCES = Symbol('TopicCannedResponseReferences');
 /** `TopicAutomationRuleReferences` (ADR-0115): implemented by the automations context (`AutomationRuleTopicReferences`), bound by its `AutomationRuleStoreModule`. */
 export const TOPIC_AUTOMATION_RULE_REFERENCES = Symbol('TopicAutomationRuleReferences');
+/** `AliasAutomationRuleReferences` (ADR-0116 §14): the same automations adapter, bound by its `AutomationRuleStoreModule`, for the group use cases that remove aliases. */
+export const ALIAS_AUTOMATION_RULE_REFERENCES = Symbol('AliasAutomationRuleReferences');
 /** `SignatureFilesInUseReader`: implemented by the ticketing context (`UnsentReplySignatureFilesReader`, from its `TicketStoreModule`). */
 export const SIGNATURE_FILES_IN_USE_READER = Symbol('SignatureFilesInUseReader');
 /** What products offers identity: an implementation of identity's `TeamMembershipReader`. */

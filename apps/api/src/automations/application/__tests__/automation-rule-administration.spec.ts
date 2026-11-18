@@ -21,6 +21,7 @@ import type { StatusCategory } from '../../../shared/kernel/status-category.js';
 import type { AutomationRuleOrderRepository } from '../../domain/automation-rule.repository.js';
 import {
   AutomationRuleAgentUnavailableError,
+  AutomationRuleAliasUnavailableError,
   AutomationRuleNotFoundError,
   AutomationRuleOrderMismatchError,
   AutomationRuleQuickReplyUnavailableError,
@@ -67,6 +68,8 @@ const TAG = '00000000-0000-7000-8000-0000000000a1';
 const ARCHIVED_TAG = '00000000-0000-7000-8000-0000000000a2';
 const FOREIGN_TAG = '00000000-0000-7000-8000-0000000000a3';
 const TICKET_A = '00000000-0000-7000-8000-0000000000d1';
+const ALIAS = '00000000-0000-7000-8000-0000000000a7';
+const FOREIGN_ALIAS = '00000000-0000-7000-8000-0000000000a8';
 const TICKET_B = '00000000-0000-7000-8000-0000000000d2';
 
 /** The configuration of the products as the test sets it. */
@@ -87,6 +90,12 @@ class FakeProducts implements AutomationProductDirectory {
     [TAG, { productId: PRODUCT, active: true }],
     [ARCHIVED_TAG, { productId: PRODUCT, active: false }],
     [FOREIGN_TAG, { productId: OTHER_PRODUCT, active: true }],
+  ]);
+
+  /** ADR-0116 §14: each alias of the organization's groups and the product it points at. */
+  readonly aliases = new Map<string, string>([
+    [ALIAS, PRODUCT],
+    [FOREIGN_ALIAS, OTHER_PRODUCT],
   ]);
 
   productExists(productId: string): Promise<boolean> {
@@ -110,6 +119,10 @@ class FakeProducts implements AutomationProductDirectory {
   tagOf(productId: string, tagId: string): Promise<Option<{ readonly active: boolean }>> {
     const tag = this.tags.get(tagId);
     return Promise.resolve(tag?.productId === productId ? Some({ active: tag.active }) : None);
+  }
+
+  isAliasOf(productId: string, aliasId: string): Promise<boolean> {
+    return Promise.resolve(this.aliases.get(aliasId) === productId);
   }
 }
 
@@ -271,6 +284,9 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       ['an archived tag to add', { actions: [{ type: 'ADD_TICKET_TAG', tagId: ARCHIVED_TAG }] }, AutomationRuleTagUnavailableError, 'actions'],
       ['an archived tag to remove', { actions: [{ type: 'REMOVE_TICKET_TAG', tagId: ARCHIVED_TAG }] }, AutomationRuleTagUnavailableError, 'actions'],
       ['a tag of another product to add', { actions: [{ type: 'ADD_TICKET_TAG', tagId: FOREIGN_TAG }] }, AutomationRuleTagUnavailableError, 'actions'],
+      // ADR-0116 §14: only an alias that points at the rule's product, in any of its groups.
+      ['an alias that points at another product', { conditions: { all: [{ field: 'ALIAS', operator: 'IS', value: FOREIGN_ALIAS }], any: [] } }, AutomationRuleAliasUnavailableError, 'conditions'],
+      ['an alias of no group', { conditions: { all: [], any: [{ field: 'ALIAS', operator: 'IS_NOT', value: UNKNOWN }] } }, AutomationRuleAliasUnavailableError, 'conditions'],
     ])('refuses %s, writing nothing', async (_, overrides, errorClass, field) => {
       const error = expectErr(await create.execute({ actor: admin, productId: PRODUCT, enabled: true, rule: definition(overrides) }), errorClass);
       expect(error.problemField?.field).toBe(field);
@@ -292,6 +308,7 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
                 { field: 'COMPANY', operator: 'IS', value: UNKNOWN },
                 { field: 'TICKET_TAG', operator: 'IS_NOT', value: ARCHIVED_TAG },
                 { field: 'COMPANY_TAG', operator: 'IS', value: TAG },
+                { field: 'ALIAS', operator: 'IS', value: ALIAS },
               ],
             },
             actions: [

@@ -2,6 +2,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import {
   AutomationRuleAgentUnavailableError,
+  AutomationRuleAliasUnavailableError,
   AutomationRuleQuickReplyUnavailableError,
   AutomationRuleStatusUnavailableError,
   AutomationRuleTagUnavailableError,
@@ -20,7 +21,8 @@ export type AutomationReferenceError =
   | AutomationRuleAgentUnavailableError
   | AutomationRuleTeamUnavailableError
   | AutomationRuleQuickReplyUnavailableError
-  | AutomationRuleTagUnavailableError;
+  | AutomationRuleTagUnavailableError
+  | AutomationRuleAliasUnavailableError;
 
 interface ReferenceDirectories {
   readonly products: AutomationProductDirectory;
@@ -38,7 +40,8 @@ type Reference =
   | { readonly kind: 'AGENT'; readonly id: string; readonly part: AutomationRuleReferencePart }
   | { readonly kind: 'TEAM'; readonly id: string; readonly part: AutomationRuleReferencePart }
   | { readonly kind: 'QUICK_REPLY'; readonly id: string; readonly part: AutomationRuleReferencePart }
-  | { readonly kind: 'TAG'; readonly id: string; readonly part: AutomationRuleReferencePart; readonly mustBeActive: boolean };
+  | { readonly kind: 'TAG'; readonly id: string; readonly part: AutomationRuleReferencePart; readonly mustBeActive: boolean }
+  | { readonly kind: 'ALIAS'; readonly id: string; readonly part: AutomationRuleReferencePart };
 
 function conditionReferences(condition: AutomationCondition): Reference[] {
   if (condition.value === null) return []; // "none": nothing to look up
@@ -54,6 +57,8 @@ function conditionReferences(condition: AutomationCondition): Reference[] {
     case 'TICKET_TAG':
     case 'COMPANY_TAG':
       return [{ kind: 'TAG', id: condition.value, part: 'conditions', mustBeActive: false }];
+    case 'ALIAS':
+      return [{ kind: 'ALIAS', id: condition.value, part: 'conditions' }];
     default:
       // A company is the organization's, not the product's (ADR-0041): a rule on one the organization no longer has simply matches no ticket.
       return [];
@@ -109,6 +114,8 @@ async function check(directories: ReferenceDirectories, productId: string, refer
       const usable = tag.isSome() && (!reference.mustBeActive || tag.unwrap().active);
       return usable ? Ok(undefined) : Err(new AutomationRuleTagUnavailableError(reference.part));
     }
+    case 'ALIAS':
+      return (await directories.products.isAliasOf(productId, reference.id)) ? Ok(undefined) : Err(new AutomationRuleAliasUnavailableError(reference.part));
     case 'QUICK_REPLY':
       return (await directories.quickReplies.isProductReplyOf(productId, reference.id)) ? Ok(undefined) : Err(new AutomationRuleQuickReplyUnavailableError(reference.part));
   }

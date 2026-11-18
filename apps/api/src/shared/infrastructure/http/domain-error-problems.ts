@@ -27,6 +27,7 @@ import {
 } from '../../../canned-responses/domain/canned-response.errors.js';
 import {
   AutomationRuleAgentUnavailableError,
+  AutomationRuleAliasUnavailableError,
   AutomationRuleNotFoundError,
   AutomationRuleOrderMismatchError,
   AutomationRuleQuickReplyUnavailableError,
@@ -665,6 +666,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [AutomationRuleTeamUnavailableError, 422, 'Automation rule team unavailable'],
   [AutomationRuleQuickReplyUnavailableError, 422, 'Automation rule quick reply unavailable'],
   [AutomationRuleTagUnavailableError, 422, 'Automation rule tag unavailable'],
+  // ADR-0116 §14: an alias condition names only an alias that points at the rule's product.
+  [AutomationRuleAliasUnavailableError, 422, 'Automation rule alias unavailable'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {
