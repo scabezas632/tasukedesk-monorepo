@@ -29,14 +29,16 @@ export type Me =
       readonly avatar: AgentAvatar | null;
       readonly preferences: AgentPreferences;
     }
-  | { readonly kind: 'CONTACT'; readonly id: string; readonly displayName: string; readonly productId: string };
+  | { readonly kind: 'CONTACT'; readonly id: string; readonly displayName: string; readonly productId: string }
+  /** ADR-0116 §9: a customer of a group's widget, which names no product: the group of their token instead. */
+  | { readonly kind: 'CONTACT'; readonly id: string; readonly displayName: string; readonly groupId: string };
 
 export type GetMeError = AuthenticationFailedError;
 
 /**
  * "Who is calling" (`GET /v1/me`, ADR-0016): the identity of the actor the guard authenticated, as Tasuke Desk holds it. For an agent that is its name, activity, avatar and preferences (from the
  * agent itself) and what the guard loaded for THIS request: the tenant admin mark, the roles and the teams of the `ActorRef`, which is the truth the policies use (golden rule
- * 9: never read from a token), and its organization (Q7: id, slug and name). For a customer it is their own name (asked of the contacts context) and the product of their token. No e-mail of either (golden rule 7).
+ * 9: never read from a token), and its organization (Q7: id, slug and name). For a customer it is their own name (asked of the contacts context) and the product of their token (the group, for a group's widget: ADR-0116 §9). No e-mail of either (golden rule 7).
  *
  * Anything that is not a person (a service, an automation, the system) or that no longer exists (an agent deactivated since the guard let them in, a contact that is gone) is the generic
  * authentication failure: the caller learns nothing more, as at the door.
@@ -71,11 +73,11 @@ export class GetMe {
         });
       }
       case 'CONTACT': {
-        // ADR-0116 §9: what `GET /v1/me` tells a customer of a group's widget (it has no product) is not built yet; until it is, the generic failure, as at the door.
-        if (isGroupContact(actor)) return Err(new AuthenticationFailedError('INVALID_TOKEN'));
         const name = await this.contacts.displayNameOf(actor.contactId);
         if (name.isNone()) return Err(new AuthenticationFailedError('INVALID_TOKEN'));
-        return Ok({ kind: 'CONTACT', id: actor.contactId, displayName: name.unwrap(), productId: actor.productId });
+        const person = { kind: 'CONTACT', id: actor.contactId, displayName: name.unwrap() } as const;
+        // ADR-0116 §9: a group's widget names no product, so its customer is told the group of their token, never a product of it.
+        return Ok(isGroupContact(actor) ? { ...person, groupId: actor.groupId } : { ...person, productId: actor.productId });
       }
       case 'SERVICE':
       case 'AUTOMATION':

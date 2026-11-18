@@ -261,6 +261,13 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     for (const schema of [customerTicketViewSchema, customerTicketListItemSchema]) expect(Object.keys(schema.shape)).not.toContain('companyTagIds'); // ADR-0091 §4, §6
   });
 
+  // ADR-0116 §8-§9: a ticket that entered through a group carries the label of the alias the customer chose; never the group, the alias or the product.
+  it('carries the alias label of a ticket that entered through a group in the customer\'s list, and nothing else of the way in', () => {
+    const row = { id: ID, number: 'MDA-1', createdAt: WHEN, origin: null, subject: 'No puedo entrar', statusCategory: 'OPEN' };
+    expect(customerTicketListItemSchema.parse({ ...row, aliasLabel: 'Algo no funciona', groupId: OTHER, aliasId: OTHER, productId: OTHER })).toEqual({ ...row, aliasLabel: 'Algo no funciona' });
+    expect(customerTicketListItemSchema.parse(row)).toEqual(row); // a ticket of any other way in: no key
+  });
+
   // ADR-0115 §4: a triage ticket opened by a reply to a ticket of an inactive product links to it, for the agents only (the customer is never told).
   it('lets an agent read the origin of a reply to a ticket of an inactive product, in triage and after it, and never tells the customer', () => {
     expect(agentTicketViewSchema.shape.origin.unwrap().shape.kind.options).toEqual(['FOLLOW_UP', 'SPLIT', 'MOVE', 'INACTIVE_PRODUCT_REPLY']);

@@ -49,6 +49,8 @@ const customerRowOf = (snapshot: TicketSnapshot & { state: { type: 'PRODUCT' } }
     subject: customerSubjectOf(snapshot),
     statusCategory: snapshot.state.statusCategory,
     statusId: snapshot.state.statusId,
+    productId: snapshot.productId as string, // a ticket in a workflow is a product's
+    aliasLabel: snapshot.aliasLabel ?? null,
     ...(snapshot.solvedAt === null ? {} : { solvedAt: new Date(snapshot.solvedAt) }), // ADR-0107 §15, like the store
   };
 };
@@ -192,12 +194,18 @@ export class InMemoryTicketListReader implements TicketListReader {
 
   /** The customer's pages: the contact and the product decide which tickets are rows at all, and a value that is not an id answers nothing, like the store. */
   pageOfContact(criteria: ContactTicketListCriteria): Promise<readonly CustomerTicketListRow[]> {
-    const [contact, product] = [canonicalUuid(criteria.contactId), canonicalUuid(criteria.productId)];
+    const contact = canonicalUuid(criteria.contactId);
     const { after } = criteria;
-    if (contact === undefined || product === undefined || (after !== undefined && canonicalUuid(after.id) === undefined)) return Promise.resolve([]);
+    if (contact === undefined || (after !== undefined && canonicalUuid(after.id) === undefined)) return Promise.resolve([]);
+    // ADR-0116 §9: a group's customer reaches the member products and the tickets that entered through the group; a value that is not an id reaches nothing.
+    const reach = 'groupId' in criteria
+      ? { products: criteria.memberProductIds.map((id) => canonicalUuid(id)).filter((id): id is string => id !== undefined), groupId: canonicalUuid(criteria.groupId) }
+      : { products: [canonicalUuid(criteria.productId)].filter((id): id is string => id !== undefined), groupId: undefined };
+    if ('groupId' in criteria && reach.groupId === undefined) return Promise.resolve([]);
+    const reached = (s: TicketSnapshot): boolean => (s.productId !== null && reach.products.includes(s.productId)) || (reach.groupId !== undefined && s.groupId === reach.groupId);
     const rows = this.tickets
       .snapshots()
-      .filter((s): s is TicketSnapshot & { state: { type: 'PRODUCT' } } => s.state.type === 'PRODUCT' && s.contactId === contact && s.productId === product && s.source !== 'INTERNAL') // ADR-0110 §2
+      .filter((s): s is TicketSnapshot & { state: { type: 'PRODUCT' } } => s.state.type === 'PRODUCT' && s.contactId === contact && reached(s) && s.source !== 'INTERNAL') // ADR-0110 §2
       .filter((s) => after === undefined || s.createdAt.getTime() < after.createdAt.getTime() || (s.createdAt.getTime() === after.createdAt.getTime() && s.id < after.id))
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
       .slice(0, criteria.limit);

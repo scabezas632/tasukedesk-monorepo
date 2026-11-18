@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import { ProductNotFoundError } from '../../../shared/kernel/product-access.errors.js';
 import {
+  AliasNotAvailableError,
   TagChangeNotAllowedError,
   TagNotAvailableError,
   TicketTagLimitReachedError,
@@ -51,6 +52,7 @@ describe('the errors of ticketing carry no input in their message', () => {
     [new AssignmentNotAllowedError(), 'ASSIGNMENT_NOT_ALLOWED', 'This actor cannot assign this ticket to that agent'],
     [new AssigneeNotInProductError(), 'ASSIGNEE_NOT_IN_PRODUCT', 'The agent is not an active agent of the product of the ticket'],
     [new TopicNotAvailableError(), 'TOPIC_NOT_AVAILABLE', 'The topic does not exist in this product or is archived'],
+    [new AliasNotAvailableError(), 'ALIAS_NOT_AVAILABLE', 'The alias is not offered by this widget'], // ADR-0116 §9: never the alias, the group or the product
     [new TagChangeNotAllowedError(), 'TAG_CHANGE_NOT_ALLOWED', 'This actor cannot change the tags of this ticket'],
     [new TagNotAvailableError(), 'TAG_NOT_AVAILABLE', 'The tag does not exist in this product or is archived'],
     [new TicketTagLimitReachedError(50), 'TICKET_TAG_LIMIT_REACHED', 'A ticket keeps at most 50 tags'],

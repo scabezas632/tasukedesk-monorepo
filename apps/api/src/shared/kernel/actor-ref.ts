@@ -47,6 +47,11 @@ export interface ProductContactRef extends ContactRefBase {
  */
 export interface GroupContactRef extends ContactRefBase {
   readonly groupId: string;
+  /**
+   * ADR-0116 §9: the products that are members of the group at the time of the request, which the use cases that read the customer's tickets resolve from Tasuke
+   * (never from the token). Absent: not read, and the customer reaches only the tickets that entered through the group.
+   */
+  readonly memberProductIds?: readonly string[];
 }
 
 /**

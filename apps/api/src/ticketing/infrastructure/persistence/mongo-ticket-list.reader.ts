@@ -230,7 +230,7 @@ const rowOf = (doc: TicketDoc): TicketListRow => {
  * customer's own words (`pii.originalSubject`, else `pii.excerpt`). Never the working subject (`pii.subject`, the help desk's), the status id or name, the contact snapshot,
  * the counters or the rest.
  */
-export const CUSTOMER_TICKET_LIST_PROJECTION = { number: 1, createdAt: 1, origin: 1, statusCategory: 1, statusId: 1, solvedAt: 1, 'pii.originalSubject': 1, 'pii.excerpt': 1 } as const;
+export const CUSTOMER_TICKET_LIST_PROJECTION = { number: 1, createdAt: 1, origin: 1, statusCategory: 1, statusId: 1, productId: 1, aliasLabel: 1, solvedAt: 1, 'pii.originalSubject': 1, 'pii.excerpt': 1 } as const;
 
 /**
  * The query of a page of a customer's tickets (ADR-0035 section 6), or `undefined` when nothing can match (a contact, a product or a cursor that is not an id,
@@ -239,14 +239,13 @@ export const CUSTOMER_TICKET_LIST_PROJECTION = { number: 1, createdAt: 1, origin
  * in a workflow are listed: a discarded one is in no list (ADR-0024) and one in triage has no product. The keyset is `(createdAt, _id)` descending.
  */
 export function contactTicketListFilter(criteria: ContactTicketListCriteria): Clause | undefined {
-  const [contactId, productId] = [canonicalUuid(criteria.contactId), canonicalUuid(criteria.productId)];
-  if (contactId === undefined || productId === undefined) return undefined;
+  const contactId = canonicalUuid(criteria.contactId);
+  const reach = reachOf(criteria);
+  if (contactId === undefined || reach === undefined) return undefined;
   // In a workflow, with the category and the id of a status: a discarded ticket is in no list (ADR-0024), every row says its category (ADR-0043), and a
   // document bent by hand without its status is left out rather than failing the whole page. An internal request is in no view of the customer (ADR-0110 §2): a
   // residual clause on the contact's own tickets, which the contact index already narrowed.
-  const clauses: Clause[] = [
-    { contactId: toBinary(contactId), productId: toBinary(productId), state: 'PRODUCT', statusCategory: { $type: 'string' }, statusId: { $type: 'binData' }, source: { $ne: 'INTERNAL' } },
-  ];
+  const clauses: Clause[] = [{ contactId: toBinary(contactId), ...reach, state: 'PRODUCT', statusCategory: { $type: 'string' }, statusId: { $type: 'binData' }, source: { $ne: 'INTERNAL' } }];
   if (criteria.after !== undefined) {
     const { createdAt } = criteria.after;
     const id = canonicalUuid(criteria.after.id);
@@ -254,6 +253,22 @@ export function contactTicketListFilter(criteria: ContactTicketListCriteria): Cl
     clauses.push({ $or: [{ createdAt: { $lt: createdAt } }, { createdAt, _id: { $lt: toBinary(id) } }] });
   }
   return { $and: clauses };
+}
+
+/**
+ * Which of the contact's tickets the customer reaches: the product of their token; or, for a group's customer (ADR-0116 §9), the products that are members of the
+ * group now and the tickets that entered through the group (`{ tenantId, contactId, createdAt, _id }` reads the contact's tickets in order for it). `undefined`
+ * for a product or a group that is not an id; a member that is not one is left out.
+ */
+function reachOf(criteria: ContactTicketListCriteria): Clause | undefined {
+  if (!('groupId' in criteria)) {
+    const productId = canonicalUuid(criteria.productId);
+    return productId === undefined ? undefined : { productId: toBinary(productId) };
+  }
+  const groupId = canonicalUuid(criteria.groupId);
+  if (groupId === undefined) return undefined;
+  const members = criteria.memberProductIds.map((id) => canonicalUuid(id)).filter((id): id is string => id !== undefined);
+  return { $or: [{ groupId: toBinary(groupId) }, ...(members.length === 0 ? [] : [{ productId: { $in: members.map(toBinary) } }])] };
 }
 
 const customerRowOf = (doc: TicketDoc): CustomerTicketListRow => ({
@@ -266,6 +281,8 @@ const customerRowOf = (doc: TicketDoc): CustomerTicketListRow => ({
   subject: customerSubjectOf({ originalSubject: doc.pii?.originalSubject ?? null, excerpt: doc.pii?.excerpt ?? '' }),
   statusCategory: doc.statusCategory as StatusCategory, // the filter keeps tickets in a workflow, which always have one
   statusId: fromBinary(doc.statusId as NonNullable<TicketDoc['statusId']>), // the filter keeps tickets with one; for the label rule (ADR-0053 §7), never handed to the customer
+  productId: fromBinary(doc.productId as NonNullable<TicketDoc['productId']>), // a ticket in a workflow is a product's; for the same rule, never handed over
+  aliasLabel: doc.aliasLabel ?? null, // ADR-0116 §8: absent on a ticket stored before it
   // ADR-0107 §15: null or absent (stored before it) while the ticket is not SOLVED.
   ...(doc.solvedAt instanceof Date ? { solvedAt: doc.solvedAt } : {}),
 });

@@ -54,7 +54,7 @@ export type UploadCustomerAttachmentError =
 
 /**
  * A customer uploads a file from the widget for the message they are about to write, a new ticket or a reply (ADR-0111 §1): stored PENDING, owned by the
- * contact and the product of their token, with no ticket until `OpenTicket` or `AddCustomerMessage` links it, and deleted a day later otherwise. Only a
+ * contact and the product of their token (the group, for a group's widget: ADR-0116 §9), with no ticket until `OpenTicket` or `AddCustomerMessage` links it, and deleted a day later otherwise. Only a
  * customer may (golden rule 9: the guard only authenticates); an agent uploads on a ticket (`UploadAttachment`) and a service does not upload at all.
  *
  * The checks are an agent's upload's (ADR-0049 §2-§3). After them, the abuse brakes of §3: the contact's rate limit (429) and the cap of their pending
@@ -66,8 +66,7 @@ export class UploadCustomerAttachment {
 
   async execute(command: UploadCustomerAttachmentCommand): Promise<Result<UploadedAttachment, UploadCustomerAttachmentError>> {
     const { actor } = command;
-    // ADR-0116 §9: an upload belongs to the product of the customer's widget; a group's widget names none until its tickets are built, so its customer uploads nothing yet.
-    if (actor.type !== 'CONTACT' || isGroupContact(actor)) return Err(new AttachmentUploadNotAllowedError());
+    if (actor.type !== 'CONTACT') return Err(new AttachmentUploadNotAllowedError());
     const { attachments, store, scanner, scheduler, contexts, limits, allowedTypes, rateLimiter, maxPendingPerContact } = this.deps;
 
     // The file is checked first: a refused file costs nothing to check (the interceptor already bounded its read) and spends no slot of the customer's budget.
@@ -91,9 +90,11 @@ export class UploadCustomerAttachment {
 
     const ctx = contexts.create({ actor });
     const id = ctx.nextId();
+    // ADR-0116 §9: a group's widget names no product (the message that carries the file picks its ticket), so its customer's upload is the group's.
+    const owner = isGroupContact(actor) ? { groupId: actor.groupId } : { productId: actor.productId };
     return storePendingUpload({ attachments, store, scheduler }, ctx, { id, content, type, scanStatus }, (stored) =>
       Attachment.uploadByContact(
-        { id, contactId: actor.contactId, productId: actor.productId, filename: command.filename, type, size: stored.size, sha256: stored.sha256, scanStatus, uploadedAt: ctx.now },
+        { id, contactId: actor.contactId, ...owner, filename: command.filename, type, size: stored.size, sha256: stored.sha256, scanStatus, uploadedAt: ctx.now },
         limits,
       ),
     );

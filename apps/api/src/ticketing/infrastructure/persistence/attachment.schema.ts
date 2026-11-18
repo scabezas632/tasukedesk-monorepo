@@ -22,6 +22,8 @@ export interface AttachmentDoc {
   uploaderType?: string;
   /** ADR-0111 §1: the product of the customer's token, on a contact's upload. Absent on every other file. */
   productId?: Binary;
+  /** ADR-0116 §9: the group of the customer's widget, on a contact's upload through a group's widget (instead of `productId`). Absent on every other file: no migration. */
+  groupId?: Binary;
   /** ADR-0048 §6: made by Tasuke from an e-mail, agents only. Absent on every other file. */
   derived?: boolean;
   uploadedAt: Date;
@@ -52,6 +54,7 @@ export const AttachmentSchema = new Schema<AttachmentDoc>(
     uploadedBy: { type: Schema.Types.UUID, required: true },
     uploaderType: { type: String, required: false, default: undefined },
     productId: { type: Schema.Types.UUID, required: false, default: undefined },
+    groupId: { type: Schema.Types.UUID, required: false, default: undefined },
     derived: { type: Boolean, required: false, default: undefined },
     uploadedAt: { type: Date, required: true },
     type: { type: String, required: true },

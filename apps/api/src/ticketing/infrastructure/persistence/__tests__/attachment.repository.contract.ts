@@ -158,6 +158,25 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
         expect('uploaderType' in (await added()).toSnapshot()).toBe(false); // an agent's upload keeps the shape of before
       });
 
+      // ADR-0116 §9: an upload through a group's widget is the group's until a message links it; it reloads as it was, with no product.
+      it('persists a pending upload of a group\'s customer with its group and no product, and reloads it as it was', async () => {
+        const GROUP = '00000000-0000-7000-8000-0000000000f1';
+        const upload = expectOk(
+          Attachment.uploadByContact(
+            { id: `00000000-0000-7000-8000-${String((next += 1)).padStart(12, '0')}`, contactId: JANE, groupId: GROUP, filename: 'captura.png', type: 'png', size: 99, sha256: 'd'.repeat(64), scanStatus: ScanStatus.NOT_SCANNED, uploadedAt: T0 },
+            AttachmentLimits.DEFAULTS,
+          ),
+        );
+        await world.repository.add(upload);
+        const reloaded = (await world.repository.findById(upload.id)).unwrap();
+        expect(reloaded.toSnapshot()).toEqual(upload.toSnapshot());
+        expect(reloaded.toSnapshot()).toMatchObject({ ticketId: null, uploaderType: 'CONTACT', groupId: GROUP });
+        expect('productId' in reloaded.toSnapshot()).toBe(false);
+        expectOk(reloaded.linkToCustomerMessage(MESSAGE, { ticketId: OTHER_TICKET, contactId: JANE, groupId: GROUP }));
+        expect(await world.repository.link(reloaded)).toBe(true);
+        expect((await world.repository.findById(upload.id)).unwrap().toSnapshot()).toMatchObject({ ticketId: OTHER_TICKET, state: AttachmentState.LINKED, groupId: GROUP });
+      });
+
       it('takes the ticket of the message that links it, once', async () => {
         const upload = byContact();
         await world.repository.add(upload);

@@ -21,6 +21,8 @@ import type { EscalatedTeamsReader } from './ports/escalated-teams.reader.js';
 import type { ReplySettingsDirectory } from './ports/reply-settings.directory.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TicketAccessPolicy, TicketReader } from './ticket-access.policy.js';
+import { withGroupMembers } from './group-reach.js';
+import type { GroupMembers } from './group-reach.js';
 import { readerOfTicket } from './ticket-reader.js';
 import type { ChannelTicket, CustomerChannelCheck } from './customer-channel-check.js';
 import { customerStatusCategoryOf } from './customer-status-category.js';
@@ -214,13 +216,15 @@ export class GetTicket {
     private readonly settings?: Pick<ReplySettingsDirectory, 'replySettingsFor'>,
     /** ADR-0035 §5, ADR-0095 §10: the tickets split from a ticket, for «Dividido a» on its messages; without it, no message names one. */
     private readonly splits?: TicketSplitsReader,
+    /** ADR-0116 §9: the members of a group, read now, for the tickets its customer reads; without it, only the ones that entered through the group. */
+    private readonly groups?: GroupMembers,
   ) {}
 
   async execute(query: GetTicketQuery): Promise<Result<TicketView, TicketNotFoundError>> {
     const loaded = await loadTicket(this.tickets, query.ticketId);
     if (loaded.isErr()) return loaded;
     const ticket = loaded.unwrap();
-    const viewer = await this.readerOf(query.actor, ticket);
+    const viewer = await this.readerOf(await withGroupMembers(this.groups, query.actor), ticket);
     if (viewer.isNone()) return Err(new TicketNotFoundError());
     if (viewer.unwrap() === 'CONTACT') {
       const view = await this.customerView(ticket);

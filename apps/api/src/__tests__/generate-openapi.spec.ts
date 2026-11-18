@@ -141,7 +141,7 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
       expect(Object.values(components.schemas).some((schema) => 'oneOf' in schema && JSON.stringify(schema).includes('TicketList'))).toBe(false);
       expect(paths['/v1/me/tickets']?.['get']?.responses['200']?.content['application/json']?.schema.$ref).toBe('#/components/schemas/CustomerTicketList');
       expect(components.schemas['CustomerTicketList']).toMatchObject({ required: ['items', 'nextCursor'] });
-      expect(Object.keys((components.schemas['CustomerTicketListItem'] as unknown as { properties: object }).properties).sort()).toEqual(['createdAt', 'id', 'number', 'origin', 'solvedAt', 'statusCategory', 'subject']); // what a customer reads of a ticket (ADR-0043, ADR-0107 §15): nothing more
+      expect(Object.keys((components.schemas['CustomerTicketListItem'] as unknown as { properties: object }).properties).sort()).toEqual(['aliasLabel', 'createdAt', 'id', 'number', 'origin', 'solvedAt', 'statusCategory', 'subject']); // what a customer reads of a ticket (ADR-0043, ADR-0107 §15, the alias label of ADR-0116 §8): nothing more
     });
 
     // The customer's list is asked for a page and nothing else: the filters are the agents' and are not parameters of this route.
@@ -250,11 +250,13 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
     // A discriminated answer is fine on a NEW route (nothing existing is wrapped, ADR-0016): the agent's and the customer's are told apart by `kind`, and neither has an e-mail.
     it('tells who is calling by kind, with a component for each, and no e-mail in either', async () => {
       const { components } = await documentOf();
-      expect((components.schemas['Me'] as { oneOf: unknown[]; discriminator?: unknown }).oneOf).toEqual([{ $ref: '#/components/schemas/AgentMe' }, { $ref: '#/components/schemas/ContactMe' }]);
+      // ADR-0116 §9: a customer of a group's widget is a third shape, with the group of their token in place of a product.
+      expect((components.schemas['Me'] as { oneOf: unknown[]; discriminator?: unknown }).oneOf).toEqual([{ $ref: '#/components/schemas/AgentMe' }, { $ref: '#/components/schemas/ContactMe' }, { $ref: '#/components/schemas/GroupContactMe' }]);
       expect(Object.keys((components.schemas['AgentMe'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['active', 'avatar', 'displayName', 'id', 'kind', 'memberships', 'platformAdmin', 'preferences', 'teamIds', 'tenant']); // ADR-0102 §8: avatar, preferences
       // Q7 (ADR-0030): the organization of an agent, never of a customer.
       expect(Object.keys((components.schemas['MeTenant'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['id', 'name', 'slug']);
       expect(Object.keys((components.schemas['ContactMe'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['displayName', 'id', 'kind', 'productId']);
+      expect(Object.keys((components.schemas['GroupContactMe'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['displayName', 'groupId', 'id', 'kind']);
     });
 
     it('never declares the e-mail or the subject at a provider in what an agent is', async () => {

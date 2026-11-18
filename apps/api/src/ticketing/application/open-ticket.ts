@@ -217,7 +217,9 @@ export class OpenTicket {
       if (savedMessage.isErr()) return savedMessage;
       if (attachmentIds.length > 0) {
         if (this.files === undefined) throw new Error('OpenTicket was wired without attachments');
-        const linked = await linkCustomerAttachments(this.files, attachmentIds, { messageId: firstMessageId, ticketId: ticket.id, contactId, productId });
+        // ADR-0116 §9: a group's widget uploads for the group, which names no product; a product's widget for its product.
+        const owner = entry === undefined ? { productId } : { groupId: entry.groupId };
+        const linked = await linkCustomerAttachments(this.files, attachmentIds, { messageId: firstMessageId, ticketId: ticket.id, contactId, ...owner });
         if (linked.isErr()) return linked;
       }
       return Ok({ ticketId: ticket.id, number: ticket.number });

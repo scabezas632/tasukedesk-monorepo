@@ -2,7 +2,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { checkMessageAttachments } from '../domain/attachment.js';
-import type { Attachment, AttachmentLimitsConfig } from '../domain/attachment.js';
+import type { Attachment, AttachmentLimitsConfig, CustomerMessageTarget } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import { AttachmentNotAvailableError, AttachmentNotFoundError, InvalidMessageMarkdownError, TooManyAttachmentsError } from '../domain/ticketing.errors.js';
 import type { AttachmentTooLargeError } from '../domain/ticketing.errors.js';
@@ -46,15 +46,16 @@ export async function linkAttachments(
 /**
  * ADR-0111 §1-§2: links the pending uploads `attachmentIds` of the contact `contactId` to their message `messageId`, PUBLIC and inbound, on the ticket
  * `ticketId` that received it (the one written on, or its follow-up), in the unit of work that saves the message. Each file must exist (else "not found") and
- * be a pending upload of THIS contact in THIS product that the scanner did not hold back (else "not available": nobody learns whose it is), and together they
+ * be a pending upload of THIS contact in THIS product (or through THIS group, ADR-0116 §9) that the scanner did not hold back (else "not available": nobody learns whose it is), and together they
  * keep within the inbound count and total of an e-mail.
  */
 export async function linkCustomerAttachments(
   files: MessageAttachments,
   attachmentIds: readonly string[],
-  target: { readonly messageId: string; readonly ticketId: string; readonly contactId: string; readonly productId: string },
+  target: CustomerMessageTarget & { readonly messageId: string },
 ): Promise<Result<readonly Attachment[], LinkAttachmentsError>> {
-  return linkEach(files, attachmentIds, 'INBOUND', (attachment) => attachment.linkToCustomerMessage(target.messageId, target));
+  const { messageId, ...by } = target;
+  return linkEach(files, attachmentIds, 'INBOUND', (attachment) => attachment.linkToCustomerMessage(messageId, by));
 }
 
 async function linkEach(

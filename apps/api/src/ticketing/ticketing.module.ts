@@ -510,9 +510,9 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     },
     {
       provide: OpenAttachment,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, attachments: AttachmentRepository, store: AttachmentStore, access: TicketAccessPolicy, escalatedTeams: EscalatedTeamsReader) =>
-        new OpenAttachment({ tickets, messages, attachments, store, access, escalatedTeams }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, TicketAccessPolicy, ESCALATED_TEAMS_READER],
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, attachments: AttachmentRepository, store: AttachmentStore, access: TicketAccessPolicy, escalatedTeams: EscalatedTeamsReader, groups: TicketGroupMembershipDirectory) =>
+        new OpenAttachment({ tickets, messages, attachments, store, access, escalatedTeams, groups }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, TicketAccessPolicy, ESCALATED_TEAMS_READER, GROUP_MEMBERSHIP_DIRECTORY],
     },
     AttachmentUploadInterceptor,
     // ADR-0072 §5, §7, §10: one count of the expirable files for the preview and the expiry, and the retention policy read from the installation context.
@@ -622,7 +622,8 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         sla: TicketSlaKeeper,
         attachments: AttachmentRepository,
         config: AttachmentsConfig,
-      ) => new AddCustomerMessage(tickets, messages, statuses, policy, uow, contexts, workflows, new NestAppLogger(AddCustomerMessage.name), { intake, numbers, contacts, scheduler }, sla, { attachments, limits: config.limits }),
+        groups: TicketGroupMembershipDirectory,
+      ) => new AddCustomerMessage(tickets, messages, statuses, policy, uow, contexts, workflows, new NestAppLogger(AddCustomerMessage.name), { intake, numbers, contacts, scheduler }, sla, { attachments, limits: config.limits }, groups),
       inject: [
         TICKET_REPOSITORY,
         MESSAGE_REPOSITORY,
@@ -638,6 +639,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         TicketSlaKeeper,
         ATTACHMENT_REPOSITORY,
         attachmentsConfig.KEY,
+        GROUP_MEMBERSHIP_DIRECTORY,
       ],
     },
     {
@@ -811,7 +813,11 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         }),
       inject: [TICKET_LIST_READER, TicketListFilters, TicketSlaReadout, TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, TEXT_TICKET_SEARCH, ATLAS_TICKET_SEARCH, CLOCK, { token: METRICS, optional: true }],
     },
-    { provide: ListMyTickets, useFactory: (reader: TicketListReader, statuses: StatusDirectory) => new ListMyTickets(reader, statuses), inject: [TICKET_LIST_READER, TICKET_STATUS_DIRECTORY] },
+    {
+      provide: ListMyTickets,
+      useFactory: (reader: TicketListReader, statuses: StatusDirectory, groups: TicketGroupMembershipDirectory) => new ListMyTickets(reader, statuses, groups),
+      inject: [TICKET_LIST_READER, TICKET_STATUS_DIRECTORY, GROUP_MEMBERSHIP_DIRECTORY],
+    },
     // Golden rule 6 and ADR-0053 §4: the real reader of the escalations context; ADR-0055 §6: the teams that read a ticket through an escalation.
     { provide: OPEN_ESCALATIONS_READER, useExisting: ESCALATION_TICKET_READER },
     // The escalations' ticket reader implements both `EscalatedTeamsReader` and `EscalatedTicketsReader` (B8: the history asks it by team).
@@ -965,8 +971,9 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         automationLimit: AutomationTicketLimitReader,
         settings: ReplySettingsDirectory,
         splits: TicketSplitsReader,
-      ) => new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck, new NestAppLogger(GetTicket.name), escalatedTeams, sla, contacts, automationLimit, settings, splits),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, CustomerChannelCheck, ESCALATED_TEAMS_READER, TicketSlaReadout, TICKET_CONTACT_DIRECTORY, TICKET_AUTOMATION_LIMIT_READER, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_SPLITS_READER],
+        groups: TicketGroupMembershipDirectory,
+      ) => new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck, new NestAppLogger(GetTicket.name), escalatedTeams, sla, contacts, automationLimit, settings, splits, groups),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, CustomerChannelCheck, ESCALATED_TEAMS_READER, TicketSlaReadout, TICKET_CONTACT_DIRECTORY, TICKET_AUTOMATION_LIMIT_READER, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_SPLITS_READER, GROUP_MEMBERSHIP_DIRECTORY],
     },
     {
       // ADR-0067 §4, §7: the history of a ticket, read with the rule of GetTicket and, for the facts of an escalation, the rule of the escalations of a ticket.

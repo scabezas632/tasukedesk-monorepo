@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeStatusDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryGroupMembershipDirectory } from '../../../../test/in-memory/in-memory-group-membership.directory.js';
 import { InMemoryTicketListReader } from '../../../../test/in-memory/in-memory-ticket-list.reader.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -34,6 +35,7 @@ describe('ListMyTickets (ADR-0035 section 6: a customer lists their own tickets)
   let reader: InMemoryTicketListReader;
   let list: ListMyTickets;
   let statuses: FakeStatusDirectory;
+  let groups: InMemoryGroupMembershipDirectory;
   const ids = new FakeIdGenerator();
   const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   let sequence = 0;
@@ -69,7 +71,8 @@ describe('ListMyTickets (ADR-0035 section 6: a customer lists their own tickets)
     reader = new InMemoryTicketListReader(tickets);
     statuses = new FakeStatusDirectory();
     statuses.setEscalationStatuses(PRODUCT, [ESCALATED]);
-    list = new ListMyTickets(reader, statuses);
+    groups = new InMemoryGroupMembershipDirectory();
+    list = new ListMyTickets(reader, statuses, groups);
   });
 
   it('answers them newest first as the customer reads a ticket (id, number, when it was opened) and where it came from', async () => {
@@ -180,5 +183,64 @@ describe('ListMyTickets (ADR-0035 section 6: a customer lists their own tickets)
     const asked = vi.spyOn(reader, 'pageOfContact');
     expectErr(await run(actor), TicketListNotAllowedError);
     expect(asked).not.toHaveBeenCalled();
+  });
+
+  // ADR-0116 §9: «Mis consultas» of a group's widget: the contact's tickets of every product that is a member of the group when the list is read, plus the ones that
+  // entered through the group even after their product left it, with the label of the alias they chose; never the product of a ticket.
+  describe('a customer of a group (ADR-0116 §9)', () => {
+    const GROUP = '00000000-0000-7000-8000-0000000000f1';
+    const OTHER_GROUP = '00000000-0000-7000-8000-0000000000f2';
+    const ALIAS = '00000000-0000-7000-8000-0000000000f3';
+    const THIRD_PRODUCT = '00000000-0000-7000-8000-0000000000dd';
+    const ofGroup: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, groupId: GROUP, companyScope: false };
+    const through = (groupId: string, productId: string, minutes: number) => seed({ minutes, productId, groupId, aliasId: ALIAS, aliasLabel: 'Algo no funciona' });
+
+    it('lists their tickets of every member product and the ones that entered through the group, newest first, with the alias label and never the product', async () => {
+      groups.add(GROUP, PRODUCT, OTHER_PRODUCT);
+      const ofMember = await seed({ minutes: 1 });
+      const ofOtherMember = await seed({ minutes: 2, productId: OTHER_PRODUCT });
+      const entered = await through(GROUP, THIRD_PRODUCT, 3); // its product is not (or no longer) a member
+      await seed({ minutes: 4, productId: THIRD_PRODUCT }); // a product outside the group, not through it
+      await through(OTHER_GROUP, THIRD_PRODUCT, 5); // another group's way in, in a product outside this group
+      await seed({ minutes: 6, contactId: OTHER_CONTACT }); // another customer's
+      const page = expectOk(await run(ofGroup));
+      expect(page.items.map((item) => item.id)).toEqual([entered, ofOtherMember, ofMember]);
+      expect(page.items[0]).toMatchObject({ aliasLabel: 'Algo no funciona' });
+      expect(page.items[1]).not.toHaveProperty('aliasLabel');
+      expect(JSON.stringify(page)).not.toMatch(new RegExp(`${PRODUCT}|${OTHER_PRODUCT}|${THIRD_PRODUCT}|productId|groupId|aliasId`));
+    });
+
+    it('reads the members when it lists: a product that left the group takes away its tickets, except the ones that entered through the group', async () => {
+      groups.add(GROUP, PRODUCT);
+      const before = await seed({ minutes: 1 });
+      const entered = await through(GROUP, PRODUCT, 2);
+      expect(expectOk(await run(ofGroup)).items.map((item) => item.id)).toEqual([entered, before]);
+      groups.remove(GROUP, PRODUCT);
+      expect(expectOk(await run(ofGroup)).items.map((item) => item.id)).toEqual([entered]);
+    });
+
+    it('reads OPEN for a ticket in a status only the escalations move it into, by the escalation statuses of its own product', async () => {
+      groups.add(GROUP, PRODUCT, OTHER_PRODUCT);
+      statuses.setEscalationStatuses(OTHER_PRODUCT, [STATUS]);
+      await seed({ minutes: 1, state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'ON_HOLD', workflowVersion: 1 } });
+      await seed({ minutes: 2, productId: OTHER_PRODUCT, state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'ON_HOLD', workflowVersion: 1 } });
+      expect(expectOk(await run(ofGroup)).items.map((item) => item.statusCategory)).toEqual(['OPEN', 'ON_HOLD']);
+    });
+
+    it('asks the store for the contact, the group and its members, and pages like a product customer\'s list', async () => {
+      groups.add(GROUP, PRODUCT);
+      const asked = vi.spyOn(reader, 'pageOfContact');
+      for (let minutes = 1; minutes <= 3; minutes += 1) await seed({ minutes });
+      const first = expectOk(await run(ofGroup, { limit: 2 }));
+      expect(asked.mock.calls[0]?.[0]).toEqual({ contactId: JANE, groupId: GROUP, memberProductIds: [PRODUCT], limit: 3 });
+      expect(first.items).toHaveLength(2);
+      expect(expectOk(await run(ofGroup, { limit: 2, cursor: first.nextCursor as string })).items).toHaveLength(1);
+    });
+
+    it('lists only the tickets that entered through the group when it has no members', async () => {
+      await seed({ minutes: 1 });
+      const entered = await through(GROUP, PRODUCT, 2);
+      expect(expectOk(await run(ofGroup)).items.map((item) => item.id)).toEqual([entered]);
+    });
   });
 });

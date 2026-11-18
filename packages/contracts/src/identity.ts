@@ -348,8 +348,23 @@ export const contactMeSchema = z
 export type ContactMe = z.infer<typeof contactMeSchema>;
 
 /**
- * `GET /v1/me` (ADR-0016): who is calling, told apart by `kind`: an agent (a Tasuke access token) or a customer (the token their product signed and its `product-key`). A route
- * of its own and not a widening of another one, so nothing that exists changes. An API key is neither: it is a 401.
+ * ADR-0116 §9: what a customer of a group's widget (`group-key`) reads of themselves at `GET /v1/me`: who they are and the group of their token, never a product
+ * of it. The same `kind` as a product's customer; the `groupId` in place of the `productId` tells them apart, so a client written before it never meets it.
  */
-export const meSchema = z.discriminatedUnion('kind', [agentMeSchema, contactMeSchema]).meta({ id: 'Me' });
+export const groupContactMeSchema = z
+  .object({
+    kind: z.literal('CONTACT'),
+    id,
+    displayName: z.string(),
+    groupId: id,
+  })
+  .meta({ id: 'GroupContactMe' });
+export type GroupContactMe = z.infer<typeof groupContactMeSchema>;
+
+/**
+ * `GET /v1/me` (ADR-0016): who is calling, told apart by `kind`: an agent (a Tasuke access token) or a customer (the token their product signed and its `product-key`, or
+ * their group's and its `group-key`, ADR-0116 §9: then by `groupId`). A route of its own and not a widening of another one, so nothing that exists changes. An API key is
+ * neither: it is a 401. An exclusive union (`oneOf`), not a discriminated one: both customers are `CONTACT`, and exactly one shape matches.
+ */
+export const meSchema = z.xor([agentMeSchema, contactMeSchema, groupContactMeSchema]).meta({ id: 'Me' });
 export type Me = z.infer<typeof meSchema>;

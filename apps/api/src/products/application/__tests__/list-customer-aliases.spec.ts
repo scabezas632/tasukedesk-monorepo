@@ -70,6 +70,18 @@ describe('ListCustomerAliases', () => {
     expect(expectOk(await list.execute({ actor: groupCustomer(group.id) })).items.map((alias) => alias.id)).toEqual([anomaly]);
   });
 
+  // The walk of the subtree reads archived topics too (`TopicTree.subtreeOf`), at every depth: an archived branch (a level-2 topic and its archived level-3 one;
+  // a parent is archived only after its children) is left out whole, keeping its active siblings.
+  it('leaves out an archived branch under the alias at every depth, keeping the active siblings', async () => {
+    const anomaly = add(helpDeskId, help['Anomalía en el sistema'], 'Algo no funciona');
+    expectOk(await world.groups.save(group));
+    await world.archiveTopic(help['Exportar'] ?? '');
+    await world.archiveTopic(help['Reportes'] ?? '');
+    const [alias] = expectOk(await list.execute({ actor: groupCustomer(group.id) })).items;
+    expect(alias?.id).toBe(anomaly);
+    expect(alias?.topics.map((topic) => topic.name)).toEqual(['Anomalía en el sistema', 'Academia']);
+  });
+
   it('answers none for a group without aliases and for a group that no longer exists', async () => {
     expect(expectOk(await list.execute({ actor: groupCustomer(group.id) })).items).toEqual([]);
     expect(expectOk(await list.execute({ actor: groupCustomer(GHOST_ID) })).items).toEqual([]);

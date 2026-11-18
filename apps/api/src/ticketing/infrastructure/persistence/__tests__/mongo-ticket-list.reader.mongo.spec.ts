@@ -541,7 +541,9 @@ describe('MongoTicketListReader', () => {
   // customer's tickets in order and stops at the limit: never a scan and never a sort of what it found.
   describe('my tickets: the query of the customer is answered by an index, in order, and reads what a customer may see', () => {
     const CONTACT_ID = '00000000-0000-7000-8000-0000000000c9';
-    const plan = async (criteria: Omit<ContactTicketListCriteria, 'limit'>): Promise<{ text: string; examined: number; returned: number }> => {
+    /** The criteria of a page without its size, for either kind of customer (a product's or a group's, ADR-0116 §9). */
+    type PageQuery = ContactTicketListCriteria extends infer C ? (C extends unknown ? Omit<C, 'limit'> : never) : never;
+    const plan = async (criteria: PageQuery): Promise<{ text: string; examined: number; returned: number }> => {
       const filter = contactTicketListFilter({ ...criteria, limit: 25 });
       expect(filter).toBeDefined();
       const explained = (await tickets.collection.find({ ...filter, tenantId: toBinary(TEST_TENANT_ID) }, { projection: CUSTOMER_TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORT, limit: 26 }).explain('executionStats')) as {
@@ -551,7 +553,7 @@ describe('MongoTicketListReader', () => {
       return { text: JSON.stringify(explained.queryPlanner.winningPlan), examined: explained.executionStats.totalDocsExamined, returned: explained.executionStats.nReturned };
     };
 
-    it.each<[string, Omit<ContactTicketListCriteria, 'limit'>]>([
+    it.each<[string, PageQuery]>([
       ['the first page', { contactId: CONTACT_ID, productId: PRODUCT_A }],
       ['the second page', { contactId: CONTACT_ID, productId: PRODUCT_A, after: { createdAt: new Date('2026-06-01T12:30:00.000Z'), id: '00000000-0000-7000-8000-000000000100' } }],
     ])('%s: an index scan, no collection scan and no sort stage, and it reads only the customer\'s tickets', async (_, criteria) => {
@@ -563,6 +565,17 @@ describe('MongoTicketListReader', () => {
       expect(text).toContain('tenantId_1_contactId_1_productId_1_createdAt_-1__id_-1');
       // The plan is not just shaped like an index scan: it is the one that reads little. Only the customer's tickets of this product are read, all of them returned.
       expect([examined, returned]).toEqual([PLAN_CONTACT_TICKETS, PLAN_CONTACT_TICKETS]);
+    });
+
+    // ADR-0116 §9: a group's customer reaches several products and the tickets that entered through the group: the contact's own index, in the order of the page.
+    it('a group\'s customer: an index scan on the contact in order, no collection scan and no sort stage, reading only the customer\'s tickets', async () => {
+      await seedForPlans();
+      const { text, examined, returned } = await plan({ contactId: CONTACT_ID, groupId: '00000000-0000-7000-8000-0000000000f1', memberProductIds: [PRODUCT_A, PRODUCT_B] });
+      expect(text).toContain('IXSCAN');
+      expect(text).not.toContain('COLLSCAN');
+      expect(text).not.toContain('"stage":"SORT"');
+      expect(text).toContain('tenantId_1_contactId_1_createdAt_-1__id_-1');
+      expect([examined, returned]).toEqual([PLAN_CONTACT_TICKETS + 2, PLAN_CONTACT_TICKETS + 2]); // their 5 of product A and 2 of product B
     });
 
     it('answers no query at all for a contact, a product or a cursor that is not an id', () => {
@@ -599,7 +612,7 @@ describe('MongoTicketListReader', () => {
       const rows = await reader.pageOfContact({ contactId: CONTACT_ID, productId: PRODUCT_A, limit: 5 });
       expect(rows).toHaveLength(1);
       expect(asked.mock.calls[0]?.[1]).toMatchObject({ projection: CUSTOMER_TICKET_LIST_PROJECTION });
-      expect(Object.keys(CUSTOMER_TICKET_LIST_PROJECTION).sort()).toEqual(['createdAt', 'number', 'origin', 'pii.excerpt', 'pii.originalSubject', 'solvedAt', 'statusCategory', 'statusId']); // ADR-0043, never `pii.subject`; the status id only for the use case's label rule (ADR-0053 §7); the solved date (ADR-0107 §15)
+      expect(Object.keys(CUSTOMER_TICKET_LIST_PROJECTION).sort()).toEqual(['aliasLabel', 'createdAt', 'number', 'origin', 'pii.excerpt', 'pii.originalSubject', 'productId', 'solvedAt', 'statusCategory', 'statusId']); // ADR-0043, never `pii.subject`; the status id and the product only for the use case's label rule (ADR-0053 §7); the solved date (ADR-0107 §15); the alias label (ADR-0116 §8)
       expect(JSON.stringify(rows)).not.toMatch(new RegExp(`${SECRET_EMAIL}|Jane|messageCount`)); // the status id is read for the label rule and dropped by ListMyTickets (ADR-0053 §7)
     });
 

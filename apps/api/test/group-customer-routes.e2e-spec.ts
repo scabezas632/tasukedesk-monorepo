@@ -1,44 +1,75 @@
 import { describe, expect, it } from 'vitest';
-import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
-import { SECRET_BODY, ticketingWorld } from './support/ticketing-world.js';
+import { expectOk } from './support/result.js';
+import { admin, SECRET_BODY, ticketingWorld } from './support/ticketing-world.js';
+import { RemoveProductGroupMember } from '../src/products/application/product-group-members.js';
 
 /**
- * ADR-0116 §9: a customer of a product group's widget authenticates (the group's token and `group-key`) and opens a ticket through an alias; «Mis consultas» of the
- * group and what `GET /v1/me` tells it come later. Until then those routes answer it explicitly, and never as a customer of a product: nothing is listed, shown
- * or uploaded for it.
+ * ADR-0116 §9: a customer of a product group's widget (the group's token and `group-key`) opens a ticket through an alias and, in «Mis consultas», lists, reads
+ * and writes on their own tickets of every product that is a member of the group now, plus the ones that entered through the group even after their product left
+ * it. They upload for the group, and `GET /v1/me` tells them the group of their token, never a product of it.
  */
 describe('the customer routes for a customer of a product group (ADR-0116 §9)', () => {
   const w = ticketingWorld();
+  type Row = { id: string; aliasLabel?: string };
+  const listed = async (groupId: string): Promise<Row[]> => ((await w.as(w.http.get('/v1/me/tickets'), await w.groupCustomer(groupId)).expect(200)).body as { items: Row[] }).items;
 
-  it('opens a ticket through an alias, and lists none yet: 403', async () => {
+  it('lists the ticket opened through an alias with the label the customer chose, and never its product', async () => {
     const group = await w.group();
-    const { aliasId } = await w.groupAlias(group, w.productA, 'Anomalía en el sistema');
-    await w.as(w.http.post('/v1/tickets'), await w.groupCustomer(group)).send({ body: SECRET_BODY, aliasId }).expect(201);
-    const listed = await w.as(w.http.get('/v1/me/tickets'), await w.groupCustomer(group)).expect(403);
-    expect(w.problem(listed)).toMatchObject({ code: 'TICKET_LIST_NOT_ALLOWED' });
-    expect(await w.count('tickets')).toBe(1);
+    const { aliasId } = await w.groupAlias(group, w.productA, 'Anomalía en el sistema', 'Algo no funciona');
+    const opened = await w.as(w.http.post('/v1/tickets'), await w.groupCustomer(group)).send({ body: SECRET_BODY, aliasId }).expect(201);
+    const res = await w.as(w.http.get('/v1/me/tickets'), await w.groupCustomer(group)).expect(200);
+    expect((res.body as { items: Row[] }).items).toEqual([expect.objectContaining({ id: (opened.body as { id: string }).id, aliasLabel: 'Algo no funciona' })]);
+    expect(JSON.stringify(res.body)).not.toMatch(new RegExp(`${w.productA}|${group}|${aliasId}`));
   });
 
-  it('sees no ticket, not even one of the same contact opened through a product\'s widget: 404', async () => {
+  it('reads and writes on the same contact\'s ticket of a member product, opened through the product\'s widget; another group sees nothing of it', async () => {
     const opened = await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201);
     const ticketId = (opened.body as { id: string }).id;
-    const group = await w.group();
-    await w.as(w.http.get(`/v1/tickets/${ticketId}`), await w.groupCustomer(group)).expect(404);
-    await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.groupCustomer(group)).send({ body: SECRET_BODY }).expect(404);
+    const [group, other] = [await w.group(), await w.group()];
+    await w.groupAlias(group, w.productA, 'Anomalía en el sistema');
+    await w.groupAlias(other, w.productB, 'Facturación');
+    const read = await w.as(w.http.get(`/v1/tickets/${ticketId}`), await w.groupCustomer(group)).expect(200);
+    expect(read.body).toMatchObject({ viewer: 'CONTACT', id: ticketId });
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.groupCustomer(group)).send({ body: 'Any news?' }).expect(201);
+    expect((await listed(group)).map((row) => row.id)).toEqual([ticketId]);
+    // A group without product A: nothing of the ticket, not even that it exists.
+    await w.as(w.http.get(`/v1/tickets/${ticketId}`), await w.groupCustomer(other)).expect(404);
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.groupCustomer(other)).send({ body: SECRET_BODY }).expect(404);
+    expect(await listed(other)).toEqual([]);
+    // Another customer of the same group: not theirs.
+    await w.as(w.http.get(`/v1/tickets/${ticketId}`), await w.groupCustomer(group, { sub: 'user-8', email: 'other@acme.example.com' })).expect(404);
   });
 
-  it('uploads no file: 403', async () => {
+  it('keeps the tickets that entered through the group once their product leaves it, and hides the others of that product', async () => {
     const group = await w.group();
-    const res = await w.as(w.http.post('/v1/me/attachments'), await w.groupCustomer(group)).attach('file', Buffer.from('hello'), { filename: 'hello.txt', contentType: 'text/plain' }).expect(403);
-    expect(w.problem(res)).toMatchObject({ code: 'ATTACHMENT_UPLOAD_NOT_ALLOWED' });
+    const { aliasId } = await w.groupAlias(group, w.productA, 'Anomalía en el sistema');
+    const entered = ((await w.as(w.http.post('/v1/tickets'), await w.groupCustomer(group)).send({ body: SECRET_BODY, aliasId }).expect(201)).body as { id: string }).id;
+    const elsewhere = ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+    expect((await listed(group)).map((row) => row.id).sort()).toEqual([entered, elsewhere].sort());
+    expectOk(await w.app.get(RemoveProductGroupMember).execute({ actor: admin, groupId: group, productId: w.productA }));
+    expect((await listed(group)).map((row) => row.id)).toEqual([entered]);
+    await w.as(w.http.get(`/v1/tickets/${entered}`), await w.groupCustomer(group)).expect(200);
+    await w.as(w.http.get(`/v1/tickets/${elsewhere}`), await w.groupCustomer(group)).expect(404);
   });
 
-  // The 401 comes from the group branch, after the customer guard authenticated the group's customer (their contact now holds the group identity): not from the agent
-  // guard, and not from a customer authentication that failed (whose code is CUSTOMER_AUTHENTICATION_FAILED).
-  it('is never taken for an agent on the routes agents share: GET /v1/me authenticates the group customer, then answers the generic 401', async () => {
+  it('uploads a file for the group and sends it with the first message of a ticket opened through an alias', async () => {
     const group = await w.group();
-    const res = await w.as(w.http.get('/v1/me'), await w.groupCustomer(group)).expect(401);
-    expect(w.problem(res)).toMatchObject({ code: 'AUTHENTICATION_FAILED' });
-    expect(await w.count('contacts', { 'groupIdentities.groupId': toBinary(group) })).toBe(1);
+    const { aliasId } = await w.groupAlias(group, w.productA, 'Anomalía en el sistema');
+    const uploaded = await w.as(w.http.post('/v1/me/attachments'), await w.groupCustomer(group)).attach('file', Buffer.from('hello'), { filename: 'hello.txt', contentType: 'text/plain' }).expect(201);
+    const attachmentId = (uploaded.body as { id: string }).id;
+    // A product's widget does not take the group's upload: one answer for every file that is not the caller's.
+    const viaProduct = await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY, attachmentIds: [attachmentId] }).expect(409);
+    expect(w.problem(viaProduct).code).toBe('ATTACHMENT_NOT_AVAILABLE');
+    const opened = await w.as(w.http.post('/v1/tickets'), await w.groupCustomer(group)).send({ body: SECRET_BODY, aliasId, attachmentIds: [attachmentId] }).expect(201);
+    expect(await w.count('attachments', { state: 'LINKED' })).toBe(1);
+    expect((opened.body as { id: string }).id).toEqual(expect.any(String));
+  });
+
+  it('tells the customer of a group who they are and the group of their token on GET /v1/me, never a product', async () => {
+    const group = await w.group();
+    await w.groupAlias(group, w.productA, 'Anomalía en el sistema');
+    const res = await w.as(w.http.get('/v1/me'), await w.groupCustomer(group)).expect(200);
+    expect(res.body).toEqual({ kind: 'CONTACT', id: expect.any(String), displayName: expect.any(String), groupId: group });
+    expect(JSON.stringify(res.body)).not.toContain(w.productA);
   });
 });

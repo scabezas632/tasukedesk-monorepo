@@ -269,7 +269,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/public/satisfaction-surveys/{token}': () => [probe('anonymous', 'GET', '/v1/public/satisfaction-surveys/not-a-valid-token', 200)],
   'POST /v1/public/satisfaction-surveys/{token}': () => [probe('anonymous', 'POST', '/v1/public/satisfaction-surveys/not-a-valid-token', 200, { rating: 1 })],
   // The caller's own views.
-  'GET /v1/me': () => [ownRows(probe('attacker', 'GET', '/v1/me', 200)), probe('customer', 'GET', '/v1/me', 200)],
+  'GET /v1/me': () => [ownRows(probe('attacker', 'GET', '/v1/me', 200)), probe('customer', 'GET', '/v1/me', 200), probe('groupCustomer', 'GET', '/v1/me', 200)], // ADR-0116 §9: A's group
   // ADR-0102 §8: the agent's own profile acts on the caller's own agent only; B's agents are named by the avatar routes, and are not found from A.
   'GET /v1/me/profile': () => [probe('attacker', 'GET', '/v1/me/profile', 200)],
   'PUT /v1/me/avatar': () => [probe('attacker', 'PUT', '/v1/me/avatar', 422)], // no file: INVALID_AVATAR_IMAGE
@@ -281,12 +281,12 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/me/identities/link/callback': () => [probe('attacker', 'POST', '/v1/me/identities/link/callback', 422, { state: 'b-state', code: 'b-code' })],
   'GET /v1/agents/{id}/avatar': (_, b) => [probe('attacker', 'GET', `/v1/agents/${b.bossId}/avatar?size=64&v=1`, NOT_FOUND)],
   'DELETE /v1/agents/{id}/avatar': (_, b) => [probe('attacker', 'DELETE', `/v1/agents/${b.bossId}/avatar`, NOT_FOUND, { reason: 'OTHER' })],
-  'GET /v1/me/tickets': () => [probe('customer', 'GET', '/v1/me/tickets', 200)],
+  'GET /v1/me/tickets': () => [probe('customer', 'GET', '/v1/me/tickets', 200), probe('groupCustomer', 'GET', '/v1/me/tickets', 200)], // ADR-0116 §9: A's group lists A's tickets only
   'GET /v1/me/topics': () => [probe('customer', 'GET', '/v1/me/topics', 200)],
   // ADR-0116 §9: A's group answers its own aliases only; a product's widget is the generic 401.
   'GET /v1/me/aliases': () => [probe('groupCustomer', 'GET', '/v1/me/aliases', 200), probe('customer', 'GET', '/v1/me/aliases', 401)],
   // ADR-0111 §1: a customer's pending upload is their own, in their product; a request without a file stores nothing anywhere (INVALID_ATTACHMENT).
-  'POST /v1/me/attachments': () => [probe('customer', 'POST', '/v1/me/attachments', 422, {})],
+  'POST /v1/me/attachments': () => [probe('customer', 'POST', '/v1/me/attachments', 422, {}), probe('groupCustomer', 'POST', '/v1/me/attachments', 422, {})],
   // ADR-0107 §18: public by the product-key: A's customer headers name A's product, whose appearance it reads; without a key nothing is found.
   'GET /v1/widget/appearance': () => [probe('customer', 'GET', '/v1/widget/appearance', 200), probe('anonymous', 'GET', '/v1/widget/appearance', NOT_FOUND)],
   // ADR-0107 §21: public by the product in the path; a reference that is not the product's current logo is the same 404, B's product included.
@@ -584,7 +584,11 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/escalations/{id}/notes': (_, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/notes`, NOT_FOUND, { body: 'Hijack' })],
   'POST /v1/escalations/{id}/tickets': (a, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/tickets`, NOT_FOUND, { ticketId: a.ticketId })],
   'DELETE /v1/escalations/{id}/tickets/{ticketId}': (_, b) => [probe('attacker', 'DELETE', `/v1/escalations/${b.escalationId}/tickets/${b.ticketId}`, NOT_FOUND)],
-  'GET /v1/tickets/{id}': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}`, NOT_FOUND), probe('customer', 'GET', `/v1/tickets/${b.ticketId}`, NOT_FOUND)],
+  'GET /v1/tickets/{id}': (_, b) => [
+    probe('attacker', 'GET', `/v1/tickets/${b.ticketId}`, NOT_FOUND),
+    probe('customer', 'GET', `/v1/tickets/${b.ticketId}`, NOT_FOUND),
+    probe('groupCustomer', 'GET', `/v1/tickets/${b.ticketId}`, NOT_FOUND), // ADR-0116 §9: B's ticket is in no group of A
+  ],
   // ADR-0067 §7: the history of B's ticket is B's; the attacker's forged role in B's product never reaches it.
   'GET /v1/tickets/{id}/activity': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/activity`, NOT_FOUND)],
   'GET /v1/tickets/{ticketId}/time-in-status': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/time-in-status`, NOT_FOUND)],
@@ -598,7 +602,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   ],
   'GET /v1/tickets/{id}/customer-open-tickets': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/customer-open-tickets`, NOT_FOUND)],
   'POST /v1/tickets/{id}/discard': (_, b) => [probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/discard`, NOT_FOUND, { reason: 'SPAM' })],
-  'POST /v1/tickets/{id}/messages': (_, b) => [probe('customer', 'POST', `/v1/tickets/${b.ticketId}/messages`, NOT_FOUND, { body: 'Hijack' })],
+  'POST /v1/tickets/{id}/messages': (_, b) => [probe('customer', 'POST', `/v1/tickets/${b.ticketId}/messages`, NOT_FOUND, { body: 'Hijack' }), probe('groupCustomer', 'POST', `/v1/tickets/${b.ticketId}/messages`, NOT_FOUND, { body: 'Hijack' })],
   // ADR-0095: B's ticket names nothing in A, and B's product is no destination of A (the problem never repeats its id).
   'POST /v1/tickets/{id}/product-move': (a, b) => [
     probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/product-move`, NOT_FOUND, { productId: a.productId, reason: 'Hijack' }),
@@ -612,6 +616,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/tickets/{id}/attachments/{attachmentId}': (a, b) => [
     probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/attachments/${b.messageId}`, NOT_FOUND),
     probe('customer', 'GET', `/v1/tickets/${b.ticketId}/attachments/${b.messageId}`, NOT_FOUND),
+    probe('groupCustomer', 'GET', `/v1/tickets/${b.ticketId}/attachments/${b.messageId}`, NOT_FOUND),
     probe('attacker', 'GET', `/v1/tickets/${a.ticketId}/attachments/${b.messageId}`, NOT_FOUND),
   ],
   'POST /v1/tickets/{id}/attachments': (_, b) => [probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/attachments`, NOT_FOUND, {})],

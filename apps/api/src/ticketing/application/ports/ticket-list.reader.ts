@@ -140,12 +140,17 @@ export interface TicketListRow extends Partial<ImportedSource> {
  * Which tickets a customer lists (ADR-0035 section 6): their own, in the product of their token. Both come from the actor and are part of the QUERY: a company
  * scope does not widen it, a cursor of one's own cannot, and no filter of an agent applies (the status of a ticket is not the customer's to see: conflict C14).
  */
-export interface ContactTicketListCriteria {
+interface ContactTicketListPage {
   readonly contactId: string;
-  readonly productId: string;
   readonly after?: TicketCursor;
   readonly limit: number;
 }
+
+/**
+ * Whose tickets a customer lists: the contact's in the product of their token, or (ADR-0116 §9) for a customer of a group's widget the contact's in every product
+ * that is a member of the group now (`memberProductIds`, read by the use case) plus the ones that entered through the group (`groupId`).
+ */
+export type ContactTicketListCriteria = ContactTicketListPage & ({ readonly productId: string } | { readonly groupId: string; readonly memberProductIds: readonly string[] });
 
 /** Where a ticket came from, by the id of the ticket only: the customer needs to know which conversation it continues, not which message of it was split. */
 export interface CustomerTicketOrigin {
@@ -170,15 +175,20 @@ export interface CustomerTicketRow {
   readonly statusCategory: StatusCategory;
   /** When the ticket last entered a SOLVED-category status (ADR-0107 §15), present only while it is SOLVED. */
   readonly solvedAt?: Date;
+  /** ADR-0116 §8: the label of the alias the customer chose when the ticket entered through a group, as the ticket stored it; absent for every other ticket. */
+  readonly aliasLabel?: string;
 }
 
 /**
  * A customer's row as the store reads it: the row, with the origin as stored (the use case drops the one the customer is not told, ADR-0115 §4), and the id of the
  * ticket's status, which the use case needs for the label rule (ADR-0053 §7) and never hands over.
  */
-export interface CustomerTicketListRow extends Omit<CustomerTicketRow, 'origin'> {
+export interface CustomerTicketListRow extends Omit<CustomerTicketRow, 'origin' | 'aliasLabel'> {
   readonly origin: { readonly kind: TicketOriginKind; readonly ticketId: string } | null;
   readonly statusId: string;
+  /** The ticket's product, for the escalation statuses of that product (ADR-0053 §7); never handed over (a group's customer is never told it, ADR-0116 §9). */
+  readonly productId: string;
+  readonly aliasLabel: string | null;
 }
 
 /**
@@ -213,7 +223,8 @@ export interface TicketListReader {
   /**
    * The same pages for the customer: their own tickets in the product of their token, in a workflow (a discarded ticket is in no list, ADR-0024, and one in
    * triage has no product), newest first, as `CustomerTicketRow`s. The contact and the product are the query's, so the tickets of another customer, or of the
-   * same customer in another product, are never read. An id that is not an id answers nothing.
+   * same customer in another product, are never read. For a group's customer (ADR-0116 §9), the member products and the group are the query's instead. An id
+   * that is not an id answers nothing.
    */
   pageOfContact(criteria: ContactTicketListCriteria): Promise<readonly CustomerTicketListRow[]>;
   /** How many open tickets the contact has in the product besides the one named (ADR-0041), among the ones the scope lets through. A value that is not an id counts nothing. */

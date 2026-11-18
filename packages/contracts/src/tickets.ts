@@ -798,7 +798,17 @@ const customerOrigin = z.object({ kind: z.enum(['FOLLOW_UP', 'SPLIT', 'MOVE']), 
  * how many internal notes there are or when one was added. A response schema is an allowlist, so a key that is not declared never leaves.
  */
 export const customerTicketListItemSchema = z
-  .object({ id, number: z.string(), createdAt: instant, origin: customerOrigin.nullable(), subject: customerSubject, statusCategory, solvedAt })
+  .object({
+    id,
+    number: z.string(),
+    createdAt: instant,
+    origin: customerOrigin.nullable(),
+    subject: customerSubject,
+    statusCategory,
+    solvedAt,
+    /** ADR-0116 §8-§9: the label of the alias the customer chose, on a ticket that entered through a group (as the ticket stored it); absent on every other ticket. */
+    aliasLabel: z.string().optional(),
+  })
   .meta({ id: 'CustomerTicketListItem' });
 export type CustomerTicketListItem = z.infer<typeof customerTicketListItemSchema>;
 

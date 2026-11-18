@@ -393,7 +393,6 @@ export class ProductNotAcceptingTicketsError extends DomainError {
   }
 }
 
-/** A topic of a ticket is an ACTIVE topic of its product (ADR-0020, ADR-0027). */
 /**
  * ADR-0116 §9: the alias a ticket is opened through is one the customer's group offers now. Another group's, a removed or unknown one, one not offered (its product
  * inactive, its topic archived, §10), and any alias sent through a product's widget or with an API key, which offer none. 422; the detail never names the alias.
@@ -405,6 +404,7 @@ export class AliasNotAvailableError extends DomainError {
   }
 }
 
+/** A topic of a ticket is an ACTIVE topic of its product (ADR-0020, ADR-0027). */
 export class TopicNotAvailableError extends DomainError {
   readonly code = 'TOPIC_NOT_AVAILABLE';
   constructor() {
