@@ -33,6 +33,7 @@ export type {
 export { TasukeApiError, TasukeNetworkError, toApiError, widgetContrastBreaksOf, widgetContrastViolationsOf } from './errors.js';
 export { CUSTOMER_ATTACHMENT_RULES, customerAttachmentExtensionOf } from './customer-attachments.js';
 export type { FieldProblem, TasukeApiErrorInit } from './errors.js';
+export { GROUP_KEY_HEADER, PRODUCT_KEY_HEADER } from './http/client-context.js';
 export type { TasukeAuth, TasukeClientOptions } from './http/client-context.js';
 export { TagColor } from './generated/models.js';
 export type * from './generated/models.js';

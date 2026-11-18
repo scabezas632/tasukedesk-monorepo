@@ -143,6 +143,32 @@ describe('createClient', () => {
     });
   });
 
+  // ADR-0116 §2: a product group's widget names its group instead, in the `group-key` header; the two keys never travel together.
+  describe('groupKey (the widget of a product group)', () => {
+    const group = (fetchMock: FetchMock) => createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken: () => 'tok-1' }, groupKey: 'acme-group', fetch: fetchMock });
+
+    it('sends it in the group-key header on every call, with the bearer token and no product-key', async () => {
+      const fetchMock = mockFetch();
+      await group(fetchMock).healthLive();
+      const { headers } = lastCall(fetchMock);
+      expect([headers.get('group-key'), headers.get('authorization'), headers.has('product-key')]).toEqual(['acme-group', 'Bearer tok-1', false]);
+    });
+
+    it('keeps a group-key or a product-key the call sets for itself, and never adds the other', async () => {
+      const fetchMock = mockFetch();
+      await group(fetchMock).healthLive({ headers: { 'product-key': 'one-product' } });
+      expect([lastCall(fetchMock).headers.get('product-key'), lastCall(fetchMock).headers.has('group-key')]).toEqual(['one-product', false]);
+      await group(fetchMock).healthLive({ headers: { 'group-key': 'other-group' } });
+      expect(lastCall(fetchMock).headers.get('group-key')).toBe('other-group');
+    });
+
+    it('is refused together with a productKey, with an API key, or blank', () => {
+      expect(() => createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken: () => 't' }, productKey: 'p', groupKey: 'g' })).toThrow(/groupKey/);
+      expect(() => createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'apiKey', key: 'k' }, groupKey: 'g' })).toThrow(/bearer/);
+      for (const groupKey of ['', '   ']) expect(() => createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken: () => 't' }, groupKey })).toThrow(/groupKey/);
+    });
+  });
+
   describe('apiKey auth', () => {
     it('sends the key in the X-API-Key header and no Authorization header', async () => {
       const fetchMock = mockFetch();

@@ -73,6 +73,19 @@ describe('widgetAppearanceLoad (GET /v1/widget/appearance)', () => {
     await expect(widget(fetchAnswering(fresh)).widgetAppearanceLoad({ productKey: '  ' })).rejects.toThrow(TypeError);
   });
 
+  it('sends the client\'s group-key instead for a product group\'s widget (ADR-0116 §5), or the one given for the call', async () => {
+    const fetchMock = fetchAnswering(fresh);
+    const client = createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken: () => 't' }, groupKey: 'acme-group', fetch: fetchMock });
+    await client.widgetAppearanceLoad();
+    expect([headersOf(fetchMock).get('group-key'), headersOf(fetchMock).has('product-key')]).toEqual(['acme-group', false]);
+    await widget(fetchMock).widgetAppearanceLoad({ groupKey: 'other-group' });
+    expect([headersOf(fetchMock).get('group-key'), headersOf(fetchMock).has('product-key')]).toEqual(['other-group', false]);
+  });
+
+  it('refuses a call that names both a product-key and a group-key', async () => {
+    await expect(widget(fetchAnswering(fresh)).widgetAppearanceLoad({ productKey: 'p', groupKey: 'g' })).rejects.toThrow(TypeError);
+  });
+
   it('turns a problem into a TasukeApiError, like every call', async () => {
     const problem = { type: 'https://errors.example.com/product-not-found', title: 'Product not found', status: 404, code: 'PRODUCT_NOT_FOUND', detail: 'Product for this product-key does not exist' };
     const fetchMock = fetchAnswering(() => new Response(JSON.stringify(problem), { status: 404, headers: { 'content-type': 'application/problem+json' } }));

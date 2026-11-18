@@ -109,6 +109,9 @@ export const es = {
     noTopic: 'Sin tema',
     onlyTopic: 'Solo «{name}»',
     topicHint: 'Elige el más cercano a tu consulta.',
+    /** ADR-0116 §6: the first selector of a product group's widget, its aliases; required. */
+    chooseAlias: 'Elige un tema',
+    emptyAlias: 'Elige el tema de tu consulta.',
     message: 'Mensaje',
     messageHint: 'Cuéntanos qué pasó y qué esperabas que pasara.',
     submit: 'Enviar consulta',
@@ -149,6 +152,8 @@ export const es = {
   errors: {
     title: 'No pudimos completar esto',
     CONFIG: 'El soporte de esta página no está configurado. Avísale a quien administra el sitio.',
+    /** ADR-0116 §2: `product-key` and `group-key` together; nothing is sent. */
+    CONFLICTING_KEYS: 'El soporte de esta página está mal configurado: tiene una clave de producto y una de grupo a la vez. Avísale a quien administra el sitio.',
     CUSTOMER_AUTHENTICATION_FAILED: 'No pudimos confirmar tu sesión. Vuelve a ingresar al sitio e inténtalo otra vez.',
     CUSTOMER_IDENTITY_UNAVAILABLE: 'No pudimos confirmar tu sesión en este momento. Inténtalo en unos minutos.',
     TICKET_NOT_FOUND: 'No encontramos esta consulta. Puede que el enlace sea de otra cuenta.',
@@ -157,6 +162,7 @@ export const es = {
     CONVERSATION_MOVED: 'Esta consulta pasó a otro equipo de soporte y ya no recibe mensajes. Tu texto sigue aquí: envíalo desde el producto que corresponde.',
     PRODUCT_NOT_ACCEPTING_TICKETS: 'Por ahora no recibimos consultas nuevas por aquí.',
     VALIDATION_FAILED: 'Revisa lo que escribiste e inténtalo otra vez.',
+    TOPIC_NOT_AVAILABLE: 'Ese tema ya no está disponible. Elige otro.',
     RATE_LIMITED: 'Enviaste muchas solicitudes seguidas. Espera un momento e inténtalo otra vez.',
     ATTACHMENT_UNAVAILABLE: 'Este archivo ya no está disponible.',
     ATTACHMENTS_LIMIT: 'Los archivos superan lo que podemos recibir en un mensaje. Quita alguno e inténtalo otra vez.',
@@ -269,6 +275,8 @@ export const en: Catalog<typeof es> = {
     noTopic: 'No topic',
     onlyTopic: 'Only “{name}”',
     topicHint: 'Choose the closest to your request.',
+    chooseAlias: 'Choose a topic',
+    emptyAlias: 'Choose the topic of your request.',
     message: 'Message',
     messageHint: 'Tell us what happened and what you expected to happen.',
     submit: 'Send request',
@@ -308,6 +316,7 @@ export const en: Catalog<typeof es> = {
   errors: {
     title: 'We could not complete this',
     CONFIG: 'Support is not set up on this page. Please tell whoever runs the site.',
+    CONFLICTING_KEYS: 'Support is set up wrongly on this page: it has both a product key and a group key. Please tell whoever runs the site.',
     CUSTOMER_AUTHENTICATION_FAILED: 'We could not confirm your session. Sign in to the site again and retry.',
     CUSTOMER_IDENTITY_UNAVAILABLE: 'We cannot confirm your session right now. Try again in a few minutes.',
     TICKET_NOT_FOUND: 'We could not find this request. The link may belong to another account.',
@@ -315,6 +324,7 @@ export const en: Catalog<typeof es> = {
     CONVERSATION_MOVED: 'This request moved to another support team and no longer takes messages. Your text is still here: send it from the product it belongs to.',
     PRODUCT_NOT_ACCEPTING_TICKETS: 'We are not taking new requests here for now.',
     VALIDATION_FAILED: 'Check what you wrote and try again.',
+    TOPIC_NOT_AVAILABLE: 'That topic is no longer available. Choose another.',
     RATE_LIMITED: 'You sent many requests in a row. Wait a moment and try again.',
     ATTACHMENT_UNAVAILABLE: 'This file is no longer available.',
     ATTACHMENTS_LIMIT: 'The files are more than we can take in one message. Remove one and try again.',

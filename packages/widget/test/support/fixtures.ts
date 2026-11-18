@@ -20,6 +20,8 @@ export interface HostOptions {
   readonly font?: string;
   /** The value of the `variant` attribute of the launcher (`case` or `chat`); left out, no attribute. */
   readonly variant?: string;
+  /** `group`: the fake's product group, mounted with `group-key` (ADR-0116 §2); `both`: a product key and a group key at once. Left out, the product. */
+  readonly key?: 'group' | 'both';
   /** The real API of the stack (W5e) and the product to talk to, across origins; left out, the fake of the host, on its own origin. */
   readonly api?: { readonly url: string; readonly productId: string };
 }
@@ -70,6 +72,7 @@ export const test = base.extend<{ host: WidgetHost }, { realStack: RealStack }>(
         if (options.colorTheme !== undefined) query.set('colorTheme', options.colorTheme);
         if (options.font !== undefined) query.set('font', options.font);
         if (options.variant !== undefined) query.set('variant', options.variant);
+        if (options.key !== undefined) query.set('key', options.key);
         if (options.api !== undefined) {
           query.set('api', options.api.url);
           query.set('product', options.api.productId);

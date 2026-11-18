@@ -1,23 +1,32 @@
-import { createClient, TasukeApiError, TasukeNetworkError, toApiError } from '@tasuke/sdk';
-import type { Attachment, CustomerMessageCreated, CustomerTicketList, CustomerTicketView, CustomerTopicList, TasukeClient, TicketOpened } from '@tasuke/sdk';
+import { createClient, GROUP_KEY_HEADER, PRODUCT_KEY_HEADER, TasukeApiError, TasukeNetworkError, toApiError } from '@tasuke/sdk';
+import type { Attachment, CustomerAliasList, CustomerMessageCreated, CustomerTicketList, CustomerTicketView, CustomerTopicList, TasukeClient, TicketOpened } from '@tasuke/sdk';
 import { TokenSource } from './token-source.js';
 import type { GetToken } from './token-source.js';
 
-export interface WidgetApiOptions {
+/**
+ * Whose keys verify the customer's token: a product's `product-key` (ADR-0023), or a product group's `group-key` (ADR-0116 §2), never both. The header of every
+ * call is named after the key.
+ */
+export type WidgetKey = { readonly productKey: string; readonly groupKey?: never } | { readonly groupKey: string; readonly productKey?: never };
+
+export type WidgetApiOptions = WidgetKey & {
   /** Origin (and optional prefix) of the Tasuke Desk API. */
   readonly apiUrl: string;
-  /** The `product-key` of the product whose keys verify the customer's token (ADR-0023). */
-  readonly productKey: string;
   readonly getToken: GetToken;
   /** Custom `fetch` (tests). Defaults to the global one at call time. */
   readonly fetch?: typeof fetch;
-}
+};
+
+/** The header and value a key travels in. */
+export const keyHeaderOf = (key: WidgetKey): readonly [string, string] => (key.groupKey === undefined ? [PRODUCT_KEY_HEADER, key.productKey] : [GROUP_KEY_HEADER, key.groupKey]);
 
 export interface OpenTicketInput {
   readonly body: string;
   readonly subject?: string | undefined;
-  /** A topic of the product (ADR-0042), any level of the tree. */
+  /** A topic of the product (ADR-0042), any level of the tree; for a group, a topic under the alias's level-1 topic. */
   readonly topicId?: string | undefined;
+  /** The alias the customer of a group chose (ADR-0116 §9): required by a group's widget, refused by a product's. */
+  readonly aliasId?: string | undefined;
   /** The customer's pending uploads the request carries (ADR-0111). */
   readonly attachmentIds?: readonly string[] | undefined;
 }
@@ -31,7 +40,7 @@ export const PAGE_SIZE = 20;
 const isRefusedToken = (error: unknown): boolean => error instanceof TasukeApiError && error.status === 401;
 
 /**
- * The customer calls of the widget, over `@tasuke/sdk`. Every call carries the product key and the customer's token; when the
+ * The customer calls of the widget, over `@tasuke/sdk`. Every call carries the product key (or the group key) and the customer's token; when the
  * API refuses the token (401) the widget asks the host for a fresh one and repeats the call ONCE. A 401 means nothing was
  * applied, so repeating a write is safe.
  */
@@ -39,15 +48,15 @@ export class WidgetApi {
   private readonly client: TasukeClient;
   private readonly tokens: TokenSource;
   private readonly uploadUrl: string;
-  private readonly productKey: string;
+  private readonly keyHeader: readonly [string, string];
 
   constructor(options: WidgetApiOptions) {
     this.tokens = new TokenSource(options.getToken);
     this.uploadUrl = `${options.apiUrl.replace(/\/+$/, '')}/v1/me/attachments`;
-    this.productKey = options.productKey;
+    this.keyHeader = keyHeaderOf(options);
     this.client = createClient({
       baseUrl: options.apiUrl,
-      productKey: options.productKey,
+      ...(options.groupKey === undefined ? { productKey: options.productKey } : { groupKey: options.groupKey }),
       auth: { type: 'bearer', getToken: () => this.tokens.current() },
       ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     });
@@ -70,6 +79,7 @@ export class WidgetApi {
       this.client.ticketsOpen({
         body: input.body,
         ...(input.subject === undefined ? {} : { subject: input.subject }),
+        ...(input.aliasId === undefined ? {} : { aliasId: input.aliasId }),
         ...(input.topicId === undefined ? {} : { topicId: input.topicId }),
         ...(input.attachmentIds === undefined || input.attachmentIds.length === 0 ? {} : { attachmentIds: [...input.attachmentIds] }),
       }),
@@ -83,15 +93,20 @@ export class WidgetApi {
    */
   uploadAttachment(file: File, onProgress: UploadProgress, signal?: AbortSignal): Promise<Attachment> {
     return this.call(async () => {
-      const response = await sendFile({ url: this.uploadUrl, productKey: this.productKey, token: await this.tokens.current(), file, onProgress, signal });
+      const response = await sendFile({ url: this.uploadUrl, keyHeader: this.keyHeader, token: await this.tokens.current(), file, onProgress, signal });
       if (!response.ok) throw await toApiError(response);
       return (await response.json()) as Attachment;
     });
   }
 
-  /** The active topics of the customer's product, as one tree by level and name (ADR-0042). */
+  /** The active topics of the customer's product, as one tree by level and name (ADR-0042). A product's widget only: a group reads `listAliases`. */
   listTopics(): Promise<CustomerTopicList> {
     return this.call(() => this.client.myTopicsList());
+  }
+
+  /** The aliases a group offers, in its administrator's order, each with the active topics under its level-1 topic (ADR-0116 §9). A group's widget only. */
+  listAliases(): Promise<CustomerAliasList> {
+    return this.call(() => this.client.myAliasesList());
   }
 
   /** Adds the customer's message. `ticketId` of the answer is the ticket that received it: a follow-up when the ticket was closed (ADR-0035). */
@@ -120,7 +135,7 @@ export class WidgetApi {
 
 interface FileRequest {
   readonly url: string;
-  readonly productKey: string;
+  readonly keyHeader: readonly [string, string];
   readonly token: string;
   readonly file: File;
   readonly onProgress: UploadProgress;
@@ -137,7 +152,7 @@ function sendFile(request: FileRequest): Promise<Response> {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', request.url);
     xhr.setRequestHeader('authorization', `Bearer ${request.token}`);
-    xhr.setRequestHeader('product-key', request.productKey);
+    xhr.setRequestHeader(...request.keyHeader);
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total > 0) request.onProgress(event.loaded / event.total);
     };
@@ -167,7 +182,7 @@ export function widgetApiFor(options: WidgetApiOptions): WidgetApi {
     byProduct = new Map();
     clients.set(options.getToken, byProduct);
   }
-  const key = `${options.apiUrl}\n${options.productKey}`;
+  const key = `${options.apiUrl}\n${keyHeaderOf(options).join('\n')}`;
   let api = byProduct.get(key);
   if (api === undefined) {
     api = new WidgetApi(options);

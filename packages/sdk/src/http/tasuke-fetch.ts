@@ -1,7 +1,7 @@
 // Mutator of the orval `fetch` client (ADR-0013): every generated endpoint function calls it. It adds
 // authentication, turns failures into typed errors and returns the parsed body of successful answers.
 import { TasukeNetworkError, toApiError } from '../errors.js';
-import { API_KEY_HEADER, currentClient, PRODUCT_KEY_HEADER } from './client-context.js';
+import { API_KEY_HEADER, currentClient, GROUP_KEY_HEADER, PRODUCT_KEY_HEADER } from './client-context.js';
 
 const UNREADABLE_BODY_MESSAGE = 'The response from Tasuke Desk could not be read';
 
@@ -32,6 +32,8 @@ export const tasukeResponse = async (path: string, options: RequestInit = {}): P
     case 'bearer':
       headers.set('Authorization', `Bearer ${await auth.getToken()}`);
       if (client.productKey !== undefined && !headers.has(PRODUCT_KEY_HEADER)) headers.set(PRODUCT_KEY_HEADER, client.productKey); // the call's own header is the more specific
+      // ADR-0116 §2: the group's key, unless the call names a product or a group of its own; the two keys never travel together.
+      if (client.groupKey !== undefined && !headers.has(GROUP_KEY_HEADER) && !headers.has(PRODUCT_KEY_HEADER)) headers.set(GROUP_KEY_HEADER, client.groupKey);
       break;
     case 'apiKey':
       headers.set(API_KEY_HEADER, auth.key);

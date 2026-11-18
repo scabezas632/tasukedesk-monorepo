@@ -59,7 +59,7 @@ export const ids = {
   m3: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1d03',
 };
 
-export const listItem = (id: string, number: string, createdAt: string, origin: CustomerTicketListItem['origin'] = null, extra: Partial<Pick<CustomerTicketListItem, 'subject' | 'statusCategory' | 'solvedAt'>> = {}): CustomerTicketListItem => ({
+export const listItem = (id: string, number: string, createdAt: string, origin: CustomerTicketListItem['origin'] = null, extra: Partial<Pick<CustomerTicketListItem, 'subject' | 'statusCategory' | 'solvedAt' | 'aliasLabel'>> = {}): CustomerTicketListItem => ({
   id,
   number,
   createdAt,
@@ -90,7 +90,7 @@ export async function mount<T extends HTMLElement & { updateComplete: Promise<bo
 ): Promise<T> {
   const element = document.createElement(tag) as T & { getToken?: unknown };
   element.setAttribute('api-url', 'https://desk.example.test');
-  element.setAttribute('product-key', 'prod-1');
+  if (!('group-key' in attributes)) element.setAttribute('product-key', 'prod-1'); // a group's widget (ADR-0116 §2) names no product
   for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
   element.getToken = () => 'customer-token'; // a fresh function per element: a client (and a token) of its own
   document.body.append(element);

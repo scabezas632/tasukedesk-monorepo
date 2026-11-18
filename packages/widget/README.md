@@ -54,6 +54,9 @@ What the page must provide:
 - **`api-url`**: the Tasuke Desk API. The browser calls it directly, so the product must list the host page's origin in
   its allowed origins (ADR-0044), set by its administrator in the panel.
 - **`product-key`**: the product the customer writes to. Its configured customer identity verifies the token.
+- **`group-key`** (ADR-0116): instead of `product-key`, the product group the customer writes to. The group's customer identity verifies the
+  token; «Nueva consulta» asks for one of the group's aliases first, then a topic under it, and «Mis consultas» shows each request's alias. Setting
+  both keys is a configuration error: the widget says so and sends nothing.
 - **`getToken`** (property, a function): returns a JWT the product signed for the user, audience `tasuke-contact`, a few
   minutes long (ADR-0023). The widget asks for one on first use, again shortly before it expires, and again with
   `forceRefresh: true` after the API refuses it (then it repeats the call once). Return a NEW token when
@@ -82,6 +85,7 @@ The standalone elements do not navigate by themselves: the host listens to their
 |---|---|---|
 | `api-url` | attribute | Origin (and optional prefix) of the API. |
 | `product-key` | attribute | The product the customer talks to. |
+| `group-key` | attribute | The product group the customer talks to, in place of `product-key` (never both). |
 | `getToken` | property | `({ forceRefresh }) => string \| Promise<string>`, see above. |
 | `lang` | attribute | `es` (default) or `en`. Any `en-*` value is English; anything else is Spanish. |
 | `theme` | attribute and property | `light`, `dark` or `auto`; see [Theme](#theme). Absent: the product's theme, else `light`. |
@@ -120,7 +124,7 @@ what the customer wrote or who they are.
 
 Each product (or, by inheritance, the organization) sets its widget appearance in the admin panel: colours for light and
 dark, radius, font, variant, theme, Tasu, seal and a logo per theme (ADR-0107). The widget reads it on start with
-`GET /v1/widget/appearance`, using `api-url` and `product-key` and no customer token, so it can paint before sign-in. It keeps
+`GET /v1/widget/appearance`, using `api-url` and `product-key` (or `group-key`) and no customer token, so it can paint before sign-in. It keeps
 the last appearance per product in `localStorage` and paints it at once, then revalidates once per page with its `ETag`. A
 failed read keeps the copy it has, or the Tasuke defaults.
 

@@ -273,4 +273,15 @@ describe('the product name (ADR-0107 point 21: the text of the logo)', () => {
     resetAppearances();
     expect(readAppearance(SOURCE)?.productName).toBe('Obralia');
   });
+
+  it('reads a product group\'s appearance with its group-key alone, and keeps it apart from a product with the same key (ADR-0116 §5)', async () => {
+    const { calls } = fetchAnswering(fresh(anAppearance({ productName: 'Grupo Obras' })));
+    const seen: WidgetAppearance[] = [];
+    watchAppearance({ apiUrl: 'https://desk.example.test', groupKey: 'prod-1' }, (appearance) => seen.push(appearance));
+    await settled();
+    expect([calls[0]?.headers.get('group-key'), calls[0]?.headers.has('product-key')]).toEqual(['prod-1', false]);
+    expect(seen.map((appearance) => appearance.productName)).toEqual(['Grupo Obras']);
+    expect(readAppearance(SOURCE)).toBeUndefined();
+    expect(localStorage.getItem('tasuke.widget.appearance:https://desk.example.test|group:prod-1')).not.toBeNull();
+  });
 });

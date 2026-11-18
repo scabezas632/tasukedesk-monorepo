@@ -1,5 +1,5 @@
 import { TasukeApiError } from '@tasuke/sdk';
-import type { CustomerTopic } from '@tasuke/sdk';
+import type { CustomerAlias, CustomerTopic } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
@@ -17,7 +17,7 @@ export interface TicketCreatedDetail {
   readonly number: string;
 }
 
-type Field = 'subject' | 'message';
+type Field = 'subject' | 'message' | 'alias';
 
 /** Limits of the API (ADR-0039 for the subject; the message body of OpenTicketRequest). */
 const MAX_SUBJECT = 200;
@@ -40,14 +40,17 @@ const excerptOf = (body: string): string => {
 };
 
 /** The field a validation problem points to, by its JSON Pointer in URI-fragment form (`#/subject`, as the API writes it). The problem never repeats the value, and neither does the widget. */
-const FIELD_OF_POINTER: Readonly<Record<string, Field>> = { '#/subject': 'subject', '#/body': 'message' };
-const FIELD_ERROR: Readonly<Record<Field, MessageKey>> = { subject: 'newTicket.invalidSubject', message: 'newTicket.invalidMessage' };
+const FIELD_OF_POINTER: Readonly<Record<string, Field>> = { '#/subject': 'subject', '#/body': 'message', '#/aliasId': 'alias' };
+const FIELD_ERROR: Readonly<Record<Field, MessageKey>> = { subject: 'newTicket.invalidSubject', message: 'newTicket.invalidMessage', alias: 'newTicket.emptyAlias' };
 
 /**
  * «Nueva consulta»: an optional topic of the product (ADR-0042: a cascade of up to three levels, any node may be chosen), an optional one-line subject and the message,
  * as two cards with the submit at the foot (ADR-0107). On success it emits `tasuke:ticket-created` ({ ticketId, number }) and shows a confirmation in place of the
  * form (ADR-0107 point 9): the number, what was sent, «Ver la consulta» (emits `tasuke:ticket-selected` ({ ticketId })) and «Volver al inicio» (emits
  * `tasuke:home-requested` ({}) and offers an empty form again). A refusal keeps everything the customer wrote.
+ *
+ * A product group's widget (`group-key`, ADR-0116 §6 and §7) asks first for an alias, required, in the administrator's order, then for the topics under the alias's
+ * level-1 topic (levels 2 and 3), and opens the request with the alias (parts `alias`, then `topic-1` and `topic-2` under it).
  *
  * `layout="panel"` is the launcher's: its header names the view, so the form's heading is for assistive technology only, and the submit stays docked at the foot of
  * the panel. Files (ADR-0111 §6) are chosen under the message, uploaded one by one with their progress, and sent with the request; «Enviar consulta» waits while
@@ -198,6 +201,8 @@ export class TasukeNewTicket extends TasukeElement {
 
   static override properties = {
     topics: { state: true },
+    aliases: { state: true },
+    aliasId: { state: true },
     topicPath: { state: true },
     subject: { state: true },
     message: { state: true },
@@ -213,7 +218,11 @@ export class TasukeNewTicket extends TasukeElement {
 
   /** The active topics of the product, as the API answers them (by level and name). Empty: no topic field. */
   declare private topics: readonly CustomerTopic[];
-  /** The chosen topic at each level, root first; the request is filed under the last one. */
+  /** The aliases a group offers (ADR-0116 §9), in their order; empty for a product's widget. */
+  declare private aliases: readonly CustomerAlias[];
+  /** The alias chosen in a group's widget. */
+  declare private aliasId: string | undefined;
+  /** The chosen topic at each level, root first (for a group, the first level under the alias's topic); the request is filed under the last one. */
   declare private topicPath: readonly string[];
   declare private subject: string;
   declare private message: string;
@@ -228,6 +237,7 @@ export class TasukeNewTicket extends TasukeElement {
   constructor() {
     super();
     this.topics = [];
+    this.aliases = [];
     this.topicPath = [];
     this.subject = '';
     this.message = '';
@@ -239,8 +249,20 @@ export class TasukeNewTicket extends TasukeElement {
   protected override configured(): void {
     const api = this.api;
     this.topics = [];
+    this.aliases = [];
+    this.aliasId = undefined;
     this.topicPath = [];
     if (api === undefined) return;
+    if (this.forGroup) {
+      // ADR-0116 §9: a group reads its aliases, never the product's topics. Without them the form still shows; the API says what is missing on submit.
+      api.listAliases().then(
+        (list) => {
+          if (this.api === api) this.aliases = list.items;
+        },
+        () => undefined,
+      );
+      return;
+    }
     api.listTopics().then(
       (list) => {
         if (this.api === api) this.topics = list.items;
@@ -249,13 +271,35 @@ export class TasukeNewTicket extends TasukeElement {
     );
   }
 
+  /** The chosen alias, if any; its topics become the tree the cascade offers. */
+  private get alias(): CustomerAlias | undefined {
+    return this.aliases.find((alias) => alias.id === this.aliasId);
+  }
+
+  private chooseAlias(aliasId: string): void {
+    this.aliasId = aliasId === '' ? undefined : aliasId;
+    this.topicPath = [];
+    if (this.forGroup) this.topics = this.alias?.topics ?? [];
+    if (this.aliasId !== undefined && this.invalid.alias !== undefined) {
+      const rest = { ...this.invalid };
+      delete rest.alias;
+      this.invalid = rest;
+    }
+  }
+
+  /** The names of the chosen path, the alias label first for a group, as the path under the selects and the confirmation spell it. */
+  private get pathNames(): string[] {
+    const alias = this.alias;
+    return [...(alias === undefined ? [] : [alias.label]), ...this.topicPath.map((id) => this.nameOf(id))];
+  }
+
   private chooseTopic(level: number, topicId: string): void {
     this.topicPath = [...this.topicPath.slice(0, level - 1), ...(topicId === '' ? [] : [topicId])];
   }
 
   /** Moves focus to the first field (to the heading of the confirmation while it shows), for a host or the launcher that just showed the view. */
   override focus(options?: FocusOptions): void {
-    const target = this.sent !== undefined ? '#sent-title' : this.topics.length > 0 ? '#topic-1' : '#subject';
+    const target = this.sent !== undefined ? '#sent-title' : this.aliases.length > 0 ? '#alias' : this.topics.length > 0 ? '#topic-1' : '#subject';
     this.renderRoot.querySelector<HTMLElement>(target)?.focus(options);
   }
 
@@ -294,10 +338,11 @@ export class TasukeNewTicket extends TasukeElement {
       this.formError = 'attachments.busy';
       return;
     }
-    if (body === '') {
-      this.invalid = { message: 'newTicket.emptyMessage' };
+    const missingAlias = this.aliases.length > 0 && this.aliasId === undefined;
+    if (missingAlias || body === '') {
+      this.invalid = { ...(missingAlias ? { alias: 'newTicket.emptyAlias' } : {}), ...(body === '' ? { message: 'newTicket.emptyMessage' } : {}) };
       await this.updateComplete;
-      this.renderRoot.querySelector<HTMLElement>('#message')?.focus();
+      this.renderRoot.querySelector<HTMLElement>(missingAlias ? '#alias' : '#message')?.focus();
       return;
     }
     this.invalid = {};
@@ -305,10 +350,18 @@ export class TasukeNewTicket extends TasukeElement {
     try {
       const topicId = this.topicPath.at(-1);
       const attachmentIds = this.files.attachmentIds;
-      const opened = await api.openTicket({ body, ...(subject === '' ? {} : { subject }), ...(topicId === undefined ? {} : { topicId }), ...(attachmentIds.length === 0 ? {} : { attachmentIds }) });
-      const topic = this.topicPath.length === 0 ? undefined : this.topicPath.map((id) => this.nameOf(id)).join(' › ');
+      const aliasId = this.aliasId;
+      const opened = await api.openTicket({
+        body,
+        ...(subject === '' ? {} : { subject }),
+        ...(aliasId === undefined ? {} : { aliasId }),
+        ...(topicId === undefined ? {} : { topicId }),
+        ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
+      });
+      const path = this.pathNames;
+      const topic = path.length === 0 ? undefined : path.join(' › ');
       this.sent = { ticketId: opened.id, number: opened.number, topic, subject: subject === '' ? undefined : subject, excerpt: excerptOf(body) };
-      this.topicPath = [];
+      this.chooseAlias('');
       this.subject = '';
       this.message = '';
       this.files.forget(attachmentIds);
@@ -369,7 +422,7 @@ export class TasukeNewTicket extends TasukeElement {
         </div>
         ${renderAttachmentPicker(this, this.files, 'new-ticket', { locked: this.sending })}
       </section>
-      <p class="field-error" role="alert">${this.api === undefined ? this.t('errors.CONFIG') : this.formError === undefined ? nothing : this.t(this.formError)}</p>
+      <p class="field-error" role="alert">${this.api === undefined ? this.t(this.configError) : this.formError === undefined ? nothing : this.t(this.formError)}</p>
       <div class="foot" part="foot">
         <button type="submit" class="action wide" part="submit" aria-disabled=${this.sending || this.api === undefined || this.files.busy ? 'true' : 'false'}>
           ${this.sending ? this.t('newTicket.submitting') : this.t('newTicket.submit')}
@@ -410,29 +463,68 @@ export class TasukeNewTicket extends TasukeElement {
    * three levels; nothing is required. The path of the chosen topic is spelled out under the selects.
    */
   private renderTopic(): TemplateResult | typeof nothing {
+    if (this.forGroup) return this.aliases.length === 0 ? nothing : this.renderTopicCard(this.renderAlias());
     if (this.topics.length === 0) return nothing;
+    return this.renderTopicCard(nothing);
+  }
+
+  /** ADR-0116 §6: the group's aliases, required, in the administrator's order. */
+  private renderAlias(): TemplateResult {
+    const chosen = this.aliasId ?? '';
+    return html`<div class="topic-level">
+      <label for="alias">${this.t('newTicket.topic')}</label>
+      <select
+        id="alias"
+        part="alias"
+        required
+        aria-describedby="topic-hint alias-error"
+        aria-invalid=${this.invalid.alias === undefined ? 'false' : 'true'}
+        .value=${live(chosen)}
+        @change=${(event: Event) => this.chooseAlias((event.target as HTMLSelectElement).value)}
+      >
+        <option value="" ?selected=${chosen === ''}>${this.t('newTicket.chooseAlias')}</option>
+        ${this.aliases.map((alias) => html`<option value=${alias.id} ?selected=${chosen === alias.id}>${alias.label}</option>`)}
+      </select>
+      <p class="field-error" id="alias-error">${this.invalid.alias === undefined ? nothing : this.t(this.invalid.alias)}</p>
+    </div>`;
+  }
+
+  /** The card of the topic: for a group, the alias first and the cascade under its level-1 topic (levels 2 and 3); for a product, the cascade from the roots. */
+  private renderTopicCard(alias: TemplateResult | typeof nothing): TemplateResult {
     const childrenOf = (parentTopicId: string | null) => this.topics.filter((topic) => topic.parentTopicId === parentTopicId);
     const nameOf = (id: string) => this.nameOf(id);
-    const levels: Array<{ readonly parent: string | null; readonly options: readonly CustomerTopic[] }> = [{ parent: null, options: childrenOf(null) }];
-    for (const chosen of this.topicPath) {
-      const options = childrenOf(chosen);
-      if (options.length > 0 && levels.length < 3) levels.push({ parent: chosen, options });
+    const chosenAlias = this.alias;
+    // A group's alias root is the topic of depth 1 of its subtree, which the alias label stands for; nothing is offered before an alias is chosen.
+    const root = this.forGroup ? (chosenAlias?.topics.find((topic) => topic.depth === 1)?.id ?? undefined) : null;
+    const maxLevels = this.forGroup ? 2 : 3;
+    const levels: Array<{ readonly parent: string | null; readonly options: readonly CustomerTopic[] }> = [];
+    if (root !== undefined) {
+      const first = childrenOf(root);
+      if (first.length > 0) levels.push({ parent: root, options: first });
+      for (const chosen of this.topicPath) {
+        const options = childrenOf(chosen);
+        if (options.length > 0 && levels.length < maxLevels) levels.push({ parent: chosen, options });
+      }
     }
+    const parentName = (parent: string) => (parent === root && chosenAlias !== undefined ? chosenAlias.label : nameOf(parent));
+    const path = this.pathNames;
     return html`<section class="card" part="topic-card"><div class="field topic" part="topic">
+      ${alias}
       ${levels.map((level, index) => {
         const id = `topic-${index + 1}`;
         const chosen = this.topicPath[index] ?? '';
-        const label = level.parent === null ? html`${this.t('newTicket.topic')} <span class="optional">${this.t('newTicket.optional')}</span>` : this.t('newTicket.subtopic', { name: nameOf(level.parent) });
-        return html`<div class="topic-level ${index > 0 ? 'nested' : ''}">
-          <label for=${id} class=${index > 0 ? 'visually-hidden' : ''}>${label}</label>
+        const nested = index > 0 || this.forGroup;
+        const label = level.parent === null ? html`${this.t('newTicket.topic')} <span class="optional">${this.t('newTicket.optional')}</span>` : this.t('newTicket.subtopic', { name: parentName(level.parent) });
+        return html`<div class="topic-level ${nested ? 'nested' : ''}">
+          <label for=${id} class=${nested ? 'visually-hidden' : ''}>${label}</label>
           <select id=${id} part=${id} aria-describedby="topic-hint" .value=${live(chosen)} @change=${(event: Event) => this.chooseTopic(index + 1, (event.target as HTMLSelectElement).value)}>
-            <option value="" ?selected=${chosen === ''}>${level.parent === null ? this.t('newTicket.noTopic') : this.t('newTicket.onlyTopic', { name: nameOf(level.parent) })}</option>
+            <option value="" ?selected=${chosen === ''}>${level.parent === null ? this.t('newTicket.noTopic') : this.t('newTicket.onlyTopic', { name: parentName(level.parent) })}</option>
             ${level.options.map((topic) => html`<option value=${topic.id} ?selected=${chosen === topic.id}>${topic.name}</option>`)}
           </select>
         </div>`;
       })}
       <p class="hint" id="topic-hint">${this.t('newTicket.topicHint')}</p>
-      ${this.topicPath.length === 0 ? nothing : html`<p class="topic-path" part="topic-path">${this.topicPath.map(nameOf).join(' › ')}</p>`}
+      ${path.length === 0 ? nothing : html`<p class="topic-path" part="topic-path">${path.join(' › ')}</p>`}
     </div></section>`;
   }
 }

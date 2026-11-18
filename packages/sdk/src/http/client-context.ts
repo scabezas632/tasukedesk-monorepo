@@ -31,6 +31,11 @@ export interface TasukeClientOptions {
    * own `product-key` header keeps it.
    */
   readonly productKey?: string;
+  /**
+   * The `group-key` of a product group's widget (ADR-0116 §2), sent in every call in place of the `product-key`: the group whose keys verify the customer's
+   * token. Only with `bearer` auth, and never together with `productKey`. A call that sets its own `group-key` or `product-key` header keeps it.
+   */
+  readonly groupKey?: string;
   /** Custom `fetch` (tests, proxies, polyfills). Defaults to the global one at call time. */
   readonly fetch?: typeof fetch;
 }
@@ -39,6 +44,7 @@ export interface ClientContext {
   readonly baseUrl: string;
   readonly auth: TasukeAuth;
   readonly productKey?: string;
+  readonly groupKey?: string;
   readonly fetch: typeof fetch;
 }
 

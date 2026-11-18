@@ -1,7 +1,7 @@
 import { TasukeNetworkError, toApiError } from './errors.js';
 import * as endpoints from './generated/endpoints.js';
 import type { PublicWidgetAppearance } from './generated/models.js';
-import { PRODUCT_KEY_HEADER, runWithClient } from './http/client-context.js';
+import { GROUP_KEY_HEADER, PRODUCT_KEY_HEADER, runWithClient } from './http/client-context.js';
 import { tasukeResponse } from './http/tasuke-fetch.js';
 import type { ClientContext, TasukeClientOptions } from './http/client-context.js';
 
@@ -24,6 +24,8 @@ export interface WidgetAppearanceLoadParams {
   readonly etag?: string;
   /** The product whose widget asks; the client's `productKey` when left out. */
   readonly productKey?: string;
+  /** The product group whose widget asks (ADR-0116 §5), in place of a product; the client's `groupKey` when neither is given. */
+  readonly groupKey?: string;
 }
 
 /** What `widgetAppearanceLoad` answers: the fresh appearance with its ETag, or `not-modified` when the ETag sent is still current. */
@@ -52,7 +54,7 @@ export interface StreamingCalls {
    */
   cannedResponseAttachmentsOpen(cannedResponseId: string, attachmentId: string, params?: AttachmentsOpenParams, options?: RequestInit): Promise<Response>;
   /**
-   * `GET /v1/widget/appearance` (ADR-0107 §18): the resolved appearance a widget paints before anyone signs in. It sends the `product-key` alone, whatever the
+   * `GET /v1/widget/appearance` (ADR-0107 §18): the resolved appearance a widget paints before anyone signs in. It sends the `product-key` (or a group's `group-key`, ADR-0116 §5) alone, whatever the
    * client's auth (no token is asked for), and revalidates: with `etag`, an unchanged appearance is `{ status: 'not-modified' }` instead of the generated call's
    * error on a 304. Refusals are a `TasukeApiError` like any call. `publicWidgetAppearanceRead` is the same read without the product-key or the 304.
    */
@@ -70,10 +72,16 @@ export function createClient(options: TasukeClientOptions): TasukeClient {
     if (options.auth.type !== 'bearer') throw new TypeError('productKey goes with bearer auth: an API key belongs to its product by itself');
     if (options.productKey.trim() === '') throw new TypeError('productKey cannot be blank');
   }
+  if (options.groupKey !== undefined) {
+    if (options.auth.type !== 'bearer') throw new TypeError('groupKey goes with bearer auth: an API key belongs to its product by itself');
+    if (options.groupKey.trim() === '') throw new TypeError('groupKey cannot be blank');
+    if (options.productKey !== undefined) throw new TypeError('groupKey and productKey are exclusive: a widget talks for one product or for one group (ADR-0116 §2)');
+  }
   const context: ClientContext = {
     baseUrl: options.baseUrl,
     auth: options.auth,
     ...(options.productKey === undefined ? {} : { productKey: options.productKey }),
+    ...(options.groupKey === undefined ? {} : { groupKey: options.groupKey }),
     fetch: options.fetch ?? ((input, init) => globalThis.fetch(input, init)),
   };
   const client: Record<string, unknown> = {};
@@ -96,10 +104,13 @@ export function createClient(options: TasukeClientOptions): TasukeClient {
     return runWithClient(context, () => tasukeResponse(`/v1/imports/zendesk/runs/${encodeURIComponent(runId)}/report${query}`, { ...options, method: 'GET' }));
   };
   client['widgetAppearanceLoad'] = async (params: WidgetAppearanceLoadParams = {}, options: RequestInit = {}): Promise<WidgetAppearanceLoadResult> => {
-    const productKey = params.productKey ?? context.productKey;
-    if (productKey === undefined || productKey.trim() === '') throw new TypeError('widgetAppearanceLoad needs a productKey: the client\'s or the call\'s');
+    if (params.productKey !== undefined && params.groupKey !== undefined) throw new TypeError('widgetAppearanceLoad takes a productKey or a groupKey, not both');
+    const named = params.productKey ?? params.groupKey;
+    const [header, key] =
+      named !== undefined ? [params.productKey === undefined ? GROUP_KEY_HEADER : PRODUCT_KEY_HEADER, named] : context.productKey !== undefined ? [PRODUCT_KEY_HEADER, context.productKey] : [GROUP_KEY_HEADER, context.groupKey];
+    if (key === undefined || key.trim() === '') throw new TypeError('widgetAppearanceLoad needs a productKey or a groupKey: the client\'s or the call\'s');
     const headers = new Headers(options.headers);
-    headers.set(PRODUCT_KEY_HEADER, productKey);
+    headers.set(header, key);
     if (params.etag !== undefined) headers.set('If-None-Match', params.etag);
     let response: Response;
     try {

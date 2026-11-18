@@ -1,11 +1,9 @@
 import { createClient } from '@tasuke/sdk';
 import type { PublicWidgetAppearance, ResolvedWidgetColors } from '@tasuke/sdk';
+import type { WidgetKey } from './widget-api.js';
 
-/** The API and the product whose appearance an element paints with. */
-export interface AppearanceSource {
-  readonly apiUrl: string;
-  readonly productKey: string;
-}
+/** The API and the product (or the product group, ADR-0116 §5) whose appearance an element paints with. */
+export type AppearanceSource = WidgetKey & { readonly apiUrl: string };
 
 /**
  * The appearance as the widget keeps it: the SDK's `PublicWidgetAppearance`, with the product's name (ADR-0107 point 21: the text of the logo, and the header's
@@ -38,7 +36,8 @@ const MAX_PRODUCT_NAME = 100;
 
 const entries = new Map<string, Entry>();
 
-const keyOf = (source: AppearanceSource): string => `${source.apiUrl}|${source.productKey}`;
+// A group's key may equal a product's: they are kept apart. A product's keeps the form it always had, so a copy kept by an earlier visit still paints.
+const keyOf = (source: AppearanceSource): string => (source.groupKey === undefined ? `${source.apiUrl}|${source.productKey}` : `${source.apiUrl}|group:${source.groupKey}`);
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const oneOf = <T extends string>(options: readonly T[], value: unknown): value is T => typeof value === 'string' && (options as readonly string[]).includes(value);
 
@@ -126,7 +125,8 @@ function entryOf(source: AppearanceSource): Entry {
 /** Reads the product's appearance; `false` when the read failed or answered something that is not an appearance. */
 async function revalidate(source: AppearanceSource, entry: Entry): Promise<boolean> {
   // The read needs no customer token (ADR-0107 point 18): the client's bearer is never asked for, so this one has none to give.
-  const client = createClient({ baseUrl: source.apiUrl, productKey: source.productKey, auth: { type: 'bearer', getToken: () => Promise.reject(new Error('The appearance read takes no token')) } });
+  const key = source.groupKey === undefined ? { productKey: source.productKey } : { groupKey: source.groupKey };
+  const client = createClient({ baseUrl: source.apiUrl, ...key, auth: { type: 'bearer', getToken: () => Promise.reject(new Error('The appearance read takes no token')) } });
   const etag = entry.kept?.etag;
   try {
     const result = await client.widgetAppearanceLoad(etag === undefined ? {} : { etag });

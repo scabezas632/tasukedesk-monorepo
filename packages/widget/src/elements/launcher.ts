@@ -27,7 +27,7 @@ type FocusTarget = 'title' | 'back' | 'form' | undefined;
  * with the brand mark, and on the home a greeting (ADR-0107 point 2); then the views: the home, all the requests, a request, «Nueva consulta» (the header then says
  * «Nueva consulta»). A sent request stays on its confirmation, which opens the request or goes back to the home (ADR-0107 point 9); the header then says «Consulta
  * enviada». A request's reply view names the header «Responder», and Back returns from it to the request (ADR-0107 point 5). It passes its own
- * connection (`api-url`, `product-key`, `getToken`, `lang`, `brand`, `tasu`, `seal`, `variant`, `font`, `theme`) to the views, and their `tasuke:*` events
+ * connection (`api-url`, `product-key` or `group-key`, `getToken`, `lang`, `brand`, `tasu`, `seal`, `variant`, `font`, `theme`) to the views, and their `tasuke:*` events
  * still reach the host. The header's mark is the product's logo of the current theme when the appearance has one (ADR-0107 point 21; `brand="off"` keeps it,
  * `::part(logo)` hides it; its text is the product's name when the API sends one), else the Tasuke mark with the brand layer on, else the product's name as
  * text (`product-name`), else nothing.
@@ -470,6 +470,7 @@ export class TasukeLauncher extends TasukeElement {
     const connection = {
       apiUrl: this.apiUrl ?? nothing,
       productKey: this.productKey ?? nothing,
+      groupKey: this.groupKey ?? nothing,
       lang: this.locale ?? nothing,
       brand: this.brand ?? nothing,
       tasu: this.tasu ?? nothing,
@@ -486,6 +487,7 @@ export class TasukeLauncher extends TasukeElement {
         return html`<tasuke-my-tickets
           api-url=${connection.apiUrl}
           product-key=${connection.productKey}
+          group-key=${connection.groupKey}
           lang=${connection.lang}
           brand=${connection.brand}
           tasu=${connection.tasu}
@@ -504,6 +506,7 @@ export class TasukeLauncher extends TasukeElement {
         return html`<tasuke-new-ticket
           api-url=${connection.apiUrl}
           product-key=${connection.productKey}
+          group-key=${connection.groupKey}
           lang=${connection.lang}
           brand=${connection.brand}
           tasu=${connection.tasu}
@@ -521,6 +524,7 @@ export class TasukeLauncher extends TasukeElement {
         return html`<tasuke-ticket-thread
           api-url=${connection.apiUrl}
           product-key=${connection.productKey}
+          group-key=${connection.groupKey}
           lang=${connection.lang}
           brand=${connection.brand}
           tasu=${connection.tasu}

@@ -2,12 +2,15 @@
 // AND TESTS ONLY: it never ships (dev/ is outside the package's `files`). It answers the customer calls of the widget (and the public appearance read) with
 // the shapes of @tasuke/sdk (each answer is checked with `satisfies`), the Problem Details of the real API, and the rules the
 // customer can observe: only PUBLIC messages, follow-up on a CLOSED ticket, CONVERSATION_CLOSED on a discarded one (ADR-0035), and the customer's pending
-// uploads that a new request or a reply carries (ADR-0111): their own only, each once, 10 MB a file.
+// uploads that a new request or a reply carries (ADR-0111): their own only, each once, 10 MB a file. It also answers a product group's widget (ADR-0116): the
+// `group-key` in place of the `product-key` (both at once is a 401), its aliases, a request opened through one, and the alias label in «Mis consultas».
 // The real API is the authority; when one of its customer contracts changes, this file changes with it.
 import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type {
   Attachment,
+  CustomerAlias,
+  CustomerAliasList,
   CustomerMessageCreated,
   CustomerTicketList,
   CustomerTicketListItemOrigin,
@@ -49,6 +52,8 @@ interface FakeTicket {
   /** What the customer reads as the subject (ADR-0043): the subject they opened it with, else the excerpt of the first message. */
   readonly subject: string;
   readonly topicId: string | null;
+  /** The label of the alias it was opened with through the group (ADR-0116 §8); none otherwise. */
+  aliasLabel: string | undefined;
   readonly messages: FakeMessage[];
   category: FakeCategory;
   /** When it last entered SOLVED (ADR-0107 point 15), like the API: kept within SOLVED, dropped when it leaves (`moveTo`). */
@@ -71,6 +76,16 @@ export interface FakeApiOptions {
   readonly topics?: readonly CustomerTopic[];
   /** The resolved appearance `GET /v1/widget/appearance` answers (ADR-0107 point 18); the Tasuke defaults when left out. */
   readonly appearance?: FakeAppearance;
+  /** The only `group-key` the fake accepts (ADR-0116 §2); left out, no group. */
+  readonly groupKey?: string;
+  /** The aliases of the group, in their order, as `GET /v1/me/aliases` answers them. */
+  readonly aliases?: readonly CustomerAlias[];
+}
+
+/** Who is calling and through which key: a product's widget, or a group's. */
+interface Caller {
+  readonly customer: string;
+  readonly group: boolean;
 }
 
 /**
@@ -83,6 +98,9 @@ export type FakeAppearance = Omit<PublicWidgetAppearance, 'productName'> & { rea
 export const PRODUCT_NAME = 'Obralia';
 
 export const withProductName = (appearance: FakeAppearance, productName: string = PRODUCT_NAME): FakeAppearance => ({ ...appearance, productName });
+
+/** The fictional product group of the demo and the tests (ADR-0116); its appearance is the defaults under its own name. */
+export const GROUP_NAME = 'Obralia Suite';
 
 /** `color-mix(in srgb, a 51%, b)` per channel, as the API derives the default edge. */
 const edgeOf = (ink: string, surface: string): string => {
@@ -198,12 +216,20 @@ export class FakeApi {
     try {
       const route = `${request.method ?? 'GET'} ${url.pathname}`;
       if (route === 'GET /v1/widget/appearance') return this.appearance(request, response);
-      const customer = await this.authenticate(request);
+      const caller = await this.authenticate(request);
+      const { customer } = caller;
       let match: RegExpMatchArray | null;
       if (route === 'GET /v1/me/tickets') return send(response, 200, this.list(customer, url.searchParams));
-      if (route === 'GET /v1/me/topics') return send(response, 200, { items: [...(this.options.topics ?? [])] } satisfies CustomerTopicList);
+      if (route === 'GET /v1/me/topics') {
+        if (caller.group) throw new Problem(422, 'TOPICS_REQUIRE_PRODUCT_KEY');
+        return send(response, 200, { items: [...(this.options.topics ?? [])] } satisfies CustomerTopicList);
+      }
+      if (route === 'GET /v1/me/aliases') {
+        if (!caller.group) throw new Problem(401, 'CUSTOMER_AUTHENTICATION_FAILED');
+        return send(response, 200, { items: [...(this.options.aliases ?? [])] } satisfies CustomerAliasList);
+      }
       if (route === 'POST /v1/me/attachments') return send(response, 201, await this.upload(customer, request));
-      if (route === 'POST /v1/tickets') return send(response, 201, this.open(customer, await readJson(request)));
+      if (route === 'POST /v1/tickets') return send(response, 201, this.open(caller, await readJson(request)));
       if ((match = /^GET \/v1\/tickets\/([^/]+)$/.exec(route))) return send(response, 200, this.view(customer, decodeURIComponent(match[1] ?? '')));
       if ((match = /^POST \/v1\/tickets\/([^/]+)\/messages$/.exec(route))) {
         return send(response, 201, this.reply(customer, decodeURIComponent(match[1] ?? ''), await readJson(request)));
@@ -217,8 +243,9 @@ export class FakeApi {
 
   /** ADR-0107 point 18: no token, the product key alone; one 404 for a key it does not know; a strong ETag that answers 304 when it still holds. */
   private appearance(request: IncomingMessage, response: ServerResponse): void {
-    if (request.headers['product-key'] !== this.options.productKey) throw new Problem(404, 'PRODUCT_NOT_FOUND');
-    const body = JSON.stringify(this.options.appearance ?? DEFAULT_APPEARANCE);
+    const group = this.groupOf(request);
+    if (group === undefined) throw new Problem(404, 'PRODUCT_NOT_FOUND');
+    const body = JSON.stringify(group ? withProductName(DEFAULT_APPEARANCE, GROUP_NAME) : (this.options.appearance ?? DEFAULT_APPEARANCE));
     const etag = `"${createHash('sha256').update(body).digest('base64url').slice(0, 27)}"`;
     const headers = { etag, 'cache-control': 'no-cache' };
     if (request.headers['if-none-match'] === etag) return send(response, 304, undefined, headers);
@@ -278,14 +305,24 @@ export class FakeApi {
     ticket.category = category;
   }
 
-  private async authenticate(request: IncomingMessage): Promise<string> {
+  /** `false` for the product's key, `true` for the group's, `undefined` for anything else (an unknown key, none, or both at once: ADR-0116 §2). */
+  private groupOf(request: IncomingMessage): boolean | undefined {
+    const product = request.headers['product-key'];
+    const group = request.headers['group-key'];
+    if (product !== undefined && group !== undefined) return undefined;
+    if (product !== undefined) return product === this.options.productKey ? false : undefined;
+    return group !== undefined && group === this.options.groupKey ? true : undefined;
+  }
+
+  private async authenticate(request: IncomingMessage): Promise<Caller> {
     const header = request.headers.authorization ?? '';
     const token = /^Bearer (\S+)$/.exec(header)?.[1];
-    if (token === undefined || request.headers['product-key'] !== this.options.productKey) throw new Problem(401, 'CUSTOMER_AUTHENTICATION_FAILED');
+    const group = this.groupOf(request);
+    if (token === undefined || group === undefined) throw new Problem(401, 'CUSTOMER_AUTHENTICATION_FAILED');
     const caller = await this.options.verify(token);
     if (caller === undefined || this.revokedTokens.has(token)) throw new Problem(401, 'CUSTOMER_AUTHENTICATION_FAILED');
     this.seenTokens.add(token);
-    return caller.customer;
+    return { customer: caller.customer, group };
   }
 
   private list(customer: string, query: URLSearchParams): CustomerTicketList {
@@ -298,12 +335,12 @@ export class FakeApi {
     const page = own.slice(offset, offset + limit);
     const next = offset + limit < own.length ? Buffer.from(`offset:${offset + limit}`).toString('base64url') : null;
     return {
-      items: page.map((ticket) => ({ id: ticket.id, number: ticket.number, createdAt: ticket.createdAt, origin: ticket.origin, subject: ticket.subject, statusCategory: ticket.category, ...(ticket.solvedAt === undefined ? {} : { solvedAt: ticket.solvedAt }) })),
+      items: page.map((ticket) => ({ id: ticket.id, number: ticket.number, createdAt: ticket.createdAt, origin: ticket.origin, subject: ticket.subject, statusCategory: ticket.category, ...(ticket.solvedAt === undefined ? {} : { solvedAt: ticket.solvedAt }), ...(ticket.aliasLabel === undefined ? {} : { aliasLabel: ticket.aliasLabel }) })),
       nextCursor: next,
     } satisfies CustomerTicketList;
   }
 
-  private open(customer: string, input: unknown): TicketOpened {
+  private open({ customer, group }: Caller, input: unknown): TicketOpened {
     const body = record(input);
     const errors: Array<{ pointer: string; detail: string }> = [];
     const text = body['body'];
@@ -314,9 +351,16 @@ export class FakeApi {
     }
     if (errors.length > 0) throw new Problem(422, 'VALIDATION_FAILED', errors);
     const topicId = body['topicId'];
-    if (topicId !== undefined && !(this.options.topics ?? []).some((topic) => topic.id === topicId)) throw new Problem(422, 'TOPIC_NOT_AVAILABLE');
+    // ADR-0116 §9: a group's request names an offered alias, and its topic lies under the alias; a product's never names one.
+    const aliasId = body['aliasId'];
+    if (group && aliasId === undefined) throw new Problem(422, 'INVALID_TICKET_DATA', [{ pointer: '#/aliasId', detail: 'Required' }]);
+    const alias = (this.options.aliases ?? []).find((candidate) => candidate.id === aliasId);
+    if (aliasId !== undefined && (!group || alias === undefined)) throw new Problem(422, 'ALIAS_NOT_AVAILABLE');
+    const topics = alias === undefined ? (this.options.topics ?? []) : alias.topics;
+    if (topicId !== undefined && !topics.some((topic) => topic.id === topicId)) throw new Problem(422, 'TOPIC_NOT_AVAILABLE');
     const files = this.take(customer, body['attachmentIds']);
     const ticket = this.create(customer, String(text), null, undefined, typeof subject === 'string' ? subject.trim() : undefined, typeof topicId === 'string' ? topicId : null);
+    ticket.aliasLabel = alias?.label;
     const first = ticket.messages[0];
     if (first !== undefined && files.length > 0) ticket.messages[0] = { ...first, attachments: files };
     return { id: ticket.id, number: ticket.number } satisfies TicketOpened;
@@ -411,6 +455,7 @@ export class FakeApi {
       origin,
       subject: subject ?? body.replace(/\s+/g, ' ').trim().slice(0, 140),
       topicId,
+      aliasLabel: undefined,
       messages: [{ ...this.message('CUSTOMER', body, 'PUBLIC'), createdAt }],
       category: 'NEW',
       solvedAt: undefined,

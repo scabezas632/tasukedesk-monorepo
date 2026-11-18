@@ -347,4 +347,20 @@ describe('<tasuke-my-tickets layout="home">', () => {
     expect(text(shadow(element).querySelector('[part~="recent"] h2'))).toBe('Your recent requests');
     expect(text(shadow(element).querySelector('[part~="new-ticket"]'))).toBe('New request');
   });
+
+  // ADR-0116 §8 and §12: a request opened through a group's widget shows the alias it was opened with, and its number keeps the product's prefix.
+  it('shows the alias label a request was opened with, beside its number', async () => {
+    stubApi({ 'GET /v1/me/tickets': page([listItem(ids.a, 'FAC-12', '2026-10-14T10:00:00.000Z', null, { aliasLabel: 'Facturas' }), listItem(ids.b, 'OBR-3', '2026-10-12T10:00:00.000Z')]) });
+    const element = await mount<TasukeMyTickets>('tasuke-my-tickets', { 'group-key': 'group-1' });
+    const rows = [...shadow(element).querySelectorAll('[part~="ticket"]')];
+    expect(rows.map((row) => text(row.querySelector('[part~="ticket-alias"]')))).toEqual(['Facturas', '']);
+    expect(text(rows[0]?.querySelector('[part~="ticket-number"]'))).toBe('FAC-12');
+  });
+
+  it('says the product key and the group key cannot go together, and reads nothing', async () => {
+    const api = stubApi({});
+    const element = await mount<TasukeMyTickets>('tasuke-my-tickets', { 'product-key': 'prod-1', 'group-key': 'group-1' });
+    expect(text(shadow(element).querySelector('[part~="state"]'))).toContain('clave de producto y una de grupo');
+    expect([...api.calls, ...api.appearanceCalls]).toEqual([]);
+  });
 });

@@ -1,4 +1,4 @@
-import type { CustomerTopic } from '@tasuke/sdk';
+import type { CustomerAlias, CustomerTopic } from '@tasuke/sdk';
 import type { FakeApi } from './fake-api.ts';
 
 const topic = (id: string, name: string, parentTopicId: string | null, depth: number): CustomerTopic => ({ id: `0198f0c1-7b2e-7c3a-9d41-00000000${id}`, name, parentTopicId: parentTopicId === null ? null : `0198f0c1-7b2e-7c3a-9d41-00000000${parentTopicId}`, depth });
@@ -11,6 +11,12 @@ export const DEMO_TOPICS: readonly CustomerTopic[] = [
   topic('0005', 'Problema de inicio de sesión', '0001', 2),
   topic('0004', 'Subir archivos', '0001', 2),
   topic('0006', 'Exportar a Excel', '0003', 2),
+];
+
+/** The aliases of the fictional product group (ADR-0116 §6), in the administrator's order, each with the subtree of its level-1 topic. */
+export const DEMO_ALIASES: readonly CustomerAlias[] = [
+  { id: '0198f0c1-7b2e-7c3a-9d41-00000000a001', label: 'Facturas', topics: DEMO_TOPICS.filter((entry) => entry.name === 'Facturación') },
+  { id: '0198f0c1-7b2e-7c3a-9d41-00000000a002', label: 'App de obra', topics: DEMO_TOPICS.filter((entry) => entry.id.endsWith('0001') || entry.parentTopicId?.endsWith('0001') === true) },
 ];
 
 /** A few requests of the demo customer, one in each status category, so the demo page shows a lived-in list. Fictional content only. */
