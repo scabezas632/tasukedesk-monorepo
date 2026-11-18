@@ -14,7 +14,7 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.11.0 — 2026-11-18
 
-Publicada desde la etiqueta `v0.11.0` (commit `[COMMIT]`). Las referencias de las imágenes y del chart están en
+Publicada desde la etiqueta `v0.11.0` (commit `4e6adf87`). Las referencias de las imágenes y del chart están en
 «Artefactos», al final de esta sección.
 
 Cada ticket muestra cuánto tiempo pasó en cada estado, y cada producto tiene un informe de ese tiempo. El administrador
@@ -146,6 +146,15 @@ chart. Respaldar antes.
 - Las tareas programadas de un producto que no guardan el producto no se borran al eliminarlo; cuando llega su hora,
   no encuentran nada que hacer.
 - Siguen las [limitaciones de 0.10.0](#limitaciones-conocidas-0100).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.11.0` (`sha256:d7c8ba09854f364ab8d14c11dfefbad1d95c14f2fef3da7822ff0d2c7c41d53d`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.11.0` (`sha256:586b860428a4cf1f2101dc419260d99e4e32760b8fe941b303651f062993d968`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.11.0` (`sha256:6fbfab4b97551b32b663401534aafd1492a756e8d06aa103e177609b976919fe`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.11.0` |
 
 ## 0.10.0 — 2026-11-15
 
