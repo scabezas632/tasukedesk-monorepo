@@ -37,6 +37,31 @@ test.describe('the widget of a product group', () => {
     expect(calls.map((call) => call.path)).not.toContain('/v1/me/topics');
   });
 
+  test('says when the aliases could not be read, keeps the message, and offers them on retry', async ({ host }) => {
+    let failures = 1;
+    await host.page.route('**/v1/me/aliases', async (route) => {
+      if (failures-- > 0) return route.fulfill({ status: 503, contentType: 'application/problem+json', body: JSON.stringify({ title: 'x', status: 503, code: 'SERVICE_UNAVAILABLE' }) });
+      return route.fallback();
+    });
+    await host.open({ key: 'group', brand: 'off' });
+    const { launcher, panel } = host;
+    await launcher.getByRole('button', { name: copy('launcher.open') }).click();
+    await panel.getByRole('button', { name: copy('myTickets.newTicket') }).click();
+
+    const failure = panel.locator('[part~="aliases-error"]');
+    await expect(failure).toContainText(copy('newTicket.aliasesFailed'));
+    await panel.getByLabel(copy('newTicket.message')).fill('No puedo entrar desde el celular.');
+    await expect(panel.getByRole('button', { name: copy('newTicket.submit') })).toHaveAttribute('aria-disabled', 'true');
+
+    await failure.getByRole('button', { name: copy('common.retry') }).click();
+    await expect(failure).toHaveCount(0);
+    const alias = panel.getByLabel(copy('newTicket.topic'), { exact: true });
+    await expect(alias.locator('option')).toHaveText([copy('newTicket.chooseAlias'), 'Facturas', 'App de obra']);
+    await expect(alias).toBeFocused();
+    await expect(panel.getByLabel(copy('newTicket.message'))).toHaveValue('No puedo entrar desde el celular.');
+    await expect(panel.getByRole('button', { name: copy('newTicket.submit') })).toHaveAttribute('aria-disabled', 'false');
+  });
+
   test('says a page with both a product key and a group key is set up wrongly, and calls nothing', async ({ host }) => {
     const calls: string[] = [];
     host.page.on('request', (request) => {

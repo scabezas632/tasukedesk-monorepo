@@ -4,6 +4,7 @@ import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { errorKeyOf } from '../api/error-copy.js';
+import type { WidgetApi } from '../api/widget-api.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { theme } from '../theme/theme.js';
 import { AttachmentDraft, attachmentStyles, renderAttachmentPicker } from './attachment-draft.js';
@@ -203,6 +204,7 @@ export class TasukeNewTicket extends TasukeElement {
     topics: { state: true },
     aliases: { state: true },
     aliasId: { state: true },
+    aliasesFailed: { state: true },
     topicPath: { state: true },
     subject: { state: true },
     message: { state: true },
@@ -220,6 +222,8 @@ export class TasukeNewTicket extends TasukeElement {
   declare private topics: readonly CustomerTopic[];
   /** The aliases a group offers (ADR-0116 §9), in their order; empty for a product's widget. */
   declare private aliases: readonly CustomerAlias[];
+  /** Why a group's aliases could not be read (ADR-0116 §9): the form says so, offers to read them again and sends nothing until they are read. */
+  declare private aliasesFailed: MessageKey | undefined;
   /** The alias chosen in a group's widget. */
   declare private aliasId: string | undefined;
   /** The chosen topic at each level, root first (for a group, the first level under the alias's topic); the request is filed under the last one. */
@@ -250,17 +254,12 @@ export class TasukeNewTicket extends TasukeElement {
     const api = this.api;
     this.topics = [];
     this.aliases = [];
+    this.aliasesFailed = undefined;
     this.aliasId = undefined;
     this.topicPath = [];
     if (api === undefined) return;
     if (this.forGroup) {
-      // ADR-0116 §9: a group reads its aliases, never the product's topics. Without them the form still shows; the API says what is missing on submit.
-      api.listAliases().then(
-        (list) => {
-          if (this.api === api) this.aliases = list.items;
-        },
-        () => undefined,
-      );
+      void this.loadAliases(api);
       return;
     }
     api.listTopics().then(
@@ -269,6 +268,33 @@ export class TasukeNewTicket extends TasukeElement {
       },
       () => undefined,
     );
+  }
+
+  private readingAliases = false;
+
+  /**
+   * ADR-0116 §9: a group reads its aliases, never the product's topics. The alias is required, so a failed read is not silent: the form says so with a retry,
+   * keeps what the customer wrote, and offers the aliases once a retry reads them (focus moves to them when the retry had it).
+   */
+  private async loadAliases(api: WidgetApi): Promise<void> {
+    if (this.readingAliases) return;
+    this.readingAliases = true;
+    try {
+      const list = await api.listAliases();
+      if (this.api !== api) return;
+      const retried = this.aliasesFailed !== undefined;
+      const hadFocus = this.renderRoot.querySelector('[part~="aliases-retry"]') === (this.renderRoot as ShadowRoot).activeElement;
+      this.aliases = list.items;
+      this.aliasesFailed = undefined;
+      if (retried && hadFocus) {
+        await this.updateComplete;
+        this.renderRoot.querySelector<HTMLElement>('#alias')?.focus();
+      }
+    } catch (error) {
+      if (this.api === api) this.aliasesFailed = errorKeyOf(error);
+    } finally {
+      this.readingAliases = false;
+    }
   }
 
   /** The chosen alias, if any; its topics become the tree the cascade offers. */
@@ -299,7 +325,7 @@ export class TasukeNewTicket extends TasukeElement {
 
   /** Moves focus to the first field (to the heading of the confirmation while it shows), for a host or the launcher that just showed the view. */
   override focus(options?: FocusOptions): void {
-    const target = this.sent !== undefined ? '#sent-title' : this.aliases.length > 0 ? '#alias' : this.topics.length > 0 ? '#topic-1' : '#subject';
+    const target = this.sent !== undefined ? '#sent-title' : this.aliasesFailed !== undefined ? '[part~="aliases-retry"]' : this.aliases.length > 0 ? '#alias' : this.topics.length > 0 ? '#topic-1' : '#subject';
     this.renderRoot.querySelector<HTMLElement>(target)?.focus(options);
   }
 
@@ -336,6 +362,10 @@ export class TasukeNewTicket extends TasukeElement {
     this.formError = undefined;
     if (this.files.busy) {
       this.formError = 'attachments.busy';
+      return;
+    }
+    if (this.aliasesFailed !== undefined) {
+      this.renderRoot.querySelector<HTMLElement>('[part~="aliases-retry"]')?.focus(); // nothing to send under until the aliases are read
       return;
     }
     const missingAlias = this.aliases.length > 0 && this.aliasId === undefined;
@@ -424,7 +454,7 @@ export class TasukeNewTicket extends TasukeElement {
       </section>
       <p class="field-error" role="alert">${this.api === undefined ? this.t(this.configError) : this.formError === undefined ? nothing : this.t(this.formError)}</p>
       <div class="foot" part="foot">
-        <button type="submit" class="action wide" part="submit" aria-disabled=${this.sending || this.api === undefined || this.files.busy ? 'true' : 'false'}>
+        <button type="submit" class="action wide" part="submit" aria-disabled=${this.sending || this.api === undefined || this.files.busy || this.aliasesFailed !== undefined ? 'true' : 'false'}>
           ${this.sending ? this.t('newTicket.submitting') : this.t('newTicket.submit')}
         </button>
         <p class="hint">${this.t('newTicket.hint')}</p>
@@ -463,9 +493,22 @@ export class TasukeNewTicket extends TasukeElement {
    * three levels; nothing is required. The path of the chosen topic is spelled out under the selects.
    */
   private renderTopic(): TemplateResult | typeof nothing {
-    if (this.forGroup) return this.aliases.length === 0 ? nothing : this.renderTopicCard(this.renderAlias());
+    if (this.forGroup) {
+      if (this.aliasesFailed !== undefined) return this.renderAliasesFailed(this.aliasesFailed);
+      return this.aliases.length === 0 ? nothing : this.renderTopicCard(this.renderAlias());
+    }
     if (this.topics.length === 0) return nothing;
     return this.renderTopicCard(nothing);
+  }
+
+  /** The aliases could not be read: what happened, and a retry that keeps the rest of the form as it is. */
+  private renderAliasesFailed(reason: MessageKey): TemplateResult {
+    const api = this.api;
+    return html`<section class="card" part="topic-card"><div class="field" part="aliases-error" role="alert">
+      <p>${this.t('newTicket.aliasesFailed')}</p>
+      <p class="hint">${this.t(reason)}</p>
+      <button type="button" class="secondary" part="aliases-retry" @click=${() => (api === undefined ? undefined : void this.loadAliases(api))}>${this.t('common.retry')}</button>
+    </div></section>`;
   }
 
   /** ADR-0116 §6: the group's aliases, required, in the administrator's order. */

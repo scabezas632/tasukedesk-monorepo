@@ -469,6 +469,35 @@ describe('<tasuke-new-ticket>', () => {
       expect(text(shadow(element).getElementById('alias-error'))).toBe('Elige el tema de tu consulta.');
     });
 
+    it('says the aliases could not be read, sends nothing, and offers them again on retry with the text kept', async () => {
+      const api = stubApi({ 'GET /v1/me/aliases': [respond.problem(503, 'SERVICE_UNAVAILABLE'), respond.json(aliases)], 'POST /v1/tickets': opened });
+      const element = await group();
+      await settle(element);
+      const failure = shadow(element).querySelector('[part~="aliases-error"]');
+      expect(failure?.getAttribute('role')).toBe('alert');
+      expect(text(failure?.querySelector('p'))).toBe('No pudimos cargar los temas.');
+      expect(control(element, 'alias')).toBeNull();
+      const send = shadow(element).querySelector('[part~="submit"]');
+      expect(send?.getAttribute('aria-disabled')).toBe('true');
+      await fill(element, { subject: 'Acceso', message: 'Hola' });
+      await submit(element);
+      expect(api.calls.filter((call) => call.method === 'POST')).toEqual([]);
+      const retry = shadow(element).querySelector<HTMLButtonElement>('[part~="aliases-retry"]');
+      expect(shadow(element).activeElement).toBe(retry);
+      expect(text(retry)).toBe('Reintentar');
+
+      retry?.click();
+      await settle(element);
+      expect(api.calls.filter((call) => call.path === '/v1/me/aliases')).toHaveLength(2);
+      expect(shadow(element).querySelector('[part~="aliases-error"]')).toBeNull();
+      expect([...(control(element, 'alias')?.options ?? [])].map((option) => option.text)).toEqual(['Elige un tema', 'Facturas', 'Obras']);
+      expect([field(element, 'Asunto').value, field(element, 'Mensaje').value]).toEqual(['Acceso', 'Hola']);
+      expect(shadow(element).querySelector('[part~="submit"]')?.getAttribute('aria-disabled')).toBe('false');
+      await choose(element, 'alias', ids.b);
+      await submit(element);
+      expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({ subject: 'Acceso', body: 'Hola', aliasId: ids.b });
+    });
+
     it('explains an alias that is no longer offered and keeps the text', async () => {
       stubApi({ 'GET /v1/me/aliases': respond.json(aliases), 'POST /v1/tickets': respond.problem(422, 'ALIAS_NOT_AVAILABLE') });
       const element = await group();

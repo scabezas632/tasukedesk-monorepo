@@ -134,6 +134,12 @@ describe('createClient', () => {
       expect(lastCall(fetchMock).headers.get('product-key')).toBe('other-product');
     });
 
+    it('adds no product-key to a call that names a group-key for itself: the two keys never travel together', async () => {
+      const fetchMock = mockFetch();
+      await customer('acme-widget', fetchMock).healthLive({ headers: { 'group-key': 'one-group' } });
+      expect([lastCall(fetchMock).headers.get('group-key'), lastCall(fetchMock).headers.has('product-key')]).toEqual(['one-group', false]);
+    });
+
     it('is refused with an API key: a key belongs to a product by itself, and a server never sends a widget key', () => {
       expect(() => createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'apiKey', key: 'k' }, productKey: 'acme-widget' })).toThrow(/bearer/);
     });

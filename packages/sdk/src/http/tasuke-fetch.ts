@@ -29,12 +29,15 @@ export const tasukeResponse = async (path: string, options: RequestInit = {}): P
   const headers = new Headers(options.headers);
   const { auth } = client;
   switch (auth.type) {
-    case 'bearer':
+    case 'bearer': {
       headers.set('Authorization', `Bearer ${await auth.getToken()}`);
-      if (client.productKey !== undefined && !headers.has(PRODUCT_KEY_HEADER)) headers.set(PRODUCT_KEY_HEADER, client.productKey); // the call's own header is the more specific
-      // ADR-0116 §2: the group's key, unless the call names a product or a group of its own; the two keys never travel together.
-      if (client.groupKey !== undefined && !headers.has(GROUP_KEY_HEADER) && !headers.has(PRODUCT_KEY_HEADER)) headers.set(GROUP_KEY_HEADER, client.groupKey);
+      // ADR-0116 §2: the client's key, product or group, unless the call names a product or a group of its own (the call's header is the more specific);
+      // the two keys never travel together.
+      const namesItsOwn = headers.has(PRODUCT_KEY_HEADER) || headers.has(GROUP_KEY_HEADER);
+      if (!namesItsOwn && client.productKey !== undefined) headers.set(PRODUCT_KEY_HEADER, client.productKey);
+      if (!namesItsOwn && client.groupKey !== undefined) headers.set(GROUP_KEY_HEADER, client.groupKey);
       break;
+    }
     case 'apiKey':
       headers.set(API_KEY_HEADER, auth.key);
       break;

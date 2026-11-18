@@ -112,6 +112,8 @@ export const es = {
     /** ADR-0116 §6: the first selector of a product group's widget, its aliases; required. */
     chooseAlias: 'Elige un tema',
     emptyAlias: 'Elige el tema de tu consulta.',
+    /** The aliases of a group could not be read; a retry follows. */
+    aliasesFailed: 'No pudimos cargar los temas.',
     message: 'Mensaje',
     messageHint: 'Cuéntanos qué pasó y qué esperabas que pasara.',
     submit: 'Enviar consulta',
@@ -277,6 +279,7 @@ export const en: Catalog<typeof es> = {
     topicHint: 'Choose the closest to your request.',
     chooseAlias: 'Choose a topic',
     emptyAlias: 'Choose the topic of your request.',
+    aliasesFailed: 'We could not load the topics.',
     message: 'Message',
     messageHint: 'Tell us what happened and what you expected to happen.',
     submit: 'Send request',
