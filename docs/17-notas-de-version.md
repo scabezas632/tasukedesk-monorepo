@@ -84,10 +84,11 @@ sin variables nuevas y sin cambios en el chart; en Kubernetes se actualiza sin q
 
 ### Cambios que rompen
 
-- **Cambios en `/v1` pendientes de aceptación.** `pnpm check:openapi-compat` contra `v0.10.0` da 6 errores y 1
-  aviso, todos valores nuevos en respuestas. Durante `0.x` solo el dueño del producto puede aceptarlos (ADR-0016); al
-  hacerlo se listan en `.github/oasdiff/accepted-breaks-v0.10.0.txt`. Un cliente tiene que tolerar valores que no
-  conoce:
+- **Cambios aceptados en `/v1` por los grupos de productos y los productos inactivos**
+  ([ADR-0116](adr/0116-grupos-de-productos-en-el-widget.md), [ADR-0115](adr/0115-eliminar-productos-y-temas-sin-tickets.md)).
+  El dueño del producto los aceptó el 2026-11-18 (ADR-0016); son los 6 hallazgos de `oasdiff` contra `v0.10.0`,
+  listados en `.github/oasdiff/accepted-breaks-v0.10.0.txt`, más 1 aviso. Todos son valores nuevos en respuestas; no
+  se quita nada. Un cliente tiene que tolerar valores que no conoce:
   - **`GET /v1/me`** puede responder el esquema nuevo `GroupContactMe` (un cliente que entró por un grupo).
   - **Las reglas de automatización** pueden traer la condición nueva de alias en `conditions.all` y `conditions.any`,
     en `GET /v1/products/{productId}/automation-rules` y `.../automation-rules/{ruleId}`.
