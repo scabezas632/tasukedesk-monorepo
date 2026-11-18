@@ -15,8 +15,8 @@ import { ProductAdministrationNotAllowedError } from '../../../shared/kernel/pro
 import { ProductConfigurationPolicy } from '../../../shared/kernel/product-configuration.policy.js';
 import { ProductMemberReadPolicy } from '../../../shared/kernel/product-member-read.policy.js';
 import { InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
-import { Err, None, Some } from '../../../shared/kernel/result.js';
-import type { Option } from '../../../shared/kernel/result.js';
+import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
+import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
 import type { AutomationRuleOrderRepository } from '../../domain/automation-rule.repository.js';
 import {
@@ -122,7 +122,26 @@ class FakeProducts implements AutomationProductDirectory {
   }
 
   isAliasOf(productId: string, aliasId: string): Promise<boolean> {
-    return Promise.resolve(this.aliases.get(aliasId) === productId);
+    const answer = this.aliases.get(aliasId) === productId;
+    const write = this.afterAliasCheck;
+    this.afterAliasCheck = undefined;
+    write?.();
+    return Promise.resolve(answer);
+  }
+
+  /** Another admin's write that lands right after the next alias check answers, as a concurrent `RemoveGroupAlias` would. */
+  afterAliasCheck: (() => void) | undefined;
+  /** How many of the next holds meet a concurrent write on a group (a `ConcurrencyError`), and every hold asked for. */
+  holdConflicts = 0;
+  readonly held: Array<{ productId: string; aliasIds: readonly string[] }> = [];
+
+  holdAliases(productId: string, aliasIds: readonly string[]): Promise<Result<boolean, ConcurrencyError>> {
+    this.held.push({ productId, aliasIds: [...aliasIds] });
+    if (this.holdConflicts > 0) {
+      this.holdConflicts -= 1;
+      return Promise.resolve(Err(new ConcurrencyError('ProductGroup', 'group')));
+    }
+    return Promise.resolve(Ok(aliasIds.every((aliasId) => this.aliases.get(aliasId) === productId)));
   }
 }
 
@@ -321,6 +340,51 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
           }),
         }),
       );
+    });
+  });
+
+  describe('a rule on an alias removed meanwhile (ADR-0116 §14: a write skew with RemoveGroupAlias)', () => {
+    const onAlias = definition({ conditions: { all: [{ field: 'ALIAS', operator: 'IS', value: ALIAS }], any: [] } });
+    const products = (): FakeProducts => deps.products as FakeProducts;
+    const removeAliasAfterCheck = (): void => {
+      products().afterAliasCheck = () => products().aliases.delete(ALIAS);
+    };
+
+    it('holds the aliases a new rule names in its unit of work, and refuses with 422 when one was removed after the check', async () => {
+      removeAliasAfterCheck();
+      const refused = expectErr(await create.execute({ actor: admin, productId: PRODUCT, enabled: true, rule: onAlias }), AutomationRuleAliasUnavailableError);
+      expect(refused.part).toBe('conditions');
+      expect(products().held).toEqual([{ productId: PRODUCT, aliasIds: [ALIAS] }]);
+      nothingWritten();
+      expect(await rules.listByProduct(PRODUCT)).toEqual([]);
+    });
+
+    it('retries a new rule whose hold met a concurrent write on a group, and creates it once the alias is held', async () => {
+      products().holdConflicts = 1;
+      expectOk(await create.execute({ actor: admin, productId: PRODUCT, enabled: true, rule: onAlias }));
+      expect(products().held).toHaveLength(2);
+      expect(await rules.listByProduct(PRODUCT)).toHaveLength(1);
+    });
+
+    it('refuses with 422 an edit naming an alias removed after the check, and leaves the rule as it was', async () => {
+      const ruleId = await created();
+      rules.outbox.length = 0;
+      removeAliasAfterCheck();
+      expectErr(await new UpdateAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId, expectedVersion: 1, rule: onAlias }), AutomationRuleAliasUnavailableError);
+      expect((await rules.findById(ruleId)).unwrap().conditions).toEqual(definition().conditions);
+      expect(rules.outbox).toEqual([]);
+    });
+
+    it('answers the conflict of an edit whose hold met a concurrent write on a group', async () => {
+      const ruleId = await created();
+      products().holdConflicts = 1;
+      expectErr(await new UpdateAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId, expectedVersion: 1, rule: onAlias }), ConcurrencyError);
+      expect((await rules.findById(ruleId)).unwrap().version).toBe(1);
+    });
+
+    it('holds nothing for a rule that names no alias', async () => {
+      await created();
+      expect(products().held).toEqual([]);
     });
   });
 

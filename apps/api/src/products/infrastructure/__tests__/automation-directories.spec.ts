@@ -8,9 +8,10 @@ import { InMemoryStatusCatalogRepository } from '../../../../test/in-memory/in-m
 import { InMemoryTagCatalogRepository } from '../../../../test/in-memory/in-memory-tag-catalog.repository.js';
 import { InMemoryTeamRepository } from '../../../../test/in-memory/in-memory-team.repository.js';
 import { InMemoryTopicTreeRepository } from '../../../../test/in-memory/in-memory-topic-tree.repository.js';
-import { expectOk } from '../../../../test/support/result.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { ProductGroup } from '../../domain/product-group.js';
 import { Product } from '../../domain/product.js';
 import { StatusCatalog } from '../../domain/status-catalog.js';
@@ -66,6 +67,34 @@ describe('ProductsAutomationDirectory', () => {
     expect(await directory.isAliasOf(PRODUCT, theirs)).toBe(false);
     expect(await directory.isAliasOf(PRODUCT, UNKNOWN)).toBe(false);
     expect(await directory.isAliasOf(PRODUCT, 'Facturación')).toBe(false);
+  });
+
+  it('holds the aliases a rule names by writing the groups that keep them, so a removal that read a group before conflicts on it (ADR-0116 §14)', async () => {
+    const portal = expectOk(ProductGroup.create({ name: 'Portal' }, ctx()));
+    expectOk(portal.addMember(PRODUCT, ctx()));
+    const ours = expectOk(portal.addAlias({ productId: PRODUCT, topicId: UNKNOWN, label: 'Facturación' }, ctx()));
+    expectOk(await groups.save(portal));
+    const untouched = expectOk(ProductGroup.create({ name: 'Partners' }, ctx()));
+    expectOk(await groups.save(untouched));
+    groups.outbox.length = 0;
+    const removal = (await groups.findById(portal.id)).unwrap(); // a RemoveGroupAlias that read the group before the hold
+    expect(expectOk(await directory.holdAliases(PRODUCT, [ours.toUpperCase()]))).toBe(true);
+    expect((await groups.findById(portal.id)).unwrap().version).toBe(2);
+    expect((await groups.findById(untouched.id)).unwrap().version).toBe(1);
+    expect(groups.outbox).toEqual([]);
+    expectOk(removal.removeAlias(ours, ctx()));
+    expectErr(await groups.save(removal), ConcurrencyError);
+  });
+
+  it('holds nothing and answers false when an alias is not the product\'s: another product\'s, unknown or not an id', async () => {
+    const group = expectOk(ProductGroup.create({ name: 'Portal' }, ctx()));
+    expectOk(group.addMember(PRODUCT, ctx()));
+    expectOk(group.addMember(OTHER_PRODUCT, ctx()));
+    const ours = expectOk(group.addAlias({ productId: PRODUCT, topicId: UNKNOWN, label: 'Facturación' }, ctx()));
+    const theirs = expectOk(group.addAlias({ productId: OTHER_PRODUCT, topicId: UNKNOWN, label: 'Soporte' }, ctx()));
+    expectOk(await groups.save(group));
+    for (const other of [theirs, UNKNOWN, 'Facturación']) expect(expectOk(await directory.holdAliases(PRODUCT, [ours, other]))).toBe(false);
+    expect((await groups.findById(group.id)).unwrap().version).toBe(1);
   });
 
   it('says whether the product exists in the organization', async () => {

@@ -59,13 +59,13 @@ export class GetTopicUsages {
     const { productId } = tree;
     const allowed = this.policy.check(query.actor, productId); // the product comes from the topic, so the topic is read first
     if (allowed.isErr()) return allowed;
-    const [count, cannedResponses, personalCannedResponses, automationRules, product, groupAliases] = await Promise.all([
+    const groupAliases = await aliasesOfTopic(this.references.groups, topicId); // read once: the rules listed name exactly the aliases listed
+    const [count, cannedResponses, personalCannedResponses, automationRules, product] = await Promise.all([
       this.references.tickets.countWithTopic(productId, topicId, TOPIC_USAGE_TICKET_LIMIT + 1),
       this.references.cannedResponses.listNaming(productId, topicId),
       this.references.cannedResponses.countPersonalNaming(productId, topicId),
-      this.rulesNaming(productId, topicId),
+      this.rulesNaming(productId, topicId, groupAliases.map((alias) => alias.aliasId)),
       this.products.findById(productId),
-      aliasesOfTopic(this.references.groups, topicId),
     ]);
     return Ok({
       topicId,
@@ -81,11 +81,10 @@ export class GetTopicUsages {
   }
 
   /**
-   * The rules a delete pauses: those that name the topic, and those that name an alias pointing at it (ADR-0116 §14), which lose an `ALIAS` condition and so
+   * The rules a delete pauses: those that name the topic, and those that name one of its aliases (`aliasIds`, ADR-0116 §14), which lose an `ALIAS` condition and so
    * count as rules by condition. Each rule once.
    */
-  private async rulesNaming(productId: string, topicId: string): Promise<TopicAutomationRuleReference[]> {
-    const aliasIds = (await aliasesOfTopic(this.references.groups, topicId)).map((alias) => alias.aliasId);
+  private async rulesNaming(productId: string, topicId: string, aliasIds: readonly string[]): Promise<TopicAutomationRuleReference[]> {
     const [byTopic, byAlias] = await Promise.all([this.references.automationRules.listNaming(productId, topicId), this.references.automationRules.listNamingAliases(productId, aliasIds)]);
     const aliased = new Set(byAlias.map((rule) => rule.id));
     const known = new Set(byTopic.map((rule) => rule.id));

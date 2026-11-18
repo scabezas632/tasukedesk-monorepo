@@ -1,3 +1,4 @@
+import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import {
@@ -131,4 +132,17 @@ export async function checkReferences(directories: ReferenceDirectories, rule: A
     if (checked.isErr()) return checked;
   }
   return Ok(undefined);
+}
+
+/**
+ * ADR-0116 §14: the check above runs outside the unit of work that saves the rule, so a group alias it found may be removed before the rule is stored, and that
+ * removal would not see the rule to pause it. Inside that unit of work, the aliases the rule names are checked again and held (the groups that keep them are
+ * written), so the removal conflicts and retries instead. A rule that names no alias holds nothing.
+ */
+export async function holdAliases(products: AutomationProductDirectory, rule: AutomationRule): Promise<Result<void, AutomationRuleAliasUnavailableError | ConcurrencyError>> {
+  const aliasIds = referencesOf(rule).flatMap((reference) => (reference.kind === 'ALIAS' ? [reference.id] : []));
+  if (aliasIds.length === 0) return Ok(undefined);
+  const held = await products.holdAliases(rule.productId, aliasIds);
+  if (held.isErr()) return held;
+  return held.unwrap() ? Ok(undefined) : Err(new AutomationRuleAliasUnavailableError('conditions'));
 }

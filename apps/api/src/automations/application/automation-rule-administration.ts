@@ -19,7 +19,7 @@ import { AutomationRule } from '../domain/automation-rule.js';
 import type { AutomationAction, AutomationConditions, AutomationRuleDefinition, AutomationTrigger } from '../domain/automation-rule.js';
 import type { AutomationRuleOrderRepository, AutomationRuleRepository } from '../domain/automation-rule.repository.js';
 import type { AutomationTimeRuleApplications } from '../domain/automation-time-rule-application.js';
-import { checkReferences } from './automation-rule-references.js';
+import { checkReferences, holdAliases } from './automation-rule-references.js';
 import type { AutomationReferenceError } from './automation-rule-references.js';
 import type { AutomationAgentDirectory } from './ports/automation-agent.directory.js';
 import type { AutomationProductDirectory } from './ports/automation-product.directory.js';
@@ -152,6 +152,8 @@ export class CreateAutomationRule {
     // A retry writes the same new rule: nothing of it was written by the attempt that met the conflict.
     return retryOnOrderConflict(() =>
       this.deps.unitOfWork.run(async (): Promise<Result<{ readonly ruleId: string; readonly version: number }, CreateAutomationRuleError>> => {
+        const held = await holdAliases(this.deps.products, rule); // a conflict on a group is retried as one on the order
+        if (held.isErr()) return held;
         const order = await orderOf(this.deps.orders, productId);
         order.append(rule.id);
         const savedOrder = await this.deps.orders.save(order); // the order first: a conflict there is retried before the rule is written
@@ -199,6 +201,8 @@ export class UpdateAutomationRule {
       if (updated.isErr()) return updated;
       const references = await checkReferences(this.deps, rule);
       if (references.isErr()) return references;
+      const held = await holdAliases(this.deps.products, rule);
+      if (held.isErr()) return held;
       const saved = await this.deps.rules.save(rule);
       if (saved.isErr()) return saved;
       if (wasByTime && timeScopeOf(rule) !== scopeBefore) await this.deps.applications.forgetRule(rule.id);

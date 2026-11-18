@@ -1,4 +1,5 @@
-import type { Option } from '../../../shared/kernel/result.js';
+import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
 import type { ProductCustomerNotices } from '../../domain/automation-notice-rules.js';
 
@@ -18,6 +19,12 @@ export interface AutomationProductDirectory {
   tagOf(productId: string, tagId: string): Promise<Option<{ readonly active: boolean }>>;
   /** ADR-0116 §14: an alias of a group of the organization that points at that product, available or not (§10); another product's or an unknown one is not. */
   isAliasOf(productId: string, aliasId: string): Promise<boolean>;
+  /**
+   * ADR-0116 §14, in the caller's unit of work: whether every alias is still one of the product (as `isAliasOf`), and if so keeps them until it commits by writing
+   * the groups that hold them, so a concurrent removal of one conflicts on its group and retries, then sees the rule it must pause (no write skew). `Err` when a
+   * group changed meanwhile; nothing written when an alias is not the product's.
+   */
+  holdAliases(productId: string, aliasIds: readonly string[]): Promise<Result<boolean, ConcurrencyError>>;
 }
 
 /**

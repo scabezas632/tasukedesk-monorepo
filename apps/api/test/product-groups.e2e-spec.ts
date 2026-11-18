@@ -2,6 +2,7 @@ import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { automationRuleSchema, productGroupListSchema, productGroupSchema, productGroupTopicsSchema, productGroupWidgetAppearanceSchema } from '@tasuke/contracts';
 import type { ProductGroup } from '@tasuke/contracts';
+import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { UNKNOWN } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
@@ -304,6 +305,21 @@ describe('product groups through the app: /v1/product-groups', () => {
       });
       await w.as(w.http.delete(`/v1/topics/${topicId}`), admin).expect(204);
       expect(await ruleOf(w.productA, ruleId)).toMatchObject({ enabled: false, conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'URGENT' }], any: [] } });
+    });
+
+    it('pauses once a rule that names both the deleted topic and an alias of it, and drops both conditions', async () => {
+      const groupId = await create();
+      const aliasId = await aliasOf(groupId, w.productA, 'Billing');
+      const topicId = (await read(groupId)).aliases[0]?.topicId as string;
+      const body = ruleOn(aliasId);
+      const ruleId = await createRule(w.productA, { ...body, conditions: { all: [...body.conditions.all, { field: 'TOPIC', operator: 'IS', value: topicId }], any: [] } });
+      const admin = await world.productAdminOf(w.productA);
+      expect((await w.as(w.http.get(`/v1/topics/${topicId}/usages`), admin).expect(200)).body).toMatchObject({
+        automationRules: [{ id: ruleId, enabled: true, byCondition: true, byAction: false }],
+      });
+      await w.as(w.http.delete(`/v1/topics/${topicId}`), admin).expect(204);
+      expect(await ruleOf(w.productA, ruleId)).toMatchObject({ enabled: false, conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'URGENT' }], any: [] } });
+      expect(await w.connection.collection('outbox').countDocuments({ type: 'automations.rule-disabled', aggregateId: toBinary(ruleId) })).toBe(1);
     });
   });
 });

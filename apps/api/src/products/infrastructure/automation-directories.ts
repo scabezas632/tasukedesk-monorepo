@@ -1,7 +1,8 @@
 import type { AutomationProductDirectory, AutomationProductList, AutomationProductNotices } from '../../automations/application/ports/automation-product.directory.js';
 import type { ProductCustomerNotices } from '../../automations/domain/automation-notice-rules.js';
-import { None, Some } from '../../shared/kernel/result.js';
-import type { Option } from '../../shared/kernel/result.js';
+import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
+import type { Option, Result } from '../../shared/kernel/result.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ProductReader } from '../application/ports/product.reader.js';
@@ -79,6 +80,26 @@ export class ProductsAutomationDirectory implements AutomationProductDirectory, 
     const [product, id] = [canonicalUuid(productId), canonicalUuid(aliasId)];
     if (product === undefined || id === undefined) return false;
     return (await this.groups.findAll()).some((group) => group.aliases.some((alias) => alias.id === id && alias.productId === product));
+  }
+
+  /** ADR-0116 §14: checks every alias as `isAliasOf`, then writes each group that holds one, unchanged (a version bump, no event), in the caller's unit of work. */
+  async holdAliases(productId: string, aliasIds: readonly string[]): Promise<Result<boolean, ConcurrencyError>> {
+    const product = canonicalUuid(productId);
+    const ids = aliasIds.map((id) => canonicalUuid(id));
+    if (product === undefined || ids.some((id) => id === undefined)) return Ok(false);
+    const groups = await this.groups.findAll();
+    const holders = groups.filter((group) => group.aliases.some((alias) => alias.productId === product && ids.includes(alias.id)));
+    const found = ids.every((id) => holders.some((group) => group.aliases.some((alias) => alias.id === id && alias.productId === product)));
+    if (!found) return Ok(false);
+    for (const group of holders) {
+      const saved = await this.groups.save(group);
+      if (saved.isErr()) {
+        const error = saved.unwrapErr();
+        // An unchanged group keeps its issuer: a refusal of it means another writer changed the group meanwhile, a conflict like any other.
+        return Err(error instanceof ConcurrencyError ? error : new ConcurrencyError('ProductGroup', group.id));
+      }
+    }
+    return Ok(true);
   }
 
   async isTeamOf(productId: string, teamId: string): Promise<boolean> {

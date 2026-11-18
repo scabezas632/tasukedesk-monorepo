@@ -413,6 +413,33 @@ describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
       ]);
     });
 
+    it('reads the aliases once, so the rules it lists name exactly the aliases it lists, even when an alias is added meanwhile', async () => {
+      const topic = await addTopic('Facturación');
+      const portal = await seedGroup('Portal', [topic]);
+      const LATE_RULE = '00000000-0000-7000-8000-0000000000fa';
+      let reads = 0;
+      let late = '';
+      const shifting: ProductGroupRepository = {
+        findById: (id) => groups.findById(id),
+        save: (group) => groups.save(group),
+        findAll: async () => {
+          reads += 1;
+          const read = await groups.findAll();
+          const other = (await groups.findById(portal.groupId)).unwrap(); // another admin's AddGroupAlias lands right after this read
+          late = expectOk(other.addAlias({ productId, topicId: topic, label: `Portal late ${String(reads)}` }, contexts.create({ actor: admin })));
+          expectOk(await groups.save(other));
+          rules.namingAliases.set(`${productId}|${late}`, [{ id: LATE_RULE, name: 'Tardía', enabled: true }]);
+          return read;
+        },
+      };
+      rules.namingAliases.set(`${productId}|${portal.aliasIds[0]}`, [{ id: RULE, name: 'Por alias', enabled: true }]);
+      const shifted = new GetTopicUsages(trees, products, { tickets, cannedResponses: replies, automationRules: rules, groups: shifting }, new ProductConfigurationPolicy());
+      const answered = expectOk(await shifted.execute({ actor: admin, topicId: topic }));
+      expect(reads).toBe(1);
+      expect(answered.groupAliases.map((alias) => alias.aliasId)).toEqual([portal.aliasIds[0]]);
+      expect(answered.automationRules.map((rule) => rule.id)).toEqual([RULE]);
+    });
+
     it('answers a topic used nowhere, and caps the ticket count', async () => {
       const topic = await addTopic('Facturación');
       expect(expectOk(await usages.execute({ actor: admin, topicId: topic }))).toMatchObject({ tickets: { count: 0, capped: false }, children: [], cannedResponses: [], personalCannedResponses: 0, automationRules: [], excludedFromSatisfactionSurvey: false, groupAliases: [] });
