@@ -498,6 +498,24 @@ describe('<tasuke-new-ticket>', () => {
       expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({ subject: 'Acceso', body: 'Hola', aliasId: ids.b });
     });
 
+    it('offers the aliases read with the latest connection, whatever an earlier read answers later', async () => {
+      const replies: Array<(response: Response) => void> = [];
+      stubApi({ 'GET /v1/me/aliases': () => new Promise<Response>((resolve) => replies.push(resolve)) as unknown as Response });
+      const element = await group();
+      await settle(element);
+      element.setAttribute('group-key', 'group-2'); // a new connection while the first read is still pending
+      await settle(element);
+      expect(replies).toHaveLength(2);
+
+      replies[1]?.(new Response(JSON.stringify(aliases), { status: 200, headers: { 'content-type': 'application/json' } }));
+      await settle(element);
+      expect([...(control(element, 'alias')?.options ?? [])].map((option) => option.text)).toEqual(['Elige un tema', 'Facturas', 'Obras']);
+
+      replies[0]?.(new Response(JSON.stringify({ items: [] }), { status: 200, headers: { 'content-type': 'application/json' } }));
+      await settle(element);
+      expect([...(control(element, 'alias')?.options ?? [])].map((option) => option.text)).toEqual(['Elige un tema', 'Facturas', 'Obras']);
+    });
+
     it('explains an alias that is no longer offered and keeps the text', async () => {
       stubApi({ 'GET /v1/me/aliases': respond.json(aliases), 'POST /v1/tickets': respond.problem(422, 'ALIAS_NOT_AVAILABLE') });
       const element = await group();

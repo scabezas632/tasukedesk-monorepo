@@ -270,18 +270,21 @@ export class TasukeNewTicket extends TasukeElement {
     );
   }
 
-  private readingAliases = false;
+  /** The latest aliases read: only its answer lands; an earlier one, for an older connection or request, is dropped when it answers late. */
+  private aliasRead: { readonly api: WidgetApi } | undefined;
 
   /**
    * ADR-0116 §9: a group reads its aliases, never the product's topics. The alias is required, so a failed read is not silent: the form says so with a retry,
    * keeps what the customer wrote, and offers the aliases once a retry reads them (focus moves to them when the retry had it).
    */
   private async loadAliases(api: WidgetApi): Promise<void> {
-    if (this.readingAliases) return;
-    this.readingAliases = true;
+    if (this.aliasRead?.api === api) return; // the same connection is already reading them
+    const read = { api };
+    this.aliasRead = read;
+    const latest = () => this.aliasRead === read && this.api === api;
     try {
       const list = await api.listAliases();
-      if (this.api !== api) return;
+      if (!latest()) return;
       const retried = this.aliasesFailed !== undefined;
       const hadFocus = this.renderRoot.querySelector('[part~="aliases-retry"]') === (this.renderRoot as ShadowRoot).activeElement;
       this.aliases = list.items;
@@ -291,9 +294,9 @@ export class TasukeNewTicket extends TasukeElement {
         this.renderRoot.querySelector<HTMLElement>('#alias')?.focus();
       }
     } catch (error) {
-      if (this.api === api) this.aliasesFailed = errorKeyOf(error);
+      if (latest()) this.aliasesFailed = errorKeyOf(error);
     } finally {
-      this.readingAliases = false;
+      if (this.aliasRead === read) this.aliasRead = undefined;
     }
   }
 
