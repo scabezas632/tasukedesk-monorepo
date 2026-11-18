@@ -9,11 +9,14 @@ import type { ProductRepository } from '../domain/product.repository.js';
 import { TopicHasTicketsError } from '../domain/topic.errors.js';
 import type { TopicHasChildrenError, TopicNotFoundError } from '../domain/topic.errors.js';
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
+import type { ProductGroupRepository } from '../domain/product-group.repository.js';
+import { removeAliasesOfTopic } from './group-alias-cascade.js';
 import { loadTreeOfTopic } from './load-topic-tree.js';
 import type { TopicAutomationRuleReferences } from './ports/topic-automation-rule-references.js';
 import type { TopicCannedResponseReferences } from './ports/topic-canned-response-references.js';
 import type { TopicTicketUsageReader } from './ports/topic-ticket-usage.reader.js';
 import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
+import type { RemovedAliases } from './product-group-administration.js';
 import { retryOnTreeConflict } from './retry-on-tree-conflict.js';
 
 export interface DeleteTopicCommand {
@@ -31,17 +34,19 @@ export type DeleteTopicError =
   | ProductPrefixTakenError
   | CustomerIssuerTakenError;
 
-/** What `DeleteTopic` reads and cleans in the other contexts, through ports they implement. */
+/** What `DeleteTopic` reads and cleans in the other contexts, through ports they implement, and in this context's product groups (their aliases). */
 export interface DeleteTopicReferences {
   readonly tickets: TopicTicketUsageReader;
   readonly cannedResponses: TopicCannedResponseReferences;
   readonly automationRules: TopicAutomationRuleReferences;
+  readonly groups: ProductGroupRepository;
 }
 
 /**
  * ADR-0115 §2: the PRODUCT_ADMIN of the topic's product deletes a topic, active or archived, that no ticket has (any state) and that has no children (archived ones
- * included). In ONE unit of work, so a reference is never left behind: the topic leaves its tree, the survey's excluded topics, the quick replies that name it and
- * the automation rules that name it (paused). The ticket check runs in that same unit of work. A conflict on any of them retries the whole attempt.
+ * included). In ONE unit of work, so a reference is never left behind: the topic leaves its tree, the survey's excluded topics, the quick replies that name it,
+ * the automation rules that name it (paused) and the aliases of the product groups that point at it (ADR-0116 §10; their ids are answered, for the rules that
+ * name them). The ticket check runs in that same unit of work. A conflict on any of them retries the whole attempt.
  */
 export class DeleteTopic {
   constructor(
@@ -53,9 +58,9 @@ export class DeleteTopic {
     private readonly contexts: DomainContextFactory,
   ) {}
 
-  async execute(command: DeleteTopicCommand): Promise<Result<void, DeleteTopicError>> {
+  async execute(command: DeleteTopicCommand): Promise<Result<RemovedAliases, DeleteTopicError>> {
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    return retryOnTreeConflict(() => this.unitOfWork.run(async (): Promise<Result<void, DeleteTopicError>> => {
+    return retryOnTreeConflict(() => this.unitOfWork.run(async (): Promise<Result<RemovedAliases, DeleteTopicError>> => {
       const loaded = await loadTreeOfTopic(this.trees, command.topicId);
       if (loaded.isErr()) return loaded;
       const { tree, topicId } = loaded.unwrap();
@@ -71,7 +76,9 @@ export class DeleteTopic {
       if (survey.isErr()) return survey;
       const replies = await this.references.cannedResponses.forget(productId, topicId, ctx);
       if (replies.isErr()) return replies;
-      return this.references.automationRules.forget(productId, topicId, ctx);
+      const rules = await this.references.automationRules.forget(productId, topicId, ctx);
+      if (rules.isErr()) return rules;
+      return removeAliasesOfTopic(this.references.groups, topicId, ctx);
     }));
   }
 

@@ -4695,6 +4695,11 @@ export interface ProductUsages {
   active: boolean;
   agentsLosingRole: ProductUsagesAgentsLosingRoleItem[];
   escalations: ProductUsagesEscalations;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  groupAliases?: number;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   productId: string;
   tickets: ProductUsagesTickets;
@@ -7271,6 +7276,15 @@ export type TopicUsagesChildrenItem = {
   name: string;
 };
 
+export type TopicUsagesGroupAliasesItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  aliasId: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  groupId: string;
+  groupName: string;
+  label: string;
+};
+
 export type TopicUsagesTickets = {
   capped: boolean;
   /**
@@ -7285,6 +7299,7 @@ export interface TopicUsages {
   cannedResponses: TopicUsagesCannedResponsesItem[];
   children: TopicUsagesChildrenItem[];
   excludedFromSatisfactionSurvey: boolean;
+  groupAliases?: TopicUsagesGroupAliasesItem[];
   /**
      * @minimum 0
      * @maximum 9007199254740991

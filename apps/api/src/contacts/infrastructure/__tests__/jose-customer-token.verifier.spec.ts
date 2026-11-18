@@ -1,6 +1,6 @@
 import { createLocalJWKSet, errors, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import type { CryptoKey, JWK, JWTPayload, JWTVerifyGetKey } from 'jose';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, expectTypeOf, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { BlockedAddressError } from '../../../shared/infrastructure/jose/public-address.js';
@@ -223,10 +223,12 @@ describe('JoseCustomerTokenVerifier (ADR-0023: the token a product signs for its
       expect(error.ownerId).toBe(GROUP_G);
     });
 
-    it('takes an owner that is a product or a group, never both', () => {
-      // @ts-expect-error an owner names exactly one of the two
-      const both: CustomerIdentityOwner = { productId: PRODUCT_A, groupId: GROUP_G };
-      expect(both).toBeDefined();
+    // A type-level contract, checked by the typecheck of this file: an owner names exactly one of a product and a group.
+    it('takes an owner that is a product or a group, never both and never neither', () => {
+      expectTypeOf<{ productId: string }>().toExtend<CustomerIdentityOwner>();
+      expectTypeOf<{ groupId: string }>().toExtend<CustomerIdentityOwner>();
+      expectTypeOf<{ productId: string; groupId: string }>().not.toExtend<CustomerIdentityOwner>();
+      expectTypeOf<Record<string, never>>().not.toExtend<CustomerIdentityOwner>();
     });
 
     // A bug of ours must surface as a 500, never as a "provider unavailable" 503 that sends operators to look at the product.

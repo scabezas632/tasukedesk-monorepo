@@ -177,4 +177,36 @@ describe('product groups through the app: /v1/product-groups', () => {
     expect(res.headers['content-type']).toContain('application/problem+json');
     expect(w.problem(res)).toMatchObject({ code: 'VALIDATION_FAILED' });
   });
+
+  describe('deleting a topic or a product takes its aliases from the groups (ADR-0116 §10)', () => {
+    const memberWithAlias = async (groupId: string, productId: string, topicId: string): Promise<string> => {
+      await w.as(w.http.post(`${base}/${groupId}/members`), owner()).send({ productId }).expect(204);
+      return ((await w.as(w.http.post(`${base}/${groupId}/aliases`), owner()).send({ productId, topicId }).expect(201)).body as { id: string }).id;
+    };
+
+    it('lists the aliases of a topic in its usages, and its delete removes them from every group', async () => {
+      const [portal, app] = [await create('Portal'), await create('App')];
+      const [billing, access] = [await levelOneTopicOf(w.productA, 'Billing'), await levelOneTopicOf(w.productA, 'Access')];
+      const inPortal = await memberWithAlias(portal, w.productA, billing);
+      const kept = ((await w.as(w.http.post(`${base}/${portal}/aliases`), owner()).send({ productId: w.productA, topicId: access }).expect(201)).body as { id: string }).id;
+      const inApp = await memberWithAlias(app, w.productA, billing);
+      const admin = await world.productAdminOf(w.productA);
+      expect((await w.as(w.http.get(`/v1/topics/${billing}/usages`), admin).expect(200)).body).toMatchObject({
+        groupAliases: [{ groupId: portal, groupName: 'Portal', aliasId: inPortal, label: 'Billing' }, { groupId: app, groupName: 'App', aliasId: inApp, label: 'Billing' }],
+      });
+      await w.as(w.http.delete(`/v1/topics/${billing}`), admin).expect(204);
+      expect((await read(portal)).aliases.map((alias) => alias.id)).toEqual([kept]);
+      expect((await read(app)).aliases).toEqual([]);
+    });
+
+    it('counts the aliases of a product in its usages, and its delete takes it out of every group with them', async () => {
+      const groupId = await create();
+      await memberWithAlias(groupId, w.productA, await levelOneTopicOf(w.productA, 'Billing'));
+      const kept = await memberWithAlias(groupId, w.productB, await levelOneTopicOf(w.productB, 'Access'));
+      await w.as(w.http.post(`/v1/products/${w.productA}/deactivate`), owner()).expect(204);
+      expect(((await w.as(w.http.get(`/v1/products/${w.productA}/usages`), owner()).expect(200)).body as { groupAliases: number }).groupAliases).toBe(1);
+      await w.as(w.http.delete(`/v1/products/${w.productA}`), owner()).expect(204);
+      expect(await read(groupId)).toMatchObject({ memberIds: [w.productB], aliases: [{ id: kept }] });
+    });
+  });
 });

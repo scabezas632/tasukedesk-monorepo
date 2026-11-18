@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryProductGroupRepository } from '../../../../test/in-memory/in-memory-product-group.repository.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
 import { InMemoryTopicTreeRepository } from '../../../../test/in-memory/in-memory-topic-tree.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -8,13 +9,14 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import type { DomainContext } from '../../../shared/kernel/domain-context.js';
+import type { DomainContext, DomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
 import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { Product } from '../../domain/product.js';
+import { ProductGroup } from '../../domain/product-group.js';
 import type { TopicTree } from '../../domain/topic-tree.js';
 import type { TopicTreeRepository } from '../../domain/topic-tree.repository.js';
 import { ProductAdministrationNotAllowedError } from '../../domain/product.errors.js';
@@ -113,6 +115,8 @@ class TransactionalTrees implements TopicTreeRepository {
 
 describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
   let products: InMemoryProductRepository;
+  let groups: InMemoryProductGroupRepository;
+  let contexts: DomainContextFactory;
   let trees: InMemoryTopicTreeRepository;
   let tickets: FakeTopicTickets;
   let replies: FakeCannedResponseReferences & TopicCannedResponseReferences;
@@ -129,15 +133,27 @@ describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
     actor: admin, productId, enabled: false, delayHours: 24, frequencyCapDays: 7, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: null, excludedTopicIds,
   });
   const addTopic = async (name: string, parentTopicId: string | null = null): Promise<string> => expectOk(await add.execute({ actor: admin, productId, name, parentTopicId })).topicId;
+  /** A group of the organization with the product as its member and one alias per topic given (ADR-0116 §4, §6), its events already flushed. */
+  const seedGroup = async (name: string, aliasTopicIds: readonly string[]): Promise<{ groupId: string; aliasIds: string[] }> => {
+    const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } });
+    const group = expectOk(ProductGroup.create({ name }, ctx));
+    expectOk(group.addMember(productId, ctx));
+    const aliasIds = aliasTopicIds.map((topicId, i) => expectOk(group.addAlias({ productId, topicId, label: `${name} ${i}` }, ctx)));
+    expectOk(await groups.save(group));
+    groups.outbox.length = 0;
+    return { groupId: group.id, aliasIds };
+  };
+  const aliasIdsOf = async (groupId: string): Promise<string[]> => (await groups.findById(groupId)).unwrap().aliases.map((alias) => alias.id);
 
   beforeEach(async () => {
     products = new InMemoryProductRepository();
+    groups = new InMemoryProductGroupRepository();
     trees = new InMemoryTopicTreeRepository();
     tickets = new FakeTopicTickets();
     replies = new FakeCannedResponseReferences();
     rules = new FakeReferences<TopicAutomationRuleReference>();
-    const references: DeleteTopicReferences = { tickets, cannedResponses: replies, automationRules: rules };
-    const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+    const references: DeleteTopicReferences = { tickets, cannedResponses: replies, automationRules: rules, groups };
+    contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
     const [policy, uow] = [new ProductConfigurationPolicy(), new InMemoryUnitOfWork()];
     add = new AddTopic(products, trees, policy, uow, contexts);
     archive = new ArchiveTopic(trees, policy, uow, contexts);
@@ -222,11 +238,44 @@ describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
       expect(products.outbox).toEqual([]);
     });
 
+    describe('with product groups (ADR-0116 §10)', () => {
+      it('removes the aliases that point at the topic in every group, in the same unit of work, and answers their ids', async () => {
+        const [topic, kept] = [await addTopic('Facturación'), await addTopic('Soporte')];
+        const portal = await seedGroup('Portal', [topic, kept]);
+        const app = await seedGroup('App', [topic]);
+        const { removedAliasIds } = expectOk(await remove.execute({ actor: admin, topicId: topic }));
+        expect(removedAliasIds).toEqual([portal.aliasIds[0], app.aliasIds[0]]);
+        expect([await aliasIdsOf(portal.groupId), await aliasIdsOf(app.groupId)]).toEqual([[portal.aliasIds[1]], []]);
+        expect(groups.outbox.map((e) => [e.type, e.payload, e.actor])).toEqual([
+          ['products.product-group-alias-removed', { groupId: portal.groupId, aliasId: portal.aliasIds[0] }, { type: 'AGENT', id: ADMIN_ID }],
+          ['products.product-group-alias-removed', { groupId: app.groupId, aliasId: app.aliasIds[0] }, { type: 'AGENT', id: ADMIN_ID }],
+        ]);
+      });
+
+      it('writes every group even when no alias points at the topic, so an alias added to it meanwhile conflicts instead of naming a deleted topic', async () => {
+        const topic = await addTopic('Facturación');
+        const { groupId } = await seedGroup('Portal', []);
+        const before = (await groups.findById(groupId)).unwrap().version;
+        expect(expectOk(await remove.execute({ actor: admin, topicId: topic })).removedAliasIds).toEqual([]);
+        expect((await groups.findById(groupId)).unwrap().version).toBe(before + 1);
+        expect(groups.outbox).toEqual([]);
+      });
+
+      it('leaves the aliases when the delete is refused', async () => {
+        const topic = await addTopic('Facturación');
+        const { groupId, aliasIds } = await seedGroup('Portal', [topic]);
+        tickets.counts.set(`${productId}|${topic}`, 1);
+        expectErr(await remove.execute({ actor: admin, topicId: topic }), TopicHasTicketsError);
+        expect(await aliasIdsOf(groupId)).toEqual(aliasIds);
+        expect(groups.outbox).toEqual([]);
+      });
+    });
+
     describe('when another write conflicts with the cleanup', () => {
       const transactional = (): DeleteTopic => {
         const staged = new TransactionalTrees(trees);
-        const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-        return new DeleteTopic(staged, products, { tickets, cannedResponses: replies, automationRules: rules }, new ProductConfigurationPolicy(), staged.unitOfWork(), contexts);
+        const fresh = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+        return new DeleteTopic(staged, products, { tickets, cannedResponses: replies, automationRules: rules, groups }, new ProductConfigurationPolicy(), staged.unitOfWork(), fresh);
       };
 
       it.each([
@@ -275,12 +324,23 @@ describe('DeleteTopic and GetTopicUsages (ADR-0115 §2)', () => {
         personalCannedResponses: 3,
         automationRules: [{ id: RULE, name: 'Urgentes', enabled: true, byCondition: true, byAction: false }],
         excludedFromSatisfactionSurvey: true,
+        groupAliases: [],
       });
+    });
+
+    it('lists the aliases that point at the topic, with their group, which a delete removes (ADR-0116 §10)', async () => {
+      const [topic, other] = [await addTopic('Facturación'), await addTopic('Soporte')];
+      const portal = await seedGroup('Portal', [other, topic]);
+      const app = await seedGroup('App', [topic]);
+      expect(expectOk(await usages.execute({ actor: admin, topicId: topic })).groupAliases).toEqual([
+        { groupId: portal.groupId, groupName: 'Portal', aliasId: portal.aliasIds[1], label: 'Portal 1' },
+        { groupId: app.groupId, groupName: 'App', aliasId: app.aliasIds[0], label: 'App 0' },
+      ]);
     });
 
     it('answers a topic used nowhere, and caps the ticket count', async () => {
       const topic = await addTopic('Facturación');
-      expect(expectOk(await usages.execute({ actor: admin, topicId: topic }))).toMatchObject({ tickets: { count: 0, capped: false }, children: [], cannedResponses: [], personalCannedResponses: 0, automationRules: [], excludedFromSatisfactionSurvey: false });
+      expect(expectOk(await usages.execute({ actor: admin, topicId: topic }))).toMatchObject({ tickets: { count: 0, capped: false }, children: [], cannedResponses: [], personalCannedResponses: 0, automationRules: [], excludedFromSatisfactionSurvey: false, groupAliases: [] });
       tickets.counts.set(`${productId}|${topic}`, TOPIC_USAGE_TICKET_LIMIT + 50);
       expect(expectOk(await usages.execute({ actor: admin, topicId: topic })).tickets).toEqual({ count: TOPIC_USAGE_TICKET_LIMIT, capped: true });
     });

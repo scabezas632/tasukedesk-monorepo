@@ -58,7 +58,7 @@ export type MoveTopicRequest = z.infer<typeof moveTopicRequestSchema>;
 /**
  * `GET /v1/topics/:topicId/usages` (ADR-0115 §2): where a topic is used, for the delete dialog of a PRODUCT_ADMIN. The tickets that have it (any state, counted up to
  * a limit: `capped` says there are more) and its children (archived ones included) block a delete; the quick replies (shared ones listed, personal ones only counted), the automation rules (paused by a delete) and
- * the survey's excluded topics are what a delete cleans. A response schema is an allowlist.
+ * the survey's excluded topics are what a delete cleans, and so are the aliases of the product groups that point at it (ADR-0116 §10). A response schema is an allowlist.
  */
 export const topicUsagesSchema = z
   .object({
@@ -71,6 +71,8 @@ export const topicUsagesSchema = z
     personalCannedResponses: z.int().min(0),
     automationRules: z.array(z.object({ id, name: z.string(), enabled: z.boolean(), byCondition: z.boolean(), byAction: z.boolean() })),
     excludedFromSatisfactionSurvey: z.boolean(),
+    /** ADR-0116 §10: the aliases of the product groups that point at the topic, with their group; a delete removes them. Optional for a reader of an older API. */
+    groupAliases: z.array(z.object({ groupId: id, groupName: z.string(), aliasId: id, label: z.string() })).optional(),
   })
   .meta({ id: 'TopicUsages' });
 export type TopicUsages = z.infer<typeof topicUsagesSchema>;

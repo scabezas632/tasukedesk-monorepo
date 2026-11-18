@@ -6,6 +6,8 @@ import type { ProductRepository } from '../domain/product.repository.js';
 import type { TopicNotFoundError } from '../domain/topic.errors.js';
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
 import type { DeleteTopicReferences } from './delete-topic.js';
+import { aliasesOfTopic } from './group-alias-cascade.js';
+import type { TopicGroupAliasReference } from './group-alias-cascade.js';
 import { loadTreeOfTopic } from './load-topic-tree.js';
 import type { TopicAutomationRuleReference } from './ports/topic-automation-rule-references.js';
 import type { TopicCannedResponseReference } from './ports/topic-canned-response-references.js';
@@ -32,6 +34,8 @@ export interface TopicUsages {
   readonly personalCannedResponses: number;
   readonly automationRules: readonly TopicAutomationRuleReference[];
   readonly excludedFromSatisfactionSurvey: boolean;
+  /** ADR-0116 §10: the aliases of the product groups that point at it, which a delete removes (and pauses the rules that name them). */
+  readonly groupAliases: readonly TopicGroupAliasReference[];
 }
 
 export type GetTopicUsagesError = ProductAdministrationNotAllowedError | TopicNotFoundError;
@@ -55,12 +59,13 @@ export class GetTopicUsages {
     const { productId } = tree;
     const allowed = this.policy.check(query.actor, productId); // the product comes from the topic, so the topic is read first
     if (allowed.isErr()) return allowed;
-    const [count, cannedResponses, personalCannedResponses, automationRules, product] = await Promise.all([
+    const [count, cannedResponses, personalCannedResponses, automationRules, product, groupAliases] = await Promise.all([
       this.references.tickets.countWithTopic(productId, topicId, TOPIC_USAGE_TICKET_LIMIT + 1),
       this.references.cannedResponses.listNaming(productId, topicId),
       this.references.cannedResponses.countPersonalNaming(productId, topicId),
       this.references.automationRules.listNaming(productId, topicId),
       this.products.findById(productId),
+      aliasesOfTopic(this.references.groups, topicId),
     ]);
     return Ok({
       topicId,
@@ -71,6 +76,7 @@ export class GetTopicUsages {
       personalCannedResponses,
       automationRules,
       excludedFromSatisfactionSurvey: product.isSome() && product.unwrap().satisfactionSurvey.excludedTopicIds.includes(topicId),
+      groupAliases,
     });
   }
 }

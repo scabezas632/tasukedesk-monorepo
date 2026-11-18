@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryProductGroupRepository } from '../../../../test/in-memory/in-memory-product-group.repository.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
 import { InMemoryTeamReader } from '../../../../test/in-memory/in-memory-team.reader.js';
 import { InMemoryTeamRepository } from '../../../../test/in-memory/in-memory-team.repository.js';
@@ -12,6 +13,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import type { DomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ProductActiveError, ProductAdministrationNotAllowedError, ProductHasTicketsError, ProductNotFoundError } from '../../domain/product.errors.js';
 import { Product } from '../../domain/product.js';
+import { ProductGroup } from '../../domain/product-group.js';
 import { Team } from '../../domain/team.js';
 import { DeleteProduct, PRODUCT_USAGE_LIMIT } from '../delete-product.js';
 import type { DeleteProductReferences } from '../delete-product.js';
@@ -23,6 +25,8 @@ import { ProductCreationPolicy } from '../product-creation.policy.js';
 const ADMIN_ID = '00000000-0000-7000-8000-00000000ad01';
 const PRODUCT_ADMIN_ID = '00000000-0000-7000-8000-00000000ad02';
 const UNKNOWN = '00000000-0000-7000-8000-0000000000ee';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000b2';
+const TOPIC = '00000000-0000-7000-8000-0000000000c1';
 
 /** An eraser of one context, as the use case sees it: what it counts, what it was asked to erase and the follow-up it hands back. */
 class FakeEraser implements ProductDataEraser {
@@ -47,6 +51,7 @@ class FakeEraser implements ProductDataEraser {
 
 describe('deleting a product without tickets (ADR-0115 §3)', () => {
   let products: InMemoryProductRepository;
+  let groups: InMemoryProductGroupRepository;
   let teams: InMemoryTeamRepository;
   let contexts: DomainContextFactory;
   let erasers: ProductDataErasers;
@@ -66,6 +71,7 @@ describe('deleting a product without tickets (ADR-0115 §3)', () => {
 
   beforeEach(async () => {
     products = new InMemoryProductRepository();
+    groups = new InMemoryProductGroupRepository();
     teams = new InMemoryTeamRepository();
     contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
     [tickets, escalations, askedTeams] = [0, 0, []];
@@ -84,6 +90,7 @@ describe('deleting a product without tickets (ADR-0115 §3)', () => {
       },
       teams: new InMemoryTeamReader(teams),
       erasers,
+      groups,
     };
     const members = { listWithRole: () => Promise.resolve([{ id: PRODUCT_ADMIN_ID, name: 'Pat Admin' }]) };
     deleteProduct = new DeleteProduct(products, references, new ProductCreationPolicy(), new InMemoryUnitOfWork(), contexts);
@@ -107,6 +114,56 @@ describe('deleting a product without tickets (ADR-0115 §3)', () => {
     expect(files.followedUp).toEqual([productId]);
     expect(askedTeams).toEqual([teamId]);
     expect(products.outbox.map((e) => [e.type, e.payload, e.actor])).toEqual([['products.product-deleted', { productId }, { type: 'AGENT', id: ADMIN_ID }]]);
+  });
+
+  /** A group with the given members and one alias per member product (ADR-0116 §4, §6), its events already flushed. */
+  const seedGroup = async (name: string, members: readonly string[]): Promise<{ groupId: string; aliasIds: string[] }> => {
+    const ctx = contexts.create({ actor: tenantAdmin });
+    const group = expectOk(ProductGroup.create({ name }, ctx));
+    for (const member of members) expectOk(group.addMember(member, ctx));
+    const aliasIds = members.map((member, i) => expectOk(group.addAlias({ productId: member, topicId: TOPIC, label: `${name} ${i}` }, ctx)));
+    expectOk(await groups.save(group));
+    groups.outbox.length = 0;
+    return { groupId: group.id, aliasIds };
+  };
+  const groupOf = async (groupId: string): Promise<ProductGroup> => (await groups.findById(groupId)).unwrap();
+
+  describe('with product groups (ADR-0116 §10)', () => {
+    it('takes the product out of every group it is a member of, with its aliases, in the same unit of work, and answers their ids', async () => {
+      const portal = await seedGroup('Portal', [productId, OTHER_PRODUCT]);
+      const app = await seedGroup('App', [productId]);
+      const { removedAliasIds } = expectOk(await deleteProduct.execute({ actor: tenantAdmin, productId }));
+      expect(removedAliasIds).toEqual([portal.aliasIds[0], app.aliasIds[0]]);
+      const [portalNow, appNow] = [await groupOf(portal.groupId), await groupOf(app.groupId)];
+      expect([portalNow.members, portalNow.aliases.map((alias) => alias.id)]).toEqual([[OTHER_PRODUCT], [portal.aliasIds[1]]]);
+      expect([appNow.members, appNow.aliases]).toEqual([[], []]);
+      expect(groups.outbox.map((e) => [e.type, e.payload])).toEqual([
+        ['products.product-group-member-removed', { groupId: portal.groupId, productId, removedAliasIds: [portal.aliasIds[0]] }],
+        ['products.product-group-member-removed', { groupId: app.groupId, productId, removedAliasIds: [app.aliasIds[0]] }],
+      ]);
+    });
+
+    it('writes every group, a member or not, so a concurrent add of the product to one conflicts instead of naming a deleted product', async () => {
+      const { groupId } = await seedGroup('Other', [OTHER_PRODUCT]);
+      const before = (await groupOf(groupId)).version;
+      expect(expectOk(await deleteProduct.execute({ actor: tenantAdmin, productId })).removedAliasIds).toEqual([]);
+      expect((await groupOf(groupId)).version).toBe(before + 1);
+      expect(groups.outbox).toEqual([]);
+    });
+
+    it('leaves the groups when the delete is refused', async () => {
+      const { groupId } = await seedGroup('Portal', [productId]);
+      tickets = 1;
+      expectErr(await deleteProduct.execute({ actor: tenantAdmin, productId }), ProductHasTicketsError);
+      expect((await groupOf(groupId)).members).toEqual([productId]);
+      expect(groups.outbox).toEqual([]);
+    });
+
+    it('counts in its usages the aliases a delete removes', async () => {
+      await seedGroup('Portal', [productId, OTHER_PRODUCT]);
+      await seedGroup('App', [productId]);
+      expect(expectOk(await usages.execute({ actor: tenantAdmin, productId })).groupAliases).toBe(2);
+    });
   });
 
   const reactivate = async (): Promise<void> => {
@@ -168,6 +225,7 @@ describe('deleting a product without tickets (ADR-0115 §3)', () => {
         tickets: { count: 2, capped: false },
         escalations: { count: 0, capped: false },
         toDelete: { teams: 1, statuses: 5, topics: 0, tags: 0, workflowVersions: 0, slaPolicies: 0, automationRules: 0, cannedResponses: 0, contacts: 3, mailboxes: 0, apiKeys: 0, signatureFiles: 0, widgetLogos: 2 },
+        groupAliases: 0,
         agentsLosingRole: [{ id: PRODUCT_ADMIN_ID, name: 'Pat Admin' }],
       });
     });

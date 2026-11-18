@@ -21,23 +21,39 @@ export interface PublicWidgetProduct {
   readonly options: WidgetAppearanceOptions;
 }
 
-/**
- * Application port: the ACTIVE product a widget's `product-key` names, `None` for anything else. The adapter resolves the tenant of the key through the global
- * directory and stamps it before it reads (ADR-0030 §3), so the organization's options are read in that tenant afterwards.
- */
-export interface PublicWidgetAppearanceDirectory {
-  productOf(productKey: string): Promise<Option<PublicWidgetProduct>>;
+/** ADR-0116 §5: the product group a widget's `group-key` names: its organization, its canonical id, its name and its own widget options (never a logo of its own). */
+export interface PublicWidgetGroup {
+  readonly tenantId: TenantId;
+  readonly groupId: string;
+  readonly name: string;
+  readonly options: WidgetAppearanceOptions;
 }
 
 /**
- * The public read: the product's canonical id (its logo URLs carry it), its current name (the logo's alt text, and the header's text without a logo, ADR-0107
- * §21; customers already see it, and it is no personal data) and the appearance it resolves to.
+ * Application port: the ACTIVE product a widget's `product-key` names, or the product group its `group-key` names, `None` for anything else. The adapter resolves
+ * the tenant of the key through the global directory and stamps it before it reads (ADR-0030 §3), so the organization's options are read in that tenant afterwards.
+ */
+export interface PublicWidgetAppearanceDirectory {
+  productOf(productKey: string): Promise<Option<PublicWidgetProduct>>;
+  groupOf(groupKey: string): Promise<Option<PublicWidgetGroup>>;
+}
+
+/**
+ * The public read: the canonical id of the product or group whose widget asks (its logo URLs carry it), its current name (the logo's alt text, and the header's
+ * text without a logo, ADR-0107 §21; customers already see it, and it is no personal data; a group's widget shows the group's, never a product's, ADR-0116 §6)
+ * and the appearance it resolves to.
  */
 export interface PublicWidgetAppearanceView {
-  readonly productId: string;
-  readonly productName: string;
+  readonly ownerId: string;
+  readonly name: string;
   readonly resolved: ResolvedWidgetAppearance;
 }
+
+/** A widget key as the request sent it: `undefined` when absent or blank. */
+const keyOf = (value: string | undefined): string | undefined => {
+  const key = value?.trim();
+  return key === undefined || key === '' ? undefined : key;
+};
 
 /**
  * ADR-0107 §18, §22: the appearance a widget paints before anyone signs in, read by its `product-key`. It is not secret and carries no personal data, so no
@@ -50,13 +66,19 @@ export class GetPublicWidgetAppearance {
     private readonly organization: OrganizationWidgetAppearanceReader,
   ) {}
 
-  async execute(query: { readonly productKey: string | undefined }): Promise<Result<PublicWidgetAppearanceView, ProductNotFoundError>> {
-    const key = query.productKey?.trim();
-    if (key === undefined || key === '') return Err(new ProductNotFoundError(UNKNOWN_PRODUCT_KEY));
-    const found = await this.products.productOf(key);
+  /**
+   * ADR-0116 §2, §5: with a `group-key` instead, the group's options over the organization's. A request with both keys, or with neither, is the same not found as
+   * a key that names nothing, before anything is read.
+   */
+  async execute(query: { readonly productKey: string | undefined; readonly groupKey?: string | undefined }): Promise<Result<PublicWidgetAppearanceView, ProductNotFoundError>> {
+    const [productKey, groupKey] = [keyOf(query.productKey), keyOf(query.groupKey)];
+    if ((productKey === undefined) === (groupKey === undefined)) return Err(new ProductNotFoundError(UNKNOWN_PRODUCT_KEY));
+    const found = groupKey === undefined
+      ? (await this.products.productOf(productKey as string)).map(({ productId, name, options }) => ({ ownerId: productId, name, options }))
+      : (await this.products.groupOf(groupKey)).map(({ groupId, name, options }) => ({ ownerId: groupId, name, options }));
     if (found.isNone()) return Err(new ProductNotFoundError(UNKNOWN_PRODUCT_KEY));
-    const { productId, name, options } = found.unwrap();
-    return Ok({ productId, productName: name, resolved: resolveWidgetAppearance({ product: options, organization: await this.organization.organizationOptions() }) });
+    const { ownerId, name, options } = found.unwrap();
+    return Ok({ ownerId, name, resolved: resolveWidgetAppearance({ product: options, organization: await this.organization.organizationOptions() }) });
   }
 }
 
@@ -72,8 +94,10 @@ export class GetPublicWidgetLogo {
     private readonly store: WidgetLogoStore,
   ) {}
 
+  /** `productId` is the id the logo URL carries: a product's, or a product group's (ADR-0116 §5: a group shows the organization's logos). */
   async execute(query: { readonly productId: string; readonly ref: string }): Promise<Result<WidgetLogoImage, WidgetLogoNotFoundError>> {
-    const found = await this.products.productOf(query.productId);
+    const product = await this.products.productOf(query.productId);
+    const found = product.isSome() ? product : await this.products.groupOf(query.productId);
     if (found.isNone()) return Err(new WidgetLogoNotFoundError());
     const { tenantId, options } = found.unwrap();
     const { logo } = resolveWidgetAppearance({ product: options, organization: await this.organization.organizationOptions() });

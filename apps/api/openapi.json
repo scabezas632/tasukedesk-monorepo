@@ -8730,6 +8730,11 @@
             ],
             "type": "object"
           },
+          "groupAliases": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
           "productId": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -15111,6 +15116,37 @@
           },
           "excludedFromSatisfactionSurvey": {
             "type": "boolean"
+          },
+          "groupAliases": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "aliasId": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "groupId": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "groupName": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "groupId",
+                "groupName",
+                "aliasId",
+                "label"
+              ],
+              "type": "object"
+            },
+            "type": "array"
           },
           "personalCannedResponses": {
             "maximum": 9007199254740991,
@@ -45837,10 +45873,19 @@
             }
           },
           {
-            "description": "The key of the product whose widget asks (for now, the product id)",
+            "description": "ADR-0116: the key of the product group whose widget asks (the group id), in place of product-key",
+            "in": "header",
+            "name": "group-key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The key of the product whose widget asks (for now, the product id). Exactly one of product-key and group-key",
             "in": "header",
             "name": "product-key",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -45855,7 +45900,7 @@
                 }
               }
             },
-            "description": "The appearance resolved product > organization > Tasuke defaults, with its ETag. 304 without a body when If-None-Match names it"
+            "description": "The appearance resolved product (or group) > organization > Tasuke defaults, with its ETag. 304 without a body when If-None-Match names it"
           },
           "403": {
             "content": {

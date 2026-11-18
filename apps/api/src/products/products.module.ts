@@ -265,18 +265,19 @@ class ProductsHandlerRegistration implements OnModuleInit {
       useFactory: (settings: WidgetAppearanceSettings) => new InstallationWidgetAppearanceReader(settings),
       inject: [WIDGET_APPEARANCE_SETTINGS],
     },
-    // ADR-0107 §18: the public read of the resolved appearance by the widget's product-key (the tenant of the key stamped before anything is read).
+    // ADR-0107 §18: the public read of the resolved appearance by the widget's product-key, or a group's group-key (ADR-0116 §5; the tenant of the key stamped before anything is read).
     {
       provide: GetPublicWidgetAppearance,
-      useFactory: (products: ProductRepository, tenants: TenantResolver, organization: OrganizationWidgetAppearanceReader) =>
-        new GetPublicWidgetAppearance(new ProductsPublicWidgetAppearanceDirectory(products, tenants), organization),
-      inject: [PRODUCT_REPOSITORY, TENANT_RESOLVER, ORGANIZATION_WIDGET_APPEARANCE_READER],
+      useFactory: (products: ProductRepository, groups: ProductGroupRepository, tenants: TenantResolver, organization: OrganizationWidgetAppearanceReader) =>
+        new GetPublicWidgetAppearance(new ProductsPublicWidgetAppearanceDirectory(products, groups, tenants), organization),
+      inject: [PRODUCT_REPOSITORY, PRODUCT_GROUP_REPOSITORY, TENANT_RESOLVER, ORGANIZATION_WIDGET_APPEARANCE_READER],
     },
     { provide: WIDGET_APPEARANCE_REVISION, useFactory: (settings: WidgetAppearanceSettings) => new InstallationWidgetAppearanceRevision(settings), inject: [WIDGET_APPEARANCE_SETTINGS] },
     {
       provide: PRODUCT_WIDGET_APPEARANCES,
-      useFactory: (model: Model<ProductDoc>, tenants: TenantContext): ProductWidgetAppearances => new MongoProductWidgetAppearances(new TenantScopedCollection(model, tenants)),
-      inject: [PRODUCT_MODEL, TENANT_CONTEXT],
+      useFactory: (products: Model<ProductDoc>, groups: Model<ProductGroupDoc>, tenants: TenantContext): ProductWidgetAppearances =>
+        new MongoProductWidgetAppearances(new TenantScopedCollection(products, tenants), new TenantScopedCollection(groups, tenants)),
+      inject: [PRODUCT_MODEL, PRODUCT_GROUP_MODEL, TENANT_CONTEXT],
     },
     // Implemented by the ticketing context (its `TicketStoreModule`): a signature file an unsent reply shows is not purged yet (decision D3).
     { provide: SIGNATURE_FILES_IN_USE_READER, useExisting: TICKET_SIGNATURE_FILES_IN_USE_READER },

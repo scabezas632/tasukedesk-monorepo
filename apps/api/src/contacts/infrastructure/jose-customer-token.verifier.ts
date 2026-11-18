@@ -51,15 +51,15 @@ function unavailableReason(error: unknown): CustomerIdentityUnavailableReason | 
   return jwksUnavailableReason(error);
 }
 
+/** The id of the product or of the group whose key set failed, for the log: an owner names exactly one of the two (`CustomerIdentityOwner`). */
+const ownerIdOf = (owner: CustomerIdentityOwner): string => (owner.groupId === undefined ? owner.productId : owner.groupId);
+
 /**
  * `CustomerTokenVerifier` over `jose` (ADR-0023). The token is verified ONLY with the key set and issuer of the product it was
  * presented for, with the algorithms that product allowed (asymmetric only, `none` and HMAC never), the audience
  * `tasuke-contact`, a lifetime of at most 15 minutes, `sub`, `email` and `name` required and `company`, `companyScope` optional.
  * A rejection carries a reason for the log; the caller only ever sees the generic error, or a 503 when the product's key set is the problem.
  */
-/** The id of the product or of the group whose key set failed, for the log: an owner names exactly one of the two (`CustomerIdentityOwner`). */
-const ownerIdOf = (owner: CustomerIdentityOwner): string => (owner.groupId === undefined ? owner.productId : owner.groupId);
-
 export class JoseCustomerTokenVerifier implements CustomerTokenVerifier {
   private readonly keySets = new Map<string, JWTVerifyGetKey>();
 

@@ -16,6 +16,8 @@ import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/ou
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { CustomerIssuerTakenError, ProductPrefixTakenError } from '../../../domain/product.errors.js';
 import { Product } from '../../../domain/product.js';
+import { ProductGroupSchema } from '../product-group.schema.js';
+import type { ProductGroupDoc } from '../product-group.schema.js';
 import { ProductSchema } from '../product.schema.js';
 import type { ProductDoc } from '../product.schema.js';
 import { MongoProductRepository } from '../mongo-product.repository.js';
@@ -32,6 +34,7 @@ import type { Result } from '../../../../shared/kernel/result.js';
 describe('MongoProductRepository', () => {
   let db: TestDatabase;
   let products: Model<ProductDoc>;
+  let groups: Model<ProductGroupDoc>;
   let outbox: Model<OutboxDoc>;
   let repository: MongoProductRepository;
   let unitOfWork: MongoTransactionRunner;
@@ -45,6 +48,7 @@ describe('MongoProductRepository', () => {
     [directory, resetDirectory, globalDirectory] = [built.models, built.reset, built.directory];
     unitOfWork = new MongoTransactionRunner(db.connection);
     products = db.connection.model<ProductDoc>('Product', ProductSchema);
+    groups = db.connection.model<ProductGroupDoc>('ProductGroup', ProductGroupSchema);
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
     await Promise.all([products.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
@@ -55,7 +59,7 @@ describe('MongoProductRepository', () => {
     await db.close();
   });
   const reset = async (): Promise<void> => {
-    await Promise.all([products.deleteMany({}), outbox.deleteMany({}), resetDirectory()]);
+    await Promise.all([products.deleteMany({}), groups.deleteMany({}), outbox.deleteMany({}), resetDirectory()]);
   };
 
   productRepositoryContract(() => Promise.resolve({ repository, reset }));
@@ -182,7 +186,7 @@ describe('MongoProductRepository', () => {
     expect(reloaded.widgetAppearance).toEqual({});
   });
 
-  it('lists the own widget options of every product of the organization, and only of it, for an organization change (ADR-0107 §22)', async () => {
+  it('lists the own widget options of every product, then of every product group (ADR-0116 §5), of the organization and only of it, for an organization change (ADR-0107 §22)', async () => {
     await reset();
     const styled = aProduct('IBU', 'Styled');
     expectOk(styled.configureWidgetAppearance({ colors: { light: { surface: '#dddddd' } }, radius: 4 }, system()));
@@ -193,10 +197,17 @@ describe('MongoProductRepository', () => {
       const foreign = expectOk(Product.create({ name: 'Foreign', prefix: 'FOR', timeZone: 'America/Santiago' }, contextOfCurrentTenant(contexts.create({ actor: { type: 'SYSTEM', tenantId: OTHER_TENANT_ID, reason: 'test' } }))));
       expectOk(await repository.save(foreign));
     });
-    const rows = await new MongoProductWidgetAppearances(scoped(products)).all();
+    const groupId = '00000000-0000-7000-8000-0000000009a1';
+    const group = { _id: toBinary(groupId), name: 'Portal', members: [], customerIdentity: null, aliases: [], createdAt: new Date(), updatedAt: new Date(), version: 1 };
+    await groups.collection.insertMany([
+      { ...group, tenantId: toBinary(TEST_TENANT_ID), widgetAppearance: { radius: 8 } },
+      { ...group, _id: toBinary('00000000-0000-7000-8000-0000000009a2'), tenantId: toBinary(OTHER_TENANT_ID), widgetAppearance: null },
+    ] as never); // stored as the group repository writes them, the other organization's included
+    const rows = await new MongoProductWidgetAppearances(scoped(products), scoped(groups)).all();
     expect(rows).toEqual([
       { productId: styled.id, productName: 'Styled', options: { colors: { light: { surface: '#dddddd' } }, radius: 4 } },
       { productId: plain.id, productName: 'Plain', options: {} },
+      { productId: groupId, productName: 'Portal', options: { radius: 8 } },
     ]);
   });
 

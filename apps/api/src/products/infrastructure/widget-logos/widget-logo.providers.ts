@@ -23,8 +23,9 @@ import { ConfigureProductWidgetAppearance, GetProductWidgetAppearance } from '..
 import type { OrganizationWidgetAppearanceReader } from '../../application/product-widget-appearance.js';
 import { ChangeProductWidgetLogo, GetProductWidgetLogo } from '../../application/product-widget-logo.js';
 import { GetPublicWidgetLogo } from '../../application/public-widget-appearance.js';
+import type { ProductGroupRepository } from '../../domain/product-group.repository.js';
 import type { ProductRepository } from '../../domain/product.repository.js';
-import { ORGANIZATION_WIDGET_APPEARANCE_READER, PRODUCT_REPOSITORY, PRODUCT_WIDGET_APPEARANCES, WIDGET_LOGO_NORMALIZER, WIDGET_LOGO_STORE } from '../../products.tokens.js';
+import { ORGANIZATION_WIDGET_APPEARANCE_READER, PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY, PRODUCT_WIDGET_APPEARANCES, WIDGET_LOGO_NORMALIZER, WIDGET_LOGO_STORE } from '../../products.tokens.js';
 import { ProductsPublicWidgetAppearanceDirectory } from '../public-widget-appearance.directory.js';
 import { GridFsWidgetLogoStore } from './gridfs-widget-logo.store.js';
 import { S3WidgetLogoStore } from './s3-widget-logo.store.js';
@@ -60,9 +61,9 @@ export const WIDGET_LOGO_PROVIDERS: readonly Provider[] = [
   { provide: GetProductWidgetLogo, useFactory: (appearance: GetProductWidgetAppearance, store: WidgetLogoStore) => new GetProductWidgetLogo(appearance, store), inject: [GetProductWidgetAppearance, WIDGET_LOGO_STORE] },
   {
     provide: GetPublicWidgetLogo,
-    useFactory: (products: ProductRepository, tenants: TenantResolver, organization: OrganizationWidgetAppearanceReader, store: WidgetLogoStore) =>
-      new GetPublicWidgetLogo(new ProductsPublicWidgetAppearanceDirectory(products, tenants), organization, store),
-    inject: [PRODUCT_REPOSITORY, TENANT_RESOLVER, ORGANIZATION_WIDGET_APPEARANCE_READER, WIDGET_LOGO_STORE],
+    useFactory: (products: ProductRepository, groups: ProductGroupRepository, tenants: TenantResolver, organization: OrganizationWidgetAppearanceReader, store: WidgetLogoStore) =>
+      new GetPublicWidgetLogo(new ProductsPublicWidgetAppearanceDirectory(products, groups, tenants), organization, store),
+    inject: [PRODUCT_REPOSITORY, PRODUCT_GROUP_REPOSITORY, TENANT_RESOLVER, ORGANIZATION_WIDGET_APPEARANCE_READER, WIDGET_LOGO_STORE],
   },
   {
     provide: ChangeOrganizationWidgetLogo,

@@ -9,9 +9,10 @@ import type { WidgetAppearanceOptions } from '../../../shared/kernel/widget-appe
 import { ProductNotFoundError, WidgetLogoNotFoundError } from '../../domain/product.errors.js';
 import type { OrganizationWidgetAppearanceReader } from '../product-widget-appearance.js';
 import { GetPublicWidgetAppearance, GetPublicWidgetLogo } from '../public-widget-appearance.js';
-import type { PublicWidgetAppearanceDirectory, PublicWidgetProduct } from '../public-widget-appearance.js';
+import type { PublicWidgetAppearanceDirectory, PublicWidgetGroup, PublicWidgetProduct } from '../public-widget-appearance.js';
 
 const KEY = '019a0000-0000-7000-8000-0000000000a1';
+const GROUP_KEY = '019a0000-0000-7000-8000-0000000000b1';
 const options = (input: unknown): WidgetAppearanceOptions => expectOk(parseWidgetAppearance(input));
 
 /** The products the widget can name: an active product's own options by its key; anything else (unknown, inactive, suspended organization) is None. */
@@ -24,6 +25,13 @@ class FakeDirectory implements PublicWidgetAppearanceDirectory {
     this.asked.push(productKey);
     const found = this.products.get(productKey);
     return Promise.resolve(found === undefined ? None : Some({ tenantId: this.tenantId, productId: productKey, name: this.names.get(productKey) ?? 'Billing', options: found }));
+  }
+  /** The groups (ADR-0116 §5): a group's own options by its key, named by the group. */
+  groups = new Map<string, WidgetAppearanceOptions>();
+  groupOf(groupKey: string): Promise<Option<PublicWidgetGroup>> {
+    this.asked.push(groupKey);
+    const found = this.groups.get(groupKey);
+    return Promise.resolve(found === undefined ? None : Some({ tenantId: this.tenantId, groupId: groupKey, name: 'Portal', options: found }));
   }
 }
 
@@ -49,13 +57,13 @@ describe('GetPublicWidgetAppearance (ADR-0107 §18, §22): the resolved appearan
 
   it('answers the Tasuke defaults for a product and an organization that set nothing', async () => {
     directory.products.set(KEY, {});
-    expect(expectOk(await get.execute({ productKey: KEY }))).toEqual({ productId: KEY, productName: 'Billing', resolved: DEFAULT_WIDGET_APPEARANCE });
+    expect(expectOk(await get.execute({ productKey: KEY }))).toEqual({ ownerId: KEY, name: 'Billing', resolved: DEFAULT_WIDGET_APPEARANCE });
   });
 
   it('names the product by its current name, for the logo\'s alt text and the header without a logo (ADR-0107 §21)', async () => {
     directory.products.set(KEY, {});
     directory.names.set(KEY, 'Cobranza');
-    expect(expectOk(await get.execute({ productKey: KEY })).productName).toBe('Cobranza');
+    expect(expectOk(await get.execute({ productKey: KEY })).name).toBe('Cobranza');
   });
 
   it('resolves the product over the organization over the defaults, option by option', async () => {
@@ -79,6 +87,24 @@ describe('GetPublicWidgetAppearance (ADR-0107 §18, §22): the resolved appearan
     const refused = expectErr(await get.execute({ productKey: undefined }), ProductNotFoundError);
     expect(refused.message).toBe('The product does not exist');
     expect(directory.asked).toEqual([]);
+  });
+
+  it('resolves a group over the organization over the defaults for a group-key, named by the group (ADR-0116 §5)', async () => {
+    directory.groups.set(GROUP_KEY, options({ radius: 4 }));
+    organization.options = options({ radius: 16, variant: 'chat' });
+    const { ownerId, name, resolved } = expectOk(await get.execute({ productKey: undefined, groupKey: GROUP_KEY }));
+    expect([ownerId, name, resolved.radius, resolved.variant]).toEqual([GROUP_KEY, 'Portal', 4, 'chat']);
+    expect(directory.asked).toEqual([GROUP_KEY]);
+  });
+
+  it('answers the same not found for a group-key that names no group, and for a request with both keys without asking anybody', async () => {
+    directory.products.set(KEY, {});
+    directory.groups.set(GROUP_KEY, {});
+    const unknown = expectErr(await get.execute({ productKey: undefined, groupKey: 'other-key' }), ProductNotFoundError);
+    directory.asked.length = 0;
+    const both = expectErr(await get.execute({ productKey: KEY, groupKey: GROUP_KEY }), ProductNotFoundError);
+    expect(directory.asked).toEqual([]);
+    expect(new Set([unknown.message, both.message, 'The product does not exist']).size).toBe(1);
   });
 
   it('answers the same not found whatever the key, so the answer tells no product or organization apart', async () => {
@@ -113,6 +139,13 @@ describe('GetPublicWidgetLogo (ADR-0107 §21): a logo by its public address, onl
     directory.products.set(KEY, {});
     organization.options = { logo: { light: ref } };
     expectOk(await get.execute({ productId: KEY, ref }));
+  });
+
+  it('serves the organization logo a group inherits, by the group id its URL carries (ADR-0116 §5)', async () => {
+    const ref = await store.put(TEST_TENANT_ID, logoOf(4));
+    directory.groups.set(GROUP_KEY, {});
+    organization.options = { logo: { light: ref } };
+    expectOk(await get.execute({ productId: GROUP_KEY, ref }));
   });
 
   it('answers the same not found for a logo the product no longer shows, an organization logo it overrides, another organization\'s bytes and an unknown product', async () => {

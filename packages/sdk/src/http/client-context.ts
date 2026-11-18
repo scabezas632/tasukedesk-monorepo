@@ -3,13 +3,13 @@ export const API_KEY_HEADER = 'X-API-Key';
 
 /**
  * Header carrying the `product-key` of the widget: the product a customer's token is verified for (ADR-0023). It must equal
- * `PRODUCT_KEY_HEADER` of the API (`product-key.header.ts`, a test of the API fails when the two drift).
+ * `PRODUCT_KEY_HEADER` of the API (`widget-key.headers.ts`, a test of the API fails when the two drift).
  */
 export const PRODUCT_KEY_HEADER = 'product-key';
 
 /**
  * Header carrying the `group-key` of a product group's widget, in place of `product-key` (ADR-0116 §2). It must equal `GROUP_KEY_HEADER` of the API
- * (`product-key.header.ts`, a test of the API fails when the two drift).
+ * (`widget-key.headers.ts`, a test of the API fails when the two drift).
  */
 export const GROUP_KEY_HEADER = 'group-key';
 
