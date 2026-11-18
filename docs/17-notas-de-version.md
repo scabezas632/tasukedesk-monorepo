@@ -12,7 +12,54 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
-## 0.10.0 — 2026-11-15
+## Sin publicar
+
+Lo que ya está en `main` y saldrá en la próxima versión. Al publicarla, esta sección toma su número y su fecha.
+
+### Qué trae
+
+- **Grupos de productos en el widget** ([ADR-0116](adr/0116-grupos-de-productos-en-el-widget.md)). El administrador de
+  la organización crea, en «Organización › Grupos», grupos de varios productos que el cliente ve como **un solo**
+  widget:
+  - cada grupo tiene su propia identidad de clientes (emisor, claves y orígenes permitidos) y su propia apariencia del
+    widget, con logos, que hereda la de la organización;
+  - el cliente nunca ve los productos: elige un **alias** (una etiqueta que apunta a un producto del grupo y a un tema
+    de nivel 1), luego los subtemas, y el ticket se abre en ese producto con su mesa de ayuda;
+  - «Mis consultas» muestra los tickets del cliente de todos los productos del grupo, con la etiqueta del alias;
+  - un ticket que entró por un grupo solo se mueve o se divide a productos de ese grupo (nota «Este ticket entró por un
+    portal…»); el ticket nuevo y el de seguimiento conservan el alias;
+  - el alias es una condición nueva de las reglas de automatización, y borrar un alias pausa las reglas que lo nombran;
+  - el informe de satisfacción, su desglose y el tiempo en cada estado se filtran por grupo y por alias;
+  - el ticket muestra a los agentes la fila «Alias»; el grupo no se muestra en ninguna parte, salvo en los filtros de
+    los informes.
+- **Widget:** el atributo `group-key` en lugar de `product-key` (los dos a la vez es un error de configuración y el
+  widget no envía nada; [README del widget](../packages/widget/README.md#embedding)). El widget de un producto no cambia.
+- **API:** las rutas `/v1/product-groups/**` (solo el administrador de la organización), `GET /v1/me/aliases`,
+  `GET /v1/products/{id}/aliases`, la cabecera `group-key` en las rutas del cliente, el `aliasId` de `POST /v1/tickets`,
+  `groupId` en `GET /v1/ticket-move-targets` y `groupId` y `aliasId` en los informes. El SDK los incluye (`groupKey` en
+  `createClient`).
+
+### Actualizar
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas y sin cambios en el
+chart.
+
+- **Sin migración de datos.** Los cambios de esquema son hacia adelante y no tocan lo que ya existe:
+  - una colección nueva, `product_groups`, en cada base de organización y en el directorio global;
+  - campos opcionales nuevos: `groupId`, `aliasId` y `aliasLabel` en los tickets, `groupId` en los adjuntos,
+    `groupIdentities` en los contactos y `ownerKind`/`groupId` en los emisores del directorio (`customer_issuers`). Un
+    documento sin ellos se lee como hasta hoy (sin grupo);
+  - índices nuevos que la API crea al arrancar: en los tickets, `{ tenantId, contactId, createdAt: -1, _id: -1 }`
+    («Mis consultas» de un grupo); en los contactos, uno único parcial por `{ tenantId, groupIdentities.groupId,
+    groupIdentities.externalUserId }`. En una base con muchos tickets, el primero puede tardar unos minutos en
+    construirse.
+- **Despliegue:** los eventos nuevos (`products.product-group-*`, `contacts.contact-group-identity-linked`) solo nacen
+  cuando alguien usa los grupos. Para no dejarlos en `failed` en una réplica de la versión anterior, conviene no crear
+  grupos hasta que todas las réplicas corran la nueva.
+- **Volver atrás:** no hay migración que impida arrancar la versión anterior. Los tickets abiertos por un grupo siguen
+  en su producto, pero el widget de un grupo deja de funcionar (la versión anterior no conoce `group-key`) hasta volver
+  a actualizar.
 
 La API sirve el archivo del widget: un producto lo carga desde el mismo origen que ya pone en `api-url`, siempre de la
 versión que corre, en vez de construirlo y alojarlo por su cuenta. La mesa de ayuda mueve un ticket que llegó al

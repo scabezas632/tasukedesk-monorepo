@@ -1,12 +1,7 @@
 # ADR-0116: Grupos de productos en el widget
 
 - Estado: Aceptada (2026-11-17)
-- Implementación: Parcial (la API ya tiene los grupos, su identidad de cliente, sus miembros, sus alias y su apariencia,
-  la apariencia pública del widget del grupo con sus logos, la autenticación del cliente con `group-key`, abrir un
-  ticket eligiendo un alias, «Mis consultas» del grupo, los campos del grupo y del alias en el ticket, su herencia al
-  mover, al dividir y en el ticket de seguimiento, mover y dividir dentro del grupo, el borrado de los alias al eliminar
-  un tema o un producto y los filtros de los informes; faltan la condición de alias en las automatizaciones, las
-  pantallas del panel de administración, el widget con `group-key` y la documentación funcional)
+- Implementación: Completa
 - Decisiones del dueño del producto: 2026-11-17. Decidió que el administrador de la organización cree **grupos de
   productos** con su propia identidad de cliente y su propia apariencia; que la pertenencia al grupo sea lo único que
   decide qué productos ofrece; que un producto pueda estar en varios grupos; que «Mis consultas» muestre los tickets

@@ -51,12 +51,13 @@ the same attributes and property.
 
 What the page must provide:
 
-- **`api-url`**: the Tasuke Desk API. The browser calls it directly, so the product must list the host page's origin in
-  its allowed origins (ADR-0044), set by its administrator in the panel.
+- **`api-url`**: the Tasuke Desk API. The browser calls it directly, so the product (or the product group, with
+  `group-key`) must list the host page's origin in its allowed origins (ADR-0044), set by its administrator in the panel.
 - **`product-key`**: the product the customer writes to. Its configured customer identity verifies the token.
 - **`group-key`** (ADR-0116): instead of `product-key`, the product group the customer writes to. The group's customer identity verifies the
   token; «Nueva consulta» asks for one of the group's aliases first, then a topic under it, and «Mis consultas» shows each request's alias. Setting
-  both keys is a configuration error: the widget says so and sends nothing.
+  both keys is a configuration error: the widget says so and sends nothing. For example:
+  `<tasuke-launcher api-url="https://desk.example.com" group-key="YOUR-GROUP-KEY"></tasuke-launcher>`.
 - **`getToken`** (property, a function): returns a JWT the product signed for the user, audience `tasuke-contact`, a few
   minutes long (ADR-0023). The widget asks for one on first use, again shortly before it expires, and again with
   `forceRefresh: true` after the API refuses it (then it repeats the call once). Return a NEW token when
