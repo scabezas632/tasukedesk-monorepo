@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, provide } from 'vue';
+import { computed } from 'vue';
 import type { ProductGroup } from '@tasuke/sdk';
 import ConfigPage from '../../../components/config/ConfigPage.vue';
 import ProductGroupHeaderActions from '../../../components/platform/ProductGroupHeaderActions.vue';
+import ProductGroupScope from '../../../components/platform/ProductGroupScope.vue';
 import ProductGroupTabs from '../../../components/platform/ProductGroupTabs.vue';
-import { PRODUCT_GROUP_CONTEXT } from '../../../components/platform/product-group-context';
 import UiState from '../../../components/ui/UiState.vue';
 import { runConfigAction } from '../../../utils/config-actions';
 import type { ConfigAction } from '../../../utils/config-actions';
@@ -25,7 +25,8 @@ const { me, agent } = useWorkspace();
 
 /**
  * ADR-0116 §1, §5, §6: one product group of the organization, for its administrator. The page is its header (name, «Renombrar», «Eliminar grupo») and three tabs, one route each
- * (`[groupId]/index.vue`, `identity.vue`, `appearance.vue`): the group is read once here and given to the tab, which reads what only it needs, so a tab that fails fails alone.
+ * (`[groupId]/index.vue`, `identity.vue`, `appearance.vue`): the group is read once here and given to the tab, which reads what only it needs, so a tab that fails fails alone. The
+ * tabs render only inside `ProductGroupScope`, mounted once the group is loaded: loading, a failed read and a missing group are said here, never inside a tab.
  */
 const entitled = computed(() => agent.value?.platformAdmin === true);
 const group = useAsyncData(
@@ -57,8 +58,6 @@ const submit = (action: ConfigAction, alsoRefresh?: () => Promise<unknown>) =>
     refresh: () => (action.kind === 'productGroup.delete' ? Promise.resolve() : Promise.all([group.refresh(), alsoRefresh?.()])),
     notify: (key) => pushToast({ kind: 'success', message: t(key) }),
   });
-const shown = computed(() => group.data.value as ProductGroup);
-provide(PRODUCT_GROUP_CONTEXT, { group: shown, address, submit });
 const leave = (): Promise<unknown> => Promise.resolve(navigateTo(PRODUCT_GROUPS_ADDRESS));
 </script>
 
@@ -81,22 +80,26 @@ const leave = (): Promise<unknown> => Promise.resolve(navigateTo(PRODUCT_GROUPS_
       :description="t('platform.productGroups.notFound.text')"
       data-part="group-not-found"
     />
-    <div
+    <ProductGroupScope
       v-else-if="group.data.value"
-      class="group"
+      :group="group.data.value"
+      :address="address"
+      :submit="submit"
     >
-      <ProductGroupHeaderActions
-        :group="group.data.value"
-        :submit="(action) => submit(action)"
-        @deleted="leave"
-      />
-      <ProductGroupTabs
-        :group-id="group.data.value.id"
-        :current-path="route.path"
-        :identity-configured="group.data.value.customerIdentity !== null"
-      />
-      <NuxtPage />
-    </div>
+      <div class="group">
+        <ProductGroupHeaderActions
+          :group="group.data.value"
+          :submit="(action) => submit(action)"
+          @deleted="leave"
+        />
+        <ProductGroupTabs
+          :group-id="group.data.value.id"
+          :current-path="route.path"
+          :identity-configured="group.data.value.customerIdentity !== null"
+        />
+        <NuxtPage />
+      </div>
+    </ProductGroupScope>
   </ConfigPage>
 </template>
 

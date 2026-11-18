@@ -4,8 +4,8 @@ import type { ProductGroup } from '@tasuke/sdk';
 import type { ConfigAction, ConfigOutcome } from '../../utils/config-actions';
 
 /**
- * What the page of a product group (ADR-0116) gives the tab under it: the group it read once, the address of its BFF routes and how to send an action. A tab is shown only once the
- * group is there, so `group` is never empty inside one.
+ * What the page of a product group (ADR-0116) gives the tab under it: the group it read once, the address of its BFF routes and how to send an action. Only
+ * `ProductGroupScope` provides it, from a group already loaded, so `group` is never empty inside a tab.
  */
 export interface ProductGroupContext {
   readonly group: ComputedRef<ProductGroup>;

@@ -2,6 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, ref, watch } from 'vue';
+import { useProductGroup } from '../../components/platform/product-group-context';
 import type { Component, Ref } from 'vue';
 import { resolveWidgetAppearance } from '@tasuke/sdk';
 import es from '../../../i18n/locales/es.json';
@@ -60,6 +61,8 @@ beforeEach(() => {
           data.value = await handler();
           error.value = undefined;
         } catch (failure) {
+          // As Nuxt does: a failed read leaves no data behind.
+          data.value = undefined;
           error.value = failure;
         }
       };
@@ -90,6 +93,33 @@ describe('the page of a product group', () => {
     expect(wrapper.text()).toContain(es.platform.productGroups.notFound.text);
     expect(wrapper.find('[data-part="group-tabs"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="group-aliases"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('never gives its tab an empty group: not while the group loads, nor after a read of it fails', async () => {
+    const seen: unknown[] = [];
+    const Probe = defineComponent({
+      setup() {
+        const { group: current } = useProductGroup();
+        watch(current, (value) => void seen.push(value), { flush: 'sync', immediate: true });
+        return () => h('p', { 'data-part': 'probe' }, current.value.name);
+      },
+    });
+    answers[`/api/product-groups/${GROUP}/name`] = () => Promise.resolve(undefined);
+    const wrapper = mountPage(Probe);
+    expect(wrapper.find('[data-part="probe"]').exists()).toBe(false);
+    await flushPromises();
+    expect(wrapper.get('[data-part="probe"]').text()).toBe('Suite');
+    answers[`/api/product-groups/${GROUP}`] = () => Promise.reject(problem(500, 'UNKNOWN'));
+    await wrapper.get('[data-part="actions"] [data-part="group-rename"]').trigger('click');
+    const dialog = dialogTitled(wrapper, es.platform.productGroups.renameSubmit);
+    await dialog.get('input').setValue('Suite 2');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.find('[data-part="probe"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="group-tabs"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain(es.errors.UNKNOWN);
+    expect(seen.every((value) => value !== undefined && value !== null)).toBe(true);
     wrapper.unmount();
   });
 
