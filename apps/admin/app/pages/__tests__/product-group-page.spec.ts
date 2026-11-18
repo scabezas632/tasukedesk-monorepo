@@ -73,6 +73,35 @@ describe('the page of a product group', () => {
     wrapper.unmount();
   });
 
+  it('keeps the identity, the products and the aliases usable when the appearance cannot be read, saying the failure in its section only', async () => {
+    answers[`/api/product-groups/${GROUP}/widget-appearance`] = () => Promise.reject(problem(500, 'UNKNOWN'));
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.find('[data-part="group-not-found"]').exists()).toBe(false);
+    expect(wrapper.get(`[aria-label="${es.platform.productGroups.identity.title}"]`).text()).toContain(es.platform.productGroups.identity.description);
+    expect(wrapper.find('[data-part="add-member"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain('iBuilder');
+    expect(wrapper.get('[data-part="group-aliases"]').text()).toContain('Anomalía en el sistema');
+    const section = wrapper.get('[data-part="group-appearance"]');
+    expect(section.get('[role="alert"]').text()).toContain(es.errors.UNKNOWN);
+    expect(section.find('[data-part="widget-save"]').exists()).toBe(false);
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1); // the page itself is not in error
+    wrapper.unmount();
+  });
+
+  it('removes the group\'s own logo through the DELETE of its BFF route', async () => {
+    const own = { options: { logo: { light: 'own' } }, organization: {}, resolved: resolveWidgetAppearance({ product: { logo: { light: 'own' } }, organization: {} }) };
+    answers[`/api/product-groups/${GROUP}/widget-appearance`] = () => Promise.resolve(own);
+    const wrapper = mountPage();
+    await flushPromises();
+    answers[`/api/product-groups/${GROUP}/widget-appearance/logos/light`] = () => Promise.resolve(appearance);
+    await wrapper.get('[data-logo="light"] [data-part="logo-remove"]').trigger('click');
+    await flushPromises();
+    expect(api).toHaveBeenCalledWith(`/api/product-groups/${GROUP}/widget-appearance/logos/light`, { method: 'DELETE' });
+    expect(wrapper.find('[data-logo="light"] [data-part="logo-remove"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('shows the aliases of the group and its widget appearance, with the save of the appearance inside its own section', async () => {
     const wrapper = mountPage();
     await flushPromises();

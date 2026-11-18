@@ -1,7 +1,9 @@
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import type { WidgetLogoRef } from '../../shared/kernel/widget-appearance.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
@@ -16,6 +18,7 @@ import type { ProductGroupRepository } from '../domain/product-group.repository.
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
 import { forgetRulesOfAliases } from './group-alias-cascade.js';
 import type { AliasAutomationRuleReferences } from './ports/alias-automation-rule-references.js';
+import type { WidgetLogoStore } from './ports/widget-logos.js';
 import type { ProductCreationPolicy } from './product-creation.policy.js';
 
 /** Every product group use case answers to the TENANT_ADMIN only (ADR-0116 §1): the same policy that creates and deletes products (ADR-0115). */
@@ -155,10 +158,17 @@ export interface DeleteProductGroupCommand {
   readonly correlationId?: string;
 }
 
+/** Where `DeleteProductGroup` removes the bytes of the group's own widget logos, and logs a removal that failed. */
+export interface ProductGroupLogoCleanup {
+  readonly store: WidgetLogoStore;
+  readonly logger: AppLogger;
+}
+
 /**
  * The TENANT_ADMIN deletes a group, its aliases and its directory entry (its issuer is free again). Tickets that entered through it keep their `groupId`, `aliasId`
  * and stored label (ADR-0116 §8). The rules that name its aliases are paused in the same unit of work
- * (§14); answers the aliases' ids.
+ * (§14); answers the aliases' ids. The bytes of its own widget logos go once the deletion committed, as a product's (ADR-0107 §21): a failed removal is logged and
+ * never fails the delete, since no reference names them any more.
  */
 export class DeleteProductGroup {
   constructor(
@@ -167,22 +177,40 @@ export class DeleteProductGroup {
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
     private readonly rules: AliasAutomationRuleReferences,
+    private readonly logos: ProductGroupLogoCleanup,
   ) {}
 
   async execute(command: DeleteProductGroupCommand): Promise<Result<RemovedAliases, ProductAdministrationNotAllowedError | ProductGroupNotFoundError | ProductGroupSaveError>> {
     const allowed = this.policy.check(command.actor);
     if (allowed.isErr()) return allowed;
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    return this.unitOfWork.run(async (): Promise<Result<RemovedAliases, ProductGroupNotFoundError | ProductGroupSaveError>> => {
+    let deleted: { readonly groupId: string; readonly logos: readonly WidgetLogoRef[] } | undefined;
+    const outcome = await this.unitOfWork.run(async (): Promise<Result<RemovedAliases, ProductGroupNotFoundError | ProductGroupSaveError>> => {
+      deleted = undefined; // the work may be re-run after a transient error: only the last attempt's group counts
       const loaded = await loadGroup(this.groups, command.groupId);
       if (loaded.isErr()) return loaded;
       const group = loaded.unwrap();
       const removed = [...group.aliases];
+      deleted = { groupId: group.id, logos: logosOf(group) };
       group.delete(ctx);
       const saved = await this.groups.save(group);
       return saved.isErr() ? saved : forgetRulesOfAliases(this.rules, removed, ctx);
     });
+    if (outcome.isOk() && deleted !== undefined) await this.deleteLogos(command.actor, deleted.groupId, deleted.logos);
+    return outcome;
   }
+
+  private async deleteLogos(actor: ActorRef, groupId: string, logos: readonly WidgetLogoRef[]): Promise<void> {
+    for (const ref of logos) {
+      await this.logos.store.delete(actor.tenantId, ref).catch(() => this.logos.logger.warn('product_group_widget_logo_delete_failed', { groupId }));
+    }
+  }
+}
+
+/** The logo references of the group's own widget appearance, each once (the dark palette may name the light one's). */
+function logosOf(group: ProductGroup): WidgetLogoRef[] {
+  const logo = group.widgetAppearance.logo ?? {};
+  return [...new Set([logo.light, logo.dark].filter((ref): ref is WidgetLogoRef => ref !== undefined))];
 }
 
 /** «Productos › Grupos»: every group of the organization, oldest first, for its TENANT_ADMIN. */

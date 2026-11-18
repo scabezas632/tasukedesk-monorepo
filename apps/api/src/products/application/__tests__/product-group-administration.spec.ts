@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
+import { InMemoryWidgetLogoStore } from '../../../../test/in-memory/in-memory-widget-logo-store.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { ADMIN_ID, GHOST_ID, ProductGroupWorld, SERVICE, SYSTEM, TENANT_ADMIN, productAdminOf } from '../../../../test/support/product-group-world.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { CustomerIssuerTakenError, InvalidCustomerIdentityError, ProductAdministrationNotAllowedError } from '../../domain/product.errors.js';
@@ -27,12 +30,16 @@ describe('product group administration (ADR-0116 §1, §4, §10): only the TENAN
   let get: GetProductGroup;
   let configure: ConfigureProductGroupCustomerIdentity;
   let helpDeskId: string;
+  let logos: InMemoryWidgetLogoStore;
+  let logger: FakeAppLogger;
 
   beforeEach(async () => {
     world = new ProductGroupWorld();
+    logos = new InMemoryWidgetLogoStore();
+    logger = new FakeAppLogger();
     create = new CreateProductGroup(world.groups, world.policy, world.unitOfWork, world.contexts);
     rename = new RenameProductGroup(world.groups, world.policy, world.unitOfWork, world.contexts);
-    remove = new DeleteProductGroup(world.groups, world.policy, world.unitOfWork, world.contexts, world.rules);
+    remove = new DeleteProductGroup(world.groups, world.policy, world.unitOfWork, world.contexts, world.rules, { store: logos, logger });
     list = new ListProductGroups(world.groups, world.policy);
     get = new GetProductGroup(world.groups, world.products, world.trees, world.policy);
     configure = new ConfigureProductGroupCustomerIdentity(world.groups, world.policy, world.unitOfWork, world.contexts);
@@ -100,6 +107,51 @@ describe('product group administration (ADR-0116 §1, §4, §10): only the TENAN
       expect((await world.groups.findById(group.id)).isNone()).toBe(true);
       expect(world.groupEvents()).toEqual(['products.product-group-deleted']);
       expect(world.rules.forgotten).toEqual([{ productId: helpDeskId, aliasIds: [first, second] }]);
+    });
+
+    /** A stored group whose own widget shows a light and a dark logo, both in the store. */
+    const aGroupWithLogos = async (name: string) => {
+      const group = await world.aGroup(name);
+      const image = { contentType: 'image/webp' as const };
+      const light = await logos.put(TEST_TENANT_ID, { ...image, bytes: Uint8Array.of(1) });
+      const dark = await logos.put(TEST_TENANT_ID, { ...image, bytes: Uint8Array.of(2) });
+      expectOk(group.configureWidgetAppearance({ logo: { light, dark } }, world.seedContext()));
+      expectOk(await world.groups.save(group));
+      world.groups.outbox.length = 0;
+      return world.group(group.id);
+    };
+
+    it('deletes the stored logos of the group\'s widget once the deletion committed, as a product\'s (ADR-0107 §21), and those of no other group', async () => {
+      const other = await aGroupWithLogos('Partners');
+      const kept = logos.keys();
+      const group = await aGroupWithLogos('Portal');
+      expectOk(await remove.execute({ actor: TENANT_ADMIN, groupId: group.id }));
+      expect(logos.keys()).toEqual(kept);
+      expect((await world.group(other.id)).widgetAppearance.logo).toBeDefined();
+    });
+
+    it('keeps the logos of a group it did not delete: a refused caller, or a unit of work that failed', async () => {
+      const group = await aGroupWithLogos('Portal');
+      const topics = await world.topicsOf(helpDeskId, [['Anomalía', null]]);
+      expectOk(group.addMember(helpDeskId, world.seedContext()));
+      expectOk(group.addAlias({ productId: helpDeskId, topicId: topics['Anomalía'] ?? '', label: 'Anomalía' }, world.seedContext()));
+      expectOk(await world.groups.save(group));
+      const kept = logos.keys();
+      expectErr(await remove.execute({ actor: productAdminOf('00000000-0000-7000-8000-0000000000aa'), groupId: group.id }), ProductAdministrationNotAllowedError);
+      world.rules.conflicts = 1;
+      expectErr(await remove.execute({ actor: TENANT_ADMIN, groupId: group.id }), ConcurrencyError);
+      expect(logos.keys()).toEqual(kept);
+    });
+
+    it('still deletes the group when the store cannot remove a logo: the failure is logged without the reference, and the bytes are never served again', async () => {
+      const group = await aGroupWithLogos('Portal');
+      logos.failDeletes = true;
+      expectOk(await remove.execute({ actor: TENANT_ADMIN, groupId: group.id }));
+      expect((await world.groups.findById(group.id)).isNone()).toBe(true);
+      expect(logger.warnings).toEqual([
+        { event: 'product_group_widget_logo_delete_failed', fields: { groupId: group.id } },
+        { event: 'product_group_widget_logo_delete_failed', fields: { groupId: group.id } },
+      ]);
     });
 
     it('pauses the rules naming its aliases product by product, and answers a conflict of one of them', async () => {

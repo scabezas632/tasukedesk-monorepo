@@ -30,6 +30,20 @@ describe('the widget appearance section of a product group', () => {
     expect(own.uploadLogo).toHaveBeenCalledWith('light', file);
   });
 
+  it('removes the group\'s own logo through the group, and the preview shows the organization\'s it inherits again', async () => {
+    const inheriting: ProductGroupWidgetAppearance = { options: {}, organization: { logo: { light: 'org' } }, resolved: resolveWidgetAppearance({ product: {}, organization: { logo: { light: 'org' } } }) };
+    const own = { ...calls(), removeLogo: vi.fn(() => Promise.resolve(inheriting)) };
+    const wrapper = mountSection({ view: view({ light: 'own' }), ...own });
+    const previewLogo = () => wrapper.get('[data-part="widget-preview"] img').attributes('src');
+    expect(previewLogo()).toBe('/logos/light?v=own');
+    await wrapper.get('[data-logo="light"] [data-part="logo-remove"]').trigger('click');
+    await flushPromises();
+    expect(own.removeLogo).toHaveBeenCalledWith('light');
+    expect(previewLogo()).toBe('/logos/light?v=org');
+    expect(wrapper.find('[data-logo="light"] [data-part="logo-remove"]').exists()).toBe(false);
+    expect(wrapper.get('[data-logo="light"] [data-part="logo-source"]').text()).toBe(es.config.widget.inherit.organization);
+  });
+
   it('says a failed read inside the section only, with a retry, and no editor', async () => {
     const retry = vi.fn();
     const wrapper = mountSection({ view: null, error: 'UNKNOWN', retry });

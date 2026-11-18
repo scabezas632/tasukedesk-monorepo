@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ChangeOrganizationWidgetLogo } from '../src/installation/application/organization-widget-appearance-logo.js';
 import { ConfigureCustomerIdentity } from '../src/products/application/configure-customer-identity.js';
 import { CreateProduct } from '../src/products/application/create-product.js';
-import { ConfigureProductGroupCustomerIdentity, CreateProductGroup } from '../src/products/application/product-group-administration.js';
+import { ConfigureProductGroupCustomerIdentity, CreateProductGroup, DeleteProductGroup } from '../src/products/application/product-group-administration.js';
 import { ChangeProductGroupWidgetLogo } from '../src/products/application/product-group-widget-logo.js';
 import { ChangeProductWidgetLogo } from '../src/products/application/product-widget-logo.js';
 import { WIDGET_APPEARANCE_RATE_LIMITER, WIDGET_LOGO_RATE_LIMITER } from '../src/products/products.tokens.js';
@@ -135,6 +135,24 @@ describe('the public widget logos: GET /v1/widget/logos/{productId}/{ref}', () =
     expectOk(await app.get(ChangeProductGroupWidgetLogo).execute({ actor: root, groupId, theme: 'light', bytes: null }));
     expect(pathOf((await groupAppearance()).logo.light)).toBe(`/v1/widget/logos/${groupId}/${inherited}`);
     expectNotServed(await http.get(`/v1/widget/logos/${groupId}/${own}`));
+  });
+
+  it('deletes a product group\'s own logos with the group, keeping the organization\'s (ADR-0116 §5, ADR-0107 §21)', async () => {
+    const { groupId } = expectOk(await app.get(CreateProductGroup).execute({ actor: root, name: 'Acme suite' }));
+    const configured = await app.get(ConfigureProductGroupCustomerIdentity).execute({ actor: root, groupId, issuer: `https://auth-logo-${(issuers += 1)}.acme.example.com`, jwksUri: 'https://keys.acme.example.com/jwks.json', allowedOrigins: [PAGE] });
+    if (configured.isErr()) throw new Error(configured.unwrapErr().code);
+    await uploadOrganization(60);
+    const upload = async (theme: 'light' | 'dark', seed: number) =>
+      String(expectOk(await app.get(ChangeProductGroupWidgetLogo).execute({ actor: root, groupId, theme, bytes: await pngOf(seed) })).options.logo?.[theme]);
+    const [light, dark] = [await upload('light', 61), await upload('dark', 62)];
+    await http.get(`/v1/widget/logos/${groupId}/${light}`).expect(200);
+    const files = () => connection().collection('widget_logos.files').countDocuments({});
+    expect(await files()).toBe(3);
+    expectOk(await app.get(DeleteProductGroup).execute({ actor: root, groupId }));
+    expectNotServed(await http.get(`/v1/widget/logos/${groupId}/${light}`));
+    expectNotServed(await http.get(`/v1/widget/logos/${groupId}/${dark}`));
+    expect(await files()).toBe(1); // the organization's logo, which the products still inherit
+    expect(await connection().collection('widget_logos.chunks').countDocuments({})).toBe(1);
   });
 
   it('answers the same 404 for a replaced logo, an unknown reference, another product, an inactive product and a key that is not an id', async () => {

@@ -130,7 +130,9 @@ import type { CompanyTagAssignments } from './application/ports/company-tag-assi
 import type { ProductReader } from './application/ports/product.reader.js';
 import { ProductsTriageDirectory } from './infrastructure/ticketing-directories.js';
 import { PRODUCT_READER, TICKET_TRIAGE_DIRECTORY } from './products.tokens.js';
-import { ALIAS_AUTOMATION_RULE_REFERENCES, GROUP_MEMBERSHIP_DIRECTORY, PRODUCT_GROUP_MODEL, PRODUCT_GROUP_REPOSITORY, TICKET_ALIAS_DIRECTORY } from './products.tokens.js';
+import { ALIAS_AUTOMATION_RULE_REFERENCES, GROUP_MEMBERSHIP_DIRECTORY, PRODUCT_GROUP_MODEL, PRODUCT_GROUP_REPOSITORY, TICKET_ALIAS_DIRECTORY, WIDGET_LOGO_STORE } from './products.tokens.js';
+import type { WidgetLogoStore } from './application/ports/widget-logos.js';
+import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { MongoProductGroupRepository } from './infrastructure/persistence/mongo-product-group.repository.js';
 import { ProductGroupSchema } from './infrastructure/persistence/product-group.schema.js';
 import type { ProductGroupDoc } from './infrastructure/persistence/product-group.schema.js';
@@ -183,7 +185,13 @@ const PRODUCT_GROUP_PROVIDERS = [
   },
   groupChange(CreateProductGroup),
   groupChange(RenameProductGroup),
-  aliasRemoval(DeleteProductGroup),
+  {
+    provide: DeleteProductGroup,
+    // ADR-0107 §21: the group's own logos go with it, from the store its upload wrote them to.
+    useFactory: (groups: ProductGroupRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory, rules: AliasAutomationRuleReferences, store: WidgetLogoStore) =>
+      new DeleteProductGroup(groups, policy, uow, contexts, rules, { store, logger: new NestAppLogger(DeleteProductGroup.name) }),
+    inject: [PRODUCT_GROUP_REPOSITORY, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ALIAS_AUTOMATION_RULE_REFERENCES, WIDGET_LOGO_STORE],
+  },
   groupChange(ConfigureProductGroupCustomerIdentity),
   aliasRemoval(RemoveProductGroupMember),
   groupChange(RenameGroupAlias),
