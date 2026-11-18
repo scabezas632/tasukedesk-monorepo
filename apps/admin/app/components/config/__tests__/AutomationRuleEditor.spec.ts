@@ -385,3 +385,17 @@ describe('a time rule that names a status archived since (ADR-0085)', () => {
     expect(select.options[select.selectedIndex]?.text.trim()).toBe(es.config.automations.editor.referenceArchived.replace('{name}', 'Viejo'));
   });
 });
+
+// ADR-0116 §14: a failed read of the product's aliases never drops the alias condition a rule already has.
+describe('the alias condition of an automation rule when the aliases fail to load', () => {
+  it('keeps the condition on save and says the aliases could not be loaded', async () => {
+    const alias = '00000000-0000-7000-8000-0000000000f1';
+    vi.stubGlobal('useApi', () => vi.fn((path: string) => (path.endsWith('/aliases') ? Promise.reject(new Error('down')) : Promise.resolve({ items: [] }))));
+    const { wrapper, update } = mountEditor({ ...emptyRuleDraft(), name: 'Alias', conditions: { all: [{ field: 'ALIAS', operator: 'IS', value: alias }], any: [] } }, 'rule-1');
+    await flushPromises();
+    expect(wrapper.get('[data-part="aliases-load-failed"]').text()).toBe(es.config.automations.editor.aliasesLoadFailed);
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(update).toHaveBeenCalledWith('rule-1', expect.objectContaining({ conditions: { all: [{ field: 'ALIAS', operator: 'IS', value: alias }], any: [] } }), 1);
+  });
+});

@@ -2575,6 +2575,8 @@
         "referenceArchived": "{name} (archivado)",
         "referenceInactive": "{name} (inactivo)",
         "referenceMissing": "Ya no está disponible",
+        "aliasNotLoaded": "Alias guardado en la regla (no se pudo cargar su nombre)",
+        "aliasesLoadFailed": "No se pudieron cargar los alias del producto; la condición se conserva tal como está guardada.",
         "quickReplyLoadFailed": "No se pudieron cargar las respuestas rápidas; vuelve a elegir después de guardar otros cambios.",
         "notifyRecipients": "Destinatarios",
         "notifyAssignee": "Responsable actual",

@@ -122,10 +122,10 @@ export interface AgentTicketView extends Partial<ImportedSource> {
   readonly tagIds: readonly string[];
   /**
    * ADR-0116 §8: the product group the ticket entered through and the label of the alias the customer chose, `null` for a ticket that did not enter through a group.
-   * Optional in this type only so that a view built by hand elsewhere (a test of another context) still compiles: `GetTicket` always sets both, and the wire needs them.
+   * Always set, as the wire requires them.
    */
-  readonly groupId?: string | null;
-  readonly aliasLabel?: string | null;
+  readonly groupId: string | null;
+  readonly aliasLabel: string | null;
   /** Present (true) only when the ticket's mailbox is READ_ONLY (decision of 2026-10-12): nothing can be sent to the customer, notes still can. */
   readonly mailboxReadOnly?: true;
   /** Present (true) only when automation rules reached the limit of automatic changes on this ticket (ADR-0085 §4): the panel should review the rules. */

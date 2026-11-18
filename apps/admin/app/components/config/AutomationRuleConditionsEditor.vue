@@ -15,8 +15,14 @@ import { agentMark, personMark, priorityMark, statusMark } from '../../utils/sel
 import UiButton from '../ui/UiButton.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
-/** `aliases`: the aliases of the product groups that point at the product (ADR-0116 §14), the only ones an alias condition offers. */
-const props = withDefaults(defineProps<{ modelValue: AutomationConditions; lookup: Lookup; aliases?: readonly ProductAlias[] }>(), { aliases: () => [] });
+/**
+ * `aliases`: the aliases of the product groups that point at the product (ADR-0116 §14), the only ones an alias condition offers. `aliasesFailed`: their read
+ * failed, so an alias the rule names stays as stored, marked as not loaded rather than as gone, and the row says the aliases could not be loaded.
+ */
+const props = withDefaults(defineProps<{ modelValue: AutomationConditions; lookup: Lookup; aliases?: readonly ProductAlias[]; aliasesFailed?: boolean }>(), {
+  aliases: () => [],
+  aliasesFailed: false,
+});
 const emit = defineEmits<{ 'update:modelValue': [AutomationConditions] }>();
 const { t } = useI18n();
 
@@ -114,6 +120,7 @@ const statusOptions = computed(() =>
 
 /** ADR-0116 §14: each alias by its label and its group, unavailable ones marked (a rule may still name one); an alias the product no longer has reads as unavailable. */
 const aliasOptions = computed(() => props.aliases.map((alias) => ({ value: alias.id, label: aliasName(alias, t) })));
+const heldAlias = (): string => t(props.aliasesFailed ? 'config.automations.editor.aliasNotLoaded' : 'config.automations.editor.referenceMissing');
 
 /** A status, topic or agent the rule still names after it was archived or deactivated stays selected with a mark (ADR-0085). */
 const held = (kind: 'status' | 'topic' | 'agent' | 'tag') => (id: string): string => referenceLabel(props.lookup, kind, id, t);
@@ -158,13 +165,22 @@ const rowKey = (group: 'all' | 'any', index: number): string => `${group}-${inde
           :options="withReferenced(tagOptions, condition.value, held('tag'))"
           @update:model-value="(value) => replace(group, index, { ...condition, value })"
         />
-        <UiSelect
-          v-else-if="condition.field === 'ALIAS'"
-          :model-value="condition.value"
-          :label="t('config.automations.conditions.field.ALIAS')"
-          :options="withReferenced(aliasOptions, condition.value, () => t('config.automations.editor.referenceMissing'))"
-          @update:model-value="(value) => replace(group, index, { ...condition, value })"
-        />
+        <template v-else-if="condition.field === 'ALIAS'">
+          <UiSelect
+            :model-value="condition.value"
+            :label="t('config.automations.conditions.field.ALIAS')"
+            :options="withReferenced(aliasOptions, condition.value, heldAlias)"
+            @update:model-value="(value) => replace(group, index, { ...condition, value })"
+          />
+          <p
+            v-if="aliasesFailed"
+            class="conditions__warn"
+            role="status"
+            data-part="aliases-load-failed"
+          >
+            {{ t('config.automations.editor.aliasesLoadFailed') }}
+          </p>
+        </template>
         <UiSelect
           v-else-if="condition.field === 'CHANNEL'"
           :model-value="condition.value"
@@ -280,6 +296,11 @@ const rowKey = (group: 'all' | 'any', index: number): string => `${group}-${inde
   font-weight: 600;
 }
 .conditions__hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+.conditions__warn {
   margin: 0;
   font-size: var(--text-sm);
   color: var(--color-ink-muted);

@@ -95,8 +95,9 @@ export class ProductsAutomationDirectory implements AutomationProductDirectory, 
       const saved = await this.groups.save(group);
       if (saved.isErr()) {
         const error = saved.unwrapErr();
-        // An unchanged group keeps its issuer: a refusal of it means another writer changed the group meanwhile, a conflict like any other.
-        return Err(error instanceof ConcurrencyError ? error : new ConcurrencyError('ProductGroup', group.id));
+        if (error instanceof ConcurrencyError) return Err(error); // another writer changed the group meanwhile: the caller retries
+        // An unchanged group keeps its issuer: any other refusal is not a conflict, and retrying it would only repeat it.
+        throw new Error(`Holding the aliases of group ${group.id} was refused with ${error.name}`, { cause: error });
       }
     }
     return Ok(true);

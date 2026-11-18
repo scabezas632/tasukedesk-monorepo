@@ -11,7 +11,9 @@ import { InMemoryTopicTreeRepository } from '../../../../test/in-memory/in-memor
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { Err } from '../../../shared/kernel/result.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { CustomerIssuerTakenError } from '../../domain/product.errors.js';
 import { ProductGroup } from '../../domain/product-group.js';
 import { Product } from '../../domain/product.js';
 import { StatusCatalog } from '../../domain/status-catalog.js';
@@ -84,6 +86,29 @@ describe('ProductsAutomationDirectory', () => {
     expect(groups.outbox).toEqual([]);
     expectOk(removal.removeAlias(ours, ctx()));
     expectErr(await groups.save(removal), ConcurrencyError);
+  });
+
+  it('lets a refusal of a held group that is not a version conflict surface as itself, never as a conflict to retry (ADR-0116 §14)', async () => {
+    const portal = expectOk(ProductGroup.create({ name: 'Portal' }, ctx()));
+    expectOk(portal.addMember(PRODUCT, ctx()));
+    const ours = expectOk(portal.addAlias({ productId: PRODUCT, topicId: UNKNOWN, label: 'Facturación' }, ctx()));
+    expectOk(await groups.save(portal));
+    const refused = new CustomerIssuerTakenError();
+    groups.save = () => Promise.resolve(Err(refused));
+    const failure = await directory.holdAliases(PRODUCT, [ours]).then(() => undefined, (error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(ConcurrencyError);
+    expect((failure as Error).cause).toBe(refused);
+  });
+
+  it('answers a version conflict on a held group as the conflict the repository reported', async () => {
+    const portal = expectOk(ProductGroup.create({ name: 'Portal' }, ctx()));
+    expectOk(portal.addMember(PRODUCT, ctx()));
+    const ours = expectOk(portal.addAlias({ productId: PRODUCT, topicId: UNKNOWN, label: 'Facturación' }, ctx()));
+    expectOk(await groups.save(portal));
+    const conflict = new ConcurrencyError('ProductGroup', portal.id);
+    groups.save = () => Promise.resolve(Err(conflict));
+    expect(expectErr(await directory.holdAliases(PRODUCT, [ours]), ConcurrencyError)).toBe(conflict);
   });
 
   it('holds nothing and answers false when an alias is not the product\'s: another product\'s, unknown or not an id', async () => {

@@ -2575,6 +2575,8 @@
         "referenceArchived": "{name} (archived)",
         "referenceInactive": "{name} (inactive)",
         "referenceMissing": "No longer available",
+        "aliasNotLoaded": "Alias saved in the rule (its name could not be loaded)",
+        "aliasesLoadFailed": "The product's aliases could not be loaded; the condition is kept as saved.",
         "quickReplyLoadFailed": "Could not load quick replies; choose again after saving other changes.",
         "notifyRecipients": "Recipients",
         "notifyAssignee": "Current assignee",

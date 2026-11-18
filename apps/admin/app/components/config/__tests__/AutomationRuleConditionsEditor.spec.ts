@@ -82,6 +82,23 @@ describe('AutomationRuleConditionsEditor', () => {
       ]);
       expect(fieldValues(wrapper)).toContain('ALIAS'); // held even when no alias of it is left
     });
+
+    it('keeps the alias a rule names, and says the aliases could not be loaded, when their read failed', () => {
+      const stored = ALIASES[0]?.id ?? '';
+      const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, aliasesFailed: true, modelValue: { all: [{ field: 'ALIAS', operator: 'IS', value: stored }], any: [] } } });
+      const row = wrapper.get('[data-part="condition-all-0"]');
+      const [field, , value] = row.findAll('select');
+      expect((field?.element as HTMLSelectElement).value).toBe('ALIAS');
+      expect((value?.element as HTMLSelectElement).value).toBe(stored);
+      expect(value?.findAll('option').map((option) => option.text())).toEqual([es.config.automations.editor.aliasNotLoaded]);
+      expect(row.get('[data-part="aliases-load-failed"]').text()).toBe(es.config.automations.editor.aliasesLoadFailed);
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+    });
+
+    it('says nothing about the aliases when their read did not fail', () => {
+      const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, aliases: ALIASES, modelValue: { all: [{ field: 'ALIAS', operator: 'IS', value: ALIASES[0]?.id ?? '' }], any: [] } } });
+      expect(wrapper.find('[data-part="aliases-load-failed"]').exists()).toBe(false);
+    });
   });
 
   it('offers a ticket moved from another product as an origin (ADR-0095)', async () => {

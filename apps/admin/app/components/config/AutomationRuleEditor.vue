@@ -35,7 +35,7 @@ const props = defineProps<{
 const emit = defineEmits<{ done: []; cancel: [] }>();
 const { t, te } = useI18n();
 // ADR-0116 §14: the alias condition offers the aliases of the product groups that point at this product.
-const { aliases } = useProductAliases(computed(() => props.productId));
+const { aliases, status: aliasesStatus } = useProductAliases(computed(() => props.productId));
 
 const cloneDraft = (draft: RuleDraft): RuleDraft => JSON.parse(JSON.stringify(draft)) as RuleDraft;
 const form = ref<RuleDraft>(cloneDraft(props.draft));
@@ -249,6 +249,7 @@ async function submit(): Promise<void> {
       v-model="form.conditions"
       :lookup="lookup"
       :aliases="aliases"
+      :aliases-failed="aliasesStatus === 'error'"
     />
 
     <div class="rule-editor__actions-block">
