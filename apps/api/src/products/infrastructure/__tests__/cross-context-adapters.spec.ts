@@ -219,29 +219,41 @@ describe('what the products context offers the rest of the system', () => {
       expect((await directoryWith().findByGroupKey('00000000-0000-7000-8000-0000000000ef')).isNone()).toBe(true);
     });
 
-    // R1-001: like a product's, a group's customers are not authenticated while its organization is suspended: the real resolver stamps nothing and the group is not read.
-    it('answers None, reading no group, for a group of a suspended organization, as it does for a product of one', async () => {
-      const group = await aGroup(true);
+    // Like a product's, a group's customers are not authenticated while its organization is suspended: the real resolver stamps nothing and nothing is read.
+    // The same wiring with an active organization reads both and answers them, so the reads counted below are the ones a suspension prevents.
+    it.each([
+      ['SUSPENDED', 'reads and answers neither its group nor its product', false],
+      ['ACTIVE', 'reads and answers its group and its product', true],
+    ] as const)('for an organization that is %s, %s', async (status, _, answers) => {
+      const ownGroups = new InMemoryProductGroupRepository();
+      const ownProducts = new InMemoryProductRepository();
+      const group = expectOk(ProductGroup.create({ name: 'Portal' }, ctx));
+      expectOk(group.configureCustomerIdentity(identity, ctx));
+      expectOk(await ownGroups.save(group));
       const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
       expectOk(product.configureCustomerIdentity({ ...identity, issuer: 'https://auth.acme.example.com' }, ctx));
-      expectOk(await products.save(product));
-      groups.findById = () => Promise.reject(new Error('the store must not be asked'));
-      products.findById = () => Promise.reject(new Error('the store must not be asked'));
-      const suspended: TenantDirectoryReader = {
+      expectOk(await ownProducts.save(product));
+      const reads: string[] = [];
+      const readGroup = ownGroups.findById.bind(ownGroups);
+      const readProduct = ownProducts.findById.bind(ownProducts);
+      ownGroups.findById = (id) => (reads.push('group'), readGroup(id));
+      ownProducts.findById = (id) => (reads.push('product'), readProduct(id));
+      const directoryReader: TenantDirectoryReader = {
         tenantOfProduct: () => Promise.resolve(Some(OTHER_TENANT_ID)),
         tenantOfGroup: () => Promise.resolve(Some(OTHER_TENANT_ID)),
         tenantOfApiKey: () => Promise.resolve(None),
-        statusOfTenant: () => Promise.resolve(Some('SUSPENDED' as const)),
+        statusOfTenant: () => Promise.resolve(Some(status)),
         tenantOfSessionToken: () => Promise.resolve(None),
         tenantOfSlug: () => Promise.resolve(None),
       };
       const tenants = new TenantContext();
       await tenants.open(async () => {
-        const resolver = new TenantResolver(tenants, suspended);
-        const directory = new CustomerIdentityDirectory(products, productOrigins, resolver, { groups, origins: { anyGroupAllows: () => Promise.resolve(false) }, tenants: resolver });
-        expect((await directory.findByGroupKey(group.id)).isNone()).toBe(true);
-        expect((await directory.findByProductKey(product.id)).isNone()).toBe(true);
+        const resolver = new TenantResolver(tenants, directoryReader);
+        const directory = new CustomerIdentityDirectory(ownProducts, productOrigins, resolver, { groups: ownGroups, origins: { anyGroupAllows: () => Promise.resolve(false) }, tenants: resolver });
+        expect((await directory.findByGroupKey(group.id)).isSome()).toBe(answers);
+        expect((await directory.findByProductKey(product.id)).isSome()).toBe(answers);
       });
+      expect(reads).toEqual(answers ? ['group', 'product'] : []);
     });
 
     it('asks the directory whether a group allows an origin, normalized, and never for something that is not an origin', async () => {

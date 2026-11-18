@@ -1,7 +1,7 @@
 import type { ExecutionContext } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { CONTACT_ACTOR_KEY } from '../../../../contacts/infrastructure/http/contact-auth.guard.js';
-import { GROUP_KEY_HEADER, PRODUCT_KEY_HEADER } from '../../../../contacts/infrastructure/http/product-key.header.js';
+import { GROUP_KEY_HEADER, PRODUCT_KEY_HEADER } from '../../../../contacts/infrastructure/http/widget-key.headers.js';
 import { AGENT_ACTOR_KEY } from '../../../../identity/infrastructure/http/agent-auth.guard.js';
 import { SERVICE_ACTOR_KEY } from '../../../../identity/infrastructure/http/api-key.guard.js';
 import { API_KEY_HEADER } from '../../../../identity/infrastructure/http/api-key.header.js';

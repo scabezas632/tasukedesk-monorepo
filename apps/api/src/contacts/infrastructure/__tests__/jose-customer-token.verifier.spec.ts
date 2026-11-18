@@ -5,13 +5,14 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { BlockedAddressError } from '../../../shared/infrastructure/jose/public-address.js';
 import { JwksTooLargeError } from '../../../shared/infrastructure/jose/guarded-jwks-fetch.js';
-import type { CustomerIdentityConfig } from '../../application/ports/customer-token.verifier.js';
+import type { CustomerIdentityConfig, CustomerIdentityOwner } from '../../application/ports/customer-token.verifier.js';
 import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } from '../../domain/customer-authentication.errors.js';
 import type { CustomerAuthenticationFailureReason } from '../../domain/customer-authentication.errors.js';
 import { CUSTOMER_AUDIENCE, JoseCustomerTokenVerifier, MAX_CUSTOMER_TOKEN_LIFETIME_SECONDS } from '../jose-customer-token.verifier.js';
 
 const PRODUCT_A = '00000000-0000-7000-8000-0000000000aa';
 const PRODUCT_B = '00000000-0000-7000-8000-0000000000bb';
+const GROUP_G = '00000000-0000-7000-8000-0000000000cc';
 const ISSUER_A = 'https://auth.acme.example.com';
 const ISSUER_B = 'https://auth.other.example.org';
 const SECRET_EMAIL = 'jane.secret@acme.example.com';
@@ -214,6 +215,18 @@ describe('JoseCustomerTokenVerifier (ADR-0023: the token a product signs for its
       expect(error.ownerId).toBe(PRODUCT_A); // for the log: whose key set failed
       expect(error.message).toBe('The customer identity service is temporarily unavailable');
       expect(error.message).not.toMatch(/ECONN|fetch|acme/);
+    });
+
+    // ADR-0116 §2: a group's widget verifies with the group's identity, so the key set that failed is the group's, named by the group's id and never as a product's.
+    it('names the group as the owner of a key set that failed for a group', async () => {
+      const error = expectErr(await failing(new errors.JWKSTimeout()).verify(await token(), configA({ owner: { groupId: GROUP_G } })), CustomerIdentityUnavailableError);
+      expect(error.ownerId).toBe(GROUP_G);
+    });
+
+    it('takes an owner that is a product or a group, never both', () => {
+      // @ts-expect-error an owner names exactly one of the two
+      const both: CustomerIdentityOwner = { productId: PRODUCT_A, groupId: GROUP_G };
+      expect(both).toBeDefined();
     });
 
     // A bug of ours must surface as a 500, never as a "provider unavailable" 503 that sends operators to look at the product.

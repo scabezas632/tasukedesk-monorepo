@@ -407,13 +407,21 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', `/v1/product-groups/${b.productGroupId}/members`, NOT_FOUND, { productId: a.productId }),
     probe('attacker', 'POST', `/v1/product-groups/${a.productGroupId}/members`, NOT_FOUND, { productId: b.productId }),
   ],
-  'DELETE /v1/product-groups/{groupId}/members/{productId}': (_, b) => [probe('attacker', 'DELETE', `/v1/product-groups/${b.productGroupId}/members/${b.productId}`, NOT_FOUND)],
+  'DELETE /v1/product-groups/{groupId}/members/{productId}': (a, b) => [
+    probe('attacker', 'DELETE', `/v1/product-groups/${b.productGroupId}/members/${b.productId}`, NOT_FOUND),
+    probe('attacker', 'DELETE', `/v1/product-groups/${a.productGroupId}/members/${b.productId}`, NOT_FOUND),
+  ],
   'POST /v1/product-groups/{groupId}/aliases': (a, b) => [
     probe('attacker', 'POST', `/v1/product-groups/${b.productGroupId}/aliases`, NOT_FOUND, { productId: b.productId, topicId: b.topicId }),
     probe('attacker', 'POST', `/v1/product-groups/${a.productGroupId}/aliases`, UNKNOWN_REFERENCE, { productId: b.productId, topicId: b.topicId }),
     probe('attacker', 'POST', `/v1/product-groups/${a.productGroupId}/aliases`, UNKNOWN_REFERENCE, { productId: a.productId, topicId: b.topicId }),
   ],
-  'PUT /v1/product-groups/{groupId}/aliases/order': (_, b) => [probe('attacker', 'PUT', `/v1/product-groups/${b.productGroupId}/aliases/order`, NOT_FOUND, { aliasIds: [b.aliasId] })],
+  'PUT /v1/product-groups/{groupId}/aliases/order': (a, b) => [
+    probe('attacker', 'PUT', `/v1/product-groups/${b.productGroupId}/aliases/order`, NOT_FOUND, { aliasIds: [b.aliasId] }),
+    // An order of A's group with B's alias is not every alias of A's group exactly once: 422, and neither group changes
+    probe('attacker', 'PUT', `/v1/product-groups/${a.productGroupId}/aliases/order`, UNKNOWN_REFERENCE, { aliasIds: [b.aliasId] }),
+    probe('attacker', 'PUT', `/v1/product-groups/${a.productGroupId}/aliases/order`, UNKNOWN_REFERENCE, { aliasIds: [a.aliasId, b.aliasId] }),
+  ],
   'PUT /v1/product-groups/{groupId}/aliases/{aliasId}/label': (a, b) => [
     probe('attacker', 'PUT', `/v1/product-groups/${b.productGroupId}/aliases/${b.aliasId}/label`, NOT_FOUND, { label: 'Hijack' }),
     probe('attacker', 'PUT', `/v1/product-groups/${a.productGroupId}/aliases/${b.aliasId}/label`, NOT_FOUND, { label: 'Hijack' }),

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { GROUP_KEY_HEADER, PRODUCT_KEY_HEADER } from '../src/contacts/infrastructure/http/product-key.header.js';
+import { GROUP_KEY_HEADER, PRODUCT_KEY_HEADER } from '../src/contacts/infrastructure/http/widget-key.headers.js';
 
 /**
  * The SDK cannot import the API, so the names of the headers it sends are written on both sides. The widget's `product-key` is the one a

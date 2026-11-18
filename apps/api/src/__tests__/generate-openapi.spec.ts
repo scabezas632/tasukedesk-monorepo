@@ -317,6 +317,12 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
       ['/v1/internal-request-targets', 'get', 'internalRequestTargetsList', '200', 'InternalRequestTargetList', ['401', '403', '500']],
       // ADR-0095 section 2: the products a ticket may be moved to.
       ['/v1/ticket-move-targets', 'get', 'ticketMoveTargetsList', '200', 'TicketMoveTargetList', ['401', '403', '422', '500']], // ADR-0116 §13: 422 for a groupId that is not an id
+      // ADR-0116 §1, §5, §10: the group routes that only take ids in the path. A path id longer than its bound is 422 VALIDATION_FAILED; any other non-id is 404.
+      ['/v1/product-groups/{groupId}', 'get', 'productGroupsGet', '200', 'ProductGroup', ['401', '403', '404', '422', '500']],
+      ['/v1/product-groups/{groupId}', 'delete', 'productGroupsDelete', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/product-groups/{groupId}/members/{productId}', 'delete', 'productGroupsRemoveMemberFrom', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/product-groups/{groupId}/aliases/{aliasId}', 'delete', 'productGroupsRemoveAliasOf', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/product-groups/{groupId}/widget-appearance', 'get', 'productGroupsWidgetAppearance', '200', 'ProductGroupWidgetAppearance', ['401', '403', '404', '422', '500']],
       // ADR-0110 §6: the tickets of a product that waited on other products, and for how long.
       ['/v1/products/{productId}/internal-request-metrics', 'get', 'internalRequestMetricsRead', '200', 'InternalRequestMetrics', ['401', '403', '404', '422', '500']],
     ])('documents %s %s as %s: it answers %s (%s) and promises exactly the failures %j, all of them problems', async (path, method, operationId, status, schema, failures) => {

@@ -5,7 +5,7 @@ import { CLOCK_TOLERANCE_SECONDS, credentialFailureReason, jwksUnavailableReason
 import type { Clock } from '../../shared/kernel/clock.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import type { CustomerIdentityConfig, CustomerTokenClaims, CustomerTokenVerifier } from '../application/ports/customer-token.verifier.js';
+import type { CustomerIdentityConfig, CustomerIdentityOwner, CustomerTokenClaims, CustomerTokenVerifier } from '../application/ports/customer-token.verifier.js';
 import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } from '../domain/customer-authentication.errors.js';
 import type { CustomerIdentityUnavailableReason } from '../domain/customer-authentication.errors.js';
 import { cleanDisplayName } from '../domain/contact.js';
@@ -57,6 +57,9 @@ function unavailableReason(error: unknown): CustomerIdentityUnavailableReason | 
  * `tasuke-contact`, a lifetime of at most 15 minutes, `sub`, `email` and `name` required and `company`, `companyScope` optional.
  * A rejection carries a reason for the log; the caller only ever sees the generic error, or a 503 when the product's key set is the problem.
  */
+/** The id of the product or of the group whose key set failed, for the log: an owner names exactly one of the two (`CustomerIdentityOwner`). */
+const ownerIdOf = (owner: CustomerIdentityOwner): string => (owner.groupId === undefined ? owner.productId : owner.groupId);
+
 export class JoseCustomerTokenVerifier implements CustomerTokenVerifier {
   private readonly keySets = new Map<string, JWTVerifyGetKey>();
 
@@ -90,7 +93,7 @@ export class JoseCustomerTokenVerifier implements CustomerTokenVerifier {
       if (reason !== undefined) return invalid(reason);
       if (error instanceof errors.JWKSNoMatchingKey) return invalid('UNKNOWN_KEY');
       const unavailable = unavailableReason(error);
-      if (unavailable !== undefined) return Err(new CustomerIdentityUnavailableError('productId' in config.owner ? config.owner.productId : config.owner.groupId, unavailable));
+      if (unavailable !== undefined) return Err(new CustomerIdentityUnavailableError(ownerIdOf(config.owner), unavailable));
       throw error;
     }
   }

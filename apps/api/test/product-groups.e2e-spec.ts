@@ -116,6 +116,9 @@ describe('product groups through the app: /v1/product-groups', () => {
 
   it('refuses every agent that is not a TENANT_ADMIN with 403 PRODUCT_ADMINISTRATION_NOT_ALLOWED, a PRODUCT_ADMIN and an AGENT included, writing nothing', async () => {
     const groupId = await create();
+    await w.as(w.http.post(`${base}/${groupId}/members`), owner()).send({ productId: w.productA }).expect(204);
+    const topicId = await levelOneTopicOf(w.productA, 'Billing');
+    const aliasId = ((await w.as(w.http.post(`${base}/${groupId}/aliases`), owner()).send({ productId: w.productA, topicId }).expect(201)).body as { id: string }).id;
     const refused = [await world.productAdminOf(w.productA), w.agent(w.ada)];
     for (const who of refused) {
       for (const send of [
@@ -123,14 +126,38 @@ describe('product groups through the app: /v1/product-groups', () => {
         () => w.as(w.http.post(base), who).send({ name: 'Hijack' }),
         () => w.as(w.http.get(`${base}/${groupId}`), who),
         () => w.as(w.http.put(`${base}/${groupId}/name`), who).send({ name: 'Hijack' }),
-        () => w.as(w.http.post(`${base}/${groupId}/members`), who).send({ productId: w.productA }),
+        () => w.as(w.http.put(`${base}/${groupId}/customer-identity`), who).send({ issuer: GROUP_ISSUER, jwksUri: 'https://keys.suite.example.com/jwks.json' }),
+        () => w.as(w.http.post(`${base}/${groupId}/members`), who).send({ productId: w.productB }),
+        () => w.as(w.http.delete(`${base}/${groupId}/members/${w.productA}`), who),
+        () => w.as(w.http.post(`${base}/${groupId}/aliases`), who).send({ productId: w.productA, topicId }),
+        () => w.as(w.http.put(`${base}/${groupId}/aliases/order`), who).send({ aliasIds: [aliasId] }),
+        () => w.as(w.http.put(`${base}/${groupId}/aliases/${aliasId}/label`), who).send({ label: 'Hijack' }),
+        () => w.as(w.http.delete(`${base}/${groupId}/aliases/${aliasId}`), who),
+        () => w.as(w.http.get(`${base}/${groupId}/widget-appearance`), who),
         () => w.as(w.http.put(`${base}/${groupId}/widget-appearance`), who).send({ theme: 'dark' }),
         () => w.as(w.http.delete(`${base}/${groupId}`), who),
       ]) {
         expect(w.problem(await send().expect(403))).toMatchObject({ code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
       }
     }
-    expect(await read(groupId)).toMatchObject({ name: 'Acme suite', memberIds: [] });
+    expect(await read(groupId)).toMatchObject({ name: 'Acme suite', memberIds: [w.productA], customerIdentity: null, aliases: [{ id: aliasId, label: 'Billing' }] });
+  });
+
+  it('refuses with 422 VALIDATION_FAILED a path id past its bound on the routes that only take ids', async () => {
+    const groupId = await create();
+    const tooLong = 'x'.repeat(101);
+    for (const send of [
+      () => w.as(w.http.get(`${base}/${tooLong}`), owner()),
+      () => w.as(w.http.delete(`${base}/${tooLong}`), owner()),
+      () => w.as(w.http.delete(`${base}/${groupId}/members/${tooLong}`), owner()),
+      () => w.as(w.http.delete(`${base}/${groupId}/aliases/${tooLong}`), owner()),
+      () => w.as(w.http.get(`${base}/${tooLong}/widget-appearance`), owner()),
+    ]) {
+      const res = await send().expect(422);
+      expect(res.headers['content-type']).toContain('application/problem+json');
+      expect(w.problem(res)).toMatchObject({ code: 'VALIDATION_FAILED' });
+    }
+    expect(await w.count('product_groups')).toBe(1);
   });
 
   it('answers 401 without a credential', async () => {

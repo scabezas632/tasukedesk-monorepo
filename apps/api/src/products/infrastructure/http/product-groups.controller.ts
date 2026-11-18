@@ -54,7 +54,10 @@ import { ConfigureProductGroupWidgetAppearance, GetProductGroupWidgetAppearance 
 import type { ProductGroupWidgetAppearanceView } from '../../application/product-group-widget-appearance.js';
 import { identityRowOf } from '../persistence/mongo-product.reader.js';
 
-/** The ids of a path. Any text up to a bound: what is not an id of the organization is "not found" (404), the same as an id that does not exist. */
+/**
+ * The ids of a path. Any text up to a bound: what is not an id of the organization is "not found" (404), the same as an id that does not exist. A value past the
+ * bound is 422 `VALIDATION_FAILED`, so every route that takes one declares the 422.
+ */
 const bounded = z.string().min(1).max(100);
 export const groupPath = z.object({ groupId: bounded });
 export type GroupPath = z.infer<typeof groupPath>;
@@ -132,7 +135,7 @@ export class ProductGroupsController {
   @Get(':groupId')
   @UseGuards(AgentAuthGuard)
   @ApiOk(productGroupSchema)
-  @ApiProblems(401, 403, 404, 500)
+  @ApiProblems(401, 403, 404, 422, 500)
   async get(@Param({ schema: groupPath }) path: GroupPath, @CurrentActor() actor: AgentActorRef): Promise<ProductGroup> {
     return toWire(orProblem(await this.getGroup.execute({ actor, groupId: path.groupId })));
   }
@@ -150,7 +153,7 @@ export class ProductGroupsController {
   @Delete(':groupId')
   @UseGuards(AgentAuthGuard)
   @ApiNoContent({ description: 'The group was deleted' })
-  @ApiProblems(401, 403, 404, 409, 500)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
   async delete(@Param({ schema: groupPath }) path: GroupPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.deleteGroup.execute({ actor, groupId: path.groupId }));
   }
@@ -185,7 +188,7 @@ export class ProductGroupsController {
   @Delete(':groupId/members/:productId')
   @UseGuards(AgentAuthGuard)
   @ApiNoContent({ description: 'The product is no longer a member of the group' })
-  @ApiProblems(401, 403, 404, 409, 500)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
   async removeMemberFrom(@Param({ schema: memberPath }) path: MemberPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.removeMember.execute({ actor, groupId: path.groupId, productId: path.productId }));
   }
@@ -225,7 +228,7 @@ export class ProductGroupsController {
   @Delete(':groupId/aliases/:aliasId')
   @UseGuards(AgentAuthGuard)
   @ApiNoContent({ description: 'The alias was removed' })
-  @ApiProblems(401, 403, 404, 409, 500)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
   async removeAliasOf(@Param({ schema: aliasPath }) path: AliasPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.removeAlias.execute({ actor, groupId: path.groupId, aliasId: path.aliasId }));
   }
@@ -234,7 +237,7 @@ export class ProductGroupsController {
   @Get(':groupId/widget-appearance')
   @UseGuards(AgentAuthGuard)
   @ApiOk(productGroupWidgetAppearanceSchema)
-  @ApiProblems(401, 403, 404, 500)
+  @ApiProblems(401, 403, 404, 422, 500)
   async widgetAppearance(@Param({ schema: groupPath }) path: GroupPath, @CurrentActor() actor: AgentActorRef): Promise<ProductGroupWidgetAppearance> {
     return widgetAppearanceToWire(orProblem(await this.getWidgetAppearance.execute({ actor, groupId: path.groupId })));
   }

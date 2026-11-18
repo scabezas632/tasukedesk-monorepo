@@ -13,7 +13,7 @@ import type { CustomerAuthenticationFailureReason } from '../../domain/customer-
 import { CUSTOMER_IDENTITY_LOOKUP, CUSTOMER_TOKEN_VERIFIER } from '../../contacts.tokens.js';
 import { RESOLVED_CUSTOMER_GROUP, RESOLVED_CUSTOMER_PRODUCT } from './customer-cors.middleware.js';
 import type { ResolvedCustomerGroup, ResolvedCustomerProduct } from './customer-cors.middleware.js';
-import { GROUP_KEY_HEADER, PRODUCT_KEY_HEADER } from './product-key.header.js';
+import { GROUP_KEY_HEADER, PRODUCT_KEY_HEADER } from './widget-key.headers.js';
 
 /** The CONTACT `ActorRef` the guard leaves on the request (the framework request object is not typed here). */
 export type ContactActor = Extract<ActorRef, { type: 'CONTACT' }>;

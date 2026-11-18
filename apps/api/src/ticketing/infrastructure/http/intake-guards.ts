@@ -1,7 +1,7 @@
 import { createParamDecorator, Inject, Injectable } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { ContactAuthGuard, contactActorOf } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
-import { GROUP_KEY_HEADER, PRODUCT_KEY_HEADER } from '../../../contacts/infrastructure/http/product-key.header.js';
+import { GROUP_KEY_HEADER, PRODUCT_KEY_HEADER } from '../../../contacts/infrastructure/http/widget-key.headers.js';
 import { AgentAuthGuard, agentActorOf } from '../../../identity/infrastructure/http/agent-auth.guard.js';
 import { ApiKeyGuard, serviceActorOf } from '../../../identity/infrastructure/http/api-key.guard.js';
 import { API_KEY_HEADER } from '../../../identity/infrastructure/http/api-key.header.js';

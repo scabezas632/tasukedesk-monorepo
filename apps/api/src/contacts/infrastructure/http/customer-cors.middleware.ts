@@ -6,7 +6,7 @@ import type { Option } from '../../../shared/kernel/result.js';
 import type { CustomerIdentityLookup, GroupCustomerIdentity, ProductCustomerIdentity } from '../../application/ports/customer-identity.lookup.js';
 import { OriginNotAllowedError } from '../../domain/customer-authentication.errors.js';
 import { CUSTOMER_IDENTITY_LOOKUP } from '../../contacts.tokens.js';
-import { GROUP_KEY_HEADER, PRODUCT_KEY_HEADER } from './product-key.header.js';
+import { GROUP_KEY_HEADER, PRODUCT_KEY_HEADER } from './widget-key.headers.js';
 
 /** A route the customer's token is accepted on, and the methods it takes (ADR-0044 section 2). No other route ever answers CORS. */
 interface CustomerRoute {
