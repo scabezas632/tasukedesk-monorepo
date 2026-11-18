@@ -24,7 +24,8 @@ interface CustomerIdentityView {
   readonly algorithms: readonly string[];
   readonly allowedOrigins: readonly string[];
 }
-const props = defineProps<{ productId: string; identity: CustomerIdentityView | null | undefined; submit: SubmitAction }>();
+/** Whose identity it is, exactly one of the two: a product's, or a product group's (ADR-0116 §1), which has the same form and its own issuer. */
+const props = defineProps<{ productId?: string; groupId?: string; identity: CustomerIdentityView | null | undefined; submit: SubmitAction }>();
 const { t } = useI18n();
 
 const editing = ref(false);
@@ -71,7 +72,13 @@ async function save(): Promise<void> {
   });
   if (!draft.ok) return void (invalid.value = draft.field);
   invalid.value = undefined;
-  if (await action.run({ kind: 'identity.configure', productId: props.productId, ...draft.value })) close();
+  const sent =
+    props.groupId !== undefined
+      ? ({ kind: 'productGroup.identity', groupId: props.groupId, ...draft.value } as const)
+      : props.productId !== undefined
+        ? ({ kind: 'identity.configure', productId: props.productId, ...draft.value } as const)
+        : undefined;
+  if (sent !== undefined && (await action.run(sent))) close();
 }
 </script>
 
@@ -81,8 +88,8 @@ async function save(): Promise<void> {
       v-if="identity === null || identity === undefined"
       class="panel__empty"
       kind="empty"
-      :title="t('config.identity.empty.title')"
-      :description="t('config.identity.empty.text')"
+      :title="groupId === undefined ? t('config.identity.empty.title') : t('platform.productGroups.identity.empty.title')"
+      :description="groupId === undefined ? t('config.identity.empty.text') : t('platform.productGroups.identity.empty.text')"
     >
       <template #actions>
         <UiButton

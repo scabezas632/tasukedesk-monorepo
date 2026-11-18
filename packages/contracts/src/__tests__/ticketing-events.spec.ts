@@ -198,6 +198,30 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     });
   });
 
+  // ADR-0116 §8: a ticket that entered through a product group names the group and the alias, by id. Never the label: it is text an administrator wrote.
+  describe('ticket-opened and the group it entered through (ADR-0116 §8)', () => {
+    const schema = ticketingEventSchemas['ticketing.ticket-opened'];
+    const opened = valid['ticketing.ticket-opened'];
+    const GROUP = '00000000-0000-7000-8000-0000000000a5';
+    const ALIAS = '00000000-0000-7000-8000-0000000000a6';
+
+    it('accepts the group and the alias by id, both null, or neither (an event written before ADR-0116)', () => {
+      expect(schema.safeParse({ ...opened, groupId: GROUP, aliasId: ALIAS }).success).toBe(true);
+      expect(schema.safeParse({ ...opened, groupId: null, aliasId: null }).success).toBe(true);
+      expect(schema.safeParse(opened).success).toBe(true);
+    });
+
+    it.each([
+      ['a group without an alias', { groupId: GROUP }],
+      ['an alias without a group', { aliasId: ALIAS, groupId: null }],
+      ['a group that is not an id', { groupId: 'Portal Acme', aliasId: ALIAS }],
+      ['an alias that is not an id', { groupId: GROUP, aliasId: 'Facturación' }],
+      ['the label of the alias', { groupId: GROUP, aliasId: ALIAS, aliasLabel: 'Facturación' }],
+    ])('refuses %s', (_, override) => {
+      expect(schema.safeParse({ ...opened, ...override }).success).toBe(false);
+    });
+  });
+
   it('accepts a ticket without a topic, and an assignment that replaces an assignee or fills an empty seat', () => {
     expect(ticketingEventSchemas['ticketing.ticket-opened'].safeParse({ ...valid['ticketing.ticket-opened'], topicId: null }).success).toBe(true);
     expect(ticketingEventSchemas['ticketing.ticket-assigned'].safeParse({ ...valid['ticketing.ticket-assigned'], from: AGENT }).success).toBe(true);

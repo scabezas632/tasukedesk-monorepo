@@ -56,6 +56,8 @@ const expected = {
   assigneeId: AGENT,
   ownerTeamId: TEAM,
   topicId: TOPIC,
+  groupId: null,
+  aliasId: null,
   rating: 2,
   ratedAt: RATED_AT,
   reasonIds: [REASON],
@@ -107,6 +109,16 @@ describe('CsatSurveyFactsHandler (ADR-0089 §1)', () => {
     await seeded.handler.handle(sent());
     await seeded.handler.handle(rated(ratedV1, { schemaVersion: 1, aggregateVersion: 4 }));
     expect(seeded.store.facts).toEqual([{ ...expected, ratingVersion: 4 }]);
+  });
+
+  it('projects the group and the alias the ticket entered through, ids only (ADR-0116 §15)', async () => {
+    const GROUP = '00000000-0000-7000-8000-0000000000f1';
+    const ALIAS = '00000000-0000-7000-8000-0000000000f2';
+    const { store, handler } = setup();
+    await handler.handle(sent({ ...sentV2, groupId: GROUP, aliasId: ALIAS }));
+    await handler.handle(rated({ ...ratedV2, groupId: GROUP, aliasId: ALIAS }));
+    expect(store.facts).toEqual([{ ...expected, groupId: GROUP, aliasId: ALIAS }]);
+    await expect(handler.handle(sent({ ...sentV2, groupId: GROUP, aliasId: 'Nueva Obra' }))).rejects.toBeInstanceOf(PermanentHandlerError);
   });
 
   it('fails for good on a payload that breaks its contract or an event it does not consume', async () => {

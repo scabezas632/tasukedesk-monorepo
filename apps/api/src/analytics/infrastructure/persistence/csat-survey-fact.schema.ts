@@ -19,6 +19,9 @@ export interface CsatSurveyFactDoc {
   assigneeId: Binary | null;
   ownerTeamId: Binary | null;
   topicId: Binary | null;
+  /** ADR-0116 §15: absent on rows stored before groups (read as null). */
+  groupId?: Binary | null;
+  aliasId?: Binary | null;
   rating: number | null;
   ratedAt: Date | null;
   reasonIds: Binary[];
@@ -39,6 +42,8 @@ export const CsatSurveyFactSchema = new Schema<CsatSurveyFactDoc>(
     assigneeId: { type: Buffer, default: null },
     ownerTeamId: { type: Buffer, default: null },
     topicId: { type: Buffer, default: null },
+    groupId: { type: Buffer, default: null },
+    aliasId: { type: Buffer, default: null },
     rating: { type: Number, default: null },
     ratedAt: { type: Date, default: null },
     reasonIds: { type: [Buffer], default: [] },

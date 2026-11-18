@@ -38,7 +38,9 @@ const breakdownOf = (url: string) => {
   const group = { sentCount: 1, respondedCount: 1, positiveCount: 1, csatPercent: 100, responseRatePercent: 100 };
   return { from: '', to: '', dimension, groups: [{ key, ...group }, { key: null, ...group, respondedCount: 0, positiveCount: 0, csatPercent: null, responseRatePercent: 0 }] };
 };
-const answer = (url: string): unknown => (url === SETTINGS_URL ? SETTINGS : url.startsWith(BREAKDOWN_PATH) ? breakdownOf(url) : url.startsWith(INTERNAL_PATH) ? INTERNAL : METRICS);
+const ALIASES_URL = `/api/products/${PRODUCT}/aliases`;
+const ALIASES = { items: [{ id: '00000000-0000-7000-8000-0000000000f1', label: 'Algo no funciona', groupId: '00000000-0000-7000-8000-0000000000e1', groupName: 'Portal', available: true }] };
+const answer = (url: string): unknown => (url === ALIASES_URL ? ALIASES : url === SETTINGS_URL ? SETTINGS : url.startsWith(BREAKDOWN_PATH) ? breakdownOf(url) : url.startsWith(INTERNAL_PATH) ? INTERNAL : METRICS);
 let api: Mock<(url: string) => Promise<unknown>>;
 let role: 'PRODUCT_ADMIN' | 'SUPERVISOR' | 'AGENT' | 'NONE';
 let screenOptions: unknown;
@@ -98,10 +100,19 @@ const page = () => {
   workspaceAgent.value = signedInAs(role);
   return mount(SatisfactionReportPage, { attachTo: document.body, global: { stubs: { NuxtLink } } });
 };
-const urls = (): string[] => api.mock.calls.map(([url]) => url).filter((url) => url !== SETTINGS_URL && !url.startsWith(BREAKDOWN_PATH) && !url.startsWith(INTERNAL_PATH));
+const urls = (): string[] => api.mock.calls.map(([url]) => url).filter((url) => url !== SETTINGS_URL && url !== ALIASES_URL && !url.startsWith(BREAKDOWN_PATH) && !url.startsWith(INTERNAL_PATH));
 const internalUrls = (): string[] => api.mock.calls.map(([url]) => url).filter((url) => url.startsWith(INTERNAL_PATH));
 const breakdownUrls = (): string[] => api.mock.calls.map(([url]) => url).filter((url) => url.startsWith(BREAKDOWN_PATH));
-const metricsOnce = (answer: () => Promise<unknown>) => api.mockImplementationOnce((url: string) => (url === SETTINGS_URL ? Promise.resolve(SETTINGS) : answer()));
+/** The next read of the report (only it: not the settings, nor the aliases of the filters) answers `first`. */
+const metricsOnce = (first: () => Promise<unknown>) => {
+  const fallback = api.getMockImplementation();
+  let used = false;
+  api.mockImplementation((url: string) => {
+    if (used || url === SETTINGS_URL || url === ALIASES_URL || url.startsWith(BREAKDOWN_PATH) || url.startsWith(INTERNAL_PATH)) return fallback === undefined ? Promise.resolve(answer(url)) : fallback(url);
+    used = true;
+    return first();
+  });
+};
 const query = (from: Date, to: Date) => `?${new URLSearchParams({ from: from.toISOString(), to: to.toISOString() }).toString()}`;
 
 describe('the «Informe de satisfacción» page of a product', () => {
@@ -255,6 +266,22 @@ describe('the «Informe de satisfacción» page of a product', () => {
     expect(api).toHaveBeenCalledWith(SETTINGS_URL);
     expect(wrapper.get('[data-part="csat-report-reason-name"]').text()).toContain('Lento');
     expect(wrapper.get('[data-part="csat-report-reason-name"]').text()).toContain(es.config.satisfactionReport.reasons.archived);
+    wrapper.unmount();
+  });
+
+  // ADR-0116 §15: the report and its breakdown keep only the tickets of a group or of an alias; the internal requests stay as they are.
+  it('filters the report and its breakdown by the group and the alias chosen, and not the internal requests', async () => {
+    const wrapper = page();
+    await flushPromises();
+    const [alias] = ALIASES.items;
+    await wrapper.get('#csat-report-filter-group').setValue(alias?.groupId);
+    await flushPromises();
+    await wrapper.get('#csat-report-filter-alias').setValue(alias?.id);
+    await flushPromises();
+    const base = query(new Date(2026, 8, 29), new Date(2026, 9, 29));
+    expect(urls().at(-1)).toBe(`/api/products/${PRODUCT}/satisfaction-survey/metrics${base}&groupId=${alias?.groupId}&aliasId=${alias?.id}`);
+    expect(breakdownUrls().at(-1)).toBe(`${BREAKDOWN_PATH}${base}&dimension=ownerTeam&groupId=${alias?.groupId}&aliasId=${alias?.id}`);
+    expect(internalUrls().every((url) => !url.includes('groupId') && !url.includes('aliasId'))).toBe(true);
     wrapper.unmount();
   });
 

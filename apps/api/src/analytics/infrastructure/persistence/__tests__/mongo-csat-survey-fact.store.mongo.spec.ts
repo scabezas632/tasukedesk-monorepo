@@ -10,6 +10,7 @@ import { MongoCsatSurveyFactStore, sentCohortFilter } from '../mongo-csat-survey
 import { csatSurveyFactStoreContract, FACT_PRODUCT, factSurvey, ratingFact, sentFact } from './csat-survey-fact.contract.js';
 
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000008a2';
+const GROUP = '00000000-0000-7000-8000-0000000008f1';
 
 describe('MongoCsatSurveyFactStore', () => {
   let db: TestDatabase;
@@ -50,7 +51,7 @@ describe('MongoCsatSurveyFactStore', () => {
     for (const key of ['_id', 'tenantId', 'productId', 'ticketId', 'assigneeId', 'ownerTeamId', 'topicId']) expect([key, (raw?.[key] as { sub_type?: number } | undefined)?.sub_type]).toEqual([key, 4]);
     expect((raw?.['reasonIds'] as { sub_type?: number }[] | undefined)?.map((id) => id.sub_type)).toEqual([4]);
     expect(Object.keys(raw ?? {}).sort()).toEqual(
-      ['_id', 'assigneeId', 'ownerTeamId', 'productId', 'ratedAt', 'rating', 'ratingVersion', 'reasonIds', 'resolutionCycle', 'scale', 'sentAt', 'source', 'tenantId', 'ticketId', 'topicId'].sort(),
+      ['_id', 'aliasId', 'assigneeId', 'groupId', 'ownerTeamId', 'productId', 'ratedAt', 'rating', 'ratingVersion', 'reasonIds', 'resolutionCycle', 'scale', 'sentAt', 'source', 'tenantId', 'ticketId', 'topicId'].sort(),
     );
   });
 
@@ -60,6 +61,21 @@ describe('MongoCsatSurveyFactStore', () => {
     const filter = { tenantId: toBinary(TEST_TENANT_ID), ...sentCohortFilter(FACT_PRODUCT, new Date('2026-10-20T12:00:00.000Z'), new Date('2026-10-21T12:00:00.000Z')) };
     const plan = JSON.stringify(await db.connection.collection(CSAT_SURVEY_FACTS_COLLECTION).find(filter as never).explain('queryPlanner'));
     expect(plan).not.toContain('COLLSCAN');
+    expect(plan).toContain('tenantId_1_productId_1_sentAt_1');
+  });
+
+  it('reads a row stored before groups as without group and alias, and leaves it out of a group filter (ADR-0116 §15)', async () => {
+    await model.deleteMany({});
+    await store.recordSent(sentFact(1));
+    await db.connection.collection(CSAT_SURVEY_FACTS_COLLECTION).updateOne({ _id: toBinary(factSurvey(1)) }, { $unset: { groupId: '', aliasId: '' } });
+    const [fact] = await store.listSentBetween(FACT_PRODUCT, new Date('2026-10-19T00:00:00.000Z'), new Date('2026-10-22T00:00:00.000Z'));
+    expect(fact).toMatchObject({ groupId: null, aliasId: null });
+    expect(await store.listSentBetween(FACT_PRODUCT, new Date('2026-10-19T00:00:00.000Z'), new Date('2026-10-22T00:00:00.000Z'), { groupId: GROUP })).toEqual([]);
+  });
+
+  it('answers a filtered cohort from the same index', async () => {
+    const filter = { tenantId: toBinary(TEST_TENANT_ID), ...sentCohortFilter(FACT_PRODUCT, new Date('2026-10-20T12:00:00.000Z'), new Date('2026-10-21T12:00:00.000Z'), { groupId: GROUP, aliasId: GROUP }) };
+    const plan = JSON.stringify(await db.connection.collection(CSAT_SURVEY_FACTS_COLLECTION).find(filter as never).explain('queryPlanner'));
     expect(plan).toContain('tenantId_1_productId_1_sentAt_1');
   });
 });

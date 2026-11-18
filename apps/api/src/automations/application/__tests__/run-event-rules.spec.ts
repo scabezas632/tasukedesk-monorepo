@@ -48,6 +48,7 @@ class FakeTickets implements AutomationTicketGateway {
     statusEnteredAt: new Date('2026-10-24T09:00:00.000Z'),
     tagIds: [],
     companyTagIds: [],
+    aliasId: null,
   };
   readonly changes: AutomationTicketChangeCommand[] = [];
   readonly notices: AutomationCustomerNoticeCommand[] = [];

@@ -43,6 +43,14 @@ describe('the marks of its selects', () => {
 });
 
 describe('the facts of the ticket', () => {
+  // ADR-0116 §8: the alias the customer chose, as it was when the ticket opened; the group is recorded on the ticket and never shown.
+  it('shows the alias a ticket entered with, after the topic, and never its group', () => {
+    const wrapper = fields({ groupId: 'g-portal', aliasLabel: 'Algo no funciona' });
+    expect(labels(wrapper)).toEqual(['Tema', es.tickets.detail.alias, 'Etiquetas', 'Equipo', 'Prioridad', 'Asignado a', 'Estado']);
+    expect(wrapper.get('[data-part="alias"]').text()).toBe('Algo no funciona');
+    expect(wrapper.html()).not.toContain('g-portal');
+  });
+
   it('are Tema, Etiquetas, Equipo, Prioridad, Asignado a and Estado, each named once, in that order', () => {
     expect(labels(fields())).toEqual(['Tema', 'Etiquetas', 'Equipo', 'Prioridad', 'Asignado a', 'Estado']);
     expect(labels(fields({}, { capabilities: readOnly }))).toEqual(['Tema', 'Etiquetas', 'Equipo', 'Prioridad', 'Asignado a', 'Estado']);

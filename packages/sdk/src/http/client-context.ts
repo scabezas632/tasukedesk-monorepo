@@ -3,9 +3,15 @@ export const API_KEY_HEADER = 'X-API-Key';
 
 /**
  * Header carrying the `product-key` of the widget: the product a customer's token is verified for (ADR-0023). It must equal
- * `PRODUCT_KEY_HEADER` of the API (`product-key.header.ts`, a test of the API fails when the two drift).
+ * `PRODUCT_KEY_HEADER` of the API (`widget-key.headers.ts`, a test of the API fails when the two drift).
  */
 export const PRODUCT_KEY_HEADER = 'product-key';
+
+/**
+ * Header carrying the `group-key` of a product group's widget, in place of `product-key` (ADR-0116 §2). It must equal `GROUP_KEY_HEADER` of the API
+ * (`widget-key.headers.ts`, a test of the API fails when the two drift).
+ */
+export const GROUP_KEY_HEADER = 'group-key';
 
 export type TasukeAuth =
   /** Agent or customer token: Nuxt BFF, widget, product fronts. `getToken` runs on every request. */
@@ -25,6 +31,11 @@ export interface TasukeClientOptions {
    * own `product-key` header keeps it.
    */
   readonly productKey?: string;
+  /**
+   * The `group-key` of a product group's widget (ADR-0116 §2), sent in every call in place of the `product-key`: the group whose keys verify the customer's
+   * token. Only with `bearer` auth, and never together with `productKey`. A call that sets its own `group-key` or `product-key` header keeps it.
+   */
+  readonly groupKey?: string;
   /** Custom `fetch` (tests, proxies, polyfills). Defaults to the global one at call time. */
   readonly fetch?: typeof fetch;
 }
@@ -33,6 +44,7 @@ export interface ClientContext {
   readonly baseUrl: string;
   readonly auth: TasukeAuth;
   readonly productKey?: string;
+  readonly groupKey?: string;
   readonly fetch: typeof fetch;
 }
 

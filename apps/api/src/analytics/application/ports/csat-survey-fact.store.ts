@@ -1,3 +1,4 @@
+import type { ReportEntryFilter } from './report-entry-filter.js';
 import type { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
 
 /** The channel of the ticket a survey was sent for (the survey's source, ADR-0086 §3). */
@@ -17,6 +18,9 @@ export interface CsatSurveyFacts {
   readonly scale: SatisfactionScale | undefined;
   readonly source: CsatSurveySource | undefined;
   readonly topicId: string | null | undefined;
+  /** ADR-0116 §15: the group and the alias the ticket entered through, ids only; `undefined` on events written before groups. */
+  readonly groupId: string | null | undefined;
+  readonly aliasId: string | null | undefined;
 }
 
 export interface CsatSurveySent extends CsatSurveyFacts {
@@ -43,6 +47,9 @@ export interface CsatSurveyFact {
   readonly assigneeId: string | null;
   readonly ownerTeamId: string | null;
   readonly topicId: string | null;
+  /** Null without one, and on rows stored before groups (ADR-0116 §15). */
+  readonly groupId: string | null;
+  readonly aliasId: string | null;
   readonly rating: number | null;
   readonly ratedAt: Date | null;
   readonly reasonIds: readonly string[];
@@ -72,8 +79,11 @@ export interface CsatSurveyTally {
 export interface CsatSurveyFactStore {
   recordSent(sent: CsatSurveySent): Promise<void>;
   recordRating(rating: CsatSurveyRating): Promise<void>;
-  /** The surveys of the product sent in `[from, to)` (the sent cohort of ADR-0086 §7), rated or not. A product that is not an id answers nothing. */
-  listSentBetween(productId: string, from: Date, to: Date): Promise<readonly CsatSurveyFact[]>;
+  /**
+   * The surveys of the product sent in `[from, to)` (the sent cohort of ADR-0086 §7), rated or not, narrowed by the filter. A product that is not an id answers
+   * nothing.
+   */
+  listSentBetween(productId: string, from: Date, to: Date, filter?: ReportEntryFilter): Promise<readonly CsatSurveyFact[]>;
   /** The same cohort counted by a key of the dimension and a rating, in the store: the rows themselves never reach the caller. A product that is not an id answers nothing. */
-  tallySentBetween(productId: string, from: Date, to: Date, dimension: CsatBreakdownDimension): Promise<readonly CsatSurveyTally[]>;
+  tallySentBetween(productId: string, from: Date, to: Date, dimension: CsatBreakdownDimension, filter?: ReportEntryFilter): Promise<readonly CsatSurveyTally[]>;
 }

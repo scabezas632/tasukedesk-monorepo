@@ -17,8 +17,17 @@ import UiSelect from '../ui/UiSelect.vue';
  * loading or could not be read, the split into this product is still there. It only asks: when the API refuses, its words are said here, with what was typed kept.
  */
 const props = withDefaults(
-  defineProps<{ open: boolean; chooseProduct: boolean; destinations: readonly MoveDestination[]; status: 'loading' | 'ready' | 'error'; busy?: boolean; refusal?: { code: string; reason?: string } }>(),
-  { busy: false, refusal: undefined },
+  defineProps<{
+    open: boolean;
+    chooseProduct: boolean;
+    destinations: readonly MoveDestination[];
+    status: 'loading' | 'ready' | 'error';
+    busy?: boolean;
+    refusal?: { code: string; reason?: string };
+    /** ADR-0116 §13: the ticket entered through a portal, so the other products are the ones of that portal only; the dialog says so, never naming it. */
+    groupRestricted?: boolean;
+  }>(),
+  { busy: false, refusal: undefined, groupRestricted: false },
 );
 const emit = defineEmits<{ submit: [request: SplitTicketRequest | undefined]; close: []; retry: [] }>();
 const { t, te } = useI18n();
@@ -86,6 +95,13 @@ function submit(): void {
           </UiButton>
         </UiNotice>
         <template v-else-if="offered">
+          <p
+            v-if="groupRestricted"
+            class="split__help"
+            data-part="split-group-note"
+          >
+            {{ t('tickets.move.groupNote') }}
+          </p>
           <UiSelect
             id="split-product"
             v-model="productId"

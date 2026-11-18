@@ -12,6 +12,8 @@ import { AttachmentExpiredError, AttachmentNotAvailableError, AttachmentNotFound
 import { loadTicket } from './load-ticket.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
 import type { EscalatedTeamsReader } from './ports/escalated-teams.reader.js';
+import { withGroupMembers } from './group-reach.js';
+import type { GroupMembers } from './group-reach.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 
 export interface OpenAttachmentQuery {
@@ -39,6 +41,8 @@ export interface OpenAttachmentDeps {
   readonly access: TicketAccessPolicy;
   /** The teams the escalations of a ticket are at (ADR-0055 §6): their members read its files, read-only. Without it, nobody reads them through an escalation. */
   readonly escalatedTeams?: EscalatedTeamsReader;
+  /** ADR-0116 §9: the members of a group, read now, for the tickets its customer reads; without it, only the ones that entered through the group. */
+  readonly groups?: GroupMembers;
 }
 
 export type OpenAttachmentError = TicketNotFoundError | AttachmentNotFoundError | AttachmentNotAvailableError | AttachmentExpiredError;
@@ -61,10 +65,11 @@ export class OpenAttachment {
     const loaded = await loadTicket(tickets, query.ticketId);
     if (loaded.isErr()) return loaded;
     const ticket = loaded.unwrap();
-    const direct = access.workerOf(query.actor, ticket); // ADR-0063 §7: its current assignee uploads too, so they preview their own pending upload
+    const actor = await withGroupMembers(this.deps.groups, query.actor);
+    const direct = access.workerOf(actor, ticket); // ADR-0063 §7: its current assignee uploads too, so they preview their own pending upload
     const escalatedTeams = direct.isNone() && this.deps.escalatedTeams !== undefined ? await this.deps.escalatedTeams.teamsOf(ticket.id) : [];
     // A specialist of an escalated team reads like an agent (every message), but never somebody's pending upload: they have none of their own here.
-    const viewer = direct.isSome() ? direct : access.readerOf(query.actor, ticket, escalatedTeams);
+    const viewer = direct.isSome() ? direct : access.readerOf(actor, ticket, escalatedTeams);
     if (viewer.isNone()) return Err(new TicketNotFoundError());
 
     const found = await attachments.findById(query.attachmentId);

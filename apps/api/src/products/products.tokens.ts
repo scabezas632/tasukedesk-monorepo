@@ -38,6 +38,8 @@ export const TOPIC_TICKET_USAGE_READER = Symbol('TopicTicketUsageReader');
 export const TOPIC_CANNED_RESPONSE_REFERENCES = Symbol('TopicCannedResponseReferences');
 /** `TopicAutomationRuleReferences` (ADR-0115): implemented by the automations context (`AutomationRuleTopicReferences`), bound by its `AutomationRuleStoreModule`. */
 export const TOPIC_AUTOMATION_RULE_REFERENCES = Symbol('TopicAutomationRuleReferences');
+/** `AliasAutomationRuleReferences` (ADR-0116 §14): the same automations adapter, bound by its `AutomationRuleStoreModule`, for the group use cases that remove aliases. */
+export const ALIAS_AUTOMATION_RULE_REFERENCES = Symbol('AliasAutomationRuleReferences');
 /** `SignatureFilesInUseReader`: implemented by the ticketing context (`UnsentReplySignatureFilesReader`, from its `TicketStoreModule`). */
 export const SIGNATURE_FILES_IN_USE_READER = Symbol('SignatureFilesInUseReader');
 /** What products offers identity: an implementation of identity's `TeamMembershipReader`. */
@@ -111,3 +113,10 @@ export const PRODUCT_ESCALATION_USAGE_READER = Symbol('ProductEscalationUsageRea
 export const PRODUCT_MEMBER_READER = Symbol('ProductMemberReader');
 /** `ProductsOwnCollections` (ADR-0115 §3): the products context's collections of a product, for its eraser (registered by `ProductsHttpModule`). */
 export const PRODUCTS_OWN_COLLECTIONS = Symbol('ProductsOwnCollections');
+/** ADR-0116: the product groups of the organization (the `product_groups` collection) and their repository, which writes their entries in the global directory. */
+export const PRODUCT_GROUP_MODEL = Symbol('ProductGroupModel');
+export const PRODUCT_GROUP_REPOSITORY = Symbol('ProductGroupRepository');
+/** ADR-0116 §13: the current members of a group (`MongoGroupMembershipDirectory`), ticketing's `TicketGroupMembershipDirectory` and the products' `ProductGroupMembershipReader` (the destinations of a move). */
+export const GROUP_MEMBERSHIP_DIRECTORY = Symbol('GroupMembershipDirectory');
+/** ADR-0116 §9: the alias a customer of a group chose (`ProductsAliasDirectory`), ticketing's `TicketAliasDirectory` (OpenTicket). */
+export const TICKET_ALIAS_DIRECTORY = Symbol('TicketAliasDirectory');

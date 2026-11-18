@@ -15,6 +15,7 @@
 | Respuesta común | ticketing | `CommonReply`: un texto enviado como una respuesta por ticket a un grupo de tickets, con un solo «Deshacer» (ADR-0076) |
 | Dependencia (solicitud interna) | ticketing | `TicketDependency`: un ticket de origen espera a un ticket de otro producto que abrió una solicitud interna, con bloqueo débil al resolver ([ADR-0110](adr/0110-solicitudes-internas-a-otro-producto.md)) |
 | Contacto / Empresa | contacts | Solicitante y su empresa |
+| Grupo de productos | products | `ProductGroup`: varios productos de la organización detrás de un solo widget, con su propia identidad de cliente, su apariencia y sus alias ordenados ([ADR-0116](adr/0116-grupos-de-productos-en-el-widget.md)) |
 | Respuesta rápida | canned-responses | Texto con campos permitidos y adjuntos opcionales que el agente inserta en un compositor, sin enviar nada. Siempre de un producto, con alcance de producto, de equipo o personal; filtrable por tema ([ADR-0080](adr/0080-respuestas-rapidas-por-producto.md)) |
 | Regla de automatización | automations | Evento o tiempo → condición → acción |
 | Tarea programada | scheduling | Trabajo con fecha de ejecución (`runAt`) |
@@ -60,7 +61,7 @@ Campos principales: `id`, `number`, `productId` (vacío = ticket en triage), `ow
 (vacío = ticket en triage), `assigneeId`, `statusId`, `statusCategory` (copia de la categoría de `statusId`: la categoría de un
 estado es fija, así que la del ticket cambia solo cuando el ticket pasa a otro estado, y la transición actualiza ambos a la vez), `workflowVersion`, `priority`, `topicId` (opcional), `source`,
 `contactSnapshot` (nombre, correo, empresa al momento de crear), `slackThreadTs` (lo guarda el adaptador de Slack en `slack_threads`, uno por ticket y canal, no el ticket: el núcleo no sabe de Slack, ADR-0037),
-`statusChangedAt` (instante del último cambio de estado; un ticket guardado sin él lo toma de `createdAt`), `solvedAt` (ADR-0107: instante en que entró por última vez en un estado de categoría `SOLVED`; un cambio dentro de `SOLVED` lo conserva y salir de `SOLVED` lo deja en `null`), `firstResponseAt`, `lastMessageAt`, `messageCount`, `origin`, `subject` y `excerpt` (ADR-0039: asunto opcional y extracto del primer mensaje del cliente; datos personales bajo `pii`, que el anonimizador vacía), `version`. Un ticket descartado guarda además, en `discard`, el motivo, el
+`statusChangedAt` (instante del último cambio de estado; un ticket guardado sin él lo toma de `createdAt`), `solvedAt` (ADR-0107: instante en que entró por última vez en un estado de categoría `SOLVED`; un cambio dentro de `SOLVED` lo conserva y salir de `SOLVED` lo deja en `null`), `firstResponseAt`, `lastMessageAt`, `messageCount`, `origin`, `subject` y `excerpt` (ADR-0039: asunto opcional y extracto del primer mensaje del cliente; datos personales bajo `pii`, que el anonimizador vacía), `groupId`, `aliasId` y `aliasLabel` (ADR-0116 §8: el grupo de productos y el alias por los que entró, ver «Grupo de productos»), `version`. Un ticket descartado guarda además, en `discard`, el motivo, el
 instante y el lugar que tenía (`statusId`, `statusCategory`, `workflowVersion`), que es lo que necesita restaurarlo. `origin` (ADR-0035)
 es `null` salvo en un ticket que nació de otro: `{ kind: FOLLOW_UP, ticketId }` (el seguimiento de un `CLOSED`) o
 `{ kind: SPLIT, ticketId, messageId }` (un mensaje dividido de un hilo), `{ kind: MOVE, ticketId }` (el ticket de origen de
@@ -598,6 +599,48 @@ producto de la organización (un servicio transversal, como TI) y que el ticket 
   da al producto de origen los tickets que dependieron de otro producto y el tiempo que esperaron, en total y por
   producto destino.
 
+## Grupo de productos (ADR-0116)
+
+[ADR-0116](adr/0116-grupos-de-productos-en-el-widget.md) deja que una organización ofrezca varios productos en **un solo**
+widget. El cliente no ve los productos: elige un **alias**, y el ticket se abre en el producto al que apunta.
+
+- **Agregado `ProductGroup`** (contexto `products`, colección `product_groups`), de la organización. Lo administra solo el
+  `TENANT_ADMIN`, el mismo rol que crea y elimina productos. Tiene:
+  - un **nombre**, que solo ve el panel;
+  - sus **miembros**: ids de productos de la organización, hasta 50 (`MAX_GROUP_MEMBERS`). Un producto puede estar en
+    varios grupos, y uno inactivo puede ser miembro. La pertenencia es lo único que decide qué ofrece el grupo (§4);
+  - su **identidad de cliente**, con la misma forma que la de un producto (`CustomerIdentity`: emisor, URL de JWKS o
+    claves públicas, algoritmos y orígenes permitidos). Su emisor es único en toda la instalación, entre productos y
+    grupos (ver [09](09-autenticacion.md#clientes));
+  - su **apariencia del widget**, que hereda la de la organización opción por opción, como un producto (ADR-0107,
+    punto 22), con un logo propio por tema (claro y oscuro);
+  - sus **alias** (`ProductGroupAlias`), en el orden que elige el administrador, hasta 50 (`MAX_GROUP_ALIASES`).
+- **Alias** (`ProductGroupAlias`: `id`, `productId`, `topicId`, `label`). Apunta a **un** producto miembro y a **un** tema de
+  nivel 1 de ese producto. Su etiqueta es por defecto el nombre del tema y se puede cambiar; es única en el grupo sin
+  distinguir mayúsculas (409 `ALIAS_LABEL_TAKEN`). Un alias nuevo va último. Los eventos llevan ids, nunca la etiqueta.
+- **Disponibilidad (§10).** Un alias cuyo producto está inactivo, o cuyo tema de nivel 1 está archivado o ya no es de
+  nivel 1, **no se ofrece** (`offeredAliases`), pero se conserva y vuelve a ofrecerse cuando se reactiva el producto o se
+  restaura el tema. El panel lo marca como no disponible.
+- **Qué borra un alias.** Quitar un producto del grupo borra sus alias en ese grupo. Eliminar un tema (ADR-0115 §2) borra
+  los alias que apuntan a él en todos los grupos, y eliminar un producto (ADR-0115 §3) lo quita de todos sus grupos con sus
+  alias, en la misma transacción. Borrar un alias, de cualquiera de estas formas, quita su condición de las reglas de
+  automatización y las pausa (ver «Automatizaciones» en [04](04-casos-de-uso.md#grupos-de-productos-adr-0116)).
+- **Lo que guarda el ticket (§8).** Un ticket abierto por el widget de un grupo guarda `groupId` (el grupo), `aliasId` (el
+  alias) y `aliasLabel` (la etiqueta del alias en ese momento). Los tres son `null` juntos en cualquier otro ticket
+  (correo, widget de un producto, API, solicitudes internas) y en los tickets anteriores a ADR-0116, sin migración: un
+  campo que falta se lee como `null`. Cambiar la etiqueta de un alias no cambia la que guardó un ticket.
+  - `groupId` no se muestra en ninguna interfaz: acota los movimientos, las reglas y los informes. El panel muestra la
+    etiqueta en la fila «Alias» del ticket, y el cliente la ve en «Mis consultas».
+  - Los eventos (`ticketing.ticket-opened` y los que alimentan `analytics`) llevan `groupId` y `aliasId`, nunca la
+    etiqueta, que es texto escrito por un administrador.
+  - El ticket nuevo de un movimiento o de una división hacia otro producto, y el ticket de seguimiento que abre un mensaje
+    del cliente en un `CLOSED`, heredan los tres campos del ticket de origen (§13).
+- **Contacto del grupo (§3).** El contacto sigue siendo de la organización. Su identidad en un grupo es
+  `{ groupId, externalUserId }`, en una lista propia (`groupIdentities`) al lado de las identidades por producto; cuenta
+  para el mismo máximo de 20 identidades. El resto de la cadena de resolución (correo, dominio de la empresa) no cambia.
+- **Actor del cliente.** `ActorRef` de tipo `CONTACT` es de un producto (`productId`) o de un grupo (`groupId`), nunca de los
+  dos. Los productos miembros se leen de Tasuke Desk en cada petición, nunca del token (regla de oro 9).
+
 ## Resolución de contacto
 
 1. Usuario del sistema identificado por el token firmado del producto (`iss` + `sub`; ADR-0023).
@@ -606,7 +649,8 @@ producto de la organización (un servicio transversal, como TI) y que el ticket 
 4. Contacto sin empresa, vinculable después.
 
 Modelado (ADR-0032): `Company` y `Contact` son globales (no por producto). Un contacto tiene un
-correo normalizado, un nombre y identidades externas `{ productId, externalUserId }`; es único por correo y por
+correo normalizado, un nombre y identidades externas `{ productId, externalUserId }` (y `{ groupId, externalUserId }` por
+cada grupo de productos, ADR-0116 §3); es único por correo y por
 identidad, y una empresa es única por nombre y por dominio (índices únicos parciales). Solo los claims de un
 token actualizan un contacto, un token no toma el correo de otro contacto y un claim `company` nunca crea una
 empresa. Los eventos llevan solo ids (y el dominio de una empresa). Los datos personales viven aparte, en el
@@ -721,6 +765,10 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Transición | `Transition` |
 | Flujo | `Workflow` |
 | Fuente de ingreso | `TicketSource` (`WEB`, `EMAIL`, `API`) |
+| Grupo de productos | `ProductGroup` (colección `product_groups`; `Ticket.groupId`; atributo y cabecera `group-key`, [ADR-0116](adr/0116-grupos-de-productos-en-el-widget.md)) |
+| Miembro (de un grupo de productos) | `ProductGroup.members` (`AddProductGroupMember`, `RemoveProductGroupMember`) |
+| Alias (de un grupo de productos) | `ProductGroupAlias` (`Ticket.aliasId`, `Ticket.aliasLabel`; `AddGroupAlias`, `RenameGroupAlias`, `ReorderGroupAliases`, `RemoveGroupAlias`; condición `ALIAS` de las reglas) |
+| Alias no disponible | alias que el widget no ofrece: su producto está inactivo o su tema de nivel 1 está archivado (`ProductGroup.offeredAliases`, ADR-0116 §10) |
 | Importación / ticket importado (desde otra mesa de ayuda, ADR-0078) | `ImportHistoricalTicket` (`Ticket.import`; `importedFrom` `ZENDESK`, `externalId` `zendesk:<id>`, `source` `EMAIL`; evento `ticketing.ticket-imported`) |
 | Autor importado (de un mensaje importado, sin agente en Tasuke) | autor `IMPORTED` de `Message` (solo `displayName`; nunca es un actor) |
 | Conexión con Zendesk (de la organización, token sellado, ADR-0079) | `ZendeskImportConnection` (`ConnectZendesk`, `DisconnectZendesk`; eventos `ticketing.zendesk-import-connected`, `-disconnected`) |

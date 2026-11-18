@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeContactDirectory, FakeProductIntakeDirectory, FakeTopicDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeAliasDirectory, FakeContactDirectory, FakeProductIntakeDirectory, FakeTopicDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
@@ -13,6 +13,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
 import {
+  AliasNotAvailableError,
   InvalidMessageDataError,
   InvalidTicketDataError,
   OpenTicketNotAllowedError,
@@ -44,6 +45,12 @@ const SECRET_EXTERNAL = 'order-canary-17';
 
 const service = (productId = PRODUCT, scopes: readonly Scope[] = ['tickets:create'], apiKeyId = KEY): ActorRef => ({ type: 'SERVICE', tenantId: TEST_TENANT_ID, productId, apiKeyId, scopes });
 const customer = (contactId = JANE, productId = PRODUCT): ActorRef => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId, productId, companyScope: false });
+const GROUP = '00000000-0000-7000-8000-0000000000d1';
+const OTHER_GROUP = '00000000-0000-7000-8000-0000000000d2';
+const ALIAS = '00000000-0000-7000-8000-0000000000d3';
+const SUBTOPIC = '00000000-0000-7000-8000-0000000000f2';
+const OUTSIDE_TOPIC = '00000000-0000-7000-8000-0000000000f3';
+const groupCustomer = (contactId = JANE, groupId = GROUP): ActorRef => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId, groupId, companyScope: false });
 const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e1', tenantAdmin: true, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [TEAM] };
 
 describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
@@ -53,6 +60,7 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
   let intake: FakeProductIntakeDirectory;
   let topics: FakeTopicDirectory;
   let contacts: FakeContactDirectory;
+  let aliases: FakeAliasDirectory;
   let open: OpenTicket;
   const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
   const ids = new FakeIdGenerator();
@@ -64,11 +72,12 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
     intake = new FakeProductIntakeDirectory();
     topics = new FakeTopicDirectory();
     contacts = new FakeContactDirectory(ids);
+    aliases = new FakeAliasDirectory();
     intake.offer({ productId: PRODUCT, prefix: 'IBU', ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 3 });
     intake.offer({ productId: OTHER_PRODUCT, prefix: 'OTH', ownerTeamId: OTHER_TEAM, statusId: OTHER_STATUS, workflowVersion: 1 });
     contacts.add({ contactId: JANE, email: SECRET_EMAIL, displayName: SECRET_NAME, companyId: COMPANY });
     contacts.add({ contactId: JOHN, email: 'john@acme.example.com', displayName: 'John Roe' });
-    open = new OpenTicket(tickets, messages, numbers, intake, topics, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper());
+    open = new OpenTicket(tickets, messages, numbers, intake, topics, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(), aliases);
   });
 
   const command = (override: Partial<OpenTicketCommand> = {}): OpenTicketCommand => ({ actor: service(), body: SECRET_BODY, requester: { email: SECRET_EMAIL }, ...override });
@@ -163,6 +172,78 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
       const { ticketId } = expectOk(await open.execute({ actor: customer(JOHN, OTHER_PRODUCT), body: 'hola', requester: { email: SECRET_EMAIL } }));
       expect((await ticketOf(ticketId)).toSnapshot()).toMatchObject({ productId: OTHER_PRODUCT, contactId: JOHN, number: 'OTH-1' });
       expect(contacts.resolveCalls).toEqual([]);
+    });
+  });
+
+  // ADR-0116 §8, §9: a customer of a group's widget opens the ticket through an alias; the product and the level-1 topic come from it, never from the key.
+  describe('a customer of a product group (source WEB, through an alias)', () => {
+    beforeEach(() => {
+      aliases.set(GROUP, ALIAS, { productId: OTHER_PRODUCT, topicId: TOPIC, label: 'Anomalía en el sistema' });
+      topics.allow(OTHER_PRODUCT, TOPIC);
+      topics.allow(OTHER_PRODUCT, SUBTOPIC);
+      topics.allow(OTHER_PRODUCT, OUTSIDE_TOPIC);
+      topics.subtrees.set(TOPIC, [TOPIC, SUBTOPIC]);
+    });
+
+    it('opens it in the product of the alias, on its level-1 topic, and records the group, the alias and its label', async () => {
+      const { ticketId, number } = expectOk(await open.execute({ actor: groupCustomer(), body: SECRET_BODY, aliasId: ALIAS.toUpperCase() }));
+      expect(number).toBe('OTH-1');
+      expect((await ticketOf(ticketId)).toSnapshot()).toMatchObject({
+        productId: OTHER_PRODUCT, ownerTeamId: OTHER_TEAM, topicId: TOPIC, source: 'WEB', contactId: JANE, groupId: GROUP, aliasId: ALIAS, aliasLabel: 'Anomalía en el sistema',
+      });
+      expect(aliases.asked).toEqual([[GROUP, ALIAS]]);
+      expect(contacts.resolveCalls).toEqual([]);
+      expect(tickets.outbox[0]?.payload).toMatchObject({ groupId: GROUP, aliasId: ALIAS });
+      expect(JSON.stringify(tickets.outbox)).not.toContain('Anomalía'); // events carry ids, never the label
+    });
+
+    it('takes a topic of the subtree of the alias\'s level-1 topic', async () => {
+      const { ticketId } = expectOk(await open.execute({ actor: groupCustomer(), body: SECRET_BODY, aliasId: ALIAS, topicId: SUBTOPIC }));
+      expect((await ticketOf(ticketId)).toSnapshot()).toMatchObject({ productId: OTHER_PRODUCT, topicId: SUBTOPIC });
+    });
+
+    it.each([
+      ['a topic of the product outside the subtree', OUTSIDE_TOPIC],
+      ['an archived topic of the subtree', '00000000-0000-7000-8000-0000000000f4'],
+    ])('refuses %s: 422 TOPIC_NOT_AVAILABLE, as at any opening', async (_, topicId) => {
+      topics.subtrees.set(TOPIC, [TOPIC, SUBTOPIC, '00000000-0000-7000-8000-0000000000f4']);
+      expectErr(await open.execute({ actor: groupCustomer(), body: SECRET_BODY, aliasId: ALIAS, topicId }), TopicNotAvailableError);
+      expect(tickets.size).toBe(0);
+    });
+
+    it.each<[string, () => void, ActorRef]>([
+      ['an alias of another group', () => aliases.set(OTHER_GROUP, '00000000-0000-7000-8000-0000000000d4', { productId: OTHER_PRODUCT, topicId: TOPIC, label: 'Otro' }), groupCustomer()],
+      ['an alias the group does not have (removed or unknown)', () => undefined, groupCustomer()],
+      ['an alias that is not offered now (its product inactive or its topic archived)', () => aliases.set(GROUP, '00000000-0000-7000-8000-0000000000d4', { productId: OTHER_PRODUCT, topicId: TOPIC, label: 'Pausado', offered: false }), groupCustomer()],
+    ])('refuses %s: 422 ALIAS_NOT_AVAILABLE, writing nothing and spending no number', async (_, arrange, actor) => {
+      arrange();
+      expectErr(await open.execute({ actor, body: SECRET_BODY, aliasId: '00000000-0000-7000-8000-0000000000d4' }), AliasNotAvailableError);
+      expect(tickets.size).toBe(0);
+      expect(expectOk(await open.execute({ actor: customer(), body: SECRET_BODY })).number).toBe('IBU-1');
+    });
+
+    it.each([
+      ['no alias', {}],
+      ['an alias that is not an id', { aliasId: 'nope' }],
+    ])('refuses %s: the alias is what names the product (422 naming aliasId)', async (_, extra) => {
+      const error = expectErr(await open.execute({ actor: groupCustomer(), body: SECRET_BODY, ...extra }), InvalidTicketDataError);
+      expect(error.field).toBe('aliasId');
+      expect(aliases.asked).toEqual([]);
+    });
+
+    it('answers the replay of a request through an alias that is not offered any more, writing nothing', async () => {
+      const first = expectOk(await open.execute({ actor: groupCustomer(), body: SECRET_BODY, aliasId: ALIAS, externalId: SECRET_EXTERNAL }));
+      aliases.set(GROUP, ALIAS, { productId: OTHER_PRODUCT, topicId: TOPIC, label: 'Anomalía en el sistema', offered: false });
+      expect(expectOk(await open.execute({ actor: groupCustomer(), body: SECRET_BODY, aliasId: ALIAS, externalId: SECRET_EXTERNAL }))).toEqual({ ticketId: first.ticketId, number: first.number, created: false });
+    });
+
+    it.each<[string, ActorRef]>([
+      ['a customer of a product', customer()],
+      ['a product backend', service()],
+    ])('refuses an alias sent by %s: 422 ALIAS_NOT_AVAILABLE (only a group offers aliases)', async (_, actor) => {
+      expectErr(await open.execute(command({ actor, aliasId: ALIAS })), AliasNotAvailableError);
+      expect(aliases.asked).toEqual([]);
+      expect(tickets.size).toBe(0);
     });
   });
 
@@ -291,7 +372,7 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
       topics.allow(PRODUCT, TOPIC);
       const first = expectOk(await open.execute(command({ externalId: 'ext-topic', topicId: TOPIC })));
       const archivedLater = new FakeTopicDirectory(); // knows no active topic
-      const reopen = new OpenTicket(tickets, messages, numbers, intake, archivedLater, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper());
+      const reopen = new OpenTicket(tickets, messages, numbers, intake, archivedLater, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(), aliases);
       expect(expectOk(await reopen.execute(command({ externalId: 'ext-topic', topicId: TOPIC }))).ticketId).toBe(first.ticketId);
     });
 
@@ -361,7 +442,7 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
   });
 
   describe('SLA clocks (ADR-0058 §8: a ticket gets them when it enters a product whose SLA is on)', () => {
-    const openWith = (terms: FakeSlaTermsDirectory) => new OpenTicket(tickets, messages, numbers, intake, topics, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(terms));
+    const openWith = (terms: FakeSlaTermsDirectory) => new OpenTicket(tickets, messages, numbers, intake, topics, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(terms), aliases);
 
     it('starts both clocks from the creation, with the targets of the priority of the ticket', async () => {
       const terms = new FakeSlaTermsDirectory();

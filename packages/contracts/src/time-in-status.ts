@@ -59,7 +59,10 @@ export const ticketTimeInStatusSchema = z
   .meta({ id: 'TicketTimeInStatus' });
 export type TicketTimeInStatus = z.infer<typeof ticketTimeInStatusSchema>;
 
-/** `GET /v1/products/:productId/time-in-status-metrics` (ADR-0114): inclusive `from`, exclusive `to`, at most 366 days, as the other reports of a product. */
+/**
+ * `GET /v1/products/:productId/time-in-status-metrics` (ADR-0114): inclusive `from`, exclusive `to`, at most 366 days, as the other reports of a product, and the
+ * optional group and alias filters of ADR-0116 §15.
+ */
 export const timeInStatusMetricsQuerySchema = satisfactionSurveyMetricsQuerySchema;
 export type TimeInStatusMetricsQuery = z.infer<typeof timeInStatusMetricsQuerySchema>;
 

@@ -275,6 +275,40 @@ describe('a contact upload (ADR-0111 §1-§2)', () => {
     expectErr(expectOk(upload({ agentId: JANE })).linkToCustomerMessage(MESSAGE, jane), AttachmentNotAvailableError);
   });
 
+  // ADR-0116 §9: a group's widget names no product when its customer uploads (the ticket, or the reply, picks it later), so the upload is the group's.
+  describe('through a group\'s widget', () => {
+    const GROUP = '00000000-0000-7000-8000-0000000000f1';
+    const OTHER_GROUP = '00000000-0000-7000-8000-0000000000f2';
+    const byGroupContact = (groupId = GROUP) =>
+      Attachment.uploadByContact(
+        { id: `00000000-0000-7000-8000-${String((next += 1)).padStart(12, '0')}`, contactId: JANE, groupId, filename: 'captura.png', type: 'png', size: 4096, sha256: SHA, scanStatus: ScanStatus.NOT_SCANNED, uploadedAt: new Date('2026-11-12T12:00:00.000Z') },
+        limits,
+      );
+    const throughGroup = { ticketId: TICKET, contactId: JANE, groupId: GROUP };
+
+    it('is pending and owned by the contact and the group, with no product until it is linked', () => {
+      const snapshot = expectOk(byGroupContact()).toSnapshot();
+      expect(snapshot).toMatchObject({ ticketId: null, uploadedBy: JANE, uploaderType: 'CONTACT', groupId: GROUP, state: AttachmentState.PENDING });
+      expect(snapshot).not.toHaveProperty('productId');
+      expect(expectErr(byGroupContact('portal'), InvalidAttachmentError).reason).toBe('ID');
+    });
+
+    it('joins a message the contact writes through the same group, on whatever product receives it', () => {
+      const attachment = expectOk(byGroupContact());
+      expectOk(attachment.linkToCustomerMessage(MESSAGE, throughGroup));
+      expect(attachment.toSnapshot()).toMatchObject({ ticketId: TICKET, state: AttachmentState.LINKED, messageId: MESSAGE });
+    });
+
+    it.each<[string, () => ReturnType<typeof byContact>, Parameters<Attachment['linkToCustomerMessage']>[1]]>([
+      ['a message through another group', () => byGroupContact(), { ...throughGroup, groupId: OTHER_GROUP }],
+      ['a message through a product\'s widget', () => byGroupContact(), jane],
+      ['another contact of the group', () => byGroupContact(), { ...throughGroup, contactId: JOHN }],
+      ['a message through a group, for a product\'s upload', () => byContact(), throughGroup],
+    ])('is not available to %s', (_, make, by) => {
+      expectErr(expectOk(make()).linkToCustomerMessage(MESSAGE, by), AttachmentNotAvailableError);
+    });
+  });
+
   it('reads a row without an uploader type as an agent upload (rows before ADR-0111)', () => {
     const legacy = Attachment.fromSnapshot(expectOk(upload({ agentId: JANE })).toSnapshot());
     expect(legacy.uploaderType).toBe('AGENT');

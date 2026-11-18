@@ -1,7 +1,7 @@
 // Mutator of the orval `fetch` client (ADR-0013): every generated endpoint function calls it. It adds
 // authentication, turns failures into typed errors and returns the parsed body of successful answers.
 import { TasukeNetworkError, toApiError } from '../errors.js';
-import { API_KEY_HEADER, currentClient, PRODUCT_KEY_HEADER } from './client-context.js';
+import { API_KEY_HEADER, currentClient, GROUP_KEY_HEADER, PRODUCT_KEY_HEADER } from './client-context.js';
 
 const UNREADABLE_BODY_MESSAGE = 'The response from Tasuke Desk could not be read';
 
@@ -29,10 +29,15 @@ export const tasukeResponse = async (path: string, options: RequestInit = {}): P
   const headers = new Headers(options.headers);
   const { auth } = client;
   switch (auth.type) {
-    case 'bearer':
+    case 'bearer': {
       headers.set('Authorization', `Bearer ${await auth.getToken()}`);
-      if (client.productKey !== undefined && !headers.has(PRODUCT_KEY_HEADER)) headers.set(PRODUCT_KEY_HEADER, client.productKey); // the call's own header is the more specific
+      // ADR-0116 §2: the client's key, product or group, unless the call names a product or a group of its own (the call's header is the more specific);
+      // the two keys never travel together.
+      const namesItsOwn = headers.has(PRODUCT_KEY_HEADER) || headers.has(GROUP_KEY_HEADER);
+      if (!namesItsOwn && client.productKey !== undefined) headers.set(PRODUCT_KEY_HEADER, client.productKey);
+      if (!namesItsOwn && client.groupKey !== undefined) headers.set(GROUP_KEY_HEADER, client.groupKey);
       break;
+    }
     case 'apiKey':
       headers.set(API_KEY_HEADER, auth.key);
       break;
@@ -65,8 +70,9 @@ const BINARY_OPERATIONS: ReadonlyArray<{ readonly method: string; readonly path:
   { method: 'GET', path: /^\/v1\/products\/[^/?#]+\/reply-settings\/signature-attachments\/[^/?#]+(?:\?.*)?$/ },
   // ADR-0102 §2.5: the image of an agent (`agentAvatarsGet`).
   { method: 'GET', path: /^\/v1\/agents\/[^/?#]+\/avatar(?:\?.*)?$/ },
-  // ADR-0107 §21: a widget logo of a product or of the organization, for the panel's preview (`productWidgetLogosRead`, `organizationWidgetAppearanceReadLogo`).
-  { method: 'GET', path: /^\/v1\/(?:products\/[^/?#]+|installation)\/widget-appearance\/logos\/[^/?#]+(?:\?.*)?$/ },
+  // ADR-0107 §21, ADR-0116 §5: a widget logo of a product, a product group or the organization, for the panel's preview (`productWidgetLogosRead`,
+  // `productGroupWidgetLogosRead`, `organizationWidgetAppearanceReadLogo`).
+  { method: 'GET', path: /^\/v1\/(?:products\/[^/?#]+|product-groups\/[^/?#]+|installation)\/widget-appearance\/logos\/[^/?#]+(?:\?.*)?$/ },
 ];
 
 const answersAFile = (path: string, method: string | undefined): boolean => BINARY_OPERATIONS.some((operation) => operation.method === (method ?? 'GET').toUpperCase() && operation.path.test(path));

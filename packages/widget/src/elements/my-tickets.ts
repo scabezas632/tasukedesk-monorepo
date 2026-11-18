@@ -69,7 +69,7 @@ const HOW_IT_WORKS: ReadonlyArray<readonly [MessageKey, MessageKey]> = [
  * With no requests yet, both explain how it works in three steps. Events: `tasuke:ticket-selected` ({ ticketId }) when a request is opened,
  * `tasuke:new-ticket-requested` ({}) from «Nueva consulta», `tasuke:all-tickets-requested` ({}) from the home's «Ver todas tus consultas». Parts: `header`,
  * `new-ticket`, `home-card`, `waiting-ticket`, `recent`, `all-tickets`, `ticket-group`, `older-tickets`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`, `ticket-subject`,
- * `ticket-meta`, `load-more`, `how-it-works`, `state`, `skeleton`, `tasu`.
+ * `ticket-meta`, `ticket-alias` (the alias of a request opened through a group, ADR-0116), `load-more`, `how-it-works`, `state`, `skeleton`, `tasu`.
  */
 export class TasukeMyTickets extends TasukeElement {
   static override styles = [
@@ -355,7 +355,7 @@ export class TasukeMyTickets extends TasukeElement {
 
   private renderBody(): TemplateResult {
     const state = this.state;
-    if (this.api === undefined) return renderState(this, { kind: 'error', textKey: 'errors.CONFIG' });
+    if (this.api === undefined) return renderState(this, { kind: 'error', textKey: this.configError });
     switch (state.kind) {
       case 'loading':
         return renderState(this, { kind: 'loading', shape: this.home ? 'home' : 'list' });
@@ -411,7 +411,7 @@ export class TasukeMyTickets extends TasukeElement {
     return html`<button type="button" class="waiting" part="waiting-ticket" @click=${() => this.select(item)}>
       ${renderStatus(this, item.statusCategory)}
       <span class="subject" part="ticket-subject">${this.subjectOf(item)}</span>
-      <span class="meta"><span class="number" part="ticket-number">${item.number}</span><time datetime=${item.createdAt}>${formatShortDay(item.createdAt, this.language, new Date())}</time></span>
+      <span class="meta"><span class="number" part="ticket-number">${item.number}</span>${renderAlias(item)}<time datetime=${item.createdAt}>${formatShortDay(item.createdAt, this.language, new Date())}</time></span>
       <span class="waiting-hint">${this.t('myTickets.waitingHint')}</span>
     </button>`;
   }
@@ -455,7 +455,7 @@ export class TasukeMyTickets extends TasukeElement {
         <span class="main">
           <span class="subject" part="ticket-subject">${this.subjectOf(item)}</span>
           <span class="meta" part="ticket-meta"
-            >${renderStatus(this, item.statusCategory)}<time class="day" datetime=${item.createdAt}>${formatShortDay(item.createdAt, this.language, new Date())}</time>${renderSolvedOn(this, item, 'myTickets.solvedOn')}${originKey === undefined ? nothing : html`<span>${this.t(originKey)}</span>`}</span
+            >${renderAlias(item)}${renderStatus(this, item.statusCategory)}<time class="day" datetime=${item.createdAt}>${formatShortDay(item.createdAt, this.language, new Date())}</time>${renderSolvedOn(this, item, 'myTickets.solvedOn')}${originKey === undefined ? nothing : html`<span>${this.t(originKey)}</span>`}</span
           >
         </span>
         ${chevron('chevron')}
@@ -482,4 +482,10 @@ declare global {
   interface HTMLElementTagNameMap {
     'tasuke-my-tickets': TasukeMyTickets;
   }
+}
+
+/** ADR-0116 §8 and §12: the alias a request was opened with through a group's widget, as it was labelled then; nothing for any other request. */
+function renderAlias(item: CustomerTicketListItem): TemplateResult | typeof nothing {
+  const label = item.aliasLabel?.trim();
+  return label === undefined || label === '' ? nothing : html`<span class="alias" part="ticket-alias">${label}</span>`;
 }

@@ -65,6 +65,8 @@ import type { ProductRepository } from './domain/product.repository.js';
 import type { TagCatalogRepository } from './domain/tag-catalog.repository.js';
 import { ContactsSlaCompanyDirectory } from './infrastructure/contacts-sla-company.directory.js';
 import { ProductsController } from './infrastructure/http/products.controller.js';
+import { ProductAliasesController } from './infrastructure/http/product-aliases.controller.js';
+import { ProductGroupsController } from './infrastructure/http/product-groups.controller.js';
 import { SlaPoliciesController } from './infrastructure/http/sla-policies.controller.js';
 import { StatusesController } from './infrastructure/http/statuses.controller.js';
 import { WorkflowsController } from './infrastructure/http/workflows.controller.js';
@@ -78,6 +80,7 @@ import { TopicsController } from './infrastructure/http/topics.controller.js';
 import { TeamsController } from './infrastructure/http/teams.controller.js';
 import { PublicWidgetAppearanceController } from './infrastructure/http/public-widget-appearance.controller.js';
 import { WidgetAppearanceAddressGuard } from './infrastructure/http/widget-appearance-address.guard.js';
+import { ProductGroupWidgetLogosController } from './infrastructure/http/product-group-widget-logos.controller.js';
 import { ProductWidgetLogosController } from './infrastructure/http/product-widget-logos.controller.js';
 import { PublicWidgetLogoController } from './infrastructure/http/public-widget-logo.controller.js';
 import { WidgetLogoAddressGuard } from './infrastructure/http/widget-logo-address.guard.js';
@@ -122,7 +125,7 @@ class SignatureFileExpiryRegistration implements OnModuleInit {
   // ContactsModule: the customer guard of `MyTopicsController` and the company registry; TicketingModule: the attachment store and the scanner of the signature's files
   // SchedulingModule, EventingModule: the purge of the detached signature files, its task and its audit event
   imports: [IdentityModule, ProductsModule, ProductErasureModule, AnalyticsModule, ContactsModule, TicketingModule, MongoModule, SharedModule, SchedulingModule, EventingModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
-  controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, InternalRequestTargetsController, TicketMoveTargetsController, SlaPoliciesController, SignatureAttachmentsController, TagsController, CompanyTagsController, PublicWidgetAppearanceController, ProductWidgetLogosController, PublicWidgetLogoController],
+  controllers: [ProductsController, ProductGroupsController, ProductAliasesController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, InternalRequestTargetsController, TicketMoveTargetsController, SlaPoliciesController, SignatureAttachmentsController, TagsController, CompanyTagsController, PublicWidgetAppearanceController, ProductWidgetLogosController, ProductGroupWidgetLogosController, PublicWidgetLogoController],
   providers: [
     // ADR-0115 §3: what a deleted product takes with it in this context. Registered here, not in ProductsModule, because the signature file store is bound here.
     productEraserRegistration(

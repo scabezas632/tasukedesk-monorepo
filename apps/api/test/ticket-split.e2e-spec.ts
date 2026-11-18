@@ -188,6 +188,29 @@ describe('tickets through the app: POST /v1/tickets/:id/messages/:messageId/spli
       for (const secret of [SECRET_REASON, SECRET_BODY, SECRET_NOTE, SECRET_EMAIL, SECRET_NAME]) expect(everything, secret).not.toContain(secret);
     });
 
+    it('splits a ticket that entered through a product group only into a current member of that group, which inherits its way in: 409 PRODUCT_NOT_IN_TICKET_GROUP otherwise (ADR-0116 §13)', async () => {
+      const GROUP = '00000000-0000-7000-8000-0000000000d1';
+      const ALIAS = '00000000-0000-7000-8000-0000000000d3';
+      const { ticketId, second } = await thread();
+      const tenantId: unknown = (await w.stored(ticketId))?.['tenantId'];
+      const at = new Date('2026-11-17T09:00:00.000Z');
+      const groups = w.connection.collection('product_groups');
+      await groups.insertOne({ _id: toBinary(GROUP) as never, tenantId, version: 1, name: 'Portal Acme', members: [toBinary(w.productA)], aliases: [], createdAt: at, updatedAt: at });
+      try {
+        await w.connection.collection('tickets').updateOne({ _id: toBinary(ticketId) }, { $set: { groupId: toBinary(GROUP), aliasId: toBinary(ALIAS), aliasLabel: 'Facturación' } });
+        const before = await w.stored(ticketId);
+        expect(refused(await splitTo(ticketId, second, toB()).expect(409), GROUP)).toMatchObject({ code: 'PRODUCT_NOT_IN_TICKET_GROUP' });
+        expect(await w.stored(ticketId)).toEqual(before);
+        expect(await w.count('tickets', { 'origin.kind': 'SPLIT' })).toBe(0);
+
+        await groups.updateOne({ _id: toBinary(GROUP) }, { $push: { members: toBinary(w.productB) } as never });
+        const { id } = ticketOpenedSchema.parse((await splitTo(ticketId, second, toB()).expect(201)).body);
+        expect(await w.stored(id)).toMatchObject({ productId: toBinary(w.productB), groupId: toBinary(GROUP), aliasId: toBinary(ALIAS), aliasLabel: 'Facturación' });
+      } finally {
+        await groups.deleteMany({});
+      }
+    });
+
     it('is today\'s split with the ticket\'s own product: no reason needed, in that product, the original untouched', async () => {
       const { ticketId, second } = await thread();
       const before = await w.stored(ticketId);

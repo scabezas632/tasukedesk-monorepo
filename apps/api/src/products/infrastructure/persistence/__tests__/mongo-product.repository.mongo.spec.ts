@@ -16,6 +16,8 @@ import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/ou
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { CustomerIssuerTakenError, ProductPrefixTakenError } from '../../../domain/product.errors.js';
 import { Product } from '../../../domain/product.js';
+import { ProductGroupSchema } from '../product-group.schema.js';
+import type { ProductGroupDoc } from '../product-group.schema.js';
 import { ProductSchema } from '../product.schema.js';
 import type { ProductDoc } from '../product.schema.js';
 import { MongoProductRepository } from '../mongo-product.repository.js';
@@ -23,6 +25,7 @@ import { MongoProductWidgetAppearances } from '../../product-widget-appearances.
 import { productRepositoryContract } from './product.repository.contract.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID, inTenant, scoped, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 import { testDirectory } from '../../../../../test/support/directory.js';
+import type { MongoGlobalDirectory } from '../../../../shared/infrastructure/directory/mongo-global-directory.js';
 import type { DirectoryModels } from '../../../../shared/infrastructure/directory/directory.schema.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { Err } from '../../../../shared/kernel/result.js';
@@ -31,18 +34,21 @@ import type { Result } from '../../../../shared/kernel/result.js';
 describe('MongoProductRepository', () => {
   let db: TestDatabase;
   let products: Model<ProductDoc>;
+  let groups: Model<ProductGroupDoc>;
   let outbox: Model<OutboxDoc>;
   let repository: MongoProductRepository;
   let unitOfWork: MongoTransactionRunner;
   let directory: DirectoryModels;
   let resetDirectory: () => Promise<void>;
+  let globalDirectory: MongoGlobalDirectory;
 
   beforeAll(async () => {
     db = await openTestDatabase();
     const built = await testDirectory(db);
-    [directory, resetDirectory] = [built.models, built.reset];
+    [directory, resetDirectory, globalDirectory] = [built.models, built.reset, built.directory];
     unitOfWork = new MongoTransactionRunner(db.connection);
     products = db.connection.model<ProductDoc>('Product', ProductSchema);
+    groups = db.connection.model<ProductGroupDoc>('ProductGroup', ProductGroupSchema);
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
     await Promise.all([products.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
@@ -53,7 +59,7 @@ describe('MongoProductRepository', () => {
     await db.close();
   });
   const reset = async (): Promise<void> => {
-    await Promise.all([products.deleteMany({}), outbox.deleteMany({}), resetDirectory()]);
+    await Promise.all([products.deleteMany({}), groups.deleteMany({}), outbox.deleteMany({}), resetDirectory()]);
   };
 
   productRepositoryContract(() => Promise.resolve({ repository, reset }));
@@ -180,7 +186,7 @@ describe('MongoProductRepository', () => {
     expect(reloaded.widgetAppearance).toEqual({});
   });
 
-  it('lists the own widget options of every product of the organization, and only of it, for an organization change (ADR-0107 §22)', async () => {
+  it('lists the own widget options of every product, then of every product group (ADR-0116 §5), of the organization and only of it, for an organization change (ADR-0107 §22)', async () => {
     await reset();
     const styled = aProduct('IBU', 'Styled');
     expectOk(styled.configureWidgetAppearance({ colors: { light: { surface: '#dddddd' } }, radius: 4 }, system()));
@@ -191,10 +197,17 @@ describe('MongoProductRepository', () => {
       const foreign = expectOk(Product.create({ name: 'Foreign', prefix: 'FOR', timeZone: 'America/Santiago' }, contextOfCurrentTenant(contexts.create({ actor: { type: 'SYSTEM', tenantId: OTHER_TENANT_ID, reason: 'test' } }))));
       expectOk(await repository.save(foreign));
     });
-    const rows = await new MongoProductWidgetAppearances(scoped(products)).all();
+    const groupId = '00000000-0000-7000-8000-0000000009a1';
+    const group = { _id: toBinary(groupId), name: 'Portal', members: [], customerIdentity: null, aliases: [], createdAt: new Date(), updatedAt: new Date(), version: 1 };
+    await groups.collection.insertMany([
+      { ...group, tenantId: toBinary(TEST_TENANT_ID), widgetAppearance: { radius: 8 } },
+      { ...group, _id: toBinary('00000000-0000-7000-8000-0000000009a2'), tenantId: toBinary(OTHER_TENANT_ID), widgetAppearance: null },
+    ] as never); // stored as the group repository writes them, the other organization's included
+    const rows = await new MongoProductWidgetAppearances(scoped(products), scoped(groups)).all();
     expect(rows).toEqual([
       { productId: styled.id, productName: 'Styled', options: { colors: { light: { surface: '#dddddd' } }, radius: 4 } },
       { productId: plain.id, productName: 'Plain', options: {} },
+      { productId: groupId, productName: 'Portal', options: { radius: 8 } },
     ]);
   });
 
@@ -299,7 +312,7 @@ describe('MongoProductRepository', () => {
       const reloaded = configured((await repository.findById(product.id)).unwrap(), 'https://auth.acme.example.com', ['https://app.acme.example.com']);
       expectOk(await repository.save(reloaded));
       expect(await entryOf(product.id)).toEqual({ tenantId: TEST_TENANT_ID, active: true, allowedOrigins: ['https://app.acme.example.com'] });
-      expect((await directory.customerIssuers.find().lean()).map((doc) => [doc._id, fromBinary(doc.productId)])).toEqual([['https://auth.acme.example.com', product.id]]);
+      expect((await directory.customerIssuers.find().lean()).map((doc) => [doc._id, doc.ownerKind, doc.productId === undefined ? undefined : fromBinary(doc.productId)])).toEqual([['https://auth.acme.example.com', 'PRODUCT', product.id]]);
     });
 
     it('is not written when the unit of work of the product rolls back: no orphan entry', async () => {
@@ -322,6 +335,18 @@ describe('MongoProductRepository', () => {
       });
       expect(await products.countDocuments({ _id: toBinary(rival.id) })).toBe(0);
       expect([await entryOf(rival.id), await outbox.countDocuments({ aggregateId: toBinary(rival.id) })]).toEqual([null, 0]);
+    });
+
+    it('refuses an issuer a product group holds, in this tenant or another, storing nothing of the product (ADR-0116 §1)', async () => {
+      await reset();
+      const GROUP = '00000000-0000-7000-8000-0000000000d1';
+      await inTenant(OTHER_TENANT_ID, () => globalDirectory.recordGroup({ groupId: GROUP, allowedOrigins: [], issuer: 'https://auth.suite.example.com' }));
+      const product = configured(aProduct('IBU'), 'https://auth.suite.example.com');
+      expectErr(await repository.save(product), CustomerIssuerTakenError);
+      expect([await products.countDocuments(), await entryOf(product.id), await outbox.countDocuments()]).toEqual([0, null, 0]);
+      await globalDirectory.recordGroup({ groupId: '00000000-0000-7000-8000-0000000000d2', allowedOrigins: [], issuer: 'https://auth.own-suite.example.com' });
+      expectErr(await repository.save(configured(aProduct('IBU'), 'https://auth.own-suite.example.com')), CustomerIssuerTakenError);
+      expect((await directory.customerIssuers.findById('https://auth.suite.example.com').lean())?.ownerKind).toBe('GROUP');
     });
   });
 

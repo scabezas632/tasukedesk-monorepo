@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PRODUCT_KEY_HEADER } from '../src/contacts/infrastructure/http/product-key.header.js';
+import { GROUP_KEY_HEADER, PRODUCT_KEY_HEADER } from '../src/contacts/infrastructure/http/widget-key.headers.js';
 
 /**
  * The SDK cannot import the API, so the names of the headers it sends are written on both sides. The widget's `product-key` is the one a
@@ -12,5 +12,11 @@ describe('the headers the SDK sends are the ones the API reads', () => {
 
   it('uses the very name of the product key header', () => {
     expect(/PRODUCT_KEY_HEADER = '([^']+)'/.exec(sdk)?.[1]).toBe(PRODUCT_KEY_HEADER);
+  });
+
+  // ADR-0116 §2: the widget of a group names it with `group-key`, a header of the same name as the attribute.
+  it('uses the very name of the group key header', () => {
+    expect(GROUP_KEY_HEADER).toBe('group-key');
+    expect(/GROUP_KEY_HEADER = '([^']+)'/.exec(sdk)?.[1]).toBe(GROUP_KEY_HEADER);
   });
 });

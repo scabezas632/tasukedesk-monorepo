@@ -5,11 +5,14 @@ import ConfigPage from '../../components/config/ConfigPage.vue';
 import InternalRequestMetricsCard from '../../components/config/InternalRequestMetricsCard.vue';
 import SatisfactionBreakdownTable from '../../components/config/SatisfactionBreakdownTable.vue';
 import SatisfactionReportPanel from '../../components/config/SatisfactionReportPanel.vue';
+import ReportEntryFilters from '../../components/reports/ReportEntryFilters.vue';
 import UiSelect from '../../components/ui/UiSelect.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiInput from '../../components/ui/UiInput.vue';
 import UiState from '../../components/ui/UiState.vue';
 import { problemCode } from '../../utils/problem';
+import { useProductAliases } from '../../composables/useProductAliases';
+import { entryFilterParams } from '../../utils/report-entry-filters';
 import { createLookup } from '../../utils/directory';
 import { seesSatisfactionReport } from '../../utils/navigation';
 import { breakdownDimensions, breakdownRows, defaultReportRange, isPeriodTooLong, reportPeriod } from '../../utils/satisfaction-report';
@@ -33,6 +36,12 @@ const start = ref(initial.start);
 const end = ref(initial.end);
 const period = computed(() => reportPeriod(start.value, end.value));
 const ready = computed(() => screenState.value === 'ready' && productId.value !== undefined);
+// ADR-0116 §15: the report keeps only the tickets of a group, or of an alias, among the aliases that point at the product ('' is every ticket).
+const { aliases } = useProductAliases(computed(() => (ready.value ? productId.value : undefined))); // read only once the screen is the member's
+const groupId = ref('');
+const aliasId = ref('');
+const entry = computed(() => entryFilterParams(groupId.value, aliasId.value));
+const entryKey = computed(() => `${groupId.value}-${aliasId.value}`);
 
 const {
   data: metrics,
@@ -40,14 +49,14 @@ const {
   status: metricsStatus,
   refresh,
 } = useAsyncData(
-  () => `satisfaction-report-${productId.value ?? 'none'}-${period.value?.from ?? ''}-${period.value?.to ?? ''}`,
+  () => `satisfaction-report-${productId.value ?? 'none'}-${period.value?.from ?? ''}-${period.value?.to ?? ''}-${entryKey.value}`,
   () => {
     const range = period.value;
     if (!ready.value || range === undefined) return Promise.resolve(null);
-    const query = new URLSearchParams({ from: range.from, to: range.to }).toString();
+    const query = new URLSearchParams({ from: range.from, to: range.to, ...entry.value }).toString();
     return api<ProductsSatisfactionSurveyMetrics200>(`/api/products/${productId.value}/satisfaction-survey/metrics?${query}`);
   },
-  { watch: [productId, period, ready] },
+  { watch: [productId, period, ready, entry] },
 );
 const {
   data: settings,
@@ -79,14 +88,14 @@ const {
   status: breakdownStatus,
   refresh: refreshBreakdown,
 } = useAsyncData(
-  () => `satisfaction-report-breakdown-${productId.value ?? 'none'}-${period.value?.from ?? ''}-${period.value?.to ?? ''}-${dimension.value}`,
+  () => `satisfaction-report-breakdown-${productId.value ?? 'none'}-${period.value?.from ?? ''}-${period.value?.to ?? ''}-${dimension.value}-${entryKey.value}`,
   () => {
     const range = period.value;
     if (!breakdownShown.value || range === undefined) return Promise.resolve(null);
-    const query = new URLSearchParams({ from: range.from, to: range.to, dimension: dimension.value }).toString();
+    const query = new URLSearchParams({ from: range.from, to: range.to, dimension: dimension.value, ...entry.value }).toString();
     return api<ProductsSatisfactionSurveyBreakdown200>(`/api/products/${productId.value}/satisfaction-survey/metrics/breakdown?${query}`);
   },
-  { watch: [productId, period, breakdownShown, dimension] },
+  { watch: [productId, period, breakdownShown, dimension, entry] },
 );
 // The internal request metrics are read once the report shows (the same roles read both), for the same period.
 const internalShown = computed(() => ready.value && period.value !== undefined && failure.value === undefined && metrics.value !== null && metrics.value !== undefined);
@@ -155,6 +164,12 @@ useHead({ title: () => t('config.satisfactionReport.title') });
           />
         </div>
       </fieldset>
+      <ReportEntryFilters
+        v-model:group-id="groupId"
+        v-model:alias-id="aliasId"
+        :aliases="aliases"
+        id-prefix="csat-report-filter"
+      />
       <template v-if="period && !tooLong">
         <UiState
           v-if="failure"

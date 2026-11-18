@@ -4,7 +4,7 @@ import type { WidgetFont, WidgetVariant } from '@tasuke/sdk';
 import { readAppearance, watchAppearance } from '../api/appearance.js';
 import type { WidgetAppearance } from '../api/appearance.js';
 import { widgetApiFor } from '../api/widget-api.js';
-import type { WidgetApi } from '../api/widget-api.js';
+import type { WidgetApi, WidgetKey } from '../api/widget-api.js';
 import type { GetToken } from '../api/token-source.js';
 import { resolveLocale, translate } from '../i18n/translate.js';
 import type { Locale, MessageKey } from '../i18n/messages.js';
@@ -13,12 +13,24 @@ import { registerBrandFont } from '../theme/brand-font.js';
 import { theme } from '../theme/theme.js';
 
 /** Properties that decide which API, product and customer an element talks to. */
-const CONNECTION = ['apiUrl', 'productKey', 'getToken'] as const;
+const CONNECTION = ['apiUrl', 'productKey', 'groupKey', 'getToken'] as const;
 
 /** An attribute that turns a piece on or off: `off` is off, any other value given is on, and absent leaves it to the product. */
 function switchOf(attribute: string | undefined): boolean | undefined {
   if (attribute === undefined || attribute === null) return undefined;
   return attribute.trim().toLowerCase() !== 'off';
+}
+
+/** What the host's keys say (ADR-0116 §2): one product or one group, nothing yet, or both, which is a configuration error that sends nothing. */
+type Keys = { readonly kind: 'none' } | { readonly kind: 'conflict' } | { readonly kind: 'key'; readonly key: WidgetKey; readonly id: string };
+
+function keysOf(productKey: string | undefined, groupKey: string | undefined): Keys {
+  const product = productKey?.trim();
+  const group = groupKey?.trim();
+  if (product && group) return { kind: 'conflict' };
+  if (product) return { kind: 'key', key: { productKey: product }, id: product };
+  if (group) return { kind: 'key', key: { groupKey: group }, id: `group:${group}` };
+  return { kind: 'none' };
 }
 
 function choiceOf<T extends string>(options: readonly T[], attribute: string | undefined): T | undefined {
@@ -27,7 +39,8 @@ function choiceOf<T extends string>(options: readonly T[], attribute: string | u
 }
 
 /**
- * What every Tasuke element shares: the connection (`api-url`, `product-key` and the host's `getToken` property), the language
+ * What every Tasuke element shares: the connection (`api-url`, `product-key` or, for a product group, `group-key` (ADR-0116 §2: never both, which is a
+ * configuration error that sends nothing), and the host's `getToken` property), the language
  * (`lang`, Spanish by default), the brand layer (`brand="off"` removes Tasu, the seal and the Tasuke mark; `tasu="off"` and `seal="off"` remove one each), the
  * theme (`theme`, read by the CSS), and the product's appearance (ADR-0107 point 18), read with `api-url` and `product-key` alone, before any token, and
  * written into the shadow root as the layer between the host's `--tasuke-*` and the defaults. An explicit attribute (`theme`, `tasu`, `seal`, `variant`,
@@ -40,6 +53,7 @@ export abstract class TasukeElement extends LitElement {
   static override properties: PropertyDeclarations = {
     apiUrl: { attribute: 'api-url' },
     productKey: { attribute: 'product-key' },
+    groupKey: { attribute: 'group-key' },
     getToken: { attribute: false },
     locale: { attribute: 'lang' },
     brand: {},
@@ -55,6 +69,8 @@ export abstract class TasukeElement extends LitElement {
   declare apiUrl: string | undefined;
   /** The product the customer talks to (attribute `product-key`). */
   declare productKey: string | undefined;
+  /** The product group the customer talks to (attribute `group-key`, ADR-0116 §2), in place of `product-key`. */
+  declare groupKey: string | undefined;
   /** Returns the customer's token, signed by the product (ADR-0023). Set it as a property: a function is not an attribute. */
   declare getToken: GetToken | undefined;
   /** `lang` attribute as read by the widget: `en…` is English, anything else Spanish. */
@@ -86,6 +102,17 @@ export abstract class TasukeElement extends LitElement {
   /** The client of the current connection, or `undefined` while the host has not given all of it. */
   get api(): WidgetApi | undefined {
     return this.connectedApi;
+  }
+
+  /** The element talks for a product group (ADR-0116): it offers aliases, not the product's topics. */
+  get forGroup(): boolean {
+    const keys = keysOf(this.productKey, this.groupKey);
+    return keys.kind === 'key' && keys.key.groupKey !== undefined;
+  }
+
+  /** The copy for an element that cannot talk to the API: a product key and a group key together, or a connection the host has not completed. */
+  get configError(): MessageKey {
+    return keysOf(this.productKey, this.groupKey).kind === 'conflict' ? 'errors.CONFLICTING_KEYS' : 'errors.CONFIG';
   }
 
   get language(): Locale {
@@ -152,9 +179,9 @@ export abstract class TasukeElement extends LitElement {
   /** Follows the appearance of the current product: the one known at once (no flash of the defaults), then whatever the read brings. */
   private watchAppearance(): void {
     const apiUrl = this.apiUrl?.trim();
-    const productKey = this.productKey?.trim();
-    const source = apiUrl && productKey ? { apiUrl, productKey } : undefined;
-    const key = source === undefined ? undefined : `${source.apiUrl}|${source.productKey}`;
+    const keys = keysOf(this.productKey, this.groupKey);
+    const source = apiUrl && keys.kind === 'key' ? { apiUrl, ...keys.key } : undefined;
+    const key = source === undefined || keys.kind !== 'key' ? undefined : `${source.apiUrl}|${keys.id}`;
     if (key === this.appearanceKey) return;
     this.stopWatching?.();
     this.stopWatching = undefined;
@@ -165,11 +192,11 @@ export abstract class TasukeElement extends LitElement {
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
-    if (changed.has('apiUrl') || changed.has('productKey')) this.watchAppearance();
+    if (changed.has('apiUrl') || changed.has('productKey') || changed.has('groupKey')) this.watchAppearance();
     if (!CONNECTION.some((name) => changed.has(name))) return;
     const apiUrl = this.apiUrl?.trim();
-    const productKey = this.productKey?.trim();
-    const next = apiUrl && productKey && this.getToken ? widgetApiFor({ apiUrl, productKey, getToken: this.getToken }) : undefined;
+    const keys = keysOf(this.productKey, this.groupKey);
+    const next = apiUrl && keys.kind === 'key' && this.getToken ? widgetApiFor({ apiUrl, ...keys.key, getToken: this.getToken }) : undefined;
     if (next === this.connectedApi) return;
     this.connectedApi = next;
     if (next !== undefined) this.configured();

@@ -27,6 +27,8 @@ await setup({
 const PRODUCT = '1b0f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a01';
 const FROM = '2026-09-29T03:00:00.000Z';
 const TO = '2026-10-29T03:00:00.000Z';
+const GROUP = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a09';
+const ALIAS = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a10';
 const period = new URLSearchParams({ from: FROM, to: TO }).toString();
 const upstream = `/v1/products/${PRODUCT}/satisfaction-survey/metrics?${period}`;
 const route = `/api/products/${PRODUCT}/satisfaction-survey/metrics?${period}`;
@@ -69,6 +71,22 @@ describe('the CSAT report of a product (ADR-0086 §7)', () => {
     expect(api.calls).toHaveLength(0);
   });
 
+  it('forwards the group and alias filters of the report and of its breakdown (ADR-0116 §15), and refuses one that is not an id before the API sees it', async () => {
+    const entry = new URLSearchParams({ groupId: GROUP, aliasId: ALIAS }).toString();
+    api.stub('GET', `${upstream}&${entry}`, { status: 200, body: metrics });
+    expect((await send(jar, `${route}&${entry}`)).status).toBe(200);
+    expect(api.calls.find((call) => call.method === 'GET' && call.path === `${upstream}&${entry}`)).toBeDefined();
+    const breakdown = { from: FROM, to: TO, dimension: 'channel', groups: [] };
+    const upstreamBreakdown = `/v1/products/${PRODUCT}/satisfaction-survey/metrics/breakdown?${period}&dimension=channel&groupId=${GROUP}`;
+    api.stub('GET', upstreamBreakdown, { status: 200, body: breakdown });
+    const response = await send(jar, `/api/products/${PRODUCT}/satisfaction-survey/metrics/breakdown?${period}&dimension=channel&groupId=${GROUP}`);
+    expect(await response.json()).toEqual(breakdown);
+    api.clearCalls();
+    expect((await send(jar, `${route}&groupId=portal`)).status).toBe(422);
+    expect((await send(jar, `/api/products/${PRODUCT}/satisfaction-survey/metrics/breakdown?${period}&dimension=channel&aliasId=portal`)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('forwards the problem of the API as it comes (an agent without a role in the product)', async () => {
     api.stub('GET', upstream, { status: 403, code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
     const refused = await send(jar, route);
@@ -103,6 +121,7 @@ describe('the internal request metrics of a product (ADR-0110 §6)', () => {
     api.clearCalls();
     expect((await send(jar, `/api/products/${PRODUCT}/internal-request-metrics?from=yesterday&to=${TO}`)).status).toBe(422);
     expect((await send(jar, `/api/products/not-a-uuid/internal-request-metrics?${period}`)).status).toBe(422);
+    expect((await send(jar, `/api/products/${PRODUCT}/internal-request-metrics?${period}&groupId=${GROUP}`)).status).toBe(422); // ADR-0116 §15 filters the CSAT and time in status reports only
     expect(api.calls).toHaveLength(0);
   });
 });

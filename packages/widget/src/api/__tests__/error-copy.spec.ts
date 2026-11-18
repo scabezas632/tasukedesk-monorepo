@@ -13,6 +13,8 @@ describe('errorKeyOf', () => {
     ['INVALID_TICKET_DATA', 422, 'errors.VALIDATION_FAILED'],
     ['INVALID_MESSAGE_DATA', 422, 'errors.VALIDATION_FAILED'],
     ['RATE_LIMITED', 429, 'errors.RATE_LIMITED'],
+    ['ALIAS_NOT_AVAILABLE', 422, 'errors.TOPIC_NOT_AVAILABLE'],
+    ['TOPIC_NOT_AVAILABLE', 422, 'errors.TOPIC_NOT_AVAILABLE'],
     ['SOMETHING_NEW', 400, 'errors.UNKNOWN'],
     ['UNKNOWN', 500, 'errors.UNKNOWN'],
   ])('chooses the copy of %s by its code, never by its text', (code, status, key) => {

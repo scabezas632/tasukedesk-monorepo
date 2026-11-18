@@ -71,6 +71,21 @@ describe('MongoTicketStatusFactStore', () => {
       expect(doc?.['marks']).toEqual([{ version: 1, at: statusFactAt(10), kind: 'DISCARDED', productId: null, statusId: null, statusCategory: null, final: false }]);
     });
 
+    it('reads a row stored before groups as without group and alias, records an entry over it, and leaves it out of a group filter until then (ADR-0116 §15)', async () => {
+      const group = '00000000-0000-7000-8000-0000000007d1';
+      await store.recordMark(statusFactTicket(1), statusMark(1, 10));
+      await raw().updateOne({ _id: toBinary(statusFactTicket(1)) }, { $unset: { groupId: '', aliasId: '' } });
+      expect((await store.factOf(statusFactTicket(1))).unwrap()).toMatchObject({ groupId: null, aliasId: null });
+      const listed = async () => {
+        const ids: string[] = [];
+        for await (const fact of store.streamMeasuredBetween(STATUS_FACT_PRODUCT, statusFactAt(0), statusFactAt(100), 10, { groupId: group })) ids.push(fact.ticketId);
+        return ids;
+      };
+      expect(await listed()).toEqual([]);
+      await store.recordEntry(statusFactTicket(1), { groupId: group, aliasId: group });
+      expect(await listed()).toEqual([statusFactTicket(1)]);
+    });
+
     it('converges when the same mark is delivered many times at once', async () => {
       await Promise.all(Array.from({ length: 12 }, () => store.recordMark(statusFactTicket(1), statusMark(1, 10), { ticketId: statusFactTicket(2) })));
       const fact = (await store.factOf(statusFactTicket(1))).unwrap();

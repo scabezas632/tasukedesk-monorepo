@@ -391,4 +391,157 @@ describe('<tasuke-new-ticket>', () => {
       expect(api.calls.at(-1)).toEqual({ method: 'POST', path: '/v1/tickets', body: { body: 'Hola' } });
     });
   });
+
+  // ADR-0116 §6, §7 and §9: a group's widget asks for an alias first, in the administrator's order, then the topics under its level-1 topic, and opens the
+  // request with the alias. It never reads the product's topics.
+  describe('for a product group', () => {
+    const [root1, child, grandchild, root2] = [ids.m1, ids.m2, ids.m3, ids.c];
+    const aliases = {
+      items: [
+        { id: ids.b, label: 'Facturas', topics: [{ id: root2, name: 'Facturación', parentTopicId: null, depth: 1 }] },
+        {
+          id: ids.a,
+          label: 'Obras',
+          topics: [
+            { id: root1, name: 'Proyectos', parentTopicId: null, depth: 1 },
+            { id: child, name: 'Presupuestos', parentTopicId: root1, depth: 2 },
+            { id: grandchild, name: 'Exportar', parentTopicId: child, depth: 3 },
+          ],
+        },
+      ],
+    };
+    const opened = respond.json({ id: ids.a, number: 'OBR-7' }, 201);
+    const control = (element: TasukeNewTicket, part: string) => shadow(element).querySelector<HTMLSelectElement>(`[part~="${part}"]`);
+    async function choose(element: TasukeNewTicket, part: string, value: string): Promise<void> {
+      const select = control(element, part) as HTMLSelectElement;
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+      await settle(element);
+    }
+    const group = () => mount<TasukeNewTicket>('tasuke-new-ticket', { 'group-key': 'group-1' });
+
+    it('offers the aliases first, in their order and required, then only the topics under the chosen alias', async () => {
+      const api = stubApi({ 'GET /v1/me/aliases': respond.json(aliases) });
+      const element = await group();
+      expect(api.calls.map((call) => call.path)).toEqual(['/v1/me/aliases']);
+      expect(text(shadow(element).querySelector('label[for="alias"]'))).toBe('Tema');
+      expect([...(control(element, 'alias')?.options ?? [])].map((option) => option.text)).toEqual(['Elige un tema', 'Facturas', 'Obras']);
+      expect(control(element, 'topic-1')).toBeNull();
+      await choose(element, 'alias', ids.a);
+      expect([...(control(element, 'topic-1')?.options ?? [])].map((option) => option.text)).toEqual(['Solo «Obras»', 'Presupuestos']);
+      await choose(element, 'topic-1', child);
+      expect([...(control(element, 'topic-2')?.options ?? [])].map((option) => option.text)).toEqual(['Solo «Presupuestos»', 'Exportar']);
+      expect(text(shadow(element).querySelector('[part~="topic-path"]'))).toBe('Obras › Presupuestos');
+      await choose(element, 'alias', ids.b); // an alias whose topic has no children: the request stays in it
+      expect(control(element, 'topic-1')).toBeNull();
+      expect(text(shadow(element).querySelector('[part~="topic-path"]'))).toBe('Facturas');
+    });
+
+    it('opens the request with the alias and the deepest topic chosen under it, and confirms it with the alias label', async () => {
+      const api = stubApi({ 'GET /v1/me/aliases': respond.json(aliases), 'POST /v1/tickets': opened });
+      const element = await group();
+      await choose(element, 'alias', ids.a);
+      await choose(element, 'topic-1', child);
+      await fill(element, { message: 'Hola' });
+      await submit(element);
+      expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({ body: 'Hola', aliasId: ids.a, topicId: child });
+      expect(text(shadow(element).querySelector('[part~="sent-summary"] dd'))).toBe('Obras › Presupuestos');
+    });
+
+    it('sends the alias alone when no topic under it was chosen', async () => {
+      const api = stubApi({ 'GET /v1/me/aliases': respond.json(aliases), 'POST /v1/tickets': opened });
+      const element = await group();
+      await choose(element, 'alias', ids.b);
+      await fill(element, { message: 'Hola' });
+      await submit(element);
+      expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({ body: 'Hola', aliasId: ids.b });
+    });
+
+    it('asks for an alias before sending, and sends nothing', async () => {
+      const api = stubApi({ 'GET /v1/me/aliases': respond.json(aliases) });
+      const element = await group();
+      await fill(element, { message: 'Hola' });
+      await submit(element);
+      expect(api.calls.filter((call) => call.method === 'POST')).toEqual([]);
+      const alias = control(element, 'alias');
+      expect(alias?.getAttribute('aria-invalid')).toBe('true');
+      expect(shadow(element).activeElement).toBe(alias);
+      expect(text(shadow(element).getElementById('alias-error'))).toBe('Elige el tema de tu consulta.');
+    });
+
+    it('says the aliases could not be read, sends nothing, and offers them again on retry with the text kept', async () => {
+      const api = stubApi({ 'GET /v1/me/aliases': [respond.problem(503, 'SERVICE_UNAVAILABLE'), respond.json(aliases)], 'POST /v1/tickets': opened });
+      const element = await group();
+      await settle(element);
+      const failure = shadow(element).querySelector('[part~="aliases-error"]');
+      expect(failure?.getAttribute('role')).toBe('alert');
+      expect(text(failure?.querySelector('p'))).toBe('No pudimos cargar los temas.');
+      expect(control(element, 'alias')).toBeNull();
+      const send = shadow(element).querySelector('[part~="submit"]');
+      expect(send?.getAttribute('aria-disabled')).toBe('true');
+      await fill(element, { subject: 'Acceso', message: 'Hola' });
+      await submit(element);
+      expect(api.calls.filter((call) => call.method === 'POST')).toEqual([]);
+      const retry = shadow(element).querySelector<HTMLButtonElement>('[part~="aliases-retry"]');
+      expect(shadow(element).activeElement).toBe(retry);
+      expect(text(retry)).toBe('Reintentar');
+
+      retry?.click();
+      await settle(element);
+      expect(api.calls.filter((call) => call.path === '/v1/me/aliases')).toHaveLength(2);
+      expect(shadow(element).querySelector('[part~="aliases-error"]')).toBeNull();
+      expect([...(control(element, 'alias')?.options ?? [])].map((option) => option.text)).toEqual(['Elige un tema', 'Facturas', 'Obras']);
+      expect([field(element, 'Asunto').value, field(element, 'Mensaje').value]).toEqual(['Acceso', 'Hola']);
+      expect(shadow(element).querySelector('[part~="submit"]')?.getAttribute('aria-disabled')).toBe('false');
+      await choose(element, 'alias', ids.b);
+      await submit(element);
+      expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({ subject: 'Acceso', body: 'Hola', aliasId: ids.b });
+    });
+
+    it('offers the aliases read with the latest connection, whatever an earlier read answers later', async () => {
+      const replies: Array<(response: Response) => void> = [];
+      stubApi({ 'GET /v1/me/aliases': () => new Promise<Response>((resolve) => replies.push(resolve)) as unknown as Response });
+      const element = await group();
+      await settle(element);
+      element.setAttribute('group-key', 'group-2'); // a new connection while the first read is still pending
+      await settle(element);
+      expect(replies).toHaveLength(2);
+
+      replies[1]?.(new Response(JSON.stringify(aliases), { status: 200, headers: { 'content-type': 'application/json' } }));
+      await settle(element);
+      expect([...(control(element, 'alias')?.options ?? [])].map((option) => option.text)).toEqual(['Elige un tema', 'Facturas', 'Obras']);
+
+      replies[0]?.(new Response(JSON.stringify({ items: [] }), { status: 200, headers: { 'content-type': 'application/json' } }));
+      await settle(element);
+      expect([...(control(element, 'alias')?.options ?? [])].map((option) => option.text)).toEqual(['Elige un tema', 'Facturas', 'Obras']);
+    });
+
+    it('keeps the aliases read with the latest connection when an earlier read fails later', async () => {
+      const replies: Array<(response: Response) => void> = [];
+      stubApi({ 'GET /v1/me/aliases': () => new Promise<Response>((resolve) => replies.push(resolve)) as unknown as Response });
+      const element = await group();
+      await settle(element);
+      element.setAttribute('group-key', 'group-2'); // a new connection while the first read is still pending
+      await settle(element);
+      expect(replies).toHaveLength(2);
+
+      replies[1]?.(new Response(JSON.stringify(aliases), { status: 200, headers: { 'content-type': 'application/json' } }));
+      await settle(element);
+      replies[0]?.(new Response(JSON.stringify({ code: 'SERVICE_UNAVAILABLE' }), { status: 503, headers: { 'content-type': 'application/problem+json' } }));
+      await settle(element);
+      expect(shadow(element).querySelector('[part~="aliases-error"]')).toBeNull();
+      expect([...(control(element, 'alias')?.options ?? [])].map((option) => option.text)).toEqual(['Elige un tema', 'Facturas', 'Obras']);
+      expect(shadow(element).querySelector('[part~="submit"]')?.getAttribute('aria-disabled')).toBe('false');
+    });
+
+    it('explains an alias that is no longer offered and keeps the text', async () => {
+      stubApi({ 'GET /v1/me/aliases': respond.json(aliases), 'POST /v1/tickets': respond.problem(422, 'ALIAS_NOT_AVAILABLE') });
+      const element = await group();
+      await choose(element, 'alias', ids.b);
+      await fill(element, { message: 'Hola' });
+      await submit(element);
+      expect(text(shadow(element).querySelector('[role="alert"]'))).toBe('Ese tema ya no está disponible. Elige otro.');
+      expect(field(element, 'Mensaje').value).toBe('Hola');
+    });
+  });
 });

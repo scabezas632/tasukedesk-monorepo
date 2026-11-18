@@ -152,4 +152,46 @@ describe('WidgetApi', () => {
       expect(JSON.parse(sent(1).body)).toEqual({ body: '', attachmentIds: ['a1', 'a2'] });
     });
   });
+
+  // ADR-0116 §2 and §9: a product group's widget names its group in the `group-key` header, never a product, and opens a request through an alias.
+  describe('for a product group (group-key)', () => {
+    afterEach(() => vi.unstubAllGlobals());
+    function groupApi(responses: Response[]) {
+      const fetch = vi.fn<typeof globalThis.fetch>();
+      for (const response of responses) fetch.mockResolvedValueOnce(response);
+      const api = new WidgetApi({ apiUrl: 'https://desk.example.test', groupKey: 'group-1', getToken: () => 't1', fetch });
+      const sent = (call: number) => {
+        const [url, init] = fetch.mock.calls[call] ?? [];
+        return { url: url instanceof Request ? url.url : url?.toString(), headers: new Headers(init?.headers), body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined };
+      };
+      return { api, fetch, sent };
+    }
+
+    it('sends the group key and no product key with every call', async () => {
+      const { api, sent } = groupApi([json(200, { items: [], nextCursor: null })]);
+      await api.listMyTickets();
+      expect([sent(0).headers.get('group-key'), sent(0).headers.has('product-key'), sent(0).headers.get('authorization')]).toEqual(['group-1', false, 'Bearer t1']);
+    });
+
+    it('reads the aliases the group offers, with the topics under each', async () => {
+      const aliases = { items: [{ id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1c01', label: 'Facturas', topics: [] }] };
+      const { api, sent } = groupApi([json(200, aliases)]);
+      await expect(api.listAliases()).resolves.toEqual(aliases);
+      expect(sent(0).url).toBe('https://desk.example.test/v1/me/aliases');
+    });
+
+    it('opens a request with the chosen alias and, when one was chosen, a topic under it', async () => {
+      const { api, sent } = groupApi([json(201, { id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1c04', number: 'FAC-1' })]);
+      await api.openTicket({ body: 'Hola', aliasId: 'alias-1', topicId: 'topic-1' });
+      expect(sent(0).body).toEqual({ body: 'Hola', aliasId: 'alias-1', topicId: 'topic-1' });
+    });
+
+    it('uploads a file with the group key', async () => {
+      stubXhr();
+      const { api, fetch, sent } = groupApi([json(201, { id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1e01', filename: 'a.pdf', contentType: 'application/pdf', size: 1, scanStatus: 'NOT_SCANNED', expiredAt: null })]);
+      vi.stubGlobal('fetch', fetch);
+      await api.uploadAttachment(new File(['x'], 'a.pdf'), () => undefined);
+      expect([sent(0).headers.get('group-key'), sent(0).headers.has('product-key')]).toEqual(['group-1', false]);
+    });
+  });
 });

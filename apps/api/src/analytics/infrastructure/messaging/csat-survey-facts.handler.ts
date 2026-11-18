@@ -29,6 +29,8 @@ const factsOf = (payload: Sent | Rated): CsatSurveyFacts => ({
   scale: payload.scale,
   source: payload.source,
   topicId: payload.topicId,
+  groupId: payload.groupId,
+  aliasId: payload.aliasId,
 });
 
 /**

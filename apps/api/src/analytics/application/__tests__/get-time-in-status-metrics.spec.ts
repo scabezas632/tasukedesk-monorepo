@@ -180,6 +180,24 @@ describe('GetTimeInStatusMetrics: the time the tickets of a product spent in eac
       expect(category?.ticketCount).toBe(1);
     });
 
+    it('measures only the tickets that entered through the group or the alias of the query (ADR-0116 §15)', async () => {
+      const GROUP = '00000000-0000-7000-8000-0000000000f1';
+      const ALIAS = '00000000-0000-7000-8000-0000000000f2';
+      const OTHER_ALIAS = '00000000-0000-7000-8000-0000000000f3';
+      await facts.recordEntry(TICKET_1, { groupId: GROUP, aliasId: ALIAS });
+      await facts.recordMark(TICKET_1, status(1, at(16, 10), STATUS_A));
+      await facts.recordEntry(TICKET_2, { groupId: GROUP, aliasId: OTHER_ALIAS });
+      await facts.recordMark(TICKET_2, status(1, at(16, 10), STATUS_A));
+      await facts.recordMark(TICKET_3, status(1, at(16, 10), STATUS_A));
+      const count = async (filter: { groupId?: string; aliasId?: string }) =>
+        expectOk(await metrics.execute({ actor: admin(), productId, from: FROM, to: TO, ...filter })).categories[0]?.ticketCount ?? 0;
+      expect(await count({})).toBe(3);
+      expect(await count({ groupId: GROUP })).toBe(2);
+      expect(await count({ aliasId: ALIAS })).toBe(1);
+      expect(await count({ groupId: GROUP, aliasId: OTHER_ALIAS })).toBe(1);
+      expect(await count({ groupId: ALIAS })).toBe(0);
+    });
+
     it('answers no category for a product without measured time', async () => {
       expect(expectOk(await read(admin())).categories).toEqual([]);
     });

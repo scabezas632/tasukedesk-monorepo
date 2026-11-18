@@ -85,7 +85,15 @@ export const ticketingEventSchemas = {
     originMessageId: id.nullable().optional(),
     /** ADR-0095 section 10: the product of the original, only for a split into ANOTHER product; absent for every other ticket. */
     originProductId: id.optional(),
-  }).refine((event) => [event.ownerTeamId, event.statusId, event.workflowVersion].every((value) => (value === null) === (event.productId === null)), { message: 'A ticket in triage has none of product, team, status and version; any other has all four' }),
+    /**
+     * ADR-0116 §8: the product group and the alias the ticket entered through, by id, both or neither. Never the alias label: it is text an administrator wrote.
+     * Optional so that an event written before ADR-0116 is still valid; the model writes them only for a ticket that entered through a group.
+     */
+    groupId: id.nullable().optional(),
+    aliasId: id.nullable().optional(),
+  })
+    .refine((event) => [event.ownerTeamId, event.statusId, event.workflowVersion].every((value) => (value === null) === (event.productId === null)), { message: 'A ticket in triage has none of product, team, status and version; any other has all four' })
+    .refine((event) => ((event.groupId ?? null) === null) === ((event.aliasId ?? null) === null), { message: 'A ticket that entered through a group names the group and the alias; any other names neither' }),
   /**
    * `productId` is null for an e-mail of the customer on a ticket that is still in triage (ADR-0018, ADR-0048). `writtenByAgentId` (ADR-0110 §5): the agent who
    * wrote it as the requester of an internal request, by id; absent for every other requester message.

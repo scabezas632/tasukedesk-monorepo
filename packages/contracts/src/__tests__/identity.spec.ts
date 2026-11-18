@@ -328,6 +328,16 @@ describe('meSchema (GET /v1/me: who is calling, told by kind)', () => {
     expect(meSchema.safeParse({ ...contact, productId: 'ibu' }).success).toBe(false);
   });
 
+  // ADR-0116 §9: a customer of a group's widget is told the group of their token in place of a product; a product's customer keeps the shape of before.
+  it('is the customer of a group with the group of their token, never a product, and nothing it does not declare', () => {
+    const ofGroup = { kind: 'CONTACT', id: ID, displayName: 'Jane Doe', groupId: PRODUCT };
+    expect(meSchema.parse(ofGroup)).toEqual(ofGroup);
+    expect(meSchema.parse({ ...ofGroup, memberProductIds: [ID], email: 'jane@acme.example.com' })).toEqual(ofGroup);
+    expect(meSchema.parse(contact)).toEqual(contact); // a product's customer is read as before, without a group
+    expect(meSchema.safeParse({ ...ofGroup, groupId: 'portal' }).success).toBe(false);
+    expect(meSchema.safeParse({ kind: 'CONTACT', id: ID, displayName: 'Jane Doe' }).success).toBe(false); // a customer says the product or the group of their token
+  });
+
   // Q7 (ADR-0030): an agent is told its organization; a customer never is, whatever a use case hands over.
   it('tells an agent its organization (id, slug, name) and strips it from a customer', () => {
     const withoutTenant = Object.fromEntries(Object.entries(agent).filter(([key]) => key !== 'tenant'));

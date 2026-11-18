@@ -46,7 +46,9 @@
       const launcher = document.getElementById('launcher');
       // ?api= and ?product=: the real API on its own origin (W5e); left out, the fake of this host, on the same origin.
       launcher.setAttribute('api-url', params.get('api') ?? location.origin);
-      launcher.setAttribute('product-key', params.get('product') ?? 'demo-product');
+      // ?key=group mounts the fake's product group (ADR-0116 §2) with group-key instead; ?key=both sets both keys, a configuration error.
+      if (params.get('key') !== 'group') launcher.setAttribute('product-key', params.get('product') ?? 'demo-product');
+      if (params.get('key') === 'group' || params.get('key') === 'both') launcher.setAttribute('group-key', 'demo-group');
       if (params.has('lang')) launcher.setAttribute('lang', params.get('lang'));
       if (params.has('brand')) launcher.setAttribute('brand', params.get('brand'));
       if (params.has('colorTheme')) launcher.setAttribute('theme', params.get('colorTheme'));

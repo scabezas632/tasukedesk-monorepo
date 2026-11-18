@@ -14,6 +14,7 @@ export const CONDITION_FIELDS = [
   'STATUS',
   'TICKET_TAG',
   'COMPANY_TAG',
+  'ALIAS',
 ] as const satisfies readonly AutomationCondition['field'][];
 
 export type ConditionField = (typeof CONDITION_FIELDS)[number];
@@ -42,12 +43,14 @@ export function emptyCondition(field: ConditionField = 'PRIORITY'): AutomationCo
       return { field, operator: 'IS', value: '' };
     case 'TICKET_TAG':
     case 'COMPANY_TAG':
+    case 'ALIAS':
       return { field, operator: 'IS', value: '' };
   }
 }
 
-export function conditionFieldOptions(t: (key: string) => string): { value: ConditionField; label: string }[] {
-  return CONDITION_FIELDS.map((field) => ({ value: field, label: t(`config.automations.conditions.field.${field}`) }));
+/** The fields a condition may test. `ALIAS` (ADR-0116 §14) only when an alias points at the product, or when the condition already tests one (it stays readable). */
+export function conditionFieldOptions(t: (key: string) => string, offerAlias = true): { value: ConditionField; label: string }[] {
+  return CONDITION_FIELDS.filter((field) => field !== 'ALIAS' || offerAlias).map((field) => ({ value: field, label: t(`config.automations.conditions.field.${field}`) }));
 }
 
 export function statusesInCategory(lookup: Lookup, category: string): { value: string; label: string }[] {

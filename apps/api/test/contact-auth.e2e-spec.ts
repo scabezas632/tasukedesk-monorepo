@@ -19,6 +19,7 @@ import { AgentAuthGuard, CurrentActor } from '../src/identity/infrastructure/htt
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { CreateProduct } from '../src/products/application/create-product.js';
 import { ConfigureCustomerIdentity } from '../src/products/application/configure-customer-identity.js';
+import { ConfigureProductGroupCustomerIdentity, CreateProductGroup } from '../src/products/application/product-group-administration.js';
 import { RETRY_AFTER_SECONDS } from '../src/shared/infrastructure/http/problem-details.filter.js';
 import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
@@ -122,7 +123,7 @@ describe('customer authentication through the app (ADR-0023)', () => {
     await testApp.close();
   });
   beforeEach(async () => {
-    await Promise.all(['products', 'contacts', 'companies', 'agents', 'outbox', 'inbox', 'audit_entries'].map((name) => connection.collection(name).deleteMany({})));
+    await Promise.all(['products', 'product_groups', 'contacts', 'companies', 'agents', 'outbox', 'inbox', 'audit_entries'].map((name) => connection.collection(name).deleteMany({})));
     await clearDirectory(testApp); // the entries of what was just deleted (ADR-0030 §3)
     const create = async (prefix: string): Promise<string> => expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: `Product ${prefix}`, prefix, ownerMembership: false, timeZone: 'America/Santiago' })).productId;
     [productA, productB, productUnconfigured, productDown] = [await create('AAA'), await create('BBB'), await create('CCC'), await create('DDD')];
@@ -282,5 +283,50 @@ describe('customer authentication through the app (ADR-0023)', () => {
     const everything = [...lines, ...bodies].join('\n');
     expect(lines.join('\n')).toContain('reason='); // the safe reason codes are logged...
     expect(everything).not.toMatch(new RegExp(`${good}|${bad}|leaky-token-value|Bearer|authorization|${SECRET_EMAIL}|${SECRET_NAME}|${SECRET_USER}|canary-1`, 'i')); // ...and nothing else
+  });
+
+  // ADR-0116 §2, §3: the widget of a product group sends `group-key`; the token is verified with the group's identity only, the contact is resolved by (groupId, sub)
+  // and is the same person as the product widget's when the address is the same; the actor carries the group and no product.
+  describe('a customer of a product group (ADR-0116)', () => {
+    const ISSUER_G = 'https://auth.portal.example.com';
+    let group: string;
+    const asGroup = (token: string, headers: Record<string, string> = {}) => {
+      let req = http.get('/v1/probe/contact').set('Authorization', `Bearer ${token}`);
+      for (const [name, value] of Object.entries({ 'group-key': group, ...headers })) req = req.set(name, value);
+      return req;
+    };
+    beforeEach(async () => {
+      group = expectOk(await testApp.get(CreateProductGroup).execute({ actor: admin, name: 'Portal' })).groupId;
+      expectOk(await testApp.get(ConfigureProductGroupCustomerIdentity).execute({ actor: admin, groupId: group, issuer: ISSUER_G, jwksUri: JWKS_A }));
+    });
+
+    it('authenticates the token the group signed and hands the use cases a CONTACT actor of the group, with no product', async () => {
+      const res = await asGroup(await customerToken({ claims: { iss: ISSUER_G } })).expect(200);
+      const contact = (await contacts.findByGroupIdentity({ groupId: group, externalUserId: SECRET_USER })).unwrap();
+      expect(res.body).toEqual({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: contact.id, groupId: group, companyScope: false });
+      expect(contact.toSnapshot().identities).toEqual([]);
+    });
+
+    it('is the same contact as the one the product widget made for the same address', async () => {
+      const viaProduct = (await whoAmI(await customerToken()).expect(200)).body as { contactId: string };
+      const viaGroup = (await asGroup(await customerToken({ claims: { iss: ISSUER_G, sub: 'portal-user' } })).expect(200)).body as { contactId: string };
+      expect(viaGroup.contactId).toBe(viaProduct.contactId);
+      expect((await contacts.findByGroupIdentity({ groupId: group, externalUserId: 'portal-user' })).unwrap().id).toBe(viaProduct.contactId);
+      expect(await connection.collection('contacts').countDocuments({})).toBe(1);
+    });
+
+    it('answers the one generic 401 for both keys, a product\'s token for the group, the group\'s token for a product, and an unknown group', async () => {
+      const expectGeneric = async (res: request.Test): Promise<void> => {
+        const answer = await res.expect(401);
+        expect(answer.headers['www-authenticate']).toBe('Bearer');
+        expect(problemDetailsSchema.parse(answer.body)).toMatchObject({ status: 401, code: 'CUSTOMER_AUTHENTICATION_FAILED', detail: 'Authentication failed' });
+      };
+      const groupToken = await customerToken({ claims: { iss: ISSUER_G } });
+      await expectGeneric(asGroup(groupToken, { 'product-key': productA }));
+      await expectGeneric(asGroup(await customerToken())); // product A's issuer on the group's widget
+      await expectGeneric(whoAmI(groupToken)); // the group's issuer on product A's widget
+      await expectGeneric(asGroup(groupToken, { 'group-key': '00000000-0000-7000-8000-0000000000ef' }));
+      expect(await connection.collection('contacts').countDocuments({})).toBe(0);
+    });
   });
 });

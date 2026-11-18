@@ -25,6 +25,7 @@ import {
   MessageNotFoundError,
   MessageNotSplittableError,
   ProductNotAcceptingTicketsError,
+  ProductNotInTicketGroupError,
   SplitNotAllowedError,
   TicketAlreadyExistsError,
   TicketNotFoundError,
@@ -33,11 +34,12 @@ import {
   TopicNotAvailableError,
 } from '../domain/ticketing.errors.js';
 import { loadTicket } from './load-ticket.js';
-import { copyMessagesInto, copyMovedAttachmentsTaskOf } from './move-ticket-to-product.js';
+import { copyMessagesInto, copyMovedAttachmentsTaskOf, isInTicketGroup } from './move-ticket-to-product.js';
 import type { ContactDirectory } from './ports/contact.directory.js';
 import type { ProductExistenceDirectory } from './ports/product-existence.directory.js';
 import type { ProductIntake, ProductIntakeDirectory } from './ports/product-intake.directory.js';
 import type { ProductMailboxDirectory } from './ports/product-mailbox.directory.js';
+import type { TicketGroupMembershipDirectory } from './ports/ticket-group-membership.directory.js';
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
 import type { TopicDirectory } from './ports/topic.directory.js';
 import { NO_TEXT } from './receive-email.js';
@@ -74,6 +76,8 @@ export interface SplitToProductDeps {
   readonly scheduler: Scheduler;
   /** The e-mail conversation of the original, copied for the new ticket as a move copies it (participants and sender check, no threads). */
   readonly conversations: EmailConversationRepository;
+  /** ADR-0116 §13: a ticket that entered through a group is split into another product only if that product is a member of the group now. */
+  readonly groups: TicketGroupMembershipDirectory;
 }
 
 export interface SplitTicketResult {
@@ -92,6 +96,7 @@ export type SplitTicketError =
   | MessageNotFoundError
   | MessageNotSplittableError
   | ProductNotAcceptingTicketsError
+  | ProductNotInTicketGroupError
   | InvalidTicketDataError
   | InvalidMessageDataError
   | TicketAlreadyExistsError
@@ -225,6 +230,7 @@ export class SplitTicket {
         firstMessageId,
         firstMessageBody: body, // the excerpt of the new ticket is that of the message it copies (ADR-0039)
         origin: { kind: TicketOriginKind.SPLIT, ticketId: original.id, messageId },
+        ...original.entry, // ADR-0116 §13: the way in of the original, if it entered through a group
       },
       ctx,
     );
@@ -241,10 +247,12 @@ export class SplitTicket {
   }
 
   /** ADR-0095 §10: the destination is a product of the organization (404), takes tickets, has the topic if one is named, and a usable mailbox for e-mail. */
-  private async destinationOf(original: Ticket, split: CheckedSplit): Promise<Result<CrossSplit, ProductNotFoundError | ProductNotAcceptingTicketsError | TopicNotAvailableError | TicketNotMovableError>> {
+  private async destinationOf(original: Ticket, split: CheckedSplit): Promise<Result<CrossSplit, ProductNotFoundError | ProductNotInTicketGroupError | ProductNotAcceptingTicketsError | TopicNotAvailableError | TicketNotMovableError>> {
     const productId = split.productId as string;
     const deps = this.toProduct;
-    if (deps === undefined || !(await deps.products.exists(productId))) return Err(new ProductNotFoundError(productId));
+    if (deps === undefined) return Err(new ProductNotFoundError(productId));
+    if (!(await isInTicketGroup(deps.groups, original, productId))) return Err(new ProductNotInTicketGroupError()); // ADR-0116 §13: names neither
+    if (!(await deps.products.exists(productId))) return Err(new ProductNotFoundError(productId));
     const intake = await this.intake.intakeFor(productId);
     if (intake.isNone()) return Err(new ProductNotAcceptingTicketsError());
     if (split.topicId !== undefined && !(await deps.topics.isActiveTopicOf(productId, split.topicId))) return Err(new TopicNotAvailableError());
@@ -282,6 +290,7 @@ export class SplitTicket {
         firstMessageBody: message.plainText(),
         origin: { kind: TicketOriginKind.SPLIT, ticketId: original.id, messageId: message.id },
         originProductId: original.productId as string, // a product ticket has one
+        ...original.entry, // ADR-0116 §13: the way in of the original, kept although the product changes
       },
       ctx,
     );

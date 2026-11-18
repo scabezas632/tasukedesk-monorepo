@@ -1,5 +1,5 @@
 import { Contact } from '../../src/contacts/domain/contact.js';
-import type { ContactSnapshot, ExternalIdentity } from '../../src/contacts/domain/contact.js';
+import type { ContactSnapshot, ExternalIdentity, GroupIdentity } from '../../src/contacts/domain/contact.js';
 import { ContactAlreadyExistsError } from '../../src/contacts/domain/contact.errors.js';
 import type { ContactIdPage, ContactRepository } from '../../src/contacts/domain/contact.repository.js';
 import { normalizeDomain } from '../../src/contacts/domain/company-domain.js';
@@ -12,6 +12,7 @@ import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { TenantRows } from './tenant-rows.js';
 
 const sameIdentity = (a: ExternalIdentity, b: ExternalIdentity): boolean => a.productId === b.productId && a.externalUserId === b.externalUserId;
+const sameGroupIdentity = (a: GroupIdentity, b: GroupIdentity): boolean => a.groupId === b.groupId && a.externalUserId === b.externalUserId;
 
 /** Same contract as the Mongo repository, including the address and the external identities unique per tenant (ADR-0030 §6). */
 export class InMemoryContactRepository implements ContactRepository {
@@ -33,6 +34,12 @@ export class InMemoryContactRepository implements ContactRepository {
     return Promise.resolve(this.some([...this.rows.values()].find((r) => r.identities.some((i) => sameIdentity(i, { ...identity, productId })))));
   }
 
+  findByGroupIdentity(identity: GroupIdentity): Promise<Option<Contact>> {
+    const groupId = canonicalUuid(identity.groupId);
+    if (groupId === undefined) return Promise.resolve(None);
+    return Promise.resolve(this.some([...this.rows.values()].find((r) => r.groupIdentities.some((i) => sameGroupIdentity(i, { ...identity, groupId })))));
+  }
+
   idsWithoutCompanyByDomain(domain: string, page: ContactIdPage): Promise<string[]> {
     const after = page.afterId === undefined ? undefined : canonicalUuid(page.afterId);
     if (page.afterId !== undefined && after === undefined) return Promise.resolve([]);
@@ -50,6 +57,7 @@ export class InMemoryContactRepository implements ContactRepository {
     const others = [...this.rows.values()].filter((r) => r.id !== snapshot.id);
     if (others.some((r) => r.email === snapshot.email)) return Promise.resolve(Err(new ContactAlreadyExistsError('EMAIL')));
     if (others.some((r) => r.identities.some((i) => snapshot.identities.some((mine) => sameIdentity(i, mine))))) return Promise.resolve(Err(new ContactAlreadyExistsError('IDENTITY')));
+    if (others.some((r) => r.groupIdentities.some((i) => snapshot.groupIdentities.some((mine) => sameGroupIdentity(i, mine))))) return Promise.resolve(Err(new ContactAlreadyExistsError('IDENTITY')));
     this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
     this.outbox.push(...contact.pullEvents());
     return Promise.resolve(Ok(undefined));

@@ -1,5 +1,6 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
+import { isGroupContact } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
@@ -14,6 +15,9 @@ import { TicketNumber } from '../domain/ticket-number.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { DiscardReason, TicketOriginKind, TicketSource, TicketStateType } from '../domain/ticket-vocabulary.js';
 import type { Scheduler } from '../../shared/application/scheduler.js';
+import type { CustomerUploadOwner } from '../domain/attachment.js';
+import { withGroupMembers } from './group-reach.js';
+import type { GroupMembers } from './group-reach.js';
 import { systemNoticeTaskOf } from './system-notice-task.js';
 import { emailExtras, RequesterMessageWriter } from './requester-message-writer.js';
 import type { EmailExtras, MessageExtras, ReceivedFiles } from './requester-message-writer.js';
@@ -151,6 +155,8 @@ export class AddCustomerMessage {
     private readonly sla: TicketSlaKeeper,
     /** The customer's uploads and the limits of the installation (ADR-0111 §1); without them a message with files is a wiring fault. */
     private readonly files?: MessageAttachments,
+    /** ADR-0116 §9: the members of a group, read now, for the tickets its customer writes on; without them, only the ones that entered through the group. */
+    private readonly groups?: GroupMembers,
   ) {
     this.writer = new RequesterMessageWriter({ tickets, messages, statuses, workflows, unitOfWork, logger, sla });
   }
@@ -239,11 +245,15 @@ export class AddCustomerMessage {
     const loaded = await loadTicket(this.tickets, command.ticketId);
     if (loaded.isErr()) return loaded;
     const ticket = loaded.unwrap();
-    const viewer = this.access.viewerOf(command.actor, ticket);
+    const actor = await withGroupMembers(this.groups, command.actor);
+    const viewer = this.access.viewerOf(actor, ticket);
     if (viewer.isNone()) return Err(new TicketNotFoundError());
-    if (viewer.unwrap() !== 'CONTACT' || command.actor.type !== 'CONTACT') return Err(new MessageNotAllowedError());
-    const contact = { contactId: command.actor.contactId, productId: command.actor.productId };
-    const files = this.customerFiles(command.attachmentIds, contact);
+    if (viewer.unwrap() !== 'CONTACT' || actor.type !== 'CONTACT') return Err(new MessageNotAllowedError());
+    // ADR-0116 §9: a group's customer writes on a ticket of one of the group's products (the viewer check above): its product is the ticket's, and their
+    // uploads are the group's, which names no product.
+    const group = isGroupContact(actor);
+    const contact = { contactId: actor.contactId, productId: group ? (ticket.productId as string) : actor.productId };
+    const files = this.customerFiles(command.attachmentIds, group ? { contactId: actor.contactId, groupId: actor.groupId } : contact);
     if (files.isErr()) return files;
     const extras = files.unwrap();
 
@@ -255,17 +265,17 @@ export class AddCustomerMessage {
     if (last.ticketState.type === TicketStateType.DISCARDED) return Err(conversationClosed(last));
     const lastCategory = await categoryOfTicket(this.statuses, last);
     if (lastCategory !== StatusCategory.CLOSED) {
-      if (this.access.viewerOf(command.actor, last).isNone()) return Err(new TicketNotFoundError()); // a chain is one contact's: anything else is not theirs
+      if (this.access.viewerOf(actor, last).isNone()) return Err(new TicketNotFoundError()); // a chain is one contact's: anything else is not theirs
       return withoutEmail(this.addTo(last, lastCategory, contact, command.body, ctx, extras));
     }
     return withoutEmail(this.openFollowUp(last, contact, command.body, ctx, extras));
   }
 
   /**
-   * ADR-0111 §1-§2: the files a message of the widget or the API carries, linked to it on the ticket that receives it as uploads of THIS contact in THIS product
-   * (`undefined` without files). A value that is not an id names no file.
+   * ADR-0111 §1-§2: the files a message of the widget or the API carries, linked to it on the ticket that receives it as uploads of THIS contact in THIS product,
+   * or through THIS group (ADR-0116 §9) (`undefined` without files). A value that is not an id names no file.
    */
-  private customerFiles(values: readonly string[] | undefined, contact: { readonly contactId: string; readonly productId: string }): Result<MessageExtras | undefined, AttachmentNotFoundError> {
+  private customerFiles(values: readonly string[] | undefined, contact: CustomerUploadOwner): Result<MessageExtras | undefined, AttachmentNotFoundError> {
     const attachmentIds = attachmentIdsOf(values);
     if (attachmentIds === undefined) return Err(new AttachmentNotFoundError());
     if (attachmentIds.length === 0) return Ok(undefined);
@@ -274,7 +284,7 @@ export class AddCustomerMessage {
     return Ok({
       attachmentIds,
       link: async (target) => {
-        const linked = await linkCustomerAttachments(files, attachmentIds, { ...target, ...contact });
+        const linked = await linkCustomerAttachments(files, attachmentIds, { ...contact, ...target });
         return linked.isErr() ? linked : Ok(undefined);
       },
     });
@@ -339,6 +349,10 @@ export class AddCustomerMessage {
         firstMessageId,
         firstMessageBody: body, // the excerpt of the follow-up is that of the message that opened it (ADR-0039)
         origin: { kind: TicketOriginKind.FOLLOW_UP, ticketId: closed.id },
+        // ADR-0116 §8: like a move, the follow-up keeps the group, alias and label the case came in through, so it stays the group customer's after its product leaves.
+        groupId: closed.entry?.groupId ?? null,
+        aliasId: closed.entry?.aliasId ?? null,
+        aliasLabel: closed.entry?.aliasLabel ?? null,
       },
       ctx,
     );

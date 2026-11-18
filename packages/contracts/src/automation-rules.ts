@@ -69,6 +69,11 @@ export const automationConditionSchema = z
     z.strictObject({ field: z.literal('TICKET_TAG'), operator, value: id }),
     /** ADR-0091 §5: the ticket's company has (`IS`) or has not (`IS_NOT`) this tag in the rule's product, as it is now; a ticket without company has none. */
     z.strictObject({ field: z.literal('COMPANY_TAG'), operator, value: id }),
+    /**
+     * ADR-0116 §14: the ticket entered (`IS`) or did not enter (`IS_NOT`) through this alias of a product group, by its id and never its label. Only an alias
+     * that points at the rule's product; a ticket without an alias never IS one.
+     */
+    z.strictObject({ field: z.literal('ALIAS'), operator, value: id }),
   ])
   .meta({ id: 'AutomationCondition' });
 export type AutomationCondition = z.infer<typeof automationConditionSchema>;

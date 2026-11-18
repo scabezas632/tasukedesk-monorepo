@@ -54,7 +54,10 @@ const confirmed = computed(() => props.product !== undefined && typed.value.trim
 const toDelete = computed(() => {
   const counts = usages.value?.toDelete;
   if (counts === undefined) return [];
-  return KINDS.filter((kind) => counts[kind] > 0).map((kind) => ({ kind, text: t(`platform.products.deleteDialog.kinds.${kind}`, { count: counts[kind] }, counts[kind]) }));
+  const listed: Array<{ kind: string; text: string }> = KINDS.filter((kind) => counts[kind] > 0).map((kind) => ({ kind, text: t(`platform.products.deleteDialog.kinds.${kind}`, { count: counts[kind] }, counts[kind]) }));
+  // ADR-0116 §10: the product leaves its groups, and its aliases in them go too.
+  const groupAliases = usages.value?.groupAliases ?? 0;
+  return groupAliases > 0 ? [...listed, { kind: 'groupAliases', text: t('platform.products.deleteDialog.kinds.groupAliases', { count: groupAliases }, groupAliases) }] : listed;
 });
 const blocking = computed(() => {
   const read = usages.value;

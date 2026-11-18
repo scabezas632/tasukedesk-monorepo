@@ -90,6 +90,14 @@ describe('the report of the time in each status of a product (ADR-0114)', () => 
     expect(timeInStatusMetricsQuerySchema.safeParse({ from: '2026-11-01', to: '2026-11-16' }).success).toBe(false);
   });
 
+  it('filters by an optional group id and alias id (ADR-0116 §15)', () => {
+    const period = { from: '2026-11-01T00:00:00.000Z', to: '2026-11-16T00:00:00.000Z' };
+    const group = '00000000-0000-7000-8000-000000000008';
+    expect(timeInStatusMetricsQuerySchema.parse({ ...period, groupId: group, aliasId: group })).toEqual({ ...period, groupId: group, aliasId: group });
+    expect(timeInStatusMetricsQuerySchema.safeParse({ ...period, groupId: 'Mesa de Ayuda' }).success).toBe(false);
+    expect(timeInStatusMetricsQuerySchema.safeParse({ ...period, aliasId: 'Nueva Obra' }).success).toBe(false);
+  });
+
   it('reads the categories with their statuses, ids and figures only', () => {
     expect(timeInStatusMetricsSchema.parse(report)).toEqual(report);
     expect(timeInStatusMetricsSchema.parse({ ...report, categories: [] }).categories).toEqual([]);

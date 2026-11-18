@@ -14,12 +14,15 @@ export function useMoveDestinations() {
   const status = ref<'loading' | 'ready' | 'error'>('loading');
   let generation = 0;
 
-  async function read(ownProductId: string): Promise<void> {
+  /** With the `groupId` of a ticket that entered through a product group, only the products of that group (ADR-0116 §13). */
+  async function read(ownProductId: string, groupId: string | null = null): Promise<void> {
     const mine = ++generation;
     destinations.value = [];
     status.value = 'loading';
     try {
-      const found = await readMoveDestinations(ownProductId, () => api<TicketMoveTargetList>('/api/ticket-move-targets'));
+      const found = await readMoveDestinations(ownProductId, () =>
+        groupId === null ? api<TicketMoveTargetList>('/api/ticket-move-targets') : api<TicketMoveTargetList>('/api/ticket-move-targets', { query: { groupId } }),
+      );
       if (mine !== generation) return;
       destinations.value = found;
       status.value = 'ready';

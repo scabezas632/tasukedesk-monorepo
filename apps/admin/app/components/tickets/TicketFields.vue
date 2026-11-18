@@ -125,6 +125,19 @@ function pickStatus(value: string): void {
       >{{ topic }}</span>
     </div>
 
+    <!-- ADR-0116 §8: the alias the customer chose, as it was when the ticket opened. The group it belongs to is recorded on the ticket, never shown. -->
+    <div
+      v-if="ticket.aliasLabel"
+      class="fields__row"
+    >
+      <span class="fields__label">{{ t('tickets.detail.alias') }}</span>
+      <span
+        class="fields__value"
+        data-part="alias"
+        :title="ticket.aliasLabel"
+      >{{ ticket.aliasLabel }}</span>
+    </div>
+
     <div class="fields__row">
       <span class="fields__label">{{ t('tags.ticket.label') }}</span>
       <div

@@ -214,6 +214,28 @@ describe('the time in each status of a product through the app: GET /v1/products
     for (const secret of [first, second, 'Nuevo', 'En progreso', SECRET_BODY, SECRET_EMAIL, SECRET_NAME]) expect(text, secret).not.toContain(secret);
   });
 
+  it('filters by the group and the alias the tickets entered through, ids only, and rejects a filter that is not an id (ADR-0116 §15)', async () => {
+    const [group, alias, otherAlias] = [randomUUID(), randomUUID(), randomUUID()];
+    const first = await openTicket();
+    const second = await openTicket();
+    await openTicket(); // entered through no group
+    w.clock.advance({ minutes: 60 });
+    await w.dispatcher.drain();
+    const facts = w.app.get<Connection>(MONGO_CONNECTION).collection(TICKET_STATUS_FACTS_COLLECTION);
+    await facts.updateOne({ _id: toBinary(first) }, { $set: { groupId: toBinary(group), aliasId: toBinary(alias) } });
+    await facts.updateOne({ _id: toBinary(second) }, { $set: { groupId: toBinary(group), aliasId: toBinary(otherAlias) } });
+    const now = w.clock.now();
+    const period = `from=${new Date(now.getTime() - 86_400_000).toISOString()}&to=${new Date(now.getTime() + 86_400_000).toISOString()}`;
+    const tickets = async (filter: string) => timeInStatusMetricsSchema.parse((await report(agent(pia), 200, `${period}${filter}`)).body).categories.find((c) => c.category === 'NEW')?.ticketCount ?? 0;
+
+    expect(await tickets('')).toBe(3);
+    expect(await tickets(`&groupId=${group}`)).toBe(2);
+    expect(await tickets(`&aliasId=${alias}`)).toBe(1);
+    expect(await tickets(`&groupId=${group}&aliasId=${otherAlias}`)).toBe(1);
+    expect(await tickets(`&groupId=${alias}`)).toBe(0);
+    for (const filter of ['&groupId=Mesa%20de%20Ayuda', '&aliasId=', `&aliasId=${alias}x`]) expect(w.problem(await report(agent(pia), 422, `${period}${filter}`)).code).toBe('VALIDATION_FAILED');
+  });
+
   it('rejects an inverted period, a period over 366 days and a missing one as a validation error', async () => {
     for (const query of ['from=2026-12-31T00:00:00.000Z&to=2026-01-01T00:00:00.000Z', 'from=2024-01-01T00:00:00.000Z&to=2026-12-31T00:00:00.000Z', 'from=2026-01-01T00:00:00.000Z', '']) {
       expect(w.problem(await report(agent(pia), 422, query)).status).toBe(422);
@@ -256,5 +278,10 @@ describe('the time in each status of a product through the app: GET /v1/products
     const route = openapi.paths['/v1/products/{productId}/time-in-status-metrics']?.get;
     expect(Object.keys(route?.responses ?? {}).sort()).toEqual(['200', '401', '403', '404', '422', '500']);
     expect(route?.responses['200']?.content?.['application/json']?.schema?.$ref).toBe('#/components/schemas/TimeInStatusMetrics');
+    const parameters = (route as { parameters?: { name: string; in: string; required?: boolean }[] } | undefined)?.parameters ?? [];
+    expect(parameters.filter((p) => p.in === 'query' && ['groupId', 'aliasId'].includes(p.name)).map((p) => [p.name, p.required ?? false])).toEqual([
+      ['groupId', false],
+      ['aliasId', false],
+    ]);
   });
 });

@@ -2,7 +2,8 @@
 
 - Estado: Aceptada
 - Implementación: Completa
-- Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (emisor único en toda la instalación, en el directorio global)
+- Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (emisor único en toda la instalación, en el directorio global),
+  [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (el widget también se monta con la clave de un grupo, cuyo emisor verifica el token)
 - Fecha: 2026-10-03
 
 ## Contexto
@@ -35,6 +36,9 @@ El widget identifica el producto con `product-key`. La API verifica el token **s
 claves de ese producto y exige que `iss` coincida con su emisor configurado: un token de un
 producto no abre tickets de otro. `ContactAuthGuard` produce el `ActorRef` de contacto
 (`contactId`, `productId`, `companyScope`).
+
+> Modificado por [ADR-0116](0116-grupos-de-productos-en-el-widget.md) §2: el widget de un grupo de productos se monta con
+> `group-key` en lugar de `product-key`, y el token se verifica solo con las claves y el emisor del grupo.
 
 ### Del token al contacto
 El `ContactResolver` mapea las claims en su paso de usuario del sistema: busca el contacto por

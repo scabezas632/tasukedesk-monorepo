@@ -1,17 +1,18 @@
 import { createLocalJWKSet, errors, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import type { CryptoKey, JWK, JWTPayload, JWTVerifyGetKey } from 'jose';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, expectTypeOf, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { BlockedAddressError } from '../../../shared/infrastructure/jose/public-address.js';
 import { JwksTooLargeError } from '../../../shared/infrastructure/jose/guarded-jwks-fetch.js';
-import type { CustomerIdentityConfig } from '../../application/ports/customer-token.verifier.js';
+import type { CustomerIdentityConfig, CustomerIdentityOwner } from '../../application/ports/customer-token.verifier.js';
 import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } from '../../domain/customer-authentication.errors.js';
 import type { CustomerAuthenticationFailureReason } from '../../domain/customer-authentication.errors.js';
 import { CUSTOMER_AUDIENCE, JoseCustomerTokenVerifier, MAX_CUSTOMER_TOKEN_LIFETIME_SECONDS } from '../jose-customer-token.verifier.js';
 
 const PRODUCT_A = '00000000-0000-7000-8000-0000000000aa';
 const PRODUCT_B = '00000000-0000-7000-8000-0000000000bb';
+const GROUP_G = '00000000-0000-7000-8000-0000000000cc';
 const ISSUER_A = 'https://auth.acme.example.com';
 const ISSUER_B = 'https://auth.other.example.org';
 const SECRET_EMAIL = 'jane.secret@acme.example.com';
@@ -39,8 +40,8 @@ describe('JoseCustomerTokenVerifier (ADR-0023: the token a product signs for its
   let stranger: TestKey;
   let otherProductKey: TestKey;
   let verifier: JoseCustomerTokenVerifier;
-  const configA = (overrides: Partial<CustomerIdentityConfig> = {}): CustomerIdentityConfig => ({ productId: PRODUCT_A, issuer: ISSUER_A, jwksUri: `${ISSUER_A}/jwks.json`, publicKeys: [], algorithms: ALL, allowedOrigins: [], ...overrides });
-  const configB: CustomerIdentityConfig = { productId: PRODUCT_B, issuer: ISSUER_B, jwksUri: `${ISSUER_B}/jwks.json`, publicKeys: [], algorithms: ['ES256'], allowedOrigins: [] };
+  const configA = (overrides: Partial<CustomerIdentityConfig> = {}): CustomerIdentityConfig => ({ owner: { productId: PRODUCT_A }, issuer: ISSUER_A, jwksUri: `${ISSUER_A}/jwks.json`, publicKeys: [], algorithms: ALL, allowedOrigins: [], ...overrides });
+  const configB: CustomerIdentityConfig = { owner: { productId: PRODUCT_B }, issuer: ISSUER_B, jwksUri: `${ISSUER_B}/jwks.json`, publicKeys: [], algorithms: ['ES256'], allowedOrigins: [] };
 
   beforeAll(async () => {
     [rs256, es256, eddsa, stranger, otherProductKey] = await Promise.all([makeKey('RS256', 'rs'), makeKey('ES256', 'es'), makeKey('EdDSA', 'ed'), makeKey('ES256', 'stranger'), makeKey('ES256', 'other')]);
@@ -211,8 +212,23 @@ describe('JoseCustomerTokenVerifier (ADR-0023: the token a product signs for its
     ] as const)('answers the issuer as unavailable, with a reason code and no content, for %s', async (_, failure, reason) => {
       const error = expectErr(await failing(failure).verify(await token(), configA()), CustomerIdentityUnavailableError);
       expect(error.reason).toBe(reason);
+      expect(error.ownerId).toBe(PRODUCT_A); // for the log: whose key set failed
       expect(error.message).toBe('The customer identity service is temporarily unavailable');
       expect(error.message).not.toMatch(/ECONN|fetch|acme/);
+    });
+
+    // ADR-0116 §2: a group's widget verifies with the group's identity, so the key set that failed is the group's, named by the group's id and never as a product's.
+    it('names the group as the owner of a key set that failed for a group', async () => {
+      const error = expectErr(await failing(new errors.JWKSTimeout()).verify(await token(), configA({ owner: { groupId: GROUP_G } })), CustomerIdentityUnavailableError);
+      expect(error.ownerId).toBe(GROUP_G);
+    });
+
+    // A type-level contract, checked by the typecheck of this file: an owner names exactly one of a product and a group.
+    it('takes an owner that is a product or a group, never both and never neither', () => {
+      expectTypeOf<{ productId: string }>().toExtend<CustomerIdentityOwner>();
+      expectTypeOf<{ groupId: string }>().toExtend<CustomerIdentityOwner>();
+      expectTypeOf<{ productId: string; groupId: string }>().not.toExtend<CustomerIdentityOwner>();
+      expectTypeOf<Record<string, never>>().not.toExtend<CustomerIdentityOwner>();
     });
 
     // A bug of ours must surface as a 500, never as a "provider unavailable" 503 that sends operators to look at the product.
@@ -264,7 +280,7 @@ describe('JoseCustomerTokenVerifier (ADR-0023: the token a product signs for its
   // only, chosen by kid; nothing is fetched.
   describe('with the public keys the product configured instead of a key set URL', () => {
     const publicOf = ({ kid, kty, crv, x, y, n, e }: JWK) => ({ kid: kid ?? '', kty: kty as 'RSA' | 'EC' | 'OKP', ...(crv === undefined ? {} : { crv }), ...(x === undefined ? {} : { x }), ...(y === undefined ? {} : { y }), ...(n === undefined ? {} : { n }), ...(e === undefined ? {} : { e }) });
-    const keyed = (keys: TestKey[]): CustomerIdentityConfig => ({ productId: PRODUCT_A, issuer: ISSUER_A, jwksUri: null, publicKeys: keys.map((key) => publicOf(key.jwk)), algorithms: ALL, allowedOrigins: [] });
+    const keyed = (keys: TestKey[]): CustomerIdentityConfig => ({ owner: { productId: PRODUCT_A }, issuer: ISSUER_A, jwksUri: null, publicKeys: keys.map((key) => publicOf(key.jwk)), algorithms: ALL, allowedOrigins: [] });
     const fetching = new JoseCustomerTokenVerifier(clock, () => {
       throw new Error('a configured key is never fetched');
     });

@@ -28,6 +28,32 @@ export interface ProductMembership {
   readonly role: ProductRole;
 }
 
+/** What every customer actor holds, whichever widget it came through (ADR-0023, ADR-0116 §2). */
+interface ContactRefBase {
+  readonly type: 'CONTACT';
+  readonly tenantId: TenantId;
+  readonly contactId: string;
+  readonly companyScope: boolean;
+}
+
+/** A customer of a product's widget (`product-key`): scoped to that product. */
+export interface ProductContactRef extends ContactRefBase {
+  readonly productId: string;
+}
+
+/**
+ * ADR-0116 §2: a customer of a group's widget (`group-key`): scoped to the group, never to one product (the ticket's product comes from the alias the customer
+ * chooses). It has no `productId` on purpose, so every read of a customer's product has to say what a group's customer gets.
+ */
+export interface GroupContactRef extends ContactRefBase {
+  readonly groupId: string;
+  /**
+   * ADR-0116 §9: the products that are members of the group at the time of the request, which the use cases that read the customer's tickets resolve from Tasuke
+   * (never from the token). Absent: not read, and the customer reaches only the tickets that entered through the group.
+   */
+  readonly memberProductIds?: readonly string[];
+}
+
 /**
  * Every authentication path ends in one of these (ADR-0017); never built from token claims. Every variant, SYSTEM too, acts inside one tenant
  * (ADR-0030): the guard that authenticated it, or the event or seeder that started the work, says which.
@@ -42,13 +68,8 @@ export type ActorRef =
       readonly memberships: ReadonlyArray<ProductMembership>;
       readonly teamIds: readonly string[];
     }
-  | {
-      readonly type: 'CONTACT';
-      readonly tenantId: TenantId;
-      readonly contactId: string;
-      readonly productId: string;
-      readonly companyScope: boolean;
-    }
+  | ProductContactRef
+  | GroupContactRef
   | {
       readonly type: 'SERVICE';
       readonly tenantId: TenantId;
@@ -79,6 +100,11 @@ export function roleIn(
 ): Option<ProductRole> {
   const membership = actor.memberships.find((m) => m.productId === productId);
   return membership ? Some(membership.role) : None;
+}
+
+/** ADR-0116 §2: whether a customer actor came through a group's widget. */
+export function isGroupContact(actor: ProductContactRef | GroupContactRef): actor is GroupContactRef {
+  return 'groupId' in actor;
 }
 
 /** ADR-0030: whether the actor is the administrator of its organization. Only an agent can be; the mark adds no product role (ADR-0017). */

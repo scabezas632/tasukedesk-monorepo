@@ -48,14 +48,15 @@ describe('ResolveContact (the ContactResolver chain of docs/03)', () => {
     expectOk(await companies.save(company));
     return company.id;
   };
-  const claims = (override: Partial<NonNullable<ResolveContactCommand['systemUser']>> = {}) => ({
+  type ProductClaims = Extract<NonNullable<ResolveContactCommand['systemUser']>, { productId: string }>;
+  const claims = (override: Partial<ProductClaims> = {}): ProductClaims => ({
     productId: PRODUCT,
     externalUserId: 'user-4711',
     email: JANE,
     displayName: 'Jane Doe',
     ...override,
   });
-  const fromToken = (override: Partial<NonNullable<ResolveContactCommand['systemUser']>> = {}, extra: Partial<ResolveContactCommand> = {}) =>
+  const fromToken = (override: Partial<ProductClaims> = {}, extra: Partial<ResolveContactCommand> = {}) =>
     resolve.execute({ actor: SYSTEM, systemUser: claims(override), ...extra });
   const fromEmail = (email: string, displayName?: string) => resolve.execute({ actor: SYSTEM, email, ...(displayName === undefined ? {} : { displayName }) });
   const snapshotOf = async (id: string) => (await contacts.findById(id)).unwrap().toSnapshot();
@@ -137,6 +138,42 @@ describe('ResolveContact (the ContactResolver chain of docs/03)', () => {
       const moved = expectOk(await fromToken({ companyName: 'By Name' }));
       expect(moved.companyId).toBe(byName);
       expect(contacts.outbox.map((e) => [e.type, e.payload])).toEqual([['contacts.contact-company-changed', { contactId: first.contactId, from: byDomain, to: byName, reason: 'COMPANY_CLAIM' }]]);
+    });
+  });
+
+  // ADR-0116 §3: a customer of a group's widget is identified by (groupId, sub); the rest of the chain (address, company domain) is the same.
+  describe('step 1 for a group: the system user identified by the signed token of a product group (ADR-0116 §3)', () => {
+    const GROUP = '00000000-0000-7000-8000-0000000000ee';
+    const groupClaims = { groupId: GROUP, externalUserId: 'user-4711', email: JANE, displayName: 'Jane Doe' };
+    const fromGroup = (override: Partial<typeof groupClaims> = {}) => resolve.execute({ actor: SYSTEM, systemUser: { ...groupClaims, ...override } });
+
+    it('creates the contact with the group identity, finds it again by it, and gives it no product identity', async () => {
+      const created = expectOk(await fromGroup());
+      expect(created.created).toBe(true);
+      const contact = (await contacts.findByGroupIdentity({ groupId: GROUP, externalUserId: 'user-4711' })).unwrap();
+      expect(contact.id).toBe(created.contactId);
+      expect(contact.toSnapshot().identities).toEqual([]);
+      expect(expectOk(await fromGroup({ email: 'jane.new@acme.example.com' }))).toEqual({ contactId: created.contactId, companyId: null, created: false });
+    });
+
+    it('is the same contact as the one the product widget made, when they share the address: the group identity is linked to it', async () => {
+      const fromProduct = expectOk(await fromToken());
+      const viaGroup = expectOk(await fromGroup({ externalUserId: 'portal-user' }));
+      expect(viaGroup).toEqual({ contactId: fromProduct.contactId, companyId: null, created: false });
+      const contact = (await contacts.findById(fromProduct.contactId)).unwrap();
+      expect(contact.hasGroupIdentity({ groupId: GROUP, externalUserId: 'portal-user' })).toBe(true);
+      expect(contact.hasIdentity({ productId: PRODUCT, externalUserId: 'user-4711' })).toBe(true);
+    });
+
+    it('finds the company by the domain of the address, as for a product', async () => {
+      const companyId = await aCompany('Acme', 'acme.example.com');
+      expect(expectOk(await fromGroup()).companyId).toBe(companyId);
+    });
+
+    it('accepts any spelling of the group id and refuses one that is not an id', async () => {
+      const created = expectOk(await fromGroup({ groupId: GROUP.toUpperCase() }));
+      expect((await contacts.findByGroupIdentity({ groupId: GROUP, externalUserId: 'user-4711' })).unwrap().id).toBe(created.contactId);
+      expect(expectErr(await fromGroup({ groupId: 'portal' }), InvalidContactDataError).field).toBe('identity');
     });
   });
 

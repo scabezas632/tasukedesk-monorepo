@@ -46,6 +46,12 @@ describe('openTicketRequestSchema (POST /v1/tickets: a customer through the widg
     expect(openTicketRequestSchema.parse({ body: 'x', externalId: 'sub-17', topicId: ID })).toEqual({ body: 'x', externalId: 'sub-17', topicId: ID });
   });
 
+  // ADR-0116 §9: a group's widget names the alias the customer chose; the use case decides who may send one.
+  it('accepts the alias a customer of a group chose, and refuses one that is not an id', () => {
+    expect(openTicketRequestSchema.parse({ body: 'x', aliasId: ID, topicId: ID })).toEqual({ body: 'x', aliasId: ID, topicId: ID });
+    expect(openTicketRequestSchema.safeParse({ body: 'x', aliasId: 'billing' }).success).toBe(false);
+  });
+
   // ADR-0039: the creator may say what the ticket is about. Trimmed and in NFC as the domain keeps it, so 200 characters are 200 characters.
   it('accepts a subject, trimmed and in NFC, and none at all', () => {
     expect(openTicketRequestSchema.parse({ body: 'x', subject: '  Factura duplicada ' }).subject).toBe('Factura duplicada');
@@ -185,6 +191,8 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     discard: null,
     satisfactionSurveySuppressed: false,
     tagIds: [OTHER],
+    groupId: null,
+    aliasLabel: null,
     messages: [{ id: OTHER, visibility: 'INTERNAL', author: { type: 'AGENT', id: ID }, body: 'note', bodyFormat: 'MARKDOWN', createdAt: WHEN, reply: null, attachments: [] }],
   };
 
@@ -255,6 +263,13 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     for (const schema of [customerTicketViewSchema, customerTicketListItemSchema]) expect(Object.keys(schema.shape)).not.toContain('companyTagIds'); // ADR-0091 §4, §6
   });
 
+  // ADR-0116 §8-§9: a ticket that entered through a group carries the label of the alias the customer chose; never the group, the alias or the product.
+  it('carries the alias label of a ticket that entered through a group in the customer\'s list, and nothing else of the way in', () => {
+    const row = { id: ID, number: 'MDA-1', createdAt: WHEN, origin: null, subject: 'No puedo entrar', statusCategory: 'OPEN' };
+    expect(customerTicketListItemSchema.parse({ ...row, aliasLabel: 'Algo no funciona', groupId: OTHER, aliasId: OTHER, productId: OTHER })).toEqual({ ...row, aliasLabel: 'Algo no funciona' });
+    expect(customerTicketListItemSchema.parse(row)).toEqual(row); // a ticket of any other way in: no key
+  });
+
   // ADR-0115 §4: a triage ticket opened by a reply to a ticket of an inactive product links to it, for the agents only (the customer is never told).
   it('lets an agent read the origin of a reply to a ticket of an inactive product, in triage and after it, and never tells the customer', () => {
     expect(agentTicketViewSchema.shape.origin.unwrap().shape.kind.options).toEqual(['FOLLOW_UP', 'SPLIT', 'MOVE', 'INACTIVE_PRODUCT_REPLY']);
@@ -268,6 +283,17 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     for (const tagIds of [undefined, ['Riesgo de churn'], Array.from({ length: 51 }, () => ID)]) {
       expect(agentTicketViewSchema.safeParse({ ...agentView, tagIds }).success).toBe(false);
     }
+  });
+
+  // ADR-0116 §8: the group the ticket entered through and the label of the alias, for agents; `null` for a ticket that did not enter through a group.
+  it('answers an agent the group and the alias label the ticket entered with (or null), and refuses a view without them', () => {
+    const entered = { ...agentView, groupId: OTHER, aliasLabel: 'Algo no funciona' };
+    expect(agentTicketViewSchema.parse(entered)).toMatchObject({ groupId: OTHER, aliasLabel: 'Algo no funciona' });
+    expect(agentTicketViewSchema.parse(agentView)).toMatchObject({ groupId: null, aliasLabel: null });
+    for (const override of [{ groupId: undefined }, { aliasLabel: undefined }, { groupId: 'Portal' }]) {
+      expect(agentTicketViewSchema.safeParse({ ...agentView, ...override }).success).toBe(false);
+    }
+    expect(customerTicketViewSchema.parse({ ...customerView, groupId: OTHER, aliasLabel: 'Algo no funciona' })).not.toHaveProperty('groupId'); // never the customer's
   });
 
   // ADR-0039: the subject the help desk writes is internal (golden rule 2), and the excerpt is a derivation for agents' lists.

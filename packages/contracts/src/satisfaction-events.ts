@@ -23,6 +23,15 @@ const projectionFacts = {
   topicId: v2ProjectionFacts.topicId.optional(),
 };
 
+/**
+ * ADR-0116 §15: the group and the alias the ticket entered through, ids only (never the alias label). Optional under every contract, so the rows written before
+ * groups existed keep parsing; an event that carries them names both, or null for both when the ticket entered through no group.
+ */
+const entryFacts = {
+  groupId: id.nullable().optional(),
+  aliasId: id.nullable().optional(),
+};
+
 export const surveySkipReasonSchema = z.enum([
   'DISABLED',
   'TICKET_DISCARDED',
@@ -72,16 +81,16 @@ const ratedFields = {
  * (ADR-0089 §1). What a consumer parses.
  */
 export const satisfactionEventSchemas = {
-  'satisfaction.survey-sent': z.strictObject({ ...surveySentFields, ...projectionFacts }),
+  'satisfaction.survey-sent': z.strictObject({ ...surveySentFields, ...projectionFacts, ...entryFacts }),
   'satisfaction.survey-skipped': surveySkipped,
-  'satisfaction.rated': z.strictObject({ ...ratedFields, ownerTeamId: id.optional(), ...projectionFacts }),
+  'satisfaction.rated': z.strictObject({ ...ratedFields, ownerTeamId: id.optional(), ...projectionFacts, ...entryFacts }),
 } as const;
 
 /** ADR-0089 §1: the same events as schemaVersion 2 writes them, every projection fact (and the owner team of a rating) required. */
 export const satisfactionEventSchemasV2 = {
-  'satisfaction.survey-sent': z.strictObject({ ...surveySentFields, ...v2ProjectionFacts }),
+  'satisfaction.survey-sent': z.strictObject({ ...surveySentFields, ...v2ProjectionFacts, ...entryFacts }),
   'satisfaction.survey-skipped': surveySkipped,
-  'satisfaction.rated': z.strictObject({ ...ratedFields, ownerTeamId: id, ...v2ProjectionFacts }),
+  'satisfaction.rated': z.strictObject({ ...ratedFields, ownerTeamId: id, ...v2ProjectionFacts, ...entryFacts }),
 } as const satisfies Record<keyof typeof satisfactionEventSchemas, z.ZodType>;
 
 export type SatisfactionEventType = keyof typeof satisfactionEventSchemas;

@@ -90,8 +90,14 @@ internas del ticket ni habla con el cliente.
 | Renombrar un producto | ❌ | ❌ | ✅ | ✅ |
 | Casillas de correo del producto | ❌ | ❌ | ✅ | ✅ |
 | Casilla de correo por defecto (sin producto) | ❌ | ❌ | ❌ | ✅ |
+| Grupos de productos: crearlos, renombrarlos y eliminarlos; sus miembros, su identidad de clientes, sus alias y su apariencia ⁷ | ❌ | ❌ | ❌ | ✅ |
+| Ver los alias de los grupos que apuntan al producto (condición de alias de las reglas, filtros de los informes) | ✅ | ✅ | ✅ | ❌ |
 
 ³ Algunas pantallas de configuración se pueden leer sin rol en el producto; las de trabajo diario no.
+
+⁷ Solo el administrador de la organización, también para ver un grupo: un Administrador del producto no
+ve ni cambia los grupos, aunque su producto sea miembro. Los alias que apuntan a un producto los ve, como
+sus temas, cualquier rol en ese producto.
 
 ### Respuestas rápidas
 
@@ -120,6 +126,8 @@ internas del ticket ni habla con el cliente.
 | Desglose del reporte por persona asignada | ❌ | ✅ | ✅ | ❌ |
 
 ⁵ Cada producto elige el rol mínimo que ve el reporte; por defecto, solo el Administrador del producto.
+
+Los filtros por grupo de productos y por alias no cambian quién ve un reporte: siguen su acceso.
 
 ## Personas e instalación
 

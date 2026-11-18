@@ -1,4 +1,4 @@
-import { hasAtLeast, roleIn } from '../../shared/kernel/actor-ref.js';
+import { hasAtLeast, isGroupContact, roleIn } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
@@ -22,7 +22,8 @@ export type TicketReader = TicketViewer | 'SPECIALIST' | 'PRODUCT_AGENT';
  * the product" looked up now (so it does not change when a product has several), and a role in one product grants nothing in another.
  *
  * - A CONTACT sees the tickets they opened, in the product of their token (the token of one product opens nothing of another), never an internal request
- *   (`INTERNAL`, ADR-0110 §2).
+ *   (`INTERNAL`, ADR-0110 §2). A customer of a group's widget (ADR-0116 §9) sees theirs of every product that is a member of the group now
+ *   (`memberProductIds`, resolved by the use case) and the ones that entered through the group (the ticket's `groupId`).
  *   `companyScope` does not widen it yet: the actor does not carry its company, and looking it up is the next slice's.
  * - An AGENT WORKS a ticket of their product (`viewerOf`) when they belong to its owner team or are `SUPERVISOR` or more, who work every team of it.
  *   A tenant admin without a membership sees nothing. A specialist works on escalations, not on the ticket.
@@ -39,11 +40,15 @@ export const isTriageTicket = (ticket: Ticket): boolean => ticket.productId === 
 export class TicketAccessPolicy {
   viewerOf(actor: ActorRef, ticket: Ticket): Option<TicketViewer> {
     const { productId, ownerTeamId } = ticket;
-    if (productId === null || ownerTeamId === null) return None;
+    if (productId === null || ownerTeamId === null) return None; // only triage: it never carries a group entry (ADR-0116 §8), so this hides no group ticket
     if (actor.type === 'CONTACT') {
       // ADR-0110 §2: an internal request is in no view of a customer, not even of the contact it was opened with; it is "not found" for them.
       if (ticket.source === TicketSource.INTERNAL) return None;
-      return actor.contactId === ticket.contactId && actor.productId === productId ? Some('CONTACT') : None;
+      if (actor.contactId !== ticket.contactId) return None;
+      if (!isGroupContact(actor)) return actor.productId === productId ? Some('CONTACT') : None;
+      // ADR-0116 §9: a group's customer sees their tickets of every product that is a member of the group now, and the ones that entered through the group even
+      // after their product left it (a change of members hides nothing the customer opened through the group).
+      return ticket.entry?.groupId === actor.groupId || (actor.memberProductIds ?? []).includes(productId) ? Some('CONTACT') : None;
     }
     if (actor.type !== 'AGENT') return None;
     const role = roleIn(actor, productId);

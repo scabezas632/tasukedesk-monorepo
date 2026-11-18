@@ -54,7 +54,7 @@ const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs
 /** The collections whose documents belong to a tenant: what `snapshotOf` reads. */
 const TENANT_COLLECTIONS = [
   'agent_identity_providers', 'agents', 'api_keys', 'companies', 'contacts', 'counters', 'messages', 'platform_admin_guard', 'products', 'status_catalogs', 'teams',
-  'tickets', 'topic_trees', 'tag_catalogs', 'workflows', 'outbox', 'audit_entries', 'attachments',
+  'tickets', 'topic_trees', 'tag_catalogs', 'workflows', 'product_groups', 'outbox', 'audit_entries', 'attachments',
   'support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'email_sent_replies', 'email_intake_failures',
   'agent_notifications', 'company_sla_policies', 'company_tags', 'ticket_relations', 'ticket_dependencies', 'common_replies',
   'zendesk_import_connections', 'zendesk_import_setups', 'zendesk_import_runs', 'zendesk_import_items', 'mcp_signing_key_rings', 'mcp_grants',
@@ -109,6 +109,9 @@ export interface Tenant {
   readonly automationRuleId: string;
   readonly statusId: string;
   readonly topicId: string;
+  /** A product group of the tenant (ADR-0116), with the product as its member and one alias to `topicId`, created by the boss (its TENANT_ADMIN). */
+  readonly productGroupId: string;
+  readonly aliasId: string;
   /** A tag of the product (ADR-0091): the ticket has it (`tagIds`), and so has its company (a `company_tags` row, and the ticket's read field `companyTagIds`). */
   readonly tagId: string;
   /** An identity provider the tenant configured (ADR-0046), through which nobody signs in. */
@@ -118,6 +121,8 @@ export interface Tenant {
   readonly refreshToken: string;
   /** The `product-key` and token of the customer who opened the ticket. */
   customer(): Promise<Headers>;
+  /** ADR-0116 §2: the `group-key` and a token the product group signed, for the same person. */
+  groupCustomer(): Promise<Headers>;
   /** A fresh token of the staff identity provider for the boss's identity (the subject is the tenant's own). */
   subjectToken(): Promise<string>;
   /** Texts of this tenant that no answer of the other tenant may ever carry: its ids and its names. */
@@ -173,8 +178,9 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const http = request(app.app.getHttpServer());
       const issuer = `https://auth.${label.toLowerCase()}.example.com`;
       const subject = `staff-subject-of-${label}`;
-      const customerToken = (): Promise<string> =>
-        new SignJWT({ iss: issuer, aud: 'tasuke-contact', sub: `customer-of-${label}`, email: `canary.${label.toLowerCase()}@customer.example.com`, name: `Canary Customer ${label}`, iat: now(), exp: now() + 300 })
+      const groupIssuer = `https://auth.group-${label.toLowerCase()}.example.com`;
+      const customerToken = (iss = issuer): Promise<string> =>
+        new SignJWT({ iss, aud: 'tasuke-contact', sub: `customer-of-${label}`, email: `canary.${label.toLowerCase()}@customer.example.com`, name: `Canary Customer ${label}`, iat: now(), exp: now() + 300 })
           .setProtectedHeader({ alg: 'ES256', kid: key.kid })
           .sign(key.privateKey);
       const subjectToken = (): Promise<string> =>
@@ -220,6 +226,11 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const statusId = await created(http.post(`/v1/products/${ids.productId}/statuses`).set(boss).send({ name: `Canary Status ${label}`, category: 'OPEN' }));
       const topicId = await created(http.post(`/v1/products/${ids.productId}/topics`).set(boss).send({ name: `Canary Topic ${label}` }));
       const tagId = await created(http.post(`/v1/products/${ids.productId}/tags`).set(boss).send({ name: `Canary Tag ${label}` }));
+      const productGroupId = await created(http.post('/v1/product-groups').set(boss).send({ name: `Canary Group ${label}` }));
+      await http.post(`/v1/product-groups/${productGroupId}/members`).set(boss).send({ productId: ids.productId }).expect(204);
+      const aliasId = await created(http.post(`/v1/product-groups/${productGroupId}/aliases`).set(boss).send({ productId: ids.productId, topicId, label: `Canary Alias ${label}` }));
+      await http.put(`/v1/product-groups/${productGroupId}/customer-identity`).set(boss).send({ issuer: groupIssuer, jwksUri: jwks(label) }).expect(204);
+      const groupCustomer = async (): Promise<Headers> => ({ 'group-key': productGroupId, Authorization: `Bearer ${await customerToken(groupIssuer)}` });
       const ticketId = await created(http.post('/v1/tickets').set(await customer()).send({ subject: `Canary Subject ${label}`, body: `Canary body of ${label}` }));
       // The tag on the ticket and on its company, read field included (the dispatchers are stopped: its refresh runs here), so that a filter or a list that ignores the tenant finds them.
       await http.post(`/v1/tickets/${ticketId}/tags`).set(boss).send({ add: [tagId], remove: [] }).expect(200);
@@ -289,18 +300,21 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         automationRuleId,
         statusId,
         topicId,
+        productGroupId,
+        aliasId,
         tagId,
         providerId: ids.providerId,
         mailboxId,
         refreshToken: session.refreshToken,
         customer,
+        groupCustomer,
         subjectToken,
         secrets: [
           ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, mailboxId, `canary-${label.toLowerCase()}@mail.example.com`, companyId, contactId, ticketId, messageId, escalationId, statusId, topicId, tagId,
           relatedTicketId, commonReplyId, cannedResponseId, cannedResponseAttachmentId, signatureAttachmentId, `canary-${label.toLowerCase()}-logo.png`, detachedSignatureAttachmentId, `canary-${label.toLowerCase()}-old-logo.png`, automationRuleId, `Canary Rule ${label}`, `Canary rule note of ${label}`, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
           `Canary reason ${label}`, `Canary summary ${label}`,
           `Canary Product ${label}`, `Canary Help Desk ${label}`, `Canary Boss ${label}`, `Canary Bob ${label}`, `Canary Company ${label}`, `Canary Status ${label}`,
-          `Canary Topic ${label}`, `Canary Tag ${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,
+          `Canary Topic ${label}`, `Canary Tag ${label}`, productGroupId, aliasId, `Canary Group ${label}`, `Canary Alias ${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,
         ],
       };
     };

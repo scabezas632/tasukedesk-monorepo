@@ -57,6 +57,24 @@ export const AttachmentUploaderType = { AGENT: 'AGENT', CONTACT: 'CONTACT' } as 
 export type AttachmentUploaderType = (typeof AttachmentUploaderType)[keyof typeof AttachmentUploaderType];
 
 /** What a file keeps in every state. */
+/** ADR-0111 §1, ADR-0116 §9: a customer's upload, owned by the product of a product's widget or by the group of a group's widget. */
+export type ContactUploadInput = {
+  readonly id: string;
+  readonly contactId: string;
+  readonly filename: string;
+  readonly type: AttachmentType;
+  readonly size: number;
+  readonly sha256: string;
+  readonly scanStatus: ScanStatus;
+  readonly uploadedAt: Date;
+} & ({ readonly productId: string } | { readonly groupId: string });
+
+/** ADR-0111 §1, ADR-0116 §9: whose a customer's upload is: the contact, through the product's widget or the group's. */
+export type CustomerUploadOwner = { readonly contactId: string } & ({ readonly productId: string } | { readonly groupId: string });
+
+/** ADR-0111 §2, ADR-0116 §9: the message a customer's upload joins: on its ticket, by its owner. */
+export type CustomerMessageTarget = { readonly ticketId: string } & CustomerUploadOwner;
+
 interface AttachmentFacts {
   readonly id: string;
   /** The ticket of its message. `null` only for a contact's upload while it is pending (ADR-0111 §1): it is fixed by the ticket that receives the message. */
@@ -67,6 +85,11 @@ interface AttachmentFacts {
   readonly uploaderType?: typeof AttachmentUploaderType.CONTACT;
   /** ADR-0111 §1: the product of the customer's token, for a contact's upload: it is linked only to a message in that product. Absent for every other file. */
   readonly productId?: string;
+  /**
+   * ADR-0116 §9: the group of the customer's widget, for a contact's upload through a group's widget, which names no product (the ticket the message lands on
+   * picks it): it is linked only to a message the contact writes through that group. Absent for every other file, exactly when `productId` is present.
+   */
+  readonly groupId?: string;
   readonly uploadedAt: Date;
   readonly type: AttachmentType;
   readonly size: number;
@@ -161,17 +184,17 @@ export class Attachment {
    * ADR-0111 §1: a customer uploads a file from the widget for a message they are about to write (a new ticket or a reply): stored PENDING, owned by the
    * contact and the product of their token, with no ticket until the message that carries it links it (a reply may land on a follow-up, ADR-0035 §2).
    */
-  static uploadByContact(
-    input: { id: string; contactId: string; productId: string; filename: string; type: AttachmentType; size: number; sha256: string; scanStatus: ScanStatus; uploadedAt: Date },
-    limits: AttachmentLimitsConfig,
-  ): Result<Attachment, InvalidAttachmentError | AttachmentTooLargeError> {
-    if (!isCanonicalUuid(input.productId)) return Err(new InvalidAttachmentError('ID'));
-    // The ticket is fixed when it is linked: the product's id only stands in for it in the checks of an upload.
-    const uploaded = Attachment.upload({ ...input, ticketId: input.productId, agentId: input.contactId }, limits);
+  static uploadByContact(input: ContactUploadInput, limits: AttachmentLimitsConfig): Result<Attachment, InvalidAttachmentError | AttachmentTooLargeError> {
+    const owner = 'groupId' in input ? { groupId: input.groupId } : { productId: input.productId };
+    const ownerId = 'groupId' in owner ? owner.groupId : owner.productId;
+    if (!isCanonicalUuid(ownerId)) return Err(new InvalidAttachmentError('ID'));
+    // The ticket is fixed when it is linked: the id of the product (or of the group) only stands in for it in the checks of an upload.
+    const { id, contactId, filename, type, size, sha256, scanStatus, uploadedAt } = input;
+    const uploaded = Attachment.upload({ id, filename, type, size, sha256, scanStatus, uploadedAt, ticketId: ownerId, agentId: contactId }, limits);
     if (uploaded.isErr()) return uploaded;
     const pending = uploaded.unwrap().state;
     if (pending.state === AttachmentState.EXPIRED) throw new Error('A new upload is never expired');
-    return Ok(new Attachment({ ...pending, ticketId: null, uploaderType: AttachmentUploaderType.CONTACT, productId: input.productId }));
+    return Ok(new Attachment({ ...pending, ticketId: null, uploaderType: AttachmentUploaderType.CONTACT, ...owner }));
   }
 
   /**
@@ -219,6 +242,7 @@ export class Attachment {
     const placed = { ...s, id: into.id, ticketId: into.ticketId, messageId: into.messageId, uploadedAt: new Date(into.copiedAt) };
     delete placed.uploaderType;
     delete placed.productId;
+    delete placed.groupId;
     delete placed.externalId;
     return Ok(new Attachment(copied(placed.state === AttachmentState.EXPIRED ? placed : { ...placed, state: AttachmentState.COPYING })));
   }
@@ -292,9 +316,10 @@ export class Attachment {
    * the file keeps from now on). Only a pending upload of that contact in that product, whose bytes may be sent; anything else is "not available", one answer
    * for all, so that nobody learns whose the file is.
    */
-  linkToCustomerMessage(messageId: string, by: { readonly ticketId: string; readonly contactId: string; readonly productId: string }): Result<void, AttachmentNotAvailableError> {
+  linkToCustomerMessage(messageId: string, by: CustomerMessageTarget): Result<void, AttachmentNotAvailableError> {
     const s = this.state;
-    if (s.state !== AttachmentState.PENDING || this.uploaderType !== AttachmentUploaderType.CONTACT || s.uploadedBy !== by.contactId || s.productId !== by.productId || !this.isAvailable) {
+    const sameWidget = 'groupId' in by ? s.groupId !== undefined && s.groupId === by.groupId : s.productId !== undefined && s.productId === by.productId;
+    if (s.state !== AttachmentState.PENDING || this.uploaderType !== AttachmentUploaderType.CONTACT || s.uploadedBy !== by.contactId || !sameWidget || !this.isAvailable) {
       return Err(new AttachmentNotAvailableError());
     }
     this.state = { ...s, ticketId: by.ticketId, state: AttachmentState.LINKED, messageId };

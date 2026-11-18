@@ -20,11 +20,19 @@ const MAX_PERIOD_MS = MAX_SATISFACTION_REPORT_PERIOD_DAYS * 24 * 60 * 60 * 1000 
 const withinMaxPeriod = (q: { readonly from: string; readonly to: string }): boolean => Date.parse(q.to) - Date.parse(q.from) <= MAX_PERIOD_MS;
 const PERIOD_TOO_LONG_ISSUE = { error: 'validation.period_too_long', path: ['to'] };
 
+const periodFields = { from: instant, to: instant };
+
+/** The period of a product report alone: inclusive `from`, exclusive `to`, at most 366 days (the internal request metrics, ADR-0110 §6, take only this). */
+export const reportPeriodQuerySchema = z.object(periodFields).refine(fromBeforeTo, DATE_RANGE_ISSUE).refine(withinMaxPeriod, PERIOD_TOO_LONG_ISSUE);
+
+/**
+ * ADR-0116 §15: the product reports keep only the tickets that entered through this group, or through this alias of a group (an alias implies its group). Ids only;
+ * both together must both match. Tickets recorded before groups existed have neither.
+ */
+export const reportEntryFilterFields = { groupId: id.optional(), aliasId: id.optional() };
+
 export const satisfactionSurveyMetricsQuerySchema = z
-  .object({
-    from: instant,
-    to: instant,
-  })
+  .object({ ...periodFields, ...reportEntryFilterFields })
   .refine(fromBeforeTo, DATE_RANGE_ISSUE)
   .refine(withinMaxPeriod, PERIOD_TOO_LONG_ISSUE);
 
@@ -65,9 +73,9 @@ export type SatisfactionSurveyBreakdownDimension = z.infer<typeof satisfactionSu
 /** `GET /v1/products/:productId/satisfaction-survey/metrics/breakdown`: the period of the metrics query, with its bounds, and one dimension. */
 export const satisfactionSurveyBreakdownQuerySchema = z
   .object({
-    from: instant,
-    to: instant,
+    ...periodFields,
     dimension: satisfactionSurveyBreakdownDimensionSchema,
+    ...reportEntryFilterFields,
   })
   .refine(fromBeforeTo, DATE_RANGE_ISSUE)
   .refine(withinMaxPeriod, PERIOD_TOO_LONG_ISSUE);

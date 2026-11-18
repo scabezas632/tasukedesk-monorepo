@@ -49,6 +49,8 @@ const agentView: AgentTicketView = {
   discard: null,
   satisfactionSurveySuppressed: false,
   tagIds: [],
+  groupId: null,
+  aliasLabel: null,
   sla: { firstResponse: clock('BREACHED'), resolution: clock('AT_RISK') },
   messages: [
     { id: 'm1', visibility: 'INTERNAL', author: { type: 'AGENT', id: AGENT }, body: `${CANARY} internal note`, bodyFormat: 'PLAIN', createdAt: at, reply: null, attachments: [], email: null },

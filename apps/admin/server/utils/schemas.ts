@@ -386,6 +386,15 @@ export const MAX_UPLOAD_REQUEST_BYTES = 11 * 1024 * 1024;
 export const splitParams = z.object({ id: uuid, messageId: uuid });
 export const replyParams = splitParams;
 export const productParams = z.object({ productId: uuid });
+/** ADR-0116: a product group of the organization, and one product of it. Whether the group and the product exist, and who may change them, are the API's. */
+export const productGroupParams = z.object({ groupId: uuid });
+export const productGroupMemberParams = z.object({ groupId: uuid, productId: uuid });
+export const productGroupMemberBody = z.object({ productId: uuid }).strict();
+/** ADR-0116 §6: an alias of a group, its label (the topic's name when left out), and the whole order of the group's aliases. */
+export const productGroupAliasParams = z.object({ groupId: uuid, aliasId: uuid });
+export const productGroupAliasBody = z.object({ productId: uuid, topicId: uuid, label: configName.optional() }).strict();
+export const productGroupAliasLabelBody = z.object({ label: configName }).strict();
+export const productGroupAliasOrderBody = z.object({ aliasIds: z.array(uuid).max(50) }).strict();
 /** ADR-0107 §15: one colour of a theme of the widget, `#rrggbb` in either case (the API stores it in lower case). */
 const widgetColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const widgetColors = z
@@ -421,11 +430,14 @@ export const MAX_WIDGET_LOGO_BYTES = 256 * 1024;
 export const signatureFileParams = z.object({ productId: uuid, attachmentId: uuid });
 /** `GET /api/products/:productId/satisfaction-survey/metrics`: the period of the CSAT report, two ISO instants (`to` excluded); whether `from` comes first is the API's to judge. */
 export const satisfactionSurveyMetricsQuery = z.object({ from: z.iso.datetime(), to: z.iso.datetime() }).strict();
+/** ADR-0116 §15: the CSAT report, its breakdown and the time in status report also keep only the tickets that entered through a group, or with an alias. Ids; the API judges them. */
+const reportEntryFilters = { groupId: uuid.optional(), aliasId: uuid.optional() };
+export const entryFilteredReportQuery = z.object({ from: z.iso.datetime(), to: z.iso.datetime(), ...reportEntryFilters }).strict();
 
 /** `PUT /v1/products/{productId}/time-in-status-report` (ADR-0114 decision 12): the least role that sees the time in status report. STRICT; the API decides who may set it. */
 export const timeInStatusReportBody = z.object({ minimumRole: z.enum(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']) }).strict();
 /** `GET /api/products/:productId/satisfaction-survey/metrics/breakdown`: the same period and the dimension to break it down by; who may ask for which is the API's to judge. */
-export const satisfactionSurveyBreakdownQuery = z.object({ from: z.iso.datetime(), to: z.iso.datetime(), dimension: z.enum(['assignee', 'ownerTeam', 'topic', 'channel']) }).strict();
+export const satisfactionSurveyBreakdownQuery = z.object({ from: z.iso.datetime(), to: z.iso.datetime(), dimension: z.enum(['assignee', 'ownerTeam', 'topic', 'channel']), ...reportEntryFilters }).strict();
 export const workflowParams = z.object({ productId: uuid, number: z.string().regex(/^[1-9][0-9]{0,15}$/).refine((value) => Number.isSafeInteger(Number(value))) });
 
 /** A quick reply of a configuration page (ADR-0080): its id, and one of its own files. */
@@ -590,3 +602,6 @@ export const zendeskItemListQuery = z
   .object({ ...page, outcome: z.enum(ZENDESK_ITEM_OUTCOMES).optional(), reason: z.string().max(64).regex(/^[a-z][a-z0-9_]*$/).optional() })
   .strict();
 export const zendeskReportQuery = z.object({ format: z.enum(['json', 'csv']).optional() }).strict();
+
+/** `GET /api/ticket-move-targets` (ADR-0116 §13): the group a ticket entered through, so only the products of that group come back. STRICT. */
+export const ticketMoveTargetsQuery = z.object({ groupId: uuid.optional() }).strict();

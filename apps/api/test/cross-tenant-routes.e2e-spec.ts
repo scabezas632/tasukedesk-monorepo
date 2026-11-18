@@ -26,7 +26,7 @@ import type { Headers, Tenant } from './support/two-tenant-world.js';
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 /** Who of tenant A sends a probe: the attacker (A's platform admin, with B's product and help desk forged into storage), A's service key, A's customer, or nobody. */
-type Caller = 'attacker' | 'service' | 'customer' | 'anonymous';
+type Caller = 'attacker' | 'service' | 'customer' | 'groupCustomer' | 'anonymous';
 
 interface Probe {
   readonly as: Caller;
@@ -269,7 +269,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/public/satisfaction-surveys/{token}': () => [probe('anonymous', 'GET', '/v1/public/satisfaction-surveys/not-a-valid-token', 200)],
   'POST /v1/public/satisfaction-surveys/{token}': () => [probe('anonymous', 'POST', '/v1/public/satisfaction-surveys/not-a-valid-token', 200, { rating: 1 })],
   // The caller's own views.
-  'GET /v1/me': () => [ownRows(probe('attacker', 'GET', '/v1/me', 200)), probe('customer', 'GET', '/v1/me', 200)],
+  'GET /v1/me': () => [ownRows(probe('attacker', 'GET', '/v1/me', 200)), probe('customer', 'GET', '/v1/me', 200), probe('groupCustomer', 'GET', '/v1/me', 200)], // ADR-0116 §9: A's group
   // ADR-0102 §8: the agent's own profile acts on the caller's own agent only; B's agents are named by the avatar routes, and are not found from A.
   'GET /v1/me/profile': () => [probe('attacker', 'GET', '/v1/me/profile', 200)],
   'PUT /v1/me/avatar': () => [probe('attacker', 'PUT', '/v1/me/avatar', 422)], // no file: INVALID_AVATAR_IMAGE
@@ -281,10 +281,12 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/me/identities/link/callback': () => [probe('attacker', 'POST', '/v1/me/identities/link/callback', 422, { state: 'b-state', code: 'b-code' })],
   'GET /v1/agents/{id}/avatar': (_, b) => [probe('attacker', 'GET', `/v1/agents/${b.bossId}/avatar?size=64&v=1`, NOT_FOUND)],
   'DELETE /v1/agents/{id}/avatar': (_, b) => [probe('attacker', 'DELETE', `/v1/agents/${b.bossId}/avatar`, NOT_FOUND, { reason: 'OTHER' })],
-  'GET /v1/me/tickets': () => [probe('customer', 'GET', '/v1/me/tickets', 200)],
+  'GET /v1/me/tickets': () => [probe('customer', 'GET', '/v1/me/tickets', 200), probe('groupCustomer', 'GET', '/v1/me/tickets', 200)], // ADR-0116 §9: A's group lists A's tickets only
   'GET /v1/me/topics': () => [probe('customer', 'GET', '/v1/me/topics', 200)],
+  // ADR-0116 §9: A's group answers its own aliases only; a product's widget is the generic 401.
+  'GET /v1/me/aliases': () => [probe('groupCustomer', 'GET', '/v1/me/aliases', 200), probe('customer', 'GET', '/v1/me/aliases', 401)],
   // ADR-0111 §1: a customer's pending upload is their own, in their product; a request without a file stores nothing anywhere (INVALID_ATTACHMENT).
-  'POST /v1/me/attachments': () => [probe('customer', 'POST', '/v1/me/attachments', 422, {})],
+  'POST /v1/me/attachments': () => [probe('customer', 'POST', '/v1/me/attachments', 422, {}), probe('groupCustomer', 'POST', '/v1/me/attachments', 422, {})],
   // ADR-0107 §18: public by the product-key: A's customer headers name A's product, whose appearance it reads; without a key nothing is found.
   'GET /v1/widget/appearance': () => [probe('customer', 'GET', '/v1/widget/appearance', 200), probe('anonymous', 'GET', '/v1/widget/appearance', NOT_FOUND)],
   // ADR-0107 §21: public by the product in the path; a reference that is not the product's current logo is the same 404, B's product included.
@@ -394,6 +396,48 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'GET', `/v1/products/${b.productId}/internal-request-metrics?from=2026-01-01T00:00:00.000Z&to=2026-02-01T00:00:00.000Z`, NOT_FOUND),
   ],
   'PUT /v1/products/{productId}/widget-appearance': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/widget-appearance`, NOT_FOUND, { radius: 4 })],
+  // ADR-0116: B's product groups are not found in A; A's own group never takes B's product or topic (from A's side they name nothing).
+  'GET /v1/product-groups': () => [probe('attacker', 'GET', '/v1/product-groups', 200)],
+  'POST /v1/product-groups': () => [probe('attacker', 'POST', '/v1/product-groups', 201, { name: 'Alpha Group Two' })],
+  'GET /v1/product-groups/{groupId}': (_, b) => [probe('attacker', 'GET', `/v1/product-groups/${b.productGroupId}`, NOT_FOUND)],
+  'PUT /v1/product-groups/{groupId}/name': (_, b) => [probe('attacker', 'PUT', `/v1/product-groups/${b.productGroupId}/name`, NOT_FOUND, { name: 'Hijack' })],
+  'DELETE /v1/product-groups/{groupId}': (_, b) => [probe('attacker', 'DELETE', `/v1/product-groups/${b.productGroupId}`, NOT_FOUND)],
+  'PUT /v1/product-groups/{groupId}/customer-identity': (_, b) => [
+    probe('attacker', 'PUT', `/v1/product-groups/${b.productGroupId}/customer-identity`, NOT_FOUND, { issuer: 'https://hijack.example.com', jwksUri: 'https://hijack.example.com/jwks.json' }),
+  ],
+  'POST /v1/product-groups/{groupId}/members': (a, b) => [
+    probe('attacker', 'POST', `/v1/product-groups/${b.productGroupId}/members`, NOT_FOUND, { productId: a.productId }),
+    probe('attacker', 'POST', `/v1/product-groups/${a.productGroupId}/members`, NOT_FOUND, { productId: b.productId }),
+  ],
+  'DELETE /v1/product-groups/{groupId}/members/{productId}': (a, b) => [
+    probe('attacker', 'DELETE', `/v1/product-groups/${b.productGroupId}/members/${b.productId}`, NOT_FOUND),
+    probe('attacker', 'DELETE', `/v1/product-groups/${a.productGroupId}/members/${b.productId}`, NOT_FOUND),
+  ],
+  'POST /v1/product-groups/{groupId}/aliases': (a, b) => [
+    probe('attacker', 'POST', `/v1/product-groups/${b.productGroupId}/aliases`, NOT_FOUND, { productId: b.productId, topicId: b.topicId }),
+    probe('attacker', 'POST', `/v1/product-groups/${a.productGroupId}/aliases`, UNKNOWN_REFERENCE, { productId: b.productId, topicId: b.topicId }),
+    probe('attacker', 'POST', `/v1/product-groups/${a.productGroupId}/aliases`, UNKNOWN_REFERENCE, { productId: a.productId, topicId: b.topicId }),
+  ],
+  'PUT /v1/product-groups/{groupId}/aliases/order': (a, b) => [
+    probe('attacker', 'PUT', `/v1/product-groups/${b.productGroupId}/aliases/order`, NOT_FOUND, { aliasIds: [b.aliasId] }),
+    // An order of A's group with B's alias is not every alias of A's group exactly once: 422, and neither group changes
+    probe('attacker', 'PUT', `/v1/product-groups/${a.productGroupId}/aliases/order`, UNKNOWN_REFERENCE, { aliasIds: [b.aliasId] }),
+    probe('attacker', 'PUT', `/v1/product-groups/${a.productGroupId}/aliases/order`, UNKNOWN_REFERENCE, { aliasIds: [a.aliasId, b.aliasId] }),
+  ],
+  'PUT /v1/product-groups/{groupId}/aliases/{aliasId}/label': (a, b) => [
+    probe('attacker', 'PUT', `/v1/product-groups/${b.productGroupId}/aliases/${b.aliasId}/label`, NOT_FOUND, { label: 'Hijack' }),
+    probe('attacker', 'PUT', `/v1/product-groups/${a.productGroupId}/aliases/${b.aliasId}/label`, NOT_FOUND, { label: 'Hijack' }),
+  ],
+  'DELETE /v1/product-groups/{groupId}/aliases/{aliasId}': (a, b) => [
+    probe('attacker', 'DELETE', `/v1/product-groups/${b.productGroupId}/aliases/${b.aliasId}`, NOT_FOUND),
+    probe('attacker', 'DELETE', `/v1/product-groups/${a.productGroupId}/aliases/${b.aliasId}`, NOT_FOUND),
+  ],
+  'GET /v1/product-groups/{groupId}/widget-appearance': (_, b) => [probe('attacker', 'GET', `/v1/product-groups/${b.productGroupId}/widget-appearance`, NOT_FOUND)],
+  'PUT /v1/product-groups/{groupId}/widget-appearance': (_, b) => [probe('attacker', 'PUT', `/v1/product-groups/${b.productGroupId}/widget-appearance`, NOT_FOUND, { radius: 4 })],
+  'GET /v1/product-groups/{groupId}/topics': (_, b) => [probe('attacker', 'GET', `/v1/product-groups/${b.productGroupId}/topics`, NOT_FOUND)],
+  'PUT /v1/product-groups/{groupId}/widget-appearance/logos/{theme}': (_, b) => [probe('attacker', 'PUT', `/v1/product-groups/${b.productGroupId}/widget-appearance/logos/light`, NOT_FOUND)],
+  'DELETE /v1/product-groups/{groupId}/widget-appearance/logos/{theme}': (_, b) => [probe('attacker', 'DELETE', `/v1/product-groups/${b.productGroupId}/widget-appearance/logos/light`, NOT_FOUND)],
+  'GET /v1/product-groups/{groupId}/widget-appearance/logos/{theme}': (_, b) => [probe('attacker', 'GET', `/v1/product-groups/${b.productGroupId}/widget-appearance/logos/light`, NOT_FOUND)],
   // ADR-0107 §21: B's product is not found before any upload is decoded.
   'PUT /v1/products/{productId}/widget-appearance/logos/{theme}': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/widget-appearance/logos/light`, NOT_FOUND)],
   'DELETE /v1/products/{productId}/widget-appearance/logos/{theme}': (_, b) => [probe('attacker', 'DELETE', `/v1/products/${b.productId}/widget-appearance/logos/light`, NOT_FOUND)],
@@ -461,6 +505,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/products/{productId}/topics': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/topics`, 200)],
   'POST /v1/products/{productId}/topics': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/topics`, NOT_FOUND, { name: 'Hijack' })],
   'GET /v1/products/{productId}/tags': (_, b) => [answering(probe('attacker', 'GET', `/v1/products/${b.productId}/tags`, 200), { items: [] })],
+  'GET /v1/products/{productId}/aliases': (_, b) => [answering(probe('attacker', 'GET', `/v1/products/${b.productId}/aliases`, 200), { items: [] })],
   'POST /v1/products/{productId}/tags': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/tags`, NOT_FOUND, { name: 'Hijack' })],
   'GET /v1/products/{productId}/company-tags': (_, b) => [answering(probe('attacker', 'GET', `/v1/products/${b.productId}/company-tags`, 200), { items: [], nextCursor: null })],
   'PUT /v1/products/{productId}/company-tags/{companyId}': (a, b) => [
@@ -519,7 +564,12 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/mcp-clients': () => [probe('attacker', 'GET', '/v1/mcp-clients', 200)],
   'POST /v1/mcp-signing-keys/rotation': () => [probe('attacker', 'POST', '/v1/mcp-signing-keys/rotation', 409)],
   'PUT /v1/mcp-clients': () => [probe('attacker', 'PUT', '/v1/mcp-clients', 200, { clients: [] })],
-  'POST /v1/tickets': (_, b) => [probe('service', 'POST', '/v1/tickets', 422, { body: 'Alpha body', requester: { email: 'alpha@customer.example.com' }, topicId: b.topicId })],
+  'POST /v1/tickets': (a, b) => [
+    probe('service', 'POST', '/v1/tickets', 422, { body: 'Alpha body', requester: { email: 'alpha@customer.example.com' }, topicId: b.topicId }),
+    // ADR-0116 §9: B's alias is no alias of A's group, and B's topic is outside the subtree of A's alias.
+    probe('groupCustomer', 'POST', '/v1/tickets', 422, { body: 'Alpha body', aliasId: b.aliasId }),
+    probe('groupCustomer', 'POST', '/v1/tickets', 422, { body: 'Alpha body', aliasId: a.aliasId, topicId: b.topicId }),
+  ],
   // Escalations (ADR-0055): B's escalation and B's ticket are not there for A; B's team is no target of A's ticket, and its queue is nobody's of A.
   'POST /v1/tickets/{id}/escalations': (a, b) => [
     probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/escalations`, NOT_FOUND, { teamId: b.specialistsId, reason: 'Hijack', summary: 'Hijack' }),
@@ -539,7 +589,11 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/escalations/{id}/notes': (_, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/notes`, NOT_FOUND, { body: 'Hijack' })],
   'POST /v1/escalations/{id}/tickets': (a, b) => [probe('attacker', 'POST', `/v1/escalations/${b.escalationId}/tickets`, NOT_FOUND, { ticketId: a.ticketId })],
   'DELETE /v1/escalations/{id}/tickets/{ticketId}': (_, b) => [probe('attacker', 'DELETE', `/v1/escalations/${b.escalationId}/tickets/${b.ticketId}`, NOT_FOUND)],
-  'GET /v1/tickets/{id}': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}`, NOT_FOUND), probe('customer', 'GET', `/v1/tickets/${b.ticketId}`, NOT_FOUND)],
+  'GET /v1/tickets/{id}': (_, b) => [
+    probe('attacker', 'GET', `/v1/tickets/${b.ticketId}`, NOT_FOUND),
+    probe('customer', 'GET', `/v1/tickets/${b.ticketId}`, NOT_FOUND),
+    probe('groupCustomer', 'GET', `/v1/tickets/${b.ticketId}`, NOT_FOUND), // ADR-0116 §9: B's ticket is in no group of A
+  ],
   // ADR-0067 §7: the history of B's ticket is B's; the attacker's forged role in B's product never reaches it.
   'GET /v1/tickets/{id}/activity': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/activity`, NOT_FOUND)],
   'GET /v1/tickets/{ticketId}/time-in-status': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/time-in-status`, NOT_FOUND)],
@@ -553,7 +607,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   ],
   'GET /v1/tickets/{id}/customer-open-tickets': (_, b) => [probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/customer-open-tickets`, NOT_FOUND)],
   'POST /v1/tickets/{id}/discard': (_, b) => [probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/discard`, NOT_FOUND, { reason: 'SPAM' })],
-  'POST /v1/tickets/{id}/messages': (_, b) => [probe('customer', 'POST', `/v1/tickets/${b.ticketId}/messages`, NOT_FOUND, { body: 'Hijack' })],
+  'POST /v1/tickets/{id}/messages': (_, b) => [probe('customer', 'POST', `/v1/tickets/${b.ticketId}/messages`, NOT_FOUND, { body: 'Hijack' }), probe('groupCustomer', 'POST', `/v1/tickets/${b.ticketId}/messages`, NOT_FOUND, { body: 'Hijack' })],
   // ADR-0095: B's ticket names nothing in A, and B's product is no destination of A (the problem never repeats its id).
   'POST /v1/tickets/{id}/product-move': (a, b) => [
     probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/product-move`, NOT_FOUND, { productId: a.productId, reason: 'Hijack' }),
@@ -567,6 +621,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/tickets/{id}/attachments/{attachmentId}': (a, b) => [
     probe('attacker', 'GET', `/v1/tickets/${b.ticketId}/attachments/${b.messageId}`, NOT_FOUND),
     probe('customer', 'GET', `/v1/tickets/${b.ticketId}/attachments/${b.messageId}`, NOT_FOUND),
+    probe('groupCustomer', 'GET', `/v1/tickets/${b.ticketId}/attachments/${b.messageId}`, NOT_FOUND),
     probe('attacker', 'GET', `/v1/tickets/${a.ticketId}/attachments/${b.messageId}`, NOT_FOUND),
   ],
   'POST /v1/tickets/{id}/attachments': (_, b) => [probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/attachments`, NOT_FOUND, {})],
@@ -817,6 +872,8 @@ describe.each<[string, WorldLocation]>([
         return a.service;
       case 'customer':
         return a.customer();
+      case 'groupCustomer':
+        return a.groupCustomer();
       case 'anonymous':
         return {};
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasAtLeast, isScope, isTenantAdmin, roleIn, SCOPES } from '../actor-ref.js';
+import { hasAtLeast, isGroupContact, isScope, isTenantAdmin, roleIn, SCOPES } from '../actor-ref.js';
 import type { ActorRef, ProductRole } from '../actor-ref.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
@@ -88,5 +88,20 @@ describe('API key scopes (a closed set)', () => {
 
   it.each([['tickets:read', true], ['analytics:read', true], ['tickets:delete', false], ['*', false], ['', false], ['Tickets:Read', false]])('isScope(%j) is %s', (value, expected) => {
     expect(isScope(value)).toBe(expected);
+  });
+});
+
+// ADR-0116 §2: a customer actor is scoped to the product of its widget or to the group of its widget, never both.
+describe('isGroupContact', () => {
+  const base = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: 'contact-1', companyScope: false } as const;
+
+  it('tells a customer of a group from a customer of a product', () => {
+    expect(isGroupContact({ ...base, groupId: 'group-1' })).toBe(true);
+    expect(isGroupContact({ ...base, productId: 'product-1' })).toBe(false);
+  });
+
+  it('narrows the actor so the product is only read for a customer of a product', () => {
+    const scopeOf = (actor: Extract<ActorRef, { type: 'CONTACT' }>): string => (isGroupContact(actor) ? `group ${actor.groupId}` : `product ${actor.productId}`);
+    expect([scopeOf({ ...base, groupId: 'group-1' }), scopeOf({ ...base, productId: 'product-1' })]).toEqual(['group group-1', 'product product-1']);
   });
 });

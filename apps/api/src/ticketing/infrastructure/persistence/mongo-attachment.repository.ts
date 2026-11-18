@@ -21,6 +21,7 @@ function snapshotOf(doc: AttachmentDoc): AttachmentSnapshot {
     messageId: doc.messageId === null || doc.messageId === undefined ? null : fromBinary(doc.messageId),
     ...(doc.uploaderType === AttachmentUploaderType.CONTACT ? { uploaderType: AttachmentUploaderType.CONTACT } : {}),
     ...(doc.productId === undefined || doc.productId === null ? {} : { productId: fromBinary(doc.productId) }),
+    ...(doc.groupId === undefined || doc.groupId === null ? {} : { groupId: fromBinary(doc.groupId) }),
     ...(doc.derived === true ? { derived: true } : {}),
     ...(typeof doc.externalId === 'string' ? { externalId: doc.externalId } : {}),
   };
@@ -59,6 +60,7 @@ export class MongoAttachmentRepository implements AttachmentRepository {
         uploadedBy: toBinary(s.uploadedBy),
         ...(s.uploaderType === undefined ? {} : { uploaderType: s.uploaderType }),
         ...(s.productId === undefined ? {} : { productId: toBinary(s.productId) }),
+        ...(s.groupId === undefined ? {} : { groupId: toBinary(s.groupId) }),
         uploadedAt: s.uploadedAt,
         type: s.type,
         size: s.size,

@@ -36,6 +36,8 @@ export class RepositoryTicketSurveyContextReader implements TicketSurveyContextR
         companyId: null, // a discarded ticket is skipped before the exclusion list is read
         ownerTeamId: snapshot.ownerTeamId,
         topicId: snapshot.topicId,
+        groupId: snapshot.groupId,
+        aliasId: snapshot.aliasId,
         assigneeId: snapshot.assigneeId,
         source: snapshot.source,
         resolutionCycle: snapshot.resolutionCycle,
@@ -60,6 +62,8 @@ export class RepositoryTicketSurveyContextReader implements TicketSurveyContextR
       companyId: await this.companyOf(snapshot.contactId),
       ownerTeamId: snapshot.ownerTeamId,
       topicId: snapshot.topicId,
+      groupId: snapshot.groupId,
+      aliasId: snapshot.aliasId,
       assigneeId: snapshot.assigneeId,
       source: snapshot.source,
       resolutionCycle: snapshot.resolutionCycle,

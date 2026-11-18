@@ -7,6 +7,7 @@ import type {
   CsatSurveySent,
   CsatSurveyTally,
 } from '../../src/analytics/application/ports/csat-survey-fact.store.js';
+import type { ReportEntryFilter } from '../../src/analytics/application/ports/report-entry-filter.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { TenantRows } from './tenant-rows.js';
 
@@ -26,6 +27,8 @@ const merged = (current: CsatSurveyFact | undefined, facts: CsatSurveyFacts): Cs
   scale: null,
   source: null,
   topicId: null,
+  groupId: null,
+  aliasId: null,
   ...current,
   surveyId: facts.surveyId,
   productId: facts.productId,
@@ -36,7 +39,14 @@ const merged = (current: CsatSurveyFact | undefined, facts: CsatSurveyFacts): Cs
   ...(facts.scale === undefined ? {} : { scale: facts.scale }),
   ...(facts.source === undefined ? {} : { source: facts.source }),
   ...(facts.topicId === undefined ? {} : { topicId: facts.topicId }),
+  ...(facts.groupId === undefined ? {} : { groupId: facts.groupId }),
+  ...(facts.aliasId === undefined ? {} : { aliasId: facts.aliasId }),
 });
+
+/** ADR-0116 §15: the row entered through the filter's group and/or alias; an id that is not canonical matches nothing. */
+const matches = (row: CsatSurveyFact, filter: ReportEntryFilter): boolean =>
+  (filter.groupId === undefined || (canonicalUuid(filter.groupId) !== undefined && row.groupId === canonicalUuid(filter.groupId))) &&
+  (filter.aliasId === undefined || (canonicalUuid(filter.aliasId) !== undefined && row.aliasId === canonicalUuid(filter.aliasId)));
 
 /** Same contract as `MongoCsatSurveyFactStore`: one row per survey, per tenant. */
 export class InMemoryCsatSurveyFactStore implements CsatSurveyFactStore {
@@ -59,15 +69,15 @@ export class InMemoryCsatSurveyFactStore implements CsatSurveyFactStore {
     return Promise.resolve();
   }
 
-  listSentBetween(productId: string, from: Date, to: Date): Promise<readonly CsatSurveyFact[]> {
+  listSentBetween(productId: string, from: Date, to: Date, filter: ReportEntryFilter = {}): Promise<readonly CsatSurveyFact[]> {
     const product = canonicalUuid(productId);
     if (product === undefined) return Promise.resolve([]);
-    return Promise.resolve(this.rows.values().filter((row) => row.productId === product && row.sentAt !== null && row.sentAt >= from && row.sentAt < to));
+    return Promise.resolve(this.rows.values().filter((row) => row.productId === product && row.sentAt !== null && row.sentAt >= from && row.sentAt < to && matches(row, filter)));
   }
 
-  async tallySentBetween(productId: string, from: Date, to: Date, dimension: CsatBreakdownDimension): Promise<readonly CsatSurveyTally[]> {
+  async tallySentBetween(productId: string, from: Date, to: Date, dimension: CsatBreakdownDimension, filter: ReportEntryFilter = {}): Promise<readonly CsatSurveyTally[]> {
     const tallies = new Map<string, CsatSurveyTally>();
-    for (const row of await this.listSentBetween(productId, from, to)) {
+    for (const row of await this.listSentBetween(productId, from, to, filter)) {
       const tally = { key: KEY_OF[dimension](row), scale: row.scale, rating: row.ratedAt === null ? null : row.rating, count: 1 };
       const id = JSON.stringify([tally.key, tally.scale, tally.rating]);
       const known = tallies.get(id);

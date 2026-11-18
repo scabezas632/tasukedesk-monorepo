@@ -16,6 +16,7 @@ import {
 import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryCommonReplyRepository } from '../../../../test/in-memory/in-memory-common-reply.repository.js';
 import { InMemoryEmailConversationRepository } from '../../../../test/in-memory/in-memory-email-conversation.repository.js';
+import { InMemoryGroupMembershipDirectory } from '../../../../test/in-memory/in-memory-group-membership.directory.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
@@ -38,6 +39,7 @@ import { TicketNumber } from '../../domain/ticket-number.js';
 import {
   InvalidTicketDataError,
   ProductNotAcceptingTicketsError,
+  ProductNotInTicketGroupError,
   TicketAlreadyExistsError,
   TicketMoveNotAllowedError,
   TicketNotFoundError,
@@ -68,6 +70,9 @@ const MAILBOX = '00000000-0000-7000-8000-0000000000f8';
 const FILE = '00000000-0000-7000-8000-0000000000fa';
 const NOTE_FILE = '00000000-0000-7000-8000-0000000000fb';
 const REASON = 'Wrong product: this is a billing case for Jane Doe';
+const GROUP = '00000000-0000-7000-8000-0000000000d1';
+const OTHER_GROUP = '00000000-0000-7000-8000-0000000000d2';
+const ALIAS = '00000000-0000-7000-8000-0000000000d3';
 
 const agent = (agentId: string, role: ProductRole | null, teamIds: readonly string[], productId = FROM_PRODUCT): ActorRef => ({
   type: 'AGENT',
@@ -98,6 +103,7 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
   let numbers: InMemoryTicketNumberSequence;
   let scheduler: InMemoryScheduler;
   let slaTerms: FakeSlaTermsDirectory;
+  let groups: InMemoryGroupMembershipDirectory;
   let move: MoveTicketToProduct;
   let originId: string;
   let question: Message; // the opening message: PUBLIC, the customer's, with a file
@@ -130,6 +136,7 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
     numbers = new InMemoryTicketNumberSequence();
     scheduler = new InMemoryScheduler(ids);
     slaTerms = new FakeSlaTermsDirectory();
+    groups = new InMemoryGroupMembershipDirectory();
     move = new MoveTicketToProduct({
       tickets,
       messages,
@@ -147,6 +154,7 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
       unitOfWork: new InMemoryUnitOfWork(),
       contexts,
       sla: slaKeeper(slaTerms),
+      groups,
     });
 
     const ctx = contexts.create({ actor: customer });
@@ -646,6 +654,45 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
       expect(JSON.stringify(view)).not.toMatch(/copiedFrom|copying|origin|movedTo|ABC-77/);
       expect(view.messages.flatMap((message) => message.attachments)).toEqual([]);
       expect(view.messages.map((message) => message.body)).toEqual(['My invoice of October is wrong', 'We are looking into it', 'Any news? Call me on +56 9 8765 4321']);
+    });
+  });
+
+  describe('a ticket that entered through a product group (ADR-0116 §13)', () => {
+    const entry = { groupId: GROUP, aliasId: ALIAS, aliasLabel: 'Facturación' };
+
+    it('moves to a product that is a member of the ticket\'s group now, and the new ticket inherits the group, the alias and its label', async () => {
+      groups.add(GROUP, FROM_PRODUCT, TO_PRODUCT);
+      await putOrigin(entry);
+      const { ticketId } = expectOk(await run());
+      expect((await ticket(ticketId)).entry).toEqual(entry);
+      expect((await ticket(originId)).entry).toEqual(entry);
+    });
+
+    it.each([
+      ['a product outside every group', () => groups.add(GROUP, FROM_PRODUCT)],
+      ['a member of another group of the origin\'s product only', () => { groups.add(GROUP, FROM_PRODUCT); groups.add(OTHER_GROUP, FROM_PRODUCT, TO_PRODUCT); }],
+      ['a product that left the group', () => { groups.add(GROUP, FROM_PRODUCT, TO_PRODUCT); groups.remove(GROUP, TO_PRODUCT); }],
+    ])('refuses %s with PRODUCT_NOT_IN_TICKET_GROUP, writing nothing and spending no number', async (_, arrange) => {
+      arrange();
+      await putOrigin(entry);
+      const refused = expectErr(await run(), ProductNotInTicketGroupError);
+      expect(refused.message).not.toContain(TO_PRODUCT);
+      await nothingWritten();
+      expect((await ticket(originId)).entry).toEqual(entry); // it keeps its group
+      groups.add(GROUP, TO_PRODUCT);
+      expect(expectOk(await run()).number).toBe('IBU-1');
+    });
+
+    it('answers 404 and 403 first: whoever does not see the ticket, or may not move it, learns nothing of its group', async () => {
+      await putOrigin(entry);
+      expectErr(await run({ actor: agent(LINUS, 'AGENT', [], TO_PRODUCT) }), TicketNotFoundError);
+      expectErr(await run({ actor: agent(GRACE, 'SUPERVISOR', []) }), TicketMoveNotAllowedError);
+      expect(groups.asked).toEqual([]);
+    });
+
+    it('asks no group for a ticket that did not enter through one: it moves as today', async () => {
+      expectOk(await run());
+      expect(groups.asked).toEqual([]);
     });
   });
 });

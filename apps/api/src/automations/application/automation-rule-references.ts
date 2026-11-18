@@ -1,7 +1,9 @@
+import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import {
   AutomationRuleAgentUnavailableError,
+  AutomationRuleAliasUnavailableError,
   AutomationRuleQuickReplyUnavailableError,
   AutomationRuleStatusUnavailableError,
   AutomationRuleTagUnavailableError,
@@ -20,7 +22,8 @@ export type AutomationReferenceError =
   | AutomationRuleAgentUnavailableError
   | AutomationRuleTeamUnavailableError
   | AutomationRuleQuickReplyUnavailableError
-  | AutomationRuleTagUnavailableError;
+  | AutomationRuleTagUnavailableError
+  | AutomationRuleAliasUnavailableError;
 
 interface ReferenceDirectories {
   readonly products: AutomationProductDirectory;
@@ -38,7 +41,8 @@ type Reference =
   | { readonly kind: 'AGENT'; readonly id: string; readonly part: AutomationRuleReferencePart }
   | { readonly kind: 'TEAM'; readonly id: string; readonly part: AutomationRuleReferencePart }
   | { readonly kind: 'QUICK_REPLY'; readonly id: string; readonly part: AutomationRuleReferencePart }
-  | { readonly kind: 'TAG'; readonly id: string; readonly part: AutomationRuleReferencePart; readonly mustBeActive: boolean };
+  | { readonly kind: 'TAG'; readonly id: string; readonly part: AutomationRuleReferencePart; readonly mustBeActive: boolean }
+  | { readonly kind: 'ALIAS'; readonly id: string; readonly part: AutomationRuleReferencePart };
 
 function conditionReferences(condition: AutomationCondition): Reference[] {
   if (condition.value === null) return []; // "none": nothing to look up
@@ -54,6 +58,8 @@ function conditionReferences(condition: AutomationCondition): Reference[] {
     case 'TICKET_TAG':
     case 'COMPANY_TAG':
       return [{ kind: 'TAG', id: condition.value, part: 'conditions', mustBeActive: false }];
+    case 'ALIAS':
+      return [{ kind: 'ALIAS', id: condition.value, part: 'conditions' }];
     default:
       // A company is the organization's, not the product's (ADR-0041): a rule on one the organization no longer has simply matches no ticket.
       return [];
@@ -109,6 +115,8 @@ async function check(directories: ReferenceDirectories, productId: string, refer
       const usable = tag.isSome() && (!reference.mustBeActive || tag.unwrap().active);
       return usable ? Ok(undefined) : Err(new AutomationRuleTagUnavailableError(reference.part));
     }
+    case 'ALIAS':
+      return (await directories.products.isAliasOf(productId, reference.id)) ? Ok(undefined) : Err(new AutomationRuleAliasUnavailableError(reference.part));
     case 'QUICK_REPLY':
       return (await directories.quickReplies.isProductReplyOf(productId, reference.id)) ? Ok(undefined) : Err(new AutomationRuleQuickReplyUnavailableError(reference.part));
   }
@@ -124,4 +132,17 @@ export async function checkReferences(directories: ReferenceDirectories, rule: A
     if (checked.isErr()) return checked;
   }
   return Ok(undefined);
+}
+
+/**
+ * ADR-0116 §14: the check above runs outside the unit of work that saves the rule, so a group alias it found may be removed before the rule is stored, and that
+ * removal would not see the rule to pause it. Inside that unit of work, the aliases the rule names are checked again and held (the groups that keep them are
+ * written), so the removal conflicts and retries instead. A rule that names no alias holds nothing.
+ */
+export async function holdAliases(products: AutomationProductDirectory, rule: AutomationRule): Promise<Result<void, AutomationRuleAliasUnavailableError | ConcurrencyError>> {
+  const aliasIds = referencesOf(rule).flatMap((reference) => (reference.kind === 'ALIAS' ? [reference.id] : []));
+  if (aliasIds.length === 0) return Ok(undefined);
+  const held = await products.holdAliases(rule.productId, aliasIds);
+  if (held.isErr()) return held;
+  return held.unwrap() ? Ok(undefined) : Err(new AutomationRuleAliasUnavailableError('conditions'));
 }

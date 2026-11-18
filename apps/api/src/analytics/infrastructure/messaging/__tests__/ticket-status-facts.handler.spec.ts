@@ -101,6 +101,32 @@ describe('TicketStatusFactsHandler (ADR-0114 §1)', () => {
     expect(marks(store)).toEqual([{ version: 1, at: at(1), kind: 'TRIAGE', productId: null, statusId: null, statusCategory: null, final: false }]);
   });
 
+  it('keeps the group and the alias a ticket entered through, ids only, and none for a ticket opened without them (ADR-0116 §15)', async () => {
+    const GROUP = '00000000-0000-7000-8000-0000000000a7';
+    const ALIAS = '00000000-0000-7000-8000-0000000000a8';
+    const entered = setup();
+    await entered.handler.handle(opened(1, { groupId: GROUP, aliasId: ALIAS }));
+    await entered.handler.handle(changed(2));
+    expect(entered.store.facts[0]).toMatchObject({ groupId: GROUP, aliasId: ALIAS, marks: [{ version: 1 }, { version: 2 }] });
+    const direct = setup();
+    await direct.handler.handle(opened(1, { groupId: null, aliasId: null }));
+    await direct.handler.handle(opened(1));
+    expect(direct.store.facts[0]).toMatchObject({ groupId: null, aliasId: null });
+  });
+
+  it.each([
+    ['a group that is not an id', { groupId: 'Portal Acme', aliasId: '00000000-0000-7000-8000-0000000000a8' }],
+    ['an alias that is not an id', { groupId: '00000000-0000-7000-8000-0000000000a7', aliasId: 'Facturación' }],
+    ['a group without an alias', { groupId: '00000000-0000-7000-8000-0000000000a7' }],
+  ])('rejects a ticket-opened with %s as permanent INVALID_PAYLOAD, like the CSAT facts, and writes nothing', async (_, entry) => {
+    const { handler, store } = setup();
+    const failure = await handler.handle(opened(1, entry)).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(PermanentHandlerError);
+    expect((failure as PermanentHandlerError).code).toBe('INVALID_PAYLOAD');
+    expect((failure as PermanentHandlerError).message).not.toContain('Facturación');
+    expect(store.facts).toEqual([]);
+  });
+
   it('keeps the origin ticket of a ticket opened by a move, and no origin for another kind of origin', async () => {
     const moved = setup();
     await moved.handler.handle(opened(1, { originKind: 'MOVE', originTicketId: ORIGIN_TICKET, originMessageId: null }));

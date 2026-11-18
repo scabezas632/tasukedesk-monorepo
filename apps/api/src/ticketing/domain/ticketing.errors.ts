@@ -6,7 +6,8 @@ import type { MarkdownBodyRejection } from '../../shared/kernel/message-body.js'
 /** A field of a ticket that the model refuses. Only its name travels: the value may be personal data. */
 export type TicketField =
   | 'number' | 'productId' | 'ownerTeamId' | 'statusId' | 'workflowVersion' | 'priority' | 'topicId' | 'source' | 'externalId' | 'contactId' | 'contact' | 'assigneeId' | 'messageId' | 'statusCategory' | 'reason' | 'origin' | 'subject' | 'companyId' | 'includeOtherOpenTickets'
-  | 'importedFrom' | 'createdAt' | 'statusChangedAt' | 'lastMessageAt' | 'messageCount' | 'ticketIds' | 'mainTicketId' | 'tagIds' | 'movedToTicketId' | 'noteIds';
+  | 'importedFrom' | 'createdAt' | 'statusChangedAt' | 'lastMessageAt' | 'messageCount' | 'ticketIds' | 'mainTicketId' | 'tagIds' | 'movedToTicketId' | 'noteIds'
+  | 'groupId' | 'aliasId' | 'aliasLabel';
 
 export class InvalidTicketDataError extends DomainError {
   readonly code = 'INVALID_TICKET_DATA';
@@ -174,6 +175,17 @@ export class TicketMoveNotAllowedError extends DomainError {
   readonly code = 'TICKET_MOVE_NOT_ALLOWED';
   constructor() {
     super('Only the help desk that owns the ticket may move it to another product');
+  }
+}
+
+/**
+ * ADR-0116 §13: a ticket that entered through a product group is moved, or split into another product, only to a product that is a member of THAT group now.
+ * Neither the group nor the destination is named: a product that left the group, or is in another group of the origin's product, is refused alike.
+ */
+export class ProductNotInTicketGroupError extends DomainError {
+  readonly code = 'PRODUCT_NOT_IN_TICKET_GROUP';
+  constructor() {
+    super('The ticket entered through a product group and may only go to a product of that group');
   }
 }
 
@@ -378,6 +390,17 @@ export class ProductNotAcceptingTicketsError extends DomainError {
   readonly code = 'PRODUCT_NOT_ACCEPTING_TICKETS';
   constructor() {
     super('The product does not take tickets'); // ADR-0095 §9: a move names the destination it typed, and no error repeats a value of the request
+  }
+}
+
+/**
+ * ADR-0116 §9: the alias a ticket is opened through is one the customer's group offers now. Another group's, a removed or unknown one, one not offered (its product
+ * inactive, its topic archived, §10), and any alias sent through a product's widget or with an API key, which offer none. 422; the detail never names the alias.
+ */
+export class AliasNotAvailableError extends DomainError {
+  readonly code = 'ALIAS_NOT_AVAILABLE';
+  constructor() {
+    super('The alias is not offered by this widget');
   }
 }
 

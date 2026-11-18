@@ -166,9 +166,9 @@ export type {
   StartOidcSignInRequest,
 } from './auth.js';
 export { AGENT_THEMES, agentAvatarSchema, agentPreferencesSchema, agentProfileIdentitySchema, agentProfileSchema, INBOX_DENSITIES, INBOX_LAYOUTS, PANEL_LOCALES, completeIdentityLinkRequestSchema, removeAgentAvatarRequestSchema, startIdentityLinkRequestSchema, updateAgentPreferencesRequestSchema } from './identity.js';
-export { agentCreatedSchema, agentInvitationIssuedSchema, agentListSchema, agentSchema, apiKeyCreatedSchema, apiKeyListSchema, apiKeySchema, createApiKeyRequestSchema, grantProductRoleRequestSchema, issueAgentInvitationRequestSchema, linkIdentityRequestSchema, listAgentsQuerySchema, listApiKeysQuerySchema, listProductAgentsQuerySchema, meSchema, meTenantSchema, productAgentListSchema, productAgentSchema, registerAgentRequestSchema } from './identity.js';
+export { agentCreatedSchema, agentInvitationIssuedSchema, agentListSchema, agentSchema, apiKeyCreatedSchema, apiKeyListSchema, apiKeySchema, createApiKeyRequestSchema, grantProductRoleRequestSchema, issueAgentInvitationRequestSchema, linkIdentityRequestSchema, listAgentsQuerySchema, listApiKeysQuerySchema, listProductAgentsQuerySchema, groupContactMeSchema, meSchema, meTenantSchema, productAgentListSchema, productAgentSchema, registerAgentRequestSchema } from './identity.js';
 export type { AgentAvatar, AgentPreferences, AgentProfile, CompleteIdentityLinkRequest, RemoveAgentAvatarRequest, StartIdentityLinkRequest, UpdateAgentPreferencesRequest } from './identity.js';
-export type { Agent, AgentCreated, AgentInvitationIssued, AgentList, AgentMe, ApiKey, ApiKeyCreated, ApiKeyList, ContactMe, CreateApiKeyRequest, GrantProductRoleRequest, IssueAgentInvitationRequest, LinkIdentityRequest, ListAgentsQuery, ListApiKeysQuery, ListProductAgentsQuery, Me, MeTenant, ProductAgent, ProductAgentList, RegisterAgentRequest } from './identity.js';
+export type { Agent, AgentCreated, AgentInvitationIssued, AgentList, AgentMe, ApiKey, ApiKeyCreated, ApiKeyList, ContactMe, CreateApiKeyRequest, GrantProductRoleRequest, GroupContactMe, IssueAgentInvitationRequest, LinkIdentityRequest, ListAgentsQuery, ListApiKeysQuery, ListProductAgentsQuery, Me, MeTenant, ProductAgent, ProductAgentList, RegisterAgentRequest } from './identity.js';
 export { clientJwksSchema, clientKeyCreatedSchema, createIdentityProviderRequestSchema, identityProviderCreatedSchema, identityProviderKindSchema, identityProviderListSchema, identityProviderSchema, signInOptionsQuerySchema, signInOptionsSchema, updateIdentityProviderRequestSchema } from './identity-providers.js';
 export type { ClientJwks, ClientKeyCreated, CreateIdentityProviderRequest, IdentityProvider, IdentityProviderCreated, IdentityProviderList, SignInOptions, SignInOptionsQuery, UpdateIdentityProviderRequest } from './identity-providers.js';
 export { configureCustomerIdentityRequestSchema, createProductRequestSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema, productUsagesSchema, renameProductRequestSchema, replySettingsSchema, configureReplySettingsRequestSchema, MAX_SIGNATURE_LENGTH, MAX_SIGNATURE_ATTACHMENTS, MAX_SIGNATURE_ATTACHMENT_BYTES, signatureAttachmentSchema, signatureAttachmentListSchema, acknowledgementSettingsSchema, configureAcknowledgementRequestSchema, MAX_ACKNOWLEDGEMENT_LENGTH, escalationNoticeSettingsSchema, configureEscalationNoticeRequestSchema, MAX_ESCALATION_NOTICE_LENGTH } from './products.js';
@@ -235,10 +235,10 @@ export { configureInternalRequestsRequestSchema, internalRequestSettingsSchema, 
 export type { ConfigureInternalRequestsRequest, InternalRequestSettings, OpenInternalRequestRequest, InternalRequestTarget, InternalRequestTargetList, InternalRequestTargetTopic, InternalRequestMessage, TicketDependency, TicketDependencyList, ReplyToInternalRequestRequest, InternalRequestMessageAdded, TicketDependencyOrigin, InternalRequestMetricsQuery, InternalRequestMetrics } from './internal-requests.js';
 export { ticketTimeInStatusSchema, timeInStatusIntervalSchema, timeInStatusMetricsQuerySchema, timeInStatusMetricsSchema, timeInStatusReportSettingsSchema, updateTimeInStatusReportSettingsRequestSchema } from './time-in-status.js';
 export type { TicketTimeInStatus, TimeInStatusInterval, TimeInStatusMetrics, TimeInStatusMetricsQuery, TimeInStatusReportSettings, UpdateTimeInStatusReportSettingsRequest } from './time-in-status.js';
-export { ticketMoveTargetListSchema, ticketMoveTargetSchema, ticketMoveTargetTopicSchema } from './ticket-move-targets.js';
-export type { TicketMoveTarget, TicketMoveTargetList, TicketMoveTargetTopic } from './ticket-move-targets.js';
-export { addTopicRequestSchema, customerTopicListSchema, customerTopicSchema, listTopicsQuerySchema, MAX_TOPIC_DEPTH, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema, topicUsagesSchema } from './topics.js';
-export type { AddTopicRequest, CustomerTopic, CustomerTopicList, ListTopicsQuery, MoveTopicRequest, RenameTopicRequest, Topic, TopicCreated, TopicList, TopicUsages } from './topics.js';
+export { ticketMoveTargetListSchema, ticketMoveTargetSchema, ticketMoveTargetsQuerySchema, ticketMoveTargetTopicSchema } from './ticket-move-targets.js';
+export type { TicketMoveTarget, TicketMoveTargetList, TicketMoveTargetsQuery, TicketMoveTargetTopic } from './ticket-move-targets.js';
+export { addTopicRequestSchema, customerAliasListSchema, customerAliasSchema, customerTopicListSchema, customerTopicSchema, listTopicsQuerySchema, MAX_TOPIC_DEPTH, moveTopicRequestSchema, productAliasListSchema, productAliasSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema, topicUsagesSchema } from './topics.js';
+export type { AddTopicRequest, CustomerAlias, CustomerAliasList, CustomerTopic, CustomerTopicList, ListTopicsQuery, MoveTopicRequest, ProductAlias, ProductAliasList, RenameTopicRequest, Topic, TopicCreated, TopicList, TopicUsages } from './topics.js';
 export {
   addTagRequestSchema,
   companyTagAssignmentListSchema,
@@ -618,3 +618,35 @@ export type {
   WidgetTheme,
   WidgetVariant,
 } from './widget-appearance.js';
+export {
+  addProductGroupAliasRequestSchema,
+  addProductGroupMemberRequestSchema,
+  createProductGroupRequestSchema,
+  productGroupAliasCreatedSchema,
+  productGroupAliasSchema,
+  productGroupCreatedSchema,
+  productGroupListSchema,
+  productGroupSchema,
+  productGroupSummarySchema,
+  productGroupTopicsSchema,
+  productGroupWidgetAppearanceSchema,
+  renameProductGroupAliasRequestSchema,
+  renameProductGroupRequestSchema,
+  reorderProductGroupAliasesRequestSchema,
+} from './product-groups.js';
+export type {
+  AddProductGroupAliasRequest,
+  AddProductGroupMemberRequest,
+  CreateProductGroupRequest,
+  ProductGroup,
+  ProductGroupAlias,
+  ProductGroupAliasCreated,
+  ProductGroupCreated,
+  ProductGroupList,
+  ProductGroupSummary,
+  ProductGroupTopics,
+  ProductGroupWidgetAppearance,
+  RenameProductGroupAliasRequest,
+  RenameProductGroupRequest,
+  ReorderProductGroupAliasesRequest,
+} from './product-groups.js';

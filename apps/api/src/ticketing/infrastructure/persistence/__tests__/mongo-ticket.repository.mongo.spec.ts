@@ -121,6 +121,50 @@ describe('MongoTicketRepository', () => {
     expect((await repository.findById(ticket.id)).unwrap().toSnapshot()).toMatchObject({ subject: null, excerpt: '' });
   });
 
+  const group = '00000000-0000-7000-8000-0000000000a5';
+  const alias = '00000000-0000-7000-8000-0000000000a6';
+  const aGroupedTicket = (): Ticket =>
+    expectOk(
+      Ticket.open(
+        {
+          number: expectOk(TicketNumber.of('IBU', 4242)),
+          productId: PRODUCT,
+          ownerTeamId: TEAM,
+          statusId: STATUS,
+          workflowVersion: 1,
+          source: 'WEB',
+          contactId: CONTACT,
+          contact: { displayName: CANARY_NAME, email: CANARY_EMAIL, companyId: COMPANY },
+          firstMessageId: system().nextId(),
+          firstMessageBody: 'My invoice is wrong',
+          groupId: group,
+          aliasId: alias,
+          aliasLabel: 'Facturación',
+        },
+        system(),
+      ),
+    );
+
+  // ADR-0116 §8: staging and production hold tickets stored before the fields existed; they read as tickets that did not enter through a group, with no migration.
+  it('stores the group and the alias as ids and the label as text, and reads a ticket stored before ADR-0116, which has none of them, as one without them', async () => {
+    await reset();
+    const ticket = aGroupedTicket();
+    expectOk(await repository.save(ticket));
+    expect(await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never)).toMatchObject({ groupId: new mongo.UUID(group), aliasId: new mongo.UUID(alias), aliasLabel: 'Facturación' });
+    await tickets.collection.updateOne({ _id: new mongo.UUID(ticket.id) } as never, { $unset: { groupId: '', aliasId: '', aliasLabel: '' } });
+    expect((await repository.findById(ticket.id)).unwrap().toSnapshot()).toMatchObject({ groupId: null, aliasId: null, aliasLabel: null });
+  });
+
+  // ADR-0116 §8 stores the three together or none of them: a ticket with only some is storage we did not write (a manual edit), a
+  // fault that names the ticket, never a ticket that quietly lost the group that bounds its moves and splits.
+  it.each(['groupId', 'aliasId', 'aliasLabel'])('refuses to load a ticket that stores its entry without %s', async (field) => {
+    await reset();
+    const ticket = aGroupedTicket();
+    expectOk(await repository.save(ticket));
+    await tickets.collection.updateOne({ _id: new mongo.UUID(ticket.id) } as never, { $unset: { [field]: '' } });
+    await expect(repository.findById(ticket.id)).rejects.toThrow(/entry that is not one of the model's/);
+  });
+
   it('stores the tags of a ticket as ids, and reads a ticket stored before ADR-0091, which has no tags, as one without tags', async () => {
     await reset();
     const ticket = aTicket();

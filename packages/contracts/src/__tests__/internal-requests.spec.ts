@@ -156,4 +156,9 @@ describe('the internal request metrics of a product (ADR-0110 §6)', () => {
     expect(internalRequestMetricsQuerySchema.safeParse({ from: metrics.to, to: metrics.from }).success).toBe(false);
     expect(internalRequestMetricsQuerySchema.safeParse({ from: '2025-01-01T00:00:00.000Z', to: '2026-11-01T00:00:00.000Z' }).success).toBe(false);
   });
+
+  it('does not take the group and alias filters of the product reports (ADR-0116 §15)', () => {
+    const group = '00000000-0000-7000-8000-000000000008';
+    expect(internalRequestMetricsQuerySchema.parse({ from: metrics.from, to: metrics.to, groupId: group, aliasId: group })).toEqual({ from: metrics.from, to: metrics.to });
+  });
 });

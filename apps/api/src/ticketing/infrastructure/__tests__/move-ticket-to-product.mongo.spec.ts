@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeOpenEscalationsReader, FakeProductExistenceDirectory, FakeProductIntakeDirectory, FakeProductMailboxDirectory, FakeTopicDirectory, slaKeeper } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryGroupMembershipDirectory } from '../../../../test/in-memory/in-memory-group-membership.directory.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { openTestDatabase } from '../../../../test/support/mongo.js';
@@ -127,6 +128,7 @@ describe('MoveTicketToProduct on the real replica set', () => {
       unitOfWork,
       contexts,
       sla: slaKeeper(),
+      groups: new InMemoryGroupMembershipDirectory(),
     });
 
     openOrigin = async (sequence: number): Promise<string> => {

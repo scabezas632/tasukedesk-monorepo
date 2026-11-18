@@ -315,7 +315,8 @@ Lo que sigue es el resumen.
 
 ## Widget y SDK
 
-- Widget en Web Components (Lit), embebible en cualquier producto con `product-key`.
+- Widget en Web Components (Lit), embebible en cualquier producto con `product-key`, o con `group-key` para un grupo de
+  productos ([ADR-0116](adr/0116-grupos-de-productos-en-el-widget.md)).
 - El host entrega un JWT del usuario firmado por su producto (ADR-0023) para resolver el contacto.
 - El SDK en TypeScript es la única forma en que los clientes (incluido el panel) hablan
   con la API. Modos: `bearer` (panel vía BFF, widget, fronts) y `apiKey` (solo servidores).
@@ -355,9 +356,9 @@ Los elementos son:
 | Elemento | Qué hace |
 |---|---|
 | `<tasuke-launcher>` | Botón flotante que abre «Soporte» en un panel de unos 380 px (pantalla completa en teléfonos) con las tres vistas de abajo. Escape o «Cerrar» lo cierran y el foco vuelve al botón. |
-| `<tasuke-my-tickets>` | «Mis consultas»: las consultas del cliente en ese producto, de la más reciente a la más antigua, cada una con su asunto y su estado, con las anteriores a pedido. |
+| `<tasuke-my-tickets>` | «Mis consultas»: las consultas del cliente en ese producto (o en los productos del grupo, cada una con la etiqueta de su alias), de la más reciente a la más antigua, cada una con su asunto y su estado, con las anteriores a pedido. |
 | `<tasuke-ticket-thread>` | Una consulta como correspondencia: su número, estado y asunto (con el sello de resuelto), las cartas de «Tú» y de «Soporte» con su fecha, y la caja de respuesta. |
-| `<tasuke-new-ticket>` | «Nueva consulta»: tema opcional del producto (en cascada, hasta tres niveles, cualquier nivel), asunto opcional de una línea y mensaje. |
+| `<tasuke-new-ticket>` | «Nueva consulta»: tema opcional del producto (en cascada, hasta tres niveles, cualquier nivel), asunto opcional de una línea y mensaje. En el widget de un grupo, primero un alias obligatorio («Elige un tema») y después, opcionales, hasta dos niveles de temas bajo él. |
 
 - **Qué ve el cliente:** solo lo que la vista de cliente de la API devuelve: número, fecha de apertura, origen, su asunto
   en sus propias palabras, una etiqueta fija por categoría de estado (Recibido, En curso, Esperamos tu respuesta, En pausa,
@@ -367,6 +368,15 @@ Los elementos son:
 - **Identidad:** el producto indica `api-url`, `product-key` y una función `getToken` que entrega un JWT firmado por el
   producto para su usuario (ADR-0023). El widget pide uno nuevo antes de que venza y, si la API lo rechaza, pide otro y
   repite la llamada una vez.
+- **Grupo de productos (ADR-0116):** en lugar de `product-key`, la página indica `group-key` y el token lo firma el emisor
+  del grupo. El cliente no ve los productos: elige un alias, y el ticket se abre en el producto al que apunta. Los dos
+  atributos a la vez son un error de configuración: el widget lo dice y no envía nada. Los orígenes permitidos y la
+  apariencia son los del grupo ([09](09-autenticacion.md#widget-de-un-grupo-de-productos-adr-0116)).
+
+```html
+<tasuke-launcher api-url="https://desk.example.com" group-key="ID-DEL-GRUPO" lang="es"></tasuke-launcher>
+```
+
 - **Respuestas a consultas cerradas:** si la consulta estaba cerrada, la respuesta abre un seguimiento (ADR-0035) y el
   widget pasa a esa consulta y lo dice. Si la conversación ya no recibe mensajes (`CONVERSATION_CLOSED`), el texto queda
   en la caja y se ofrece escribir una consulta nueva.

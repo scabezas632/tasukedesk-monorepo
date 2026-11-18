@@ -1,3 +1,4 @@
+import { isGroupContact } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
@@ -7,7 +8,8 @@ import { TicketOriginKind } from '../domain/ticket-vocabulary.js';
 import { pageOf } from './list-tickets.js';
 import { customerStatusCategoryOf } from './customer-status-category.js';
 import type { StatusDirectory } from './ports/status.directory.js';
-import type { CustomerTicketRow, TicketListReader } from './ports/ticket-list.reader.js';
+import type { TicketGroupMembershipDirectory } from './ports/ticket-group-membership.directory.js';
+import type { ContactTicketListCriteria, CustomerTicketRow, TicketListReader } from './ports/ticket-list.reader.js';
 import { encodeTicketCursor } from './ticket-cursor.js';
 
 export interface ListMyTicketsQuery {
@@ -19,7 +21,7 @@ export interface ListMyTicketsQuery {
   readonly cursor?: string;
 }
 
-/** A customer's page: their own tickets in the product of their token, as the customer reads a ticket, without messages. */
+/** A customer's page: their own tickets in the product of their token (or of their group, ADR-0116 §9), as the customer reads a ticket, without messages. */
 export interface MyTicketPage {
   readonly items: readonly CustomerTicketRow[];
   /** Where the next page begins, or `null` when this one was the last. */
@@ -41,6 +43,8 @@ export class ListMyTickets {
     private readonly reader: TicketListReader,
     /** The statuses only the escalations move a ticket into, which the customer reads as OPEN (ADR-0053 §7). */
     private readonly statuses: Pick<StatusDirectory, 'escalationStatusIdsOf'>,
+    /** ADR-0116 §9: the products that are members of a group when its customer lists. */
+    private readonly groups: Pick<TicketGroupMembershipDirectory, 'membersOf'>,
   ) {}
 
   async execute(query: ListMyTicketsQuery): Promise<Result<MyTicketPage, ListMyTicketsError>> {
@@ -49,13 +53,24 @@ export class ListMyTickets {
     const paged = pageOf(query);
     if (paged.isErr()) return paged;
     const { limit, after } = paged.unwrap();
-    const rows = await this.reader.pageOfContact({ contactId: actor.contactId, productId: actor.productId, ...(after === undefined ? {} : { after }), limit: limit + 1 });
-    const escalationStatusIds = rows.length === 0 ? [] : await this.statuses.escalationStatusIdsOf(actor.productId);
-    // The status id is read for the label rule only (ADR-0053 §7): the row the customer reads never carries it. The solved date goes with the SOLVED label only (ADR-0107 §15).
+    // ADR-0116 §9: a group's customer lists their tickets of every product that is a member NOW, and the ones that entered through the group.
+    const reach: ContactTicketListCriteria = isGroupContact(actor)
+      ? { contactId: actor.contactId, groupId: actor.groupId, memberProductIds: await this.groups.membersOf(actor.groupId), limit: limit + 1 }
+      : { contactId: actor.contactId, productId: actor.productId, limit: limit + 1 };
+    const rows = await this.reader.pageOfContact({ ...reach, ...(after === undefined ? {} : { after }) });
+    const escalationStatusIds = new Map<string, readonly string[]>();
+    for (const productId of new Set(rows.map((row) => row.productId))) escalationStatusIds.set(productId, await this.statuses.escalationStatusIdsOf(productId));
+    // The status id and the product are read for the label rule only (ADR-0053 §7): the row the customer reads never carries them. The solved date goes with the SOLVED label only (ADR-0107 §15).
     // ADR-0115 §4: the link of a triage ticket to the ticket of an inactive product it answered is the agents' alone, so the customer reads no origin for it.
-    const items: CustomerTicketRow[] = rows.slice(0, limit).map(({ statusId, statusCategory, solvedAt, origin, ...row }) => {
-      const category = customerStatusCategoryOf(statusCategory, statusId, escalationStatusIds);
-      return { ...row, origin: origin === null || origin.kind === TicketOriginKind.INACTIVE_PRODUCT_REPLY ? null : { kind: origin.kind, ticketId: origin.ticketId }, statusCategory: category, ...(category === StatusCategory.SOLVED && solvedAt !== undefined ? { solvedAt } : {}) };
+    const items: CustomerTicketRow[] = rows.slice(0, limit).map(({ statusId, statusCategory, solvedAt, origin, productId, aliasLabel, ...row }) => {
+      const category = customerStatusCategoryOf(statusCategory, statusId, escalationStatusIds.get(productId) ?? []);
+      return {
+        ...row,
+        origin: origin === null || origin.kind === TicketOriginKind.INACTIVE_PRODUCT_REPLY ? null : { kind: origin.kind, ticketId: origin.ticketId },
+        statusCategory: category,
+        ...(category === StatusCategory.SOLVED && solvedAt !== undefined ? { solvedAt } : {}),
+        ...(aliasLabel === null ? {} : { aliasLabel }), // ADR-0116 §8: the label the customer chose, as the ticket stored it
+      };
     });
     const last = items[items.length - 1];
     return Ok({ items, nextCursor: rows.length > limit && last !== undefined ? encodeTicketCursor({ createdAt: last.createdAt, id: last.id }) : null });

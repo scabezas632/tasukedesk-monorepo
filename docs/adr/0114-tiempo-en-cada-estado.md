@@ -3,6 +3,8 @@
 - Estado: Aceptada (2026-11-16)
 - Implementación: Completa (proyección `ticket_status_facts`, carga inicial, ajuste de acceso, API de la vista del ticket
   y del informe, sección en el ticket y página del informe en el panel)
+- Modificada por: [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (el informe de tiempo en cada estado se filtra por grupo y
+  por alias)
 - Fecha: 2026-11-16
 - Decisiones del dueño del producto: 2026-11-16. Decidió quién usa la medición, quién la ve, sus unidades, qué pasa con
   los tickets importados y movidos, cómo se agrupa, qué pasa con `CLOSED`, qué ajuste da acceso al informe y con qué
@@ -157,6 +159,9 @@ estado no es el tiempo de SLA: las pausas del SLA dependen también de la marca 
   pida un periodo más corto. El motivo es el costo de calcular las horas hábiles de cada tramo con el calendario del
   producto: en la medición del 2026-11-16, el informe tardó unos 3,6 s con 4 000 tickets. El tope es un límite de
   costo, no una decisión del producto, y puede subir si el cálculo se abarata.
+
+> Modificado por [ADR-0116](0116-grupos-de-productos-en-el-widget.md) §15: el informe se filtra también por grupo
+> (`groupId`) y por alias (`aliasId`).
 
 ### 7. Carga inicial desde el outbox
 

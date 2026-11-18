@@ -200,7 +200,7 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     expect(metrics.respondedCount).toBe(1);
     expect(metrics.csatPercent).toBe(100);
     // ADR-0089 §1: the report reads the projection of analytics, fed by the survey events.
-    expect(await w.connection.collection('csat_survey_facts').findOne({ ticketId: toBinary(ticketId) })).toMatchObject({ rating: 1, scale: 'THUMBS', source: 'EMAIL' });
+    expect(await w.connection.collection('csat_survey_facts').findOne({ ticketId: toBinary(ticketId) })).toMatchObject({ rating: 1, scale: 'THUMBS', source: 'EMAIL', groupId: null, aliasId: null });
   });
 
   it('refuses a malformed or inverted metrics period (422) and an agent without a role in the product (403)', async () => {
@@ -350,6 +350,55 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     const inverted = `from=${encodeURIComponent('2026-10-02T00:00:00.000Z')}&to=${encodeURIComponent('2026-10-01T00:00:00.000Z')}&dimension=topic`;
     for (const query of [`${period}&dimension=company`, period, inverted, 'from=yesterday&to=today&dimension=topic']) {
       expect(w.problem(await w.as(w.http.get(breakdownOf(query)), admin).expect(422)).code).toBe('VALIDATION_FAILED');
+    }
+  });
+
+  it('filters the metrics and the breakdown by the group and the alias the tickets entered through, rows stored before groups in neither (ADR-0116 §15)', async () => {
+    const [group, alias, otherAlias, inAlias, inGroup, legacy] = [
+      '00000000-0000-7000-8000-0000000000e1',
+      '00000000-0000-7000-8000-0000000000e2',
+      '00000000-0000-7000-8000-0000000000e3',
+      '00000000-0000-7000-8000-0000000000e4',
+      '00000000-0000-7000-8000-0000000000e5',
+      '00000000-0000-7000-8000-0000000000e6',
+    ];
+    const fact = (surveyId: string, entry: Record<string, unknown>) => ({
+      _id: toBinary(surveyId),
+      tenantId: toBinary(TEST_TENANT_ID),
+      productId: toBinary(w.productA),
+      ticketId: toBinary(surveyId),
+      resolutionCycle: 1,
+      sentAt: new Date('2026-10-05T00:00:00.000Z'),
+      scale: 'THUMBS',
+      source: 'WEB',
+      assigneeId: null,
+      ownerTeamId: toBinary(group),
+      topicId: null,
+      rating: null,
+      ratedAt: null,
+      reasonIds: [],
+      ratingVersion: 0,
+      ...entry,
+    });
+    await w.connection.collection('csat_survey_facts').insertMany([
+      fact(inAlias, { groupId: toBinary(group), aliasId: toBinary(alias), rating: 1, ratedAt: new Date('2026-10-06T00:00:00.000Z'), ratingVersion: 3 }),
+      fact(inGroup, { groupId: toBinary(group), aliasId: toBinary(otherAlias) }),
+      fact(legacy, {}), // stored before groups: no such fields
+    ] as never[]);
+    const period = `from=${encodeURIComponent('2026-10-01T00:00:00Z')}&to=${encodeURIComponent('2026-11-01T00:00:00Z')}`;
+    const sent = async (filter: string) =>
+      satisfactionSurveyMetricsSchema.parse((await w.as(w.http.get(`/v1/products/${w.productA}/satisfaction-survey/metrics?${period}${filter}`), admin).expect(200)).body).sentCount;
+    expect(await sent('')).toBe(3);
+    expect(await sent(`&groupId=${group}`)).toBe(2);
+    expect(await sent(`&aliasId=${alias}`)).toBe(1);
+    expect(await sent(`&groupId=${group}&aliasId=${otherAlias}`)).toBe(1);
+    const breakdown = satisfactionSurveyBreakdownSchema.parse(
+      (await w.as(w.http.get(`/v1/products/${w.productA}/satisfaction-survey/metrics/breakdown?${period}&dimension=channel&groupId=${group}`), admin).expect(200)).body,
+    );
+    expect(breakdown.groups).toEqual([{ key: 'WEB', sentCount: 2, respondedCount: 1, positiveCount: 1, csatPercent: 100, responseRatePercent: 50 }]);
+    for (const path of ['metrics', 'metrics/breakdown']) {
+      const dimension = path === 'metrics' ? '' : '&dimension=channel';
+      expect(w.problem(await w.as(w.http.get(`/v1/products/${w.productA}/satisfaction-survey/${path}?${period}${dimension}&groupId=Mesa`), admin).expect(422)).code).toBe('VALIDATION_FAILED');
     }
   });
 

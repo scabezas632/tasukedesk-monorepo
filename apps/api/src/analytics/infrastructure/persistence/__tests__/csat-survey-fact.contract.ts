@@ -12,6 +12,10 @@ const OTHER_TEAM = '00000000-0000-7000-8000-0000000008b2';
 const AGENT = '00000000-0000-7000-8000-0000000008c1';
 const TOPIC = '00000000-0000-7000-8000-0000000008d1';
 const REASON = '00000000-0000-7000-8000-0000000008e1';
+const GROUP = '00000000-0000-7000-8000-0000000008f1';
+const OTHER_GROUP = '00000000-0000-7000-8000-0000000008f2';
+const ALIAS = '00000000-0000-7000-8000-0000000008f3';
+const OTHER_ALIAS = '00000000-0000-7000-8000-0000000008f4';
 const AT = new Date('2026-10-20T10:00:00.000Z');
 const hours = (n: number): Date => new Date(AT.getTime() + n * 3_600_000);
 
@@ -25,6 +29,8 @@ const facts = (n: number, overrides: Partial<CsatSurveyFacts> = {}): CsatSurveyF
   scale: 'THUMBS',
   source: 'EMAIL',
   topicId: TOPIC,
+  groupId: null,
+  aliasId: null,
   ...overrides,
 });
 export const sentFact = (n: number, overrides: Partial<CsatSurveySent> = {}): CsatSurveySent => ({ ...facts(n), sentAt: hours(n), ...overrides });
@@ -48,6 +54,8 @@ const row = (n: number, overrides: Partial<CsatSurveyFact> = {}): CsatSurveyFact
   assigneeId: AGENT,
   ownerTeamId: TEAM,
   topicId: TOPIC,
+  groupId: null,
+  aliasId: null,
   rating: null,
   ratedAt: null,
   reasonIds: [],
@@ -105,7 +113,7 @@ export function csatSurveyFactStoreContract(make: () => Promise<{ readonly store
   });
 
   it('keeps the facts it has when an event of schemaVersion 1 does not carry them, and fills them from one that does', async () => {
-    const v1 = { ownerTeamId: undefined, scale: undefined, source: undefined, topicId: undefined } as const;
+    const v1 = { ownerTeamId: undefined, scale: undefined, source: undefined, topicId: undefined, groupId: undefined, aliasId: undefined } as const;
     await store.recordRating(ratingFact(1, v1));
     await store.recordSent(sentFact(1, v1));
     expect(await all()).toEqual([row(1, { ownerTeamId: null, scale: null, source: null, topicId: null, rating: 1, ratedAt: hours(2), ratingVersion: 3 })]);
@@ -122,6 +130,45 @@ export function csatSurveyFactStoreContract(make: () => Promise<{ readonly store
   it('stores a survey without an assignee or a topic', async () => {
     await store.recordSent(sentFact(1, { assigneeId: null, topicId: null }));
     expect(await all()).toEqual([row(1, { assigneeId: null, topicId: null })]);
+  });
+
+  describe('the group and the alias the ticket entered through (ADR-0116 §15)', () => {
+    const seedEntries = async (): Promise<void> => {
+      await store.recordSent(sentFact(1, { groupId: GROUP, aliasId: ALIAS }));
+      await store.recordSent(sentFact(2, { groupId: GROUP, aliasId: OTHER_ALIAS }));
+      await store.recordSent(sentFact(3, { groupId: OTHER_GROUP, aliasId: OTHER_ALIAS }));
+      await store.recordSent(sentFact(4));
+    };
+    const ids = (facts: readonly CsatSurveyFact[]): string[] => facts.map((fact) => fact.surveyId).sort();
+
+    it('stores them, and a rating that does not carry them keeps them', async () => {
+      await store.recordSent(sentFact(1, { groupId: GROUP, aliasId: ALIAS }));
+      await store.recordRating(ratingFact(1, { groupId: undefined, aliasId: undefined }));
+      expect(await all()).toEqual([row(1, { groupId: GROUP, aliasId: ALIAS, rating: 1, ratedAt: hours(2), ratingVersion: 3 })]);
+    });
+
+    it('keeps them from a rating that arrives before its sending', async () => {
+      await store.recordRating(ratingFact(1, { groupId: GROUP, aliasId: ALIAS }));
+      await store.recordSent(sentFact(1, { groupId: undefined, aliasId: undefined }));
+      expect(await all()).toEqual([row(1, { groupId: GROUP, aliasId: ALIAS, rating: 1, ratedAt: hours(2), ratingVersion: 3 })]);
+    });
+
+    it('reads only the cohort of the group, of the alias, or of both together', async () => {
+      await seedEntries();
+      expect(ids(await store.listSentBetween(FACT_PRODUCT, hours(-100), hours(100), { groupId: GROUP }))).toEqual([factSurvey(1), factSurvey(2)]);
+      expect(ids(await store.listSentBetween(FACT_PRODUCT, hours(-100), hours(100), { aliasId: OTHER_ALIAS }))).toEqual([factSurvey(2), factSurvey(3)]);
+      expect(ids(await store.listSentBetween(FACT_PRODUCT, hours(-100), hours(100), { groupId: OTHER_GROUP, aliasId: OTHER_ALIAS }))).toEqual([factSurvey(3)]);
+      expect(await store.listSentBetween(FACT_PRODUCT, hours(-100), hours(100), { groupId: OTHER_GROUP, aliasId: ALIAS })).toEqual([]);
+      expect(ids(await store.listSentBetween(FACT_PRODUCT, hours(-100), hours(100), {}))).toHaveLength(4);
+      expect(await store.listSentBetween(FACT_PRODUCT, hours(-100), hours(100), { groupId: 'not-an-id' })).toEqual([]);
+    });
+
+    it('tallies only the cohort of the filter', async () => {
+      await seedEntries();
+      expect(await store.tallySentBetween(FACT_PRODUCT, hours(-100), hours(100), 'channel', { groupId: GROUP })).toEqual([{ key: 'EMAIL', scale: 'THUMBS', rating: null, count: 2 }]);
+      expect(await store.tallySentBetween(FACT_PRODUCT, hours(-100), hours(100), 'channel', { aliasId: ALIAS })).toEqual([{ key: 'EMAIL', scale: 'THUMBS', rating: null, count: 1 }]);
+      expect(await store.tallySentBetween(FACT_PRODUCT, hours(-100), hours(100), 'channel', { aliasId: 'not-an-id' })).toEqual([]);
+    });
   });
 
   describe('tallies of the sent cohort by dimension (the breakdown)', () => {

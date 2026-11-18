@@ -81,8 +81,12 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
       ['/v1/tickets', 'get', 'ticketsList', ['200'], ['401', '403', '422', '500']],
       // ADR-0035 section 6: "my tickets" is the customer's own route, so the contract of GET /v1/tickets does not change (ADR-0016): a new path, additive inside /v1
       ['/v1/me/tickets', 'get', 'myTicketsList', ['200'], ['401', '403', '422', '500', '503']], // 403: ORIGIN_NOT_ALLOWED (ADR-0044)
+      // ADR-0116 §9: a customer of a group's widget has no product to take the topics of: 422 TOPICS_REQUIRE_PRODUCT_KEY
+      ['/v1/me/topics', 'get', 'myTopicsList', ['200'], ['401', '403', '422', '500', '503']],
       // ADR-0111 §1, §3: the customer's upload, with the rate limit per contact (429) and a configured antivirus that cannot answer (503)
       ['/v1/me/attachments', 'post', 'myAttachmentsUpload', ['201'], ['400', '401', '403', '413', '415', '422', '429', '500', '503']],
+      // ADR-0116 §9: the aliases of a group's widget; 401 for a product's widget, 403 for a page outside the group's origins, 503 for a key set that cannot be fetched
+      ['/v1/me/aliases', 'get', 'myAliasesList', ['200'], ['401', '403', '500', '503']],
       ['/v1/tickets/{id}', 'get', 'ticketsGet', ['200'], ['401', '403', '404', '500', '503']], // 403: ORIGIN_NOT_ALLOWED (ADR-0044)
       ['/v1/tickets/{id}/messages', 'post', 'ticketsAddMessage', ['201'], ['401', '403', '404', '409', '413', '422', '500', '503']],
       ['/v1/tickets/{id}/notes', 'post', 'ticketsAddNote', ['201'], ['401', '403', '404', '409', '413', '422', '500']], // 413: the files of the note together (ADR-0049)
@@ -137,7 +141,7 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
       expect(Object.values(components.schemas).some((schema) => 'oneOf' in schema && JSON.stringify(schema).includes('TicketList'))).toBe(false);
       expect(paths['/v1/me/tickets']?.['get']?.responses['200']?.content['application/json']?.schema.$ref).toBe('#/components/schemas/CustomerTicketList');
       expect(components.schemas['CustomerTicketList']).toMatchObject({ required: ['items', 'nextCursor'] });
-      expect(Object.keys((components.schemas['CustomerTicketListItem'] as unknown as { properties: object }).properties).sort()).toEqual(['createdAt', 'id', 'number', 'origin', 'solvedAt', 'statusCategory', 'subject']); // what a customer reads of a ticket (ADR-0043, ADR-0107 §15): nothing more
+      expect(Object.keys((components.schemas['CustomerTicketListItem'] as unknown as { properties: object }).properties).sort()).toEqual(['aliasLabel', 'createdAt', 'id', 'number', 'origin', 'solvedAt', 'statusCategory', 'subject']); // what a customer reads of a ticket (ADR-0043, ADR-0107 §15, the alias label of ADR-0116 §8): nothing more
     });
 
     // The customer's list is asked for a page and nothing else: the filters are the agents' and are not parameters of this route.
@@ -246,11 +250,13 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
     // A discriminated answer is fine on a NEW route (nothing existing is wrapped, ADR-0016): the agent's and the customer's are told apart by `kind`, and neither has an e-mail.
     it('tells who is calling by kind, with a component for each, and no e-mail in either', async () => {
       const { components } = await documentOf();
-      expect((components.schemas['Me'] as { oneOf: unknown[]; discriminator?: unknown }).oneOf).toEqual([{ $ref: '#/components/schemas/AgentMe' }, { $ref: '#/components/schemas/ContactMe' }]);
+      // ADR-0116 §9: a customer of a group's widget is a third shape, with the group of their token in place of a product.
+      expect((components.schemas['Me'] as { oneOf: unknown[]; discriminator?: unknown }).oneOf).toEqual([{ $ref: '#/components/schemas/AgentMe' }, { $ref: '#/components/schemas/ContactMe' }, { $ref: '#/components/schemas/GroupContactMe' }]);
       expect(Object.keys((components.schemas['AgentMe'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['active', 'avatar', 'displayName', 'id', 'kind', 'memberships', 'platformAdmin', 'preferences', 'teamIds', 'tenant']); // ADR-0102 §8: avatar, preferences
       // Q7 (ADR-0030): the organization of an agent, never of a customer.
       expect(Object.keys((components.schemas['MeTenant'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['id', 'name', 'slug']);
       expect(Object.keys((components.schemas['ContactMe'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['displayName', 'id', 'kind', 'productId']);
+      expect(Object.keys((components.schemas['GroupContactMe'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['displayName', 'groupId', 'id', 'kind']);
     });
 
     it('never declares the e-mail or the subject at a provider in what an agent is', async () => {
@@ -287,6 +293,7 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
       ['/v1/products/{productId}/workflow-versions', 'post', 'workflowsPublish', '201', 'WorkflowVersionPublished', ['401', '403', '404', '409', '422', '500']],
       ['/v1/products/{productId}/topics', 'post', 'topicsAdd', '201', 'TopicCreated', ['401', '403', '404', '409', '422', '500']],
       ['/v1/products/{productId}/topics', 'get', 'topicsList', '200', 'TopicList', ['401', '403', '422', '500']],
+      ['/v1/products/{productId}/aliases', 'get', 'productAliasesList', '200', 'ProductAliasList', ['401', '403', '500']], // ADR-0116 §14, §15
       ['/v1/topics/{topicId}/name', 'put', 'topicsRename', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/topics/{topicId}/archive', 'post', 'topicsArchive', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/topics/{topicId}/restore', 'post', 'topicsRestore', '204', null, ['401', '403', '404', '409', '422', '500']],
@@ -314,7 +321,17 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
       ['/v1/products/{productId}/internal-requests', 'put', 'productsConfigureInternalRequests', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/internal-request-targets', 'get', 'internalRequestTargetsList', '200', 'InternalRequestTargetList', ['401', '403', '500']],
       // ADR-0095 section 2: the products a ticket may be moved to.
-      ['/v1/ticket-move-targets', 'get', 'ticketMoveTargetsList', '200', 'TicketMoveTargetList', ['401', '403', '500']],
+      ['/v1/ticket-move-targets', 'get', 'ticketMoveTargetsList', '200', 'TicketMoveTargetList', ['401', '403', '422', '500']], // ADR-0116 §13: 422 for a groupId that is not an id
+      // ADR-0116 §1, §5, §10: the group routes that only take ids in the path. A path id longer than its bound is 422 VALIDATION_FAILED; any other non-id is 404.
+      ['/v1/product-groups/{groupId}', 'get', 'productGroupsGet', '200', 'ProductGroup', ['401', '403', '404', '422', '500']],
+      ['/v1/product-groups/{groupId}', 'delete', 'productGroupsDelete', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/product-groups/{groupId}/members/{productId}', 'delete', 'productGroupsRemoveMemberFrom', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/product-groups/{groupId}/aliases/{aliasId}', 'delete', 'productGroupsRemoveAliasOf', '204', null, ['401', '403', '404', '409', '422', '500']],
+      ['/v1/product-groups/{groupId}/widget-appearance', 'get', 'productGroupsWidgetAppearance', '200', 'ProductGroupWidgetAppearance', ['401', '403', '404', '422', '500']],
+      // ADR-0116 §5, §6 (T16b): the topics of the members for the alias editor, and the group's own logos.
+      ['/v1/product-groups/{groupId}/topics', 'get', 'productGroupsTopics', '200', 'ProductGroupTopics', ['401', '403', '404', '422', '500']],
+      ['/v1/product-groups/{groupId}/widget-appearance/logos/{theme}', 'put', 'productGroupWidgetLogosUpload', '200', 'ProductGroupWidgetAppearance', ['400', '401', '403', '404', '409', '413', '415', '422', '500']],
+      ['/v1/product-groups/{groupId}/widget-appearance/logos/{theme}', 'delete', 'productGroupWidgetLogosRemove', '200', 'ProductGroupWidgetAppearance', ['401', '403', '404', '409', '422', '500']],
       // ADR-0110 §6: the tickets of a product that waited on other products, and for how long.
       ['/v1/products/{productId}/internal-request-metrics', 'get', 'internalRequestMetricsRead', '200', 'InternalRequestMetrics', ['401', '403', '404', '422', '500']],
     ])('documents %s %s as %s: it answers %s (%s) and promises exactly the failures %j, all of them problems', async (path, method, operationId, status, schema, failures) => {
@@ -338,7 +355,7 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
     // R3 (ADR-0044): every route under the origin check can answer 403 ORIGIN_NOT_ALLOWED, so the document says so for each.
     it('declares the 403 of the origin check on every customer route', async () => {
       const { paths } = await documentOf();
-      const routes: Array<[string, string]> = [['/v1/tickets', 'post'], ['/v1/me/tickets', 'get'], ['/v1/me/topics', 'get'], ['/v1/me/attachments', 'post'], ['/v1/tickets/{id}', 'get'], ['/v1/tickets/{id}/messages', 'post']];
+      const routes: Array<[string, string]> = [['/v1/tickets', 'post'], ['/v1/me/tickets', 'get'], ['/v1/me/topics', 'get'], ['/v1/me/aliases', 'get'], ['/v1/me/attachments', 'post'], ['/v1/tickets/{id}', 'get'], ['/v1/tickets/{id}/messages', 'post']];
       for (const [path, method] of routes) expect(Object.keys(paths[path]?.[method]?.responses ?? {}), `${method} ${path}`).toContain('403');
     });
 

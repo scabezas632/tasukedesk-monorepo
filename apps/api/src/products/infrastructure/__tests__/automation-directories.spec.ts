@@ -1,15 +1,20 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryProductGroupRepository } from '../../../../test/in-memory/in-memory-product-group.repository.js';
 import { InMemoryProductReader } from '../../../../test/in-memory/in-memory-product.reader.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
 import { InMemoryStatusCatalogRepository } from '../../../../test/in-memory/in-memory-status-catalog.repository.js';
 import { InMemoryTagCatalogRepository } from '../../../../test/in-memory/in-memory-tag-catalog.repository.js';
 import { InMemoryTeamRepository } from '../../../../test/in-memory/in-memory-team.repository.js';
 import { InMemoryTopicTreeRepository } from '../../../../test/in-memory/in-memory-topic-tree.repository.js';
-import { expectOk } from '../../../../test/support/result.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { Err } from '../../../shared/kernel/result.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { CustomerIssuerTakenError } from '../../domain/product.errors.js';
+import { ProductGroup } from '../../domain/product-group.js';
 import { Product } from '../../domain/product.js';
 import { StatusCatalog } from '../../domain/status-catalog.js';
 import { TagCatalog } from '../../domain/tag-catalog.js';
@@ -30,6 +35,7 @@ describe('ProductsAutomationDirectory', () => {
   let teams: InMemoryTeamRepository;
   let products: InMemoryProductRepository;
   let tags: InMemoryTagCatalogRepository;
+  let groups: InMemoryProductGroupRepository;
   let directory: ProductsAutomationDirectory;
 
   beforeEach(() => {
@@ -38,7 +44,8 @@ describe('ProductsAutomationDirectory', () => {
     teams = new InMemoryTeamRepository();
     products = new InMemoryProductRepository();
     tags = new InMemoryTagCatalogRepository();
-    directory = new ProductsAutomationDirectory(topics, catalogs, teams, products, new InMemoryProductReader(products), tags);
+    groups = new InMemoryProductGroupRepository();
+    directory = new ProductsAutomationDirectory(topics, catalogs, teams, products, new InMemoryProductReader(products), tags, groups);
   });
 
   it('lists every product of the organization, page after page (ADR-0085 §9: the post-rollout step reconciles each one)', async () => {
@@ -49,6 +56,70 @@ describe('ProductsAutomationDirectory', () => {
       created.push(product.id);
     }
     expect([...(await directory.productIds())].sort()).toEqual(created.sort());
+  });
+
+  it('says whether an alias of a group points at the product, in any letter case, and not for another product, an unknown alias or a value that is not an id (ADR-0116 §14)', async () => {
+    const group = expectOk(ProductGroup.create({ name: 'Portal' }, ctx()));
+    expectOk(group.addMember(PRODUCT, ctx()));
+    expectOk(group.addMember(OTHER_PRODUCT, ctx()));
+    const ours = expectOk(group.addAlias({ productId: PRODUCT, topicId: UNKNOWN, label: 'Facturación' }, ctx()));
+    const theirs = expectOk(group.addAlias({ productId: OTHER_PRODUCT, topicId: UNKNOWN, label: 'Soporte' }, ctx()));
+    expectOk(await groups.save(group));
+    expect(await directory.isAliasOf(PRODUCT.toUpperCase(), ours.toUpperCase())).toBe(true);
+    expect(await directory.isAliasOf(PRODUCT, theirs)).toBe(false);
+    expect(await directory.isAliasOf(PRODUCT, UNKNOWN)).toBe(false);
+    expect(await directory.isAliasOf(PRODUCT, 'Facturación')).toBe(false);
+  });
+
+  it('holds the aliases a rule names by writing the groups that keep them, so a removal that read a group before conflicts on it (ADR-0116 §14)', async () => {
+    const portal = expectOk(ProductGroup.create({ name: 'Portal' }, ctx()));
+    expectOk(portal.addMember(PRODUCT, ctx()));
+    const ours = expectOk(portal.addAlias({ productId: PRODUCT, topicId: UNKNOWN, label: 'Facturación' }, ctx()));
+    expectOk(await groups.save(portal));
+    const untouched = expectOk(ProductGroup.create({ name: 'Partners' }, ctx()));
+    expectOk(await groups.save(untouched));
+    groups.outbox.length = 0;
+    const removal = (await groups.findById(portal.id)).unwrap(); // a RemoveGroupAlias that read the group before the hold
+    expect(expectOk(await directory.holdAliases(PRODUCT, [ours.toUpperCase()]))).toBe(true);
+    expect((await groups.findById(portal.id)).unwrap().version).toBe(2);
+    expect((await groups.findById(untouched.id)).unwrap().version).toBe(1);
+    expect(groups.outbox).toEqual([]);
+    expectOk(removal.removeAlias(ours, ctx()));
+    expectErr(await groups.save(removal), ConcurrencyError);
+  });
+
+  it('lets a refusal of a held group that is not a version conflict surface as itself, never as a conflict to retry (ADR-0116 §14)', async () => {
+    const portal = expectOk(ProductGroup.create({ name: 'Portal' }, ctx()));
+    expectOk(portal.addMember(PRODUCT, ctx()));
+    const ours = expectOk(portal.addAlias({ productId: PRODUCT, topicId: UNKNOWN, label: 'Facturación' }, ctx()));
+    expectOk(await groups.save(portal));
+    const refused = new CustomerIssuerTakenError();
+    groups.save = () => Promise.resolve(Err(refused));
+    const failure = await directory.holdAliases(PRODUCT, [ours]).then(() => undefined, (error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(ConcurrencyError);
+    expect((failure as Error).cause).toBe(refused);
+  });
+
+  it('answers a version conflict on a held group as the conflict the repository reported', async () => {
+    const portal = expectOk(ProductGroup.create({ name: 'Portal' }, ctx()));
+    expectOk(portal.addMember(PRODUCT, ctx()));
+    const ours = expectOk(portal.addAlias({ productId: PRODUCT, topicId: UNKNOWN, label: 'Facturación' }, ctx()));
+    expectOk(await groups.save(portal));
+    const conflict = new ConcurrencyError('ProductGroup', portal.id);
+    groups.save = () => Promise.resolve(Err(conflict));
+    expect(expectErr(await directory.holdAliases(PRODUCT, [ours]), ConcurrencyError)).toBe(conflict);
+  });
+
+  it('holds nothing and answers false when an alias is not the product\'s: another product\'s, unknown or not an id', async () => {
+    const group = expectOk(ProductGroup.create({ name: 'Portal' }, ctx()));
+    expectOk(group.addMember(PRODUCT, ctx()));
+    expectOk(group.addMember(OTHER_PRODUCT, ctx()));
+    const ours = expectOk(group.addAlias({ productId: PRODUCT, topicId: UNKNOWN, label: 'Facturación' }, ctx()));
+    const theirs = expectOk(group.addAlias({ productId: OTHER_PRODUCT, topicId: UNKNOWN, label: 'Soporte' }, ctx()));
+    expectOk(await groups.save(group));
+    for (const other of [theirs, UNKNOWN, 'Facturación']) expect(expectOk(await directory.holdAliases(PRODUCT, [ours, other]))).toBe(false);
+    expect((await groups.findById(group.id)).unwrap().version).toBe(1);
   });
 
   it('says whether the product exists in the organization', async () => {

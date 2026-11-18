@@ -36,6 +36,9 @@ export interface TicketStatusFactDoc {
   excluded: boolean;
   /** From `ticket-opened` with `originKind` `MOVE`. */
   origin: TicketStatusOriginDoc | null;
+  /** ADR-0116 §15: from `ticket-opened`; absent on rows stored before groups (read as null). */
+  groupId?: Binary | null;
+  aliasId?: Binary | null;
   /** In version order, one per version. */
   marks: TicketStatusMarkDoc[];
   /** The entry of the first product status (null while none), for the index of a period. */
@@ -72,6 +75,9 @@ export const TicketStatusFactSchema = new Schema<TicketStatusFactDoc>(
     productId: { type: Buffer, default: null },
     excluded: { type: Boolean, required: true, default: false },
     origin: { type: OriginSchema, default: null },
+    // No default: a row gets them only from an entry, so the live handler writes the same rows as the ADR-0114 backfill.
+    groupId: { type: Buffer },
+    aliasId: { type: Buffer },
     marks: { type: [MarkSchema], default: [] },
     measuredFrom: { type: Date, default: null },
     measuredUntil: { type: Date, default: null },

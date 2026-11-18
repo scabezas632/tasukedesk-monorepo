@@ -72,6 +72,8 @@ export const openTicketRequestSchema = z
     body,
     externalId: z.string().trim().min(1).max(200).optional(),
     topicId: id.optional(),
+    /** ADR-0116 §9: required with `group-key`, the alias the customer chose (it names the product); with `product-key` or an API key, 422 `ALIAS_NOT_AVAILABLE`. */
+    aliasId: id.optional(),
     subject: subject.optional(),
     requester: requester.optional(),
     /** ADR-0111 §1: a customer's pending uploads (`POST /v1/me/attachments`); the text is still required. A service that sends any gets 403 `ATTACHMENT_UPLOAD_NOT_ALLOWED`. */
@@ -407,6 +409,10 @@ export const agentTicketViewSchema = z
     satisfactionSurveySuppressed: z.boolean(),
     /** ADR-0091 §2: the tags of the ticket by id, in the order they were added (the panel names them from the product's catalog). Internal marks: agents only (§6). */
     tagIds: z.array(id).max(50),
+    /** ADR-0116 §8: the product group the ticket entered through, `null` for a ticket that did not (and for the tickets before groups). Recorded, not shown. */
+    groupId: id.nullable(),
+    /** ADR-0116 §8: the label of the alias the customer chose, as it was when the ticket opened; `null` exactly when `groupId` is. Agents only. */
+    aliasLabel: z.string().nullable(),
     /** ADR-0058 §4: the SLA badge of the detail, with the policy of its clocks (ADR-0060 §8.6); absent without clocks or while the product's SLA is off. */
     sla: ticketSlaDetailSchema.optional(),
     messages: z.array(
@@ -796,7 +802,17 @@ const customerOrigin = z.object({ kind: z.enum(['FOLLOW_UP', 'SPLIT', 'MOVE']), 
  * how many internal notes there are or when one was added. A response schema is an allowlist, so a key that is not declared never leaves.
  */
 export const customerTicketListItemSchema = z
-  .object({ id, number: z.string(), createdAt: instant, origin: customerOrigin.nullable(), subject: customerSubject, statusCategory, solvedAt })
+  .object({
+    id,
+    number: z.string(),
+    createdAt: instant,
+    origin: customerOrigin.nullable(),
+    subject: customerSubject,
+    statusCategory,
+    solvedAt,
+    /** ADR-0116 §8-§9: the label of the alias the customer chose, on a ticket that entered through a group (as the ticket stored it); absent on every other ticket. */
+    aliasLabel: z.string().optional(),
+  })
   .meta({ id: 'CustomerTicketListItem' });
 export type CustomerTicketListItem = z.infer<typeof customerTicketListItemSchema>;
 

@@ -802,7 +802,7 @@ export class TasukeTicketThread extends TasukeElement {
   }
 
   override render(): TemplateResult {
-    if (this.api === undefined) return renderState(this, { kind: 'error', textKey: 'errors.CONFIG' });
+    if (this.api === undefined) return renderState(this, { kind: 'error', textKey: this.configError });
     const state = this.state;
     switch (state.kind) {
       case 'idle':

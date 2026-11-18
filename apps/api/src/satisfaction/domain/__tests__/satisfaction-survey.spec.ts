@@ -54,7 +54,7 @@ describe('SatisfactionSurvey (ADR-0086 §5, §9)', () => {
     survey.rate({ rating: 0, reasonIds: [REASON], allowedReasons: [{ id: REASON, text: 'Slow' }], comment: null }, ctx());
     const [sent, rated] = survey.peekEvents();
     expect(sent?.schemaVersion).toBe(2);
-    expect(sent?.payload).toEqual({ ticketId: TICKET, surveyId: survey.id, productId: PRODUCT, resolutionCycle: 1, assigneeId: AGENT, ownerTeamId: TEAM, scale: 'THUMBS', source: 'EMAIL', topicId: TOPIC });
+    expect(sent?.payload).toEqual({ ticketId: TICKET, surveyId: survey.id, productId: PRODUCT, resolutionCycle: 1, assigneeId: AGENT, ownerTeamId: TEAM, scale: 'THUMBS', source: 'EMAIL', topicId: TOPIC, groupId: null, aliasId: null });
     expect(rated?.schemaVersion).toBe(2);
     expect(rated?.payload).toEqual({
       ticketId: TICKET,
@@ -69,8 +69,37 @@ describe('SatisfactionSurvey (ADR-0086 §5, §9)', () => {
       scale: 'THUMBS',
       source: 'EMAIL',
       topicId: TOPIC,
+      groupId: null,
+      aliasId: null,
     });
     expect(survey.toSnapshot().topicId).toBe(TOPIC);
+  });
+
+  // ADR-0116 §15: the group and the alias the ticket entered through travel on every survey event, ids only, for the CSAT projection.
+  const GROUP = '00000000-0000-4000-8000-000000000008';
+  const ALIAS = '00000000-0000-4000-8000-000000000009';
+  const entered = { ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, resolutionCycle: 1, source: 'WEB', scale: SatisfactionScale.THUMBS, assigneeId: null, ownerTeamId: TEAM, topicId: null, expiresAt } as const;
+
+  it('carries the group and the alias of the ticket on survey-sent and rated', () => {
+    const survey = SatisfactionSurvey.open({ ...entered, groupId: GROUP, aliasId: ALIAS }, ctx()).unwrap();
+    survey.markSent(ctx());
+    survey.rate({ rating: 1, reasonIds: [], allowedReasons: [], comment: null }, ctx());
+    const [sent, rated] = survey.peekEvents();
+    expect(sent?.payload).toMatchObject({ groupId: GROUP, aliasId: ALIAS });
+    expect(rated?.payload).toMatchObject({ groupId: GROUP, aliasId: ALIAS });
+    expect(survey.toSnapshot()).toMatchObject({ groupId: GROUP, aliasId: ALIAS });
+  });
+
+  it.each([
+    ['a group without an alias', { groupId: GROUP, aliasId: null }],
+    ['an alias without a group', { groupId: null, aliasId: ALIAS }],
+    ['a group that is not an id', { groupId: 'Mesa de Ayuda', aliasId: ALIAS }],
+    ['an alias that is not an id', { groupId: GROUP, aliasId: 'Nueva Obra' }],
+  ])('opens the survey with no entry for %s, so group bookkeeping never blocks it', (_, entry) => {
+    const survey = SatisfactionSurvey.open({ ...entered, ...entry }, ctx()).unwrap();
+    survey.markSent(ctx());
+    expect(survey.peekEvents()[0]?.payload).toMatchObject({ groupId: null, aliasId: null });
+    expect(survey.toSnapshot()).toMatchObject({ groupId: null, aliasId: null });
   });
 
   it('opens a survey without a topic when the ticket has none', () => {

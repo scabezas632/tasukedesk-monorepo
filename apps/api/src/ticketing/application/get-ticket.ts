@@ -21,6 +21,8 @@ import type { EscalatedTeamsReader } from './ports/escalated-teams.reader.js';
 import type { ReplySettingsDirectory } from './ports/reply-settings.directory.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TicketAccessPolicy, TicketReader } from './ticket-access.policy.js';
+import { withGroupMembers } from './group-reach.js';
+import type { GroupMembers } from './group-reach.js';
 import { readerOfTicket } from './ticket-reader.js';
 import type { ChannelTicket, CustomerChannelCheck } from './customer-channel-check.js';
 import { customerStatusCategoryOf } from './customer-status-category.js';
@@ -118,6 +120,12 @@ export interface AgentTicketView extends Partial<ImportedSource> {
   readonly satisfactionSurveySuppressed: boolean;
   /** ADR-0091 §2: the tags of the ticket by id, in the order they were added. Internal marks: the customer's view never carries them (§6). */
   readonly tagIds: readonly string[];
+  /**
+   * ADR-0116 §8: the product group the ticket entered through and the label of the alias the customer chose, `null` for a ticket that did not enter through a group.
+   * Always set, as the wire requires them.
+   */
+  readonly groupId: string | null;
+  readonly aliasLabel: string | null;
   /** Present (true) only when the ticket's mailbox is READ_ONLY (decision of 2026-10-12): nothing can be sent to the customer, notes still can. */
   readonly mailboxReadOnly?: true;
   /** Present (true) only when automation rules reached the limit of automatic changes on this ticket (ADR-0085 §4): the panel should review the rules. */
@@ -214,13 +222,15 @@ export class GetTicket {
     private readonly settings?: Pick<ReplySettingsDirectory, 'replySettingsFor'>,
     /** ADR-0035 §5, ADR-0095 §10: the tickets split from a ticket, for «Dividido a» on its messages; without it, no message names one. */
     private readonly splits?: TicketSplitsReader,
+    /** ADR-0116 §9: the members of a group, read now, for the tickets its customer reads; without it, only the ones that entered through the group. */
+    private readonly groups?: GroupMembers,
   ) {}
 
   async execute(query: GetTicketQuery): Promise<Result<TicketView, TicketNotFoundError>> {
     const loaded = await loadTicket(this.tickets, query.ticketId);
     if (loaded.isErr()) return loaded;
     const ticket = loaded.unwrap();
-    const viewer = await this.readerOf(query.actor, ticket);
+    const viewer = await this.readerOf(await withGroupMembers(this.groups, query.actor), ticket);
     if (viewer.isNone()) return Err(new TicketNotFoundError());
     if (viewer.unwrap() === 'CONTACT') {
       const view = await this.customerView(ticket);
@@ -361,6 +371,8 @@ export class GetTicket {
       ...(movedTo === undefined ? {} : { movedTo }),
       satisfactionSurveySuppressed: snapshot.satisfactionSurveySuppressed,
       tagIds: snapshot.tagIds,
+      groupId: snapshot.groupId,
+      aliasLabel: snapshot.aliasLabel,
       ...(readOnly ? { mailboxReadOnly: true as const } : {}),
       ...(reviewAutomationRules ? { reviewAutomationRules: true as const } : {}),
       ...(sla === undefined ? {} : { sla }),

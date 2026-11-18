@@ -5,7 +5,7 @@ import { CLOCK_TOLERANCE_SECONDS, credentialFailureReason, jwksUnavailableReason
 import type { Clock } from '../../shared/kernel/clock.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import type { CustomerIdentityConfig, CustomerTokenClaims, CustomerTokenVerifier } from '../application/ports/customer-token.verifier.js';
+import type { CustomerIdentityConfig, CustomerIdentityOwner, CustomerTokenClaims, CustomerTokenVerifier } from '../application/ports/customer-token.verifier.js';
 import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } from '../domain/customer-authentication.errors.js';
 import type { CustomerIdentityUnavailableReason } from '../domain/customer-authentication.errors.js';
 import { cleanDisplayName } from '../domain/contact.js';
@@ -51,6 +51,9 @@ function unavailableReason(error: unknown): CustomerIdentityUnavailableReason | 
   return jwksUnavailableReason(error);
 }
 
+/** The id of the product or of the group whose key set failed, for the log: an owner names exactly one of the two (`CustomerIdentityOwner`). */
+const ownerIdOf = (owner: CustomerIdentityOwner): string => (owner.groupId === undefined ? owner.productId : owner.groupId);
+
 /**
  * `CustomerTokenVerifier` over `jose` (ADR-0023). The token is verified ONLY with the key set and issuer of the product it was
  * presented for, with the algorithms that product allowed (asymmetric only, `none` and HMAC never), the audience
@@ -90,7 +93,7 @@ export class JoseCustomerTokenVerifier implements CustomerTokenVerifier {
       if (reason !== undefined) return invalid(reason);
       if (error instanceof errors.JWKSNoMatchingKey) return invalid('UNKNOWN_KEY');
       const unavailable = unavailableReason(error);
-      if (unavailable !== undefined) return Err(new CustomerIdentityUnavailableError(config.productId, unavailable));
+      if (unavailable !== undefined) return Err(new CustomerIdentityUnavailableError(ownerIdOf(config.owner), unavailable));
       throw error;
     }
   }

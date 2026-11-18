@@ -122,7 +122,7 @@ export class TopicsController {
   @ApiProblems(401, 403, 404, 500)
   async usages(@Param({ schema: topicPath }) path: TopicPath, @CurrentActor() actor: AgentActorRef): Promise<TopicUsages> {
     const usages = orProblem(await this.getTopicUsages.execute({ actor, topicId: path.topicId }));
-    return { ...usages, children: [...usages.children], cannedResponses: [...usages.cannedResponses], automationRules: [...usages.automationRules] };
+    return { ...usages, children: [...usages.children], cannedResponses: [...usages.cannedResponses], automationRules: [...usages.automationRules], groupAliases: [...usages.groupAliases] };
   }
 
   /**

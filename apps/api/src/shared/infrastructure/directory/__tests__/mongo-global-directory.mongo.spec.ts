@@ -14,7 +14,7 @@ import { TenantContext, TenantContextError } from '../../tenancy/tenant-context.
 import { DIRECTORY_COLLECTIONS, directoryModelsOf } from '../directory.schema.js';
 import type { DirectoryModels } from '../directory.schema.js';
 import { MongoGlobalDirectory } from '../mongo-global-directory.js';
-import type { ProductRecording } from '../global-directory.js';
+import type { IssuerRecording } from '../global-directory.js';
 
 const PRODUCT_A = '00000000-0000-7000-8000-0000000000a1';
 const PRODUCT_A2 = '00000000-0000-7000-8000-0000000000a2';
@@ -22,6 +22,9 @@ const PRODUCT_B = '00000000-0000-7000-8000-0000000000b1';
 const KEY_A = '00000000-0000-7000-8000-0000000000a3';
 const AGENT_A = '00000000-0000-7000-8000-0000000000a4';
 const AGENT_B = '00000000-0000-7000-8000-0000000000b4';
+const GROUP_A = '00000000-0000-7000-8000-0000000000a5';
+const GROUP_A2 = '00000000-0000-7000-8000-0000000000a6';
+const GROUP_B = '00000000-0000-7000-8000-0000000000b5';
 const ISSUER = 'https://auth.a.example.com';
 const HASH = 'ab'.repeat(32);
 
@@ -34,6 +37,7 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
   const inA = <T>(work: () => Promise<T>): Promise<T> => tenants.run(TEST_TENANT_ID, work);
   const inB = <T>(work: () => Promise<T>): Promise<T> => tenants.run(OTHER_TENANT_ID, work);
   const product = (productId: string, issuer: string | null = null, active = true) => ({ productId, active, allowedOrigins: ['https://app.a.example.com'], issuer });
+  const group = (groupId: string, issuer: string | null = null, allowedOrigins = ['https://suite.a.example.com']) => ({ groupId, allowedOrigins, issuer });
   /** Runs `write` inside a unit of work that then rolls back. */
   const rolledBack = (write: () => Promise<unknown>): Promise<Result<void, string>> =>
     unitOfWork.run(async (): Promise<Result<void, string>> => {
@@ -44,7 +48,7 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
   beforeAll(async () => {
     db = await openTestDatabase();
     models = directoryModelsOf(db.directory);
-    await Promise.all([models.products.init(), models.customerIssuers.init(), models.apiKeys.init(), models.agentIdentities.init()]);
+    await Promise.all([models.products.init(), models.productGroups.init(), models.customerIssuers.init(), models.apiKeys.init(), models.agentIdentities.init()]);
     unitOfWork = new MongoTransactionRunner(db.connection);
     directory = new MongoGlobalDirectory(models, db.directory, tenants);
   });
@@ -52,7 +56,7 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
     await db.close();
   });
   beforeEach(async () => {
-    await Promise.all([models.products.deleteMany({}), models.customerIssuers.deleteMany({}), models.apiKeys.deleteMany({}), models.agentIdentities.deleteMany({})]);
+    await Promise.all([models.products.deleteMany({}), models.productGroups.deleteMany({}), models.customerIssuers.deleteMany({}), models.apiKeys.deleteMany({}), models.agentIdentities.deleteMany({})]);
     // Both tenants exist and are ACTIVE unless a test says otherwise (the preflight answers only for products of an ACTIVE organization).
     const tenantsCollection = db.directory.collection(DIRECTORY_COLLECTIONS.tenants);
     await tenantsCollection.deleteMany({});
@@ -114,6 +118,101 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
       await inA(() => rolledBack(() => directory.recordProduct(product(PRODUCT_A, ISSUER))));
       expect((await directory.tenantOfProduct(PRODUCT_A)).isNone()).toBe(true);
       expect(await models.customerIssuers.countDocuments()).toBe(0);
+    });
+  });
+
+  describe('product groups (ADR-0116 §1)', () => {
+    it('answers the tenant a group belongs to once it is recorded, and none for an unknown group or a value that is not an id', async () => {
+      expect(await inA(() => directory.recordGroup(group(GROUP_A)))).toBe('RECORDED');
+      expect((await directory.tenantOfGroup(GROUP_A)).unwrap()).toBe(TEST_TENANT_ID);
+      expect((await directory.tenantOfGroup(GROUP_B)).isNone()).toBe(true);
+      expect((await directory.tenantOfGroup('not-an-id')).isNone()).toBe(true);
+      expect((await directory.tenantOfProduct(GROUP_A)).isNone()).toBe(true); // a group key is no product key
+    });
+
+    it('never moves a group of another tenant to this one, and refuses to record without a tenant', async () => {
+      await inA(() => directory.recordGroup(group(GROUP_A)));
+      await expect(inB(() => directory.recordGroup(group(GROUP_A)))).rejects.toThrow(TenantIsolationError);
+      await expect(directory.recordGroup(group(GROUP_B))).rejects.toThrow(TenantContextError);
+      expect((await directory.tenantOfGroup(GROUP_A)).unwrap()).toBe(TEST_TENANT_ID);
+    });
+
+    it('keeps one issuer for one owner among products and groups in the whole installation', async () => {
+      await inA(() => directory.recordProduct(product(PRODUCT_A, ISSUER)));
+      expect(await inA(() => directory.recordGroup(group(GROUP_A, ISSUER)))).toBe('ISSUER_TAKEN'); // a product of the same tenant holds it
+      expect(await inB(() => directory.recordGroup(group(GROUP_B, ISSUER)))).toBe('ISSUER_TAKEN'); // ...and of another tenant
+      const GROUP_ISSUER = 'https://auth.suite.example.com';
+      expect(await inA(() => directory.recordGroup(group(GROUP_A, GROUP_ISSUER)))).toBe('RECORDED');
+      expect(await inA(() => directory.recordGroup(group(GROUP_A, GROUP_ISSUER)))).toBe('RECORDED'); // the same group again: no conflict
+      expect(await inA(() => directory.recordGroup(group(GROUP_A2, GROUP_ISSUER)))).toBe('ISSUER_TAKEN'); // another group
+      expect(await inB(() => directory.recordGroup(group(GROUP_B, GROUP_ISSUER)))).toBe('ISSUER_TAKEN'); // a group of another tenant
+      expect(await inA(() => directory.recordProduct(product(PRODUCT_A2, GROUP_ISSUER)))).toBe('ISSUER_TAKEN'); // a product never takes a group's issuer
+      expect(await inB(() => directory.recordProduct(product(PRODUCT_B, GROUP_ISSUER)))).toBe('ISSUER_TAKEN');
+      const holder = await models.customerIssuers.findById(GROUP_ISSUER).lean().exec();
+      expect([holder?.ownerKind, holder?.groupId === undefined ? undefined : fromBinary(holder.groupId), holder?.productId]).toEqual(['GROUP', GROUP_A, undefined]);
+    });
+
+    it('writes nothing at all when the issuer is taken, even outside a unit of work', async () => {
+      await inA(() => directory.recordProduct(product(PRODUCT_A, ISSUER)));
+      expect(await inB(() => directory.recordGroup(group(GROUP_B, ISSUER)))).toBe('ISSUER_TAKEN');
+      expect((await directory.tenantOfGroup(GROUP_B)).isNone()).toBe(true);
+      await inA(() => directory.recordGroup(group(GROUP_A, 'https://other.a.example.com')));
+      expect(await inA(() => directory.recordGroup(group(GROUP_A, ISSUER, ['https://changed.a.example.com'])))).toBe('ISSUER_TAKEN');
+      expect(await models.customerIssuers.findById('https://other.a.example.com').lean().exec()).not.toBeNull(); // its own issuer is still its own
+      expect(await directory.anyGroupAllows('https://suite.a.example.com')).toBe(true);
+      expect(await directory.anyGroupAllows('https://changed.a.example.com')).toBe(false);
+    });
+
+    it('reads an issuer stored before groups (a product id and no owner kind) as the product\u2019s', async () => {
+      await models.customerIssuers.collection.insertOne({ _id: ISSUER as never, tenantId: toBinary(TEST_TENANT_ID), productId: toBinary(PRODUCT_A) });
+      expect(await inA(() => directory.recordGroup(group(GROUP_A, ISSUER)))).toBe('ISSUER_TAKEN');
+      expect(await inA(() => directory.recordProduct(product(PRODUCT_A, ISSUER)))).toBe('RECORDED'); // still its product's: no migration
+      expect(await inA(() => directory.recordProduct(product(PRODUCT_A2, ISSUER)))).toBe('ISSUER_TAKEN');
+    });
+
+    it('frees the issuer a group stops using, leaving the issuers of products as they were', async () => {
+      await inA(() => directory.recordProduct(product(PRODUCT_A, 'https://product.a.example.com')));
+      await inA(() => directory.recordGroup(group(GROUP_A, ISSUER)));
+      await inA(() => directory.recordGroup(group(GROUP_A, null)));
+      expect(await inB(() => directory.recordGroup(group(GROUP_B, ISSUER)))).toBe('RECORDED');
+      expect(await models.customerIssuers.findById('https://product.a.example.com').lean().exec()).not.toBeNull();
+    });
+
+    it('forgets a deleted group and its issuer in this tenant only, leaving every other entry as it was', async () => {
+      await inA(() => directory.recordProduct(product(PRODUCT_A, 'https://product.a.example.com')));
+      await inA(() => directory.recordGroup(group(GROUP_A, ISSUER)));
+      await inA(() => directory.recordGroup(group(GROUP_A2, 'https://other.a.example.com')));
+      await inB(() => directory.recordGroup(group(GROUP_B, 'https://auth.b.example.com')));
+      await inB(() => directory.forgetGroup(GROUP_A)); // another tenant's group: nothing goes
+      expect((await directory.tenantOfGroup(GROUP_A)).isSome()).toBe(true);
+      await inA(() => directory.forgetGroup(GROUP_A));
+      expect((await directory.tenantOfGroup(GROUP_A)).isNone()).toBe(true);
+      expect((await models.customerIssuers.find({}, { _id: 1 }).lean().exec()).map((doc) => doc._id).sort()).toEqual(['https://auth.b.example.com', 'https://other.a.example.com', 'https://product.a.example.com']);
+      expect(await inB(() => directory.recordGroup(group(GROUP_B, ISSUER)))).toBe('RECORDED'); // free again
+      await inA(() => directory.forgetGroup(GROUP_A)); // forgetting what is not there is fine
+    });
+
+    it('writes and forgets nothing when the unit of work it joined rolls back', async () => {
+      await inA(() => rolledBack(() => directory.recordGroup(group(GROUP_A, ISSUER))));
+      expect((await directory.tenantOfGroup(GROUP_A)).isNone()).toBe(true);
+      expect(await models.customerIssuers.countDocuments()).toBe(0);
+      await inA(() => directory.recordGroup(group(GROUP_A, ISSUER)));
+      await inA(() => rolledBack(() => directory.forgetGroup(GROUP_A)));
+      expect((await directory.tenantOfGroup(GROUP_A)).isSome()).toBe(true);
+      expect(await models.customerIssuers.countDocuments()).toBe(1);
+    });
+
+    it('says whether ANY group of an ACTIVE organization allows an origin, and nothing else (ADR-0044)', async () => {
+      const collection = db.directory.collection(DIRECTORY_COLLECTIONS.tenants);
+      await inA(() => directory.recordGroup(group(GROUP_A, null, ['https://suite.a.example.com'])));
+      await inB(() => directory.recordGroup(group(GROUP_B, null, ['https://suite.b.example.com'])));
+      expect(await directory.anyGroupAllows('https://suite.a.example.com')).toBe(true);
+      expect(await directory.anyGroupAllows('https://other.example.com')).toBe(false);
+      expect(await directory.anyActiveProductAllows('https://suite.a.example.com')).toBe(false); // a group is no product
+      await collection.updateOne({ _id: toBinary(OTHER_TENANT_ID) }, { $set: { status: 'SUSPENDED' } });
+      expect(await directory.anyGroupAllows('https://suite.b.example.com')).toBe(false);
+      await collection.deleteOne({ _id: toBinary(TEST_TENANT_ID) });
+      expect(await directory.anyGroupAllows('https://suite.a.example.com')).toBe(false);
     });
   });
 
@@ -248,6 +347,20 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
       expect(await inA(() => directory.recordAgentIdentities(entry))).toEqual({ kind: 'RECORDED' });
     });
 
+    it('never hands a group\u2019s issuer to a product that lost the insert race to the group', async () => {
+      const issuer = 'https://auth.group-race.example.com';
+      loseNextInsertRace(models.customerIssuers as unknown as Model<never>, () => directory.recordGroup(group(GROUP_A, issuer)));
+      expect(await inA(() => directory.recordProduct(product(PRODUCT_A, issuer)))).toBe('ISSUER_TAKEN');
+      expect((await models.customerIssuers.findById(issuer).lean().exec())?.ownerKind).toBe('GROUP');
+    });
+
+    it('records a new group (with its issuer) after losing the insert race to a writer of the same tenant', async () => {
+      const entry = group(GROUP_A, 'https://auth.group-lost-race.example.com');
+      loseNextInsertRace(models.productGroups as unknown as Model<never>, () => directory.recordGroup(entry));
+      expect(await inA(() => directory.recordGroup(entry))).toBe('RECORDED');
+      expect((await directory.tenantOfGroup(GROUP_A)).unwrap()).toBe(TEST_TENANT_ID);
+    });
+
     // Stress, beside the forced collisions above: three calls at once, every round; any interleaving must end in the same answers.
     it('records a new product (with its issuer) from three concurrent writers without calling it cross-tenant or taken', async () => {
       for (let round = 0; round < ROUNDS; round += 1) {
@@ -260,7 +373,7 @@ describe('MongoGlobalDirectory (ADR-0030 §3)', () => {
     it('records a new product from three concurrent units of work: a loser is re-run whole and finds the entry', async () => {
       for (let round = 0; round < ROUNDS; round += 1) {
         const entry = product(productOf(1000 + round), `https://auth.tx-race-${round}.example.com`);
-        const inUnit = (): Promise<Result<ProductRecording, string>> => unitOfWork.run(async () => Ok(await directory.recordProduct(entry)));
+        const inUnit = (): Promise<Result<IssuerRecording, string>> => unitOfWork.run(async () => Ok(await directory.recordProduct(entry)));
         const outcomes = await inA(() => Promise.allSettled([inUnit(), inUnit(), inUnit()]));
         expect(outcomes.map((outcome) => (outcome.status === 'fulfilled' ? outcome.value.unwrap() : String(outcome.reason)))).toEqual(['RECORDED', 'RECORDED', 'RECORDED']);
       }

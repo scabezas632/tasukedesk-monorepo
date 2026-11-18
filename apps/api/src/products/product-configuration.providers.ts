@@ -52,6 +52,7 @@ import { MongoWorkflowCanvasLayoutRepository } from './infrastructure/persistenc
 import { WorkflowCanvasLayoutSchema } from './infrastructure/persistence/workflow-canvas-layout.schema.js';
 import type { WorkflowCanvasLayoutDoc } from './infrastructure/persistence/workflow-canvas-layout.schema.js';
 import type { ProductRepository } from './domain/product.repository.js';
+import type { ProductGroupRepository } from './domain/product-group.repository.js';
 import type { StatusCatalogRepository } from './domain/status-catalog.repository.js';
 import type { TeamRepository } from './domain/team.repository.js';
 import type { TagCatalogRepository } from './domain/tag-catalog.repository.js';
@@ -76,6 +77,7 @@ import {
   COMPANY_TAG_ASSIGNMENT_MODEL,
   COMPANY_TAG_ASSIGNMENTS,
   ORGANIZATION_WIDGET_APPEARANCE_READER,
+  PRODUCT_GROUP_REPOSITORY,
   PRODUCT_REPOSITORY,
   WIDGET_APPEARANCE_REVISION,
   STATUS_CATALOG_MODEL,
@@ -96,7 +98,12 @@ import {
 
 type Config = { policy: ProductConfigurationPolicy; uow: UnitOfWork; contexts: DomainContextFactory };
 const COMMON = [ProductConfigurationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY];
-const topicReferences = (tickets: TopicTicketUsageReader, cannedResponses: TopicCannedResponseReferences, automationRules: TopicAutomationRuleReferences): DeleteTopicReferences => ({ tickets, cannedResponses, automationRules });
+const topicReferences = (tickets: TopicTicketUsageReader, cannedResponses: TopicCannedResponseReferences, automationRules: TopicAutomationRuleReferences, groups: ProductGroupRepository): DeleteTopicReferences => ({
+  tickets,
+  cannedResponses,
+  automationRules,
+  groups,
+});
 
 /** What the products module provides for the product's configuration (ADR-0020: statuses, workflow, topics; ADR-0023: the customer identity), kept out of the module to keep it readable. */
 export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
@@ -238,15 +245,31 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
   // ADR-0115 §2: a topic no ticket has is deleted, with its references in the other contexts (read and cleaned through the ports they bind).
   {
     provide: DeleteTopic,
-    useFactory: (trees: TopicTreeRepository, products: ProductRepository, tickets: TopicTicketUsageReader, replies: TopicCannedResponseReferences, rules: TopicAutomationRuleReferences, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) =>
-      new DeleteTopic(trees, products, topicReferences(tickets, replies, rules), policy, uow, contexts),
-    inject: [TOPIC_TREE_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TICKET_USAGE_READER, TOPIC_CANNED_RESPONSE_REFERENCES, TOPIC_AUTOMATION_RULE_REFERENCES, ...COMMON],
+    useFactory: (
+      trees: TopicTreeRepository,
+      products: ProductRepository,
+      tickets: TopicTicketUsageReader,
+      replies: TopicCannedResponseReferences,
+      rules: TopicAutomationRuleReferences,
+      groups: ProductGroupRepository,
+      policy: Config['policy'],
+      uow: Config['uow'],
+      contexts: Config['contexts'],
+    ) => new DeleteTopic(trees, products, topicReferences(tickets, replies, rules, groups), policy, uow, contexts),
+    inject: [TOPIC_TREE_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TICKET_USAGE_READER, TOPIC_CANNED_RESPONSE_REFERENCES, TOPIC_AUTOMATION_RULE_REFERENCES, PRODUCT_GROUP_REPOSITORY, ...COMMON],
   },
   {
     provide: GetTopicUsages,
-    useFactory: (trees: TopicTreeRepository, products: ProductRepository, tickets: TopicTicketUsageReader, replies: TopicCannedResponseReferences, rules: TopicAutomationRuleReferences, policy: Config['policy']) =>
-      new GetTopicUsages(trees, products, topicReferences(tickets, replies, rules), policy),
-    inject: [TOPIC_TREE_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TICKET_USAGE_READER, TOPIC_CANNED_RESPONSE_REFERENCES, TOPIC_AUTOMATION_RULE_REFERENCES, ProductConfigurationPolicy],
+    useFactory: (
+      trees: TopicTreeRepository,
+      products: ProductRepository,
+      tickets: TopicTicketUsageReader,
+      replies: TopicCannedResponseReferences,
+      rules: TopicAutomationRuleReferences,
+      groups: ProductGroupRepository,
+      policy: Config['policy'],
+    ) => new GetTopicUsages(trees, products, topicReferences(tickets, replies, rules, groups), policy),
+    inject: [TOPIC_TREE_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TICKET_USAGE_READER, TOPIC_CANNED_RESPONSE_REFERENCES, TOPIC_AUTOMATION_RULE_REFERENCES, PRODUCT_GROUP_REPOSITORY, ProductConfigurationPolicy],
   },
   // ADR-0091 §1: the tag catalog of a product, one document per product like the topic tree.
   { provide: TAG_CATALOG_MODEL, useFactory: (models: TenantModels) => models.model<TagCatalogDoc>('TagCatalog', TagCatalogSchema), inject: [TENANT_MODELS] },

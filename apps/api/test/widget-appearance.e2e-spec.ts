@@ -68,7 +68,7 @@ describe('the widget appearance: /v1/installation/widget-appearance and /v1/prod
   const productPath = (): string => `/v1/products/${productId}/widget-appearance`;
 
   beforeEach(async () => {
-    await Promise.all(['agents', 'products', 'teams', 'widget_appearance_settings', 'outbox'].map((name) => connection().collection(name).deleteMany({})));
+    await Promise.all(['agents', 'products', 'product_groups', 'teams', 'widget_appearance_settings', 'outbox'].map((name) => connection().collection(name).deleteMany({})));
     const adminId = await anAgent('Installer');
     await connection().collection('agents').updateOne({ displayName: 'Installer' }, { $set: { tenantAdmin: true } });
     admin = await tokenOf(adminId);
@@ -155,6 +155,14 @@ describe('the widget appearance: /v1/installation/widget-appearance and /v1/prod
     expect(problem.products[0]?.violations).toContainEqual(expect.objectContaining({ theme: 'light', pair: 'ink/surface', field: 'colors.light.ink' }));
     // The product's own save bumped the per-tenant revision (its document holds only that); the organization's options were never saved.
     expect(await connection().collection('widget_appearance_settings').countDocuments({ appearance: { $exists: true } })).toBe(0);
+    expect(await connection().collection('outbox').countDocuments({ type: 'installation.widget-appearance-configured' })).toBe(0);
+  });
+
+  it('rejects an organization change that would break an inheriting product group with the same 422, listing the group (ADR-0116 §5)', async () => {
+    const groupId = ((await http.post('/v1/product-groups').set(admin).send({ name: 'Acme suite' }).expect(201)).body as { id: string }).id;
+    await http.put(`/v1/product-groups/${groupId}/widget-appearance`).set(admin).send(GREY_SURFACE).expect(200);
+    const problem = widgetAppearanceBreaksProductsProblemSchema.parse((await http.put('/v1/installation/widget-appearance').set(admin).send(LIGHTER_INK).expect(422)).body);
+    expect(problem.products.map((product) => [product.productId, product.productName])).toEqual([[groupId, 'Acme suite']]);
     expect(await connection().collection('outbox').countDocuments({ type: 'installation.widget-appearance-configured' })).toBe(0);
   });
 

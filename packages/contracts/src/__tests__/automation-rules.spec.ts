@@ -50,6 +50,16 @@ describe('the automation rule contracts (ADR-0085)', () => {
     expect(createAutomationRuleRequestSchema.safeParse({ ...tagged, actions: [{ type: 'ADD_COMPANY_TAG', tagId: ID }] }).success).toBe(false);
   });
 
+  // ADR-0116 §14: «el ticket entró con el alias X», by its id, never its label.
+  it('takes an alias condition by id, IS or IS_NOT, and refuses one by label or without an alias', () => {
+    const aliased = { ...rule, conditions: { all: [{ field: 'ALIAS', operator: 'IS', value: ID }], any: [{ field: 'ALIAS', operator: 'IS_NOT', value: ID }] } };
+    expect(createAutomationRuleRequestSchema.safeParse(aliased).success).toBe(true);
+    for (const value of ['Facturación', null]) {
+      expect(createAutomationRuleRequestSchema.safeParse({ ...rule, conditions: { all: [{ field: 'ALIAS', operator: 'IS', value }], any: [] } }).success).toBe(false);
+    }
+    expect(createAutomationRuleRequestSchema.safeParse({ ...rule, conditions: { all: [{ field: 'ALIAS', operator: 'IS', value: ID, label: 'Facturación' }], any: [] } }).success).toBe(false);
+  });
+
   // Golden rule 5: a status is named by id; there is no way to name it by its name.
   it.each([
     ['a status by name', { conditions: { all: [{ field: 'STATUS', operator: 'IS', value: 'Resuelto' }], any: [] } }],

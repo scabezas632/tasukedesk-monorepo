@@ -68,6 +68,7 @@ import { ProductRoleRevokedHandler } from './infrastructure/messaging/product-ro
 import { MongoProductRepository } from './infrastructure/persistence/mongo-product.repository.js';
 import { MongoTeamRepository } from './infrastructure/persistence/mongo-team.repository.js';
 import { ProductSchema } from './infrastructure/persistence/product.schema.js';
+import { MongoGroupMembershipDirectory } from './infrastructure/persistence/mongo-group-membership.directory.js';
 import type { ProductDoc } from './infrastructure/persistence/product.schema.js';
 import { TeamSchema } from './infrastructure/persistence/team.schema.js';
 import { MongoSignatureAttachmentRepository } from './infrastructure/persistence/mongo-signature-attachment.repository.js';
@@ -86,7 +87,7 @@ import { ProductsCannedResponseProductDirectory, ProductsCannedResponseTeamDirec
 import { AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_LIST, AUTOMATION_PRODUCT_NOTICES } from '../automations/automations.tokens.js';
 import { ProductsAutomationDirectory } from './infrastructure/automation-directories.js';
 import { CANNED_RESPONSE_PRODUCT_DIRECTORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
-import { ProductsActivityDirectory, ProductsCompanyTagDirectory, ProductsIntakeDirectory, ProductsInternalRequestTargetDirectory, ProductsStatusDirectory, ProductsReplySettingsDirectory, ProductsTagDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from './infrastructure/ticketing-directories.js';
+import { ProductsActivityDirectory, ProductsAliasDirectory, ProductsCompanyTagDirectory, ProductsIntakeDirectory, ProductsInternalRequestTargetDirectory, ProductsStatusDirectory, ProductsReplySettingsDirectory, ProductsTagDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from './infrastructure/ticketing-directories.js';
 import { TeamMembershipDirectory } from './infrastructure/team-membership.directory.js';
 import { SLA_POLICY_EXPORTS, SLA_POLICY_PROVIDERS } from './sla-policies.providers.js';
 import {
@@ -129,6 +130,125 @@ import type { CompanyTagAssignments } from './application/ports/company-tag-assi
 import type { ProductReader } from './application/ports/product.reader.js';
 import { ProductsTriageDirectory } from './infrastructure/ticketing-directories.js';
 import { PRODUCT_READER, TICKET_TRIAGE_DIRECTORY } from './products.tokens.js';
+import { ALIAS_AUTOMATION_RULE_REFERENCES, GROUP_MEMBERSHIP_DIRECTORY, PRODUCT_GROUP_MODEL, PRODUCT_GROUP_REPOSITORY, TICKET_ALIAS_DIRECTORY, WIDGET_LOGO_STORE } from './products.tokens.js';
+import type { WidgetLogoStore } from './application/ports/widget-logos.js';
+import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
+import { MongoProductGroupRepository } from './infrastructure/persistence/mongo-product-group.repository.js';
+import { ProductGroupSchema } from './infrastructure/persistence/product-group.schema.js';
+import type { ProductGroupDoc } from './infrastructure/persistence/product-group.schema.js';
+import type { ProductGroupRepository } from './domain/product-group.repository.js';
+import type { AliasAutomationRuleReferences } from './application/ports/alias-automation-rule-references.js';
+import { ConfigureProductGroupCustomerIdentity, CreateProductGroup, DeleteProductGroup, GetProductGroup, ListProductGroups, RenameProductGroup } from './application/product-group-administration.js';
+import { AddProductGroupMember, RemoveProductGroupMember } from './application/product-group-members.js';
+import { AddGroupAlias, RemoveGroupAlias, RenameGroupAlias, ReorderGroupAliases } from './application/product-group-aliases.js';
+import { GetProductGroupTopics } from './application/product-group-topics.js';
+import { ConfigureProductGroupWidgetAppearance, GetProductGroupWidgetAppearance } from './application/product-group-widget-appearance.js';
+import { ListCustomerAliases } from './application/list-customer-aliases.js';
+import { ListProductAliases } from './application/list-product-aliases.js';
+import { ProductMemberReadPolicy } from './application/product-member-read.policy.js';
+import type { WidgetAppearanceRevision } from './application/product-widget-appearance.js';
+
+/**
+ * The use cases of the product groups (ADR-0116 §1, §4-§6, §10), all for the TENANT_ADMIN (`ProductCreationPolicy`) but `ListProductAliases` (the agents of a product, §14, §15) and `ListCustomerAliases`, the read of a group's
+ * customer (§9, `GET /v1/me/aliases`, served beside the other customer routes of the ticketing context), exported for the HTTP modules.
+ */
+const PRODUCT_GROUP_USE_CASES = [
+  CreateProductGroup, RenameProductGroup, DeleteProductGroup, ConfigureProductGroupCustomerIdentity, ListProductGroups, GetProductGroup,
+  AddProductGroupMember, RemoveProductGroupMember, AddGroupAlias, RenameGroupAlias, ReorderGroupAliases, RemoveGroupAlias,
+  GetProductGroupWidgetAppearance, ConfigureProductGroupWidgetAppearance, ListCustomerAliases, GetProductGroupTopics, ListProductAliases,
+] as const;
+
+/** One group change: the repository, the policy and a unit of work (the shape of every group command but the members, the aliases and the appearance). */
+const groupChange = <T>(useCase: new (groups: ProductGroupRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => T) => ({
+  provide: useCase,
+  useFactory: (groups: ProductGroupRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new useCase(groups, policy, uow, contexts),
+  inject: [PRODUCT_GROUP_REPOSITORY, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+});
+
+/**
+ * A group change that removes aliases (ADR-0116 §14): it also pauses the automation rules that name them, through the automations adapter, in its unit of work.
+ */
+const aliasRemoval = <T>(
+  useCase: new (groups: ProductGroupRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory, rules: AliasAutomationRuleReferences) => T,
+) => ({
+  provide: useCase,
+  useFactory: (groups: ProductGroupRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory, rules: AliasAutomationRuleReferences) =>
+    new useCase(groups, policy, uow, contexts, rules),
+  inject: [PRODUCT_GROUP_REPOSITORY, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ALIAS_AUTOMATION_RULE_REFERENCES],
+});
+
+const PRODUCT_GROUP_PROVIDERS = [
+  { provide: PRODUCT_GROUP_MODEL, useFactory: (models: TenantModels) => models.model<ProductGroupDoc>('ProductGroup', ProductGroupSchema), inject: [TENANT_MODELS] },
+  {
+    provide: PRODUCT_GROUP_REPOSITORY,
+    // The group and its entries in the global directory (ADR-0030 §3, ADR-0116 §1: its issuer unique among products and groups), written in one unit of work.
+    useFactory: (model: Model<ProductGroupDoc>, writer: AggregateWriter, tenants: TenantContext, directory: GlobalDirectory) => new MongoProductGroupRepository(new TenantScopedCollection(model, tenants), writer, directory),
+    inject: [PRODUCT_GROUP_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT, GLOBAL_DIRECTORY],
+  },
+  groupChange(CreateProductGroup),
+  groupChange(RenameProductGroup),
+  {
+    provide: DeleteProductGroup,
+    // ADR-0107 §21: the group's own logos go with it, from the store its upload wrote them to.
+    useFactory: (groups: ProductGroupRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory, rules: AliasAutomationRuleReferences, store: WidgetLogoStore) =>
+      new DeleteProductGroup(groups, policy, uow, contexts, rules, { store, logger: new NestAppLogger(DeleteProductGroup.name) }),
+    inject: [PRODUCT_GROUP_REPOSITORY, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ALIAS_AUTOMATION_RULE_REFERENCES, WIDGET_LOGO_STORE],
+  },
+  groupChange(ConfigureProductGroupCustomerIdentity),
+  aliasRemoval(RemoveProductGroupMember),
+  groupChange(RenameGroupAlias),
+  groupChange(ReorderGroupAliases),
+  aliasRemoval(RemoveGroupAlias),
+  {
+    provide: ListCustomerAliases,
+    useFactory: (groups: ProductGroupRepository, products: ProductRepository, trees: TopicTreeRepository) => new ListCustomerAliases(groups, products, trees),
+    inject: [PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TREE_REPOSITORY],
+  },
+  {
+    // ADR-0116 §14, §15: the aliases that point at a product, for the agents of the product (its rule editor and its report filters).
+    provide: ListProductAliases,
+    useFactory: (groups: ProductGroupRepository, products: ProductRepository, trees: TopicTreeRepository, policy: ProductMemberReadPolicy) => new ListProductAliases(groups, products, trees, policy),
+    inject: [PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TREE_REPOSITORY, ProductMemberReadPolicy],
+  },
+  {
+    provide: TICKET_ALIAS_DIRECTORY,
+    useFactory: (groups: ProductGroupRepository, products: ProductRepository, trees: TopicTreeRepository) => new ProductsAliasDirectory(groups, products, trees),
+    inject: [PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TREE_REPOSITORY],
+  },
+  { provide: ListProductGroups, useFactory: (groups: ProductGroupRepository, policy: ProductCreationPolicy) => new ListProductGroups(groups, policy), inject: [PRODUCT_GROUP_REPOSITORY, ProductCreationPolicy] },
+  {
+    provide: GetProductGroup,
+    useFactory: (groups: ProductGroupRepository, products: ProductRepository, trees: TopicTreeRepository, policy: ProductCreationPolicy) => new GetProductGroup(groups, products, trees, policy),
+    inject: [PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TREE_REPOSITORY, ProductCreationPolicy],
+  },
+  {
+    provide: AddProductGroupMember,
+    useFactory: (groups: ProductGroupRepository, products: ProductRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new AddProductGroupMember(groups, products, policy, uow, contexts),
+    inject: [PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  },
+  {
+    provide: AddGroupAlias,
+    useFactory: (groups: ProductGroupRepository, trees: TopicTreeRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new AddGroupAlias(groups, trees, policy, uow, contexts),
+    inject: [PRODUCT_GROUP_REPOSITORY, TOPIC_TREE_REPOSITORY, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  },
+  {
+    provide: GetProductGroupTopics,
+    useFactory: (groups: ProductGroupRepository, trees: TopicTreeRepository, policy: ProductCreationPolicy) => new GetProductGroupTopics(groups, trees, policy),
+    inject: [PRODUCT_GROUP_REPOSITORY, TOPIC_TREE_REPOSITORY, ProductCreationPolicy],
+  },
+  {
+    provide: GetProductGroupWidgetAppearance,
+    useFactory: (groups: ProductGroupRepository, organization: OrganizationWidgetAppearanceReader, policy: ProductCreationPolicy) => new GetProductGroupWidgetAppearance(groups, organization, policy),
+    inject: [PRODUCT_GROUP_REPOSITORY, ORGANIZATION_WIDGET_APPEARANCE_READER, ProductCreationPolicy],
+  },
+  {
+    provide: ConfigureProductGroupWidgetAppearance,
+    // The shared revision of the organization's appearance (ADR-0107 §22), bumped in the same unit of work as a product's save.
+    useFactory: (groups: ProductGroupRepository, organization: OrganizationWidgetAppearanceReader, revision: WidgetAppearanceRevision, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+      new ConfigureProductGroupWidgetAppearance(groups, organization, revision, policy, uow, contexts),
+    inject: [PRODUCT_GROUP_REPOSITORY, ORGANIZATION_WIDGET_APPEARANCE_READER, WIDGET_APPEARANCE_REVISION, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  },
+];
 
 /** Registers the payload contract of every products event before the dispatcher starts (ADR-0021). */
 @Injectable()
@@ -194,18 +314,19 @@ class ProductsHandlerRegistration implements OnModuleInit {
       useFactory: (settings: WidgetAppearanceSettings) => new InstallationWidgetAppearanceReader(settings),
       inject: [WIDGET_APPEARANCE_SETTINGS],
     },
-    // ADR-0107 §18: the public read of the resolved appearance by the widget's product-key (the tenant of the key stamped before anything is read).
+    // ADR-0107 §18: the public read of the resolved appearance by the widget's product-key, or a group's group-key (ADR-0116 §5; the tenant of the key stamped before anything is read).
     {
       provide: GetPublicWidgetAppearance,
-      useFactory: (products: ProductRepository, tenants: TenantResolver, organization: OrganizationWidgetAppearanceReader) =>
-        new GetPublicWidgetAppearance(new ProductsPublicWidgetAppearanceDirectory(products, tenants), organization),
-      inject: [PRODUCT_REPOSITORY, TENANT_RESOLVER, ORGANIZATION_WIDGET_APPEARANCE_READER],
+      useFactory: (products: ProductRepository, groups: ProductGroupRepository, tenants: TenantResolver, organization: OrganizationWidgetAppearanceReader) =>
+        new GetPublicWidgetAppearance(new ProductsPublicWidgetAppearanceDirectory(products, groups, tenants), organization),
+      inject: [PRODUCT_REPOSITORY, PRODUCT_GROUP_REPOSITORY, TENANT_RESOLVER, ORGANIZATION_WIDGET_APPEARANCE_READER],
     },
     { provide: WIDGET_APPEARANCE_REVISION, useFactory: (settings: WidgetAppearanceSettings) => new InstallationWidgetAppearanceRevision(settings), inject: [WIDGET_APPEARANCE_SETTINGS] },
     {
       provide: PRODUCT_WIDGET_APPEARANCES,
-      useFactory: (model: Model<ProductDoc>, tenants: TenantContext): ProductWidgetAppearances => new MongoProductWidgetAppearances(new TenantScopedCollection(model, tenants)),
-      inject: [PRODUCT_MODEL, TENANT_CONTEXT],
+      useFactory: (products: Model<ProductDoc>, groups: Model<ProductGroupDoc>, tenants: TenantContext): ProductWidgetAppearances =>
+        new MongoProductWidgetAppearances(new TenantScopedCollection(products, tenants), new TenantScopedCollection(groups, tenants)),
+      inject: [PRODUCT_MODEL, PRODUCT_GROUP_MODEL, TENANT_CONTEXT],
     },
     // Implemented by the ticketing context (its `TicketStoreModule`): a signature file an unsent reply shows is not purged yet (decision D3).
     { provide: SIGNATURE_FILES_IN_USE_READER, useExisting: TICKET_SIGNATURE_FILES_IN_USE_READER },
@@ -226,11 +347,18 @@ class ProductsHandlerRegistration implements OnModuleInit {
     // a topic come from their store modules (`TOPIC_CANNED_RESPONSE_REFERENCES`, `TOPIC_AUTOMATION_RULE_REFERENCES`).
     { provide: TOPIC_TICKET_USAGE_READER, useExisting: TICKET_TOPIC_USAGE_READER },
     { provide: TEAM_MEMBERSHIP_DIRECTORY, useFactory: (teams: TeamRepository) => new TeamMembershipDirectory(teams), inject: [TEAM_REPOSITORY] },
+    // ADR-0116 §13: the current members of a group, for the destinations of a ticket that entered through it (ticketing's move and split, and their list).
+    {
+      provide: GROUP_MEMBERSHIP_DIRECTORY,
+      useFactory: (model: Model<ProductGroupDoc>, tenants: TenantContext) => new MongoGroupMembershipDirectory(new TenantScopedCollection(model, tenants)),
+      inject: [PRODUCT_GROUP_MODEL, TENANT_CONTEXT],
+    },
     { provide: PRODUCT_EXISTENCE_DIRECTORY, useFactory: (products: ProductRepository) => new ProductExistenceDirectory(products), inject: [PRODUCT_REPOSITORY] },
     {
       provide: CUSTOMER_IDENTITY_DIRECTORY,
-      useFactory: (products: ProductRepository, directory: GlobalDirectory, tenants: TenantResolver) => new CustomerIdentityDirectory(products, directory, tenants),
-      inject: [PRODUCT_REPOSITORY, GLOBAL_DIRECTORY, TENANT_RESOLVER],
+      useFactory: (products: ProductRepository, directory: GlobalDirectory, tenants: TenantResolver, groups: ProductGroupRepository) =>
+        new CustomerIdentityDirectory(products, directory, tenants, { groups, origins: directory, tenants }),
+      inject: [PRODUCT_REPOSITORY, GLOBAL_DIRECTORY, TENANT_RESOLVER, PRODUCT_GROUP_REPOSITORY],
     },
     { provide: ProductCreationPolicy, useFactory: () => new ProductCreationPolicy() },
     { provide: TeamAdministrationPolicy, useFactory: () => new TeamAdministrationPolicy() },
@@ -324,12 +452,19 @@ class ProductsHandlerRegistration implements OnModuleInit {
     { provide: CANNED_RESPONSE_TEAM_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsCannedResponseTeamDirectory(teams), inject: [TEAM_REPOSITORY] },
     { provide: CANNED_RESPONSE_TOPIC_DIRECTORY, useFactory: (trees: TopicTreeRepository) => new ProductsCannedResponseTopicDirectory(trees), inject: [TOPIC_TREE_REPOSITORY] },
     { provide: CANNED_RESPONSE_PRODUCT_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsCannedResponseProductDirectory(products), inject: [PRODUCT_REPOSITORY] },
-    // ADR-0085: what the automation rules ask of products (the topics, statuses and teams a rule names; ADR-0091 §5: the tags).
+    // ADR-0085: what the automation rules ask of products (the topics, statuses and teams a rule names; ADR-0091 §5: the tags; ADR-0116 §14: the aliases).
     {
       provide: AUTOMATION_PRODUCT_DIRECTORY,
-      useFactory: (trees: TopicTreeRepository, catalogs: StatusCatalogRepository, teams: TeamRepository, products: ProductRepository, reader: ProductReader, tags: TagCatalogRepository) =>
-        new ProductsAutomationDirectory(trees, catalogs, teams, products, reader, tags),
-      inject: [TOPIC_TREE_REPOSITORY, STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY, PRODUCT_REPOSITORY, PRODUCT_READER, TAG_CATALOG_REPOSITORY],
+      useFactory: (
+        trees: TopicTreeRepository,
+        catalogs: StatusCatalogRepository,
+        teams: TeamRepository,
+        products: ProductRepository,
+        reader: ProductReader,
+        tags: TagCatalogRepository,
+        groups: ProductGroupRepository,
+      ) => new ProductsAutomationDirectory(trees, catalogs, teams, products, reader, tags, groups),
+      inject: [TOPIC_TREE_REPOSITORY, STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY, PRODUCT_REPOSITORY, PRODUCT_READER, TAG_CATALOG_REPOSITORY, PRODUCT_GROUP_REPOSITORY],
     },
     // ADR-0085 §9: the acknowledgement and escalation notice a product's pre-created notice rules start from.
     { provide: AUTOMATION_PRODUCT_NOTICES, useExisting: AUTOMATION_PRODUCT_DIRECTORY },
@@ -349,6 +484,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
     },
     ...PRODUCT_DELETION_PROVIDERS, // ADR-0115 §3: deleting a product and reading its usages
     ...WIDGET_LOGO_PROVIDERS, // ADR-0107 §21: the logos of both levels, their store and their public read
+    ...PRODUCT_GROUP_PROVIDERS, // ADR-0116: the product groups, their repository and their administration
     ProductsEventRegistration,
     ProductsHandlerRegistration,
   ],
@@ -357,14 +493,15 @@ class ProductsHandlerRegistration implements OnModuleInit {
     ...WIDGET_LOGO_EXPORTS,
     ...PRODUCT_DELETION_EXPORTS,
     CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, RenameProduct, RenameTeam, DeactivateProduct, ReactivateProduct,
-    TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_EXPIRY_PREVIEW, SIGNATURE_FILES_IN_USE_READER, PRODUCT_WIDGET_APPEARANCES,
-    TICKET_INTAKE_DIRECTORY, TICKET_PRODUCT_ACTIVITY_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,
+    TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, GROUP_MEMBERSHIP_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_EXPIRY_PREVIEW, SIGNATURE_FILES_IN_USE_READER, PRODUCT_WIDGET_APPEARANCES,
+    TICKET_INTAKE_DIRECTORY, TICKET_PRODUCT_ACTIVITY_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_ALIAS_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,
     ...PRODUCT_CONFIGURATION_EXPORTS,
     ...PRODUCT_READ_EXPORTS,
     ...SLA_POLICY_EXPORTS,
     TICKET_TRIAGE_DIRECTORY,
     CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY, CANNED_RESPONSE_PRODUCT_DIRECTORY,
     AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_NOTICES, AUTOMATION_PRODUCT_LIST,
+    PRODUCT_GROUP_REPOSITORY, ...PRODUCT_GROUP_USE_CASES,
   ],
 })
 export class ProductsModule {}

@@ -9,6 +9,8 @@ import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { ConfigureCustomerIdentity } from '../src/products/application/configure-customer-identity.js';
 import { CreateProduct } from '../src/products/application/create-product.js';
+import { ConfigureProductGroupCustomerIdentity, CreateProductGroup } from '../src/products/application/product-group-administration.js';
+import { ConfigureProductGroupWidgetAppearance } from '../src/products/application/product-group-widget-appearance.js';
 import { RenameProduct } from '../src/products/application/rename-product.js';
 import { ConfigureProductWidgetAppearance } from '../src/products/application/product-widget-appearance.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
@@ -63,7 +65,7 @@ describe('the public widget appearance: GET /v1/widget/appearance', () => {
   const read = (headers: Record<string, string> = { 'product-key': productId }) => http.get(PATH).set(headers);
 
   beforeEach(async () => {
-    await Promise.all(['agents', 'products', 'widget_appearance_settings', 'outbox'].map((name) => connection().collection(name).deleteMany({})));
+    await Promise.all(['agents', 'products', 'product_groups', 'widget_appearance_settings', 'outbox'].map((name) => connection().collection(name).deleteMany({})));
     ({ productId } = expectOk(await app.get(CreateProduct).execute({ actor: root, name: 'Billing', prefix: 'BIL', ownerMembership: false, timeZone: 'America/Santiago' })));
     const configured = await app.get(ConfigureCustomerIdentity).execute({ actor: productAdminOf(productId), productId, issuer: `https://auth-${(issuers += 1)}.acme.example.com`, jwksUri: 'https://keys.acme.example.com/jwks.json', allowedOrigins: [PAGE] });
     if (configured.isErr()) throw new Error(configured.unwrapErr().code);
@@ -156,6 +158,31 @@ describe('the public widget appearance: GET /v1/widget/appearance', () => {
       expect(problemDetailsSchema.parse(res.body).code).toBe('ORIGIN_NOT_ALLOWED');
       expect(res.headers['access-control-allow-origin']).toBeUndefined();
       expect(JSON.stringify(res.body)).not.toContain('radius');
+    });
+  });
+
+  describe('the group-key (ADR-0116 §5)', () => {
+    let groupId: string;
+    beforeEach(async () => {
+      ({ groupId } = expectOk(await app.get(CreateProductGroup).execute({ actor: root, name: 'Acme suite' })));
+      const configured = await app.get(ConfigureProductGroupCustomerIdentity).execute({ actor: root, groupId, issuer: `https://auth-${(issuers += 1)}.acme.example.com`, jwksUri: 'https://keys.acme.example.com/jwks.json', allowedOrigins: [PAGE] });
+      if (configured.isErr()) throw new Error(configured.unwrapErr().code);
+    });
+
+    it('answers the group over the organization over the defaults, named by the group, to a page of the group', async () => {
+      expectOk(await app.get(ConfigureOrganizationWidgetAppearance).execute({ actor: root, options: { radius: 16, variant: 'chat' } }));
+      expectOk(await app.get(ConfigureProductGroupWidgetAppearance).execute({ actor: root, groupId, options: { radius: 4 } }));
+      const res = await read({ 'group-key': groupId.toUpperCase(), Origin: PAGE }).expect(200);
+      const body = publicWidgetAppearanceSchema.parse(res.body);
+      expect([body.radius, body.variant, body.productName]).toEqual([4, 'chat', 'Acme suite']);
+      expect(res.headers['access-control-allow-origin']).toBe(PAGE);
+      expect(res.headers['etag']).toMatch(/^"/);
+    });
+
+    it('answers the 404 of an unknown key for a group-key that names no group, and for a request with both keys', async () => {
+      expectUnknownProduct(await read({ 'group-key': UNKNOWN_KEY }));
+      expectUnknownProduct(await read({ 'group-key': 'not-an-id' }));
+      expectUnknownProduct(await read({ 'group-key': groupId, 'product-key': productId }));
     });
   });
 

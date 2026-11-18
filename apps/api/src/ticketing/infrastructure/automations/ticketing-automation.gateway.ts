@@ -142,6 +142,7 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
       statusEnteredAt: snapshot.statusChangedAt,
       tagIds: [...snapshot.tagIds],
       companyTagIds,
+      aliasId: snapshot.aliasId,
     });
   }
 

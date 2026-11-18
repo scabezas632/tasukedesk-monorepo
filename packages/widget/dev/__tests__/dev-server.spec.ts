@@ -3,7 +3,8 @@ import { createClient, TasukeApiError } from '@tasuke/sdk';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { WidgetApi } from '../../src/api/widget-api.ts';
 import { startDevServer } from '../dev-server.ts';
-import { DEFAULT_APPEARANCE } from '../fake-api.ts';
+import { DEMO_ALIASES } from '../demo-seed.ts';
+import { DEFAULT_APPEARANCE, GROUP_NAME } from '../fake-api.ts';
 import type { DevServer } from '../dev-server.ts';
 
 let server: DevServer;
@@ -132,5 +133,32 @@ describe('the fake customer API', () => {
     await control('/revoke-tokens');
     await expect(api.listMyTickets()).resolves.toMatchObject({ items: [] });
     expect(calls).toBe(2);
+  });
+
+  // ADR-0116 §2, §5 and §9: the group's widget, as the real API answers it.
+  describe('for a product group', () => {
+    const groupAs = (customer: string) => new WidgetApi({ apiUrl: server.url, groupKey: server.groupKey, getToken: () => tokenFor(customer) });
+    const [facturas, app] = DEMO_ALIASES;
+
+    it('answers the group\'s aliases and appearance, and refuses the product\'s topics or both keys at once', async () => {
+      const ana = groupAs('ana');
+      expect((await ana.listAliases()).items.map((alias) => alias.label)).toEqual(['Facturas', 'App de obra']);
+      await expect(ana.listTopics()).rejects.toMatchObject({ status: 422, code: 'TOPICS_REQUIRE_PRODUCT_KEY' });
+      await expect(apiAs('ana').listAliases()).rejects.toMatchObject({ status: 401 });
+      const appearance = createClient({ baseUrl: server.url, groupKey: server.groupKey, auth: { type: 'bearer', getToken: () => 'unused' } });
+      expect(await appearance.widgetAppearanceLoad()).toMatchObject({ appearance: { productName: GROUP_NAME } });
+      const both = await fetch(`${server.url}/v1/me/tickets`, { headers: { authorization: `Bearer ${await tokenFor('ana')}`, 'product-key': server.productKey, 'group-key': server.groupKey } });
+      expect(both.status).toBe(401);
+    });
+
+    it('opens a request through an alias, with a topic under it only, and lists it with the alias label', async () => {
+      const ana = groupAs('ana');
+      const child = app?.topics.find((topic) => topic.depth === 2)?.id;
+      await expect(ana.openTicket({ body: 'Hola' })).rejects.toMatchObject({ status: 422, code: 'INVALID_TICKET_DATA' });
+      await expect(ana.openTicket({ body: 'Hola', aliasId: facturas?.id, topicId: child })).rejects.toMatchObject({ status: 422, code: 'TOPIC_NOT_AVAILABLE' });
+      await expect(apiAs('ana').openTicket({ body: 'Hola', aliasId: app?.id })).rejects.toMatchObject({ status: 422, code: 'ALIAS_NOT_AVAILABLE' });
+      const opened = await ana.openTicket({ body: 'Hola', aliasId: app?.id, topicId: child });
+      expect((await ana.listMyTickets()).items.map((item) => [item.id, item.aliasLabel])).toEqual([[opened.id, 'App de obra']]);
+    });
   });
 });

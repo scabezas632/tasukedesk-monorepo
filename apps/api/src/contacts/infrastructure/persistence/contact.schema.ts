@@ -10,10 +10,16 @@ export interface IdentityDoc {
   externalUserId: string;
 }
 
+/** ADR-0116 §3: an identity at a product group. The external user id is personal data, as in `IdentityDoc`. */
+export interface GroupIdentityDoc {
+  groupId: Binary;
+  externalUserId: string;
+}
+
 /**
  * RETENTION (Ley 21.719, Phase 4): everything that identifies a person is kept apart so that an anonymizer clears it in
- * one place. That is the `pii` subdocument (address and display name) and the external user ids inside `identities`:
- * an update that sets `pii` to a tombstone and empties `identities` anonymizes a contact. Nothing personal lives anywhere
+ * one place. That is the `pii` subdocument (address and display name) and the external user ids inside `identities` and
+ * `groupIdentities`: an update that sets `pii` to a tombstone and empties both arrays anonymizes a contact. Nothing personal lives anywhere
  * else in this document, and nothing personal ever reaches an event, a log line, a span or the audit trail. The company
  * link is an id and stays, and so do the products that know the contact (ids). The search keys of the name (ADR-0057) are derived from it and live
  * in `pii` with it, so the tombstone clears them too. The anonymizer itself is not built yet; this layout is what it relies on (see its test).
@@ -23,6 +29,8 @@ export interface ContactDoc extends VersionedDoc {
   tenantId: Binary;
   companyId: Binary | null;
   identities: IdentityDoc[];
+  /** ADR-0116 §3: the identities at product groups; absent on a contact stored before groups (read as none, no migration). */
+  groupIdentities?: GroupIdentityDoc[];
   /**
    * ADR-0057: the products that KNOW the contact (ADR-0032): those of its identities, written with the aggregate, and those where it has a ticket, added by the handler of the
    * ticket events (`MongoContactKnownProducts`). A read-side column of the directory: a set that only grows (`$addToSet`), never part of the aggregate nor of its version.
@@ -57,6 +65,14 @@ const IdentitySchema = new Schema<IdentityDoc>(
   { _id: false },
 );
 
+const GroupIdentitySchema = new Schema<GroupIdentityDoc>(
+  {
+    groupId: { type: Schema.Types.UUID, required: true },
+    externalUserId: { type: String, required: true },
+  },
+  { _id: false },
+);
+
 const PiiSchema = new Schema<ContactDoc['pii']>(
   {
     email: { type: String, required: true },
@@ -75,6 +91,7 @@ export const ContactSchema = new Schema<ContactDoc>(
     tenantId: { type: Schema.Types.UUID, required: true },
     companyId: { type: Schema.Types.UUID, required: false, default: null },
     identities: { type: [IdentitySchema], default: [] },
+    groupIdentities: { type: [GroupIdentitySchema], default: undefined },
     knownInProductIds: { type: [{ type: Schema.Types.UUID }], default: [] },
     bounce: { type: new Schema({ at: { type: Date, required: true }, code: { type: String, required: true } }, { _id: false }), required: false, default: null },
     bounceClearedAt: { type: Date, required: false, default: null },
@@ -91,6 +108,10 @@ export const CONTACT_EMAIL_INDEX_KEY = { tenantId: 1, 'pii.email': 1 } as const;
 export const CONTACT_IDENTITY_INDEX_KEY = { tenantId: 1, 'identities.productId': 1, 'identities.externalUserId': 1 } as const;
 ContactSchema.index(CONTACT_EMAIL_INDEX_KEY, { unique: true, partialFilterExpression: { 'pii.email': { $type: 'string' } } });
 ContactSchema.index(CONTACT_IDENTITY_INDEX_KEY, { unique: true, partialFilterExpression: { 'identities.externalUserId': { $exists: true } } });
+// ADR-0116 §3: one contact per identity at a group, in its own index (the products' one cannot hold a group id: a contact with group identities only would index there as
+// `productId: null` and two of them would collide). Partial like it, so the contacts with none, every contact stored before groups among them, are not in it.
+export const CONTACT_GROUP_IDENTITY_INDEX_KEY = { tenantId: 1, 'groupIdentities.groupId': 1, 'groupIdentities.externalUserId': 1 } as const;
+ContactSchema.index(CONTACT_GROUP_IDENTITY_INDEX_KEY, { unique: true, partialFilterExpression: { 'groupIdentities.externalUserId': { $exists: true } } });
 
 // The directory (ADR-0057), tenant first like every index. A page is a keyset on `_id` descending (UUIDv7: the order of creation): the contacts a product knows end in that
 // order, and so do the contacts of a company. A search by name compares the beginning of the words of the name (`^word` on `pii.nameTokens`, an anchored regular expression the

@@ -269,6 +269,15 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findIdsOfContactWithoutCompany(CONTACT, 10))).toEqual([]);
     });
 
+    it('persists the group, the alias and the label a ticket entered through, and none for a ticket that entered otherwise (ADR-0116 §8)', async () => {
+      const entered = aTicket({ groupId: '00000000-0000-7000-8000-0000000000a5', aliasId: '00000000-0000-7000-8000-0000000000a6', aliasLabel: 'Facturación' });
+      const other = aTicket();
+      expectOk(await world.repository.save(entered));
+      expectOk(await world.repository.save(other));
+      expect((await stored(entered)).toSnapshot()).toEqual({ ...entered.toSnapshot(), version: 1 });
+      expect((await stored(other)).toSnapshot()).toMatchObject({ groupId: null, aliasId: null, aliasLabel: null });
+    });
+
     it('persists a ticket without a company, a topic, an external id or an assignee', async () => {
       const ticket = aTicket({ contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null } });
       expectOk(await world.repository.save(ticket));

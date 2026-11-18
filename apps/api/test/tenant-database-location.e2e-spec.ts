@@ -12,8 +12,8 @@ import { twoTenantWorld } from './support/two-tenant-world.js';
  * never does; it goes through the same registry.
  */
 const TENANT_COLLECTIONS = [
-  'agents', 'api_keys', 'audit_entries', 'companies', 'contacts', 'counters', 'messages', 'outbox', 'products', 'status_catalogs', 'teams', 'tickets',
-  'topic_trees', 'workflows',
+  'agents', 'api_keys', 'audit_entries', 'companies', 'contacts', 'counters', 'messages', 'outbox', 'product_groups', 'products', 'status_catalogs', 'teams',
+  'tickets', 'topic_trees', 'workflows',
 ] as const;
 
 /**

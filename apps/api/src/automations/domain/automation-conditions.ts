@@ -30,6 +30,8 @@ export interface AutomationTicketFacts {
    * rule never depends on its lag. Empty for a ticket without company.
    */
   readonly companyTagIds: readonly string[];
+  /** ADR-0116 §8, §14: the alias of a product group the ticket entered through, as the ticket stored it; `null` for a ticket that entered without one. */
+  readonly aliasId: string | null;
 }
 
 const tagsOf = (field: 'TICKET_TAG' | 'COMPANY_TAG', facts: AutomationTicketFacts): readonly string[] => (field === 'TICKET_TAG' ? facts.tagIds : facts.companyTagIds);
@@ -56,6 +58,8 @@ function valueOf(condition: Exclude<AutomationCondition, { readonly field: 'TICK
       return facts.statusCategory;
     case 'STATUS':
       return facts.statusId;
+    case 'ALIAS':
+      return facts.aliasId;
   }
 }
 

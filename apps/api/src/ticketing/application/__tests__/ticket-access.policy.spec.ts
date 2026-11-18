@@ -95,6 +95,46 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     expect(policy.readerOf(specialist, internal, []).match({ Some: (reader) => reader, None: () => undefined })).toBe('PRODUCT_AGENT');
   });
 
+  // ADR-0116 §9: a customer of a group's widget sees their own tickets of every product that is a member of the group NOW, plus the ones that entered through
+  // the group even after their product left it; never another group's ticket of a product that is not a member, nor another contact's, nor an internal request.
+  describe('a customer of a group (ADR-0116 §9)', () => {
+    const GROUP = '00000000-0000-7000-8000-0000000000f1';
+    const OTHER_GROUP = '00000000-0000-7000-8000-0000000000f2';
+    const ALIAS = '00000000-0000-7000-8000-0000000000f3';
+    const ofGroup = (contactId: string, memberProductIds?: readonly string[], groupId = GROUP): ActorRef => ({
+      type: 'CONTACT',
+      tenantId: TEST_TENANT_ID,
+      contactId,
+      groupId,
+      companyScope: false,
+      ...(memberProductIds === undefined ? {} : { memberProductIds }),
+    });
+    const throughGroup = (groupId: string, productId = OTHER_PRODUCT): Ticket => ticket({ productId, groupId, aliasId: ALIAS, aliasLabel: 'Algo no funciona' });
+    const sees = (actor: ActorRef, seen: Ticket): string | undefined => policy.viewerOf(actor, seen).match({ Some: (viewer) => viewer, None: () => undefined });
+
+    it.each<[string, ActorRef, Ticket, string | undefined]>([
+      ['their ticket of a member product, opened elsewhere (a product widget, e-mail)', ofGroup(CONTACT, [PRODUCT]), ticket(), 'CONTACT'],
+      ['their ticket that entered through the group, its product no longer a member', ofGroup(CONTACT, []), throughGroup(GROUP), 'CONTACT'],
+      ['their ticket that entered through the group, the members not read', ofGroup(CONTACT), throughGroup(GROUP), 'CONTACT'],
+      ['their ticket of a product that is not a member, opened elsewhere', ofGroup(CONTACT, [OTHER_PRODUCT]), ticket(), undefined],
+      ['their ticket of another group, its product not a member', ofGroup(CONTACT, [PRODUCT]), throughGroup(OTHER_GROUP), undefined],
+      ['their ticket of a member product, the members not read', ofGroup(CONTACT), ticket(), undefined],
+      ["another contact's ticket of a member product", ofGroup(OTHER_CONTACT, [PRODUCT]), ticket(), undefined],
+      ["another contact's ticket that entered through the group", ofGroup(OTHER_CONTACT, []), throughGroup(GROUP), undefined],
+      ['their internal request of a member product', ofGroup(CONTACT, [PRODUCT]), ticket({ source: 'INTERNAL' }), undefined],
+    ])('%s: %s', (_, actor, seen, expected) => {
+      expect(sees(actor, seen)).toBe(expected);
+      expect(policy.canRead(actor, seen)).toBe(expected !== undefined);
+    });
+
+    it('works nothing an agent works: the customer of a group is a CONTACT viewer only', () => {
+      const actor = ofGroup(CONTACT, [PRODUCT]);
+      expect(policy.canReplyToCustomer(actor, ticket())).toBe(false);
+      expect(policy.listScopeOf(actor)).toBeUndefined();
+      expect(policy.workerOf(actor, ticket()).match({ Some: (viewer) => viewer, None: () => undefined })).toBe('CONTACT');
+    });
+  });
+
   // ADR-0063 §1: reading is wider than working. Every agent with a role in the ticket's product reads it; `viewerOf` above stays who WORKS it.
   it.each([
     ['an AGENT of the owner team', helpDeskAgent, [], 'AGENT'],

@@ -134,12 +134,44 @@ describe('createClient', () => {
       expect(lastCall(fetchMock).headers.get('product-key')).toBe('other-product');
     });
 
+    it('adds no product-key to a call that names a group-key for itself: the two keys never travel together', async () => {
+      const fetchMock = mockFetch();
+      await customer('acme-widget', fetchMock).healthLive({ headers: { 'group-key': 'one-group' } });
+      expect([lastCall(fetchMock).headers.get('group-key'), lastCall(fetchMock).headers.has('product-key')]).toEqual(['one-group', false]);
+    });
+
     it('is refused with an API key: a key belongs to a product by itself, and a server never sends a widget key', () => {
       expect(() => createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'apiKey', key: 'k' }, productKey: 'acme-widget' })).toThrow(/bearer/);
     });
 
     it('is refused when it is blank, since a blank header would be taken for a client that named no product', () => {
       for (const productKey of ['', '   ']) expect(() => customer(productKey, mockFetch())).toThrow(/productKey/);
+    });
+  });
+
+  // ADR-0116 §2: a product group's widget names its group instead, in the `group-key` header; the two keys never travel together.
+  describe('groupKey (the widget of a product group)', () => {
+    const group = (fetchMock: FetchMock) => createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken: () => 'tok-1' }, groupKey: 'acme-group', fetch: fetchMock });
+
+    it('sends it in the group-key header on every call, with the bearer token and no product-key', async () => {
+      const fetchMock = mockFetch();
+      await group(fetchMock).healthLive();
+      const { headers } = lastCall(fetchMock);
+      expect([headers.get('group-key'), headers.get('authorization'), headers.has('product-key')]).toEqual(['acme-group', 'Bearer tok-1', false]);
+    });
+
+    it('keeps a group-key or a product-key the call sets for itself, and never adds the other', async () => {
+      const fetchMock = mockFetch();
+      await group(fetchMock).healthLive({ headers: { 'product-key': 'one-product' } });
+      expect([lastCall(fetchMock).headers.get('product-key'), lastCall(fetchMock).headers.has('group-key')]).toEqual(['one-product', false]);
+      await group(fetchMock).healthLive({ headers: { 'group-key': 'other-group' } });
+      expect(lastCall(fetchMock).headers.get('group-key')).toBe('other-group');
+    });
+
+    it('is refused together with a productKey, with an API key, or blank', () => {
+      expect(() => createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken: () => 't' }, productKey: 'p', groupKey: 'g' })).toThrow(/groupKey/);
+      expect(() => createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'apiKey', key: 'k' }, groupKey: 'g' })).toThrow(/bearer/);
+      for (const groupKey of ['', '   ']) expect(() => createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken: () => 't' }, groupKey })).toThrow(/groupKey/);
     });
   });
 

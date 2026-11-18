@@ -101,6 +101,8 @@ export const productUsagesSchema = z
       signatureFiles: erasedCount,
       widgetLogos: erasedCount,
     }),
+    /** ADR-0116 §10: how many aliases of the product groups point at the product, removed as it leaves its groups. Optional for a reader of an older API. */
+    groupAliases: erasedCount.optional(),
     agentsLosingRole: z.array(z.object({ id, name: z.string() })),
   })
   .meta({ id: 'ProductUsages' });

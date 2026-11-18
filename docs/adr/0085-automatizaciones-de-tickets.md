@@ -4,7 +4,8 @@
 - Implementación: Completa
 - Decidida por: el dueño del producto (aceptada el 2026-10-24)
 - Modificada por: [ADR-0091](0091-etiquetas-de-tickets-y-empresas.md) (condiciones por etiqueta del ticket y de la
-  empresa; agregar y quitar una etiqueta del ticket como acción)
+  empresa; agregar y quitar una etiqueta del ticket como acción),
+  [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (§2: el alias como condición de las reglas)
 - Fecha: 2026-10-24
 - Decisiones de producto (2026-10-24): reglas por evento y por tiempo; eventos: ticket creado, el cliente respondió,
   cambió el estado, cambió el asignado, la prioridad o el tema, se venció el SLA y una derivación se creó; condiciones por
@@ -65,6 +66,9 @@ Sobre los campos del ticket (canal, tema, prioridad, asignado, equipo dueño, em
 - opcionalmente por un **estado concreto**, identificado por su id y nunca por su nombre.
 
 Las condiciones se combinan con «todas» y «alguna», como en Zendesk.
+
+> Modificado por [ADR-0116](0116-grupos-de-productos-en-el-widget.md) §14: el alias por el que entró el ticket es una
+> condición más, por su id; la regla ofrece solo los alias que apuntan a su producto.
 
 ### 3. Acciones
 - Cambiar campos: asignado, prioridad, tema y estado por categoría, con las reglas de cada ticket de ADR-0084 §3

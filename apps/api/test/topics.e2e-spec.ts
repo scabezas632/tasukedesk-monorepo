@@ -442,6 +442,7 @@ describe('topics through the app: /v1/products/:productId/topics and /v1/topics/
         personalCannedResponses: 1,
         automationRules: [{ id: rule, name: SECRET_RULE_NAME, enabled: true, byCondition: true, byAction: true }],
         excludedFromSatisfactionSurvey: true,
+        groupAliases: [], // ADR-0116 §10: no group points at it (product-groups.e2e-spec.ts deletes one that does)
       });
       expect(JSON.stringify(res.body)).not.toMatch(new RegExp(`${SECRET_PERSONAL_TITLE}|${personal}|${w.ada}`));
 

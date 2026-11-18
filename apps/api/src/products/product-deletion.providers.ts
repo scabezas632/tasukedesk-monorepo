@@ -17,6 +17,7 @@ import type { ProductTicketUsageReader } from './application/ports/product-ticke
 import type { TeamReader } from './application/ports/team.reader.js';
 import { ProductCreationPolicy } from './application/product-creation.policy.js';
 import type { ProductRepository } from './domain/product.repository.js';
+import type { ProductGroupRepository } from './domain/product-group.repository.js';
 import type { ProductsOwnCollections } from './infrastructure/persistence/products-product-eraser.js';
 import type { CompanySlaAssignmentDoc } from './infrastructure/persistence/company-sla-assignment.schema.js';
 import type { CompanyTagAssignmentDoc } from './infrastructure/persistence/company-tag-assignment.schema.js';
@@ -32,6 +33,7 @@ import {
   COMPANY_SLA_ASSIGNMENT_MODEL,
   COMPANY_TAG_ASSIGNMENT_MODEL,
   PRODUCT_DATA_ERASERS,
+  PRODUCT_GROUP_REPOSITORY,
   PRODUCT_ESCALATION_USAGE_READER,
   PRODUCT_MEMBER_READER,
   PRODUCT_MODEL,
@@ -48,8 +50,14 @@ import {
   WORKFLOW_MODEL,
 } from './products.tokens.js';
 
-const REFERENCES = [PRODUCT_TICKET_USAGE_READER, PRODUCT_ESCALATION_USAGE_READER, TEAM_READER, PRODUCT_DATA_ERASERS];
-const referencesOf = (tickets: ProductTicketUsageReader, escalations: ProductEscalationUsageReader, teams: TeamReader, erasers: ProductDataErasers): DeleteProductReferences => ({ tickets, escalations, teams, erasers });
+const REFERENCES = [PRODUCT_TICKET_USAGE_READER, PRODUCT_ESCALATION_USAGE_READER, TEAM_READER, PRODUCT_DATA_ERASERS, PRODUCT_GROUP_REPOSITORY];
+const referencesOf = (tickets: ProductTicketUsageReader, escalations: ProductEscalationUsageReader, teams: TeamReader, erasers: ProductDataErasers, groups: ProductGroupRepository): DeleteProductReferences => ({
+  tickets,
+  escalations,
+  teams,
+  erasers,
+  groups,
+});
 
 /**
  * ADR-0115 §3: deleting a product and reading its usages. The tickets come from ticketing (`TicketStoreModule`), the escalations from escalations
@@ -59,14 +67,31 @@ const referencesOf = (tickets: ProductTicketUsageReader, escalations: ProductEsc
 export const PRODUCT_DELETION_PROVIDERS: readonly Provider[] = [
   {
     provide: DeleteProduct,
-    useFactory: (products: ProductRepository, tickets: ProductTicketUsageReader, escalations: ProductEscalationUsageReader, teams: TeamReader, erasers: ProductDataErasers, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
-      new DeleteProduct(products, referencesOf(tickets, escalations, teams, erasers), policy, uow, contexts),
+    useFactory: (
+      products: ProductRepository,
+      tickets: ProductTicketUsageReader,
+      escalations: ProductEscalationUsageReader,
+      teams: TeamReader,
+      erasers: ProductDataErasers,
+      groups: ProductGroupRepository,
+      policy: ProductCreationPolicy,
+      uow: UnitOfWork,
+      contexts: DomainContextFactory,
+    ) => new DeleteProduct(products, referencesOf(tickets, escalations, teams, erasers, groups), policy, uow, contexts),
     inject: [PRODUCT_REPOSITORY, ...REFERENCES, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
   },
   {
     provide: GetProductUsages,
-    useFactory: (products: ProductRepository, tickets: ProductTicketUsageReader, escalations: ProductEscalationUsageReader, teams: TeamReader, erasers: ProductDataErasers, members: ProductMemberReader, policy: ProductCreationPolicy) =>
-      new GetProductUsages(products, referencesOf(tickets, escalations, teams, erasers), members, policy),
+    useFactory: (
+      products: ProductRepository,
+      tickets: ProductTicketUsageReader,
+      escalations: ProductEscalationUsageReader,
+      teams: TeamReader,
+      erasers: ProductDataErasers,
+      groups: ProductGroupRepository,
+      members: ProductMemberReader,
+      policy: ProductCreationPolicy,
+    ) => new GetProductUsages(products, referencesOf(tickets, escalations, teams, erasers, groups), members, policy),
     inject: [PRODUCT_REPOSITORY, ...REFERENCES, PRODUCT_MEMBER_READER, ProductCreationPolicy],
   },
   {

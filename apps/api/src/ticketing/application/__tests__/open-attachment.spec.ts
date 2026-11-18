@@ -4,6 +4,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeAgentDirectory, FakeReplySettingsDirectory, FakeStatusDirectory, FakeTeamDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryAttachmentStore } from '../../../../test/in-memory/in-memory-attachment.store.js';
+import { InMemoryGroupMembershipDirectory } from '../../../../test/in-memory/in-memory-group-membership.directory.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
@@ -157,6 +158,23 @@ describe('OpenAttachment: a file goes to whoever may read its message (ADR-0049 
     await delivered(await reply([file]));
     expectErr(await open(john, file), TicketNotFoundError);
     expectErr(await open({ ...specialist, memberships: [{ productId: '00000000-0000-7000-8000-0000000000bb', role: 'AGENT' }] } as ActorRef, file), TicketNotFoundError);
+  });
+
+  // ADR-0116 §9: a customer of a group's widget downloads the files of their ticket as its customer does, while its product is a member of the group.
+  it('hands a customer of a group the files of a SENT reply on their ticket of a member product, and nothing once the product left the group', async () => {
+    const GROUP = '00000000-0000-7000-8000-0000000000f7';
+    const groups = new InMemoryGroupMembershipDirectory();
+    const ofGroup: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, groupId: GROUP, companyScope: false };
+    const openAs = (attachmentId: string) => new OpenAttachment({ tickets, messages, attachments, store, access, groups }).execute({ actor: ofGroup, ticketId, attachmentId });
+    const file = await upload(ada, FILES.pdf, 'factura.pdf');
+    await delivered(await reply([file]));
+    const noted = await upload();
+    await note([noted]);
+    groups.add(GROUP, PRODUCT);
+    expect((await read(expectOk(await openAs(file)).content)).equals(FILES.pdf)).toBe(true);
+    expectErr(await openAs(noted), AttachmentNotFoundError); // golden rule 2, for a group's customer too
+    groups.remove(GROUP, PRODUCT);
+    expectErr(await openAs(file), TicketNotFoundError);
   });
 
   // ADR-0063 §1: an agent of the product who does not work the ticket reads its conversation like a specialist does, files included; never a pending upload.

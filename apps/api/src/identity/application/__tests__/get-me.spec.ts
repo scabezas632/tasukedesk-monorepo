@@ -106,6 +106,23 @@ describe('GetMe (GET /v1/me: who is calling)', () => {
     it('is the generic authentication failure for a contact that does not exist', async () => {
       expect(expectErr(await me.execute({ actor: asContact('00000000-0000-7000-8000-0000000000ee') }), AuthenticationFailedError).reason).toBe('INVALID_TOKEN');
     });
+
+    // ADR-0116 §9: a group's widget names no product: its customer is told who they are and the group of their token, never a product of it.
+    describe('of a group', () => {
+      const GROUP = '00000000-0000-7000-8000-0000000000f1';
+      const ofGroup = (contactId = CONTACT): ActorRef => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId, groupId: GROUP, companyScope: false, memberProductIds: [PRODUCT] });
+
+      it('says who they are and the group of their token, and nothing else: no product, no members', async () => {
+        const answer = expectOk(await me.execute({ actor: ofGroup() }));
+        expect(answer).toEqual({ kind: 'CONTACT', id: CONTACT, displayName: 'Jane Doe', groupId: GROUP });
+        expect(JSON.stringify(answer)).not.toContain(PRODUCT);
+        expect(tenantsAsked).toEqual([]);
+      });
+
+      it('is the generic authentication failure for a contact that does not exist', async () => {
+        expect(expectErr(await me.execute({ actor: ofGroup('00000000-0000-7000-8000-0000000000ee') }), AuthenticationFailedError).reason).toBe('INVALID_TOKEN');
+      });
+    });
   });
 
   it.each<[string, ActorRef]>([

@@ -28,6 +28,8 @@ describe('CORS of the customer routes (ADR-0044)', () => {
       // ADR-0049 §4: the widget downloads a file of the conversation through the API with the customer's token (ADR-0087 §8: and shows its images).
       ['/v1/tickets/00000000-0000-7000-8000-0000000000ee/attachments/00000000-0000-7000-8000-0000000000ef', 'GET'],
       ['/v1/me/topics', 'GET'],
+      // ADR-0116 §9: the aliases a group's widget offers.
+      ['/v1/me/aliases', 'GET'],
       // ADR-0107 §18: the appearance the widget reads by its product-key before anyone signs in, revalidated with If-None-Match.
       ['/v1/widget/appearance', 'GET'],
     ])('allows %s %s from an origin a product allows, with the headers the widget sends and for ten minutes', async (path, method) => {
@@ -35,7 +37,7 @@ describe('CORS of the customer routes (ADR-0044)', () => {
       const res = await preflight(path, method).expect(204);
       expect(res.headers['access-control-allow-origin']).toBe(APP);
       expect(res.headers['access-control-allow-methods']).toContain(method);
-      expect(res.headers['access-control-allow-headers']).toBe('authorization, content-type, product-key, if-none-match');
+      expect(res.headers['access-control-allow-headers']).toBe('authorization, content-type, product-key, group-key, if-none-match');
       expect(res.headers['access-control-max-age']).toBe('600');
       expect(res.headers['vary']).toMatch(/Origin/);
       expect(res.headers['access-control-allow-credentials']).toBeUndefined();
@@ -97,6 +99,36 @@ describe('CORS of the customer routes (ADR-0044)', () => {
       const res = await open(201);
       expect(res.headers['access-control-allow-origin']).toBeUndefined();
       await w.as(w.http.post('/v1/tickets'), w.service(w.serviceKeyA)).send({ body: SECRET_BODY, requester: { email: 'jane@acme.example.com' } }).expect(201);
+    });
+  });
+
+  // ADR-0116 §2: the widget of a product group sends `group-key`; its preflight passes for an origin a group allows, and its request must come from an origin of THAT group.
+  describe('a group widget (group-key)', () => {
+    const PORTAL = 'https://portal.obrapro.example.com';
+
+    it('passes the preflight for an origin only a group allows, and serves the request to an origin of the group it names', async () => {
+      const group = await w.group([PORTAL]);
+      expect((await preflight('/v1/me/topics', 'GET', PORTAL).expect(204)).headers['access-control-allow-origin']).toBe(PORTAL);
+      const res = await w.as(w.http.get('/v1/me/topics'), await w.groupCustomer(group)).set('Origin', PORTAL).expect(422);
+      expect(res.headers['access-control-allow-origin']).toBe(PORTAL); // the page can read the answer, whatever it is
+      expect(w.problem(res)).toMatchObject({ code: 'TOPICS_REQUIRE_PRODUCT_KEY' });
+    });
+
+    it('is refused with 403 ORIGIN_NOT_ALLOWED from an origin of a product, or of another group', async () => {
+      await w.allowOrigins(w.productA, [APP]);
+      const group = await w.group([PORTAL]);
+      await w.group([APP]);
+      const res = await w.as(w.http.get('/v1/me/topics'), await w.groupCustomer(group)).set('Origin', APP).expect(403);
+      expect(w.problem(res)).toMatchObject({ code: 'ORIGIN_NOT_ALLOWED' });
+      expect(res.headers['access-control-allow-origin']).toBeUndefined();
+    });
+
+    it('answers the generic 401 to a request with both keys, with no CORS header', async () => {
+      const group = await w.group([PORTAL]);
+      await w.allowOrigins(w.productA, [PORTAL]);
+      const res = await w.as(w.http.get('/v1/me/topics'), { ...(await w.groupCustomer(group)), 'product-key': w.productA }).set('Origin', PORTAL).expect(401);
+      expect(w.problem(res)).toMatchObject({ code: 'CUSTOMER_AUTHENTICATION_FAILED' });
+      expect(res.headers['access-control-allow-origin']).toBeUndefined();
     });
   });
 

@@ -2,6 +2,7 @@
 
 - Estado: Aceptada
 - Implementación: Completa
+- Modificada por: [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (orígenes permitidos también por grupo)
 - Fecha: 2026-10-09
 
 ## Contexto
@@ -23,6 +24,9 @@ servidor (regla de oro 10).
 - La configura `PRODUCT_ADMIN` del producto (ADR-0017), queda auditada por ids (ADR-0021) y el panel la muestra
   en la configuración del producto, junto a la identidad de cliente.
 - Una lista vacía (el valor inicial) significa que el widget no puede usarse desde un navegador en otro origen.
+
+> Modificado por [ADR-0116](0116-grupos-de-productos-en-el-widget.md) §1: un grupo de productos también define sus
+> `allowedOrigins`, que se aplican a las peticiones con `group-key`.
 
 ### 2. CORS solo en las rutas del cliente
 - Solo las rutas que acepta el token del cliente responden CORS: crear ticket con token de cliente

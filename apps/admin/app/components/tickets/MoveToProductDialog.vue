@@ -20,8 +20,18 @@ import UiState from '../ui/UiState.vue';
  * The destinations come in as props, whatever reads them.
  */
 const props = withDefaults(
-  defineProps<{ open: boolean; number: string; destinations: readonly MoveDestination[]; status: 'loading' | 'ready' | 'error'; notes: readonly MoveNoteChoice[]; busy?: boolean; refusal?: { code: string; reason?: string } }>(),
-  { busy: false, refusal: undefined },
+  defineProps<{
+    open: boolean;
+    number: string;
+    destinations: readonly MoveDestination[];
+    status: 'loading' | 'ready' | 'error';
+    notes: readonly MoveNoteChoice[];
+    busy?: boolean;
+    refusal?: { code: string; reason?: string };
+    /** ADR-0116 §13: the ticket entered through a portal, so the destinations are the products of that portal only; the dialog says so, never naming it. */
+    groupRestricted?: boolean;
+  }>(),
+  { busy: false, refusal: undefined, groupRestricted: false },
 );
 const emit = defineEmits<{ submit: [request: MoveTicketToProductRequest]; close: []; retry: [] }>();
 const { t, te, locale } = useI18n();
@@ -83,6 +93,13 @@ function submit(): void {
       data-part="move-warning"
     >
       {{ t('tickets.move.warning') }}
+    </p>
+    <p
+      v-if="groupRestricted"
+      class="move__group-note"
+      data-part="move-group-note"
+    >
+      {{ t('tickets.move.groupNote') }}
     </p>
     <UiState
       v-if="status === 'loading'"
@@ -171,7 +188,8 @@ function submit(): void {
 </template>
 
 <style scoped>
-.move__warning {
+.move__warning,
+.move__group-note {
   margin: 0;
 }
 

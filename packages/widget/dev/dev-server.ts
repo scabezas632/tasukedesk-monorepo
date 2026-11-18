@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { exportJWK, generateKeyPair, importPKCS8, importSPKI, jwtVerify, SignJWT } from 'jose';
 import type { CryptoKey } from 'jose';
 import { FakeApi } from './fake-api.ts';
-import { DEMO_TOPICS, seedDemo } from './demo-seed.ts';
+import { DEMO_ALIASES, DEMO_TOPICS, seedDemo } from './demo-seed.ts';
 
 export type DevApi = { readonly kind: 'fake'; readonly seed?: boolean } | { readonly kind: 'proxy'; readonly target: string };
 
@@ -22,6 +22,8 @@ export interface DevServerOptions {
   readonly api: DevApi;
   /** The product key the demo page uses and the fake accepts. */
   readonly productKey?: string;
+  /** The group key the fake accepts for the demo's product group (ADR-0116). */
+  readonly groupKey?: string;
   /**
    * The Ed25519 private key (PKCS#8 PEM) the host signs customer tokens with. Left out, a new one for each start. The browser tests pass theirs, so the real API they
    * configure (a product's public key, ADR-0023, ADR-0044) verifies the tokens of this host.
@@ -32,6 +34,7 @@ export interface DevServerOptions {
 export interface DevServer {
   readonly url: string;
   readonly productKey: string;
+  readonly groupKey: string;
   readonly fake: FakeApi | undefined;
   close(): Promise<void>;
 }
@@ -97,6 +100,7 @@ async function keyPairOf(pem: string): Promise<{ privateKey: CryptoKey; publicKe
 export async function startDevServer(options: DevServerOptions): Promise<DevServer> {
   const host = options.host ?? '127.0.0.1';
   const productKey = options.productKey ?? 'demo-product';
+  const groupKey = options.groupKey ?? 'demo-group';
   // The demo product's signing key: a product backend would hold it; the widget never sees it.
   const { privateKey, publicKey } =
     options.signingKeyPem === undefined ? await generateKeyPair('EdDSA', { crv: 'Ed25519' }) : await keyPairOf(options.signingKeyPem);
@@ -108,7 +112,9 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     options.api.kind === 'fake'
       ? new FakeApi({
           productKey,
+          groupKey,
           topics: DEMO_TOPICS,
+          aliases: DEMO_ALIASES,
           verify: async (token) => {
             try {
               const { payload } = await jwtVerify(token, publicKey, { issuer: issuer(), audience: 'tasuke-contact', algorithms: ['EdDSA'] });
@@ -165,6 +171,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
   return {
     url: origin,
     productKey,
+    groupKey,
     fake,
     close: () => new Promise((done) => server.close(() => done())),
   };

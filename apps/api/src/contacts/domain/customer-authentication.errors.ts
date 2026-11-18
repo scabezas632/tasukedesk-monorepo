@@ -8,6 +8,12 @@ export type CustomerAuthenticationFailureReason =
   | 'INVALID_PRODUCT_KEY'
   | 'UNKNOWN_PRODUCT'
   | 'PRODUCT_NOT_CONFIGURED'
+  /** ADR-0116 §2: the widget of a group names it with `group-key`. */
+  | 'INVALID_GROUP_KEY'
+  | 'UNKNOWN_GROUP'
+  | 'GROUP_NOT_CONFIGURED'
+  /** A request with both `product-key` and `group-key`: a widget is one or the other. */
+  | 'CONFLICTING_KEYS'
   | 'MALFORMED_TOKEN'
   | 'TOKEN_EXPIRED'
   | 'INVALID_CLAIMS'
@@ -33,12 +39,13 @@ export type CustomerIdentityUnavailableReason = 'JWKS_TIMEOUT' | 'JWKS_FETCH_FAI
 /**
  * The key set a product configured could not be reached or answered something unusable (timeout, network, 5xx, a document
  * that is not a key set, an address that is not public, a body over the cap). Nothing is wrong with the credential: the caller
- * may retry, so this is a 503, not the opaque 401. `productId` and `reason` are for the log; the message names nobody.
+ * may retry, so this is a 503, not the opaque 401. `ownerId` (the product's or, for a group's widget, the group's id) and `reason` are for the log; the
+ * message names nobody.
  */
 export class CustomerIdentityUnavailableError extends DomainError {
   readonly code = 'CUSTOMER_IDENTITY_UNAVAILABLE';
   constructor(
-    readonly productId: string,
+    readonly ownerId: string,
     readonly reason: CustomerIdentityUnavailableReason,
   ) {
     super('The customer identity service is temporarily unavailable');

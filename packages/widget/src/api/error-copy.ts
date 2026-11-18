@@ -12,6 +12,9 @@ const BY_CODE: Readonly<Record<string, MessageKey>> = {
   INVALID_TICKET_DATA: 'errors.VALIDATION_FAILED',
   INVALID_MESSAGE_DATA: 'errors.VALIDATION_FAILED',
   RATE_LIMITED: 'errors.RATE_LIMITED',
+  // ADR-0116 §9: an alias the group no longer offers, or a topic no longer under it (ADR-0042), since the form was read.
+  ALIAS_NOT_AVAILABLE: 'errors.TOPIC_NOT_AVAILABLE',
+  TOPIC_NOT_AVAILABLE: 'errors.TOPIC_NOT_AVAILABLE',
   // ADR-0072 §8: a file whose retention ran out since the thread was read; a file that is no longer offered reads the same.
   ATTACHMENT_EXPIRED: 'errors.ATTACHMENT_UNAVAILABLE',
   ATTACHMENT_NOT_FOUND: 'errors.ATTACHMENT_UNAVAILABLE',

@@ -29,6 +29,7 @@ import type { TeamDirectory } from '../../src/ticketing/application/ports/team.d
 import type { ProductAgentDirectory } from '../../src/ticketing/application/ports/product-agent.directory.js';
 import type { ProductRole } from '../../src/shared/kernel/actor-ref.js';
 import type { TopicDirectory } from '../../src/ticketing/application/ports/topic.directory.js';
+import type { TicketAlias, TicketAliasDirectory } from '../../src/ticketing/application/ports/ticket-alias.directory.js';
 import type { TagDirectory } from '../../src/ticketing/application/ports/tag.directory.js';
 import type { TransitionConditions, TransitionRule, TransitionValidatorName, WorkflowDirectory } from '../../src/ticketing/application/ports/workflow.directory.js';
 import type { TicketContactSnapshot } from '../../src/ticketing/domain/ticket.js';
@@ -122,6 +123,22 @@ export class FakeTopicDirectory implements TopicDirectory {
   subtreeOf(topicId: string): Promise<readonly string[]> {
     this.asked.push(topicId);
     return Promise.resolve(this.subtrees.get(topicId) ?? []);
+  }
+}
+
+/** The aliases of each group, set by the test (ADR-0116 §6): one never set is another group's, removed or unknown. `asked` records every `[groupId, aliasId]`. */
+export class FakeAliasDirectory implements TicketAliasDirectory {
+  private readonly aliases = new Map<string, TicketAlias>();
+  readonly asked: Array<[string, string]> = [];
+
+  set(groupId: string, aliasId: string, alias: Omit<TicketAlias, 'offered'> & { offered?: boolean }): void {
+    this.aliases.set(`${groupId}|${aliasId}`, { offered: true, ...alias });
+  }
+
+  aliasOf(groupId: string, aliasId: string): Promise<Option<TicketAlias>> {
+    this.asked.push([groupId, aliasId]);
+    const alias = this.aliases.get(`${groupId}|${aliasId}`);
+    return Promise.resolve(alias === undefined ? None : Some(alias));
   }
 }
 

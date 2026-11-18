@@ -36,6 +36,8 @@ export const contactsEventSchemas = {
   'contacts.company-domain-removed': z.strictObject({ companyId: id, domain }),
   'contacts.contact-created': z.strictObject({ contactId: id, companyId: id.nullable() }),
   'contacts.contact-identity-linked': z.strictObject({ contactId: id, productId: id }),
+  /** ADR-0116 §3: the contact got an identity at a product group (its widget's token). The ids only: never the group's external user id, which is personal data. */
+  'contacts.contact-group-identity-linked': z.strictObject({ contactId: id, groupId: id }),
   'contacts.contact-details-changed': z.strictObject({ contactId: id }),
   /** `reason` is optional here: the schemaVersion 1 rows still in the outbox (retained, ADR-0021) have none. schemaVersion 2 requires it (below). */
   'contacts.contact-company-changed': z.strictObject({ ...contactCompanyChanged, reason: contactCompanyChangeReasonSchema.optional() }),

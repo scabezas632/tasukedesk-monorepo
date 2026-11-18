@@ -3,6 +3,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { DEFAULT_SLA_POLICY, FakeReplySettingsDirectory, FakeSlaTermsDirectory, FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryGroupMembershipDirectory } from '../../../../test/in-memory/in-memory-group-membership.directory.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -119,6 +120,33 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
           { id: expect.any(String), author: 'CUSTOMER', body: 'Any news?', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:10:00.000Z'), attachments: [] },
         ],
       });
+    });
+
+    // ADR-0116 §9: a customer of a group's widget reads their own ticket of a product that is a member of the group now, or one that entered through the group.
+    it('is read by the same contact through a group whose members include its product, read now, as the same customer view', async () => {
+      const GROUP = '00000000-0000-7000-8000-0000000000f7';
+      const groups = new InMemoryGroupMembershipDirectory();
+      const viaGroup = new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, groups);
+      const ofGroup = (contactId = JANE): ActorRef => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId, groupId: GROUP, companyScope: false });
+      expectErr(await viaGroup.execute({ actor: ofGroup(), ticketId }), TicketNotFoundError); // its product is no member yet
+      groups.add(GROUP, PRODUCT);
+      expect(expectOk(await viaGroup.execute({ actor: ofGroup(), ticketId }))).toEqual(expectOk(await get.execute({ actor: customer(), ticketId })));
+      expectErr(await viaGroup.execute({ actor: ofGroup(JOHN), ticketId }), TicketNotFoundError);
+      groups.remove(GROUP, PRODUCT);
+      const stored = (await tickets.findById(ticketId)).unwrap();
+      expectOk(await tickets.save(Ticket.fromSnapshot({ ...stored.toSnapshot(), groupId: GROUP, aliasId: '00000000-0000-7000-8000-0000000000f8', aliasLabel: 'Algo no funciona' })));
+      expect(expectOk(await viaGroup.execute({ actor: ofGroup(), ticketId })).viewer).toBe('CONTACT'); // entered through the group: still theirs
+    });
+
+    // ADR-0116 §8: the agent reads the group the ticket entered through (recorded, not shown) and the label of the alias; the customer reads neither here.
+    it('gives the agent the group and the alias label the ticket entered with, and the customer neither', async () => {
+      const GROUP = '00000000-0000-7000-8000-0000000000f7';
+      const stored = (await tickets.findById(ticketId)).unwrap();
+      expectOk(await tickets.save(Ticket.fromSnapshot({ ...stored.toSnapshot(), groupId: GROUP, aliasId: '00000000-0000-7000-8000-0000000000f8', aliasLabel: 'Algo no funciona' })));
+      expect(expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }))).toMatchObject({ viewer: 'AGENT', groupId: GROUP, aliasLabel: 'Algo no funciona' });
+      const mine = expectOk(await get.execute({ actor: customer(), ticketId }));
+      expect(Object.keys(mine)).not.toContain('groupId');
+      expect(Object.keys(mine)).not.toContain('aliasLabel');
     });
 
     // ADR-0091 §6: tags are internal marks; the agent reads them, the customer reads nothing of them.
@@ -465,6 +493,8 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
         discard: null,
         satisfactionSurveySuppressed: false,
         tagIds: [],
+        groupId: null, // ADR-0116 §8: no group: the ticket did not enter through one
+        aliasLabel: null,
         messages: [
           { id: openingMessageId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'My invoice is wrong', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:00:00.000Z'), reply: null, attachments: [], email: null },
           { id: expect.any(String), visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA }, body: 'Looks like a duplicated charge', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:05:00.000Z'), reply: null, attachments: [], email: null },

@@ -27,6 +27,7 @@ import {
 } from '../../../canned-responses/domain/canned-response.errors.js';
 import {
   AutomationRuleAgentUnavailableError,
+  AutomationRuleAliasUnavailableError,
   AutomationRuleNotFoundError,
   AutomationRuleOrderMismatchError,
   AutomationRuleQuickReplyUnavailableError,
@@ -204,6 +205,19 @@ import {
   TeamNotFoundError,
   TeamOwnsTicketsError,
 } from '../../../products/domain/team.errors.js';
+import {
+  AliasLabelTakenError,
+  AliasLimitReachedError,
+  AliasNotFoundError,
+  AliasProductNotInGroupError,
+  InvalidProductGroupDataError,
+  ProductGroupMemberAlreadyExistsError,
+  ProductGroupMemberLimitReachedError,
+  ProductGroupMemberNotFoundError,
+  ProductGroupNotFoundError,
+} from '../../../products/domain/product-group.errors.js';
+import { AliasTopicNotAvailableError } from '../../../products/application/group-alias.errors.js';
+import { TopicsRequireProductKeyError } from '../../../products/application/list-customer-topics.js';
 import { TicketNotInTriageError, TriageNotAllowedError } from '../../../ticketing/domain/triage.errors.js';
 
 import {
@@ -240,6 +254,7 @@ import {
   AttachmentRejectedError,
   AttachmentScanUnavailableError,
   OpenTicketNotAllowedError,
+  AliasNotAvailableError,
   ProductNotAcceptingTicketsError,
   RequesterConflictError,
   TicketAlreadyExistsError,
@@ -271,6 +286,7 @@ import {
   TicketNotRestorableError,
   TicketNotMovableError,
   TicketMoveNotAllowedError,
+  ProductNotInTicketGroupError,
   TopicNotAvailableError,
   TransitionNotAllowedError,
   TransitionValidationFailedError,
@@ -413,6 +429,17 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [TeamMemberAlreadyExistsError, 409, 'Team member already exists'],
   [TeamMemberNotFoundError, 404, 'Team member not found'],
   [MemberNotInProductError, 422, 'Member not in product'],
+  // ADR-0116: product groups and their aliases.
+  [ProductGroupNotFoundError, 404, 'Product group not found'],
+  [InvalidProductGroupDataError, 422, 'Invalid product group data'],
+  [ProductGroupMemberAlreadyExistsError, 409, 'Product group member already exists'],
+  [ProductGroupMemberNotFoundError, 404, 'Product group member not found'],
+  [ProductGroupMemberLimitReachedError, 409, 'Product group member limit reached'],
+  [AliasProductNotInGroupError, 422, 'Alias product not in group'],
+  [AliasLabelTakenError, 409, 'Alias label taken'],
+  [AliasNotFoundError, 404, 'Alias not found'],
+  [AliasLimitReachedError, 409, 'Alias limit reached'],
+  [AliasTopicNotAvailableError, 422, 'Alias topic not available'],
   [StatusNotFoundError, 404, 'Status not found'],
   [InvalidStatusDataError, 422, 'Invalid status data'],
   [StatusNameTakenError, 409, 'Status name taken'],
@@ -442,6 +469,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CompanyTagLimitReachedError, 422, 'Company tag limit reached'],
   [TopicParentArchivedError, 409, 'Topic parent archived'],
   [CustomerTopicsNotAllowedError, 403, 'Customer topics not allowed'],
+  [TopicsRequireProductKeyError, 422, 'Topics require a product key'],
   [CompanyNotFoundError, 404, 'Company not found'],
   [CompanySuggestionNotFoundError, 404, 'Company suggestion not found'],
   [InvalidCompanyDataError, 422, 'Invalid company data'],
@@ -487,6 +515,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [AssigneeNotInProductError, 422, 'Assignee not in product'],
   [ProductNotAcceptingTicketsError, 409, 'Product not accepting tickets'],
   [TopicNotAvailableError, 422, 'Topic not available'],
+  [AliasNotAvailableError, 422, 'Alias not available'],
   [TagNotAvailableError, 422, 'Tag not available'],
   [TicketTagLimitReachedError, 422, 'Ticket tag limit reached'],
   [RequesterConflictError, 409, 'Requester conflict'],
@@ -504,6 +533,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [MessageNotSplittableError, 422, 'Message not splittable'],
   [TicketDiscardNotAllowedError, 403, 'Ticket discard not allowed'],
   [TicketMoveNotAllowedError, 403, 'Ticket move not allowed'], // ADR-0095 §2
+  [ProductNotInTicketGroupError, 409, 'Product not in ticket group'], // ADR-0116 §13
   [SubjectChangeNotAllowedError, 403, 'Subject change not allowed'],
   [SatisfactionSurveySuppressNotAllowedError, 403, 'Satisfaction survey suppression not allowed'],
   [PriorityChangeNotAllowedError, 403, 'Priority change not allowed'],
@@ -636,6 +666,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [AutomationRuleTeamUnavailableError, 422, 'Automation rule team unavailable'],
   [AutomationRuleQuickReplyUnavailableError, 422, 'Automation rule quick reply unavailable'],
   [AutomationRuleTagUnavailableError, 422, 'Automation rule tag unavailable'],
+  // ADR-0116 §14: an alias condition names only an alias that points at the rule's product.
+  [AutomationRuleAliasUnavailableError, 422, 'Automation rule alias unavailable'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

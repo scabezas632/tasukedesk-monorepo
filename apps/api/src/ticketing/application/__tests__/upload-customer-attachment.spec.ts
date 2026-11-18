@@ -85,6 +85,15 @@ describe('UploadCustomerAttachment (ADR-0111 §1-§3)', () => {
     expect(scheduler.tasks.map((task) => task.type).sort()).toEqual([EXPIRE_ATTACHMENTS_TASK, PURGE_PENDING_ATTACHMENTS_TASK].sort());
   });
 
+  // ADR-0116 §9: a group's widget names no product; the upload is owned by the contact and the group until the message that carries it lands on a ticket.
+  it('stores the upload of a customer of a group pending, owned by the contact and the group, with no product and no ticket', async () => {
+    const GROUP = '00000000-0000-7000-8000-0000000000f1';
+    const uploaded = expectOk(await upload({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, groupId: GROUP, companyScope: false }));
+    const [stored] = attachments.snapshots();
+    expect(stored).toEqual(expect.objectContaining({ id: uploaded.attachmentId, ticketId: null, uploadedBy: JANE, uploaderType: 'CONTACT', groupId: GROUP, state: AttachmentState.PENDING }));
+    expect(stored).not.toHaveProperty('productId');
+  });
+
   it.each<[string, ActorRef]>([
     ['an agent', ada],
     ['a service with an API key', service],

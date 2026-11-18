@@ -14,7 +14,7 @@ const idFrom = (value: unknown): string | null => (value === null ? null : fromB
 const idFromRequired = (value: unknown): string => fromBinary(value as Binary);
 
 /** The fields of a condition whose value is an id (or `null`, "none"); the others hold a code. */
-const ID_CONDITIONS: ReadonlySet<AutomationCondition['field']> = new Set(['TOPIC', 'ASSIGNEE', 'OWNER_TEAM', 'COMPANY', 'STATUS', 'TICKET_TAG', 'COMPANY_TAG']);
+const ID_CONDITIONS: ReadonlySet<AutomationCondition['field']> = new Set(['TOPIC', 'ASSIGNEE', 'OWNER_TEAM', 'COMPANY', 'STATUS', 'TICKET_TAG', 'COMPANY_TAG', 'ALIAS']);
 
 function triggerTo(trigger: AutomationTrigger): StoredPart {
   if (trigger.type === 'EVENT') return { ...trigger };

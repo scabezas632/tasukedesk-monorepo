@@ -876,7 +876,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         const [first, second] = [await seed({ minutes: 1 }), await seed({ minutes: 2, origin: { kind: 'SPLIT', ticketId: FROM, messageId: FROM_MESSAGE } })];
         const rows = await mine();
         expect(rows.map((r) => r.id)).toEqual([second, first]);
-        expect(rows[1]).toEqual({ id: first, number: expect.stringMatching(/^IBU-\d+$/), createdAt: new Date(T0 + 60_000), origin: null, subject: expect.any(String), statusCategory: expect.any(String), statusId: STATUS_NEW });
+        expect(rows[1]).toEqual({ id: first, number: expect.stringMatching(/^IBU-\d+$/), createdAt: new Date(T0 + 60_000), origin: null, subject: expect.any(String), statusCategory: expect.any(String), statusId: STATUS_NEW, productId: PRODUCT_A, aliasLabel: null });
         expect(rows[0]?.origin).toEqual({ kind: 'SPLIT', ticketId: FROM }); // the ticket it came from, by id: not the message
         expect(JSON.stringify(rows)).not.toMatch(new RegExp(`${SECRET_EMAIL}|Jane|assigneeId|ownerTeamId|messageCount|lastMessageAt`)); // statusId: read for the use case, never handed over (ADR-0053 §7)
       });
@@ -942,6 +942,62 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         await seed({ state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date(T0), previous: { statusId: STATUS_NEW, statusCategory: 'NEW', workflowVersion: 1 } } });
         await seed({ productId: null, ownerTeamId: null, state: { type: 'PENDING_TRIAGE' } });
         expect(await idsOf()).toEqual([closed, solved, fresh]);
+      });
+
+      // ADR-0116 §9: a group's customer reaches the member products and the tickets that entered through the group, in the query; the label rides along, never the group.
+      describe('for a customer of a group', () => {
+        const GROUP = '00000000-0000-7000-8000-0000000000f1';
+        const OTHER_GROUP = '00000000-0000-7000-8000-0000000000f2';
+        const ALIAS = '00000000-0000-7000-8000-0000000000f3';
+        const PRODUCT_C = '00000000-0000-7000-8000-0000000000cc';
+        const ofGroup = async (memberProductIds: readonly string[], extra: { after?: { createdAt: Date; id: string }; limit?: number; groupId?: string } = {}) =>
+          world.reader.pageOfContact({ contactId: CONTACT, groupId: extra.groupId ?? GROUP, memberProductIds, limit: extra.limit ?? 50, ...(extra.after === undefined ? {} : { after: extra.after }) });
+        const entered = (groupId: string, productId: string, minutes: number) => seed({ minutes, productId, groupId, aliasId: ALIAS, aliasLabel: 'Algo no funciona' });
+
+        it('answers the contact\'s tickets of the member products and the ones that entered through the group, newest first, with the stored label', async () => {
+          const ofA = await seed({ minutes: 1 });
+          const ofB = await seed({ minutes: 2, productId: PRODUCT_B });
+          const through = await entered(GROUP, PRODUCT_C, 3);
+          await seed({ minutes: 4, productId: PRODUCT_C });
+          await entered(OTHER_GROUP, PRODUCT_C, 5);
+          await seed({ minutes: 6, contactId: OTHER_CONTACT });
+          await seed({ minutes: 7, source: 'INTERNAL' });
+          const rows = await ofGroup([PRODUCT_A, PRODUCT_B]);
+          expect(rows.map((row) => row.id)).toEqual([through, ofB, ofA]);
+          expect(rows.map((row) => [row.productId, row.aliasLabel])).toEqual([[PRODUCT_C, 'Algo no funciona'], [PRODUCT_B, null], [PRODUCT_A, null]]);
+        });
+
+        it('answers only the tickets that entered through the group without members, and nothing for a group or a contact that is not an id', async () => {
+          await seed({ minutes: 1 });
+          const through = await entered(GROUP, PRODUCT_A, 2);
+          expect((await ofGroup([])).map((row) => row.id)).toEqual([through]);
+          expect((await ofGroup(['not-an-id'])).map((row) => row.id)).toEqual([through]);
+          expect(await ofGroup([PRODUCT_A], { groupId: 'not-an-id' })).toEqual([]);
+          expect(await world.reader.pageOfContact({ contactId: 'not-an-id', groupId: GROUP, memberProductIds: [PRODUCT_A], limit: 50 })).toEqual([]);
+        });
+
+        it('pages on (createdAt, id) like the product customer\'s list', async () => {
+          const [first, second, third] = [await seed({ minutes: 1 }), await entered(GROUP, PRODUCT_C, 2), await seed({ minutes: 3, productId: PRODUCT_B })];
+          const page = await ofGroup([PRODUCT_A, PRODUCT_B], { limit: 2 });
+          expect(page.map((row) => row.id)).toEqual([third, second]);
+          const last = page[1] as { createdAt: Date; id: string };
+          expect((await ofGroup([PRODUCT_A, PRODUCT_B], { after: { createdAt: last.createdAt, id: last.id } })).map((row) => row.id)).toEqual([first]);
+        });
+
+        it('is the rule of the policy for a customer of a group', async () => {
+          await seed({ minutes: 1 });
+          await seed({ minutes: 2, productId: PRODUCT_B });
+          await entered(GROUP, PRODUCT_C, 3);
+          await entered(OTHER_GROUP, PRODUCT_B, 4);
+          await seed({ minutes: 5, contactId: OTHER_CONTACT });
+          const actor: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: CONTACT, groupId: GROUP, companyScope: false, memberProductIds: [PRODUCT_A] };
+          const listed = new Set((await ofGroup([PRODUCT_A])).map((row) => row.id));
+          const all = await world.reader.page({ scope: { wholeProductIds: [PRODUCT_A, PRODUCT_B, PRODUCT_C], memberProductIds: [], teamIds: [] }, limit: 50 });
+          const expected = new Set<string>();
+          for (const row of all) if (policy.viewerOf(actor, (await world.tickets.findById(row.id)).unwrap()).isSome()) expected.add(row.id);
+          expect(expected.size).toBe(2);
+          expect(listed).toEqual(expected);
+        });
       });
 
       it('is the rule of the policy for every contact and ticket: whoever the policy shows a ticket to as its customer sees it in the list when it is in a workflow, and nobody else', async () => {

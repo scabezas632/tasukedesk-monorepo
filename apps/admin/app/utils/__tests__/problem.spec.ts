@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import en from '../../../i18n/locales/en.json';
+import es from '../../../i18n/locales/es.json';
 import { problemOpenDependencies } from '../problem';
 import { problemCode, problemContrastBreaks, problemContrastViolations, problemField, problemMessageKey, problemReason } from '../problem';
 
@@ -61,6 +63,13 @@ describe('the message of a failed call', () => {
     expect(problemMessageKey('SOMETHING_NEW', has)).toBe('errors.UNKNOWN');
     expect(problemMessageKey('retryAfter', has)).toBe('errors.UNKNOWN');
     expect(problemMessageKey('../etc', has)).toBe('errors.UNKNOWN');
+  });
+
+  it.each([
+    ['PRODUCT_NOT_IN_TICKET_GROUP'],
+    ['AUTOMATION_RULE_ALIAS_UNAVAILABLE'],
+  ])('has its own words for the ADR-0116 refusal %s in both languages', (code) => {
+    for (const catalog of [es, en]) expect(problemMessageKey(code, (key) => key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], catalog) !== undefined)).toBe(`errors.${code}`);
   });
 });
 

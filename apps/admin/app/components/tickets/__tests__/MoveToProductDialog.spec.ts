@@ -31,6 +31,11 @@ describe('moving a ticket to another product', () => {
     expect(make().get('[data-part="move-warning"]').text()).toBe(es.tickets.move.warning);
   });
 
+  it('says that a ticket of a portal only goes to the products of that portal, and says nothing of it otherwise (ADR-0116 §13)', () => {
+    expect(make({ groupRestricted: true }).get('[data-part="move-group-note"]').text()).toBe(es.tickets.move.groupNote);
+    expect(make().find('[data-part="move-group-note"]').exists()).toBe(false);
+  });
+
   it('offers the destinations by name, none chosen, and the topics of the chosen one, with no topic first', async () => {
     const wrapper = make();
     expect(select(wrapper, 'move-product').findAll('option').map((option) => option.text())).toEqual([es.tickets.move.chooseProduct, 'Agenda', 'Obras']);

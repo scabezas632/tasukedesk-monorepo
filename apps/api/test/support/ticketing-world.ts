@@ -16,6 +16,11 @@ import { AGENT_TOKENS } from '../../src/identity/identity.tokens.js';
 import { API_KEY_HEADER } from '../../src/identity/infrastructure/http/api-key.header.js';
 import { AddTeamMember } from '../../src/products/application/add-team-member.js';
 import { ConfigureCustomerIdentity } from '../../src/products/application/configure-customer-identity.js';
+import { ConfigureProductGroupCustomerIdentity, CreateProductGroup } from '../../src/products/application/product-group-administration.js';
+import { AddGroupAlias } from '../../src/products/application/product-group-aliases.js';
+import { AddProductGroupMember } from '../../src/products/application/product-group-members.js';
+import { AddTopic } from '../../src/products/application/add-topic.js';
+import { ProductGroupMemberAlreadyExistsError } from '../../src/products/domain/product-group.errors.js';
 import { CreateProduct } from '../../src/products/application/create-product.js';
 import { CreateTeam } from '../../src/products/application/create-team.js';
 import type { InProcessEventDispatcher } from '../../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
@@ -37,6 +42,8 @@ const ISSUER_A = 'https://auth.acme.example.com';
 const ISSUER_B = 'https://auth.other.example.org';
 const JWKS_A = 'https://keys.acme.example.com/jwks.json';
 const JWKS_B = 'https://keys.other.example.org/jwks.json';
+/** ADR-0116 §1, §2: the issuer of the n-th product group of a test (unique in the installation); its tokens are signed with product A's key set, so only the issuer tells them apart. */
+const groupIssuer = (n: number): string => `https://auth.portal-${n}.example.com`;
 export const SECRET_EMAIL = 'jane.canary@acme.example.com';
 export const SECRET_NAME = 'Jane Canary';
 export const SECRET_BODY = 'Canary body: my card ends in 4242 and you can call +56 9 8765 4321';
@@ -85,6 +92,7 @@ export function ticketingWorld(options: Pick<TestAppOptions, 'tenancy' | 'schedu
   const tokens = new Map<string, string>();
 
   const nowSeconds = (): number => Math.floor(clock.now().getTime() / 1000);
+  const groupIssuers = new Map<string, string>();
   const customerToken = (claims: Record<string, unknown>, key: TestKey, issuer: string): Promise<string> =>
     new SignJWT({ iss: issuer, aud: 'tasuke-contact', sub: 'user-7', email: SECRET_EMAIL, name: SECRET_NAME, iat: nowSeconds(), exp: nowSeconds() + 300, ...claims })
       .setProtectedHeader({ alg: 'ES256', kid: key.kid })
@@ -122,12 +130,13 @@ export function ticketingWorld(options: Pick<TestAppOptions, 'tenancy' | 'schedu
     clock.advance({ milliseconds: START.getTime() - clock.now().getTime() }); // a test never starts at the instant the one before left behind
     keysDown = false;
     await Promise.all(
-      ['products', 'teams', 'agents', 'api_keys', 'contacts', 'companies', 'tickets', 'messages', 'counters', 'topic_trees', 'tag_catalogs', 'status_catalogs', 'workflows', 'escalations', 'outbox', 'inbox', 'audit_entries', 'company_sla_policies', 'company_tags'].map((name) =>
+      ['products', 'product_groups', 'teams', 'agents', 'api_keys', 'contacts', 'companies', 'tickets', 'messages', 'counters', 'topic_trees', 'tag_catalogs', 'status_catalogs', 'workflows', 'escalations', 'outbox', 'inbox', 'audit_entries', 'company_sla_policies', 'company_tags'].map((name) =>
         connection.collection(name).deleteMany({}),
       ),
     );
     await clearDirectory(testApp); // the entries of what was just deleted (ADR-0030 §3)
     tokens.clear();
+    groupIssuers.clear();
     const create = async (prefix: string, issuer: string, jwksUri: string) => {
       const { productId } = expectOk(await testApp.get(CreateProduct).execute({ actor: admin, name: `Product ${prefix}`, prefix, ownerMembership: false, timeZone: 'America/Santiago' })); // the admin is no stored agent
       expectOk(await testApp.get(ConfigureCustomerIdentity).execute({ actor: adminOf(productId), productId, issuer, jwksUri }));
@@ -188,6 +197,31 @@ export function ticketingWorld(options: Pick<TestAppOptions, 'tenancy' | 'schedu
       'product-key': productKey,
       Authorization: `Bearer ${await customerToken(claims, key === 'A' ? keyA : keyB, key === 'A' ? ISSUER_A : ISSUER_B)}`,
     }),
+    /** ADR-0116 §2: a product group of the organization (no members), its customer identity configured with `allowedOrigins`; answers its id. */
+    group: async (allowedOrigins: string[] = []): Promise<string> => {
+      const n = groupIssuers.size + 1;
+      const { groupId } = expectOk(await testApp.get(CreateProductGroup).execute({ actor: admin, name: `Portal ${n}` }));
+      expectOk(await testApp.get(ConfigureProductGroupCustomerIdentity).execute({ actor: admin, groupId, issuer: groupIssuer(n), jwksUri: JWKS_A, allowedOrigins }));
+      groupIssuers.set(groupId, groupIssuer(n));
+      return groupId;
+    },
+    /**
+     * ADR-0116 §6: `productId` joins the group (if it is not a member yet) and the group offers an alias of a new level-1 topic of it, labelled with the topic's name
+     * unless `label` is given; answers the ids of the alias and of the topic.
+     */
+    groupAlias: async (groupId: string, productId: string, topicName: string, label?: string): Promise<{ aliasId: string; topicId: string }> => {
+      const joined = await testApp.get(AddProductGroupMember).execute({ actor: admin, groupId, productId });
+      if (joined.isErr() && !(joined.unwrapErr() instanceof ProductGroupMemberAlreadyExistsError)) throw joined.unwrapErr();
+      const { topicId } = expectOk(await testApp.get(AddTopic).execute({ actor: adminOf(productId), productId, name: topicName }));
+      const { aliasId } = expectOk(await testApp.get(AddGroupAlias).execute({ actor: admin, groupId, productId, topicId, ...(label === undefined ? {} : { label }) }));
+      return { aliasId, topicId };
+    },
+    /** The headers of a customer of a product group's widget: its `group-key` and the token the group signed. */
+    groupCustomer: async (groupId: string, claims: Record<string, unknown> = {}): Promise<Headers> => {
+      const issuer = groupIssuers.get(groupId);
+      if (issuer === undefined) throw new Error(`groupCustomer: ${groupId} is no group of this world (make it with group())`);
+      return { 'group-key': groupId, Authorization: `Bearer ${await customerToken(claims, keyA, issuer)}` };
+    },
     agent: (agentId: string): Headers => ({ Authorization: `Bearer ${tokens.get(agentId) as string}` }),
     service: (key: string): Headers => ({ [API_KEY_HEADER]: key }),
     as: (req: request.Test, headers: Headers): request.Test => {

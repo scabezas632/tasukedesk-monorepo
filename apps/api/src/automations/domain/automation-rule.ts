@@ -99,7 +99,9 @@ export type AutomationCondition =
   /** ADR-0091 §5: the ticket has (`IS`) or has not (`IS_NOT`) this tag of the product's catalog. */
   | { readonly field: 'TICKET_TAG'; readonly operator: ConditionOperator; readonly value: string }
   /** ADR-0091 §5: the ticket's company has (`IS`) or has not (`IS_NOT`) this tag in the rule's product, as it is now; a ticket without company has none. */
-  | { readonly field: 'COMPANY_TAG'; readonly operator: ConditionOperator; readonly value: string };
+  | { readonly field: 'COMPANY_TAG'; readonly operator: ConditionOperator; readonly value: string }
+  /** ADR-0116 §14: the ticket entered (`IS`) or not (`IS_NOT`) through this alias of a product group, by its id; one that points at the rule's product. */
+  | { readonly field: 'ALIAS'; readonly operator: ConditionOperator; readonly value: string };
 
 /** ADR-0085 §2, as Zendesk: every condition of `all` holds, and at least one of `any` when it has some. Both empty: every ticket the trigger reaches. */
 export interface AutomationConditions {
@@ -258,7 +260,8 @@ function parseCondition(raw: AutomationCondition): AutomationCondition | undefin
     case 'OWNER_TEAM':
     case 'STATUS':
     case 'TICKET_TAG':
-    case 'COMPANY_TAG': {
+    case 'COMPANY_TAG':
+    case 'ALIAS': {
       const id = idOrNone(value, false);
       return id === undefined || id === null ? undefined : { field: condition.field, operator, value: id };
     }
@@ -522,6 +525,24 @@ export class AutomationRule extends AggregateRoot<string> {
     this.disable(ctx);
   }
 
+  /** ADR-0116 §14: whether the rule names any of the aliases (canonical ids) in an `ALIAS` condition, of `all` or `any`. */
+  namesAlias(aliasIds: readonly string[]): boolean {
+    const { all, any } = this.state.conditions;
+    return [...all, ...any].some((condition) => isAliasCondition(condition, aliasIds));
+  }
+
+  /**
+   * ADR-0116 §14 with ADR-0115 §2: a removed alias (by hand, with its product leaving the group, or with its group, topic or product) leaves the rule as a deleted
+   * topic does: every `ALIAS` condition on it is removed and the rule is paused, kept storable as it is. Nothing for a rule that names none of them.
+   */
+  forgetAliases(aliasIds: readonly string[], ctx: DomainContext): void {
+    if (!this.namesAlias(aliasIds)) return;
+    const keep = (conditions: readonly AutomationCondition[]): AutomationCondition[] => conditions.filter((condition) => !isAliasCondition(condition, aliasIds));
+    this.state = { ...this.state, conditions: { all: keep(this.state.conditions.all), any: keep(this.state.conditions.any) }, updatedAt: ctx.now };
+    this.emit(AUTOMATION_RULE_UPDATED, ctx);
+    this.disable(ctx);
+  }
+
   /** §7: the definitive delete, on or off. Idempotent once deleted. */
   delete(ctx: DomainContext): void {
     if (this.deleted) return;
@@ -540,6 +561,7 @@ export class AutomationRule extends AggregateRoot<string> {
 }
 
 const isTopicCondition = (condition: AutomationCondition, topicId: string): boolean => condition.field === 'TOPIC' && condition.value === topicId;
+const isAliasCondition = (condition: AutomationCondition, aliasIds: readonly string[]): boolean => condition.field === 'ALIAS' && aliasIds.includes(condition.value);
 
 function copySnapshot(snapshot: AutomationRuleSnapshot): AutomationRuleSnapshot {
   return {

@@ -4,11 +4,14 @@ import type { TimeInStatusMetrics, TimeInStatusReportSettings } from '@tasuke/sd
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import TimeInStatusReport from '../../components/analytics/TimeInStatusReport.vue';
 import TimeInStatusReportSettingsControl from '../../components/analytics/TimeInStatusReportSettings.vue';
+import ReportEntryFilters from '../../components/reports/ReportEntryFilters.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiInput from '../../components/ui/UiInput.vue';
 import UiState from '../../components/ui/UiState.vue';
 import { createLookup } from '../../utils/directory';
 import { problemCode } from '../../utils/problem';
+import { useProductAliases } from '../../composables/useProductAliases';
+import { entryFilterParams } from '../../utils/report-entry-filters';
 import { defaultReportRange, isPeriodTooLong, reportPeriod } from '../../utils/satisfaction-report';
 import { isPeriodTooLarge } from '../../utils/time-in-status-report';
 
@@ -29,6 +32,12 @@ const start = ref(initial.start);
 const end = ref(initial.end);
 const period = computed(() => reportPeriod(start.value, end.value));
 const ready = computed(() => screenState.value === 'ready' && productId.value !== undefined);
+// ADR-0116 §15: the report keeps only the tickets of a group, or of an alias, among the aliases that point at the product ('' is every ticket).
+const { aliases } = useProductAliases(computed(() => (ready.value ? productId.value : undefined))); // read only once the screen is the member's
+const groupId = ref('');
+const aliasId = ref('');
+const entry = computed(() => entryFilterParams(groupId.value, aliasId.value));
+const entryKey = computed(() => `${groupId.value}-${aliasId.value}`);
 
 const {
   data: metrics,
@@ -36,14 +45,14 @@ const {
   status: metricsStatus,
   refresh,
 } = useAsyncData(
-  () => `time-in-status-${productId.value ?? 'none'}-${period.value?.from ?? ''}-${period.value?.to ?? ''}`,
+  () => `time-in-status-${productId.value ?? 'none'}-${period.value?.from ?? ''}-${period.value?.to ?? ''}-${entryKey.value}`,
   () => {
     const range = period.value;
     if (!ready.value || range === undefined) return Promise.resolve(null);
-    const query = new URLSearchParams({ from: range.from, to: range.to }).toString();
+    const query = new URLSearchParams({ from: range.from, to: range.to, ...entry.value }).toString();
     return api<TimeInStatusMetrics>(`/api/products/${productId.value}/time-in-status-metrics?${query}`);
   },
-  { watch: [productId, period, ready] },
+  { watch: [productId, period, ready, entry] },
 );
 // Only who administers the product reads the setting that chooses the role (ADR-0114): the others never see the control.
 const {
@@ -136,6 +145,12 @@ useHead({ title: () => t('analytics.timeInStatus.title') });
           />
         </div>
       </fieldset>
+      <ReportEntryFilters
+        v-model:group-id="groupId"
+        v-model:alias-id="aliasId"
+        :aliases="aliases"
+        id-prefix="time-in-status-filter"
+      />
       <template v-if="period && !tooLong && !tooLarge">
         <UiState
           v-if="failure"

@@ -51,7 +51,7 @@ describe('GetSatisfactionSurveyBreakdown: the CSAT report by dimension (ADR-0086
     expectOk(await products.save(product));
   };
   const send = async (n: number, sentAt: Date, overrides: Partial<CsatSurveyFacts> = {}, rating?: number): Promise<void> => {
-    const opened: CsatSurveyFacts = { surveyId: survey(n), productId, ticketId: survey(n), resolutionCycle: 1, assigneeId: ADA, ownerTeamId: TEAM, scale: 'THUMBS', source: 'EMAIL', topicId: null, ...overrides };
+    const opened: CsatSurveyFacts = { surveyId: survey(n), productId, ticketId: survey(n), resolutionCycle: 1, assigneeId: ADA, ownerTeamId: TEAM, scale: 'THUMBS', source: 'EMAIL', topicId: null, groupId: null, aliasId: null, ...overrides };
     await facts.recordSent({ ...opened, sentAt });
     if (rating !== undefined) await facts.recordRating({ ...opened, rating, ratedAt: sentAt, reasonIds: [], version: 3 });
   };
@@ -90,6 +90,18 @@ describe('GetSatisfactionSurveyBreakdown: the CSAT report by dimension (ADR-0086
     await send(2, FROM, {}, 1);
     expect(expectOk(await read(admin(), 'channel')).groups.map((group) => group.key)).toEqual(['EMAIL', 'WEB']);
     expect(expectOk(await read(admin(), 'topic')).groups.map((group) => group.key)).toEqual([TEAM, null]);
+  });
+
+  it('breaks down only the surveys of the tickets that entered through the group or the alias of the query (ADR-0116 §15)', async () => {
+    const GROUP = '00000000-0000-7000-8000-0000000000f1';
+    const ALIAS = '00000000-0000-7000-8000-0000000000f2';
+    await send(1, FROM, { source: 'WEB', groupId: GROUP, aliasId: ALIAS }, 1);
+    await send(2, FROM, {}, 1);
+    const byChannel = (filter: { groupId?: string; aliasId?: string }) => breakdown.execute({ actor: admin(), productId, from: FROM, to: TO, dimension: 'channel', ...filter });
+    expect(expectOk(await byChannel({})).groups.map((group) => group.key)).toEqual(['EMAIL', 'WEB']);
+    expect(expectOk(await byChannel({ groupId: GROUP })).groups.map((group) => group.key)).toEqual(['WEB']);
+    expect(expectOk(await byChannel({ aliasId: ALIAS })).groups.map((group) => group.key)).toEqual(['WEB']);
+    expect(expectOk(await byChannel({ aliasId: TEAM })).groups).toEqual([]);
   });
 
   it('keeps the breakdown by assignee for a SUPERVISOR or above when the product opens the report to agents', async () => {

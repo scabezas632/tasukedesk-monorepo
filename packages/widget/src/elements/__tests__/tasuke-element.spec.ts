@@ -1,5 +1,5 @@
 import { html } from 'lit';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TasukeElement } from '../tasuke-element.js';
 import { renderState } from '../state-view.js';
 
@@ -107,5 +107,31 @@ describe('TasukeElement', () => {
     two.getToken = getToken;
     await Promise.all([one.updateComplete, two.updateComplete]);
     expect(one.api).toBe(two.api);
+  });
+
+  // ADR-0116 §2: the same element serves a product group with `group-key` instead of `product-key`; both at once is a configuration error that sends nothing.
+  it('is configured with a group key in place of a product key', async () => {
+    const element = await mount({ 'api-url': 'https://desk.example.test', 'group-key': 'group-1' });
+    element.getToken = () => 'token';
+    await element.updateComplete;
+    expect(element.configuredTimes).toBe(1);
+    expect(element.api).toBeDefined();
+    expect(element.configError).toBe('errors.CONFIG');
+  });
+
+  it('refuses a product key and a group key together: no client, nothing read, and an error that says why', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    vi.stubGlobal('fetch', fetch);
+    const element = await mount({ 'api-url': 'https://desk.example.test', 'product-key': 'prod-1', 'group-key': 'group-1' });
+    element.getToken = () => 'token';
+    await element.updateComplete;
+    expect(element.configuredTimes).toBe(0);
+    expect(element.api).toBeUndefined();
+    expect(element.configError).toBe('errors.CONFLICTING_KEYS');
+    expect(fetch).not.toHaveBeenCalled(); // not even the public appearance
+    element.removeAttribute('product-key');
+    await element.updateComplete;
+    expect(element.configuredTimes).toBe(1);
+    vi.unstubAllGlobals();
   });
 });

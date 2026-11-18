@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeContactDirectory, FakeProductIntakeDirectory, FakeStatusDirectory, FakeTopicDirectory, FakeWorkflowDirectory, slaKeeper } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeAliasDirectory, FakeContactDirectory, FakeProductIntakeDirectory, FakeStatusDirectory, FakeTopicDirectory, FakeWorkflowDirectory, slaKeeper } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
+import { InMemoryGroupMembershipDirectory } from '../../../../test/in-memory/in-memory-group-membership.directory.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
@@ -77,7 +78,7 @@ describe('customer messages with files (ADR-0111)', () => {
     contacts.add({ contactId: JANE, email: 'jane@acme.example.com', displayName: 'Jane Doe' });
     contacts.add({ contactId: JOHN, email: 'john@acme.example.com', displayName: 'John Roe' });
     const files = { attachments, limits };
-    open = new OpenTicket(tickets, messages, numbers, intake, new FakeTopicDirectory(), contacts, new InMemoryUnitOfWork(), contexts, slaKeeper(), files);
+    open = new OpenTicket(tickets, messages, numbers, intake, new FakeTopicDirectory(), contacts, new InMemoryUnitOfWork(), contexts, slaKeeper(), new FakeAliasDirectory(), files);
     const workflows = new FakeWorkflowDirectory();
     workflows.reference(PRODUCT, 1, REOPEN);
     write = new AddCustomerMessage(tickets, messages, statuses, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, workflows, new FakeAppLogger(), { intake, numbers, contacts }, slaKeeper(), files);
@@ -221,6 +222,57 @@ describe('customer messages with files (ADR-0111)', () => {
     it('still refuses a reply with neither text nor files', async () => {
       const ticketId = await stored('NEW');
       expectErr(await write.execute({ actor: customer(), ticketId, body: '  ', attachmentIds: [] }), InvalidMessageDataError);
+    });
+  });
+
+  // ADR-0116 §9: a customer of a group's widget uploads for the group (it names no product); the upload joins the message they write through that group, on
+  // the ticket of the alias's product or on their ticket of a member product, and never a message through a product's widget.
+  describe('through a group\'s widget', () => {
+    const GROUP = '00000000-0000-7000-8000-0000000000f1';
+    const ALIAS = '00000000-0000-7000-8000-0000000000f3';
+    const TOPIC = '00000000-0000-7000-8000-0000000000f4';
+    const ofGroup: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, groupId: GROUP, companyScope: false };
+    let groups: InMemoryGroupMembershipDirectory;
+    let viaGroup: AddCustomerMessage;
+    const groupUpload = async (): Promise<string> => {
+      const attachment = expectOk(
+        Attachment.uploadByContact({ id: ids.next(), contactId: JANE, groupId: GROUP, filename: 'captura.png', type: 'png', size: 1024, sha256: 'a'.repeat(64), scanStatus: ScanStatus.NOT_SCANNED, uploadedAt: clock.now() }, limits),
+      );
+      await attachments.add(attachment);
+      return attachment.id;
+    };
+
+    beforeEach(() => {
+      groups = new InMemoryGroupMembershipDirectory();
+      groups.add(GROUP, PRODUCT);
+      const aliases = new FakeAliasDirectory();
+      aliases.set(GROUP, ALIAS, { productId: PRODUCT, topicId: TOPIC, label: 'Algo no funciona' });
+      const files = { attachments, limits };
+      open = new OpenTicket(tickets, messages, numbers, intake, new FakeTopicDirectory(), contacts, new InMemoryUnitOfWork(), contexts, slaKeeper(), aliases, files);
+      const workflows = new FakeWorkflowDirectory();
+      workflows.reference(PRODUCT, 1, REOPEN);
+      viaGroup = new AddCustomerMessage(tickets, messages, statuses, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, workflows, new FakeAppLogger(), { intake, numbers, contacts }, slaKeeper(), files, groups);
+    });
+
+    it('links the group\'s uploads to the first message of a ticket opened through an alias', async () => {
+      const file = await groupUpload();
+      const { ticketId } = expectOk(await open.execute({ actor: ofGroup, body: 'See the screenshot', aliasId: ALIAS, attachmentIds: [file] }));
+      expect(rowOf(file)).toMatchObject({ state: AttachmentState.LINKED, ticketId });
+    });
+
+    it('links the group\'s uploads to a reply on their ticket of a member product', async () => {
+      const ticketId = await stored('NEW');
+      const file = await groupUpload();
+      const { messageId } = expectOk(await viaGroup.execute({ actor: ofGroup, ticketId, body: 'One more', attachmentIds: [file] }));
+      expect(rowOf(file)).toMatchObject({ state: AttachmentState.LINKED, ticketId, messageId });
+    });
+
+    it('refuses an upload of the product\'s widget on a message through the group, and the group\'s on a message through the product\'s widget', async () => {
+      const ticketId = await stored('NEW');
+      const [ofProduct, ofTheGroup] = [await uploaded(), await groupUpload()];
+      expectErr(await viaGroup.execute({ actor: ofGroup, ticketId, body: 'Mine', attachmentIds: [ofProduct] }), AttachmentNotAvailableError);
+      expectErr(await write.execute({ actor: customer(), ticketId, body: 'Mine', attachmentIds: [ofTheGroup] }), AttachmentNotAvailableError);
+      expect([rowOf(ofProduct)?.state, rowOf(ofTheGroup)?.state]).toEqual([AttachmentState.PENDING, AttachmentState.PENDING]);
     });
   });
 });

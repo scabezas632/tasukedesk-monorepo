@@ -7,6 +7,7 @@ import type { ProductAdministrationNotAllowedError } from '../domain/product.err
 import type { ProductRepository } from '../domain/product.repository.js';
 import { PRODUCT_USAGE_LIMIT, relationsOf } from './delete-product.js';
 import type { DeleteProductReferences } from './delete-product.js';
+import { aliasCountOfProduct } from './group-alias-cascade.js';
 import { PRODUCT_DATA_KINDS } from './ports/product-data-eraser.js';
 import type { ProductDataKind } from './ports/product-data-eraser.js';
 import type { ProductMember, ProductMemberReader } from './ports/product-member.reader.js';
@@ -33,6 +34,8 @@ export interface ProductUsages {
   readonly escalations: CappedCount;
   /** What a delete takes with it, every kind, counts only (no title, name or address: golden rule 7). */
   readonly toDelete: Readonly<Record<ProductDataKind, number>>;
+  /** ADR-0116 §10: how many aliases of the product groups point at it; a delete removes them as the product leaves its groups. */
+  readonly groupAliases: number;
   /** The agents that hold a role in the product: they stay, without it. */
   readonly agentsLosingRole: readonly ProductMember[];
 }
@@ -61,12 +64,13 @@ export class GetProductUsages {
     const found = await this.products.findById(productId);
     if (found.isNone()) return Err(new ProductNotFoundError(productId));
     const target = { tenantId: query.actor.tenantId, productId };
-    const [relations, counts, agentsLosingRole] = await Promise.all([
+    const [relations, counts, agentsLosingRole, groupAliases] = await Promise.all([
       relationsOf(this.references, productId, PRODUCT_USAGE_LIMIT + 1),
       Promise.all(this.references.erasers.all().map((eraser) => eraser.count(target))),
       this.members.listWithRole(productId),
+      aliasCountOfProduct(this.references.groups, productId),
     ]);
     const toDelete = Object.fromEntries(PRODUCT_DATA_KINDS.map((kind) => [kind, counts.reduce((sum, of) => sum + (of[kind] ?? 0), 0)])) as Record<ProductDataKind, number>;
-    return Ok({ productId, active: found.unwrap().active, tickets: capped(relations.tickets), escalations: capped(relations.escalations), toDelete, agentsLosingRole });
+    return Ok({ productId, active: found.unwrap().active, tickets: capped(relations.tickets), escalations: capped(relations.escalations), toDelete, groupAliases, agentsLosingRole });
   }
 }

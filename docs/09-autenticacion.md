@@ -379,7 +379,7 @@ viejos, con clave solo por prefijo, se ignoran: la numeración de cada organizac
 del administrador de la organización se guarda en el campo `tenantAdmin` de cada agente (antes `platformAdmin`): una base anterior se queda sin
 administradores y la siembra (`BOOTSTRAP_ADMIN_*`) no puede reponer uno mientras la identidad siga vinculada al agente viejo, así que también hay que
 borrarla. Desde el directorio global (ADR-0030 §3) hay además una segunda base, con el nombre de la principal más `_directory` (por ejemplo
-`tasuke_directory`): guarda las organizaciones, a qué organización pertenece cada producto, emisor, clave de API e identidad de agente, las sesiones del
+`tasuke_directory`): guarda las organizaciones, a qué organización pertenece cada producto, grupo de productos (ADR-0116), emisor, clave de API e identidad de agente, las sesiones del
 panel y los tokens de proveedor ya usados. Los datos creados antes de ella no tienen entrada en el directorio y los guards los rechazan (401), y los
 tokens de acceso emitidos antes no llevan `tid`: hay que borrar las dos bases (`docker compose down -v` borra ambas) y volver a sembrar. Lo mismo vale
 para una base local con proveedores `private_key_jwt` cuyas claves de cliente se crearon antes de que cada clave guardara `signsFrom` (desde cuándo firma): la
@@ -660,7 +660,7 @@ intercambiables (audiencia y configuración de emisores distintas). Ver ADR-0023
 `ContactAuthGuard` (ADR-0023, detalles en ADR-0032): el `product-key` del widget (por ahora, el id del
 producto) elige el producto; el token se verifica solo con sus claves y su emisor, con audiencia
 `tasuke-contact`, vigencia máxima de 15 minutos y los claims `sub`, `email` y `name`. Un emisor pertenece a
-un solo producto. Todo fallo es el mismo 401 genérico; si el JWKS del producto no responde, 503. La URL de
+un solo producto o a un solo grupo de productos (ver abajo). Todo fallo es el mismo 401 genérico; si el JWKS del producto no responde, 503. La URL de
 JWKS se acota al configurarla y al leerla: HTTPS, nombre público, solo direcciones públicas al conectar,
 sin redirecciones y con un tope de 64 KiB.
 
@@ -674,10 +674,40 @@ producto dice la fuente (`keySource`) y los `kid`, nunca el material de las clav
 Orígenes permitidos del widget (ADR-0044): la configuración de identidad de cliente suma `allowedOrigins`, hasta 20 orígenes
 exactos (`https://host[:puerto]`, `http` solo para `localhost`, `127.0.0.1` y `[::1]`), vacía por defecto. Solo las rutas del
 cliente (`POST /v1/tickets`, `GET /v1/me/tickets`, `GET /v1/tickets/{id}`, `POST /v1/tickets/{id}/messages` y
-`GET /v1/me/topics`) responden CORS. El preflight se acepta si algún producto activo de una organización activa permite el
+`GET /v1/me/topics`, más `GET /v1/me/aliases` de los grupos de productos) responden CORS. El preflight se acepta si algún producto activo de una organización activa permite el
 origen (el navegador no envía `product-key` en él; un estado de organización desconocido cuenta como no activo); la petición real con `Origin` debe venir de un origen del producto de su `product-key`, si no la API
 responde 403 `ORIGIN_NOT_ALLOWED` sin procesarla. Siempre `Vary: Origin`, nunca `*` ni credenciales; una petición sin
 `Origin` (de servidor a servidor) no cambia.
+
+### Widget de un grupo de productos (ADR-0116)
+
+Un grupo de productos ([ADR-0116](adr/0116-grupos-de-productos-en-el-widget.md); el modelo, en
+[03](03-modelo-de-dominio.md#grupo-de-productos-adr-0116)) tiene su propia identidad de cliente y su widget se monta con
+`group-key` en lugar de `product-key`.
+
+- **La clave.** El atributo `group-key` del widget (por ahora, el id del grupo) viaja en la cabecera `group-key`, con el
+  mismo nombre (`apps/api/src/contacts/infrastructure/http/widget-key.headers.ts`). Las rutas del cliente son las mismas
+  que las de un producto, más `GET /v1/me/aliases` (ver [04](04-casos-de-uso.md)).
+- **Excluyente con `product-key`.** Un widget con los dos atributos es un error de configuración: muestra un aviso y no
+  envía ninguna petición. Una petición con las dos cabeceras recibe el mismo 401 genérico que cualquier fallo de
+  autenticación del cliente, y el CORS no le agrega cabeceras.
+- **Verificación.** El token se verifica solo con las claves y el emisor del grupo, con las mismas reglas que el de un
+  producto (audiencia `tasuke-contact`, algoritmos asimétricos, vigencia máxima de 15 minutos, URL de JWKS o claves
+  públicas). El actor queda acotado al grupo (`CONTACT` con `groupId`), y los productos miembros se leen de Tasuke Desk en
+  cada petición, nunca del token (regla de oro 9). Un grupo desconocido, uno sin identidad configurada o uno de una
+  organización suspendida reciben el mismo 401. Un grupo no tiene estado activo propio: un alias de un producto inactivo
+  simplemente no se ofrece.
+- **Contacto.** El `ContactResolver` busca primero por `(groupId, sub)` y después por correo y por dominio, como hoy: la
+  misma persona que entra por el widget de un producto y por el de un grupo es un solo contacto si comparte el correo.
+- **Emisor único.** El emisor de un grupo es único en toda la instalación, entre productos y grupos: el directorio global
+  (`customer_issuers`) dice si el dueño es un producto o un grupo, y configurar uno que ya tiene otro dueño es 409
+  `CUSTOMER_ISSUER_TAKEN`. `tasuke` sigue reservado. Un producto y un grupo nunca comparten emisor: un token del widget
+  del producto abriría tickets en los otros productos del grupo.
+- **Orígenes permitidos.** El grupo tiene sus propios `allowedOrigins`, con las reglas de ADR-0044. El preflight se
+  acepta si algún producto activo **o** algún grupo de una organización activa permite el origen; la petición real con
+  `Origin` y `group-key` debe venir de un origen de **ese** grupo, si no, 403 `ORIGIN_NOT_ALLOWED`.
+- **Apariencia pública.** `GET /v1/widget/appearance` con `group-key` devuelve la apariencia resuelta del grupo (grupo,
+  luego organización) con sus logos; con las dos claves, ninguna o una desconocida, 404 `PRODUCT_NOT_FOUND`.
 
 ## Casillas de correo (ADR-0048)
 

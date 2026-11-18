@@ -124,6 +124,19 @@ describe('Ticket.openMovedFrom (the new ticket of a move to another product, ADR
     expect(JSON.stringify(events)).not.toMatch(/Jane|acme|Invoice|Billing|October/); // golden rule 7
   });
 
+  // ADR-0116 §13: the alias stays the record of how the case came in, even when it points to another product; the customer keeps reading its label.
+  it('inherits the group, the alias and the stored label of the origin, and names the group and the alias in ticket-opened', () => {
+    const GROUP = '00000000-0000-7000-8000-0000000000a5';
+    const ALIAS = '00000000-0000-7000-8000-0000000000a6';
+    const moved = expectOk(Ticket.openMovedFrom(origin({ groupId: GROUP, aliasId: ALIAS, aliasLabel: 'Facturación' }), into(), contextAt(MOVED_AT)));
+    expect(moved.entry).toEqual({ groupId: GROUP, aliasId: ALIAS, aliasLabel: 'Facturación' });
+    expect(moved.peekEvents()[0]?.payload).toMatchObject({ groupId: GROUP, aliasId: ALIAS });
+  });
+
+  it('inherits no group from an origin that did not enter through one', () => {
+    expect(expectOk(Ticket.openMovedFrom(origin(), into(), contextAt(MOVED_AT))).toSnapshot()).toMatchObject({ groupId: null, aliasId: null, aliasLabel: null });
+  });
+
   it('keeps a missing original subject as missing', () => {
     const moved = expectOk(Ticket.openMovedFrom(origin({ subject: null, originalSubject: null }), into(), contextAt(MOVED_AT)));
     expect(moved.toSnapshot()).toMatchObject({ subject: null, originalSubject: null });

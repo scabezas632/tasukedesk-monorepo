@@ -3,25 +3,33 @@ import type { TenantScopedCollection } from '../../shared/infrastructure/persist
 import { fromBinary } from '../../shared/infrastructure/persistence/uuid-binary.js';
 import { parseWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
 import type { WidgetAppearanceOptions } from '../../shared/kernel/widget-appearance.js';
+import type { ProductGroupDoc } from './persistence/product-group.schema.js';
 import type { ProductDoc, WidgetAppearanceDoc } from './persistence/product.schema.js';
 
 /** Stored options are what the kernel parser produced; parsed again on read, so anything else is corruption, not a business outcome. */
 function optionsOf(doc: WidgetAppearanceDoc | null | undefined): WidgetAppearanceOptions {
   if (doc === null || doc === undefined) return {};
   const parsed = parseWidgetAppearance(doc);
-  if (parsed.isErr()) throw new Error('The product has a corrupt widget appearance');
+  if (parsed.isErr()) throw new Error('A product or a product group has a corrupt widget appearance');
   return parsed.unwrap();
 }
 
 /**
  * Implements installation's `ProductWidgetAppearances` (ADR-0107 §22) behind the tenant chokepoint: the id, name and own widget options of every product of the
- * organization of the request (a few dozen at most), nothing else of them. Oldest first, the order of their ids.
+ * organization of the request (a few dozen at most), nothing else of them, oldest first (the order of their ids). Then every product group's the same way (ADR-0116
+ * §5: a group inherits the organization's options like a product), so an organization change that would leave a group without contrast is refused too, with the
+ * same `WIDGET_APPEARANCE_BREAKS_PRODUCTS` naming the group by its id and name.
  */
 export class MongoProductWidgetAppearances implements ProductWidgetAppearances {
-  constructor(private readonly products: TenantScopedCollection<ProductDoc>) {}
+  constructor(
+    private readonly products: TenantScopedCollection<ProductDoc>,
+    private readonly groups: TenantScopedCollection<ProductGroupDoc>,
+  ) {}
 
   async all(): Promise<readonly ProductWidgetAppearanceRow[]> {
-    const docs = await this.products.find({}, { projection: { _id: 1, name: 1, widgetAppearance: 1 }, sort: { _id: 1 } });
-    return docs.map((doc) => ({ productId: fromBinary(doc._id), productName: doc.name, options: optionsOf(doc.widgetAppearance) }));
+    const projection = { projection: { _id: 1, name: 1, widgetAppearance: 1 }, sort: { _id: 1 } } as const;
+    const products = await this.products.find({}, projection); // one after the other: the reads may join the caller's transaction
+    const groups = await this.groups.find({}, projection);
+    return [...products, ...groups].map((doc) => ({ productId: fromBinary(doc._id), productName: doc.name, options: optionsOf(doc.widgetAppearance) }));
   }
 }

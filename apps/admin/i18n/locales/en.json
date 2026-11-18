@@ -181,7 +181,18 @@
     "TOPIC_NOT_FOUND": "The topic no longer exists.",
     "INVALID_TOPIC_DATA": "The topic name is not valid: it is 1 to 100 characters.",
     "INVALID_CUSTOMER_IDENTITY": "The customer verification is not valid. Check the issuer and the address of the keys.",
-    "CUSTOMER_ISSUER_TAKEN": "Another product already uses that issuer to verify its customers.",
+    "CUSTOMER_ISSUER_TAKEN": "Another product or group already uses that issuer to verify its customers.",
+    "PRODUCT_GROUP_NOT_FOUND": "That group no longer exists. Refresh the list.",
+    "INVALID_PRODUCT_GROUP_DATA": "Check the group's data: the name has 1 to 100 characters.",
+    "PRODUCT_GROUP_MEMBER_ALREADY_EXISTS": "That product is already in the group.",
+    "PRODUCT_GROUP_MEMBER_NOT_FOUND": "That product is no longer in the group.",
+    "PRODUCT_GROUP_MEMBER_LIMIT_REACHED": "The group already has the maximum number of products (50).",
+    "ALIAS_LABEL_TAKEN": "Another alias of the group already has that label. Choose another one.",
+    "ALIAS_LIMIT_REACHED": "The group already has the maximum number of aliases (50).",
+    "ALIAS_NOT_FOUND": "That alias is no longer in the group. Refresh the page.",
+    "ALIAS_PRODUCT_NOT_IN_GROUP": "That product is no longer in the group. Refresh the page.",
+    "ALIAS_TOPIC_NOT_AVAILABLE": "That topic is no longer available: choose an active top-level topic of the product.",
+    "PRODUCT_NOT_IN_TICKET_GROUP": "This ticket came in through a portal and can only go to the products of that portal. For another product, open an internal request.",
     "CONCURRENT_MODIFICATION": "Someone else changed this at the same time. Reload and try again.",
     "TRANSITION_STATUS_NOT_AVAILABLE": "A step of the workflow points at a status that is archived or not part of this product. Remove that step.",
     "SOLVED_TRANSITION_REQUIRES_VALIDATOR": "Every step that leads to a Solved status must require that there are no open escalations.",
@@ -328,6 +339,7 @@
     "COMPANY_TAG_NOT_AVAILABLE": "Only active tags of the product can be added.",
     "COMPANY_TAG_LIMIT_REACHED": "A company has at most 50 tags in each product.",
     "AUTOMATION_RULE_TAG_UNAVAILABLE": "The rule names a tag that is no longer active. Choose an active tag.",
+    "AUTOMATION_RULE_ALIAS_UNAVAILABLE": "The rule names an alias that no longer belongs to this product. Choose an alias of the product.",
     "WIDGET_LOGO_TOO_LARGE": "The logo is too heavy: up to 256 KB.",
     "UNSUPPORTED_WIDGET_LOGO_TYPE": "That format cannot be used for the logo: use PNG, WebP or JPEG.",
     "WIDGET_LOGO_DIMENSIONS_TOO_LARGE": "The logo is too big: up to 1024 px on its longer side.",
@@ -440,6 +452,7 @@
       "openContactOf": "Open the page of {name}",
       "openCompanyOf": "Open the company {name}",
       "topic": "Topic",
+      "alias": "Alias",
       "team": "Team",
       "assignee": "Assigned to",
       "back": "Back to the inbox",
@@ -1198,6 +1211,7 @@
       "warning": "This ticket will be discarded and another one, with a new number, will open in the product you choose. The conversation with the customer goes on in the new ticket, and you may not be able to open it if you have no role in that product.",
       "loading": "Loading products…",
       "noDestinations": "There is no other product you can move this ticket to.",
+      "groupNote": "This ticket came in through a portal and can only go to the products of that portal. For another product, open an internal request.",
       "product": "Destination product",
       "chooseProduct": "Select a product",
       "topic": "Topic in the destination product",
@@ -1309,6 +1323,7 @@
         "migration": "Migration"
       },
       "products": "Products",
+      "productGroups": "Groups",
       "widgetAppearance": "Widget appearance",
       "agents": "Agents",
       "apiKeys": "API keys",
@@ -1913,6 +1928,8 @@
         "byBoth": "{name} (condition and action)",
         "survey": "It is among the topics excluded from the satisfaction survey; it leaves that list.",
         "rulesPaused": "The rules listed are paused when the topic is deleted, because they no longer do what was defined. They are turned back on by hand.",
+        "groupAliases": "Aliases of product groups deleted with the topic:",
+        "groupAlias": "«{label}», of the group {group}",
         "text": "The topic is deleted for good. This cannot be undone.",
         "submit": "Delete topic",
         "archive": "Archive instead"
@@ -2491,7 +2508,8 @@
           "STATUS_CATEGORY": "Status category",
           "STATUS": "Status",
           "TICKET_TAG": "Ticket tag",
-          "COMPANY_TAG": "Company tag"
+          "COMPANY_TAG": "Company tag",
+          "ALIAS": "Alias"
         },
         "origin": {
           "NEW": "New request",
@@ -2557,6 +2575,8 @@
         "referenceArchived": "{name} (archived)",
         "referenceInactive": "{name} (inactive)",
         "referenceMissing": "No longer available",
+        "aliasNotLoaded": "Alias saved in the rule (its name could not be loaded)",
+        "aliasesLoadFailed": "The product's aliases could not be loaded; the condition is kept as saved.",
         "quickReplyLoadFailed": "Could not load quick replies; choose again after saving other changes.",
         "notifyRecipients": "Recipients",
         "notifyAssignee": "Current assignee",
@@ -3341,7 +3361,16 @@
       "avatarRemoved": "Image removed. The agent will get a notice with the reason.",
       "productDeactivated": "Product deactivated.",
       "productReactivated": "Product reactivated.",
-      "productDeleted": "Product deleted."
+      "productDeleted": "Product deleted.",
+      "productGroupCreated": "Group created.",
+      "productGroupRenamed": "Group renamed.",
+      "productGroupDeleted": "Group deleted.",
+      "productGroupMemberAdded": "Product added to the group.",
+      "productGroupMemberRemoved": "Product removed from the group.",
+      "productGroupAliasAdded": "Alias added.",
+      "productGroupAliasRenamed": "Alias renamed.",
+      "productGroupAliasesReordered": "Alias order saved.",
+      "productGroupAliasRemoved": "Alias deleted."
     },
     "roles": {
       "AGENT": "Agent",
@@ -3355,6 +3384,138 @@
       "end": "There is no more.",
       "stale": "The list could not be refreshed: what you see may be out of date.",
       "reload": "Refresh"
+    },
+    "productGroups": {
+      "title": "Product groups",
+      "description": "A group offers several products in one widget, with a customer identity of its own. Customers do not see the products: they choose among the group's aliases.",
+      "create": "New group",
+      "createTitle": "New product group",
+      "createText": "Once it is created, configure its customer identity and add its products.",
+      "createSubmit": "Create group",
+      "nameLabel": "Name",
+      "nameEmpty": "Type the name of the group.",
+      "nameTooLong": "The name can be up to 100 characters.",
+      "table": "Product groups",
+      "columns": {
+        "group": "Group",
+        "members": "Products",
+        "aliases": "Aliases",
+        "identity": "Customer identity"
+      },
+      "noMembers": "No products",
+      "identityConfigured": "Configured",
+      "identityMissing": "Not configured",
+      "empty": {
+        "title": "No product groups yet",
+        "text": "Create a group to offer several products in one widget."
+      },
+      "rename": "Rename",
+      "renameOf": "Rename {group}",
+      "renameTitle": "Rename {group}",
+      "renameSubmit": "Save name",
+      "delete": "Delete",
+      "deleteOf": "Delete {group}",
+      "deleteTitle": "Delete the group {group}?",
+      "deleteAliases": "It has no aliases. | Its alias is deleted. | Its {count} aliases are deleted.",
+      "deleteText": "Its widget stops working. The tickets that came in through the group do not change.",
+      "deleteSubmit": "Delete group",
+      "back": "Product groups",
+      "tabs": {
+        "label": "Group sections",
+        "aliases": "Aliases and products",
+        "identity": "Customer identity",
+        "appearance": "Widget appearance"
+      },
+      "groupKey": {
+        "title": "Group key",
+        "description": "The value of the group-key attribute the group's widget is mounted with, instead of product-key."
+      },
+      "notFound": {
+        "title": "This group does not exist",
+        "text": "It may have been deleted. Go back to the list of groups."
+      },
+      "identity": {
+        "title": "Customer identity",
+        "description": "How the group verifies its customers: the issuer of the tokens and where their public keys come from. It is separate from each product's.",
+        "empty": {
+          "title": "This group does not verify customers yet",
+          "text": "Without this configuration the group's widget does not work. Enter the issuer and the public keys that sign its customers' tokens."
+        }
+      },
+      "members": {
+        "title": "Products of the group",
+        "add": "Add product",
+        "addTitle": "Add a product to {group}",
+        "addSubmit": "Add product",
+        "productLabel": "Product",
+        "productPlaceholder": "Choose a product",
+        "productEmpty": "Choose the product to add.",
+        "inactiveChoice": "{product} ({prefix}), inactive",
+        "noneToAdd": "Every product is already in this group.",
+        "unknownProduct": "Unknown product",
+        "columns": {
+          "product": "Product",
+          "prefix": "Prefix",
+          "aliases": "Aliases in the group"
+        },
+        "empty": {
+          "title": "No products in this group yet",
+          "text": "The group's widget offers only the products you add here."
+        },
+        "remove": "Remove",
+        "removeOf": "Remove {product} from the group",
+        "removeTitle": "Remove {product} from the group?",
+        "removeAliases": "It has no aliases in this group. | Its alias in this group is deleted. | Its {count} aliases in this group are deleted.",
+        "removeText": "The group's widget stops offering it. The tickets that already came in through the group do not change.",
+        "removeSubmit": "Remove from group"
+      },
+      "aliases": {
+        "title": "Aliases",
+        "description": "What the customer picks first in the group's widget, in this order. Each alias leads to a top-level topic of a product of the group; the customer never sees the product.",
+        "add": "Add alias",
+        "addTitle": "Add an alias to {group}",
+        "addSubmit": "Add alias",
+        "productLabel": "Product",
+        "productPlaceholder": "Choose a product of the group",
+        "topicLabel": "Top-level topic",
+        "topicPlaceholder": "Choose a topic",
+        "topicEmpty": "Choose the product and the topic the alias leads to.",
+        "labelLabel": "Label",
+        "labelHint": "What the customer sees. Left empty, the topic's name is used.",
+        "labelEmpty": "Write the alias label.",
+        "labelTooLong": "The label can have up to 100 characters.",
+        "noneToAdd": "No product of the group has active topics you can see.",
+        "unknownTopic": "Topic not visible",
+        "unavailable": "Unavailable",
+        "unavailableText": "The widget does not offer unavailable aliases, because their product is inactive or their topic is archived. They are kept and offered again when the product is reactivated or the topic restored.",
+        "columns": {
+          "order": "Order",
+          "label": "Label",
+          "product": "Product",
+          "topic": "Topic"
+        },
+        "empty": {
+          "title": "No aliases in this group yet",
+          "text": "Without aliases the group's widget has nothing to offer. Add one for each option you want to show the customer."
+        },
+        "moveUp": "Move {alias} up",
+        "moveDown": "Move {alias} down",
+        "rename": "Rename",
+        "renameOf": "Rename {alias}",
+        "renameTitle": "Rename {alias}",
+        "renameSubmit": "Save label",
+        "renameHint": "Tickets already created keep the label they had.",
+        "remove": "Delete",
+        "removeOf": "Delete {alias}",
+        "removeTitle": "Delete the alias {alias}?",
+        "removeText": "The group's widget stops offering it. The tickets that came in with this alias keep its label.",
+        "removeRules": "The automation rules that use this alias are paused and turned back on by hand.",
+        "removeSubmit": "Delete alias"
+      },
+      "appearance": {
+        "title": "Widget appearance",
+        "description": "How the group's widget looks. Each option is inherited from the organization until you customize it."
+      }
     },
     "products": {
       "title": "Products",
@@ -3440,7 +3601,8 @@
           "mailboxes": "{count} mailbox | {count} mailboxes",
           "apiKeys": "{count} service key | {count} service keys",
           "signatureFiles": "{count} signature file | {count} signature files",
-          "widgetLogos": "{count} widget logo | {count} widget logos"
+          "widgetLogos": "{count} widget logo | {count} widget logos",
+          "groupAliases": "{count} alias of a product group | {count} aliases of product groups"
         }
       }
     },
@@ -5363,6 +5525,15 @@
     }
   },
   "analytics": {
+    "entryFilters": {
+      "label": "Group and alias",
+      "group": "Group",
+      "alias": "Alias",
+      "allGroups": "All groups",
+      "allAliases": "All aliases",
+      "aliasOption": "{label} · {group}",
+      "aliasUnavailable": "{label} · {group} (unavailable)"
+    },
     "timeInStatus": {
       "title": "Time in each status",
       "description": "How long the product's tickets spent in each status during the period, by category with the detail by status.",
