@@ -84,6 +84,40 @@ describe('the aliases of a group (ADR-0116 §6, §10)', () => {
     wrapper.unmount();
   });
 
+  it('keeps the label on the chosen topic across a change of product, never the name of a topic of the product left behind', async () => {
+    const { wrapper } = make();
+    await wrapper.get('[data-part="add-alias"]').trigger('click');
+    const dialog = dialogTitled(wrapper, es.platform.productGroups.aliases.addSubmit);
+    const label = () => dialog.get<HTMLInputElement>('[data-part="alias-label"] input').element.value;
+    await dialog.findAll('select')[0]!.setValue('p1');
+    await dialog.findAll('select')[1]!.setValue('t2');
+    expect(label()).toBe('Accesos');
+    await dialog.findAll('select')[0]!.setValue('p2');
+    expect(label()).toBe('');
+    await dialog.findAll('select')[1]!.setValue('t4');
+    expect(label()).toBe('Cobros');
+    wrapper.unmount();
+  });
+
+  it('keeps a label the administrator wrote across topics and products, and follows the topic again once they clear it', async () => {
+    const { wrapper } = make();
+    await wrapper.get('[data-part="add-alias"]').trigger('click');
+    const dialog = dialogTitled(wrapper, es.platform.productGroups.aliases.addSubmit);
+    const input = () => dialog.get<HTMLInputElement>('[data-part="alias-label"] input');
+    await dialog.findAll('select')[0]!.setValue('p1');
+    await dialog.findAll('select')[1]!.setValue('t2');
+    await input().setValue('Anomalías');
+    await dialog.findAll('select')[1]!.setValue('t1');
+    await dialog.findAll('select')[1]!.setValue('t2');
+    expect(input().element.value).toBe('Anomalías'); // written by the administrator, even when it is another topic's name
+    await dialog.findAll('select')[0]!.setValue('p2');
+    expect(input().element.value).toBe('Anomalías');
+    await input().setValue('');
+    await dialog.findAll('select')[1]!.setValue('t4');
+    expect(input().element.value).toBe('Cobros');
+    wrapper.unmount();
+  });
+
   it('asks for a product and a topic before asking the API', async () => {
     const { wrapper, submit } = make();
     await wrapper.get('[data-part="add-alias"]').trigger('click');

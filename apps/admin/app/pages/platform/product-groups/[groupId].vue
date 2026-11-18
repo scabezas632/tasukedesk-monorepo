@@ -56,10 +56,12 @@ const screen = computed(() =>
     workspaceLoading: me.status.value === 'pending' && agent.value === undefined,
     workspaceError: failure(me.error.value),
     entitled: entitled.value,
-    dataError: missing.value ? undefined : (failure(group.error.value) ?? failure(catalog.error.value) ?? failure(topics.error.value) ?? failure(appearance.error.value)),
-    dataReady: missing.value || [group, catalog, topics, appearance].every((read) => read.data.value !== undefined && read.data.value !== null),
+    dataError: missing.value ? undefined : (failure(group.error.value) ?? failure(catalog.error.value) ?? failure(topics.error.value)),
+    dataReady: missing.value || [group, catalog, topics].every((read) => read.data.value !== undefined && read.data.value !== null),
   }),
 );
+// The appearance is one section of the page: its failure is said there, and the identity, the products and the aliases stay usable.
+const appearanceError = computed(() => failure(appearance.error.value));
 const retry = (): Promise<unknown> => Promise.all([me.refresh(), group.refresh(), catalog.refresh(), topics.refresh(), appearance.refresh()]);
 
 const submit = (action: ConfigAction) =>
@@ -70,8 +72,15 @@ const submit = (action: ConfigAction) =>
   });
 
 const saveAppearance = (body: WidgetAppearanceOptions): Promise<ProductGroupWidgetAppearance> => api<ProductGroupWidgetAppearance>(address('/widget-appearance'), { method: 'PUT', body });
-/** A group shows the organization's logos (it has none of its own); the ref in the query makes a new logo a new image for the browser. */
-const logoUrl = (theme: 'light' | 'dark', ref: string): string => `/api/installation/widget-appearance/logos/${theme}?v=${encodeURIComponent(ref)}`;
+// ADR-0116 §5: the group's own logos, one per theme, as a product's.
+function uploadLogo(theme: 'light' | 'dark', file: File): Promise<ProductGroupWidgetAppearance> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  return api<ProductGroupWidgetAppearance>(address(`/widget-appearance/logos/${theme}`), { method: 'PUT', body: form });
+}
+const removeLogo = (theme: 'light' | 'dark'): Promise<ProductGroupWidgetAppearance> => api<ProductGroupWidgetAppearance>(address(`/widget-appearance/logos/${theme}`), { method: 'DELETE' });
+/** The logo the group's widget shows (its own or the organization's), served uncached by the BFF; the ref in the query makes a new logo a new image for the browser. */
+const logoUrl = (theme: 'light' | 'dark', ref: string): string => `${address(`/widget-appearance/logos/${theme}`)}?v=${encodeURIComponent(ref)}`;
 </script>
 
 <template>
@@ -125,11 +134,14 @@ const logoUrl = (theme: 'light' | 'dark', ref: string): string => `/api/installa
         :submit="submit"
       />
       <GroupWidgetAppearance
-        v-if="appearance.data.value"
         :group-id="group.data.value.id"
         :group-name="group.data.value.name"
         :view="appearance.data.value"
+        :error="appearanceError"
+        :retry="appearance.refresh"
         :save="saveAppearance"
+        :upload-logo="uploadLogo"
+        :remove-logo="removeLogo"
         :logo-url="logoUrl"
       />
     </div>

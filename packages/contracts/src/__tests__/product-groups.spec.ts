@@ -7,6 +7,7 @@ import {
   productGroupCreatedSchema,
   productGroupListSchema,
   productGroupSchema,
+  productGroupTopicsSchema,
   productGroupWidgetAppearanceSchema,
   renameProductGroupAliasRequestSchema,
   renameProductGroupRequestSchema,
@@ -85,6 +86,14 @@ describe('the product group responses (ADR-0116)', () => {
     const summary = { id: ID, name: 'Acme suite', memberIds: [PRODUCT], aliasCount: 1, customerIdentityConfigured: true };
     expect(productGroupListSchema.parse({ items: [summary] })).toEqual({ items: [summary] });
     expect(productGroupListSchema.safeParse({ items: [{ ...summary, aliasCount: -1 }] }).success).toBe(false);
+  });
+
+  it('reads the level-1 topics of each member product, archived ones flagged, nothing more', () => {
+    const topics = { items: [{ productId: PRODUCT, topics: [{ id: TOPIC, name: 'Cobros', archived: false }] }, { productId: ID, topics: [] }] };
+    expect(productGroupTopicsSchema.parse(topics)).toEqual(topics);
+    const leaky = { items: [{ productId: PRODUCT, tree: 'x', topics: [{ id: TOPIC, name: 'Cobros', archived: true, parentTopicId: null, depth: 1 }] }] };
+    expect(productGroupTopicsSchema.parse(leaky)).toEqual({ items: [{ productId: PRODUCT, topics: [{ id: TOPIC, name: 'Cobros', archived: true }] }] });
+    expect(productGroupTopicsSchema.safeParse({ items: [{ productId: PRODUCT, topics: null }] }).success).toBe(false);
   });
 
   it('reads the widget appearance of a group as its options, the organization and the resolved appearance', () => {

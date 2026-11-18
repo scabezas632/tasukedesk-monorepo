@@ -19,6 +19,9 @@ import { DOMAIN_CONTEXT_FACTORY } from '../../../shared/shared.tokens.js';
 import { attachmentsConfig } from '../../../ticketing/infrastructure/attachments/attachments.config.js';
 import type { WidgetLogoNormalizer, WidgetLogoStore } from '../../application/ports/widget-logos.js';
 import { ProductConfigurationPolicy } from '../../application/product-configuration.policy.js';
+import { ProductCreationPolicy } from '../../application/product-creation.policy.js';
+import { ConfigureProductGroupWidgetAppearance, GetProductGroupWidgetAppearance } from '../../application/product-group-widget-appearance.js';
+import { ChangeProductGroupWidgetLogo, GetProductGroupWidgetLogo } from '../../application/product-group-widget-logo.js';
 import { ConfigureProductWidgetAppearance, GetProductWidgetAppearance } from '../../application/product-widget-appearance.js';
 import type { OrganizationWidgetAppearanceReader } from '../../application/product-widget-appearance.js';
 import { ChangeProductWidgetLogo, GetProductWidgetLogo } from '../../application/product-widget-logo.js';
@@ -60,6 +63,18 @@ export const WIDGET_LOGO_PROVIDERS: readonly Provider[] = [
   },
   { provide: GetProductWidgetLogo, useFactory: (appearance: GetProductWidgetAppearance, store: WidgetLogoStore) => new GetProductWidgetLogo(appearance, store), inject: [GetProductWidgetAppearance, WIDGET_LOGO_STORE] },
   {
+    provide: ChangeProductGroupWidgetLogo,
+    // ADR-0116 §5: a group's logos, for the TENANT_ADMIN, saved through the group's own configure use case.
+    useFactory: (groups: ProductGroupRepository, configure: ConfigureProductGroupWidgetAppearance, normalizer: WidgetLogoNormalizer, store: WidgetLogoStore) =>
+      new ChangeProductGroupWidgetLogo({ groups, policy: new ProductCreationPolicy(), configure, ...logoDeps(normalizer, store, ChangeProductGroupWidgetLogo.name) }),
+    inject: [PRODUCT_GROUP_REPOSITORY, ConfigureProductGroupWidgetAppearance, WIDGET_LOGO_NORMALIZER, WIDGET_LOGO_STORE],
+  },
+  {
+    provide: GetProductGroupWidgetLogo,
+    useFactory: (appearance: GetProductGroupWidgetAppearance, store: WidgetLogoStore) => new GetProductGroupWidgetLogo(appearance, store),
+    inject: [GetProductGroupWidgetAppearance, WIDGET_LOGO_STORE],
+  },
+  {
     provide: GetPublicWidgetLogo,
     useFactory: (products: ProductRepository, groups: ProductGroupRepository, tenants: TenantResolver, organization: OrganizationWidgetAppearanceReader, store: WidgetLogoStore) =>
       new GetPublicWidgetLogo(new ProductsPublicWidgetAppearanceDirectory(products, groups, tenants), organization, store),
@@ -89,4 +104,4 @@ export const WIDGET_LOGO_PROVIDERS: readonly Provider[] = [
   },
 ];
 
-export const WIDGET_LOGO_EXPORTS = [WIDGET_LOGO_STORE, ChangeProductWidgetLogo, GetProductWidgetLogo, GetPublicWidgetLogo, ChangeOrganizationWidgetLogo, GetOrganizationWidgetLogo];
+export const WIDGET_LOGO_EXPORTS = [WIDGET_LOGO_STORE, ChangeProductWidgetLogo, GetProductWidgetLogo, ChangeProductGroupWidgetLogo, GetProductGroupWidgetLogo, GetPublicWidgetLogo, ChangeOrganizationWidgetLogo, GetOrganizationWidgetLogo];

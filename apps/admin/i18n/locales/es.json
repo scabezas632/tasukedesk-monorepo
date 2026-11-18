@@ -3171,7 +3171,6 @@
         "title": "Marca",
         "purpose": "El logotipo que aparece en el encabezado y las piezas de la marca Tasuke.",
         "logoHint": "PNG, WebP o JPEG, hasta 256 KB. Se muestra a 32 px de alto como máximo. No se aceptan SVG.",
-        "logoInherited": "Un grupo muestra los logos de la organización: no tiene logos propios.",
         "logo": {
           "light": "Logotipo para tema claro",
           "dark": "Logotipo para tema oscuro",

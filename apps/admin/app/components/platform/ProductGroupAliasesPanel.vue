@@ -43,21 +43,27 @@ const addAction = useDialogAction(props.submit);
 const chosenProduct = ref('');
 const chosenTopic = ref('');
 const newLabel = ref('');
+/** Whether the administrator wrote the label: until then, and again once they clear it, it is the chosen topic's name. */
+const labelWritten = ref(false);
 const addError = ref<string>();
 const topicChoices = computed(() => (chosenProduct.value === '' ? [] : activeTopicsOf(chosenProduct.value).map((topic) => ({ value: topic.id, label: topic.name }))));
 watch(chosenProduct, () => {
   chosenTopic.value = '';
 });
-// The label starts as the topic's name (§6) and follows the topic while the administrator has not written another one.
-watch(chosenTopic, (topicId, previous) => {
-  const name = (id: string): string => activeTopicsOf(chosenProduct.value).find((topic) => topic.id === id)?.name ?? '';
-  if (newLabel.value.trim() === '' || newLabel.value === name(previous)) newLabel.value = name(topicId);
+// The label is the chosen topic's name (§6), of the product chosen now, while the administrator has not written another one.
+watch([chosenProduct, chosenTopic], ([productId, topicId]) => {
+  if (!labelWritten.value) newLabel.value = activeTopicsOf(productId).find((topic) => topic.id === topicId)?.name ?? '';
 });
+function writeLabel(value: string): void {
+  newLabel.value = value;
+  labelWritten.value = value.trim() !== '';
+}
 function openAdd(): void {
   if (productChoices.value.length === 0) return;
   chosenProduct.value = '';
   chosenTopic.value = '';
   newLabel.value = '';
+  labelWritten.value = false;
   addError.value = undefined;
   addAction.reset();
   adding.value = true;
@@ -319,11 +325,12 @@ async function remove(): Promise<void> {
         :disabled="chosenProduct === ''"
       />
       <UiInput
-        v-model="newLabel"
+        :model-value="newLabel"
         data-part="alias-label"
         :label="t('platform.productGroups.aliases.labelLabel')"
         :hint="t('platform.productGroups.aliases.labelHint')"
         :maxlength="LABEL_MAX"
+        @update:model-value="writeLabel"
       />
       <p
         v-if="addError !== undefined"

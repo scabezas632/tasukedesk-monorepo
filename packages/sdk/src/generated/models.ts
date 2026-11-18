@@ -4346,6 +4346,23 @@ export interface ProductGroupList {
   items: ProductGroupSummary[];
 }
 
+export type ProductGroupTopicsItemsItemTopicsItem = {
+  archived: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+};
+
+export type ProductGroupTopicsItemsItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  topics: ProductGroupTopicsItemsItemTopicsItem[];
+};
+
+export interface ProductGroupTopics {
+  items: ProductGroupTopicsItemsItem[];
+}
+
 export interface ProductGroupWidgetAppearance {
   options: WidgetAppearanceLevel;
   organization: WidgetAppearanceLevel;
@@ -9095,6 +9112,11 @@ limit?: number;
  * @maxLength 200
  */
 cursor?: string;
+};
+
+export type ProductGroupWidgetLogosUploadBody = {
+  /** The logo (PNG, WebP or JPEG; never SVG), at most 256 KB and 1024 px on its longer side */
+  file: Blob | File;
 };
 
 export type ProductsListParams = {

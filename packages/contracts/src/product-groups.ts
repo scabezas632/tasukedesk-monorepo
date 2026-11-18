@@ -94,3 +94,14 @@ export const productGroupWidgetAppearanceSchema = z
   .object({ options: widgetAppearanceLevelSchema, organization: widgetAppearanceLevelSchema, resolved: resolvedWidgetAppearanceSchema })
   .meta({ id: 'ProductGroupWidgetAppearance' });
 export type ProductGroupWidgetAppearance = z.infer<typeof productGroupWidgetAppearanceSchema>;
+
+/**
+ * `GET /v1/product-groups/{groupId}/topics` (ADR-0116 §6): the level-1 topics of each member product, in member order, for the alias editor of the TENANT_ADMIN.
+ * Archived ones are flagged (an alias may still point to one); a product without topics has an empty list. A response schema is an allowlist.
+ */
+export const productGroupTopicsSchema = z
+  .object({
+    items: z.array(z.object({ productId: id, topics: z.array(z.object({ id, name: z.string(), archived: z.boolean() })) })),
+  })
+  .meta({ id: 'ProductGroupTopics' });
+export type ProductGroupTopics = z.infer<typeof productGroupTopicsSchema>;

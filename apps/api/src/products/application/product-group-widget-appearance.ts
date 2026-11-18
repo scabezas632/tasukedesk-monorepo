@@ -13,6 +13,7 @@ import { loadGroup } from './product-group-administration.js';
 import type { ProductGroupAdministrationPolicy, ProductGroupSaveError } from './product-group-administration.js';
 import type { OrganizationWidgetAppearanceReader, WidgetAppearanceRevision } from './product-widget-appearance.js';
 import { keepingLogos } from './widget-logo-change.js';
+import type { SavedWidgetLogo } from './widget-logo-change.js';
 
 /** What the panel reads (ADR-0116 §5): the group's own options (empty: it inherits everything), the organization's, and the appearance they resolve to. */
 export interface ProductGroupWidgetAppearanceView {
@@ -77,22 +78,35 @@ export class ConfigureProductGroupWidgetAppearance {
   ) {}
 
   async execute(command: ConfigureProductGroupWidgetAppearanceCommand): Promise<Result<ProductGroupWidgetAppearanceView, ConfigureProductGroupWidgetAppearanceError>> {
+    const applied = await this.apply(command, (current) => keepingLogos(command.options, current));
+    return applied.isErr() ? applied : Ok(applied.unwrap().view);
+  }
+
+  /**
+   * The save itself, for this body and for a logo change (ADR-0107 §21): `next` builds the new options from the stored ones, read in the unit of work (a retried
+   * transaction builds them again from fresh reads). Policy, contrast, event and revision exactly as `execute` says; answers the view and the options it replaced.
+   */
+  async apply(
+    command: { readonly actor: ActorRef; readonly groupId: string; readonly correlationId?: string },
+    next: (current: WidgetAppearanceOptions) => unknown,
+  ): Promise<Result<SavedWidgetLogo<ProductGroupWidgetAppearanceView>, ConfigureProductGroupWidgetAppearanceError>> {
     const allowed = this.policy.check(command.actor);
     if (allowed.isErr()) return allowed;
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    return this.unitOfWork.run(async (): Promise<Result<ProductGroupWidgetAppearanceView, Exclude<ConfigureProductGroupWidgetAppearanceError, ProductAdministrationNotAllowedError>>> => {
+    return this.unitOfWork.run(async (): Promise<Result<SavedWidgetLogo<ProductGroupWidgetAppearanceView>, Exclude<ConfigureProductGroupWidgetAppearanceError, ProductAdministrationNotAllowedError>>> => {
       const loaded = await loadGroup(this.groups, command.groupId);
       if (loaded.isErr()) return loaded;
       const group = loaded.unwrap();
-      const configured = group.configureWidgetAppearance(keepingLogos(command.options, group.widgetAppearance), ctx);
+      const previous = group.widgetAppearance;
+      const configured = group.configureWidgetAppearance(next(previous), ctx);
       if (configured.isErr()) return configured;
       const view = viewOf(group.widgetAppearance, await this.organization.organizationOptions());
       const violations = contrastViolations(view.resolved);
       if (violations.length > 0) return Err(new WidgetAppearanceContrastInsufficientError(violations));
-      if (group.peekEvents().length === 0) return Ok(view);
+      if (group.peekEvents().length === 0) return Ok({ view, previous });
       await this.revision.bump(); // in this unit of work: a concurrent organization save conflicts on it
       const saved = await this.groups.save(group);
-      return saved.isErr() ? saved : Ok(view);
+      return saved.isErr() ? saved : Ok({ view, previous });
     });
   }
 }

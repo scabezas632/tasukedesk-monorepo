@@ -58,15 +58,6 @@ describe('the widget appearance panel', () => {
     expect(saveButton(wrapper).disabled).toBe(false);
   });
 
-  it('shows the logos it inherits without offering to change them when the level has no logo of its own (a product group, ADR-0116 §5)', () => {
-    const wrapper = mount(WidgetAppearancePanel, {
-      props: { subject: 'group:g1', productName: 'Suite', view: viewOf({}, { logo: { light: 'org-light' } }), logoUrl: (theme: string, ref: string) => `/logos/${theme}?v=${ref}`, save: vi.fn() },
-    });
-    expect(wrapper.find('[data-logo="light"]').exists()).toBe(false);
-    expect(wrapper.get('[data-part="logos-inherited"]').text()).toBe(t('config.widget.brand.logoInherited'));
-    expect(wrapper.find('[data-option="radius"]').exists()).toBe(true);
-  });
-
   it('drops the refusal, the suggestion, the logo error and the checked fields of one product when another product arrives', async () => {
     const violations = [{ theme: 'light', pair: 'accent/surface', ratio: 1.6, required: 4.5, field: 'colors.light.accent', suggestion: '#0f5c56' }];
     const wrapper = mountPanel('product:a', viewOf({ radius: 4, colors: { light: { accent: '#e0f2f1' } } }), {

@@ -327,6 +327,10 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
       ['/v1/product-groups/{groupId}/members/{productId}', 'delete', 'productGroupsRemoveMemberFrom', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/product-groups/{groupId}/aliases/{aliasId}', 'delete', 'productGroupsRemoveAliasOf', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/product-groups/{groupId}/widget-appearance', 'get', 'productGroupsWidgetAppearance', '200', 'ProductGroupWidgetAppearance', ['401', '403', '404', '422', '500']],
+      // ADR-0116 §5, §6 (T16b): the topics of the members for the alias editor, and the group's own logos.
+      ['/v1/product-groups/{groupId}/topics', 'get', 'productGroupsTopics', '200', 'ProductGroupTopics', ['401', '403', '404', '422', '500']],
+      ['/v1/product-groups/{groupId}/widget-appearance/logos/{theme}', 'put', 'productGroupWidgetLogosUpload', '200', 'ProductGroupWidgetAppearance', ['400', '401', '403', '404', '409', '413', '415', '422', '500']],
+      ['/v1/product-groups/{groupId}/widget-appearance/logos/{theme}', 'delete', 'productGroupWidgetLogosRemove', '200', 'ProductGroupWidgetAppearance', ['401', '403', '404', '409', '422', '500']],
       // ADR-0110 §6: the tickets of a product that waited on other products, and for how long.
       ['/v1/products/{productId}/internal-request-metrics', 'get', 'internalRequestMetricsRead', '200', 'InternalRequestMetrics', ['401', '403', '404', '422', '500']],
     ])('documents %s %s as %s: it answers %s (%s) and promises exactly the failures %j, all of them problems', async (path, method, operationId, status, schema, failures) => {

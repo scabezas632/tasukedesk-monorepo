@@ -9,6 +9,7 @@ import {
   productGroupCreatedSchema,
   productGroupListSchema,
   productGroupSchema,
+  productGroupTopicsSchema,
   productGroupWidgetAppearanceSchema,
   renameProductGroupAliasRequestSchema,
   renameProductGroupRequestSchema,
@@ -26,6 +27,7 @@ import type {
   ProductGroupAliasCreated,
   ProductGroupCreated,
   ProductGroupList,
+  ProductGroupTopics,
   ProductGroupWidgetAppearance,
   RenameProductGroupAliasRequest,
   RenameProductGroupRequest,
@@ -49,6 +51,7 @@ import {
 } from '../../application/product-group-administration.js';
 import type { ProductGroupView } from '../../application/product-group-administration.js';
 import { AddProductGroupMember, RemoveProductGroupMember } from '../../application/product-group-members.js';
+import { GetProductGroupTopics } from '../../application/product-group-topics.js';
 import { AddGroupAlias, RemoveGroupAlias, RenameGroupAlias, ReorderGroupAliases } from '../../application/product-group-aliases.js';
 import { ConfigureProductGroupWidgetAppearance, GetProductGroupWidgetAppearance } from '../../application/product-group-widget-appearance.js';
 import type { ProductGroupWidgetAppearanceView } from '../../application/product-group-widget-appearance.js';
@@ -109,6 +112,7 @@ export class ProductGroupsController {
     private readonly removeAlias: RemoveGroupAlias,
     private readonly getWidgetAppearance: GetProductGroupWidgetAppearance,
     private readonly configureWidgetAppearanceOf: ConfigureProductGroupWidgetAppearance,
+    private readonly getTopics: GetProductGroupTopics,
   ) {}
 
   /** Every group of the organization, oldest first, with its member ids, how many aliases it has and whether its customer identity is configured. */
@@ -231,6 +235,19 @@ export class ProductGroupsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async removeAliasOf(@Param({ schema: aliasPath }) path: AliasPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.removeAlias.execute({ actor, groupId: path.groupId, aliasId: path.aliasId }));
+  }
+
+  /**
+   * ADR-0116 §6: the level-1 topics of each member product, in member order, for the alias editor: archived ones flagged, deeper ones left out. The TENANT_ADMIN reads
+   * them as a part of the group, with or without a role in the products (a product's own topic list stays for its members).
+   */
+  @Get(':groupId/topics')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(productGroupTopicsSchema)
+  @ApiProblems(401, 403, 404, 422, 500)
+  async topics(@Param({ schema: groupPath }) path: GroupPath, @CurrentActor() actor: AgentActorRef): Promise<ProductGroupTopics> {
+    const items = orProblem(await this.getTopics.execute({ actor, groupId: path.groupId }));
+    return { items: items.map((item) => ({ productId: item.productId, topics: item.topics.map((topic) => ({ ...topic })) })) };
   }
 
   /** ADR-0116 §5: the group's own widget options (empty: it inherits everything), the organization's, and the appearance resolved group > organization > defaults. */

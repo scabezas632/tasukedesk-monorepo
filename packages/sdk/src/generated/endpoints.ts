@@ -187,7 +187,9 @@ import type {
   ProductGroupAliasCreated,
   ProductGroupCreated,
   ProductGroupList,
+  ProductGroupTopics,
   ProductGroupWidgetAppearance,
+  ProductGroupWidgetLogosUploadBody,
   ProductList,
   ProductSla,
   ProductUsages,
@@ -4976,6 +4978,27 @@ return tasukeFetch<void>(getProductGroupsRenameUrl(groupId),
 
 
 
+export const getProductGroupsTopicsUrl = (groupId: string,) => {
+
+
+
+
+  return `/v1/product-groups/${encodeURIComponent(String(groupId))}/topics`
+}
+
+export const productGroupsTopics = async (groupId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductGroupTopics> => {
+
+  return tasukeFetch<ProductGroupTopics>(getProductGroupsTopicsUrl(groupId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export const getProductGroupsWidgetAppearanceUrl = (groupId: string,) => {
 
 
@@ -5028,6 +5051,78 @@ return tasukeFetch<ProductGroupWidgetAppearance>(getProductGroupsConfigureWidget
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(widgetAppearanceOptions)
+  }
+);}
+
+
+
+export const getProductGroupWidgetLogosRemoveUrl = (groupId: string,
+    theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/product-groups/${encodeURIComponent(String(groupId))}/widget-appearance/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const productGroupWidgetLogosRemove = async (groupId: string,
+    theme: 'light' | 'dark', options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductGroupWidgetAppearance> => {
+
+  return tasukeFetch<ProductGroupWidgetAppearance>(getProductGroupWidgetLogosRemoveUrl(groupId,theme),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getProductGroupWidgetLogosReadUrl = (groupId: string,
+    theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/product-groups/${encodeURIComponent(String(groupId))}/widget-appearance/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const productGroupWidgetLogosRead = async (groupId: string,
+    theme: 'light' | 'dark', options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
+
+  return tasukeFetch<Blob>(getProductGroupWidgetLogosReadUrl(groupId,theme),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductGroupWidgetLogosUploadUrl = (groupId: string,
+    theme: 'light' | 'dark',) => {
+
+
+
+
+  return `/v1/product-groups/${encodeURIComponent(String(groupId))}/widget-appearance/logos/${encodeURIComponent(String(theme))}`
+}
+
+export const productGroupWidgetLogosUpload = async (groupId: string,
+    theme: 'light' | 'dark',
+    productGroupWidgetLogosUploadBody: ProductGroupWidgetLogosUploadBody, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductGroupWidgetAppearance> => {
+    const formData = new FormData();
+formData.append(`file`, productGroupWidgetLogosUploadBody.file);
+
+  return tasukeFetch<ProductGroupWidgetAppearance>(getProductGroupWidgetLogosUploadUrl(groupId,theme),
+  {
+    ...options,
+    method: 'PUT'
+    ,
+    body: formData
   }
 );}
 

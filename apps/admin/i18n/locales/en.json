@@ -3171,7 +3171,6 @@
         "title": "Brand",
         "purpose": "The logo in the header and the pieces of the Tasuke brand.",
         "logoHint": "PNG, WebP or JPEG, up to 256 KB. Shown at most 32 px high. SVG is not accepted.",
-        "logoInherited": "A group shows the organization's logos: it has no logos of its own.",
         "logo": {
           "light": "Logo for the light theme",
           "dark": "Logo for the dark theme",

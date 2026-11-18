@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { setup } from '@nuxt/test-utils/e2e';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { login, mutate, send } from './support/browser';
+import { login, mutate, panelOrigin, send } from './support/browser';
 import type { Jar } from './support/browser';
 import { startFakeApi } from './support/fake-api';
 import { PANEL_SETUP_TIMEOUT_MS, panelTestEnv } from './support/panel-env';
@@ -140,19 +140,18 @@ describe('the aliases of a product group', () => {
     expect(api.calls).toEqual([]);
   });
 
-  it('reads the level-1 topics of each product of the group, and says which products the agent cannot read', async () => {
-    const OTHER = '2b0f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a02';
-    api.stub('GET', BASE, { status: 200, body: { id: GROUP, name: 'Suite', memberIds: [PRODUCT, OTHER], aliases: [], customerIdentity: null, createdAt: '2026-11-17T10:00:00.000Z', updatedAt: '2026-11-17T10:00:00.000Z' } });
-    const topic = (id: string, name: string, depth: number, archived = false) => ({ id, name, archived, productId: PRODUCT, parentTopicId: depth === 1 ? null : TOPIC, depth });
-    api.stub('GET', `/v1/products/${PRODUCT}/topics?limit=100`, { status: 200, body: { items: [topic(TOPIC, 'Cobros', 1), topic(ALIAS, 'Tarjetas', 2), topic(OTHER, 'Antiguo', 1, true)], nextCursor: null } });
-    api.stub('GET', `/v1/products/${OTHER}/topics?limit=100`, { status: 403, code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
-    const read = await send(jar, `/api/product-groups/${GROUP}/topics`);
-    expect(await read.json()).toEqual({
-      items: [
-        { productId: PRODUCT, topics: [{ id: TOPIC, name: 'Cobros', archived: false }, { id: OTHER, name: 'Antiguo', archived: true }] },
-        { productId: OTHER, topics: null },
-      ],
-    });
+  it('reads the level-1 topics of each product of the group from the group\'s own route, in one call, as the API answers them', async () => {
+    const topics = { items: [{ productId: PRODUCT, topics: [{ id: TOPIC, name: 'Cobros', archived: false }, { id: ALIAS, name: 'Antiguo', archived: true }] }] };
+    api.stub('GET', `${BASE}/topics`, { status: 200, body: topics });
+    expect(await (await send(jar, `/api/product-groups/${GROUP}/topics`)).json()).toEqual(topics);
+    expect(api.calls.map((call) => `${call.method} ${call.path}`)).toEqual([`GET ${BASE}/topics`]);
+  });
+
+  it('forwards a refusal of the topics as the API says it', async () => {
+    api.stub('GET', `${BASE}/topics`, { status: 404, code: 'PRODUCT_GROUP_NOT_FOUND' });
+    const refused = await send(jar, `/api/product-groups/${GROUP}/topics`);
+    expect(refused.status).toBe(404);
+    expect(await refused.json()).toMatchObject({ data: { code: 'PRODUCT_GROUP_NOT_FOUND' } });
   });
 });
 
@@ -174,5 +173,52 @@ describe('the widget appearance of a product group', () => {
     const refused = await mutate(jar, 'PUT', `/api/product-groups/${GROUP}/widget-appearance`, { colors: { light: { accent: '#e0f2f1' } } });
     expect(refused.status).toBe(422);
     expect(await refused.json()).toMatchObject({ data: { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations } });
+  });
+});
+
+describe('the logos of a product group widget (ADR-0116 §5)', () => {
+  const VIEW = { options: { logo: { light: 'ref-1' } }, organization: {}, resolved: { logo: { light: 'ref-1', dark: 'ref-1' } } };
+  const LOGOS = `${BASE}/widget-appearance/logos`;
+  const ROUTE = `/api/product-groups/${GROUP}/widget-appearance/logos`;
+  const WEBP = Buffer.from([0x52, 0x49, 0x46, 0x46, 0xff, 0xfe, 0x00, 0x80, 0x57, 0x45, 0x42, 0x50]);
+  const upload = (theme: string, name = 'file'): Promise<Response> => {
+    const form = new FormData();
+    form.append(name, new Blob([new Uint8Array(WEBP)], { type: 'image/png' }), 'logo.png');
+    return send(jar, `${ROUTE}/${theme}`, { method: 'PUT', headers: { origin: panelOrigin(), 'x-tasuke-csrf': '1' }, body: form });
+  };
+
+  it('passes one file on as the multipart part `file` for the theme, and answers the new view', async () => {
+    api.stub('PUT', `${LOGOS}/dark`, { status: 200, body: VIEW });
+    const response = await upload('dark');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(VIEW);
+    const call = callTo('PUT', `${LOGOS}/dark`);
+    expect(call?.headers['content-type']).toMatch(/^multipart\/form-data; boundary=/);
+    expect(String(call?.body)).toContain('name="file"');
+  });
+
+  it('refuses a theme it does not know and a body without the file, without asking the API', async () => {
+    expect((await upload('auto')).status).toBe(422);
+    expect((await upload('light', 'other')).status).toBe(422);
+    expect(api.calls).toEqual([]);
+  });
+
+  it('removes the logo of a theme and forwards a refusal as the API says it', async () => {
+    api.stub('DELETE', `${LOGOS}/light`, { status: 200, body: VIEW });
+    expect(await (await mutate(jar, 'DELETE', `${ROUTE}/light`)).json()).toEqual(VIEW);
+    api.stub('DELETE', `${LOGOS}/light`, { status: 403, code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
+    const refused = await mutate(jar, 'DELETE', `${ROUTE}/light`);
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ data: { code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' } });
+  });
+
+  it('streams the logo for the preview with its bytes intact, as an image that cannot run and is never kept', async () => {
+    api.stub('GET', `${LOGOS}/dark`, { status: 200, body: WEBP, contentType: 'image/webp' });
+    const response = await send(jar, `${ROUTE}/dark`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('image/webp');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(WEBP);
   });
 });

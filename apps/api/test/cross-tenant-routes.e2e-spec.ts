@@ -434,6 +434,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   ],
   'GET /v1/product-groups/{groupId}/widget-appearance': (_, b) => [probe('attacker', 'GET', `/v1/product-groups/${b.productGroupId}/widget-appearance`, NOT_FOUND)],
   'PUT /v1/product-groups/{groupId}/widget-appearance': (_, b) => [probe('attacker', 'PUT', `/v1/product-groups/${b.productGroupId}/widget-appearance`, NOT_FOUND, { radius: 4 })],
+  'GET /v1/product-groups/{groupId}/topics': (_, b) => [probe('attacker', 'GET', `/v1/product-groups/${b.productGroupId}/topics`, NOT_FOUND)],
+  'PUT /v1/product-groups/{groupId}/widget-appearance/logos/{theme}': (_, b) => [probe('attacker', 'PUT', `/v1/product-groups/${b.productGroupId}/widget-appearance/logos/light`, NOT_FOUND)],
+  'DELETE /v1/product-groups/{groupId}/widget-appearance/logos/{theme}': (_, b) => [probe('attacker', 'DELETE', `/v1/product-groups/${b.productGroupId}/widget-appearance/logos/light`, NOT_FOUND)],
+  'GET /v1/product-groups/{groupId}/widget-appearance/logos/{theme}': (_, b) => [probe('attacker', 'GET', `/v1/product-groups/${b.productGroupId}/widget-appearance/logos/light`, NOT_FOUND)],
   // ADR-0107 §21: B's product is not found before any upload is decoded.
   'PUT /v1/products/{productId}/widget-appearance/logos/{theme}': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/widget-appearance/logos/light`, NOT_FOUND)],
   'DELETE /v1/products/{productId}/widget-appearance/logos/{theme}': (_, b) => [probe('attacker', 'DELETE', `/v1/products/${b.productId}/widget-appearance/logos/light`, NOT_FOUND)],

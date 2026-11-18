@@ -19,6 +19,14 @@ describe('the widget logos an admin previews (ADR-0107 §21)', () => {
     expect(fetch.mock.calls[0]?.[0]).toBe('https://desk.example.com/v1/products/p1/widget-appearance/logos/dark');
   });
 
+  it('answers the product group logo of a theme as a Blob with its exact bytes (ADR-0116 §5)', async () => {
+    const { client, fetch } = clientAnswering(webp, 'image/webp');
+    const blob = await client.productGroupWidgetLogosRead('g1', 'light');
+    expect(blob).toBeInstanceOf(Blob);
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(webp);
+    expect(fetch.mock.calls[0]?.[0]).toBe('https://desk.example.com/v1/product-groups/g1/widget-appearance/logos/light');
+  });
+
   it('answers the organization logo of a theme as a Blob with its exact bytes', async () => {
     const { client } = clientAnswering(webp, 'image/webp');
     const blob = await client.organizationWidgetAppearanceReadLogo('light');

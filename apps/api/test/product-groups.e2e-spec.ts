@@ -1,5 +1,6 @@
+import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { automationRuleSchema, productGroupListSchema, productGroupSchema, productGroupWidgetAppearanceSchema } from '@tasuke/contracts';
+import { automationRuleSchema, productGroupListSchema, productGroupSchema, productGroupTopicsSchema, productGroupWidgetAppearanceSchema } from '@tasuke/contracts';
 import type { ProductGroup } from '@tasuke/contracts';
 import { configurationWorld } from './support/configuration-world.js';
 import { UNKNOWN } from './support/ticketing-world.js';
@@ -105,6 +106,40 @@ describe('product groups through the app: /v1/product-groups', () => {
     const saved = productGroupWidgetAppearanceSchema.parse((await w.as(w.http.put(`${base}/${groupId}/widget-appearance`), owner()).send({ theme: 'dark' }).expect(200)).body);
     expect(saved.options).toMatchObject({ theme: 'dark' });
     expect(productGroupWidgetAppearanceSchema.parse((await w.as(w.http.get(`${base}/${groupId}/widget-appearance`), owner()).expect(200)).body).options).toMatchObject({ theme: 'dark' });
+  });
+
+  it('reads the level-1 topics of every member for the alias editor, to a TENANT_ADMIN without a role in the products', async () => {
+    const groupId = await create();
+    const billing = await levelOneTopicOf(w.productA, 'Billing');
+    const admin = await world.productAdminOf(w.productA);
+    await w.as(w.http.post(`/v1/products/${w.productA}/topics`), admin).send({ name: 'Cards', parentTopicId: billing }).expect(201);
+    await w.as(w.http.post(`${base}/${groupId}/members`), owner()).send({ productId: w.productA }).expect(204);
+    await w.as(w.http.post(`${base}/${groupId}/members`), owner()).send({ productId: w.productB }).expect(204);
+    await w.as(w.http.get(`/v1/products/${w.productA}/topics`), owner()).expect(403); // the product's own list stays for its members
+    const body = productGroupTopicsSchema.parse((await w.as(w.http.get(`${base}/${groupId}/topics`), owner()).expect(200)).body);
+    expect(body.items.map((item) => item.productId)).toEqual([w.productA, w.productB]);
+    expect(body.items[0]?.topics).toContainEqual({ id: billing, name: 'Billing', archived: false });
+    expect(body.items[0]?.topics.map((topic) => topic.name)).not.toContain('Cards');
+  });
+
+  it('uploads, previews and removes the group\'s own logo, which the public appearance of the group then names (ADR-0116 §5)', async () => {
+    const groupId = await create();
+    const logos = `${base}/${groupId}/widget-appearance/logos`;
+    const png = await sharp({ create: { width: 120, height: 40, channels: 4, background: { r: 15, g: 118, b: 110, alpha: 1 } } }).png().toBuffer();
+    expect(w.problem(await w.as(w.http.get(`${logos}/light`), owner()).expect(404))).toMatchObject({ code: 'WIDGET_LOGO_NOT_FOUND' });
+    const uploaded = productGroupWidgetAppearanceSchema.parse((await w.as(w.http.put(`${logos}/light`), owner()).attach('file', png, 'logo.png').expect(200)).body);
+    const ref = uploaded.options.logo?.light;
+    expect(ref).toBeDefined();
+    expect(uploaded.resolved.logo).toEqual({ light: ref, dark: ref });
+    const preview = await w.as(w.http.get(`${logos}/dark`), owner()).buffer(true).expect(200);
+    expect(preview.headers['content-type']).toBe('image/webp');
+    const removed = productGroupWidgetAppearanceSchema.parse((await w.as(w.http.delete(`${logos}/light`), owner()).expect(200)).body);
+    expect(removed.options).toEqual({});
+    const admin = await world.productAdminOf(w.productA);
+    expect(w.problem(await w.as(w.http.put(`${logos}/light`), admin).attach('file', png, 'logo.png').expect(403))).toMatchObject({ code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
+    expect(w.problem(await w.as(w.http.delete(`${logos}/light`), admin).expect(403))).toMatchObject({ code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
+    expect(w.problem(await w.as(w.http.get(`${base}/${groupId}/topics`), admin).expect(403))).toMatchObject({ code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
+    expect(w.problem(await w.as(w.http.put(`${base}/${UNKNOWN}/widget-appearance/logos/light`), owner()).attach('file', png, 'logo.png').expect(404))).toMatchObject({ code: 'PRODUCT_GROUP_NOT_FOUND' });
   });
 
   it('answers 404 PRODUCT_GROUP_NOT_FOUND for a group that does not exist, or for text that is not an id', async () => {

@@ -139,6 +139,7 @@ import type { AliasAutomationRuleReferences } from './application/ports/alias-au
 import { ConfigureProductGroupCustomerIdentity, CreateProductGroup, DeleteProductGroup, GetProductGroup, ListProductGroups, RenameProductGroup } from './application/product-group-administration.js';
 import { AddProductGroupMember, RemoveProductGroupMember } from './application/product-group-members.js';
 import { AddGroupAlias, RemoveGroupAlias, RenameGroupAlias, ReorderGroupAliases } from './application/product-group-aliases.js';
+import { GetProductGroupTopics } from './application/product-group-topics.js';
 import { ConfigureProductGroupWidgetAppearance, GetProductGroupWidgetAppearance } from './application/product-group-widget-appearance.js';
 import { ListCustomerAliases } from './application/list-customer-aliases.js';
 import type { WidgetAppearanceRevision } from './application/product-widget-appearance.js';
@@ -150,7 +151,7 @@ import type { WidgetAppearanceRevision } from './application/product-widget-appe
 const PRODUCT_GROUP_USE_CASES = [
   CreateProductGroup, RenameProductGroup, DeleteProductGroup, ConfigureProductGroupCustomerIdentity, ListProductGroups, GetProductGroup,
   AddProductGroupMember, RemoveProductGroupMember, AddGroupAlias, RenameGroupAlias, ReorderGroupAliases, RemoveGroupAlias,
-  GetProductGroupWidgetAppearance, ConfigureProductGroupWidgetAppearance, ListCustomerAliases,
+  GetProductGroupWidgetAppearance, ConfigureProductGroupWidgetAppearance, ListCustomerAliases, GetProductGroupTopics,
 ] as const;
 
 /** One group change: the repository, the policy and a unit of work (the shape of every group command but the members, the aliases and the appearance). */
@@ -213,6 +214,11 @@ const PRODUCT_GROUP_PROVIDERS = [
     provide: AddGroupAlias,
     useFactory: (groups: ProductGroupRepository, trees: TopicTreeRepository, policy: ProductCreationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new AddGroupAlias(groups, trees, policy, uow, contexts),
     inject: [PRODUCT_GROUP_REPOSITORY, TOPIC_TREE_REPOSITORY, ProductCreationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  },
+  {
+    provide: GetProductGroupTopics,
+    useFactory: (groups: ProductGroupRepository, trees: TopicTreeRepository, policy: ProductCreationPolicy) => new GetProductGroupTopics(groups, trees, policy),
+    inject: [PRODUCT_GROUP_REPOSITORY, TOPIC_TREE_REPOSITORY, ProductCreationPolicy],
   },
   {
     provide: GetProductGroupWidgetAppearance,
