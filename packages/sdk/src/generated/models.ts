@@ -869,6 +869,8 @@ export interface TicketSlaDetail {
 }
 
 export interface AgentTicketView {
+  /** @nullable */
+  aliasLabel: string | null;
   assigneeAccess?: true;
   /**
      * @nullable
@@ -885,6 +887,11 @@ export interface AgentTicketView {
   excerpt: string;
   /** @pattern ^[A-Za-z0-9._-]{1,192}$ */
   externalNumber?: string;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  groupId: string | null;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   importedFrom?: AgentTicketViewImportedFrom;
@@ -4265,6 +4272,20 @@ export interface ProductAgentList {
   items: ProductAgent[];
   /** @nullable */
   nextCursor: string | null;
+}
+
+export interface ProductAlias {
+  available: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  groupId: string;
+  groupName: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  label: string;
+}
+
+export interface ProductAliasList {
+  items: ProductAlias[];
 }
 
 export interface ProductCreated {

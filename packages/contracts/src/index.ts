@@ -237,8 +237,8 @@ export { ticketTimeInStatusSchema, timeInStatusIntervalSchema, timeInStatusMetri
 export type { TicketTimeInStatus, TimeInStatusInterval, TimeInStatusMetrics, TimeInStatusMetricsQuery, TimeInStatusReportSettings, UpdateTimeInStatusReportSettingsRequest } from './time-in-status.js';
 export { ticketMoveTargetListSchema, ticketMoveTargetSchema, ticketMoveTargetsQuerySchema, ticketMoveTargetTopicSchema } from './ticket-move-targets.js';
 export type { TicketMoveTarget, TicketMoveTargetList, TicketMoveTargetsQuery, TicketMoveTargetTopic } from './ticket-move-targets.js';
-export { addTopicRequestSchema, customerAliasListSchema, customerAliasSchema, customerTopicListSchema, customerTopicSchema, listTopicsQuerySchema, MAX_TOPIC_DEPTH, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema, topicUsagesSchema } from './topics.js';
-export type { AddTopicRequest, CustomerAlias, CustomerAliasList, CustomerTopic, CustomerTopicList, ListTopicsQuery, MoveTopicRequest, RenameTopicRequest, Topic, TopicCreated, TopicList, TopicUsages } from './topics.js';
+export { addTopicRequestSchema, customerAliasListSchema, customerAliasSchema, customerTopicListSchema, customerTopicSchema, listTopicsQuerySchema, MAX_TOPIC_DEPTH, moveTopicRequestSchema, productAliasListSchema, productAliasSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema, topicUsagesSchema } from './topics.js';
+export type { AddTopicRequest, CustomerAlias, CustomerAliasList, CustomerTopic, CustomerTopicList, ListTopicsQuery, MoveTopicRequest, ProductAlias, ProductAliasList, RenameTopicRequest, Topic, TopicCreated, TopicList, TopicUsages } from './topics.js';
 export {
   addTagRequestSchema,
   companyTagAssignmentListSchema,

@@ -39,6 +39,17 @@ export type CustomerAlias = z.infer<typeof customerAliasSchema>;
 export const customerAliasListSchema = z.object({ items: z.array(customerAliasSchema) }).meta({ id: 'CustomerAliasList' });
 export type CustomerAliasList = z.infer<typeof customerAliasListSchema>;
 
+/**
+ * ADR-0116 §14, §15 (`GET /v1/products/:productId/aliases`): an alias of a group that points at the product, for the agents of the product (its rule editor and its
+ * report filters): its id, its label, its group by id and name, and whether the group's widget offers it now (§10). Never its topic or its product. An allowlist.
+ */
+export const productAliasSchema = z.object({ id, label: z.string(), groupId: id, groupName: z.string(), available: z.boolean() }).meta({ id: 'ProductAlias' });
+export type ProductAlias = z.infer<typeof productAliasSchema>;
+
+/** `GET /v1/products/:productId/aliases`: group by group (oldest first), each group's aliases in its administrator's order. Not paged. */
+export const productAliasListSchema = z.object({ items: z.array(productAliasSchema) }).meta({ id: 'ProductAliasList' });
+export type ProductAliasList = z.infer<typeof productAliasListSchema>;
+
 /** The page of `GET /v1/products/:productId/topics`: the topics of the product, archived ones included, newest first. STRICT: a parameter nobody declared is refused, not ignored. */
 export const listTopicsQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema }); // no component of its own: the document expands the properties of a query schema into the parameters
 export type ListTopicsQuery = z.infer<typeof listTopicsQuerySchema>;

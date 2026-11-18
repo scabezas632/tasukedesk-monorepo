@@ -293,6 +293,7 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
       ['/v1/products/{productId}/workflow-versions', 'post', 'workflowsPublish', '201', 'WorkflowVersionPublished', ['401', '403', '404', '409', '422', '500']],
       ['/v1/products/{productId}/topics', 'post', 'topicsAdd', '201', 'TopicCreated', ['401', '403', '404', '409', '422', '500']],
       ['/v1/products/{productId}/topics', 'get', 'topicsList', '200', 'TopicList', ['401', '403', '422', '500']],
+      ['/v1/products/{productId}/aliases', 'get', 'productAliasesList', '200', 'ProductAliasList', ['401', '403', '500']], // ADR-0116 §14, §15
       ['/v1/topics/{topicId}/name', 'put', 'topicsRename', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/topics/{topicId}/archive', 'post', 'topicsArchive', '204', null, ['401', '403', '404', '409', '422', '500']],
       ['/v1/topics/{topicId}/restore', 'post', 'topicsRestore', '204', null, ['401', '403', '404', '409', '422', '500']],

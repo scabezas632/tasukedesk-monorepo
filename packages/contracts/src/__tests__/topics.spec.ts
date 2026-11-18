@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { addTopicRequestSchema, customerAliasListSchema, customerTopicListSchema, listTopicsQuerySchema, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema } from '../index.js';
+import { addTopicRequestSchema, customerAliasListSchema, productAliasListSchema, customerTopicListSchema, listTopicsQuerySchema, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -131,5 +131,21 @@ describe('customerAliasListSchema (GET /v1/me/aliases)', () => {
 
   it('strips what a customer never reads: the product of the alias and of its topics', () => {
     expect(customerAliasListSchema.parse({ items: [{ ...alias, productId: PRODUCT, topics: [{ ...root, productId: PRODUCT, archived: false }] }] })).toEqual({ items: [{ ...alias, topics: [root] }] });
+  });
+});
+
+// ADR-0116 §14, §15: GET /v1/products/:productId/aliases, the aliases that point at a product, for its rule editor and its report filters.
+describe('productAliasListSchema (GET /v1/products/:productId/aliases)', () => {
+  const alias = { id: PARENT, label: 'Algo no funciona', groupId: ID, groupName: 'Portal', available: true };
+
+  it('is the aliases, each with its id, its label, its group and whether the group offers it now', () => {
+    expect(productAliasListSchema.parse({ items: [alias, { ...alias, available: false }] })).toEqual({ items: [alias, { ...alias, available: false }] });
+    expect(z.globalRegistry.get(productAliasListSchema)?.id).toBe('ProductAliasList');
+  });
+
+  it('strips what the route never answers (the topic and the product of the alias) and refuses a row without its group', () => {
+    expect(productAliasListSchema.parse({ items: [{ ...alias, productId: PRODUCT, topicId: ID }] })).toEqual({ items: [alias] });
+    expect(productAliasListSchema.safeParse({ items: [{ ...alias, groupName: undefined }] }).success).toBe(false);
+    expect(productAliasListSchema.safeParse({ items: [{ ...alias, groupId: 'Portal' }] }).success).toBe(false);
   });
 });

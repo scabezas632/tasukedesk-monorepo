@@ -138,6 +138,17 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       expect(expectOk(await viaGroup.execute({ actor: ofGroup(), ticketId })).viewer).toBe('CONTACT'); // entered through the group: still theirs
     });
 
+    // ADR-0116 §8: the agent reads the group the ticket entered through (recorded, not shown) and the label of the alias; the customer reads neither here.
+    it('gives the agent the group and the alias label the ticket entered with, and the customer neither', async () => {
+      const GROUP = '00000000-0000-7000-8000-0000000000f7';
+      const stored = (await tickets.findById(ticketId)).unwrap();
+      expectOk(await tickets.save(Ticket.fromSnapshot({ ...stored.toSnapshot(), groupId: GROUP, aliasId: '00000000-0000-7000-8000-0000000000f8', aliasLabel: 'Algo no funciona' })));
+      expect(expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }))).toMatchObject({ viewer: 'AGENT', groupId: GROUP, aliasLabel: 'Algo no funciona' });
+      const mine = expectOk(await get.execute({ actor: customer(), ticketId }));
+      expect(Object.keys(mine)).not.toContain('groupId');
+      expect(Object.keys(mine)).not.toContain('aliasLabel');
+    });
+
     // ADR-0091 §6: tags are internal marks; the agent reads them, the customer reads nothing of them.
     it('reads nothing of the tags of the ticket, which the agent reads by id', async () => {
       const TAG = '00000000-0000-7000-8000-00000000a0a1';
@@ -482,6 +493,8 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
         discard: null,
         satisfactionSurveySuppressed: false,
         tagIds: [],
+        groupId: null, // ADR-0116 §8: no group: the ticket did not enter through one
+        aliasLabel: null,
         messages: [
           { id: openingMessageId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'My invoice is wrong', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:00:00.000Z'), reply: null, attachments: [], email: null },
           { id: expect.any(String), visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA }, body: 'Looks like a duplicated charge', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:05:00.000Z'), reply: null, attachments: [], email: null },

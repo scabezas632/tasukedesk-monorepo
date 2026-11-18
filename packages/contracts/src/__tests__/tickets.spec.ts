@@ -191,6 +191,8 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     discard: null,
     satisfactionSurveySuppressed: false,
     tagIds: [OTHER],
+    groupId: null,
+    aliasLabel: null,
     messages: [{ id: OTHER, visibility: 'INTERNAL', author: { type: 'AGENT', id: ID }, body: 'note', bodyFormat: 'MARKDOWN', createdAt: WHEN, reply: null, attachments: [] }],
   };
 
@@ -281,6 +283,17 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     for (const tagIds of [undefined, ['Riesgo de churn'], Array.from({ length: 51 }, () => ID)]) {
       expect(agentTicketViewSchema.safeParse({ ...agentView, tagIds }).success).toBe(false);
     }
+  });
+
+  // ADR-0116 §8: the group the ticket entered through and the label of the alias, for agents; `null` for a ticket that did not enter through a group.
+  it('answers an agent the group and the alias label the ticket entered with (or null), and refuses a view without them', () => {
+    const entered = { ...agentView, groupId: OTHER, aliasLabel: 'Algo no funciona' };
+    expect(agentTicketViewSchema.parse(entered)).toMatchObject({ groupId: OTHER, aliasLabel: 'Algo no funciona' });
+    expect(agentTicketViewSchema.parse(agentView)).toMatchObject({ groupId: null, aliasLabel: null });
+    for (const override of [{ groupId: undefined }, { aliasLabel: undefined }, { groupId: 'Portal' }]) {
+      expect(agentTicketViewSchema.safeParse({ ...agentView, ...override }).success).toBe(false);
+    }
+    expect(customerTicketViewSchema.parse({ ...customerView, groupId: OTHER, aliasLabel: 'Algo no funciona' })).not.toHaveProperty('groupId'); // never the customer's
   });
 
   // ADR-0039: the subject the help desk writes is internal (golden rule 2), and the excerpt is a derivation for agents' lists.

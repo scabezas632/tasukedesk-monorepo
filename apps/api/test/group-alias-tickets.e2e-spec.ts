@@ -1,4 +1,4 @@
-import { customerAliasListSchema, timeInStatusMetricsSchema } from '@tasuke/contracts';
+import { agentTicketViewSchema, customerAliasListSchema, customerTicketViewSchema, timeInStatusMetricsSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
@@ -60,6 +60,21 @@ describe('opening a ticket through an alias of a product group (ADR-0116 §8, §
     const stored = await w.stored((res.body as { id: string }).id);
     expect([idOf(stored?.['productId']), idOf(stored?.['topicId']), stored?.['source']]).toEqual([w.productB, duplicated, 'WEB']);
     expect([idOf(stored?.['groupId']), idOf(stored?.['aliasId']), stored?.['aliasLabel']]).toEqual([group, aliasId, 'Pagos y facturas']);
+  });
+
+  // ADR-0116 §8: the agent's detail carries the group (recorded, not shown) and the alias label; the customer's view neither, and a ticket of no group has null.
+  it('shows the agent the group and the alias label a ticket entered with, null for a ticket of no group, and the customer neither', async () => {
+    const group = await w.group();
+    const { aliasId } = await w.groupAlias(group, w.productA, 'Anomalía en el sistema', 'Algo no funciona');
+    const customer = await w.groupCustomer(group);
+    const opened = await w.as(w.http.post('/v1/tickets'), customer).send({ body: SECRET_BODY, aliasId }).expect(201);
+    const plain = await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201);
+    const read = async (ticketId: string) => agentTicketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body);
+    expect(await read((opened.body as { id: string }).id)).toMatchObject({ groupId: group, aliasLabel: 'Algo no funciona' });
+    expect(await read((plain.body as { id: string }).id)).toMatchObject({ groupId: null, aliasLabel: null });
+    const mine = (await w.as(w.http.get(`/v1/tickets/${(opened.body as { id: string }).id}`), customer).expect(200)).body as Record<string, unknown>;
+    expect(customerTicketViewSchema.parse(mine)).toEqual(mine);
+    expect(Object.keys(mine)).not.toContain('groupId');
   });
 
   it('refuses a topic outside the alias\'s subtree (422 TOPIC_NOT_AVAILABLE) and an alias the group does not offer (422 ALIAS_NOT_AVAILABLE), writing nothing', async () => {

@@ -409,6 +409,10 @@ export const agentTicketViewSchema = z
     satisfactionSurveySuppressed: z.boolean(),
     /** ADR-0091 §2: the tags of the ticket by id, in the order they were added (the panel names them from the product's catalog). Internal marks: agents only (§6). */
     tagIds: z.array(id).max(50),
+    /** ADR-0116 §8: the product group the ticket entered through, `null` for a ticket that did not (and for the tickets before groups). Recorded, not shown. */
+    groupId: id.nullable(),
+    /** ADR-0116 §8: the label of the alias the customer chose, as it was when the ticket opened; `null` exactly when `groupId` is. Agents only. */
+    aliasLabel: z.string().nullable(),
     /** ADR-0058 §4: the SLA badge of the detail, with the policy of its clocks (ADR-0060 §8.6); absent without clocks or while the product's SLA is off. */
     sla: ticketSlaDetailSchema.optional(),
     messages: z.array(

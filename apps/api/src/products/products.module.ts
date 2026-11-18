@@ -144,16 +144,18 @@ import { AddGroupAlias, RemoveGroupAlias, RenameGroupAlias, ReorderGroupAliases 
 import { GetProductGroupTopics } from './application/product-group-topics.js';
 import { ConfigureProductGroupWidgetAppearance, GetProductGroupWidgetAppearance } from './application/product-group-widget-appearance.js';
 import { ListCustomerAliases } from './application/list-customer-aliases.js';
+import { ListProductAliases } from './application/list-product-aliases.js';
+import { ProductMemberReadPolicy } from './application/product-member-read.policy.js';
 import type { WidgetAppearanceRevision } from './application/product-widget-appearance.js';
 
 /**
- * The use cases of the product groups (ADR-0116 §1, §4-§6, §10), all for the TENANT_ADMIN (`ProductCreationPolicy`) but `ListCustomerAliases`, the read of a group's
+ * The use cases of the product groups (ADR-0116 §1, §4-§6, §10), all for the TENANT_ADMIN (`ProductCreationPolicy`) but `ListProductAliases` (the agents of a product, §14, §15) and `ListCustomerAliases`, the read of a group's
  * customer (§9, `GET /v1/me/aliases`, served beside the other customer routes of the ticketing context), exported for the HTTP modules.
  */
 const PRODUCT_GROUP_USE_CASES = [
   CreateProductGroup, RenameProductGroup, DeleteProductGroup, ConfigureProductGroupCustomerIdentity, ListProductGroups, GetProductGroup,
   AddProductGroupMember, RemoveProductGroupMember, AddGroupAlias, RenameGroupAlias, ReorderGroupAliases, RemoveGroupAlias,
-  GetProductGroupWidgetAppearance, ConfigureProductGroupWidgetAppearance, ListCustomerAliases, GetProductGroupTopics,
+  GetProductGroupWidgetAppearance, ConfigureProductGroupWidgetAppearance, ListCustomerAliases, GetProductGroupTopics, ListProductAliases,
 ] as const;
 
 /** One group change: the repository, the policy and a unit of work (the shape of every group command but the members, the aliases and the appearance). */
@@ -201,6 +203,12 @@ const PRODUCT_GROUP_PROVIDERS = [
     provide: ListCustomerAliases,
     useFactory: (groups: ProductGroupRepository, products: ProductRepository, trees: TopicTreeRepository) => new ListCustomerAliases(groups, products, trees),
     inject: [PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TREE_REPOSITORY],
+  },
+  {
+    // ADR-0116 §14, §15: the aliases that point at a product, for the agents of the product (its rule editor and its report filters).
+    provide: ListProductAliases,
+    useFactory: (groups: ProductGroupRepository, products: ProductRepository, trees: TopicTreeRepository, policy: ProductMemberReadPolicy) => new ListProductAliases(groups, products, trees, policy),
+    inject: [PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TREE_REPOSITORY, ProductMemberReadPolicy],
   },
   {
     provide: TICKET_ALIAS_DIRECTORY,

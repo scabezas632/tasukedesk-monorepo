@@ -182,6 +182,7 @@ import type {
   Product,
   ProductAgentList,
   ProductAgentsListParams,
+  ProductAliasList,
   ProductCreated,
   ProductGroup,
   ProductGroupAliasCreated,
@@ -5318,6 +5319,27 @@ export const productAgentsList = async (productId: string,
     params?: ProductAgentsListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductAgentList> => {
 
   return tasukeFetch<ProductAgentList>(getProductAgentsListUrl(productId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductAliasesListUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/aliases`
+}
+
+export const productAliasesList = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductAliasList> => {
+
+  return tasukeFetch<ProductAliasList>(getProductAliasesListUrl(productId),
   {
     ...options,
     method: 'GET'

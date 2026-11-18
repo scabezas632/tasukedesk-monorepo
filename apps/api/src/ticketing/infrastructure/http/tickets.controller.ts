@@ -97,6 +97,8 @@ function toWire(view: TicketView): WireTicketView {
     lastMessageAt: iso(view.lastMessageAt),
     contact: contactToWire(view.contact),
     tagIds: [...view.tagIds],
+    groupId: view.groupId ?? null, // ADR-0116 §8: null for a ticket that did not enter through a group
+    aliasLabel: view.aliasLabel ?? null,
     discard: view.discard === null ? null : { reason: view.discard.reason, discardedAt: iso(view.discard.discardedAt) },
     messages: view.messages.map((m) => ({
       ...m,
