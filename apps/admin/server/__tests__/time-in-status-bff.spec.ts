@@ -61,6 +61,17 @@ describe('the time in status report of a product (ADR-0114)', () => {
     expect(api.calls).toHaveLength(0);
   });
 
+  it('forwards the group and alias filters (ADR-0116 §15), and refuses one that is not an id before the API sees it', async () => {
+    const entry = new URLSearchParams({ groupId: '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a09', aliasId: '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a10' }).toString();
+    api.stub('GET', `${upstream}&${entry}`, { status: 200, body: metrics });
+    const response = await send(jar, `${route}&${entry}`);
+    expect(await response.json()).toEqual(metrics);
+    expect(callTo('GET', `${upstream}&${entry}`)?.headers.authorization).toMatch(/^Bearer /);
+    api.clearCalls();
+    expect((await send(jar, `${route}&aliasId=portal`)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('forwards the problems of the API as they come: a role below the minimum, and a period that holds too many tickets', async () => {
     api.stub('GET', upstream, { status: 403, code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
     const refused = await send(jar, route);

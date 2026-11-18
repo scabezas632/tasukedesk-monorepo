@@ -1568,6 +1568,23 @@ describe('moving the ticket to another product', () => {
     wrapper.unmount();
   });
 
+  it('says that the ticket may only go to the products of the portal it entered through when the API refuses the destination (ADR-0116 §13)', async () => {
+    failing = { move: Object.assign(new Error('refused'), { data: { data: { code: 'PRODUCT_NOT_IN_TICKET_GROUP' } } }) };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await openMove(wrapper);
+    await wrapper.get('select#move-product').setValue('p2');
+    const form = wrapper.get('[data-part="move-notes"]').element.closest('form')!;
+    const reason = form.querySelector('textarea')!;
+    reason.value = 'Es de Agenda';
+    reason.dispatchEvent(new Event('input'));
+    await flushPromises();
+    form.dispatchEvent(new Event('submit'));
+    await flushPromises();
+    expect(wrapper.get('[data-part="move-error"]').text()).toBe(es.errors.PRODUCT_NOT_IN_TICKET_GROUP);
+    wrapper.unmount();
+  });
+
   it('is not offered on a ticket that is already solved', async () => {
     changedOnServer = { tk1: { statusCategory: 'SOLVED' } };
     const wrapper = mountDetail('tk1');
@@ -1625,6 +1642,7 @@ describe('splitting a message into another product', () => {
   it.each([
     ['TICKET_NOT_MOVABLE', 'DESTINATION_HAS_NO_MAILBOX', es.tickets.move.notMovable.DESTINATION_HAS_NO_MAILBOX],
     ['TICKET_NOT_MODIFIABLE', undefined, es.errors.TICKET_NOT_MODIFIABLE],
+    ['PRODUCT_NOT_IN_TICKET_GROUP', undefined, es.errors.PRODUCT_NOT_IN_TICKET_GROUP], // ADR-0116 §13
   ])('says why the API refused (%s %s) in the dialog, with what was typed kept', async (code, reason, text) => {
     toasts.value = [];
     failing = { split: Object.assign(new Error('refused'), { data: { data: { code, ...(reason === undefined ? {} : { reason }) } } }) };

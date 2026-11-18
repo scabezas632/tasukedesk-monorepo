@@ -371,6 +371,20 @@ describe('the destinations of a move', () => {
     expect(callTo('GET', '/v1/ticket-move-targets')?.headers.authorization).toMatch(/^Bearer /);
   });
 
+  it('forwards the group of a ticket that entered through one, so only its products come back (ADR-0116 §13), and refuses a group that is not an id', async () => {
+    const GROUP = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a09';
+    const targets = { items: [{ id: OTHER_PRODUCT, name: 'Obras', topics: [] }] };
+    api.stub('GET', `/v1/ticket-move-targets?groupId=${GROUP}`, { status: 200, body: targets });
+    const response = await send(jar, `/api/ticket-move-targets?groupId=${GROUP}`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(targets);
+    expect(callTo('GET', `/v1/ticket-move-targets?groupId=${GROUP}`)?.headers.authorization).toMatch(/^Bearer /);
+    api.clearCalls();
+    expect((await send(jar, '/api/ticket-move-targets?groupId=portal')).status).toBe(422);
+    expect((await send(jar, `/api/ticket-move-targets?productId=${OTHER_PRODUCT}`)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('forwards a refusal of the API with its code', async () => {
     api.stub('GET', '/v1/ticket-move-targets', { status: 403, code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
     const response = await send(jar, '/api/ticket-move-targets');
