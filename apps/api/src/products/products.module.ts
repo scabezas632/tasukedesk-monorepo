@@ -87,7 +87,7 @@ import { ProductsCannedResponseProductDirectory, ProductsCannedResponseTeamDirec
 import { AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_LIST, AUTOMATION_PRODUCT_NOTICES } from '../automations/automations.tokens.js';
 import { ProductsAutomationDirectory } from './infrastructure/automation-directories.js';
 import { CANNED_RESPONSE_PRODUCT_DIRECTORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
-import { ProductsActivityDirectory, ProductsCompanyTagDirectory, ProductsIntakeDirectory, ProductsInternalRequestTargetDirectory, ProductsStatusDirectory, ProductsReplySettingsDirectory, ProductsTagDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from './infrastructure/ticketing-directories.js';
+import { ProductsActivityDirectory, ProductsAliasDirectory, ProductsCompanyTagDirectory, ProductsIntakeDirectory, ProductsInternalRequestTargetDirectory, ProductsStatusDirectory, ProductsReplySettingsDirectory, ProductsTagDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from './infrastructure/ticketing-directories.js';
 import { TeamMembershipDirectory } from './infrastructure/team-membership.directory.js';
 import { SLA_POLICY_EXPORTS, SLA_POLICY_PROVIDERS } from './sla-policies.providers.js';
 import {
@@ -130,7 +130,7 @@ import type { CompanyTagAssignments } from './application/ports/company-tag-assi
 import type { ProductReader } from './application/ports/product.reader.js';
 import { ProductsTriageDirectory } from './infrastructure/ticketing-directories.js';
 import { PRODUCT_READER, TICKET_TRIAGE_DIRECTORY } from './products.tokens.js';
-import { GROUP_MEMBERSHIP_DIRECTORY, PRODUCT_GROUP_MODEL, PRODUCT_GROUP_REPOSITORY } from './products.tokens.js';
+import { GROUP_MEMBERSHIP_DIRECTORY, PRODUCT_GROUP_MODEL, PRODUCT_GROUP_REPOSITORY, TICKET_ALIAS_DIRECTORY } from './products.tokens.js';
 import { MongoProductGroupRepository } from './infrastructure/persistence/mongo-product-group.repository.js';
 import { ProductGroupSchema } from './infrastructure/persistence/product-group.schema.js';
 import type { ProductGroupDoc } from './infrastructure/persistence/product-group.schema.js';
@@ -139,13 +139,17 @@ import { ConfigureProductGroupCustomerIdentity, CreateProductGroup, DeleteProduc
 import { AddProductGroupMember, RemoveProductGroupMember } from './application/product-group-members.js';
 import { AddGroupAlias, RemoveGroupAlias, RenameGroupAlias, ReorderGroupAliases } from './application/product-group-aliases.js';
 import { ConfigureProductGroupWidgetAppearance, GetProductGroupWidgetAppearance } from './application/product-group-widget-appearance.js';
+import { ListCustomerAliases } from './application/list-customer-aliases.js';
 import type { WidgetAppearanceRevision } from './application/product-widget-appearance.js';
 
-/** The use cases of the product groups (ADR-0116 §1, §4-§6, §10), all for the TENANT_ADMIN (`ProductCreationPolicy`), exported for the HTTP module. */
+/**
+ * The use cases of the product groups (ADR-0116 §1, §4-§6, §10), all for the TENANT_ADMIN (`ProductCreationPolicy`) but `ListCustomerAliases`, the read of a group's
+ * customer (§9, `GET /v1/me/aliases`, served beside the other customer routes of the ticketing context), exported for the HTTP modules.
+ */
 const PRODUCT_GROUP_USE_CASES = [
   CreateProductGroup, RenameProductGroup, DeleteProductGroup, ConfigureProductGroupCustomerIdentity, ListProductGroups, GetProductGroup,
   AddProductGroupMember, RemoveProductGroupMember, AddGroupAlias, RenameGroupAlias, ReorderGroupAliases, RemoveGroupAlias,
-  GetProductGroupWidgetAppearance, ConfigureProductGroupWidgetAppearance,
+  GetProductGroupWidgetAppearance, ConfigureProductGroupWidgetAppearance, ListCustomerAliases,
 ] as const;
 
 /** One group change: the repository, the policy and a unit of work (the shape of every group command but the members, the aliases and the appearance). */
@@ -171,6 +175,16 @@ const PRODUCT_GROUP_PROVIDERS = [
   groupChange(RenameGroupAlias),
   groupChange(ReorderGroupAliases),
   groupChange(RemoveGroupAlias),
+  {
+    provide: ListCustomerAliases,
+    useFactory: (groups: ProductGroupRepository, products: ProductRepository, trees: TopicTreeRepository) => new ListCustomerAliases(groups, products, trees),
+    inject: [PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TREE_REPOSITORY],
+  },
+  {
+    provide: TICKET_ALIAS_DIRECTORY,
+    useFactory: (groups: ProductGroupRepository, products: ProductRepository, trees: TopicTreeRepository) => new ProductsAliasDirectory(groups, products, trees),
+    inject: [PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TREE_REPOSITORY],
+  },
   { provide: ListProductGroups, useFactory: (groups: ProductGroupRepository, policy: ProductCreationPolicy) => new ListProductGroups(groups, policy), inject: [PRODUCT_GROUP_REPOSITORY, ProductCreationPolicy] },
   {
     provide: GetProductGroup,
@@ -438,7 +452,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
     ...PRODUCT_DELETION_EXPORTS,
     CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, RenameProduct, RenameTeam, DeactivateProduct, ReactivateProduct,
     TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, GROUP_MEMBERSHIP_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_EXPIRY_PREVIEW, SIGNATURE_FILES_IN_USE_READER, PRODUCT_WIDGET_APPEARANCES,
-    TICKET_INTAKE_DIRECTORY, TICKET_PRODUCT_ACTIVITY_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,
+    TICKET_INTAKE_DIRECTORY, TICKET_PRODUCT_ACTIVITY_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_ALIAS_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,
     ...PRODUCT_CONFIGURATION_EXPORTS,
     ...PRODUCT_READ_EXPORTS,
     ...SLA_POLICY_EXPORTS,

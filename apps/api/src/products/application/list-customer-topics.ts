@@ -36,6 +36,13 @@ export class TopicsRequireProductKeyError extends DomainError {
 
 const byName = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
 
+/** The order a customer reads topics in: by level, and by name within a level, so a client builds the cascade without sorting. Only id, name, parent and depth. */
+export function customerTopicsOf(rows: readonly CustomerTopic[]): CustomerTopic[] {
+  return [...rows]
+    .sort((a, b) => a.depth - b.depth || byName.compare(a.name, b.name) || (a.id < b.id ? -1 : 1))
+    .map(({ id, name, parentTopicId, depth }) => ({ id, name, parentTopicId, depth }));
+}
+
 /**
  * The topics a customer may choose from when they open a ticket (ADR-0042, slice 8d): the ACTIVE topics of the product of their token, as one tree in a fixed order: by
  * level, and by name within a level, so a client builds the cascade (up to three levels) without sorting. It writes nothing. Agents read the configuration (`ListTopics`).
@@ -48,9 +55,6 @@ export class ListCustomerTopics {
     if (actor.type !== 'CONTACT') return Err(new CustomerTopicsNotAllowedError());
     if (isGroupContact(actor)) return Err(new TopicsRequireProductKeyError());
     const rows = await this.reader.activeOfProduct(actor.productId);
-    const items = [...rows]
-      .sort((a, b) => a.depth - b.depth || byName.compare(a.name, b.name) || (a.id < b.id ? -1 : 1))
-      .map(({ id, name, parentTopicId, depth }) => ({ id, name, parentTopicId, depth }));
-    return Ok({ items });
+    return Ok({ items: customerTopicsOf(rows) });
   }
 }

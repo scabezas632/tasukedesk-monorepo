@@ -121,6 +121,8 @@ export interface Tenant {
   readonly refreshToken: string;
   /** The `product-key` and token of the customer who opened the ticket. */
   customer(): Promise<Headers>;
+  /** ADR-0116 §2: the `group-key` and a token the product group signed, for the same person. */
+  groupCustomer(): Promise<Headers>;
   /** A fresh token of the staff identity provider for the boss's identity (the subject is the tenant's own). */
   subjectToken(): Promise<string>;
   /** Texts of this tenant that no answer of the other tenant may ever carry: its ids and its names. */
@@ -176,8 +178,9 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const http = request(app.app.getHttpServer());
       const issuer = `https://auth.${label.toLowerCase()}.example.com`;
       const subject = `staff-subject-of-${label}`;
-      const customerToken = (): Promise<string> =>
-        new SignJWT({ iss: issuer, aud: 'tasuke-contact', sub: `customer-of-${label}`, email: `canary.${label.toLowerCase()}@customer.example.com`, name: `Canary Customer ${label}`, iat: now(), exp: now() + 300 })
+      const groupIssuer = `https://auth.group-${label.toLowerCase()}.example.com`;
+      const customerToken = (iss = issuer): Promise<string> =>
+        new SignJWT({ iss, aud: 'tasuke-contact', sub: `customer-of-${label}`, email: `canary.${label.toLowerCase()}@customer.example.com`, name: `Canary Customer ${label}`, iat: now(), exp: now() + 300 })
           .setProtectedHeader({ alg: 'ES256', kid: key.kid })
           .sign(key.privateKey);
       const subjectToken = (): Promise<string> =>
@@ -226,6 +229,8 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const productGroupId = await created(http.post('/v1/product-groups').set(boss).send({ name: `Canary Group ${label}` }));
       await http.post(`/v1/product-groups/${productGroupId}/members`).set(boss).send({ productId: ids.productId }).expect(204);
       const aliasId = await created(http.post(`/v1/product-groups/${productGroupId}/aliases`).set(boss).send({ productId: ids.productId, topicId, label: `Canary Alias ${label}` }));
+      await http.put(`/v1/product-groups/${productGroupId}/customer-identity`).set(boss).send({ issuer: groupIssuer, jwksUri: jwks(label) }).expect(204);
+      const groupCustomer = async (): Promise<Headers> => ({ 'group-key': productGroupId, Authorization: `Bearer ${await customerToken(groupIssuer)}` });
       const ticketId = await created(http.post('/v1/tickets').set(await customer()).send({ subject: `Canary Subject ${label}`, body: `Canary body of ${label}` }));
       // The tag on the ticket and on its company, read field included (the dispatchers are stopped: its refresh runs here), so that a filter or a list that ignores the tenant finds them.
       await http.post(`/v1/tickets/${ticketId}/tags`).set(boss).send({ add: [tagId], remove: [] }).expect(200);
@@ -302,6 +307,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         mailboxId,
         refreshToken: session.refreshToken,
         customer,
+        groupCustomer,
         subjectToken,
         secrets: [
           ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, mailboxId, `canary-${label.toLowerCase()}@mail.example.com`, companyId, contactId, ticketId, messageId, escalationId, statusId, topicId, tagId,

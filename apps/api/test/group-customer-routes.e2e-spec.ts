@@ -3,20 +3,20 @@ import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.j
 import { SECRET_BODY, ticketingWorld } from './support/ticketing-world.js';
 
 /**
- * ADR-0116 §9: a customer of a product group's widget authenticates (the group's token and `group-key`) before its routes are built: opening a ticket through an alias,
- * «Mis consultas» of the group and what `GET /v1/me` tells it come later. Until then every customer route answers it explicitly, and never as a customer of a product:
- * nothing is opened, listed, shown or uploaded for it.
+ * ADR-0116 §9: a customer of a product group's widget authenticates (the group's token and `group-key`) and opens a ticket through an alias; «Mis consultas» of the
+ * group and what `GET /v1/me` tells it come later. Until then those routes answer it explicitly, and never as a customer of a product: nothing is listed, shown
+ * or uploaded for it.
  */
-describe('the customer routes for a customer of a product group, before they are built (ADR-0116 §9)', () => {
+describe('the customer routes for a customer of a product group (ADR-0116 §9)', () => {
   const w = ticketingWorld();
 
-  it('opens no ticket and lists none: 403', async () => {
+  it('opens a ticket through an alias, and lists none yet: 403', async () => {
     const group = await w.group();
-    const opened = await w.as(w.http.post('/v1/tickets'), await w.groupCustomer(group)).send({ body: SECRET_BODY }).expect(403);
-    expect(w.problem(opened)).toMatchObject({ code: 'OPEN_TICKET_NOT_ALLOWED' });
+    const { aliasId } = await w.groupAlias(group, w.productA, 'Anomalía en el sistema');
+    await w.as(w.http.post('/v1/tickets'), await w.groupCustomer(group)).send({ body: SECRET_BODY, aliasId }).expect(201);
     const listed = await w.as(w.http.get('/v1/me/tickets'), await w.groupCustomer(group)).expect(403);
     expect(w.problem(listed)).toMatchObject({ code: 'TICKET_LIST_NOT_ALLOWED' });
-    expect(await w.count('tickets')).toBe(0);
+    expect(await w.count('tickets')).toBe(1);
   });
 
   it('sees no ticket, not even one of the same contact opened through a product\'s widget: 404', async () => {

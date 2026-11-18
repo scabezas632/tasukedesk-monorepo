@@ -26,7 +26,7 @@ import type { Headers, Tenant } from './support/two-tenant-world.js';
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 /** Who of tenant A sends a probe: the attacker (A's platform admin, with B's product and help desk forged into storage), A's service key, A's customer, or nobody. */
-type Caller = 'attacker' | 'service' | 'customer' | 'anonymous';
+type Caller = 'attacker' | 'service' | 'customer' | 'groupCustomer' | 'anonymous';
 
 interface Probe {
   readonly as: Caller;
@@ -283,6 +283,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'DELETE /v1/agents/{id}/avatar': (_, b) => [probe('attacker', 'DELETE', `/v1/agents/${b.bossId}/avatar`, NOT_FOUND, { reason: 'OTHER' })],
   'GET /v1/me/tickets': () => [probe('customer', 'GET', '/v1/me/tickets', 200)],
   'GET /v1/me/topics': () => [probe('customer', 'GET', '/v1/me/topics', 200)],
+  // ADR-0116 §9: A's group answers its own aliases only; a product's widget is the generic 401.
+  'GET /v1/me/aliases': () => [probe('groupCustomer', 'GET', '/v1/me/aliases', 200), probe('customer', 'GET', '/v1/me/aliases', 401)],
   // ADR-0111 §1: a customer's pending upload is their own, in their product; a request without a file stores nothing anywhere (INVALID_ATTACHMENT).
   'POST /v1/me/attachments': () => [probe('customer', 'POST', '/v1/me/attachments', 422, {})],
   // ADR-0107 §18: public by the product-key: A's customer headers name A's product, whose appearance it reads; without a key nothing is found.
@@ -557,7 +559,12 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/mcp-clients': () => [probe('attacker', 'GET', '/v1/mcp-clients', 200)],
   'POST /v1/mcp-signing-keys/rotation': () => [probe('attacker', 'POST', '/v1/mcp-signing-keys/rotation', 409)],
   'PUT /v1/mcp-clients': () => [probe('attacker', 'PUT', '/v1/mcp-clients', 200, { clients: [] })],
-  'POST /v1/tickets': (_, b) => [probe('service', 'POST', '/v1/tickets', 422, { body: 'Alpha body', requester: { email: 'alpha@customer.example.com' }, topicId: b.topicId })],
+  'POST /v1/tickets': (a, b) => [
+    probe('service', 'POST', '/v1/tickets', 422, { body: 'Alpha body', requester: { email: 'alpha@customer.example.com' }, topicId: b.topicId }),
+    // ADR-0116 §9: B's alias is no alias of A's group, and B's topic is outside the subtree of A's alias.
+    probe('groupCustomer', 'POST', '/v1/tickets', 422, { body: 'Alpha body', aliasId: b.aliasId }),
+    probe('groupCustomer', 'POST', '/v1/tickets', 422, { body: 'Alpha body', aliasId: a.aliasId, topicId: b.topicId }),
+  ],
   // Escalations (ADR-0055): B's escalation and B's ticket are not there for A; B's team is no target of A's ticket, and its queue is nobody's of A.
   'POST /v1/tickets/{id}/escalations': (a, b) => [
     probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/escalations`, NOT_FOUND, { teamId: b.specialistsId, reason: 'Hijack', summary: 'Hijack' }),
@@ -855,6 +862,8 @@ describe.each<[string, WorldLocation]>([
         return a.service;
       case 'customer':
         return a.customer();
+      case 'groupCustomer':
+        return a.groupCustomer();
       case 'anonymous':
         return {};
     }

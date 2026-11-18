@@ -7,6 +7,7 @@ import type { CompanyTagDirectory } from '../../ticketing/application/ports/comp
 import type { TagDirectory } from '../../ticketing/application/ports/tag.directory.js';
 import type { TeamDirectory } from '../../ticketing/application/ports/team.directory.js';
 import type { TopicDirectory } from '../../ticketing/application/ports/topic.directory.js';
+import type { TicketAlias, TicketAliasDirectory } from '../../ticketing/application/ports/ticket-alias.directory.js';
 import type { InternalRequestTargetDirectory } from '../../ticketing/application/ports/internal-request-target.directory.js';
 import type { TriageDirectory, TriageProduct } from '../../ticketing/application/ports/triage.directory.js';
 import type { CompanyTagAssignments } from '../application/ports/company-tag-assignments.js';
@@ -18,6 +19,7 @@ import { StatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ProductReadiness } from '../application/product-readiness.js';
 import type { ProductRepository } from '../domain/product.repository.js';
+import type { ProductGroupRepository } from '../domain/product-group.repository.js';
 import { SyncRole } from '../domain/status-catalog.js';
 import type { StatusCatalogRepository } from '../domain/status-catalog.repository.js';
 import type { TagCatalogRepository } from '../domain/tag-catalog.repository.js';
@@ -86,6 +88,29 @@ export class ProductsTopicDirectory implements TopicDirectory {
     if (id === undefined) return [];
     const found = await this.trees.findByTopic(id);
     return found.isSome() ? found.unwrap().subtreeOf(id) : [];
+  }
+}
+
+/**
+ * ADR-0116 §9, §10: the alias a customer of a group chose, read from the group of their token, and whether it is offered now: its product active and its topic an
+ * ACTIVE level-1 topic of that product's tree (the panel's `available`). Another group's alias, a removed one and an unknown one are none.
+ */
+export class ProductsAliasDirectory implements TicketAliasDirectory {
+  constructor(
+    private readonly groups: ProductGroupRepository,
+    private readonly products: ProductRepository,
+    private readonly trees: TopicTreeRepository,
+  ) {}
+
+  async aliasOf(groupId: string, aliasId: string): Promise<Option<TicketAlias>> {
+    const [group, id] = [canonicalUuid(groupId), canonicalUuid(aliasId)];
+    if (group === undefined || id === undefined) return None;
+    const found = await this.groups.findById(group);
+    const alias = found.isSome() ? found.unwrap().aliases.find((candidate) => candidate.id === id) : undefined;
+    if (alias === undefined) return None;
+    const [product, tree] = await Promise.all([this.products.findById(alias.productId), this.trees.findByProduct(alias.productId)]);
+    const offered = product.isSome() && product.unwrap().active && tree.isSome() && tree.unwrap().isActive(alias.topicId) && tree.unwrap().depthOf(alias.topicId) === 1;
+    return Some({ productId: alias.productId, topicId: alias.topicId, label: alias.label, offered });
   }
 }
 

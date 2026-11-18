@@ -72,6 +72,8 @@ export const openTicketRequestSchema = z
     body,
     externalId: z.string().trim().min(1).max(200).optional(),
     topicId: id.optional(),
+    /** ADR-0116 §9: required with `group-key`, the alias the customer chose (it names the product); with `product-key` or an API key, 422 `ALIAS_NOT_AVAILABLE`. */
+    aliasId: id.optional(),
     subject: subject.optional(),
     requester: requester.optional(),
     /** ADR-0111 §1: a customer's pending uploads (`POST /v1/me/attachments`); the text is still required. A service that sends any gets 403 `ATTACHMENT_UPLOAD_NOT_ALLOWED`. */

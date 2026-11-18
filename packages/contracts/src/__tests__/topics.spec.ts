@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { addTopicRequestSchema, customerTopicListSchema, listTopicsQuerySchema, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema } from '../index.js';
+import { addTopicRequestSchema, customerAliasListSchema, customerTopicListSchema, listTopicsQuerySchema, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -116,5 +116,20 @@ describe('customerTopicListSchema (GET /v1/me/topics)', () => {
 
   it('refuses a level beyond the third', () => {
     expect(customerTopicListSchema.safeParse({ items: [{ ...root, depth: 4 }] }).success).toBe(false);
+  });
+});
+
+// ADR-0116 §9: GET /v1/me/aliases, what the first selector of a group's widget offers, with the topics under each alias in the shape of GET /v1/me/topics.
+describe('customerAliasListSchema (GET /v1/me/aliases)', () => {
+  const root = { id: ID, name: 'Anomalía en el sistema', parentTopicId: null, depth: 1 };
+  const alias = { id: PARENT, label: 'Algo no funciona', topics: [root, { id: PRODUCT, name: 'Reportes', parentTopicId: ID, depth: 2 }] };
+
+  it('is the aliases in order, each with its id, its label and its topics', () => {
+    expect(customerAliasListSchema.parse({ items: [alias] })).toEqual({ items: [alias] });
+    expect(z.globalRegistry.get(customerAliasListSchema)?.id).toBe('CustomerAliasList');
+  });
+
+  it('strips what a customer never reads: the product of the alias and of its topics', () => {
+    expect(customerAliasListSchema.parse({ items: [{ ...alias, productId: PRODUCT, topics: [{ ...root, productId: PRODUCT, archived: false }] }] })).toEqual({ items: [{ ...alias, topics: [root] }] });
   });
 });

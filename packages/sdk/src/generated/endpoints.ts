@@ -107,6 +107,7 @@ import type {
   CreateSlaPolicyRequest,
   CreateTeamRequest,
   CurrentZendeskImportRun,
+  CustomerAliasList,
   CustomerMessageCreated,
   CustomerOpenTickets,
   CustomerTicketList,
@@ -3939,6 +3940,27 @@ export const myAccountNoticesMarkRead = async (id: string, options?: Parameters<
   {
     ...options,
     method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getMyAliasesListUrl = () => {
+
+
+
+
+  return `/v1/me/aliases`
+}
+
+export const myAliasesList = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomerAliasList> => {
+
+  return tasukeFetch<CustomerAliasList>(getMyAliasesListUrl(),
+  {
+    ...options,
+    method: 'GET'
 
 
   }

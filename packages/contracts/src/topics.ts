@@ -28,6 +28,17 @@ export type CustomerTopic = z.infer<typeof customerTopicSchema>;
 export const customerTopicListSchema = z.object({ items: z.array(customerTopicSchema) }).meta({ id: 'CustomerTopicList' });
 export type CustomerTopicList = z.infer<typeof customerTopicListSchema>;
 
+/**
+ * ADR-0116 §9 (`GET /v1/me/aliases`): what the first selector of a group's widget offers. Its id and its label only, never its product; under it the ACTIVE subtree
+ * of its level-1 topic, that topic first, in the shape and order of `GET /v1/me/topics`. A response schema is an allowlist.
+ */
+export const customerAliasSchema = z.object({ id, label: z.string(), topics: z.array(customerTopicSchema) }).meta({ id: 'CustomerAlias' });
+export type CustomerAlias = z.infer<typeof customerAliasSchema>;
+
+/** `GET /v1/me/aliases`: the aliases the group offers now, in the order of its administrator. Not paged: a group has at most fifty. */
+export const customerAliasListSchema = z.object({ items: z.array(customerAliasSchema) }).meta({ id: 'CustomerAliasList' });
+export type CustomerAliasList = z.infer<typeof customerAliasListSchema>;
+
 /** The page of `GET /v1/products/:productId/topics`: the topics of the product, archived ones included, newest first. STRICT: a parameter nobody declared is refused, not ignored. */
 export const listTopicsQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema }); // no component of its own: the document expands the properties of a query schema into the parameters
 export type ListTopicsQuery = z.infer<typeof listTopicsQuerySchema>;

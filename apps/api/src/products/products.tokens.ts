@@ -116,3 +116,5 @@ export const PRODUCT_GROUP_MODEL = Symbol('ProductGroupModel');
 export const PRODUCT_GROUP_REPOSITORY = Symbol('ProductGroupRepository');
 /** ADR-0116 §13: the current members of a group (`MongoGroupMembershipDirectory`), ticketing's `TicketGroupMembershipDirectory` and the products' `ProductGroupMembershipReader` (the destinations of a move). */
 export const GROUP_MEMBERSHIP_DIRECTORY = Symbol('GroupMembershipDirectory');
+/** ADR-0116 §9: the alias a customer of a group chose (`ProductsAliasDirectory`), ticketing's `TicketAliasDirectory` (OpenTicket). */
+export const TICKET_ALIAS_DIRECTORY = Symbol('TicketAliasDirectory');

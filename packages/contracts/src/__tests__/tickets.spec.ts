@@ -46,6 +46,12 @@ describe('openTicketRequestSchema (POST /v1/tickets: a customer through the widg
     expect(openTicketRequestSchema.parse({ body: 'x', externalId: 'sub-17', topicId: ID })).toEqual({ body: 'x', externalId: 'sub-17', topicId: ID });
   });
 
+  // ADR-0116 §9: a group's widget names the alias the customer chose; the use case decides who may send one.
+  it('accepts the alias a customer of a group chose, and refuses one that is not an id', () => {
+    expect(openTicketRequestSchema.parse({ body: 'x', aliasId: ID, topicId: ID })).toEqual({ body: 'x', aliasId: ID, topicId: ID });
+    expect(openTicketRequestSchema.safeParse({ body: 'x', aliasId: 'billing' }).success).toBe(false);
+  });
+
   // ADR-0039: the creator may say what the ticket is about. Trimmed and in NFC as the domain keeps it, so 200 characters are 200 characters.
   it('accepts a subject, trimmed and in NFC, and none at all', () => {
     expect(openTicketRequestSchema.parse({ body: 'x', subject: '  Factura duplicada ' }).subject).toBe('Factura duplicada');

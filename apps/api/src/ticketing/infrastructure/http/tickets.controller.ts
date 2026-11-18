@@ -172,6 +172,7 @@ export class TicketsController {
         body: body.body,
         ...(body.externalId === undefined ? {} : { externalId: body.externalId }),
         ...(body.topicId === undefined ? {} : { topicId: body.topicId }),
+        ...(body.aliasId === undefined ? {} : { aliasId: body.aliasId }),
         ...(body.subject === undefined ? {} : { subject: body.subject }),
         ...(body.requester === undefined ? {} : { requester: { email: body.requester.email, ...(body.requester.displayName === undefined ? {} : { displayName: body.requester.displayName }) } }),
         ...(body.attachmentIds === undefined ? {} : { attachmentIds: body.attachmentIds }),

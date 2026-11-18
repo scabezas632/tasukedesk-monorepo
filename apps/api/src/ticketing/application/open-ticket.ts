@@ -15,6 +15,7 @@ import { TicketNumber } from '../domain/ticket-number.js';
 import type { ExternalTicketKey, TicketRepository } from '../domain/ticket.repository.js';
 import { DEFAULT_PRIORITY, isTicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
 import {
+  AliasNotAvailableError,
   AttachmentNotFoundError,
   AttachmentUploadNotAllowedError,
   InvalidMessageDataError,
@@ -29,6 +30,7 @@ import { attachmentIdsOf, linkCustomerAttachments } from './link-attachments.js'
 import type { LinkAttachmentsError, MessageAttachments } from './link-attachments.js';
 import type { ContactDirectory, RequesterClaims } from './ports/contact.directory.js';
 import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
+import type { TicketAliasDirectory } from './ports/ticket-alias.directory.js';
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
 import type { TopicDirectory } from './ports/topic.directory.js';
 import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
@@ -42,8 +44,10 @@ export interface OpenTicketCommand {
   readonly externalId?: string;
   /** What the creator says the ticket is about (ADR-0039): optional, kept trimmed and in NFC, 1 to 200 characters. Personal data. */
   readonly subject?: string;
-  /** An ACTIVE topic of the product. */
+  /** An ACTIVE topic of the product; through an alias, one of the subtree of its level-1 topic (ADR-0116 §9). */
   readonly topicId?: string;
+  /** ADR-0116 §9: the alias a customer of a group's widget chose, required for them; it names the product. Anyone else sending one is refused (422). */
+  readonly aliasId?: string;
   /** One of LOW, NORMAL, HIGH, URGENT; NORMAL by default. */
   readonly priority?: string;
   /** Who a backend opens the ticket for. Required for a service; a customer is the requester and this is ignored. Personal data. */
@@ -67,6 +71,7 @@ export interface OpenTicketResult {
 export type OpenTicketError =
   | InsufficientScopeError
   | OpenTicketNotAllowedError
+  | AliasNotAvailableError
   | ProductNotAcceptingTicketsError
   | TopicNotAvailableError
   | InvalidTicketDataError
@@ -80,6 +85,17 @@ export type OpenTicketError =
 interface Origin {
   readonly productId: string;
   readonly source: TicketSource;
+  /** ADR-0116 §8: the way a group's customer came in; none for anyone else. */
+  readonly entry?: Entry;
+}
+
+interface Entry {
+  readonly groupId: string;
+  readonly aliasId: string;
+  readonly aliasLabel: string;
+  /** The alias's level-1 topic: the ticket's topic when none was chosen, and the root of the ones that may be. */
+  readonly topicId: string;
+  readonly offered: boolean;
 }
 
 /**
@@ -114,14 +130,16 @@ export class OpenTicket {
     private readonly contexts: DomainContextFactory,
     /** The customer's SLA clocks (ADR-0058), kept in the unit of work of the change. */
     private readonly sla: TicketSlaKeeper,
+    /** ADR-0116 §9: the aliases of the groups, through which a group's customer opens a ticket. */
+    private readonly aliases: TicketAliasDirectory,
     /** The customer's uploads and the limits of the installation (ADR-0111 §1); without them a request with files is a wiring fault. */
     private readonly files?: MessageAttachments,
   ) {}
 
   async execute(command: OpenTicketCommand): Promise<Result<OpenTicketResult, OpenTicketError>> {
-    const origin = this.originOf(command.actor);
+    const origin = await this.originOf(command);
     if (origin.isErr()) return origin;
-    const { productId, source } = origin.unwrap();
+    const { productId, source, entry } = origin.unwrap();
     // ADR-0111 §2: a service uploads nothing; whose its upload would be (the key or the requester) is for a later ADR.
     if ((command.attachmentIds?.length ?? 0) > 0 && command.actor.type !== 'CONTACT') return Err(new AttachmentUploadNotAllowedError());
 
@@ -145,10 +163,11 @@ export class OpenTicket {
       const earlier = await this.tickets.findByExternalId(key);
       if (earlier.isSome()) return this.replayOf(command.actor, earlier.unwrap());
     }
+    if (entry !== undefined && !entry.offered) return Err(new AliasNotAvailableError()); // kept by the group, offered again later (ADR-0116 §10)
     const ready = await this.intake.intakeFor(productId);
     if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError());
     const product = ready.unwrap();
-    if (topicId !== undefined && !(await this.topics.isActiveTopicOf(productId, topicId))) return Err(new TopicNotAvailableError());
+    if (topicId !== undefined && !(await this.isAvailableTopic(productId, topicId, entry))) return Err(new TopicNotAvailableError());
 
     let contactId: string;
     if (command.actor.type === 'CONTACT') {
@@ -176,13 +195,14 @@ export class OpenTicket {
           workflowVersion: product.workflowVersion,
           source,
           priority,
-          topicId: topicId ?? null,
+          topicId: topicId ?? entry?.topicId ?? null,
           externalId: externalId ?? null,
           contactId,
           contact: snapshot.unwrap(),
           firstMessageId,
           firstMessageBody: command.body,
           subject: subject ?? null,
+          ...(entry === undefined ? {} : { groupId: entry.groupId, aliasId: entry.aliasId, aliasLabel: entry.aliasLabel }),
         },
         ctx,
       );
@@ -214,18 +234,34 @@ export class OpenTicket {
     return Ok({ ...saved.unwrap(), created: true });
   }
 
-  /** Who may open a ticket, and where and how it comes in. A service must hold `tickets:create` (golden rule 9: the use case asks, not only the guard). */
-  private originOf(actor: ActorRef): Result<Origin, InsufficientScopeError | OpenTicketNotAllowedError> {
-    if (actor.type === 'CONTACT') {
-      // ADR-0116 §9: a group's widget opens a ticket through an alias, which names the product; until that is built, its customer opens none.
-      if (isGroupContact(actor)) return Err(new OpenTicketNotAllowedError());
-      return Ok({ productId: actor.productId, source: TicketSource.WEB });
+  /**
+   * Who may open a ticket, and where and how it comes in. A service must hold `tickets:create` (golden rule 9: the use case asks, not only the guard). A group's
+   * customer opens it in the product of the alias they chose (ADR-0116 §9); a product's widget and a key offer no alias, so one sent with them is refused.
+   */
+  private async originOf(command: OpenTicketCommand): Promise<Result<Origin, InsufficientScopeError | OpenTicketNotAllowedError | AliasNotAvailableError | InvalidTicketDataError>> {
+    const { actor } = command;
+    if (actor.type === 'CONTACT' && isGroupContact(actor)) {
+      const aliasId = command.aliasId === undefined ? undefined : canonicalUuid(command.aliasId);
+      if (aliasId === undefined) return Err(new InvalidTicketDataError('aliasId'));
+      const found = await this.aliases.aliasOf(actor.groupId, aliasId);
+      if (found.isNone()) return Err(new AliasNotAvailableError());
+      const alias = found.unwrap();
+      const entry: Entry = { groupId: actor.groupId, aliasId, aliasLabel: alias.label, topicId: alias.topicId, offered: alias.offered };
+      return Ok({ productId: alias.productId, source: TicketSource.WEB, entry });
     }
+    if (command.aliasId !== undefined && (actor.type === 'CONTACT' || actor.type === 'SERVICE')) return Err(new AliasNotAvailableError());
+    if (actor.type === 'CONTACT') return Ok({ productId: actor.productId, source: TicketSource.WEB });
     if (actor.type === 'SERVICE') {
       const scoped = requireScopes(actor, ['tickets:create']);
       return scoped.isErr() ? scoped : Ok({ productId: actor.productId, source: TicketSource.API });
     }
     return Err(new OpenTicketNotAllowedError());
+  }
+
+  /** An ACTIVE topic of the product; through an alias, also one of the subtree of its level-1 topic (ADR-0116 §9). */
+  private async isAvailableTopic(productId: string, topicId: string, entry: Entry | undefined): Promise<boolean> {
+    if (entry !== undefined && !(await this.topics.subtreeOf(entry.topicId)).includes(topicId)) return false;
+    return this.topics.isActiveTopicOf(productId, topicId);
   }
 
   /** The ticket an earlier request opened. A customer is only answered their own: the id is theirs to choose, so another's would be a leak. */

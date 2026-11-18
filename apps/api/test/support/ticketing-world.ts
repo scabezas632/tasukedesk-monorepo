@@ -17,6 +17,10 @@ import { API_KEY_HEADER } from '../../src/identity/infrastructure/http/api-key.h
 import { AddTeamMember } from '../../src/products/application/add-team-member.js';
 import { ConfigureCustomerIdentity } from '../../src/products/application/configure-customer-identity.js';
 import { ConfigureProductGroupCustomerIdentity, CreateProductGroup } from '../../src/products/application/product-group-administration.js';
+import { AddGroupAlias } from '../../src/products/application/product-group-aliases.js';
+import { AddProductGroupMember } from '../../src/products/application/product-group-members.js';
+import { AddTopic } from '../../src/products/application/add-topic.js';
+import { ProductGroupMemberAlreadyExistsError } from '../../src/products/domain/product-group.errors.js';
 import { CreateProduct } from '../../src/products/application/create-product.js';
 import { CreateTeam } from '../../src/products/application/create-team.js';
 import type { InProcessEventDispatcher } from '../../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
@@ -200,6 +204,17 @@ export function ticketingWorld(options: Pick<TestAppOptions, 'tenancy' | 'schedu
       expectOk(await testApp.get(ConfigureProductGroupCustomerIdentity).execute({ actor: admin, groupId, issuer: groupIssuer(n), jwksUri: JWKS_A, allowedOrigins }));
       groupIssuers.set(groupId, groupIssuer(n));
       return groupId;
+    },
+    /**
+     * ADR-0116 §6: `productId` joins the group (if it is not a member yet) and the group offers an alias of a new level-1 topic of it, labelled with the topic's name
+     * unless `label` is given; answers the ids of the alias and of the topic.
+     */
+    groupAlias: async (groupId: string, productId: string, topicName: string, label?: string): Promise<{ aliasId: string; topicId: string }> => {
+      const joined = await testApp.get(AddProductGroupMember).execute({ actor: admin, groupId, productId });
+      if (joined.isErr() && !(joined.unwrapErr() instanceof ProductGroupMemberAlreadyExistsError)) throw joined.unwrapErr();
+      const { topicId } = expectOk(await testApp.get(AddTopic).execute({ actor: adminOf(productId), productId, name: topicName }));
+      const { aliasId } = expectOk(await testApp.get(AddGroupAlias).execute({ actor: admin, groupId, productId, topicId, ...(label === undefined ? {} : { label }) }));
+      return { aliasId, topicId };
     },
     /** The headers of a customer of a product group's widget: its `group-key` and the token the group signed. */
     groupCustomer: async (groupId: string, claims: Record<string, unknown> = {}): Promise<Headers> => {
