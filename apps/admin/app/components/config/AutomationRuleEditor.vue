@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import type { AutomationAction } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
+import { useProductAliases } from '../../composables/useProductAliases';
 import {
   AUTOMATION_EVENTS,
   TIME_RULE_STATUS_CATEGORIES,
@@ -33,6 +34,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ done: []; cancel: [] }>();
 const { t, te } = useI18n();
+// ADR-0116 §14: the alias condition offers the aliases of the product groups that point at this product.
+const { aliases } = useProductAliases(computed(() => props.productId));
 
 const cloneDraft = (draft: RuleDraft): RuleDraft => JSON.parse(JSON.stringify(draft)) as RuleDraft;
 const form = ref<RuleDraft>(cloneDraft(props.draft));
@@ -245,6 +248,7 @@ async function submit(): Promise<void> {
     <AutomationRuleConditionsEditor
       v-model="form.conditions"
       :lookup="lookup"
+      :aliases="aliases"
     />
 
     <div class="rule-editor__actions-block">

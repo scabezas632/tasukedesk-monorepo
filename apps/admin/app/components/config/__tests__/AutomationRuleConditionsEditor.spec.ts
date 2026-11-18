@@ -54,6 +54,36 @@ describe('AutomationRuleConditionsEditor', () => {
     });
   });
 
+  // ADR-0116 §14: «el ticket entró con el alias X», by id, among the aliases that point at the product, each named with its group.
+  describe('the alias condition', () => {
+    const ALIASES = [
+      { id: '00000000-0000-7000-8000-0000000000f1', label: 'Algo no funciona', groupId: 'g1', groupName: 'Portal', available: true },
+      { id: '00000000-0000-7000-8000-0000000000f2', label: 'Quiero aprender', groupId: 'g1', groupName: 'Portal', available: false },
+    ];
+    const fieldValues = (wrapper: ReturnType<typeof mount>) => wrapper.get('[data-part="condition-all-0"] select').findAll('option').map((option) => option.attributes('value'));
+
+    it('is offered only when an alias points at the product, and defaults to the first one', async () => {
+      const none = mount(AutomationRuleConditionsEditor, { props: { lookup, modelValue: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }], any: [] } } });
+      expect(fieldValues(none)).not.toContain('ALIAS');
+      const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, aliases: ALIASES, modelValue: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }], any: [] } } });
+      expect(fieldValues(wrapper)).toContain('ALIAS');
+      await wrapper.get('[data-part="condition-all-0"] select').setValue('ALIAS');
+      expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ all: [{ field: 'ALIAS', operator: 'IS', value: ALIASES[0]?.id }], any: [] });
+    });
+
+    it('names each alias with its group, marks the unavailable one, and keeps one the product no longer has', () => {
+      const gone = '00000000-0000-7000-8000-0000000000f9';
+      const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, aliases: ALIASES, modelValue: { all: [{ field: 'ALIAS', operator: 'IS_NOT', value: gone }], any: [] } } });
+      const values = wrapper.get('[data-part="condition-all-0"]').findAll('select').at(2)?.findAll('option').map((option) => option.text());
+      expect(values).toEqual([
+        es.analytics.entryFilters.aliasOption.replace('{label}', 'Algo no funciona').replace('{group}', 'Portal'),
+        es.analytics.entryFilters.aliasUnavailable.replace('{label}', 'Quiero aprender').replace('{group}', 'Portal'),
+        es.config.automations.editor.referenceMissing,
+      ]);
+      expect(fieldValues(wrapper)).toContain('ALIAS'); // held even when no alias of it is left
+    });
+  });
+
   it('offers a ticket moved from another product as an origin (ADR-0095)', async () => {
     const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, modelValue: { all: [{ field: 'ORIGIN', operator: 'IS', value: 'NEW' }], any: [] } } });
     const select = wrapper.findAll('[data-part="condition-all-0"] select').find((candidate) => candidate.find('option[value="SPLIT"]').exists());

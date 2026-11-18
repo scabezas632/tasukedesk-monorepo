@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { AutomationCondition, AutomationConditions } from '@tasuke/sdk';
+import type { AutomationCondition, AutomationConditions, ProductAlias } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import {
   CONDITION_FIELDS,
@@ -10,11 +10,13 @@ import {
   withReferenced,
   type ConditionField,
 } from '../../utils/automation-rule-condition-fields';
+import { aliasName } from '../../utils/report-entry-filters';
 import { agentMark, personMark, priorityMark, statusMark } from '../../utils/select-marks';
 import UiButton from '../ui/UiButton.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
-const props = defineProps<{ modelValue: AutomationConditions; lookup: Lookup }>();
+/** `aliases`: the aliases of the product groups that point at the product (ADR-0116 §14), the only ones an alias condition offers. */
+const props = withDefaults(defineProps<{ modelValue: AutomationConditions; lookup: Lookup; aliases?: readonly ProductAlias[] }>(), { aliases: () => [] });
 const emit = defineEmits<{ 'update:modelValue': [AutomationConditions] }>();
 const { t } = useI18n();
 
@@ -46,6 +48,10 @@ const setField = (group: 'all' | 'any', index: number, field: string): void => {
   if (next.field === 'TICKET_TAG' || next.field === 'COMPANY_TAG') {
     const tag = props.lookup.activeTags()[0];
     if (tag !== undefined) next = { ...next, value: tag.id };
+  }
+  if (next.field === 'ALIAS') {
+    const alias = props.aliases[0];
+    if (alias !== undefined) next = { ...next, value: alias.id };
   }
   if (next.field === 'STATUS') {
     const status = props.lookup.statuses().find((row) => !row.archived);
@@ -106,6 +112,9 @@ const statusOptions = computed(() =>
     .sort((a, b) => a.label.localeCompare(b.label)),
 );
 
+/** ADR-0116 §14: each alias by its label and its group, unavailable ones marked (a rule may still name one); an alias the product no longer has reads as unavailable. */
+const aliasOptions = computed(() => props.aliases.map((alias) => ({ value: alias.id, label: aliasName(alias, t) })));
+
 /** A status, topic or agent the rule still names after it was archived or deactivated stays selected with a mark (ADR-0085). */
 const held = (kind: 'status' | 'topic' | 'agent' | 'tag') => (id: string): string => referenceLabel(props.lookup, kind, id, t);
 
@@ -133,7 +142,7 @@ const rowKey = (group: 'all' | 'any', index: number): string => `${group}-${inde
         <UiSelect
           :model-value="condition.field"
           :label="t('config.automations.conditions.fieldLabel')"
-          :options="conditionFieldOptions(t)"
+          :options="conditionFieldOptions(t, aliases.length > 0 || condition.field === 'ALIAS')"
           @update:model-value="(field) => setField(group, index, field)"
         />
         <UiSelect
@@ -147,6 +156,13 @@ const rowKey = (group: 'all' | 'any', index: number): string => `${group}-${inde
           :model-value="condition.value"
           :label="t('config.automations.editor.tag')"
           :options="withReferenced(tagOptions, condition.value, held('tag'))"
+          @update:model-value="(value) => replace(group, index, { ...condition, value })"
+        />
+        <UiSelect
+          v-else-if="condition.field === 'ALIAS'"
+          :model-value="condition.value"
+          :label="t('config.automations.conditions.field.ALIAS')"
+          :options="withReferenced(aliasOptions, condition.value, () => t('config.automations.editor.referenceMissing'))"
           @update:model-value="(value) => replace(group, index, { ...condition, value })"
         />
         <UiSelect

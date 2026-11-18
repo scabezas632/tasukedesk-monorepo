@@ -147,7 +147,7 @@ export type RuleDraftValidationIssue =
   | 'condition';
 
 const conditionInvalid = (condition: AutomationCondition): boolean => {
-  if (condition.field === 'OWNER_TEAM' || condition.field === 'STATUS' || condition.field === 'TICKET_TAG' || condition.field === 'COMPANY_TAG') return condition.value === '';
+  if (condition.field === 'OWNER_TEAM' || condition.field === 'STATUS' || condition.field === 'TICKET_TAG' || condition.field === 'COMPANY_TAG' || condition.field === 'ALIAS') return condition.value === '';
   return false;
 };
 

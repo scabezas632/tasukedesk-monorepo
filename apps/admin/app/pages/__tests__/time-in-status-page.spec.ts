@@ -20,7 +20,9 @@ const SETTINGS = { minimumRole: 'SUPERVISOR' };
 const SETTINGS_URL = `/api/products/${PRODUCT}/time-in-status-report`;
 const METRICS_PATH = `/api/products/${PRODUCT}/time-in-status-metrics`;
 const DIRECTORY = { defaultNewStatusId: '', statuses: [{ id: ANALYSIS, name: 'En análisis', category: 'OPEN', archived: false }], topics: [], teams: [], agents: [], companies: [] };
-const answer = (url: string): unknown => (url === SETTINGS_URL ? SETTINGS : METRICS);
+const ALIASES_URL = `/api/products/${PRODUCT}/aliases`;
+const ALIASES = { items: [{ id: '00000000-0000-7000-8000-0000000000f1', label: 'Algo no funciona', groupId: '00000000-0000-7000-8000-0000000000e1', groupName: 'Portal', available: true }] };
+const answer = (url: string): unknown => (url === ALIASES_URL ? ALIASES : url === SETTINGS_URL ? SETTINGS : METRICS);
 const problem = (data: unknown) => Object.assign(new Error('refused'), { data: { data } });
 let api: Mock<(url: string) => Promise<unknown>>;
 let role: 'PRODUCT_ADMIN' | 'SUPERVISOR' | 'AGENT' | 'NONE';
@@ -81,6 +83,20 @@ const query = (from: Date, to: Date) => `?${new URLSearchParams({ from: from.toI
 const reject = (error: Error) => api.mockImplementation((url: string) => (url === SETTINGS_URL ? Promise.resolve(SETTINGS) : Promise.reject(error)));
 
 describe('the «Tiempo en estado» page of a product', () => {
+  // ADR-0116 §15: the report keeps only the tickets of a group or of an alias, chosen among the aliases that point at the product.
+  it('filters the report by the group and the alias chosen', async () => {
+    const wrapper = page();
+    await flushPromises();
+    const [alias] = ALIASES.items;
+    await wrapper.get('#time-in-status-filter-group').setValue(alias?.groupId);
+    await flushPromises();
+    expect(metricsUrls().at(-1)).toBe(`${METRICS_PATH}${query(new Date(2026, 8, 29), new Date(2026, 9, 29))}&groupId=${alias?.groupId}`);
+    await wrapper.get('#time-in-status-filter-alias').setValue(alias?.id);
+    await flushPromises();
+    expect(metricsUrls().at(-1)).toBe(`${METRICS_PATH}${query(new Date(2026, 8, 29), new Date(2026, 9, 29))}&groupId=${alias?.groupId}&aliasId=${alias?.id}`);
+    wrapper.unmount();
+  });
+
   it('reads the last 30 days by default, from local midnight to the midnight after today, and shows the time by category with the names of the catalog', async () => {
     const wrapper = page();
     await flushPromises();

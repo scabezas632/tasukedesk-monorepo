@@ -188,7 +188,7 @@ const askSplit = (messageId: string): void => {
   confirmingSplit.value = true;
   // Another product is the owner help desk's choice (ADR-0095 section 10); anyone else who may split has the split of always only.
   const current = ticket.value;
-  if (splitToOtherProduct.value && current !== undefined) void splitDestinations.read(current.productId);
+  if (splitToOtherProduct.value && current !== undefined) void splitDestinations.read(current.productId, current.groupId ?? null); // ADR-0116 §13: within its group
 };
 
 /**
@@ -394,7 +394,7 @@ function openMove(): void {
   if (current === undefined) return;
   moveRefusal.value = undefined;
   moving.value = true;
-  void moveDestinations.read(current.productId);
+  void moveDestinations.read(current.productId, current.groupId ?? null); // ADR-0116 §13: a ticket of a group moves within it
 }
 async function moveTicket(request: MoveTicketToProductRequest): Promise<void> {
   const forTicket = props.ticketId;
@@ -1000,7 +1000,8 @@ const onTouchEnd = (event: TouchEvent): void => {
         :busy="store.state.busy"
         :refusal="moveRefusal"
         @submit="moveTicket"
-        @retry="moveDestinations.read(ticket.productId)"
+        :group-restricted="(ticket.groupId ?? null) !== null"
+        @retry="moveDestinations.read(ticket.productId, ticket.groupId ?? null)"
         @close="moving = false"
       />
       <TopicDialog
@@ -1060,7 +1061,8 @@ const onTouchEnd = (event: TouchEvent): void => {
         :busy="store.state.busy"
         :refusal="splitRefusal"
         @submit="confirmSplit"
-        @retry="splitDestinations.read(ticket.productId)"
+        :group-restricted="(ticket.groupId ?? null) !== null"
+        @retry="splitDestinations.read(ticket.productId, ticket.groupId ?? null)"
         @close="closeSplit"
       />
     </template>

@@ -26,6 +26,7 @@ interface Call {
   readonly url: string;
   readonly method: string;
   readonly body?: unknown;
+  readonly query?: unknown;
 }
 
 let calls: Call[];
@@ -70,8 +71,8 @@ function installApi(): void {
   origin = null;
   openOnServer = undefined;
   const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }), tk7: ticket({ id: 'tk7', number: 'IBU-7', messages: [...ticket().messages, scheduledReply] }), tk8: ticket({ id: 'tk8', number: 'IBU-8', reviewAutomationRules: true }), tk9: ticket({ id: 'tk9', number: 'IBU-9', productAccess: true, statusCategory: 'CLOSED', tagIds: ['tg-churn'] }), tk0: ticket({ id: 'tk0', number: 'IBU-10', mailboxReadOnly: true }) };
-  const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
-    calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }) });
+  const api = vi.fn((url: string, options?: { method?: string; body?: unknown; query?: unknown }) => {
+    calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }), ...(options?.query === undefined ? {} : { query: options.query }) });
     if (url.endsWith('/customer-open-tickets')) {
       const held = heldCounts.shift();
       if (held !== undefined) return held;
@@ -1585,6 +1586,25 @@ describe('moving the ticket to another product', () => {
     wrapper.unmount();
   });
 
+  // ADR-0116 §13: a ticket that entered through a portal may only go to the products of that portal, and the dialog says so.
+  it('asks only for the products of the portal the ticket entered through and says so, and asks for every product otherwise', async () => {
+    changedOnServer = { tk1: { groupId: 'g1', aliasLabel: 'Algo no funciona' } };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await openMove(wrapper);
+    expect(calls.filter((call) => call.url === '/api/ticket-move-targets')).toEqual([{ url: '/api/ticket-move-targets', method: 'GET', query: { groupId: 'g1' } }]);
+    expect(wrapper.get('[data-part="move-group-note"]').text()).toBe(es.tickets.move.groupNote);
+    wrapper.unmount();
+    changedOnServer = {};
+    calls = [];
+    const plain = mountDetail('tk2');
+    await flushPromises();
+    await openMove(plain);
+    expect(calls.filter((call) => call.url === '/api/ticket-move-targets')).toEqual([{ url: '/api/ticket-move-targets', method: 'GET' }]);
+    expect(plain.find('[data-part="move-group-note"]').exists()).toBe(false);
+    plain.unmount();
+  });
+
   it('is not offered on a ticket that is already solved', async () => {
     changedOnServer = { tk1: { statusCategory: 'SOLVED' } };
     const wrapper = mountDetail('tk1');
@@ -1658,6 +1678,16 @@ describe('splitting a message into another product', () => {
     expect((wrapper.get('select#split-product').element as HTMLSelectElement).value).toBe('p2');
     expect(reasonField().value).toBe('Es de Agenda');
     expect(toasts.value.filter((toast) => toast.kind === 'error')).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it('offers only the products of the portal the ticket entered through, and says so (ADR-0116 §13)', async () => {
+    changedOnServer = { tk1: { groupId: 'g1', aliasLabel: 'Algo no funciona' } };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await openSplit(wrapper);
+    expect(calls.filter((call) => call.url === '/api/ticket-move-targets').map((call) => call.query)).toEqual([{ groupId: 'g1' }]);
+    expect(wrapper.get('[data-part="split-group-note"]').text()).toBe(es.tickets.move.groupNote);
     wrapper.unmount();
   });
 

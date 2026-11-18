@@ -452,6 +452,7 @@
       "openContactOf": "Abrir la ficha de {name}",
       "openCompanyOf": "Abrir la empresa {name}",
       "topic": "Tema",
+      "alias": "Alias",
       "team": "Equipo",
       "assignee": "Asignado a",
       "back": "Volver a la bandeja",
@@ -1210,6 +1211,7 @@
       "warning": "Este ticket se descartará y se abrirá otro, con un número nuevo, en el producto que elijas. La conversación con el cliente sigue en el ticket nuevo, y es posible que no puedas abrirlo si no tienes un rol en ese producto.",
       "loading": "Cargando productos…",
       "noDestinations": "No hay otro producto al que puedas mover este ticket.",
+      "groupNote": "Este ticket entró por un portal y solo puede ir a los productos de ese portal. Para otro producto, abre una solicitud interna.",
       "product": "Producto destino",
       "chooseProduct": "Selecciona un producto",
       "topic": "Tema en el producto destino",
@@ -2506,7 +2508,8 @@
           "STATUS_CATEGORY": "Categoría de estado",
           "STATUS": "Estado",
           "TICKET_TAG": "Etiqueta del ticket",
-          "COMPANY_TAG": "Etiqueta de la empresa"
+          "COMPANY_TAG": "Etiqueta de la empresa",
+          "ALIAS": "Alias"
         },
         "origin": {
           "NEW": "Solicitud nueva",
@@ -5510,6 +5513,15 @@
     }
   },
   "analytics": {
+    "entryFilters": {
+      "label": "Grupo y alias",
+      "group": "Grupo",
+      "alias": "Alias",
+      "allGroups": "Todos los grupos",
+      "allAliases": "Todos los alias",
+      "aliasOption": "{label} · {group}",
+      "aliasUnavailable": "{label} · {group} (no disponible)"
+    },
     "timeInStatus": {
       "title": "Tiempo en cada estado",
       "description": "Cuánto tiempo pasaron los tickets del producto en cada estado durante el periodo, por categoría y con el detalle por estado.",

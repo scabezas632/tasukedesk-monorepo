@@ -452,6 +452,7 @@
       "openContactOf": "Open the page of {name}",
       "openCompanyOf": "Open the company {name}",
       "topic": "Topic",
+      "alias": "Alias",
       "team": "Team",
       "assignee": "Assigned to",
       "back": "Back to the inbox",
@@ -1210,6 +1211,7 @@
       "warning": "This ticket will be discarded and another one, with a new number, will open in the product you choose. The conversation with the customer goes on in the new ticket, and you may not be able to open it if you have no role in that product.",
       "loading": "Loading products…",
       "noDestinations": "There is no other product you can move this ticket to.",
+      "groupNote": "This ticket came in through a portal and can only go to the products of that portal. For another product, open an internal request.",
       "product": "Destination product",
       "chooseProduct": "Select a product",
       "topic": "Topic in the destination product",
@@ -2506,7 +2508,8 @@
           "STATUS_CATEGORY": "Status category",
           "STATUS": "Status",
           "TICKET_TAG": "Ticket tag",
-          "COMPANY_TAG": "Company tag"
+          "COMPANY_TAG": "Company tag",
+          "ALIAS": "Alias"
         },
         "origin": {
           "NEW": "New request",
@@ -5510,6 +5513,15 @@
     }
   },
   "analytics": {
+    "entryFilters": {
+      "label": "Group and alias",
+      "group": "Group",
+      "alias": "Alias",
+      "allGroups": "All groups",
+      "allAliases": "All aliases",
+      "aliasOption": "{label} · {group}",
+      "aliasUnavailable": "{label} · {group} (unavailable)"
+    },
     "timeInStatus": {
       "title": "Time in each status",
       "description": "How long the product's tickets spent in each status during the period, by category with the detail by status.",

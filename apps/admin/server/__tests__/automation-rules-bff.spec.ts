@@ -58,6 +58,21 @@ describe('the automation rules of a product (ADR-0085)', () => {
     expect(callTo('GET', `/v1/products/${PRODUCT}/automation-rules/labels`)).toBeDefined();
   });
 
+  // ADR-0116 §14, §15: the aliases that point at the product, for the alias condition and the report filters.
+  it('reads the aliases of the product as the agent, forwards a refusal, and refuses a product that is not an id', async () => {
+    const aliases = { items: [{ id: RULE, label: 'Algo no funciona', groupId: RULE, groupName: 'Portal', available: false }] };
+    api.stub('GET', `/v1/products/${PRODUCT}/aliases`, { status: 200, body: aliases });
+    const response = await send(jar, `/api/products/${PRODUCT}/aliases`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(aliases);
+    expect(callTo('GET', `/v1/products/${PRODUCT}/aliases`)?.headers.authorization).toMatch(/^Bearer /);
+    api.stub('GET', `/v1/products/${PRODUCT}/aliases`, { status: 403, code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
+    const refused = await send(jar, `/api/products/${PRODUCT}/aliases`);
+    expect(refused.status).toBe(403);
+    expect(JSON.stringify(await refused.json())).toContain('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+    expect((await send(jar, '/api/products/not-a-uuid/aliases')).status).toBe(422);
+  });
+
   it('lists the rules in apply order', async () => {
     const list = { items: [rule], version: 2 };
     api.stub('GET', `/v1/products/${PRODUCT}/automation-rules`, { status: 200, body: list });

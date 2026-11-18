@@ -144,6 +144,7 @@ describe('a draft that names tags', () => {
   it('asks for a tag in a tag condition and in a tag action', () => {
     const draft = { ...emptyRuleDraft(), name: 'Churn' };
     expect(ruleDraftValidationIssue({ ...draft, conditions: { all: [{ field: 'COMPANY_TAG', operator: 'IS', value: '' }], any: [] } })).toBe('condition');
+    expect(ruleDraftValidationIssue({ ...draft, conditions: { all: [{ field: 'ALIAS', operator: 'IS', value: '' }], any: [] } })).toBe('condition'); // ADR-0116 §14: an alias must be chosen
     expect(ruleDraftValidationIssue({ ...draft, actions: [{ type: 'ADD_TICKET_TAG', tagId: '' }] })).toBe('tag');
     expect(ruleDraftValidationIssue({ ...draft, conditions: { all: [{ field: 'TICKET_TAG', operator: 'IS_NOT', value: 'tg' }], any: [] }, actions: [{ type: 'REMOVE_TICKET_TAG', tagId: 'tg' }] })).toBeUndefined();
   });
