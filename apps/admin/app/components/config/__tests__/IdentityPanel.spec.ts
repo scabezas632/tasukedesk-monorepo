@@ -213,3 +213,30 @@ describe('configuring it', () => {
     wrapper.unmount();
   });
 });
+
+// ADR-0116 §1: a product group has a customer identity of its own, configured with the same form and sent to the group.
+describe('the customer identity of a product group', () => {
+  function makeGroup(identity: typeof configured | null, submit: (action: ConfigAction) => Promise<ConfigOutcome> = vi.fn(() => Promise.resolve(ok))) {
+    const wrapper = mount(IdentityPanel, { props: { groupId: 'g', identity, submit }, attachTo: document.body });
+    return { wrapper, submit: submit as ReturnType<typeof vi.fn> };
+  }
+
+  it('teaches what it is for when the group verifies nobody yet', () => {
+    const { wrapper } = makeGroup(null);
+    expect(wrapper.text()).toContain(es.platform.productGroups.identity.empty.title);
+    expect(wrapper.text()).toContain(es.platform.productGroups.identity.empty.text);
+    expect(wrapper.text()).not.toContain(es.config.identity.empty.title);
+    wrapper.unmount();
+  });
+
+  it('sends what is typed as the identity of the group, never of a product', async () => {
+    const { wrapper, submit } = makeGroup(null);
+    await wrapper.get('[data-part="configure"]').trigger('click');
+    await field(wrapper, 'issuer-input').setValue('https://suite.test');
+    await field(wrapper, 'jwks-uri-input').setValue('https://suite.test/jwks');
+    await dialog(wrapper).get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({ kind: 'productGroup.identity', groupId: 'g', issuer: 'https://suite.test', jwksUri: 'https://suite.test/jwks', algorithms: ['ES256', 'RS256', 'EdDSA'], allowedOrigins: [] });
+    wrapper.unmount();
+  });
+});

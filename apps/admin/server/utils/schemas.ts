@@ -386,6 +386,10 @@ export const MAX_UPLOAD_REQUEST_BYTES = 11 * 1024 * 1024;
 export const splitParams = z.object({ id: uuid, messageId: uuid });
 export const replyParams = splitParams;
 export const productParams = z.object({ productId: uuid });
+/** ADR-0116: a product group of the organization, and one product of it. Whether the group and the product exist, and who may change them, are the API's. */
+export const productGroupParams = z.object({ groupId: uuid });
+export const productGroupMemberParams = z.object({ groupId: uuid, productId: uuid });
+export const productGroupMemberBody = z.object({ productId: uuid }).strict();
 /** ADR-0107 §15: one colour of a theme of the widget, `#rrggbb` in either case (the API stores it in lower case). */
 const widgetColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const widgetColors = z
