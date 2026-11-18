@@ -12,15 +12,58 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
-## Sin publicar
+## 0.11.0 — 2026-11-18
 
-Lo que ya está en `main` y saldrá en la próxima versión. Al publicarla, esta sección toma su número y su fecha.
+Publicada desde la etiqueta `v0.11.0` (commit `[COMMIT]`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+Cada ticket muestra cuánto tiempo pasó en cada estado, y cada producto tiene un informe de ese tiempo. El administrador
+de la organización desactiva, reactiva y elimina productos sin tickets, y el de un producto elimina temas sin tickets.
+Varios productos pueden mostrarse al cliente como un solo widget (grupos de productos). Una migración por organización,
+sin variables nuevas y sin cambios en el chart; en Kubernetes se actualiza sin que convivan las dos versiones.
 
 ### Qué trae
 
+- **Tiempo en cada estado** ([ADR-0114](adr/0114-tiempo-en-cada-estado.md)):
+  - en el ticket, la sección «Tiempo en cada estado» muestra el recorrido de estados en orden y el total por estado, en
+    tiempo real y en horas hábiles (con el calendario actual del producto). Un ticket movido muestra aparte el tiempo
+    de su ticket de origen, sin sumarlo. La ve quien puede leer el ticket;
+  - en la sección nueva «Informes» del producto, la página «Tiempo en estado»: para un periodo de 1 a 366 días, el
+    tiempo total, los tickets y el promedio por ticket de cada categoría, con el detalle de sus estados. Un periodo con
+    más de 4 000 tickets pide uno más corto (`TIME_IN_STATUS_PERIOD_TOO_LARGE`). Se filtra por grupo y por alias;
+  - el administrador del producto elige en esa página quién ve el informe: todos los agentes del producto,
+    supervisores y administradores, o solo administradores (lo predeterminado). Es un ajuste aparte del informe de
+    satisfacción;
+  - no se cuenta el tiempo en triage, en descartado ni en `CLOSED`, ni el de los tickets importados;
+  - **API:** `GET /v1/tickets/{ticketId}/time-in-status`, `GET /v1/products/{productId}/time-in-status-metrics` y
+    `GET`/`PUT /v1/products/{productId}/time-in-status-report`; el SDK los incluye. Evento nuevo:
+    `products.time-in-status-report-configured`.
+- **Desactivar, reactivar y eliminar productos; eliminar temas**
+  ([ADR-0115](adr/0115-eliminar-productos-y-temas-sin-tickets.md)):
+  - en «Organización › Productos», el administrador de la organización desactiva y reactiva un producto. Un producto
+    inactivo no abre tickets por ningún canal, no autentica a sus clientes (su widget deja de funcionar) ni recibe
+    solicitudes internas; sus tickets siguen y sus agentes los cierran. El panel lo marca «Inactivo» y lo quita de los
+    selectores para crear, no de los filtros ni de los informes. Reactivarlo devuelve todo, con la misma configuración;
+  - un producto inactivo sin tickets ni derivaciones se elimina para siempre, con lo que solo existe por él (equipos,
+    estados, temas, etiquetas, flujos, SLA, reglas, respuestas rápidas, casillas, claves de servicio, logos y firmas).
+    El diálogo dice qué se elimina y pide escribir el nombre del producto. La auditoría se conserva. Un contacto solo se
+    elimina si nadie más lo conoce y no tiene tickets; si no, se conserva y se desvincula del producto;
+  - el administrador de un producto elimina un tema, activo o archivado, sin tickets ni subtemas. Sale de las respuestas
+    rápidas, de las reglas (que se pausan) y de los temas excluidos de la encuesta, y los alias de grupos que apuntan a
+    él se borran. El diálogo lo lista antes;
+  - el correo para un producto inactivo, nuevo o en respuesta a uno de sus tickets, va a triage como un ticket nuevo,
+    sin acuse de recibo. Si era la respuesta a un ticket, el ticket de triage lo enlaza: «Respuesta a IBU-1042», con
+    origen `INACTIVE_PRODUCT_REPLY`. El ticket original no recibe nada;
+  - **API:** `POST /v1/products/{productId}/deactivate` y `.../reactivate`, `DELETE /v1/products/{productId}`,
+    `GET /v1/products/{productId}/usages`, `DELETE /v1/topics/{topicId}` y `GET /v1/topics/{topicId}/usages`; el SDK
+    los incluye. Eventos nuevos: `products.product-deactivated`, `products.product-reactivated`,
+    `products.product-deleted` y `products.topic-deleted`.
 - **Grupos de productos en el widget** ([ADR-0116](adr/0116-grupos-de-productos-en-el-widget.md)). El administrador de
   la organización crea, en «Organización › Grupos», grupos de varios productos que el cliente ve como **un solo**
   widget:
+  - la página de un grupo tiene su nombre, «Renombrar» y «Eliminar grupo», y tres pestañas: «Alias y productos» (los
+    productos del grupo y sus alias), «Identidad de clientes» (la identidad del grupo y su clave de grupo, para copiar;
+    la pestaña dice «Sin configurar» mientras el grupo no verifica clientes) y «Apariencia del widget»;
   - cada grupo tiene su propia identidad de clientes (emisor, claves y orígenes permitidos) y su propia apariencia del
     widget, con logos, que hereda la de la organización;
   - el cliente nunca ve los productos: elige un **alias** (una etiqueta que apunta a un producto del grupo y a un tema
@@ -37,29 +80,73 @@ Lo que ya está en `main` y saldrá en la próxima versión. Al publicarla, esta
 - **API:** las rutas `/v1/product-groups/**` (solo el administrador de la organización), `GET /v1/me/aliases`,
   `GET /v1/products/{id}/aliases`, la cabecera `group-key` en las rutas del cliente, el `aliasId` de `POST /v1/tickets`,
   `groupId` en `GET /v1/ticket-move-targets` y `groupId` y `aliasId` en los informes. El SDK los incluye (`groupKey` en
-  `createClient`).
+  `createClient`). Eventos nuevos: `products.product-group-*` y `contacts.contact-group-identity-linked`.
 
-### Actualizar
+### Cambios que rompen
+
+- **Cambios en `/v1` pendientes de aceptación.** `pnpm check:openapi-compat` contra `v0.10.0` da 6 errores y 1
+  aviso, todos valores nuevos en respuestas. Durante `0.x` solo el dueño del producto puede aceptarlos (ADR-0016); al
+  hacerlo se listan en `.github/oasdiff/accepted-breaks-v0.10.0.txt`. Un cliente tiene que tolerar valores que no
+  conoce:
+  - **`GET /v1/me`** puede responder el esquema nuevo `GroupContactMe` (un cliente que entró por un grupo).
+  - **Las reglas de automatización** pueden traer la condición nueva de alias en `conditions.all` y `conditions.any`,
+    en `GET /v1/products/{productId}/automation-rules` y `.../automation-rules/{ruleId}`.
+  - **El origen `INACTIVE_PRODUCT_REPLY`** puede llegar en `originKind` de `GET /v1/tickets/{id}/activity` (error) y en
+    `origin.kind` de `GET /v1/tickets/{id}` (aviso).
+- **Despliegue sin convivencia de versiones:** ver «Actualizar desde 0.10.0».
+
+### Actualizar desde 0.10.0
 
 Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
 [Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas y sin cambios en el
-chart.
+chart. Respaldar antes.
 
-- **Sin migración de datos.** Los cambios de esquema son hacia adelante y no tocan lo que ya existe:
-  - una colección nueva, `product_groups`, en cada base de organización y en el directorio global;
-  - campos opcionales nuevos: `groupId`, `aliasId` y `aliasLabel` en los tickets, `groupId` en los adjuntos,
-    `groupIdentities` en los contactos y `ownerKind`/`groupId` en los emisores del directorio (`customer_issuers`). Un
-    documento sin ellos se lee como hasta hoy (sin grupo);
-  - índices nuevos que la API crea al arrancar: en los tickets, `{ tenantId, contactId, createdAt: -1, _id: -1 }`
-    («Mis consultas» de un grupo); en los contactos, uno único parcial por `{ tenantId, groupIdentities.groupId,
-    groupIdentities.externalUserId }`. En una base con muchos tickets, el primero puede tardar unos minutos en
-    construirse.
-- **Despliegue:** los eventos nuevos (`products.product-group-*`, `contacts.contact-group-identity-linked`) solo nacen
-  cuando alguien usa los grupos. Para no dejarlos en `failed` en una réplica de la versión anterior, conviene no crear
-  grupos hasta que todas las réplicas corran la nueva.
-- **Volver atrás:** no hay migración que impida arrancar la versión anterior. Los tickets abiertos por un grupo siguen
-  en su producto, pero el widget de un grupo deja de funcionar (la versión anterior no conoce `group-key`) hasta volver
-  a actualizar.
+- **Una migración,** hacia adelante e idempotente, en cada base de organización:
+  `2026-11-16-001-ticket-status-facts-backfill` llena la colección nueva `ticket_status_facts` (el tiempo en cada
+  estado) con los tickets que ya existían. Recorre los tickets de a 500 y, por cada tanda, lee del outbox sus eventos
+  de estado (abierto, en triage, cambio de estado, reabierto, descartado, restaurado e importado); guarda solo
+  identificadores, estados e instantes. Un ticket sin eventos de estado no recibe fila. Repetirla no cambia el
+  resultado: cada marca se guarda una sola vez por versión del ticket, y los eventos que llegan después convergen en
+  las mismas filas. No se midió cuánto tarda; crece con la cantidad de tickets y de sus eventos de estado, y no escribe
+  progreso. En Kubernetes la corre el Job `pre-upgrade`: en una base grande, comprobar que cabe en
+  `migrations.activeDeadlineSeconds` (15 minutos por defecto). Si el Job se corta, repetir el `helm upgrade` retoma sin
+  duplicar. Con `MIGRATIONS_AUTO_RUN=true` (lo predeterminado en Compose) la API la aplica al arrancar; con `false`,
+  correr `migrate` primero. Hasta que termina, un ticket dice que su tiempo en cada estado aún no está disponible.
+- **Colecciones e índices nuevos, que la API crea al arrancar:** `ticket_status_facts` en cada base de organización
+  (con un índice por `{ tenantId, productId, measuredFrom }`); `product_groups` en cada base de organización y en el
+  directorio global; en las derivaciones, `{ tenantId, legs.teamId }`; en los tickets, `{ tenantId, contactId, createdAt: -1, _id: -1 }`
+  («Mis consultas» de un grupo); en los contactos, uno único parcial por `{ tenantId, groupIdentities.groupId,
+  groupIdentities.externalUserId }`. En una base con muchos tickets, el de los tickets puede tardar unos minutos en
+  construirse. Los campos nuevos de ADR-0116 (`groupId`, `aliasId` y `aliasLabel` en los tickets, `groupId` en los
+  adjuntos, `groupIdentities` en los contactos, `ownerKind`/`groupId` en `customer_issuers`) son opcionales: un
+  documento sin ellos se lee como hasta hoy.
+- **Kubernetes: actualizar la API sin que convivan las dos versiones,** con los pasos de
+  [«Actualizar desde 0.8.2»](#actualizar-desde-082): escalar la API a cero
+  (`kubectl scale deployment -n tasuke -l app.kubernetes.io/component=api --replicas=0`) y luego `helm upgrade` con
+  `--set api.strategy.type=Recreate --set api.strategy.rollingUpdate=null`. Una réplica de 0.10.0 no conoce los eventos
+  nuevos (`products.time-in-status-report-configured`, `products.product-deactivated`, `products.product-reactivated`,
+  `products.product-deleted`, `products.topic-deleted`, `products.product-group-*`,
+  `contacts.contact-group-identity-linked`) y los deja en `failed`. Después, comprobar que `tasuke_outbox_failed_events`
+  y `tasuke_scheduler_failed_tasks` no subieron.
+- **Desde 0.9.1 o antes:** vale además lo de [«Actualizar desde 0.9.1»](#actualizar-desde-091).
+- **Volver a 0.10.0:** por la migración, 0.10.0 se niega a arrancar (`MigrationDowngradeError`); lo indicado es
+  restaurar el respaldo. Estas notas no afirman que 0.10.0 lea bien los datos nuevos, así que no usar
+  `MIGRATIONS_ALLOW_DOWNGRADE=true`. Después de volver, el widget de un grupo deja de funcionar (0.10.0 no conoce
+  `group-key`) y los productos eliminados no vuelven.
+
+### Limitaciones conocidas (0.11.0)
+
+- La página de un grupo muestra su clave de grupo, pero no el código para insertar su widget: el panel no conoce la
+  dirección de la API. El código está en el [README del widget](../packages/widget/README.md#embedding).
+- El tiempo en cada estado de los tickets anteriores depende de que el outbox conserve sus eventos (hoy no se purga;
+  [ADR-0114](adr/0114-tiempo-en-cada-estado.md) §8). Un cambio del calendario del producto cambia las horas hábiles
+  de periodos pasados.
+- Un ticket que recibe un tema en el mismo instante en que ese tema se elimina puede quedarse con el tema eliminado.
+- Las tareas programadas de un producto que no guardan el producto no se borran al eliminarlo; cuando llega su hora,
+  no encuentran nada que hacer.
+- Siguen las [limitaciones de 0.10.0](#limitaciones-conocidas-0100).
+
+## 0.10.0 — 2026-11-15
 
 La API sirve el archivo del widget: un producto lo carga desde el mismo origen que ya pone en `api-url`, siempre de la
 versión que corre, en vez de construirlo y alojarlo por su cuenta. La mesa de ayuda mueve un ticket que llegó al
