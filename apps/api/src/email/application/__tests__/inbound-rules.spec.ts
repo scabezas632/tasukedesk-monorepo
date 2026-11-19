@@ -5,7 +5,7 @@ import { cleanEmailSubject, ignoreReasonOf, numbersInReferences, organizationalD
 const parsed = (overrides: Partial<ParsedEmail> = {}): ParsedEmail => ({
   messageId: 'a@example.org', inReplyTo: [], references: [], from: { address: 'jane@example.org', name: 'Jane' }, to: [], cc: [], subject: 'Hola', autoSubmitted: null, precedence: null,
   deliveryReport: false, authenticationResults: [], text: 'Hi', html: null, quoteStart: null, attachments: [],
-  signatureStart: null, signatureSource: null, inlineImages: [], cleaning: { links: 0, phones: 0, images: 0 }, ...overrides,
+  signatureStart: null, signatureSource: null, inlineImages: [], links: [], cleaning: { links: 0, phones: 0, images: 0 }, ...overrides,
 });
 
 describe('the filter of automatic mail (ADR-0024 §1, ADR-0048 §2, §5)', () => {

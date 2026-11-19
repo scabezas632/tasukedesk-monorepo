@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findSignature, heuristicSignatureStart, processImageMarkers, quoteStartOf, removeRepeatedLinks, repeatedLinkKind } from '../inbound-body.js';
+import { findSignature, heuristicSignatureStart, linkMarksOf, processImageMarkers, quoteStartOf, removeRepeatedLinks, repeatedLinkKind } from '../inbound-body.js';
 
 describe('removeRepeatedLinks (ADR-0073 §1)', () => {
   it.each([
@@ -240,5 +240,55 @@ describe('processImageMarkers (ADR-0073 §1)', () => {
     const result = processImageMarkers(text, { signatureStart: text.indexOf('Jane'), images: [] });
     expect(result.text).toBe(text);
     expect(result.removed).toBe(0);
+  });
+});
+
+describe('linkMarksOf (ADR-0108 §4)', () => {
+  const URL_A = 'https://x.example/a?b=1';
+  const markOf = (text: string, label: string, href: string, from = 0) => {
+    const start = text.indexOf(`${label} `, from);
+    const hiddenStart = start + label.length;
+    const hiddenEnd = text.indexOf(href, hiddenStart) + href.length + 1;
+    return { start, length: label.length, hiddenStart, hiddenLength: hiddenEnd - hiddenStart, href };
+  };
+
+  it('marks a `text <url>` whose text and address are those of a link of the HTML', () => {
+    const text = `Usa el enlace de recuperación <${URL_A}> hoy.`;
+    expect(linkMarksOf(text, [{ text: 'enlace de recuperación', href: URL_A }])).toEqual([markOf(text, 'enlace de recuperación', URL_A)]);
+  });
+
+  it('marks the `text [url]` that html-to-text writes for HTML-only mail', () => {
+    const text = `Hola aquí [${URL_A}]`;
+    expect(linkMarksOf(text, [{ text: 'aquí', href: URL_A }])).toEqual([{ start: 5, length: 4, hiddenStart: 9, hiddenLength: URL_A.length + 3, href: URL_A }]);
+  });
+
+  it('marks every link, the same one more than once too', () => {
+    const text = `Ver uno <${URL_A}> y dos <https://x.example/b>, de nuevo uno <${URL_A}>.`;
+    const anchors = [{ text: 'uno', href: URL_A }, { text: 'dos', href: 'https://x.example/b' }];
+    const second = text.indexOf('uno', 10);
+    expect(linkMarksOf(text, anchors)).toEqual([markOf(text, 'uno', URL_A), markOf(text, 'dos', 'https://x.example/b'), markOf(text, 'uno', URL_A, second)]);
+  });
+
+  it('matches the text with its whitespace collapsed, and measures the run of spaces as written', () => {
+    const text = `Usa el enlace  de\u00a0recuperación\t<${URL_A}>`;
+    expect(linkMarksOf(text, [{ text: 'enlace de recuperación', href: URL_A }])).toEqual([{ start: 7, length: 23, hiddenStart: 30, hiddenLength: URL_A.length + 3, href: URL_A }]);
+  });
+
+  it.each([
+    ['the text differs', `Usa el enlace de pago <${URL_A}>`, [{ text: 'enlace de recuperación', href: URL_A }]],
+    ['the address differs', `Usa el enlace de recuperación <${URL_A}>`, [{ text: 'enlace de recuperación', href: 'https://x.example/a?b=2' }]],
+    ['the address differs only in a trailing slash', 'Ver la ayuda <https://x.example/>', [{ text: 'la ayuda', href: 'https://x.example' }]],
+    ['the text is a word cut in half', `Usa el enlace <${URL_A}>`, [{ text: 'lace', href: URL_A }]],
+    ['the text starts on an earlier line', `Usa el enlace de\nrecuperación <${URL_A}>`, [{ text: 'enlace de recuperación', href: URL_A }]],
+    ['two links of that address have texts that both fit', `Haz clic aquí <${URL_A}>`, [{ text: 'aquí', href: URL_A }, { text: 'clic aquí', href: URL_A }]],
+    ['the address is not a web one', 'Escribe a Jane <mailto:jane@acme.example>', [{ text: 'Jane', href: 'mailto:jane@acme.example' }]],
+    ['the HTML has no links', `Usa el enlace <${URL_A}>`, []],
+  ])('marks nothing when %s', (_case, text, anchors) => {
+    expect(linkMarksOf(text, anchors)).toEqual([]);
+  });
+
+  it('marks one of two links of the same address whose texts agree on the same span', () => {
+    const text = `Haz clic aquí <${URL_A}>`;
+    expect(linkMarksOf(text, [{ text: 'aquí', href: URL_A }, { text: 'aquí', href: URL_A }])).toEqual([markOf(text, 'aquí', URL_A)]);
   });
 });

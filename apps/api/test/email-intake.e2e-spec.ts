@@ -97,6 +97,20 @@ describe('email through the app: inbound mail', () => {
     expect(body).not.toContain('[image: Banner]'); // a remote image of the signature is never downloaded: its marker is removed
   });
 
+  it('records where each link of a Gmail e-mail stands when its text/plain and HTML parts agree, the URL kept in the body (ADR-0108 §4)', async () => {
+    const raw = new TextDecoder().decode(gmailMail()).replace('To: soporte@help.example', `To: ${SUPPORT}\r\nMessage-ID: <linked@acme.example>`);
+    google.deliver(SUPPORT, raw);
+    await poll();
+    const ticketId = fromBinary((await tickets())[0]?._id as never);
+    type View = { messages: Array<{ body: string; links: Array<{ start: number; length: number; hiddenStart: number; hiddenLength: number; href: string }> }> };
+    const view = (await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body as View;
+    const [message] = view.messages;
+    const body = message?.body ?? '';
+    const start = body.indexOf('Pedro <https://acme.example/pedro>');
+    expect(start).toBeGreaterThan(0);
+    expect(message?.links).toEqual([{ start, length: 5, hiddenStart: start + 5, hiddenLength: ' <https://acme.example/pedro>'.length, href: 'https://acme.example/pedro' }]);
+  });
+
   it('threads an answer back by In-Reply-To and by the subaddress, and opens a new ticket for an unauthenticated non-participant', async () => {
     google.deliver(SUPPORT, mail(['From: jane@example.org', `To: ${SUPPORT}`, 'Subject: Mi pedido', 'Message-ID: <first@example.org>']));
     await poll();

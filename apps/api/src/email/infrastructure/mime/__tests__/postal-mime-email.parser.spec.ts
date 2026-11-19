@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PostalMimeEmailParser } from '../postal-mime-email.parser.js';
-import { appleMail, gmailHtmlOnlyMail, gmailMail, outlookMail, plainMail } from './fixtures/synthetic-mail.js';
+import { alternativeMail, appleMail, gmailHtmlOnlyMail, gmailMail, outlookMail, plainMail } from './fixtures/synthetic-mail.js';
 
 const parser = new PostalMimeEmailParser();
 const bytes = (lines: readonly string[]): Uint8Array => new TextEncoder().encode(lines.join('\r\n'));
@@ -173,5 +173,92 @@ describe('PostalMimeEmailParser: cleaning and signature (ADR-0073 §1, §2)', ()
   it('leaves a message without signature alone', async () => {
     const parsed = await parser.parse(plainMail(['Hola.', '', 'El error aparece en https://app.acme.example/reports cuando filtro por fecha y luego la página queda en blanco.']));
     expect(parsed).toMatchObject({ signatureStart: null, signatureSource: null, cleaning: { links: 0, phones: 0, images: 0 } });
+  });
+});
+
+describe('PostalMimeEmailParser: link marks (ADR-0108 §4)', () => {
+  const URL_A = 'https://x.example/a?b=1';
+  const RECOVERY = `Hola, usa el enlace de recuperación <${URL_A}> para entrar.`;
+  const RECOVERY_HTML = `<div dir="ltr">Hola, usa el <a href="${URL_A}">enlace de recuperación</a> para entrar.</div>`;
+  /** The mark of `label` followed by ` <href>` (or ` [href]`) in `text`, from its first occurrence after `from`. */
+  const markOf = (text: string, label: string, href: string, from = 0) => {
+    const start = text.indexOf(label, from);
+    const hiddenStart = start + label.length;
+    return { start, length: label.length, hiddenStart, hiddenLength: text.indexOf(href, hiddenStart) + href.length + 1 - hiddenStart, href };
+  };
+  /** What the panel would show: every marked text without its address. */
+  const shown = (text: string, links: ReadonlyArray<{ hiddenStart: number; hiddenLength: number }>): string =>
+    [...links].reverse().reduce((out, link) => out.slice(0, link.hiddenStart) + out.slice(link.hiddenStart + link.hiddenLength), text);
+
+  it('marks a link whose text/plain `text <url>` agrees with the `<a href>` of the HTML', async () => {
+    const parsed = await parser.parse(alternativeMail([RECOVERY], RECOVERY_HTML));
+    expect(parsed.text).toBe(RECOVERY);
+    expect(parsed.links).toEqual([markOf(parsed.text, 'enlace de recuperación', URL_A)]);
+    expect(shown(parsed.text, parsed.links)).toBe('Hola, usa el enlace de recuperación para entrar.');
+  });
+
+  it.each([
+    ['the text differs', `<div>Hola, usa el <a href="${URL_A}">enlace de acceso</a> para entrar.</div>`],
+    ['the address differs', '<div>Hola, usa el <a href="https://x.example/a?b=2">enlace de recuperación</a> para entrar.</div>'],
+    ['the HTML link is not a web one', '<div>Hola, usa el <a href="javascript:go()">enlace de recuperación</a> para entrar.</div>'],
+  ])('marks nothing, and keeps the URL, when %s', async (_case, html) => {
+    const parsed = await parser.parse(alternativeMail([RECOVERY], html));
+    expect(parsed.text).toBe(RECOVERY);
+    expect(parsed.links).toEqual([]);
+  });
+
+  it('marks nothing for a mailto link, nor for text-only mail', async () => {
+    const mailto = await parser.parse(alternativeMail(['Escribe a Jane <mailto:jane@acme.example>'], '<div>Escribe a <a href="mailto:jane@acme.example">Jane</a></div>'));
+    expect(mailto.links).toEqual([]);
+    expect((await parser.parse(plainMail([RECOVERY]))).links).toEqual([]);
+  });
+
+  it('marks nothing for a link the cleaning already removed because its text is the URL, and marks the others', async () => {
+    const parsed = await parser.parse(gmailMail());
+    expect(parsed.text).toContain('Pueden revisar https://app.acme.example/login?');
+    expect(parsed.links).toEqual([markOf(parsed.text, 'Pedro', 'https://acme.example/pedro')]);
+  });
+
+  it('marks several links, inside the signature and the quote too, measured on the cleaned text after a removed image', async () => {
+    const lines = [
+      `Hola, usa el enlace de recuperación <${URL_A}> o la ayuda <https://x.example/help>.`,
+      '',
+      '-- ',
+      'Jane Doe',
+      '[image: Banner]',
+      'Nuestra web <https://acme.example/>',
+      '',
+      'El lun, 12 oct 2026 a las 10:00, Soporte (<soporte@help.example>) escribió:',
+      '',
+      '> Prueba el portal <https://x.example/portal>',
+    ];
+    const html =
+      `<div dir="ltr">Hola, usa el <a href="${URL_A}">enlace de recuperación</a> o <a href="https://x.example/help">la ayuda</a>.</div><div><br></div>` +
+      '<span class="gmail_signature_prefix">-- </span><br><div class="gmail_signature"><div>Jane Doe</div><div><img src="https://cdn.acme.example/banner.png" alt="Banner"></div>' +
+      '<div><a href="https://acme.example/">Nuestra web</a></div></div><br><div class="gmail_quote"><div class="gmail_attr">El lun, 12 oct 2026 a las 10:00, Soporte escribió:</div>' +
+      '<blockquote class="gmail_quote">Prueba el <a href="https://x.example/portal">portal</a></blockquote></div>';
+    const parsed = await parser.parse(alternativeMail(lines, html));
+    expect(parsed.text).not.toContain('[image: Banner]');
+    expect(parsed.signatureStart).toBe(parsed.text.indexOf('-- '));
+    expect(parsed.links).toEqual([
+      markOf(parsed.text, 'enlace de recuperación', URL_A),
+      markOf(parsed.text, 'la ayuda', 'https://x.example/help'),
+      markOf(parsed.text, 'Nuestra web', 'https://acme.example/'),
+      markOf(parsed.text, 'portal', 'https://x.example/portal', parsed.text.indexOf('> Prueba')),
+    ]);
+    expect(shown(parsed.text, parsed.links)).toContain('Hola, usa el enlace de recuperación o la ayuda.\n\n-- \nJane Doe\nNuestra web\n');
+  });
+
+  it('matches text and HTML after both are normalized to NFC', async () => {
+    const decomposed = 'recuperacio\u0301n';
+    const parsed = await parser.parse(alternativeMail([RECOVERY.replace('recuperación', decomposed)], RECOVERY_HTML.replace('recuperación', decomposed)));
+    expect(parsed.text).toBe(RECOVERY);
+    expect(parsed.links).toEqual([markOf(parsed.text, 'enlace de recuperación', URL_A)]);
+  });
+
+  it('marks the links of HTML-only mail, whose text writes them as `text [url]`', async () => {
+    const parsed = await parser.parse(gmailHtmlOnlyMail());
+    expect(parsed.links).toEqual([markOf(parsed.text, 'Pedro', 'https://acme.example/pedro')]);
+    expect(parsed.text.slice(parsed.links[0]?.hiddenStart, (parsed.links[0]?.hiddenStart ?? 0) + (parsed.links[0]?.hiddenLength ?? 0))).toBe(' [https://acme.example/pedro]');
   });
 });

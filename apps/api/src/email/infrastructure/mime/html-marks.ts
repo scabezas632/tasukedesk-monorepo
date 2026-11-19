@@ -37,3 +37,37 @@ export function cidImagesOf(html: string): Array<{ contentId: string; alt: strin
   convert(html, { wordwrap: false, formatters: { collect }, selectors: [{ selector: 'img', format: 'collect' }] });
   return images;
 }
+
+/** A web link of the HTML (ADR-0108 §4): its visible text (whitespace collapsed, NFC) and its `href` as written (entities decoded). PERSONAL DATA. */
+export interface HtmlAnchor {
+  readonly text: string;
+  readonly href: string;
+}
+
+/** What never shows as text inside a link, as `htmlToText` skips it: images and what is not content. */
+const TEXTLESS = new Set(['img', 'picture', 'svg', 'object', 'iframe', 'script', 'style', 'head']);
+type HtmlNode = { readonly type?: unknown; readonly name?: unknown; readonly data?: unknown; readonly attribs?: unknown; readonly children?: unknown };
+const attributeOf = (node: HtmlNode, name: string): string => {
+  const value: unknown = typeof node.attribs === 'object' && node.attribs !== null ? (node.attribs as Record<string, unknown>)[name] : undefined;
+  return typeof value === 'string' ? value : '';
+};
+/** The text of a node, `<br>` as a space: what a reader sees of a link. */
+function textOf(node: HtmlNode): string {
+  if (node.type === 'text') return typeof node.data === 'string' ? node.data : '';
+  if (typeof node.name === 'string' && TEXTLESS.has(node.name.toLowerCase())) return '';
+  if (node.name === 'br') return ' ';
+  return Array.isArray(node.children) ? (node.children as HtmlNode[]).map(textOf).join('') : '';
+}
+
+/** The `http`/`https` links of the HTML, in document order, each with its visible text; a link with no text is left out. Never fetches anything. */
+export function anchorsOf(html: string): HtmlAnchor[] {
+  const anchors: HtmlAnchor[] = [];
+  const collect: FormatCallback = (element) => {
+    const node = element as HtmlNode;
+    const href = attributeOf(node, 'href').trim();
+    const text = textOf(node).replace(/\s+/g, ' ').trim().normalize('NFC');
+    if (/^https?:\/\//i.test(href) && text !== '') anchors.push({ text, href });
+  };
+  convert(html, { wordwrap: false, formatters: { collect }, selectors: [{ selector: 'a', format: 'collect' }] });
+  return anchors;
+}

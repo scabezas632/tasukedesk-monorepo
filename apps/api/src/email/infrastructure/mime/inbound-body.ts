@@ -109,6 +109,55 @@ export function removeRepeatedLinks(text: string): { text: string; links: number
   return { text: pieces.join(''), links, phones };
 }
 
+/** A web link of the HTML part, as `anchorsOf` reads it: its visible text and its address. */
+export interface LinkAnchor {
+  readonly text: string;
+  readonly href: string;
+}
+
+const WEB_ADDRESS = /^https?:\/\//i;
+const WORD_CHAR = /[\p{L}\p{N}\p{M}]/u;
+
+/**
+ * Where `label` ends the text of `line` up to `end`, comparing each run of whitespace as one space: the offset it starts at, or `null`. The label must start
+ * the line or follow a character that is not part of a word, so `lace` never marks the end of `enlace`.
+ */
+function labelStart(text: string, lineStart: number, end: number, label: string): number | null {
+  let at = end;
+  for (let index = label.length - 1; index >= 0; index -= 1) {
+    const char = label[index] as string;
+    if (char === ' ') {
+      if (at <= lineStart || !/\s/.test(text[at - 1] as string)) return null;
+      while (at > lineStart && /\s/.test(text[at - 1] as string)) at -= 1;
+    } else {
+      if (at <= lineStart || text[at - 1] !== char) return null;
+      at -= 1;
+    }
+  }
+  return at > lineStart && WORD_CHAR.test(text[at - 1] as string) ? null : at;
+}
+
+/**
+ * ADR-0108 §4: the link marks of `text`. Each `text <url>` (or html-to-text's `text [url]`) with an `http`/`https` URL is marked only when a link of the HTML
+ * has exactly that address and its text is what stands right before it, on the same line (whitespace runs compared as one space); when the links of that
+ * address would mark different texts, or none fits, it is left unmarked and the panel keeps showing the URL (§6). Offsets are UTF-16 indexes into `text`.
+ */
+export function linkMarksOf(text: string, anchors: readonly LinkAnchor[]): Array<{ start: number; length: number; hiddenStart: number; hiddenLength: number; href: string }> {
+  if (anchors.length === 0) return [];
+  const marks: Array<{ start: number; length: number; hiddenStart: number; hiddenLength: number; href: string }> = [];
+  for (const match of text.matchAll(LINK)) {
+    const href = match[1] ?? match[2] ?? '';
+    if (!WEB_ADDRESS.test(href)) continue;
+    const lineStart = text.lastIndexOf('\n', match.index - 1) + 1;
+    const labels = new Set(anchors.filter((anchor) => anchor.href === href).map((anchor) => anchor.text));
+    const starts = new Set([...labels].map((label) => labelStart(text, lineStart, match.index, label)).filter((start): start is number => start !== null && start < match.index));
+    const [start] = starts;
+    if (starts.size !== 1 || start === undefined) continue;
+    marks.push({ start, length: match.index - start, hiddenStart: match.index, hiddenLength: match[0].length, href });
+  }
+  return marks;
+}
+
 const isBlank = (line: string): boolean => line.trim() === '';
 const linesOf = (text: string): Array<{ text: string; start: number }> => {
   let start = 0;

@@ -207,6 +207,7 @@ export class ProcessInboundEmail {
     const quoteStart = parsed.quoteStart !== null && parsed.quoteStart < kept ? parsed.quoteStart : null;
     const signatureStart = parsed.signatureStart !== null && parsed.signatureStart < (quoteStart ?? kept) ? parsed.signatureStart : null;
     const inlineImages = parsed.inlineImages.filter((marker) => marker.start + marker.length <= kept).map((marker) => ({ start: marker.start, length: marker.length, contentId: marker.contentId }));
+    const links = parsed.links.filter((link) => link.hiddenStart + link.hiddenLength <= kept).map(({ start, length, hiddenStart, hiddenLength, href }) => ({ start, length, hiddenStart, hiddenLength, href }));
     const derived = [
       ...(parsed.html === null ? [] : [{ filename: ORIGINAL_HTML_FILENAME, content: new TextEncoder().encode(parsed.html), derived: true, contentId: null, inline: false }]),
       ...(truncated ? [{ filename: FULL_TEXT_FILENAME, content: new TextEncoder().encode(parsed.text), derived: true, contentId: null, inline: false }] : []),
@@ -229,6 +230,7 @@ export class ProcessInboundEmail {
       quoteStart,
       signatureStart,
       inlineImages,
+      links,
       truncated,
       files: [...parsed.attachments.map((file) => ({ filename: file.filename, content: file.content, derived: false, contentId: file.contentId, inline: file.inline })), ...derived],
     };

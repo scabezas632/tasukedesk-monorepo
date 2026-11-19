@@ -1,8 +1,8 @@
 import PostalMime from 'postal-mime';
 import type { InboundEmailParser, ParsedAddress, ParsedAttachment, ParsedEmail } from '../../application/ports/inbound-email-parser.js';
 import { htmlToText } from '../../../shared/infrastructure/text/html-to-text.js';
-import { cidImagesOf, signatureHeadOf } from './html-marks.js';
-import { type CidImage, findSignature, processImageMarkers, quoteStartOf, removeRepeatedLinks } from './inbound-body.js';
+import { anchorsOf, cidImagesOf, signatureHeadOf } from './html-marks.js';
+import { type CidImage, findSignature, linkMarksOf, processImageMarkers, quoteStartOf, removeRepeatedLinks } from './inbound-body.js';
 
 const bareIds = (value: string | undefined): string[] => (value === undefined ? [] : [...value.matchAll(/<([^<>\s]+)>/g)].map((match) => match[1] ?? '').filter((id) => id !== ''));
 type RawAddress = { address?: string | undefined; name?: string | undefined; group?: ReadonlyArray<{ address?: string | undefined; name?: string | undefined }> | undefined };
@@ -51,15 +51,17 @@ export class PostalMimeEmailParser implements InboundEmailParser {
       signatureStart: body.signatureStart,
       signatureSource: body.signatureSource,
       inlineImages: body.inlineImages,
+      links: body.links,
       cleaning: body.cleaning,
     };
   }
 
   /**
    * ADR-0073 §1-2, in this order: the usual normalization (ADR-0034 §4: line ends, no NUL, NFC), the repeated links, the signature on that text (which
-   * rule 3 needs), the image markers, and last `quoteStart` and `signatureStart`, measured on exactly the text returned.
+   * rule 3 needs), the image markers, and last `quoteStart`, `signatureStart` and the link marks (ADR-0108 §4), measured on exactly the text returned. The
+   * marks cross that text with the links of the HTML, which an HTML-only body comes from too.
    */
-  private body(source: string, html: string | null, files: readonly ParsedAttachment[]): Pick<ParsedEmail, 'text' | 'quoteStart' | 'attachments' | 'signatureStart' | 'signatureSource' | 'inlineImages' | 'cleaning'> {
+  private body(source: string, html: string | null, files: readonly ParsedAttachment[]): Pick<ParsedEmail, 'text' | 'quoteStart' | 'attachments' | 'signatureStart' | 'signatureSource' | 'inlineImages' | 'links' | 'cleaning'> {
     const normalized = source.replace(/\r\n?/g, '\n').replaceAll('\u0000', '').normalize('NFC');
     const references = html === null ? [] : cidImagesOf(html);
     const head = html === null ? null : (signatureHeadOf(html)?.normalize('NFC') ?? null);
@@ -84,6 +86,7 @@ export class PostalMimeEmailParser implements InboundEmailParser {
       signatureStart: folds ? signatureStart : null,
       signatureSource: folds ? signature.source : null,
       inlineImages: markers.inlineImages.filter((marker) => marker.start + marker.length <= text.length),
+      links: html === null ? [] : linkMarksOf(text, anchorsOf(html)),
       cleaning: { links: linked.links, phones: linked.phones, images: markers.removed },
     };
   }

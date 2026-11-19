@@ -37,6 +37,8 @@ export interface ParsedEmail {
   readonly signatureSource: SignatureSource | null;
   /** The `[image: X]` markers of `text` that stand for a stored inline (`cid:`) image, in text order (ADR-0073 §1). */
   readonly inlineImages: readonly InlineImageMarker[];
+  /** ADR-0108 §4: the links of `text` whose text/plain `text <url>` agrees with an `<a href>` of the HTML, in text order. */
+  readonly links: readonly LinkMarker[];
   /** How many repeated links and phones and remote-image markers the cleaning removed (ADR-0073 §5: counters only, never the text). */
   readonly cleaning: { readonly links: number; readonly phones: number; readonly images: number };
 }
@@ -56,6 +58,18 @@ export interface InlineImageMarker {
   readonly start: number;
   readonly length: number;
   readonly contentId: string;
+}
+
+/**
+ * A link of `text` (ADR-0108 §4): `start`/`length` is its visible text, `hiddenStart`/`hiddenLength` the ` <url>` (or ` [url]`) right after it, `href` the
+ * `http`/`https` address. PERSONAL DATA: never in a log line or a metric.
+ */
+export interface LinkMarker {
+  readonly start: number;
+  readonly length: number;
+  readonly hiddenStart: number;
+  readonly hiddenLength: number;
+  readonly href: string;
 }
 
 /** Reads an e-mail from its bytes. A message that cannot be read at all throws: it is a fault of that message, which the caller logs by id and skips. */

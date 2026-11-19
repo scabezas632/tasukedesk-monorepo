@@ -50,6 +50,7 @@ const parsedOf = (overrides: Partial<ParsedEmail> = {}): ParsedEmail => ({
   signatureStart: TEXT.indexOf('-- '),
   signatureSource: 'html',
   inlineImages: [{ start: TEXT.indexOf(LOGO), length: LOGO.length, contentId: 'ii_logo01' }],
+  links: [],
   cleaning: { links: 2, phones: 1, images: 1 },
   ...overrides,
 });
@@ -128,6 +129,29 @@ describe('ProcessInboundEmail: the signature and the inline images of an e-mail 
     const [command] = received;
     expect(command?.truncated).toBe(true);
     expect(command).toMatchObject({ quoteStart: null, signatureStart: null, inlineImages: [a] });
+  });
+
+  it('hands ticketing the link marks before the cut of a long body, and drops the ones the cut leaves out or splits (ADR-0108 §4)', async () => {
+    const head = 'Usa el enlace <https://x.example/a>\n';
+    const room = MAX_BODY - '\n\n[…]'.length;
+    const split = 'ver <https://x.example/b>';
+    const text = `${head}${'x'.repeat(room - head.length - 8)}${split}${'y'.repeat(100)}\nla web <https://x.example/c>`;
+    const a = { start: 7, length: 6, hiddenStart: 13, hiddenLength: 22, href: 'https://x.example/a' };
+    const b = { start: text.indexOf(split), length: 3, hiddenStart: text.indexOf(split) + 3, hiddenLength: 22, href: 'https://x.example/b' };
+    const c = { start: text.indexOf('la web'), length: 6, hiddenStart: text.indexOf('la web') + 6, hiddenLength: 22, href: 'https://x.example/c' };
+    parsed = parsedOf({ text, quoteStart: null, signatureStart: null, inlineImages: [], links: [a, b, c] });
+    await process.execute(context, 'g1');
+    const [command] = received;
+    expect(command?.truncated).toBe(true);
+    expect(command?.links).toEqual([a]);
+  });
+
+  it('hands ticketing every link mark of a body that fits', async () => {
+    const text = 'Usa el enlace <https://x.example/a>';
+    const a = { start: 7, length: 6, hiddenStart: 13, hiddenLength: 22, href: 'https://x.example/a' };
+    parsed = parsedOf({ text, quoteStart: null, signatureStart: null, inlineImages: [], links: [a] });
+    await process.execute(context, 'g1');
+    expect(received[0]?.links).toEqual([a]);
   });
 
   it('drops a marker the cut splits, which no longer reads as the marker', async () => {
