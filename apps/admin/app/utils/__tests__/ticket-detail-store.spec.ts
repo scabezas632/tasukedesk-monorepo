@@ -594,6 +594,34 @@ describe('replying to the customer (ADR-0008)', () => {
     expect(store.state.ticket?.number).toBe('IBU-2');
     expect(calls(api, 'POST')).toEqual([]);
   });
+
+  it('never runs two quiet reads at once: a refresh asked while one is on its way waits for it', async () => {
+    const { store, api } = setup();
+    await store.open('t1');
+    const reads = (): number => api.mock.calls.filter(([url]) => url === '/api/tickets/t1').length;
+    const before = reads();
+    let release: (value: AgentTicketView) => void = () => undefined;
+    api.mockImplementationOnce(() => new Promise<AgentTicketView>((resolve) => (release = resolve)));
+    const first = store.refresh();
+    const second = store.refresh();
+    expect(reads()).toBe(before + 1);
+    release(view({ number: 'IBU-3' }));
+    await Promise.all([first, second]);
+    expect(store.state.ticket?.number).toBe('IBU-3');
+    await store.refresh();
+    expect(reads()).toBe(before + 2);
+  });
+
+  it('does not read again quietly while the ticket is still being opened', async () => {
+    const { store, api } = setup();
+    let release: (value: AgentTicketView) => void = () => undefined;
+    api.mockImplementationOnce(() => new Promise<AgentTicketView>((resolve) => (release = resolve)));
+    const opening = store.open('t1');
+    await store.refresh();
+    expect(api.mock.calls.filter(([url]) => url === '/api/tickets/t1')).toHaveLength(1);
+    release(view());
+    await opening;
+  });
 });
 
 describe('the words of a refused change', () => {

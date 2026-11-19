@@ -30,6 +30,7 @@ import { awaitsDelivery } from '../../utils/delivery';
 import { useAutomationRuleNames } from '../../composables/useAutomationRuleNames';
 import { useNow } from '../../composables/useNow';
 import { usePolling } from '../../composables/usePolling';
+import { TICKET_POLL_INTERVAL_MS, ticketPollStep } from '../../utils/ticket-polling';
 import TicketActions from './TicketActions.vue';
 import TicketFields from './TicketFields.vue';
 import TicketHeader from './TicketHeader.vue';
@@ -550,10 +551,20 @@ async function resendReply(messageId: string): Promise<void> {
   replyBusy.value = undefined;
 }
 const clock = useNow(1000);
+/** When the ticket on screen was read: any fresh copy (opened, changed, refreshed) replaces it, so a quiet ticket is read again only once it is that old. */
+let lastReadAt = Date.now();
+watch(
+  () => store.state.ticket,
+  () => (lastReadAt = Date.now()),
+);
+/** The poll of the open ticket (paused while the tab is hidden): a common reply or a reply on its way is followed closely, and a quiet ticket is read every 10 s, so new messages show up. */
 usePolling(() => {
-  if (followed.value !== undefined) void followCommonReply(followed.value);
-  else if (ticket.value !== undefined && awaitsDelivery(ticket.value.messages)) void store.refresh();
-}, 2000);
+  const current = ticket.value;
+  if (current === undefined) return;
+  const step = ticketPollStep({ following: followed.value !== undefined, awaitingDelivery: awaitsDelivery(current.messages), lastReadAt, now: Date.now() });
+  if (step === 'follow-common-reply' && followed.value !== undefined) void followCommonReply(followed.value);
+  else if (step === 'refresh') void store.refresh();
+}, TICKET_POLL_INTERVAL_MS);
 
 let swipeStart: Point | undefined;
 const onTouchStart = (event: TouchEvent): void => {
