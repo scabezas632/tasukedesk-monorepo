@@ -67,7 +67,7 @@ What the page must provide:
 
 | Element | What it is |
 |---|---|
-| `<tasuke-launcher>` | A floating pill «Ayuda» (with the count of requests waiting for the customer) that opens «Soporte» as a modal panel (about 380 px; the whole screen below 480 px): a header in the product's colours with its logo, then the home, the full list, a request, its reply view, «Nueva consulta» and its confirmation. Escape, a click outside or the close button closes it and focus returns to the pill. |
+| `<tasuke-launcher>` | A floating pill «Ayuda» (with the count of requests waiting for the customer) that opens «Soporte» as a modal panel (about 380 px by default, resizable by the customer; the whole screen below 480 px): a header in the product's colours with its logo, then the home, the full list, a request, its reply view, «Nueva consulta» and its confirmation. Escape, a click outside or the close button closes it and focus returns to the pill. |
 | `<tasuke-my-tickets>` | «Tus consultas»: the first page grouped in «Esperan tu respuesta», «En curso» and «Resueltas y cerradas», older pages below in «Consultas anteriores». With `layout="home"` (the launcher's home): a card with the request waiting for the customer and «Nueva consulta», then up to three recent requests. Reopening the launcher reads it again. |
 | `<tasuke-ticket-thread ticket-id="…">` | One request as a case: a case card (number, opening day, subject, a status block that says what is expected of the customer, the hanko seal when solved), then the messages and «Responder». In `variant="case"` the messages are cards («Tú escribiste», «Soporte respondió») and «Responder» opens a reply view; in `variant="chat"` they are bubbles with a reply box always open. Shows only what the API returns to the customer (public messages, never agent names). Each message lists its files (name and size; an expired file is named «Adjunto expirado» and offers no download), downloaded through the API with the customer's token. A reply that Support wrote with formatting (ADR-0087) is drawn with its headings, lists, quotes, code, emphasis, links (`https` and `mailto` only, in a new tab) and inline images. |
 | `<tasuke-new-ticket>` | «Nueva consulta»: an optional topic of the product (a cascade of up to three levels, any level may be chosen), an optional one-line subject and the message; once sent, a confirmation with the number, «Ver la consulta» and «Volver al inicio». |
@@ -166,6 +166,8 @@ Set them on the element or any ancestor.
 | `--tasuke-ink` | `#111827`; dark: `#e8eaf4` | Text. Muted text, lines and the ground are mixed from ink and surface. |
 | `--tasuke-surface` | `#ffffff`; dark: `#12172b` | Cards. |
 | `--tasuke-edge` | 51% ink on surface (`#868991`, 3.5:1 on white; dark: `#7f8392`, 4.7:1) | Edges of fields, selects and status labels. If you change ink or surface, set it so it keeps at least 3:1 against your surface (WCAG 1.4.11). |
+| `--tasuke-panel-width` | `23.75rem` | The width the launcher's panel opens at while the customer has not resized it. Cut to the window. |
+| `--tasuke-panel-height` | `40rem` | The height the launcher's panel opens at while the customer has not resized it. Cut to the space above the pill. |
 
 **Fonts.** By default the widget writes in Tasuke Sans: Plus Jakarta Sans (SIL OFL 1.1), weights 400 to 800, cut to Latin,
 which travels inside the bundle (about 16 KB) and is added to the page with `document.fonts.add` under the family name
@@ -173,13 +175,22 @@ which travels inside the bundle (about 16 KB) and is added to the page with `doc
 instead, inherited through the shadow root, and `--tasuke-font` names any face the page already loads. The kanji of the solved
 seal is one character of Klee One (SIL OFL 1.1), added the same way as `Tasuke Seal`.
 
+**Panel size** (ADR-0117). The customer resizes the launcher's panel by dragging the `resize-handle` at its top-left corner
+(the panel is anchored bottom-right, so it grows up and to the left), from 20rem × 24rem to the window less its edges and
+the space above the pill. On the focused handle the up and down arrows change the height and the left and right arrows the
+width, by 1rem (4rem with Shift; up and left grow it); Home or a double click goes back to the initial size. A cancelled
+gesture goes back to the size before it. The browser remembers the size in `localStorage`, per
+`tasuke.widget.panel-size:<product-key>` or `tasuke.widget.panel-size:group:<group-key>`, and fits it to the window on
+opening and whenever the window changes, without forgetting it. You set the initial size with the two properties above; you
+cannot hide the handle. Below 480 px there is no handle and the panel is the whole screen.
+
 ### Parts
 
 Style what the properties do not reach with `::part(...)` on the element that owns the part:
 
 | Element | Parts |
 |---|---|
-| `tasuke-launcher` | `launcher-button`, `launcher-count`, `panel`, `panel-header`, `brand`, `logo`, `product-name`, `title`, `greeting`, `expectation`, `close`, `back`, `panel-body` |
+| `tasuke-launcher` | `launcher-button`, `launcher-count`, `panel`, `panel-header`, `brand`, `logo`, `product-name`, `title`, `greeting`, `expectation`, `close`, `back`, `panel-body`, `resize-handle` |
 | `tasuke-my-tickets` | `header`, `new-ticket`, `home-card`, `waiting-ticket`, `recent`, `all-tickets`, `ticket-group`, `older-tickets`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`, `ticket-subject`, `ticket-meta`, `status`, `load-more`, `how-it-works`, `state`, `skeleton`, `error`, `tasu` |
 | `tasuke-ticket-thread` | `header`, `case-card`, `case-meta`, `ticket-number`, `case-status`, `case-status-text`, `status`, `seal`, `letters`, `notice`, `send`, `letter-files`, `letter-file`, `file-download`, `file-size`, `file-expired`, `file-error`, `link`, `inline-image`, `inline-image-label`, `inline-file`, `state`, `skeleton`, `error`, `tasu`; in `case`: `letter`, `letter-customer`, `letter-support`, `letter-body`, `thread-foot`, `reply-button`, `reply`, `reply-head`, `reply-context`, `reply-quote`, `reply-quote-head`, `reply-quote-body`, `reply-input`, `reply-actions`, `cancel`; in `chat`: `bubble-row`, `bubble`, `bubble-customer`, `bubble-support`, `bubble-body`, `bubble-time`, `day`, `composer`, `composer-input` |
 | `tasuke-new-ticket` | `form`, `topic-card`, `topic`, `topic-1`, `topic-2`, `topic-3`, `topic-path`, `message-card`, `subject`, `message`, `foot`, `submit`, `sent`, `sent-check`, `sent-text`, `sent-summary`, `sent-actions`, `view-ticket`, `home` |

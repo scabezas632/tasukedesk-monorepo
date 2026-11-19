@@ -1,7 +1,7 @@
 # ADR-0117: Tamaño del panel del widget
 
 - Estado: Aceptada (2026-11-19)
-- Implementación: Pendiente (sin implementar)
+- Implementación: Completa
 - Decisiones del dueño del producto: 2026-11-19. Decidió que el cliente cambie el tamaño del panel arrastrándolo
   libremente, no con dos tamaños fijos, y que el producto no pueda ocultar la manija (§2).
 - Fecha: 2026-11-18
@@ -38,12 +38,17 @@
   y la manija va en su **esquina superior izquierda**. Expone el part `resize-handle`.
 - Arrastrar la manija cambia el ancho y el alto a la vez. El arrastre usa Pointer Events con captura del puntero, así
   funciona con mouse, lápiz y pantalla táctil, y no se corta si el puntero sale del panel.
+- Un clic en la manija, sin mover el puntero, no cambia nada ni guarda nada. Si el navegador cancela el gesto
+  (`pointercancel`: un desplazamiento, un gesto del sistema, un puntero perdido), el panel vuelve al tamaño que tenía
+  antes del arrastre y no se guarda nada.
 - **Límites.** El tamaño mínimo es 20rem × 24rem, para que el header, el formulario y la caja de respuesta sigan
   cabiendo. El máximo es el espacio de la ventana: el ancho hasta `100vw - 2 × borde` y el alto hasta el espacio sobre
   el botón «Ayuda». Un arrastre fuera de esos límites se detiene en ellos.
-- **Teclado.** La manija es un elemento enfocable con nombre accesible por i18n («Cambiar el tamaño del panel»). Las
-  flechas cambian el tamaño de a 1rem (arriba e izquierda lo agrandan, abajo y derecha lo achican), y con Mayús, de a
-  4rem. Inicio lo devuelve al tamaño inicial.
+- **Teclado.** La manija es un `<button>` con nombre accesible por i18n («Cambiar el tamaño del panel»). No usa el
+  patrón de separador (`role="separator"`): ese patrón cambia un solo eje y anuncia un solo valor, y la manija cambia
+  dos. Las flechas cambian un eje cada una, de a 1rem: arriba y abajo cambian el alto, izquierda y derecha el ancho
+  (arriba e izquierda lo agrandan, abajo y derecha lo achican); con Mayús, de a 4rem. Inicio lo devuelve al tamaño
+  inicial.
 - **Volver al tamaño inicial.** Un doble clic en la manija, o Inicio con el teclado, borra el tamaño guardado y
   vuelve al de §1.
 - Por debajo de 480 px la manija no se muestra: el panel ya ocupa toda la pantalla.
@@ -52,9 +57,10 @@
 
 ### 3. El navegador recuerda el tamaño
 
-- Al soltar la manija, o tras cada cambio por teclado, el tamaño se guarda en `localStorage` con la clave
-  `tasuke.widget.panel-size:<clave>`, donde `<clave>` es la `product-key` o la `group-key` con que se montó el widget.
-  El valor es `{ "width": <px>, "height": <px> }`.
+- Al soltar la manija, o tras cada cambio por teclado, el tamaño se guarda en `localStorage`. La clave es
+  `tasuke.widget.panel-size:<product-key>` para un producto y `tasuke.widget.panel-size:group:<group-key>` para un
+  grupo, así un grupo y un producto con el mismo texto no comparten el valor. Un widget montado con las dos claves (un
+  error de configuración) no guarda nada. El valor es `{ "width": <px>, "height": <px> }`.
 - Al abrir el panel, y cuando cambia el tamaño de la ventana, el tamaño guardado se recorta a los límites de §2. Un
   tamaño guardado en un monitor grande abre recortado en una notebook, sin perder el valor guardado.
 - Un valor ausente, que no es JSON o que no tiene dos números positivos se ignora: el panel abre en su tamaño inicial.

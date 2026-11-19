@@ -96,7 +96,8 @@ components:
   launcher-panel:
     backgroundColor: "{colors.ground}"
     rounded: "{rounded.card}"
-    width: "min(23.75rem, 100vw − 3rem)"
+    width: "min(var(--tasuke-panel-width, 23.75rem), 100vw − 3rem)"
+    height: "min(var(--tasuke-panel-height, 40rem), 100dvh − 3rem − 4.5rem)"
     elevation: "{elevation.float}"
   panel-header:
     backgroundColor: "{colors.header-bg}"
@@ -169,7 +170,7 @@ The widget has a voice of its own and is organised around the case, not the conv
 
 Identity works in three layers:
 
-1. **Structure:** ink on surface over a `ground`, white cards in two depths, one accent. It takes on the product through ten public custom properties, the product's appearance configured in the admin panel, and `::part`.
+1. **Structure:** ink on surface over a `ground`, white cards in two depths, one accent. It takes on the product through twelve public custom properties, the product's appearance configured in the admin panel, and `::part`.
 2. **Type:** the bundled Tasuke Sans face by default. The host can write in its own face (`font="host"` or `--tasuke-font`).
 3. **Brand layer:** the header mark, Tasu in empty and error states, and the solved seal. `brand="off"` removes all of the Tasuke layer; `tasu` and `seal` remove one piece each. The product's own logo is not part of the Tasuke layer and stays.
 
@@ -258,8 +259,9 @@ Dark defaults: ink `#e8eaf4`, surface `#12172b`, accent `#a5b4fc`, accent ink `#
 - **Spacing:** 0.25 / 0.5 / 0.75 / 1 / 1.5rem. Views pad at step 4.
 - **Tap target:** 2.75rem minimum on buttons, rows, inputs and icon buttons.
 - **Launcher pill:** 3rem tall, 1.5rem from the bottom-right corner, fixed.
-- **Panel:** a modal `<dialog>` `min(23.75rem, 100vw − 3rem)` wide and `min(40rem, 100dvh − 3rem − 4.5rem)` tall, anchored above the pill. Rows: the header, then a scrolling body on the ground with `overscroll-behavior: contain`. On the home the header grows and the home card climbs 2.5rem over it.
-- **Phone (`max-width: 479.98px`):** the panel fills the screen with no radius.
+- **Panel:** a modal `<dialog>` `min(var(--tasuke-panel-width, 23.75rem), 100vw − 3rem)` wide and `min(var(--tasuke-panel-height, 40rem), 100dvh − 3rem − 4.5rem)` tall, anchored above the pill. Rows: the header, then a scrolling body on the ground with `overscroll-behavior: contain`. On the home the header grows and the home card climbs 2.5rem over it.
+- **Panel size (ADR-0117):** the customer drags the `resize-handle` at the panel's top-left corner (0.75rem, as wide as the header's left padding, so it never covers Back), from 20rem × 24rem to the window less its edges and the space above the pill. Arrows resize per axis by 1rem (Shift 4rem; up and left grow), Home or a double click restore the initial size, a cancelled gesture restores the size before it. The size is kept in `localStorage` (`tasuke.widget.panel-size:<product-key>`, `…:group:<group-key>`) and fitted to the window on opening and on resize (`test/panel-resize.spec.ts`).
+- **Phone (`max-width: 479.98px`):** the panel fills the screen with no radius and has no resize handle.
 - **Docked foot:** in the launcher (`layout="panel"`), the submit of «Nueva consulta», the thread's «Responder» foot and the chat composer stay at the foot of the panel with a line above them.
 - **Reflow at 320 px and at 200 % text:** message headers wrap the date under the name, status labels wrap (`overflow-wrap: anywhere`), the product name in the header cuts with an ellipsis. Nothing scrolls sideways (`test/layout.spec.ts`, `test/launcher.spec.ts`).
 
@@ -294,6 +296,8 @@ Set them on the element or any ancestor. They win in every theme and over the pr
 | `--tasuke-radius` | `10px` | The base radius every other radius derives from. |
 | `--tasuke-font` | Tasuke Sans | Interface face. |
 | `--tasuke-font-heading` | `--tasuke-font`, else Tasuke Sans | Titles and headings. |
+| `--tasuke-panel-width` | `23.75rem` | The launcher panel's initial width, cut to the window. |
+| `--tasuke-panel-height` | `40rem` | The launcher panel's initial height, cut to the space above the pill. |
 
 ### Attributes (every element)
 
@@ -318,7 +322,7 @@ Set them on the element or any ancestor. They win in every theme and over the pr
 - **Product theme:** applies only to an element with no `theme` attribute.
 - **Switches and choices** (`tasu`, `seal`, `variant`, `font`): the attribute, then the product, then the default.
 
-Private `--_*` names are internal and may change. Hosts style through the ten public properties, the attributes above and `::part`. A host that sets colours by CSS answers for their contrast; the API validates only what the panel saves.
+Private `--_*` names are internal and may change. Hosts style through the twelve public properties, the attributes above and `::part`. A host that sets colours by CSS answers for their contrast; the API validates only what the panel saves.
 
 ### Appearance fetch and cache
 
@@ -393,7 +397,7 @@ A 3.5rem vermilion double ring with 済 in Tasuke Seal 600 at 1.625rem, rotated 
 
 | Element | Parts |
 |---|---|
-| `tasuke-launcher` | `launcher-button`, `launcher-count`, `panel`, `panel-header`, `brand`, `logo`, `product-name`, `title`, `greeting`, `expectation`, `close`, `back`, `panel-body` |
+| `tasuke-launcher` | `launcher-button`, `launcher-count`, `panel`, `panel-header`, `brand`, `logo`, `product-name`, `title`, `greeting`, `expectation`, `close`, `back`, `panel-body`, `resize-handle` |
 | `tasuke-my-tickets` | `header`, `new-ticket`, `home-card`, `waiting-ticket`, `recent`, `all-tickets`, `ticket-group`, `older-tickets`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`, `ticket-subject`, `ticket-meta`, `status`, `load-more`, `how-it-works`, `state`, `skeleton`, `error`, `tasu` |
 | `tasuke-ticket-thread` (both variants) | `header`, `case-card`, `case-meta`, `ticket-number`, `case-status`, `case-status-text`, `status`, `seal`, `letters`, `notice`, `send`, `link`, `inline-image`, `inline-image-label`, `inline-file`, `letter-files`, `letter-file`, `file-download`, `file-size`, `file-expired`, `file-error`, `state`, `skeleton`, `error`, `tasu` |
 | `tasuke-ticket-thread` (`case`) | `letter`, `letter-customer`, `letter-support`, `letter-body`, `thread-foot`, `reply-button`, `reply`, `reply-head`, `reply-context`, `reply-quote`, `reply-quote-head`, `reply-quote-body`, `reply-input`, `reply-actions`, `cancel` |
