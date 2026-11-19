@@ -1,4 +1,5 @@
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
+import type { LinkMark } from '../../domain/message.js';
 import type { ImportSystem } from '../../domain/ticket-vocabulary.js';
 
 /**
@@ -28,10 +29,14 @@ export interface ImportedAttachmentRef {
 }
 
 /**
- * A piece of the text of a comment in reading order (ADR-0105 §4): text as the customer wrote it, or an image pasted there, named by the `sourceId` of one of
- * the comment's `attachments` and with the text it reads as (never empty when the source has one). PERSONAL DATA: the text and the alt.
+ * A piece of the text of a comment in reading order (ADR-0105 §4): text as the customer wrote it; an image pasted there, named by the `sourceId` of one of
+ * the comment's `attachments` and with the text it reads as (never empty when the source has one); or a link, its text on one line and its `http`/`https`
+ * address (ADR-0108 §5). PERSONAL DATA: the text, the alt and the address.
  */
-export type ImportedBodyPart = { readonly kind: 'TEXT'; readonly text: string } | { readonly kind: 'IMAGE'; readonly sourceId: string; readonly alt: string };
+export type ImportedBodyPart =
+  | { readonly kind: 'TEXT'; readonly text: string }
+  | { readonly kind: 'IMAGE'; readonly sourceId: string; readonly alt: string }
+  | { readonly kind: 'LINK'; readonly text: string; readonly href: string };
 
 /**
  * One comment of a ticket of the source help desk, normalized by its adapter: its id there, whether the customer saw it, its author, its text, when it was
@@ -45,9 +50,12 @@ export interface ImportedCommentRecord {
   readonly body: string;
   /**
    * ADR-0105 §4: where its images stood in its text, present only when the source says it for at least one of its files. `body` is then the text of these
-   * same parts without the images, so a message that cannot show them, and the ticket's excerpt, read the same text.
+   * same parts without the images, each link as its text and its address (` [url]`), so a message that cannot show them, and the ticket's excerpt, read the
+   * same text.
    */
   readonly layout?: readonly ImportedBodyPart[];
+  /** ADR-0108 §5: where the links of `body` stand, as the source's HTML confirms them; absent when none does. PERSONAL DATA, like the body. */
+  readonly links?: readonly LinkMark[];
   readonly createdAt: Date;
   readonly notificationMessageIds: readonly string[];
   readonly attachments: readonly ImportedAttachmentRef[];

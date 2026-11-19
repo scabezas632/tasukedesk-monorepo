@@ -757,6 +757,23 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
         expect(snapshot.attachmentIds).toHaveLength(1);
       });
 
+      // ADR-0108 §5: the link marks of a PLAIN comment go with its message; a MARKDOWN one has its links in its markdown.
+      it('stores the link marks of a PLAIN comment with its message', async () => {
+        const links = [{ start: 4, length: 7, hiddenStart: 11, hiddenLength: 25, href: 'https://a.example/guia' }];
+        const plain = await onlyMessage(comment('1', { body: 'Lee la guía [https://a.example/guia]', links }));
+        expect(plain.snapshot).toMatchObject({ bodyFormat: 'PLAIN', links });
+      });
+
+      it('writes a link of a MARKDOWN comment as a link of its markdown, with no marks', async () => {
+        source.files.set('i1', PNG);
+        const body = 'Lee a*b [https://a.example/guia]';
+        const markdown = await onlyMessage(
+          comment('2', { body, links: [{ start: 4, length: 3, hiddenStart: 7, hiddenLength: 25, href: 'https://a.example/guia' }], layout: [TEXT('Lee '), { kind: 'LINK', text: 'a*b', href: 'https://a.example/guia' }, IMAGE('i1', 'img')], attachments: [file('i1')] }),
+        );
+        expect(markdown.snapshot).toMatchObject({ bodyFormat: 'MARKDOWN', body: `Lee [a\\*b](https://a.example/guia)![img](attachment:${String(markdown.snapshot.attachmentIds[0])})` });
+        expect(markdown.snapshot).not.toHaveProperty('links');
+      });
+
       it('keeps a comment without a layout PLAIN, whatever its text looks like', async () => {
         source.files.set('i1', PNG);
         const { snapshot } = await onlyMessage(comment('1', { body: '**hola** ![x](attachment:y)', attachments: [file('i1')] }));

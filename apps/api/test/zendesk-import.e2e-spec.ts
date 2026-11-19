@@ -157,6 +157,17 @@ describe('import zendesk through the app', () => {
     expect(zendesk.requests.filter((request) => request.url.hostname === 'tracker.example')).toEqual([]); // an <img> that matches no file is never fetched
   });
 
+  // ADR-0108 §5: a link of html_body is stored as a mark over the text of a PLAIN comment, which keeps the address after the link's text.
+  it('stores the link marks of a comment whose text comes from html_body', async () => {
+    zendeskHas([zdComment({ id: 5001, author_id: 1, plain_body: '', html_body: '<p>Lee <a href="https://a.example/guia">la guía</a></p>', created_at: '2026-09-01T10:00:00Z' })]);
+    expect(await run('--start', '2026-01-01')).toBe(0);
+
+    const ticket = await w.connection.collection('tickets').findOne({ externalId: 'zendesk:101' });
+    const [message] = await w.connection.collection('messages').find({ ticketId: ticket?._id }).toArray();
+    expect(message?.['bodyFormat']).toBe('PLAIN');
+    expect(message?.['pii']).toMatchObject({ body: 'Lee la guía [https://a.example/guia]', links: [{ start: 4, length: 7, hiddenStart: 11, hiddenLength: 25, href: 'https://a.example/guia' }] });
+  });
+
   // ADR-0078 §1, §10: the cutover pass, without --include-closed, still brings the solution of a ticket an earlier pass imported.
   it('moves an imported ticket to the SOLVED category when it is solved in Zendesk before the next pass, and leaves out a solved one never imported', async () => {
     const ticketId = await firstPass();

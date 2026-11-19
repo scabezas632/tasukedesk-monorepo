@@ -278,14 +278,20 @@ export function withoutImageMarkers<M extends ImageMarker, L extends LinkSpan = 
   return { body, quoteStart, signatureStart, markers, ...(links === undefined ? {} : { links }) };
 }
 
-/** A piece of a body written as literal text with images (ADR-0105 §4): text as it was written, or an image of the owner's files where it stood. */
-export type LiteralBodyPart = { readonly type: 'text'; readonly value: string } | { readonly type: 'image'; readonly attachmentId: string; readonly alt: string };
+/**
+ * A piece of a body written as literal text with images (ADR-0105 §4): text as it was written, an image of the owner's files where it stood, or a link with its
+ * text as it was written and its `http`/`https` address (ADR-0108 §5).
+ */
+export type LiteralBodyPart =
+  | { readonly type: 'text'; readonly value: string }
+  | { readonly type: 'image'; readonly attachmentId: string; readonly alt: string }
+  | { readonly type: 'link'; readonly value: string; readonly href: string };
 
 const HORIZONTAL_SPACE_START = /^[^\S\n]+/;
 const HORIZONTAL_SPACE_END = /[^\S\n]+$/;
 
 /**
- * ADR-0105 §4: markdown that reads back as the literal text of `parts`, each image where it stood. The text is escaped as `escapeMarkdownText` escapes it
+ * ADR-0105 §4: markdown that reads back as the literal text of `parts`, each image where it stood and each link a link of the subset (ADR-0108 §5). The text is escaped as `escapeMarkdownText` escapes it
  * (ADR-0096 §3), so a `*`, a `#` or a `1.` the writer typed is never formatting; a line is a line and an empty line ends a paragraph. Where two texts meet (an
  * image between them left out), the gap closes to one space, and to none at the start of a line. A line of blanks is empty, and runs of empty lines, or the
  * ones at either end, go. The result is not checked: the caller checks it as any body being written (`checkMarkdownBody`) and measures it.
@@ -297,6 +303,11 @@ export function literalMarkdownOf(parts: readonly LiteralBodyPart[]): string {
   for (const part of parts) {
     if (part.type === 'image') {
       line.push({ type: 'image', attachmentId: part.attachmentId, alt: part.alt });
+      afterText = false;
+      continue;
+    }
+    if (part.type === 'link') {
+      line.push({ type: 'link', href: part.href, children: [{ type: 'text', value: part.value }] });
       afterText = false;
       continue;
     }

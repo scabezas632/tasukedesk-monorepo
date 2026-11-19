@@ -8,6 +8,7 @@ import { Attachment, attachmentNameOf } from '../domain/attachment.js';
 import type { ScanStatus } from '../domain/attachment.js';
 import { classifyAttachment, INLINE_ATTACHMENT_TYPES, MEDIA_TYPE_OF } from '../domain/attachment-type.js';
 import type { AttachmentType } from '../domain/attachment-type.js';
+import type { LinkMark } from '../domain/message.js';
 import { importedExternalId } from '../domain/ticket.js';
 import type { ImportSystem } from '../domain/ticket-vocabulary.js';
 import { expireTaskOf } from './attachment-expiry.js';
@@ -179,13 +180,20 @@ export class ImportFiles {
  * The body of an imported comment. ADR-0105 §4: MARKDOWN when its layout places at least one image that was kept and that a browser draws inline (PNG, JPEG,
  * GIF, WEBP), each where it stood and the text escaped to read literally; else, or when that markdown passes the limit of a MARKDOWN body or the check of the
  * subset, its PLAIN text with the images listed under it: a ticket is never refused for it. ADR-0049 §7: a PLAIN body may have no text when files go with it;
- * one whose files were all refused says so, as an e-mail's does. No text and no files at all is refused. `carried`: how many files the message has already
+ * one whose files were all refused says so, as an e-mail's does. No text and no files at all is refused. ADR-0108 §5: a PLAIN body that is the comment's text
+ * carries its link marks; a MARKDOWN one writes its links as links of the subset. `carried`: how many files the message has already
  * (a re-sync, ADR-0106 §3), which are files that go with it too.
  */
-export function importedBodyOf(record: ImportedCommentRecord, files: readonly KeptImportFile[], carried = 0): { readonly body: string; readonly bodyFormat: MessageBodyFormat } {
+export function importedBodyOf(
+  record: ImportedCommentRecord,
+  files: readonly KeptImportFile[],
+  carried = 0,
+): { readonly body: string; readonly bodyFormat: MessageBodyFormat; readonly links?: readonly LinkMark[] } {
   const markdown = record.layout === undefined ? undefined : markdownOf(record.layout, files);
   if (markdown !== undefined) return { body: markdown, bodyFormat: 'MARKDOWN' };
-  return { body: record.body.trim() === '' && record.attachments.length > 0 && files.length + carried === 0 ? NO_TEXT : record.body, bodyFormat: 'PLAIN' };
+  if (record.body.trim() === '' && record.attachments.length > 0 && files.length + carried === 0) return { body: NO_TEXT, bodyFormat: 'PLAIN' };
+  const links = record.links ?? [];
+  return { body: record.body, bodyFormat: 'PLAIN', ...(links.length === 0 ? {} : { links }) };
 }
 
 /** What the ticket's excerpt reads of an imported comment (ADR-0039): its text, or the no-text placeholder for one with files and no text, as an e-mail's preview. */
@@ -202,6 +210,7 @@ function markdownOf(layout: readonly ImportedBodyPart[], files: readonly KeptImp
   const drawn = new Map(files.filter((file) => INLINE_ATTACHMENT_TYPES.includes(file.type)).map((file) => [file.sourceId, file]));
   const parts = layout.flatMap((part): LiteralBodyPart[] => {
     if (part.kind === 'TEXT') return [{ type: 'text', value: part.text }];
+    if (part.kind === 'LINK') return [{ type: 'link', value: part.text, href: part.href }];
     const file = drawn.get(part.sourceId);
     return file === undefined ? [] : [{ type: 'image', attachmentId: file.id, alt: part.alt.trim() === '' ? file.filename : part.alt }];
   });

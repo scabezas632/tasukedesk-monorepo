@@ -297,6 +297,14 @@ describe('literal text with images in place, as markdown (ADR-0105 §4)', () => 
     expect(expectOk(checkMarkdownBody(markdown, [IMAGE])).references.images).toEqual([IMAGE]);
   });
 
+  // ADR-0108 §5: a link of an imported comment is a link of the subset, its text escaped like any other.
+  it('writes a link part as a link whose text reads literally', () => {
+    const markdown = literalMarkdownOf([text('Lee '), { type: 'link', value: 'a*b [c]', href: 'https://a.example/x' }, text(' y mira '), image(IMAGE, 'captura')]);
+    expect(markdown).toBe(`Lee [a\\*b \\[c\\]](https://a.example/x) y mira ![captura](attachment:${IMAGE})`);
+    expect(reads(markdown)).toBe('Lee a*b [c] <https://a.example/x> y mira <captura>');
+    expect(expectOk(checkMarkdownBody(markdown, [IMAGE])).references.images).toEqual([IMAGE]);
+  });
+
   it('keeps a `!` right before an image as text', () => {
     const markdown = literalMarkdownOf([text('¡Mira!'), image(IMAGE, 'captura')]);
     expect(reads(markdown)).toBe('¡Mira!<captura>');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { htmlToText, htmlToTextWithImages, IMAGE_PLACEHOLDER } from '../html-to-text.js';
+import { htmlAnchorsOf, htmlToText, htmlToTextWithImages, IMAGE_PLACEHOLDER, linkMarksOf } from '../html-to-text.js';
 
 describe('htmlToText (ADR-0048 §6)', () => {
   it('drops scripts, styles, images and hidden elements, and keeps a link as its text and URL', () => {
@@ -50,5 +50,69 @@ describe('htmlToTextWithImages (ADR-0105 §4)', () => {
   it('does not wrap long lines', () => {
     const line = 'word '.repeat(40).trim();
     expect(htmlToTextWithImages(`<p>${line}<img src="x.png"></p>`).text).toBe(`${line}${P}`);
+  });
+});
+
+// ADR-0108 §5: the links of an HTML and where their text and address stand in a text made from it.
+describe('htmlAnchorsOf (ADR-0108 §5)', () => {
+  it('lists the http/https links in document order with their visible text, whitespace collapsed, leaving out other schemes and links without text', () => {
+    const html =
+      '<p><a href=" https://a.example/1 ">uno\n  <b>dos</b></a> <a href="mailto:x@y.example">correo</a> <a href="#top">arriba</a>' +
+      '<a href="https://a.example/2"><img src="https://cdn.example/i.png" alt="logo"></a> <a href="HTTP://A.example/3">tres<br>cuatro</a></p>';
+    expect(htmlAnchorsOf(html)).toEqual([
+      { text: 'uno dos', href: 'https://a.example/1' },
+      { text: 'tres cuatro', href: 'HTTP://A.example/3' },
+    ]);
+  });
+});
+
+describe('linkMarksOf (ADR-0108 §5)', () => {
+  const mark = (body: string, text: string, hidden: string, href: string) => {
+    const start = body.indexOf(`${text}${hidden}`);
+    return { start, length: text.length, hiddenStart: start + text.length, hiddenLength: hidden.length, href };
+  };
+
+  it('marks each link whose text ends right before its address, written as htmlToText writes it or between angle brackets', () => {
+    const html = '<p>Lee <a href="https://a.example/guia">la guía</a> y <a href="https://b.example">esto</a>.</p>';
+    const body = htmlToText(html);
+    expect(body).toBe('Lee la guía [https://a.example/guia] y esto [https://b.example].');
+    expect(linkMarksOf(body, htmlAnchorsOf(html))).toEqual([mark(body, 'la guía', ' [https://a.example/guia]', 'https://a.example/guia'), mark(body, 'esto', ' [https://b.example]', 'https://b.example')]);
+    const angled = 'Lee la guía <https://a.example/guia>';
+    expect(linkMarksOf(angled, htmlAnchorsOf(html))).toEqual([mark(angled, 'la guía', ' <https://a.example/guia>', 'https://a.example/guia')]);
+  });
+
+  it('marks a link whose text is its own address', () => {
+    const html = '<a href="https://a.example/x">https://a.example/x</a>';
+    const body = htmlToText(html);
+    expect(body).toBe('https://a.example/x [https://a.example/x]');
+    expect(linkMarksOf(body, htmlAnchorsOf(html))).toEqual([mark(body, 'https://a.example/x', ' [https://a.example/x]', 'https://a.example/x')]);
+  });
+
+  it('marks every place a link stands, each with its own text', () => {
+    const html = '<p><a href="https://a.example">aquí</a></p><p><a href="https://a.example">aquí</a></p>';
+    const body = htmlToText(html);
+    expect(linkMarksOf(body, htmlAnchorsOf(html))).toEqual([
+      { start: 0, length: 4, hiddenStart: 4, hiddenLength: 20, href: 'https://a.example' },
+      { start: 26, length: 4, hiddenStart: 30, hiddenLength: 20, href: 'https://a.example' },
+    ]);
+  });
+
+  it('leaves a link unmarked when the text does not agree: another address, another text, a text inside a word, two texts that both fit, or no address after it', () => {
+    const anchors = htmlAnchorsOf('<a href="https://a.example">guía</a><a href="https://a.example">la guía</a><a href="https://b.example">lace</a>');
+    expect(linkMarksOf('la guía [https://c.example]', anchors)).toEqual([]);
+    expect(linkMarksOf('el manual [https://a.example]', anchors)).toEqual([]);
+    expect(linkMarksOf('enlace [https://b.example]', anchors)).toEqual([]);
+    expect(linkMarksOf('lee la guía [https://a.example]', anchors)).toEqual([]);
+    expect(linkMarksOf('la guía', anchors)).toEqual([]);
+  });
+
+  it('never marks a mailto link, which htmlToText writes without its scheme', () => {
+    const html = '<a href="mailto:x@y.example">correo</a>';
+    expect(htmlToText(html)).toBe('correo [x@y.example]');
+    expect(linkMarksOf(htmlToText(html), htmlAnchorsOf(html))).toEqual([]);
+  });
+
+  it('marks nothing without links', () => {
+    expect(linkMarksOf('Hola [https://a.example]', [])).toEqual([]);
   });
 });

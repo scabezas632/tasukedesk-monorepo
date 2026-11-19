@@ -46,6 +46,27 @@ describe('importedBodyOf', () => {
   });
 });
 
+// ADR-0108 §5: a PLAIN body carries the link marks of its comment; a MARKDOWN one writes its links as links, and a body that is not the comment's text has none.
+describe('importedBodyOf, the links of a comment', () => {
+  const links = [{ start: 4, length: 3, hiddenStart: 7, hiddenLength: 25, href: 'https://a.example/guia' }];
+  const body = 'Lee a*b [https://a.example/guia]';
+  const png: KeptImportFile = { ...kept, sourceId: '88', filename: 'image.png', type: 'png' };
+
+  it('hands the marks of a PLAIN body over with it', () => {
+    expect(importedBodyOf(comment({ body, links, attachments: [] }), [])).toEqual({ body, bodyFormat: 'PLAIN', links });
+  });
+
+  it('writes a link part of a MARKDOWN body as a link of the subset, its text escaped, and hands no marks over', () => {
+    const layout = [{ kind: 'TEXT' as const, text: 'Lee ' }, { kind: 'LINK' as const, text: 'a*b', href: 'https://a.example/guia' }, { kind: 'IMAGE' as const, sourceId: '88', alt: 'img' }];
+    expect(importedBodyOf(comment({ body, links, layout, attachments: [] }), [png])).toEqual({ body: `Lee [a\\*b](https://a.example/guia)![img](attachment:${png.id})`, bodyFormat: 'MARKDOWN' });
+  });
+
+  it('hands the marks over when the MARKDOWN falls back to the PLAIN text', () => {
+    const layout = [{ kind: 'TEXT' as const, text: 'Lee ' }, { kind: 'LINK' as const, text: 'a*b', href: 'https://a.example/guia' }, { kind: 'IMAGE' as const, sourceId: '88', alt: 'img' }];
+    expect(importedBodyOf(comment({ body, links, layout, attachments: [] }), [])).toEqual({ body, bodyFormat: 'PLAIN', links });
+  });
+});
+
 describe('ImportFiles.link (ADR-0078 §8, ADR-0109 §1)', () => {
   const TICKET = '00000000-0000-7000-8000-0000000000a1';
   const MESSAGE = '00000000-0000-7000-8000-0000000000d1';

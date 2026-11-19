@@ -10,7 +10,7 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { AttachmentState } from '../domain/attachment.js';
 import type { Attachment } from '../domain/attachment.js';
 import { IMPORTER_VERSION } from '../domain/message.js';
-import type { Message } from '../domain/message.js';
+import type { LinkMark, Message } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import { importedExternalId } from '../domain/ticket.js';
 import type { Ticket } from '../domain/ticket.js';
@@ -116,6 +116,8 @@ interface Take extends Pairing {
 interface Rewrite extends Take {
   readonly body: string;
   readonly bodyFormat: MessageBodyFormat;
+  /** ADR-0108 §5: the link marks of `body` as the import computes them now; none when it has none. */
+  readonly links?: readonly LinkMark[];
   readonly files: readonly KeptImportFile[];
 }
 
@@ -206,8 +208,9 @@ export class ResyncImportedTicket {
     let images = 0;
     for (const { message, comment, missing, present } of plan.takes) {
       const { kept, skipped } = this.importFiles.previewOf(comment.sourceId, missing, carriedBy(message, plan.rows));
-      const { body, bodyFormat } = importedBodyOf(comment, present, message.attachmentIds.length);
-      const rewritten = isOutdated(message) && (body !== message.toSnapshot().body || bodyFormat !== message.bodyFormat);
+      const { body, bodyFormat, links } = importedBodyOf(comment, present, message.attachmentIds.length);
+      const stored = message.toSnapshot();
+      const rewritten = isOutdated(message) && (body !== stored.body || bodyFormat !== message.bodyFormat || JSON.stringify(links ?? []) !== JSON.stringify(stored.links ?? []));
       if (kept.length > 0 || rewritten) messages += 1;
       const adding = addedOf(comment, kept.map((ref) => ref.sourceId));
       images += adding.filter((file) => file.inline).length;
@@ -312,7 +315,7 @@ export class ResyncImportedTicket {
       const message = thread.find((each) => each.id === rewrite.message.id);
       if (message === undefined || writtenSince(message, rewrite.message, files)) return Err(new ConcurrencyError('Message', rewrite.message.id));
       const before = message.toSnapshot().body;
-      const changed = message.reimportBody({ body: rewrite.body, bodyFormat: rewrite.bodyFormat, addedAttachmentIds: rewrite.files.map((file) => file.id) });
+      const changed = message.reimportBody({ body: rewrite.body, bodyFormat: rewrite.bodyFormat, addedAttachmentIds: rewrite.files.map((file) => file.id), ...(rewrite.links === undefined ? {} : { links: rewrite.links }) });
       if (changed.isErr()) return changed;
       const saved = await this.deps.messages.save(message);
       if (saved.isErr()) return saved;

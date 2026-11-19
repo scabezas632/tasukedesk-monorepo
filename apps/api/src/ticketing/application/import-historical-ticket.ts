@@ -519,7 +519,7 @@ function lastWritten(comments: ReadonlyArray<{ readonly record: ImportedCommentR
 function buildMessages(ticketId: string, comments: readonly ReadyComment[], ctx: DomainContext): Result<Message[], InvalidMessageDataError | InvalidMessageMarkdownError> {
   const built: Message[] = [];
   for (const { record, externalId, author, files } of comments) {
-    const { body, bodyFormat } = importedBodyOf(record, files);
+    const { body, bodyFormat, links } = importedBodyOf(record, files);
     const message = Message.import(
       {
         ticketId,
@@ -527,6 +527,7 @@ function buildMessages(ticketId: string, comments: readonly ReadyComment[], ctx:
         author,
         body,
         bodyFormat,
+        ...(links === undefined ? {} : { links }),
         createdAt: record.createdAt,
         externalId,
         knownMessageIds: record.notificationMessageIds,

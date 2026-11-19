@@ -7,7 +7,8 @@ import { DEFAULT_PRIORITY, ImportSystem } from '../../../domain/ticket-vocabular
 import type { ZendeskAttachmentSource } from './zendesk-attachment.source.js';
 import type { ZendeskMapping, ZendeskPriority } from './zendesk-mapping.js';
 import type { ExportPosition, ZendeskClient, ZendeskFailure } from './zendesk.client.js';
-import { htmlToText, htmlToTextWithImages, IMAGE_PLACEHOLDER } from '../../../../shared/infrastructure/text/html-to-text.js';
+import { htmlAnchorsOf, htmlToText, htmlToTextWithImages, IMAGE_PLACEHOLDER, linkMarksOf } from '../../../../shared/infrastructure/text/html-to-text.js';
+import type { HtmlAnchor } from '../../../../shared/infrastructure/text/html-to-text.js';
 import type { ZendeskComment, ZendeskTicket, ZendeskUser } from './zendesk.schemas.js';
 
 /** Zendesk's status → Tasuke's category (ADR-0078 §3, golden rule 5). `deleted` and anything unknown are not here: they are never imported. */
@@ -170,11 +171,34 @@ export function zendeskCommentLayout(comment: Pick<ZendeskComment, 'html_body' |
   const placed = located.flatMap((image) => (image === undefined ? [] : [image]));
   if (placed.length === 0) return undefined;
   const withImages = normalizeWhitespace(withoutPlaceholders(text, (index) => located[index] !== undefined));
+  const anchors = htmlAnchorsOf(html);
   const layout = withImages.split(IMAGE_PLACEHOLDER).flatMap((piece, index): ImportedBodyPart[] => {
     const image = placed[index];
-    return [...(piece === '' ? [] : [{ kind: 'TEXT' as const, text: piece }]), ...(image === undefined ? [] : [image])];
+    return [...partsOf(piece, anchors), ...(image === undefined ? [] : [image])];
   });
   return { body: normalizeWhitespace(withoutPlaceholders(withImages, () => false)), layout };
+}
+
+/** ADR-0108 §5: a piece of text between images as its parts, each link the HTML confirms (`linkMarksOf`) a part of its own without its address. */
+function partsOf(piece: string, anchors: readonly HtmlAnchor[]): ImportedBodyPart[] {
+  const parts: ImportedBodyPart[] = [];
+  let at = 0;
+  for (const mark of linkMarksOf(piece, anchors)) {
+    if (mark.start > at) parts.push({ kind: 'TEXT', text: piece.slice(at, mark.start) });
+    parts.push({ kind: 'LINK', text: piece.slice(mark.start, mark.hiddenStart), href: mark.href });
+    at = mark.hiddenStart + mark.hiddenLength;
+  }
+  if (at < piece.length) parts.push({ kind: 'TEXT', text: piece.slice(at) });
+  return parts;
+}
+
+/**
+ * ADR-0108 §5, §6: the link marks of the stored text of a comment, its `html_body`'s links where the text has each one's address right after its text: the
+ * text `html_body` gives (` [url]`) and a `plain_body` that writes the address; a `plain_body` without it has nothing to hide, and no mark.
+ */
+function commentLinksOf(body: string, html: string | null | undefined): ImportedCommentRecord['links'] {
+  const links = html === null || html === undefined || html === '' ? [] : linkMarksOf(body, htmlAnchorsOf(html));
+  return links.length === 0 ? undefined : links;
 }
 
 /**
@@ -295,7 +319,8 @@ export class ZendeskTicketSource {
 
   /**
    * Message-IDs only for public comments: they are the e-mails the customer may answer (§7). Body: the text of `html_body` with the place of its images when
-   * an `<img>` shows one of the comment's inline images (ADR-0105 §4), else the plain text when Zendesk has it. Files: the ones the customer attached first and
+   * an `<img>` shows one of the comment's inline images (ADR-0105 §4), else the plain text when Zendesk has it; its links marked where `html_body` confirms
+   * them (ADR-0108 §5). Files: the ones the customer attached first and
    * the inline images after them (ADR-0105 §3), each group in Zendesk's order, so the limits of a message drop an inline image (often a signature logo) before
    * an attached file.
    */
@@ -307,12 +332,15 @@ export class ZendeskTicketSource {
       return { sourceId, fileName: attachment.file_name, contentType: attachment.content_type ?? 'application/octet-stream', size: attachment.size, ...(attachment.inline === true ? { inline: true } : {}) };
     });
     const placed = zendeskCommentLayout(comment);
+    const body = placed?.body ?? zendeskCommentBody(comment);
+    const links = commentLinksOf(body, comment.html_body);
     return {
       sourceId: String(comment.id),
       public: comment.public,
       author: this.authorOf(comment.author_id),
-      body: placed?.body ?? zendeskCommentBody(comment),
+      body,
       ...(placed === undefined ? {} : { layout: placed.layout }),
+      ...(links === undefined ? {} : { links }),
       createdAt: new Date(comment.created_at),
       notificationMessageIds,
       attachments,

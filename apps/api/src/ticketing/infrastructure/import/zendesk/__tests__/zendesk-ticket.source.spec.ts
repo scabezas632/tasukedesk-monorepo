@@ -143,6 +143,15 @@ describe('zendeskCommentLayout', () => {
     expect(layoutOf(html, [inlineFile(1)])).toEqual({ body: 'Hola\n\nChao', layout: [text('Hola\n\n'), image('1', 'dos líneas'), text('\n\nChao')] });
   });
 
+  // ADR-0108 §5: a link of the HTML is a part of its own, its text and its address, where its text and address agree; any other stays text.
+  it('makes a part of each link whose text and http/https address agree, keeping the body as text with the address', () => {
+    const html = `<p>Lee <a href="https://a.example/guia">la guía</a> o <a href="mailto:x@y.example">escribe</a>:</p><p><img src="${url('t1', 'image1.png')}"></p>`;
+    expect(layoutOf(html, [inlineFile(1)])).toEqual({
+      body: 'Lee la guía [https://a.example/guia] o escribe [x@y.example]:',
+      layout: [text('Lee '), { kind: 'LINK', text: 'la guía', href: 'https://a.example/guia' }, text(' o escribe [x@y.example]:\n\n'), image('1', 'image1.png')],
+    });
+  });
+
   it('may be images only, and then the body has no text', () => {
     expect(layoutOf(`<img src="${url('t1', 'image1.png')}"><img src="${url('t1', 'image1.png')}">`, [inlineFile(1)])).toEqual({ body: '', layout: [image('1', 'image1.png'), image('1', 'image1.png')] });
   });
@@ -355,6 +364,24 @@ describe('ZendeskTicketSource', () => {
     expect(first).toMatchObject({ body: 'Me sale esto:\n\nGracias', layout: [{ kind: 'TEXT', text: 'Me sale esto:\n\n' }, { kind: 'IMAGE', sourceId: '7', alt: 'error' }, { kind: 'TEXT', text: '\n\nGracias' }], attachments: [{ sourceId: '7' }] });
     expect(second?.body).toBe('Sin imagen');
     expect(second).not.toHaveProperty('layout');
+  });
+
+  // ADR-0108 §5: the links of html_body mark the text stored, when that text has the address right after the link's text.
+  it('hands over the link marks of the stored text: the text html_body gives, never a plain_body without the address', async () => {
+    zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket()], 'c1', true)));
+    quietTicket(101);
+    const html = '<p>Lee <a href="https://a.example/guia">la guía</a></p>';
+    zendesk.on(
+      at('/api/v2/tickets/101/comments.json'),
+      json(commentsPage([zdComment({ id: 1, plain_body: '', html_body: html, attachments: [] }), zdComment({ id: 2, plain_body: 'Lee la guía', html_body: html, attachments: [] }), zdComment({ id: 3, plain_body: 'Lee la guía <https://a.example/guia>', html_body: html, attachments: [] })])),
+    );
+
+    const [fromHtml, plain, plainWithAddress] = tickets(await read({ start: { startTime: new Date('2026-01-01T00:00:00Z') }, includeClosed: false }))[0]?.comments ?? [];
+
+    expect(fromHtml).toMatchObject({ body: 'Lee la guía [https://a.example/guia]', links: [{ start: 4, length: 7, hiddenStart: 11, hiddenLength: 25, href: 'https://a.example/guia' }] });
+    expect(plain?.body).toBe('Lee la guía');
+    expect(plain).not.toHaveProperty('links');
+    expect(plainWithAddress).toMatchObject({ body: 'Lee la guía <https://a.example/guia>', links: [{ start: 4, length: 7, hiddenStart: 11, hiddenLength: 25, href: 'https://a.example/guia' }] });
   });
 
   it.each([

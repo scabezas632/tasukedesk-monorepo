@@ -239,6 +239,14 @@ describe('ResyncImportedTicket (ADR-0106 §2-§7)', () => {
       expect(tickets.outbox).toEqual([]);
     });
 
+    // ADR-0108 §5: a body written again carries the link marks the import computes now.
+    it('writes the link marks of a body it writes again', async () => {
+      const links = [{ start: 4, length: 7, hiddenStart: 11, hiddenLength: 25, href: 'https://a.example/guia' }];
+      const ticketId = await importedBefore(record([comment('1', { body: 'Lee la guía' })]));
+      expect(expectOk(await run(record([comment('1', { body: 'Lee la guía [https://a.example/guia]', links })])))).toMatchObject({ outcome: 'resynced', messages: 1 });
+      expect((await threadOf(ticketId))[0]).toMatchObject({ body: 'Lee la guía [https://a.example/guia]', links });
+    });
+
     it('counts the files a message had for the limit of files of a message: an image over it is reported and the text stays plain', async () => {
       const ticketId = await importedBefore(record([comment('1', { body: 'Look', attachments: [file('71'), file('72'), file('73')] })]));
       const outcome = expectOk(await run(record([comment('1', { body: 'Look', layout: [TEXT('Look'), IMAGE('88', 'x')], attachments: [file('71'), file('72'), file('73'), inlineImage('88')] })])));
