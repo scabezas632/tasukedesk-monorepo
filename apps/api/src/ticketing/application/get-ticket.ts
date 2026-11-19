@@ -9,6 +9,7 @@ import type { Attachment, ScanStatus } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { BounceCode, DeliveryStatus, Message, RejectedAttachmentReason, ReplyFailureReason } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
+import type { SystemContext } from '../domain/system-context.js';
 import { customerSubjectOf, importedSourceOf } from '../domain/ticket.js';
 import type { ImportedSource, Ticket, TicketSnapshot } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
@@ -126,6 +127,11 @@ export interface AgentTicketView extends Partial<ImportedSource> {
    */
   readonly groupId: string | null;
   readonly aliasLabel: string | null;
+  /**
+   * ADR-0118 §8, §10: where the ticket was opened and the customer's technical data («Contexto», read-only), `null` without them. Agents only (golden rule 7).
+   * `agentView` always sets it; optional so that a view built by hand reads as one without it (the wire sends `null`).
+   */
+  readonly systemContext?: SystemContext | null;
   /** Present (true) only when the ticket's mailbox is READ_ONLY (decision of 2026-10-12): nothing can be sent to the customer, notes still can. */
   readonly mailboxReadOnly?: true;
   /** Present (true) only when automation rules reached the limit of automatic changes on this ticket (ADR-0085 §4): the panel should review the rules. */
@@ -375,6 +381,7 @@ export class GetTicket {
       tagIds: snapshot.tagIds,
       groupId: snapshot.groupId,
       aliasLabel: snapshot.aliasLabel,
+      systemContext: ticket.systemContext,
       ...(readOnly ? { mailboxReadOnly: true as const } : {}),
       ...(reviewAutomationRules ? { reviewAutomationRules: true as const } : {}),
       ...(sla === undefined ? {} : { sla }),

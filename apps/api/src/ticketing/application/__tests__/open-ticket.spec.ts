@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeAliasDirectory, FakeContactDirectory, FakeProductIntakeDirectory, FakeTopicDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeAliasDirectory, FakeContactDirectory, FakeProductIntakeDirectory, FakeTopicDirectory, FakeWidgetOriginDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
@@ -61,6 +61,7 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
   let topics: FakeTopicDirectory;
   let contacts: FakeContactDirectory;
   let aliases: FakeAliasDirectory;
+  let origins: FakeWidgetOriginDirectory;
   let open: OpenTicket;
   const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
   const ids = new FakeIdGenerator();
@@ -73,11 +74,12 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
     topics = new FakeTopicDirectory();
     contacts = new FakeContactDirectory(ids);
     aliases = new FakeAliasDirectory();
+    origins = new FakeWidgetOriginDirectory();
     intake.offer({ productId: PRODUCT, prefix: 'IBU', ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 3 });
     intake.offer({ productId: OTHER_PRODUCT, prefix: 'OTH', ownerTeamId: OTHER_TEAM, statusId: OTHER_STATUS, workflowVersion: 1 });
     contacts.add({ contactId: JANE, email: SECRET_EMAIL, displayName: SECRET_NAME, companyId: COMPANY });
     contacts.add({ contactId: JOHN, email: 'john@acme.example.com', displayName: 'John Roe' });
-    open = new OpenTicket(tickets, messages, numbers, intake, topics, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(), aliases);
+    open = new OpenTicket(tickets, messages, numbers, intake, topics, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(), aliases, origins);
   });
 
   const command = (override: Partial<OpenTicketCommand> = {}): OpenTicketCommand => ({ actor: service(), body: SECRET_BODY, requester: { email: SECRET_EMAIL }, ...override });
@@ -247,6 +249,84 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
     });
   });
 
+  // ADR-0118 §8: the API keeps the page only from an origin the widget allows (ADR-0044), without its query or fragment, and never refuses a ticket for its context.
+  describe('the system context (ADR-0118 §8)', () => {
+    const APP = 'https://app.example.com';
+    const sent = { sourcePage: { url: `${APP}/obras/12/planos?token=s3cr3t#tab`, title: 'Planos' }, browser: 'Chrome 131', os: 'Windows', viewport: { width: 1280, height: 720 }, language: 'es-CL', widgetVersion: '0.11.0' };
+    const kept = { sourcePage: { url: `${APP}/obras/12/planos`, title: 'Planos' }, browser: 'Chrome 131', os: 'Windows', viewport: { width: 1280, height: 720 }, language: 'es-CL', widgetVersion: '0.11.0' };
+
+    it('keeps the context of a customer of the product, the page without its query string or fragment, when its origin is one the product allows', async () => {
+      origins.allow({ productId: PRODUCT }, ['https://other.example.com', APP]);
+      const { ticketId } = expectOk(await open.execute({ actor: customer(), body: SECRET_BODY, systemContext: sent }));
+      expect((await ticketOf(ticketId)).systemContext).toEqual(kept);
+      expect(origins.asked).toEqual([{ productId: PRODUCT }]);
+    });
+
+    it('drops only the page when its origin is not one the product allows, and still opens the ticket', async () => {
+      origins.allow({ productId: PRODUCT }, ['https://other.example.com']);
+      const { ticketId } = expectOk(await open.execute({ actor: customer(), body: SECRET_BODY, systemContext: sent }));
+      expect((await ticketOf(ticketId)).systemContext).toEqual({ ...kept, sourcePage: null });
+    });
+
+    // The same rule as the CORS of the customer routes (customer-cors.middleware): an empty list allows no origin.
+    it('drops the page of a product that allows no origin (an empty list allows none, as the CORS of the customer routes)', async () => {
+      origins.allow({ productId: PRODUCT }, []);
+      const { ticketId } = expectOk(await open.execute({ actor: customer(), body: SECRET_BODY, systemContext: { sourcePage: sent.sourcePage, browser: 'Chrome 131' } }));
+      expect((await ticketOf(ticketId)).systemContext).toEqual({ sourcePage: null, browser: 'Chrome 131', os: null, viewport: null, language: null, widgetVersion: null });
+    });
+
+    it('keeps no context at all when the page was all it had and its origin is not allowed', async () => {
+      const { ticketId } = expectOk(await open.execute({ actor: customer(), body: SECRET_BODY, systemContext: { sourcePage: sent.sourcePage } }));
+      expect((await ticketOf(ticketId)).systemContext).toBeNull();
+    });
+
+    it('checks the page of a customer of a group against the origins of the group, not of the product of the alias', async () => {
+      aliases.set(GROUP, ALIAS, { productId: OTHER_PRODUCT, topicId: TOPIC, label: 'Anomalía en el sistema' });
+      topics.allow(OTHER_PRODUCT, TOPIC);
+      origins.allow({ groupId: GROUP }, [APP]);
+      origins.allow({ productId: OTHER_PRODUCT }, ['https://other.example.com']);
+      const { ticketId } = expectOk(await open.execute({ actor: groupCustomer(), body: SECRET_BODY, aliasId: ALIAS, systemContext: sent }));
+      expect((await ticketOf(ticketId)).systemContext).toEqual(kept);
+      expect(origins.asked).toEqual([{ groupId: GROUP }]);
+    });
+
+    it('checks the page a product backend sends against the origins of its product, as a customer\'s', async () => {
+      origins.allow({ productId: PRODUCT }, [APP]);
+      const allowed = expectOk(await open.execute(command({ systemContext: sent })));
+      expect((await ticketOf(allowed.ticketId)).systemContext).toEqual(kept);
+      const elsewhere = expectOk(await open.execute(command({ systemContext: { ...sent, sourcePage: { url: 'https://evil.example.com/a' } } })));
+      expect((await ticketOf(elsewhere.ticketId)).systemContext?.sourcePage).toBeNull();
+    });
+
+    it.each([
+      ['a page on plain http outside loopback', { sourcePage: { url: 'http://app.example.com/a' } }],
+      ['a page that is not an address', { sourcePage: { url: 'javascript:alert(1)' } }],
+      ['blank texts', { browser: '   ', language: '' }],
+      ['a viewport of zero', { viewport: { width: 0, height: 0 } }],
+    ])('never refuses a ticket for its context: %s is dropped', async (_, systemContext) => {
+      origins.allow({ productId: PRODUCT }, [APP, 'http://app.example.com']);
+      const { ticketId } = expectOk(await open.execute({ actor: customer(), body: SECRET_BODY, systemContext }));
+      expect((await ticketOf(ticketId)).systemContext).toBeNull();
+    });
+
+    it('asks no origins for a context without a page, and keeps none for a ticket opened without a context', async () => {
+      const withoutPage = expectOk(await open.execute({ actor: customer(), body: SECRET_BODY, systemContext: { browser: 'Firefox 133' } }));
+      expect((await ticketOf(withoutPage.ticketId)).systemContext).toMatchObject({ sourcePage: null, browser: 'Firefox 133' });
+      const without = expectOk(await open.execute({ actor: customer(JOHN), body: SECRET_BODY }));
+      expect((await ticketOf(without.ticketId)).systemContext).toBeNull();
+      expect(origins.asked).toEqual([]);
+    });
+
+    // Golden rule 7: the context never leaves through an event (nor, from there, through an integration).
+    it('names nothing of the context in the events it records', async () => {
+      origins.allow({ productId: PRODUCT }, [APP]);
+      expectOk(await open.execute({ actor: customer(), body: SECRET_BODY, systemContext: sent }));
+      expect(tickets.outbox.length).toBeGreaterThan(0);
+      for (const row of tickets.outbox) expect(row.payload).not.toHaveProperty('systemContext');
+      for (const value of ['app.example.com', 'obras', 'Planos', 'Chrome 131', 'es-CL', '0.11.0']) expect(JSON.stringify(tickets.outbox)).not.toContain(value);
+    });
+  });
+
   describe('who may open a ticket (golden rule 3: every adapter translates to a command with an identified actor)', () => {
     it.each<[string, ActorRef]>([
       ['an agent', agent],
@@ -372,7 +452,7 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
       topics.allow(PRODUCT, TOPIC);
       const first = expectOk(await open.execute(command({ externalId: 'ext-topic', topicId: TOPIC })));
       const archivedLater = new FakeTopicDirectory(); // knows no active topic
-      const reopen = new OpenTicket(tickets, messages, numbers, intake, archivedLater, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(), aliases);
+      const reopen = new OpenTicket(tickets, messages, numbers, intake, archivedLater, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(), aliases, origins);
       expect(expectOk(await reopen.execute(command({ externalId: 'ext-topic', topicId: TOPIC }))).ticketId).toBe(first.ticketId);
     });
 
@@ -442,7 +522,7 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
   });
 
   describe('SLA clocks (ADR-0058 §8: a ticket gets them when it enters a product whose SLA is on)', () => {
-    const openWith = (terms: FakeSlaTermsDirectory) => new OpenTicket(tickets, messages, numbers, intake, topics, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(terms), aliases);
+    const openWith = (terms: FakeSlaTermsDirectory) => new OpenTicket(tickets, messages, numbers, intake, topics, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(terms), aliases, origins);
 
     it('starts both clocks from the creation, with the targets of the priority of the ticket', async () => {
       const terms = new FakeSlaTermsDirectory();

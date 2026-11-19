@@ -149,6 +149,18 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       expect(Object.keys(mine)).not.toContain('aliasLabel');
     });
 
+    // ADR-0118 §8, §10: the «Contexto» of the ticket detail is the agents'; the customer's view never carries it (golden rule 7).
+    it('gives the agent the system context the ticket was opened with, null without one, and the customer nothing of it', async () => {
+      expect(expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }))).toMatchObject({ viewer: 'AGENT', systemContext: null });
+      const systemContext = { sourcePage: { url: 'https://app.example.com/obras/12', title: 'Planos' }, browser: 'Chrome 131', os: 'Windows', viewport: { width: 1280, height: 720 }, language: 'es-CL', widgetVersion: '0.11.0' };
+      const stored = (await tickets.findById(ticketId)).unwrap();
+      expectOk(await tickets.save(Ticket.fromSnapshot({ ...stored.toSnapshot(), systemContext })));
+      expect(expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }))).toMatchObject({ viewer: 'AGENT', systemContext });
+      const mine = expectOk(await get.execute({ actor: customer(), ticketId }));
+      expect(Object.keys(mine)).not.toContain('systemContext');
+      for (const value of ['app.example.com', 'Chrome 131', 'es-CL']) expect(JSON.stringify(mine)).not.toContain(value);
+    });
+
     // ADR-0091 §6: tags are internal marks; the agent reads them, the customer reads nothing of them.
     it('reads nothing of the tags of the ticket, which the agent reads by id', async () => {
       const TAG = '00000000-0000-7000-8000-00000000a0a1';
@@ -507,6 +519,7 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
         tagIds: [],
         groupId: null, // ADR-0116 §8: no group: the ticket did not enter through one
         aliasLabel: null,
+        systemContext: null, // ADR-0118 §8: opened without one
         messages: [
           { id: openingMessageId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'My invoice is wrong', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:00:00.000Z'), reply: null, attachments: [], email: null, links: [] },
           { id: expect.any(String), visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA }, body: 'Looks like a duplicated charge', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:05:00.000Z'), reply: null, attachments: [], email: null, links: [] },

@@ -893,6 +893,46 @@ export interface TicketSlaDetail {
   resolution: TicketSlaClock;
 }
 
+/**
+ * @nullable
+ */
+export type SystemContextSourcePage = {
+  /** @nullable */
+  title: string | null;
+  url: string;
+} | null;
+
+/**
+ * @nullable
+ */
+export type SystemContextViewport = {
+  /**
+     * @minimum 1
+     * @maximum 100000
+     */
+  height: number;
+  /**
+     * @minimum 1
+     * @maximum 100000
+     */
+  width: number;
+} | null;
+
+export interface SystemContext {
+  /** @nullable */
+  browser: string | null;
+  /** @nullable */
+  language: string | null;
+  /** @nullable */
+  os: string | null;
+  /** @nullable */
+  sourcePage: SystemContextSourcePage;
+  /** @nullable */
+  viewport: SystemContextViewport;
+  /** @nullable */
+  widgetVersion: string | null;
+}
+
 export interface AgentTicketView {
   /** @nullable */
   aliasLabel: string | null;
@@ -957,6 +997,7 @@ export interface AgentTicketView {
      * @nullable
      */
   subject: string | null;
+  systemContext?: SystemContext | null;
   /**
      * @maxItems 50
      * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
@@ -4043,6 +4084,39 @@ export type OpenTicketRequestRequester = {
   email: string;
 };
 
+export type SystemContextRequestSourcePage = {
+  /** @maxLength 200 */
+  title?: string;
+  /** @maxLength 2000 */
+  url: string;
+};
+
+export type SystemContextRequestViewport = {
+  /**
+     * @minimum 1
+     * @maximum 100000
+     */
+  height: number;
+  /**
+     * @minimum 1
+     * @maximum 100000
+     */
+  width: number;
+};
+
+export interface SystemContextRequest {
+  /** @maxLength 60 */
+  browser?: string;
+  /** @maxLength 35 */
+  language?: string;
+  /** @maxLength 60 */
+  os?: string;
+  sourcePage?: SystemContextRequestSourcePage;
+  viewport?: SystemContextRequestViewport;
+  /** @maxLength 40 */
+  widgetVersion?: string;
+}
+
 export interface OpenTicketRequest {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   aliasId?: string;
@@ -4067,6 +4141,7 @@ export interface OpenTicketRequest {
      * @maxLength 200
      */
   subject?: string;
+  systemContext?: SystemContextRequest;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   topicId?: string;
 }

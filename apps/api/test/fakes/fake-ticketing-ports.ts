@@ -30,6 +30,7 @@ import type { ProductAgentDirectory } from '../../src/ticketing/application/port
 import type { ProductRole } from '../../src/shared/kernel/actor-ref.js';
 import type { TopicDirectory } from '../../src/ticketing/application/ports/topic.directory.js';
 import type { TicketAlias, TicketAliasDirectory } from '../../src/ticketing/application/ports/ticket-alias.directory.js';
+import type { WidgetOriginDirectory, WidgetOriginOwner } from '../../src/ticketing/application/ports/widget-origin.directory.js';
 import type { TagDirectory } from '../../src/ticketing/application/ports/tag.directory.js';
 import type { TransitionConditions, TransitionRule, TransitionValidatorName, WorkflowDirectory } from '../../src/ticketing/application/ports/workflow.directory.js';
 import type { TicketContactSnapshot } from '../../src/ticketing/domain/ticket.js';
@@ -141,6 +142,23 @@ export class FakeAliasDirectory implements TicketAliasDirectory {
     return Promise.resolve(alias === undefined ? None : Some(alias));
   }
 }
+
+/** The origins each product's or group's widget allows, set by the test (ADR-0044); none for an owner never set. `asked` records every owner asked about. */
+export class FakeWidgetOriginDirectory implements WidgetOriginDirectory {
+  private readonly origins = new Map<string, readonly string[]>();
+  readonly asked: WidgetOriginOwner[] = [];
+
+  allow(owner: WidgetOriginOwner, origins: readonly string[]): void {
+    this.origins.set(keyOf(owner), origins);
+  }
+
+  allowedOriginsOf(owner: WidgetOriginOwner): Promise<readonly string[]> {
+    this.asked.push(owner);
+    return Promise.resolve(this.origins.get(keyOf(owner)) ?? []);
+  }
+}
+
+const keyOf = (owner: WidgetOriginOwner): string => ('productId' in owner ? `product|${owner.productId}` : `group|${owner.groupId}`);
 
 /** The active tags of each product, set by the test (ADR-0091): a tag never allowed is archived, another product's or unknown. `asked` records every tag asked about. */
 export class FakeTagDirectory implements TagDirectory {

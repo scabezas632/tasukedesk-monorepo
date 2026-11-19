@@ -13,13 +13,14 @@ import type { SlaClockSnapshot, SlaClockState } from '../../domain/sla-clock.js'
 import { Ticket } from '../../domain/ticket.js';
 import { SLA_NOTICES, slaBreachAtOf, slaDueKeyOf, slaNoticeKeyOf } from '../../domain/ticket-sla.js';
 import type { SlaNoticeKey, TicketSlaSnapshot } from '../../domain/ticket-sla.js';
+import type { SystemContext } from '../../domain/system-context.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
 import type { AssignedTicketPosition, EnteredStatusQuery, ExternalTicketKey, RetentionStartedTicket, StatusEnteredTicket, TicketRepository } from '../../domain/ticket.repository.js';
 import { TicketAlreadyExistsError } from '../../domain/ticketing.errors.js';
 import type { TicketOrigin, TicketPriority, TicketSource, TicketState } from '../../domain/ticket-vocabulary.js';
 import { DiscardReason, isDiscardReason, isImportSystem, PRIORITY_RANK, TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
 import { TICKET_EXTERNAL_ID_INDEX_KEY, TICKET_FOLLOW_UP_INDEX_KEY, TICKET_MOVE_INDEX_KEY, TICKET_SPLIT_INDEX_KEY } from './ticket.schema.js';
-import type { SlaClockDoc, TicketDoc } from './ticket.schema.js';
+import type { SlaClockDoc, SystemContextDoc, TicketDoc } from './ticket.schema.js';
 
 const optionalId = (binary: TicketDoc['productId']): string | null => (binary === null ? null : fromBinary(binary));
 const optionalBinary = (id: string | null): TicketDoc['productId'] => (id === null ? null : toBinary(id));
@@ -85,6 +86,22 @@ function entryOf(doc: TicketDoc): Pick<TicketSnapshot, 'groupId' | 'aliasId' | '
 
 const clockDocOf = (clock: SlaClockSnapshot): SlaClockDoc => ({ ...clock });
 
+/** ADR-0118 §8: the stored system context, member by member (a member Mongoose left out reads as null). */
+const systemContextOf = (doc: SystemContextDoc | null): SystemContext | null =>
+  doc === null
+    ? null
+    : {
+        sourcePage: doc.sourcePage === null || doc.sourcePage === undefined ? null : { url: doc.sourcePage.url, title: doc.sourcePage.title ?? null },
+        browser: doc.browser ?? null,
+        os: doc.os ?? null,
+        viewport: doc.viewport === null || doc.viewport === undefined ? null : { width: doc.viewport.width, height: doc.viewport.height },
+        language: doc.language ?? null,
+        widgetVersion: doc.widgetVersion ?? null,
+      };
+
+const systemContextDocOf = (context: SystemContext | null): SystemContextDoc | null =>
+  context === null ? null : { ...context, sourcePage: context.sourcePage === null ? null : { ...context.sourcePage }, viewport: context.viewport === null ? null : { ...context.viewport } };
+
 const originDocOf = (origin: TicketOrigin | null): TicketDoc['origin'] =>
   origin === null ? null : { kind: origin.kind, ticketId: toBinary(origin.ticketId), messageId: origin.kind === TicketOriginKind.SPLIT ? toBinary(origin.messageId) : null };
 
@@ -121,6 +138,7 @@ const toAggregate = (doc: TicketDoc): Ticket =>
     satisfactionSurveySuppressed: doc.satisfactionSurveySuppressed ?? false,
     tagIds: (doc.tagIds ?? []).map(fromBinary), // a ticket stored before ADR-0091 has no tags
     ...entryOf(doc),
+    systemContext: systemContextOf(doc.systemContext ?? null), // a ticket stored before ADR-0118 has none
   });
 
 function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> {
@@ -174,6 +192,7 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> 
     groupId: optionalBinary(s.groupId),
     aliasId: optionalBinary(s.aliasId),
     aliasLabel: s.aliasLabel,
+    systemContext: systemContextDocOf(s.systemContext), // null, never absent
     // ADR-0058 §4: the keys of the inbox's `triage` order and of its «Vencidos» filter, kept with the clocks they come from.
     slaDueKey: slaDueKeyOf(s.sla),
     slaBreachAt: slaBreachAtOf(s.sla),

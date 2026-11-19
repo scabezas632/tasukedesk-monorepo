@@ -155,6 +155,16 @@ describe('MongoTicketRepository', () => {
     expect((await repository.findById(ticket.id)).unwrap().toSnapshot()).toMatchObject({ groupId: null, aliasId: null, aliasLabel: null });
   });
 
+  // ADR-0118 §14: staging holds tickets stored before the system context; they read as tickets without one, with no migration.
+  it('reads a ticket stored before ADR-0118, which has no system context, as one without it', async () => {
+    await reset();
+    const ticket = aGroupedTicket();
+    expectOk(await repository.save(ticket));
+    expect(await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never)).toMatchObject({ systemContext: null });
+    await tickets.collection.updateOne({ _id: new mongo.UUID(ticket.id) } as never, { $unset: { systemContext: '' } });
+    expect((await repository.findById(ticket.id)).unwrap().systemContext).toBeNull();
+  });
+
   // ADR-0116 §8 stores the three together or none of them: a ticket with only some is storage we did not write (a manual edit), a
   // fault that names the ticket, never a ticket that quietly lost the group that bounds its moves and splits.
   it.each(['groupId', 'aliasId', 'aliasLabel'])('refuses to load a ticket that stores its entry without %s', async (field) => {

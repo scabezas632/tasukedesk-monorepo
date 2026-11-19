@@ -8,6 +8,7 @@ import { characterCount } from '../../shared/kernel/text.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { meetClock, rebaseClock, retargetStoppedClock, SlaStanding, standingOf, startedClock, steerClock } from './sla-clock.js';
 import type { SlaClockGoal, SlaClockSnapshot, SlaClockState } from './sla-clock.js';
+import type { SystemContext } from './system-context.js';
 import type { TicketNumber } from './ticket-number.js';
 import { clockCalendarOf, copyTicketSla, rearmedNotices, lastCalendarChangeOf, slaClockOf, slaGoalOf, SlaNoticeKind, slaNoticeInstantOf, slaNoticeKeyOf } from './ticket-sla.js';
 import type { SlaNotice, TicketSlaSnapshot, TicketSlaTerms } from './ticket-sla.js';
@@ -117,6 +118,12 @@ export interface TicketSnapshot {
    * Text an administrator wrote: never in an event, a log line or a span. `null` exactly when `aliasId` is.
    */
   aliasLabel: string | null;
+  /**
+   * ADR-0118 §8: the page the ticket was opened from and the customer's technical data, as the widget (or a product backend) sent them and the use case kept them
+   * (cleaned, the page only from an origin the widget allows). Agents only: never in an event, an integration, a log line or a customer view (golden rule 7).
+   * `null` for a ticket opened without it (e-mail, an import, the panel) and for one stored before ADR-0118. A move inherits it (§11); a split does not.
+   */
+  systemContext: SystemContext | null;
 }
 
 /** ADR-0116 §8: the group and the alias a ticket entered through, with the label it stored; the three always together. */
@@ -204,6 +211,8 @@ export interface OpenTicketInput {
   readonly groupId?: string | null;
   readonly aliasId?: string | null;
   readonly aliasLabel?: string | null;
+  /** ADR-0118 §8: the system context the use case kept (`cleanSystemContext`, the page from an allowed origin only); left out, or null, for none. */
+  readonly systemContext?: SystemContext | null;
 }
 
 /**
@@ -516,6 +525,7 @@ export class Ticket extends AggregateRoot<string> {
       groupId,
       aliasId,
       aliasLabel,
+      systemContext: copySystemContext(input.systemContext ?? null), // golden rule 7: never named in the event below
     });
     ticket.record(
       eventOf(
@@ -578,6 +588,7 @@ export class Ticket extends AggregateRoot<string> {
         groupId: source.groupId,
         aliasId: source.aliasId,
         aliasLabel: source.aliasLabel,
+        systemContext: source.systemContext, // ADR-0118 §11: where the case was opened stays with it
       },
       ctx,
     );
@@ -639,6 +650,7 @@ export class Ticket extends AggregateRoot<string> {
       satisfactionSurveySuppressed: false,
       tagIds: [],
       ...NO_ENTRY, // only a widget of a product group opens a ticket with an entry (ADR-0116 §8)
+      systemContext: null, // e-mail has no system context (ADR-0118 §8)
     });
     ticket.record(
       eventOf(
@@ -722,6 +734,7 @@ export class Ticket extends AggregateRoot<string> {
       satisfactionSurveySuppressed: false,
       tagIds: [],
       ...NO_ENTRY, // only a widget of a product group opens a ticket with an entry (ADR-0116 §8)
+      systemContext: null, // an import has no system context (ADR-0118 §8)
     });
     ticket.record(
       eventOf(
@@ -755,6 +768,11 @@ export class Ticket extends AggregateRoot<string> {
   get entry(): TicketEntry | null {
     const { groupId, aliasId, aliasLabel } = this.state;
     return groupId === null || aliasId === null || aliasLabel === null ? null : { groupId, aliasId, aliasLabel };
+  }
+
+  /** ADR-0118 §8: the page the ticket was opened from and the customer's technical data; `null` for a ticket without them. Agents only. */
+  get systemContext(): SystemContext | null {
+    return copySystemContext(this.state.systemContext);
   }
 
   /** The help desk an imported ticket came from (ADR-0078 §2); `undefined` for every other ticket. */
@@ -1535,5 +1553,11 @@ function copy(snapshot: TicketSnapshot): TicketSnapshot {
     groupId: snapshot.groupId ?? null,
     aliasId: snapshot.aliasId ?? null,
     aliasLabel: snapshot.aliasLabel ?? null,
+    systemContext: copySystemContext(snapshot.systemContext ?? null), // a snapshot of before ADR-0118 has none
   };
+}
+
+function copySystemContext(context: SystemContext | null): SystemContext | null {
+  if (context === null) return null;
+  return { ...context, sourcePage: context.sourcePage === null ? null : { ...context.sourcePage }, viewport: context.viewport === null ? null : { ...context.viewport } };
 }

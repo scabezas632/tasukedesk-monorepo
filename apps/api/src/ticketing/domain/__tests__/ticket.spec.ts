@@ -97,6 +97,7 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
         groupId: null, // ADR-0116 §8: it did not enter through a product group
         aliasId: null,
         aliasLabel: null,
+        systemContext: null, // ADR-0118 §8: opened without one
       });
     });
 
@@ -111,6 +112,31 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
         ['ticketing.ticket-opened', { ticketId: ticket.id, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1, priority: 'NORMAL', source: 'API', contactId: CONTACT, topicId: TOPIC, messageId: MESSAGE, originKind: null, originTicketId: null, originMessageId: null }],
       ]);
       expect(ticket.peekEvents()[0]).toMatchObject({ aggregateType: 'Ticket', aggregateId: ticket.id, productId: PRODUCT, actor: { type: 'SERVICE' }, correlationId: 'corr-1' });
+    });
+
+    // ADR-0118 §8: where the ticket was opened and the customer's technical data, for agents; never in an event (golden rule 7).
+    describe('the system context it was opened with (ADR-0118 §8)', () => {
+      const systemContext = { sourcePage: { url: 'https://app.example.com/obras/12', title: 'Planos de la obra' }, browser: 'Chrome 131', os: 'Windows', viewport: { width: 1280, height: 720 }, language: 'es-CL', widgetVersion: '0.11.0' };
+
+      it('keeps the system context it is given, and none for a ticket opened without one', () => {
+        expect(aTicket({ systemContext }).systemContext).toEqual(systemContext);
+        expect(aTicket({ systemContext }).toSnapshot().systemContext).toEqual(systemContext);
+        expect(aTicket().systemContext).toBeNull();
+        expect(aTicket({ systemContext: null }).systemContext).toBeNull();
+      });
+
+      it('never names the system context in ticket-opened: the event carries ids and facts only', () => {
+        const [, payload] = eventsOf(aTicket({ systemContext }))[0]!;
+        expect(payload).not.toHaveProperty('systemContext');
+        for (const value of ['app.example.com', 'Planos de la obra', 'Chrome 131', 'es-CL']) expect(JSON.stringify(payload)).not.toContain(value);
+        expect(ticketingEventSchemas['ticketing.ticket-opened'].safeParse(payload).success).toBe(true);
+      });
+
+      it('reads a snapshot stored before ADR-0118, which has none, as a ticket without one', () => {
+        const before: Partial<TicketSnapshot> = aTicket({ systemContext }).toSnapshot();
+        delete before.systemContext;
+        expect(Ticket.fromSnapshot(before as TicketSnapshot).systemContext).toBeNull();
+      });
     });
 
     // ADR-0116 §8: a ticket opened through a product group keeps the group and the alias, and the label it showed; every other ticket keeps none of the three.
