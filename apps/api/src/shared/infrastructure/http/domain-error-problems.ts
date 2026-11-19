@@ -195,6 +195,15 @@ import {
   TopicParentArchivedError,
   TopicParentNotAvailableError,
 } from '../../../products/domain/topic.errors.js';
+import {
+  CustomFieldArchivedError,
+  CustomFieldConditionInvalidError,
+  CustomFieldControlsOthersError,
+  CustomFieldKeyTakenError,
+  CustomFieldLimitReachedError,
+  CustomFieldNotFoundError,
+  InvalidCustomFieldDataError,
+} from '../../../products/domain/custom-field.errors.js';
 import { CompanyTagLimitReachedError, CompanyTagNotAvailableError, InvalidTagDataError, TagCatalogFullError, TagNameTakenError, TagNotFoundError } from '../../../products/domain/tag.errors.js';
 import {
   HelpDeskAlreadyExistsError,
@@ -451,6 +460,14 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [SolvedTransitionRequiresValidatorError, 422, 'Solved transition requires validator'],
   [ReopenStatusNotReferencedError, 422, 'Reopen status not referenced'],
   [WorkflowVersionNotFoundError, 404, 'Workflow version not found'],
+  // ADR-0118 §2, §5: the custom field catalog. What the admin typed that the catalog refuses is a 422; a state that refuses the write (archived, a dependent) a 409.
+  [CustomFieldNotFoundError, 404, 'Custom field not found'],
+  [InvalidCustomFieldDataError, 422, 'Invalid custom field data'],
+  [CustomFieldKeyTakenError, 422, 'Custom field key taken'],
+  [CustomFieldLimitReachedError, 422, 'Custom field limit reached'],
+  [CustomFieldConditionInvalidError, 422, 'Custom field condition invalid'],
+  [CustomFieldArchivedError, 409, 'Custom field archived'],
+  [CustomFieldControlsOthersError, 409, 'Custom field controls others'],
   [TopicNotFoundError, 404, 'Topic not found'],
   [InvalidTopicDataError, 422, 'Invalid topic data'],
   [TopicNameTakenError, 409, 'Topic name taken'],

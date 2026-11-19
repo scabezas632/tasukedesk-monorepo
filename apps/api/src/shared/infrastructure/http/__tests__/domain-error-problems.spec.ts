@@ -98,6 +98,15 @@ import {
 import { InvalidZendeskImportRunError } from '../../../../ticketing/domain/zendesk-import.errors.js';
 import { buildProblem } from '../build-problem.js';
 import { DOMAIN_ERROR_PROBLEMS, problemRowFor } from '../domain-error-problems.js';
+import {
+  CustomFieldArchivedError,
+  CustomFieldConditionInvalidError,
+  CustomFieldControlsOthersError,
+  CustomFieldKeyTakenError,
+  CustomFieldLimitReachedError,
+  CustomFieldNotFoundError,
+  InvalidCustomFieldDataError,
+} from '../../../../products/domain/custom-field.errors.js';
 
 // Every module that declares DomainError subclasses: the kernel and, per context, `domain/**/errors.ts`
 // or `domain/**/*.errors.ts`. A new context needs no edit here: the glob picks its errors up.
@@ -277,5 +286,19 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
   it.each(['SAME_TICKET', 'OTHER_PRODUCT', 'PENDING_TRIAGE', 'DISCARDED', 'CLOSED'] as const)('names the field and the reason %s of a refused relation', (reason) => {
     const { problem } = buildProblem({ kind: 'domain', error: new TicketNotRelatableError(reason) }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });
     expect(problem).toMatchObject({ code: 'TICKET_NOT_RELATABLE', field: 'relatedTicketId', reason });
+  });
+
+  // ADR-0118 §2, §5: the refusals of the custom field catalog, each status pinned, naming fields, reasons and ids only.
+  it.each([
+    [new CustomFieldNotFoundError(), 404, 'CUSTOM_FIELD_NOT_FOUND', {}],
+    [new InvalidCustomFieldDataError('condition.values'), 422, 'INVALID_CUSTOM_FIELD_DATA', { field: 'condition.values' }],
+    [new CustomFieldKeyTakenError(), 422, 'CUSTOM_FIELD_KEY_TAKEN', { field: 'key' }],
+    [new CustomFieldLimitReachedError(20), 422, 'CUSTOM_FIELD_LIMIT_REACHED', { limit: 20 }],
+    [new CustomFieldConditionInvalidError('DEPTH'), 422, 'CUSTOM_FIELD_CONDITION_INVALID', { field: 'condition', reason: 'DEPTH' }],
+    [new CustomFieldArchivedError(), 409, 'CUSTOM_FIELD_ARCHIVED', {}],
+    [new CustomFieldControlsOthersError('00000000-0000-7000-8000-0000000000aa', 'VALUE_UNKNOWN'), 409, 'CUSTOM_FIELD_CONTROLS_OTHERS', { dependentFieldId: '00000000-0000-7000-8000-0000000000aa' }],
+  ])('maps the custom field refusal %j to %i', (error, status, code, members) => {
+    const { problem } = buildProblem({ kind: 'domain', error }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });
+    expect(problem).toMatchObject({ status, code, ...members });
   });
 });
