@@ -172,6 +172,92 @@ test.describe('the panel at every size', () => {
     expect(contrast('rgb(17, 24, 39)', ground)).toBeGreaterThanOrEqual(4.5);
   });
 
+  // The body climbs --_overlap into the header's fill: a failure on the home sits in the raised card, which covers that band, never across the two colours.
+  test('the home: a connection error sits in the raised card that overlaps the header', async ({ host }) => {
+    await host.page.setViewportSize(desktop);
+    await host.page.route('**/v1/me/tickets*', (route) =>
+      route.fulfill({ status: 503, contentType: 'application/problem+json', body: JSON.stringify({ type: 'about:blank', title: 'x', status: 503, code: 'CUSTOMER_IDENTITY_UNAVAILABLE' }) }),
+    );
+    await host.open();
+    await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
+    const card = host.panel.locator('tasuke-my-tickets [part~="home-card"]');
+    await expect(card.getByRole('alert')).toBeVisible();
+    await expect(card).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    const [headerBox, cardBox, alertBox] = await Promise.all([host.panel.locator('[part~="panel-header"]').boundingBox(), card.boundingBox(), card.getByRole('alert').boundingBox()]);
+    const headerBottom = (headerBox?.y ?? 0) + (headerBox?.height ?? 0);
+    expect(cardBox?.y ?? 0).toBeLessThan(headerBottom); // the card covers the band the body climbs into
+    expect(alertBox?.y ?? 0).toBeGreaterThanOrEqual(cardBox?.y ?? 0);
+    expect((alertBox?.y ?? 0) + (alertBox?.height ?? 0)).toBeLessThanOrEqual((cardBox?.y ?? 0) + (cardBox?.height ?? 0));
+  });
+
+  // The skeleton is the home's outline, visible on the ground (also with reduced motion), and the home lands on it without a jump.
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test(`the home (${reducedMotion} motion): the skeleton shows where the home's card and requests land, visible on the ground`, async ({ host }) => {
+      await host.page.setViewportSize(desktop);
+      await host.page.emulateMedia({ reducedMotion });
+      await host.open();
+      await requestWithLetters(host, 1, 'Sin acceso'); // a subject of one line, as the skeleton's rows
+      const created = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { ticketId: string };
+      await host.control(`/tickets/${created.ticketId}/category`, { category: 'OPEN' }); // nothing waits for the customer: the card holds «Nueva consulta» only
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await host.page.route('**/v1/me/tickets*', async (route) => {
+        await held;
+        await route.fallback();
+      });
+      await host.open(); // a new page: nothing known yet, and the pill's read is held with the home's
+      await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
+      const view = host.panel.locator('tasuke-my-tickets');
+      const bones = view.locator('[part~="skeleton"]');
+      await expect(bones).toBeVisible();
+      await host.panel.evaluate((panel) => Promise.all(panel.getAnimations().map((animation) => animation.finished))); // the panel has opened
+      const ground = await host.panel.locator('[part~="panel-body"]').evaluate((body) => getComputedStyle(body).backgroundColor);
+      const looks = await bones.evaluate((skeleton) =>
+        ['.bone-card', '.bone-tap', '.bone-line', '.bone-row'].map((selector) => {
+          const bone = skeleton.querySelector(selector) as HTMLElement;
+          const style = getComputedStyle(bone);
+          return { background: style.backgroundColor, opacity: Number(getComputedStyle(bone.closest('.skeleton > *') as HTMLElement).opacity) };
+        }),
+      );
+      for (const look of looks) expect(look.background).not.toBe(ground);
+      if (reducedMotion === 'reduce') for (const look of looks) expect(look.opacity).toBe(1); // still, and fully drawn
+      const boxes = async (card: string, row: string) => Promise.all([view.locator(card).first().boundingBox(), view.locator(row).first().boundingBox()]);
+      const [boneCard, boneRow] = await boxes('.bone-card', '.bone-row');
+      release();
+      await expect(view.locator('[part~="ticket"]')).toHaveCount(1);
+      const [card, row] = await boxes('[part~="home-card"]', '[part~="ticket-button"]');
+      for (const key of ['x', 'y', 'width', 'height'] as const) expect(Math.abs((boneCard?.[key] ?? 0) - (card?.[key] ?? 0))).toBeLessThanOrEqual(1);
+      for (const key of ['x', 'y', 'width'] as const) expect(Math.abs((boneRow?.[key] ?? 0) - (row?.[key] ?? 0))).toBeLessThanOrEqual(1);
+      expect(Math.abs((boneRow?.height ?? 0) - (row?.height ?? 0))).toBeLessThanOrEqual(2);
+    });
+  }
+
+  // While the topics load, a placeholder holds the topic card at its final height: the message card under it does not move when they arrive.
+  test('the new request form keeps its geometry while the topics load', async ({ host }) => {
+    await host.page.setViewportSize(desktop);
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await host.page.route('**/v1/me/topics', async (route) => {
+      await held;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [{ id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1c01', name: 'Facturación', parentTopicId: null, depth: 1 }] }) });
+    });
+    await host.open();
+    await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
+    await host.panel.getByRole('button', { name: copy('myTickets.newTicket') }).click();
+    const form = host.panel.locator('tasuke-new-ticket');
+    const topicCard = form.locator('[part~="topic-card"]');
+    await expect(topicCard).toHaveAttribute('aria-busy', 'true');
+    await host.panel.evaluate((panel) => Promise.all(panel.getAnimations().map((animation) => animation.finished)));
+    const boxes = () => Promise.all([topicCard.boundingBox(), form.locator('[part~="message-card"]').boundingBox()]);
+    const [loadingCard, loadingMessage] = await boxes();
+    release();
+    await expect(form.locator('[part~="topic-1"]')).toBeVisible();
+    await expect(topicCard).not.toHaveAttribute('aria-busy', 'true');
+    const [card, message] = await boxes();
+    for (const key of ['y', 'height'] as const) expect(Math.abs((loadingCard?.[key] ?? 0) - (card?.[key] ?? 0))).toBeLessThanOrEqual(1);
+    expect(Math.abs((loadingMessage?.y ?? 0) - (message?.y ?? 0))).toBeLessThanOrEqual(1);
+  });
+
   test('the full list groups by what each request asks of the customer, and a closed request is dashed', async ({ host }) => {
     await host.open();
     const { panel } = host;

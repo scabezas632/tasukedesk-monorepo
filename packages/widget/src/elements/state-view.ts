@@ -27,7 +27,9 @@ const poseOf = (view: StateView): TasuPose | undefined => {
 const bones = (shape: SkeletonShape): TemplateResult => {
   switch (shape) {
     case 'home':
-      return html`<span class="bone-card"></span><span class="bone-line"></span><span class="bone-row"></span><span class="bone-row"></span>`;
+      // The home as it renders (my-tickets `renderHome`): the raised card with «Nueva consulta», then the recent requests under their title.
+      return html`<span class="bone-card raised"><span class="bone-tap"></span></span>
+        <span class="bone-recent"><span class="bone-line"></span><span class="bone-row"></span><span class="bone-row"></span><span class="bone-row"></span></span>`;
     case 'list':
       return html`<span class="bone-line"></span><span class="bone-row"></span><span class="bone-row"></span><span class="bone-row"></span>`;
     case 'lines':

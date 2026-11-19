@@ -49,6 +49,13 @@ export class WidgetApi {
   private readonly tokens: TokenSource;
   private readonly uploadUrl: string;
   private readonly keyHeader: readonly [string, string];
+  /** The read of the first page in flight, shared by every caller meanwhile (the launcher's count and the view that opens). */
+  private firstPageRead: Promise<CustomerTicketList> | undefined;
+  private firstPage: CustomerTicketList | undefined;
+  /** Bumped by every write that changes the customer's list: a read that started before it is neither shared nor kept. */
+  private listGeneration = 0;
+  private readonly topics = new Remembered(() => this.call(() => this.client.myTopicsList()));
+  private readonly aliases = new Remembered(() => this.call(() => this.client.myAliasesList()));
 
   constructor(options: WidgetApiOptions) {
     this.tokens = new TokenSource(options.getToken);
@@ -62,9 +69,39 @@ export class WidgetApi {
     });
   }
 
-  /** One page of the customer's own tickets, newest first. Pass the `nextCursor` of the previous page, never build one. */
+  /**
+   * One page of the customer's own tickets, newest first. Pass the `nextCursor` of the previous page, never build one. The first page is read once at a time:
+   * callers that ask while it is in flight share that read, and its answer is kept as `knownFirstPage`.
+   */
   listMyTickets(cursor?: string): Promise<CustomerTicketList> {
-    return this.call(() => this.client.myTicketsList({ limit: PAGE_SIZE, ...(cursor === undefined ? {} : { cursor }) }));
+    if (cursor !== undefined) return this.call(() => this.client.myTicketsList({ limit: PAGE_SIZE, cursor }));
+    if (this.firstPageRead !== undefined) return this.firstPageRead;
+    const generation = this.listGeneration;
+    const read = this.call(() => this.client.myTicketsList({ limit: PAGE_SIZE })).then((page) => {
+      if (generation === this.listGeneration) this.firstPage = page;
+      return page;
+    });
+    const done = (): void => {
+      if (this.firstPageRead === read) this.firstPageRead = undefined;
+    };
+    read.then(done, done);
+    this.firstPageRead = read;
+    return read;
+  }
+
+  /**
+   * The first page last read in this page session, if no request was opened or answered since: a view shows it at once while it reads the page again. It lives
+   * as long as this client, which belongs to one host configuration (`getToken` and key), like the customer's token.
+   */
+  get knownFirstPage(): CustomerTicketList | undefined {
+    return this.firstPage;
+  }
+
+  /** The customer's list changed (a request opened, a reply sent): what is known of it, or being read, is no longer what the list holds. */
+  private forgetFirstPage(): void {
+    this.listGeneration += 1;
+    this.firstPage = undefined;
+    this.firstPageRead = undefined;
   }
 
   /** The customer view of one ticket: its PUBLIC messages only (the API decides). */
@@ -74,8 +111,8 @@ export class WidgetApi {
     return view;
   }
 
-  openTicket(input: OpenTicketInput): Promise<TicketOpened> {
-    return this.call(() =>
+  async openTicket(input: OpenTicketInput): Promise<TicketOpened> {
+    const opened = await this.call(() =>
       this.client.ticketsOpen({
         body: input.body,
         ...(input.subject === undefined ? {} : { subject: input.subject }),
@@ -84,6 +121,8 @@ export class WidgetApi {
         ...(input.attachmentIds === undefined || input.attachmentIds.length === 0 ? {} : { attachmentIds: [...input.attachmentIds] }),
       }),
     );
+    this.forgetFirstPage();
+    return opened;
   }
 
   /**
@@ -99,19 +138,37 @@ export class WidgetApi {
     });
   }
 
-  /** The active topics of the customer's product, as one tree by level and name (ADR-0042). A product's widget only: a group reads `listAliases`. */
+  /**
+   * The active topics of the customer's product, as one tree by level and name (ADR-0042). A product's widget only: a group reads `listAliases`. Read once per
+   * client (they follow the product's configuration, not the customer's writing): every later form gets the same answer, and a failed read is tried again.
+   */
   listTopics(): Promise<CustomerTopicList> {
-    return this.call(() => this.client.myTopicsList());
+    return this.topics.read();
   }
 
-  /** The aliases a group offers, in its administrator's order, each with the active topics under its level-1 topic (ADR-0116 §9). A group's widget only. */
+  /** The topics already read through this client, for a form that shows them at once. */
+  get knownTopics(): CustomerTopicList | undefined {
+    return this.topics.known;
+  }
+
+  /**
+   * The aliases a group offers, in its administrator's order, each with the active topics under its level-1 topic (ADR-0116 §9). A group's widget only. Read
+   * once per client, like the topics.
+   */
   listAliases(): Promise<CustomerAliasList> {
-    return this.call(() => this.client.myAliasesList());
+    return this.aliases.read();
+  }
+
+  /** The aliases already read through this client. */
+  get knownAliases(): CustomerAliasList | undefined {
+    return this.aliases.known;
   }
 
   /** Adds the customer's message. `ticketId` of the answer is the ticket that received it: a follow-up when the ticket was closed (ADR-0035). */
-  reply(ticketId: string, body: string, attachmentIds: readonly string[] = []): Promise<CustomerMessageCreated> {
-    return this.call(() => this.client.ticketsAddMessage(ticketId, { body, ...(attachmentIds.length === 0 ? {} : { attachmentIds: [...attachmentIds] }) }));
+  async reply(ticketId: string, body: string, attachmentIds: readonly string[] = []): Promise<CustomerMessageCreated> {
+    const created = await this.call(() => this.client.ticketsAddMessage(ticketId, { body, ...(attachmentIds.length === 0 ? {} : { attachmentIds: [...attachmentIds] }) }));
+    this.forgetFirstPage();
+    return created;
   }
 
   /**
@@ -130,6 +187,35 @@ export class WidgetApi {
       await this.tokens.refresh();
       return request();
     }
+  }
+}
+
+/** A read made once per client: callers share it while it is in flight, its answer is kept, and a failure is forgotten so the next call reads again. */
+class Remembered<T> {
+  private readonly load: () => Promise<T>;
+  private pending: Promise<T> | undefined;
+  private answer: T | undefined;
+
+  constructor(load: () => Promise<T>) {
+    this.load = load;
+  }
+
+  get known(): T | undefined {
+    return this.answer;
+  }
+
+  read(): Promise<T> {
+    this.pending ??= this.load().then(
+      (answer) => {
+        this.answer = answer;
+        return answer;
+      },
+      (error: unknown) => {
+        this.pending = undefined;
+        throw error;
+      },
+    );
+    return this.pending;
   }
 }
 

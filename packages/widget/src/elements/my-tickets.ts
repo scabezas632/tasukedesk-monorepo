@@ -1,6 +1,6 @@
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
-import type { CustomerTicketListItem } from '@tasuke/sdk';
+import type { CustomerTicketList, CustomerTicketListItem } from '@tasuke/sdk';
 import { errorKeyOf } from '../api/error-copy.js';
 import { formatDay, formatShortDay } from '../format/dates.js';
 import type { MessageKey } from '../i18n/messages.js';
@@ -27,7 +27,13 @@ type ListState =
       readonly nextCursor: string | null;
       readonly loadingMore: boolean;
       readonly moreError: MessageKey | undefined;
+      /** Set when a quiet reload failed: the requests stay on screen, with a notice and a way to read them again. */
+      readonly refreshFailed: boolean;
     };
+
+type Ready = Extract<ListState, { kind: 'ready' }>;
+
+const readyWith = (page: CustomerTicketList): Ready => ({ kind: 'ready', items: page.items, older: [], nextCursor: page.nextCursor, loadingMore: false, moreError: undefined, refreshFailed: false });
 
 const ORIGIN_KEYS: Readonly<Record<string, MessageKey>> = { FOLLOW_UP: 'myTickets.followUp', SPLIT: 'myTickets.split' };
 
@@ -230,6 +236,23 @@ export class TasukeMyTickets extends TasukeElement {
       .foot .field-error {
         text-align: center;
       }
+      .refresh {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        column-gap: var(--_space-2);
+        color: var(--_muted);
+        font-size: 0.875rem;
+        text-align: center;
+      }
+      .refresh:empty {
+        display: none;
+      }
+      .groups > .refresh {
+        justify-content: flex-start;
+        text-align: start;
+      }
       .how {
         display: grid;
         gap: var(--_space-3);
@@ -275,62 +298,100 @@ export class TasukeMyTickets extends TasukeElement {
   /** `home` for the launcher's home; anything else, or nothing, is the full list. */
   declare layout: string | undefined;
   declare private state: ListState;
+  /** The latest read of the first page; an older answer is dropped. */
   private request = 0;
+  /**
+   * Which first page is on screen, bumped each time one replaces it. Older pages continue the first page they were asked from, so a load of them keeps its answer
+   * only while that page is still the one shown; a reload that is still reading, or that failed, does not discard it.
+   */
+  private firstPage = 0;
 
   constructor() {
     super();
     this.state = { kind: 'loading' };
   }
 
-  /** Loads the first page again (after the host knows something changed, such as a request created elsewhere). */
+  /**
+   * Loads the first page again (after the host knows something changed, such as a request created elsewhere). The requests on screen stay while it reads, and
+   * stay when the read fails, with a polite notice and a way to try again: a reload never swaps them for a skeleton.
+   */
   reload(): Promise<void> {
     return this.loadFirstPage();
   }
 
+  /** A new connection starts over: nothing read through another one stays on screen. */
   protected override configured(): void {
+    this.state = { kind: 'loading' };
     void this.loadFirstPage();
   }
 
+  /**
+   * Show, then revalidate: with requests on screen, or a first page this connection already read (the launcher's count), the view shows them at once and reads
+   * the page again quietly; otherwise it shows the skeleton until the page arrives.
+   */
   private async loadFirstPage(): Promise<void> {
     const api = this.api;
     if (api === undefined) return;
     const request = ++this.request;
-    this.state = { kind: 'loading' };
+    if (this.state.kind !== 'ready') {
+      const known = api.knownFirstPage;
+      if (known === undefined) this.state = { kind: 'loading' };
+      else this.showFirstPage(known);
+    }
     try {
       const page = await api.listMyTickets();
       if (request !== this.request) return;
-      this.state = { kind: 'ready', items: page.items, older: [], nextCursor: page.nextCursor, loadingMore: false, moreError: undefined };
+      this.showFirstPage(page);
     } catch (error) {
-      if (request === this.request) this.state = { kind: 'error', key: errorKeyOf(error) };
+      if (request !== this.request) return;
+      this.state = this.state.kind === 'ready' ? { ...this.state, refreshFailed: true } : { kind: 'error', key: errorKeyOf(error) };
     }
+  }
+
+  private showFirstPage(page: CustomerTicketList): void {
+    this.firstPage += 1;
+    this.state = readyWith(page);
+  }
+
+  /** The notice's «Reintentar»: when it is gone after a good read, focus lands on the first request (or «Nueva consulta»), never on the document. */
+  private async retryReload(): Promise<void> {
+    await this.loadFirstPage();
+    if (this.state.kind !== 'ready' || this.state.refreshFailed) return;
+    await this.updateComplete;
+    const root = this.renderRoot;
+    (root.querySelector<HTMLElement>('[part~="waiting-ticket"], [part~="ticket-button"]') ?? root.querySelector<HTMLElement>('[part~="new-ticket"]'))?.focus();
   }
 
   private async loadMore(): Promise<void> {
     const api = this.api;
     const state = this.state;
     if (api === undefined || state.kind !== 'ready' || state.nextCursor === null || state.loadingMore) return;
-    const request = this.request;
+    const firstPage = this.firstPage;
+    // What is on screen when the answer arrives, while it still shows the first page this load continues; merged into, never a snapshot from before.
+    const current = (): Ready | undefined => (this.state.kind === 'ready' && this.firstPage === firstPage ? this.state : undefined);
     const pressed = (this.renderRoot as ShadowRoot).activeElement?.matches('[part~="load-more"]') === true;
     this.state = { ...state, loadingMore: true, moreError: undefined };
     try {
       const page = await api.listMyTickets(state.nextCursor);
-      if (request !== this.request) return;
+      const now = current();
+      if (now === undefined) return;
       // A request listed twice (pages are not a snapshot) is shown once, by its id.
-      const seen = new Set([...state.items, ...state.older].map((item) => item.id));
+      const seen = new Set([...now.items, ...now.older].map((item) => item.id));
       const added = page.items.filter((item) => !seen.has(item.id));
-      this.state = { ...state, older: [...state.older, ...added], nextCursor: page.nextCursor, loadingMore: false, moreError: undefined };
+      this.state = { ...now, older: [...now.older, ...added], nextCursor: page.nextCursor, loadingMore: false, moreError: undefined };
       // Focus stays on «Ver consultas anteriores»; when it is gone (no more pages), it lands on the first request it brought, or, when the page brought only
       // requests already listed, on the last request of the list, so it never falls to the document.
       if (pressed && page.nextCursor === null) {
         await this.updateComplete;
         const target =
           added.length > 0
-            ? this.renderRoot.querySelectorAll<HTMLElement>('[part~="older-tickets"] [part~="ticket-button"]')[state.older.length]
+            ? this.renderRoot.querySelectorAll<HTMLElement>('[part~="older-tickets"] [part~="ticket-button"]')[now.older.length]
             : [...this.renderRoot.querySelectorAll<HTMLElement>('[part~="ticket-button"]')].at(-1);
         target?.focus();
       }
     } catch (error) {
-      if (request === this.request) this.state = { ...state, loadingMore: false, moreError: errorKeyOf(error) };
+      const now = current();
+      if (now !== undefined) this.state = { ...now, loadingMore: false, moreError: errorKeyOf(error) };
     }
   }
 
@@ -355,24 +416,33 @@ export class TasukeMyTickets extends TasukeElement {
 
   private renderBody(): TemplateResult {
     const state = this.state;
-    if (this.api === undefined) return renderState(this, { kind: 'error', textKey: this.configError });
+    if (this.api === undefined) return this.inHomeCard(renderState(this, { kind: 'error', textKey: this.configError }));
     switch (state.kind) {
       case 'loading':
         return renderState(this, { kind: 'loading', shape: this.home ? 'home' : 'list' });
       case 'error':
-        return renderState(this, { kind: 'error', textKey: state.key, retry: () => void this.loadFirstPage() });
+        return this.inHomeCard(renderState(this, { kind: 'error', textKey: state.key, retry: () => void this.loadFirstPage() }));
       case 'ready':
-        if (state.items.length === 0) return this.renderEmpty();
-        return this.home ? this.renderHome(state.items) : this.renderGroups(state);
+        if (state.items.length === 0) return this.renderEmpty(state);
+        return this.home ? this.renderHome(state) : this.renderGroups(state);
     }
   }
 
-  private renderEmpty(): TemplateResult {
+  /**
+   * On the home, a state sits in the raised card like the home's content: the body climbs over the launcher's header (its `--_overlap`), and only the card covers
+   * that band, so a bare state would straddle the header's fill and the ground. The full list shows it as it is.
+   */
+  private inHomeCard(content: TemplateResult): TemplateResult {
+    if (!this.home) return content;
+    return html`<div class="home"><section class="card raised home-card" part="home-card">${content}</section></div>`;
+  }
+
+  private renderEmpty(state: Ready): TemplateResult {
     const empty = renderState(this, { kind: 'empty', titleKey: 'myTickets.emptyTitle', textKey: 'myTickets.emptyText' });
-    if (!this.home) return html`${empty}${this.renderHowItWorks()}`;
+    if (!this.home) return html`${empty}${this.renderRefresh(state)}${this.renderHowItWorks()}`;
     return html`<div class="home">
       <section class="card raised home-card" part="home-card">${empty}${this.renderNewTicket()}</section>
-      ${this.renderHowItWorks()}
+      ${this.renderRefresh(state)}${this.renderHowItWorks()}
     </div>`;
   }
 
@@ -389,7 +459,8 @@ export class TasukeMyTickets extends TasukeElement {
     return html`<button type="button" class="action wide" part="new-ticket" @click=${() => this.requestNew()}>${plus('')}${this.t('myTickets.newTicket')}</button>`;
   }
 
-  private renderHome(items: readonly CustomerTicketListItem[]): TemplateResult {
+  private renderHome(state: Ready): TemplateResult {
+    const items = state.items;
     const waiting = items.find((item) => item.statusCategory === 'WAITING_CUSTOMER');
     const recent = items.filter((item) => item !== waiting).slice(0, RECENT);
     return html`<div class="home">
@@ -401,6 +472,7 @@ export class TasukeMyTickets extends TasukeElement {
             <ol part="ticket-list" aria-labelledby="recent-title">${recent.map((item) => this.renderRow(item))}</ol>
           </section>`}
       <div class="foot">
+        ${this.renderRefresh(state)}
         <button type="button" class="quiet" part="all-tickets" @click=${() => this.emit('tasuke:all-tickets-requested', {})}>${this.t('myTickets.all')}</button>
       </div>
     </div>`;
@@ -416,10 +488,11 @@ export class TasukeMyTickets extends TasukeElement {
     </button>`;
   }
 
-  private renderGroups(state: Extract<ListState, { kind: 'ready' }>): TemplateResult {
+  private renderGroups(state: Ready): TemplateResult {
     const groups = GROUPS.map((group) => [group, state.items.filter((item) => groupOf(item.statusCategory) === group)] as const).filter(([, items]) => items.length > 0);
     return html`
       <div class="groups">
+        ${this.renderRefresh(state)}
         ${groups.map(
           ([group, items]) => html`<section class="group" part="ticket-group">
             <h3 id=${`group-${group}`}>${this.t(`myTickets.groups.${group}`)}</h3>
@@ -463,7 +536,17 @@ export class TasukeMyTickets extends TasukeElement {
     </li>`;
   }
 
-  private renderFoot(state: Extract<ListState, { kind: 'ready' }>): TemplateResult | typeof nothing {
+  /**
+   * The notice of a failed quiet reload (R3-001): one line under the home card, or above the groups, that leaves the requests where they are. The live region is
+   * always in place, so the notice is announced politely when it appears; empty, it takes no room.
+   */
+  private renderRefresh(state: Ready): TemplateResult {
+    return html`<p class="refresh" part="refresh-notice" role="status">${state.refreshFailed
+      ? html`<span>${this.t('myTickets.refreshFailed')}</span><button type="button" class="quiet" part="refresh-retry" @click=${() => void this.retryReload()}>${this.t('common.retry')}</button>`
+      : nothing}</p>`;
+  }
+
+  private renderFoot(state: Ready): TemplateResult | typeof nothing {
     if (state.nextCursor === null && state.moreError === undefined) return nothing;
     return html`<div class="foot">
       ${state.moreError === undefined ? nothing : html`<p class="field-error" role="alert">${this.t(state.moreError)}</p>`}

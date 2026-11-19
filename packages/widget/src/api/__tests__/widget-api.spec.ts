@@ -38,6 +38,56 @@ describe('WidgetApi', () => {
     expect(sent(0).url).toBe('https://desk.example.test/v1/me/tickets?limit=20&cursor=opaque%2Bcursor%2F%3D');
   });
 
+  // The launcher's count and the view that opens meanwhile read the same first page: one request answers both.
+  it('reads the first page once while a read of it is in flight, and keeps it as the known first page', async () => {
+    const first = { items: [], nextCursor: 'next' };
+    const { api, fetch } = apiWith([json(200, first), json(200, { items: [], nextCursor: null })]);
+    expect(api.knownFirstPage).toBeUndefined();
+    const [a, b] = await Promise.all([api.listMyTickets(), api.listMyTickets()]);
+    expect(a).toEqual(first);
+    expect(b).toEqual(first);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(api.knownFirstPage).toEqual(first);
+    await api.listMyTickets('next'); // an older page is never shared, nor kept as the first one
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(api.knownFirstPage).toEqual(first);
+  });
+
+  it('reads the first page again once the previous read answered, and after a failed one', async () => {
+    const { api, fetch } = apiWith([problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE'), json(200, { items: [], nextCursor: null }), json(200, { items: [], nextCursor: null })]);
+    await expect(api.listMyTickets()).rejects.toMatchObject({ status: 503 });
+    expect(api.knownFirstPage).toBeUndefined();
+    await api.listMyTickets();
+    await api.listMyTickets();
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('forgets the known first page once the customer opens a request or replies, and never keeps a read that started before', async () => {
+    const { api } = apiWith([json(200, { items: [], nextCursor: null }), json(201, { id: customerView.id, number: 'OBR-1' }), json(200, { items: [], nextCursor: null }), json(201, { ticketId: customerView.id, messageId: customerView.id })]);
+    await api.listMyTickets();
+    expect(api.knownFirstPage).toBeDefined();
+    await api.openTicket({ body: 'Hola' });
+    expect(api.knownFirstPage).toBeUndefined();
+    const before = api.listMyTickets();
+    await api.reply(customerView.id, 'Gracias');
+    await before;
+    expect(api.knownFirstPage).toBeUndefined();
+  });
+
+  // Topics change with the product's configuration, not while a customer writes: one read per client serves every visit to the form.
+  it('reads the topics once per client and keeps them, and reads them again after a failed read', async () => {
+    const topics = { items: [{ id: customerView.id, name: 'Facturación', parentTopicId: null, depth: 1 }] };
+    const { api, fetch } = apiWith([problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE'), json(200, topics)]);
+    expect(api.knownTopics).toBeUndefined();
+    await expect(api.listTopics()).rejects.toMatchObject({ status: 503 });
+    expect(api.knownTopics).toBeUndefined();
+    const [a, b] = await Promise.all([api.listTopics(), api.listTopics()]);
+    await api.listTopics();
+    expect([a, b]).toEqual([topics, topics]);
+    expect(api.knownTopics).toEqual(topics);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('asks the host for a fresh token and repeats the call once when the API refuses the token', async () => {
     const { api, getToken, sent } = apiWith([problem(401, 'CUSTOMER_AUTHENTICATION_FAILED'), json(200, { items: [], nextCursor: null })]);
     await expect(api.listMyTickets()).resolves.toEqual({ items: [], nextCursor: null });
@@ -171,6 +221,17 @@ describe('WidgetApi', () => {
       const { api, sent } = groupApi([json(200, { items: [], nextCursor: null })]);
       await api.listMyTickets();
       expect([sent(0).headers.get('group-key'), sent(0).headers.has('product-key'), sent(0).headers.get('authorization')]).toEqual(['group-1', false, 'Bearer t1']);
+    });
+
+    it('reads the aliases once per client and keeps them, and reads them again after a failed read', async () => {
+      const aliases = { items: [{ id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1c01', label: 'Facturas', topics: [] }] };
+      const { api, fetch } = groupApi([problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE'), json(200, aliases)]);
+      await expect(api.listAliases()).rejects.toMatchObject({ status: 503 });
+      expect(api.knownAliases).toBeUndefined();
+      await api.listAliases();
+      await api.listAliases();
+      expect(api.knownAliases).toEqual(aliases);
+      expect(fetch).toHaveBeenCalledTimes(2);
     });
 
     it('reads the aliases the group offers, with the topics under each', async () => {
