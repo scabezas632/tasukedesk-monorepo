@@ -1,4 +1,4 @@
-import { productsTopicEventSchemas } from '@tasuke/contracts';
+import { productsCustomFieldEventSchemas, productsTopicEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
@@ -36,7 +36,7 @@ describe('MongoTopicTreeRepository', () => {
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
     await Promise.all([trees.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
-    for (const [type, schema] of Object.entries(productsTopicEventSchemas)) schemas.register(type, schema); // the real contracts
+    for (const [type, schema] of Object.entries({ ...productsTopicEventSchemas, ...productsCustomFieldEventSchemas })) schemas.register(type, schema); // the real contracts
     repository = new MongoTopicTreeRepository(scoped(trees), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {

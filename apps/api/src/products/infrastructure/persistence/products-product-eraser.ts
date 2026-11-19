@@ -7,6 +7,7 @@ import type { SignatureFileStore } from '../../application/ports/signature-file.
 import type { WidgetLogoStore } from '../../application/ports/widget-logos.js';
 import type { CompanySlaAssignmentDoc } from './company-sla-assignment.schema.js';
 import type { CompanyTagAssignmentDoc } from './company-tag-assignment.schema.js';
+import type { CustomFieldCatalogDoc } from './custom-field-catalog.schema.js';
 import type { ProductDoc } from './product.schema.js';
 import type { SignatureAttachmentDoc } from './signature-attachment.schema.js';
 import type { StatusCatalogDoc } from './status-catalog.schema.js';
@@ -22,6 +23,8 @@ export interface ProductsOwnCollections {
   readonly teams: TenantScopedCollection<TeamDoc>;
   readonly statusCatalogs: TenantScopedCollection<StatusCatalogDoc>;
   readonly topicTrees: TenantScopedCollection<TopicTreeDoc>;
+  /** ADR-0118 §2: the custom field catalog, one document per product. */
+  readonly customFieldCatalogs: TenantScopedCollection<CustomFieldCatalogDoc>;
   readonly tagCatalogs: TenantScopedCollection<TagCatalogDoc>;
   readonly canvasLayouts: TenantScopedCollection<WorkflowCanvasLayoutDoc>;
   readonly workflows: TenantScopedCollection<WorkflowDoc>;
@@ -38,7 +41,7 @@ export interface ProductsOwnFileStores {
 }
 
 /**
- * The products context's `ProductDataEraser` (ADR-0115 §3): the teams, the status catalog, the topic tree, the tag catalog, the workflow versions and their canvas,
+ * The products context's `ProductDataEraser` (ADR-0115 §3): the teams, the status catalog, the topic tree, the custom field catalog (ADR-0118), the tag catalog, the workflow versions and their canvas,
  * the companies' SLA policies and tags, and the signature files of a product; the SLA policies and the widget logos live in the product document, which its
  * repository removes. The bytes of the logos and of the signature files go once the deletion committed.
  */
@@ -87,6 +90,7 @@ export class ProductsProductEraser implements ProductDataEraser {
     await this.docs.signatureAttachments.deleteMany({ productId });
     await this.docs.statusCatalogs.deleteMany(byId); // one document per product, `_id` the product id
     await this.docs.topicTrees.deleteMany(byId);
+    await this.docs.customFieldCatalogs.deleteMany(byId);
     await this.docs.tagCatalogs.deleteMany(byId);
     await this.docs.canvasLayouts.deleteMany(byId);
     return () => this.deleteBytes(target, logos, signatureFileIds);

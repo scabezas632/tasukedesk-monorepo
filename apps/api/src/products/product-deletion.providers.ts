@@ -27,6 +27,7 @@ import type { StatusCatalogDoc } from './infrastructure/persistence/status-catal
 import type { TagCatalogDoc } from './infrastructure/persistence/tag-catalog.schema.js';
 import type { TeamDoc } from './infrastructure/persistence/team.schema.js';
 import type { TopicTreeDoc } from './infrastructure/persistence/topic-tree.schema.js';
+import type { CustomFieldCatalogDoc } from './infrastructure/persistence/custom-field-catalog.schema.js';
 import type { WorkflowCanvasLayoutDoc } from './infrastructure/persistence/workflow-canvas-layout.schema.js';
 import type { WorkflowDoc } from './infrastructure/persistence/workflow.schema.js';
 import {
@@ -46,6 +47,7 @@ import {
   TEAM_MODEL,
   TEAM_READER,
   TOPIC_TREE_MODEL,
+  CUSTOM_FIELD_CATALOG_MODEL,
   WORKFLOW_CANVAS_LAYOUT_MODEL,
   WORKFLOW_MODEL,
 } from './products.tokens.js';
@@ -108,6 +110,7 @@ export const PRODUCT_DELETION_PROVIDERS: readonly Provider[] = [
       companySlaAssignments: Model<CompanySlaAssignmentDoc>,
       companyTags: Model<CompanyTagAssignmentDoc>,
       signatureAttachments: Model<SignatureAttachmentDoc>,
+      customFieldCatalogs: Model<CustomFieldCatalogDoc>,
     ): ProductsOwnCollections => ({
       products: new TenantScopedCollection(products, tenants),
       teams: new TenantScopedCollection(teams, tenants),
@@ -119,8 +122,9 @@ export const PRODUCT_DELETION_PROVIDERS: readonly Provider[] = [
       companySlaAssignments: new TenantScopedCollection(companySlaAssignments, tenants),
       companyTags: new TenantScopedCollection(companyTags, tenants),
       signatureAttachments: new TenantScopedCollection(signatureAttachments, tenants),
+      customFieldCatalogs: new TenantScopedCollection(customFieldCatalogs, tenants),
     }),
-    inject: [TENANT_CONTEXT, PRODUCT_MODEL, TEAM_MODEL, STATUS_CATALOG_MODEL, TOPIC_TREE_MODEL, TAG_CATALOG_MODEL, WORKFLOW_CANVAS_LAYOUT_MODEL, WORKFLOW_MODEL, COMPANY_SLA_ASSIGNMENT_MODEL, COMPANY_TAG_ASSIGNMENT_MODEL, SIGNATURE_ATTACHMENT_MODEL],
+    inject: [TENANT_CONTEXT, PRODUCT_MODEL, TEAM_MODEL, STATUS_CATALOG_MODEL, TOPIC_TREE_MODEL, TAG_CATALOG_MODEL, WORKFLOW_CANVAS_LAYOUT_MODEL, WORKFLOW_MODEL, COMPANY_SLA_ASSIGNMENT_MODEL, COMPANY_TAG_ASSIGNMENT_MODEL, SIGNATURE_ATTACHMENT_MODEL, CUSTOM_FIELD_CATALOG_MODEL],
   },
 ];
 

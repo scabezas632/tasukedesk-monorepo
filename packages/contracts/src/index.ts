@@ -91,6 +91,7 @@ export { productsEventSchemas } from './products-events.js';
 export { productsStatusEventSchemas } from './products-status-events.js';
 export { productsWorkflowEventSchemas } from './products-workflow-events.js';
 export { productsTopicEventSchemas } from './products-topic-events.js';
+export { productsCustomFieldEventSchemas } from './products-custom-field-events.js';
 export { productsTagEventSchemas } from './products-tag-events.js';
 export { ticketingEventSchemas } from './ticketing-events.js';
 export { satisfactionEventSchemas, satisfactionEventSchemasV2, satisfactionSurveySourceSchema, surveySkipReasonSchema, type SatisfactionSurveySource, type SurveySkipReason } from './satisfaction-events.js';
@@ -650,3 +651,41 @@ export type {
   RenameProductGroupRequest,
   ReorderProductGroupAliasesRequest,
 } from './product-groups.js';
+export {
+  addCustomFieldRequestSchema,
+  changeCustomFieldRequestSchema,
+  customerFormFieldSchema,
+  customerFormSchema,
+  customerFormTopicSchema,
+  customFieldCatalogSchema,
+  customFieldConditionSchema,
+  customFieldCreatedSchema,
+  customFieldFillSchema,
+  customFieldOptionSchema,
+  customFieldRuleSchema,
+  customFieldSchema,
+  customFieldTypeSchema,
+  MAX_ACTIVE_CUSTOM_FIELDS,
+  MAX_CUSTOM_FIELD_OPTIONS,
+  reorderCustomFieldsRequestSchema,
+  setTopicFieldRuleRequestSchema,
+  topicFieldRuleSchema,
+} from './custom-fields.js';
+export type {
+  AddCustomFieldRequest,
+  ChangeCustomFieldRequest,
+  CustomerForm,
+  CustomerFormField,
+  CustomerFormTopic,
+  CustomField,
+  CustomFieldCatalog,
+  CustomFieldCondition,
+  CustomFieldCreated,
+  CustomFieldFill,
+  CustomFieldOption,
+  CustomFieldRule,
+  CustomFieldType,
+  ReorderCustomFieldsRequest,
+  SetTopicFieldRuleRequest,
+  TopicFieldRule,
+} from './custom-fields.js';

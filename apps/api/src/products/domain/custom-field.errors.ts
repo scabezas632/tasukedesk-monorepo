@@ -82,3 +82,19 @@ export class CustomFieldControlsOthersError extends DomainError {
     super(`The change breaks the condition of another custom field: ${problem}`, { problemMembers: { dependentFieldId } });
   }
 }
+
+/** `GET /v1/me/form` is read by a customer, with the token of their product; an agent reads the catalog instead. 403. */
+export class CustomerFormNotAllowedError extends DomainError {
+  readonly code = 'CUSTOMER_FORM_NOT_ALLOWED';
+  constructor() {
+    super('Only a customer reads the customer form');
+  }
+}
+
+/** ADR-0116: a group's widget has no product of its own until the customer picks an alias; the form of a group is not offered yet. 422. */
+export class CustomerFormRequiresProductKeyError extends DomainError {
+  readonly code = 'CUSTOMER_FORM_REQUIRES_PRODUCT_KEY';
+  constructor() {
+    super("The customer form is read with a product's widget key");
+  }
+}

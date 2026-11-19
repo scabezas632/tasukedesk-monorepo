@@ -283,6 +283,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'DELETE /v1/agents/{id}/avatar': (_, b) => [probe('attacker', 'DELETE', `/v1/agents/${b.bossId}/avatar`, NOT_FOUND, { reason: 'OTHER' })],
   'GET /v1/me/tickets': () => [probe('customer', 'GET', '/v1/me/tickets', 200), probe('groupCustomer', 'GET', '/v1/me/tickets', 200)], // ADR-0116 §9: A's group lists A's tickets only
   'GET /v1/me/topics': () => [probe('customer', 'GET', '/v1/me/topics', 200)],
+  // ADR-0118 §10: the form of A's customer is A's product's; a group's customer is refused (422).
+  'GET /v1/me/form': () => [probe('customer', 'GET', '/v1/me/form', 200), probe('groupCustomer', 'GET', '/v1/me/form', 422)],
   // ADR-0116 §9: A's group answers its own aliases only; a product's widget is the generic 401.
   'GET /v1/me/aliases': () => [probe('groupCustomer', 'GET', '/v1/me/aliases', 200), probe('customer', 'GET', '/v1/me/aliases', 401)],
   // ADR-0111 §1: a customer's pending upload is their own, in their product; a request without a file stores nothing anywhere (INVALID_ATTACHMENT).
@@ -496,6 +498,17 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', `/v1/products/${b.productId}/automation-rules/${b.automationRuleId}/disable`, NOT_FOUND),
     probe('attacker', 'POST', `/v1/products/${a.productId}/automation-rules/${b.automationRuleId}/disable`, NOT_FOUND),
   ],
+  // ADR-0118 §2, §4: B's product is no product of A, whatever the forged membership says; a field id of B is never reached.
+  'GET /v1/products/{productId}/custom-fields': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/custom-fields`, NOT_FOUND)],
+  'POST /v1/products/{productId}/custom-fields': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/custom-fields`, NOT_FOUND, { key: 'hijack', label: 'Hijack', type: 'TEXT' })],
+  'PUT /v1/products/{productId}/custom-fields/order': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/custom-fields/order`, NOT_FOUND, { fieldIds: [] })],
+  'PUT /v1/products/{productId}/custom-fields/{fieldId}': (_, b) => [
+    probe('attacker', 'PUT', `/v1/products/${b.productId}/custom-fields/${b.statusId}`, NOT_FOUND, { label: 'Hijack', help: null, options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, condition: null }),
+  ],
+  'POST /v1/products/{productId}/custom-fields/{fieldId}/archive': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/custom-fields/${b.statusId}/archive`, NOT_FOUND)],
+  'POST /v1/products/{productId}/custom-fields/{fieldId}/restore': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/custom-fields/${b.statusId}/restore`, NOT_FOUND)],
+  'PUT /v1/products/{productId}/topics/{topicId}/field-rules/{fieldId}': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/topics/${b.topicId}/field-rules/${b.statusId}`, NOT_FOUND, { rule: 'REQUIRED' })],
+  'DELETE /v1/products/{productId}/topics/{topicId}/field-rules/{fieldId}': (_, b) => [probe('attacker', 'DELETE', `/v1/products/${b.productId}/topics/${b.topicId}/field-rules/${b.statusId}`, NOT_FOUND)],
   'GET /v1/products/{productId}/statuses': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/statuses`, NOT_FOUND)],
   'POST /v1/products/{productId}/statuses': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/statuses`, NOT_FOUND, { name: 'Hijack', category: 'OPEN' })],
   'POST /v1/products/{productId}/statuses/{statusId}/archive': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/statuses/${b.statusId}/archive`, NOT_FOUND)],

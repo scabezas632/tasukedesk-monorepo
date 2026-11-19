@@ -1,0 +1,82 @@
+import { productsCustomFieldEventSchemas } from '@tasuke/contracts';
+import type { Model } from 'mongoose';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { openTestDatabase } from '../../../../../test/support/mongo.js';
+import type { TestDatabase } from '../../../../../test/support/mongo.js';
+import { expectOk } from '../../../../../test/support/result.js';
+import { TEST_TENANT_ID, scoped, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
+import { AggregateWriter } from '../../../../shared/infrastructure/persistence/aggregate-writer.js';
+import { EventSchemaRegistry } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
+import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
+import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outbox.mapper.js';
+import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
+import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
+import { fromBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import { CustomFieldCatalog } from '../../../domain/custom-field-catalog.js';
+import { CustomFieldCatalogSchema } from '../custom-field-catalog.schema.js';
+import type { CustomFieldCatalogDoc } from '../custom-field-catalog.schema.js';
+import { MongoCustomFieldCatalogRepository } from '../mongo-custom-field-catalog.repository.js';
+import { customFieldCatalogRepositoryContract } from './custom-field-catalog.repository.contract.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+
+describe('MongoCustomFieldCatalogRepository', () => {
+  let db: TestDatabase;
+  let catalogs: Model<CustomFieldCatalogDoc>;
+  let outbox: Model<OutboxDoc>;
+  let repository: MongoCustomFieldCatalogRepository;
+
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    catalogs = db.connection.model<CustomFieldCatalogDoc>('CustomFieldCatalog', CustomFieldCatalogSchema);
+    outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
+    await Promise.all([catalogs.init(), outbox.init()]);
+    const schemas = new EventSchemaRegistry();
+    for (const [type, schema] of Object.entries(productsCustomFieldEventSchemas)) schemas.register(type, schema); // the real contracts
+    repository = new MongoCustomFieldCatalogRepository(scoped(catalogs), new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas)));
+  });
+  afterAll(async () => {
+    await db.close();
+  });
+  const reset = async (): Promise<void> => {
+    await Promise.all([catalogs.deleteMany({}), outbox.deleteMany({})]);
+  };
+
+  customFieldCatalogRepositoryContract(() => Promise.resolve({ repository, reset }));
+
+  const ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+  const aCatalog = (): CustomFieldCatalog => {
+    const catalog = expectOk(CustomFieldCatalog.open(PRODUCT));
+    const platform = expectOk(catalog.addField({ key: 'platform', label: 'Secret platform label', type: 'SELECT', options: [{ value: 'app', label: 'Secret option label' }] }, ctx));
+    expectOk(catalog.addField({ key: 'appVersion', label: 'Secret version label', help: 'Secret help', type: 'TEXT', condition: { fieldId: platform, values: ['app'], raiseTo: 'REQUIRED' } }, ctx));
+    return catalog;
+  };
+
+  it('writes the events with the aggregate, validated against the custom field contracts, without any label, help or option', async () => {
+    await reset();
+    expectOk(await repository.save(aCatalog()));
+    const rows = await outbox.find().lean();
+    expect(rows.map((r) => [r.type, r.aggregateType, fromBinary(r.aggregateId)])).toEqual([
+      ['products.custom-field-added', 'CustomFieldCatalog', PRODUCT],
+      ['products.custom-field-added', 'CustomFieldCatalog', PRODUCT],
+    ]);
+    expect(JSON.stringify(rows)).not.toMatch(/Secret/);
+  });
+
+  it('stores the product id, the field ids and the controller as BSON UUIDs in one document per product, with no index besides _id', async () => {
+    await reset();
+    expectOk(await repository.save(aCatalog()));
+    const raw = await catalogs.collection.findOne({});
+    const subtype = (value: unknown): number => (value as { sub_type: number }).sub_type;
+    expect(subtype(raw?._id)).toBe(4);
+    const fields = raw?.['fields'] as Array<{ id: unknown; condition: { fieldId: unknown } | null }>;
+    expect(fields.map((f) => subtype(f.id))).toEqual([4, 4]);
+    expect(subtype(fields[1]?.condition?.fieldId)).toBe(4);
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'fields', 'tenantId', 'version']);
+    expect(await catalogs.countDocuments()).toBe(1);
+    expect((await catalogs.collection.indexes()).map((i) => i.name)).toEqual(['_id_']);
+  });
+});

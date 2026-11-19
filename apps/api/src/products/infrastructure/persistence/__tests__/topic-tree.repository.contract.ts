@@ -51,6 +51,20 @@ export function topicTreeRepositoryContract(make: () => Promise<TopicTreeReposit
       expect((await stored()).toSnapshot()).toEqual({ ...tree.toSnapshot(), version: 1 });
     });
 
+    it('persists the field rules of a topic (ADR-0118 §4) and keeps a topic without rules without any', async () => {
+      const { mobile, login, web } = await aStoredTree();
+      const tree = await stored();
+      const FIELD = '00000000-0000-7000-8000-00000000f001';
+      expectOk(tree.setFieldRule(mobile, FIELD, 'REQUIRED', ctx));
+      expectOk(tree.setFieldRule(login, FIELD, 'HIDDEN', ctx));
+      expectOk(await world.repository.save(tree));
+      const again = await stored();
+      expect([again.topic(mobile)?.fieldRules, again.topic(login)?.fieldRules, again.topic(web)?.fieldRules]).toEqual([[{ fieldId: FIELD, rule: 'REQUIRED' }], [{ fieldId: FIELD, rule: 'HIDDEN' }], undefined]);
+      again.dropFieldRules(FIELD, ctx);
+      expectOk(await world.repository.save(again));
+      expect((await stored()).topics().every((t) => t.fieldRules === undefined)).toBe(true);
+    });
+
     it('keeps a root\'s parent as null and a child\'s as the id of its parent, through findByProduct and findByTopic alike', async () => {
       const { mobile, login, web } = await aStoredTree();
       for (const tree of [await stored(), (await world.repository.findByTopic(login)).unwrap()]) {

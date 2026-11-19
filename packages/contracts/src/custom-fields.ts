@@ -1,0 +1,139 @@
+import { z } from 'zod';
+
+const id = z.uuid();
+
+/** ADR-0118 §2: the types of a custom field (`MULTI_SELECT` is phase 3). Kept equal to the API's `CUSTOM_FIELD_TYPES` by a test there. */
+export const customFieldTypeSchema = z.enum(['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT']);
+export type CustomFieldType = z.infer<typeof customFieldTypeSchema>;
+/** ADR-0118 §2: who knows the value. Every mode is readable; phase 2 accepts only `MANUAL` when a field is added. */
+export const customFieldFillSchema = z.enum(['MANUAL', 'SUGGESTED', 'CONTEXT']);
+export type CustomFieldFill = z.infer<typeof customFieldFillSchema>;
+/** ADR-0118 §4: ordered `HIDDEN` < `OPTIONAL` < `REQUIRED`. */
+export const customFieldRuleSchema = z.enum(['HIDDEN', 'OPTIONAL', 'REQUIRED']);
+export type CustomFieldRule = z.infer<typeof customFieldRuleSchema>;
+
+/** ADR-0118 §2 limits. `apps/api/test/custom-fields-contract-limits.spec.ts` ties them to the domain's. */
+export const MAX_ACTIVE_CUSTOM_FIELDS = 20;
+export const MAX_CUSTOM_FIELD_OPTIONS = 100;
+const label = z.string().trim().normalize('NFC').min(1).max(60);
+const help = z.string().trim().normalize('NFC').max(200).nullable();
+const key = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/);
+const optionValue = z.string().regex(/^[A-Za-z0-9_-]{1,60}$/);
+
+export const customFieldOptionSchema = z.object({ value: optionValue, label }).meta({ id: 'CustomFieldOption' });
+export type CustomFieldOption = z.infer<typeof customFieldOptionSchema>;
+
+/** ADR-0118 §5: "if the controller (a SELECT's option values, or "true"/"false" for a CHECKBOX) holds one of `values`, this field rises to `raiseTo`". */
+export const customFieldConditionSchema = z
+  .object({ fieldId: id, values: z.array(z.string().min(1).max(60)).min(1).max(MAX_CUSTOM_FIELD_OPTIONS), raiseTo: z.enum(['OPTIONAL', 'REQUIRED']) })
+  .meta({ id: 'CustomFieldCondition' });
+export type CustomFieldCondition = z.infer<typeof customFieldConditionSchema>;
+
+/** One field of a product as a member of the product reads it: everything but bookkeeping. Labels, help and options are free text of an admin. */
+export const customFieldSchema = z
+  .object({
+    id,
+    key: z.string(),
+    label: z.string(),
+    help: z.string().nullable(),
+    type: customFieldTypeSchema,
+    fill: customFieldFillSchema,
+    options: z.array(z.object({ value: z.string(), label: z.string() })),
+    defaultRule: customFieldRuleSchema,
+    visibleToCustomer: z.boolean(),
+    sharedWithIntegrations: z.boolean(),
+    archived: z.boolean(),
+    condition: z.object({ fieldId: id, values: z.array(z.string()), raiseTo: z.enum(['OPTIONAL', 'REQUIRED']) }).nullable(),
+  })
+  .meta({ id: 'CustomField' });
+export type CustomField = z.infer<typeof customFieldSchema>;
+
+/** The rule one topic fixes for one field (ADR-0118 §4); a field a topic does not name inherits. */
+export const topicFieldRuleSchema = z.object({ topicId: id, fieldId: id, rule: customFieldRuleSchema }).meta({ id: 'TopicFieldRule' });
+export type TopicFieldRule = z.infer<typeof topicFieldRuleSchema>;
+
+/**
+ * `GET /v1/products/:productId/custom-fields` (ADR-0118 §2, §9): the fields of a product in form order, archived ones included, and every rule its topics fix (archived topics
+ * included: archiving a topic keeps its rules). A catalog is small and one per product: not paged. A product without fields answers an empty catalog.
+ */
+export const customFieldCatalogSchema = z
+  .object({ productId: id, maxActiveFields: z.number().int(), fields: z.array(customFieldSchema), topicRules: z.array(topicFieldRuleSchema) })
+  .meta({ id: 'CustomFieldCatalog' });
+export type CustomFieldCatalog = z.infer<typeof customFieldCatalogSchema>;
+
+const editable = {
+  label,
+  help: help.optional(),
+  /** A SELECT's options in order (1..100, unique values); empty or absent for any other type. */
+  options: z.array(customFieldOptionSchema).max(MAX_CUSTOM_FIELD_OPTIONS).optional(),
+  defaultRule: customFieldRuleSchema.optional(),
+  visibleToCustomer: z.boolean().optional(),
+  sharedWithIntegrations: z.boolean().optional(),
+  condition: customFieldConditionSchema.nullable().optional(),
+};
+
+/**
+ * `POST /v1/products/:productId/custom-fields` (ADR-0118 §2): a PRODUCT_ADMIN adds a field. `key`, `type` and `fill` never change afterwards. STRICT. Phase 2 accepts
+ * `fill: MANUAL` only (the default); the domain refuses the others with 422 `INVALID_CUSTOM_FIELD_DATA` (`field: fill`). Omitted flags take the ADR's defaults: rule
+ * `OPTIONAL`, visible to the customer, not shared with integrations.
+ */
+export const addCustomFieldRequestSchema = z.strictObject({ key, type: customFieldTypeSchema, fill: customFieldFillSchema.optional(), ...editable }).meta({ id: 'AddCustomFieldRequest' });
+export type AddCustomFieldRequest = z.infer<typeof addCustomFieldRequestSchema>;
+
+export const customFieldCreatedSchema = z.object({ id }).meta({ id: 'CustomFieldCreated' });
+export type CustomFieldCreated = z.infer<typeof customFieldCreatedSchema>;
+
+/**
+ * `PUT /v1/products/:productId/custom-fields/:fieldId` (ADR-0118 §2): replaces the editable part of an active field. Every member is required (a PUT is the whole state),
+ * and `key`, `type` and `fill` are not members: they never change. STRICT.
+ */
+export const changeCustomFieldRequestSchema = z
+  .strictObject({
+    label,
+    help,
+    options: z.array(customFieldOptionSchema).max(MAX_CUSTOM_FIELD_OPTIONS),
+    defaultRule: customFieldRuleSchema,
+    visibleToCustomer: z.boolean(),
+    sharedWithIntegrations: z.boolean(),
+    condition: customFieldConditionSchema.nullable(),
+  })
+  .meta({ id: 'ChangeCustomFieldRequest' });
+export type ChangeCustomFieldRequest = z.infer<typeof changeCustomFieldRequestSchema>;
+
+/** `PUT /v1/products/:productId/custom-fields/order`: every ACTIVE field exactly once, in form order. Archived ones keep their place after them. STRICT. */
+export const reorderCustomFieldsRequestSchema = z.strictObject({ fieldIds: z.array(id).max(MAX_ACTIVE_CUSTOM_FIELDS) }).meta({ id: 'ReorderCustomFieldsRequest' });
+export type ReorderCustomFieldsRequest = z.infer<typeof reorderCustomFieldsRequestSchema>;
+
+/** `PUT /v1/products/:productId/topics/:topicId/field-rules/:fieldId` (ADR-0118 §4): the topic fixes the rule of the field. STRICT. */
+export const setTopicFieldRuleRequestSchema = z.strictObject({ rule: customFieldRuleSchema }).meta({ id: 'SetTopicFieldRuleRequest' });
+export type SetTopicFieldRuleRequest = z.infer<typeof setTopicFieldRuleRequestSchema>;
+
+/** One field as the customer's form reads it (ADR-0118 §10): what the widget shows and evaluates, never whether it is shared with integrations. */
+export const customerFormFieldSchema = z
+  .object({
+    id,
+    key: z.string(),
+    label: z.string(),
+    help: z.string().nullable(),
+    type: customFieldTypeSchema,
+    options: z.array(z.object({ value: z.string(), label: z.string() })),
+    defaultRule: customFieldRuleSchema,
+    visibleToCustomer: z.boolean(),
+    condition: z.object({ fieldId: id, values: z.array(z.string()), raiseTo: z.enum(['OPTIONAL', 'REQUIRED']) }).nullable(),
+  })
+  .meta({ id: 'CustomerFormField' });
+export type CustomerFormField = z.infer<typeof customerFormFieldSchema>;
+
+/** The rules one active topic fixes, by field. */
+export const customerFormTopicSchema = z
+  .object({ topicId: id, parentTopicId: id.nullable(), fieldRules: z.array(z.object({ fieldId: id, rule: customFieldRuleSchema })) })
+  .meta({ id: 'CustomerFormTopic' });
+export type CustomerFormTopic = z.infer<typeof customerFormTopicSchema>;
+
+/**
+ * `GET /v1/me/form` (ADR-0118 §4-§5, §10): what the widget needs to evaluate the form of a new ticket locally: the ACTIVE MANUAL fields of the product of the customer's
+ * token in form order, and every ACTIVE topic with where it hangs and the rules it fixes (rules for archived fields never appear). The widget resolves the rule of each
+ * field as the API does: nearest topic rule, else `defaultRule`; a condition only raises and needs a visible controller.
+ */
+export const customerFormSchema = z.object({ fields: z.array(customerFormFieldSchema), topics: z.array(customerFormTopicSchema) }).meta({ id: 'CustomerForm' });
+export type CustomerForm = z.infer<typeof customerFormSchema>;

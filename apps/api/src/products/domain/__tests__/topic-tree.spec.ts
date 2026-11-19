@@ -430,8 +430,8 @@ describe('TopicTree (ADR-0042: the topics of a product as one tree of up to thre
       expectOk(tree.setFieldRule(login, FIELD, 'HIDDEN', ctx()));
       expect(tree.topic(login)?.fieldRules).toEqual([{ fieldId: FIELD, rule: 'HIDDEN' }]);
       expect(eventsOf(tree)).toEqual([
-        ['products.topic-field-rule-set', { productId: PRODUCT, topicId: login, fieldId: FIELD, rule: 'REQUIRED' }],
-        ['products.topic-field-rule-set', { productId: PRODUCT, topicId: login, fieldId: FIELD, rule: 'HIDDEN' }],
+        ['products.topic-field-rule-set', { productId: PRODUCT, topicId: login, fieldId: FIELD, from: null, to: 'REQUIRED' }],
+        ['products.topic-field-rule-set', { productId: PRODUCT, topicId: login, fieldId: FIELD, from: 'REQUIRED', to: 'HIDDEN' }],
       ]);
     });
 

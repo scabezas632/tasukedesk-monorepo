@@ -110,19 +110,19 @@ export interface CustomFieldConditionInput {
 /** The part of a field that changes after its creation (§2): everything but the key, the type and the fill. A PUT sends all of it. */
 export interface EditableCustomFieldInput {
   readonly label: string;
-  readonly help?: string | null;
-  readonly options?: readonly { readonly value: string; readonly label: string }[];
-  readonly defaultRule?: string;
-  readonly visibleToCustomer?: boolean;
-  readonly sharedWithIntegrations?: boolean;
-  readonly condition?: CustomFieldConditionInput | null;
+  readonly help?: string | null | undefined;
+  readonly options?: readonly { readonly value: string; readonly label: string }[] | undefined;
+  readonly defaultRule?: string | undefined;
+  readonly visibleToCustomer?: boolean | undefined;
+  readonly sharedWithIntegrations?: boolean | undefined;
+  readonly condition?: CustomFieldConditionInput | null | undefined;
 }
 
 export interface AddCustomFieldInput extends EditableCustomFieldInput {
   readonly key: string;
   readonly type: string;
   /** `MANUAL` when omitted, the only mode phase 2 accepts. */
-  readonly fill?: string;
+  readonly fill?: string | undefined;
 }
 
 export const CUSTOM_FIELD_ADDED = 'products.custom-field-added';

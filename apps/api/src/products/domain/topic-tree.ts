@@ -288,10 +288,11 @@ export class TopicTree extends AggregateRoot<string> {
     if (!isCustomFieldRule(rule)) return Err(new InvalidTopicDataError('rule'));
     if (topic.archived) return Err(new TopicArchivedError());
     const rules = topic.fieldRules ?? [];
-    if (rules.some((r) => r.fieldId === fieldId && r.rule === rule)) return Ok(undefined);
+    const from = rules.find((r) => r.fieldId === fieldId)?.rule ?? null;
+    if (from === rule) return Ok(undefined);
     const fieldRules = rules.some((r) => r.fieldId === fieldId) ? rules.map((r) => (r.fieldId === fieldId ? { fieldId, rule } : r)) : [...rules, { fieldId, rule }];
     this.replace(topic.id, { fieldRules });
-    this.emit(TOPIC_FIELD_RULE_SET, { topicId: topic.id, fieldId, rule }, ctx);
+    this.emit(TOPIC_FIELD_RULE_SET, { topicId: topic.id, fieldId, from, to: rule }, ctx); // from/to: what the audit trail keeps
     return Ok(undefined);
   }
 

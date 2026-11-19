@@ -9,6 +9,7 @@ import type {
   AccountNoticeList,
   AcknowledgementSettings,
   AddCompanyDomainRequest,
+  AddCustomFieldRequest,
   AddProductGroupAliasRequest,
   AddProductGroupMemberRequest,
   AddStatusRequest,
@@ -55,6 +56,7 @@ import type {
   CannedResponsesDownloadAttachmentParams,
   CannedResponsesManagedParams,
   CannedResponsesOfferedParams,
+  ChangeCustomFieldRequest,
   ChangeTeamLevelRequest,
   ChangeTicketPriorityRequest,
   ChangeTicketSubjectRequest,
@@ -107,7 +109,10 @@ import type {
   CreateSlaPolicyRequest,
   CreateTeamRequest,
   CurrentZendeskImportRun,
+  CustomFieldCatalog,
+  CustomFieldCreated,
   CustomerAliasList,
+  CustomerForm,
   CustomerMessageCreated,
   CustomerOpenTickets,
   CustomerTicketList,
@@ -228,6 +233,7 @@ import type {
   RenderCannedResponseRequest,
   RenderedCannedResponse,
   ReorderAutomationRulesRequest,
+  ReorderCustomFieldsRequest,
   ReorderProductGroupAliasesRequest,
   ReplyCancelled,
   ReplyRequest,
@@ -248,6 +254,7 @@ import type {
   SetDefaultSlaPolicyRequest,
   SetSlackSigningSecretRequest,
   SetTicketSatisfactionSurveySuppressedRequest,
+  SetTopicFieldRuleRequest,
   SignInOptions,
   SignatureAttachment,
   SignatureAttachmentList,
@@ -4087,6 +4094,27 @@ export const myEscalationsList = async (params?: MyEscalationsListParams, option
 
 
 
+export const getCustomFieldsCustomerFormUrl = () => {
+
+
+
+
+  return `/v1/me/form`
+}
+
+export const customFieldsCustomerForm = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomerForm> => {
+
+  return tasukeFetch<CustomerForm>(getCustomFieldsCustomerFormUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export const getProfileStartLinkUrl = () => {
 
 
@@ -5732,6 +5760,183 @@ return tasukeFetch<void>(getContactsLinkCompanyUrl(productId,contactId),
 
 
 
+export const getCustomFieldsReadUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/custom-fields`
+}
+
+export const customFieldsRead = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomFieldCatalog> => {
+
+  return tasukeFetch<CustomFieldCatalog>(getCustomFieldsReadUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCustomFieldsAddUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/custom-fields`
+}
+
+export const customFieldsAdd = async (productId: string,
+    addCustomFieldRequest: AddCustomFieldRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomFieldCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<CustomFieldCreated>(getCustomFieldsAddUrl(productId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(addCustomFieldRequest)
+  }
+);}
+
+
+
+export const getCustomFieldsReorderUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/custom-fields/order`
+}
+
+export const customFieldsReorder = async (productId: string,
+    reorderCustomFieldsRequest: ReorderCustomFieldsRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getCustomFieldsReorderUrl(productId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(reorderCustomFieldsRequest)
+  }
+);}
+
+
+
+export const getCustomFieldsChangeUrl = (productId: string,
+    fieldId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/custom-fields/${encodeURIComponent(String(fieldId))}`
+}
+
+export const customFieldsChange = async (productId: string,
+    fieldId: string,
+    changeCustomFieldRequest: ChangeCustomFieldRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getCustomFieldsChangeUrl(productId,fieldId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeCustomFieldRequest)
+  }
+);}
+
+
+
+export const getCustomFieldsArchiveUrl = (productId: string,
+    fieldId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/custom-fields/${encodeURIComponent(String(fieldId))}/archive`
+}
+
+export const customFieldsArchive = async (productId: string,
+    fieldId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getCustomFieldsArchiveUrl(productId,fieldId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getCustomFieldsRestoreUrl = (productId: string,
+    fieldId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/custom-fields/${encodeURIComponent(String(fieldId))}/restore`
+}
+
+export const customFieldsRestore = async (productId: string,
+    fieldId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getCustomFieldsRestoreUrl(productId,fieldId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
 export const getProductsConfigureIdentityUrl = (productId: string,) => {
 
 
@@ -7033,6 +7238,71 @@ return tasukeFetch<TopicCreated>(getTopicsAddUrl(productId),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(addTopicRequest)
+  }
+);}
+
+
+
+export const getCustomFieldsClearFieldRuleUrl = (productId: string,
+    topicId: string,
+    fieldId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/topics/${encodeURIComponent(String(topicId))}/field-rules/${encodeURIComponent(String(fieldId))}`
+}
+
+export const customFieldsClearFieldRule = async (productId: string,
+    topicId: string,
+    fieldId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getCustomFieldsClearFieldRuleUrl(productId,topicId,fieldId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getCustomFieldsSetFieldRuleUrl = (productId: string,
+    topicId: string,
+    fieldId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/topics/${encodeURIComponent(String(topicId))}/field-rules/${encodeURIComponent(String(fieldId))}`
+}
+
+export const customFieldsSetFieldRule = async (productId: string,
+    topicId: string,
+    fieldId: string,
+    setTopicFieldRuleRequest: SetTopicFieldRuleRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getCustomFieldsSetFieldRuleUrl(productId,topicId,fieldId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(setTopicFieldRuleRequest)
   }
 );}
 

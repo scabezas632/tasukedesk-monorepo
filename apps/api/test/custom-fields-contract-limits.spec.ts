@@ -1,0 +1,55 @@
+import {
+  addCustomFieldRequestSchema,
+  customFieldFillSchema,
+  customFieldRuleSchema,
+  customFieldTypeSchema,
+  MAX_ACTIVE_CUSTOM_FIELDS as WIRE_MAX_ACTIVE,
+  MAX_CUSTOM_FIELD_OPTIONS as WIRE_MAX_OPTIONS,
+} from '@tasuke/contracts';
+import { describe, expect, it } from 'vitest';
+import { CUSTOM_FIELD_FILLS, CUSTOM_FIELD_RULES, CUSTOM_FIELD_TYPES, CustomFieldCatalog, MAX_ACTIVE_CUSTOM_FIELDS, MAX_CUSTOM_FIELD_OPTIONS } from '../src/products/domain/custom-field-catalog.js';
+import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context.js';
+import { FakeClock } from './fakes/fake-clock.js';
+import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
+
+/**
+ * The wire schemas of `@tasuke/contracts` cannot import the domain, so the limits and the fixed sets they check are written twice. This is the gate between them: a request
+ * the schema lets in is never refused by the domain for its size or its spelling alone, nor does the schema refuse what the domain would take.
+ */
+describe('the limits of the custom field contracts are the limits of the domain (ADR-0118 §2)', () => {
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+  const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+  const accepted = (body: Record<string, unknown>) => ({
+    domain: CustomFieldCatalog.open(PRODUCT).unwrap().addField(body as never, ctx).isOk(),
+    contract: addCustomFieldRequestSchema.safeParse(body).success,
+  });
+
+  it('shares the fixed sets and the numeric limits', () => {
+    expect(customFieldTypeSchema.options).toEqual([...CUSTOM_FIELD_TYPES]);
+    expect(customFieldFillSchema.options).toEqual([...CUSTOM_FIELD_FILLS]);
+    expect(customFieldRuleSchema.options).toEqual([...CUSTOM_FIELD_RULES]);
+    expect([WIRE_MAX_ACTIVE, WIRE_MAX_OPTIONS]).toEqual([MAX_ACTIVE_CUSTOM_FIELDS, MAX_CUSTOM_FIELD_OPTIONS]);
+  });
+
+  it.each([
+    ['a 40-character key', { key: `a${'b'.repeat(39)}` }, true],
+    ['a 41-character key', { key: `a${'b'.repeat(40)}` }, false],
+    ['a key that starts with a digit', { key: '1a' }, false],
+    ['a 60-character label, padded', { label: `  ${'x'.repeat(60)} ` }, true],
+    ['a 61-character label', { label: 'x'.repeat(61) }, false],
+    ['a blank label', { label: '   ' }, false],
+    ['a 200-character help', { help: 'x'.repeat(200) }, true],
+    ['a 201-character help', { help: 'x'.repeat(201) }, false],
+  ])('%s: both accept or both refuse', (_, delta, expected) => {
+    expect(accepted({ key: 'projectId', label: 'Obra', type: 'TEXT', ...delta })).toEqual({ domain: expected, contract: expected });
+  });
+
+  it.each([
+    ['100 options', 100, true],
+    ['101 options', 101, false],
+  ])('a SELECT with %s: both accept or both refuse', (_, count, expected) => {
+    const options = Array.from({ length: count }, (__, i) => ({ value: `v${i}`, label: `Opción ${i}` }));
+    expect(accepted({ key: 'platform', label: 'Plataforma', type: 'SELECT', options })).toEqual({ domain: expected, contract: expected });
+  });
+});

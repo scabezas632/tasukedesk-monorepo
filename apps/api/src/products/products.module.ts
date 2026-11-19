@@ -9,7 +9,7 @@ import { GLOBAL_DIRECTORY, TENANT_RESOLVER } from '../shared/infrastructure/dire
 import type { GlobalDirectory } from '../shared/infrastructure/directory/global-directory.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { OnModuleInit } from '@nestjs/common';
-import { productsEventSchemas, productsStatusEventSchemas, productsTagEventSchemas, productsTopicEventSchemas, productsWorkflowEventSchemas } from '@tasuke/contracts';
+import { productsCustomFieldEventSchemas, productsEventSchemas, productsStatusEventSchemas, productsTagEventSchemas, productsTopicEventSchemas, productsWorkflowEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { AgentStoreModule } from '../identity/agent-store.module.js';
@@ -62,6 +62,7 @@ import type { StatusCatalogRepository } from './domain/status-catalog.repository
 import type { TeamRepository } from './domain/team.repository.js';
 import type { WorkflowRepository } from './domain/workflow.repository.js';
 import { PRODUCT_CONFIGURATION_EXPORTS, PRODUCT_CONFIGURATION_PROVIDERS } from './product-configuration.providers.js';
+import { CUSTOM_FIELD_EXPORTS, CUSTOM_FIELD_PROVIDERS } from './custom-field.providers.js';
 import { PRODUCT_READ_EXPORTS, PRODUCT_READ_PROVIDERS } from './product-read.providers.js';
 import { AgentDeactivatedHandler } from './infrastructure/messaging/agent-deactivated.handler.js';
 import { ProductRoleRevokedHandler } from './infrastructure/messaging/product-role-revoked.handler.js';
@@ -256,7 +257,7 @@ class ProductsEventRegistration implements OnModuleInit {
   constructor(@Inject(EVENT_SCHEMA_REGISTRY) private readonly schemas: EventSchemaRegistry) {}
 
   onModuleInit(): void {
-    const all = { ...productsEventSchemas, ...productsStatusEventSchemas, ...productsWorkflowEventSchemas, ...productsTopicEventSchemas, ...productsTagEventSchemas };
+    const all = { ...productsEventSchemas, ...productsStatusEventSchemas, ...productsWorkflowEventSchemas, ...productsTopicEventSchemas, ...productsTagEventSchemas, ...productsCustomFieldEventSchemas };
     for (const [type, schema] of Object.entries(all)) this.schemas.register(type, schema);
   }
 }
@@ -430,6 +431,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
       inject: [PRODUCT_REPOSITORY, TEAM_REPOSITORY],
     },
     ...PRODUCT_CONFIGURATION_PROVIDERS,
+    ...CUSTOM_FIELD_PROVIDERS,
     ...PRODUCT_READ_PROVIDERS,
     // What the ticketing context asks of this one (ports in `ticketing/application/ports`): readiness, topics, status categories, team members.
     {
@@ -489,6 +491,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
     ProductsHandlerRegistration,
   ],
   exports: [
+    ...CUSTOM_FIELD_EXPORTS,
     GetPublicWidgetAppearance,
     ...WIDGET_LOGO_EXPORTS,
     ...PRODUCT_DELETION_EXPORTS,

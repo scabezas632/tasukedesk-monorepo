@@ -1,0 +1,111 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../../test/support/result.js';
+import { OTHER_TENANT_ID, inTenant, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
+import { CustomFieldCatalog } from '../../../domain/custom-field-catalog.js';
+import type { CustomFieldCatalogRepository } from '../../../domain/custom-field-catalog.repository.js';
+
+export interface CustomFieldCatalogRepositoryWorld {
+  readonly repository: CustomFieldCatalogRepository;
+  reset(): Promise<void>;
+}
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
+
+/** The suite both the in-memory and the Mongo repository must pass (tdd-workflow, contract tests). */
+export function customFieldCatalogRepositoryContract(make: () => Promise<CustomFieldCatalogRepositoryWorld>): void {
+  let world: CustomFieldCatalogRepositoryWorld;
+  let ctx: DomainContext;
+  beforeEach(async () => {
+    world = await make();
+    await world.reset();
+    ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+  });
+  const opened = (productId = PRODUCT): CustomFieldCatalog => expectOk(CustomFieldCatalog.open(productId));
+  const stored = async (productId = PRODUCT): Promise<CustomFieldCatalog> => (await world.repository.findByProduct(productId)).unwrap();
+
+  /** A catalog with every kind of member: a SELECT controlling a TEXT, a checkbox with help, an archived field. */
+  const aFullCatalog = (): CustomFieldCatalog => {
+    const catalog = opened();
+    const platform = expectOk(catalog.addField({ key: 'platform', label: 'Plataforma', type: 'SELECT', options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }] }, ctx));
+    expectOk(catalog.addField({ key: 'appVersion', label: 'Versión', type: 'TEXT', defaultRule: 'HIDDEN', condition: { fieldId: platform, values: ['app'], raiseTo: 'REQUIRED' } }, ctx));
+    expectOk(catalog.addField({ key: 'urgent', label: 'Urgente', type: 'CHECKBOX', help: 'Si bloquea la obra', visibleToCustomer: false, sharedWithIntegrations: true }, ctx));
+    const old = expectOk(catalog.addField({ key: 'legacy', label: 'Antiguo', type: 'DATE' }, ctx));
+    expectOk(catalog.archiveField(old, ctx));
+    return catalog;
+  };
+
+  describe('CustomFieldCatalogRepository contract', () => {
+    it('persists and reloads every field with its options, condition, flags and order, and the version', async () => {
+      const catalog = aFullCatalog();
+      expectOk(await world.repository.save(catalog));
+      expect((await stored()).toSnapshot()).toEqual({ ...catalog.toSnapshot(), version: 1 });
+    });
+
+    it('answers None for a product without a catalog', async () => {
+      expect((await world.repository.findByProduct('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);
+    });
+
+    it('persists a later change on top of the stored version', async () => {
+      expectOk(await world.repository.save(aFullCatalog()));
+      const catalog = await stored();
+      const [first, second] = catalog.fields().filter((f) => !f.archived);
+      expectOk(catalog.reorderFields(catalog.fields().filter((f) => !f.archived).map((f) => f.id).reverse(), ctx));
+      expectOk(await world.repository.save(catalog));
+      const again = await stored();
+      expect(again.toSnapshot().version).toBe(2);
+      expect(again.fields().map((f) => f.id).indexOf(first?.id ?? '')).toBeGreaterThan(again.fields().map((f) => f.id).indexOf(second?.id ?? ''));
+    });
+
+    it('keeps the catalogs of two products apart', async () => {
+      expectOk(await world.repository.save(aFullCatalog()));
+      const other = opened(OTHER_PRODUCT);
+      expectOk(other.addField({ key: 'platform', label: 'Plataforma', type: 'TEXT' }, ctx)); // the same key in another product is another field
+      expectOk(await world.repository.save(other));
+      expect((await stored(OTHER_PRODUCT)).fields()).toHaveLength(1);
+      expect((await stored()).fields()).toHaveLength(4);
+    });
+
+    it('returns Err(ConcurrencyError) on a stale write and on a second creation for the same product', async () => {
+      expectOk(await world.repository.save(aFullCatalog()));
+      const [a, b] = [await stored(), await stored()];
+      expectOk(a.addField({ key: 'a', label: 'A', type: 'TEXT' }, ctx));
+      expectOk(b.addField({ key: 'b', label: 'B', type: 'TEXT' }, ctx));
+      expectOk(await world.repository.save(a));
+      expectErr(await world.repository.save(b), ConcurrencyError);
+      expectErr(await world.repository.save(aFullCatalog()), ConcurrencyError); // version 0 again: a second catalog for one product
+    });
+
+    // The reason the catalog is one aggregate: each admin's key is free in what they saw; both together would repeat it. The version decides.
+    it('does not let two admins add the same key: the second write loses', async () => {
+      expectOk(await world.repository.save(opened()));
+      const [adminA, adminB] = [await stored(), await stored()];
+      expectOk(adminA.addField({ key: 'projectId', label: 'Obra', type: 'TEXT' }, ctx));
+      expectOk(adminB.addField({ key: 'PROJECTID', label: 'Obra', type: 'TEXT' }, ctx));
+      expectOk(await world.repository.save(adminA));
+      expectErr(await world.repository.save(adminB), ConcurrencyError);
+      expect((await stored()).fields()).toHaveLength(1);
+    });
+
+    it('never reads or updates the catalog of a product of another tenant (ADR-0030)', async () => {
+      expectOk(await world.repository.save(aFullCatalog()));
+      const catalog = await stored();
+      expect((await inTenant(OTHER_TENANT_ID, () => world.repository.findByProduct(PRODUCT))).isNone()).toBe(true);
+      expectErr(
+        await inTenant(OTHER_TENANT_ID, () => {
+          expectOk(catalog.addField({ key: 'stolen', label: 'X', type: 'TEXT' }, ctx));
+          return world.repository.save(catalog);
+        }),
+        ConcurrencyError,
+      );
+      expect((await stored()).toSnapshot().version).toBe(1);
+    });
+  });
+}
+
+export { describe };
