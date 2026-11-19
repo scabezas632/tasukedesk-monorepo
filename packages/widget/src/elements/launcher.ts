@@ -1,8 +1,11 @@
 import { css, html, nothing } from 'lit';
 import type { PropertyValues, TemplateResult } from 'lit';
+import { styleMap } from 'lit/directives/style-map.js';
 import { theme } from '../theme/theme.js';
 import { back, close, speech } from './icons.js';
 import type { TicketSelectedDetail } from './my-tickets.js';
+import { clampPanelSize, clearPanelSize, draggedSize, keyboardResize, panelLimits, panelSizeKey, readPanelSize, writePanelSize } from './panel-size.js';
+import type { DragStart, PanelSize } from './panel-size.js';
 import { TasukeElement } from './tasuke-element.js';
 import type { ReplySentDetail, TasukeTicketThread } from './ticket-thread.js';
 import './my-tickets.js';
@@ -23,7 +26,7 @@ type FocusTarget = 'title' | 'back' | 'form' | undefined;
 
 /**
  * The optional floating entry point: a pill «Ayuda» in the corner of the host page, with the count of the requests waiting for the customer (ADR-0107 point 8),
- * that opens «Soporte» as a modal panel of about 380 px (full screen below 480 px). The panel has a header filled with `--tasuke-header-bg` (the accent by default)
+ * that opens «Soporte» as a modal panel (full screen below 480 px). The panel has a header filled with `--tasuke-header-bg` (the accent by default)
  * with the brand mark, and on the home a greeting (ADR-0107 point 2); then the views: the home, all the requests, a request, «Nueva consulta» (the header then says
  * «Nueva consulta»). A sent request stays on its confirmation, which opens the request or goes back to the home (ADR-0107 point 9); the header then says «Consulta
  * enviada». A request's reply view names the header «Responder», and Back returns from it to the request (ADR-0107 point 5). It passes its own
@@ -32,13 +35,20 @@ type FocusTarget = 'title' | 'back' | 'form' | undefined;
  * `::part(logo)` hides it; its text is the product's name when the API sends one), else the Tasuke mark with the brand layer on, else the product's name as
  * text (`product-name`), else nothing.
  *
+ * Size (ADR-0117): the panel opens at `--tasuke-panel-width` × `--tasuke-panel-height` (23.75rem × 40rem by default), cut to the window as always. The customer
+ * resizes it by dragging the handle at its top-left corner (part `resize-handle`; the panel is anchored bottom-right, so it grows up and to the left), from
+ * 20rem × 24rem to the window less its edges and the space above the pill. The product cannot hide the handle; below 480 px there is none, and the panel is the
+ * whole screen. The browser keeps the size per `product-key` or `group-key` in `localStorage` (`tasuke.widget.panel-size:<key>`), fits it to the window on
+ * opening and whenever the window changes without forgetting it, and opens at the initial size when it cannot keep it.
+ *
  * The count is read from the first page of the customer's requests when the launcher is configured and again whenever the panel closes; when it cannot be read,
  * the pill shows none.
  *
  * Keyboard: the panel is a modal dialog (the page behind is inert, focus stays inside), Escape closes it and focus returns
- * to the button. Once opened, the views stay mounted while the panel is closed: reopening shows where the customer left off,
+ * to the button. On the resize handle, the up and left arrows grow the panel by 1rem and the down and right arrows shrink it (4rem with Shift), and Home, like
+ * a double click, goes back to the initial size, forgetting the kept one. Once opened, the views stay mounted while the panel is closed: reopening shows where the customer left off,
  * and a request still being sent when the panel closes completes, reaches the host (`tasuke:ticket-created`) and shows its confirmation on reopening. Parts: `launcher-button`, `launcher-count`,
- * `panel`, `panel-header`, `brand` (with `logo` when it is the product's, `product-name` when it is its name), `title`, `greeting`, `expectation`, `close`, `back`, `panel-body`, plus the parts of the views (their own shadow roots: style
+ * `panel`, `panel-header`, `brand` (with `logo` when it is the product's, `product-name` when it is its name), `title`, `greeting`, `expectation`, `close`, `back`, `panel-body`, `resize-handle`, plus the parts of the views (their own shadow roots: style
  * them through the views' tags).
  */
 export class TasukeLauncher extends TasukeElement {
@@ -46,7 +56,9 @@ export class TasukeLauncher extends TasukeElement {
     theme,
     css`
       :host {
-        --_panel-width: 23.75rem;
+        /* ADR-0117 §1: the initial size, the host's to set; the customer's own size is written on the dialog. */
+        --_panel-width: var(--tasuke-panel-width, 23.75rem);
+        --_panel-height: var(--tasuke-panel-height, 40rem);
         --_fab: 3rem;
         --_edge: 1.5rem;
         /* How far the home's card climbs over the header (ADR-0107: a raised card overlapping it). */
@@ -97,7 +109,7 @@ export class TasukeLauncher extends TasukeElement {
         position: fixed;
         inset: auto var(--_edge) calc(var(--_edge) + var(--_fab) + 0.75rem) auto;
         width: min(var(--_panel-width), calc(100vw - 2 * var(--_edge)));
-        height: min(40rem, calc(100dvh - var(--_fab) - 3 * var(--_edge)));
+        height: min(var(--_panel-height), calc(100dvh - var(--_fab) - 3 * var(--_edge)));
         max-width: none;
         max-height: none;
         margin: 0;
@@ -132,6 +144,44 @@ export class TasukeLauncher extends TasukeElement {
           border: 0;
           border-radius: 0;
         }
+        .resize {
+          display: none;
+        }
+      }
+      /* ADR-0117 §2: the handle at the panel's top-left corner, on the header's fill; a corner mark drawn in the header's ink. */
+      .resize {
+        position: absolute;
+        top: 0;
+        left: 0;
+        z-index: 1;
+        width: 1rem;
+        height: 1rem;
+        padding: 0;
+        border: 0;
+        border-top-left-radius: var(--_radius-card);
+        background: none;
+        color: var(--_header-ink);
+        cursor: nwse-resize;
+        touch-action: none;
+      }
+      .resize::before {
+        content: '';
+        position: absolute;
+        top: 0.25rem;
+        left: 0.25rem;
+        width: 0.5rem;
+        height: 0.5rem;
+        border-top: 2px solid currentColor;
+        border-left: 2px solid currentColor;
+        border-top-left-radius: 0.25rem;
+        opacity: 0.7;
+      }
+      .resize:hover::before {
+        opacity: 1;
+      }
+      .resize:focus-visible {
+        outline-color: var(--_header-ink);
+        outline-offset: -3px;
       }
       /* ADR-0107 point 2: the header is filled (the accent and its ink unless the host says otherwise) and carries the only brand mark of the panel. */
       .bar {
@@ -276,6 +326,7 @@ export class TasukeLauncher extends TasukeElement {
     mounted: { state: true },
     view: { state: true },
     waiting: { state: true },
+    size: { state: true },
   };
 
   declare private open: boolean;
@@ -284,6 +335,15 @@ export class TasukeLauncher extends TasukeElement {
   declare private view: View;
   /** How many of the customer's requests wait for their reply, for the pill. */
   declare private waiting: number;
+  /** The size the customer chose (ADR-0117), as kept; drawn fitted to the window. `undefined` is the initial size. */
+  declare private size: PanelSize | undefined;
+  /** The storage key the size was read for; `null` until it is first read. */
+  private sizeKey: string | undefined | null = null;
+  /** The drag in progress, and whether the pointer moved (a click, or the clicks of a double click, keep nothing). */
+  private drag: { readonly pointerId: number; readonly start: DragStart; moved: boolean } | undefined;
+  private readonly onWindowResize = (): void => {
+    if (this.size !== undefined) this.requestUpdate(); // the kept size is fitted again to the new window, and kept as it was
+  };
   private focusAfterUpdate: FocusTarget;
   private countRequest = 0;
 
@@ -293,6 +353,17 @@ export class TasukeLauncher extends TasukeElement {
     this.mounted = false;
     this.view = { kind: 'home' };
     this.waiting = 0;
+    this.size = undefined;
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    window.addEventListener('resize', this.onWindowResize);
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    window.removeEventListener('resize', this.onWindowResize);
   }
 
   /**
@@ -303,6 +374,76 @@ export class TasukeLauncher extends TasukeElement {
     if (this.mounted && (this.view.kind === 'home' || this.view.kind === 'list')) void this.renderRoot.querySelector('tasuke-my-tickets')?.reload();
     this.mounted = true;
     this.open = true;
+    this.readSize();
+  }
+
+  /** The kept size, read once per key: a size the browser could not keep stays for the visit. */
+  private readSize(): void {
+    const key = panelSizeKey(this.productKey, this.groupKey);
+    if (key === this.sizeKey) return;
+    this.sizeKey = key;
+    this.size = key === undefined ? undefined : readPanelSize(key);
+  }
+
+  private rem(): number {
+    const size = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    return Number.isFinite(size) && size > 0 ? size : 16;
+  }
+
+  private fitted(size: PanelSize): PanelSize {
+    return clampPanelSize(size, panelLimits({ width: window.innerWidth, height: window.innerHeight }, this.rem()));
+  }
+
+  /** The size the panel is drawn at now: the customer's, fitted, or the one the CSS gives it. */
+  private drawnSize(): PanelSize {
+    if (this.size !== undefined) return this.fitted(this.size);
+    const box = this.dialog?.getBoundingClientRect();
+    return { width: box?.width ?? 0, height: box?.height ?? 0 };
+  }
+
+  private keepSize(size: PanelSize): void {
+    this.size = size;
+    const key = panelSizeKey(this.productKey, this.groupKey);
+    if (key !== undefined) writePanelSize(key, size);
+  }
+
+  private resetSize(): void {
+    this.size = undefined;
+    const key = panelSizeKey(this.productKey, this.groupKey);
+    if (key !== undefined) clearPanelSize(key);
+  }
+
+  private onHandleDown(event: PointerEvent): void {
+    if (event.button !== 0) return;
+    this.drag = { pointerId: event.pointerId, start: { size: this.drawnSize(), x: event.clientX, y: event.clientY }, moved: false };
+    try {
+      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId); // the drag follows the pointer out of the panel
+    } catch {
+      // a pointer the browser no longer knows: the drag still follows it while it is over the handle
+    }
+    event.preventDefault(); // no text selection while dragging
+  }
+
+  private onHandleMove(event: PointerEvent): void {
+    const drag = this.drag;
+    if (drag === undefined || drag.pointerId !== event.pointerId) return;
+    drag.moved = true;
+    this.size = this.fitted(draggedSize(drag.start, event.clientX, event.clientY));
+  }
+
+  private onHandleUp(event: PointerEvent): void {
+    const drag = this.drag;
+    if (drag === undefined || drag.pointerId !== event.pointerId) return;
+    this.drag = undefined;
+    if (drag.moved) this.keepSize(this.fitted(draggedSize(drag.start, event.clientX, event.clientY)));
+  }
+
+  private onHandleKey(event: KeyboardEvent): void {
+    const result = keyboardResize(this.drawnSize(), event, this.rem());
+    if (result === undefined) return;
+    event.preventDefault(); // the arrows and Home do not scroll the page behind
+    if (result.kind === 'reset') this.resetSize();
+    else this.keepSize(this.fitted(result.size));
   }
   /** Closes the panel; focus returns to the launcher button. */
   hide(): void {
@@ -389,10 +530,24 @@ export class TasukeLauncher extends TasukeElement {
           ? html`<span class="count" part="launcher-count" aria-hidden="true">${this.waiting}</span>`
           : nothing}
       </button>
-      <dialog id="panel" part="panel" aria-labelledby="launcher-title" @close=${() => this.onClosed()} @click=${(event: MouseEvent) => this.onDialogClick(event)}>
+      <dialog
+        id="panel"
+        part="panel"
+        aria-labelledby="launcher-title"
+        style=${styleMap(this.panelStyle())}
+        @close=${() => this.onClosed()}
+        @click=${(event: MouseEvent) => this.onDialogClick(event)}
+      >
         ${this.mounted ? this.renderPanel() : nothing}
       </dialog>
     `;
+  }
+
+  /** The customer's size, fitted to the window, on the dialog (through the CSSOM, so a page's CSP allows it); none leaves the initial size of §1. */
+  private panelStyle(): Record<string, string> {
+    if (this.size === undefined) return {};
+    const size = this.fitted(this.size);
+    return { '--_panel-width': `${size.width}px`, '--_panel-height': `${size.height}px` };
   }
 
   private back(): void {
@@ -463,7 +618,28 @@ export class TasukeLauncher extends TasukeElement {
           : nothing}
       </div>
       <div class="body ${home ? 'home' : ''}" part="panel-body">${this.renderView()}</div>
+      ${this.renderResizeHandle()}
     `;
+  }
+
+  /**
+   * ADR-0117 §2. A button, not a focusable `role="separator"`: the window-splitter pattern resizes along one axis and announces one value (`aria-valuenow`),
+   * while this handle changes the width and the height at once. A named, natively focusable button carries the name and the arrow keys without a value that
+   * would describe only half of what it does. It comes last in the panel, so the keyboard reaches the header and the view first.
+   */
+  private renderResizeHandle(): TemplateResult {
+    return html`<button
+      type="button"
+      class="resize"
+      part="resize-handle"
+      aria-label=${this.t('launcher.resize')}
+      @pointerdown=${(event: PointerEvent) => this.onHandleDown(event)}
+      @pointermove=${(event: PointerEvent) => this.onHandleMove(event)}
+      @pointerup=${(event: PointerEvent) => this.onHandleUp(event)}
+      @pointercancel=${(event: PointerEvent) => this.onHandleUp(event)}
+      @dblclick=${() => this.resetSize()}
+      @keydown=${(event: KeyboardEvent) => this.onHandleKey(event)}
+    ></button>`;
   }
 
   private renderView(): TemplateResult {

@@ -27,6 +27,8 @@ export const es = {
     greeting: 'Hola, ¿en qué te podemos ayudar?',
     expectation: 'Escríbenos cuando quieras; las respuestas quedan guardadas aquí.',
     sentTitle: 'Consulta enviada',
+    /** ADR-0117 §2: the accessible name of the handle that resizes the panel. */
+    resize: 'Cambiar el tamaño del panel',
   },
   myTickets: {
     title: 'Tus consultas',
@@ -200,6 +202,7 @@ export const en: Catalog<typeof es> = {
     greeting: 'Hi, how can we help you?',
     expectation: 'Write to us whenever you like; the replies are kept here.',
     sentTitle: 'Request sent',
+    resize: 'Resize the panel',
   },
   myTickets: {
     title: 'Your requests',
