@@ -1,7 +1,8 @@
 # ADR-0108: Enlaces de los mensajes en el panel, con una página de redirección
 
 - Estado: Aceptada (2026-11-10)
-- Implementación: Parcial (falta: las marcas de enlace del correo entrante, §4, y de los comentarios importados, §5)
+- Implementación: Completa (las marcas de enlace se guardan en el mensaje, `links`, para el correo entrante y los
+  comentarios importados `PLAIN`; un correo solo con HTML también las tiene, sobre el ` [url]` que escribe su texto)
 - Decidida por: el dueño del producto, el 2026-11-10. Pidió que las URLs de los mensajes sean enlaces en el panel, y
   que más adelante lo sean en el widget. Decidió también:
   - que los enlaces puedan esconder la URL detrás de su texto;
