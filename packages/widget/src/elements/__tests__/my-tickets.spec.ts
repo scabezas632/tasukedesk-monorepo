@@ -37,7 +37,9 @@ describe('<tasuke-my-tickets>', () => {
     expect(skeleton?.querySelector('[aria-hidden="true"]')?.children.length).toBeGreaterThan(1);
     release(page([]));
     await settle(element);
-    expect(shadow(element).querySelector('[role="status"]')).toBeNull();
+    // «Cargando…» is gone; what stays is the empty live region of the reload notice, which says nothing.
+    expect(shadow(element).querySelector('[part~="skeleton"]')).toBeNull();
+    expect([...shadow(element).querySelectorAll('[role="status"]')].map(text).filter((said) => said !== '')).toEqual([]);
   });
 
   it('shows an empty state with Tasu when there are no requests yet', async () => {
@@ -135,6 +137,79 @@ describe('<tasuke-my-tickets>', () => {
     await settle(element);
     expect(shadow(element).querySelector('[role="alert"]')).toBeNull();
     expect(shadow(element).querySelectorAll('[part~="ticket"]')).toHaveLength(2);
+  });
+
+  // T4 review R3-001: a failed quiet reload keeps the list, but says so, politely, with a way to try again.
+  it('says the list could not be updated when a reload fails, keeps it, and clears the notice once a retry succeeds', async () => {
+    const api = stubApi({
+      'GET /v1/me/tickets': [
+        page([listItem(ids.a, 'OBR-1', '2026-10-14T10:00:00.000Z')]),
+        respond.problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE'),
+        page([listItem(ids.a, 'OBR-1', '2026-10-14T10:00:00.000Z'), listItem(ids.b, 'OBR-2', '2026-10-15T10:00:00.000Z')]),
+      ],
+    });
+    const element = await mount<TasukeMyTickets>('tasuke-my-tickets');
+    const notice = () => shadow(element).querySelector('[part~="refresh-notice"]');
+    expect(notice()?.getAttribute('role')).toBe('status');
+    expect(text(notice())).toBe('');
+    await element.reload();
+    await settle(element);
+    expect(shadow(element).querySelectorAll('[part~="ticket"]')).toHaveLength(1);
+    expect(shadow(element).querySelector('[role="alert"]')).toBeNull();
+    expect(text(notice())).toContain('No pudimos actualizar tus consultas.');
+    const retry = notice()?.querySelector<HTMLButtonElement>('[part~="refresh-retry"]');
+    expect(text(retry)).toBe('Reintentar');
+    retry?.focus();
+    retry?.click();
+    await settle(element);
+    expect(api.calls).toHaveLength(3);
+    expect(shadow(element).querySelectorAll('[part~="ticket"]')).toHaveLength(2);
+    expect(text(notice())).toBe('');
+    // The retry control is gone: focus lands on the first request, never on the document.
+    expect(shadow(element).activeElement).toBe(shadow(element).querySelector('[part~="ticket-button"]'));
+  });
+
+  // T4 review R3-002: a reload replaces the first page; an older page asked for before that answer belongs to the old one and is dropped.
+  it('keeps the fresh first page when an older page asked for during a reload answers after it', async () => {
+    let releaseReload: (response: Response) => void = () => undefined;
+    let releaseMore: (response: Response) => void = () => undefined;
+    stubApi({
+      'GET /v1/me/tickets?limit=20': [page([listItem(ids.a, 'OBR-1', '2026-10-14T10:00:00.000Z')], 'page-2'), () => new Promise<Response>((resolve) => (releaseReload = resolve)) as unknown as Response],
+      'GET /v1/me/tickets?limit=20&cursor=page-2': () => new Promise<Response>((resolve) => (releaseMore = resolve)) as unknown as Response,
+    });
+    const element = await mount<TasukeMyTickets>('tasuke-my-tickets');
+    void element.reload();
+    await settle(element);
+    shadow(element).querySelector<HTMLButtonElement>('[part~="load-more"]')?.click();
+    await settle(element);
+    releaseReload(page([listItem(ids.b, 'OBR-2', '2026-10-15T10:00:00.000Z'), listItem(ids.a, 'OBR-1', '2026-10-14T10:00:00.000Z')]));
+    await settle(element);
+    releaseMore(page([listItem(ids.c, 'OBR-0', '2026-10-01T10:00:00.000Z')]));
+    await settle(element);
+    expect([...shadow(element).querySelectorAll('[part~="ticket-number"]')].map(text)).toEqual(['OBR-2', 'OBR-1']);
+    expect(shadow(element).querySelector('[part~="older-tickets"]')).toBeNull();
+  });
+
+  it('adds an older page that answers while a reload is still reading, and is not left loading when that reload fails', async () => {
+    let failReload: (response: Response) => void = () => undefined;
+    let releaseMore: (response: Response) => void = () => undefined;
+    stubApi({
+      'GET /v1/me/tickets?limit=20': [page([listItem(ids.a, 'OBR-2', '2026-10-14T10:00:00.000Z')], 'page-2'), () => new Promise<Response>((resolve) => (failReload = resolve)) as unknown as Response],
+      'GET /v1/me/tickets?limit=20&cursor=page-2': () => new Promise<Response>((resolve) => (releaseMore = resolve)) as unknown as Response,
+    });
+    const element = await mount<TasukeMyTickets>('tasuke-my-tickets');
+    shadow(element).querySelector<HTMLButtonElement>('[part~="load-more"]')?.click();
+    await settle(element);
+    void element.reload();
+    await settle(element);
+    releaseMore(page([listItem(ids.b, 'OBR-1', '2026-10-01T10:00:00.000Z')], 'page-3'));
+    await settle(element);
+    failReload(respond.problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE'));
+    await settle(element);
+    expect([...shadow(element).querySelectorAll('[part~="ticket-number"]')].map(text)).toEqual(['OBR-2', 'OBR-1']);
+    const more = shadow(element).querySelector('[part~="load-more"]');
+    expect(more?.getAttribute('aria-disabled')).toBe('false');
+    expect(text(more)).toBe('Ver consultas anteriores');
   });
 
   it('keeps the requests it has when an older page fails, says why and lets the customer try again', async () => {
@@ -380,6 +455,16 @@ describe('<tasuke-my-tickets layout="home">', () => {
     await settle(element);
     expect(api.calls).toHaveLength(2);
     expect(shadow(element).querySelectorAll('[part~="ticket"]')).toHaveLength(1);
+  });
+
+  it('keeps the home when a reload fails, and says below it that the list could not be updated', async () => {
+    stubApi({ 'GET /v1/me/tickets': [page([listItem(ids.a, 'OBR-1', '2026-10-14T10:00:00.000Z')]), respond.problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE')] });
+    const element = await mountHome();
+    await element.reload();
+    await settle(element);
+    expect(shadow(element).querySelectorAll('[part~="ticket"]')).toHaveLength(1);
+    // Below the home card, which climbs over the launcher's header: nothing above the requests moves.
+    expect(text(shadow(element).querySelector('.foot [part~="refresh-notice"][role="status"]'))).toContain('No pudimos actualizar tus consultas.');
   });
 
   it('says what is wrong with its configuration inside the home card', async () => {

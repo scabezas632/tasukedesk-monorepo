@@ -42,6 +42,8 @@ export const es = {
     open: 'Abrir la consulta {number}',
     loadMore: 'Ver consultas anteriores',
     loadingMore: 'Cargando consultas anteriores…',
+    /** A quiet reload failed: the requests on screen stay, with a way to read them again. */
+    refreshFailed: 'No pudimos actualizar tus consultas.',
     older: 'Consultas anteriores',
     emptyTitle: 'Todavía no tienes consultas',
     emptyText: 'Cuando nos escribas, tus consultas y nuestras respuestas aparecerán aquí.',
@@ -215,6 +217,7 @@ export const en: Catalog<typeof es> = {
     open: 'Open request {number}',
     loadMore: 'Show earlier requests',
     loadingMore: 'Loading earlier requests…',
+    refreshFailed: 'We could not update your requests.',
     older: 'Earlier requests',
     emptyTitle: 'You have no requests yet',
     emptyText: 'When you write to us, your requests and our replies will appear here.',
