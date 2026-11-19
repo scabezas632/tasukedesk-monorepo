@@ -38,6 +38,42 @@ describe('WidgetApi', () => {
     expect(sent(0).url).toBe('https://desk.example.test/v1/me/tickets?limit=20&cursor=opaque%2Bcursor%2F%3D');
   });
 
+  // The launcher's count and the view that opens meanwhile read the same first page: one request answers both.
+  it('reads the first page once while a read of it is in flight, and keeps it as the known first page', async () => {
+    const first = { items: [], nextCursor: 'next' };
+    const { api, fetch } = apiWith([json(200, first), json(200, { items: [], nextCursor: null })]);
+    expect(api.knownFirstPage).toBeUndefined();
+    const [a, b] = await Promise.all([api.listMyTickets(), api.listMyTickets()]);
+    expect(a).toEqual(first);
+    expect(b).toEqual(first);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(api.knownFirstPage).toEqual(first);
+    await api.listMyTickets('next'); // an older page is never shared, nor kept as the first one
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(api.knownFirstPage).toEqual(first);
+  });
+
+  it('reads the first page again once the previous read answered, and after a failed one', async () => {
+    const { api, fetch } = apiWith([problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE'), json(200, { items: [], nextCursor: null }), json(200, { items: [], nextCursor: null })]);
+    await expect(api.listMyTickets()).rejects.toMatchObject({ status: 503 });
+    expect(api.knownFirstPage).toBeUndefined();
+    await api.listMyTickets();
+    await api.listMyTickets();
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('forgets the known first page once the customer opens a request or replies, and never keeps a read that started before', async () => {
+    const { api } = apiWith([json(200, { items: [], nextCursor: null }), json(201, { id: customerView.id, number: 'OBR-1' }), json(200, { items: [], nextCursor: null }), json(201, { ticketId: customerView.id, messageId: customerView.id })]);
+    await api.listMyTickets();
+    expect(api.knownFirstPage).toBeDefined();
+    await api.openTicket({ body: 'Hola' });
+    expect(api.knownFirstPage).toBeUndefined();
+    const before = api.listMyTickets();
+    await api.reply(customerView.id, 'Gracias');
+    await before;
+    expect(api.knownFirstPage).toBeUndefined();
+  });
+
   it('asks the host for a fresh token and repeats the call once when the API refuses the token', async () => {
     const { api, getToken, sent } = apiWith([problem(401, 'CUSTOMER_AUTHENTICATION_FAILED'), json(200, { items: [], nextCursor: null })]);
     await expect(api.listMyTickets()).resolves.toEqual({ items: [], nextCursor: null });

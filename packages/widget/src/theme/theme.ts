@@ -82,6 +82,8 @@ export const theme = css`
     --_status-tint: color-mix(in srgb, var(--_accent) 10%, var(--_surface));
     --_header-hover: color-mix(in srgb, var(--_header-ink) 16%, var(--_header-bg));
     --_hover: color-mix(in srgb, var(--_ink) 6%, var(--_surface));
+    /* The lines of a loading skeleton: clearly apart from the ground (5% ink) and from a card (the surface). */
+    --_bone: color-mix(in srgb, var(--_ink) 12%, var(--_surface));
     --_accent-hover: color-mix(in srgb, var(--_accent) 82%, var(--_ink));
     --_danger: #b42318;
     /* The brand layer's one stamp (apps/admin DESIGN.md "seal-solved"): a vermilion per theme, not themed by the host. */
@@ -274,29 +276,65 @@ export const theme = css`
   .card.raised {
     box-shadow: var(--_elevation-raised);
   }
-  /* ADR-0107 point 9: loading draws the shape of the view, in neutral blocks that breathe (still under prefers-reduced-motion). */
+  /*
+   * ADR-0107 point 9: loading draws the shape of the view in neutral blocks that breathe; under prefers-reduced-motion they hold still, fully drawn (the rule at
+   * the end stops the animation, never the blocks). Cards and rows are drawn as the cards they stand for, on the ground; lines are --_bone, visible on both.
+   */
   .skeleton {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--_space-3);
     padding: var(--_space-4);
   }
-  .skeleton > * {
+  .skeleton span {
+    display: block;
     border-radius: var(--_radius-card);
-    background: var(--_hover);
+    background: var(--_bone);
+  }
+  .skeleton > * {
     animation: skeleton-breathe 1.6s var(--_ease) infinite alternate;
+  }
+  .skeleton .bone-card,
+  .skeleton .bone-row {
+    background: var(--_card);
+    box-shadow: var(--_elevation-flat);
   }
   .skeleton .bone-card {
     height: 7.5rem;
-    background: var(--_card);
-    box-shadow: var(--_elevation-flat);
+  }
+  /* A request of one line: its padding and edge, the subject, then the status label. */
+  .skeleton .bone-row {
+    height: 4.625rem;
   }
   .skeleton .bone-line {
     width: 45%;
     height: 1rem;
     border-radius: var(--_radius-sm);
   }
-  .skeleton .bone-row {
-    height: 4.25rem;
+  /* The home's outline sits where the home does (my-tickets .home and .home-card): the same padding and gaps, its card raised over the launcher's header. */
+  [data-shape='home'] .skeleton {
+    gap: var(--_space-4);
+    padding: 0 var(--_space-4) var(--_space-4);
+  }
+  .skeleton .bone-card.raised {
+    height: auto;
+    padding: var(--_space-4);
+    box-shadow: var(--_elevation-raised);
+  }
+  .skeleton .bone-tap {
+    height: var(--_tap);
+    border-radius: var(--_radius-control);
+  }
+  .skeleton .bone-recent {
+    display: grid;
+    gap: var(--_space-2);
+    background: none;
+    border-radius: 0;
+  }
+  /* The title of the recent requests: 0.875rem at the headings' line height. */
+  .skeleton .bone-recent > .bone-line {
+    width: 55%;
+    height: calc(0.875rem * 1.25);
   }
   @keyframes skeleton-breathe {
     to {

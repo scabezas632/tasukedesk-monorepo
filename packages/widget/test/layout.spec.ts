@@ -190,6 +190,48 @@ test.describe('the panel at every size', () => {
     expect((alertBox?.y ?? 0) + (alertBox?.height ?? 0)).toBeLessThanOrEqual((cardBox?.y ?? 0) + (cardBox?.height ?? 0));
   });
 
+  // The skeleton is the home's outline, visible on the ground (also with reduced motion), and the home lands on it without a jump.
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test(`the home (${reducedMotion} motion): the skeleton shows where the home's card and requests land, visible on the ground`, async ({ host }) => {
+      await host.page.setViewportSize(desktop);
+      await host.page.emulateMedia({ reducedMotion });
+      await host.open();
+      await requestWithLetters(host, 1, 'Sin acceso'); // a subject of one line, as the skeleton's rows
+      const created = (await host.events()).find((event) => event.type === 'tasuke:ticket-created')?.detail as { ticketId: string };
+      await host.control(`/tickets/${created.ticketId}/category`, { category: 'OPEN' }); // nothing waits for the customer: the card holds «Nueva consulta» only
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await host.page.route('**/v1/me/tickets*', async (route) => {
+        await held;
+        await route.fallback();
+      });
+      await host.open(); // a new page: nothing known yet, and the pill's read is held with the home's
+      await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
+      const view = host.panel.locator('tasuke-my-tickets');
+      const bones = view.locator('[part~="skeleton"]');
+      await expect(bones).toBeVisible();
+      await host.panel.evaluate((panel) => Promise.all(panel.getAnimations().map((animation) => animation.finished))); // the panel has opened
+      const ground = await host.panel.locator('[part~="panel-body"]').evaluate((body) => getComputedStyle(body).backgroundColor);
+      const looks = await bones.evaluate((skeleton) =>
+        ['.bone-card', '.bone-tap', '.bone-line', '.bone-row'].map((selector) => {
+          const bone = skeleton.querySelector(selector) as HTMLElement;
+          const style = getComputedStyle(bone);
+          return { background: style.backgroundColor, opacity: Number(getComputedStyle(bone.closest('.skeleton > *') as HTMLElement).opacity) };
+        }),
+      );
+      for (const look of looks) expect(look.background).not.toBe(ground);
+      if (reducedMotion === 'reduce') for (const look of looks) expect(look.opacity).toBe(1); // still, and fully drawn
+      const boxes = async (card: string, row: string) => Promise.all([view.locator(card).first().boundingBox(), view.locator(row).first().boundingBox()]);
+      const [boneCard, boneRow] = await boxes('.bone-card', '.bone-row');
+      release();
+      await expect(view.locator('[part~="ticket"]')).toHaveCount(1);
+      const [card, row] = await boxes('[part~="home-card"]', '[part~="ticket-button"]');
+      for (const key of ['x', 'y', 'width', 'height'] as const) expect(Math.abs((boneCard?.[key] ?? 0) - (card?.[key] ?? 0))).toBeLessThanOrEqual(1);
+      for (const key of ['x', 'y', 'width'] as const) expect(Math.abs((boneRow?.[key] ?? 0) - (row?.[key] ?? 0))).toBeLessThanOrEqual(1);
+      expect(Math.abs((boneRow?.height ?? 0) - (row?.height ?? 0))).toBeLessThanOrEqual(2);
+    });
+  }
+
   test('the full list groups by what each request asks of the customer, and a closed request is dashed', async ({ host }) => {
     await host.open();
     const { panel } = host;

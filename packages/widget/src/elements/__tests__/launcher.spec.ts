@@ -216,6 +216,34 @@ describe('<tasuke-launcher>', () => {
     expect(lists()).toBe(listsBefore + 1); // and reopening on a request reads no list: show() promises to keep it as it was
   });
 
+  // The pill already read the first page: the home shows it at once, no skeleton, and reads it again quietly.
+  it('opens on the requests the pill already read, while it reads them again', async () => {
+    let release: (response: Response) => void = () => undefined;
+    const first = respond.json({ items: [listItem(ids.a, 'OBR-1', '2026-10-14T10:00:00.000Z')], nextCursor: null });
+    stubApi({ 'GET /v1/me/tickets': [first, () => new Promise<Response>((resolve) => (release = resolve)) as unknown as Response] });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    await open(element);
+    const home = view(element) as HTMLElement;
+    expect(home.shadowRoot?.querySelector('[part~="skeleton"]')).toBeNull();
+    expect(home.shadowRoot?.querySelectorAll('[part~="ticket"]')).toHaveLength(1);
+    release(respond.json({ items: [listItem(ids.a, 'OBR-1', '2026-10-14T10:00:00.000Z'), listItem(ids.b, 'OBR-2', '2026-10-15T10:00:00.000Z')], nextCursor: null }));
+    await settle(element);
+    expect(home.shadowRoot?.querySelectorAll('[part~="ticket"]')).toHaveLength(2);
+  });
+
+  it('reads the first page once when the panel opens while the pill is still reading it', async () => {
+    let release: (response: Response) => void = () => undefined;
+    const api = stubApi({ 'GET /v1/me/tickets': () => new Promise<Response>((resolve) => (release = resolve)) as unknown as Response });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    await open(element);
+    const home = view(element) as HTMLElement;
+    expect(home.shadowRoot?.querySelector('[part~="skeleton"]')).not.toBeNull();
+    release(respond.json({ items: [listItem(ids.a, 'OBR-1', '2026-10-14T10:00:00.000Z', null, { statusCategory: 'WAITING_CUSTOMER' })], nextCursor: null }));
+    await settle(element);
+    expect(api.calls.filter((call) => call.path.startsWith('/v1/me/tickets'))).toHaveLength(1);
+    expect(home.shadowRoot?.querySelectorAll('[part~="waiting-ticket"]')).toHaveLength(1);
+  });
+
   // ADR-0107 point 8: the pill counts the requests in WAITING_CUSTOMER, from the list the API already exposes.
   it('counts the requests waiting for the customer on the pill, and says so in its name', async () => {
     stubApi({

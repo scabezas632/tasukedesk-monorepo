@@ -1,6 +1,6 @@
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
-import type { CustomerTicketListItem } from '@tasuke/sdk';
+import type { CustomerTicketList, CustomerTicketListItem } from '@tasuke/sdk';
 import { errorKeyOf } from '../api/error-copy.js';
 import { formatDay, formatShortDay } from '../format/dates.js';
 import type { MessageKey } from '../i18n/messages.js';
@@ -28,6 +28,8 @@ type ListState =
       readonly loadingMore: boolean;
       readonly moreError: MessageKey | undefined;
     };
+
+const readyWith = (page: CustomerTicketList): ListState => ({ kind: 'ready', items: page.items, older: [], nextCursor: page.nextCursor, loadingMore: false, moreError: undefined });
 
 const ORIGIN_KEYS: Readonly<Record<string, MessageKey>> = { FOLLOW_UP: 'myTickets.followUp', SPLIT: 'myTickets.split' };
 
@@ -282,26 +284,38 @@ export class TasukeMyTickets extends TasukeElement {
     this.state = { kind: 'loading' };
   }
 
-  /** Loads the first page again (after the host knows something changed, such as a request created elsewhere). */
+  /**
+   * Loads the first page again (after the host knows something changed, such as a request created elsewhere). The requests on screen stay while it reads, and
+   * stay when the read fails: a reload never swaps them for a skeleton.
+   */
   reload(): Promise<void> {
     return this.loadFirstPage();
   }
 
+  /** A new connection starts over: nothing read through another one stays on screen. */
   protected override configured(): void {
+    this.state = { kind: 'loading' };
     void this.loadFirstPage();
   }
 
+  /**
+   * Show, then revalidate: with requests on screen, or a first page this connection already read (the launcher's count), the view shows them at once and reads
+   * the page again quietly; otherwise it shows the skeleton until the page arrives.
+   */
   private async loadFirstPage(): Promise<void> {
     const api = this.api;
     if (api === undefined) return;
     const request = ++this.request;
-    this.state = { kind: 'loading' };
+    if (this.state.kind !== 'ready') {
+      const known = api.knownFirstPage;
+      this.state = known === undefined ? { kind: 'loading' } : readyWith(known);
+    }
     try {
       const page = await api.listMyTickets();
       if (request !== this.request) return;
-      this.state = { kind: 'ready', items: page.items, older: [], nextCursor: page.nextCursor, loadingMore: false, moreError: undefined };
+      this.state = readyWith(page);
     } catch (error) {
-      if (request === this.request) this.state = { kind: 'error', key: errorKeyOf(error) };
+      if (request === this.request && this.state.kind !== 'ready') this.state = { kind: 'error', key: errorKeyOf(error) };
     }
   }
 

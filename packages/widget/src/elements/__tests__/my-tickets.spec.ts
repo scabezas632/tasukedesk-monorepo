@@ -113,6 +113,30 @@ describe('<tasuke-my-tickets>', () => {
     expect(shadow(element).querySelectorAll('[part~="ticket"]')).toHaveLength(1);
   });
 
+  // Show then revalidate: a reload never swaps the requests on screen for a skeleton, and a failed reload keeps them.
+  it('keeps the requests on screen while it reads them again, and when that read fails', async () => {
+    let release: (response: Response) => void = () => undefined;
+    stubApi({
+      'GET /v1/me/tickets': [
+        page([listItem(ids.a, 'OBR-1', '2026-10-14T10:00:00.000Z')]),
+        () => new Promise<Response>((resolve) => (release = resolve)) as unknown as Response,
+        respond.problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE'),
+      ],
+    });
+    const element = await mount<TasukeMyTickets>('tasuke-my-tickets');
+    void element.reload();
+    await settle(element);
+    expect(shadow(element).querySelector('[part~="skeleton"]')).toBeNull();
+    expect(shadow(element).querySelectorAll('[part~="ticket"]')).toHaveLength(1);
+    release(page([listItem(ids.a, 'OBR-1', '2026-10-14T10:00:00.000Z'), listItem(ids.b, 'OBR-2', '2026-10-15T10:00:00.000Z')]));
+    await settle(element);
+    expect(shadow(element).querySelectorAll('[part~="ticket"]')).toHaveLength(2);
+    await element.reload();
+    await settle(element);
+    expect(shadow(element).querySelector('[role="alert"]')).toBeNull();
+    expect(shadow(element).querySelectorAll('[part~="ticket"]')).toHaveLength(2);
+  });
+
   it('keeps the requests it has when an older page fails, says why and lets the customer try again', async () => {
     const api = stubApi({
       'GET /v1/me/tickets?limit=20': page([listItem(ids.a, 'OBR-2', '2026-10-14T10:00:00.000Z')], 'next-page'),
@@ -338,7 +362,12 @@ describe('<tasuke-my-tickets layout="home">', () => {
   it('loads as a skeleton with the shape of the home', async () => {
     stubApi({ 'GET /v1/me/tickets': () => new Promise<Response>(() => undefined) as unknown as Response });
     const element = await mountHome();
-    expect(shadow(element).querySelector('[part~="skeleton"]')?.getAttribute('data-shape')).toBe('home');
+    const skeleton = shadow(element).querySelector('[part~="skeleton"]');
+    expect(skeleton?.getAttribute('data-shape')).toBe('home');
+    // The outline of the home: a raised card holding «Nueva consulta», then the title of the recent requests and three of them.
+    expect(skeleton?.querySelector('.bone-card.raised > .bone-tap')).not.toBeNull();
+    expect(skeleton?.querySelectorAll('.bone-recent > .bone-line')).toHaveLength(1);
+    expect(skeleton?.querySelectorAll('.bone-recent > .bone-row')).toHaveLength(3);
   });
 
   // The home climbs over the launcher's header (--_overlap): a failure sits inside the raised card too, never across the header and the ground.
