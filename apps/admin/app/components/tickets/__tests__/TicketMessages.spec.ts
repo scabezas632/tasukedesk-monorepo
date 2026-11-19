@@ -96,6 +96,43 @@ describe('the conversation', () => {
     expect(article.get('[data-part="quoted"] .message__body').text()).toBe('El lunes Ana escribió:\n> https://example.com/old');
   });
 
+  // ADR-0108 §4-§6: a marked link shows its words as the link and hides the address that follows them, in every part of the e-mail and in an imported message.
+  it('shows the marked links of an e-mail by their words, in the text, the signature and the quote, without their addresses', () => {
+    const body = 'Use el enlace de recuperación <https://acme.example/r>\n\nAna · Acme <https://acme.example/>\n\nEl lunes Ana escribió:\n> ver la guía <https://acme.example/g>';
+    const markOf = (words: string, href: string) => {
+      const start = body.indexOf(words);
+      return { start, length: words.length, hiddenStart: start + words.length, hiddenLength: ` <${href}>`.length, href };
+    };
+    const links = [markOf('enlace de recuperación', 'https://acme.example/r'), markOf('Acme', 'https://acme.example/'), markOf('la guía', 'https://acme.example/g')];
+    const email = { senderAuthenticated: true, quoteStart: body.indexOf('El lunes'), signatureStart: body.indexOf('Ana ·'), inlineImages: [], truncated: false, rejectedAttachments: [] };
+    const article = make({ messages: [{ ...ticket().messages[0]!, body, email, links }] }).find('article');
+    const partOf = (part: string) => article.get(`[data-part="${part}"]`);
+    expect(partOf('body').text()).toBe('Use el enlace de recuperación');
+    expect(partOf('body').get('a').attributes()).toMatchObject({ href: '/redirect?url=https%3A%2F%2Facme.example%2Fr', rel: 'noopener noreferrer nofollow', target: '_blank' });
+    expect(partOf('body').get('a').text()).toBe('enlace de recuperación');
+    expect(partOf('customer-signature').get('.message__body').text()).toBe('Ana · Acme');
+    expect(partOf('customer-signature').get('a').attributes('href')).toBe('/redirect?url=https%3A%2F%2Facme.example%2F');
+    expect(partOf('quoted').get('.message__body').text()).toBe('El lunes Ana escribió:\n> ver la guía');
+    expect(partOf('quoted').get('a').attributes('href')).toBe('/redirect?url=https%3A%2F%2Facme.example%2Fg');
+  });
+
+  it('shows the marked links of an imported PLAIN message, public or internal, by their words', () => {
+    const body = 'Revisa la guía <https://acme.example/g> antes';
+    const links = [{ start: 7, length: 7, hiddenStart: 14, hiddenLength: ' <https://acme.example/g>'.length, href: 'https://acme.example/g' }];
+    const [customer, note] = make({ messages: ticket().messages.slice(0, 2).map((message) => ({ ...message, body, links })) }).findAll('article');
+    for (const article of [customer!, note!]) {
+      expect(article.get('[data-part="body"]').text()).toBe('Revisa la guía antes');
+      expect(article.get('[data-part="body"] a').attributes('href')).toBe('/redirect?url=https%3A%2F%2Facme.example%2Fg');
+    }
+  });
+
+  it('shows a message without marks as before, its addresses visible and linked', () => {
+    const body = 'Use el enlace <https://acme.example/r>';
+    const article = make({ messages: [{ ...ticket().messages[0]!, body, links: [] }] }).find('article');
+    expect(article.get('[data-part="body"]').text()).toBe(body);
+    expect(article.get('[data-part="body"] a').text()).toBe('https://acme.example/r');
+  });
+
   it('shows a message without a detected signature as before, with no «Firma»', () => {
     const body = 'Gracias!\n\nEl lunes Ana escribió:\n> hola';
     const email = { senderAuthenticated: true, quoteStart: 10, signatureStart: null, inlineImages: [], truncated: false, rejectedAttachments: [] };

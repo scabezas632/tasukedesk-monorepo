@@ -1,13 +1,19 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+import type { MessageLink } from '@tasuke/sdk';
+import { inlineSegments } from '../../utils/email-message';
 import { formatDateTime } from '../../utils/format';
 import LinkedText from './LinkedText.vue';
+import MarkedLink from './MarkedLink.vue';
 
 /**
  * An internal note: a pale amber card pinned by a blank strip of amber tape (no letters, straight ends: the zig-zag cut is the priority tape's alone) and headed by one sentence-case line that says it
  * does not reach the customer. It is the only place the panel draws private content, so it can never be taken for a message the customer reads.
- * A note written in the markdown subset (ADR-0087 §8) gives its drawn body in the default slot; a PLAIN one is its text, as before, with its bare web addresses as links (ADR-0108 §2).
+ * A note written in the markdown subset (ADR-0087 §8) gives its drawn body in the default slot; a PLAIN one is its text, as before, with its bare web addresses as links (ADR-0108 §2)
+ * and the links marked on it (an imported private comment, ADR-0108 §5) by their words.
  */
-const props = defineProps<{ author: string; createdAt: string; body: string; timeZone?: string }>();
+const props = defineProps<{ author: string; createdAt: string; body: string; links?: readonly MessageLink[]; timeZone?: string }>();
+const segments = computed(() => inlineSegments(props.body, 0, [], [], props.links ?? []));
 const { t, locale } = useI18n();
 </script>
 
@@ -37,7 +43,17 @@ const { t, locale } = useI18n();
       v-else
       class="note__body"
       data-part="body"
-    ><LinkedText :text="props.body" /></p>
+    ><template
+      v-for="(segment, index) in segments"
+      :key="index"
+    ><MarkedLink
+      v-if="segment.kind === 'link'"
+      :text="segment.text"
+      :href="segment.href"
+    /><LinkedText
+      v-else-if="segment.kind === 'text'"
+      :text="segment.text"
+    /></template></p>
     <footer class="note__foot">
       <span data-part="author">{{ props.author }}</span>
       <time :datetime="props.createdAt">{{ formatDateTime(props.createdAt, locale, props.timeZone) }}</time>

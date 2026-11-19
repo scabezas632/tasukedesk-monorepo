@@ -73,3 +73,63 @@ describe('the inline images of an e-mail in their place (ADR-0073 §1)', () => {
     expect(inlineSegments(text, 0, [], [png])).toEqual([{ kind: 'text', text }]);
   });
 });
+
+describe('the marked links of a PLAIN message (ADR-0108 §4-§6)', () => {
+  const png = { id: 'img-1', contentType: 'image/png', scanStatus: 'CLEAN' as const, expiredAt: null };
+  const href = 'https://acme.example/recover?t=1';
+  const body = `Use el enlace de recuperación <${href}> hoy.`;
+  const start = body.indexOf('enlace');
+  const length = 'enlace de recuperación'.length;
+  const mark = { start, length, hiddenStart: start + length, hiddenLength: ` <${href}>`.length, href };
+
+  it('shows the words of the link as a link to its address, and drops the address that follows them', () => {
+    expect(inlineSegments(body, 0, [], [], [mark])).toEqual([
+      { kind: 'text', text: 'Use el ' },
+      { kind: 'link', text: 'enlace de recuperación', href, start },
+      { kind: 'text', text: ' hoy.' },
+    ]);
+  });
+
+  it('hides an address written in brackets, as an HTML-only e-mail writes it', () => {
+    const bracketed = `Ver aquí [${href}]`;
+    const at = bracketed.indexOf('aquí');
+    expect(inlineSegments(bracketed, 0, [], [], [{ start: at, length: 4, hiddenStart: at + 4, hiddenLength: ` [${href}]`.length, href }])).toEqual([
+      { kind: 'text', text: 'Ver ' },
+      { kind: 'link', text: 'aquí', href, start: at },
+    ]);
+  });
+
+  it('measures the marks on the whole body, so a signature that starts later finds its own', () => {
+    expect(inlineSegments(body, 100, [], [], [{ ...mark, start: start + 100, hiddenStart: mark.hiddenStart + 100 }])[1]).toEqual({ kind: 'link', text: 'enlace de recuperación', href, start: start + 100 });
+  });
+
+  it('ignores a mark that a trim or the end of the part cuts, keeping all its words visible', () => {
+    const cut = body.slice(0, mark.hiddenStart + 5);
+    expect(inlineSegments(cut, 0, [], [], [mark])).toEqual([{ kind: 'text', text: cut }]);
+    expect(inlineSegments(body.slice(start + 3), start + 3, [], [], [mark])).toEqual([{ kind: 'text', text: body.slice(start + 3) }]);
+  });
+
+  it('ignores a mark that does not lead to an http or https address, or whose hidden words are not its address', () => {
+    const others = [
+      { ...mark, href: 'javascript:alert(1)' },
+      { ...mark, href: 'https://other.example/' },
+      { ...mark, hiddenStart: mark.hiddenStart + 1, hiddenLength: mark.hiddenLength - 1 },
+      { ...mark, length: 0, start: mark.hiddenStart },
+      { ...mark, start: -1 },
+      { ...mark, hiddenLength: 0 },
+    ];
+    for (const other of others) expect(inlineSegments(body, 0, [], [], [other])).toEqual([{ kind: 'text', text: body }]);
+  });
+
+  it('keeps the inline images and the links in their order, and a mark over an image stays text', () => {
+    const withImage = `[image: Logo] ${body}`;
+    const image = { start: 0, length: 13, attachmentId: 'img-1' };
+    const shifted = { ...mark, start: start + 14, hiddenStart: mark.hiddenStart + 14 };
+    expect(inlineSegments(withImage, 0, [image], [png], [shifted]).map((segment) => segment.kind)).toEqual(['image', 'text', 'link', 'text']);
+    expect(inlineSegments(withImage, 0, [image], [png], [{ ...shifted, start: 5, length: shifted.hiddenStart - 5 }]).map((segment) => segment.kind)).toEqual(['image', 'text']);
+  });
+
+  it('is the text as before without marks', () => {
+    expect(inlineSegments(body, 0, [], [])).toEqual([{ kind: 'text', text: body }]);
+  });
+});

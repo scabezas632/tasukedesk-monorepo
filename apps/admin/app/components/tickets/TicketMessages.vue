@@ -128,14 +128,16 @@ const timeline = computed(() => mergeTimeline(props.messages, props.facts));
  * The body of a public message in its parts (ADR-0048 §6, ADR-0073 §1-§2): the text with its inline images, the signature folded behind «Firma» and the quote
  * folded as before. A message without e-mail offsets is all text.
  */
-interface MessageBody { readonly text: readonly BodySegment[]; readonly signature: readonly BodySegment[]; readonly quote: string }
+interface MessageBody { readonly text: readonly BodySegment[]; readonly signature: readonly BodySegment[]; readonly quote: readonly BodySegment[] }
 const bodyOf = (message: Message): MessageBody => {
   const parts = splitEmailBody(message.body, { signatureStart: message.email?.signatureStart, quoteStart: message.email?.quoteStart });
   const images = message.email?.inlineImages ?? [];
+  // ADR-0108 §4-§5: the link marks of an e-mail or an imported message, in every part; the quote keeps its image markers as text, as before.
+  const links = message.links ?? [];
   return {
-    text: inlineSegments(parts.text, 0, images, message.attachments),
-    signature: parts.signature === '' ? [] : inlineSegments(parts.signature, parts.signatureStart, images, message.attachments),
-    quote: parts.quote,
+    text: inlineSegments(parts.text, 0, images, message.attachments, links),
+    signature: parts.signature === '' ? [] : inlineSegments(parts.signature, parts.signatureStart, images, message.attachments, links),
+    quote: parts.quote === '' ? [] : inlineSegments(parts.quote, message.body.length - parts.quote.length, [], message.attachments, links),
   };
 };
 const bodies = computed(() => new Map(props.messages.map((message) => [message.id, bodyOf(message)])));
@@ -214,6 +216,7 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
         :author="author(item.message, contactName, lookup)"
         :created-at="item.message.createdAt"
         :body="item.message.body"
+        :links="item.message.links"
       >
         <template
           v-if="isMarkdown(item.message)"
@@ -287,12 +290,15 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
           /></p>
         </details>
         <details
-          v-if="bodyText(item.message).quote !== ''"
+          v-if="bodyText(item.message).quote.length > 0"
           class="message__quote"
           data-part="quoted"
         >
           <summary>{{ t('tickets.email.showQuoted') }}</summary>
-          <p class="message__body"><LinkedText :text="bodyText(item.message).quote" /></p>
+          <p class="message__body"><EmailText
+            :ticket-id="ticketId"
+            :segments="bodyText(item.message).quote"
+          /></p>
         </details>
         <p
           v-if="item.message.email?.truncated"

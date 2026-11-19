@@ -3,11 +3,13 @@ import { ref } from 'vue';
 import { attachmentUrl } from '../../utils/attachments';
 import type { BodySegment } from '../../utils/email-message';
 import LinkedText from './LinkedText.vue';
+import MarkedLink from './MarkedLink.vue';
 
 /**
  * A part of a customer's e-mail (ADR-0073 §1): its words as text, never HTML, and each inline image the adapter registered in its place. An image that does not
  * load gives its place back to the words of its marker, `[image: X]`, as if it had never been shown. A bare web address of the words is a link (ADR-0108 §2, `LinkedText`); the
- * words of a marker never are.
+ * words of a marker never are. A marked link is drawn by its words (ADR-0108 §4-§5, `MarkedLink`): the address that followed them is not in the segments, so it is not in
+ * the page either, and a copy of the text carries what the agent sees.
  */
 defineProps<{
   ticketId: string;
@@ -29,6 +31,11 @@ const fail = (start: number): void => {
     <LinkedText
       v-if="segment.kind === 'text'"
       :text="segment.text"
+    />
+    <MarkedLink
+      v-else-if="segment.kind === 'link'"
+      :text="segment.text"
+      :href="segment.href"
     />
     <template v-else-if="broken.has(segment.start)">{{ segment.marker }}</template>
     <img

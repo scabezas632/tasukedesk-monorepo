@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
+import { h } from 'vue';
 import type { BodySegment } from '../../../utils/email-message';
 import EmailText from '../EmailText.vue';
 
@@ -50,5 +51,27 @@ describe('the bare addresses of a PLAIN body (ADR-0108 §2, §6)', () => {
     await wrapper.get('img').trigger('error');
     expect(wrapper.find('img').exists()).toBe(false);
     expect(wrapper.text()).toBe('[image: https://example.com/x.png]');
+  });
+});
+
+describe('the marked links of a PLAIN body (ADR-0108 §4-§6)', () => {
+  it('opens the words of a marked link through the redirect page, in a new tab, with the full address on hover', () => {
+    const segments: BodySegment[] = [text('Use el '), { kind: 'link', text: 'enlace de recuperación', href: 'https://acme.example/r?t=1', start: 7 }, text(' hoy.')];
+    const wrapper = mount(() => h('p', h(EmailText, { ticketId: 't1', segments })));
+    const link = wrapper.get('a');
+    expect(link.text()).toBe('enlace de recuperación');
+    expect(link.attributes()).toMatchObject({ href: '/redirect?url=https%3A%2F%2Facme.example%2Fr%3Ft%3D1', target: '_blank', rel: 'noopener noreferrer nofollow', title: 'https://acme.example/r?t=1' });
+    expect(wrapper.text()).toBe('Use el enlace de recuperación hoy.');
+  });
+
+  it('opens a marked link to the panel itself directly', () => {
+    const own = `${window.location.origin}/inbox/t-2`;
+    expect(make([{ kind: 'link', text: 'el otro ticket', href: own, start: 0 }]).get('a').attributes('href')).toBe(own);
+  });
+
+  it('never turns the words of a marked link into markup', () => {
+    const wrapper = make([{ kind: 'link', text: '<b>clic</b>', href: 'https://acme.example/', start: 0 }]);
+    expect(wrapper.find('b').exists()).toBe(false);
+    expect(wrapper.get('a').text()).toBe('<b>clic</b>');
   });
 });
