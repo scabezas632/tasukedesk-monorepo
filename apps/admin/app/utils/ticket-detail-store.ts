@@ -58,6 +58,10 @@ const withFiles = (body: string, attachmentIds: readonly string[]): { body: stri
 export function createTicketDetailStore({ api, cache, notify, onChanged, workflows = createWorkflowVersions((productId, number) => api<WorkflowVersion>(workflowVersionUrl(productId, number))) }: TicketDetailDeps) {
   const state = reactive<TicketDetailState>({ id: undefined, ticket: undefined, workflow: undefined, status: 'idle', error: undefined, workflowError: undefined, blocked: {}, busy: false, failure: undefined, stale: false, dependencyRefusal: undefined });
   let generation = 0;
+  /** The `generation` of an open still waiting for its fresh read: a quiet refresh meanwhile would only ask for the same ticket twice. */
+  let opening: number | undefined;
+  /** The quiet read on its way, shared by every refresh asked before it ends: two reads of the ticket never overlap. */
+  let refreshing: Promise<void> | undefined;
 
   async function loadWorkflow(ticket: AgentTicketView, mine: number): Promise<void> {
     try {
@@ -72,35 +76,40 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
 
   async function open(id: string): Promise<void> {
     const mine = ++generation;
-    const known = cache.peek(id);
-    state.id = id;
-    state.blocked = {};
-    state.dependencyRefusal = undefined;
-    state.error = undefined;
-    state.workflow = undefined;
-    state.workflowError = undefined;
-    state.ticket = known;
-    state.stale = false;
-    state.status = known === undefined ? 'loading' : 'ready';
-    if (known !== undefined) {
-      void loadWorkflow(known, mine);
-      cache.invalidate(id); // what was shown is only as old as the cache; the real one is asked for now
-    }
     try {
-      const fresh = await cache.get(id);
-      if (mine !== generation) return;
-      state.ticket = fresh;
+      opening = mine; // cleared below whatever happens, so a throw while opening never silences the quiet refreshes
+      const known = cache.peek(id);
+      state.id = id;
+      state.blocked = {};
+      state.dependencyRefusal = undefined;
+      state.error = undefined;
+      state.workflow = undefined;
+      state.workflowError = undefined;
+      state.ticket = known;
       state.stale = false;
-      state.status = 'ready';
-      await loadWorkflow(fresh, mine);
-    } catch (error) {
-      if (mine !== generation) return;
-      if (known === undefined) {
-        state.error = error;
-        state.status = 'error';
-      } else {
-        state.stale = true; // what is on screen is the cached copy, and the agent is told it may be old
+      state.status = known === undefined ? 'loading' : 'ready';
+      if (known !== undefined) {
+        void loadWorkflow(known, mine);
+        cache.invalidate(id); // what was shown is only as old as the cache; the real one is asked for now
       }
+      try {
+        const fresh = await cache.get(id);
+        if (mine !== generation) return;
+        state.ticket = fresh;
+        state.stale = false;
+        state.status = 'ready';
+        await loadWorkflow(fresh, mine);
+      } catch (error) {
+        if (mine !== generation) return;
+        if (known === undefined) {
+          state.error = error;
+          state.status = 'error';
+        } else {
+          state.stale = true; // what is on screen is the cached copy, and the agent is told it may be old
+        }
+      }
+    } finally {
+      if (opening === mine) opening = undefined;
     }
   }
 
@@ -268,9 +277,14 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
     cancelReply,
     /** ADR-0048 §9: a failed reply sent again, at once. */
     resendReply: (messageId: string) => change((id) => send(id, `replies/${messageId}/resend`, 'POST'), () => ok('tickets.toast.replyResent')),
-    /** Reads the open ticket again without a word: the panel follows a reply on its way until it leaves. */
-    refresh: async (): Promise<void> => {
-      if (state.id !== undefined && !state.busy) await reload(state.id);
+    /** Reads the open ticket again without a word: the panel follows a reply on its way until it leaves, and reads a quiet ticket every few seconds. One read at a time. */
+    refresh: (): Promise<void> => {
+      if (refreshing !== undefined) return refreshing;
+      if (state.id === undefined || state.busy || opening !== undefined) return Promise.resolve();
+      refreshing = reload(state.id).finally(() => {
+        refreshing = undefined;
+      });
+      return refreshing;
     },
     linkCompany,
     countOtherOpenTickets,

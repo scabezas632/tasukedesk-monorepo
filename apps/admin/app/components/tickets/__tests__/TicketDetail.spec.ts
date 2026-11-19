@@ -70,7 +70,7 @@ function installApi(): void {
   dependencies = [];
   origin = null;
   openOnServer = undefined;
-  const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }), tk7: ticket({ id: 'tk7', number: 'IBU-7', messages: [...ticket().messages, scheduledReply] }), tk8: ticket({ id: 'tk8', number: 'IBU-8', reviewAutomationRules: true }), tk9: ticket({ id: 'tk9', number: 'IBU-9', productAccess: true, statusCategory: 'CLOSED', tagIds: ['tg-churn'] }), tk0: ticket({ id: 'tk0', number: 'IBU-10', mailboxReadOnly: true }) };
+  const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }), tk7: ticket({ id: 'tk7', number: 'IBU-7', messages: [...ticket().messages, scheduledReply] }), tk8: ticket({ id: 'tk8', number: 'IBU-8', reviewAutomationRules: true }), tk9: ticket({ id: 'tk9', number: 'IBU-9', productAccess: true, statusCategory: 'CLOSED', tagIds: ['tg-churn'] }), tk0: ticket({ id: 'tk0', number: 'IBU-10', mailboxReadOnly: true }), tkLive: ticket({ id: 'tkLive', number: 'IBU-11' }) };
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown; query?: unknown }) => {
     calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }), ...(options?.query === undefined ? {} : { query: options.query }) });
     if (url.endsWith('/customer-open-tickets')) {
@@ -82,7 +82,7 @@ function installApi(): void {
     if (url.endsWith('/subject') && failing.subject !== undefined) return Promise.reject(failing.subject);
     if (url.endsWith('/customer-company') && failing.company !== undefined) return Promise.reject(failing.company);
     if (url.endsWith('/topic') && failing.topic !== undefined) return Promise.reject(failing.topic);
-    const match = /^\/api\/tickets\/(tk\d)$/.exec(url);
+    const match = /^\/api\/tickets\/(tk\d|tkLive)$/.exec(url);
     if (match?.[1] !== undefined) return match[1] === failing.ticket ? Promise.reject(new Error('down')) : Promise.resolve({ ...tickets[match[1]], ...changedOnServer[match[1]] });
     if (url.endsWith('/transitions') && openOnServer !== undefined && (options?.body as { confirmOpenDependencies?: boolean }).confirmOpenDependencies !== true) {
       return Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: 'TICKET_HAS_OPEN_DEPENDENCIES', openDependencies: openOnServer } } }));
@@ -672,6 +672,73 @@ describe('a common reply sent from the ticket', () => {
     expect(ticketReads()).toBe(released);
     wrapper.unmount();
     vi.useRealTimers();
+  });
+});
+
+// A message that arrives while the ticket is open shows up without a reload: the open ticket is read again every 10 s while the tab is visible.
+describe('the open ticket kept up to date', () => {
+  const setVisibility = (state: 'visible' | 'hidden'): void => {
+    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  // Other tests leave instances of their tickets mounted, whose polls would read them too: tkLive is open only here.
+  const ticketReads = (): number => calls.filter((call) => call.url === '/api/tickets/tkLive' && call.method === 'GET').length;
+  afterEach(() => {
+    setVisibility('visible');
+    vi.useRealTimers();
+  });
+
+  it('reads the ticket again every 10 s, shows what came in, and keeps the reply being written', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    const wrapper = mountDetail('tkLive');
+    await flushPromises();
+    await wrapper.get('[data-part="open-reply"]').trigger('click');
+    await write(wrapper.get('[data-part="reply-composer"]'), 'Estoy escribiendo');
+    const opened = ticketReads();
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(ticketReads()).toBe(opened);
+    changedOnServer = { tkLive: { subject: 'Nuevo mensaje del cliente' } };
+    await vi.advanceTimersByTimeAsync(2_000);
+    await flushPromises();
+    expect(ticketReads()).toBe(opened + 1);
+    expect(wrapper.text()).toContain('Nuevo mensaje del cliente');
+    expect(textOf(wrapper.get('[data-part="reply-composer"]'))).toContain('Estoy escribiendo');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(ticketReads()).toBe(opened + 2);
+    wrapper.unmount();
+  });
+
+  it('keeps reading every 10 s when a read fails, instead of trying again on every tick', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    const wrapper = mountDetail('tkLive');
+    await flushPromises();
+    const opened = ticketReads();
+    failing = { ticket: 'tkLive' };
+    await vi.advanceTimersByTimeAsync(10_000);
+    await flushPromises();
+    expect(ticketReads()).toBe(opened + 1);
+    await vi.advanceTimersByTimeAsync(8_000);
+    await flushPromises();
+    expect(ticketReads()).toBe(opened + 1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    await flushPromises();
+    expect(ticketReads()).toBe(opened + 2);
+    expect(wrapper.text()).toContain('IBU-11');
+    wrapper.unmount();
+  });
+
+  it('reads nothing while the tab is hidden, and catches up at once when it is shown again', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    const wrapper = mountDetail('tkLive');
+    await flushPromises();
+    const opened = ticketReads();
+    setVisibility('hidden');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(ticketReads()).toBe(opened);
+    setVisibility('visible');
+    await flushPromises();
+    expect(ticketReads()).toBe(opened + 1);
+    wrapper.unmount();
   });
 });
 
