@@ -232,6 +232,32 @@ test.describe('the panel at every size', () => {
     });
   }
 
+  // While the topics load, a placeholder holds the topic card at its final height: the message card under it does not move when they arrive.
+  test('the new request form keeps its geometry while the topics load', async ({ host }) => {
+    await host.page.setViewportSize(desktop);
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await host.page.route('**/v1/me/topics', async (route) => {
+      await held;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [{ id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1c01', name: 'Facturación', parentTopicId: null, depth: 1 }] }) });
+    });
+    await host.open();
+    await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
+    await host.panel.getByRole('button', { name: copy('myTickets.newTicket') }).click();
+    const form = host.panel.locator('tasuke-new-ticket');
+    const topicCard = form.locator('[part~="topic-card"]');
+    await expect(topicCard).toHaveAttribute('aria-busy', 'true');
+    await host.panel.evaluate((panel) => Promise.all(panel.getAnimations().map((animation) => animation.finished)));
+    const boxes = () => Promise.all([topicCard.boundingBox(), form.locator('[part~="message-card"]').boundingBox()]);
+    const [loadingCard, loadingMessage] = await boxes();
+    release();
+    await expect(form.locator('[part~="topic-1"]')).toBeVisible();
+    await expect(topicCard).not.toHaveAttribute('aria-busy', 'true');
+    const [card, message] = await boxes();
+    for (const key of ['y', 'height'] as const) expect(Math.abs((loadingCard?.[key] ?? 0) - (card?.[key] ?? 0))).toBeLessThanOrEqual(1);
+    expect(Math.abs((loadingMessage?.y ?? 0) - (message?.y ?? 0))).toBeLessThanOrEqual(1);
+  });
+
   test('the full list groups by what each request asks of the customer, and a closed request is dashed', async ({ host }) => {
     await host.open();
     const { panel } = host;

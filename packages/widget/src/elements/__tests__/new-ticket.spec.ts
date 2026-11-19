@@ -22,6 +22,20 @@ async function fill(element: TasukeNewTicket, values: { subject?: string; messag
   }
   await element.updateComplete;
 }
+/** A form on the same connection as an earlier one (the same `getToken`, so the same client), as the launcher mounts it on every visit. */
+async function mountWith(getToken: () => string, attributes: Record<string, string> = { 'product-key': 'prod-1' }): Promise<TasukeNewTicket> {
+  const element = document.createElement('tasuke-new-ticket') as TasukeNewTicket & { getToken?: unknown };
+  element.setAttribute('api-url', 'https://desk.example.test');
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  element.getToken = getToken;
+  document.body.append(element);
+  await element.updateComplete;
+  return element;
+}
+const held = (): { answer: () => Response; release: (response: Response) => void } => {
+  let release: (response: Response) => void = () => undefined;
+  return { answer: () => new Promise<Response>((resolve) => (release = resolve)) as unknown as Response, release: (response) => release(response) };
+};
 async function submit(element: TasukeNewTicket): Promise<void> {
   shadow(element).querySelector<HTMLButtonElement>('[part~="submit"]')?.click();
   await settle(element);
@@ -271,6 +285,60 @@ describe('<tasuke-new-ticket>', () => {
     });
   });
 
+  // The topic card keeps its place while the topics load, so the form never jumps; it goes only when the product has none.
+  describe('while the topics load', () => {
+    const topics = { items: [{ id: ids.a, name: 'Facturación', parentTopicId: null, depth: 1 }] };
+    const placeholder = (element: TasukeNewTicket) => shadow(element).querySelector('[part~="topic-card"][aria-busy="true"]');
+
+    it('holds the topic card with a placeholder of the field, then shows the topics in its place', async () => {
+      const read = held();
+      stubApi({ 'GET /v1/me/topics': read.answer });
+      const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+      expect(placeholder(element)).not.toBeNull();
+      expect(text(placeholder(element)?.querySelector('[role="status"]'))).toBe('Cargando…');
+      expect(placeholder(element)?.querySelector('.skeleton [class^="bone"]')).not.toBeNull();
+      expect(shadow(element).querySelector('select')).toBeNull();
+      read.release(respond.json(topics));
+      await settle(element);
+      expect(placeholder(element)).toBeNull();
+      expect(shadow(element).querySelectorAll('[part~="topic-card"] select')).toHaveLength(1);
+    });
+
+    it('takes the card away only when the product has no topics', async () => {
+      const read = held();
+      stubApi({ 'GET /v1/me/topics': read.answer });
+      const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+      read.release(respond.json({ items: [] }));
+      await settle(element);
+      expect(shadow(element).querySelector('[part~="topic-card"]')).toBeNull();
+    });
+
+    it('reads the topics once per connection: a later form shows them at once and lands focus on them', async () => {
+      const api = stubApi({ 'GET /v1/me/topics': respond.json(topics) });
+      const getToken = () => 'customer-token';
+      await settle(await mountWith(getToken));
+      document.body.replaceChildren();
+      const again = await mountWith(getToken);
+      expect(placeholder(again)).toBeNull();
+      again.focus();
+      expect(shadow(again).activeElement?.id).toBe('topic-1');
+      expect(api.calls.filter((call) => call.path === '/v1/me/topics')).toHaveLength(1);
+    });
+
+    it('reads the topics again on a later form when they could not be read', async () => {
+      const api = stubApi({ 'GET /v1/me/topics': [respond.problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE'), respond.json(topics)] });
+      const getToken = () => 'customer-token';
+      const first = await mountWith(getToken);
+      await settle(first);
+      expect(shadow(first).querySelector('[part~="topic-card"]')).toBeNull(); // optional: a failed read shows no field, as before
+      document.body.replaceChildren();
+      const again = await mountWith(getToken);
+      await settle(again);
+      expect(shadow(again).querySelectorAll('[part~="topic-card"] select')).toHaveLength(1);
+      expect(api.calls.filter((call) => call.path === '/v1/me/topics')).toHaveLength(2);
+    });
+  });
+
   describe('files (ADR-0111 §6)', () => {
     const uploaded = (id: string, filename: string, size: number) => respond.json({ id, filename, contentType: 'application/pdf', size, scanStatus: 'NOT_SCANNED', expiredAt: null }, 201);
     const pdf = (name = 'factura.pdf', size = 2048) => new File([new Uint8Array(size)], name, { type: 'application/pdf' });
@@ -467,6 +535,23 @@ describe('<tasuke-new-ticket>', () => {
       expect(alias?.getAttribute('aria-invalid')).toBe('true');
       expect(shadow(element).activeElement).toBe(alias);
       expect(text(shadow(element).getElementById('alias-error'))).toBe('Elige el tema de tu consulta.');
+    });
+
+    it('holds the alias card with a placeholder while the aliases load, and reads them once per connection', async () => {
+      const read = held();
+      const api = stubApi({ 'GET /v1/me/aliases': read.answer });
+      const getToken = () => 'customer-token';
+      const element = await mountWith(getToken, { 'group-key': 'group-1' });
+      await settle(element);
+      expect(shadow(element).querySelector('[part~="topic-card"][aria-busy="true"]')).not.toBeNull();
+      expect(control(element, 'alias')).toBeNull();
+      read.release(respond.json(aliases));
+      await settle(element);
+      expect(shadow(element).querySelector('[aria-busy="true"]')).toBeNull();
+      document.body.replaceChildren();
+      const again = await mountWith(getToken, { 'group-key': 'group-1' });
+      expect([...(control(again, 'alias')?.options ?? [])].map((option) => option.text)).toEqual(['Elige un tema', 'Facturas', 'Obras']);
+      expect(api.calls.filter((call) => call.path === '/v1/me/aliases')).toHaveLength(1);
     });
 
     it('says the aliases could not be read, sends nothing, and offers them again on retry with the text kept', async () => {

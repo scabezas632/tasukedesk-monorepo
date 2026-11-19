@@ -20,6 +20,12 @@ export interface TicketCreatedDetail {
 
 type Field = 'subject' | 'message' | 'alias';
 
+/**
+ * What the form knows of what the request can be about: the product's topics, or a group's aliases. `none`: there are none, so there is no topic card;
+ * `failed`: they could not be read (a product's form then goes without the optional topic; a group's says so and offers a retry, ADR-0116 §9).
+ */
+type Catalog = { readonly kind: 'loading' } | { readonly kind: 'ready' } | { readonly kind: 'none' } | { readonly kind: 'failed'; readonly reason: MessageKey };
+
 /** Limits of the API (ADR-0039 for the subject; the message body of OpenTicketRequest). */
 const MAX_SUBJECT = 200;
 const MAX_MESSAGE = 20_000;
@@ -129,6 +135,15 @@ export class TasukeNewTicket extends TasukeElement {
         color: var(--_ink);
         font-family: inherit;
       }
+      /* The select's place while the topics load: one bone of its height, none of the skeleton's own padding. */
+      .topic-bones {
+        padding: 0;
+      }
+      /* Written as the field's label (theme .field label), with no control to name yet. */
+      .topic .label {
+        font-weight: 700;
+        font-size: 0.875rem;
+      }
       .topic-level.nested {
         position: relative;
         margin-inline-start: var(--_space-5);
@@ -204,7 +219,7 @@ export class TasukeNewTicket extends TasukeElement {
     topics: { state: true },
     aliases: { state: true },
     aliasId: { state: true },
-    aliasesFailed: { state: true },
+    catalog: { state: true },
     topicPath: { state: true },
     subject: { state: true },
     message: { state: true },
@@ -222,8 +237,8 @@ export class TasukeNewTicket extends TasukeElement {
   declare private topics: readonly CustomerTopic[];
   /** The aliases a group offers (ADR-0116 §9), in their order; empty for a product's widget. */
   declare private aliases: readonly CustomerAlias[];
-  /** Why a group's aliases could not be read (ADR-0116 §9): the form says so, offers to read them again and sends nothing until they are read. */
-  declare private aliasesFailed: MessageKey | undefined;
+  /** Whether the topics (or a group's aliases) are loading, read, absent or unreadable; a group's form sends nothing while its aliases failed. */
+  declare private catalog: Catalog;
   /** The alias chosen in a group's widget. */
   declare private aliasId: string | undefined;
   /** The chosen topic at each level, root first (for a group, the first level under the alias's topic); the request is filed under the last one. */
@@ -242,6 +257,7 @@ export class TasukeNewTicket extends TasukeElement {
     super();
     this.topics = [];
     this.aliases = [];
+    this.catalog = { kind: 'none' };
     this.topicPath = [];
     this.subject = '';
     this.message = '';
@@ -249,25 +265,55 @@ export class TasukeNewTicket extends TasukeElement {
     this.invalid = {};
   }
 
-  /** The topics are optional: a product without them, or one whose topics cannot be read now, shows no topic field and the request goes without one. */
+  /**
+   * The topics are optional: a product without them, or one whose topics cannot be read now, shows no topic field and the request goes without one. While they
+   * load, a placeholder holds the topic card's place. The client keeps what it read, so a later visit shows them at once.
+   */
   protected override configured(): void {
     const api = this.api;
     this.topics = [];
     this.aliases = [];
-    this.aliasesFailed = undefined;
     this.aliasId = undefined;
     this.topicPath = [];
+    this.catalog = { kind: 'none' };
     if (api === undefined) return;
     if (this.forGroup) {
-      void this.loadAliases(api);
+      const known = api.knownAliases;
+      if (known === undefined) {
+        this.catalog = { kind: 'loading' };
+        void this.loadAliases(api);
+      } else this.showAliases(known.items);
       return;
     }
+    const known = api.knownTopics;
+    if (known !== undefined) {
+      this.showTopics(known.items);
+      return;
+    }
+    this.catalog = { kind: 'loading' };
     api.listTopics().then(
       (list) => {
-        if (this.api === api) this.topics = list.items;
+        if (this.api === api) this.showTopics(list.items);
       },
-      () => undefined,
+      (error: unknown) => {
+        if (this.api === api) this.catalog = { kind: 'failed', reason: errorKeyOf(error) };
+      },
     );
+  }
+
+  private showTopics(topics: readonly CustomerTopic[]): void {
+    this.topics = topics;
+    this.catalog = topics.length === 0 ? { kind: 'none' } : { kind: 'ready' };
+  }
+
+  private showAliases(aliases: readonly CustomerAlias[]): void {
+    this.aliases = aliases;
+    this.catalog = aliases.length === 0 ? { kind: 'none' } : { kind: 'ready' };
+  }
+
+  /** Why a group's aliases could not be read, if they could not. */
+  private get aliasesFailed(): MessageKey | undefined {
+    return this.forGroup && this.catalog.kind === 'failed' ? this.catalog.reason : undefined;
   }
 
   /** The latest aliases read: only its answer lands; an earlier one, for an older connection or request, is dropped when it answers late. */
@@ -287,14 +333,13 @@ export class TasukeNewTicket extends TasukeElement {
       if (!latest()) return;
       const retried = this.aliasesFailed !== undefined;
       const hadFocus = this.renderRoot.querySelector('[part~="aliases-retry"]') === (this.renderRoot as ShadowRoot).activeElement;
-      this.aliases = list.items;
-      this.aliasesFailed = undefined;
+      this.showAliases(list.items);
       if (retried && hadFocus) {
         await this.updateComplete;
         this.renderRoot.querySelector<HTMLElement>('#alias')?.focus();
       }
     } catch (error) {
-      if (latest()) this.aliasesFailed = errorKeyOf(error);
+      if (latest()) this.catalog = { kind: 'failed', reason: errorKeyOf(error) };
     } finally {
       if (this.aliasRead === read) this.aliasRead = undefined;
     }
@@ -496,12 +541,31 @@ export class TasukeNewTicket extends TasukeElement {
    * three levels; nothing is required. The path of the chosen topic is spelled out under the selects.
    */
   private renderTopic(): TemplateResult | typeof nothing {
+    if (this.catalog.kind === 'loading') return this.renderTopicLoading();
     if (this.forGroup) {
       if (this.aliasesFailed !== undefined) return this.renderAliasesFailed(this.aliasesFailed);
       return this.aliases.length === 0 ? nothing : this.renderTopicCard(this.renderAlias());
     }
     if (this.topics.length === 0) return nothing;
     return this.renderTopicCard(nothing);
+  }
+
+  /**
+   * The topic card while its topics (or aliases) load: the label and the hint as they will read, a skeleton bone of a select's height in place of the select, so
+   * the form does not move when they arrive. Assistive technology hears «Cargando…».
+   */
+  private renderTopicLoading(): TemplateResult {
+    const optional = this.forGroup ? nothing : html` <span class="optional">${this.t('newTicket.optional')}</span>`;
+    return html`<section class="card" part="topic-card" aria-busy="true">
+      <div class="field topic" part="topic" aria-hidden="true">
+        <div class="topic-level">
+          <span class="label">${this.t('newTicket.topic')}${optional}</span>
+          <div class="skeleton topic-bones"><span class="bone-tap"></span></div>
+        </div>
+        <p class="hint">${this.t('newTicket.topicHint')}</p>
+      </div>
+      <span class="visually-hidden" role="status">${this.t('common.loading')}</span>
+    </section>`;
   }
 
   /** The aliases could not be read: what happened, and a retry that keeps the rest of the form as it is. */

@@ -74,6 +74,20 @@ describe('WidgetApi', () => {
     expect(api.knownFirstPage).toBeUndefined();
   });
 
+  // Topics change with the product's configuration, not while a customer writes: one read per client serves every visit to the form.
+  it('reads the topics once per client and keeps them, and reads them again after a failed read', async () => {
+    const topics = { items: [{ id: customerView.id, name: 'Facturación', parentTopicId: null, depth: 1 }] };
+    const { api, fetch } = apiWith([problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE'), json(200, topics)]);
+    expect(api.knownTopics).toBeUndefined();
+    await expect(api.listTopics()).rejects.toMatchObject({ status: 503 });
+    expect(api.knownTopics).toBeUndefined();
+    const [a, b] = await Promise.all([api.listTopics(), api.listTopics()]);
+    await api.listTopics();
+    expect([a, b]).toEqual([topics, topics]);
+    expect(api.knownTopics).toEqual(topics);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('asks the host for a fresh token and repeats the call once when the API refuses the token', async () => {
     const { api, getToken, sent } = apiWith([problem(401, 'CUSTOMER_AUTHENTICATION_FAILED'), json(200, { items: [], nextCursor: null })]);
     await expect(api.listMyTickets()).resolves.toEqual({ items: [], nextCursor: null });
@@ -207,6 +221,17 @@ describe('WidgetApi', () => {
       const { api, sent } = groupApi([json(200, { items: [], nextCursor: null })]);
       await api.listMyTickets();
       expect([sent(0).headers.get('group-key'), sent(0).headers.has('product-key'), sent(0).headers.get('authorization')]).toEqual(['group-1', false, 'Bearer t1']);
+    });
+
+    it('reads the aliases once per client and keeps them, and reads them again after a failed read', async () => {
+      const aliases = { items: [{ id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1c01', label: 'Facturas', topics: [] }] };
+      const { api, fetch } = groupApi([problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE'), json(200, aliases)]);
+      await expect(api.listAliases()).rejects.toMatchObject({ status: 503 });
+      expect(api.knownAliases).toBeUndefined();
+      await api.listAliases();
+      await api.listAliases();
+      expect(api.knownAliases).toEqual(aliases);
+      expect(fetch).toHaveBeenCalledTimes(2);
     });
 
     it('reads the aliases the group offers, with the topics under each', async () => {

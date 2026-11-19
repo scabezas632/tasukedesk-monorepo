@@ -54,6 +54,8 @@ export class WidgetApi {
   private firstPage: CustomerTicketList | undefined;
   /** Bumped by every write that changes the customer's list: a read that started before it is neither shared nor kept. */
   private listGeneration = 0;
+  private readonly topics = new Remembered(() => this.call(() => this.client.myTopicsList()));
+  private readonly aliases = new Remembered(() => this.call(() => this.client.myAliasesList()));
 
   constructor(options: WidgetApiOptions) {
     this.tokens = new TokenSource(options.getToken);
@@ -136,14 +138,30 @@ export class WidgetApi {
     });
   }
 
-  /** The active topics of the customer's product, as one tree by level and name (ADR-0042). A product's widget only: a group reads `listAliases`. */
+  /**
+   * The active topics of the customer's product, as one tree by level and name (ADR-0042). A product's widget only: a group reads `listAliases`. Read once per
+   * client (they follow the product's configuration, not the customer's writing): every later form gets the same answer, and a failed read is tried again.
+   */
   listTopics(): Promise<CustomerTopicList> {
-    return this.call(() => this.client.myTopicsList());
+    return this.topics.read();
   }
 
-  /** The aliases a group offers, in its administrator's order, each with the active topics under its level-1 topic (ADR-0116 §9). A group's widget only. */
+  /** The topics already read through this client, for a form that shows them at once. */
+  get knownTopics(): CustomerTopicList | undefined {
+    return this.topics.known;
+  }
+
+  /**
+   * The aliases a group offers, in its administrator's order, each with the active topics under its level-1 topic (ADR-0116 §9). A group's widget only. Read
+   * once per client, like the topics.
+   */
   listAliases(): Promise<CustomerAliasList> {
-    return this.call(() => this.client.myAliasesList());
+    return this.aliases.read();
+  }
+
+  /** The aliases already read through this client. */
+  get knownAliases(): CustomerAliasList | undefined {
+    return this.aliases.known;
   }
 
   /** Adds the customer's message. `ticketId` of the answer is the ticket that received it: a follow-up when the ticket was closed (ADR-0035). */
@@ -169,6 +187,35 @@ export class WidgetApi {
       await this.tokens.refresh();
       return request();
     }
+  }
+}
+
+/** A read made once per client: callers share it while it is in flight, its answer is kept, and a failure is forgotten so the next call reads again. */
+class Remembered<T> {
+  private readonly load: () => Promise<T>;
+  private pending: Promise<T> | undefined;
+  private answer: T | undefined;
+
+  constructor(load: () => Promise<T>) {
+    this.load = load;
+  }
+
+  get known(): T | undefined {
+    return this.answer;
+  }
+
+  read(): Promise<T> {
+    this.pending ??= this.load().then(
+      (answer) => {
+        this.answer = answer;
+        return answer;
+      },
+      (error: unknown) => {
+        this.pending = undefined;
+        throw error;
+      },
+    );
+    return this.pending;
   }
 }
 
