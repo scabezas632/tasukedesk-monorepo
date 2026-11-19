@@ -9,6 +9,7 @@ import { es } from '../i18n/messages.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { theme } from '../theme/theme.js';
 import { AttachmentDraft, attachmentStyles, renderAttachmentPicker } from './attachment-draft.js';
+import { VisiblePoller } from './visible-poller.js';
 import { send as sendIcon } from './icons.js';
 import { inlineIdsOf, inlineImageIdsOf, markdownOf, renderMarkdown } from './message-body.js';
 import { renderSeal } from './seal.js';
@@ -27,6 +28,8 @@ type ThreadState = { readonly kind: 'idle' } | { readonly kind: 'loading' } | { 
 type Notice = { readonly kind: 'sent' } | { readonly kind: 'follow-up'; readonly number: string };
 
 const MAX_REPLY = 20_000;
+/** How often the open request is read again while the page is visible, so a reply from Support shows up without a reload. */
+export const THREAD_REFRESH_INTERVAL_MS = 10_000;
 
 /**
  * One request as a case (ADR-0107 points 3 to 5): a raised case card (number, opening day, the customer's subject as the title and a status block that says what
@@ -565,6 +568,8 @@ export class TasukeTicketThread extends TasukeElement {
   private focusAfterUpdate: 'box' | 'reply-button' | undefined;
   /** The files of the reply being written (ADR-0111 §6), kept with the draft. */
   private readonly files = new AttachmentDraft(this);
+  /** A load of the request on its way: a quiet re-read waits for the next tick instead of asking for the same request twice. */
+  private reading = false;
 
   constructor() {
     super();
@@ -574,6 +579,7 @@ export class TasukeTicketThread extends TasukeElement {
     this.replying = false;
     this.images = new Map();
     this.failures = new Map();
+    new VisiblePoller(this, () => this.refresh(), THREAD_REFRESH_INTERVAL_MS); // Support's replies show up without a reload
   }
 
   override connectedCallback(): void {
@@ -670,6 +676,7 @@ export class TasukeTicketThread extends TasukeElement {
       this.replyError = undefined;
       if (this.pendingFollowUp === undefined) this.notice = undefined;
     }
+    this.reading = true;
     try {
       const ticket = await api.getTicket(ticketId);
       if (request !== this.request) return;
@@ -688,8 +695,31 @@ export class TasukeTicketThread extends TasukeElement {
         this.focusAfterUpdate = undefined;
       }
     } finally {
-      if (request === this.request) this.pendingFollowUp = undefined;
+      if (request === this.request) {
+        this.pendingFollowUp = undefined;
+        this.reading = false;
+      }
     }
+  }
+
+  /**
+   * Reads the request shown again without a word, through the same endpoint (the API only ever answers its public messages). The draft, the reply view, the
+   * notice and the scroll stay as they are; a failed read leaves the request on screen, and the next tick tries again. A load started meanwhile wins.
+   */
+  private async refresh(): Promise<void> {
+    const api = this.api;
+    const state = this.state;
+    if (api === undefined || state.kind !== 'ready' || this.reading || this.sending) return;
+    const request = this.request;
+    let ticket: CustomerTicketView;
+    try {
+      ticket = await api.getTicket(state.ticket.id);
+    } catch {
+      return;
+    }
+    if (request !== this.request || this.state.kind !== 'ready' || this.state.ticket.id !== ticket.id) return;
+    this.state = { kind: 'ready', ticket };
+    this.loadImages(ticket);
   }
 
   /**

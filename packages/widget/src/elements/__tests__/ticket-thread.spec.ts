@@ -511,3 +511,78 @@ describe('<tasuke-ticket-thread> files of a reply (ADR-0111 §6)', () => {
   });
 });
 
+
+// A reply from Support that arrives while the conversation is open shows up without a reload: it is read again every 10 s while the page is visible.
+describe('<tasuke-ticket-thread> kept up to date', () => {
+  const setVisibility = (state: 'visible' | 'hidden'): void => {
+    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  const path = `/v1/tickets/${ids.a}`;
+  const answered = ticketView({
+    statusCategory: 'OPEN',
+    messages: [...ticketView().messages, { id: ids.m3, author: 'SUPPORT', body: 'Ya quedó corregido.', createdAt: '2026-11-11T09:00:05.000Z' }],
+  });
+  const reads = (api: ReturnType<typeof stubApi>): number => api.calls.filter((call) => call.method === 'GET' && call.path === path).length;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] }); // `settle` waits on real timeouts
+    vi.setSystemTime(new Date('2026-11-11T09:00:00.000Z'));
+  });
+  afterEach(() => setVisibility('visible'));
+
+  it('reads the conversation again every 10 s and shows a new reply, keeping the reply being written and the scroll', async () => {
+    const api = stubApi({ [`GET ${path}`]: [respond.json(ticketView({ statusCategory: 'OPEN' })), respond.json(answered)] });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    await write(element, 'Sigo escribiendo');
+    const reveal = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+    expect(reads(api)).toBe(1);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(reads(api)).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await settle(element);
+    expect(reads(api)).toBe(2);
+    expect(shadow(element).querySelectorAll('[part~="letter"]')).toHaveLength(3);
+    expect(reply(element).box.value).toBe('Sigo escribiendo');
+    expect(reveal).not.toHaveBeenCalled();
+  });
+
+  it('reads nothing while the page is hidden, and catches up at once when it is shown again', async () => {
+    const api = stubApi({ [`GET ${path}`]: [respond.json(ticketView({ statusCategory: 'OPEN' })), respond.json(answered)] });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    setVisibility('hidden');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reads(api)).toBe(1);
+    setVisibility('visible');
+    await settle(element);
+    expect(reads(api)).toBe(2);
+    expect(shadow(element).querySelectorAll('[part~="letter"]')).toHaveLength(3);
+  });
+
+  it('keeps the conversation on screen when a re-read fails, and tries again on the next tick', async () => {
+    const api = stubApi({ [`GET ${path}`]: [respond.json(ticketView({ statusCategory: 'OPEN' })), respond.problem(503, 'SERVICE_UNAVAILABLE'), respond.json(answered)] });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settle(element);
+    expect(reads(api)).toBe(2);
+    expect(shadow(element).querySelectorAll('[part~="letter"]')).toHaveLength(2);
+    expect(shadow(element).querySelector('[role="alert"]')).toBeNull();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settle(element);
+    expect(shadow(element).querySelectorAll('[part~="letter"]')).toHaveLength(3);
+  });
+
+  it('stops reading once it leaves the page or no request is named', async () => {
+    const api = stubApi({ [`GET ${path}`]: respond.json(ticketView({ statusCategory: 'OPEN' })) });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    element.removeAttribute('ticket-id');
+    await settle(element);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(reads(api)).toBe(1);
+    element.setAttribute('ticket-id', ids.a);
+    await settle(element);
+    expect(reads(api)).toBe(2);
+    element.remove();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(reads(api)).toBe(2);
+  });
+});
