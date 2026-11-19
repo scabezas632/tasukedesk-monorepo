@@ -708,6 +708,25 @@ describe('the open ticket kept up to date', () => {
     wrapper.unmount();
   });
 
+  it('keeps reading every 10 s when a read fails, instead of trying again on every tick', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    const wrapper = mountDetail('tkLive');
+    await flushPromises();
+    const opened = ticketReads();
+    failing = { ticket: 'tkLive' };
+    await vi.advanceTimersByTimeAsync(10_000);
+    await flushPromises();
+    expect(ticketReads()).toBe(opened + 1);
+    await vi.advanceTimersByTimeAsync(8_000);
+    await flushPromises();
+    expect(ticketReads()).toBe(opened + 1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    await flushPromises();
+    expect(ticketReads()).toBe(opened + 2);
+    expect(wrapper.text()).toContain('IBU-11');
+    wrapper.unmount();
+  });
+
   it('reads nothing while the tab is hidden, and catches up at once when it is shown again', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     const wrapper = mountDetail('tkLive');

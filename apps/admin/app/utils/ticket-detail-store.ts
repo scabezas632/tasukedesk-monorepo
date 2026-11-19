@@ -76,35 +76,37 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
 
   async function open(id: string): Promise<void> {
     const mine = ++generation;
-    opening = mine;
-    const known = cache.peek(id);
-    state.id = id;
-    state.blocked = {};
-    state.dependencyRefusal = undefined;
-    state.error = undefined;
-    state.workflow = undefined;
-    state.workflowError = undefined;
-    state.ticket = known;
-    state.stale = false;
-    state.status = known === undefined ? 'loading' : 'ready';
-    if (known !== undefined) {
-      void loadWorkflow(known, mine);
-      cache.invalidate(id); // what was shown is only as old as the cache; the real one is asked for now
-    }
     try {
-      const fresh = await cache.get(id);
-      if (mine !== generation) return;
-      state.ticket = fresh;
+      opening = mine; // cleared below whatever happens, so a throw while opening never silences the quiet refreshes
+      const known = cache.peek(id);
+      state.id = id;
+      state.blocked = {};
+      state.dependencyRefusal = undefined;
+      state.error = undefined;
+      state.workflow = undefined;
+      state.workflowError = undefined;
+      state.ticket = known;
       state.stale = false;
-      state.status = 'ready';
-      await loadWorkflow(fresh, mine);
-    } catch (error) {
-      if (mine !== generation) return;
-      if (known === undefined) {
-        state.error = error;
-        state.status = 'error';
-      } else {
-        state.stale = true; // what is on screen is the cached copy, and the agent is told it may be old
+      state.status = known === undefined ? 'loading' : 'ready';
+      if (known !== undefined) {
+        void loadWorkflow(known, mine);
+        cache.invalidate(id); // what was shown is only as old as the cache; the real one is asked for now
+      }
+      try {
+        const fresh = await cache.get(id);
+        if (mine !== generation) return;
+        state.ticket = fresh;
+        state.stale = false;
+        state.status = 'ready';
+        await loadWorkflow(fresh, mine);
+      } catch (error) {
+        if (mine !== generation) return;
+        if (known === undefined) {
+          state.error = error;
+          state.status = 'error';
+        } else {
+          state.stale = true; // what is on screen is the cached copy, and the agent is told it may be old
+        }
       }
     } finally {
       if (opening === mine) opening = undefined;

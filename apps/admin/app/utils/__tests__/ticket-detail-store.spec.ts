@@ -612,6 +612,19 @@ describe('replying to the customer (ADR-0008)', () => {
     expect(reads()).toBe(before + 2);
   });
 
+  it('reads again quietly after an open that threw before its read', async () => {
+    const { store, api, cache } = setup();
+    await store.open('t1');
+    vi.spyOn(cache, 'peek').mockImplementationOnce(() => {
+      throw new Error('broken cache');
+    });
+    await expect(store.open('t1')).rejects.toThrow('broken cache');
+    const reads = (): number => api.mock.calls.filter(([url]) => url === '/api/tickets/t1').length;
+    const before = reads();
+    await store.refresh();
+    expect(reads()).toBe(before + 1);
+  });
+
   it('does not read again quietly while the ticket is still being opened', async () => {
     const { store, api } = setup();
     let release: (value: AgentTicketView) => void = () => undefined;

@@ -563,7 +563,10 @@ usePolling(() => {
   if (current === undefined) return;
   const step = ticketPollStep({ following: followed.value !== undefined, awaitingDelivery: awaitsDelivery(current.messages), lastReadAt, now: Date.now() });
   if (step === 'follow-common-reply' && followed.value !== undefined) void followCommonReply(followed.value);
-  else if (step === 'refresh') void store.refresh();
+  else if (step === 'refresh') {
+    lastReadAt = Date.now(); // a read that fails, or leaves the ticket as it was, still counts: the next quiet read waits 10 s, never a retry on every tick
+    void store.refresh();
+  }
 }, TICKET_POLL_INTERVAL_MS);
 
 let swipeStart: Point | undefined;
