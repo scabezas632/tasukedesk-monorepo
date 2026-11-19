@@ -42,6 +42,7 @@ import type { ActivityView } from '../../utils/ticket-activity';
 import EscalationsPanel from '../escalations/EscalationsPanel.vue';
 import RelatedTicketsSection from './RelatedTicketsSection.vue';
 import TicketTimeInStatus from './TicketTimeInStatus.vue';
+import TicketSystemContext from './TicketSystemContext.vue';
 import CommonReplyDialog from './CommonReplyDialog.vue';
 import { canRelateTickets } from '../../utils/ticket-relations';
 import { canMoveTicket, moveNoteChoices } from '../../utils/ticket-move';
@@ -837,6 +838,8 @@ const onTouchEnd = (event: TouchEvent): void => {
         @count="(count) => (relatedCount = count)"
         @changed="relationChanged"
       />
+      <!-- ADR-0118 §10: what the widget knew when the ticket opened, read-only; nothing for a ticket without it. -->
+      <TicketSystemContext :context="ticket.systemContext" />
       </div>
       <div class="detail__main">
       <!-- ADR-0110 §5: with requests to other products, the conversations are tabs: the customer's (the activity and its composers) and one per request. -->

@@ -453,6 +453,16 @@
       "openCompanyOf": "Abrir la empresa {name}",
       "topic": "Tema",
       "alias": "Alias",
+      "systemContext": {
+        "title": "Contexto",
+        "note": "Solo agentes · no se edita",
+        "source": "Creado desde",
+        "sourceHint": "Dónde se abrió el ticket, no necesariamente dónde ocurrió la falla.",
+        "browser": "Navegador",
+        "viewport": "Ventana",
+        "language": "Idioma",
+        "widgetVersion": "Versión del widget"
+      },
       "team": "Equipo",
       "assignee": "Asignado a",
       "back": "Volver a la bandeja",

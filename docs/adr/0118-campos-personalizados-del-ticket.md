@@ -1,7 +1,7 @@
 # ADR-0118: Campos personalizados, formulario y contexto del ticket
 
 - Estado: Aceptada (2026-11-19)
-- Implementación: Pendiente (fase 1, contexto del sistema, en curso)
+- Implementación: Parcial (fase 1, contexto del sistema, completa; faltan las fases 2 y 3: catálogo de campos, reglas por tema, condiciones, página «Formulario», opciones y contexto del producto)
 - Decisiones del dueño del producto: 2026-11-19.
   - Pidió campos personalizados en el ticket y en el formulario del widget, obligatorios u ocultos según el tema, y
     guardar la página desde donde se abrió el ticket.
