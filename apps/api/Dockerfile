@@ -28,7 +28,9 @@ COPY . .
 # The widget is built here too (ADR-0113 §3): the API serves its bundle from a directory of files, never by importing the package.
 RUN --mount=type=cache,id=tasuke-pnpm-store,target=/pnpm/store \
     pnpm install --offline --frozen-lockfile --filter "api..." --filter "@tasuke/widget..."
-RUN pnpm --filter "api..." --filter "@tasuke/widget..." run build
+# The widget bundle records the release version in the ticket context it sends (ADR-0118 §8); empty means "dev".
+ARG TASUKE_VERSION=""
+RUN TASUKE_VERSION=${TASUKE_VERSION} pnpm --filter "api..." --filter "@tasuke/widget..." run build
 # A self-contained copy of the api package with production dependencies only (workspace packages included as built).
 RUN --mount=type=cache,id=tasuke-pnpm-store,target=/pnpm/store \
     pnpm --filter api deploy --prod --offline /out
