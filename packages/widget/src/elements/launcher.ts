@@ -148,14 +148,17 @@ export class TasukeLauncher extends TasukeElement {
           display: none;
         }
       }
-      /* ADR-0117 §2: the handle at the panel's top-left corner, on the header's fill; a corner mark drawn in the header's ink. */
+      /*
+       * ADR-0117 §2: the handle at the panel's top-left corner, on the header's fill; a corner mark drawn in the header's ink. It is as wide as the header's
+       * left padding (--_space-3), so it never covers the Back button.
+       */
       .resize {
         position: absolute;
         top: 0;
         left: 0;
         z-index: 1;
-        width: 1rem;
-        height: 1rem;
+        width: var(--_space-3);
+        height: var(--_space-3);
         padding: 0;
         border: 0;
         border-top-left-radius: var(--_radius-card);
@@ -167,8 +170,8 @@ export class TasukeLauncher extends TasukeElement {
       .resize::before {
         content: '';
         position: absolute;
-        top: 0.25rem;
-        left: 0.25rem;
+        top: 0.125rem;
+        left: 0.125rem;
         width: 0.5rem;
         height: 0.5rem;
         border-top: 2px solid currentColor;
