@@ -97,12 +97,29 @@ The standalone elements do not navigate by themselves: the host listens to their
 | `font` | attribute | `brand` (the bundled Tasuke Sans) or `host` (the page's font). Absent: the product decides, else `brand`. |
 | `layout` | attribute | `home` on `<tasuke-my-tickets>`, `panel` on `<tasuke-new-ticket>` and `<tasuke-ticket-thread>`: the layouts the launcher uses. Absent: the standalone layout. |
 | `ticket-id` | attribute | `<tasuke-ticket-thread>` only: the request shown. After a reply that opened a follow-up it changes to the follow-up. |
+| `source-page` | attribute | `<tasuke-new-ticket>` and `<tasuke-launcher>` only: the page a new request says it was opened from, in place of the real one; see [System context](#system-context). |
 
 An attribute the host sets wins over the product's appearance. The launcher passes its attributes to the views it renders.
 
 Methods: `TasukeMyTickets.reload()` loads the list again; `TasukeNewTicket.focus()` focuses the first field;
 `TasukeLauncher.show()` / `hide()` open and close the panel; `TasukeTicketThread.closeReply()` leaves the reply view and keeps
 the draft.
+
+### System context
+
+When the customer sends a new request, `<tasuke-new-ticket>` reads where they are and what they use, and sends it with the request
+(ADR-0118 §8). Agents see it in the ticket detail; the customer view never returns it. It is read at that moment, not when the form loads,
+so a route change of a single-page application is reflected. The host does nothing for it.
+
+- **Page:** `origin + pathname` of the page and its `document.title`. **Never** the query string or the fragment, where tokens, e-mails
+  and ids often travel. With `source-page` the host replaces the page, for a hash router or a more readable route: an absolute address or
+  a path resolved against the page's origin (`<tasuke-launcher source-page="/obras/:id/planos">`). Its query string and fragment are
+  dropped the same way; a value that is not an `http(s)` address falls back to the real page. The API keeps the page only when its origin
+  is among the widget's allowed origins (ADR-0044), and never refuses the request for it.
+- **Technical data:** the browser and system as a summary (`Chrome 131`, `Windows`, from the User-Agent Client Hints when the browser
+  offers them), **never the full user agent**; the window size; `navigator.language`; and the widget version (`TASUKE_VERSION` of the
+  build that produced the bundle, `dev` without one and in the per-module build).
+- Every text is cut to the length the API accepts, and what is not known is left out.
 
 ### Events
 

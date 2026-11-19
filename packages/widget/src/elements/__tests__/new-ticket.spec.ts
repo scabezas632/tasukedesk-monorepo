@@ -6,7 +6,12 @@ import { ids, mount, recordEvents, respond, settle, shadow, stubApi, stubXhr, te
 afterEach(() => {
   document.body.replaceChildren();
   vi.unstubAllGlobals();
+  history.replaceState(null, '', '/');
+  document.title = '';
 });
+
+/** The system context happy-dom yields for a page at `/` (ADR-0118 §8): asserted on its own below, so the other requests only say it is there. */
+const systemContext = expect.objectContaining({ widgetVersion: 'dev' });
 
 const field = (element: TasukeNewTicket, label: string) => {
   const root = shadow(element);
@@ -57,7 +62,7 @@ describe('<tasuke-new-ticket>', () => {
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
     await fill(element, { subject: '  No puedo entrar  ', message: '  Me dice «Usuario no encontrado».  ' });
     await submit(element);
-    expect(api.calls.filter((call) => call.method === 'POST')).toEqual([{ method: 'POST', path: '/v1/tickets', body: { subject: 'No puedo entrar', body: 'Me dice «Usuario no encontrado».' } }]);
+    expect(api.calls.filter((call) => call.method === 'POST')).toEqual([{ method: 'POST', path: '/v1/tickets', body: { subject: 'No puedo entrar', body: 'Me dice «Usuario no encontrado».', systemContext } }]);
     expect(events).toEqual([{ type: 'tasuke:ticket-created', detail: { ticketId: ids.a, number: 'OBR-1050' } }]);
     // ADR-0107 point 9: a confirmation with the number and a summary, announced as a status, with focus on its heading.
     const sent = shadow(element).querySelector('[part~="sent"]');
@@ -77,6 +82,40 @@ describe('<tasuke-new-ticket>', () => {
       ['Ver la consulta', 'action wide'],
       ['Volver al inicio', 'secondary wide'],
     ]);
+  });
+
+  // ADR-0118 §8: where the request was opened and the customer's technical data, read when they send, never the query string or the fragment.
+  describe('system context', () => {
+    const sentContext = (api: ReturnType<typeof stubApi>) => (api.calls.find((call) => call.method === 'POST' && call.path === '/v1/tickets')?.body as { systemContext?: unknown } | undefined)?.systemContext;
+
+    it('sends the page and the browser as they are when the customer sends, without the query string or the fragment', async () => {
+      const api = stubApi({ 'POST /v1/tickets': respond.json({ id: ids.a, number: 'OBR-1050' }, 201) });
+      history.replaceState(null, '', '/inicio');
+      document.title = 'Inicio';
+      const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+      // A single-page application moves on after the form loaded: the request says where the customer was when they sent it.
+      history.pushState(null, '', '/obras/42/planos?token=secret#tab=2');
+      document.title = 'Planos · Obra 42';
+      await fill(element, { message: 'No carga el plano' });
+      await submit(element);
+      expect(sentContext(api)).toEqual({
+        sourcePage: { url: 'http://localhost:3000/obras/42/planos', title: 'Planos · Obra 42' },
+        os: 'Linux', // happy-dom's user agent names no known browser, so the browser is left out
+        viewport: { width: innerWidth, height: innerHeight },
+        language: navigator.language,
+        widgetVersion: 'dev',
+      });
+    });
+
+    it('sends the source-page of the host in place of the page, cleaned the same way, and follows when it changes', async () => {
+      const api = stubApi({ 'POST /v1/tickets': respond.json({ id: ids.a, number: 'OBR-1050' }, 201) });
+      history.replaceState(null, '', '/app?session=1#/obras/42');
+      const element = await mount<TasukeNewTicket>('tasuke-new-ticket', { 'source-page': '/obras/:id' });
+      element.setAttribute('source-page', '/obras/:id/planos?id=42#top');
+      await fill(element, { message: 'No carga el plano' });
+      await submit(element);
+      expect(sentContext(api)).toMatchObject({ sourcePage: { url: 'http://localhost:3000/obras/:id/planos' } });
+    });
   });
 
   it('opens the request from the confirmation, or goes home and offers an empty form again', async () => {
@@ -159,7 +198,7 @@ describe('<tasuke-new-ticket>', () => {
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
     await fill(element, { subject: '   ', message: 'Hola' });
     await submit(element);
-    expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({ body: 'Hola' });
+    expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({ body: 'Hola', systemContext });
   });
 
   it('asks for the message before sending, and sends nothing', async () => {
@@ -254,14 +293,14 @@ describe('<tasuke-new-ticket>', () => {
       await choose(element, 2, ids.c);
       await fill(element, { message: 'Hola' });
       await submit(element);
-      expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({ body: 'Hola', topicId: ids.c });
+      expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({ body: 'Hola', topicId: ids.c, systemContext });
       expect([...(shadow(element).querySelectorAll('[part~="sent-summary"] dd') ?? [])].map(text)).toEqual(['Aplicación móvil › Inicio de sesión', 'Hola']);
       expect(text(shadow(element).querySelector('[part~="sent-summary"] dt'))).toBe('Tema');
       shadow(element).querySelector<HTMLButtonElement>('[part~="home"]')?.click();
       await settle(element);
       await fill(element, { message: 'Otra' });
       await submit(element);
-      expect(api.calls.filter((call) => call.method === 'POST').at(-1)?.body).toEqual({ body: 'Otra' }); // the form was cleared, the topic too
+      expect(api.calls.filter((call) => call.method === 'POST').at(-1)?.body).toEqual({ body: 'Otra', systemContext }); // the form was cleared, the topic too
     });
 
     it('takes a parent and drops its children when a level above changes', async () => {
@@ -379,7 +418,7 @@ describe('<tasuke-new-ticket>', () => {
       await submit(element);
       expect(api.calls.filter((call) => call.method === 'POST')).toEqual([
         { method: 'POST', path: '/v1/me/attachments', body: { file: 'factura.pdf' } },
-        { method: 'POST', path: '/v1/tickets', body: { body: 'Adjunto la factura', attachmentIds: [ids.b] } },
+        { method: 'POST', path: '/v1/tickets', body: { body: 'Adjunto la factura', attachmentIds: [ids.b], systemContext } },
       ]);
       expect(rows(element)).toEqual([]); // the confirmation shows; a new form starts without files
     });
@@ -456,7 +495,7 @@ describe('<tasuke-new-ticket>', () => {
       rows(element)[0]?.querySelector<HTMLButtonElement>('[part~="attachment-remove"]')?.click();
       await settle(element);
       await submit(element);
-      expect(api.calls.at(-1)).toEqual({ method: 'POST', path: '/v1/tickets', body: { body: 'Hola' } });
+      expect(api.calls.at(-1)).toEqual({ method: 'POST', path: '/v1/tickets', body: { body: 'Hola', systemContext } });
     });
   });
 
@@ -512,7 +551,7 @@ describe('<tasuke-new-ticket>', () => {
       await choose(element, 'topic-1', child);
       await fill(element, { message: 'Hola' });
       await submit(element);
-      expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({ body: 'Hola', aliasId: ids.a, topicId: child });
+      expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({ body: 'Hola', aliasId: ids.a, topicId: child, systemContext });
       expect(text(shadow(element).querySelector('[part~="sent-summary"] dd'))).toBe('Obras › Presupuestos');
     });
 
@@ -522,7 +561,7 @@ describe('<tasuke-new-ticket>', () => {
       await choose(element, 'alias', ids.b);
       await fill(element, { message: 'Hola' });
       await submit(element);
-      expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({ body: 'Hola', aliasId: ids.b });
+      expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({ body: 'Hola', aliasId: ids.b, systemContext });
     });
 
     it('asks for an alias before sending, and sends nothing', async () => {
@@ -580,7 +619,7 @@ describe('<tasuke-new-ticket>', () => {
       expect(shadow(element).querySelector('[part~="submit"]')?.getAttribute('aria-disabled')).toBe('false');
       await choose(element, 'alias', ids.b);
       await submit(element);
-      expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({ subject: 'Acceso', body: 'Hola', aliasId: ids.b });
+      expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({ subject: 'Acceso', body: 'Hola', aliasId: ids.b, systemContext });
     });
 
     it('offers the aliases read with the latest connection, whatever an earlier read answers later', async () => {

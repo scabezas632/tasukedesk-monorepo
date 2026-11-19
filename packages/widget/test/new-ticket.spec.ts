@@ -89,7 +89,13 @@ test.describe('the confirmation of a sent request', () => {
   }
 
   test('says the number and what was sent, with focus on its heading, and opens the request @critical', async ({ host }) => {
+    const opening = host.page.waitForRequest((request) => request.method() === 'POST' && new URL(request.url()).pathname === '/v1/tickets');
     const { ticketId, number } = await send(host);
+    // ADR-0118 §8: the request says the page it came from, never its query string (the harness page has one) or its fragment.
+    const page = new URL(host.page.url());
+    expect(page.search).not.toBe('');
+    const { systemContext } = (await opening).postDataJSON() as { systemContext?: { sourcePage?: { url: string } } };
+    expect(systemContext?.sourcePage?.url).toBe(`${page.origin}${page.pathname}`);
     const { panel } = host;
     expect(ticketId).toEqual(expect.any(String));
     const sent = panel.getByRole('status').filter({ hasText: copy('newTicket.sent.title', { number }) });

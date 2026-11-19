@@ -5,6 +5,7 @@ import type { TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
+import { currentSystemContext } from '../context/system-context.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { theme } from '../theme/theme.js';
 import { AttachmentDraft, attachmentStyles, renderAttachmentPicker } from './attachment-draft.js';
@@ -228,10 +229,17 @@ export class TasukeNewTicket extends TasukeElement {
     formError: { state: true },
     sent: { state: true },
     layout: {},
+    sourcePage: { attribute: 'source-page' },
   };
 
   /** `panel` inside the launcher; anything else, or nothing, is a form on the host's page. */
   declare layout: string | undefined;
+  /**
+   * The page the request says it was opened from (ADR-0118 §8, attribute `source-page`), in place of the real one: an absolute address or a path
+   * (`/obras/:id/planos`), for hash routers or a more readable route. Its query string and fragment are dropped like the page's; a value that is not a web
+   * address falls back to the real page.
+   */
+  declare sourcePage: string | undefined;
 
   /** The active topics of the product, as the API answers them (by level and name). Empty: no topic field. */
   declare private topics: readonly CustomerTopic[];
@@ -429,12 +437,14 @@ export class TasukeNewTicket extends TasukeElement {
       const topicId = this.topicPath.at(-1);
       const attachmentIds = this.files.attachmentIds;
       const aliasId = this.aliasId;
+      const systemContext = currentSystemContext(this.sourcePage); // read now, not at load: a single-page application may have moved on
       const opened = await api.openTicket({
         body,
         ...(subject === '' ? {} : { subject }),
         ...(aliasId === undefined ? {} : { aliasId }),
         ...(topicId === undefined ? {} : { topicId }),
         ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
+        ...(systemContext === undefined ? {} : { systemContext }),
       });
       const path = this.pathNames;
       const topic = path.length === 0 ? undefined : path.join(' › ');

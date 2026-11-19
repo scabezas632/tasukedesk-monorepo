@@ -121,6 +121,14 @@ describe('WidgetApi', () => {
     expect(JSON.parse(sent(1).body)).toEqual({ body: 'No puedo entrar', subject: 'Acceso' });
   });
 
+  // ADR-0118 §8: the page and the technical data travel with the request, as the widget built them.
+  it('opens a ticket with its system context', async () => {
+    const { api, sent } = apiWith([json(201, { id: customerView.id, number: 'OBR-1' })]);
+    const systemContext = { sourcePage: { url: 'https://app.example.com/obras/42' }, browser: 'Chrome 131', os: 'Windows', viewport: { width: 1440, height: 900 }, language: 'es-CL', widgetVersion: '0.12.0' };
+    await api.openTicket({ body: 'No puedo entrar', systemContext });
+    expect(JSON.parse(sent(0).body)).toEqual({ body: 'No puedo entrar', systemContext });
+  });
+
   it('returns the customer view of a ticket', async () => {
     const { api } = apiWith([json(200, customerView)]);
     await expect(api.getTicket(customerView.id)).resolves.toEqual(customerView);

@@ -46,6 +46,23 @@ describe('<tasuke-launcher>', () => {
     expect(dialog(element).querySelector('[part~="back"]')).toBeNull();
   });
 
+  // ADR-0118 §8 and §10: the host names the page a request comes from on the launcher, and its form sends it.
+  it('passes its source-page to the form, and follows when it changes', async () => {
+    stubApi({ 'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }) });
+    const element = await mount<TasukeLauncher>('tasuke-launcher', { 'source-page': '/obras/:id' });
+    await open(element);
+    expect(view(element)?.hasAttribute('source-page')).toBe(false); // only the form sends it
+    await fire(element, 'tasuke:new-ticket-requested', {});
+    expect(view(element)?.tagName).toBe('TASUKE-NEW-TICKET');
+    expect(view(element)?.getAttribute('source-page')).toBe('/obras/:id');
+    element.setAttribute('source-page', '/obras/:id/planos');
+    await settle(element);
+    expect(view(element)?.getAttribute('source-page')).toBe('/obras/:id/planos');
+    element.removeAttribute('source-page');
+    await settle(element);
+    expect(view(element)?.hasAttribute('source-page')).toBe(false);
+  });
+
   it('passes its theme to every view it renders, and follows when it changes', async () => {
     stubApi({
       'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }),

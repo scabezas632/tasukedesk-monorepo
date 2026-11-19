@@ -1,5 +1,5 @@
 import { createClient, GROUP_KEY_HEADER, PRODUCT_KEY_HEADER, TasukeApiError, TasukeNetworkError, toApiError } from '@tasuke/sdk';
-import type { Attachment, CustomerAliasList, CustomerMessageCreated, CustomerTicketList, CustomerTicketView, CustomerTopicList, TasukeClient, TicketOpened } from '@tasuke/sdk';
+import type { Attachment, CustomerAliasList, CustomerMessageCreated, CustomerTicketList, CustomerTicketView, CustomerTopicList, SystemContextRequest, TasukeClient, TicketOpened } from '@tasuke/sdk';
 import { TokenSource } from './token-source.js';
 import type { GetToken } from './token-source.js';
 
@@ -29,6 +29,8 @@ export interface OpenTicketInput {
   readonly aliasId?: string | undefined;
   /** The customer's pending uploads the request carries (ADR-0111). */
   readonly attachmentIds?: readonly string[] | undefined;
+  /** Where the request was opened and the customer's technical data (ADR-0118 §8), read when the customer sends. */
+  readonly systemContext?: SystemContextRequest | undefined;
 }
 
 /** How much of a file went out, from 0 to 1. */
@@ -119,6 +121,7 @@ export class WidgetApi {
         ...(input.aliasId === undefined ? {} : { aliasId: input.aliasId }),
         ...(input.topicId === undefined ? {} : { topicId: input.topicId }),
         ...(input.attachmentIds === undefined || input.attachmentIds.length === 0 ? {} : { attachmentIds: [...input.attachmentIds] }),
+        ...(input.systemContext === undefined ? {} : { systemContext: input.systemContext }),
       }),
     );
     this.forgetFirstPage();

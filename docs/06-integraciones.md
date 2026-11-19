@@ -377,6 +377,18 @@ Los elementos son:
 <tasuke-launcher api-url="https://desk.example.com" group-key="ID-DEL-GRUPO" lang="es"></tasuke-launcher>
 ```
 
+- **Página de origen y datos técnicos (ADR-0118):** al enviar una consulta nueva, el widget manda la página desde la que
+  se abrió (`origin + pathname` y el título, **nunca** el query string ni el fragmento), el navegador y el sistema
+  resumidos («Chrome 131 · Windows», nunca el user agent completo), el tamaño de la ventana, el idioma del navegador y la
+  versión del widget. Los ve el agente en el detalle del ticket, nunca el cliente. El producto puede reemplazar la página
+  con el atributo `source-page` en `<tasuke-launcher>` o `<tasuke-new-ticket>` (una dirección o una ruta, como
+  `/obras/:id/planos`), que pasa por la misma limpieza. La API descarta una página cuyo origen no está entre los
+  orígenes permitidos, sin rechazar la consulta.
+
+```html
+<tasuke-launcher api-url="https://desk.example.com" product-key="..." source-page="/obras/:id/planos"></tasuke-launcher>
+```
+
 - **Respuestas a consultas cerradas:** si la consulta estaba cerrada, la respuesta abre un seguimiento (ADR-0035) y el
   widget pasa a esa consulta y lo dice. Si la conversación ya no recibe mensajes (`CONVERSATION_CLOSED`), el texto queda
   en la caja y se ofrece escribir una consulta nueva.
