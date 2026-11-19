@@ -341,6 +341,24 @@ describe('<tasuke-my-tickets layout="home">', () => {
     expect(shadow(element).querySelector('[part~="skeleton"]')?.getAttribute('data-shape')).toBe('home');
   });
 
+  // The home climbs over the launcher's header (--_overlap): a failure sits inside the raised card too, never across the header and the ground.
+  it('explains a failure inside the home card, and loads again on request', async () => {
+    const api = stubApi({ 'GET /v1/me/tickets': [respond.problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE'), page([listItem(ids.a, 'OBR-1', '2026-10-14T10:00:00.000Z')])] });
+    const element = await mountHome();
+    const alert = shadow(element).querySelector('[part~="home-card"] [role="alert"]');
+    expect(text(alert)).toContain('No pudimos confirmar tu sesión en este momento');
+    alert?.querySelector('button')?.click();
+    await settle(element);
+    expect(api.calls).toHaveLength(2);
+    expect(shadow(element).querySelectorAll('[part~="ticket"]')).toHaveLength(1);
+  });
+
+  it('says what is wrong with its configuration inside the home card', async () => {
+    stubApi({});
+    const element = await mount<TasukeMyTickets>('tasuke-my-tickets', { layout: 'home', 'product-key': 'prod-1', 'group-key': 'group-1' });
+    expect(text(shadow(element).querySelector('[part~="home-card"] [part~="state"]'))).toContain('clave de producto y una de grupo');
+  });
+
   it('reads in English with lang="en"', async () => {
     stubApi({ 'GET /v1/me/tickets': page([listItem(ids.b, 'OBR-1042', '2026-10-13T10:00:00.000Z', null, { statusCategory: 'OPEN' })]) });
     const element = await mount<TasukeMyTickets>('tasuke-my-tickets', { layout: 'home', lang: 'en' });

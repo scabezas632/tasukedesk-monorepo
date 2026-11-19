@@ -172,6 +172,24 @@ test.describe('the panel at every size', () => {
     expect(contrast('rgb(17, 24, 39)', ground)).toBeGreaterThanOrEqual(4.5);
   });
 
+  // The body climbs --_overlap into the header's fill: a failure on the home sits in the raised card, which covers that band, never across the two colours.
+  test('the home: a connection error sits in the raised card that overlaps the header', async ({ host }) => {
+    await host.page.setViewportSize(desktop);
+    await host.page.route('**/v1/me/tickets*', (route) =>
+      route.fulfill({ status: 503, contentType: 'application/problem+json', body: JSON.stringify({ type: 'about:blank', title: 'x', status: 503, code: 'CUSTOMER_IDENTITY_UNAVAILABLE' }) }),
+    );
+    await host.open();
+    await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
+    const card = host.panel.locator('tasuke-my-tickets [part~="home-card"]');
+    await expect(card.getByRole('alert')).toBeVisible();
+    await expect(card).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    const [headerBox, cardBox, alertBox] = await Promise.all([host.panel.locator('[part~="panel-header"]').boundingBox(), card.boundingBox(), card.getByRole('alert').boundingBox()]);
+    const headerBottom = (headerBox?.y ?? 0) + (headerBox?.height ?? 0);
+    expect(cardBox?.y ?? 0).toBeLessThan(headerBottom); // the card covers the band the body climbs into
+    expect(alertBox?.y ?? 0).toBeGreaterThanOrEqual(cardBox?.y ?? 0);
+    expect((alertBox?.y ?? 0) + (alertBox?.height ?? 0)).toBeLessThanOrEqual((cardBox?.y ?? 0) + (cardBox?.height ?? 0));
+  });
+
   test('the full list groups by what each request asks of the customer, and a closed request is dashed', async ({ host }) => {
     await host.open();
     const { panel } = host;

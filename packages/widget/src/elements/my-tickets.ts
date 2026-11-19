@@ -355,16 +355,25 @@ export class TasukeMyTickets extends TasukeElement {
 
   private renderBody(): TemplateResult {
     const state = this.state;
-    if (this.api === undefined) return renderState(this, { kind: 'error', textKey: this.configError });
+    if (this.api === undefined) return this.inHomeCard(renderState(this, { kind: 'error', textKey: this.configError }));
     switch (state.kind) {
       case 'loading':
         return renderState(this, { kind: 'loading', shape: this.home ? 'home' : 'list' });
       case 'error':
-        return renderState(this, { kind: 'error', textKey: state.key, retry: () => void this.loadFirstPage() });
+        return this.inHomeCard(renderState(this, { kind: 'error', textKey: state.key, retry: () => void this.loadFirstPage() }));
       case 'ready':
         if (state.items.length === 0) return this.renderEmpty();
         return this.home ? this.renderHome(state.items) : this.renderGroups(state);
     }
+  }
+
+  /**
+   * On the home, a state sits in the raised card like the home's content: the body climbs over the launcher's header (its `--_overlap`), and only the card covers
+   * that band, so a bare state would straddle the header's fill and the ground. The full list shows it as it is.
+   */
+  private inHomeCard(content: TemplateResult): TemplateResult {
+    if (!this.home) return content;
+    return html`<div class="home"><section class="card raised home-card" part="home-card">${content}</section></div>`;
   }
 
   private renderEmpty(): TemplateResult {
