@@ -135,6 +135,58 @@ describe('<tasuke-launcher> panel size', () => {
     expect(drawn(element)).toEqual(['560px', '640px']); // no longer dragging
   });
 
+  it('goes back to the size from before the drag when the gesture is cancelled, keeping nothing', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ width: 500, height: 600 }));
+    const element = await opened();
+    await pointer(element, 'pointerdown', 400, 200);
+    await pointer(element, 'pointermove', 360, 170);
+    expect(drawn(element)).toEqual(['540px', '630px']);
+    await pointer(element, 'pointercancel', 340, 160);
+    expect(drawn(element)).toEqual(['500px', '600px']);
+    expect(stored()).toBe('{"width":500,"height":600}');
+    await pointer(element, 'pointermove', 100, 100);
+    expect(drawn(element)).toEqual(['500px', '600px']); // no longer dragging
+  });
+
+  it('goes back to the initial size when a drag from it is cancelled', async () => {
+    const element = await opened();
+    await pointer(element, 'pointerdown', 400, 200);
+    await pointer(element, 'pointermove', 360, 170);
+    await pointer(element, 'pointercancel', 360, 170);
+    expect(drawn(element)).toEqual(['', '']);
+    expect(stored()).toBeNull();
+  });
+
+  it('keeps nothing when the pointer is let go where it was pressed, even after a move event in place', async () => {
+    const element = await opened();
+    await pointer(element, 'pointerdown', 400, 200);
+    await pointer(element, 'pointermove', 400, 200);
+    expect(drawn(element)).toEqual(['', '']);
+    await pointer(element, 'pointerup', 400, 200);
+    expect(drawn(element)).toEqual(['', '']);
+    expect(stored()).toBeNull();
+  });
+
+  it('stops following the window while detached, and follows it again once reattached', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ width: 900, height: 600 }));
+    const added = vi.spyOn(window, 'addEventListener');
+    const removed = vi.spyOn(window, 'removeEventListener');
+    const element = await opened();
+    const listener = added.mock.calls.find(([type]) => type === 'resize')?.[1];
+    expect(listener).toBeDefined();
+    element.remove();
+    expect(removed).toHaveBeenCalledWith('resize', listener);
+    document.body.append(element);
+    await settle(element);
+    expect(added.mock.calls.filter(([type, handler]) => type === 'resize' && handler === listener)).toHaveLength(2);
+    vi.stubGlobal('innerWidth', 800);
+    window.dispatchEvent(new Event('resize'));
+    await settle(element);
+    expect(drawn(element)).toEqual(['752px', '600px']);
+    added.mockRestore();
+    removed.mockRestore();
+  });
+
   it('keeps a group\'s size apart from a product\'s', async () => {
     const element = await opened({ 'group-key': 'prod-1' });
     await press(element, 'ArrowUp');

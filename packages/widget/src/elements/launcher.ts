@@ -339,8 +339,11 @@ export class TasukeLauncher extends TasukeElement {
   declare private size: PanelSize | undefined;
   /** The storage key the size was read for; `null` until it is first read. */
   private sizeKey: string | undefined | null = null;
-  /** The drag in progress, and whether the pointer moved (a click, or the clicks of a double click, keep nothing). */
-  private drag: { readonly pointerId: number; readonly start: DragStart; moved: boolean } | undefined;
+  /**
+   * The drag in progress: where it started, the size kept before it (a cancelled gesture goes back to it), and whether the pointer left the point it was pressed
+   * at (a click, the clicks of a double click, or a move event in place keep nothing).
+   */
+  private drag: { readonly pointerId: number; readonly start: DragStart; readonly before: PanelSize | undefined; moved: boolean } | undefined;
   private readonly onWindowResize = (): void => {
     if (this.size !== undefined) this.requestUpdate(); // the kept size is fitted again to the new window, and kept as it was
   };
@@ -415,7 +418,7 @@ export class TasukeLauncher extends TasukeElement {
 
   private onHandleDown(event: PointerEvent): void {
     if (event.button !== 0) return;
-    this.drag = { pointerId: event.pointerId, start: { size: this.drawnSize(), x: event.clientX, y: event.clientY }, moved: false };
+    this.drag = { pointerId: event.pointerId, start: { size: this.drawnSize(), x: event.clientX, y: event.clientY }, before: this.size, moved: false };
     try {
       (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId); // the drag follows the pointer out of the panel
     } catch {
@@ -427,6 +430,7 @@ export class TasukeLauncher extends TasukeElement {
   private onHandleMove(event: PointerEvent): void {
     const drag = this.drag;
     if (drag === undefined || drag.pointerId !== event.pointerId) return;
+    if (!drag.moved && event.clientX === drag.start.x && event.clientY === drag.start.y) return; // a move event in place is not a drag yet
     drag.moved = true;
     this.size = this.fitted(draggedSize(drag.start, event.clientX, event.clientY));
   }
@@ -436,6 +440,14 @@ export class TasukeLauncher extends TasukeElement {
     if (drag === undefined || drag.pointerId !== event.pointerId) return;
     this.drag = undefined;
     if (drag.moved) this.keepSize(this.fitted(draggedSize(drag.start, event.clientX, event.clientY)));
+  }
+
+  /** The browser took the gesture over (a scroll, a system gesture, a lost pointer): the panel goes back to its size from before the drag, and nothing is kept. */
+  private onHandleCancel(event: PointerEvent): void {
+    const drag = this.drag;
+    if (drag === undefined || drag.pointerId !== event.pointerId) return;
+    this.drag = undefined;
+    this.size = drag.before;
   }
 
   private onHandleKey(event: KeyboardEvent): void {
@@ -636,7 +648,7 @@ export class TasukeLauncher extends TasukeElement {
       @pointerdown=${(event: PointerEvent) => this.onHandleDown(event)}
       @pointermove=${(event: PointerEvent) => this.onHandleMove(event)}
       @pointerup=${(event: PointerEvent) => this.onHandleUp(event)}
-      @pointercancel=${(event: PointerEvent) => this.onHandleUp(event)}
+      @pointercancel=${(event: PointerEvent) => this.onHandleCancel(event)}
       @dblclick=${() => this.resetSize()}
       @keydown=${(event: KeyboardEvent) => this.onHandleKey(event)}
     ></button>`;
