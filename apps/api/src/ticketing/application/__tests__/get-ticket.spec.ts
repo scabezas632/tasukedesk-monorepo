@@ -363,6 +363,18 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       });
     });
 
+    it('tells the agents where the links of a body stand (ADR-0108 §4), and none for a message without them', async () => {
+      const body = 'Usa el enlace <https://acme.example.com/r>';
+      const link = { start: 7, length: 6, hiddenStart: 13, hiddenLength: 29, href: 'https://acme.example.com/r' };
+      const email = { messageId: 'linked@mail.example.org', senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [], links: [link] };
+      const stored = expectOk(Message.customerMessage({ ticketId, productId: PRODUCT, contactId: JANE, body, email }, contexts.create({ actor: customer() })));
+      expectOk(await messages.save(stored));
+      const view = expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      if (view.viewer !== 'AGENT') throw new Error('an agent reads the agents view');
+      expect(view.messages.find((m) => m.id === stored.id)?.links).toEqual([link]);
+      expect(view.messages.filter((m) => m.id !== stored.id).every((m) => m.links?.length === 0)).toBe(true);
+    });
+
     // ADR-0061 §4: the agents read why a reply bounced (a code, never the report's text) and when its delivery was last reported delayed.
     it('tells the agents the code of a bounced reply and when the delivery of a sent one was last reported delayed, and null for any other reply', async () => {
       const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'email-delivery-report' } });
@@ -496,9 +508,9 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
         groupId: null, // ADR-0116 §8: no group: the ticket did not enter through one
         aliasLabel: null,
         messages: [
-          { id: openingMessageId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'My invoice is wrong', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:00:00.000Z'), reply: null, attachments: [], email: null },
-          { id: expect.any(String), visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA }, body: 'Looks like a duplicated charge', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:05:00.000Z'), reply: null, attachments: [], email: null },
-          { id: expect.any(String), visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'Any news?', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:10:00.000Z'), reply: null, attachments: [], email: null },
+          { id: openingMessageId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'My invoice is wrong', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:00:00.000Z'), reply: null, attachments: [], email: null, links: [] },
+          { id: expect.any(String), visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA }, body: 'Looks like a duplicated charge', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:05:00.000Z'), reply: null, attachments: [], email: null, links: [] },
+          { id: expect.any(String), visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'Any news?', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:10:00.000Z'), reply: null, attachments: [], email: null, links: [] },
         ],
       });
       expect(JSON.stringify(view)).not.toContain(SECRET_EMAIL); // not even the agent reads the address here: golden rule 7, minimal personal data

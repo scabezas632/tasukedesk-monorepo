@@ -133,6 +133,29 @@ describe('a PLAIN body without the markers of its expired files (ADR-0072 §8, A
     expect(withoutImageMarkers(layoutOf(body, [markerAt(body, body, 'gone')]), gone).body).toBe('');
   });
 
+  // ADR-0108 §4: the link marks follow the text as the markers do, and one whose text or address a cut takes goes.
+  it('moves the link marks after a cut, keeps those before it, and drops one the cut reaches', () => {
+    const linkAt = (text: string, label: string, hidden: string, from = 0) => {
+      const start = text.indexOf(label + hidden, from);
+      return { start, length: label.length, hiddenStart: start + label.length, hiddenLength: hidden.length, href: 'https://x.example/' };
+    };
+    const body = 'Ver ayuda <https://x.example/>\n[image: a.png]\nLa guía <https://x.example/> y [image: a.png] <https://x.example/>';
+    const before = linkAt(body, 'ayuda', ' <https://x.example/>');
+    const after = linkAt(body, 'guía', ' <https://x.example/>');
+    const reached = linkAt(body, '[image: a.png]', ' <https://x.example/>', body.indexOf('guía'));
+    const out = withoutImageMarkers({ ...layoutOf(body, [markerAt(body, '[image: a.png]', 'gone')]), links: [before, after, reached] }, gone);
+
+    expect(out.body).toBe('Ver ayuda <https://x.example/>\nLa guía <https://x.example/> y <https://x.example/>');
+    expect(out.links).toEqual([before, linkAt(out.body, 'guía', ' <https://x.example/>')]);
+  });
+
+  it('answers the link marks as they were when nothing is cut, and none when it was given none', () => {
+    const body = 'Ver ayuda <https://x.example/>';
+    const link = { start: 4, length: 5, hiddenStart: 9, hiddenLength: 21, href: 'https://x.example/' };
+    expect(withoutImageMarkers({ ...layoutOf(body, []), links: [link] }, gone).links).toEqual([link]);
+    expect(withoutImageMarkers(layoutOf(`${body}\n[image: a.png]`, [markerAt(`${body}\n[image: a.png]`, '[image: a.png]', 'gone')]), gone)).not.toHaveProperty('links');
+  });
+
   it('takes out a repeat of a removed marker, which the intake could not register, and any marker with one of the given names', () => {
     const body = '[image: a.png] uno [image: a.png]\nEl lunes:\n> [image: viejo.pdf]\n> [image: otro]';
     const out = withoutImageMarkers(layoutOf(body, [{ start: 0, length: 14, attachmentId: 'gone' }]), gone, new Set(['viejo.pdf']));

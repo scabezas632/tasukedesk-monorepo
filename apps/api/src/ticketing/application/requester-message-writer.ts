@@ -8,7 +8,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { Message } from '../domain/message.js';
-import type { EmailDetails } from '../domain/message.js';
+import type { EmailDetailsInput } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
@@ -32,15 +32,15 @@ export interface ReceivedFiles {
  * it carries with how to link them to the message on the ticket that receives it, inside its unit of work.
  */
 export interface MessageExtras {
-  readonly email?: EmailDetails;
+  readonly email?: EmailDetailsInput;
   readonly attachmentIds: readonly string[];
   link(target: { readonly messageId: string; readonly ticketId: string }): Promise<Result<void, LinkAttachmentsError>>;
 }
 
 /** An e-mail's files are stored already (ADR-0048 §6): linking them writes their rows and cannot be refused. */
-export type EmailExtras = MessageExtras & { readonly email: EmailDetails };
+export type EmailExtras = MessageExtras & { readonly email: EmailDetailsInput };
 
-export const emailExtras = (email: EmailDetails, files: ReceivedFiles): EmailExtras => ({
+export const emailExtras = (email: EmailDetailsInput, files: ReceivedFiles): EmailExtras => ({
   email,
   attachmentIds: files.attachmentIds,
   link: async (target) => {

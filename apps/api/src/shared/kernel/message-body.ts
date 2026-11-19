@@ -160,12 +160,21 @@ export interface ImageMarker {
   readonly length: number;
 }
 
-/** A PLAIN body with the offsets measured on it: the quote, the signature and the markers the intake registered. */
-export interface PlainBodyLayout<M extends ImageMarker> {
+/** Where a link stands in a PLAIN body (ADR-0108 §4): its text, and the span right after it the panel hides (` <url>`). */
+export interface LinkSpan {
+  readonly start: number;
+  readonly length: number;
+  readonly hiddenStart: number;
+  readonly hiddenLength: number;
+}
+
+/** A PLAIN body with the offsets measured on it: the quote, the signature, the markers the intake registered and, when given, its link marks. */
+export interface PlainBodyLayout<M extends ImageMarker, L extends LinkSpan = LinkSpan> {
   readonly body: string;
   readonly quoteStart: number | null;
   readonly signatureStart: number | null;
   readonly markers: readonly M[];
+  readonly links?: readonly L[];
 }
 
 const LINE_PREFIX = /^[\s>]*$/;
@@ -229,10 +238,10 @@ function markerCutOf(text: string, start: number, end: number): { start: number;
 /**
  * ADR-0072 §8 (decision D1), ADR-0073 §1: a PLAIN body without the markers `gone` selects, whose files expired, and every other marker that reads with their
  * labels or with one of `names`, unless it is registered to a file that stays: a repeat the intake could not register, a quote of an earlier message. The X of a
- * marker can be the file's name. The offsets follow the text: a signature left with nothing is none. A registered start that opens a marker has it cut even with a
+ * marker can be the file's name. The offsets follow the text: a signature left with nothing is none, and a link mark (ADR-0108 §4) a cut reaches goes. A registered start that opens a marker has it cut even with a
  * wrong stored length; one that opens none is dropped and its text stays. Any other marker stays, because its text may say something (ADR-0073 §1).
  */
-export function withoutImageMarkers<M extends ImageMarker>(layout: PlainBodyLayout<M>, gone: (marker: M) => boolean, names: ReadonlySet<string> = new Set()): PlainBodyLayout<M> {
+export function withoutImageMarkers<M extends ImageMarker, L extends LinkSpan = LinkSpan>(layout: PlainBodyLayout<M, L>, gone: (marker: M) => boolean, names: ReadonlySet<string> = new Set()): PlainBodyLayout<M, L> {
   const leaving = layout.markers.filter(gone);
   const staying = layout.markers.filter((marker) => !gone(marker));
   const labels = new Set(names);
@@ -252,6 +261,7 @@ export function withoutImageMarkers<M extends ImageMarker>(layout: PlainBodyLayo
   if (leaving.length === 0 && cuts.length === 0) return layout;
   let { body, quoteStart, signatureStart } = layout;
   let markers = [...staying];
+  let links = layout.links === undefined ? undefined : [...layout.links];
   // From the last: a cut moves nothing before it, so the offsets of the next one still hold.
   for (const { start, end } of cuts.reverse()) {
     const cut = markerCutOf(body, start, end);
@@ -260,10 +270,12 @@ export function withoutImageMarkers<M extends ImageMarker>(layout: PlainBodyLayo
     quoteStart = quoteStart === null ? null : moved(quoteStart);
     signatureStart = signatureStart === null ? null : moved(signatureStart);
     markers = markers.map((marker) => ({ ...marker, start: moved(marker.start) }));
+    // ADR-0108 §4: a link whose text or hidden address the cut reaches goes, so the panel never hides or links what is not the link any more.
+    links = links?.filter((link) => !(link.start < cut.end && cut.start < link.hiddenStart + link.hiddenLength)).map((link) => ({ ...link, start: moved(link.start), hiddenStart: moved(link.hiddenStart) }));
   }
   const ownEnd = quoteStart ?? body.length;
   if (signatureStart !== null && (signatureStart >= ownEnd || body.slice(signatureStart, ownEnd).trim() === '')) signatureStart = null;
-  return { body, quoteStart, signatureStart, markers };
+  return { body, quoteStart, signatureStart, markers, ...(links === undefined ? {} : { links }) };
 }
 
 /** A piece of a body written as literal text with images (ADR-0105 §4): text as it was written, or an image of the owner's files where it stood. */

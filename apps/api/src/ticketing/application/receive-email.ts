@@ -13,7 +13,7 @@ import { AttachmentType, classifyAttachment, MEDIA_TYPE_OF } from '../domain/att
 import { EmailConversation } from '../domain/email-conversation.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
 import { Message, RejectedAttachmentReason } from '../domain/message.js';
-import type { EmailDetails, InlineImage, RejectedAttachment } from '../domain/message.js';
+import type { EmailDetailsInput, InlineImage, LinkMark, RejectedAttachment } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import { cleanSubject, Ticket } from '../domain/ticket.js';
 import { TicketNumber } from '../domain/ticket-number.js';
@@ -82,6 +82,8 @@ export interface ReceiveEmailCommand {
   readonly signatureStart: number | null;
   /** ADR-0073 §1: the markers of the body that stand for an inline file of `files`. */
   readonly inlineImages: readonly InboundImageMarker[];
+  /** ADR-0108 §4: the link marks of the body, measured on it as it is here; none by default. */
+  readonly links?: readonly LinkMark[];
   readonly truncated: boolean;
   readonly files: readonly InboundFile[];
   readonly correlationId?: string;
@@ -170,7 +172,7 @@ export class ReceiveEmail {
     const keptIds = kept.map((file) => file.id);
     const body = command.body === '' && kept.length === 0 ? NO_TEXT : command.body;
     const original = body === command.body; // a body replaced by NO_TEXT keeps none of the offsets
-    const email: EmailDetails = {
+    const email: EmailDetailsInput = {
       messageId: command.messageId,
       senderAuthenticated: command.senderAuthenticated,
       quoteStart: original ? command.quoteStart : null,
@@ -178,6 +180,7 @@ export class ReceiveEmail {
       rejectedAttachments: rejected,
       signatureStart: original ? command.signatureStart : null,
       inlineImages: original ? inlineImagesOf(command.inlineImages, kept) : [],
+      links: original ? (command.links ?? []) : [],
     };
     let outcome: Result<ReceiveEmailOutcome, ReceiveEmailError>;
     try {
@@ -192,7 +195,7 @@ export class ReceiveEmail {
     return outcome;
   }
 
-  private async receive(command: ReceiveEmailCommand, ctx: DomainContext, body: string, email: EmailDetails, kept: readonly KeptFile[]): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
+  private async receive(command: ReceiveEmailCommand, ctx: DomainContext, body: string, email: EmailDetailsInput, kept: readonly KeptFile[]): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
     const target = await this.threadTarget(command);
     const inactiveProductId = await this.inactiveProductOf(command, target);
     if (inactiveProductId !== undefined) {
@@ -213,7 +216,7 @@ export class ReceiveEmail {
    * A customer message of the sender, with their own contact as author, on the ticket the e-mail answers; for a ticket moved to another product (that one, or
    * the last of the chain of a CLOSED one), `AddCustomerMessage` takes it to the ticket it became (ADR-0095 section 7). Only an authenticated sender gets here.
    */
-  private async add(command: ReceiveEmailCommand, ctx: DomainContext, ticket: Ticket, body: string, email: EmailDetails, kept: readonly KeptFile[]): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
+  private async add(command: ReceiveEmailCommand, ctx: DomainContext, ticket: Ticket, body: string, email: EmailDetailsInput, kept: readonly KeptFile[]): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
     const contact = await this.contactOf(command);
     if (contact.isErr()) return contact;
     const added = await this.deps.addCustomerMessage.receiveEmail({ ctx, contactId: contact.unwrap(), ticketId: ticket.id, body, email, files: this.linker(command, ctx, kept) });
@@ -271,7 +274,7 @@ export class ReceiveEmail {
     ctx: DomainContext,
     ticket: Ticket,
     body: string,
-    email: EmailDetails,
+    email: EmailDetailsInput,
     agent: Parameters<AddInternalNote['execute']>[0]['actor'],
     kept: readonly KeptFile[],
   ): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
@@ -302,7 +305,7 @@ export class ReceiveEmail {
     command: ReceiveEmailCommand,
     ctx: DomainContext,
     body: string,
-    email: EmailDetails,
+    email: EmailDetailsInput,
     kept: readonly KeptFile[],
     triage?: { readonly origin: TicketOrigin | null },
   ): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {

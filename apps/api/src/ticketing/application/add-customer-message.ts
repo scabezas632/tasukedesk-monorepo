@@ -8,7 +8,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
 import { isAcceptableBodyWithFiles, isAcceptableMessageBody, Message } from '../domain/message.js';
-import type { EmailDetails } from '../domain/message.js';
+import type { EmailDetailsInput } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import { Ticket } from '../domain/ticket.js';
 import { TicketNumber } from '../domain/ticket-number.js';
@@ -91,7 +91,7 @@ export interface ReceiveCustomerEmailCommand {
   readonly contactId: string;
   readonly ticketId: string;
   readonly body: string;
-  readonly email: EmailDetails;
+  readonly email: EmailDetailsInput;
   readonly files: ReceivedFiles;
 }
 

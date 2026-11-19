@@ -173,6 +173,8 @@ export interface AgentTicketView extends Partial<ImportedSource> {
       readonly signatureStart: number | null;
       readonly inlineImages: ReadonlyArray<{ readonly start: number; readonly length: number; readonly attachmentId: string }>;
     } | null;
+    /** ADR-0108 §4, §5: where the links of a PLAIN body stand (its text, and the address after it the panel hides); empty for most messages (always set here; optional so a view built elsewhere needs none). PERSONAL DATA, like the body. */
+    readonly links?: ReadonlyArray<{ readonly start: number; readonly length: number; readonly hiddenStart: number; readonly hiddenLength: number; readonly href: string }>;
   }>;
 }
 
@@ -377,7 +379,7 @@ export class GetTicket {
       ...(reviewAutomationRules ? { reviewAutomationRules: true as const } : {}),
       ...(sla === undefined ? {} : { sla }),
       messages: thread.map((message: Message) => {
-        const { id, visibility, author, body, bodyFormat, createdAt, reply, email, writtenByAgentId, copiedFrom } = message.toSnapshot();
+        const { id, visibility, author, body, bodyFormat, createdAt, reply, email, writtenByAgentId, copiedFrom, links: marks } = message.toSnapshot();
         const source = copiedFrom === undefined ? undefined : links.link(copiedFrom.ticketId);
         const splitId = links.splitOf(id);
         const splitTo = splitId === undefined ? undefined : links.link(splitId);
@@ -407,6 +409,7 @@ export class GetTicket {
                   signatureStart: email.signatureStart,
                   inlineImages: email.inlineImages.map((marker) => ({ ...marker })),
                 },
+          links: (marks ?? []).map((link) => ({ ...link })),
         };
       }),
     };

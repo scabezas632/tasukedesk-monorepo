@@ -676,6 +676,30 @@ export interface MessageEmail {
   truncated: boolean;
 }
 
+export interface MessageLink {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  hiddenLength: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  hiddenStart: number;
+  href: string;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  length: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  start: number;
+}
+
 export type ReplyFailureReason = typeof ReplyFailureReason[keyof typeof ReplyFailureReason];
 
 
@@ -750,6 +774,7 @@ export type AgentTicketViewMessagesItem = {
   email?: MessageEmail | null;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
+  links?: MessageLink[];
   reply: ReplyDelivery | null;
   splitTo?: TicketLink;
   visibility: AgentTicketViewMessagesItemVisibility;

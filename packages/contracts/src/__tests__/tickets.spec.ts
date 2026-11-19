@@ -205,6 +205,17 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     expect(agentTicketViewSchema.shape.messages.element.safeParse(withoutFormat).success).toBe(false);
   });
 
+  it('tells the agents where the links of a body stand (ADR-0108 §4), and reads a view without them (clients built before)', () => {
+    const [message] = agentView.messages;
+    const link = { start: 7, length: 6, hiddenStart: 13, hiddenLength: 29, href: 'https://acme.example.com/r' };
+    const element = agentTicketViewSchema.shape.messages.element;
+    expect(element.parse({ ...message, links: [link] }).links).toEqual([link]);
+    expect(element.safeParse(message).success).toBe(true);
+    for (const wrong of [{ ...link, length: 0 }, { ...link, hiddenLength: 0 }, { ...link, start: -1 }, { ...link, start: 1.5 }, { ...link, href: 'javascript:alert(1)' }, { ...link, href: 'ayuda' }]) {
+      expect(element.safeParse({ ...message, links: [wrong] }).success).toBe(false);
+    }
+  });
+
   it('gives the customer the format and the markdown of a reply next to its plain text, and nothing else of it (ADR-0087 §8)', () => {
     const view = customerTicketViewSchema.parse({ ...customerView, messages: customerView.messages.map((m) => ({ ...m, bodyFormat: 'MARKDOWN', markdown: '**Hola**', pii: { body: 'x' } })) });
     expect(view.messages[0]).toMatchObject({ body: customerView.messages[0]?.body, bodyFormat: 'MARKDOWN', markdown: '**Hola**' });

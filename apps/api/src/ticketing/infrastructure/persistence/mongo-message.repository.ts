@@ -6,13 +6,13 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { Message } from '../../domain/message.js';
-import type { BounceCode, DeliveryStatus, MessageAuthor, RejectedAttachmentReason, ReplyFailureReason } from '../../domain/message.js';
+import type { BounceCode, DeliveryStatus, LinkMark, MessageAuthor, RejectedAttachmentReason, ReplyFailureReason } from '../../domain/message.js';
 import { EmailAlreadyReceivedError } from '../../domain/ticketing.errors.js';
 import { isDuplicateKeyOn } from '../../../shared/infrastructure/persistence/mongo-errors.js';
 import { Err } from '../../../shared/kernel/result.js';
 import type { MessageRepository } from '../../domain/message.repository.js';
 import { MessageVisibility } from '../../domain/ticket-vocabulary.js';
-import type { MessageDoc } from './message.schema.js';
+import type { LinkMarkDoc, MessageDoc } from './message.schema.js';
 
 /** What an imported author without a name reads as (its name cleared with the personal data): the neutral mark the panel shows for a missing name. */
 export const IMPORTED_AUTHOR_WITHOUT_NAME = '—';
@@ -83,9 +83,14 @@ const toAggregate = (doc: MessageDoc): Message =>
       ...(typeof doc.importVersion === 'number' ? { importVersion: doc.importVersion } : {}), // absent before ADR-0106: the first, never migrated
       ...(doc.writtenByAgentId === undefined || doc.writtenByAgentId === null ? {} : { writtenByAgentId: fromBinary(doc.writtenByAgentId) }), // absent before ADR-0110: unsigned
       ...(doc.copiedFrom === undefined || doc.copiedFrom === null ? {} : { copiedFrom: { ticketId: fromBinary(doc.copiedFrom.ticketId), messageId: fromBinary(doc.copiedFrom.messageId) } }), // absent before ADR-0095: written here
+      ...linksOf(doc.pii.links ?? []), // absent before ADR-0108: none, never migrated
     },
     doc.bodyFormat === 'MARKDOWN' && typeof doc.pii.markdown === 'string' ? { searchText: doc.pii.body } : {}, // none before its search form: derived when saved
   );
+
+/** ADR-0108: the stored link marks as the field of a snapshot, none when the list is empty. */
+const linksOf = (links: readonly LinkMarkDoc[]): { links?: LinkMark[] } =>
+  links.length === 0 ? {} : { links: links.map((link) => ({ start: link.start, length: link.length, hiddenStart: link.hiddenStart, hiddenLength: link.hiddenLength, href: link.href })) };
 
 export class MongoMessageRepository implements MessageRepository {
   constructor(
@@ -125,6 +130,7 @@ export class MongoMessageRepository implements MessageRepository {
         ...(s.reply === null ? {} : { signature: s.reply.signature, senderName: s.reply.senderName }),
         ...(s.email === undefined || s.email.rejectedAttachments.length === 0 ? {} : { rejectedAttachments: s.email.rejectedAttachments.map((file) => ({ ...file })) }),
         ...(s.author.type === 'IMPORTED' ? { authorName: s.author.displayName } : {}),
+        ...(s.links === undefined || s.links.length === 0 ? {} : { links: s.links.map((link) => ({ start: link.start, length: link.length, hiddenStart: link.hiddenStart, hiddenLength: link.hiddenLength, href: link.href })) }),
       },
       ...(s.externalId === undefined ? {} : { externalId: s.externalId }),
       ...(s.knownMessageIds === undefined || s.knownMessageIds.length === 0 ? {} : { knownMessageIds: [...s.knownMessageIds] }),

@@ -99,6 +99,25 @@ describe('MongoMessageRepository', () => {
     expect((await repository.findById(message.id)).unwrap().toSnapshot().email).toMatchObject({ messageId: 'old@mail.example.org', signatureStart: null, inlineImages: [] });
   });
 
+  // ADR-0108 §4, §7: the address of a link is personal data, like the body, so its marks live under `pii`; absent when none, and on a message stored before them.
+  it('keeps the link marks of a message under `pii`, and reads a message stored without them as one with none', async () => {
+    await reset();
+    const body = 'Usa el enlace <https://acme.example.com/r>';
+    const link = { start: 7, length: 6, hiddenStart: 13, hiddenLength: 29, href: 'https://acme.example.com/r' };
+    const email = { messageId: 'linked@mail.example.org', senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [], links: [link] };
+    const message = expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body, email }, system()));
+    expectOk(await repository.saveReceived(message));
+    const raw = (await messages.collection.findOne({ _id: new mongo.UUID(message.id) } as never)) as unknown as { pii: { links?: unknown }; email: Record<string, unknown> } & Record<string, unknown>;
+    expect(raw.pii.links).toEqual([link]);
+    expect(JSON.stringify({ ...raw, pii: undefined })).not.toContain('acme.example.com');
+    expect((await repository.findById(message.id)).unwrap().toSnapshot().links).toEqual([link]);
+    await messages.collection.updateOne({ _id: new mongo.UUID(message.id) } as never, { $unset: { 'pii.links': '' } });
+    expect((await repository.findById(message.id)).unwrap().toSnapshot()).not.toHaveProperty('links');
+    const plain = expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body }, system()));
+    expectOk(await repository.save(plain));
+    expect(((await messages.collection.findOne({ _id: new mongo.UUID(plain.id) } as never)) as unknown as { pii: object }).pii).not.toHaveProperty('links');
+  });
+
   // Retention (Ley 21.719, Phase 4, ADR-0021): the body is what a person typed, so it lives in one place that an anonymizer clears.
   it('keeps the body under `pii`, and nothing personal in the rest of the document or in the events', async () => {
     await reset();

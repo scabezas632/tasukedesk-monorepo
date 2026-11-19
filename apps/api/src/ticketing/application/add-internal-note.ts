@@ -5,7 +5,7 @@ import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { Message } from '../domain/message.js';
-import type { EmailDetails } from '../domain/message.js';
+import type { EmailDetailsInput } from '../domain/message.js';
 import type { EmailAlreadyReceivedError } from '../domain/ticketing.errors.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { Ticket } from '../domain/ticket.js';
@@ -36,7 +36,7 @@ export interface AddInternalNoteCommand {
   /** Pending uploads of this agent on this ticket that the note carries (ADR-0049); with one, the body may be empty. */
   readonly attachmentIds?: readonly string[];
   /** ADR-0048 §4: the note is an e-mail of the agent in a customer thread; its `Message-ID` makes it idempotent like any received e-mail. */
-  readonly email?: EmailDetails;
+  readonly email?: EmailDetailsInput;
   /** The files an agent's e-mail brought (ADR-0048 §6, ADR-0049), stored already: linked to the note in its unit of work, in place of `attachmentIds`. */
   readonly received?: ReceivedFiles;
   /**

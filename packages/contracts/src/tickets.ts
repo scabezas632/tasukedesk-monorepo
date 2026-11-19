@@ -158,6 +158,22 @@ export const messageEmailSchema = z
   })
   .meta({ id: 'MessageEmail' });
 export type MessageEmail = z.infer<typeof messageEmailSchema>;
+
+/**
+ * ADR-0108 §4, §5: a link of a PLAIN body, as offsets of `body` (UTF-16 code units, like `inlineImages`): `start`/`length` is the text the panel shows as a
+ * link to `href` (through `/redirect`), and `hiddenStart`/`hiddenLength` the address written right after it (` <url>`, ` [url]`), which the panel hides.
+ * Agents only: the address is personal data, like the body.
+ */
+export const messageLinkSchema = z
+  .object({
+    start: z.number().int().min(0),
+    length: z.number().int().min(1),
+    hiddenStart: z.number().int().min(0),
+    hiddenLength: z.number().int().min(1),
+    href: z.url({ protocol: /^https?$/ }),
+  })
+  .meta({ id: 'MessageLink' });
+export type MessageLink = z.infer<typeof messageLinkSchema>;
 export type Attachment = z.infer<typeof attachmentSchema>;
 
 /** The delivery state of a reply (ADR-0008, ADR-0048 §9, ADR-0061): `SCHEDULED → SENDING → SENT | FAILED`, `SENT → FAILED` (bounce), `SCHEDULED → CANCELLED`, `FAILED → SCHEDULED`. */
@@ -443,6 +459,11 @@ export const agentTicketViewSchema = z
          * in the contract so that clients built before the e-mail channel keep reading the view; the API always sends it.
          */
         email: messageEmailSchema.nullable().optional(),
+        /**
+         * ADR-0108 §4, §5: where the links of a PLAIN body stand (an e-mail, an imported comment), in body order; empty for every other message and one received
+         * before them, whose addresses stay visible (§6). Optional in the contract so that clients built before keep reading the view; the API always sends it.
+         */
+        links: z.array(messageLinkSchema).optional(),
       }),
     ),
   })

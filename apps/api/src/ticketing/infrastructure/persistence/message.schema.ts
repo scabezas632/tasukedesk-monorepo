@@ -39,7 +39,7 @@ export interface MessageDoc extends VersionedDoc {
    * is not stored twice, and the indexes on `pii.body` stay as they were: no index is rebuilt and search never stops. A `MARKDOWN` message stored before its
    * search form had its markdown in `body` and no `markdown`; it reads as that markdown (`2026-10-30-003-message-search-text` moves it).
    */
-  pii: { body: string; markdown?: string; signature?: string | null; senderName?: string; rejectedAttachments?: Array<{ filename: string; size: number; reason: string }>; authorName?: string };
+  pii: { body: string; markdown?: string; signature?: string | null; senderName?: string; rejectedAttachments?: Array<{ filename: string; size: number; reason: string }>; authorName?: string; links?: LinkMarkDoc[] };
   /** ADR-0078 §2: the comment an imported message was in its source help desk (`zendesk:<id>`), unique in its ticket. Absent for every other message. */
   externalId?: string;
   /** ADR-0078 §7: the `Message-ID`s the source help desk sent the imported comment with, which thread a customer's answer. Absent for every other message, and when none. */
@@ -50,6 +50,18 @@ export interface MessageDoc extends VersionedDoc {
   writtenByAgentId?: Binary;
   /** ADR-0095 §4: the ticket and the message a copied message comes from, by id (not personal data). Absent on every other message and before it. */
   copiedFrom?: { ticketId: Binary; messageId: Binary };
+}
+
+/**
+ * ADR-0108 §4, §5: a link of a PLAIN body, its text and the address after it the panel hides, as offsets of the body. Under `pii`, with the body: its `href` is
+ * an address a person wrote. Absent on a message without links and on one stored before them (no migration).
+ */
+export interface LinkMarkDoc {
+  start: number;
+  length: number;
+  hiddenStart: number;
+  hiddenLength: number;
+  href: string;
 }
 
 export interface ReplyDoc {
@@ -101,6 +113,11 @@ const PiiSchema = new Schema<MessageDoc['pii']>(
     senderName: { type: String, required: false },
     authorName: { type: String, required: false },
     rejectedAttachments: { type: [new Schema({ filename: { type: String, required: true }, size: { type: Number, required: true }, reason: { type: String, required: true } }, { _id: false })], required: false, default: undefined },
+    links: {
+      type: [new Schema<LinkMarkDoc>({ start: { type: Number, required: true }, length: { type: Number, required: true }, hiddenStart: { type: Number, required: true }, hiddenLength: { type: Number, required: true }, href: { type: String, required: true } }, { _id: false })],
+      required: false,
+      default: undefined,
+    },
   },
   { _id: false },
 );
