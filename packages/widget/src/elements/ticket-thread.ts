@@ -704,7 +704,7 @@ export class TasukeTicketThread extends TasukeElement {
 
   /**
    * Reads the request shown again without a word, through the same endpoint (the API only ever answers its public messages). The draft, the reply view, the
-   * notice and the scroll stay as they are; a failed read leaves the request on screen, and the next tick tries again. A load started meanwhile wins.
+   * notice and the scroll stay as they are; a failed read leaves the request on screen, and the next tick tries again. A load started meanwhile wins, and so does a send: it ends with its own load, so a copy read before it is dropped.
    */
   private async refresh(): Promise<void> {
     const api = this.api;

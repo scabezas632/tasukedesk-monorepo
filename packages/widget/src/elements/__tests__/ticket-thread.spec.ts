@@ -571,6 +571,28 @@ describe('<tasuke-ticket-thread> kept up to date', () => {
     expect(shadow(element).querySelectorAll('[part~="letter"]')).toHaveLength(3);
   });
 
+  it('keeps the reply just sent when a re-read asked before the send answers after it', async () => {
+    let release: (response: Response) => void = () => undefined;
+    const sent = ticketView({
+      statusCategory: 'OPEN',
+      messages: [...ticketView().messages, { id: ids.m3, author: 'CUSTOMER', body: 'Tengo la 4.12.0', createdAt: '2026-11-11T09:00:12.000Z' }],
+    });
+    const api = stubApi({
+      [`GET ${path}`]: [respond.json(ticketView({ statusCategory: 'OPEN' })), () => new Promise<Response>((resolve) => (release = resolve)) as unknown as Response, respond.json(sent)],
+      [`POST ${path}/messages`]: respond.json({ id: ids.m3, ticketId: ids.a }, 201),
+    });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+    await write(element, 'Tengo la 4.12.0');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(reads(api)).toBe(2); // the re-read is on its way
+    reply(element).send.click();
+    await settle(element);
+    expect(shadow(element).querySelectorAll('[part~="letter"]')).toHaveLength(3);
+    release(respond.json(ticketView({ statusCategory: 'OPEN' }))); // the copy read before the send
+    await settle(element);
+    expect(shadow(element).querySelectorAll('[part~="letter"]')).toHaveLength(3);
+  });
+
   it('stops reading once it leaves the page or no request is named', async () => {
     const api = stubApi({ [`GET ${path}`]: respond.json(ticketView({ statusCategory: 'OPEN' })) });
     const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
