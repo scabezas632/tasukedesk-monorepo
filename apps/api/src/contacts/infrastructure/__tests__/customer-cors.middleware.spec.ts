@@ -124,6 +124,24 @@ describe('CustomerCorsMiddleware (ADR-0044)', () => {
     });
   });
 
+  // ADR-0111 §1: the widget uploads a customer's file before the message that carries it; without CORS the browser blocks the upload as a network failure.
+  describe('a customer upload (POST /v1/me/attachments)', () => {
+    it('is a customer route: the preflight allows POST from an allowed origin', async () => {
+      const { headers } = await run(lookupOf(), { method: 'OPTIONS', path: '/v1/me/attachments', headers: { origin: ALLOWED, 'access-control-request-method': 'POST' } });
+      expect(headers['access-control-allow-origin']).toBe(ALLOWED);
+      expect(headers['access-control-allow-methods']).toBe('POST');
+    });
+
+    it('serves an origin of its product and refuses any other', async () => {
+      const upload = (origin: string) => ({ method: 'POST', path: '/v1/me/attachments', headers: { origin, 'product-key': PRODUCT } });
+      const allowed = await run(lookupOf(), upload(ALLOWED));
+      expect(allowed.next).toHaveBeenCalledWith();
+      expect(allowed.headers['access-control-allow-origin']).toBe(ALLOWED);
+      const refused = await run(lookupOf(), upload('https://evil.example.org'));
+      expect((refused.next.mock.calls[0]?.[0] as DomainProblemException).domainError).toBeInstanceOf(OriginNotAllowedError);
+    });
+  });
+
   it('exposes the ETag on every customer route it serves, so the page can read it', async () => {
     expect((await run(lookupOf(), real(ALLOWED))).headers['access-control-expose-headers']).toBe('ETag');
   });
