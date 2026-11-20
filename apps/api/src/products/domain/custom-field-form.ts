@@ -1,7 +1,7 @@
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { characterCount } from '../../shared/kernel/text.js';
-import { CustomFieldFill, CustomFieldRule, CustomFieldType, ruleRank } from './custom-field-catalog.js';
+import { CustomFieldFill, CustomFieldRule, CustomFieldSource, CustomFieldType, MAX_HOST_OPTION_LABEL, MAX_HOST_OPTION_VALUE, ruleRank } from './custom-field-catalog.js';
 import type { CustomFieldDefinitionSnapshot } from './custom-field-catalog.js';
 import type { TopicSnapshot } from './topic-tree.js';
 
@@ -11,7 +11,20 @@ import type { TopicSnapshot } from './topic-tree.js';
  */
 
 /** What the resolver reads of a definition. */
-export type FormField = Pick<CustomFieldDefinitionSnapshot, 'id' | 'key' | 'type' | 'fill' | 'options' | 'defaultRule' | 'archived' | 'condition'>;
+export type FormField = Pick<CustomFieldDefinitionSnapshot, 'id' | 'key' | 'type' | 'fill' | 'source' | 'options' | 'defaultRule' | 'archived' | 'condition'>;
+
+/** One option a product signed for a HOST field (§7). */
+export interface HostOption {
+  readonly value: string;
+  readonly label: string;
+}
+
+/**
+ * Where the values of a HOST SELECT come from (§7): the options the customer's token signed, by field key (a HOST field the token brings none for is left out of
+ * the form, REQUIRED or not); `'LABELLED'`, a product's backend or an agent, who give any `{ value, label }`. Absent, the field's own `options`: the form the API
+ * already filled with the token's options (`GET /v1/me/form`), left out when empty.
+ */
+export type HostOptions = Readonly<Record<string, readonly HostOption[]>> | 'LABELLED';
 /** What the resolver reads of a topic: where it hangs and the rules it fixes. */
 export type FormTopic = Pick<TopicSnapshot, 'id' | 'parentTopicId' | 'fieldRules'>;
 
@@ -37,6 +50,20 @@ export interface ResolveCustomFieldFormInput {
   readonly topicId: string | null;
   /** The values given so far, by field key. Only what conditions compare is read here; validating them is `checkCustomFieldValue`'s job. */
   readonly values: Readonly<Record<string, unknown>>;
+  /** Where HOST fields take their options (§7); absent, their own. */
+  readonly hostOptions?: HostOptions | undefined;
+}
+
+/** The options a SELECT offers: a STATIC one its own, a HOST one the token's for its key (none when it brings none), or its own when no token options are given. */
+function optionsOf(field: Pick<FormField, 'key' | 'options'> & { readonly source?: string | undefined }, hostOptions: HostOptions | undefined): readonly HostOption[] {
+  if (field.source !== CustomFieldSource.HOST || hostOptions === undefined || hostOptions === 'LABELLED') return field.options;
+  return Object.hasOwn(hostOptions, field.key) ? (hostOptions[field.key] ?? []) : [];
+}
+
+/** Whether a field is in the customer's form at all (§2, §7, §8): active, MANUAL or SUGGESTED (never CONTEXT), and a HOST one only with options to choose from. */
+function isInForm(field: FormField, hostOptions: HostOptions | undefined): boolean {
+  if (field.archived || field.fill === CustomFieldFill.CONTEXT) return false;
+  return field.source !== CustomFieldSource.HOST || hostOptions === 'LABELLED' || optionsOf(field, hostOptions).length > 0;
 }
 
 interface BaseRule {
@@ -72,12 +99,13 @@ function comparable(field: FormField, value: unknown): string | undefined {
 }
 
 /**
- * The rule of every active MANUAL field, in catalog order (§4-§5). A field's base rule is its topic's, else the nearest ancestor's, else its `defaultRule`.
+ * The rule of every active MANUAL and SUGGESTED field, in catalog order (§4-§5, §7): a SUGGESTED field is a MANUAL one whose value the page preloads, a HOST
+ * one without options to choose from is left out (not shown, not required), and a CONTEXT field is never in the form (§8). A field's base rule is its topic's, else the nearest ancestor's, else its `defaultRule`.
  * A condition is met only when its controller is not HIDDEN (after the controller's own condition) and holds one of its values; a met condition raises the
  * rule to `raiseTo` and never lowers it. The catalog keeps chains at two levels without cycles; a cycle in corrupt data resolves as "not met".
  */
 export function resolveCustomFieldForm(input: ResolveCustomFieldFormInput): ResolvedCustomField[] {
-  const active = input.fields.filter((f) => !f.archived && f.fill === CustomFieldFill.MANUAL);
+  const active = input.fields.filter((f) => isInForm(f, input.hostOptions));
   const byId = new Map(active.map((f) => [f.id, f]));
   const path = pathOf(input.topicId, input.topics);
   const resolved = new Map<string, ResolvedCustomField>();
@@ -108,6 +136,28 @@ export function resolveCustomFieldForm(input: ResolveCustomFieldFormInput): Reso
 /** Why a value does not fit its field (ADR-0118 §2-§3). Fixed codes: what P3 reports per key, never the value itself. */
 export type CustomFieldValueProblem = 'TYPE' | 'EMPTY' | 'TOO_LONG' | 'MULTILINE' | 'INVALID_DATE' | 'NOT_AN_OPTION';
 
+/** A HOST value a product's backend or an agent gives: `{ value, label }`, nothing else. */
+const isLabelled = (value: unknown): value is { readonly value: unknown; readonly label: unknown } =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) && Object.keys(value).length === 2 && Object.hasOwn(value, 'value') && Object.hasOwn(value, 'label');
+
+/** One trimmed line of 1..`max` characters, or why not. */
+function lineOf(raw: unknown, max: number): Result<string, CustomFieldValueProblem> {
+  if (typeof raw !== 'string') return Err('TYPE');
+  const text = raw.trim().normalize('NFC');
+  if (text === '') return Err('EMPTY');
+  if (/[\r\n]/.test(text)) return Err('MULTILINE');
+  return characterCount(text) > max ? Err('TOO_LONG') : Ok(text);
+}
+
+/** §7: a HOST value a product's backend or an agent gives, `{ value, label }` with a value of up to 100 characters and a label of up to 120. */
+function checkLabelled(value: unknown): Result<CheckedCustomFieldValue, CustomFieldValueProblem> {
+  if (!isLabelled(value)) return Err('TYPE');
+  const option = lineOf(value.value, MAX_HOST_OPTION_VALUE);
+  if (option.isErr()) return option;
+  const label = lineOf(value.label, MAX_HOST_OPTION_LABEL);
+  return label.isErr() ? label : Ok({ value: option.unwrap(), label: label.unwrap() });
+}
+
 /** A value as a ticket keeps it, and for a SELECT the label of its option at that moment (§3). */
 export interface CheckedCustomFieldValue {
   readonly value: string | number | boolean;
@@ -131,10 +181,18 @@ function isCalendarDate(value: string): boolean {
 
 /**
  * Whether a value fits the type of its field: TEXT one trimmed line of 1..500 characters, NUMBER a finite number, DATE a calendar `YYYY-MM-DD`, CHECKBOX a
- * boolean, SELECT the value of one of its options (answered with the option's label as the snapshot). Whether the field may take a value at all (archived,
+ * boolean, SELECT the value of one of its options (answered with the option's label as the snapshot). A HOST SELECT's options are the token's (§7: the label
+ * comes from the token, never from the browser), and with `'LABELLED'` it takes `{ value, label }` instead. Whether the field may take a value at all (archived,
  * hidden for the topic) is the use case's question.
  */
-export function checkCustomFieldValue(field: Pick<FormField, 'type' | 'options'>, value: unknown): Result<CheckedCustomFieldValue, CustomFieldValueProblem> {
+export function checkCustomFieldValue(
+  field: Pick<FormField, 'type' | 'options'> & { readonly source?: string | undefined; readonly key?: string | undefined },
+  value: unknown,
+  hostOptions?: HostOptions,
+): Result<CheckedCustomFieldValue, CustomFieldValueProblem> {
+  const host = field.source === CustomFieldSource.HOST;
+  if (host && hostOptions === 'LABELLED') return checkLabelled(value);
+  const options = host ? optionsOf({ key: field.key ?? '', options: field.options, source: field.source }, hostOptions) : field.options;
   switch (field.type) {
     case CustomFieldType.TEXT: {
       if (typeof value !== 'string') return Err('TYPE');
@@ -153,7 +211,7 @@ export function checkCustomFieldValue(field: Pick<FormField, 'type' | 'options'>
       return typeof value === 'boolean' ? Ok({ value }) : Err('TYPE');
     case CustomFieldType.SELECT: {
       if (typeof value !== 'string') return Err('TYPE');
-      const option = field.options.find((o) => o.value === value);
+      const option = options.find((o) => o.value === value);
       return option === undefined ? Err('NOT_AN_OPTION') : Ok({ value: option.value, label: option.label });
     }
     case CustomFieldType.MULTI_SELECT:

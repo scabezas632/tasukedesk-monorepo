@@ -26,6 +26,8 @@ const field = (id: string, key: string, label: string, type: CustomerForm['field
   label,
   help: null,
   type,
+  fill: 'MANUAL',
+  source: 'STATIC',
   options: [],
   defaultRule: 'OPTIONAL',
   visibleToCustomer: true,

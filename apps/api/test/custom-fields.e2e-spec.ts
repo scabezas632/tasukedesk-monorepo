@@ -144,9 +144,38 @@ describe('custom fields through the app: /v1/products/:productId/custom-fields a
       const res = await w.as(w.http.get('/v1/me/form'), await w.customer()).expect(200);
       expect(customerFormSchema.parse(res.body)).toEqual(res.body);
       expect(res.body).toEqual({
-        fields: [{ id: field, key: 'projectId', label: 'Obra', help: null, type: 'TEXT', options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, condition: null }],
+        fields: [{ id: field, key: 'projectId', label: 'Obra', help: null, type: 'TEXT', fill: 'MANUAL', source: 'STATIC', options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, condition: null }],
         topics: [{ topicId: incident, parentTopicId: null, fieldRules: [{ fieldId: field, rule: 'REQUIRED' }] }],
       });
+    });
+
+    // ADR-0118 §7, §8: a HOST field carries the options the verified token of THIS request signed (never the widget's), and is left out without them; a SUGGESTED
+    // field is shown like a MANUAL one; a CONTEXT field never reaches the customer.
+    it('answers HOST options from the token of the request, leaves a HOST field out without them, and never shows a CONTEXT field', async () => {
+      const admin = await world.productAdminOf(w.productA);
+      const site = customFieldCreatedSchema.parse((await add(admin, w.productA, { key: 'site', label: 'Sitio', type: 'TEXT', fill: 'SUGGESTED' }).expect(201)).body).id;
+      const work = customFieldCreatedSchema.parse((await add(admin, w.productA, { key: 'projectId', label: 'Obra', type: 'SELECT', source: 'HOST', defaultRule: 'REQUIRED' }).expect(201)).body).id;
+      const build = customFieldCreatedSchema.parse((await add(admin, w.productA, { key: 'appBuild', label: 'Build', type: 'TEXT', fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false }).expect(201)).body).id;
+      const options = [{ value: 'prj_123', label: 'Obra Las Condes' }, { value: 'prj_456', label: 'Edificio Ñuñoa' }];
+
+      const signed = await w.as(w.http.get('/v1/me/form'), await w.customer({ tasuke_fields: { projectId: { options } }, tasuke_context: { appBuild: '4.2.1' } })).expect(200);
+      const body = customerFormSchema.parse(signed.body);
+      expect(body.fields.map((f) => [f.id, f.fill, f.source, f.options])).toEqual([[site, 'SUGGESTED', 'STATIC', []], [work, 'MANUAL', 'HOST', options]]);
+      expect(JSON.stringify(signed.body)).not.toMatch(new RegExp(`${build}|4\\.2\\.1`));
+
+      for (const claims of [{}, { tasuke_fields: { projectId: { options: [] } } }, { tasuke_fields: { other: { options } } }]) {
+        const plain = await w.as(w.http.get('/v1/me/form'), await w.customer(claims)).expect(200);
+        expect(customerFormSchema.parse(plain.body).fields.map((f) => f.id)).toEqual([site]);
+      }
+    });
+
+    it("gives a group's customer the HOST options of the group's token, by flat key (Q3)", async () => {
+      const group = await w.group();
+      const { aliasId } = await w.groupAlias(group, w.productA, 'Incidencia técnica');
+      const work = customFieldCreatedSchema.parse((await add(await world.productAdminOf(w.productA), w.productA, { key: 'projectId', label: 'Obra', type: 'SELECT', source: 'HOST' }).expect(201)).body).id;
+      const options = [{ value: 'prj_123', label: 'Obra Las Condes' }];
+      const res = await w.as(w.http.get('/v1/me/form').query({ aliasId }), await w.groupCustomer(group, { tasuke_fields: { projectId: { options } } })).expect(200);
+      expect(customerFormSchema.parse(res.body).fields).toMatchObject([{ id: work, source: 'HOST', options }]);
     });
 
     it('is the customers\' only: an agent, a service or nobody gets 401, and a group\'s customer that names no alias 422', async () => {

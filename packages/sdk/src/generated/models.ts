@@ -3169,6 +3169,22 @@ export const CustomerFormFieldDefaultRule = {
   REQUIRED: 'REQUIRED',
 } as const;
 
+export type CustomerFormFieldFill = typeof CustomerFormFieldFill[keyof typeof CustomerFormFieldFill];
+
+
+export const CustomerFormFieldFill = {
+  MANUAL: 'MANUAL',
+  SUGGESTED: 'SUGGESTED',
+} as const;
+
+export type CustomerFormFieldSource = typeof CustomerFormFieldSource[keyof typeof CustomerFormFieldSource];
+
+
+export const CustomerFormFieldSource = {
+  STATIC: 'STATIC',
+  HOST: 'HOST',
+} as const;
+
 export type CustomerFormFieldType = typeof CustomerFormFieldType[keyof typeof CustomerFormFieldType];
 
 
@@ -3200,6 +3216,7 @@ export interface CustomerFormField {
   /** @nullable */
   condition: CustomerFormFieldCondition;
   defaultRule: CustomerFormFieldDefaultRule;
+  fill: CustomerFormFieldFill;
   /** @nullable */
   help: string | null;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -3207,6 +3224,7 @@ export interface CustomerFormField {
   key: string;
   label: string;
   options: CustomerFormFieldOptionsItem[];
+  source: CustomerFormFieldSource;
   type: CustomerFormFieldType;
   visibleToCustomer: boolean;
 }

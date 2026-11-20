@@ -1,5 +1,5 @@
 {
-  "$comment": "ADR-0118 §4-§5 and §3: the same cases for the API resolver (apps/api products/domain/custom-field-form.ts) and the widget. Rules: nearest topic rule, else defaultRule; a condition only raises and is met only when its controller is not HIDDEN and holds one of its values.",
+  "$comment": "ADR-0118 §4-§5 and §3: the same cases for the API resolver (apps/api products/domain/custom-field-form.ts) and the widget. Rules: nearest topic rule, else defaultRule; a condition only raises and is met only when its controller is not HIDDEN and holds one of its values. Phase 3 (§7, §8): SUGGESTED fields behave like MANUAL ones; a HOST SELECT takes its options from `hostOptions` (the customer's token, by key) and is left out when it brings none, or from its own options when no `hostOptions` is given (the form the API already filled); `\"LABELLED\"` is a product's backend or an agent, who give any { value, label }; a CONTEXT field never appears.",
   "fields": [
     {
       "id": "00000000-0000-7000-8000-00000000f001",
@@ -9,7 +9,8 @@
       "options": [],
       "defaultRule": "OPTIONAL",
       "archived": false,
-      "condition": null
+      "condition": null,
+      "source": "STATIC"
     },
     {
       "id": "00000000-0000-7000-8000-00000000f002",
@@ -28,7 +29,8 @@
       ],
       "defaultRule": "OPTIONAL",
       "archived": false,
-      "condition": null
+      "condition": null,
+      "source": "STATIC"
     },
     {
       "id": "00000000-0000-7000-8000-00000000f003",
@@ -44,7 +46,8 @@
           "app"
         ],
         "raiseTo": "REQUIRED"
-      }
+      },
+      "source": "STATIC"
     },
     {
       "id": "00000000-0000-7000-8000-00000000f004",
@@ -54,7 +57,8 @@
       "options": [],
       "defaultRule": "OPTIONAL",
       "archived": false,
-      "condition": null
+      "condition": null,
+      "source": "STATIC"
     },
     {
       "id": "00000000-0000-7000-8000-00000000f005",
@@ -70,7 +74,8 @@
           "true"
         ],
         "raiseTo": "OPTIONAL"
-      }
+      },
+      "source": "STATIC"
     },
     {
       "id": "00000000-0000-7000-8000-00000000f006",
@@ -95,7 +100,8 @@
           "app"
         ],
         "raiseTo": "OPTIONAL"
-      }
+      },
+      "source": "STATIC"
     },
     {
       "id": "00000000-0000-7000-8000-00000000f007",
@@ -111,7 +117,8 @@
           "android"
         ],
         "raiseTo": "REQUIRED"
-      }
+      },
+      "source": "STATIC"
     },
     {
       "id": "00000000-0000-7000-8000-00000000f008",
@@ -121,6 +128,49 @@
       "options": [],
       "defaultRule": "REQUIRED",
       "archived": true,
+      "condition": null,
+      "source": "STATIC"
+    },
+    {
+      "id": "00000000-0000-7000-8000-00000000f009",
+      "key": "site",
+      "type": "SELECT",
+      "fill": "SUGGESTED",
+      "source": "STATIC",
+      "options": [
+        {
+          "value": "a1",
+          "label": "Obra A"
+        },
+        {
+          "value": "a2",
+          "label": "Obra B"
+        }
+      ],
+      "defaultRule": "OPTIONAL",
+      "archived": false,
+      "condition": null
+    },
+    {
+      "id": "00000000-0000-7000-8000-00000000f010",
+      "key": "workSite",
+      "type": "SELECT",
+      "fill": "MANUAL",
+      "source": "HOST",
+      "options": [],
+      "defaultRule": "REQUIRED",
+      "archived": false,
+      "condition": null
+    },
+    {
+      "id": "00000000-0000-7000-8000-00000000f011",
+      "key": "appBuild",
+      "type": "TEXT",
+      "fill": "CONTEXT",
+      "source": "STATIC",
+      "options": [],
+      "defaultRule": "OPTIONAL",
+      "archived": false,
       "condition": null
     }
   ],
@@ -223,6 +273,13 @@
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
+        },
+        {
+          "key": "site",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
         }
       ]
     },
@@ -276,6 +333,13 @@
         {
           "key": "osVersion",
           "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "site",
+          "rule": "OPTIONAL",
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
@@ -334,6 +398,13 @@
         {
           "key": "osVersion",
           "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "site",
+          "rule": "OPTIONAL",
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
@@ -396,6 +467,13 @@
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
+        },
+        {
+          "key": "site",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
         }
       ]
     },
@@ -449,6 +527,13 @@
         {
           "key": "osVersion",
           "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "site",
+          "rule": "OPTIONAL",
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
@@ -510,6 +595,13 @@
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
+        },
+        {
+          "key": "site",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
         }
       ]
     },
@@ -568,6 +660,13 @@
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
+        },
+        {
+          "key": "site",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
         }
       ]
     },
@@ -623,6 +722,13 @@
         {
           "key": "osVersion",
           "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "site",
+          "rule": "OPTIONAL",
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
@@ -685,6 +791,13 @@
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": true
+        },
+        {
+          "key": "site",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
         }
       ]
     },
@@ -741,6 +854,303 @@
         {
           "key": "osVersion",
           "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "site",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        }
+      ]
+    },
+    {
+      "name": "a HOST field takes the options of the token and its rule, REQUIRED included",
+      "topicId": null,
+      "values": {},
+      "hostOptions": {
+        "workSite": [
+          {
+            "value": "prj_123",
+            "label": "Obra Las Condes"
+          },
+          {
+            "value": "prj_456",
+            "label": "Edificio Ñuñoa"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "key": "projectId",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "platform",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "appVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "urgent",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "detail",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "os",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "osVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "site",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "workSite",
+          "rule": "REQUIRED",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        }
+      ]
+    },
+    {
+      "name": "a HOST field the token brings no options for is left out, even REQUIRED",
+      "topicId": null,
+      "values": {},
+      "hostOptions": {
+        "workSite": []
+      },
+      "expected": [
+        {
+          "key": "projectId",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "platform",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "appVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "urgent",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "detail",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "os",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "osVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "site",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        }
+      ]
+    },
+    {
+      "name": "a HOST field is left out when the token names only other keys",
+      "topicId": null,
+      "values": {},
+      "hostOptions": {
+        "projectId": [
+          {
+            "value": "x",
+            "label": "X"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "key": "projectId",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "platform",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "appVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "urgent",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "detail",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "os",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "osVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "site",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        }
+      ]
+    },
+    {
+      "name": "a product's backend or an agent gives any labelled value: a HOST field stays in the form",
+      "topicId": null,
+      "values": {},
+      "hostOptions": "LABELLED",
+      "expected": [
+        {
+          "key": "projectId",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "platform",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "appVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "urgent",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "detail",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "os",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "osVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "site",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "workSite",
+          "rule": "REQUIRED",
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
@@ -1115,6 +1525,310 @@
         ]
       },
       "value": 1,
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "HOST: an option of the token, with the token's label",
+      "field": {
+        "type": "SELECT",
+        "source": "HOST",
+        "key": "workSite"
+      },
+      "hostOptions": {
+        "workSite": [
+          {
+            "value": "prj_123",
+            "label": "Obra Las Condes"
+          },
+          {
+            "value": "prj_456",
+            "label": "Edificio Ñuñoa"
+          }
+        ]
+      },
+      "value": "prj_456",
+      "expected": {
+        "ok": true,
+        "value": "prj_456",
+        "label": "Edificio Ñuñoa"
+      }
+    },
+    {
+      "name": "HOST: a value the token does not bring",
+      "field": {
+        "type": "SELECT",
+        "source": "HOST",
+        "key": "workSite"
+      },
+      "hostOptions": {
+        "workSite": [
+          {
+            "value": "prj_123",
+            "label": "Obra Las Condes"
+          },
+          {
+            "value": "prj_456",
+            "label": "Edificio Ñuñoa"
+          }
+        ]
+      },
+      "value": "prj_999",
+      "expected": {
+        "ok": false,
+        "reason": "NOT_AN_OPTION"
+      }
+    },
+    {
+      "name": "HOST: no options in the token for its key",
+      "field": {
+        "type": "SELECT",
+        "source": "HOST",
+        "key": "workSite"
+      },
+      "hostOptions": {},
+      "value": "prj_123",
+      "expected": {
+        "ok": false,
+        "reason": "NOT_AN_OPTION"
+      }
+    },
+    {
+      "name": "HOST: a customer cannot name the label",
+      "field": {
+        "type": "SELECT",
+        "source": "HOST",
+        "key": "workSite"
+      },
+      "hostOptions": {
+        "workSite": [
+          {
+            "value": "prj_123",
+            "label": "Obra Las Condes"
+          },
+          {
+            "value": "prj_456",
+            "label": "Edificio Ñuñoa"
+          }
+        ]
+      },
+      "value": {
+        "value": "prj_123",
+        "label": "Obra falsa"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "HOST: without hostOptions, the options the form already carries",
+      "field": {
+        "type": "SELECT",
+        "source": "HOST",
+        "key": "workSite",
+        "options": [
+          {
+            "value": "prj_123",
+            "label": "Obra Las Condes"
+          }
+        ]
+      },
+      "value": "prj_123",
+      "expected": {
+        "ok": true,
+        "value": "prj_123",
+        "label": "Obra Las Condes"
+      }
+    },
+    {
+      "name": "HOST labelled: value and label, trimmed",
+      "field": {
+        "type": "SELECT",
+        "source": "HOST",
+        "key": "workSite"
+      },
+      "hostOptions": "LABELLED",
+      "value": {
+        "value": " prj_9 ",
+        "label": " Obra Nueva "
+      },
+      "expected": {
+        "ok": true,
+        "value": "prj_9",
+        "label": "Obra Nueva"
+      }
+    },
+    {
+      "name": "HOST labelled: a bare value",
+      "field": {
+        "type": "SELECT",
+        "source": "HOST",
+        "key": "workSite"
+      },
+      "hostOptions": "LABELLED",
+      "value": "prj_9",
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "HOST labelled: a label that is not text",
+      "field": {
+        "type": "SELECT",
+        "source": "HOST",
+        "key": "workSite"
+      },
+      "hostOptions": "LABELLED",
+      "value": {
+        "value": "prj_9",
+        "label": 9
+      },
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "HOST labelled: a blank value",
+      "field": {
+        "type": "SELECT",
+        "source": "HOST",
+        "key": "workSite"
+      },
+      "hostOptions": "LABELLED",
+      "value": {
+        "value": "  ",
+        "label": "Obra"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "EMPTY"
+      }
+    },
+    {
+      "name": "HOST labelled: a blank label",
+      "field": {
+        "type": "SELECT",
+        "source": "HOST",
+        "key": "workSite"
+      },
+      "hostOptions": "LABELLED",
+      "value": {
+        "value": "prj_9",
+        "label": ""
+      },
+      "expected": {
+        "ok": false,
+        "reason": "EMPTY"
+      }
+    },
+    {
+      "name": "HOST labelled: a value of 100 characters",
+      "field": {
+        "type": "SELECT",
+        "source": "HOST",
+        "key": "workSite"
+      },
+      "hostOptions": "LABELLED",
+      "value": {
+        "value": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+        "label": "Obra"
+      },
+      "expected": {
+        "ok": true,
+        "value": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+        "label": "Obra"
+      }
+    },
+    {
+      "name": "HOST labelled: a value of 101 characters",
+      "field": {
+        "type": "SELECT",
+        "source": "HOST",
+        "key": "workSite"
+      },
+      "hostOptions": "LABELLED",
+      "value": {
+        "value": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+        "label": "Obra"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "TOO_LONG"
+      }
+    },
+    {
+      "name": "HOST labelled: a label of 120 characters",
+      "field": {
+        "type": "SELECT",
+        "source": "HOST",
+        "key": "workSite"
+      },
+      "hostOptions": "LABELLED",
+      "value": {
+        "value": "prj_9",
+        "label": "llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll"
+      },
+      "expected": {
+        "ok": true,
+        "value": "prj_9",
+        "label": "llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll"
+      }
+    },
+    {
+      "name": "HOST labelled: a label of 121 characters",
+      "field": {
+        "type": "SELECT",
+        "source": "HOST",
+        "key": "workSite"
+      },
+      "hostOptions": "LABELLED",
+      "value": {
+        "value": "prj_9",
+        "label": "lllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "TOO_LONG"
+      }
+    },
+    {
+      "name": "HOST labelled: a label of two lines",
+      "field": {
+        "type": "SELECT",
+        "source": "HOST",
+        "key": "workSite"
+      },
+      "hostOptions": "LABELLED",
+      "value": {
+        "value": "prj_9",
+        "label": "Obra\nNueva"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "MULTILINE"
+      }
+    },
+    {
+      "name": "STATIC SELECT: a labelled value is not an option value",
+      "field": {
+        "type": "SELECT",
+        "options": [
+          {
+            "value": "web",
+            "label": "Web"
+          }
+        ]
+      },
+      "hostOptions": "LABELLED",
+      "value": {
+        "value": "web",
+        "label": "Web"
+      },
       "expected": {
         "ok": false,
         "reason": "TYPE"

@@ -5466,6 +5466,13 @@
             ],
             "type": "string"
           },
+          "fill": {
+            "enum": [
+              "MANUAL",
+              "SUGGESTED"
+            ],
+            "type": "string"
+          },
           "help": {
             "nullable": true,
             "type": "string"
@@ -5500,6 +5507,13 @@
             },
             "type": "array"
           },
+          "source": {
+            "enum": [
+              "STATIC",
+              "HOST"
+            ],
+            "type": "string"
+          },
           "type": {
             "enum": [
               "TEXT",
@@ -5521,6 +5535,8 @@
           "label",
           "help",
           "type",
+          "fill",
+          "source",
           "options",
           "defaultRule",
           "visibleToCustomer",

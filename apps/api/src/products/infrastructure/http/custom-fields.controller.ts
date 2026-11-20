@@ -11,7 +11,8 @@ import {
 } from '@tasuke/contracts';
 import type { AddCustomFieldRequest, ChangeCustomFieldRequest, CustomerForm, CustomerFormQuery, CustomFieldCatalog, CustomFieldCreated, ReorderCustomFieldsRequest, SetTopicFieldRuleRequest } from '@tasuke/contracts';
 import { z } from 'zod';
-import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
+import { ContactAuthGuard, CurrentContact, CurrentCustomerTokenData } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
+import type { CustomerTokenData } from '../../../contacts/application/ports/customer-token.verifier.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -143,7 +144,8 @@ export class CustomFieldsController {
   }
 
   /**
-   * ADR-0118 §10: the form of a new ticket for the customer's widget, beside "my topics" under `/v1/me`: the active MANUAL fields of the product of the token and the rules of
+   * ADR-0118 §7, §10: the form of a new ticket for the customer's widget, beside "my topics" under `/v1/me`: the active MANUAL and SUGGESTED fields of the product of the
+   * token (a HOST one with the options this request's token signed, left out without them) and the rules of
    * its active topics, so the widget evaluates the form locally with the API's resolver. Only a customer gets in (`ContactAuthGuard`). A group's widget (ADR-0116) names
    * the alias the customer chose (`aliasId`) and reads that alias's product's form; 422 `CUSTOMER_FORM_REQUIRES_ALIAS` without one, and 422 `ALIAS_NOT_AVAILABLE` for one
    * the group does not offer now or one sent through a product's widget. The use case decides who reads which form (golden rule 9).
@@ -152,7 +154,8 @@ export class CustomFieldsController {
   @UseGuards(ContactAuthGuard)
   @ApiOk(customerFormSchema)
   @ApiProblems(401, 403, 422, 500, 503) // 422: CUSTOMER_FORM_REQUIRES_ALIAS, ALIAS_NOT_AVAILABLE, and a query the schema refuses
-  async customerForm(@Query({ schema: customerFormQuerySchema }) query: CustomerFormQuery, @CurrentContact() actor: ContactActor): Promise<CustomerForm> {
-    return formToWire(orProblem(await this.getCustomerForm.execute({ actor, aliasId: query.aliasId })));
+  async customerForm(@Query({ schema: customerFormQuerySchema }) query: CustomerFormQuery, @CurrentContact() actor: ContactActor, @CurrentCustomerTokenData() token: CustomerTokenData): Promise<CustomerForm> {
+    // ADR-0118 §7: the HOST options come from the token this request was verified with, never from the widget.
+    return formToWire(orProblem(await this.getCustomerForm.execute({ actor, aliasId: query.aliasId, hostOptions: token.fieldOptions })));
   }
 }

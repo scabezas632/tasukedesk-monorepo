@@ -121,7 +121,10 @@ export type ReorderCustomFieldsRequest = z.infer<typeof reorderCustomFieldsReque
 export const setTopicFieldRuleRequestSchema = z.strictObject({ rule: customFieldRuleSchema }).meta({ id: 'SetTopicFieldRuleRequest' });
 export type SetTopicFieldRuleRequest = z.infer<typeof setTopicFieldRuleRequestSchema>;
 
-/** One field as the customer's form reads it (ADR-0118 §10): what the widget shows and evaluates, never whether it is shared with integrations. */
+/**
+ * One field as the customer's form reads it (ADR-0118 §7, §10): what the widget shows and evaluates, never whether it is shared with integrations. A `SUGGESTED` field
+ * is shown like a `MANUAL` one (the page may preload it); a `HOST` SELECT carries the options the customer's token signed for its key (never a CONTEXT field).
+ */
 export const customerFormFieldSchema = z
   .object({
     id,
@@ -129,6 +132,8 @@ export const customerFormFieldSchema = z
     label: z.string(),
     help: z.string().nullable(),
     type: customFieldTypeSchema,
+    fill: z.enum(['MANUAL', 'SUGGESTED']),
+    source: customFieldSourceSchema,
     options: z.array(z.object({ value: z.string(), label: z.string() })),
     defaultRule: customFieldRuleSchema,
     visibleToCustomer: z.boolean(),
@@ -151,8 +156,9 @@ export const customerFormQuerySchema = z.strictObject({ aliasId: z.string().min(
 export type CustomerFormQuery = z.infer<typeof customerFormQuerySchema>;
 
 /**
- * `GET /v1/me/form` (ADR-0118 §4-§5, §10): what the widget needs to evaluate the form of a new ticket locally: the ACTIVE MANUAL fields of the product of the customer's
- * token (for a group, of the alias's product, with only the topics under the alias) in form order, and every ACTIVE topic with where it hangs and the rules it fixes (rules for archived fields never appear). The widget resolves the rule of each
+ * `GET /v1/me/form` (ADR-0118 §4-§5, §7, §10): what the widget needs to evaluate the form of a new ticket locally: the ACTIVE MANUAL and SUGGESTED fields of the product
+ * of the customer's token (for a group, of the alias's product, with only the topics under the alias) in form order, a `HOST` SELECT with the options the token of this
+ * request signed for its key (flat keys, also for a group) and left out when it signed none; never a `CONTEXT` field; and every ACTIVE topic with where it hangs and the rules it fixes (rules for archived fields never appear). The widget resolves the rule of each
  * field as the API does: nearest topic rule, else `defaultRule`; a condition only raises and needs a visible controller.
  */
 export const customerFormSchema = z.object({ fields: z.array(customerFormFieldSchema), topics: z.array(customerFormTopicSchema) }).meta({ id: 'CustomerForm' });

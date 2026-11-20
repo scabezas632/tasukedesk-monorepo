@@ -249,10 +249,33 @@ describe('custom field use cases (ADR-0118 §2, §4, §9-§10)', () => {
       expectOk(await setRule.execute({ actor: admin, productId, topicId: incident, fieldId: gone, rule: 'HIDDEN' }));
       expectOk(await archive.execute({ actor: admin, productId, fieldId: gone }));
       const view = expectOk(await form.execute({ actor: contactOf(productId) }));
-      expect(view.fields).toEqual([{ id: a, key: 'a', label: 'Label a', help: 'Ayuda', type: 'TEXT', options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, condition: null }]);
+      expect(view.fields).toEqual([{ id: a, key: 'a', label: 'Label a', help: 'Ayuda', type: 'TEXT', fill: 'MANUAL', source: 'STATIC', options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, condition: null }]);
       expect(view.topics.find((t) => t.topicId === incident)?.fieldRules).toEqual([{ fieldId: a, rule: 'REQUIRED' }]);
       expect(view.topics.some((t) => t.topicId === archived)).toBe(false);
       expect(JSON.stringify(view)).not.toContain(gone);
+    });
+
+    it('answers a SUGGESTED field like a MANUAL one, a HOST field with the options of the token only, and never a CONTEXT field (§7, §8)', async () => {
+      const { incident } = await plantTopics();
+      const site = await addText('site', { fill: 'SUGGESTED' });
+      const work = expectOk(await add.execute({ actor: admin, productId, field: { key: 'workSite', label: 'Obra', type: 'SELECT', source: 'HOST', defaultRule: 'REQUIRED' } })).fieldId;
+      const build = await addText('appBuild', { fill: 'CONTEXT', trust: 'PAGE', visibleToCustomer: false });
+      expectOk(await setRule.execute({ actor: admin, productId, topicId: incident, fieldId: work, rule: 'OPTIONAL' }));
+      const options = [{ value: 'prj_123', label: 'Obra Las Condes' }];
+
+      const withOptions = expectOk(await form.execute({ actor: contactOf(productId), hostOptions: { workSite: options, appBuild: [{ value: 'x', label: 'X' }] } }));
+      expect(withOptions.fields.map((f) => [f.key, f.fill, f.source, f.options])).toEqual([
+        ['site', 'SUGGESTED', 'STATIC', []],
+        ['workSite', 'MANUAL', 'HOST', options],
+      ]);
+      expect(withOptions.topics.find((t) => t.topicId === incident)?.fieldRules).toEqual([{ fieldId: work, rule: 'OPTIONAL' }]);
+      expect(JSON.stringify(withOptions)).not.toContain(build);
+
+      for (const hostOptions of [undefined, {}, { workSite: [] }, { site: options }]) {
+        const without = expectOk(await form.execute({ actor: contactOf(productId), ...(hostOptions === undefined ? {} : { hostOptions }) }));
+        expect(without.fields.map((f) => f.id)).toEqual([site]);
+        expect(JSON.stringify(without)).not.toContain(work); // nor its topic rule
+      }
     });
 
     it('answers a customer of a product without fields or topics an empty form, and refuses agents and group customers that name no alias', async () => {

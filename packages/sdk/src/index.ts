@@ -38,6 +38,8 @@ export type {
   CustomFieldValueProblem,
   FormField,
   FormTopic,
+  HostOption,
+  HostOptions,
   ResolveCustomFieldFormInput,
   ResolvedCustomField,
 } from './custom-field-form.js';

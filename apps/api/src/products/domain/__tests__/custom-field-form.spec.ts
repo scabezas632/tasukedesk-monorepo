@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { checkCustomFieldValue, resolveCustomFieldForm } from '../custom-field-form.js';
-import type { FormField, FormTopic } from '../custom-field-form.js';
+import type { FormField, FormTopic, HostOptions } from '../custom-field-form.js';
 
 /**
  * The vectors live in the contracts package so the browser's resolver (`packages/sdk/src/custom-field-form.ts`, which the widget and the admin preview use) is tested
@@ -11,20 +11,20 @@ import type { FormField, FormTopic } from '../custom-field-form.js';
 interface Vectors {
   fields: FormField[];
   topics: FormTopic[];
-  formCases: { name: string; topicId: string | null; values: Record<string, unknown>; expected: { key: string; rule: string; ruleSource: string; ruleTopicId: string | null; raisedByCondition: boolean }[] }[];
-  valueCases: { name: string; field: Pick<FormField, 'type'> & { options?: FormField['options'] }; value: unknown; expected: { ok: true; value: unknown; label?: string } | { ok: false; reason: string } }[];
+  formCases: { name: string; topicId: string | null; values: Record<string, unknown>; hostOptions?: HostOptions; expected: { key: string; rule: string; ruleSource: string; ruleTopicId: string | null; raisedByCondition: boolean }[] }[];
+  valueCases: { name: string; field: Pick<FormField, 'type'> & { options?: FormField['options']; source?: FormField['source']; key?: string }; hostOptions?: HostOptions; value: unknown; expected: { ok: true; value: unknown; label?: string } | { ok: false; reason: string } }[];
 }
 const vectors = JSON.parse(readFileSync(new URL('../../../../../../packages/contracts/src/fixtures/custom-field-form-vectors.json', import.meta.url), 'utf8')) as Vectors;
 
 describe('resolveCustomFieldForm (ADR-0118 §4-§5: the rule of each field for a topic and the values given)', () => {
   it.each(vectors.formCases.map((c) => [c.name, c] as const))('%s', (_, c) => {
-    const resolved = resolveCustomFieldForm({ fields: vectors.fields, topics: vectors.topics, topicId: c.topicId, values: c.values });
+    const resolved = resolveCustomFieldForm({ fields: vectors.fields, topics: vectors.topics, topicId: c.topicId, values: c.values, ...(c.hostOptions === undefined ? {} : { hostOptions: c.hostOptions }) });
     expect(resolved.map((r) => ({ key: r.key, rule: r.rule, ruleSource: r.ruleSource, ruleTopicId: r.ruleTopicId, raisedByCondition: r.raisedByCondition }))).toEqual(c.expected);
   });
 
-  it('answers the active MANUAL fields only, in catalog order, with their ids', () => {
+  it('answers the active MANUAL and SUGGESTED fields in catalog order, with their ids: never a CONTEXT field, nor a HOST one without options', () => {
     const resolved = resolveCustomFieldForm({ fields: vectors.fields, topics: vectors.topics, topicId: null, values: {} });
-    const active = vectors.fields.filter((f) => !f.archived);
+    const active = vectors.fields.filter((f) => !f.archived && f.fill !== 'CONTEXT' && f.source !== 'HOST');
     expect(resolved.map((r) => r.fieldId)).toEqual(active.map((f) => f.id));
   });
 
@@ -41,7 +41,7 @@ describe('resolveCustomFieldForm (ADR-0118 §4-§5: the rule of each field for a
 
 describe('checkCustomFieldValue (ADR-0118 §2-§3: a value of the type of its field)', () => {
   it.each(vectors.valueCases.map((c) => [c.name, c] as const))('%s', (_, c) => {
-    const result = checkCustomFieldValue({ type: c.field.type, options: c.field.options ?? [] }, c.value);
+    const result = checkCustomFieldValue({ type: c.field.type, options: c.field.options ?? [], ...(c.field.source === undefined ? {} : { source: c.field.source }), key: c.field.key ?? 'field' }, c.value, c.hostOptions);
     if (c.expected.ok) {
       expect(result.isOk()).toBe(true);
       expect(result.unwrap()).toEqual(c.expected.label === undefined ? { value: c.expected.value } : { value: c.expected.value, label: c.expected.label });
