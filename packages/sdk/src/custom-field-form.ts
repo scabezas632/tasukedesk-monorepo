@@ -1,12 +1,11 @@
 /**
  * ADR-0118 §4-§5, §2-§3: the form a customer fills for a topic, worked out in the browser exactly as the API works it out (`apps/api` products/domain/
- * custom-field-form.ts), so the widget shows, hides and requires the same fields OpenTicket asks for. A port, not a copy of the API's code: the widget imports
- * only Lit and the SDK, so it reads plain shapes and answers plain objects. The vectors in `packages/contracts/src/fixtures/custom-field-form-vectors.json` pin
- * both implementations to the same cases.
+ * custom-field-form.ts), so the widget shows, hides and requires the same fields OpenTicket asks for, and the admin panel's «Formulario» preview shows what the
+ * widget will. A port, not a copy of the API's code: the SDK has no runtime dependency, so it reads plain shapes (the customer form's or the admin catalog's) and
+ * answers plain objects. The vectors in `packages/contracts/src/fixtures/custom-field-form-vectors.json` pin both implementations to the same cases.
  */
 
 export type CustomFieldRule = 'HIDDEN' | 'OPTIONAL' | 'REQUIRED';
-export type CustomFieldType = 'TEXT' | 'NUMBER' | 'DATE' | 'CHECKBOX' | 'SELECT';
 
 /** What the resolver reads of a field: the customer form's shape, with the catalog's `fill` and `archived` when it has them (the form lists active MANUAL ones only). */
 export interface FormField {

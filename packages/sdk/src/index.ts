@@ -30,6 +30,17 @@ export type {
   MarkdownRejection,
   PlainTextOptions,
 } from './message-markdown.js';
+export { MAX_CUSTOM_FIELD_TEXT, checkCustomFieldValue, formTopicsOf, resolveCustomFieldForm } from './custom-field-form.js';
+export type {
+  CheckedCustomFieldValue,
+  CustomFieldRule,
+  CustomFieldRuleSource,
+  CustomFieldValueProblem,
+  FormField,
+  FormTopic,
+  ResolveCustomFieldFormInput,
+  ResolvedCustomField,
+} from './custom-field-form.js';
 export { customFieldErrorsOf, TasukeApiError, TasukeNetworkError, toApiError, widgetContrastBreaksOf, widgetContrastViolationsOf } from './errors.js';
 export { CUSTOMER_ATTACHMENT_RULES, customerAttachmentExtensionOf } from './customer-attachments.js';
 export type { FieldProblem, TasukeApiErrorInit } from './errors.js';

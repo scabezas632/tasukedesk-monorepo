@@ -1,10 +1,9 @@
-import { customFieldErrorsOf, TasukeApiError } from '@tasuke/sdk';
+import { checkCustomFieldValue, customFieldErrorsOf, TasukeApiError } from '@tasuke/sdk';
 import type { CustomerEditableCustomField, CustomerTicketView, TicketCustomFieldValue } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { ReactiveController, ReactiveControllerHost, TemplateResult } from 'lit';
 import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
-import { checkCustomFieldValue } from '../form/custom-field-form.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { customFieldStyles, inputOf, problemKeyOf, renderCustomField, valueOf } from './custom-field-control.js';
 import type { FieldInput } from './custom-field-control.js';

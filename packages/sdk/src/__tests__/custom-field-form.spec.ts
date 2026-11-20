@@ -1,12 +1,12 @@
-// @vitest-environment node -- pure code, and the vectors are read from the contracts source by their file URL, which happy-dom does not give
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { checkCustomFieldValue, formTopicsOf, resolveCustomFieldForm } from '../custom-field-form.js';
-import type { FormField, FormTopic } from '../custom-field-form.js';
+import { MAX_CUSTOM_FIELD_TEXT, checkCustomFieldValue, formTopicsOf, resolveCustomFieldForm } from '../index.js';
+import type { FormField, FormTopic } from '../index.js';
 
 /**
  * The same vectors as the API's resolver (apps/api products/domain/__tests__/custom-field-form.spec.ts), read from the contracts source as data: ADR-0118 §5
- * asks the widget and the API to evaluate a form the same way, and these cases are what holds them together.
+ * asks the widget and the API to evaluate a form the same way, and these cases are what holds them together. The SDK holds the browser's copy, which the widget
+ * and the admin panel's preview both import.
  */
 interface Vectors {
   fields: FormField[];
@@ -14,9 +14,9 @@ interface Vectors {
   formCases: { name: string; topicId: string | null; values: Record<string, unknown>; expected: { key: string; rule: string; ruleSource: string; ruleTopicId: string | null; raisedByCondition: boolean }[] }[];
   valueCases: { name: string; field: Pick<FormField, 'type'> & { options?: FormField['options'] }; value: unknown; expected: { ok: true; value: unknown; label?: string } | { ok: false; reason: string } }[];
 }
-const vectors = JSON.parse(readFileSync(new URL('../../../../contracts/src/fixtures/custom-field-form-vectors.json', import.meta.url), 'utf8')) as Vectors;
+const vectors = JSON.parse(readFileSync(new URL('../../../contracts/src/fixtures/custom-field-form-vectors.json', import.meta.url), 'utf8')) as Vectors;
 
-describe('resolveCustomFieldForm in the widget (ADR-0118 §4-§5)', () => {
+describe('resolveCustomFieldForm in the SDK (ADR-0118 §4-§5)', () => {
   it('runs every shared form case', () => {
     expect(vectors.formCases.length).toBeGreaterThan(0);
   });
@@ -47,11 +47,15 @@ describe('resolveCustomFieldForm in the widget (ADR-0118 §4-§5)', () => {
   });
 });
 
-describe('checkCustomFieldValue in the widget (ADR-0118 §2-§3)', () => {
+describe('checkCustomFieldValue in the SDK (ADR-0118 §2-§3)', () => {
   it.each(vectors.valueCases.map((c) => [c.name, c] as const))('%s', (_, c) => {
     const result = checkCustomFieldValue({ type: c.field.type, options: c.field.options ?? [] }, c.value);
     if (c.expected.ok) expect(result).toEqual(c.expected.label === undefined ? { ok: true, value: c.expected.value } : { ok: true, value: c.expected.value, label: c.expected.label });
     else expect(result).toEqual({ ok: false, reason: c.expected.reason });
+  });
+
+  it('exports the ceiling of a TEXT value', () => {
+    expect(MAX_CUSTOM_FIELD_TEXT).toBe(500);
   });
 
   it('refuses numbers that are not finite and a type it does not know', () => {

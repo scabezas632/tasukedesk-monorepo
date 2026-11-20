@@ -1,4 +1,4 @@
-import { customFieldErrorsOf, TasukeApiError } from '@tasuke/sdk';
+import { checkCustomFieldValue, customFieldErrorsOf, formTopicsOf, resolveCustomFieldForm, TasukeApiError } from '@tasuke/sdk';
 import type { CustomerAlias, CustomerForm, CustomerFormField, CustomerTopic } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
@@ -6,7 +6,6 @@ import { live } from 'lit/directives/live.js';
 import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
 import { currentSystemContext } from '../context/system-context.js';
-import { checkCustomFieldValue, formTopicsOf, resolveCustomFieldForm } from '../form/custom-field-form.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { theme } from '../theme/theme.js';
 import { AttachmentDraft, attachmentStyles, renderAttachmentPicker } from './attachment-draft.js';

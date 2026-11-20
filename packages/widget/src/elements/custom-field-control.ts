@@ -1,7 +1,7 @@
+import { MAX_CUSTOM_FIELD_TEXT } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
-import { MAX_CUSTOM_FIELD_TEXT } from '../form/custom-field-form.js';
 import type { MessageKey } from '../i18n/messages.js';
 
 /**
