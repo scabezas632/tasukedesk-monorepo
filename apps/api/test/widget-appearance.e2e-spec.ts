@@ -3,9 +3,8 @@ import {
   organizationWidgetAppearanceSchema,
   problemDetailsSchema,
   productWidgetAppearanceSchema,
+  productGroupWidgetAppearanceSchema,
   validationProblemDetailsSchema,
-  widgetAppearanceBreaksProductsProblemSchema,
-  widgetAppearanceContrastProblemSchema,
 } from '@tasuke/contracts';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
@@ -40,10 +39,13 @@ const root = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-
 /** The two events of a saved appearance; the seeding of each test records others (agents, the product). */
 const WIDGET_EVENTS = ['products.widget-appearance-configured', 'installation.widget-appearance-configured'];
 
-/** Valid alone: a lighter ink with an edge that keeps its 3:1. */
+/** A lighter ink with an edge that keeps its 3:1; alone it misses 4.5:1 only on the customer tint (ADR-0119 §5). */
 const LIGHTER_INK = { colors: { light: { ink: '#666666', edge: '#767676' } } };
 /** A product's own surface: fine over the Tasuke defaults, below 4.5:1 under the lighter ink. */
 const GREY_SURFACE = { colors: { light: { surface: '#DDDDDD' } } };
+/** ADR-0119 §5: an organization ink that passes every pair alone, the customer tint included, and a product surface on which it misses 4.5:1. */
+const DARKER_INK = { colors: { light: { ink: '#4d4d4d', edge: '#767676' } } };
+const DARKER_GREY_SURFACE = { colors: { light: { surface: '#bbbbbb' } } };
 
 /** ADR-0107 §17, §20, §22 through the real app: the organization and product levels of the widget appearance, their inheritance and the contrast checks. */
 describe('the widget appearance: /v1/installation/widget-appearance and /v1/products/{productId}/widget-appearance', () => {
@@ -83,9 +85,9 @@ describe('the widget appearance: /v1/installation/widget-appearance and /v1/prod
 
   it('shows the Tasuke defaults on both levels while nothing was saved', async () => {
     const organization = await http.get('/v1/installation/widget-appearance').set(admin).expect(200);
-    expect(organizationWidgetAppearanceSchema.parse(organization.body)).toEqual({ options: {}, resolved: DEFAULT_WIDGET_APPEARANCE });
+    expect(organizationWidgetAppearanceSchema.parse(organization.body)).toEqual({ options: {}, resolved: DEFAULT_WIDGET_APPEARANCE, contrastWarnings: [], productContrastWarnings: [] });
     expect(organization.headers['cache-control']).toBe('no-store');
-    expect(productWidgetAppearanceSchema.parse((await http.get(productPath()).set(member).expect(200)).body)).toEqual({ options: {}, organization: {}, resolved: DEFAULT_WIDGET_APPEARANCE });
+    expect(productWidgetAppearanceSchema.parse((await http.get(productPath()).set(member).expect(200)).body)).toEqual({ options: {}, organization: {}, resolved: DEFAULT_WIDGET_APPEARANCE, contrastWarnings: [] });
   });
 
   it('lets the organization administrator save its level, audited without the options, and products inherit it option by option', async () => {
@@ -127,43 +129,43 @@ describe('the widget appearance: /v1/installation/widget-appearance and /v1/prod
     expect(await connection().collection('outbox').countDocuments({ type: { $in: WIDGET_EVENTS } })).toBe(0);
   });
 
-  it('rejects a product appearance below its contrast with 422 WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT listing the violations, saving nothing (R3-003)', async () => {
-    const res = await http.put(productPath()).set(productAdmin).send({ colors: { light: { ink: '#FFFF00' } } }).expect(422);
-    expect(res.headers['content-type']).toContain('application/problem+json');
-    const problem = widgetAppearanceContrastProblemSchema.parse(res.body);
-    expect(problem.violations).toContainEqual(expect.objectContaining({ theme: 'light', pair: 'ink/surface', required: 4.5, field: 'colors.light.ink' }));
-    // The suggestion is computed: a darker yellow that passes on white, never the colour that was sent.
-    const ink = problem.violations.find((violation) => violation.pair === 'ink/surface' && violation.theme === 'light');
+  it('saves a product appearance below its contrast and answers the warnings on the PUT and the GET (ADR-0119)', async () => {
+    const res = await http.put(productPath()).set(productAdmin).send({ colors: { light: { ink: '#FFFF00' } } }).expect(200);
+    const saved = productWidgetAppearanceSchema.parse(res.body);
+    expect(saved.options).toEqual({ colors: { light: { ink: '#ffff00' } } });
+    expect(saved.contrastWarnings).toContainEqual(expect.objectContaining({ theme: 'light', pair: 'ink/surface', required: 4.5, field: 'colors.light.ink' }));
+    // The suggestion is computed: a darker yellow that passes on white.
+    const ink = saved.contrastWarnings.find((warning) => warning.pair === 'ink/surface' && warning.theme === 'light');
     expect(ink?.suggestion).toMatch(/^#[0-9a-f]{6}$/);
     expect(contrastRatio(parseHexColor(ink?.suggestion ?? '').unwrap(), parseHexColor('#ffffff').unwrap())).toBeGreaterThanOrEqual(4.5);
-    expect(JSON.stringify(res.body)).not.toContain('#ffff00');
-    expect(productWidgetAppearanceSchema.parse((await http.get(productPath()).set(member).expect(200)).body).options).toEqual({});
-    expect(await connection().collection('outbox').countDocuments({ type: { $in: WIDGET_EVENTS } })).toBe(0);
+    expect(productWidgetAppearanceSchema.parse((await http.get(productPath()).set(member).expect(200)).body).contrastWarnings).toEqual(saved.contrastWarnings);
+    expect(await connection().collection('outbox').countDocuments({ type: 'products.widget-appearance-configured' })).toBe(1);
   });
 
   it('checks a product on the pairs it resolves with the organization level', async () => {
     await http.put('/v1/installation/widget-appearance').set(admin).send(LIGHTER_INK).expect(200);
-    const problem = widgetAppearanceContrastProblemSchema.parse((await http.put(productPath()).set(productAdmin).send(GREY_SURFACE).expect(422)).body);
-    expect(problem.violations.map((violation) => violation.pair)).toContain('ink/surface');
+    const view = productWidgetAppearanceSchema.parse((await http.put(productPath()).set(productAdmin).send(GREY_SURFACE).expect(200)).body);
+    expect(view.contrastWarnings.map((warning) => warning.pair)).toContain('ink/surface');
   });
 
-  it('rejects an organization change that would break an inheriting product with 422 WIDGET_APPEARANCE_BREAKS_PRODUCTS listing it, saving nothing', async () => {
-    await http.put(productPath()).set(productAdmin).send(GREY_SURFACE).expect(200);
-    const res = await http.put('/v1/installation/widget-appearance').set(admin).send(LIGHTER_INK).expect(422);
-    const problem = widgetAppearanceBreaksProductsProblemSchema.parse(res.body);
-    expect(problem.products.map((product) => [product.productId, product.productName])).toEqual([[productId, 'Billing']]);
-    expect(problem.products[0]?.violations).toContainEqual(expect.objectContaining({ theme: 'light', pair: 'ink/surface', field: 'colors.light.ink' }));
-    // The product's own save bumped the per-tenant revision (its document holds only that); the organization's options were never saved.
-    expect(await connection().collection('widget_appearance_settings').countDocuments({ appearance: { $exists: true } })).toBe(0);
-    expect(await connection().collection('outbox').countDocuments({ type: 'installation.widget-appearance-configured' })).toBe(0);
+  it('saves an organization change that leaves an inheriting product below its contrast, listing it on the PUT and the GET (ADR-0119)', async () => {
+    await http.put(productPath()).set(productAdmin).send(DARKER_GREY_SURFACE).expect(200);
+    const view = organizationWidgetAppearanceSchema.parse((await http.put('/v1/installation/widget-appearance').set(admin).send(DARKER_INK).expect(200)).body);
+    expect(view.options).toEqual(DARKER_INK);
+    expect(view.contrastWarnings).toEqual([]);
+    expect(view.productContrastWarnings.map((product) => [product.productId, product.productName])).toEqual([[productId, 'Billing']]);
+    expect(view.productContrastWarnings[0]?.contrastWarnings).toContainEqual(expect.objectContaining({ theme: 'light', pair: 'ink/surface', field: 'colors.light.ink' }));
+    expect(organizationWidgetAppearanceSchema.parse((await http.get('/v1/installation/widget-appearance').set(admin).expect(200)).body).productContrastWarnings).toEqual(view.productContrastWarnings);
+    expect(await connection().collection('outbox').countDocuments({ type: 'installation.widget-appearance-configured' })).toBe(1);
   });
 
-  it('rejects an organization change that would break an inheriting product group with the same 422, listing the group (ADR-0116 §5)', async () => {
+  it('lists an inheriting product group below its contrast the same way, and answers its warnings on its own GET (ADR-0116 §5)', async () => {
     const groupId = ((await http.post('/v1/product-groups').set(admin).send({ name: 'Acme suite' }).expect(201)).body as { id: string }).id;
-    await http.put(`/v1/product-groups/${groupId}/widget-appearance`).set(admin).send(GREY_SURFACE).expect(200);
-    const problem = widgetAppearanceBreaksProductsProblemSchema.parse((await http.put('/v1/installation/widget-appearance').set(admin).send(LIGHTER_INK).expect(422)).body);
-    expect(problem.products.map((product) => [product.productId, product.productName])).toEqual([[groupId, 'Acme suite']]);
-    expect(await connection().collection('outbox').countDocuments({ type: 'installation.widget-appearance-configured' })).toBe(0);
+    await http.put(`/v1/product-groups/${groupId}/widget-appearance`).set(admin).send(DARKER_GREY_SURFACE).expect(200);
+    const view = organizationWidgetAppearanceSchema.parse((await http.put('/v1/installation/widget-appearance').set(admin).send(DARKER_INK).expect(200)).body);
+    expect(view.productContrastWarnings.map((product) => [product.productId, product.productName])).toEqual([[groupId, 'Acme suite']]);
+    const group = productGroupWidgetAppearanceSchema.parse((await http.get(`/v1/product-groups/${groupId}/widget-appearance`).set(admin).expect(200)).body);
+    expect(group.contrastWarnings.map((warning) => warning.pair)).toContain('ink/surface');
   });
 
   it('records nothing when a level is saved unchanged, and goes back to inheriting with an empty body', async () => {

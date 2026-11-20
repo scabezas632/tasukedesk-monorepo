@@ -1,7 +1,7 @@
 # ADR-0119: Contraste del widget como recomendación
 
 - Estado: Aceptada (2026-11-20)
-- Implementación: Pendiente (se implementa en esta rama)
+- Implementación: Parcial (falta el panel: mostrar los avisos junto a cada color y dejar de leer los dos problemas 422)
 - Decisiones del dueño del producto: 2026-11-20. Decidió que el contraste de los colores del widget sea una recomendación y
   no una regla que impida guardar: una empresa puede mantener los colores de su marca aunque no lleguen al umbral. Decidió
   también que el panel guarde y avise, sin un paso de confirmación.
@@ -33,7 +33,7 @@ comprueban.
    (4.5:1 para el texto, 3:1 para el borde) y en los dos temas, pero nunca rechaza un guardado por contraste. Lo que se
    envía se guarda.
 2. **Avisos en la respuesta.** La lectura y el guardado de la apariencia del producto, del grupo y de la organización
-   devuelven los pares que no llegan al umbral como avisos, con la misma forma que tenían en el error: tema, par, razón
+   devuelven los pares que no llegan al umbral como avisos (`contrastWarnings`), con la misma forma que tenían en el error: tema, par, razón
    (redondeada hacia abajo a dos decimales), razón exigida, color editable del par y color sugerido, el más cercano que
    cumple. Las respuestas de subir y quitar un logotipo devuelven los mismos avisos, porque responden la misma vista. La
    lista está vacía cuando todo cumple.
@@ -42,7 +42,7 @@ comprueban.
    también trae los avisos, el panel los muestra al abrir la página.
 4. **La organización avisa por lo que heredan.** Un cambio en la apariencia de la organización se guarda siempre. La
    respuesta lista, además de sus propios avisos, los productos y grupos que heredan y quedan por debajo del umbral, cada
-   uno con su identificador, su nombre y sus avisos. La lectura de la organización trae la misma lista. Esto modifica el
+   uno con su identificador, su nombre y sus avisos (`productContrastWarnings`). La lectura de la organización trae la misma lista. Esto modifica el
    punto «Contraste sobre el resultado» de ADR-0107 §22: la comprobación sigue siendo sobre los pares resueltos, pero ya no
    rechaza el cambio.
 5. **Un par más: la tinta sobre el tinte del cliente.** Se comprueba también la tinta sobre el tinte de las cartas del

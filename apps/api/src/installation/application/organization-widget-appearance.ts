@@ -1,6 +1,5 @@
 import { InsufficientRoleError } from '../../identity/domain/identity.errors.js';
-import { InvalidWidgetAppearanceError, WidgetAppearanceBreaksProductsError, WidgetAppearanceContrastInsufficientError } from '../../products/domain/product.errors.js';
-import type { ProductContrastBreak } from '../../products/domain/product.errors.js';
+import { InvalidWidgetAppearanceError } from '../../products/domain/product.errors.js';
 import type { EventRecorder } from '../../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import { isTenantAdmin } from '../../shared/kernel/actor-ref.js';
@@ -9,18 +8,31 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { contrastViolations, parseWidgetAppearance, resolveWidgetAppearance, sameWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
-import type { ResolvedWidgetAppearance, WidgetAppearanceOptions } from '../../shared/kernel/widget-appearance.js';
+import { contrastWarnings, parseWidgetAppearance, resolveWidgetAppearance, sameWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
+import type { ResolvedWidgetAppearance, WidgetAppearanceOptions, WidgetContrastWarning } from '../../shared/kernel/widget-appearance.js';
 import { keepingLogos } from '../../products/application/widget-logo-change.js';
 import type { ProductWidgetAppearances } from './ports/product-widget-appearances.js';
 import type { WidgetAppearanceSettings } from './ports/widget-appearance-settings.js';
 
 export const ORGANIZATION_WIDGET_APPEARANCE_CONFIGURED = 'installation.widget-appearance-configured';
 
-/** What the «Apariencia del widget» page of the organization shows (ADR-0107 §22): its options (empty while never saved) and what they resolve to over the defaults. */
+/** One product or product group that inherits from the organization (ADR-0119 §4) and resolves to pairs below their contrast: its id, its name (configuration, not personal data) and its warnings. */
+export interface ProductContrastWarnings {
+  readonly productId: string;
+  readonly productName: string;
+  readonly contrastWarnings: readonly WidgetContrastWarning[];
+}
+
+/**
+ * What the «Apariencia del widget» page of the organization shows (ADR-0107 §22, ADR-0119): its options (empty while never saved), what they resolve to over the
+ * defaults, the pairs of that appearance below their contrast, and every product or group whose own options over these leave pairs below their contrast. Warnings
+ * only: none of them ever refuses a save.
+ */
 export interface OrganizationWidgetAppearanceView {
   readonly options: WidgetAppearanceOptions;
   readonly resolved: ResolvedWidgetAppearance;
+  readonly contrastWarnings: readonly WidgetContrastWarning[];
+  readonly productContrastWarnings: readonly ProductContrastWarnings[];
 }
 
 export interface ConfigureOrganizationWidgetAppearanceCommand {
@@ -36,28 +48,46 @@ export interface AppliedOrganizationWidgetAppearance {
   readonly previous: WidgetAppearanceOptions;
 }
 
-export type ConfigureOrganizationWidgetAppearanceError = InsufficientRoleError | InvalidWidgetAppearanceError | WidgetAppearanceContrastInsufficientError | WidgetAppearanceBreaksProductsError;
+export type ConfigureOrganizationWidgetAppearanceError = InsufficientRoleError | InvalidWidgetAppearanceError;
 
-const viewOf = (options: WidgetAppearanceOptions): OrganizationWidgetAppearanceView => ({ options, resolved: resolveWidgetAppearance({ product: {}, organization: options }) });
+/** Every product and group whose own options over these organization options miss a contrast, in the order the store answers them. */
+async function productContrastWarnings(products: ProductWidgetAppearances, organization: WidgetAppearanceOptions): Promise<ProductContrastWarnings[]> {
+  const rows = await products.all();
+  return rows.flatMap((row) => {
+    const warnings = contrastWarnings(resolveWidgetAppearance({ product: row.options, organization }));
+    return warnings.length === 0 ? [] : [{ productId: row.productId, productName: row.productName, contrastWarnings: warnings }];
+  });
+}
+
+async function viewOf(options: WidgetAppearanceOptions, products: ProductWidgetAppearances): Promise<OrganizationWidgetAppearanceView> {
+  const resolved = resolveWidgetAppearance({ product: {}, organization: options });
+  return { options, resolved, contrastWarnings: contrastWarnings(resolved), productContrastWarnings: await productContrastWarnings(products, options) };
+}
 
 async function currentOptions(settings: Pick<WidgetAppearanceSettings, 'widgetAppearance'>): Promise<WidgetAppearanceOptions> {
   return (await settings.widgetAppearance())?.options ?? {};
 }
 
-/** ADR-0107 §22: the organization's widget appearance, read by its administrator (TENANT_ADMIN, golden rule 9 here). Product administrators read it through their product. */
+/**
+ * ADR-0107 §22: the organization's widget appearance, read by its administrator (TENANT_ADMIN, golden rule 9 here). Product administrators read it through their
+ * product. With the contrast warnings of ADR-0119, its own and those of the inheriting products and groups, so the page shows them on load.
+ */
 export class GetOrganizationWidgetAppearance {
-  constructor(private readonly settings: Pick<WidgetAppearanceSettings, 'widgetAppearance'>) {}
+  constructor(
+    private readonly settings: Pick<WidgetAppearanceSettings, 'widgetAppearance'>,
+    private readonly products: ProductWidgetAppearances,
+  ) {}
 
   async execute(query: { readonly actor: ActorRef }): Promise<Result<OrganizationWidgetAppearanceView, InsufficientRoleError>> {
     if (query.actor.type !== 'AGENT' || !isTenantAdmin(query.actor)) return Err(new InsufficientRoleError('TENANT_ADMIN'));
-    return Ok(viewOf(await currentOptions(this.settings)));
+    return Ok(await viewOf(await currentOptions(this.settings), this.products));
   }
 }
 
 /**
- * ADR-0107 §20, §22: the TENANT_ADMIN replaces the organization's widget options, which every product inherits option by option. The organization alone must
- * reach every contrast over the defaults (422 `WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT`), and so must every product of the organization with its own options
- * over the new ones (422 `WIDGET_APPEARANCE_BREAKS_PRODUCTS`, listing them); otherwise nothing is saved. A change is kept with its instant and author and
+ * ADR-0107 §20, §22 with ADR-0119: the TENANT_ADMIN replaces the organization's widget options, which every product inherits option by option. The pairs of the
+ * organization over the defaults below their contrast, and every product or group left below its contrast with its own options over the new ones, come back as
+ * warnings in the view: a recommendation, never a refusal. A change is kept with its instant and author and
  * recorded for the audit trail (`installation.widget-appearance-configured`, no option in it), in one unit of work; options that do not change record nothing.
  * A save bumps the per-tenant appearance revision in that unit of work, which every product save writes too, so the two never both pass on stale reads.
  * The logos (§21) are kept as stored: they change only through `ChangeOrganizationWidgetLogo`, which saves through `apply`.
@@ -92,25 +122,12 @@ export class ConfigureOrganizationWidgetAppearance {
       const parsed = parseWidgetAppearance(next(previous));
       if (parsed.isErr()) return Err(new InvalidWidgetAppearanceError(parsed.unwrapErr()));
       const options = parsed.unwrap();
-      const view = viewOf(options);
-      const own = contrastViolations(view.resolved);
-      if (own.length > 0) return Err(new WidgetAppearanceContrastInsufficientError(own));
-      const broken = await this.productsBrokenBy(options);
-      if (broken.length > 0) return Err(new WidgetAppearanceBreaksProductsError(broken));
+      const view = await viewOf(options, this.products);
       if (sameWidgetAppearance(previous, options)) return Ok({ view, previous });
       await this.settings.bumpRevision(); // in this unit of work: a concurrent product save conflicts on it
       await this.settings.configureWidgetAppearance({ options, configuredAt: ctx.now, configuredBy: actor.agentId });
       await this.events.record([eventOf(ORGANIZATION_WIDGET_APPEARANCE_CONFIGURED, { type: 'WidgetAppearanceSettings', id: ctx.tenantId, productId: null }, {}, ctx)]);
       return Ok({ view, previous });
-    });
-  }
-
-  /** Every product whose own options over these organization options miss a contrast, in the order the store answers them. */
-  private async productsBrokenBy(organization: WidgetAppearanceOptions): Promise<ProductContrastBreak[]> {
-    const rows = await this.products.all();
-    return rows.flatMap((row) => {
-      const violations = contrastViolations(resolveWidgetAppearance({ product: row.options, organization }));
-      return violations.length === 0 ? [] : [{ productId: row.productId, productName: row.productName, violations }];
     });
   }
 }

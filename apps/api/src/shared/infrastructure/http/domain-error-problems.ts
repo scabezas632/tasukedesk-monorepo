@@ -154,8 +154,6 @@ import {
   InvalidEscalationNoticeSettingsError,
   InvalidSatisfactionSurveySettingsError,
   InvalidWidgetAppearanceError,
-  WidgetAppearanceBreaksProductsError,
-  WidgetAppearanceContrastInsufficientError,
   AnimatedWidgetLogoError,
   InvalidWidgetLogoImageError,
   UnsupportedWidgetLogoTypeError,
@@ -399,8 +397,6 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [InvalidSatisfactionSurveySettingsError, 422, 'Invalid satisfaction survey settings'],
   [InvalidWidgetAppearanceError, 422, 'Invalid widget appearance'],
   // ADR-0107 §20, §22: the resolved pairs of a widget appearance miss their contrast, for the appearance itself or for products inheriting it.
-  [WidgetAppearanceContrastInsufficientError, 422, 'Widget appearance contrast insufficient'],
-  [WidgetAppearanceBreaksProductsError, 422, 'Widget appearance breaks products'],
   // ADR-0107 §21: the refusals of a widget logo upload, and the one 404 of a logo that is not served.
   [WidgetLogoTooLargeError, 413, 'Widget logo too large'],
   [UnsupportedWidgetLogoTypeError, 415, 'Unsupported widget logo type'],

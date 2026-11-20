@@ -5,10 +5,9 @@ import {
   productWidgetAppearanceSchema,
   publicWidgetAppearanceSchema,
   resolvedWidgetAppearanceSchema,
-  widgetAppearanceBreaksProductsProblemSchema,
-  widgetAppearanceContrastProblemSchema,
   widgetAppearanceLevelSchema,
   widgetAppearanceOptionsSchema,
+  widgetContrastWarningSchema,
 } from '../widget-appearance.js';
 
 const colors = { accent: '#1e3a8a', accentInk: '#ffffff', ink: '#111827', surface: '#ffffff', edge: '#868991', headerBackground: '#1e3a8a', headerInk: '#ffffff' };
@@ -87,14 +86,25 @@ describe('widget appearance (ADR-0107 §15, §22)', () => {
   describe('the admin views (ADR-0107 §17, §22)', () => {
     const level = { colors: { light: { accent: '#0f766e' } }, radius: 4 };
 
-    it('reads a product: its own options, the organization options and the resolved appearance', () => {
-      const view = { options: level, organization: { variant: 'chat' }, resolved };
+    const warning = { theme: 'dark', pair: 'ink/surface', ratio: 2.1, required: 4.5, field: 'colors.dark.ink', suggestion: '#9ca3af' };
+
+    it('reads a product: its own options, the organization options, the resolved appearance and its contrast warnings', () => {
+      const view = { options: level, organization: { variant: 'chat' }, resolved, contrastWarnings: [warning] };
       expect(productWidgetAppearanceSchema.parse(view)).toEqual(view);
-      expect(productWidgetAppearanceSchema.parse({ options: {}, organization: {}, resolved })).toEqual({ options: {}, organization: {}, resolved });
+      const empty = { options: {}, organization: {}, resolved, contrastWarnings: [] };
+      expect(productWidgetAppearanceSchema.parse(empty)).toEqual(empty);
+      expect(productWidgetAppearanceSchema.safeParse({ options: {}, organization: {}, resolved }).success).toBe(false);
     });
 
-    it('reads the organization: its options and the resolved appearance', () => {
-      expect(organizationWidgetAppearanceSchema.parse({ options: level, resolved })).toEqual({ options: level, resolved });
+    it('reads the organization: its options, the resolved appearance, its warnings and the inheriting products below their contrast', () => {
+      const view = {
+        options: level,
+        resolved,
+        contrastWarnings: [],
+        productContrastWarnings: [{ productId: '019a0000-0000-7000-8000-0000000000a1', productName: 'iBuilder', contrastWarnings: [warning] }],
+      };
+      expect(organizationWidgetAppearanceSchema.parse(view)).toEqual(view);
+      expect(organizationWidgetAppearanceSchema.safeParse({ options: level, resolved, contrastWarnings: [] }).success).toBe(false);
     });
 
     it('keeps a level as stored: lower-case colours only and no unknown option', () => {
@@ -116,18 +126,13 @@ describe('widget appearance (ADR-0107 §15, §22)', () => {
     });
   });
 
-  describe('the contrast refusals (ADR-0107 §20, §22)', () => {
-    const problem = { type: 'https://desk.example.com/problems/x', title: 'T', status: 422, detail: 'D', instance: '/v1/x' };
+  describe('the contrast warnings (ADR-0107 §20, §22, ADR-0119)', () => {
     const violation = { theme: 'dark', pair: 'ink/surface', ratio: 2.1, required: 4.5, field: 'colors.dark.ink', suggestion: '#9ca3af' };
 
-    it('lists the violations of the resolved pairs', () => {
-      const body = { ...problem, code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [violation] };
-      expect(widgetAppearanceContrastProblemSchema.parse(body)).toEqual(body);
-    });
-
-    it('lists the products an organization change would break', () => {
-      const body = { ...problem, code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products: [{ productId: '019a0000-0000-7000-8000-0000000000a1', productName: 'iBuilder', violations: [violation] }] };
-      expect(widgetAppearanceBreaksProductsProblemSchema.parse(body)).toEqual(body);
+    it('describes a resolved pair below its ratio, the customer tint included', () => {
+      expect(widgetContrastWarningSchema.parse(violation)).toEqual(violation);
+      const tint = { ...violation, pair: 'ink/customerTint' };
+      expect(widgetContrastWarningSchema.parse(tint)).toEqual(tint);
     });
 
     it.each([
@@ -139,7 +144,7 @@ describe('widget appearance (ADR-0107 §15, §22)', () => {
       ['no field', { theme: 'dark', pair: 'ink/surface', ratio: 2.1, required: 4.5, suggestion: '#9ca3af' }],
       ['no suggestion', { theme: 'dark', pair: 'ink/surface', ratio: 2.1, required: 4.5, field: 'colors.dark.ink' }],
     ])('rejects %s', (_, bad) => {
-      expect(widgetAppearanceContrastProblemSchema.safeParse({ ...problem, code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [bad] }).success).toBe(false);
+      expect(widgetContrastWarningSchema.safeParse(bad).success).toBe(false);
     });
   });
 

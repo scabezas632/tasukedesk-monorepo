@@ -17,8 +17,8 @@ function optionsOf(doc: WidgetAppearanceDoc | null | undefined): WidgetAppearanc
 /**
  * Implements installation's `ProductWidgetAppearances` (ADR-0107 §22) behind the tenant chokepoint: the id, name and own widget options of every product of the
  * organization of the request (a few dozen at most), nothing else of them, oldest first (the order of their ids). Then every product group's the same way (ADR-0116
- * §5: a group inherits the organization's options like a product), so an organization change that would leave a group without contrast is refused too, with the
- * same `WIDGET_APPEARANCE_BREAKS_PRODUCTS` naming the group by its id and name.
+ * §5: a group inherits the organization's options like a product), so a group left without contrast by the organization's options is reported too (ADR-0119:
+ * `productContrastWarnings`, naming the group by its id and name).
  */
 export class MongoProductWidgetAppearances implements ProductWidgetAppearances {
   constructor(

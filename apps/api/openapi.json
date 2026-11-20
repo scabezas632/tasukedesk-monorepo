@@ -7848,8 +7848,22 @@
       "OrganizationWidgetAppearance": {
         "additionalProperties": false,
         "properties": {
+          "contrastWarnings": {
+            "description": "ADR-0119: the resolved pairs below their contrast, light theme first; empty when every pair passes. Warnings only: the appearance is saved anyway.",
+            "items": {
+              "$ref": "#/components/schemas/WidgetContrastWarning"
+            },
+            "type": "array"
+          },
           "options": {
             "$ref": "#/components/schemas/WidgetAppearanceLevel"
+          },
+          "productContrastWarnings": {
+            "description": "The products and groups that inherit from the organization and resolve to pairs below their contrast, in the order the store answers them.",
+            "items": {
+              "$ref": "#/components/schemas/ProductContrastWarnings"
+            },
+            "type": "array"
           },
           "resolved": {
             "$ref": "#/components/schemas/ResolvedWidgetAppearance"
@@ -7857,7 +7871,9 @@
         },
         "required": [
           "options",
-          "resolved"
+          "resolved",
+          "contrastWarnings",
+          "productContrastWarnings"
         ],
         "type": "object"
       },
@@ -8125,6 +8141,30 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "ProductContrastWarnings": {
+        "additionalProperties": false,
+        "properties": {
+          "contrastWarnings": {
+            "items": {
+              "$ref": "#/components/schemas/WidgetContrastWarning"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "productId",
+          "productName",
+          "contrastWarnings"
         ],
         "type": "object"
       },
@@ -8404,6 +8444,13 @@
       "ProductGroupWidgetAppearance": {
         "additionalProperties": false,
         "properties": {
+          "contrastWarnings": {
+            "description": "ADR-0119: the resolved pairs below their contrast, light theme first; empty when every pair passes. Warnings only: the appearance is saved anyway.",
+            "items": {
+              "$ref": "#/components/schemas/WidgetContrastWarning"
+            },
+            "type": "array"
+          },
           "options": {
             "$ref": "#/components/schemas/WidgetAppearanceLevel"
           },
@@ -8417,7 +8464,8 @@
         "required": [
           "options",
           "organization",
-          "resolved"
+          "resolved",
+          "contrastWarnings"
         ],
         "type": "object"
       },
@@ -9123,6 +9171,13 @@
       "ProductWidgetAppearance": {
         "additionalProperties": false,
         "properties": {
+          "contrastWarnings": {
+            "description": "ADR-0119: the resolved pairs below their contrast, light theme first; empty when every pair passes. Warnings only: the appearance is saved anyway.",
+            "items": {
+              "$ref": "#/components/schemas/WidgetContrastWarning"
+            },
+            "type": "array"
+          },
           "options": {
             "$ref": "#/components/schemas/WidgetAppearanceLevel"
           },
@@ -9136,7 +9191,8 @@
         "required": [
           "options",
           "organization",
-          "resolved"
+          "resolved",
+          "contrastWarnings"
         ],
         "type": "object"
       },
@@ -17065,139 +17121,6 @@
         ],
         "type": "object"
       },
-      "WidgetAppearanceBreaksProductsProblem": {
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "enum": [
-              "WIDGET_APPEARANCE_BREAKS_PRODUCTS"
-            ],
-            "type": "string"
-          },
-          "detail": {
-            "type": "string"
-          },
-          "field": {
-            "pattern": "^[A-Za-z][A-Za-z0-9]*(\\.[A-Za-z][A-Za-z0-9]*)*$",
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "products": {
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "productId": {
-                  "type": "string"
-                },
-                "productName": {
-                  "type": "string"
-                },
-                "violations": {
-                  "items": {
-                    "$ref": "#/components/schemas/WidgetContrastViolation"
-                  },
-                  "minItems": 1,
-                  "type": "array"
-                }
-              },
-              "required": [
-                "productId",
-                "productName",
-                "violations"
-              ],
-              "type": "object"
-            },
-            "minItems": 1,
-            "type": "array"
-          },
-          "reason": {
-            "pattern": "^[A-Z][A-Z0-9_]*$",
-            "type": "string"
-          },
-          "status": {
-            "maximum": 599,
-            "minimum": 400,
-            "type": "integer"
-          },
-          "title": {
-            "type": "string"
-          },
-          "traceId": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "title",
-          "status",
-          "detail",
-          "instance",
-          "code",
-          "products"
-        ],
-        "type": "object"
-      },
-      "WidgetAppearanceContrastProblem": {
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "enum": [
-              "WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT"
-            ],
-            "type": "string"
-          },
-          "detail": {
-            "type": "string"
-          },
-          "field": {
-            "pattern": "^[A-Za-z][A-Za-z0-9]*(\\.[A-Za-z][A-Za-z0-9]*)*$",
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "reason": {
-            "pattern": "^[A-Z][A-Z0-9_]*$",
-            "type": "string"
-          },
-          "status": {
-            "maximum": 599,
-            "minimum": 400,
-            "type": "integer"
-          },
-          "title": {
-            "type": "string"
-          },
-          "traceId": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          },
-          "violations": {
-            "items": {
-              "$ref": "#/components/schemas/WidgetContrastViolation"
-            },
-            "minItems": 1,
-            "type": "array"
-          }
-        },
-        "required": [
-          "type",
-          "title",
-          "status",
-          "detail",
-          "instance",
-          "code",
-          "violations"
-        ],
-        "type": "object"
-      },
       "WidgetAppearanceLevel": {
         "additionalProperties": false,
         "properties": {
@@ -17441,11 +17364,12 @@
           "accent/surface",
           "headerInk/headerBackground",
           "ink/statusTint",
+          "ink/customerTint",
           "edge/surface"
         ],
         "type": "string"
       },
-      "WidgetContrastViolation": {
+      "WidgetContrastWarning": {
         "additionalProperties": false,
         "properties": {
           "field": {
@@ -28115,17 +28039,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ValidationProblemDetails"
-                    },
-                    {
-                      "$ref": "#/components/schemas/WidgetAppearanceContrastProblem"
-                    },
-                    {
-                      "$ref": "#/components/schemas/WidgetAppearanceBreaksProductsProblem"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
                 }
               }
             },
@@ -32775,14 +32689,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ValidationProblemDetails"
-                    },
-                    {
-                      "$ref": "#/components/schemas/WidgetAppearanceContrastProblem"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
                 }
               }
             },
@@ -39441,14 +39348,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ValidationProblemDetails"
-                    },
-                    {
-                      "$ref": "#/components/schemas/WidgetAppearanceContrastProblem"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
                 }
               }
             },
