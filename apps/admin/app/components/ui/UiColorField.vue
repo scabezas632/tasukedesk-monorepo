@@ -7,11 +7,12 @@ import UiIcon from './UiIcon.vue';
  * DESIGN.md, «Color field»: a color as a hex text field (`#rrggbb`), which is the accessible source of truth, with a swatch beside it that opens the browser's own picker.
  * Leaving the field writes the value as `#rrggbb` in lower case (`8D95A8` and `#abc` are read too); a value that is still no color is said in a sentence with the 2 px edge,
  * as any field error, and is never written. `error` is the caller's (the API's refusal) and wins over that sentence. `state` is the contrast line under the field, its words
- * and a mark (a check when it passes, a triangle when it does not), never colour alone; the `state` slot takes a line of the caller instead. `suggestion` offers a passing
- * color as «Usar #rrggbb», which writes it and gives the focus back to the field. Inheritance («Personalizar», the organization's value) belongs to the page.
+ * and a mark (a green check when it passes, an amber triangle when it is below the recommended contrast: a warning, never an invalid field, ADR-0119), never colour alone;
+ * the `state` slot takes a line of the caller instead. `suggestion` offers a passing color as «Usar #rrggbb», which writes it and gives the focus back to the field.
+ * Inheritance («Personalizar», the organization's value) belongs to the page.
  */
 export interface ColorFieldState {
-  readonly kind: 'pass' | 'fail';
+  readonly kind: 'pass' | 'warn';
   readonly text: string;
 }
 
@@ -232,12 +233,12 @@ const applySuggestion = (): void => {
   color: var(--color-success-line);
 }
 
-.color-field__state--fail {
+.color-field__state--warn {
   font-weight: 600;
 }
 
-.color-field__state--fail .color-field__mark {
-  color: var(--color-error-line);
+.color-field__state--warn .color-field__mark {
+  color: var(--color-warning-line);
 }
 
 .color-field__error {

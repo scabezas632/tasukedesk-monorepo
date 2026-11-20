@@ -322,7 +322,7 @@ Set them on the element or any ancestor. They win in every theme and over the pr
 - **Product theme:** applies only to an element with no `theme` attribute.
 - **Switches and choices** (`tasu`, `seal`, `variant`, `font`): the attribute, then the product, then the default.
 
-Private `--_*` names are internal and may change. Hosts style through the twelve public properties, the attributes above and `::part`. A host that sets colours by CSS answers for their contrast; the API validates only what the panel saves.
+Private `--_*` names are internal and may change. Hosts style through the twelve public properties, the attributes above and `::part`. A host that sets colours by CSS answers for their contrast; the API measures only what the panel saves, and warns without refusing (ADR-0119).
 
 ### Appearance fetch and cache
 
@@ -432,7 +432,7 @@ Methods: `TasukeLauncher.show()` / `hide()`, `TasukeMyTickets.reload()`, `Tasuke
 - Every input is 16 px. The pill's count is `aria-hidden`; the accessible name says it in words.
 - The seal, icons, Tasu, the Tasuke mark and a nameless logo are decorative and hidden. Words carry every state, the waiting status included.
 - Under `prefers-reduced-motion: reduce`, every transition and animation is off, the skeleton included.
-- Contrast: muted text is 6.6:1 on white. The default edge is 3.5:1. The API validates the product's resolved pairs at save time, in both themes: ink on surface, ink on accent, header ink on header, ink on the status tint (4.5:1) and edge on surface (3:1). `themes.spec.ts` checks the defaults and `test/layout.spec.ts` the rendered text.
+- Contrast: muted text is 6.6:1 on white. The default edge is 3.5:1. The API measures the product's resolved pairs on every read and save, in both themes: ink on surface, ink on accent, accent on surface, header ink on header, ink on the status tint, ink on the customer's tinted cards (4.5:1) and edge on surface (3:1). A pair below its threshold is a warning the panel shows beside the colour, never a refusal (ADR-0119): a brand may keep colours below it. `themes.spec.ts` checks the defaults and `test/layout.spec.ts` the rendered text.
 - Reflow at 320 px and at 200 % text, in both variants.
 
 ## Do's and Don'ts

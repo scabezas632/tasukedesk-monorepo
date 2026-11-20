@@ -347,8 +347,6 @@
     "INVALID_WIDGET_LOGO_IMAGE": "No pudimos leer esa imagen. Prueba con otro archivo PNG, WebP o JPEG.",
     "WIDGET_LOGO_NOT_FOUND": "Ese logotipo ya no está. Recarga la página.",
     "LENGTH_REQUIRED": "No se pudo enviar el archivo. Inténtalo de nuevo.",
-    "WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT": "Algunos colores no tienen contraste suficiente. Corrígelos o usa el color sugerido junto a cada uno.",
-    "WIDGET_APPEARANCE_BREAKS_PRODUCTS": "Este cambio deja sin contraste suficiente a productos que heredan estos colores. Corrige el color o personaliza esos productos primero.",
     "TICKET_NOT_MOVABLE": "Este ticket no se puede mover a otro producto ahora.",
     "TICKET_MOVE_NOT_ALLOWED": "Solo la mesa de ayuda dueña del ticket puede moverlo a otro producto.",
     "TOPIC_HAS_TICKETS": "Hay tickets con ese tema: no se puede eliminar. Archívalo para dejar de ofrecerlo.",
@@ -3245,17 +3243,19 @@
         },
         "pass": "Cumple el contraste",
         "pending": "Se comprueba al guardar.",
-        "fail": "{ratio}:1, necesita {required}:1",
-        "refused": "No tiene contraste suficiente: {pairs}.",
+        "fail": "{ratio}:1, se recomienda {required}:1.",
+        "warning": "No llega al contraste recomendado: {pairs}.",
+        "warnings": "Algunos colores no llegan al contraste recomendado, y el widget puede leerse con dificultad. Se guardan igual; junto a cada uno está el color sugerido.",
         "pair": {
           "ink/surface": "la tinta sobre la superficie",
           "accentInk/accent": "la tinta sobre el acento",
           "accent/surface": "el acento sobre la superficie",
           "headerInk/headerBackground": "la tinta del encabezado sobre su fondo",
           "ink/statusTint": "la tinta sobre el tinte de estado",
+          "ink/customerTint": "el texto sobre los mensajes del cliente",
           "edge/surface": "el borde sobre la superficie"
         },
-        "recheck": "Al guardar se vuelven a comprobar todos los pares: el acento también pinta el encabezado y el tinte de estado."
+        "recheck": "Al guardar se vuelven a comprobar todos los pares: el acento también pinta el encabezado, el tinte de estado y los mensajes del cliente."
       },
       "shape": {
         "title": "Forma y texto",
@@ -3332,7 +3332,8 @@
       "title": "Apariencia del widget",
       "description": "La apariencia que heredan todos los productos. Cada producto puede personalizar lo suyo en Canales › Widget.",
       "previewName": "Tu producto",
-      "breaks": {
+      "productWarnings": {
+        "text": "Estos productos heredan esta apariencia y no llegan al contraste recomendado. Se guardó igual; revisa sus colores en su página Widget:",
         "pair": "{pair} en el tema {theme}"
       }
     }
@@ -4139,7 +4140,7 @@
       "maxReached": "Con el máximo elegido",
       "linkForm": "Enlace con forma de botón: una navegación completa",
       "passes": "Cumple el contraste",
-      "withSuggestion": "Sin contraste, con una sugerencia",
+      "withSuggestion": "Bajo el contraste recomendado, con una sugerencia",
       "switchOn": "Encendido",
       "switchOff": "Apagado"
     },
@@ -4180,7 +4181,7 @@
       "hint": "El color de los botones y enlaces del widget.",
       "edgeLabel": "Borde",
       "pass": "Cumple 4,5:1",
-      "fail": "1,6:1, necesita 3:1",
+      "warn": "1,6:1, se recomienda 3:1.",
       "error": "El borde no se distingue de la superficie."
     },
     "switch": {

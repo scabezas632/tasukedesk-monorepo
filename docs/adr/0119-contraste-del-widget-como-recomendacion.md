@@ -1,7 +1,7 @@
 # ADR-0119: Contraste del widget como recomendación
 
 - Estado: Aceptada (2026-11-20)
-- Implementación: Parcial (falta el panel: mostrar los avisos junto a cada color y dejar de leer los dos problemas 422)
+- Implementación: Completa
 - Decisiones del dueño del producto: 2026-11-20. Decidió que el contraste de los colores del widget sea una recomendación y
   no una regla que impida guardar: una empresa puede mantener los colores de su marca aunque no lleguen al umbral. Decidió
   también que el panel guarde y avise, sin un paso de confirmación.

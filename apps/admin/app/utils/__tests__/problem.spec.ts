@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import en from '../../../i18n/locales/en.json';
 import es from '../../../i18n/locales/es.json';
 import { problemOpenDependencies } from '../problem';
-import { problemCode, problemContrastBreaks, problemContrastViolations, problemField, problemMessageKey, problemReason } from '../problem';
+import { problemCode, problemField, problemMessageKey, problemReason } from '../problem';
 
 const catalog = new Set(['errors.TICKET_NOT_FOUND', 'errors.UNKNOWN', 'errors.VALIDATION_FAILED']);
 const has = (key: string): boolean => catalog.has(key);
@@ -80,62 +80,6 @@ describe('problemField', () => {
     expect(problemField({ data: { data: { code: 'X' } } })).toBeUndefined();
     expect(problemField({ data: { data: { field: '/title' } } })).toBeUndefined();
     expect(problemField(new Error('offline'))).toBeUndefined();
-  });
-});
-
-describe('the contrast refusals of a failed call (ADR-0107 §20, §22)', () => {
-  const violation = { theme: 'light', pair: 'edge/surface', ratio: 1.6, required: 3, field: 'colors.light.edge', suggestion: '#8d95a8' };
-
-  it('reads the violations of WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT, where the code is read', () => {
-    expect(problemContrastViolations({ data: { data: { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [violation] } } })).toEqual([violation]);
-    expect(problemContrastViolations({ data: { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [violation] } })).toEqual([violation]);
-  });
-
-  it('reads the products of WIDGET_APPEARANCE_BREAKS_PRODUCTS', () => {
-    const products = [{ productId: 'p-1', productName: 'Billing', violations: [violation] }];
-    expect(problemContrastBreaks({ data: { data: { code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products } } })).toEqual(products);
-  });
-
-  it.each([
-    ['another code', { code: 'VALIDATION_FAILED', violations: [violation] }],
-    ['no list', { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT' }],
-    ['a value that is not a list', { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: { 0: violation } }],
-  ])('reads no violations for %s', (_label, problem) => {
-    expect(problemContrastViolations({ data: { data: problem } })).toBeUndefined();
-  });
-
-  it.each([
-    ['a suggestion that is not a colour', { ...violation, suggestion: 'red;background:url(x)' }],
-    ['a field outside the colours', { ...violation, field: 'radius' }],
-    ['a field of the other theme', { ...violation, field: 'colors.dark.edge' }],
-    ['a theme it does not know', { ...violation, theme: 'sepia', field: 'colors.sepia.edge' }],
-    ['something that is not an object', 'edge/surface'],
-  ])('drops %s and keeps the valid violations beside it', (_label, invalid) => {
-    const dark = { ...violation, theme: 'dark', field: 'colors.dark.ink', pair: 'ink/surface' };
-    expect(problemContrastViolations({ data: { data: { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [violation, invalid, dark] } } })).toEqual([violation, dark]);
-  });
-
-  it('reads an empty list when none of the violations can be read: the save was still refused', () => {
-    expect(problemContrastViolations({ data: { data: { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [] } } })).toEqual([]);
-  });
-
-  it('keeps each product named in full with the violations it can read, and drops a malformed one', () => {
-    const products = [
-      { productId: 'p-1', violations: [violation] },
-      { productId: 'p-2', productName: 'Billing', violations: [violation, { ...violation, field: 'colors.dark.edge' }] },
-      { productId: 'p-3', productName: 'Ops', violations: 'x' },
-      { productId: 'p-4', productName: 'Sales', violations: [{ ...violation, suggestion: 'red' }] },
-    ];
-    expect(problemContrastBreaks({ data: { data: { code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products } } })).toEqual([
-      { productId: 'p-2', productName: 'Billing', violations: [violation] },
-      { productId: 'p-4', productName: 'Sales', violations: [] },
-    ]);
-  });
-
-  it('reads no products for another error, or when they are not a list', () => {
-    expect(problemContrastBreaks({ data: { data: { code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products: 'p-1' } } })).toBeUndefined();
-    expect(problemContrastBreaks({ data: { data: { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', products: [] } } })).toBeUndefined();
-    expect(problemContrastBreaks(new Error('offline'))).toBeUndefined();
   });
 });
 

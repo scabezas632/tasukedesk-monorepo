@@ -8,7 +8,7 @@ import { PANEL_SETUP_TIMEOUT_MS, panelTestEnv } from './support/panel-env';
 
 /**
  * The routes of the product «Widget» page (ADR-0107 §17, §21) as a browser meets them: the built Nuxt server against a stand-in for the API. They check the SHAPE
- * of a request, ask the API through the SDK as the agent and forward the answer or the Problem Details; who may change what, and the contrast, are the API's.
+ * of a request, ask the API through the SDK as the agent and forward the answer or the Problem Details; who may change what, and the contrast warnings, are the API's.
  */
 const api = await startFakeApi();
 afterAll(() => api.close());
@@ -32,6 +32,7 @@ const VIEW = {
   options: { radius: 4 },
   organization: {},
   resolved: { colors: { light: COLORS, dark: COLORS }, radius: 4, font: 'brand', variant: 'case', tasu: true, seal: true, theme: 'light', logo: { light: null, dark: null } },
+  contrastWarnings: [],
 };
 /** A few bytes that are not valid UTF-8, so a body decoded as text would not come back intact. */
 const WEBP = Buffer.from([0x52, 0x49, 0x46, 0x46, 0xff, 0xfe, 0x00, 0x80, 0x57, 0x45, 0x42, 0x50]);
@@ -74,19 +75,15 @@ describe('the widget appearance of a product', () => {
     expect(callTo('PUT', UPSTREAM)?.body).toEqual(body);
   });
 
-  it('forwards a contrast refusal with its violations, which the page puts beside each colour', async () => {
-    const violations = [{ theme: 'light', pair: 'accent/surface', ratio: 1, required: 4.5, field: 'colors.light.accent', suggestion: '#1e3a8a' }];
-    api.stub('PUT', UPSTREAM, { status: 422, code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', members: { violations } });
-    const refused = await mutate(jar, 'PUT', ROUTE, { colors: { light: { accent: '#ffffff' } } });
-    expect(refused.status).toBe(422);
-    expect(await refused.json()).toMatchObject({ data: { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations } });
+  it('answers a save below the recommended contrast with the view and its warnings, which the page puts beside each colour (ADR-0119)', async () => {
+    const contrastWarnings = [{ theme: 'light', pair: 'accent/surface', ratio: 1, required: 4.5, field: 'colors.light.accent', suggestion: '#1e3a8a' }];
+    api.stub('PUT', UPSTREAM, { status: 200, body: { ...VIEW, contrastWarnings } });
+    const saved = await mutate(jar, 'PUT', ROUTE, { colors: { light: { accent: '#ffffff' } } });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({ ...VIEW, contrastWarnings });
   });
 
-  it('forwards the products a refusal names, and the pointers of a validation refusal', async () => {
-    const products = [{ productId: PRODUCT, productName: 'Billing', violations: [{ theme: 'dark', pair: 'ink/surface', ratio: 1.2, required: 4.5, field: 'colors.dark.ink', suggestion: '#e8eaf4' }] }];
-    api.stub('PUT', UPSTREAM, { status: 422, code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', members: { products } });
-    expect(await (await mutate(jar, 'PUT', ROUTE, { radius: 2 })).json()).toMatchObject({ data: { code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products } });
-
+  it('forwards the pointers of a validation refusal', async () => {
     const errors = [{ pointer: '#/colors/light/edge', detail: 'Invalid', code: 'invalid_format' }];
     api.stub('PUT', UPSTREAM, { status: 422, code: 'VALIDATION_FAILED', members: { errors } });
     expect(await (await mutate(jar, 'PUT', ROUTE, { radius: 2 })).json()).toMatchObject({ data: { code: 'VALIDATION_FAILED', errors: [{ pointer: '#/colors/light/edge', code: 'invalid_format' }] } });
@@ -195,7 +192,7 @@ describe('the logos of a product widget', () => {
 /** ADR-0107 §22: the organization's own appearance, which every product inherits. Its view has no level above it: `{ options, resolved }`. */
 const ORG_UPSTREAM = '/v1/installation/widget-appearance';
 const ORG_ROUTE = '/api/installation/widget-appearance';
-const ORG_VIEW = { options: VIEW.options, resolved: VIEW.resolved };
+const ORG_VIEW = { options: VIEW.options, resolved: VIEW.resolved, contrastWarnings: [], productContrastWarnings: [] };
 const orgCalls = () => api.calls.filter((call) => call.path.startsWith(ORG_UPSTREAM));
 
 function orgUpload(theme: string, bytes: Uint8Array, filename = 'logo.png'): Promise<Response> {
@@ -222,12 +219,12 @@ describe('the widget appearance of the organization', () => {
     expect(callTo('PUT', ORG_UPSTREAM)?.body).toEqual(body);
   });
 
-  it('forwards a refusal that names the products the change would break, each with its name and violations', async () => {
-    const products = [{ productId: PRODUCT, productName: 'Billing', violations: [{ theme: 'dark', pair: 'accent/surface', ratio: 3.68, required: 4.5, field: 'colors.dark.accent', suggestion: '#a5b0e6' }] }];
-    api.stub('PUT', ORG_UPSTREAM, { status: 422, code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', members: { products } });
-    const refused = await mutate(jar, 'PUT', ORG_ROUTE, { colors: { dark: { accent: '#7c88c8' } } });
-    expect(refused.status).toBe(422);
-    expect(await refused.json()).toMatchObject({ data: { code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products } });
+  it('answers a save that leaves inheriting products below the recommended contrast with the view, those products listed (ADR-0119)', async () => {
+    const productContrastWarnings = [{ productId: PRODUCT, productName: 'Billing', contrastWarnings: [{ theme: 'dark', pair: 'accent/surface', ratio: 3.68, required: 4.5, field: 'colors.dark.accent', suggestion: '#a5b0e6' }] }];
+    api.stub('PUT', ORG_UPSTREAM, { status: 200, body: { ...ORG_VIEW, productContrastWarnings } });
+    const saved = await mutate(jar, 'PUT', ORG_ROUTE, { colors: { dark: { accent: '#7c88c8' } } });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({ ...ORG_VIEW, productContrastWarnings });
   });
 
   it('refuses options of the wrong shape, a logo among them, without asking the API', async () => {

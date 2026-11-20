@@ -38,7 +38,7 @@ export interface FakeApi {
 
 /**
  * A stubbed answer; `field` and `reason` are the structured members of a field-scoped refusal (ADR-0014), and `members` any other extension member of a refusal
- * (the `violations` or `products` of a widget contrast refusal, ADR-0107 §20, §22; the `errors` of a VALIDATION_FAILED). `headers` go with a problem, a `contentType`
+ * (the `openDependencies` of a TICKET_HAS_OPEN_DEPENDENCIES; the `errors` of a VALIDATION_FAILED). `headers` go with a problem, a `contentType`
  * answer or one without a body (a `304`); `drop` closes the connection without answering (an API that cannot be reached); `stallBodyMs` sends the head and half of a
  * `contentType` body, then waits that long before the rest (an API that stalls in the middle of its answer).
  */

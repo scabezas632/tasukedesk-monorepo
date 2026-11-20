@@ -12,14 +12,17 @@ import { toasts } from '../../utils/toasts';
 import OrganizationWidgetPage from '../platform/widget-appearance.vue';
 
 /**
- * Organización › Productos › «Apariencia del widget» outside Nuxt (ADR-0107 §22): the organization's own options over the Tasuke defaults, the save, the refusal
- * that lists the products a change would break, and the logos. It is the product «Widget» page's panel, read through the organization's view.
+ * Organización › Productos › «Apariencia del widget» outside Nuxt (ADR-0107 §22, ADR-0119): the organization's own options over the Tasuke defaults, the save, the
+ * warning that lists the inheriting products below the recommended contrast, and the logos. It is the product «Widget» page's panel, read through the organization's view.
  */
 const ROUTE = '/api/installation/widget-appearance';
 const t = (key: string, values: Record<string, unknown> = {}): string => i18n.global.t(key, values);
 
-function viewOf(options: OrganizationWidgetAppearance['options']): OrganizationWidgetAppearance {
-  return { options, resolved: resolveWidgetAppearance({ product: options, organization: {} }) };
+function viewOf(
+  options: OrganizationWidgetAppearance['options'],
+  warnings: Partial<Pick<OrganizationWidgetAppearance, 'contrastWarnings' | 'productContrastWarnings'>> = {},
+): OrganizationWidgetAppearance {
+  return { options, resolved: resolveWidgetAppearance({ product: options, organization: {} }), contrastWarnings: [], productContrastWarnings: [], ...warnings };
 }
 
 const INITIAL = viewOf({ radius: 6, logo: { light: 'org-light' } });
@@ -158,49 +161,63 @@ describe('the «Apariencia del widget» page of the organization', () => {
     wrapper.unmount();
   });
 
-  it('lists every product the change would break, by name with its failing pairs and a link to its Widget page, and saves nothing', async () => {
-    const products = [
-      { productId: 'p-1', productName: 'Billing', violations: [{ theme: 'dark', pair: 'accent/surface', ratio: 3.68, required: 4.5, field: 'colors.dark.accent', suggestion: '#a5b0e6' }] },
+  it('saves a change that leaves inheriting products below the recommended contrast, and lists each by name with its pairs and a link to its Widget page (ADR-0119)', async () => {
+    const productContrastWarnings = [
+      { productId: 'p-1', productName: 'Billing', contrastWarnings: [{ theme: 'dark', pair: 'accent/surface', ratio: 3.68, required: 4.5, field: 'colors.dark.accent', suggestion: '#a5b0e6' }] },
       {
         productId: 'p 2',
         productName: 'Onboarding',
-        violations: [
+        contrastWarnings: [
           { theme: 'light', pair: 'ink/surface', ratio: 2, required: 4.5, field: 'colors.light.ink', suggestion: '#595959' },
-          { theme: 'light', pair: 'edge/surface', ratio: 1.5, required: 3, field: 'colors.light.edge', suggestion: '#949494' },
+          { theme: 'light', pair: 'ink/customerTint', ratio: 3.1, required: 4.5, field: 'colors.light.ink', suggestion: '#303030' },
         ],
       },
-    ];
-    answer = (url, options) => (url === ROUTE && options.method === 'PUT' ? problem(422, { code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products }) : undefined);
+    ] as const;
+    const saved = viewOf({ radius: 8, logo: { light: 'org-light' } }, { productContrastWarnings: productContrastWarnings.map((entry) => ({ ...entry, contrastWarnings: [...entry.contrastWarnings] })) });
+    answer = (url, options) => (url === ROUTE && options.method === 'PUT' ? saved : undefined);
     const wrapper = await mountPage();
+    expect(wrapper.find('[data-part="product-warnings"]').exists()).toBe(false);
     await option(wrapper, 'radius').get('input').setValue('8');
     saveButton().click();
     await flushPromises();
 
-    const notice = wrapper.get('[data-part="widget-refusal"]');
-    expect(notice.text()).toContain(t('errors.WIDGET_APPEARANCE_BREAKS_PRODUCTS'));
-    const rows = notice.findAll('[data-part="broken-product"]');
+    expect(putCalls()).toHaveLength(1);
+    expect(toasts.value.map((toast) => toast.message)).toContain(t('config.widget.saved'));
+    expect(saveButton().disabled).toBe(true);
+    expect(wrapper.find('[data-part="widget-refusal"]').exists()).toBe(false);
+    const notice = wrapper.get('[data-part="product-warnings"]');
+    expect(notice.classes()).toContain('notice--warning');
+    expect(notice.text()).toContain(t('config.orgWidget.productWarnings.text'));
+    const rows = notice.findAll('[data-part="product-warning"]');
     expect(rows).toHaveLength(2);
     expect(rows[0]?.get('a').text()).toBe('Billing');
     expect(rows[0]?.get('a').attributes('href')).toBe('/product/widget?product=p-1');
-    expect(rows[0]?.text()).toContain(t('config.orgWidget.breaks.pair', { pair: t('config.widget.colors.pair.accent/surface'), theme: t('config.widget.colors.dark').toLowerCase() }));
+    expect(rows[0]?.text()).toContain(t('config.orgWidget.productWarnings.pair', { pair: t('config.widget.colors.pair.accent/surface'), theme: t('config.widget.colors.dark').toLowerCase() }));
     expect(rows[1]?.get('a').attributes('href')).toBe('/product/widget?product=p%202');
     expect(rows[1]?.text()).toContain(t('config.widget.colors.pair.ink/surface'));
-    expect(rows[1]?.text()).toContain(t('config.widget.colors.pair.edge/surface'));
-    expect(saveButton().disabled).toBe(false); // nothing was saved: the change is still the admin's to fix
-    expect(toasts.value).toHaveLength(0);
+    expect(rows[1]?.text()).toContain(t('config.widget.colors.pair.ink/customerTint'));
     wrapper.unmount();
   });
 
-  it('puts its own contrast refusal beside the colour, as the product page does', async () => {
-    const violations = [{ theme: 'light', pair: 'accent/surface', ratio: 1.1, required: 4.5, field: 'colors.light.accent', suggestion: '#1e3a8a' }];
-    answer = (url, options) => (url === ROUTE && options.method === 'PUT' ? problem(422, { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations }) : undefined);
+  it('lists the inheriting products below the recommended contrast as soon as the page loads', async () => {
+    view = viewOf({ radius: 6 }, { productContrastWarnings: [{ productId: 'p-1', productName: 'Billing', contrastWarnings: [{ theme: 'dark', pair: 'accent/surface', ratio: 3.68, required: 4.5, field: 'colors.dark.accent', suggestion: '#a5b0e6' }] }] });
+    const wrapper = await mountPage();
+    expect(wrapper.get('[data-part="product-warnings"]').findAll('[data-part="product-warning"]')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('puts its own contrast warning beside the colour, as the product page does, and lists no product for it', async () => {
+    const contrastWarnings = [{ theme: 'light', pair: 'accent/surface', ratio: 1.1, required: 4.5, field: 'colors.light.accent', suggestion: '#1e3a8a' }] as const;
+    const saved = viewOf({ radius: 6, logo: { light: 'org-light' }, colors: { light: { accent: '#f4f4f4' } } }, { contrastWarnings: [...contrastWarnings] });
+    answer = (url, options) => (url === ROUTE && options.method === 'PUT' ? saved : undefined);
     const wrapper = await mountPage();
     await option(wrapper, 'colors.light.accent').get('[data-part="customize"]').trigger('click');
     await option(wrapper, 'colors.light.accent').get('input[data-part="color-text"]').setValue('#f4f4f4');
     saveButton().click();
     await flushPromises();
 
-    expect(wrapper.find('[data-part="broken-product"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="product-warnings"]').exists()).toBe(false);
+    expect(option(wrapper, 'colors.light.accent').get('[data-part="state"]').attributes('data-state')).toBe('warn');
     expect(option(wrapper, 'colors.light.accent').text()).toContain(t('config.widget.colors.pair.accent/surface'));
     expect(option(wrapper, 'colors.light.accent').find('[data-part="suggest"]').exists()).toBe(true);
     wrapper.unmount();

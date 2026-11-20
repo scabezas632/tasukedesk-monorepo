@@ -11,8 +11,8 @@ import type { WidgetAppearanceView } from '../../utils/widget-appearance';
 /**
  * ADR-0107 §22: Organización › Productos › «Apariencia del widget», the appearance every product inherits option by option. Its administrator (TENANT_ADMIN, the
  * platform mark) edits it in single and hosted mode alike; nothing is asked of the API for anyone else, and the API still decides every read and write. It is the
- * product «Widget» page's panel over the organization's view, which has nothing above it but the Tasuke defaults; a change that would leave a product that
- * inherits it without contrast is refused with those products listed.
+ * product «Widget» page's panel over the organization's view, which has nothing above it but the Tasuke defaults; a change that leaves a product that inherits
+ * it below the recommended contrast is saved, and those products are listed in a warning (ADR-0119).
  */
 const { t } = useI18n();
 const api = useApi();

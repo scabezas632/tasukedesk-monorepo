@@ -28,7 +28,7 @@ const group = {
   createdAt: '2026-11-17T10:00:00Z',
   updatedAt: '2026-11-17T10:00:00Z',
 };
-const appearance = { options: {}, organization: {}, resolved: resolveWidgetAppearance({ product: {}, organization: {} }) };
+const appearance = { options: {}, organization: {}, resolved: resolveWidgetAppearance({ product: {}, organization: {} }), contrastWarnings: [] };
 
 let answers: Record<string, (options?: { method?: string }) => Promise<unknown>>;
 let api: ReturnType<typeof vi.fn>;
@@ -226,7 +226,7 @@ describe('the «Apariencia del widget» tab', () => {
   });
 
   it('removes the group\'s own logo through the DELETE of its BFF route', async () => {
-    const own = { options: { logo: { light: 'own' } }, organization: {}, resolved: resolveWidgetAppearance({ product: { logo: { light: 'own' } }, organization: {} }) };
+    const own = { options: { logo: { light: 'own' } }, organization: {}, resolved: resolveWidgetAppearance({ product: { logo: { light: 'own' } }, organization: {} }), contrastWarnings: [] };
     answers[`/api/product-groups/${GROUP}/widget-appearance`] = () => Promise.resolve(own);
     const wrapper = mountPage(AppearanceTab);
     await flushPromises();
