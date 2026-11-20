@@ -194,3 +194,48 @@ test.describe('custom fields', () => {
     expect(sent).toEqual([expect.objectContaining({ customFields: { projectId: 'Obra Las Condes', platform: 'app', appVersion: '2.3.1' } })]);
   });
 });
+
+// ADR-0118 §7-§8: the host page preselects fields and gives the product's context, on the launcher. The fake serves this customer's form, with the projects of
+// a HOST field signed in the demo token (DEMO_PROJECTS); the request goes to the fake, which checks the context's shape as the contracts do.
+test.describe('values and context the host page gives', () => {
+  const field = { help: null, options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, condition: null };
+  const form = {
+    fields: [
+      { ...field, id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f11', key: 'projectId', label: 'Obra', type: 'SELECT', fill: 'SUGGESTED', source: 'HOST' },
+      { ...field, id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f12', key: 'module', label: 'Módulo', type: 'TEXT', fill: 'SUGGESTED', source: 'STATIC' },
+      { ...field, id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f13', key: 'platform', label: 'Plataforma', type: 'SELECT', fill: 'MANUAL', source: 'STATIC', options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }] },
+    ],
+    topics: [],
+  };
+
+  test('preselects the fields the page names, which the customer may change, and sends the page context with the request @critical', async ({ host }) => {
+    await host.control('/form', { customer: host.customer, form });
+    const sent: unknown[] = [];
+    await host.page.route('**/v1/tickets', async (route) => {
+      if (route.request().method() === 'POST') sent.push(route.request().postDataJSON());
+      await route.fallback();
+    });
+    await host.open();
+    await host.launcher.evaluate((launcher) => {
+      launcher.setAttribute('field-values', JSON.stringify({ projectId: 'prj_123', module: 'Planos', platform: 'desktop', nickname: 'Ana' }));
+      (launcher as HTMLElement & { setContext(values: Record<string, unknown>): void }).setContext({ appVersion: '4.2.1', environment: 'production' });
+    });
+    await openForm(host);
+    const { panel } = host;
+    const project = panel.getByLabel(`Obra ${copy('newTicket.optional')}`);
+    await expect(project).toHaveValue('prj_123');
+    await expect(project.locator('option')).toHaveText([copy('customFields.chooseOption'), 'Obra Las Condes', 'Edificio Ñuñoa']);
+    await expect(panel.getByLabel(`Módulo ${copy('newTicket.optional')}`)).toHaveValue('Planos');
+    await expect(panel.getByLabel(`Plataforma ${copy('newTicket.optional')}`)).toHaveValue(''); // not an option: ignored
+    await expect(panel.locator('tasuke-new-ticket')).not.toContainText('production'); // the context is never shown
+
+    await host.launcher.evaluate((launcher) => (launcher as HTMLElement & { setFieldValues(values: Record<string, unknown>): void }).setFieldValues({ projectId: 'prj_456', module: 'Planos' }));
+    await expect(project).toHaveValue('prj_456');
+    await panel.getByLabel(`Módulo ${copy('newTicket.optional')}`).fill('Libro de obra');
+    await panel.getByLabel(copy('newTicket.message')).fill('No sincroniza la obra.');
+    await panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+
+    await expect(panel.locator('[part~="sent"]')).toBeVisible();
+    expect(sent).toEqual([expect.objectContaining({ customFields: { projectId: 'prj_456', module: 'Libro de obra' }, context: { appVersion: '4.2.1', environment: 'production' } })]);
+  });
+});

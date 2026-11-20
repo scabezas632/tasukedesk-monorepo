@@ -45,6 +45,8 @@ export interface OpenTicketInput {
   readonly systemContext?: SystemContextRequest | undefined;
   /** The custom field values of the form (ADR-0118 §3), by key: only the fields shown for the chosen topic, and only the ones the customer filled. */
   readonly customFields?: Readonly<Record<string, string | number | boolean>> | undefined;
+  /** The product's context the page gave (ADR-0118 §8), by the key of a PAGE `CONTEXT` field; the API keeps only what is declared. */
+  readonly context?: Readonly<Record<string, string | number>> | undefined;
 }
 
 /** How much of a file went out, from 0 to 1. */
@@ -139,6 +141,7 @@ export class WidgetApi {
         ...(input.attachmentIds === undefined || input.attachmentIds.length === 0 ? {} : { attachmentIds: [...input.attachmentIds] }),
         ...(input.systemContext === undefined ? {} : { systemContext: input.systemContext }),
         ...(input.customFields === undefined || Object.keys(input.customFields).length === 0 ? {} : { customFields: { ...input.customFields } }),
+        ...(input.context === undefined || Object.keys(input.context).length === 0 ? {} : { context: { ...input.context } }),
       }),
     );
     this.forgetFirstPage();

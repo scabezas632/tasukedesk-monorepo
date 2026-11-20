@@ -3,7 +3,7 @@ import { createClient, TasukeApiError } from '@tasuke/sdk';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { WidgetApi } from '../../src/api/widget-api.ts';
 import { startDevServer } from '../dev-server.ts';
-import { DEMO_ALIASES } from '../demo-seed.ts';
+import { DEMO_ALIASES, DEMO_PROJECTS } from '../demo-seed.ts';
 import { DEFAULT_APPEARANCE, GROUP_NAME } from '../fake-api.ts';
 import type { DevServer } from '../dev-server.ts';
 
@@ -120,6 +120,23 @@ describe('the fake customer API', () => {
     expect(error).toBeInstanceOf(TasukeApiError);
     expect(error).toMatchObject({ status: 422, code: 'VALIDATION_FAILED', errors: [{ pointer: '#/subject' }] });
     expect(JSON.stringify(error)).not.toContain('aaaa');
+  });
+
+  // ADR-0118 §7: the form a test gives a customer, with the options of a HOST field read from the customer's token, as the real API answers `GET /v1/me/form`.
+  it("answers the customer's form, with a HOST field's options from the token, and an empty form by default", async () => {
+    expect(await apiAs('ana').customerForm()).toEqual({ fields: [], topics: [] });
+    const host = { id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f01', key: 'projectId', label: 'Obra', help: null, type: 'SELECT', fill: 'SUGGESTED', source: 'HOST', options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, condition: null };
+    const unsigned = { ...host, id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f02', key: 'contractId', label: 'Contrato' };
+    expect((await control('/form', { customer: 'ana', form: { fields: [host, unsigned], topics: [] } })).status).toBe(204);
+    const form = await apiAs('ana').customerForm();
+    expect(form.fields.map((field) => [field.key, field.options])).toEqual([['projectId', DEMO_PROJECTS]]); // the token signs no contracts: left out
+    expect(await apiAs('bruno').customerForm()).toEqual({ fields: [], topics: [] });
+  });
+
+  // ADR-0118 §8: the product's context travels as the contracts bound it; a malformed one is refused like the real API refuses it.
+  it('takes the context of a new request, and refuses one the contract does not take', async () => {
+    await expect(apiAs('ana').openTicket({ body: 'Hola', context: { appVersion: '4.2.1', build: 42 } })).resolves.toMatchObject({ number: expect.any(String) });
+    await expect(apiAs('ana').openTicket({ body: 'Hola', context: { nested: { a: 1 } } as never })).rejects.toMatchObject({ status: 422, errors: [{ pointer: '#/context' }] });
   });
 
   it('refuses a token for another product', async () => {

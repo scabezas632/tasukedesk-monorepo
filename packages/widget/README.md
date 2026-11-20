@@ -98,12 +98,15 @@ The standalone elements do not navigate by themselves: the host listens to their
 | `layout` | attribute | `home` on `<tasuke-my-tickets>`, `panel` on `<tasuke-new-ticket>` and `<tasuke-ticket-thread>`: the layouts the launcher uses. Absent: the standalone layout. |
 | `ticket-id` | attribute | `<tasuke-ticket-thread>` only: the request shown. After a reply that opened a follow-up it changes to the follow-up. |
 | `source-page` | attribute | `<tasuke-new-ticket>` and `<tasuke-launcher>` only: the page a new request says it was opened from, in place of the real one; see [System context](#system-context). |
+| `field-values` | attribute (JSON object) | `<tasuke-new-ticket>` and `<tasuke-launcher>` only: values that preselect custom fields, by key; see [Values and context from the page](#values-and-context-from-the-page). |
+| `context` | attribute (JSON object) | `<tasuke-new-ticket>` and `<tasuke-launcher>` only: the product's context sent with a new request, by key; see [Values and context from the page](#values-and-context-from-the-page). |
 
 An attribute the host sets wins over the product's appearance. The launcher passes its attributes to the views it renders.
 
 Methods: `TasukeMyTickets.reload()` loads the list again; `TasukeNewTicket.focus()` focuses the first field;
 `TasukeLauncher.show()` / `hide()` open and close the panel; `TasukeTicketThread.closeReply()` leaves the reply view and keeps
-the draft.
+the draft; `setFieldValues(values)` and `setContext(values)` on `<tasuke-new-ticket>` and `<tasuke-launcher>` replace what
+`field-values` and `context` gave.
 
 ### System context
 
@@ -139,6 +142,29 @@ for them.
 - **Errors:** the API checks everything again. A 422 `CUSTOM_FIELD_NOT_AVAILABLE` or `CUSTOM_FIELD_INVALID` names each refused key in
   `customFieldErrors`, and the widget puts the message beside that field (or above the form when the field is no longer shown).
 - Events carry no values (ids only), and in this phase the values reach no integration.
+
+### Values and context from the page
+
+ADR-0118 §7-§8. Both are unsigned: they are suggestions and diagnostics, never authorization. Invalid JSON, or anything but an object,
+is ignored silently, and no value is ever logged.
+
+```html
+<tasuke-launcher product-key="..." field-values='{"projectId":"prj_123"}' context='{"appVersion":"4.2.1"}'></tasuke-launcher>
+<script>
+  // A single-page application, when the project or the route changes:
+  const launcher = document.querySelector('tasuke-launcher');
+  launcher.setFieldValues({ projectId: 'prj_456' });
+  launcher.setContext({ appVersion: '4.2.1', module: 'planos' });
+</script>
+```
+
+- **`field-values` / `setFieldValues`:** preselect the MANUAL and SUGGESTED fields of the form, when the form shows them (on load, or
+  when a topic or a value shows the field). The customer sees the value and may change it; a field the customer changed keeps the
+  customer's value. Unknown keys, `CONTEXT` fields and values the field does not take (for a HOST field, one not among the options of
+  the customer's token) are ignored.
+- **`context` / `setContext`:** never shown to the customer; sent as `context` of the new request, read when the customer sends. The API
+  keeps only the keys of declared `CONTEXT` fields with `trust: PAGE`. The widget sends up to 20 keys, each a text of up to 200
+  characters or a finite number, and drops the rest.
 
 ### Events
 

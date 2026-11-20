@@ -11,6 +11,8 @@ import { theme } from '../theme/theme.js';
 import { AttachmentDraft, attachmentStyles, renderAttachmentPicker } from './attachment-draft.js';
 import { customFieldStyles, problemKeyOf, renderCustomField, valueOf } from './custom-field-control.js';
 import type { FieldInput } from './custom-field-control.js';
+import { contextOf, hostValuesAttribute, hostValuesOf, suggestedInputOf } from './host-values.js';
+import type { HostValues } from './host-values.js';
 import { check } from './icons.js';
 import type { TicketSelectedDetail } from './my-tickets.js';
 import { TasukeElement } from './tasuke-element.js';
@@ -73,6 +75,7 @@ const FIELD_ERROR: Readonly<Record<Field, MessageKey>> = { subject: 'newTicket.i
  * the customer goes. Each has its visible label, its help, the mark «(obligatorio)» or «(opcional)», and its error tied to it; a CHECKBOX asks «Sí» or «No», so
  * not answering stays possible. Only the values of the fields shown are sent; a form that cannot be read shows no fields, and the API's refusals are still put
  * beside the fields they name. Parts: `custom-fields`, `custom-field`, `custom-field-<key>` and `custom-field-input`.
+ * The host may preselect fields (`field-values` or `setFieldValues`, §7) and give the product's context (`context` or `setContext`, §8): JSON objects by key.
  *
  * `layout="panel"` is the launcher's: its header names the view, so the form's heading is for assistive technology only, and the submit stays docked at the foot of
  * the panel. Files (ADR-0111 §6) are chosen under the message, uploaded one by one with their progress, and sent with the request; «Enviar consulta» waits while
@@ -246,10 +249,12 @@ export class TasukeNewTicket extends TasukeElement {
     formError: { state: true },
     sent: { state: true },
     form: { state: true },
-    fieldValues: { state: true },
+    fieldInputs: { state: true },
     fieldErrors: { state: true },
     layout: {},
     sourcePage: { attribute: 'source-page' },
+    fieldValues: { attribute: 'field-values', converter: hostValuesAttribute },
+    context: { converter: hostValuesAttribute },
   };
 
   /** `panel` inside the launcher; anything else, or nothing, is a form on the host's page. */
@@ -260,6 +265,17 @@ export class TasukeNewTicket extends TasukeElement {
    * address falls back to the real page.
    */
   declare sourcePage: string | undefined;
+  /**
+   * Values the host suggests for the form (ADR-0118 §7, attribute `field-values` as a JSON object, or `setFieldValues`), by field key. Each one preselects its
+   * field while the customer has not changed it, when the form shows it (on load, or when a topic or a value shows the field): only a MANUAL or SUGGESTED field
+   * of the form, only a value its field takes (for a HOST field, one of the options the token signed). Unknown keys and values that do not fit are ignored.
+   */
+  declare fieldValues: HostValues | undefined;
+  /**
+   * The product's context the page gives (ADR-0118 §8, attribute `context` as a JSON object, or `setContext`), by the key of a PAGE `CONTEXT` field. Never shown;
+   * sent as the request's `context`, read when the customer sends. The API keeps only what is declared.
+   */
+  declare context: HostValues | undefined;
 
   /** The active topics of the product, as the API answers them (by level and name). Empty: no topic field. */
   declare private topics: readonly CustomerTopic[];
@@ -281,7 +297,7 @@ export class TasukeNewTicket extends TasukeElement {
   /** The custom fields of the product (for a group, of the chosen alias's product) and the rules of its topics; none until read, or when it cannot be read. */
   declare private form: CustomerForm | undefined;
   /** What the customer put in each custom field, by key: kept while a field hides, never sent while hidden (ADR-0118 §4). */
-  declare private fieldValues: Readonly<Record<string, FieldInput>>;
+  declare private fieldInputs: Readonly<Record<string, FieldInput>>;
   /** Why a custom field was refused, by key, by the widget or by the API. */
   declare private fieldErrors: Readonly<Record<string, MessageKey>>;
   /** The latest read of the form: only its answer lands. */
@@ -299,7 +315,7 @@ export class TasukeNewTicket extends TasukeElement {
     this.message = '';
     this.sending = false;
     this.invalid = {};
-    this.fieldValues = {};
+    this.fieldInputs = {};
     this.fieldErrors = {};
   }
 
@@ -389,7 +405,7 @@ export class TasukeNewTicket extends TasukeElement {
   private resetFields(): void {
     this.form = undefined;
     this.formRead = undefined;
-    this.fieldValues = {};
+    this.fieldInputs = {};
     this.fieldErrors = {};
   }
 
@@ -424,7 +440,7 @@ export class TasukeNewTicket extends TasukeElement {
   private get shownFields(): ShownField[] {
     const form = this.form;
     if (form === undefined || form.fields.length === 0) return [];
-    const values = Object.fromEntries(form.fields.map((field) => [field.key, valueOf(field, this.fieldValues[field.key])]));
+    const values = Object.fromEntries(form.fields.map((field) => [field.key, valueOf(field, this.inputOf(field))]));
     const byId = new Map(form.fields.map((field) => [field.id, field]));
     return resolveCustomFieldForm({ fields: form.fields, topics: formTopicsOf(form.topics), topicId: this.formTopicId, values }).flatMap((resolved) => {
       const field = byId.get(resolved.fieldId);
@@ -432,8 +448,23 @@ export class TasukeNewTicket extends TasukeElement {
     });
   }
 
+  /** ADR-0118 §7: replaces the suggested values (see `fieldValues`); anything but a plain object clears them. */
+  setFieldValues(values: Readonly<Record<string, unknown>>): void {
+    this.fieldValues = hostValuesOf(values);
+  }
+
+  /** ADR-0118 §8: replaces the page's context (see `context`); anything but a plain object clears it. */
+  setContext(values: Readonly<Record<string, unknown>>): void {
+    this.context = hostValuesOf(values);
+  }
+
+  /** What a field's control holds: what the customer put in it, else what the host suggests for it. */
+  private inputOf(field: CustomerFormField): FieldInput | undefined {
+    return this.fieldInputs[field.key] ?? suggestedInputOf(field, this.fieldValues);
+  }
+
   private setFieldValue(key: string, input: FieldInput): void {
-    this.fieldValues = { ...this.fieldValues, [key]: input };
+    this.fieldInputs = { ...this.fieldInputs, [key]: input };
     if (this.fieldErrors[key] !== undefined) {
       const rest = { ...this.fieldErrors };
       delete rest[key];
@@ -446,7 +477,7 @@ export class TasukeNewTicket extends TasukeElement {
     const values: Record<string, string | number | boolean> = {};
     const errors: Record<string, MessageKey> = {};
     for (const { field, required } of shown) {
-      const value = valueOf(field, this.fieldValues[field.key]);
+      const value = valueOf(field, this.inputOf(field));
       if (value === undefined) {
         if (required) errors[field.key] = 'customFields.errors.REQUIRED';
         continue;
@@ -555,6 +586,7 @@ export class TasukeNewTicket extends TasukeElement {
       const attachmentIds = this.files.attachmentIds;
       const aliasId = this.aliasId;
       const systemContext = currentSystemContext(this.sourcePage); // read now, not at load: a single-page application may have moved on
+      const context = contextOf(this.context);
       const opened = await api.openTicket({
         body,
         ...(subject === '' ? {} : { subject }),
@@ -562,13 +594,14 @@ export class TasukeNewTicket extends TasukeElement {
         ...(topicId === undefined ? {} : { topicId }),
         ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
         ...(systemContext === undefined ? {} : { systemContext }),
+        ...(context === undefined ? {} : { context }),
         ...(Object.keys(fields.values).length === 0 ? {} : { customFields: fields.values }),
       });
       const path = this.pathNames;
       const topic = path.length === 0 ? undefined : path.join(' › ');
       this.sent = { ticketId: opened.id, number: opened.number, topic, subject: subject === '' ? undefined : subject, excerpt: excerptOf(body) };
       this.chooseAlias('');
-      this.fieldValues = {};
+      this.fieldInputs = {};
       this.fieldErrors = {};
       this.subject = '';
       this.message = '';
@@ -700,7 +733,7 @@ export class TasukeNewTicket extends TasukeElement {
     if (shown.length === 0) return nothing;
     return html`<section class="card custom-fields" part="custom-fields" aria-label=${this.t('customFields.title')}>
       ${shown.map(({ field, required }) =>
-        renderCustomField(this, { field, required, input: this.fieldValues[field.key], error: this.fieldErrors[field.key], idPrefix: 'cf', onInput: (input) => this.setFieldValue(field.key, input) }),
+        renderCustomField(this, { field, required, input: this.inputOf(field), error: this.fieldErrors[field.key], idPrefix: 'cf', onInput: (input) => this.setFieldValue(field.key, input) }),
       )}
     </section>`;
   }

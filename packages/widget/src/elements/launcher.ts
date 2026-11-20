@@ -2,6 +2,8 @@ import { css, html, nothing } from 'lit';
 import type { PropertyValues, TemplateResult } from 'lit';
 import { styleMap } from 'lit/directives/style-map.js';
 import { theme } from '../theme/theme.js';
+import { hostValuesAttribute, hostValuesOf } from './host-values.js';
+import type { HostValues } from './host-values.js';
 import { back, close, speech } from './icons.js';
 import type { TicketSelectedDetail } from './my-tickets.js';
 import { clampPanelSize, clearPanelSize, draggedSize, keyboardResize, panelLimits, panelSizeKey, readPanelSize, writePanelSize } from './panel-size.js';
@@ -331,10 +333,26 @@ export class TasukeLauncher extends TasukeElement {
     waiting: { state: true },
     size: { state: true },
     sourcePage: { attribute: 'source-page' },
+    fieldValues: { attribute: 'field-values', converter: hostValuesAttribute },
+    context: { converter: hostValuesAttribute },
   };
 
   /** The page a new request says it comes from (ADR-0118 §8, attribute `source-page`), passed to the form; see `TasukeNewTicket.sourcePage`. */
   declare sourcePage: string | undefined;
+  /** Values the host suggests for the form (ADR-0118 §7, attribute `field-values` or `setFieldValues`), passed to it; see `TasukeNewTicket.fieldValues`. */
+  declare fieldValues: HostValues | undefined;
+  /** The product's context the page gives (ADR-0118 §8, attribute `context` or `setContext`), passed to the form; see `TasukeNewTicket.context`. */
+  declare context: HostValues | undefined;
+
+  /** ADR-0118 §7: replaces the suggested values the form preselects; anything but a plain object clears them. */
+  setFieldValues(values: Readonly<Record<string, unknown>>): void {
+    this.fieldValues = hostValuesOf(values);
+  }
+
+  /** ADR-0118 §8: replaces the page's context the form sends; anything but a plain object clears it. */
+  setContext(values: Readonly<Record<string, unknown>>): void {
+    this.context = hostValuesOf(values);
+  }
 
   declare private open: boolean;
   /** The views exist from the first opening on, so closing the panel never drops a request in flight. */
@@ -711,6 +729,8 @@ export class TasukeLauncher extends TasukeElement {
           theme=${connection.theme}
           layout="panel"
           source-page=${this.sourcePage ?? nothing}
+          .fieldValues=${this.fieldValues}
+          .context=${this.context}
           .getToken=${this.getToken}
           @tasuke:ticket-created=${() => (this.view = { ...view, sent: true })}
           @tasuke:ticket-selected=${(event: CustomEvent<TicketSelectedDetail>) => this.go({ kind: 'thread', ticketId: event.detail.ticketId, from: view.from, replying: false }, 'back')}

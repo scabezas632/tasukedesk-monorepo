@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { exportJWK, generateKeyPair, importPKCS8, importSPKI, jwtVerify, SignJWT } from 'jose';
 import type { CryptoKey } from 'jose';
 import { FakeApi } from './fake-api.ts';
-import { DEMO_ALIASES, DEMO_TOPICS, seedDemo } from './demo-seed.ts';
+import { DEMO_ALIASES, DEMO_PROJECTS, DEMO_TOPICS, seedDemo } from './demo-seed.ts';
 
 export type DevApi = { readonly kind: 'fake'; readonly seed?: boolean } | { readonly kind: 'proxy'; readonly target: string };
 
@@ -40,6 +40,21 @@ export interface DevServer {
 }
 
 const packageRoot = fileURLToPath(new URL('../', import.meta.url));
+
+/** The options of HOST fields a token signs (`tasuke_fields`, ADR-0118 §7), by field key; what is not `{ options: [{ value, label }] }` is left out. */
+function hostOptionsOf(claim: unknown): Record<string, Array<{ value: string; label: string }>> {
+  if (typeof claim !== 'object' || claim === null) return {};
+  const options: Record<string, Array<{ value: string; label: string }>> = {};
+  for (const [key, entry] of Object.entries(claim)) {
+    const listed: unknown = (entry as { options?: unknown } | null)?.options;
+    if (!Array.isArray(listed)) continue;
+    options[key] = (listed as unknown[]).filter((option): option is { value: string; label: string } => {
+      const { value, label } = (option ?? {}) as { value?: unknown; label?: unknown };
+      return typeof value === 'string' && typeof label === 'string';
+    });
+  }
+  return options;
+}
 /** URL prefix → folder. Nothing outside these folders is ever served. */
 const STATIC: Readonly<Record<string, string>> = {
   '/dist/': resolve(packageRoot, 'dist'),
@@ -118,7 +133,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
           verify: async (token) => {
             try {
               const { payload } = await jwtVerify(token, publicKey, { issuer: issuer(), audience: 'tasuke-contact', algorithms: ['EdDSA'] });
-              return payload.sub === undefined ? undefined : { customer: payload.sub };
+              return payload.sub === undefined ? undefined : { customer: payload.sub, hostOptions: hostOptionsOf(payload['tasuke_fields']) };
             } catch {
               return undefined;
             }
@@ -138,7 +153,9 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
       // What the host product's backend does for a signed-in user (ADR-0023): a short-lived token for the audience tasuke-contact.
       const customer = url.searchParams.get('customer') ?? 'demo-customer';
       if (!CUSTOMER.test(customer)) return void response.writeHead(400).end();
-      const token = await new SignJWT({ email: `${customer}@example.test`, name: 'Cliente de demostración', company: 'Constructora Ficticia' })
+      // ADR-0118 §7: the customer's projects, the options of a HOST field keyed `projectId`.
+      const claims = { email: `${customer}@example.test`, name: 'Cliente de demostración', company: 'Constructora Ficticia', tasuke_fields: { projectId: { options: DEMO_PROJECTS } } };
+      const token = await new SignJWT(claims)
         .setProtectedHeader({ alg: 'EdDSA', kid: jwk.kid })
         .setIssuer(issuer())
         .setAudience('tasuke-contact')

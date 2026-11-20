@@ -13,6 +13,12 @@ export const DEMO_TOPICS: readonly CustomerTopic[] = [
   topic('0006', 'Exportar a Excel', '0003', 2),
 ];
 
+/** The projects the demo host signs in every customer token (`tasuke_fields`, ADR-0118 §7), the options of a HOST field keyed `projectId`. */
+export const DEMO_PROJECTS: readonly { readonly value: string; readonly label: string }[] = [
+  { value: 'prj_123', label: 'Obra Las Condes' },
+  { value: 'prj_456', label: 'Edificio Ñuñoa' },
+];
+
 /** The aliases of the fictional product group (ADR-0116 §6), in the administrator's order, each with the subtree of its level-1 topic. */
 export const DEMO_ALIASES: readonly CustomerAlias[] = [
   { id: '0198f0c1-7b2e-7c3a-9d41-00000000a001', label: 'Facturas', topics: DEMO_TOPICS.filter((entry) => entry.name === 'Facturación') },
