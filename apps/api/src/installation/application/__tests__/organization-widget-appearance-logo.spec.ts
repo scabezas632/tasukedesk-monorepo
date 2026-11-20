@@ -16,7 +16,7 @@ import { UnsupportedWidgetLogoTypeError, WidgetLogoNotFoundError } from '../../.
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ChangeOrganizationWidgetLogo, GetOrganizationWidgetLogo } from '../organization-widget-appearance-logo.js';
-import { ConfigureOrganizationWidgetAppearance, GetOrganizationWidgetAppearance, ORGANIZATION_WIDGET_APPEARANCE_CONFIGURED } from '../organization-widget-appearance.js';
+import { ConfigureOrganizationWidgetAppearance, ORGANIZATION_WIDGET_APPEARANCE_CONFIGURED } from '../organization-widget-appearance.js';
 
 const ADA = '00000000-0000-7000-8000-00000000ad02';
 const PNG = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 1);
@@ -40,7 +40,7 @@ describe('the organization\'s widget logo (ADR-0107 §21, §22): ChangeOrganizat
     const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
     configure = new ConfigureOrganizationWidgetAppearance(settings, new InMemoryProductWidgetAppearances(new InMemoryProductRepository()), events, new InMemoryUnitOfWork(), contexts);
     change = new ChangeOrganizationWidgetLogo({ configure, normalizer, store, logger: new FakeAppLogger() });
-    getLogo = new GetOrganizationWidgetLogo(new GetOrganizationWidgetAppearance(settings), store);
+    getLogo = new GetOrganizationWidgetLogo(settings, store);
   });
 
   it('stores the logo and saves it as the organization\'s through the configure use case: audited, revision bumped', async () => {

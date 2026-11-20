@@ -1,7 +1,7 @@
 /**
  * The PRODUCT_ADMIN replaces the product's own widget options (`PUT /v1/products/{productId}/widget-appearance`, ADR-0107 §17, §20, §22); an option left out
- * inherits. The API checks the contrast of the resolved pairs: a 422 `WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT` comes back with its `violations`, and a
- * `VALIDATION_FAILED` with its `errors[].pointer`, so the page puts each beside its colour. Answers the new view.
+ * inherits. The API never refuses a colour for contrast (ADR-0119): the new view carries the pairs below it as `contrastWarnings`, which the page puts beside
+ * each colour. A `VALIDATION_FAILED` comes back with its `errors[].pointer`. Answers the new view.
  */
 export default defineEventHandler(async (event) => {
   const { productId } = parseShape(productParams, getRouterParams(event));

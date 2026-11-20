@@ -2,12 +2,11 @@ import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
-import { Err, Ok } from '../../shared/kernel/result.js';
+import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import { contrastViolations, resolveWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
-import type { ResolvedWidgetAppearance, WidgetAppearanceOptions } from '../../shared/kernel/widget-appearance.js';
-import { WidgetAppearanceContrastInsufficientError } from '../domain/product.errors.js';
+import { contrastWarnings, resolveWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
+import type { ResolvedWidgetAppearance, WidgetAppearanceOptions, WidgetContrastWarning } from '../../shared/kernel/widget-appearance.js';
 import type {
   CustomerIssuerTakenError,
   InvalidWidgetAppearanceError,
@@ -31,18 +30,22 @@ export interface OrganizationWidgetAppearanceReader {
 
 /**
  * Application port: the per-tenant revision of the widget appearance (ADR-0107 §22), one document of the organization that every save of either level writes
- * in its own unit of work. The organization's save checks every product and a product's save checks the organization, on different documents: writing this
- * one too makes two concurrent saves conflict, so one of them runs again on fresh reads instead of both passing on stale ones (a write skew).
+ * in its own unit of work. The organization's save reports the contrast of every product and a product's save reports it over the organization, on different
+ * documents: writing this one too makes two concurrent saves conflict, so one of them runs again on fresh reads and the warnings it answers are not stale.
  */
 export interface WidgetAppearanceRevision {
   bump(): Promise<void>;
 }
 
-/** What the panel reads (ADR-0107 §22): the product's own options (empty: it inherits everything), the organization's, and the appearance they resolve to. */
+/**
+ * What the panel reads (ADR-0107 §22): the product's own options (empty: it inherits everything), the organization's, the appearance they resolve to, and the
+ * resolved pairs below their contrast (ADR-0119: warnings, empty when every pair passes; the save happened anyway).
+ */
 export interface ProductWidgetAppearanceView {
   readonly options: WidgetAppearanceOptions;
   readonly organization: WidgetAppearanceOptions;
   readonly resolved: ResolvedWidgetAppearance;
+  readonly contrastWarnings: readonly WidgetContrastWarning[];
 }
 
 export interface ConfigureProductWidgetAppearanceCommand {
@@ -57,16 +60,14 @@ export type ConfigureProductWidgetAppearanceError =
   | ProductAdministrationNotAllowedError
   | ProductNotFoundError
   | InvalidWidgetAppearanceError
-  | WidgetAppearanceContrastInsufficientError
   | ConcurrencyError
   | ProductPrefixTakenError
   | CustomerIssuerTakenError;
 
-const viewOf = (options: WidgetAppearanceOptions, organization: WidgetAppearanceOptions): ProductWidgetAppearanceView => ({
-  options,
-  organization,
-  resolved: resolveWidgetAppearance({ product: options, organization }),
-});
+const viewOf = (options: WidgetAppearanceOptions, organization: WidgetAppearanceOptions): ProductWidgetAppearanceView => {
+  const resolved = resolveWidgetAppearance({ product: options, organization });
+  return { options, organization, resolved, contrastWarnings: contrastWarnings(resolved) };
+};
 
 /** The widget appearance of a product, read by every agent with a role in it and the tenant admin (ADR-0107 §17: the same readers as the rest of the product). */
 export class GetProductWidgetAppearance {
@@ -93,9 +94,9 @@ export interface AppliedProductWidgetAppearance {
 }
 
 /**
- * ADR-0107 §17, §20, §22: the PRODUCT_ADMIN of the product replaces its own widget options (an option left out inherits from the organization). Policy first.
- * Before saving, the product is resolved over the organization's options and every resolved pair must reach its contrast, or nothing is saved (422
- * `WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT` with the violations). Options that do not change record nothing. A save bumps the organization's appearance
+ * ADR-0107 §17, §20, §22 with ADR-0119: the PRODUCT_ADMIN of the product replaces its own widget options (an option left out inherits from the organization).
+ * Policy first. The product is resolved over the organization's options and the pairs below their contrast come back as warnings in the view: a recommendation,
+ * never a refusal. Options that do not change record nothing. A save bumps the organization's appearance
  * revision in the same unit of work, which serializes it with a concurrent organization save. Answers the view as it is now.
  *
  * The logos (§21) are not options of this body: they change only through their upload and removal (`ChangeProductWidgetLogo`), which save through `apply` here.
@@ -137,8 +138,6 @@ export class ConfigureProductWidgetAppearance {
       const configured = product.configureWidgetAppearance(next(previous), ctx);
       if (configured.isErr()) return configured;
       const view = viewOf(product.widgetAppearance, await this.organization.organizationOptions());
-      const violations = contrastViolations(view.resolved);
-      if (violations.length > 0) return Err(new WidgetAppearanceContrastInsufficientError(violations));
       if (product.peekEvents().length === 0) return Ok({ view, previous });
       await this.revision.bump(); // in this unit of work: a concurrent organization save conflicts on it
       const saved = await this.products.save(product);

@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { problemDetailsSchema } from './problem-details.js';
 
 /** ADR-0107 §15: `#rrggbb` only; the API stores it in lower case. */
 const hexColorInput = z.string().regex(/^#[0-9a-fA-F]{6}$/).toLowerCase();
@@ -127,23 +126,10 @@ export const widgetAppearanceLevelSchema = z
   .meta({ id: 'WidgetAppearanceLevel' });
 export type WidgetAppearanceLevel = z.infer<typeof widgetAppearanceLevelSchema>;
 
-/**
- * ADR-0107 §17, §22: a product's widget appearance for the panel: its own options (empty: it inherits everything), the organization's options (so the panel can
- * say «Heredado de la organización» with the value) and the appearance resolved product > organization > Tasuke defaults.
- */
-export const productWidgetAppearanceSchema = z
-  .object({ options: widgetAppearanceLevelSchema, organization: widgetAppearanceLevelSchema, resolved: resolvedWidgetAppearanceSchema })
-  .meta({ id: 'ProductWidgetAppearance' });
-export type ProductWidgetAppearance = z.infer<typeof productWidgetAppearanceSchema>;
-
-/** ADR-0107 §22: the organization's widget appearance for the panel: its options and the appearance they resolve to over the Tasuke defaults. */
-export const organizationWidgetAppearanceSchema = z
-  .object({ options: widgetAppearanceLevelSchema, resolved: resolvedWidgetAppearanceSchema })
-  .meta({ id: 'OrganizationWidgetAppearance' });
-export type OrganizationWidgetAppearance = z.infer<typeof organizationWidgetAppearanceSchema>;
-
-/** ADR-0107 §20: the pairs checked on save, foreground on background. */
-export const widgetContrastPairSchema = z.enum(['ink/surface', 'accentInk/accent', 'accent/surface', 'headerInk/headerBackground', 'ink/statusTint', 'edge/surface']).meta({ id: 'WidgetContrastPair' });
+/** ADR-0107 §20, ADR-0119: the pairs checked on read and on save, foreground on background. */
+export const widgetContrastPairSchema = z
+  .enum(['ink/surface', 'accentInk/accent', 'accent/surface', 'headerInk/headerBackground', 'ink/statusTint', 'ink/customerTint', 'edge/surface'])
+  .meta({ id: 'WidgetContrastPair' });
 
 /** ADR-0107 §20: the colour of a pair the panel offers to change, `colors.<theme>.<role>`. */
 export const widgetContrastFieldSchema = z
@@ -152,11 +138,11 @@ export const widgetContrastFieldSchema = z
   .meta({ id: 'WidgetContrastField' });
 
 /**
- * One resolved pair that misses its ratio (4.5 for text, 3 for the edge), in one theme. The ratio is rounded down to two decimals. `field` names the editable colour
- * of the pair (the edge, the ink, the accent ink, the header ink, or the accent for the links) and `suggestion` the closest colour to it, same hue, that reaches the
- * ratio on the other colour of the pair; it fixes this pair only.
+ * ADR-0119: one resolved pair below its ratio (4.5 for text, 3 for the edge), in one theme. A recommendation: the appearance was saved anyway. The ratio is rounded
+ * down to two decimals. `field` names the editable colour of the pair (the edge, the ink, the accent ink, the header ink, or the accent for the links) and
+ * `suggestion` the closest colour to it, same hue, that reaches the ratio on the other colour of the pair; it fixes this pair only.
  */
-export const widgetContrastViolationSchema = z
+export const widgetContrastWarningSchema = z
   .object({
     theme: z.enum(['light', 'dark']),
     pair: widgetContrastPairSchema,
@@ -165,20 +151,42 @@ export const widgetContrastViolationSchema = z
     field: widgetContrastFieldSchema,
     suggestion: hexColor,
   })
-  .meta({ id: 'WidgetContrastViolation' });
-export type WidgetContrastViolation = z.infer<typeof widgetContrastViolationSchema>;
+  .meta({ id: 'WidgetContrastWarning' });
+export type WidgetContrastWarning = z.infer<typeof widgetContrastWarningSchema>;
 
-/** 422 `WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT` (ADR-0107 §20): the saved appearance, resolved, has pairs below their ratio; nothing was saved. */
-export const widgetAppearanceContrastProblemSchema = problemDetailsSchema
-  .extend({ code: z.literal('WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT'), violations: z.array(widgetContrastViolationSchema).min(1) })
-  .meta({ id: 'WidgetAppearanceContrastProblem' });
-export type WidgetAppearanceContrastProblem = z.infer<typeof widgetAppearanceContrastProblemSchema>;
+/** The pairs of the resolved appearance below their ratio, light theme first; empty when every pair passes. */
+export const widgetContrastWarningsSchema = z
+  .array(widgetContrastWarningSchema)
+  .meta({ description: 'ADR-0119: the resolved pairs below their contrast, light theme first; empty when every pair passes. Warnings only: the appearance is saved anyway.' });
 
-/** 422 `WIDGET_APPEARANCE_BREAKS_PRODUCTS` (ADR-0107 §22): the organization's appearance would leave these inheriting products without contrast; nothing was saved. */
-export const widgetAppearanceBreaksProductsProblemSchema = problemDetailsSchema
-  .extend({
-    code: z.literal('WIDGET_APPEARANCE_BREAKS_PRODUCTS'),
-    products: z.array(z.object({ productId: z.string(), productName: z.string(), violations: z.array(widgetContrastViolationSchema).min(1) })).min(1),
+/**
+ * ADR-0107 §17, §22: a product's widget appearance for the panel: its own options (empty: it inherits everything), the organization's options (so the panel can
+ * say «Heredado de la organización» with the value), the appearance resolved product > organization > Tasuke defaults, and the contrast warnings of that
+ * appearance (ADR-0119).
+ */
+export const productWidgetAppearanceSchema = z
+  .object({ options: widgetAppearanceLevelSchema, organization: widgetAppearanceLevelSchema, resolved: resolvedWidgetAppearanceSchema, contrastWarnings: widgetContrastWarningsSchema })
+  .meta({ id: 'ProductWidgetAppearance' });
+export type ProductWidgetAppearance = z.infer<typeof productWidgetAppearanceSchema>;
+
+/** ADR-0119 §4: one product or product group that inherits from the organization and resolves to pairs below their contrast. For a group, `productId` and `productName` are the group's. */
+export const productContrastWarningsSchema = z
+  .object({ productId: z.string(), productName: z.string(), contrastWarnings: z.array(widgetContrastWarningSchema).min(1) })
+  .meta({ id: 'ProductContrastWarnings' });
+export type ProductContrastWarnings = z.infer<typeof productContrastWarningsSchema>;
+
+/**
+ * ADR-0107 §22, ADR-0119: the organization's widget appearance for the panel: its options, the appearance they resolve to over the Tasuke defaults, the contrast
+ * warnings of that appearance, and every product or group whose own options over it leave pairs below their contrast.
+ */
+export const organizationWidgetAppearanceSchema = z
+  .object({
+    options: widgetAppearanceLevelSchema,
+    resolved: resolvedWidgetAppearanceSchema,
+    contrastWarnings: widgetContrastWarningsSchema,
+    productContrastWarnings: z
+      .array(productContrastWarningsSchema)
+      .meta({ description: 'The products and groups that inherit from the organization and resolve to pairs below their contrast, in the order the store answers them.' }),
   })
-  .meta({ id: 'WidgetAppearanceBreaksProductsProblem' });
-export type WidgetAppearanceBreaksProductsProblem = z.infer<typeof widgetAppearanceBreaksProductsProblemSchema>;
+  .meta({ id: 'OrganizationWidgetAppearance' });
+export type OrganizationWidgetAppearance = z.infer<typeof organizationWidgetAppearanceSchema>;

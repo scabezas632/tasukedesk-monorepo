@@ -11,13 +11,17 @@ import { i18n } from '../../test-support/setup';
 import { toasts } from '../../utils/toasts';
 import WidgetPage from '../product/widget.vue';
 
-/** The product «Widget» page outside Nuxt (ADR-0107 §17, §20–§22): the options and their inheritance, the save and its refusals, the logos. */
+/** The product «Widget» page outside Nuxt (ADR-0107 §17, §20–§22, ADR-0119): the options and their inheritance, the save, its contrast warnings and refusals, the logos. */
 const PRODUCT = 'p1';
 const ROUTE = `/api/products/${PRODUCT}/widget-appearance`;
 const t = (key: string, values: Record<string, unknown> = {}): string => i18n.global.t(key, values);
 
-function viewOf(options: ProductWidgetAppearance['options'], organization: ProductWidgetAppearance['organization'] = {}): ProductWidgetAppearance {
-  return { options, organization, resolved: resolveWidgetAppearance({ product: options, organization }) };
+function viewOf(
+  options: ProductWidgetAppearance['options'],
+  organization: ProductWidgetAppearance['organization'] = {},
+  contrastWarnings: ProductWidgetAppearance['contrastWarnings'] = [],
+): ProductWidgetAppearance {
+  return { options, organization, resolved: resolveWidgetAppearance({ product: options, organization }), contrastWarnings };
 }
 
 const INITIAL = viewOf({ radius: 4, logo: { light: 'own-light' } }, { colors: { light: { accent: '#0f766e' } } });
@@ -179,32 +183,56 @@ describe('the «Widget» page of a product', () => {
     wrapper.unmount();
   });
 
-  it('puts each contrast refusal beside its colour, with the suggestion, and keeps the re-check note after applying it', async () => {
-    const violations = [{ theme: 'dark', pair: 'accent/surface', ratio: 1.6, required: 4.5, field: 'colors.dark.accent', suggestion: '#8d95a8' }];
-    answer = (url, options) => (url === ROUTE && options.method === 'PUT' ? problem(422, { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations }) : undefined);
+  it('saves a colour below the recommended contrast, then shows the warning beside it, with the suggestion and the re-check note after applying it (ADR-0119)', async () => {
+    const warnings = [{ theme: 'dark', pair: 'accent/surface', ratio: 1.6, required: 4.5, field: 'colors.dark.accent', suggestion: '#8d95a8' }] as const;
+    const saved = viewOf({ radius: 6, logo: { light: 'own-light' } }, INITIAL.organization, [...warnings]);
+    answer = (url, options) => (url === ROUTE && options.method === 'PUT' ? saved : undefined);
     const wrapper = await mountPage();
     await option(wrapper, 'radius').get('input').setValue('6');
     saveButton().click();
     await flushPromises();
 
-    const accent = option(wrapper, 'colors.dark.accent'); // the tab of the refused theme opens
-    expect(accent.text()).toContain('1,6:1');
+    expect(putCalls()).toHaveLength(1);
+    expect(toasts.value.map((toast) => toast.message)).toContain(t('config.widget.saved'));
+    expect(saveButton().disabled).toBe(true);
+    expect(wrapper.find('[data-part="widget-refusal"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="widget-contrast-warnings"]').text()).toContain(t('config.widget.colors.warnings'));
+    const accent = option(wrapper, 'colors.dark.accent'); // the tab of the warned theme opens
+    expect(accent.get('[data-part="contrast-warning"]').text()).toContain('1,6:1');
     expect(accent.text()).toContain(t('config.widget.colors.pair.accent/surface'));
     await accent.get('[data-part="suggest"]').trigger('click');
     expect(option(wrapper, 'colors.dark.accent').get<HTMLInputElement>('input[data-part="color-text"]').element.value).toBe('#8d95a8');
+    expect(option(wrapper, 'colors.dark.accent').get('[data-part="state"]').text()).toBe(t('config.widget.colors.pending'));
     expect(wrapper.find('[data-part="widget-recheck"]').text()).toBe(t('config.widget.colors.recheck'));
-    expect(wrapper.find('[data-part="widget-refusal"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('shows the warnings of a saved low-contrast colour as soon as the page loads', async () => {
+    view = viewOf({ radius: 4, colors: { light: { edge: '#f4f4f4' } } }, INITIAL.organization, [{ theme: 'light', pair: 'edge/surface', ratio: 1.1, required: 3, field: 'colors.light.edge', suggestion: '#8d95a8' }]);
+    const wrapper = await mountPage();
+    const edge = option(wrapper, 'colors.light.edge');
+    expect(edge.get('[data-part="state"]').attributes('data-state')).toBe('warn');
+    expect(edge.get('[data-part="state"]').text()).toContain(t('config.widget.colors.pair.edge/surface'));
+    expect(edge.get('[data-part="suggest"]').text()).toBe(t('common.colorField.suggest', { value: '#8d95a8' }));
+    expect(saveButton().disabled).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('still says a warning it cannot place on a field, in the warning notice', async () => {
+    view = viewOf({ radius: 4 }, INITIAL.organization, [{ theme: 'light', pair: 'ink/statusTint', ratio: 2, required: 4.5, field: 'colors.light.unknownRole', suggestion: '#000000' }]);
+    const wrapper = await mountPage();
+    expect(wrapper.get('[data-part="widget-contrast-warnings"]').text()).toContain(t('config.widget.colors.warnings'));
+    expect(wrapper.find('[data-part="contrast-warning"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
   it('says a refusal it cannot place on a field in a notice', async () => {
-    const violations = [{ theme: 'light', pair: 'ink/statusTint', ratio: 2, required: 4.5, field: 'colors.light.unknownRole', suggestion: '#000000' }];
-    answer = (url, options) => (url === ROUTE && options.method === 'PUT' ? problem(422, { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations }) : undefined);
+    answer = (url, options) => (url === ROUTE && options.method === 'PUT' ? problem(422, { code: 'VALIDATION_FAILED', errors: [{ pointer: '#/logo', detail: 'x' }] }) : undefined);
     const wrapper = await mountPage();
     await option(wrapper, 'radius').get('input').setValue('6');
     saveButton().click();
     await flushPromises();
-    expect(wrapper.get('[data-part="widget-refusal"]').text()).toContain(t('errors.WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT'));
+    expect(wrapper.get('[data-part="widget-refusal"]').text()).toContain(t('errors.VALIDATION_FAILED'));
     wrapper.unmount();
   });
 

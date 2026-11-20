@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { GHOST_ID, ProductGroupWorld, TENANT_ADMIN, productAdminOf } from '../../../../test/support/product-group-world.js';
-import { DEFAULT_WIDGET_APPEARANCE, parseWidgetAppearance, resolveWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
+import { contrastWarnings, DEFAULT_WIDGET_APPEARANCE, parseWidgetAppearance, resolveWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
 import type { WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
-import { InvalidWidgetAppearanceError, ProductAdministrationNotAllowedError, WidgetAppearanceContrastInsufficientError } from '../../domain/product.errors.js';
+import { InvalidWidgetAppearanceError, ProductAdministrationNotAllowedError } from '../../domain/product.errors.js';
 import { ProductGroupNotFoundError } from '../../domain/product-group.errors.js';
 import type { ProductGroup } from '../../domain/product-group.js';
 import { ConfigureProductGroupWidgetAppearance, GetProductGroupWidgetAppearance } from '../product-group-widget-appearance.js';
 
-/** Valid alone: a lighter ink with an edge that keeps its 3:1. */
+/** A lighter ink with an edge that keeps its 3:1; alone it misses 4.5:1 only on the customer tint (ADR-0119 §5). */
 const ORGANIZATION: WidgetAppearanceOptions = expectOk(parseWidgetAppearance({ colors: { light: { ink: '#666666', edge: '#767676' } }, variant: 'chat' }));
 /** Valid over the Tasuke defaults, but the organization's lighter ink on it misses 4.5:1. */
 const GREY_SURFACE = { colors: { light: { surface: '#dddddd' } } };
@@ -29,7 +29,8 @@ describe('the widget appearance of a product group (ADR-0116 §5, ADR-0107 §22)
   it('shows a never-configured group inheriting everything from the organization, resolved over the defaults', async () => {
     world.organization.options = ORGANIZATION;
     const view = expectOk(await get.execute({ actor: TENANT_ADMIN, groupId: group.id.toUpperCase() }));
-    expect(view).toEqual({ options: {}, organization: ORGANIZATION, resolved: resolveWidgetAppearance({ product: {}, organization: ORGANIZATION }) });
+    const resolved = resolveWidgetAppearance({ product: {}, organization: ORGANIZATION });
+    expect(view).toEqual({ options: {}, organization: ORGANIZATION, resolved, contrastWarnings: contrastWarnings(resolved) });
     expect(view.resolved.variant).toBe('chat');
   });
 
@@ -43,13 +44,20 @@ describe('the widget appearance of a product group (ADR-0116 §5, ADR-0107 §22)
     expect(world.revision.bumps).toBe(1);
   });
 
-  it('checks the contrast on the appearance RESOLVED group over organization over defaults, writing nothing when it misses', async () => {
+  it('checks the contrast on the appearance RESOLVED group over organization over defaults, and saves it anyway with the warnings (ADR-0119)', async () => {
     world.organization.options = ORGANIZATION;
-    const refused = expectErr(await configure.execute({ actor: TENANT_ADMIN, groupId: group.id, options: GREY_SURFACE }), WidgetAppearanceContrastInsufficientError);
-    expect(refused.violations.map((v) => [v.theme, v.pair])).toContainEqual(['light', 'ink/surface']);
-    expect((await world.group(group.id)).widgetAppearance).toEqual({});
-    expect(world.groupEvents()).toEqual([]);
-    expect(world.revision.bumps).toBe(0);
+    const view = expectOk(await configure.execute({ actor: TENANT_ADMIN, groupId: group.id, options: GREY_SURFACE }));
+    expect(view.contrastWarnings.map((v) => [v.theme, v.pair, v.field])).toContainEqual(['light', 'ink/surface', 'colors.light.ink']);
+    expect((await world.group(group.id)).widgetAppearance).toEqual(GREY_SURFACE);
+    expect(world.groupEvents()).toHaveLength(1);
+    expect(world.revision.bumps).toBe(1);
+  });
+
+  it('answers the same warnings on read, so the panel shows them on load', async () => {
+    world.organization.options = ORGANIZATION;
+    expectOk(await configure.execute({ actor: TENANT_ADMIN, groupId: group.id, options: GREY_SURFACE }));
+    const view = expectOk(await get.execute({ actor: TENANT_ADMIN, groupId: group.id }));
+    expect(view.contrastWarnings.map((v) => [v.theme, v.pair])).toContainEqual(['light', 'ink/surface']);
   });
 
   it('refuses an invalid body naming the field', async () => {

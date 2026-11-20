@@ -19,12 +19,14 @@ import {
   saveBodyOf,
   setOption,
   widgetAppearanceRefusal,
+  widgetContrastAdvice,
   widgetFieldProblems,
+  widgetProductWarnings,
 } from '../widget-appearance';
 
 /** A view as `GET /api/products/:productId/widget-appearance` answers it: the product's own options, the organization's and the result. */
 function viewOf(options: ProductWidgetAppearance['options'], organization: ProductWidgetAppearance['organization'] = {}): ProductWidgetAppearance {
-  return { options, organization, resolved: resolveWidgetAppearance({ product: options, organization }) };
+  return { options, organization, resolved: resolveWidgetAppearance({ product: options, organization }), contrastWarnings: [] };
 }
 
 const VIEW = viewOf(
@@ -153,22 +155,69 @@ describe('saving the draft', () => {
   });
 });
 
-describe('a refused save, mapped to its fields', () => {
-  const violation = { theme: 'light', pair: 'accent/surface', ratio: 2.1, required: 4.5, field: 'colors.light.accent', suggestion: '#0b5c56' } as const;
-  const tint = { theme: 'light', pair: 'ink/statusTint', ratio: 4.2, required: 4.5, field: 'colors.light.ink', suggestion: '#0a0a0a' } as const;
+describe('the contrast warnings of a view, put on their colours (ADR-0119)', () => {
+  const warning = { theme: 'light', pair: 'accent/surface', ratio: 2.1, required: 4.5, field: 'colors.light.accent', suggestion: '#0b5c56' } as const;
+  const tint = { theme: 'light', pair: 'ink/customerTint', ratio: 4.2, required: 4.5, field: 'colors.light.ink', suggestion: '#0a0a0a' } as const;
+  const withWarnings = (contrastWarnings: readonly unknown[]): ProductWidgetAppearance => ({ ...VIEW, contrastWarnings: contrastWarnings as ProductWidgetAppearance['contrastWarnings'] });
 
-  it('puts each contrast violation on the colour it names, with its suggestion', () => {
-    const second = { ...violation, pair: 'accentInk/accent', field: 'colors.light.accent', suggestion: '#0a4f4a' } as const;
-    expect(widgetFieldProblems({ violations: [violation, tint, second] })).toEqual({
+  it('puts each warning on the colour it names, with the suggestion of the first one', () => {
+    const second = { ...warning, pair: 'accentInk/accent', suggestion: '#0a4f4a' } as const;
+    expect(widgetContrastAdvice(withWarnings([warning, tint, second]))).toEqual({
       fields: {
-        'colors.light.accent': { kind: 'contrast', violations: [violation, second], suggestion: '#0b5c56' },
-        'colors.light.ink': { kind: 'contrast', violations: [tint], suggestion: '#0a0a0a' },
+        'colors.light.accent': { warnings: [warning, second], suggestion: '#0b5c56' },
+        'colors.light.ink': { warnings: [tint], suggestion: '#0a0a0a' },
       },
       unplaced: false,
     });
   });
 
-  it('puts each VALIDATION_FAILED pointer on the same keys, and says when one names no option of the page', () => {
+  it('has nothing to say about a view whose pairs all pass', () => {
+    expect(widgetContrastAdvice(VIEW)).toEqual({ fields: {}, unplaced: false });
+  });
+
+  it.each([
+    ['a suggestion that is not a colour', { ...warning, suggestion: 'red;background:url(x)' }],
+    ['a field of the other theme', { ...warning, field: 'colors.dark.accent' }],
+    ['a theme it does not know', { ...warning, theme: 'sepia', field: 'colors.sepia.accent' }],
+    ['a ratio that is not a number', { ...warning, ratio: '2.1' }],
+    ['something that is not an object', 'accent/surface'],
+  ])('drops %s and keeps the readable warnings beside it', (_label, unreadable) => {
+    expect(widgetContrastAdvice(withWarnings([unreadable, tint]))).toEqual({ fields: { 'colors.light.ink': { warnings: [tint], suggestion: '#0a0a0a' } }, unplaced: false });
+  });
+
+  it('says a readable warning on a colour the page does not show is not placed, so the page can still say it', () => {
+    expect(widgetContrastAdvice(withWarnings([{ ...warning, field: 'colors.light.glow' }]))).toEqual({ fields: {}, unplaced: true });
+  });
+
+  it('reads no warnings from a view that carries none', () => {
+    expect(widgetContrastAdvice({ ...VIEW, contrastWarnings: undefined as unknown as [] })).toEqual({ fields: {}, unplaced: false });
+  });
+});
+
+describe('the products an organization appearance leaves below the recommended contrast (ADR-0119)', () => {
+  const warning = { theme: 'dark', pair: 'accent/surface', ratio: 3.68, required: 4.5, field: 'colors.dark.accent', suggestion: '#a5b0e6' } as const;
+
+  it('keeps each product named in full with the warnings it can read, and drops a malformed one', () => {
+    const productContrastWarnings = [
+      { productId: 'p-1', contrastWarnings: [warning] },
+      { productId: 'p-2', productName: 'Billing', contrastWarnings: [warning, { ...warning, suggestion: 'red' }] },
+      { productId: 'p-3', productName: 'Ops', contrastWarnings: 'x' },
+      { productId: 'p-4', productName: 'Sales', contrastWarnings: [{ ...warning, field: 'colors.light.accent' }] },
+    ];
+    expect(widgetProductWarnings({ ...VIEW, productContrastWarnings } as unknown as Parameters<typeof widgetProductWarnings>[0])).toEqual([
+      { productId: 'p-2', productName: 'Billing', contrastWarnings: [warning] },
+      { productId: 'p-4', productName: 'Sales', contrastWarnings: [] },
+    ]);
+  });
+
+  it('lists none for a product view, or when every inheriting product passes', () => {
+    expect(widgetProductWarnings(VIEW)).toEqual([]);
+    expect(widgetProductWarnings({ ...VIEW, productContrastWarnings: [] })).toEqual([]);
+  });
+});
+
+describe('a refused save, mapped to its fields', () => {
+  it('puts each VALIDATION_FAILED pointer on the option it names, and says when one names no option of the page', () => {
     expect(
       widgetFieldProblems({ fieldErrors: [{ pointer: '#/colors/dark/accent', code: 'invalid_format' }, { pointer: '#/radius', code: 'too_big' }, { pointer: '#/logo' }] }),
     ).toEqual({
@@ -178,38 +227,37 @@ describe('a refused save, mapped to its fields', () => {
     expect(widgetFieldProblems({ fieldErrors: [{ pointer: '/radius' }] }).fields).toEqual({ radius: { kind: 'invalid' } });
   });
 
-  it('reads a refusal the BFF forwarded: its code, and its violations or pointers', () => {
-    const contrast = { data: { data: { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [violation] } } };
-    expect(widgetAppearanceRefusal(contrast)).toEqual({
-      code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT',
-      fields: { 'colors.light.accent': { kind: 'contrast', violations: [violation], suggestion: '#0b5c56' } },
-      unplaced: false,
-    });
+  it('reads a refusal the BFF forwarded: its code and its pointers', () => {
     const invalid = { data: { data: { code: 'VALIDATION_FAILED', errors: [{ pointer: '#/colors/light/edge', detail: 'x' }] } } };
     expect(widgetAppearanceRefusal(invalid)).toEqual({ code: 'VALIDATION_FAILED', fields: { 'colors.light.edge': { kind: 'invalid' } }, unplaced: false });
     expect(widgetAppearanceRefusal(new Error('offline'))).toEqual({ code: 'UNKNOWN', fields: {}, unplaced: false });
   });
 
-  it('says a contrast refusal whose violations it cannot place is not placed, so the page can say why the save failed', () => {
-    expect(widgetAppearanceRefusal({ data: { data: { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [] } } })?.unplaced).toBe(true);
-  });
-
-  it('keeps the products an organization change would break, with their violations, and places none of them on the organization\'s fields', () => {
-    const products = [{ productId: 'p-1', productName: 'Billing', violations: [violation] }];
-    expect(widgetAppearanceRefusal({ data: { data: { code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products } } })).toEqual({ code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', fields: {}, unplaced: false, products });
+  it('never takes contrast for a refusal: a contrast member of another refusal lands on no field and lists no product', () => {
+    const violation = { theme: 'light', pair: 'accent/surface', ratio: 2.1, required: 4.5, field: 'colors.light.accent', suggestion: '#0b5c56' };
+    const refused = { data: { data: { code: 'INSUFFICIENT_ROLE', violations: [violation], products: [{ productId: 'p-1', productName: 'Billing', violations: [violation] }] } } };
+    expect(widgetAppearanceRefusal(refused)).toEqual({ code: 'INSUFFICIENT_ROLE', fields: {}, unplaced: false });
   });
 });
 
 describe('the organization view, read by the same page state (ADR-0107 §22)', () => {
-  const organization = { options: { radius: 6, colors: { dark: { accent: '#c4b5fd' } } }, resolved: resolveWidgetAppearance({ product: { radius: 6, colors: { dark: { accent: '#c4b5fd' } } }, organization: {} }) };
+  const options = { radius: 6, colors: { dark: { accent: '#c4b5fd' } } };
+  const warning = { theme: 'dark', pair: 'accent/surface', ratio: 3.68, required: 4.5, field: 'colors.dark.accent', suggestion: '#a5b0e6' } as const;
+  const organization = {
+    options,
+    resolved: resolveWidgetAppearance({ product: options, organization: {} }),
+    contrastWarnings: [warning],
+    productContrastWarnings: [{ productId: 'p-1', productName: 'Billing', contrastWarnings: [warning] }],
+  };
 
-  it('has nothing above it but the Tasuke defaults, so every option it leaves out is the default', () => {
+  it('has nothing above it but the Tasuke defaults, so every option it leaves out is the default, and keeps its warnings', () => {
     const view = organizationWidgetView(organization);
-    expect(view).toEqual({ options: organization.options, organization: {}, resolved: organization.resolved });
+    expect(view).toEqual({ options, organization: {}, resolved: organization.resolved, contrastWarnings: [warning], productContrastWarnings: organization.productContrastWarnings });
     expect(widgetDraftOf(view)).toEqual({ radius: '6', 'colors.dark.accent': '#c4b5fd' });
     expect(inheritedSource(view, 'colors.dark.accent')).toBe('default');
     expect(inheritedSource(view, 'font')).toBe('default');
     expect(resolvedPreview(inheritOption(widgetDraftOf(view), 'radius'), view).radius).toBe(10);
+    expect(widgetProductWarnings(view)).toEqual(organization.productContrastWarnings);
   });
 });
 

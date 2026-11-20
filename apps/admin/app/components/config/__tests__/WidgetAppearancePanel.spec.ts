@@ -8,10 +8,14 @@ import { i18n } from '../../../test-support/setup';
 import WidgetAppearancePanel from '../WidgetAppearancePanel.vue';
 
 /** The «Widget» panel on its own (ADR-0107 §22): a new view of the level it edits keeps an unsaved draft, a view of another level or product never does. */
-const t = (key: string): string => i18n.global.t(key);
+const t = (key: string, values: Record<string, unknown> = {}): string => i18n.global.t(key, values);
 
-function viewOf(options: ProductWidgetAppearance['options'], organization: ProductWidgetAppearance['organization'] = {}): ProductWidgetAppearance {
-  return { options, organization, resolved: resolveWidgetAppearance({ product: options, organization }) };
+function viewOf(
+  options: ProductWidgetAppearance['options'],
+  organization: ProductWidgetAppearance['organization'] = {},
+  contrastWarnings: ProductWidgetAppearance['contrastWarnings'] = [],
+): ProductWidgetAppearance {
+  return { options, organization, resolved: resolveWidgetAppearance({ product: options, organization }), contrastWarnings };
 }
 
 const mountPanel = (subject: string, view: ProductWidgetAppearance, calls: { save?: () => Promise<ProductWidgetAppearance>; uploadLogo?: () => Promise<ProductWidgetAppearance> } = {}) =>
@@ -58,10 +62,41 @@ describe('the widget appearance panel', () => {
     expect(saveButton(wrapper).disabled).toBe(false);
   });
 
-  it('drops the refusal, the suggestion, the logo error and the checked fields of one product when another product arrives', async () => {
-    const violations = [{ theme: 'light', pair: 'accent/surface', ratio: 1.6, required: 4.5, field: 'colors.light.accent', suggestion: '#0f5c56' }];
-    const wrapper = mountPanel('product:a', viewOf({ radius: 4, colors: { light: { accent: '#e0f2f1' } } }), {
-      save: () => Promise.reject(problem(422, { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations })),
+  it('shows the warnings of the saved view beside their colours, as warnings and not as invalid fields, each with its suggestion (ADR-0119)', () => {
+    const accent = { theme: 'light', pair: 'accent/surface', ratio: 1.6, required: 4.5, field: 'colors.light.accent', suggestion: '#0f5c56' } as const;
+    const edge = { theme: 'light', pair: 'edge/surface', ratio: 1.2, required: 3, field: 'colors.light.edge', suggestion: '#8d95a8' } as const;
+    const wrapper = mountPanel('product:a', viewOf({ colors: { light: { accent: '#e0f2f1' } } }, {}, [accent, edge]));
+
+    const own = wrapper.get('[data-option="colors.light.accent"]');
+    const state = own.get('[data-part="state"]');
+    expect(state.attributes('data-state')).toBe('warn');
+    expect(state.text()).toContain(t('config.widget.colors.warning', { pairs: t('config.widget.colors.pair.accent/surface') }));
+    expect(state.text()).toContain('1,6:1');
+    expect(own.get('input[data-part="color-text"]').attributes('aria-invalid')).toBeUndefined();
+    expect(own.get('[data-part="suggest"]').text()).toBe(t('common.colorField.suggest', { value: '#0f5c56' }));
+
+    const inherited = wrapper.get('[data-option="colors.light.edge"]');
+    expect(inherited.get('[data-part="contrast-warning"]').text()).toContain(t('config.widget.colors.pair.edge/surface'));
+    expect(inherited.get('[data-part="suggest"]').text()).toBe(t('common.colorField.suggest', { value: '#8d95a8' }));
+    expect(wrapper.find('[data-part="widget-refusal"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="widget-contrast-warnings"]').classes()).toContain('notice--warning');
+  });
+
+  it('says «Se comprueba al guardar» once a warned colour changes, and the warning again when it is back to the saved value', async () => {
+    const accent = { theme: 'light', pair: 'accent/surface', ratio: 1.6, required: 4.5, field: 'colors.light.accent', suggestion: '#0f5c56' } as const;
+    const wrapper = mountPanel('product:a', viewOf({ colors: { light: { accent: '#e0f2f1' } } }, {}, [accent]));
+    const field = () => wrapper.get('[data-option="colors.light.accent"]');
+    await field().get('input[data-part="color-text"]').setValue('#123456');
+    expect(field().get('[data-part="state"]').text()).toBe(t('config.widget.colors.pending'));
+    expect(field().find('[data-part="suggest"]').exists()).toBe(false);
+    await field().get('input[data-part="color-text"]').setValue('#e0f2f1');
+    expect(field().get('[data-part="state"]').attributes('data-state')).toBe('warn');
+  });
+
+  it('drops the refusal, the re-check note, the logo error and the checked fields of one product when another product arrives', async () => {
+    const accent = { theme: 'light', pair: 'accent/surface', ratio: 1.6, required: 4.5, field: 'colors.light.accent', suggestion: '#0f5c56' } as const;
+    const wrapper = mountPanel('product:a', viewOf({ radius: 4, colors: { light: { accent: '#e0f2f1' } } }, {}, [accent]), {
+      save: () => Promise.reject(problem(422, { code: 'VALIDATION_FAILED', errors: [{ pointer: '#/radius', detail: 'x' }] })),
       uploadLogo: () => Promise.reject(problem(415, { code: 'UNSUPPORTED_WIDGET_LOGO_TYPE' })),
     });
     await wrapper.get('[data-option="radius"] input').setValue('8');
@@ -80,6 +115,7 @@ describe('the widget appearance panel', () => {
     await flushPromises();
     expect(wrapper.find('[data-part="widget-refusal"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="widget-recheck"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="widget-contrast-warnings"]').exists()).toBe(false);
     expect(wrapper.find('[data-logo="light"] [data-part="logo-error"]').exists()).toBe(false);
     await wrapper.get('[data-option="radius"] input').setValue('30'); // checked only on the next save, not as typed
     expect(wrapper.get('[data-option="radius"]').text()).not.toContain(t('config.widget.shape.radiusInvalid'));

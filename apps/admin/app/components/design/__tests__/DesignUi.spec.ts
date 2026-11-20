@@ -73,7 +73,7 @@ describe('the Ui sections of the catalog', () => {
   it('shows the color field plain, with a hint, passing, failing with a suggestion and with an error', () => {
     const fields = section(mount(DesignUi), 'ui-color-field');
     expect(fields.findAll('[data-part="color-text"]').length).toBeGreaterThanOrEqual(4);
-    expect(fields.findAll('[data-part="state"]').map((state) => state.attributes('data-state'))).toEqual(['pass', 'fail']);
+    expect(fields.findAll('[data-part="state"]').map((state) => state.attributes('data-state'))).toEqual(['pass', 'warn']);
     expect(fields.get('[data-part="suggest"]').text()).toBe('Usar #8d95a8');
     expect(fields.find('[data-part="error"]').exists()).toBe(true);
   });

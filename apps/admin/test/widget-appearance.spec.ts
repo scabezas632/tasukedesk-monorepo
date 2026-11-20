@@ -5,8 +5,9 @@ import { openFromRail } from './support/rail';
 import { seedWorkspace, signIn } from './support/seed';
 
 /**
- * ADR-0107 §17, §20, §22 through the panel, on the real API: the product administrator opens «Widget» from the rail, customizes the light accent, sees the preview
- * repaint before saving, saves it, finds it after a reload, then makes it inherit again. Each test seeds its own product, so nothing leaks between runs.
+ * ADR-0107 §17, §20, §22 and ADR-0119 through the panel, on the real API: the product administrator opens «Widget» from the rail, customizes the light accent, sees
+ * the preview repaint before saving, saves it, finds it after a reload, then makes it inherit again; a colour below the recommended contrast is saved with its
+ * warning. Each test seeds its own product, so nothing leaks between runs.
  */
 const ACCENT = message('config.widget.colors.role.accent.label');
 const accentOption = (page: Page): Locator => page.locator('[data-option="colors.light.accent"]');
@@ -54,7 +55,7 @@ test.describe('the «Widget» page of a product', () => {
     });
   });
 
-  test('puts a contrast refusal beside the colour and offers the closest passing one', async ({ page }) => {
+  test('saves a colour below the recommended contrast, keeps its warning after a reload, and offers the closest passing one', async ({ page }) => {
     const world = await seedWorkspace();
     await signIn(page, world.agent);
     await openFromRail(page, 'product', 'widget');
@@ -64,11 +65,22 @@ test.describe('the «Widget» page of a product', () => {
     await edge.getByLabel(label, { exact: true }).fill('#f4f4f4');
     await save(page).click();
 
-    await expect(page.locator('[data-part="widget-refusal"]')).toContainText(message('errors.WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT'));
-    await expect(edge).toContainText(message('config.widget.colors.pair.edge/surface'));
+    await expect(page.getByRole('status').filter({ hasText: message('config.widget.saved') })).toBeVisible(); // ADR-0119: saved, never refused
+    await expect(page.locator('[data-part="widget-refusal"]')).toHaveCount(0);
+    await expect(page.locator('[data-part="widget-contrast-warnings"]')).toContainText(message('config.widget.colors.warnings'));
+    const state = edge.locator('[data-part="state"]');
+    await expect(state).toHaveAttribute('data-state', 'warn');
+    await expect(state).toContainText(message('config.widget.colors.pair.edge/surface'));
+    await expect(edge.getByLabel(label, { exact: true })).not.toHaveAttribute('aria-invalid', 'true');
+
+    await page.reload();
+    await expect(edge.getByLabel(label, { exact: true })).toHaveValue('#f4f4f4');
+    await expect(edge.locator('[data-part="state"]')).toHaveAttribute('data-state', 'warn');
     await edge.locator('[data-part="suggest"]').click();
     await expect(page.locator('[data-part="widget-recheck"]')).toBeVisible();
     await save(page).click();
     await expect(page.getByRole('status').filter({ hasText: message('config.widget.saved') })).toBeVisible();
+    await expect(edge.locator('[data-part="state"]')).toHaveAttribute('data-state', 'pass');
+    await expect(page.locator('[data-part="widget-contrast-warnings"]')).toHaveCount(0);
   });
 });

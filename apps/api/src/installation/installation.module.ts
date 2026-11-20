@@ -39,7 +39,7 @@ import { IntegrationSettingsModule } from './integration-settings.module.js';
 import { McpClientsController } from './infrastructure/http/mcp-clients.controller.js';
 import { RetentionSettingsModule } from './retention-settings.module.js';
 import { WidgetAppearanceSettingsModule } from './widget-appearance-settings.module.js';
-import { ConfigureOrganizationWidgetAppearance } from './application/organization-widget-appearance.js';
+import { ConfigureOrganizationWidgetAppearance, GetOrganizationWidgetAppearance } from './application/organization-widget-appearance.js';
 import type { ProductWidgetAppearances } from './application/ports/product-widget-appearances.js';
 import type { WidgetAppearanceSettings } from './application/ports/widget-appearance-settings.js';
 import { OrganizationWidgetAppearanceController } from './infrastructure/http/organization-widget-appearance.controller.js';
@@ -128,7 +128,12 @@ const STATUS_READS_PER_MINUTE = 20;
       useFactory: (preview: AttachmentExpiryPreview, signatureFiles: SignatureFileExpiryPreview, clock: Clock) => new PreviewAttachmentRetention(preview, signatureFiles, clock),
       inject: [ATTACHMENT_EXPIRY_PREVIEW, SIGNATURE_FILE_EXPIRY_PREVIEW, CLOCK],
     },
-    // ADR-0107 §22: the organization's widget appearance, checked against the own options of every product (products offers them).
+    // ADR-0107 §22, ADR-0119: the organization's widget appearance, with the contrast warnings of every product and group (products offers their own options).
+    {
+      provide: GetOrganizationWidgetAppearance,
+      useFactory: (settings: WidgetAppearanceSettings, products: ProductWidgetAppearances) => new GetOrganizationWidgetAppearance(settings, products),
+      inject: [WIDGET_APPEARANCE_SETTINGS, PRODUCT_WIDGET_APPEARANCES],
+    },
     {
       provide: ConfigureOrganizationWidgetAppearance,
       useFactory: (settings: WidgetAppearanceSettings, products: ProductWidgetAppearances, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory) =>

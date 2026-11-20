@@ -1,11 +1,10 @@
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
-import { Err, Ok } from '../../shared/kernel/result.js';
+import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { contrastViolations, resolveWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
-import type { ResolvedWidgetAppearance, WidgetAppearanceOptions } from '../../shared/kernel/widget-appearance.js';
-import { WidgetAppearanceContrastInsufficientError } from '../domain/product.errors.js';
+import { contrastWarnings, resolveWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
+import type { ResolvedWidgetAppearance, WidgetAppearanceOptions, WidgetContrastWarning } from '../../shared/kernel/widget-appearance.js';
 import type { InvalidWidgetAppearanceError, ProductAdministrationNotAllowedError } from '../domain/product.errors.js';
 import type { ProductGroupNotFoundError } from '../domain/product-group.errors.js';
 import type { ProductGroupRepository } from '../domain/product-group.repository.js';
@@ -15,19 +14,22 @@ import type { OrganizationWidgetAppearanceReader, WidgetAppearanceRevision } fro
 import { keepingLogos } from './widget-logo-change.js';
 import type { SavedWidgetLogo } from './widget-logo-change.js';
 
-/** What the panel reads (ADR-0116 §5): the group's own options (empty: it inherits everything), the organization's, and the appearance they resolve to. */
+/**
+ * What the panel reads (ADR-0116 §5): the group's own options (empty: it inherits everything), the organization's, the appearance they resolve to, and the resolved
+ * pairs below their contrast (ADR-0119: warnings, never a refusal).
+ */
 export interface ProductGroupWidgetAppearanceView {
   readonly options: WidgetAppearanceOptions;
   readonly organization: WidgetAppearanceOptions;
   readonly resolved: ResolvedWidgetAppearance;
+  readonly contrastWarnings: readonly WidgetContrastWarning[];
 }
 
 /** A group inherits from the organization exactly as a product does (ADR-0107 §22): the group's options take the product level of the resolution. */
-const viewOf = (options: WidgetAppearanceOptions, organization: WidgetAppearanceOptions): ProductGroupWidgetAppearanceView => ({
-  options,
-  organization,
-  resolved: resolveWidgetAppearance({ product: options, organization }),
-});
+const viewOf = (options: WidgetAppearanceOptions, organization: WidgetAppearanceOptions): ProductGroupWidgetAppearanceView => {
+  const resolved = resolveWidgetAppearance({ product: options, organization });
+  return { options, organization, resolved, contrastWarnings: contrastWarnings(resolved) };
+};
 
 /** The widget appearance of a group, for its TENANT_ADMIN (ADR-0116 §1, §5). */
 export class GetProductGroupWidgetAppearance {
@@ -58,12 +60,11 @@ export type ConfigureProductGroupWidgetAppearanceError =
   | ProductAdministrationNotAllowedError
   | ProductGroupNotFoundError
   | InvalidWidgetAppearanceError
-  | WidgetAppearanceContrastInsufficientError
   | ProductGroupSaveError;
 
 /**
- * ADR-0116 §5 with ADR-0107 §20, §22: the TENANT_ADMIN replaces the group's own widget options (an option left out inherits from the organization). The group resolved
- * over the organization over the defaults must reach every contrast, or nothing is saved (422 `WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT`). A save bumps the
+ * ADR-0116 §5 with ADR-0107 §20, §22 and ADR-0119: the TENANT_ADMIN replaces the group's own widget options (an option left out inherits from the organization). The
+ * pairs of the group resolved over the organization over the defaults that miss their contrast come back as warnings in the view, never a refusal. A save bumps the
  * organization's appearance revision in the same unit of work, as a product's does, so it serializes with a concurrent organization save. Options that do not change
  * record nothing. A `logo` in the body is ignored and the stored one kept (§21: logos change only through their own upload).
  */
@@ -101,8 +102,6 @@ export class ConfigureProductGroupWidgetAppearance {
       const configured = group.configureWidgetAppearance(next(previous), ctx);
       if (configured.isErr()) return configured;
       const view = viewOf(group.widgetAppearance, await this.organization.organizationOptions());
-      const violations = contrastViolations(view.resolved);
-      if (violations.length > 0) return Err(new WidgetAppearanceContrastInsufficientError(violations));
       if (group.peekEvents().length === 0) return Ok({ view, previous });
       await this.revision.bump(); // in this unit of work: a concurrent organization save conflicts on it
       const saved = await this.groups.save(group);
