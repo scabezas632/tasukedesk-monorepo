@@ -5,7 +5,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
-import { CustomFieldCatalog, MAX_ACTIVE_CUSTOM_FIELDS, MAX_HOST_OPTION_LABEL, MAX_HOST_OPTION_VALUE, MAX_HOST_OPTIONS_PER_FIELD } from '../custom-field-catalog.js';
+import { CustomFieldCatalog, MAX_ACTIVE_CUSTOM_FIELDS, MAX_CONTEXT_TEXT_VALUE, MAX_HOST_OPTION_LABEL, MAX_HOST_OPTION_VALUE, MAX_HOST_OPTIONS_PER_FIELD } from '../custom-field-catalog.js';
 import type { AddCustomFieldInput, CustomFieldCatalogSnapshot, CustomFieldDefinitionSnapshot, EditableCustomFieldInput } from '../custom-field-catalog.js';
 import {
   CustomFieldArchivedError,
@@ -71,7 +71,7 @@ describe('CustomFieldCatalog (ADR-0118 §2: the custom fields of a product as on
   });
 
   describe('addField', () => {
-    it('adds a MANUAL field with the defaults of the ADR and records its id, type and fill only', () => {
+    it('adds a MANUAL field with the defaults of the ADR and records its id, type, fill, source and trust only', () => {
       const catalog = aCatalog();
       const id = add(catalog, { key: 'appVersion', label: '  Versión de la app ', type: 'TEXT', help: ' Ajustes › Acerca de ' });
       expect(fieldOf(catalog, id)).toEqual({
@@ -90,7 +90,7 @@ describe('CustomFieldCatalog (ADR-0118 §2: the custom fields of a product as on
         archived: false,
         condition: null,
       });
-      expect(eventsOf(catalog)).toEqual([['products.custom-field-added', { productId: PRODUCT, fieldId: id, fieldType: 'TEXT', fill: 'MANUAL' }]]);
+      expect(eventsOf(catalog)).toEqual([['products.custom-field-added', { productId: PRODUCT, fieldId: id, fieldType: 'TEXT', fill: 'MANUAL', source: 'STATIC', trust: null }]]);
     });
 
     it('keeps an empty help as no help', () => {
@@ -119,8 +119,8 @@ describe('CustomFieldCatalog (ADR-0118 §2: the custom fields of a product as on
       add(aCatalog(), text(`a${'b'.repeat(39)}`));
     });
 
-    it.each([['SUGGESTED'], ['CONTEXT'], ['ANYTHING']])('refuses the fill mode %s in this phase (only MANUAL)', (fill) => {
-      expect(expectErr(aCatalog().addField({ ...text('a'), fill }, ctx()), InvalidCustomFieldDataError).field).toBe('fill');
+    it('refuses an unknown fill mode', () => {
+      expect(expectErr(aCatalog().addField({ ...text('a'), fill: 'ANYTHING' }, ctx()), InvalidCustomFieldDataError).field).toBe('fill');
     });
 
     it('takes an explicit STATIC source, the default', () => {
@@ -128,16 +128,114 @@ describe('CustomFieldCatalog (ADR-0118 §2: the custom fields of a product as on
       expect(fieldOf(catalog, add(catalog, select('platform', ['web'], { source: 'STATIC' }))).source).toBe('STATIC');
     });
 
-    it.each([['HOST'], ['ANYTHING']])('refuses the source %s in this phase (only STATIC)', (source) => {
+    it('refuses an unknown source', () => {
       const catalog = aCatalog();
-      expect(expectErr(catalog.addField(select('platform', ['web'], { source }), ctx()), InvalidCustomFieldDataError).field).toBe('source');
+      expect(expectErr(catalog.addField(select('platform', ['web'], { source: 'ANYTHING' }), ctx()), InvalidCustomFieldDataError).field).toBe('source');
       expect(catalog.peekEvents()).toEqual([]);
     });
 
-    it.each([['PAGE'], ['TOKEN'], ['ANYTHING']])('refuses the trust %s in this phase (no CONTEXT field yet)', (trust) => {
-      const catalog = aCatalog();
-      expect(expectErr(catalog.addField(text('appVersion', { trust }), ctx()), InvalidCustomFieldDataError).field).toBe('trust');
-      expect(catalog.peekEvents()).toEqual([]);
+    it('refuses a MULTI_SELECT with HOST options until MULTI_SELECT is opened', () => {
+      expect(expectErr(aCatalog().addField({ key: 'projects', label: 'Obras', type: 'MULTI_SELECT', source: 'HOST' }, ctx()), InvalidCustomFieldDataError).field).toBe('type');
+    });
+
+    describe('SUGGESTED fields (§7)', () => {
+      it.each([['TEXT'], ['NUMBER'], ['DATE'], ['CHECKBOX']])('accepts a SUGGESTED %s, like a MANUAL one', (type) => {
+        const catalog = aCatalog();
+        const id = add(catalog, { key: 'a', label: 'A', type, fill: 'SUGGESTED' });
+        expect(fieldOf(catalog, id)).toMatchObject({ type, fill: 'SUGGESTED', source: 'STATIC', trust: null, defaultRule: 'OPTIONAL', visibleToCustomer: true });
+        expect(eventsOf(catalog)).toEqual([['products.custom-field-added', { productId: PRODUCT, fieldId: id, fieldType: type, fill: 'SUGGESTED', source: 'STATIC', trust: null }]]);
+      });
+
+      it('accepts a SUGGESTED SELECT with static options', () => {
+        const catalog = aCatalog();
+        expect(fieldOf(catalog, add(catalog, select('platform', ['web'], { fill: 'SUGGESTED' }))).options).toEqual([{ value: 'web', label: 'Option web' }]);
+      });
+    });
+
+    describe('HOST options (§7)', () => {
+      it.each([['MANUAL'], ['SUGGESTED']])('accepts a %s SELECT whose options come from the token, with no static options', (fill) => {
+        const catalog = aCatalog();
+        const id = add(catalog, { key: 'projectId', label: 'Obra', type: 'SELECT', fill, source: 'HOST' });
+        expect(fieldOf(catalog, id)).toMatchObject({ type: 'SELECT', fill, source: 'HOST', trust: null, options: [] });
+        expect(eventsOf(catalog)).toEqual([['products.custom-field-added', { productId: PRODUCT, fieldId: id, fieldType: 'SELECT', fill, source: 'HOST', trust: null }]]);
+      });
+
+      it('refuses static options on a HOST SELECT: they come from the token', () => {
+        expect(expectErr(aCatalog().addField(select('projectId', ['a'], { source: 'HOST' }), ctx()), InvalidCustomFieldDataError).field).toBe('options');
+      });
+
+      it.each([['TEXT'], ['NUMBER'], ['DATE'], ['CHECKBOX']])('refuses a HOST source on a %s, which has no options', (type) => {
+        expect(expectErr(aCatalog().addField({ key: 'a', label: 'A', type, source: 'HOST' }, ctx()), InvalidCustomFieldDataError).field).toBe('source');
+      });
+
+      it('refuses changing a HOST SELECT to have static options, and keeps its source', () => {
+        const catalog = aCatalog();
+        const id = add(catalog, { key: 'projectId', label: 'Obra', type: 'SELECT', source: 'HOST' });
+        expect(expectErr(change(catalog, id, { options: [{ value: 'a', label: 'A' }] }), InvalidCustomFieldDataError).field).toBe('options');
+        expectOk(change(catalog, id, { label: 'Obra afectada' }));
+        expect(fieldOf(catalog, id)).toMatchObject({ label: 'Obra afectada', source: 'HOST', options: [] });
+      });
+    });
+
+    describe('CONTEXT fields (§8)', () => {
+      const context = (key: string, more: Partial<AddCustomFieldInput> = {}): AddCustomFieldInput => ({ key, label: `Label ${key}`, type: 'TEXT', fill: 'CONTEXT', trust: 'PAGE', ...more });
+
+      it.each([
+        ['TEXT', 'PAGE', []],
+        ['NUMBER', 'TOKEN', []],
+        ['SELECT', 'TOKEN', [{ value: 'pro', label: 'Pro' }]],
+      ])('accepts a %s with trust %s, never visible to the customer', (type, trust, options) => {
+        const catalog = aCatalog();
+        const id = add(catalog, context('plan', { type, trust, options }));
+        expect(fieldOf(catalog, id)).toMatchObject({ type, fill: 'CONTEXT', source: 'STATIC', trust, options, visibleToCustomer: false, defaultRule: 'OPTIONAL', condition: null });
+        expect(eventsOf(catalog)).toEqual([['products.custom-field-added', { productId: PRODUCT, fieldId: id, fieldType: type, fill: 'CONTEXT', source: 'STATIC', trust }]]);
+      });
+
+      it('may be shared with integrations (§12)', () => {
+        const catalog = aCatalog();
+        expect(fieldOf(catalog, add(catalog, context('appVersion', { sharedWithIntegrations: true }))).sharedWithIntegrations).toBe(true);
+      });
+
+      it('caps a TEXT context value at 200 characters (§8)', () => {
+        expect(MAX_CONTEXT_TEXT_VALUE).toBe(200);
+      });
+
+      it.each([
+        ['no trust', { trust: undefined }, 'trust'],
+        ['a null trust', { trust: null }, 'trust'],
+        ['an unknown trust', { trust: 'SIGNED' }, 'trust'],
+        ['a DATE', { type: 'DATE' }, 'type'],
+        ['a CHECKBOX', { type: 'CHECKBOX' }, 'type'],
+        ['a SELECT without static options', { type: 'SELECT' }, 'options'],
+        ['a SELECT with HOST options', { type: 'SELECT', source: 'HOST' }, 'source'],
+        ['visible to the customer', { visibleToCustomer: true }, 'visibleToCustomer'],
+        ['a default rule other than the default', { defaultRule: 'REQUIRED' }, 'defaultRule'],
+      ])('refuses a CONTEXT field with %s', (_, delta, field) => {
+        const catalog = aCatalog();
+        expect(expectErr(catalog.addField(context('appVersion', delta as Partial<AddCustomFieldInput>), ctx()), InvalidCustomFieldDataError).field).toBe(field);
+        expect(catalog.peekEvents()).toEqual([]);
+      });
+
+      it('refuses a condition on a CONTEXT field: it has no rule to raise', () => {
+        const catalog = aCatalog();
+        const platform = add(catalog, select('platform', ['web']));
+        const condition = { fieldId: platform, values: ['web'], raiseTo: 'REQUIRED' };
+        expect(expectErr(catalog.addField(context('appVersion', { condition }), ctx()), InvalidCustomFieldDataError).field).toBe('condition');
+        const id = add(catalog, context('appVersion'));
+        expect(expectErr(change(catalog, id, { condition }), InvalidCustomFieldDataError).field).toBe('condition');
+      });
+
+      it('refuses making a CONTEXT field visible to the customer, and changes its label', () => {
+        const catalog = aCatalog();
+        const id = add(catalog, context('appVersion'));
+        expect(expectErr(change(catalog, id, { visibleToCustomer: true }), InvalidCustomFieldDataError).field).toBe('visibleToCustomer');
+        expectOk(change(catalog, id, { label: 'Versión' }));
+        expect(fieldOf(catalog, id)).toMatchObject({ label: 'Versión', fill: 'CONTEXT', trust: 'PAGE' });
+      });
+
+      it.each([['MANUAL'], ['SUGGESTED']])('refuses a trust on a %s field', (fill) => {
+        expect(expectErr(aCatalog().addField(text('a', { fill, trust: 'TOKEN' }), ctx()), InvalidCustomFieldDataError).field).toBe('trust');
+      });
     });
 
     it('fixes the limits of the options a product sends in the token for a HOST field (§7)', () => {
@@ -242,6 +340,20 @@ describe('CustomFieldCatalog (ADR-0118 §2: the custom fields of a product as on
     it('accepts a CHECKBOX controller with the values "true" and "false"', () => {
       const { catalog, urgent } = aForm();
       add(catalog, text('reason', { condition: { fieldId: urgent, values: ['true'], raiseTo: 'OPTIONAL' } }));
+    });
+
+    it('accepts a SUGGESTED controller (§5: MANUAL or SUGGESTED)', () => {
+      const catalog = aCatalog();
+      const platform = add(catalog, select('platform', ['web'], { fill: 'SUGGESTED' }));
+      add(catalog, text('other', { condition: { fieldId: platform, values: ['web'], raiseTo: 'REQUIRED' } }));
+    });
+
+    it('refuses a HOST SELECT and a CONTEXT field as controllers', () => {
+      const catalog = aCatalog();
+      const host = add(catalog, { key: 'projectId', label: 'Obra', type: 'SELECT', source: 'HOST' });
+      const plan = add(catalog, { key: 'plan', label: 'Plan', type: 'SELECT', fill: 'CONTEXT', trust: 'TOKEN', options: [{ value: 'pro', label: 'Pro' }] });
+      expect(expectErr(catalog.addField(text('a', { condition: { fieldId: host, values: ['x'], raiseTo: 'REQUIRED' } }), ctx()), CustomFieldConditionInvalidError).reason).toBe('CONTROLLER_TYPE');
+      expect(expectErr(catalog.addField(text('b', { condition: { fieldId: plan, values: ['pro'], raiseTo: 'REQUIRED' } }), ctx()), CustomFieldConditionInvalidError).reason).toBe('CONTROLLER_NOT_AVAILABLE');
     });
 
     it.each([
@@ -397,12 +509,24 @@ describe('CustomFieldCatalog (ADR-0118 §2: the custom fields of a product as on
       expect(CustomFieldCatalog.fromSnapshot(snapshot).toSnapshot()).toEqual(snapshot);
     });
 
+    it('round-trips HOST and CONTEXT fields', () => {
+      const catalog = aCatalog();
+      add(catalog, { key: 'projectId', label: 'Obra', type: 'SELECT', fill: 'SUGGESTED', source: 'HOST' });
+      add(catalog, { key: 'plan', label: 'Plan', type: 'TEXT', fill: 'CONTEXT', trust: 'TOKEN' });
+      const snapshot = catalog.toSnapshot();
+      expect(CustomFieldCatalog.fromSnapshot(snapshot).toSnapshot()).toEqual(snapshot);
+    });
+
     it.each([
       ['a duplicated key', (s: CustomFieldCatalogSnapshot) => ({ ...s, fields: [...s.fields, { ...(s.fields[0] as CustomFieldDefinitionSnapshot), id: GHOST }] })],
       ['a condition on an unknown controller', (s: CustomFieldCatalogSnapshot) => ({ ...s, fields: s.fields.map((f) => (f.condition === null ? f : { ...f, condition: { ...f.condition, fieldId: GHOST } })) })],
       ['a source outside the fixed set', (s: CustomFieldCatalogSnapshot) => ({ ...s, fields: s.fields.map((f) => ({ ...f, source: 'ELSEWHERE' as never })) })],
       ['a HOST source on a field that has no options', (s: CustomFieldCatalogSnapshot) => ({ ...s, fields: s.fields.map((f) => (f.type === 'TEXT' ? { ...f, source: 'HOST' as const } : f)) })],
       ['a trust on a field that is not CONTEXT', (s: CustomFieldCatalogSnapshot) => ({ ...s, fields: s.fields.map((f) => ({ ...f, trust: 'TOKEN' as const })) })],
+      ['a CONTEXT field without trust', (s: CustomFieldCatalogSnapshot) => ({ ...s, fields: s.fields.map((f) => (f.type === 'TEXT' ? { ...f, fill: 'CONTEXT' as const, condition: null, visibleToCustomer: false } : f)) })],
+      ['a CONTEXT field visible to the customer', (s: CustomFieldCatalogSnapshot) => ({ ...s, fields: s.fields.map((f) => (f.type === 'TEXT' ? { ...f, fill: 'CONTEXT' as const, trust: 'PAGE' as const, condition: null } : f)) })],
+      ['a CONTEXT field with a condition', (s: CustomFieldCatalogSnapshot) => ({ ...s, fields: s.fields.map((f) => (f.type === 'TEXT' ? { ...f, fill: 'CONTEXT' as const, trust: 'PAGE' as const, visibleToCustomer: false } : f)) })],
+      ['a HOST SELECT with static options', (s: CustomFieldCatalogSnapshot) => ({ ...s, fields: s.fields.map((f) => (f.type === 'SELECT' ? { ...f, source: 'HOST' as const, condition: null } : f)) })],
     ])('throws on %s: a corrupt document is not a business outcome', (_, corrupt) => {
       expect(() => CustomFieldCatalog.fromSnapshot(corrupt(valid()))).toThrow(/invariants/);
     });

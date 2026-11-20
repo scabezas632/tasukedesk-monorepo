@@ -37,7 +37,8 @@ export interface AuditEntry {
  * for a set of names, a camelCase identifier (a key, never its value); a list that holds anything else is dropped whole.
  */
 const ID_KEY = /^(?:id|[a-z][A-Za-z0-9]*Id)$/;
-const STATE_KEYS: ReadonlySet<string> = new Set(['from', 'to', 'status', 'statusCategory', 'count', 'visibility', 'priority', 'source', 'role', 'provider', 'platformAdmin', 'level', 'prefix', 'domain', 'reason', 'originKind', 'enabled', 'avatarVersion', 'removedBy', 'renamedBy']);
+/** `fieldType`, `fill` and `trust`: closed sets of the custom field events (ADR-0118 §2), bounded by every contract that declares them (audit-contract-keys.spec.ts). */
+const STATE_KEYS: ReadonlySet<string> = new Set(['from', 'to', 'status', 'statusCategory', 'count', 'visibility', 'priority', 'source', 'role', 'provider', 'platformAdmin', 'level', 'prefix', 'domain', 'reason', 'originKind', 'enabled', 'avatarVersion', 'removedBy', 'renamedBy', 'fieldType', 'fill', 'trust']);
 /** Second line of defense on values: nothing that looks like an e-mail address, under any key. */
 const EMAIL_LIKE = /\S@\S/;
 const ID_SET_KEYS: ReadonlySet<string> = new Set(['tagIds']);

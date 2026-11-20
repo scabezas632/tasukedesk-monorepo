@@ -71,13 +71,54 @@ describe('custom fields through the app: /v1/products/:productId/custom-fields a
     const admin = await world.productAdminOf(w.productA);
     await add(admin, w.productA, { key: 'projectId', label: 'Obra', type: 'TEXT' }).expect(201);
     expect(w.problem(await add(admin, w.productA, { key: 'PROJECTID', label: 'Obra', type: 'TEXT' }).expect(422))).toMatchObject({ code: 'CUSTOM_FIELD_KEY_TAKEN', field: 'key' });
-    expect(w.problem(await add(admin, w.productA, { key: 'ctx', label: 'Contexto', type: 'TEXT', fill: 'CONTEXT' }).expect(422))).toMatchObject({ code: 'INVALID_CUSTOM_FIELD_DATA', field: 'fill' });
-    // ADR-0118 phase 3 shapes, not yet accepted: a HOST source, a trust and a MULTI_SELECT are named by the contract and refused by the domain.
-    expect(w.problem(await add(admin, w.productA, { key: 'project', label: 'Obra', type: 'SELECT', source: 'HOST' }).expect(422))).toMatchObject({ code: 'INVALID_CUSTOM_FIELD_DATA', field: 'source' });
+    // ADR-0118 §2, §8: a CONTEXT field needs its trust and is never visible to the customer; a HOST source is for a SELECT only.
+    expect(w.problem(await add(admin, w.productA, { key: 'ctx', label: 'Contexto', type: 'TEXT', fill: 'CONTEXT' }).expect(422))).toMatchObject({ code: 'INVALID_CUSTOM_FIELD_DATA', field: 'trust' });
+    expect(w.problem(await add(admin, w.productA, { key: 'ctx', label: 'Contexto', type: 'TEXT', fill: 'CONTEXT', trust: 'PAGE', visibleToCustomer: true }).expect(422))).toMatchObject({ code: 'INVALID_CUSTOM_FIELD_DATA', field: 'visibleToCustomer' });
+    expect(w.problem(await add(admin, w.productA, { key: 'project', label: 'Obra', type: 'TEXT', source: 'HOST' }).expect(422))).toMatchObject({ code: 'INVALID_CUSTOM_FIELD_DATA', field: 'source' });
     expect(w.problem(await add(admin, w.productA, { key: 'plan', label: 'Plan', type: 'TEXT', trust: 'TOKEN' }).expect(422))).toMatchObject({ code: 'INVALID_CUSTOM_FIELD_DATA', field: 'trust' });
     expect(w.problem(await add(admin, w.productA, { key: 'modules', label: 'Módulos', type: 'MULTI_SELECT', options: [{ value: 'a', label: 'A' }] }).expect(422))).toMatchObject({ code: 'INVALID_CUSTOM_FIELD_DATA', field: 'type' });
     expect(w.problem(await add(admin, w.productA, { key: '1bad', label: 'Mal', type: 'TEXT' }).expect(422))).toMatchObject({ code: 'VALIDATION_FAILED' });
     expect(w.problem(await w.as(w.http.post(`${base(w.productA)}/00000000-0000-7000-8000-0000000000ee/archive`), admin).expect(404))).toMatchObject({ code: 'CUSTOM_FIELD_NOT_FOUND' });
+  });
+
+  it('adds SUGGESTED, HOST and CONTEXT fields, answers their fill, source and trust, keeps them fixed and refuses topic rules on CONTEXT (ADR-0118 §2, §4, §7, §8)', async () => {
+    const admin = await world.productAdminOf(w.productA);
+    const incident = await topic('Incidencia técnica');
+    const created = async (body: Record<string, unknown>): Promise<string> => customFieldCreatedSchema.parse((await add(admin, w.productA, body).expect(201)).body).id;
+    const project = await created({ key: 'projectId', label: 'Obra', type: 'SELECT', fill: 'SUGGESTED', source: 'HOST', defaultRule: 'REQUIRED' });
+    const plan = await created({ key: 'plan', label: 'Plan', type: 'SELECT', fill: 'CONTEXT', trust: 'TOKEN', options: [{ value: 'pro', label: 'Pro' }] });
+    const appVersion = await created({ key: 'appVersion', label: 'Versión', type: 'TEXT', fill: 'CONTEXT', trust: 'PAGE', sharedWithIntegrations: true });
+
+    const catalog = customFieldCatalogSchema.parse((await read(admin, w.productA).expect(200)).body);
+    expect(catalog.fields.map((f) => [f.key, f.fill, f.source, f.trust, f.visibleToCustomer, f.options.length])).toEqual([
+      ['projectId', 'SUGGESTED', 'HOST', null, true, 0],
+      ['plan', 'CONTEXT', 'STATIC', 'TOKEN', false, 1],
+      ['appVersion', 'CONTEXT', 'STATIC', 'PAGE', false, 0],
+    ]);
+
+    // Fill, source and trust are not members of a change: a PUT that names one is refused by the schema.
+    const unchanged = { label: 'Versión', help: null, options: [], defaultRule: 'OPTIONAL', visibleToCustomer: false, sharedWithIntegrations: true, condition: null };
+    expect(w.problem(await w.as(w.http.put(`${base(w.productA)}/${appVersion}`), admin).send({ ...unchanged, trust: 'TOKEN' }).expect(422))).toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(w.problem(await w.as(w.http.put(`${base(w.productA)}/${appVersion}`), admin).send({ ...unchanged, visibleToCustomer: true }).expect(422))).toMatchObject({ code: 'INVALID_CUSTOM_FIELD_DATA', field: 'visibleToCustomer' });
+    await w.as(w.http.put(`${base(w.productA)}/${appVersion}`), admin).send({ ...unchanged, label: 'Versión de la app' }).expect(204);
+
+    // A HOST SELECT cannot decide another field, nor can a CONTEXT field; a CONTEXT field takes no condition and no topic rule.
+    expect(w.problem(await add(admin, w.productA, { key: 'a', label: 'A', type: 'TEXT', condition: { fieldId: project, values: ['x'], raiseTo: 'REQUIRED' } }).expect(422))).toMatchObject({ code: 'CUSTOM_FIELD_CONDITION_INVALID', reason: 'CONTROLLER_TYPE' });
+    expect(w.problem(await add(admin, w.productA, { key: 'b', label: 'B', type: 'TEXT', condition: { fieldId: plan, values: ['pro'], raiseTo: 'REQUIRED' } }).expect(422))).toMatchObject({ code: 'CUSTOM_FIELD_CONDITION_INVALID', reason: 'CONTROLLER_NOT_AVAILABLE' });
+    expect(w.problem(await w.as(w.http.put(`/v1/products/${w.productA}/topics/${incident}/field-rules/${plan}`), admin).send({ rule: 'REQUIRED' }).expect(422))).toMatchObject({ code: 'INVALID_CUSTOM_FIELD_DATA', field: 'fill' });
+    await w.as(w.http.put(`/v1/products/${w.productA}/topics/${incident}/field-rules/${project}`), admin).send({ rule: 'HIDDEN' }).expect(204);
+
+    // The added events carry the closed sets, and so does the audit trail; never a key, a label or an option.
+    await w.dispatcher.drain();
+    const added = await w.connection.collection('outbox').find({ type: 'products.custom-field-added' }).toArray();
+    expect(added.map((e) => (e as unknown as { payload: Record<string, unknown> }).payload)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ fieldId: plan, fieldType: 'SELECT', fill: 'CONTEXT', source: 'STATIC', trust: 'TOKEN' })]),
+    );
+    const audit = (await w.audit.listByAggregate('CustomFieldCatalog', w.productA)).filter((e) => e.eventType === 'products.custom-field-added');
+    expect(audit.map((e) => e.facts)).toEqual(
+      expect.arrayContaining([{ productId: w.productA, fieldId: project, fieldType: 'SELECT', fill: 'SUGGESTED', source: 'HOST', trust: null }]),
+    );
+    expect(JSON.stringify([added, audit])).not.toContain('Versión');
   });
 
   it('lets any member read the catalog and refuses writes to anybody but the PRODUCT_ADMIN of the product', async () => {

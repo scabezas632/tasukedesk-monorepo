@@ -56,4 +56,13 @@ describe('the limits of the custom field contracts are the limits of the domain 
     const options = Array.from({ length: count }, (__, i) => ({ value: `v${i}`, label: `Opción ${i}` }));
     expect(accepted({ key: 'platform', label: 'Plataforma', type: 'SELECT', options })).toEqual({ domain: expected, contract: expected });
   });
+
+  it.each([
+    ['a SUGGESTED TEXT', { key: 'projectId', label: 'Obra', type: 'TEXT', fill: 'SUGGESTED' }],
+    ['a HOST SELECT without static options', { key: 'projectId', label: 'Obra', type: 'SELECT', source: 'HOST' }],
+    ['a CONTEXT TEXT with a PAGE trust', { key: 'appVersion', label: 'Versión', type: 'TEXT', fill: 'CONTEXT', trust: 'PAGE' }],
+    ['a CONTEXT static SELECT with a TOKEN trust', { key: 'plan', label: 'Plan', type: 'SELECT', fill: 'CONTEXT', trust: 'TOKEN', options: [{ value: 'pro', label: 'Pro' }] }],
+  ])('%s: both accept (ADR-0118 §7, §8)', (_, body) => {
+    expect(accepted(body)).toEqual({ domain: true, contract: true });
+  });
 });

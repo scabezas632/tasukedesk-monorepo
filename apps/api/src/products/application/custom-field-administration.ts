@@ -105,14 +105,14 @@ abstract class CustomFieldCatalogWrite {
   }
 }
 
-/** ADR-0118 §2: a PRODUCT_ADMIN adds a MANUAL field (the only fill mode of phase 2). The first field of a product stores its catalog. */
+/** ADR-0118 §2, §7, §8: a PRODUCT_ADMIN adds a MANUAL, SUGGESTED or CONTEXT field. The first field of a product stores its catalog. */
 export class AddCustomField extends CustomFieldCatalogWrite {
   execute(command: AddCustomFieldCommand): Promise<Result<{ fieldId: string }, AddCustomFieldError>> {
     return this.write(command, (catalog, ctx) => catalog.addField(command.field, ctx).map((fieldId) => ({ fieldId })));
   }
 }
 
-/** ADR-0118 §2: replaces the editable part of an active field; key, type and fill never change. What the field already has writes nothing. */
+/** ADR-0118 §2: replaces the editable part of an active field; key, type, fill, source and trust never change. What the field already has writes nothing. */
 export class ChangeCustomField extends CustomFieldCatalogWrite {
   execute(command: ChangeCustomFieldCommand): Promise<Result<void, ChangeCustomFieldError>> {
     return this.write(command, (catalog, ctx): Result<void, ChangeCustomFieldError> => {

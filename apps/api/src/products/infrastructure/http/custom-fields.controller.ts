@@ -95,7 +95,7 @@ export class CustomFieldsController {
   }
 
   /**
-   * ADR-0118 §2: replaces the editable part of an active field (key, type and fill never change). 409 `CUSTOM_FIELD_ARCHIVED`, or `CUSTOM_FIELD_CONTROLS_OTHERS` with the
+   * ADR-0118 §2: replaces the editable part of an active field (key, type, fill, source and trust never change). 409 `CUSTOM_FIELD_ARCHIVED`, or `CUSTOM_FIELD_CONTROLS_OTHERS` with the
    * `dependentFieldId` whose condition the change would break (an option it uses, a chain made too deep).
    */
   @Put('products/:productId/custom-fields/:fieldId')

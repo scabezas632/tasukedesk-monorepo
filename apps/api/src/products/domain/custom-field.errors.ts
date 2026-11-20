@@ -21,6 +21,8 @@ export type CustomFieldDataField =
   | 'trust'
   | 'options'
   | 'defaultRule'
+  | 'visibleToCustomer'
+  | 'condition'
   | 'condition.values'
   | 'condition.raiseTo'
   | 'fieldIds';
@@ -57,8 +59,8 @@ export class CustomFieldArchivedError extends DomainError {
 }
 
 /**
- * Why a condition cannot hold (ADR-0118 §5): it names itself (`SELF`), its controller is not an active MANUAL field of the product (`CONTROLLER_NOT_AVAILABLE`),
- * is not a SELECT or a CHECKBOX (`CONTROLLER_TYPE`), a value is not one the controller can take (`VALUE_UNKNOWN`), the chain is deeper than two levels (`DEPTH`)
+ * Why a condition cannot hold (ADR-0118 §5): it names itself (`SELF`), its controller is not an active MANUAL or SUGGESTED field of the product (`CONTROLLER_NOT_AVAILABLE`),
+ * is not a STATIC SELECT or a CHECKBOX (`CONTROLLER_TYPE`), a value is not one the controller can take (`VALUE_UNKNOWN`), the chain is deeper than two levels (`DEPTH`)
  * or closes on itself (`CYCLE`).
  */
 export type CustomFieldConditionProblem = 'SELF' | 'CONTROLLER_NOT_AVAILABLE' | 'CONTROLLER_TYPE' | 'VALUE_UNKNOWN' | 'DEPTH' | 'CYCLE';

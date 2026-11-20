@@ -13,7 +13,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
-import { CustomFieldArchivedError, CustomFieldControlsOthersError, CustomFieldKeyTakenError, CustomFieldNotFoundError, CustomerFormNotAllowedError, CustomerFormRequiresAliasError } from '../../domain/custom-field.errors.js';
+import { CustomFieldArchivedError, CustomFieldControlsOthersError, CustomFieldKeyTakenError, CustomFieldNotFoundError, CustomerFormNotAllowedError, CustomerFormRequiresAliasError, InvalidCustomFieldDataError } from '../../domain/custom-field.errors.js';
 import { Product } from '../../domain/product.js';
 import { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../../domain/product.errors.js';
 import { TopicArchivedError, TopicNotFoundError } from '../../domain/topic.errors.js';
@@ -96,7 +96,7 @@ describe('custom field use cases (ADR-0118 §2, §4, §9-§10)', () => {
       const { fieldId } = expectOk(await add.execute({ actor: admin, productId: productId.toUpperCase(), field: { key: 'projectId', label: 'Obra', type: 'TEXT' }, correlationId: 'corr-1' }));
       expect((await catalogs.findByProduct(productId)).unwrap().field(fieldId)?.key).toBe('projectId');
       expect(catalogs.outbox.map((e) => [e.type, e.actor, e.correlationId, e.payload])).toEqual([
-        ['products.custom-field-added', { type: 'AGENT', id: ADMIN_ID }, 'corr-1', { productId, fieldId, fieldType: 'TEXT', fill: 'MANUAL' }],
+        ['products.custom-field-added', { type: 'AGENT', id: ADMIN_ID }, 'corr-1', { productId, fieldId, fieldType: 'TEXT', fill: 'MANUAL', source: 'STATIC', trust: null }],
       ]);
     });
 
@@ -206,6 +206,18 @@ describe('custom field use cases (ADR-0118 §2, §4, §9-§10)', () => {
       expectOk(await archive.execute({ actor: admin, productId, fieldId: a }));
       expectErr(await setRule.execute({ actor: admin, productId, topicId: incident, fieldId: a, rule: 'REQUIRED' }), CustomFieldArchivedError);
       expectErr(await setRule.execute({ actor: memberOf(productId, 'AGENT'), productId, topicId: incident, fieldId: a, rule: 'REQUIRED' }), ProductAdministrationNotAllowedError);
+    });
+
+    it('refuses setting or clearing a rule on a CONTEXT field (§4: it has none), and takes one on a SUGGESTED field', async () => {
+      const { incident } = await plantTopics();
+      const plan = await addText('plan', { fill: 'CONTEXT', trust: 'TOKEN' });
+      const project = await addText('project', { fill: 'SUGGESTED' });
+      trees.outbox.length = 0;
+      expect(expectErr(await setRule.execute({ actor: admin, productId, topicId: incident, fieldId: plan, rule: 'REQUIRED' }), InvalidCustomFieldDataError).field).toBe('fill');
+      expect(expectErr(await clearRule.execute({ actor: admin, productId, topicId: incident, fieldId: plan }), InvalidCustomFieldDataError).field).toBe('fill');
+      expect(trees.outbox).toEqual([]);
+      expectOk(await setRule.execute({ actor: admin, productId, topicId: incident, fieldId: project, rule: 'REQUIRED' }));
+      expect(await rulesOf(incident)).toEqual([{ fieldId: project, rule: 'REQUIRED' }]);
     });
 
     it('answers a clear of a rule the topic does not fix as done, writing nothing', async () => {

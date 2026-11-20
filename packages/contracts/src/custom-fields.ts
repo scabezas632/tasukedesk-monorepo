@@ -5,7 +5,7 @@ const id = z.uuid();
 /** ADR-0118 §2: the types of a custom field. Kept equal to the API's `CUSTOM_FIELD_TYPES` by a test there; the domain refuses `MULTI_SELECT` until it is opened. */
 export const customFieldTypeSchema = z.enum(['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT']);
 export type CustomFieldType = z.infer<typeof customFieldTypeSchema>;
-/** ADR-0118 §2: who knows the value. Every mode is readable; phase 2 accepts only `MANUAL` when a field is added. */
+/** ADR-0118 §2: who knows the value: the customer (`MANUAL`), the customer confirming the product's value (`SUGGESTED`) or the product alone (`CONTEXT`). */
 export const customFieldFillSchema = z.enum(['MANUAL', 'SUGGESTED', 'CONTEXT']);
 export type CustomFieldFill = z.infer<typeof customFieldFillSchema>;
 /** ADR-0118 §7: where a SELECT's options come from: the catalog (`STATIC`) or the customer's token (`HOST`). Every other field is `STATIC`. */
@@ -82,10 +82,12 @@ const editable = {
 };
 
 /**
- * `POST /v1/products/:productId/custom-fields` (ADR-0118 §2): a PRODUCT_ADMIN adds a field. `key`, `type`, `fill` and `trust` never change afterwards. STRICT. The
- * domain accepts `fill: MANUAL` (the default), `source: STATIC` (the default), no `trust` and no `MULTI_SELECT` until phase 3 opens them; it refuses the others with
- * 422 `INVALID_CUSTOM_FIELD_DATA` naming the member (`fill`, `source`, `trust`, `type`). Omitted flags take the ADR's defaults: rule
- * `OPTIONAL`, visible to the customer, not shared with integrations.
+ * `POST /v1/products/:productId/custom-fields` (ADR-0118 §2): a PRODUCT_ADMIN adds a field. `key`, `type`, `fill`, `source` and `trust` never change afterwards. STRICT.
+ * `fill` defaults to `MANUAL` and `source` to `STATIC`; `HOST` is for a SELECT that is not `CONTEXT` and has no static options (§7). A `CONTEXT` field (§8) is a TEXT, a
+ * NUMBER or a static SELECT, requires `trust`, is never visible to the customer and takes no condition and no topic rule; any other field takes no `trust`. The domain
+ * refuses a combination that breaks these, and `MULTI_SELECT` until it is opened, with 422 `INVALID_CUSTOM_FIELD_DATA` naming the member (`fill`, `source`, `trust`,
+ * `type`, `options`, `visibleToCustomer`, `defaultRule`, `condition`). Omitted flags take the ADR's defaults: rule `OPTIONAL`, visible to the customer (not for
+ * `CONTEXT`), not shared with integrations.
  */
 export const addCustomFieldRequestSchema = z
   .strictObject({ key, type: customFieldTypeSchema, fill: customFieldFillSchema.optional(), source: customFieldSourceSchema.optional(), trust: customFieldTrustSchema.optional(), ...editable }).meta({ id: 'AddCustomFieldRequest' });
@@ -96,7 +98,7 @@ export type CustomFieldCreated = z.infer<typeof customFieldCreatedSchema>;
 
 /**
  * `PUT /v1/products/:productId/custom-fields/:fieldId` (ADR-0118 §2): replaces the editable part of an active field. Every member is required (a PUT is the whole state),
- * and `key`, `type` and `fill` are not members: they never change. STRICT.
+ * and `key`, `type`, `fill`, `source` and `trust` are not members: they never change. STRICT.
  */
 export const changeCustomFieldRequestSchema = z
   .strictObject({

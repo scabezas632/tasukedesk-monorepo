@@ -30,6 +30,12 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     });
   });
 
+  // ADR-0118 §2: which kind of custom field was added is closed sets only (the contract of products.custom-field-added bounds them); its key, label and options stay out.
+  it('keeps the custom field facts: its type, fill mode, source and trust (never its key, label or options)', () => {
+    const payload = { productId: 'p-1', fieldId: 'f-1', fieldType: 'SELECT', fill: 'CONTEXT', source: 'STATIC', trust: 'TOKEN', key: 'plan', label: 'Plan', options: [{ value: 'pro', label: 'Pro' }] };
+    expect(factsOf(payload)).toEqual({ productId: 'p-1', fieldId: 'f-1', fieldType: 'SELECT', fill: 'CONTEXT', source: 'STATIC', trust: 'TOKEN' });
+  });
+
   // An `externalUserId` would pass the id rule by its spelling: what keeps it out of the trail is the strict contract of
   // the contacts events (no such key, see contacts-events.spec.ts), which the contract keys gate checks for every event.
   it('keeps the contacts facts: ids and the e-mail domain of a company (never a name or an e-mail)', () => {

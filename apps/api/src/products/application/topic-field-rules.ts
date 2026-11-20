@@ -7,8 +7,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { CustomFieldFill } from '../domain/custom-field-catalog.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
-import { CustomFieldArchivedError, CustomFieldNotFoundError } from '../domain/custom-field.errors.js';
-import type { InvalidCustomFieldDataError } from '../domain/custom-field.errors.js';
+import { CustomFieldArchivedError, CustomFieldNotFoundError, InvalidCustomFieldDataError } from '../domain/custom-field.errors.js';
 import type { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../domain/product.errors.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import { TopicNotFoundError } from '../domain/topic.errors.js';
@@ -66,7 +65,8 @@ abstract class TopicFieldRuleWrite {
         const fieldId = fieldIdOf(command.fieldId);
         if (fieldId.isErr()) return fieldId;
         const field = loaded.unwrap().field(fieldId.unwrap());
-        if (field === undefined || field.fill !== CustomFieldFill.MANUAL) return Err(new CustomFieldNotFoundError());
+        if (field === undefined) return Err(new CustomFieldNotFoundError());
+        if (field.fill === CustomFieldFill.CONTEXT) return Err(new InvalidCustomFieldDataError('fill')); // §4: a CONTEXT field has no topic rule
         const topicId = canonicalUuid(command.topicId);
         const found = topicId === undefined ? undefined : await this.trees.findByProduct(productId);
         if (topicId === undefined || found === undefined || found.isNone() || found.unwrap().topic(topicId) === undefined) return Err(new TopicNotFoundError());
@@ -80,7 +80,7 @@ abstract class TopicFieldRuleWrite {
   }
 }
 
-/** ADR-0118 §4: the topic fixes the rule of an ACTIVE MANUAL field of the product, for itself and the subtopics that inherit it. */
+/** ADR-0118 §4: the topic fixes the rule of an ACTIVE MANUAL or SUGGESTED field of the product, for itself and the subtopics that inherit it. */
 export class SetTopicFieldRule extends TopicFieldRuleWrite {
   execute(command: SetTopicFieldRuleCommand): Promise<Result<void, SetTopicFieldRuleError>> {
     return this.write(command, (tree, topicId, fieldId, ctx, archived): Result<void, SetTopicFieldRuleError> => {
