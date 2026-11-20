@@ -3,6 +3,8 @@ import type { WidgetHost } from './support/fixtures.ts';
 
 /** The accent's tint on the default look: #1e3a8a 10% into white, as Chromium serializes a color-mix(). */
 const TINT = 'color(srgb 0.911765 0.922745 0.954118)';
+// The customer's own cards: the default accent 30% into the surface.
+const CUSTOMER_TINT = 'color(srgb 0.735294 0.768235 0.862353)';
 
 /** Opens the launcher, sends a request, has Support ask something and leaves it waiting for the customer; the thread is left open. */
 async function waitingRequest(host: WidgetHost): Promise<{ ticketId: string; number: string }> {
@@ -47,11 +49,11 @@ test.describe('a request as a case (ADR-0107 points 3 to 5)', () => {
     await expect(block).toHaveCSS('background-color', TINT);
     await expect(block.locator('svg.clock')).toBeVisible();
     await expect(block).toContainText(copy('thread.caseStatus.WAITING_CUSTOMER'));
-    // «Tú escribiste» outlined on the ground, «Soporte respondió» raised with the name in the accent; no bubbles, no avatars.
+    // «Tú escribiste» tinted with the accent, «Soporte respondió» raised with the name in the accent; no bubbles, no avatars.
     await expect(panel.getByRole('heading', { name: copy('thread.letters') })).toBeVisible();
     const customer = panel.locator('[part~="letter-customer"]');
     const support = panel.locator('[part~="letter-support"]');
-    await expect(customer).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(customer).toHaveCSS('background-color', CUSTOMER_TINT);
     await expect(support).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await expect(support.getByRole('heading', { name: copy('thread.support') })).toHaveCSS('color', 'rgb(30, 58, 138)');
     const [customerBox, supportBox] = [await customer.boundingBox(), await support.boundingBox()];
