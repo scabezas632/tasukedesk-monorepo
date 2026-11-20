@@ -3462,7 +3462,8 @@
         "TOO_MANY_OPTIONS": "A list has up to 100 options.",
         "OPTION_VALUE_FORMAT": "Use letters without accents, digits, hyphen or underscore (up to 60).",
         "OPTION_VALUE_DUPLICATE": "Another option already has this value.",
-        "INVALID": "Check this."
+        "INVALID": "Check this.",
+        "CONDITION_VALUES_EMPTY": "Choose at least one value."
       },
       "ruleOf": "Rule of «{field}» in «{topic}»",
       "ruleSource": {
@@ -3478,10 +3479,36 @@
         "summary": "Visible: {visible} · Required: {required}"
       },
       "condition": {
+        "title": "Condition",
+        "hint": "Shows this field or makes it required depending on what the customer answers in another one.",
+        "none": "To use a condition, first add a list of options or a checkbox.",
+        "use": "This field depends on another",
+        "controller": "Field that decides",
+        "values": "When «{field}» is",
+        "raiseTo": "This field becomes",
+        "onlyRaises": "A condition only shows a field or makes it required; it never hides it or loosens what the topic sets.",
         "ticked": "Ticked",
         "notTicked": "Not ticked",
         "summary": "Becomes {rule} if «{field}» is {values}.",
-        "controls": "Decides on {fields}."
+        "controls": "Decides on {fields}.",
+        "reasons": {
+          "SELF": "A field cannot depend on itself.",
+          "CONTROLLER_NOT_AVAILABLE": "The field that decides is no longer available: it may be archived.",
+          "CONTROLLER_TYPE": "Only a list of options or a checkbox can decide on another field.",
+          "VALUE_UNKNOWN": "One of the values is no longer an option of the field that decides.",
+          "DEPTH": "Conditions chain up to two levels: the field that decides already depends on another, or this one already decides on another.",
+          "CYCLE": "That condition makes a circle: a field would end up depending on itself."
+        }
+      },
+      "preview": {
+        "title": "Widget preview",
+        "hint": "What the customer sees with the topic «{topic}». Try values to see which fields appear; nothing is saved.",
+        "empty": "With this topic the form asks for no fields.",
+        "choose": "Choose an option",
+        "requiredLabel": "{label} (required)",
+        "raised": "It appears because of a condition.",
+        "missing": "The customer could not send the form yet: {fields} still to fill.",
+        "ready": "With these values, the customer could send the form."
       },
       "glossary": {
         "summary": "What each rule and each type of field means",

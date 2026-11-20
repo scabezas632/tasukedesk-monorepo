@@ -35,7 +35,7 @@ describe('the custom field catalog on the «Formulario» page (ADR-0118 §2)', (
 
 describe('the draft of a field', () => {
   it('starts as an optional line of text that the customer sees and integrations do not get', () => {
-    expect(emptyDraft()).toEqual({ label: '', key: '', type: 'TEXT', help: '', options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false });
+    expect(emptyDraft()).toEqual({ label: '', key: '', type: 'TEXT', help: '', options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, condition: null });
   });
 
   it('reads an existing field', () => {
@@ -57,6 +57,13 @@ describe('the draft of a field', () => {
     expect(draftProblems(select, true)).toEqual({ options: 'OPTIONS_EMPTY' });
     const options = [{ label: 'Web', value: 'web' }, { label: '', value: 'web' }, { label: 'App', value: 'app móvil' }];
     expect(draftProblems({ ...select, options }, true)).toEqual({ 'options.1.label': 'EMPTY', 'options.1.value': 'OPTION_VALUE_DUPLICATE', 'options.2.value': 'OPTION_VALUE_FORMAT' });
+  });
+
+  // ADR-0118 §5: a condition compares at least one value of its controller.
+  it('reads the condition of a field and needs at least one value in it', () => {
+    const draft = draftOf(aField({ condition: { fieldId: 'f2', values: ['app'], raiseTo: 'REQUIRED' } }));
+    expect(draft.condition).toEqual({ fieldId: 'f2', values: ['app'], raiseTo: 'REQUIRED' });
+    expect(draftProblems({ ...draft, condition: { fieldId: 'f2', values: [], raiseTo: 'OPTIONAL' } }, false)).toEqual({ condition: 'CONDITION_VALUES_EMPTY' });
   });
 
   it('sends options only for a list, trimmed', () => {

@@ -8,15 +8,23 @@ import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import ConfigDialog from './ConfigDialog.vue';
+import CustomFieldConditionEditor from './CustomFieldConditionEditor.vue';
 
 /**
  * Adding or editing a custom field (ADR-0118 §2): its name, its key and type (chosen once: they never change after the field exists), a help line, the fixed options of a list,
- * the rule when no topic says otherwise and who sees it. Each type and rule is said in a sentence of what the customer does, never with an internal value. The dialog checks what
+ * the rule when no topic says otherwise, its condition on another field (`controllers` are the fields that may decide) and who sees it. Each type and rule is said in a sentence of what the customer does, never with an internal value. The dialog checks what
  * is plainly malformed before sending (`draftProblems`) and says the API's refusal in words, beside the input it names when it names one. The parent sends the draft.
  */
-const props = withDefaults(defineProps<{ open: boolean; field?: CustomField; busy?: boolean; error?: string; errorField?: string }>(), { field: undefined, busy: false, error: undefined, errorField: undefined });
+const props = withDefaults(defineProps<{ open: boolean; field?: CustomField; busy?: boolean; error?: string; errorField?: string; errorReason?: string; controllers?: readonly CustomField[] }>(), {
+  field: undefined,
+  busy: false,
+  error: undefined,
+  errorField: undefined,
+  errorReason: undefined,
+  controllers: () => [],
+});
 const emit = defineEmits<{ submit: [draft: FieldDraft]; close: [] }>();
-const { t } = useI18n();
+const { t, te } = useI18n();
 const typeHintId = useId();
 const ruleHintId = useId();
 
@@ -85,6 +93,14 @@ function problemOf(input: string): string | undefined {
   if (props.error === 'INVALID_CUSTOM_FIELD_DATA' && props.errorField === input) return t('config.formFields.problems.INVALID');
   return undefined;
 }
+
+/** What is wrong with the condition: a value missing, or the reason the API refused it (a cycle, a chain too deep...). */
+const conditionProblem = computed(() => {
+  const found = problems.value.condition;
+  if (found !== undefined) return t(`config.formFields.problems.${found}`);
+  const key = `config.formFields.condition.reasons.${props.errorReason ?? ''}`;
+  return props.error === 'CUSTOM_FIELD_CONDITION_INVALID' && props.errorReason !== undefined && te(key) ? t(key) : undefined;
+});
 
 function submit(): void {
   problems.value = draftProblems(draft.value, isNew.value);
@@ -226,6 +242,12 @@ function submit(): void {
         {{ t(`config.formFields.rules.${draft.defaultRule}.sentence`) }} {{ t('config.formFields.defaultRuleHint') }}
       </p>
     </div>
+    <CustomFieldConditionEditor
+      :model-value="draft.condition"
+      :controllers="controllers"
+      :problem="conditionProblem"
+      @update:model-value="(condition) => (draft.condition = condition)"
+    />
     <UiCheckbox
       :model-value="draft.visibleToCustomer"
       :label="t('config.formFields.visibleToCustomer')"
@@ -241,7 +263,6 @@ function submit(): void {
     <p class="dialog__sentence">
       {{ t('config.formFields.noPersonalData') }}
     </p>
-    <slot />
   </ConfigDialog>
 </template>
 

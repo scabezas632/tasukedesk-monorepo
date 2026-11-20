@@ -182,10 +182,14 @@ describe('the rules of each topic on the «Formulario» page (ADR-0118 §4-§5, 
     wrapper.unmount();
   });
 
-  it('defines every rule in a disclosure', () => {
+  it('defines every rule in a disclosure, and previews the form of the topic in view', async () => {
     const { wrapper } = makeRules();
     expect(wrapper.get('[data-part="rules-help"] summary').text()).toBe(copy.glossary.summary);
     expect(wrapper.get('[data-part="rules-help"]').text()).toContain(copy.glossary.inherited.text);
+    await pick(wrapper, 'tech');
+    const preview = wrapper.get('[data-part="form-preview"]');
+    expect(preview.findAll('[data-part="preview-field"]').map((f) => f.attributes('data-key'))).toEqual(['projectId', 'platform']);
+    expect(preview.get('[data-part="preview-blocked"]').text()).toContain('«Obra»');
     wrapper.unmount();
   });
 

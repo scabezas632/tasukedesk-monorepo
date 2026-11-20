@@ -1,4 +1,4 @@
-import { resolveCustomFieldForm } from '@tasuke/sdk';
+import { checkCustomFieldValue, resolveCustomFieldForm } from '@tasuke/sdk';
 import type { CustomField, CustomFieldCatalog, FormTopic, ResolvedCustomField, Topic } from '@tasuke/sdk';
 import { activeFields } from './custom-fields';
 import { topicLineage } from './topic-tree';
@@ -33,6 +33,19 @@ export function topicSummary(catalog: CustomFieldCatalog, topics: readonly Topic
 export const dependentsOf = (catalog: CustomFieldCatalog, fieldId: string): CustomField[] => activeFields(catalog).filter((field) => field.condition?.fieldId === fieldId);
 
 /**
+ * ADR-0118 §5: the fields that may control another one's condition: an active list of fixed options or a checkbox, filled by the customer, other than the field itself.
+ * The API checks the depth and the cycles.
+ */
+export const controllerCandidates = (catalog: CustomFieldCatalog, fieldId: string | undefined): CustomField[] =>
+  activeFields(catalog).filter((field) => field.id !== fieldId && field.fill === 'MANUAL' && (field.type === 'SELECT' || field.type === 'CHECKBOX'));
+
+/** The values a condition may compare for a controller, with the words the page shows: a list's options, or ticked and not ticked for a checkbox. */
+export function conditionChoices(controller: CustomField, words: { readonly ticked: string; readonly notTicked: string }): { readonly value: string; readonly label: string }[] {
+  if (controller.type === 'CHECKBOX') return [{ value: 'true', label: words.ticked }, { value: 'false', label: words.notTicked }];
+  return controller.options.map((option) => ({ value: option.value, label: option.label }));
+}
+
+/**
  * ADR-0118 §1, §9: a list that controls other fields and is seen only under one topic (hidden everywhere else in the tree, and without a topic) is a subtopic in
  * disguise. For each such field, the topic under which it is seen: the highest topic that shows it and holds every other topic that shows it.
  */
@@ -47,4 +60,18 @@ export function subtopicWarnings(catalog: CustomFieldCatalog, topics: readonly T
     const holder = showing.find((candidate) => showing.every((topic) => within(topic, candidate)));
     return holder === undefined ? [] : [{ field, topic: holder }];
   });
+}
+
+/** ADR-0118 §6, §9: what the preview says of a form filled with these test values: the visible fields in order, and the required ones still missing a valid value. */
+export function previewOf(catalog: CustomFieldCatalog, topics: readonly Topic[], topicId: string | null, values: Readonly<Record<string, unknown>>): { readonly visible: { readonly field: CustomField; readonly rule: ResolvedCustomField }[]; readonly missing: CustomField[] } {
+  const rules = rulesFor(catalog, topics, topicId, values);
+  const visible = activeFields(catalog).flatMap((field) => {
+    const rule = rules.get(field.id);
+    return rule === undefined || rule.rule === 'HIDDEN' ? [] : [{ field, rule }];
+  });
+  const filled = (field: CustomField): boolean => {
+    const value = values[field.key];
+    return value !== undefined && value !== '' && checkCustomFieldValue(field, value).ok;
+  };
+  return { visible, missing: visible.filter(({ field, rule }) => rule.rule === 'REQUIRED' && !filled(field)).map(({ field }) => field) };
 }

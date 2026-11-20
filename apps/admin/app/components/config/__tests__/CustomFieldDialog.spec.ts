@@ -99,4 +99,39 @@ describe('the dialog of a custom field (ADR-0118 §2, §9)', () => {
     expect(wrapper.text()).toContain(copy.noPersonalData);
     wrapper.unmount();
   });
+
+  // ADR-0118 §5: one condition, on a list of fixed options or a checkbox, that only raises the rule.
+  describe('the condition of a field', () => {
+    const platform = aField({ id: 'f2', key: 'platform', label: 'Plataforma', type: 'SELECT', options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }] });
+    const urgent = aField({ id: 'f4', key: 'urgent', label: 'Urgente', type: 'CHECKBOX' });
+
+    it('says there is nothing to depend on without a list or a checkbox', () => {
+      const wrapper = make();
+      expect(wrapper.get('[data-part="no-controllers"]').text()).toBe(copy.condition.none);
+      wrapper.unmount();
+    });
+
+    it('sends the controller, its values and the rule it raises to', async () => {
+      const wrapper = mount(CustomFieldDialog, { props: { open: true, controllers: [platform, urgent] }, attachTo: document.body });
+      await input(wrapper, 'field-label').setValue('Versión');
+      await wrapper.get('[data-part="condition-on"] input').setValue(true);
+      expect(wrapper.get('[data-part="condition-values"]').findAll('label').map((l) => l.text())).toEqual(['Web', 'App móvil']);
+      await wrapper.get('[data-part="condition-controller"] select').setValue('f4');
+      expect(wrapper.get('[data-part="condition-values"]').findAll('label').map((l) => l.text())).toEqual([copy.condition.ticked, copy.condition.notTicked]);
+      await submit(wrapper);
+      expect(wrapper.emitted('submit')).toBeUndefined();
+      expect(wrapper.get('[data-part="condition-problem"]').text()).toBe(copy.problems.CONDITION_VALUES_EMPTY);
+      await wrapper.get('[data-part="condition-values"] input').setValue(true);
+      await wrapper.get('[data-part="condition-raise"] select').setValue('OPTIONAL');
+      await submit(wrapper);
+      expect(wrapper.emitted('submit')?.[0]?.[0]).toMatchObject({ condition: { fieldId: 'f4', values: ['true'], raiseTo: 'OPTIONAL' } });
+      wrapper.unmount();
+    });
+
+    it('says why the API refused a condition', () => {
+      const wrapper = mount(CustomFieldDialog, { props: { open: true, controllers: [platform], error: 'CUSTOM_FIELD_CONDITION_INVALID', errorReason: 'CYCLE' }, attachTo: document.body });
+      expect(wrapper.get('[data-part="condition-problem"]').text()).toBe(copy.condition.reasons.CYCLE);
+      wrapper.unmount();
+    });
+  });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Topic } from '@tasuke/sdk';
-import { dependentsOf, rulesFor, subtopicWarnings, topicSummary } from '../form-rules';
+import { conditionChoices, controllerCandidates, dependentsOf, previewOf, rulesFor, subtopicWarnings, topicSummary } from '../form-rules';
 import { aCatalog, aField } from './custom-field-fixtures';
 
 const topic = (id: string, parentTopicId: string | null = null, archived = false): Topic => ({ id, name: id, productId: 'p', parentTopicId, depth: parentTopicId === null ? 1 : 2, archived });
@@ -35,6 +35,17 @@ describe('the rules of a topic on the «Formulario» page (ADR-0118 §4-§5)', (
 });
 
 describe('the conditions between fields (ADR-0118 §5)', () => {
+  it('offers lists and checkboxes as controllers, never the field itself', () => {
+    expect(controllerCandidates(catalog, 'f2').map((field) => field.id)).toEqual(['f4']);
+    expect(controllerCandidates(catalog, undefined).map((field) => field.id)).toEqual(['f2', 'f4']);
+  });
+
+  it('compares the options of a list or ticked and not ticked for a checkbox', () => {
+    const words = { ticked: 'Marcada', notTicked: 'Sin marcar' };
+    expect(conditionChoices(platform, words)).toEqual([{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }]);
+    expect(conditionChoices(urgent, words)).toEqual([{ value: 'true', label: 'Marcada' }, { value: 'false', label: 'Sin marcar' }]);
+  });
+
   it('knows the fields a controller raises', () => {
     expect(dependentsOf(catalog, 'f2').map((field) => field.id)).toEqual(['f3']);
     expect(dependentsOf(catalog, 'f1')).toEqual([]);
@@ -54,5 +65,17 @@ describe('the subtopic warning (ADR-0118 §1, §9)', () => {
     expect(subtopicWarnings(two, topics)).toEqual([]);
     expect(subtopicWarnings(aCatalog([platform, version]), topics)).toEqual([]);
     expect(subtopicWarnings(aCatalog([hiddenPlatform], [{ topicId: 'tech', fieldId: 'f2', rule: 'OPTIONAL' }]), topics)).toEqual([]);
+  });
+});
+
+describe('the preview of the form (ADR-0118 §9)', () => {
+  it('shows the visible fields and says which required ones still miss a valid value', () => {
+    const empty = previewOf(catalog, topics, 'tech', {});
+    expect(empty.visible.map(({ field }) => field.key)).toEqual(['projectId', 'platform', 'urgent']);
+    expect(empty.missing.map((field) => field.key)).toEqual(['projectId']);
+    const app = previewOf(catalog, topics, 'tech', { projectId: 'Las Condes', platform: 'app' });
+    expect(app.visible.map(({ field }) => field.key)).toEqual(['projectId', 'platform', 'appVersion', 'urgent']);
+    expect(app.missing.map((field) => field.key)).toEqual(['appVersion']);
+    expect(previewOf(catalog, topics, 'tech', { projectId: '   ', platform: 'web' }).missing.map((field) => field.key)).toEqual(['projectId']);
   });
 });

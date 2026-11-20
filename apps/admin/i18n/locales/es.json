@@ -3462,7 +3462,8 @@
         "TOO_MANY_OPTIONS": "Una lista tiene hasta 100 opciones.",
         "OPTION_VALUE_FORMAT": "Usa letras sin tilde, números, guion o guion bajo (hasta 60).",
         "OPTION_VALUE_DUPLICATE": "Otra opción ya tiene este valor.",
-        "INVALID": "Revisa este dato."
+        "INVALID": "Revisa este dato.",
+        "CONDITION_VALUES_EMPTY": "Elige al menos un valor."
       },
       "ruleOf": "Regla de «{field}» en «{topic}»",
       "ruleSource": {
@@ -3478,10 +3479,36 @@
         "summary": "Visibles: {visible} · Obligatorios: {required}"
       },
       "condition": {
+        "title": "Condición",
+        "hint": "Muestra este campo o lo vuelve obligatorio según lo que el cliente responda en otro.",
+        "none": "Para usar una condición, primero agrega una lista de opciones o una casilla.",
+        "use": "Este campo depende de otro",
+        "controller": "Campo que decide",
+        "values": "Cuando «{field}» es",
+        "raiseTo": "Este campo pasa a ser",
+        "onlyRaises": "Una condición solo muestra o vuelve obligatorio un campo; nunca oculta ni afloja lo que fija el tema.",
         "ticked": "Marcada",
         "notTicked": "Sin marcar",
         "summary": "Pasa a {rule} si «{field}» es {values}.",
-        "controls": "Decide sobre {fields}."
+        "controls": "Decide sobre {fields}.",
+        "reasons": {
+          "SELF": "Un campo no puede depender de sí mismo.",
+          "CONTROLLER_NOT_AVAILABLE": "El campo que decide ya no está disponible: puede estar archivado.",
+          "CONTROLLER_TYPE": "Solo una lista de opciones o una casilla puede decidir sobre otro campo.",
+          "VALUE_UNKNOWN": "Uno de los valores ya no es una opción del campo que decide.",
+          "DEPTH": "Las condiciones se encadenan hasta dos niveles: el campo que decide ya depende de otro, o este ya decide sobre otro.",
+          "CYCLE": "Esa condición forma un círculo: un campo terminaría dependiendo de sí mismo."
+        }
+      },
+      "preview": {
+        "title": "Vista previa del widget",
+        "hint": "Lo que ve el cliente con el tema «{topic}». Prueba valores para ver qué campos aparecen; no se guarda nada.",
+        "empty": "Con este tema el formulario no pide campos.",
+        "choose": "Elige una opción",
+        "requiredLabel": "{label} (obligatorio)",
+        "raised": "Aparece por una condición.",
+        "missing": "El cliente todavía no podría enviar el formulario: falta completar {fields}.",
+        "ready": "Con estos valores, el cliente podría enviar el formulario."
       },
       "glossary": {
         "summary": "Qué significa cada regla y cada tipo de campo",

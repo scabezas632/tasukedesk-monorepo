@@ -1,4 +1,4 @@
-import type { CustomField, CustomFieldCatalog, CustomFieldOption } from '@tasuke/sdk';
+import type { CustomField, CustomFieldCatalog, CustomFieldCondition, CustomFieldOption } from '@tasuke/sdk';
 
 /**
  * ADR-0118 §2: what the «Formulario» page reads of a product's custom field catalog. The API keeps every rule (a key taken, the limit, the chains of conditions); these
@@ -59,16 +59,18 @@ export interface FieldDraft {
   defaultRule: FieldRule;
   visibleToCustomer: boolean;
   sharedWithIntegrations: boolean;
+  /** ADR-0118 §5: the one condition of the field, or none. */
+  condition: CustomFieldCondition | null;
 }
 
-export type DraftProblem = 'EMPTY' | 'TOO_LONG' | 'KEY_FORMAT' | 'OPTIONS_EMPTY' | 'OPTION_VALUE_FORMAT' | 'OPTION_VALUE_DUPLICATE' | 'TOO_MANY_OPTIONS';
+export type DraftProblem = 'EMPTY' | 'TOO_LONG' | 'KEY_FORMAT' | 'OPTIONS_EMPTY' | 'OPTION_VALUE_FORMAT' | 'OPTION_VALUE_DUPLICATE' | 'TOO_MANY_OPTIONS' | 'CONDITION_VALUES_EMPTY';
 /** The inputs of the dialog that a problem points at; an option's are `options.<index>.label` and `options.<index>.value`. */
 export type DraftProblems = Partial<Record<string, DraftProblem>>;
 
 const length = (text: string): number => [...text.normalize('NFC')].length;
 
 /** A draft for a new field: a line of text, optional by default, seen by the customer and kept from integrations (ADR-0118 §2 defaults). */
-export const emptyDraft = (): FieldDraft => ({ label: '', key: '', type: 'TEXT', help: '', options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false });
+export const emptyDraft = (): FieldDraft => ({ label: '', key: '', type: 'TEXT', help: '', options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, condition: null });
 
 /** The draft of an existing field, to edit it. */
 export const draftOf = (field: CustomField): FieldDraft => ({
@@ -80,6 +82,7 @@ export const draftOf = (field: CustomField): FieldDraft => ({
   defaultRule: FIELD_RULES.find((rule) => rule === field.defaultRule) ?? 'OPTIONAL',
   visibleToCustomer: field.visibleToCustomer,
   sharedWithIntegrations: field.sharedWithIntegrations,
+  condition: field.condition === null ? null : { fieldId: field.condition.fieldId, values: [...field.condition.values], raiseTo: field.condition.raiseTo },
 });
 
 /** What is plainly wrong with a draft before it is sent; empty when nothing is. The key is checked only for a new field: it never changes afterwards. */
@@ -104,6 +107,7 @@ export function draftProblems(draft: FieldDraft, isNew: boolean): DraftProblems 
       seen.add(value);
     });
   }
+  if (draft.condition !== null && draft.condition.values.length === 0) problems.condition = 'CONDITION_VALUES_EMPTY';
   return problems;
 }
 

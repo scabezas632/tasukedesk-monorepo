@@ -5,7 +5,7 @@ import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import { activeFields, archivedFields, draftOptions, fieldLimit, moveField } from '../../utils/custom-fields';
 import type { FieldDraft } from '../../utils/custom-fields';
-import { dependentsOf, rulesFor, subtopicWarnings } from '../../utils/form-rules';
+import { controllerCandidates, dependentsOf, rulesFor, subtopicWarnings } from '../../utils/form-rules';
 import { problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
 import { topicPath } from '../../utils/topic-tree';
@@ -17,6 +17,7 @@ import ConfigDialog from './ConfigDialog.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import CustomFieldDialog from './CustomFieldDialog.vue';
 import FieldRuleControl from './FieldRuleControl.vue';
+import FormPreview from './FormPreview.vue';
 import FormRulesHelp from './FormRulesHelp.vue';
 import FormTopicList from './FormTopicList.vue';
 
@@ -86,8 +87,8 @@ async function save(draft: FieldDraft): Promise<void> {
   const common = { label: draft.label.trim(), help, options: draftOptions(draft), defaultRule: draft.defaultRule, visibleToCustomer: draft.visibleToCustomer, sharedWithIntegrations: draft.sharedWithIntegrations };
   const ok =
     field === undefined
-      ? await saveAction.run({ kind: 'customField.add', productId: props.productId, field: { key: draft.key.trim(), type: draft.type, fill: 'MANUAL', ...common, condition: null } })
-      : await saveAction.run({ kind: 'customField.change', productId: props.productId, fieldId: field.id, field: { ...common, condition: field.condition } });
+      ? await saveAction.run({ kind: 'customField.add', productId: props.productId, field: { key: draft.key.trim(), type: draft.type, fill: 'MANUAL', ...common, condition: draft.condition } })
+      : await saveAction.run({ kind: 'customField.change', productId: props.productId, fieldId: field.id, field: { ...common, condition: draft.condition } });
   if (ok) dialogOpen.value = false;
 }
 
@@ -349,6 +350,8 @@ async function restore(): Promise<void> {
       :busy="saveAction.busy.value"
       :error="saveAction.error.value"
       :error-field="saveAction.field.value"
+      :error-reason="saveAction.reason.value"
+      :controllers="controllerCandidates(catalog, editing?.id)"
       @submit="save"
       @close="dialogOpen = false"
     />
@@ -383,6 +386,13 @@ async function restore(): Promise<void> {
       <p>{{ t('config.formFields.restoreText') }}</p>
     </ConfigDialog>
   </div>
+  <FormPreview
+    class="form__preview"
+    :catalog="catalog"
+    :topics="topics"
+    :topic-id="selectedTopic"
+    :topic-name="topicName(selectedTopic)"
+  />
   </div>
   </div>
 </template>
