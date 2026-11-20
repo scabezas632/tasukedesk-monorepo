@@ -33,3 +33,19 @@ describe('the preview of the widget form', () => {
     wrapper.unmount();
   });
 });
+
+// ADR-0118 §7, §9: a list of site options shows test options, one chosen as a page would, and says they come from the site.
+describe('the preview of a list of site options', () => {
+  it('offers sample options with the first one chosen, marked as coming from the site', async () => {
+    const project = aField({ id: 'h1', key: 'projectId', label: 'Obra', type: 'SELECT', source: 'HOST', defaultRule: 'REQUIRED' });
+    const wrapper = mount(FormPreview, { props: { catalog: aCatalog([project]), topics: [], topicId: null, topicName: 'Sin tema' }, attachTo: document.body });
+    const select = wrapper.get('[data-key="projectId"] select');
+    expect(select.findAll('option').map((o) => o.text())).toEqual([copy.choose, 'Opción del sitio 1', 'Opción del sitio 2']);
+    expect((select.element as HTMLSelectElement).value).toBe('sample-1');
+    expect(wrapper.get('[data-key="projectId"] [data-part="from-site"]').text()).toBe(copy.fromSite);
+    expect(wrapper.find('[data-part="preview-ready"]').exists()).toBe(true);
+    await select.setValue('');
+    expect(wrapper.get('[data-part="preview-blocked"]').text()).toContain('«Obra»');
+    wrapper.unmount();
+  });
+});

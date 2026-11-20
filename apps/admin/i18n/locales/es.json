@@ -3585,7 +3585,25 @@
         "requiredLabel": "{label} (obligatorio)",
         "raised": "Aparece por una condición.",
         "missing": "El cliente todavía no podría enviar el formulario: falta completar {fields}.",
-        "ready": "Con estos valores, el cliente podría enviar el formulario."
+        "ready": "Con estos valores, el cliente podría enviar el formulario.",
+        "sampleOption": "Opción del sitio {number}",
+        "fromSite": "Opciones de ejemplo: las reales las manda el producto para cada cliente. La primera está elegida, como si la página la indicara."
+      },
+      "context": {
+        "title": "Contexto",
+        "hint": "Lo que el producto manda sin preguntarle al cliente. El cliente no lo ve; los agentes lo leen en el «Contexto» del ticket, sin poder editarlo.",
+        "empty": "Aún no hay campos de contexto. Agrega un campo con el modo «Contexto» para recibir lo que solo sabe el producto, como la versión de la app o el plan contratado.",
+        "list": "Campos de contexto",
+        "editOf": "Editar «{name}»",
+        "archiveOf": "Archivar «{name}»",
+        "howTitle": "Cómo los manda el producto",
+        "howHint": "Con las claves de este producto y valores de ejemplo. Lo que el producto manda sin un campo declarado aquí se descarta.",
+        "page": "Los campos «Página» van en el atributo context del widget, fijos al cargar la página:",
+        "pageScript": "En una aplicación de una sola página, cada vez que cambia algo (ruta, módulo, versión):",
+        "token": "Los campos «Token firmado» van en el claim tasuke_context del token del cliente; la página no puede cambiarlos:",
+        "api": "Sin widget (una aplicación nativa o un backend), los mismos datos van en context al abrir el ticket por la API o el SDK.",
+        "host": "Las opciones de las listas «Del sitio» van firmadas en el claim tasuke_fields del token del cliente:",
+        "preselect": "Para dejar un valor ya elegido en un campo «Sugerido» o en una lista «Del sitio», la página usa el atributo field-values o, en una aplicación de una sola página, setFieldValues. El cliente lo ve y puede cambiarlo:"
       },
       "glossary": {
         "summary": "Qué significa cada regla, cada modo de llenado y cada tipo de campo",

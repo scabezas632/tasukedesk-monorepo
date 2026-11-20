@@ -94,6 +94,24 @@ describe('the fields of the «Formulario» page (ADR-0118 §2, §9)', () => {
     wrapper.unmount();
   });
 
+  // ADR-0118 §9: the context fields are listed apart, in «Contexto», and never take a rule or a place in the form.
+  it('keeps the context fields out of the form table, edits them from «Contexto» and moves the form fields around them', async () => {
+    const plan = aField({ id: 'c1', key: 'plan', label: 'Plan', fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false });
+    const { wrapper, submit } = make([project, plan, platform]);
+    expect(wrapper.findAll('tbody [data-part="field-name"]').map((n) => n.text())).toEqual(['Obra', 'Plataforma']);
+    expect(wrapper.get('[data-part="form-context"] [data-key="plan"]').text()).toContain('Plan');
+    expect(wrapper.get('[data-part="field-count"]').text()).toBe('3 de 20 campos activos');
+    await act(row(wrapper, 'platform'), 'move-up');
+    expect(submit).toHaveBeenCalledWith({ kind: 'customField.reorder', productId: 'p', fieldIds: ['f2', 'f1', 'c1'] });
+    await wrapper.get('[data-part="form-context"] [data-key="plan"] [data-part="edit"]').trigger('click');
+    const dialog = dialogOf(wrapper, 'Editar «Plan»');
+    expect(dialog.get('[data-part="fixed"]').text()).toContain(copy.trusts.TOKEN.name);
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({ kind: 'customField.change', productId: 'p', fieldId: 'c1', field: { label: 'Plan', help: null, options: [], defaultRule: 'OPTIONAL', visibleToCustomer: false, sharedWithIntegrations: false, condition: null } });
+    wrapper.unmount();
+  });
+
   it('edits a field without its key or type, keeping its condition', async () => {
     const dependent = aField({ id: 'f4', key: 'appVersion', label: 'Versión', defaultRule: 'HIDDEN', condition: { fieldId: 'f2', values: ['app'], raiseTo: 'REQUIRED' } });
     const { wrapper, submit } = make([project, platform, dependent]);

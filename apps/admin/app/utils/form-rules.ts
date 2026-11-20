@@ -1,5 +1,5 @@
 import { checkCustomFieldValue, resolveCustomFieldForm } from '@tasuke/sdk';
-import type { CustomField, CustomFieldCatalog, FormTopic, HostOptions, ResolvedCustomField, Topic } from '@tasuke/sdk';
+import type { CustomField, CustomFieldCatalog, FormTopic, HostOption, HostOptions, ResolvedCustomField, Topic } from '@tasuke/sdk';
 import { activeFields } from './custom-fields';
 import { topicLineage } from './topic-tree';
 
@@ -67,16 +67,25 @@ export function subtopicWarnings(catalog: CustomFieldCatalog, topics: readonly T
   });
 }
 
-/** ADR-0118 §6, §9: what the preview says of a form filled with these test values: the visible fields in order, and the required ones still missing a valid value. */
-export function previewOf(catalog: CustomFieldCatalog, topics: readonly Topic[], topicId: string | null, values: Readonly<Record<string, unknown>>): { readonly visible: { readonly field: CustomField; readonly rule: ResolvedCustomField }[]; readonly missing: CustomField[] } {
-  const rules = rulesFor(catalog, topics, topicId, values);
+/**
+ * ADR-0118 §6, §7, §9: what the preview says of a form filled with these test values: the visible fields in order, and the required ones still missing a valid value.
+ * A list of site options offers the test options given for its key (none: it is left out, as the widget does without options from the token).
+ */
+export function previewOf(
+  catalog: CustomFieldCatalog,
+  topics: readonly Topic[],
+  topicId: string | null,
+  values: Readonly<Record<string, unknown>>,
+  hostOptions: Readonly<Record<string, readonly HostOption[]>> = {},
+): { readonly visible: { readonly field: CustomField; readonly rule: ResolvedCustomField }[]; readonly missing: CustomField[] } {
+  const rules = rulesFor(catalog, topics, topicId, values, hostOptions);
   const visible = activeFields(catalog).flatMap((field) => {
     const rule = rules.get(field.id);
     return rule === undefined || rule.rule === 'HIDDEN' ? [] : [{ field, rule }];
   });
   const filled = (field: CustomField): boolean => {
     const value = values[field.key];
-    return value !== undefined && value !== '' && checkCustomFieldValue(field, value).ok;
+    return value !== undefined && value !== '' && checkCustomFieldValue(field, value, hostOptions).ok;
   };
   return { visible, missing: visible.filter(({ field, rule }) => rule.rule === 'REQUIRED' && !filled(field)).map(({ field }) => field) };
 }

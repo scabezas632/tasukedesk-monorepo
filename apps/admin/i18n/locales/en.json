@@ -3585,7 +3585,25 @@
         "requiredLabel": "{label} (required)",
         "raised": "It appears because of a condition.",
         "missing": "The customer could not send the form yet: {fields} still to fill.",
-        "ready": "With these values, the customer could send the form."
+        "ready": "With these values, the customer could send the form.",
+        "sampleOption": "Site option {number}",
+        "fromSite": "Sample options: the product sends the real ones for each customer. The first one is chosen, as if the page said so."
+      },
+      "context": {
+        "title": "Context",
+        "hint": "What the product sends without asking the customer. The customer does not see it; agents read it in the ticket's «Context», without editing it.",
+        "empty": "No context fields yet. Add a field with the «Context» fill to receive what only the product knows, such as the app version or the plan they pay for.",
+        "list": "Context fields",
+        "editOf": "Edit «{name}»",
+        "archiveOf": "Archive «{name}»",
+        "howTitle": "How the product sends them",
+        "howHint": "With this product's keys and sample values. What the product sends without a field declared here is dropped.",
+        "page": "«Page» fields go in the widget's context attribute, fixed when the page loads:",
+        "pageScript": "In a single-page application, each time something changes (route, module, version):",
+        "token": "«Signed token» fields go in the tasuke_context claim of the customer's token; the page cannot change them:",
+        "api": "Without the widget (a native app or a backend), the same data goes in context when opening the ticket through the API or the SDK.",
+        "host": "The options of «From the site» lists go signed in the tasuke_fields claim of the customer's token:",
+        "preselect": "To leave a value already chosen in a «Suggested» field or a «From the site» list, the page uses the field-values attribute or, in a single-page application, setFieldValues. The customer sees it and can change it:"
       },
       "glossary": {
         "summary": "What each rule, each way of filling and each type of field means",

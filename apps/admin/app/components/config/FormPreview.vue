@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import type { CustomField, CustomFieldCatalog, Topic } from '@tasuke/sdk';
+import { previewHostOptions } from '../../utils/form-context';
 import { previewOf } from '../../utils/form-rules';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
@@ -9,7 +10,8 @@ import UiSelect from '../ui/UiSelect.vue';
 
 /**
  * ADR-0118 §9: a live preview of the widget's form for the topic in view, worked out with the widget's own resolver. The administrator tries values (they are kept on
- * this page only and never sent), fields appear and become required as conditions are met, and the preview says whether the customer could send the form.
+ * this page only and never sent), fields appear and become required as conditions are met, and the preview says whether the customer could send the form. A list of
+ * site options (§7) offers two sample options, the first one chosen as a page would with `field-values`, and says the real ones come from the site.
  */
 const props = defineProps<{ catalog: CustomFieldCatalog; topics: readonly Topic[]; topicId: string | null; topicName: string }>();
 const { t } = useI18n();
@@ -17,7 +19,25 @@ const headingId = useId();
 
 /** The test values by key, as the widget sends them: text and dates as strings, a number as a number, a checkbox as a boolean. */
 const values = ref<Record<string, string | number | boolean>>({});
-const preview = computed(() => previewOf(props.catalog, props.topics, props.topicId, values.value));
+const samples = computed(() => [1, 2].map((number) => ({ value: `sample-${number}`, label: t('config.formFields.preview.sampleOption', { number }) })));
+const hostOptions = computed(() => previewHostOptions(props.catalog, samples.value));
+// A list of site options starts with its first sample chosen, once: what the administrator changes afterwards is theirs.
+const preselected = new Set<string>();
+watch(
+  hostOptions,
+  (options) => {
+    const next = { ...values.value };
+    for (const [key, offered] of Object.entries(options)) {
+      if (preselected.has(key)) continue;
+      preselected.add(key);
+      if (offered[0] !== undefined) next[key] = offered[0].value;
+    }
+    values.value = next;
+  },
+  { immediate: true },
+);
+const preview = computed(() => previewOf(props.catalog, props.topics, props.topicId, values.value, hostOptions.value));
+const fromSite = (field: CustomField): boolean => field.source === 'HOST';
 
 const textOf = (field: CustomField): string => {
   const value = values.value[field.key];
@@ -30,7 +50,7 @@ function setValue(field: CustomField, raw: string | boolean): void {
   else next[field.key] = raw;
   values.value = next;
 }
-const optionsOf = (field: CustomField) => field.options.map((option) => ({ value: option.value, label: option.label }));
+const optionsOf = (field: CustomField) => (hostOptions.value[field.key] ?? field.options).map((option) => ({ value: option.value, label: option.label }));
 const labelOf = (field: CustomField, required: boolean): string => (required ? t('config.formFields.preview.requiredLabel', { label: field.label }) : field.label);
 const missingNames = computed(() => preview.value.missing.map((field) => `«${field.label}»`).join(', '));
 </script>
@@ -87,6 +107,13 @@ const missingNames = computed(() => preview.value.missing.map((field) => `«${fi
         :hint="field.help ?? undefined"
         @update:model-value="(value) => setValue(field, value)"
       />
+      <p
+        v-if="fromSite(field)"
+        class="preview__hint"
+        data-part="from-site"
+      >
+        {{ t('config.formFields.preview.fromSite') }}
+      </p>
       <p
         v-if="rule.raisedByCondition"
         class="preview__hint"

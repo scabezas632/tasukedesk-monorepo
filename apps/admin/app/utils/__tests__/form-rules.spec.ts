@@ -95,3 +95,15 @@ describe('the preview of the form (ADR-0118 §9)', () => {
     expect(previewOf(catalog, topics, 'tech', { projectId: '   ', platform: 'web' }).missing.map((field) => field.key)).toEqual(['projectId']);
   });
 });
+
+describe('the preview of a list of site options (ADR-0118 §7, §9)', () => {
+  it('offers the test options and takes only one of them', () => {
+    const host = aField({ id: 'h', key: 'projectId', label: 'Obra', type: 'SELECT', source: 'HOST', defaultRule: 'REQUIRED' });
+    const samples = { projectId: [{ value: 'sample-1', label: 'Opción 1' }] };
+    const hostCatalog = aCatalog([host]);
+    expect(previewOf(hostCatalog, topics, null, {}, samples).missing.map((field) => field.key)).toEqual(['projectId']);
+    expect(previewOf(hostCatalog, topics, null, { projectId: 'sample-1' }, samples).missing).toEqual([]);
+    expect(previewOf(hostCatalog, topics, null, { projectId: 'other' }, samples).missing.map((field) => field.key)).toEqual(['projectId']);
+    expect(previewOf(hostCatalog, topics, null, {}, {}).visible).toEqual([]);
+  });
+});

@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import type { CustomField, CustomFieldCatalog, CustomFieldRule, Topic } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
-import { activeFields, addRequestOf, archivedFields, changeRequestOf, fieldLimit, fieldSentenceKeys, moveField } from '../../utils/custom-fields';
+import { addRequestOf, archivedFields, changeRequestOf, contextFields, fieldLimit, fieldSentenceKeys, formFields, moveField } from '../../utils/custom-fields';
 import type { FieldDraft } from '../../utils/custom-fields';
 import { controllerCandidates, dependentsOf, rulesFor, subtopicWarnings } from '../../utils/form-rules';
 import { problemMessageKey } from '../../utils/problem';
@@ -17,6 +17,7 @@ import ConfigDialog from './ConfigDialog.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import CustomFieldDialog from './CustomFieldDialog.vue';
 import FieldRuleControl from './FieldRuleControl.vue';
+import FormContextBlock from './FormContextBlock.vue';
 import FormPreview from './FormPreview.vue';
 import FormRulesHelp from './FormRulesHelp.vue';
 import FormTopicList from './FormTopicList.vue';
@@ -26,7 +27,8 @@ import FormTopicList from './FormTopicList.vue';
  * Each field is said by its name, its key and a sentence of what the customer does with it, with the count against the limit of active fields; it is added, edited,
  * moved a place, archived (its values stay on the tickets, its topic rules go) and restored. For the topic in view, each field shows its rule and where it comes from
  * (this topic, an ancestor, its default), with «Volver a heredar»; its condition is said on it and on the field that controls it. A list that controls others and is seen
- * under one topic only is flagged as a subtopic in disguise. The panel only offers what can work; the API decides, and its refusals are said in words.
+ * under one topic only is flagged as a subtopic in disguise. The CONTEXT fields are listed apart, in «Contexto», with the code the product sends them with. The panel
+ * only offers what can work; the API decides, and its refusals are said in words.
  */
 const props = defineProps<{ productId: string; catalog: CustomFieldCatalog; topics: readonly Topic[]; submit: SubmitAction }>();
 const { t, te } = useI18n();
@@ -38,7 +40,8 @@ const topicName = (topicId: string | null): string => (topicId === null ? t('con
 const rules = computed(() => rulesFor(props.catalog, props.topics, selectedTopic.value));
 const warnings = computed(() => subtopicWarnings(props.catalog, props.topics));
 
-const active = computed(() => activeFields(props.catalog));
+/** The fields of the customer's form, in form order; the CONTEXT ones are listed apart, in «Contexto» (§9), and never take a rule. */
+const active = computed(() => formFields(props.catalog));
 const archived = computed(() => archivedFields(props.catalog));
 const limit = computed(() => fieldLimit(props.catalog));
 const labelOf = (fieldId: string): string => props.catalog.fields.find((field) => field.id === fieldId)?.label ?? '—';
@@ -96,7 +99,9 @@ async function move(field: CustomField, direction: 'up' | 'down'): Promise<void>
   if (moving.value) return;
   moving.value = true;
   try {
-    await props.submit({ kind: 'customField.reorder', productId: props.productId, fieldIds: moveField(active.value.map((candidate) => candidate.id), field.id, direction) });
+    // The API takes every active field once: the context ones, which have no place in the form, go after the form fields.
+    const fieldIds = [...moveField(active.value.map((candidate) => candidate.id), field.id, direction), ...contextFields(props.catalog).map((candidate) => candidate.id)];
+    await props.submit({ kind: 'customField.reorder', productId: props.productId, fieldIds });
   } finally {
     moving.value = false;
   }
@@ -311,6 +316,12 @@ async function restore(): Promise<void> {
         </tr>
       </tbody>
     </table>
+
+    <FormContextBlock
+      :catalog="catalog"
+      @edit="openDialog"
+      @archive="openArchive"
+    />
 
     <section
       v-if="archived.length > 0"
