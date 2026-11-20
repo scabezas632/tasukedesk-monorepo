@@ -71,6 +71,16 @@ describe('the automation rule contracts (ADR-0085)', () => {
     expect(createAutomationRuleRequestSchema.safeParse({ ...rule, ...overrides }).success).toBe(false);
   });
 
+  it('takes a custom field condition by field id with its operators, and refuses one by key, an unknown operator or a value that is not a scalar (ADR-0118 §13)', () => {
+    const on = (operator: string, value: unknown, fieldId: unknown = ID) => ({ ...rule, conditions: { all: [{ field: 'CUSTOM_FIELD', fieldId, operator, value }], any: [] } });
+    for (const [operator, value] of [['IS', 'obra-1'], ['IS_NOT', true], ['CONTAINS', 'planos'], ['GT', 3], ['LT', -1.5]] as const) {
+      expect(createAutomationRuleRequestSchema.safeParse(on(operator, value)).success).toBe(true);
+    }
+    for (const invalid of [on('IS', 'obra-1', 'projectId'), on('STARTS_WITH', 'obra'), on('IS', null), on('CONTAINS', ['planos']), on('IS', 'x'.repeat(101))]) {
+      expect(createAutomationRuleRequestSchema.safeParse(invalid).success).toBe(false);
+    }
+  });
+
   it('takes a reorder as the whole list and the version of the order', () => {
     expect(reorderAutomationRulesRequestSchema.safeParse({ ruleIds: [ID], expectedVersion: 0 }).success).toBe(true);
     expect(reorderAutomationRulesRequestSchema.safeParse({ ruleIds: ['r1'], expectedVersion: 0 }).success).toBe(false);

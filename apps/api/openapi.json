@@ -2380,6 +2380,54 @@
               "value"
             ],
             "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "enum": [
+                  "CUSTOM_FIELD"
+                ],
+                "type": "string"
+              },
+              "fieldId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "operator": {
+                "enum": [
+                  "IS",
+                  "IS_NOT",
+                  "CONTAINS",
+                  "GT",
+                  "LT"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "fieldId",
+              "operator",
+              "value"
+            ],
+            "type": "object"
           }
         ]
       },

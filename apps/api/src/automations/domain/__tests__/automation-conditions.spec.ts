@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { inTimeRuleScope, matchesConditions, timeRuleCutoffOf, timeTriggerHolds } from '../automation-conditions.js';
 import type { AutomationTicketFacts } from '../automation-conditions.js';
-import type { AutomationCondition, AutomationTimeTrigger } from '../automation-rule.js';
+import type { AutomationCondition, AutomationCustomFieldOperator, AutomationTimeTrigger } from '../automation-rule.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TICKET = '00000000-0000-7000-8000-0000000000a1';
@@ -36,6 +36,7 @@ const facts = (overrides: Partial<AutomationTicketFacts> = {}): AutomationTicket
   tagIds: [SALES],
   companyTagIds: [CHURN],
   aliasId: ALIAS,
+  customFields: [],
   ...overrides,
 });
 
@@ -160,5 +161,71 @@ describe('rules by time (ADR-0085 §1)', () => {
     const trigger: AutomationTimeTrigger = { ...solvedFor4Days, status };
     expect(inTimeRuleScope(trigger, facts(overrides))).toBe(expected);
     expect(timeTriggerHolds(trigger, facts(overrides), after(200))).toBe(expected);
+  });
+});
+
+describe('a custom field condition (ADR-0118 §13)', () => {
+  const PROJECT = '00000000-0000-7000-8000-00000000f001';
+  const URGENT = '00000000-0000-7000-8000-00000000f002';
+  const SEATS = '00000000-0000-7000-8000-00000000f003';
+  const MODULES = '00000000-0000-7000-8000-00000000f004';
+  const ARCHIVED = '00000000-0000-7000-8000-00000000f005';
+
+  const withValues = facts({
+    customFields: [
+      { fieldId: PROJECT, type: 'SELECT', value: 'obra-1' },
+      { fieldId: URGENT, type: 'CHECKBOX', value: true },
+      { fieldId: SEATS, type: 'NUMBER', value: 12 },
+      { fieldId: MODULES, type: 'MULTI_SELECT', value: ['planos', 'costos'] },
+    ],
+  });
+  const empty = facts({
+    customFields: [
+      { fieldId: PROJECT, type: 'SELECT', value: null },
+      { fieldId: URGENT, type: 'CHECKBOX', value: null },
+      { fieldId: SEATS, type: 'NUMBER', value: null },
+      { fieldId: MODULES, type: 'MULTI_SELECT', value: null },
+    ],
+  });
+  const on = (fieldId: string, operator: AutomationCustomFieldOperator, value: string | number | boolean): AutomationCondition => ({ field: 'CUSTOM_FIELD', fieldId, operator, value });
+
+  it.each<[string, AutomationCondition, boolean, boolean]>([
+    ['select is its value', on(PROJECT, 'IS', 'obra-1'), true, false],
+    ['select is another value', on(PROJECT, 'IS', 'obra-2'), false, false],
+    ['select is not another value (no value is not it either)', on(PROJECT, 'IS_NOT', 'obra-2'), true, true],
+    ['select is not its value', on(PROJECT, 'IS_NOT', 'obra-1'), false, true],
+    ['checkbox is checked', on(URGENT, 'IS', true), true, false],
+    ['checkbox is unchecked (no value is unchecked)', on(URGENT, 'IS', false), false, true],
+    ['checkbox is not checked', on(URGENT, 'IS_NOT', true), false, true],
+    ['number is', on(SEATS, 'IS', 12), true, false],
+    ['number is, compared as a number', on(SEATS, 'IS', 12.0), true, false],
+    ['number greater than', on(SEATS, 'GT', 11.5), true, false],
+    ['number greater than itself', on(SEATS, 'GT', 12), false, false],
+    ['number less than', on(SEATS, 'LT', 100), true, false],
+    ['number less than a smaller one', on(SEATS, 'LT', 3), false, false],
+    ['multi-select contains one of its options', on(MODULES, 'CONTAINS', 'costos'), true, false],
+    ['multi-select contains another option', on(MODULES, 'CONTAINS', 'obras'), false, false],
+  ])('%s: with values %s, without %s', (_, condition, expected, expectedEmpty) => {
+    expect(matchesConditions({ all: [condition], any: [] }, withValues)).toBe(expected);
+    expect(matchesConditions({ all: [condition], any: [] }, empty)).toBe(expectedEmpty);
+  });
+
+  it.each<[string, AutomationCondition]>([
+    ['a select compared as a number', on(PROJECT, 'GT', 1)],
+    ['a select that "contains"', on(PROJECT, 'CONTAINS', 'obra-1')],
+    ['a select is a checkbox value', on(PROJECT, 'IS_NOT', true)],
+    ['a number compared with a text', on(SEATS, 'IS_NOT', '12')],
+    ['a number "is not" (not an operator of a number)', on(SEATS, 'IS_NOT', 3)],
+    ['a multi-select "is"', on(MODULES, 'IS', 'planos')],
+    ['a multi-select "is not"', on(MODULES, 'IS_NOT', 'obras')],
+    ['a checkbox greater than', on(URGENT, 'GT', 0)],
+  ])('never holds for an operator or a value its type does not take: %s', (_, condition) => {
+    expect(matchesConditions({ all: [condition], any: [] }, withValues)).toBe(false);
+    expect(matchesConditions({ all: [condition], any: [] }, empty)).toBe(false);
+  });
+
+  it('never holds on a field the facts do not carry (archived since the rule was saved, or never usable): not even "is not"', () => {
+    expect(matchesConditions({ all: [on(ARCHIVED, 'IS_NOT', 'obra-1')], any: [] }, withValues)).toBe(false);
+    expect(matchesConditions({ all: [], any: [on(ARCHIVED, 'IS', 'obra-1'), on(PROJECT, 'IS', 'obra-1')] }, withValues)).toBe(true);
   });
 });

@@ -1,4 +1,4 @@
-import type { AutomationProductDirectory, AutomationProductList, AutomationProductNotices } from '../../automations/application/ports/automation-product.directory.js';
+import type { AutomationCustomField, AutomationProductDirectory, AutomationProductList, AutomationProductNotices } from '../../automations/application/ports/automation-product.directory.js';
 import type { ProductCustomerNotices } from '../../automations/domain/automation-notice-rules.js';
 import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
@@ -6,6 +6,7 @@ import type { Option, Result } from '../../shared/kernel/result.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ProductReader } from '../application/ports/product.reader.js';
+import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
 import type { ProductGroupRepository } from '../domain/product-group.repository.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import type { StatusCatalogRepository } from '../domain/status-catalog.repository.js';
@@ -28,6 +29,8 @@ export class ProductsAutomationDirectory implements AutomationProductDirectory, 
     private readonly reader: ProductReader,
     private readonly tags: TagCatalogRepository,
     private readonly groups: ProductGroupRepository,
+    /** ADR-0118 §13: the custom field catalogs, for the fields a rule's conditions and templates name. */
+    private readonly customFields: Pick<CustomFieldCatalogRepository, 'findByProduct'>,
     /** The rows of each page `productIds` reads; smaller only in tests, to cross pages with few products. */
     private readonly pageSize: number = PAGE,
   ) {}
@@ -48,6 +51,23 @@ export class ProductsAutomationDirectory implements AutomationProductDirectory, 
   async productExists(productId: string): Promise<boolean> {
     const product = canonicalUuid(productId);
     return product !== undefined && (await this.products.findById(product)).isSome();
+  }
+
+  /** ADR-0118 §13: every field of the product's catalog, archived ones included; a STATIC SELECT's or MULTI_SELECT's option values, `null` for any other. */
+  async customFieldsOf(productId: string): Promise<readonly AutomationCustomField[]> {
+    const product = canonicalUuid(productId);
+    const catalog = product === undefined ? None : await this.customFields.findByProduct(product);
+    if (catalog.isNone()) return [];
+    return catalog.unwrap().fields().map((field) => ({
+      fieldId: field.id,
+      key: field.key,
+      type: field.type,
+      fill: field.fill,
+      trust: field.trust,
+      visibleToCustomer: field.visibleToCustomer,
+      archived: field.archived,
+      optionValues: field.source === 'STATIC' && (field.type === 'SELECT' || field.type === 'MULTI_SELECT') ? field.options.map((option) => option.value) : null,
+    }));
   }
 
   async topicOf(productId: string, topicId: string): Promise<Option<{ readonly active: boolean }>> {

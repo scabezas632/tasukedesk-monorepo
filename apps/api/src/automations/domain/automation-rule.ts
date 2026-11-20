@@ -62,6 +62,35 @@ export type AutomationTimeTrigger = Extract<AutomationTrigger, { readonly type: 
 export const ConditionOperator = { IS: 'IS', IS_NOT: 'IS_NOT' } as const;
 export type ConditionOperator = (typeof ConditionOperator)[keyof typeof ConditionOperator];
 
+/**
+ * ADR-0118 §13 (Q6 of 2026-11-20): how a condition tests a custom field. Which operators a field takes is its type's (`CUSTOM_FIELD_CONDITION_TYPES`): a SELECT
+ * and a CHECKBOX `IS` / `IS_NOT`, a MULTI_SELECT `CONTAINS`, a NUMBER `IS`, `GT` (greater than) or `LT` (less than).
+ */
+export const AutomationCustomFieldOperator = { IS: 'IS', IS_NOT: 'IS_NOT', CONTAINS: 'CONTAINS', GT: 'GT', LT: 'LT' } as const;
+export type AutomationCustomFieldOperator = (typeof AutomationCustomFieldOperator)[keyof typeof AutomationCustomFieldOperator];
+
+/** The value a custom field condition compares with: an option value (≤100, as a HOST option's), a finite number or a checkbox's state. */
+export type AutomationCustomFieldConditionValue = string | number | boolean;
+
+/** The types of custom field a condition may test (ADR-0118 §13), the operators each takes and the kind of value it compares with. */
+export const CUSTOM_FIELD_CONDITION_TYPES = {
+  SELECT: { operators: ['IS', 'IS_NOT'], value: 'string' },
+  CHECKBOX: { operators: ['IS', 'IS_NOT'], value: 'boolean' },
+  NUMBER: { operators: ['IS', 'GT', 'LT'], value: 'number' },
+  MULTI_SELECT: { operators: ['CONTAINS'], value: 'string' },
+} as const satisfies Record<string, { readonly operators: readonly AutomationCustomFieldOperator[]; readonly value: 'string' | 'number' | 'boolean' }>;
+export type AutomationCustomFieldConditionType = keyof typeof CUSTOM_FIELD_CONDITION_TYPES;
+
+/** Whether a field of `type` takes `operator` with `value` (ADR-0118 §13). */
+export function customFieldConditionFits(type: string, operator: AutomationCustomFieldOperator, value: AutomationCustomFieldConditionValue): type is AutomationCustomFieldConditionType {
+  if (!Object.hasOwn(CUSTOM_FIELD_CONDITION_TYPES, type)) return false;
+  const rule = CUSTOM_FIELD_CONDITION_TYPES[type as AutomationCustomFieldConditionType];
+  return (rule.operators as readonly string[]).includes(operator) && typeof value === rule.value;
+}
+
+/** The longest option value (ADR-0118 §7: a HOST option's value is 1–100 characters; a static one is shorter). */
+const MAX_CUSTOM_FIELD_CONDITION_TEXT = 100;
+
 /** The channel a ticket came in by (the ticketing vocabulary, kept here: a context does not import another's domain); `INTERNAL`: an internal request (ADR-0110 §2). */
 export const AutomationChannel = { WEB: 'WEB', EMAIL: 'EMAIL', API: 'API', INTERNAL: 'INTERNAL' } as const;
 export type AutomationChannel = (typeof AutomationChannel)[keyof typeof AutomationChannel];
@@ -101,7 +130,12 @@ export type AutomationCondition =
   /** ADR-0091 §5: the ticket's company has (`IS`) or has not (`IS_NOT`) this tag in the rule's product, as it is now; a ticket without company has none. */
   | { readonly field: 'COMPANY_TAG'; readonly operator: ConditionOperator; readonly value: string }
   /** ADR-0116 §14: the ticket entered (`IS`) or not (`IS_NOT`) through this alias of a product group, by its id; one that points at the rule's product. */
-  | { readonly field: 'ALIAS'; readonly operator: ConditionOperator; readonly value: string };
+  | { readonly field: 'ALIAS'; readonly operator: ConditionOperator; readonly value: string }
+  /**
+   * ADR-0118 §13: a custom field of the rule's product, by id, never its key or label. The shape is checked here; whether the field exists, may decide (never a
+   * CONTEXT field with trust PAGE) and takes the operator and value is the catalog's, checked when the rule is saved. A field archived later never matches.
+   */
+  | { readonly field: 'CUSTOM_FIELD'; readonly fieldId: string; readonly operator: AutomationCustomFieldOperator; readonly value: AutomationCustomFieldConditionValue };
 
 /** ADR-0085 §2, as Zendesk: every condition of `all` holds, and at least one of `any` when it has some. Both empty: every ticket the trigger reaches. */
 export interface AutomationConditions {
@@ -236,8 +270,27 @@ function parseTrigger(raw: AutomationTrigger): Parsed<AutomationTrigger> {
 /** An id, or `null` where "none" is a value the condition asks about. */
 const idOrNone = (value: unknown, nullable: boolean): string | null | undefined => (value === null ? (nullable ? null : undefined) : typeof value === 'string' ? canonicalUuid(value) : undefined);
 
+/** ADR-0118 §13: the shape of a custom field condition: a field id, an operator and a value of the kind the operator compares with. */
+function parseCustomFieldCondition(condition: Record<string, unknown>): AutomationCondition | undefined {
+  const { operator, value } = condition;
+  const fieldId = typeof condition.fieldId === 'string' ? canonicalUuid(condition.fieldId) : undefined;
+  if (fieldId === undefined || !isOneOf(AutomationCustomFieldOperator, operator)) return undefined;
+  const text = typeof value === 'string' && value !== '' && characterCount(value) <= MAX_CUSTOM_FIELD_CONDITION_TEXT;
+  const number = typeof value === 'number' && Number.isFinite(value);
+  switch (operator) {
+    case 'CONTAINS':
+      return text ? { field: 'CUSTOM_FIELD', fieldId, operator, value } : undefined;
+    case 'GT':
+    case 'LT':
+      return number ? { field: 'CUSTOM_FIELD', fieldId, operator, value } : undefined;
+    default:
+      return text || number || typeof value === 'boolean' ? { field: 'CUSTOM_FIELD', fieldId, operator, value } : undefined;
+  }
+}
+
 function parseCondition(raw: AutomationCondition): AutomationCondition | undefined {
   const condition: unknown = raw;
+  if (isRecord(condition) && condition.field === 'CUSTOM_FIELD') return parseCustomFieldCondition(condition);
   if (!isRecord(condition) || !isOneOf(ConditionOperator, condition.operator)) return undefined;
   const { operator, value } = condition;
   switch (condition.field) {
@@ -541,6 +594,12 @@ export class AutomationRule extends AggregateRoot<string> {
     this.state = { ...this.state, conditions: { all: keep(this.state.conditions.all), any: keep(this.state.conditions.any) }, updatedAt: ctx.now };
     this.emit(AUTOMATION_RULE_UPDATED, ctx);
     this.disable(ctx);
+  }
+
+  /** ADR-0118 §13: the custom fields the rule's conditions name, of `all` and `any`, once each in the order they first appear. */
+  customFieldIds(): string[] {
+    const { all, any } = this.state.conditions;
+    return [...new Set([...all, ...any].flatMap((condition) => (condition.field === 'CUSTOM_FIELD' ? [condition.fieldId] : [])))];
   }
 
   /** §7: the definitive delete, on or off. Idempotent once deleted. */

@@ -22,6 +22,7 @@ import type { AutomationRuleOrderRepository } from '../../domain/automation-rule
 import {
   AutomationRuleAgentUnavailableError,
   AutomationRuleAliasUnavailableError,
+  AutomationRuleCustomFieldUnavailableError,
   AutomationRuleNotFoundError,
   AutomationRuleOrderMismatchError,
   AutomationRuleQuickReplyUnavailableError,
@@ -47,7 +48,7 @@ import {
 } from '../automation-rule-administration.js';
 import type { AutomationRuleAdministrationDeps } from '../automation-rule-administration.js';
 import type { AutomationAgentDirectory } from '../ports/automation-agent.directory.js';
-import type { AutomationProductDirectory } from '../ports/automation-product.directory.js';
+import type { AutomationCustomField, AutomationProductDirectory } from '../ports/automation-product.directory.js';
 import type { AutomationQuickReplyDirectory } from '../ports/automation-quick-reply.directory.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -71,6 +72,40 @@ const TICKET_A = '00000000-0000-7000-8000-0000000000d1';
 const ALIAS = '00000000-0000-7000-8000-0000000000a7';
 const FOREIGN_ALIAS = '00000000-0000-7000-8000-0000000000a8';
 const TICKET_B = '00000000-0000-7000-8000-0000000000d2';
+
+/** ADR-0118 §13: the custom field catalog of the product, as the test sets it. */
+const PROJECT = '00000000-0000-7000-8000-00000000f101';
+const HOST_PROJECT = '00000000-0000-7000-8000-00000000f102';
+const URGENT = '00000000-0000-7000-8000-00000000f103';
+const SEATS = '00000000-0000-7000-8000-00000000f104';
+const MODULES = '00000000-0000-7000-8000-00000000f105';
+const NOTES = '00000000-0000-7000-8000-00000000f106';
+const PLAN = '00000000-0000-7000-8000-00000000f107';
+const APP_VERSION = '00000000-0000-7000-8000-00000000f108';
+const OLD_PROJECT = '00000000-0000-7000-8000-00000000f109';
+const FOREIGN_FIELD = '00000000-0000-7000-8000-00000000f10a';
+const field = (fieldId: string, key: string, type: AutomationCustomField['type'], extra: Partial<AutomationCustomField> = {}): AutomationCustomField => ({
+  fieldId,
+  key,
+  type,
+  fill: 'MANUAL',
+  trust: null,
+  visibleToCustomer: true,
+  archived: false,
+  optionValues: null,
+  ...extra,
+});
+const CATALOG: readonly AutomationCustomField[] = [
+  field(PROJECT, 'project', 'SELECT', { optionValues: ['obra-1', 'obra-2'] }),
+  field(HOST_PROJECT, 'hostProject', 'SELECT', { fill: 'SUGGESTED' }),
+  field(URGENT, 'urgent', 'CHECKBOX', { visibleToCustomer: false }),
+  field(SEATS, 'seats', 'NUMBER'),
+  field(MODULES, 'modules', 'MULTI_SELECT', { optionValues: ['planos', 'costos'] }),
+  field(NOTES, 'notes', 'TEXT'),
+  field(PLAN, 'plan', 'SELECT', { fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false, optionValues: ['pro', 'free'] }),
+  field(APP_VERSION, 'appVersion', 'SELECT', { fill: 'CONTEXT', trust: 'PAGE', visibleToCustomer: false, optionValues: ['4.2'] }),
+  field(OLD_PROJECT, 'oldProject', 'SELECT', { archived: true, optionValues: ['obra-9'] }),
+];
 
 /** The configuration of the products as the test sets it. */
 class FakeProducts implements AutomationProductDirectory {
@@ -100,6 +135,10 @@ class FakeProducts implements AutomationProductDirectory {
 
   productExists(productId: string): Promise<boolean> {
     return Promise.resolve([PRODUCT, OTHER_PRODUCT].includes(productId));
+  }
+
+  customFieldsOf(productId: string): Promise<readonly AutomationCustomField[]> {
+    return Promise.resolve(productId === PRODUCT ? CATALOG : productId === OTHER_PRODUCT ? [field(FOREIGN_FIELD, 'foreign', 'SELECT')] : []);
   }
 
   topicOf(productId: string, topicId: string): Promise<Option<{ readonly active: boolean }>> {
@@ -340,6 +379,54 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
           }),
         }),
       );
+    });
+  });
+
+  describe('custom field conditions (ADR-0118 §13)', () => {
+    const on = (fieldId: string, operator: 'IS' | 'IS_NOT' | 'CONTAINS' | 'GT' | 'LT', value: string | number | boolean): Partial<AutomationRuleDefinition> => ({
+      conditions: { all: [{ field: 'CUSTOM_FIELD', fieldId, operator, value }], any: [] },
+    });
+
+    it.each<[string, Partial<AutomationRuleDefinition>]>([
+      ['a static select is one of its options', on(PROJECT, 'IS', 'obra-1')],
+      ['a static select is not one of its options', on(PROJECT, 'IS_NOT', 'obra-2')],
+      ['a host select is any value (its options come from the token)', on(HOST_PROJECT, 'IS', 'cualquiera')],
+      ['a checkbox is checked', on(URGENT, 'IS', true)],
+      ['a checkbox is not checked', on(URGENT, 'IS_NOT', true)],
+      ['a number is', on(SEATS, 'IS', 3)],
+      ['a number greater than', on(SEATS, 'GT', 3)],
+      ['a number less than', on(SEATS, 'LT', 3.5)],
+      ['a multi-select contains one of its options', on(MODULES, 'CONTAINS', 'costos')],
+      ['a context field signed in the token', on(PLAN, 'IS', 'pro')],
+      ['an archived field (a ticket may still keep its value; the rule simply never matches)', on(OLD_PROJECT, 'IS', 'obra-9')],
+    ])('takes %s', async (_, overrides) => {
+      await created(overrides);
+    });
+
+    it.each<[string, Partial<AutomationRuleDefinition>, abstract new (...args: never[]) => DomainError]>([
+      ['a field of no catalog', on(UNKNOWN, 'IS', 'x'), AutomationRuleCustomFieldUnavailableError],
+      ['a field of another product', on(FOREIGN_FIELD, 'IS', 'x'), AutomationRuleCustomFieldUnavailableError],
+      ['a context field the page reports (unsigned: it never decides, ADR-0118 §8)', on(APP_VERSION, 'IS', '4.2'), AutomationRuleCustomFieldUnavailableError],
+      ['a text field (no operator compares it)', on(NOTES, 'IS', 'x'), AutomationRuleCustomFieldUnavailableError],
+      ['a select greater than', on(PROJECT, 'GT', 1), InvalidAutomationRuleError],
+      ['a select that contains', on(PROJECT, 'CONTAINS', 'obra-1'), InvalidAutomationRuleError],
+      ['a static select is a value that is not one of its options', on(PROJECT, 'IS', 'obra-3'), InvalidAutomationRuleError],
+      ['a checkbox is a text', on(URGENT, 'IS', 'true'), InvalidAutomationRuleError],
+      ['a number is not (not an operator of a number)', on(SEATS, 'IS_NOT', 3), InvalidAutomationRuleError],
+      ['a number is a text', on(SEATS, 'IS', '3'), InvalidAutomationRuleError],
+      ['a multi-select is', on(MODULES, 'IS', 'planos'), InvalidAutomationRuleError],
+      ['a multi-select contains a value that is not one of its options', on(MODULES, 'CONTAINS', 'obras'), InvalidAutomationRuleError],
+    ])('refuses %s, in the conditions, writing nothing', async (_, overrides, errorClass) => {
+      const error = expectErr(await create.execute({ actor: admin, productId: PRODUCT, enabled: true, rule: definition(overrides) }), errorClass);
+      expect(error.problemField?.field).toBe('conditions');
+      nothingWritten();
+    });
+
+    it('checks an edit the same way', async () => {
+      const ruleId = await created();
+      const update = new UpdateAutomationRule(deps);
+      expectErr(await update.execute({ actor: admin, productId: PRODUCT, ruleId, expectedVersion: 1, rule: definition(on(APP_VERSION, 'IS', '4.2')) }), AutomationRuleCustomFieldUnavailableError);
+      expectOk(await update.execute({ actor: admin, productId: PRODUCT, ruleId, expectedVersion: 1, rule: definition(on(PLAN, 'IS_NOT', 'free')) }));
     });
   });
 

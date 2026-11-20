@@ -1409,6 +1409,12 @@ export type AutomationCondition = {
   operator: 'IS' | 'IS_NOT';
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   value: string;
+} | {
+  field: 'CUSTOM_FIELD';
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fieldId: string;
+  operator: 'IS' | 'IS_NOT' | 'CONTAINS' | 'GT' | 'LT';
+  value: string | number | boolean;
 };
 
 export interface AutomationConditions {

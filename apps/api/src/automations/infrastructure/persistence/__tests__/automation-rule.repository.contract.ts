@@ -113,6 +113,16 @@ export function automationRuleRepositoryContract(make: () => Promise<AutomationR
     expect({ conditions: loaded.conditions, actions: loaded.actions }).toEqual({ conditions, actions });
   });
 
+  // ADR-0118 §13: a custom field condition keeps its field id (a BSON UUID in Mongo) and its typed value.
+  it('keeps the custom field conditions, with their field ids and typed values as they were', async () => {
+    const conditions = {
+      all: [{ field: 'CUSTOM_FIELD', fieldId: TAG, operator: 'IS', value: 'obra-1' }, { field: 'CUSTOM_FIELD', fieldId: OTHER_TAG, operator: 'GT', value: 3.5 }],
+      any: [{ field: 'CUSTOM_FIELD', fieldId: TAG, operator: 'IS_NOT', value: true }, { field: 'CUSTOM_FIELD', fieldId: OTHER_TAG, operator: 'CONTAINS', value: 'planos' }],
+    } as const;
+    const loaded = (await stored({ conditions: { all: [...conditions.all], any: [...conditions.any] } })).toSnapshot();
+    expect(loaded.conditions).toEqual(conditions);
+  });
+
   it('finds a rule by any letter case of its id, and nothing for a value that is not an id', async () => {
     const loaded = await stored();
     expect((await world.rules.findById(loaded.id.toUpperCase())).isSome()).toBe(true);

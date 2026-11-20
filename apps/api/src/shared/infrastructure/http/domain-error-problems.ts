@@ -28,6 +28,7 @@ import {
 import {
   AutomationRuleAgentUnavailableError,
   AutomationRuleAliasUnavailableError,
+  AutomationRuleCustomFieldUnavailableError,
   AutomationRuleNotFoundError,
   AutomationRuleOrderMismatchError,
   AutomationRuleQuickReplyUnavailableError,
@@ -701,6 +702,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [AutomationRuleTagUnavailableError, 422, 'Automation rule tag unavailable'],
   // ADR-0116 §14: an alias condition names only an alias that points at the rule's product.
   [AutomationRuleAliasUnavailableError, 422, 'Automation rule alias unavailable'],
+  // ADR-0118 §13: a custom field condition names a field of the rule's product that may decide and that a condition compares.
+  [AutomationRuleCustomFieldUnavailableError, 422, 'Automation rule custom field unavailable'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

@@ -97,3 +97,14 @@ export class AutomationRuleAliasUnavailableError extends DomainError {
     super('The automation rule names an alias that does not point at its product', { problemField: { field: part } });
   }
 }
+
+/**
+ * ADR-0118 §13: a custom field a condition names is not a field of its product's catalog, or one no condition may test: a CONTEXT field the page reports (unsigned,
+ * it never decides, §8), or a type no operator compares (TEXT, DATE). Archived fields are taken: a ticket may still keep their value.
+ */
+export class AutomationRuleCustomFieldUnavailableError extends DomainError {
+  readonly code = 'AUTOMATION_RULE_CUSTOM_FIELD_UNAVAILABLE';
+  constructor(readonly part: AutomationRuleReferencePart) {
+    super('The automation rule names a custom field its product cannot use there', { problemField: { field: part } });
+  }
+}

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { AutomationCustomerNoticeCommand, AutomationTicketChangeCommand, AutomationTicketGateway, AutomationTimeCandidate, AutomationTimeQuery } from '../../../automations/application/ports/automation-ticket.gateway.js';
-import type { AutomationTicketFacts } from '../../../automations/domain/automation-conditions.js';
+import type { AutomationCustomFieldFact, AutomationTicketFacts } from '../../../automations/domain/automation-conditions.js';
 import type { AutomationOrigin } from '../../../automations/domain/automation-rule.js';
 import type { AutomationActionOutcome } from '../../../automations/domain/automation-rule-run.js';
 import { renderCannedResponse } from '../../../shared/kernel/canned-response-template.js';
@@ -20,11 +20,13 @@ import type { ChangeTicketTopic } from '../../application/change-ticket-topic.js
 import { changeOutcomeOf } from '../../application/move-ticket-to-category.js';
 import type { MoveTicketToCategory, TicketChangeResult } from '../../application/move-ticket-to-category.js';
 import type { CompanyTagDirectory } from '../../application/ports/company-tag.directory.js';
+import type { CustomFieldFormDirectory } from '../../application/ports/custom-field-form.directory.js';
 import type { TagDirectory } from '../../application/ports/tag.directory.js';
 import { automationNoticeTaskOf } from '../../application/system-notice-task.js';
 import type { TicketAccessPolicy } from '../../application/ticket-access.policy.js';
 import type { TicketSlaReadout } from '../../application/ticket-sla-readout.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
+import type { CustomFieldCatalogField, TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
 import type { TicketRepository } from '../../domain/ticket.repository.js';
 import { TicketStateType } from '../../domain/ticket-vocabulary.js';
 
@@ -41,6 +43,8 @@ export interface TicketingAutomationGatewayDeps {
   readonly tags: TagDirectory;
   /** ADR-0091 §5: the tags the ticket's company has in its product now (the company condition never reads the inbox's read field). */
   readonly companyTags: CompanyTagDirectory;
+  /** ADR-0118 §13: the product's custom field catalog, for the values a condition may test. */
+  readonly customFields: Pick<CustomFieldFormDirectory, 'catalogOf'>;
   /** The product's name, for `{{product.name}}` in a quick reply; empty when it has none. */
   readonly productNameOf: (productId: string) => Promise<string>;
   readonly access: TicketAccessPolicy;
@@ -95,6 +99,29 @@ const originOf = (ticket: TicketSnapshot): AutomationOrigin => {
   }
 };
 
+/** ADR-0118 §13: the kind of value each type a condition may test keeps. */
+const CONDITION_VALUE_KIND = { SELECT: 'string', CHECKBOX: 'boolean', NUMBER: 'number', MULTI_SELECT: 'list' } as const;
+
+/** The ticket's value of a field as a condition compares it, or `null` for none (or one not of the field's kind). */
+function conditionValueOf(kind: (typeof CONDITION_VALUE_KIND)[keyof typeof CONDITION_VALUE_KIND], stored: TicketCustomFieldValue | undefined): AutomationCustomFieldFact['value'] {
+  const value = stored?.value;
+  if (kind === 'list') return Array.isArray(value) ? [...(value as readonly string[])] : null;
+  return typeof value === kind ? (value as string | number | boolean) : null;
+}
+
+/**
+ * ADR-0118 §8, §13: the custom fields a condition may test, in catalog order, with the ticket's value: an ACTIVE field of a type a condition compares, and never a
+ * CONTEXT field the page reports (unsigned, it never decides). A field archived since a rule named it is left out, so the rule never matches. Values are compared,
+ * never logged (golden rule 7).
+ */
+function customFieldFactsOf(catalog: readonly CustomFieldCatalogField[], values: readonly TicketCustomFieldValue[]): AutomationCustomFieldFact[] {
+  return catalog.flatMap((field): AutomationCustomFieldFact[] => {
+    if (field.archived || (field.fill === 'CONTEXT' && field.trust !== 'TOKEN') || !Object.hasOwn(CONDITION_VALUE_KIND, field.type)) return [];
+    const type = field.type as keyof typeof CONDITION_VALUE_KIND;
+    return [{ fieldId: field.fieldId, type, value: conditionValueOf(CONDITION_VALUE_KIND[type], values.find((v) => v.fieldId === field.fieldId)) }];
+  });
+}
+
 /** A refusal is an outcome; a conflicting write is not: thrown, so the whole event is handled again on the ticket as it is now. */
 function outcomeOf(ticketId: string, result: TicketChangeResult): AutomationActionOutcome {
   if (result.outcome === 'CHANGED') return { outcome: 'DONE' };
@@ -126,6 +153,7 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
     const sla = (await this.deps.sla.viewerFor([productId]))(productId, snapshot.sla);
     const { companyId } = snapshot.contact;
     const companyTagIds = companyId === null ? [] : [...(await this.deps.companyTags.tagsOf(productId, companyId))];
+    const customFields = customFieldFactsOf(await this.deps.customFields.catalogOf(productId), snapshot.customFields);
     return Some({
       ticketId: snapshot.id,
       productId,
@@ -143,6 +171,7 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
       tagIds: [...snapshot.tagIds],
       companyTagIds,
       aliasId: snapshot.aliasId,
+      customFields,
     });
   }
 

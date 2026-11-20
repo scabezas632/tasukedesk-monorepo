@@ -32,7 +32,7 @@ describe('noticeRulesOf (ADR-0085 §9: the acknowledgement and the escalation no
     const { conditions } = noticeRulesOf(UNCONFIGURED).acknowledgement.definition;
     const facts = (channel: AutomationTicketFacts['channel'], origin: AutomationTicketFacts['origin']): AutomationTicketFacts => ({
       ticketId: 't', productId: 'p', channel, origin, topicId: null, priority: 'NORMAL', assigneeId: null, ownerTeamId: 'team', companyId: null, statusId: 's',
-      statusCategory: 'NEW', sla: { FIRST_RESPONSE: null, RESOLUTION: null }, statusEnteredAt: new Date(0), tagIds: [], companyTagIds: [], aliasId: null,
+      statusCategory: 'NEW', sla: { FIRST_RESPONSE: null, RESOLUTION: null }, statusEnteredAt: new Date(0), tagIds: [], companyTagIds: [], aliasId: null, customFields: [],
     });
     expect([facts('EMAIL', 'NEW'), facts('EMAIL', 'FOLLOW_UP'), facts('EMAIL', 'SPLIT'), facts('WEB', 'NEW')].map((ticket) => matchesConditions(conditions, ticket))).toEqual([true, true, false, false]);
   });

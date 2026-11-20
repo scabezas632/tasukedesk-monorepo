@@ -74,6 +74,17 @@ export const automationConditionSchema = z
      * that points at the rule's product; a ticket without an alias never IS one.
      */
     z.strictObject({ field: z.literal('ALIAS'), operator, value: id }),
+    /**
+     * ADR-0118 §13: a custom field of the rule's product, by id. A SELECT and a CHECKBOX take `IS` / `IS_NOT`, a MULTI_SELECT `CONTAINS`, a NUMBER `IS`, `GT`
+     * or `LT`; never a CONTEXT field the page reports (unsigned). The catalog decides when the rule is saved (422 `AUTOMATION_RULE_CUSTOM_FIELD_UNAVAILABLE`
+     * for a field the rule cannot test, `INVALID_AUTOMATION_RULE` for an operator or value its type does not take). A field archived later never matches.
+     */
+    z.strictObject({
+      field: z.literal('CUSTOM_FIELD'),
+      fieldId: id,
+      operator: z.enum(['IS', 'IS_NOT', 'CONTAINS', 'GT', 'LT']),
+      value: z.union([z.string().min(1).max(100), z.number(), z.boolean()]),
+    }),
   ])
   .meta({ id: 'AutomationCondition' });
 export type AutomationCondition = z.infer<typeof automationConditionSchema>;

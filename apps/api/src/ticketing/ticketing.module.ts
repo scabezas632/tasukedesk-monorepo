@@ -947,6 +947,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         changeTags: ChangeTicketTags,
         tags: TagDirectory,
         companyTags: CompanyTagDirectory,
+        customFields: CustomFieldFormDirectory,
       ) =>
         new TicketingAutomationGateway({
           tickets,
@@ -959,12 +960,13 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
           changeTags,
           tags,
           companyTags,
+          customFields,
           productNameOf: async (productId) => (await settings.replySettingsFor(productId)).map((product) => product.productName).unwrapOr(''),
           access,
           scheduler,
           clock,
         }),
-      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TicketAccessPolicy, TicketSlaReadout, AssignTicket, ChangeTicketPriority, ChangeTicketTopic, TransitionTicket, AddInternalNote, TICKET_REPLY_SETTINGS_DIRECTORY, SCHEDULER, CLOCK, ChangeTicketTags, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY],
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TicketAccessPolicy, TicketSlaReadout, AssignTicket, ChangeTicketPriority, ChangeTicketTopic, TransitionTicket, AddInternalNote, TICKET_REPLY_SETTINGS_DIRECTORY, SCHEDULER, CLOCK, ChangeTicketTags, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY],
     },
     {
       provide: ApplyTicketBulkAction,

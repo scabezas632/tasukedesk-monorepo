@@ -28,6 +28,7 @@ import type { TicketSnapshot } from '../../../domain/ticket.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
 import { TicketDependency } from '../../../domain/ticket-dependency.js';
 import { InMemoryTicketDependencyRepository } from '../../../../../test/in-memory/in-memory-ticket-dependency.repository.js';
+import type { CustomFieldCatalogField } from '../../../domain/ticket-custom-fields.js';
 import { TicketingAutomationGateway } from '../ticketing-automation.gateway.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -59,6 +60,7 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
   let scheduler: InMemoryScheduler;
   let tagDirectory: FakeTagDirectory;
   let companyTags: Map<string, readonly string[]>;
+  let catalog: CustomFieldCatalogField[];
   let gateway: TicketingAutomationGateway;
   let ticketId: string;
   const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
@@ -119,7 +121,9 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
     tagDirectory.allow(PRODUCT, CHURN);
     tagDirectory.allow(PRODUCT, SALES);
     companyTags = new Map();
+    catalog = [];
     gateway = new TicketingAutomationGateway({
+      customFields: { catalogOf: (productId) => Promise.resolve(productId === PRODUCT ? catalog : []) },
       changeTags: new ChangeTicketTags(tickets, tagDirectory, access, uow, contexts),
       tags: tagDirectory,
       companyTags: { tagsOf: (productId, companyId) => Promise.resolve(companyTags.get(`${productId}|${companyId}`) ?? []) },
@@ -156,7 +160,44 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
       tagIds: [],
       companyTagIds: [],
       aliasId: null,
+      customFields: [],
     });
+  });
+
+  // ADR-0118 §13: the conditions read the ticket's custom field values, typed, for the active fields of its product a condition may test.
+  it('answers the custom field values a condition may test: active SELECT, CHECKBOX, NUMBER and MULTI_SELECT fields, never a PAGE context one', async () => {
+    const f = (n: number): string => `00000000-0000-7000-8000-00000000f0${String(n).padStart(2, '0')}`;
+    catalog = [
+      { fieldId: f(1), key: 'project', type: 'SELECT', fill: 'MANUAL', archived: false },
+      { fieldId: f(2), key: 'urgent', type: 'CHECKBOX', fill: 'MANUAL', archived: false },
+      { fieldId: f(3), key: 'seats', type: 'NUMBER', fill: 'SUGGESTED', archived: false },
+      { fieldId: f(4), key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', archived: false },
+      { fieldId: f(5), key: 'plan', type: 'SELECT', fill: 'CONTEXT', trust: 'TOKEN', archived: false },
+      { fieldId: f(6), key: 'appVersion', type: 'SELECT', fill: 'CONTEXT', trust: 'PAGE', archived: false },
+      { fieldId: f(7), key: 'notes', type: 'TEXT', fill: 'MANUAL', archived: false },
+      { fieldId: f(8), key: 'oldProject', type: 'SELECT', fill: 'MANUAL', archived: true },
+      { fieldId: f(9), key: 'empty', type: 'NUMBER', fill: 'MANUAL', archived: false },
+    ];
+    ticketId = await store({
+      customFields: [
+        { fieldId: f(1), key: 'project', fill: 'MANUAL', value: 'obra-1', label: 'Obra Las Condes' },
+        { fieldId: f(2), key: 'urgent', type: 'CHECKBOX', fill: 'MANUAL', value: true },
+        { fieldId: f(3), key: 'seats', type: 'NUMBER', fill: 'SUGGESTED', value: 12 },
+        { fieldId: f(4), key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['planos', 'costos'], label: ['Planos', 'Costos'] },
+        { fieldId: f(5), key: 'plan', type: 'SELECT', fill: 'CONTEXT', trust: 'TOKEN', value: 'pro' },
+        { fieldId: f(6), key: 'appVersion', type: 'SELECT', fill: 'CONTEXT', trust: 'PAGE', value: '4.2' },
+        { fieldId: f(7), key: 'notes', type: 'TEXT', fill: 'MANUAL', value: 'Llamar a Jane' },
+        { fieldId: f(8), key: 'oldProject', type: 'SELECT', fill: 'MANUAL', value: 'obra-9' },
+      ],
+    });
+    expect((await gateway.factsOf(ticketId)).unwrap().customFields).toEqual([
+      { fieldId: f(1), type: 'SELECT', value: 'obra-1' },
+      { fieldId: f(2), type: 'CHECKBOX', value: true },
+      { fieldId: f(3), type: 'NUMBER', value: 12 },
+      { fieldId: f(4), type: 'MULTI_SELECT', value: ['planos', 'costos'] },
+      { fieldId: f(5), type: 'SELECT', value: 'pro' },
+      { fieldId: f(9), type: 'NUMBER', value: null },
+    ]);
   });
 
   // ADR-0116 §14: the alias condition reads the alias the ticket stored when it entered through a product group.

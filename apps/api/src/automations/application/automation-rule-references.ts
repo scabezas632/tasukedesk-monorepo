@@ -4,16 +4,19 @@ import type { Result } from '../../shared/kernel/result.js';
 import {
   AutomationRuleAgentUnavailableError,
   AutomationRuleAliasUnavailableError,
+  AutomationRuleCustomFieldUnavailableError,
   AutomationRuleQuickReplyUnavailableError,
   AutomationRuleStatusUnavailableError,
   AutomationRuleTagUnavailableError,
   AutomationRuleTeamUnavailableError,
   AutomationRuleTopicUnavailableError,
+  InvalidAutomationRuleError,
 } from '../domain/automation-rule.errors.js';
 import type { AutomationRuleReferencePart } from '../domain/automation-rule.errors.js';
+import { customFieldConditionFits } from '../domain/automation-rule.js';
 import type { AutomationAction, AutomationCondition, AutomationRule } from '../domain/automation-rule.js';
 import type { AutomationAgentDirectory } from './ports/automation-agent.directory.js';
-import type { AutomationProductDirectory } from './ports/automation-product.directory.js';
+import type { AutomationCustomField, AutomationProductDirectory } from './ports/automation-product.directory.js';
 import type { AutomationQuickReplyDirectory } from './ports/automation-quick-reply.directory.js';
 
 export type AutomationReferenceError =
@@ -23,7 +26,9 @@ export type AutomationReferenceError =
   | AutomationRuleTeamUnavailableError
   | AutomationRuleQuickReplyUnavailableError
   | AutomationRuleTagUnavailableError
-  | AutomationRuleAliasUnavailableError;
+  | AutomationRuleAliasUnavailableError
+  | AutomationRuleCustomFieldUnavailableError
+  | InvalidAutomationRuleError;
 
 interface ReferenceDirectories {
   readonly products: AutomationProductDirectory;
@@ -45,7 +50,7 @@ type Reference =
   | { readonly kind: 'ALIAS'; readonly id: string; readonly part: AutomationRuleReferencePart };
 
 function conditionReferences(condition: AutomationCondition): Reference[] {
-  if (condition.value === null) return []; // "none": nothing to look up
+  if (condition.value === null || condition.field === 'CUSTOM_FIELD') return []; // "none": nothing to look up; a custom field is checked apart, with its catalog
   switch (condition.field) {
     case 'TOPIC':
       return [{ kind: 'TOPIC', id: condition.value, part: 'conditions', mustBeActive: false }];
@@ -122,14 +127,42 @@ async function check(directories: ReferenceDirectories, productId: string, refer
   }
 }
 
+/** ADR-0118 §8, §13: a field whose value may decide: every field but a CONTEXT one the page reports unsigned. */
+export const decides = (field: AutomationCustomField): boolean => field.fill !== 'CONTEXT' || field.trust === 'TOKEN';
+
+/**
+ * ADR-0118 §13: every custom field a condition names is a field of the rule's product (archived too: a ticket may keep its value) that may decide and that a
+ * condition compares (a SELECT, CHECKBOX, NUMBER or MULTI_SELECT); its operator and value fit its type, and a static option value is one of its options. The
+ * catalog is read once, and only for a rule that names a custom field.
+ */
+async function checkCustomFieldConditions(products: AutomationProductDirectory, rule: AutomationRule): Promise<Result<void, AutomationReferenceError>> {
+  if (rule.customFieldIds().length === 0) return Ok(undefined);
+  const catalog = await products.customFieldsOf(rule.productId);
+  const { all, any } = rule.conditions;
+  for (const condition of [...all, ...any]) {
+    if (condition.field !== 'CUSTOM_FIELD') continue;
+    const field = catalog.find((candidate) => candidate.fieldId === condition.fieldId);
+    if (field === undefined || !decides(field) || !['SELECT', 'CHECKBOX', 'NUMBER', 'MULTI_SELECT'].includes(field.type)) return Err(new AutomationRuleCustomFieldUnavailableError('conditions'));
+    if (!customFieldConditionFits(field.type, condition.operator, condition.value)) return Err(new InvalidAutomationRuleError('conditions', 'INVALID'));
+    if (field.optionValues !== null && !field.optionValues.includes(condition.value as string)) return Err(new InvalidAutomationRuleError('conditions', 'INVALID'));
+  }
+  return Ok(undefined);
+}
+
 /**
  * ADR-0085 §2, §3: every id a rule names belongs to ITS product, checked in the order the panel shows the parts (trigger, conditions, actions); the first that
  * does not is the answer (422 with a code per kind of reference). Golden rule 9: a rule never reaches what its product does not have.
  */
 export async function checkReferences(directories: ReferenceDirectories, rule: AutomationRule): Promise<Result<void, AutomationReferenceError>> {
-  for (const reference of referencesOf(rule)) {
-    const checked = await check(directories, rule.productId, reference);
-    if (checked.isErr()) return checked;
+  const references = referencesOf(rule);
+  for (const part of ['trigger', 'conditions', 'actions'] as const) {
+    for (const reference of references.filter((candidate) => candidate.part === part)) {
+      const checked = await check(directories, rule.productId, reference);
+      if (checked.isErr()) return checked;
+    }
+    if (part !== 'conditions') continue;
+    const customFields = await checkCustomFieldConditions(directories.products, rule);
+    if (customFields.isErr()) return customFields;
   }
   return Ok(undefined);
 }

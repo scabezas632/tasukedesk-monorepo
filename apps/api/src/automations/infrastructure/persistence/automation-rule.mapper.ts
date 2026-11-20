@@ -28,9 +28,14 @@ function triggerFrom(stored: StoredPart): AutomationTrigger {
   return { type: 'TIME', after: { amount: time.after.amount, unit: time.after.unit }, status };
 }
 
-const conditionTo = (condition: AutomationCondition): StoredPart => (ID_CONDITIONS.has(condition.field) ? { ...condition, value: idTo(condition.value) } : { ...condition });
-const conditionFrom = (stored: StoredPart): AutomationCondition =>
-  (ID_CONDITIONS.has(stored.field as AutomationCondition['field']) ? { ...stored, value: idFrom(stored.value) } : { ...stored }) as unknown as AutomationCondition;
+function conditionTo(condition: AutomationCondition): StoredPart {
+  if (condition.field === 'CUSTOM_FIELD') return { ...condition, fieldId: toBinary(condition.fieldId) }; // ADR-0118 §13: the field by id, its value as typed
+  return ID_CONDITIONS.has(condition.field) ? { ...condition, value: idTo(condition.value) } : { ...condition };
+}
+function conditionFrom(stored: StoredPart): AutomationCondition {
+  if (stored.field === 'CUSTOM_FIELD') return { ...stored, fieldId: idFromRequired(stored.fieldId) } as unknown as AutomationCondition;
+  return (ID_CONDITIONS.has(stored.field as AutomationCondition['field']) ? { ...stored, value: idFrom(stored.value) } : { ...stored }) as unknown as AutomationCondition;
+}
 
 function recipientsTo(recipients: AutomationNoticeRecipients): StoredPart {
   if (recipients.kind === 'TEAM') return { kind: 'TEAM', teamId: toBinary(recipients.teamId) };
