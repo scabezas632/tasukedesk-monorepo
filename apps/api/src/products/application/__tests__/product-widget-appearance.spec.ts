@@ -145,8 +145,11 @@ describe('the widget appearance of a product (ADR-0107 §17, §20, §22, ADR-011
       organization.options = ORGANIZATION;
       const view = expectOk(await configure.execute({ actor: member(productId, 'PRODUCT_ADMIN'), productId, options: GREY_SURFACE }));
       expect(view.contrastWarnings.map((v) => [v.theme, v.pair])).toContainEqual(['light', 'ink/surface']);
-      // Rounded down: never a ratio on the wire that reads as passing.
-      for (const warning of view.contrastWarnings) expect(Math.round(warning.ratio * 100) / 100).toBe(warning.ratio);
+      // Rounded down to two decimals: never a ratio on the wire that reads as passing (the kernel spec pins the floor itself).
+      for (const warning of view.contrastWarnings) {
+        expect(Math.round(warning.ratio * 100) / 100).toBe(warning.ratio);
+        expect(warning.ratio).toBeLessThan(warning.required);
+      }
     });
 
     it('answers no warning when every resolved pair passes', async () => {
