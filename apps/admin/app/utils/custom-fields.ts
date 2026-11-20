@@ -73,7 +73,7 @@ const length = (text: string): number => [...text.normalize('NFC')].length;
 export const emptyDraft = (): FieldDraft => ({ label: '', key: '', type: 'TEXT', help: '', options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, condition: null });
 
 /** The draft of an existing field, to edit it. */
-export const draftOf = (field: CustomField): FieldDraft => ({
+export const fieldDraftOf = (field: CustomField): FieldDraft => ({
   label: field.label,
   key: field.key,
   type: FIELD_TYPES.find((type) => type === field.type) ?? 'TEXT',

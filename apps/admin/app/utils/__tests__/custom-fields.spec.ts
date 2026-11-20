@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeFields, archivedFields, draftOf, draftOptions, draftProblems, emptyDraft, fieldLimit, keyFromLabel, moveField, optionValueFromLabel } from '../custom-fields';
+import { activeFields, archivedFields, fieldDraftOf, draftOptions, draftProblems, emptyDraft, fieldLimit, keyFromLabel, moveField, optionValueFromLabel } from '../custom-fields';
 import { aCatalog as catalog, aField } from './custom-field-fixtures';
 
 describe('the custom field catalog on the «Formulario» page (ADR-0118 §2)', () => {
@@ -39,7 +39,7 @@ describe('the draft of a field', () => {
   });
 
   it('reads an existing field', () => {
-    const draft = draftOf(aField({ type: 'SELECT', help: 'Dónde', options: [{ value: 'web', label: 'Web' }], defaultRule: 'HIDDEN', visibleToCustomer: false }));
+    const draft = fieldDraftOf(aField({ type: 'SELECT', help: 'Dónde', options: [{ value: 'web', label: 'Web' }], defaultRule: 'HIDDEN', visibleToCustomer: false }));
     expect(draft).toMatchObject({ type: 'SELECT', help: 'Dónde', options: [{ value: 'web', label: 'Web' }], defaultRule: 'HIDDEN', visibleToCustomer: false });
   });
 
@@ -61,7 +61,7 @@ describe('the draft of a field', () => {
 
   // ADR-0118 §5: a condition compares at least one value of its controller.
   it('reads the condition of a field and needs at least one value in it', () => {
-    const draft = draftOf(aField({ condition: { fieldId: 'f2', values: ['app'], raiseTo: 'REQUIRED' } }));
+    const draft = fieldDraftOf(aField({ condition: { fieldId: 'f2', values: ['app'], raiseTo: 'REQUIRED' } }));
     expect(draft.condition).toEqual({ fieldId: 'f2', values: ['app'], raiseTo: 'REQUIRED' });
     expect(draftProblems({ ...draft, condition: { fieldId: 'f2', values: [], raiseTo: 'OPTIONAL' } }, false)).toEqual({ condition: 'CONDITION_VALUES_EMPTY' });
   });

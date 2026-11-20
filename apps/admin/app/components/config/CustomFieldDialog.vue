@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue';
 import type { CustomField } from '@tasuke/sdk';
-import { FIELD_RULES, FIELD_TYPES, MAX_FIELD_OPTIONS, draftOf, draftProblems, emptyDraft, keyFromLabel, optionValueFromLabel } from '../../utils/custom-fields';
+import { FIELD_RULES, FIELD_TYPES, MAX_FIELD_OPTIONS, fieldDraftOf, draftProblems, emptyDraft, keyFromLabel, optionValueFromLabel } from '../../utils/custom-fields';
 import type { DraftProblems, FieldDraft } from '../../utils/custom-fields';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
@@ -39,7 +39,7 @@ watch(
   () => props.open,
   (open) => {
     if (!open) return;
-    draft.value = props.field === undefined ? emptyDraft() : draftOf(props.field);
+    draft.value = props.field === undefined ? emptyDraft() : fieldDraftOf(props.field);
     problems.value = {};
     keyTouched.value = props.field !== undefined;
     valueTouched.value = draft.value.options.map(() => true);
