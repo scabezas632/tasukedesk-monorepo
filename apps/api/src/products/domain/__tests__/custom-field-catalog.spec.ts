@@ -5,7 +5,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
-import { CustomFieldCatalog, MAX_ACTIVE_CUSTOM_FIELDS } from '../custom-field-catalog.js';
+import { CustomFieldCatalog, MAX_ACTIVE_CUSTOM_FIELDS, MAX_HOST_OPTION_LABEL, MAX_HOST_OPTION_VALUE, MAX_HOST_OPTIONS_PER_FIELD } from '../custom-field-catalog.js';
 import type { AddCustomFieldInput, CustomFieldCatalogSnapshot, CustomFieldDefinitionSnapshot, EditableCustomFieldInput } from '../custom-field-catalog.js';
 import {
   CustomFieldArchivedError,
@@ -81,6 +81,8 @@ describe('CustomFieldCatalog (ADR-0118 §2: the custom fields of a product as on
         help: 'Ajustes › Acerca de',
         type: 'TEXT',
         fill: 'MANUAL',
+        source: 'STATIC',
+        trust: null,
         options: [],
         defaultRule: 'OPTIONAL',
         visibleToCustomer: true,
@@ -103,7 +105,8 @@ describe('CustomFieldCatalog (ADR-0118 §2: the custom fields of a product as on
       ['an empty label', { label: '   ' }, 'label'],
       ['a label longer than 60 characters', { label: 'x'.repeat(61) }, 'label'],
       ['a help longer than 200 characters', { help: 'x'.repeat(201) }, 'help'],
-      ['an unknown type', { type: 'MULTI_SELECT' }, 'type'],
+      ['an unknown type', { type: 'ANYTHING' }, 'type'],
+      ['a MULTI_SELECT, modelled but not accepted until phase 3', { type: 'MULTI_SELECT' }, 'type'],
       ['an unknown default rule', { defaultRule: 'SOMETIMES' }, 'defaultRule'],
       ['options on a field that is not a SELECT', { options: [{ value: 'a', label: 'A' }] }, 'options'],
     ])('refuses %s', (_, delta, field) => {
@@ -118,6 +121,27 @@ describe('CustomFieldCatalog (ADR-0118 §2: the custom fields of a product as on
 
     it.each([['SUGGESTED'], ['CONTEXT'], ['ANYTHING']])('refuses the fill mode %s in this phase (only MANUAL)', (fill) => {
       expect(expectErr(aCatalog().addField({ ...text('a'), fill }, ctx()), InvalidCustomFieldDataError).field).toBe('fill');
+    });
+
+    it('takes an explicit STATIC source, the default', () => {
+      const catalog = aCatalog();
+      expect(fieldOf(catalog, add(catalog, select('platform', ['web'], { source: 'STATIC' }))).source).toBe('STATIC');
+    });
+
+    it.each([['HOST'], ['ANYTHING']])('refuses the source %s in this phase (only STATIC)', (source) => {
+      const catalog = aCatalog();
+      expect(expectErr(catalog.addField(select('platform', ['web'], { source }), ctx()), InvalidCustomFieldDataError).field).toBe('source');
+      expect(catalog.peekEvents()).toEqual([]);
+    });
+
+    it.each([['PAGE'], ['TOKEN'], ['ANYTHING']])('refuses the trust %s in this phase (no CONTEXT field yet)', (trust) => {
+      const catalog = aCatalog();
+      expect(expectErr(catalog.addField(text('appVersion', { trust }), ctx()), InvalidCustomFieldDataError).field).toBe('trust');
+      expect(catalog.peekEvents()).toEqual([]);
+    });
+
+    it('fixes the limits of the options a product sends in the token for a HOST field (§7)', () => {
+      expect([MAX_HOST_OPTION_VALUE, MAX_HOST_OPTION_LABEL, MAX_HOST_OPTIONS_PER_FIELD]).toEqual([100, 120, 200]);
     });
 
     it.each([
@@ -376,6 +400,9 @@ describe('CustomFieldCatalog (ADR-0118 §2: the custom fields of a product as on
     it.each([
       ['a duplicated key', (s: CustomFieldCatalogSnapshot) => ({ ...s, fields: [...s.fields, { ...(s.fields[0] as CustomFieldDefinitionSnapshot), id: GHOST }] })],
       ['a condition on an unknown controller', (s: CustomFieldCatalogSnapshot) => ({ ...s, fields: s.fields.map((f) => (f.condition === null ? f : { ...f, condition: { ...f.condition, fieldId: GHOST } })) })],
+      ['a source outside the fixed set', (s: CustomFieldCatalogSnapshot) => ({ ...s, fields: s.fields.map((f) => ({ ...f, source: 'ELSEWHERE' as never })) })],
+      ['a HOST source on a field that has no options', (s: CustomFieldCatalogSnapshot) => ({ ...s, fields: s.fields.map((f) => (f.type === 'TEXT' ? { ...f, source: 'HOST' as const } : f)) })],
+      ['a trust on a field that is not CONTEXT', (s: CustomFieldCatalogSnapshot) => ({ ...s, fields: s.fields.map((f) => ({ ...f, trust: 'TOKEN' as const })) })],
     ])('throws on %s: a corrupt document is not a business outcome', (_, corrupt) => {
       expect(() => CustomFieldCatalog.fromSnapshot(corrupt(valid()))).toThrow(/invariants/);
     });

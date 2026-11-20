@@ -47,6 +47,7 @@ describe('custom fields through the app: /v1/products/:productId/custom-fields a
     const catalog = customFieldCatalogSchema.parse(res.body);
     expect(catalog.fields.map((f) => [f.key, f.archived])).toEqual([['appVersion', false], ['platform', false]]);
     expect(catalog.fields[1]).toMatchObject({ help: 'Dónde ocurre', options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App' }] });
+    expect(catalog.fields.map((f) => [f.source, f.trust])).toEqual([['STATIC', null], ['STATIC', null]]);
     expect(catalog.topicRules).toEqual([{ topicId: incident, fieldId: platform, rule: 'REQUIRED' }]);
     expect(JSON.stringify(res.body)).not.toContain('version"');
 
@@ -71,6 +72,10 @@ describe('custom fields through the app: /v1/products/:productId/custom-fields a
     await add(admin, w.productA, { key: 'projectId', label: 'Obra', type: 'TEXT' }).expect(201);
     expect(w.problem(await add(admin, w.productA, { key: 'PROJECTID', label: 'Obra', type: 'TEXT' }).expect(422))).toMatchObject({ code: 'CUSTOM_FIELD_KEY_TAKEN', field: 'key' });
     expect(w.problem(await add(admin, w.productA, { key: 'ctx', label: 'Contexto', type: 'TEXT', fill: 'CONTEXT' }).expect(422))).toMatchObject({ code: 'INVALID_CUSTOM_FIELD_DATA', field: 'fill' });
+    // ADR-0118 phase 3 shapes, not yet accepted: a HOST source, a trust and a MULTI_SELECT are named by the contract and refused by the domain.
+    expect(w.problem(await add(admin, w.productA, { key: 'project', label: 'Obra', type: 'SELECT', source: 'HOST' }).expect(422))).toMatchObject({ code: 'INVALID_CUSTOM_FIELD_DATA', field: 'source' });
+    expect(w.problem(await add(admin, w.productA, { key: 'plan', label: 'Plan', type: 'TEXT', trust: 'TOKEN' }).expect(422))).toMatchObject({ code: 'INVALID_CUSTOM_FIELD_DATA', field: 'trust' });
+    expect(w.problem(await add(admin, w.productA, { key: 'modules', label: 'Módulos', type: 'MULTI_SELECT', options: [{ value: 'a', label: 'A' }] }).expect(422))).toMatchObject({ code: 'INVALID_CUSTOM_FIELD_DATA', field: 'type' });
     expect(w.problem(await add(admin, w.productA, { key: '1bad', label: 'Mal', type: 'TEXT' }).expect(422))).toMatchObject({ code: 'VALIDATION_FAILED' });
     expect(w.problem(await w.as(w.http.post(`${base(w.productA)}/00000000-0000-7000-8000-0000000000ee/archive`), admin).expect(404))).toMatchObject({ code: 'CUSTOM_FIELD_NOT_FOUND' });
   });

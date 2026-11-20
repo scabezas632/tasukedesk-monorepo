@@ -79,4 +79,28 @@ describe('MongoCustomFieldCatalogRepository', () => {
     expect(await catalogs.countDocuments()).toBe(1);
     expect((await catalogs.collection.indexes()).map((i) => i.name)).toEqual(['_id_']);
   });
+
+  it('stores the source and the trust of every field', async () => {
+    await reset();
+    expectOk(await repository.save(aCatalog()));
+    const fields = (await catalogs.collection.findOne({}))?.['fields'] as Array<Record<string, unknown>>;
+    expect(fields.map((f) => [f['source'], f['trust']])).toEqual([
+      ['STATIC', null],
+      ['STATIC', null],
+    ]);
+  });
+
+  // ADR-0118 phase 3 adds `source` and `trust` with no migration: a field stored before them has STATIC options (phase 2 had no other) and, never CONTEXT, no trust.
+  it('reads a field stored before sources and trust as STATIC without trust', async () => {
+    await reset();
+    const catalog = aCatalog();
+    expectOk(await repository.save(catalog));
+    await catalogs.collection.updateOne({}, { $unset: { 'fields.$[].source': '', 'fields.$[].trust': '' } });
+    const fields = (await repository.findByProduct(PRODUCT)).unwrap().fields();
+    expect(fields.map((f) => [f.source, f.trust])).toEqual([
+      ['STATIC', null],
+      ['STATIC', null],
+    ]);
+    expect(fields).toEqual(catalog.fields());
+  });
 });

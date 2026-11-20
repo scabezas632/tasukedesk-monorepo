@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CustomerEditableCustomField } from '@tasuke/sdk';
+import type { CustomerEditableCustomField, TicketCustomFieldValue } from '@tasuke/sdk';
 import '../ticket-thread.js';
 import type { TasukeTicketThread } from '../ticket-thread.js';
 import { ids, mount, respond, settle, shadow, stubApi, text, ticketView } from './support.js';
@@ -16,10 +16,10 @@ const editable: CustomerEditableCustomField[] = [
   { fieldId: f.urgent, key: 'urgent', label: 'Urgente', help: null, type: 'CHECKBOX', options: [], required: false },
   { fieldId: f.seats, key: 'seats', label: 'Puestos', help: null, type: 'NUMBER', options: [], required: false },
 ];
-const values = [
-  { fieldId: f.project, key: 'projectId', value: 'Las Condes' },
-  { fieldId: f.platform, key: 'platform', value: 'app', label: 'App móvil' },
-  { fieldId: f.urgent, key: 'urgent', value: false },
+const values: TicketCustomFieldValue[] = [
+  { fieldId: f.project, key: 'projectId', fill: 'MANUAL', value: 'Las Condes' },
+  { fieldId: f.platform, key: 'platform', fill: 'MANUAL', value: 'app', label: 'App móvil' },
+  { fieldId: f.urgent, key: 'urgent', fill: 'MANUAL', value: false },
 ];
 const view = (overrides: Parameters<typeof ticketView>[0] = {}) => ticketView({ statusCategory: 'OPEN', customFields: values, editableCustomFields: editable, ...overrides });
 const route = `GET /v1/tickets/${ids.a}`;
@@ -61,7 +61,7 @@ describe('<tasuke-ticket-thread> custom fields (ADR-0118 §10)', () => {
   it('edits the fields with the controls of a new request and sends only what changed, a value emptied as null', async () => {
     const api = stubApi({
       [route]: respond.json(view()),
-      [put]: respond.json({ customFields: [{ fieldId: f.project, key: 'projectId', value: 'Vitacura' }, { fieldId: f.urgent, key: 'urgent', value: true }, { fieldId: f.seats, key: 'seats', value: 4 }] }),
+      [put]: respond.json({ customFields: [{ fieldId: f.project, key: 'projectId', fill: 'MANUAL', value: 'Vitacura' }, { fieldId: f.urgent, key: 'urgent', fill: 'MANUAL', value: true }, { fieldId: f.seats, key: 'seats', fill: 'MANUAL', value: 4 }] }),
     });
     const element = await thread();
     await click(element, 'ticket-fields-edit');

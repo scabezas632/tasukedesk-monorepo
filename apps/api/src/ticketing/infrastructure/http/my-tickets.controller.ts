@@ -12,6 +12,7 @@ import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { ListMyTickets } from '../../application/list-my-tickets.js';
 import { ChangeMyTicketCustomFields } from '../../application/change-ticket-custom-fields.js';
 import { CUSTOM_FIELDS_422 } from './custom-fields-openapi.js';
+import { customFieldValuesToWire } from './custom-field-values-wire.js';
 
 /** The id of a ticket in a path: any text up to a bound; what is not a ticket's id is "not found". */
 const ticketPath = z.object({ id: z.string().min(1).max(100) });
@@ -44,7 +45,7 @@ export class MyTicketsController {
   @ApiResponse(CUSTOM_FIELDS_422)
   async changeCustomFields(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: changeTicketCustomFieldsRequestSchema }) body: ChangeTicketCustomFieldsRequest, @CurrentContact() actor: ContactActor): Promise<TicketCustomFields> {
     const { customFields } = orProblem(await this.changeMyTicketCustomFields.execute({ actor, ticketId: path.id, values: body.values }));
-    return { customFields: customFields.map((v) => ({ ...v })) };
+    return { customFields: customFieldValuesToWire(customFields) };
   }
 
   /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Topic } from '@tasuke/sdk';
+import type { TicketCustomFieldValue, Topic } from '@tasuke/sdk';
 import { changedValues, inputOf, ticketFieldsView, valueText } from '../ticket-custom-fields';
 import { aCatalog, aField } from './custom-field-fixtures';
 
@@ -16,9 +16,9 @@ const catalog = aCatalog([project, platform, urgent, users, legacy], [
   { topicId: 'tech', fieldId: 'f1', rule: 'REQUIRED' },
   { topicId: 'new', fieldId: 'f1', rule: 'HIDDEN' },
 ]);
-const values = [
-  { fieldId: 'f2', key: 'platform', value: 'app', label: 'App móvil (antes)' },
-  { fieldId: 'f5', key: 'legacy', value: 'SAP' },
+const values: TicketCustomFieldValue[] = [
+  { fieldId: 'f2', key: 'platform', fill: 'MANUAL', value: 'app', label: 'App móvil (antes)' },
+  { fieldId: 'f5', key: 'legacy', fill: 'MANUAL', value: 'SAP' },
 ];
 
 describe('the «Campos» section of a ticket (ADR-0118 §6, §10)', () => {
@@ -29,7 +29,7 @@ describe('the «Campos» section of a ticket (ADR-0118 §6, §10)', () => {
   });
 
   it('keeps apart the values the topic does not show, archived fields included', () => {
-    const view = ticketFieldsView([...values, { fieldId: 'f1', key: 'projectId', value: 'Las Condes' }], catalog, topics, 'new');
+    const view = ticketFieldsView([...values, { fieldId: 'f1', key: 'projectId', fill: 'MANUAL', value: 'Las Condes' }], catalog, topics, 'new');
     expect(view.notApplicable.map((row) => [row.label, row.archived])).toEqual([['Sistema antiguo', true], ['Obra', false]]);
     expect(view.missing).toEqual([]);
   });
@@ -42,15 +42,15 @@ describe('the «Campos» section of a ticket (ADR-0118 §6, §10)', () => {
 
   it('says an option by the label saved with it, a checkbox as yes or no', () => {
     const words = { yes: 'Sí', no: 'No' };
-    const view = ticketFieldsView([...values, { fieldId: 'f3', key: 'urgent', value: false }], catalog, topics, null);
+    const view = ticketFieldsView([...values, { fieldId: 'f3', key: 'urgent', fill: 'MANUAL', value: false }], catalog, topics, null);
     expect(valueText(view.applicable.find((row) => row.key === 'platform')!, words)).toBe('App móvil (antes)');
     expect(valueText(view.applicable.find((row) => row.key === 'urgent')!, words)).toBe('No');
-    expect(valueText({ fieldId: 'f2', key: 'platform', label: 'Plataforma', field: platform, value: { fieldId: 'f2', key: 'platform', value: 'web' }, required: false, archived: false }, words)).toBe('Web');
+    expect(valueText({ fieldId: 'f2', key: 'platform', label: 'Plataforma', field: platform, value: { fieldId: 'f2', key: 'platform', fill: 'MANUAL', value: 'web' }, required: false, archived: false }, words)).toBe('Web');
   });
 });
 
 describe('changing the values of a ticket', () => {
-  const rows = ticketFieldsView([{ fieldId: 'f2', key: 'platform', value: 'app' }, { fieldId: 'f4', key: 'users', value: 3 }], catalog, topics, 'tech').applicable;
+  const rows = ticketFieldsView([{ fieldId: 'f2', key: 'platform', fill: 'MANUAL', value: 'app' }, { fieldId: 'f4', key: 'users', fill: 'MANUAL', value: 3 }], catalog, topics, 'tech').applicable;
   const start = Object.fromEntries(rows.map((row) => [row.key, inputOf(row)]));
 
   it('sends only what changed, a number as a number and an emptied field as null', () => {

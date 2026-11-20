@@ -13,6 +13,7 @@ import type { OpenTicketInput } from '../../../domain/ticket.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
 import type { TicketRepository } from '../../../domain/ticket.repository.js';
 import type { TicketSlaTerms } from '../../../domain/ticket-sla.js';
+import type { TicketCustomFieldValue } from '../../../domain/ticket-custom-fields.js';
 import { TicketAlreadyExistsError } from '../../../domain/ticketing.errors.js';
 import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
 
@@ -288,13 +289,16 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect((await stored(none)).systemContext).toBeNull();
     });
 
-    it('persists the custom field values of every type, a SELECT with its label, and none for a ticket without them (ADR-0118 §3)', async () => {
-      const customFields = [
-        { fieldId: '00000000-0000-7000-8000-00000000f101', key: 'project', value: 'Las Condes' },
-        { fieldId: '00000000-0000-7000-8000-00000000f102', key: 'platform', value: 'app', label: 'App móvil' },
-        { fieldId: '00000000-0000-7000-8000-00000000f103', key: 'floors', value: 12.5 },
-        { fieldId: '00000000-0000-7000-8000-00000000f104', key: 'urgent', value: false },
-        { fieldId: '00000000-0000-7000-8000-00000000f105', key: 'since', value: '2026-05-01' },
+    it('persists the custom field values of every type with their type, fill and trust, a SELECT with its label, and none for a ticket without them (ADR-0118 §3)', async () => {
+      const customFields: TicketCustomFieldValue[] = [
+        { fieldId: '00000000-0000-7000-8000-00000000f101', key: 'project', type: 'TEXT', fill: 'MANUAL', value: 'Las Condes' },
+        { fieldId: '00000000-0000-7000-8000-00000000f102', key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'app', label: 'App móvil' },
+        { fieldId: '00000000-0000-7000-8000-00000000f103', key: 'floors', type: 'NUMBER', fill: 'MANUAL', value: 12.5 },
+        { fieldId: '00000000-0000-7000-8000-00000000f104', key: 'urgent', type: 'CHECKBOX', fill: 'MANUAL', value: false },
+        { fieldId: '00000000-0000-7000-8000-00000000f105', key: 'since', type: 'DATE', fill: 'MANUAL', value: '2026-05-01' },
+        { fieldId: '00000000-0000-7000-8000-00000000f106', key: 'modules', type: 'MULTI_SELECT', fill: 'SUGGESTED', value: ['a', 'b'], label: ['Módulo A', 'Módulo B'] },
+        { fieldId: '00000000-0000-7000-8000-00000000f107', key: 'plan', type: 'TEXT', fill: 'CONTEXT', trust: 'TOKEN', value: 'pro' },
+        { fieldId: '00000000-0000-7000-8000-00000000f108', key: 'legacy', fill: 'MANUAL', value: 'written before phase 3' },
       ];
       const [full, none] = [aTicket({ customFields }), aTicket()];
       for (const ticket of [full, none]) expectOk(await world.repository.save(ticket));

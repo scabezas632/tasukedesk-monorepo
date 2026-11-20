@@ -2,12 +2,18 @@ import { z } from 'zod';
 
 const id = z.uuid();
 
-/** ADR-0118 §2: the types of a custom field (`MULTI_SELECT` is phase 3). Kept equal to the API's `CUSTOM_FIELD_TYPES` by a test there. */
-export const customFieldTypeSchema = z.enum(['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT']);
+/** ADR-0118 §2: the types of a custom field. Kept equal to the API's `CUSTOM_FIELD_TYPES` by a test there; the domain refuses `MULTI_SELECT` until it is opened. */
+export const customFieldTypeSchema = z.enum(['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT']);
 export type CustomFieldType = z.infer<typeof customFieldTypeSchema>;
 /** ADR-0118 §2: who knows the value. Every mode is readable; phase 2 accepts only `MANUAL` when a field is added. */
 export const customFieldFillSchema = z.enum(['MANUAL', 'SUGGESTED', 'CONTEXT']);
 export type CustomFieldFill = z.infer<typeof customFieldFillSchema>;
+/** ADR-0118 §7: where a SELECT's options come from: the catalog (`STATIC`) or the customer's token (`HOST`). Every other field is `STATIC`. */
+export const customFieldSourceSchema = z.enum(['STATIC', 'HOST']);
+export type CustomFieldSource = z.infer<typeof customFieldSourceSchema>;
+/** ADR-0118 §8: how a `CONTEXT` value arrives: unsigned from the page (`PAGE`) or signed in the customer's token (`TOKEN`). */
+export const customFieldTrustSchema = z.enum(['PAGE', 'TOKEN']);
+export type CustomFieldTrust = z.infer<typeof customFieldTrustSchema>;
 /** ADR-0118 §4: ordered `HIDDEN` < `OPTIONAL` < `REQUIRED`. */
 export const customFieldRuleSchema = z.enum(['HIDDEN', 'OPTIONAL', 'REQUIRED']);
 export type CustomFieldRule = z.infer<typeof customFieldRuleSchema>;
@@ -38,6 +44,9 @@ export const customFieldSchema = z
     help: z.string().nullable(),
     type: customFieldTypeSchema,
     fill: customFieldFillSchema,
+    source: customFieldSourceSchema,
+    /** Exactly for a `CONTEXT` field; `null` for every other. */
+    trust: customFieldTrustSchema.nullable(),
     options: z.array(z.object({ value: z.string(), label: z.string() })),
     defaultRule: customFieldRuleSchema,
     visibleToCustomer: z.boolean(),
@@ -73,11 +82,13 @@ const editable = {
 };
 
 /**
- * `POST /v1/products/:productId/custom-fields` (ADR-0118 §2): a PRODUCT_ADMIN adds a field. `key`, `type` and `fill` never change afterwards. STRICT. Phase 2 accepts
- * `fill: MANUAL` only (the default); the domain refuses the others with 422 `INVALID_CUSTOM_FIELD_DATA` (`field: fill`). Omitted flags take the ADR's defaults: rule
+ * `POST /v1/products/:productId/custom-fields` (ADR-0118 §2): a PRODUCT_ADMIN adds a field. `key`, `type`, `fill` and `trust` never change afterwards. STRICT. The
+ * domain accepts `fill: MANUAL` (the default), `source: STATIC` (the default), no `trust` and no `MULTI_SELECT` until phase 3 opens them; it refuses the others with
+ * 422 `INVALID_CUSTOM_FIELD_DATA` naming the member (`fill`, `source`, `trust`, `type`). Omitted flags take the ADR's defaults: rule
  * `OPTIONAL`, visible to the customer, not shared with integrations.
  */
-export const addCustomFieldRequestSchema = z.strictObject({ key, type: customFieldTypeSchema, fill: customFieldFillSchema.optional(), ...editable }).meta({ id: 'AddCustomFieldRequest' });
+export const addCustomFieldRequestSchema = z
+  .strictObject({ key, type: customFieldTypeSchema, fill: customFieldFillSchema.optional(), source: customFieldSourceSchema.optional(), trust: customFieldTrustSchema.optional(), ...editable }).meta({ id: 'AddCustomFieldRequest' });
 export type AddCustomFieldRequest = z.infer<typeof addCustomFieldRequestSchema>;
 
 export const customFieldCreatedSchema = z.object({ id }).meta({ id: 'CustomFieldCreated' });

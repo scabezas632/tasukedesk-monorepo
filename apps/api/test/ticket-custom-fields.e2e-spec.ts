@@ -56,8 +56,8 @@ describe('ticket custom fields through the app: POST /v1/tickets, PUT /v1/ticket
     const view = await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200);
     expect(ticketViewSchema.parse(view.body)).toEqual(view.body);
     expect(view.body.customFields).toEqual([
-      { fieldId: project, key: 'project', value: SECRET_VALUE },
-      { fieldId: platform, key: 'platform', value: 'web', label: 'Web' },
+      { fieldId: project, key: 'project', type: 'TEXT', fill: 'MANUAL', value: SECRET_VALUE },
+      { fieldId: platform, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'web', label: 'Web' },
     ]);
     // Golden rule 7: the opening event names no value, and so no integration fed by one does.
     expect(JSON.stringify(await w.connection.collection('outbox').find({ 'payload.ticketId': ticketId }).toArray())).not.toContain(SECRET_VALUE);
@@ -101,8 +101,8 @@ describe('ticket custom fields through the app: POST /v1/tickets, PUT /v1/ticket
 
     const edited = await editAsCustomer(await w.customer(), ticketId, { project: SECRET_VALUE, platform: 'app', appVersion: '4.2.1' }).expect(200);
     expect(ticketCustomFieldsSchema.parse(edited.body).customFields).toEqual([
-      { fieldId: project, key: 'project', value: SECRET_VALUE },
-      { fieldId: platform, key: 'platform', value: 'app', label: 'App móvil' },
+      { fieldId: project, key: 'project', type: 'TEXT', fill: 'MANUAL', value: SECRET_VALUE },
+      { fieldId: platform, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'app', label: 'App móvil' },
       expect.objectContaining({ key: 'appVersion', value: '4.2.1' }),
     ]);
     expect(customFieldsProblemSchema.parse((await editAsCustomer(await w.customer(), ticketId, { note: 'mine' }).expect(422)).body)).toMatchObject({ code: 'CUSTOM_FIELD_NOT_AVAILABLE', customFieldErrors: [{ key: 'note', reason: 'NOT_AVAILABLE' }] });

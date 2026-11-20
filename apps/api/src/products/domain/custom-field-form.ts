@@ -156,5 +156,7 @@ export function checkCustomFieldValue(field: Pick<FormField, 'type' | 'options'>
       const option = field.options.find((o) => o.value === value);
       return option === undefined ? Err('NOT_AN_OPTION') : Ok({ value: option.value, label: option.label });
     }
+    case CustomFieldType.MULTI_SELECT:
+      return Err('TYPE'); // the catalog refuses MULTI_SELECT fields until phase 3 opens them, so no form holds one yet
   }
 }

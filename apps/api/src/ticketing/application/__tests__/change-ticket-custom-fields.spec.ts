@@ -70,7 +70,7 @@ describe('ChangeTicketCustomFields and ChangeMyTicketCustomFields (ADR-0118 §3,
           contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
           firstMessageId: ids.next(),
           firstMessageBody: 'My login fails',
-          customFields: [{ fieldId: PROJECT, key: 'project', value: 'Las Condes' }],
+          customFields: [{ fieldId: PROJECT, key: 'project', fill: 'MANUAL', value: 'Las Condes' }],
         },
         contexts.create({ actor: customer() }),
       ),
@@ -116,10 +116,10 @@ describe('ChangeTicketCustomFields and ChangeMyTicketCustomFields (ADR-0118 §3,
       const done = expectOk(await byAgent.execute({ actor, ticketId, values: { platform: 'app', version: '4.2', internal: SECRET }, correlationId: 'corr-1' }));
       expect(done.changed).toBe(true);
       expect(done.customFields).toEqual([
-        { fieldId: PROJECT, key: 'project', value: 'Las Condes' },
-        { fieldId: PLATFORM, key: 'platform', value: 'app', label: 'App móvil' },
-        { fieldId: VERSION, key: 'version', value: '4.2' },
-        { fieldId: INTERNAL, key: 'internal', value: SECRET },
+        { fieldId: PROJECT, key: 'project', fill: 'MANUAL', value: 'Las Condes' },
+        { fieldId: PLATFORM, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'app', label: 'App móvil' },
+        { fieldId: VERSION, key: 'version', type: 'TEXT', fill: 'MANUAL', value: '4.2' },
+        { fieldId: INTERNAL, key: 'internal', type: 'TEXT', fill: 'MANUAL', value: SECRET },
       ]);
       expect((await stored()).customFields).toEqual(done.customFields);
       expect(tickets.outbox.map((e) => [e.type, e.actor, e.correlationId])).toEqual([['ticketing.ticket-custom-fields-changed', { type: 'AGENT', id: ADA }, 'corr-1']]);
@@ -165,7 +165,7 @@ describe('ChangeTicketCustomFields and ChangeMyTicketCustomFields (ADR-0118 §3,
 
     it('keeps the stored values through a topic that hides them, and still refuses to change them there (§6)', async () => {
       ticketId = await store({ topicId: OTHER_TOPIC });
-      expect((await stored()).customFields).toEqual([{ fieldId: PROJECT, key: 'project', value: 'Las Condes' }]);
+      expect((await stored()).customFields).toEqual([{ fieldId: PROJECT, key: 'project', fill: 'MANUAL', value: 'Las Condes' }]);
       expectErr(await byAgent.execute({ actor: agent('AGENT'), ticketId, values: { project: 'Ñuñoa' } }), CustomFieldNotAvailableError);
     });
   });
@@ -174,8 +174,8 @@ describe('ChangeTicketCustomFields and ChangeMyTicketCustomFields (ADR-0118 §3,
     it('edits the fields visible to them, recorded with the contact as actor, and reads back only those', async () => {
       const done = expectOk(await byCustomer.execute({ actor: customer(), ticketId, values: { project: 'Ñuñoa', platform: 'web' } }));
       expect(done.customFields).toEqual([
-        { fieldId: PROJECT, key: 'project', value: 'Ñuñoa' },
-        { fieldId: PLATFORM, key: 'platform', value: 'web', label: 'Web' },
+        { fieldId: PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: 'Ñuñoa' },
+        { fieldId: PLATFORM, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'web', label: 'Web' },
       ]);
       expect(tickets.outbox.map((e) => [e.type, e.actor])).toEqual([['ticketing.ticket-custom-fields-changed', { type: 'CONTACT', id: JANE }]]);
       expect((await stored()).ticketState).toEqual({ type: 'PRODUCT', statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 }); // not a reply: nothing else moves

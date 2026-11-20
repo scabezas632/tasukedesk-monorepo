@@ -8,6 +8,8 @@ export const aField = (overrides: Partial<CustomField> = {}): CustomField => ({
   help: null,
   type: 'TEXT',
   fill: 'MANUAL',
+  source: 'STATIC',
+  trust: null,
   options: [],
   defaultRule: 'OPTIONAL',
   visibleToCustomer: true,

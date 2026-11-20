@@ -63,7 +63,8 @@ export function valueText(row: FieldRow, words: { readonly yes: string; readonly
   const value = row.value;
   if (value === undefined) return '';
   if (typeof value.value === 'boolean') return value.value ? words.yes : words.no;
-  if (value.label !== undefined) return value.label;
+  if (value.label !== undefined) return typeof value.label === 'string' ? value.label : value.label.join(', ');
+  if (Array.isArray(value.value)) return value.value.join(', ');
   return row.field?.options.find((option) => option.value === value.value)?.label ?? String(value.value);
 }
 

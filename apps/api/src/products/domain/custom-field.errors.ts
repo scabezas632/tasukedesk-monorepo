@@ -17,6 +17,8 @@ export type CustomFieldDataField =
   | 'help'
   | 'type'
   | 'fill'
+  | 'source'
+  | 'trust'
   | 'options'
   | 'defaultRule'
   | 'condition.values'

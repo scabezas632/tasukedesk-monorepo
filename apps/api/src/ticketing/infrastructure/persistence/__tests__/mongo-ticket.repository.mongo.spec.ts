@@ -174,6 +174,23 @@ describe('MongoTicketRepository', () => {
     expect((await repository.findById(ticket.id)).unwrap().customFields).toEqual([]);
   });
 
+  // ADR-0118 phase 3 stamps `type`, `fill` and `trust` on each value with no migration: a value stored before has none of them. Phase 2 took MANUAL fields only, so
+  // it reads as MANUAL; its type stays absent (the catalog knows it, the value cannot tell a TEXT from a DATE) and it has no trust (it was never CONTEXT).
+  it('reads a custom field value stored before phase 3 as MANUAL, without a type or a trust', async () => {
+    await reset();
+    const ticket = aGroupedTicket();
+    expectOk(await repository.save(ticket));
+    const legacy = [
+      { fieldId: new mongo.UUID('00000000-0000-7000-8000-00000000f101'), key: 'project', value: 'Las Condes' },
+      { fieldId: new mongo.UUID('00000000-0000-7000-8000-00000000f102'), key: 'platform', value: 'app', label: 'App móvil' },
+    ];
+    await tickets.collection.updateOne({ _id: new mongo.UUID(ticket.id) } as never, { $set: { customFields: legacy } });
+    expect((await repository.findById(ticket.id)).unwrap().customFields).toEqual([
+      { fieldId: '00000000-0000-7000-8000-00000000f101', key: 'project', fill: 'MANUAL', value: 'Las Condes' },
+      { fieldId: '00000000-0000-7000-8000-00000000f102', key: 'platform', fill: 'MANUAL', value: 'app', label: 'App móvil' },
+    ]);
+  });
+
   // ADR-0116 §8 stores the three together or none of them: a ticket with only some is storage we did not write (a manual edit), a
   // fault that names the ticket, never a ticket that quietly lost the group that bounds its moves and splits.
   it.each(['groupId', 'aliasId', 'aliasLabel'])('refuses to load a ticket that stores its entry without %s', async (field) => {

@@ -1,7 +1,7 @@
 import { Schema } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
-import { CUSTOM_FIELD_FILLS, CUSTOM_FIELD_RULES, CUSTOM_FIELD_TYPES } from '../../domain/custom-field-catalog.js';
+import { CUSTOM_FIELD_FILLS, CUSTOM_FIELD_RULES, CUSTOM_FIELD_SOURCES, CUSTOM_FIELD_TRUSTS, CUSTOM_FIELD_TYPES } from '../../domain/custom-field-catalog.js';
 
 export const CUSTOM_FIELD_CATALOGS_COLLECTION = 'custom_field_catalogs';
 
@@ -23,6 +23,10 @@ export interface CustomFieldDoc {
   help: string | null;
   type: string;
   fill: string;
+  /** ADR-0118 phase 3; absent on a field stored before it, which reads as `STATIC`. */
+  source?: string;
+  /** ADR-0118 phase 3, only for a CONTEXT field; absent on a field stored before it, which reads as none. */
+  trust?: string | null;
   options: CustomFieldOptionDoc[];
   defaultRule: string;
   visibleToCustomer: boolean;
@@ -60,6 +64,9 @@ const FieldSchema = new Schema<CustomFieldDoc>(
     help: { type: String, required: false, default: null },
     type: { type: String, required: true, enum: [...CUSTOM_FIELD_TYPES] },
     fill: { type: String, required: true, enum: [...CUSTOM_FIELD_FILLS] },
+    // Not required: a field stored before phase 3 has neither (no migration); the mapper reads them as STATIC and no trust.
+    source: { type: String, required: false, enum: [...CUSTOM_FIELD_SOURCES] },
+    trust: { type: String, required: false, default: null, enum: [...CUSTOM_FIELD_TRUSTS, null] },
     options: { type: [OptionSchema], required: true },
     defaultRule: { type: String, required: true, enum: [...CUSTOM_FIELD_RULES] },
     visibleToCustomer: { type: Boolean, required: true },

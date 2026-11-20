@@ -5,7 +5,8 @@ import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { CustomFieldCatalog } from '../../domain/custom-field-catalog.js';
-import type { CustomFieldDefinitionSnapshot, CustomFieldFill, CustomFieldRaise, CustomFieldRule, CustomFieldType } from '../../domain/custom-field-catalog.js';
+import { CustomFieldSource } from '../../domain/custom-field-catalog.js';
+import type { CustomFieldDefinitionSnapshot, CustomFieldFill, CustomFieldRaise, CustomFieldRule, CustomFieldTrust, CustomFieldType } from '../../domain/custom-field-catalog.js';
 import type { CustomFieldCatalogRepository } from '../../domain/custom-field-catalog.repository.js';
 import type { CustomFieldCatalogDoc, CustomFieldDoc } from './custom-field-catalog.schema.js';
 
@@ -17,6 +18,9 @@ const fieldOf = (doc: CustomFieldDoc): CustomFieldDefinitionSnapshot => ({
   help: doc.help ?? null,
   type: doc.type as CustomFieldType,
   fill: doc.fill as CustomFieldFill,
+  // ADR-0118 phase 3 added both with no migration: a field stored before has STATIC options (the only source there was) and no trust (it was never CONTEXT).
+  source: (doc.source ?? CustomFieldSource.STATIC) as CustomFieldSource,
+  trust: (doc.trust ?? null) as CustomFieldTrust | null,
   options: doc.options.map((o) => ({ value: o.value, label: o.label })),
   defaultRule: doc.defaultRule as CustomFieldRule,
   visibleToCustomer: doc.visibleToCustomer,
@@ -49,6 +53,8 @@ export class MongoCustomFieldCatalogRepository implements CustomFieldCatalogRepo
         help: f.help,
         type: f.type,
         fill: f.fill,
+        source: f.source,
+        trust: f.trust,
         options: f.options.map((o) => ({ value: o.value, label: o.label })),
         defaultRule: f.defaultRule,
         visibleToCustomer: f.visibleToCustomer,

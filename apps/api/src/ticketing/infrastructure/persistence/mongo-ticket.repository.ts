@@ -21,7 +21,7 @@ import type { TicketOrigin, TicketPriority, TicketSource, TicketState } from '..
 import { DiscardReason, isDiscardReason, isImportSystem, PRIORITY_RANK, TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
 import { TICKET_EXTERNAL_ID_INDEX_KEY, TICKET_FOLLOW_UP_INDEX_KEY, TICKET_MOVE_INDEX_KEY, TICKET_SPLIT_INDEX_KEY } from './ticket.schema.js';
 import type { CustomFieldValueDoc, SlaClockDoc, SystemContextDoc, TicketDoc } from './ticket.schema.js';
-import type { TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
+import type { CustomFieldDefinitionType, CustomFieldValueFill, CustomFieldValueTrust, TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
 
 const optionalId = (binary: TicketDoc['productId']): string | null => (binary === null ? null : fromBinary(binary));
 const optionalBinary = (id: string | null): TicketDoc['productId'] => (id === null ? null : toBinary(id));
@@ -103,12 +103,35 @@ const systemContextOf = (doc: SystemContextDoc | null): SystemContext | null =>
 const systemContextDocOf = (context: SystemContext | null): SystemContextDoc | null =>
   context === null ? null : { ...context, sourcePage: context.sourcePage === null ? null : { ...context.sourcePage }, viewport: context.viewport === null ? null : { ...context.viewport } };
 
-/** ADR-0118 §3: the stored custom field values (a label Mongoose kept as null reads as none). */
+const present = <T>(value: T | null | undefined): value is T => value !== null && value !== undefined;
+const copyOf = <T>(value: T): T => (Array.isArray(value) ? ([...value] as T) : value);
+
+/**
+ * ADR-0118 §3: the stored custom field values (a member Mongoose kept as null reads as none). A value stored before phase 3 has no `type`, `fill` or `trust` and is
+ * not migrated: phase 2 took MANUAL fields only, so a missing `fill` is MANUAL; a missing `type` stays absent, because the value cannot tell a TEXT from a DATE and
+ * the catalog (where a field's type never changes and a field is never deleted) answers it for whoever needs it; it never had a trust.
+ */
 const customFieldsOf = (docs: readonly CustomFieldValueDoc[]): TicketCustomFieldValue[] =>
-  docs.map((d) => ({ fieldId: fromBinary(d.fieldId), key: d.key, value: d.value, ...(d.label === null || d.label === undefined ? {} : { label: d.label }) }));
+  docs.map((d) => ({
+    fieldId: fromBinary(d.fieldId),
+    key: d.key,
+    ...(present(d.type) ? { type: d.type as CustomFieldDefinitionType } : {}),
+    fill: (d.fill ?? 'MANUAL') as CustomFieldValueFill,
+    ...(present(d.trust) ? { trust: d.trust as CustomFieldValueTrust } : {}),
+    value: copyOf(d.value),
+    ...(present(d.label) ? { label: copyOf(d.label) } : {}),
+  }));
 
 const customFieldDocsOf = (values: readonly TicketCustomFieldValue[]): CustomFieldValueDoc[] =>
-  values.map((v) => ({ fieldId: toBinary(v.fieldId), key: v.key, value: v.value, ...(v.label === undefined ? {} : { label: v.label }) }));
+  values.map((v) => ({
+    fieldId: toBinary(v.fieldId),
+    key: v.key,
+    ...(v.type === undefined ? {} : { type: v.type }),
+    fill: v.fill,
+    ...(v.trust === undefined ? {} : { trust: v.trust }),
+    value: Array.isArray(v.value) ? [...(v.value as readonly string[])] : (v.value as string | number | boolean),
+    ...(v.label === undefined ? {} : { label: Array.isArray(v.label) ? [...(v.label as readonly string[])] : (v.label as string) }),
+  }));
 
 const originDocOf = (origin: TicketOrigin | null): TicketDoc['origin'] =>
   origin === null ? null : { kind: origin.kind, ticketId: toBinary(origin.ticketId), messageId: origin.kind === TicketOriginKind.SPLIT ? toBinary(origin.messageId) : null };

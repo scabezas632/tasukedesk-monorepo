@@ -2,12 +2,14 @@ import {
   addCustomFieldRequestSchema,
   customFieldFillSchema,
   customFieldRuleSchema,
+  customFieldSourceSchema,
+  customFieldTrustSchema,
   customFieldTypeSchema,
   MAX_ACTIVE_CUSTOM_FIELDS as WIRE_MAX_ACTIVE,
   MAX_CUSTOM_FIELD_OPTIONS as WIRE_MAX_OPTIONS,
 } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
-import { CUSTOM_FIELD_FILLS, CUSTOM_FIELD_RULES, CUSTOM_FIELD_TYPES, CustomFieldCatalog, MAX_ACTIVE_CUSTOM_FIELDS, MAX_CUSTOM_FIELD_OPTIONS } from '../src/products/domain/custom-field-catalog.js';
+import { CUSTOM_FIELD_FILLS, CUSTOM_FIELD_RULES, CUSTOM_FIELD_SOURCES, CUSTOM_FIELD_TRUSTS, CUSTOM_FIELD_TYPES, CustomFieldCatalog, MAX_ACTIVE_CUSTOM_FIELDS, MAX_CUSTOM_FIELD_OPTIONS } from '../src/products/domain/custom-field-catalog.js';
 import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
@@ -29,6 +31,8 @@ describe('the limits of the custom field contracts are the limits of the domain 
     expect(customFieldTypeSchema.options).toEqual([...CUSTOM_FIELD_TYPES]);
     expect(customFieldFillSchema.options).toEqual([...CUSTOM_FIELD_FILLS]);
     expect(customFieldRuleSchema.options).toEqual([...CUSTOM_FIELD_RULES]);
+    expect(customFieldSourceSchema.options).toEqual([...CUSTOM_FIELD_SOURCES]);
+    expect(customFieldTrustSchema.options).toEqual([...CUSTOM_FIELD_TRUSTS]);
     expect([WIRE_MAX_ACTIVE, WIRE_MAX_OPTIONS]).toEqual([MAX_ACTIVE_CUSTOM_FIELDS, MAX_CUSTOM_FIELD_OPTIONS]);
   });
 

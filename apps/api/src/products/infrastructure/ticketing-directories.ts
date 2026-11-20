@@ -156,7 +156,16 @@ export function customFieldFormOf(fields: readonly CustomFieldDefinitionSnapshot
     fields: fields.map((field): CustomFieldFormEntry => {
       const given = Object.hasOwn(query.values, field.key) ? query.values[field.key] : undefined;
       const definition = { label: field.label, help: field.help, type: field.type, options: field.options.map((o) => ({ value: o.value, label: o.label })) };
-      const entry = { fieldId: field.id, key: field.key, definition, rule: field.archived || field.fill !== CustomFieldFill.MANUAL ? null : (rules.get(field.id) ?? null), visibleToCustomer: field.visibleToCustomer };
+      const entry = {
+        fieldId: field.id,
+        key: field.key,
+        type: field.type,
+        fill: field.fill,
+        ...(field.trust === null ? {} : { trust: field.trust }),
+        definition,
+        rule: field.archived || field.fill !== CustomFieldFill.MANUAL ? null : (rules.get(field.id) ?? null),
+        visibleToCustomer: field.visibleToCustomer,
+      };
       if (given === undefined || given === null) return entry;
       const checked = checkCustomFieldValue(field, given);
       return {

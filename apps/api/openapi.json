@@ -203,13 +203,28 @@
           "sharedWithIntegrations": {
             "type": "boolean"
           },
+          "source": {
+            "enum": [
+              "STATIC",
+              "HOST"
+            ],
+            "type": "string"
+          },
+          "trust": {
+            "enum": [
+              "PAGE",
+              "TOKEN"
+            ],
+            "type": "string"
+          },
           "type": {
             "enum": [
               "TEXT",
               "NUMBER",
               "DATE",
               "CHECKBOX",
-              "SELECT"
+              "SELECT",
+              "MULTI_SELECT"
             ],
             "type": "string"
           },
@@ -5038,13 +5053,29 @@
           "sharedWithIntegrations": {
             "type": "boolean"
           },
+          "source": {
+            "enum": [
+              "STATIC",
+              "HOST"
+            ],
+            "type": "string"
+          },
+          "trust": {
+            "enum": [
+              "PAGE",
+              "TOKEN"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
           "type": {
             "enum": [
               "TEXT",
               "NUMBER",
               "DATE",
               "CHECKBOX",
-              "SELECT"
+              "SELECT",
+              "MULTI_SELECT"
             ],
             "type": "string"
           },
@@ -5059,6 +5090,8 @@
           "help",
           "type",
           "fill",
+          "source",
+          "trust",
           "options",
           "defaultRule",
           "visibleToCustomer",
@@ -5353,7 +5386,8 @@
               "NUMBER",
               "DATE",
               "CHECKBOX",
-              "SELECT"
+              "SELECT",
+              "MULTI_SELECT"
             ],
             "type": "string"
           }
@@ -5472,7 +5506,8 @@
               "NUMBER",
               "DATE",
               "CHECKBOX",
-              "SELECT"
+              "SELECT",
+              "MULTI_SELECT"
             ],
             "type": "string"
           },
@@ -14829,22 +14864,50 @@
             "nullable": true,
             "properties": {
               "label": {
-                "maxLength": 60,
-                "minLength": 1,
-                "type": "string"
-              },
-              "value": {
                 "anyOf": [
                   {
-                    "maxLength": 500,
+                    "maxLength": 120,
                     "minLength": 1,
                     "type": "string"
                   },
                   {
-                    "type": "number"
+                    "items": {
+                      "maxLength": 120,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ]
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "maxLength": 500,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
                   },
                   {
-                    "type": "boolean"
+                    "items": {
+                      "maxLength": 100,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array"
                   }
                 ]
               }
@@ -14863,22 +14926,50 @@
             "nullable": true,
             "properties": {
               "label": {
-                "maxLength": 60,
-                "minLength": 1,
-                "type": "string"
-              },
-              "value": {
                 "anyOf": [
                   {
-                    "maxLength": 500,
+                    "maxLength": 120,
                     "minLength": 1,
                     "type": "string"
                   },
                   {
-                    "type": "number"
+                    "items": {
+                      "maxLength": 120,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ]
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "maxLength": 500,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
                   },
                   {
-                    "type": "boolean"
+                    "items": {
+                      "maxLength": 100,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array"
                   }
                 ]
               }
@@ -14905,24 +14996,74 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
+          "fill": {
+            "enum": [
+              "MANUAL",
+              "SUGGESTED",
+              "CONTEXT"
+            ],
+            "type": "string"
+          },
           "key": {
             "type": "string"
           },
           "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ]
+          },
+          "trust": {
+            "enum": [
+              "PAGE",
+              "TOKEN"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "TEXT",
+              "NUMBER",
+              "DATE",
+              "CHECKBOX",
+              "SELECT",
+              "MULTI_SELECT"
+            ],
             "type": "string"
           },
           "value": {
             "anyOf": [
               {
-                "maxLength": 500,
-                "minLength": 1,
-                "type": "string"
+                "anyOf": [
+                  {
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
               },
               {
-                "type": "number"
-              },
-              {
-                "type": "boolean"
+                "items": {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "minItems": 1,
+                "type": "array"
               }
             ]
           }
@@ -14930,6 +15071,7 @@
         "required": [
           "fieldId",
           "key",
+          "fill",
           "value"
         ],
         "type": "object"

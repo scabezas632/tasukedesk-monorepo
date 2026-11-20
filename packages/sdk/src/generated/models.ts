@@ -134,6 +134,22 @@ export const AddCustomFieldRequestFill = {
   CONTEXT: 'CONTEXT',
 } as const;
 
+export type AddCustomFieldRequestSource = typeof AddCustomFieldRequestSource[keyof typeof AddCustomFieldRequestSource];
+
+
+export const AddCustomFieldRequestSource = {
+  STATIC: 'STATIC',
+  HOST: 'HOST',
+} as const;
+
+export type AddCustomFieldRequestTrust = typeof AddCustomFieldRequestTrust[keyof typeof AddCustomFieldRequestTrust];
+
+
+export const AddCustomFieldRequestTrust = {
+  PAGE: 'PAGE',
+  TOKEN: 'TOKEN',
+} as const;
+
 export type AddCustomFieldRequestType = typeof AddCustomFieldRequestType[keyof typeof AddCustomFieldRequestType];
 
 
@@ -143,6 +159,7 @@ export const AddCustomFieldRequestType = {
   DATE: 'DATE',
   CHECKBOX: 'CHECKBOX',
   SELECT: 'SELECT',
+  MULTI_SELECT: 'MULTI_SELECT',
 } as const;
 
 export type CustomFieldConditionRaiseTo = typeof CustomFieldConditionRaiseTo[keyof typeof CustomFieldConditionRaiseTo];
@@ -195,6 +212,8 @@ export interface AddCustomFieldRequest {
   /** @maxItems 100 */
   options?: CustomFieldOption[];
   sharedWithIntegrations?: boolean;
+  source?: AddCustomFieldRequestSource;
+  trust?: AddCustomFieldRequestTrust;
   type: AddCustomFieldRequestType;
   visibleToCustomer?: boolean;
 }
@@ -905,12 +924,44 @@ export const AgentTicketViewViewer = {
   AGENT: 'AGENT',
 } as const;
 
+export type TicketCustomFieldValueFill = typeof TicketCustomFieldValueFill[keyof typeof TicketCustomFieldValueFill];
+
+
+export const TicketCustomFieldValueFill = {
+  MANUAL: 'MANUAL',
+  SUGGESTED: 'SUGGESTED',
+  CONTEXT: 'CONTEXT',
+} as const;
+
+export type TicketCustomFieldValueTrust = typeof TicketCustomFieldValueTrust[keyof typeof TicketCustomFieldValueTrust];
+
+
+export const TicketCustomFieldValueTrust = {
+  PAGE: 'PAGE',
+  TOKEN: 'TOKEN',
+} as const;
+
+export type TicketCustomFieldValueType = typeof TicketCustomFieldValueType[keyof typeof TicketCustomFieldValueType];
+
+
+export const TicketCustomFieldValueType = {
+  TEXT: 'TEXT',
+  NUMBER: 'NUMBER',
+  DATE: 'DATE',
+  CHECKBOX: 'CHECKBOX',
+  SELECT: 'SELECT',
+  MULTI_SELECT: 'MULTI_SELECT',
+} as const;
+
 export interface TicketCustomFieldValue {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   fieldId: string;
+  fill: TicketCustomFieldValueFill;
   key: string;
-  label?: string;
-  value: string | number | boolean;
+  label?: string | string[];
+  trust?: TicketCustomFieldValueTrust;
+  type?: TicketCustomFieldValueType;
+  value: string | number | boolean | string[];
 }
 
 export type TicketOriginLinkKind = typeof TicketOriginLinkKind[keyof typeof TicketOriginLinkKind];
@@ -2912,6 +2963,25 @@ export type CustomFieldOptionsItem = {
   value: string;
 };
 
+export type CustomFieldSource = typeof CustomFieldSource[keyof typeof CustomFieldSource];
+
+
+export const CustomFieldSource = {
+  STATIC: 'STATIC',
+  HOST: 'HOST',
+} as const;
+
+/**
+ * @nullable
+ */
+export type CustomFieldTrust = typeof CustomFieldTrust[keyof typeof CustomFieldTrust] | null;
+
+
+export const CustomFieldTrust = {
+  PAGE: 'PAGE',
+  TOKEN: 'TOKEN',
+} as const;
+
 export type CustomFieldType = typeof CustomFieldType[keyof typeof CustomFieldType];
 
 
@@ -2921,6 +2991,7 @@ export const CustomFieldType = {
   DATE: 'DATE',
   CHECKBOX: 'CHECKBOX',
   SELECT: 'SELECT',
+  MULTI_SELECT: 'MULTI_SELECT',
 } as const;
 
 export interface CustomField {
@@ -2937,6 +3008,9 @@ export interface CustomField {
   label: string;
   options: CustomFieldOptionsItem[];
   sharedWithIntegrations: boolean;
+  source: CustomFieldSource;
+  /** @nullable */
+  trust: CustomFieldTrust;
   type: CustomFieldType;
   visibleToCustomer: boolean;
 }
@@ -3063,6 +3137,7 @@ export const CustomerEditableCustomFieldType = {
   DATE: 'DATE',
   CHECKBOX: 'CHECKBOX',
   SELECT: 'SELECT',
+  MULTI_SELECT: 'MULTI_SELECT',
 } as const;
 
 export interface CustomerEditableCustomField {
@@ -3103,6 +3178,7 @@ export const CustomerFormFieldType = {
   DATE: 'DATE',
   CHECKBOX: 'CHECKBOX',
   SELECT: 'SELECT',
+  MULTI_SELECT: 'MULTI_SELECT',
 } as const;
 
 /**
@@ -6527,24 +6603,16 @@ export interface TicketActivityActor {
  * @nullable
  */
 export type TicketCustomFieldChangeFrom = {
-  /**
-     * @minLength 1
-     * @maxLength 60
-     */
-  label?: string;
-  value: string | number | boolean;
+  label?: string | string[];
+  value: string | number | boolean | string[];
 } | null;
 
 /**
  * @nullable
  */
 export type TicketCustomFieldChangeTo = {
-  /**
-     * @minLength 1
-     * @maxLength 60
-     */
-  label?: string;
-  value: string | number | boolean;
+  label?: string | string[];
+  value: string | number | boolean | string[];
 } | null;
 
 export interface TicketCustomFieldChange {

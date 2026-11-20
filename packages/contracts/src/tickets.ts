@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { problemDetailsSchema } from './problem-details.js';
 import { MAX_MARKDOWN_MESSAGE_BODY, MESSAGE_BODY_FORMATS } from './message-markdown.js';
-import { customFieldTypeSchema, MAX_ACTIVE_CUSTOM_FIELDS } from './custom-fields.js';
-import { bounceCodeSchema, importedExternalNumberSchema, importSystemSchema, ticketCustomFieldScalarSchema } from './ticketing-events.js';
+import { customFieldFillSchema, customFieldTrustSchema, customFieldTypeSchema, MAX_ACTIVE_CUSTOM_FIELDS } from './custom-fields.js';
+import { bounceCodeSchema, importedExternalNumberSchema, importSystemSchema, ticketCustomFieldDataSchema } from './ticketing-events.js';
 
 const id = z.uuid();
 const instant = z.iso.datetime();
@@ -107,9 +107,21 @@ export const customFieldValuesRequestSchema = z
   .meta({ id: 'CustomFieldValuesRequest' });
 export type CustomFieldValuesRequest = z.infer<typeof customFieldValuesRequestSchema>;
 
-/** ADR-0118 §3: one value a ticket keeps: its field by id and key, the typed value and, for a SELECT, the label of its option when it was saved. */
+/**
+ * ADR-0118 §3: one value a ticket keeps: its field by id and key, the `type` and `fill` the field had when the value was written (absent `type`: a value written
+ * before phase 3, whose field's type the catalog still knows), the `trust` of a CONTEXT value, the typed value (a MULTI_SELECT's is the list of chosen option
+ * values) and, for a SELECT or MULTI_SELECT, the label snapshot of its option(s) when it was saved.
+ */
 export const ticketCustomFieldValueSchema = z
-  .object({ fieldId: id, key: z.string(), value: ticketCustomFieldScalarSchema, label: z.string().optional() })
+  .object({
+    fieldId: id,
+    key: z.string(),
+    type: customFieldTypeSchema.optional(),
+    fill: customFieldFillSchema,
+    trust: customFieldTrustSchema.optional(),
+    value: ticketCustomFieldDataSchema,
+    label: z.union([z.string(), z.array(z.string())]).optional(),
+  })
   .meta({ id: 'TicketCustomFieldValue' });
 export type TicketCustomFieldValue = z.infer<typeof ticketCustomFieldValueSchema>;
 

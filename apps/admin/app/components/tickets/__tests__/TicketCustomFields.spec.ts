@@ -13,7 +13,7 @@ const project = aField({ id: 'f1', key: 'projectId', label: 'Obra' });
 const platform = aField({ id: 'f2', key: 'platform', label: 'Plataforma', type: 'SELECT', options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }] });
 const hidden = aField({ id: 'f3', key: 'old', label: 'Dato viejo', defaultRule: 'HIDDEN' });
 const catalog = aCatalog([project, platform, hidden], [{ topicId: 'tech', fieldId: 'f1', rule: 'REQUIRED' }]);
-const values: TicketCustomFieldValue[] = [{ fieldId: 'f2', key: 'platform', value: 'app', label: 'App móvil' }, { fieldId: 'f3', key: 'old', value: 'algo' }];
+const values: TicketCustomFieldValue[] = [{ fieldId: 'f2', key: 'platform', fill: 'MANUAL', value: 'app', label: 'App móvil' }, { fieldId: 'f3', key: 'old', fill: 'MANUAL', value: 'algo' }];
 
 function make(props: { canEdit?: boolean; save?: () => Promise<CustomFieldsSaveOutcome>; values?: TicketCustomFieldValue[]; catalog?: typeof catalog } = {}) {
   const save = props.save ?? vi.fn(() => Promise.resolve<CustomFieldsSaveOutcome>({ ok: true }));

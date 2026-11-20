@@ -71,7 +71,8 @@ export class TicketFields implements ReactiveController {
 
   private edit(ticket: CustomerTicketView): void {
     const values = this.valuesOf(ticket);
-    this.inputs = Object.fromEntries(values.map((value) => [value.key, inputOf(value.value)]));
+    // A list value (a MULTI_SELECT, ADR-0118 phase 3) has no control here yet: no field the customer edits holds one.
+    this.inputs = Object.fromEntries(values.flatMap((value) => (Array.isArray(value.value) ? [] : [[value.key, inputOf(value.value)]])));
     this.errors = {};
     this.formError = undefined;
     this.saved = false;
@@ -184,6 +185,8 @@ export class TicketFields implements ReactiveController {
   private shown(field: CustomerEditableCustomField, value: TicketCustomFieldValue | undefined): string {
     if (value === undefined) return this.host.t('ticketFields.empty');
     if (typeof value.value === 'boolean') return this.host.t(value.value ? 'customFields.yes' : 'customFields.no');
+    if (Array.isArray(value.label)) return value.label.join(', ');
+    if (Array.isArray(value.value)) return value.value.join(', ');
     if (field.type === 'SELECT') return value.label ?? field.options.find((option) => option.value === value.value)?.label ?? String(value.value);
     return String(value.value);
   }

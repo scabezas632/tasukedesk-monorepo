@@ -13,24 +13,44 @@ import type { CustomFieldError } from './ticketing.errors.js';
  */
 
 export type TicketCustomFieldScalar = string | number | boolean;
+/** Any value a ticket keeps (§2, Q8): a scalar, or the chosen option values of a MULTI_SELECT. */
+export type TicketCustomFieldData = TicketCustomFieldScalar | readonly string[];
+/** The label snapshot of a SELECT's option, or one per chosen option of a MULTI_SELECT. */
+export type TicketCustomFieldLabel = string | readonly string[];
 
-/** One value of a ticket (§3): a field by id and key, its typed value and, for a SELECT, the label of its option when it was saved. A field without value is absent. */
+/** The types of a field as ticketing reads them (ADR-0118 §2): the products context's, written again so the domain imports nothing of it. */
+export type CustomFieldDefinitionType = 'TEXT' | 'NUMBER' | 'DATE' | 'CHECKBOX' | 'SELECT' | 'MULTI_SELECT';
+/** Who knew a value (§2). */
+export type CustomFieldValueFill = 'MANUAL' | 'SUGGESTED' | 'CONTEXT';
+/** How a CONTEXT value arrived (§8): unsigned from the page, or signed in the customer's token. */
+export type CustomFieldValueTrust = 'PAGE' | 'TOKEN';
+
+/**
+ * One value of a ticket (§3): a field by id and key, the `type` and `fill` its field had when the value was written (a move or a split compares them with the
+ * destination's, Q10), the `trust` of a CONTEXT value, its typed value and, for a SELECT or MULTI_SELECT, the label snapshot of its option(s). A field without
+ * value is absent.
+ *
+ * `type` is absent on a value written before phase 3: the field's type never changes and a field is never deleted (only archived), so whoever needs it reads it
+ * from the catalog; inferring it from the value is not possible (a TEXT may look like a DATE). `fill` is always there: phase 2 took MANUAL fields only, so the
+ * repository reads an older value as MANUAL, which is exactly what it was.
+ */
 export interface TicketCustomFieldValue {
   readonly fieldId: string;
   readonly key: string;
-  readonly value: TicketCustomFieldScalar;
-  readonly label?: string;
+  readonly type?: CustomFieldDefinitionType;
+  readonly fill: CustomFieldValueFill;
+  readonly trust?: CustomFieldValueTrust;
+  readonly value: TicketCustomFieldData;
+  readonly label?: TicketCustomFieldLabel;
 }
 
 export type CustomFieldFormRule = 'HIDDEN' | 'OPTIONAL' | 'REQUIRED';
 export type CustomFieldValueProblem = 'TYPE' | 'EMPTY' | 'TOO_LONG' | 'MULTILINE' | 'INVALID_DATE' | 'NOT_AN_OPTION';
 
 /** What the products context said of a value given for a field: the value as the ticket keeps it (trimmed, a SELECT with its label), or why it does not fit. */
-export type CheckedCustomFieldValue = { readonly ok: true; readonly value: TicketCustomFieldScalar; readonly label?: string } | { readonly ok: false; readonly problem: CustomFieldValueProblem };
+export type CheckedCustomFieldValue = { readonly ok: true; readonly value: TicketCustomFieldData; readonly label?: TicketCustomFieldLabel } | { readonly ok: false; readonly problem: CustomFieldValueProblem };
 
 /** What a person is shown of a field to fill it in (ADR-0118 §10): its label, help, type and, for a SELECT, its options. Never whether it is shared with integrations. */
-export type CustomFieldDefinitionType = 'TEXT' | 'NUMBER' | 'DATE' | 'CHECKBOX' | 'SELECT';
-
 export interface CustomFieldDefinition {
   readonly label: string;
   readonly help: string | null;
@@ -42,6 +62,11 @@ export interface CustomFieldDefinition {
 export interface CustomFieldFormEntry {
   readonly fieldId: string;
   readonly key: string;
+  /** The field's type and fill, stamped on every value written for it. */
+  readonly type: CustomFieldDefinitionType;
+  readonly fill: CustomFieldValueFill;
+  /** Exactly for a CONTEXT field. */
+  readonly trust?: CustomFieldValueTrust;
   /** How the field is shown; absent from a form built without it (a fake that only decides what a ticket keeps). */
   readonly definition?: CustomFieldDefinition;
   /** The rule for the ticket's topic with the given values (conditions included); `null` for a field no form shows: archived, or a fill this phase does not take. */
@@ -71,8 +96,8 @@ export interface CustomFieldChange {
 }
 
 export interface CustomFieldSnapshotValue {
-  readonly value: TicketCustomFieldScalar;
-  readonly label?: string;
+  readonly value: TicketCustomFieldData;
+  readonly label?: TicketCustomFieldLabel;
 }
 
 const isNoValue = (raw: unknown): boolean => raw === null || raw === undefined;
@@ -83,14 +108,34 @@ function isAvailable(entry: CustomFieldFormEntry | undefined, editor: CustomFiel
   return editor !== CustomFieldEditor.CUSTOMER || entry.visibleToCustomer;
 }
 
-const valueOf = (entry: CustomFieldFormEntry, checked: { readonly value: TicketCustomFieldScalar; readonly label?: string }): TicketCustomFieldValue => ({
+/** A list value or label is copied, so the aggregate never shares an array. */
+const copyData = <T extends TicketCustomFieldData>(data: T): T => (Array.isArray(data) ? ([...(data as readonly string[])] as unknown as T) : data);
+
+/** Two values or labels are the same: equal scalars, or lists with the same items in the same order. */
+const sameData = (a: TicketCustomFieldData | undefined, b: TicketCustomFieldData | undefined): boolean => {
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((item, i) => item === b[i]);
+  return a === b;
+};
+
+const valueOf = (entry: CustomFieldFormEntry, checked: { readonly value: TicketCustomFieldData; readonly label?: TicketCustomFieldLabel }): TicketCustomFieldValue => ({
   fieldId: entry.fieldId,
   key: entry.key,
-  value: checked.value,
-  ...(checked.label === undefined ? {} : { label: checked.label }),
+  type: entry.type,
+  fill: entry.fill,
+  ...(entry.trust === undefined ? {} : { trust: entry.trust }),
+  value: copyData(checked.value),
+  ...(checked.label === undefined ? {} : { label: copyData(checked.label) }),
 });
 
-const copyValue = (v: TicketCustomFieldValue): TicketCustomFieldValue => ({ fieldId: v.fieldId, key: v.key, value: v.value, ...(v.label === undefined ? {} : { label: v.label }) });
+const copyValue = (v: TicketCustomFieldValue): TicketCustomFieldValue => ({
+  fieldId: v.fieldId,
+  key: v.key,
+  ...(v.type === undefined ? {} : { type: v.type }),
+  fill: v.fill,
+  ...(v.trust === undefined ? {} : { trust: v.trust }),
+  value: copyData(v.value),
+  ...(v.label === undefined ? {} : { label: copyData(v.label) }),
+});
 
 /** A copy of a ticket's values, safe to keep: the aggregate never shares its arrays. */
 export const copyCustomFieldValues = (values: readonly TicketCustomFieldValue[]): TicketCustomFieldValue[] => values.map(copyValue);
@@ -154,7 +199,7 @@ export function applyCustomFieldChanges(input: {
       errors.push({ key, reason: checked.problem });
       continue;
     }
-    if (at !== -1 && next[at]?.value === checked.value) continue; // the value it has: its label snapshot stays
+    if (at !== -1 && sameData(next[at]?.value, checked.value)) continue; // the value it has: its label snapshot stays
     if (at === -1) next.push(valueOf(entry, checked));
     else next[at] = valueOf(entry, checked);
   }
@@ -169,14 +214,15 @@ export function applyCustomFieldChanges(input: {
   return errors.some((e) => e.reason === 'NOT_AVAILABLE') ? Err(new CustomFieldNotAvailableError(errors)) : Err(new CustomFieldInvalidError(errors));
 }
 
-const snapshotOf = (v: TicketCustomFieldValue | undefined): CustomFieldSnapshotValue | null => (v === undefined ? null : { value: v.value, ...(v.label === undefined ? {} : { label: v.label }) });
+const snapshotOf = (v: TicketCustomFieldValue | undefined): CustomFieldSnapshotValue | null =>
+  v === undefined ? null : { value: copyData(v.value), ...(v.label === undefined ? {} : { label: copyData(v.label) }) };
 
 /** The fields whose value entered, changed or left between two lists: the ones of `before` in its order, then the new ones in `after`'s. Empty when nothing did. */
 export function customFieldChangesBetween(before: readonly TicketCustomFieldValue[], after: readonly TicketCustomFieldValue[]): CustomFieldChange[] {
   const changes: CustomFieldChange[] = [];
   for (const old of before) {
     const now = after.find((v) => v.fieldId === old.fieldId);
-    if (now !== undefined && now.value === old.value && now.label === old.label) continue;
+    if (now !== undefined && sameData(now.value, old.value) && sameData(now.label, old.label)) continue;
     changes.push({ fieldId: old.fieldId, key: old.key, from: snapshotOf(old), to: snapshotOf(now) });
   }
   for (const now of after) {

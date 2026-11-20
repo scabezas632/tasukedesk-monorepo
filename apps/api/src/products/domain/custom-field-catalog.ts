@@ -16,10 +16,14 @@ import {
 } from './custom-field.errors.js';
 import type { CustomFieldConditionProblem } from './custom-field.errors.js';
 
-/** ADR-0118 §2: the types of a custom field. `MULTI_SELECT` is phase 3. Fixed for the life of a field. */
-export const CustomFieldType = { TEXT: 'TEXT', NUMBER: 'NUMBER', DATE: 'DATE', CHECKBOX: 'CHECKBOX', SELECT: 'SELECT' } as const;
+/** ADR-0118 §2: the types of a custom field. Fixed for the life of a field. `MULTI_SELECT` (several options, phase 3) is modelled and refused until it is opened. */
+export const CustomFieldType = { TEXT: 'TEXT', NUMBER: 'NUMBER', DATE: 'DATE', CHECKBOX: 'CHECKBOX', SELECT: 'SELECT', MULTI_SELECT: 'MULTI_SELECT' } as const;
 export type CustomFieldType = (typeof CustomFieldType)[keyof typeof CustomFieldType];
 export const CUSTOM_FIELD_TYPES: readonly CustomFieldType[] = Object.values(CustomFieldType);
+/** The types a field may be added with in this phase. */
+export const ACCEPTED_CUSTOM_FIELD_TYPES: readonly CustomFieldType[] = [CustomFieldType.TEXT, CustomFieldType.NUMBER, CustomFieldType.DATE, CustomFieldType.CHECKBOX, CustomFieldType.SELECT];
+/** The types whose values are options of the field. */
+const OPTION_TYPES: readonly CustomFieldType[] = [CustomFieldType.SELECT, CustomFieldType.MULTI_SELECT];
 
 /**
  * ADR-0118 §2: who knows the value. Phase 2 accepts `MANUAL` only (the customer writes it); `SUGGESTED` and `CONTEXT` are modelled so the stored shape does
@@ -30,6 +34,21 @@ export type CustomFieldFill = (typeof CustomFieldFill)[keyof typeof CustomFieldF
 export const CUSTOM_FIELD_FILLS: readonly CustomFieldFill[] = Object.values(CustomFieldFill);
 /** The fill modes this phase accepts. */
 export const ACCEPTED_CUSTOM_FIELD_FILLS: readonly CustomFieldFill[] = [CustomFieldFill.MANUAL];
+
+/**
+ * ADR-0118 §2, §7: where the options of a SELECT come from: `STATIC`, written by an admin in the catalog, or `HOST`, sent by the product in the customer's token.
+ * Every field that is not HOST is STATIC (a TEXT included: it simply has no options), so a document stored before sources existed reads as STATIC.
+ */
+export const CustomFieldSource = { STATIC: 'STATIC', HOST: 'HOST' } as const;
+export type CustomFieldSource = (typeof CustomFieldSource)[keyof typeof CustomFieldSource];
+export const CUSTOM_FIELD_SOURCES: readonly CustomFieldSource[] = Object.values(CustomFieldSource);
+/** The sources this phase accepts. */
+export const ACCEPTED_CUSTOM_FIELD_SOURCES: readonly CustomFieldSource[] = [CustomFieldSource.STATIC];
+
+/** ADR-0118 §8: how a `CONTEXT` value reaches the API: `PAGE`, given unsigned by the page (diagnosis only), or `TOKEN`, signed in the customer's token. Immutable. */
+export const CustomFieldTrust = { PAGE: 'PAGE', TOKEN: 'TOKEN' } as const;
+export type CustomFieldTrust = (typeof CustomFieldTrust)[keyof typeof CustomFieldTrust];
+export const CUSTOM_FIELD_TRUSTS: readonly CustomFieldTrust[] = Object.values(CustomFieldTrust);
 
 /** ADR-0118 §4: whether a field shows, and whether the customer must fill it. Ordered: a condition only raises (`HIDDEN` < `OPTIONAL` < `REQUIRED`). */
 export const CustomFieldRule = { HIDDEN: 'HIDDEN', OPTIONAL: 'OPTIONAL', REQUIRED: 'REQUIRED' } as const;
@@ -51,6 +70,10 @@ export const MAX_CUSTOM_FIELD_OPTION_LABEL = 60;
 export const CUSTOM_FIELD_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
 export const CUSTOM_FIELD_OPTION_VALUE_PATTERN = /^[A-Za-z0-9_-]{1,60}$/;
 /** The values a condition on a CHECKBOX controller compares with. */
+/** ADR-0118 §7: what a product may send in the token for one HOST field: up to 200 options, each `value` up to 100 characters and `label` up to 120. */
+export const MAX_HOST_OPTION_VALUE = 100;
+export const MAX_HOST_OPTION_LABEL = 120;
+export const MAX_HOST_OPTIONS_PER_FIELD = 200;
 export const CHECKBOX_CONDITION_VALUES: readonly string[] = ['true', 'false'];
 /** A chain of conditions has at most two levels (A controls B, B controls C; C controls nobody): a field has at most two controllers above it. */
 export const MAX_CONDITION_DEPTH = 2;
@@ -80,6 +103,10 @@ export interface CustomFieldDefinitionSnapshot {
   type: CustomFieldType;
   /** Immutable. */
   fill: CustomFieldFill;
+  /** Where the options come from (§7); `STATIC` for every field that is not a HOST SELECT. */
+  source: CustomFieldSource;
+  /** Immutable. Exactly for a `CONTEXT` field (§8); `null` for every other. */
+  trust: CustomFieldTrust | null;
   /** A SELECT's static options, in order; empty for every other type. */
   options: CustomFieldOption[];
   /** The rule when no topic fixes another one (§4). */
@@ -121,8 +148,12 @@ export interface EditableCustomFieldInput {
 export interface AddCustomFieldInput extends EditableCustomFieldInput {
   readonly key: string;
   readonly type: string;
-  /** `MANUAL` when omitted, the only mode phase 2 accepts. */
+  /** `MANUAL` when omitted, the only mode this phase accepts. */
   readonly fill?: string | undefined;
+  /** `STATIC` when omitted, the only source this phase accepts. */
+  readonly source?: string | undefined;
+  /** Only for a `CONTEXT` field, which this phase does not accept yet: any value is refused. */
+  readonly trust?: string | null | undefined;
 }
 
 export const CUSTOM_FIELD_ADDED = 'products.custom-field-added';
@@ -170,9 +201,9 @@ function parseCondition(input: CustomFieldConditionInput | null): Result<CustomF
   return Ok({ fieldId: input.fieldId.toLowerCase(), values, raiseTo: input.raiseTo });
 }
 
-/** A SELECT has 1..100 options with unique values; any other type has none. `undefined` when the list is not valid. */
+/** A SELECT (or MULTI_SELECT) has 1..100 options with unique values; any other type has none. `undefined` when the list is not valid. */
 function parseOptions(input: readonly { readonly value: string; readonly label: string }[], type: CustomFieldType): CustomFieldOption[] | undefined {
-  if (type !== CustomFieldType.SELECT) return input.length === 0 ? [] : undefined;
+  if (!OPTION_TYPES.includes(type)) return input.length === 0 ? [] : undefined;
   if (input.length === 0 || input.length > MAX_CUSTOM_FIELD_OPTIONS) return undefined;
   const options = input.map((o) => ({ value: o.value, label: clean(o.label) }));
   if (!options.every((o) => CUSTOM_FIELD_OPTION_VALUE_PATTERN.test(o.value) && within(o.label, MAX_CUSTOM_FIELD_OPTION_LABEL))) return undefined;
@@ -230,6 +261,8 @@ function assertSnapshotInvariants(snapshot: CustomFieldCatalogSnapshot): void {
   if (new Set(fields.map((f) => keyOf(f.key))).size !== fields.length) broken('duplicated key');
   if (fields.filter((f) => !f.archived).length > MAX_ACTIVE_CUSTOM_FIELDS) broken('too many active fields');
   if (!fields.every((f) => CUSTOM_FIELD_KEY_PATTERN.test(f.key) && CUSTOM_FIELD_TYPES.includes(f.type) && CUSTOM_FIELD_FILLS.includes(f.fill) && isCustomFieldRule(f.defaultRule))) broken('a field outside the fixed sets');
+  if (!fields.every((f) => CUSTOM_FIELD_SOURCES.includes(f.source) && (f.source === CustomFieldSource.STATIC || OPTION_TYPES.includes(f.type)))) broken('a source outside the fixed set or on a type without options');
+  if (!fields.every((f) => (f.fill === CustomFieldFill.CONTEXT ? f.trust !== null && CUSTOM_FIELD_TRUSTS.includes(f.trust) : f.trust === null))) broken('a trust that does not match the fill');
   if (!fields.every((f) => parseOptions(f.options, f.type) !== undefined)) broken('invalid options');
   if (firstBrokenCondition(fields) !== undefined) broken('a condition that does not hold');
 }
@@ -297,15 +330,18 @@ export class CustomFieldCatalog extends AggregateRoot<string> {
     ctx: DomainContext,
   ): Result<string, InvalidCustomFieldDataError | CustomFieldKeyTakenError | CustomFieldLimitReachedError | CustomFieldConditionInvalidError> {
     if (!CUSTOM_FIELD_KEY_PATTERN.test(input.key)) return Err(new InvalidCustomFieldDataError('key'));
-    const type = CUSTOM_FIELD_TYPES.find((t) => t === input.type);
+    const type = ACCEPTED_CUSTOM_FIELD_TYPES.find((t) => t === input.type);
     if (type === undefined) return Err(new InvalidCustomFieldDataError('type'));
     const fill = ACCEPTED_CUSTOM_FIELD_FILLS.find((f) => f === (input.fill ?? CustomFieldFill.MANUAL));
     if (fill === undefined) return Err(new InvalidCustomFieldDataError('fill'));
+    const source = ACCEPTED_CUSTOM_FIELD_SOURCES.find((x) => x === (input.source ?? CustomFieldSource.STATIC));
+    if (source === undefined) return Err(new InvalidCustomFieldDataError('source'));
+    if (input.trust !== undefined && input.trust !== null) return Err(new InvalidCustomFieldDataError('trust')); // only a CONTEXT field has one
     const editable = parseEditable(input, type);
     if (editable.isErr()) return editable;
     if (this.state.fields.some((f) => keyOf(f.key) === keyOf(input.key))) return Err(new CustomFieldKeyTakenError());
     if (this.activeCount() >= MAX_ACTIVE_CUSTOM_FIELDS) return Err(new CustomFieldLimitReachedError(MAX_ACTIVE_CUSTOM_FIELDS));
-    const field: CustomFieldDefinitionSnapshot = { id: ctx.nextId(), key: input.key, type, fill, archived: false, ...editable.unwrap() };
+    const field: CustomFieldDefinitionSnapshot = { id: ctx.nextId(), key: input.key, type, fill, source, trust: null, archived: false, ...editable.unwrap() };
     const fields = [...this.state.fields, field];
     const broken = firstBrokenCondition(fields, field.id);
     if (broken !== undefined) return Err(new CustomFieldConditionInvalidError(broken.problem));

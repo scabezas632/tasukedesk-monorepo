@@ -147,17 +147,26 @@ const OriginSchema = new Schema<NonNullable<TicketDoc['origin']>>(
 export interface CustomFieldValueDoc {
   fieldId: Binary;
   key: string;
-  value: string | number | boolean;
-  label?: string | null;
+  /** ADR-0118 phase 3: the field's type and fill when the value was written, and a CONTEXT value's trust. Absent on a value stored before (see the mapper). */
+  type?: string | null;
+  fill?: string | null;
+  trust?: string | null;
+  value: string | number | boolean | string[];
+  label?: string | string[] | null;
 }
 
 const CustomFieldValueSchema = new Schema<CustomFieldValueDoc>(
   {
     fieldId: { type: Schema.Types.UUID, required: true },
     key: { type: String, required: true },
-    // Mixed: a TEXT or DATE is a string, a NUMBER a number, a CHECKBOX a boolean; Mongoose must not cast one into another.
+    // Not required: a value stored before phase 3 has none of them (no migration).
+    type: { type: String, required: false, default: undefined },
+    fill: { type: String, required: false, default: undefined },
+    trust: { type: String, required: false, default: undefined },
+    // Mixed: a TEXT or DATE is a string, a NUMBER a number, a CHECKBOX a boolean, a MULTI_SELECT a list of strings; Mongoose must not cast one into another.
     value: { type: Schema.Types.Mixed, required: true },
-    label: { type: String, required: false, default: undefined },
+    // Mixed: one label for a SELECT, one per chosen option for a MULTI_SELECT.
+    label: { type: Schema.Types.Mixed, required: false, default: undefined },
   },
   { _id: false },
 );

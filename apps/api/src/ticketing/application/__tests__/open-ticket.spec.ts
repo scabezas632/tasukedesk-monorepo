@@ -570,9 +570,9 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
     it('opens with the values of the form, trimmed, a SELECT with the label of its option, and names none in an event', async () => {
       const { ticketId } = expectOk(await open.execute({ actor: customer(), body: SECRET_BODY, topicId: TOPIC, customFields: { project: ` ${SECRET_VALUE} `, platform: 'app', version: '4.2.1' } }));
       expect((await ticketOf(ticketId)).customFields).toEqual([
-        { fieldId: PROJECT, key: 'project', value: SECRET_VALUE },
-        { fieldId: PLATFORM, key: 'platform', value: 'app', label: 'App móvil' },
-        { fieldId: VERSION, key: 'version', value: '4.2.1' },
+        { fieldId: PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: SECRET_VALUE },
+        { fieldId: PLATFORM, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'app', label: 'App móvil' },
+        { fieldId: VERSION, key: 'version', type: 'TEXT', fill: 'MANUAL', value: '4.2.1' },
       ]);
       expect(JSON.stringify(tickets.outbox)).not.toContain(SECRET_VALUE);
       expect(forms.asked.at(-1)).toEqual({ productId: PRODUCT, topicId: TOPIC, values: { project: ` ${SECRET_VALUE} `, platform: 'app', version: '4.2.1' } });
