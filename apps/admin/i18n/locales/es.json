@@ -2524,7 +2524,8 @@
           "SLA_BREACHED": "Cuando se vence un SLA",
           "ESCALATION_CREATED": "Cuando se crea una derivación",
           "TICKET_CREATED_BY_MOVE": "Cuando se crea un ticket por un movimiento desde otro producto",
-          "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "Cuando se crea un ticket por una división desde otro producto"
+          "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "Cuando se crea un ticket por una división desde otro producto",
+          "CUSTOM_FIELDS_CHANGED": "Cuando se modifican los campos"
         }
       },
       "statusCategory": {

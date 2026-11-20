@@ -32,6 +32,10 @@ describe('createAutomationRuleBody (ADR-0085 BFF)', () => {
     ).toBe(true);
   });
 
+  it('accepts the «Campos modificados» trigger (ADR-0118 §13)', () => {
+    expect(createAutomationRuleBody.safeParse({ ...base, trigger: { type: 'EVENT', event: 'CUSTOM_FIELDS_CHANGED' } }).success).toBe(true);
+  });
+
   it('caps TIME triggers at 365 days for each unit', () => {
     const time = (amount: number, unit: 'MINUTES' | 'HOURS' | 'DAYS') => ({
       ...base,

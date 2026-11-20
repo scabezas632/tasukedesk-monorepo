@@ -33,6 +33,7 @@ const automationEventSchema = z.enum([
   'ESCALATION_CREATED',
   'TICKET_CREATED_BY_MOVE', // ADR-0095 section 6
   'TICKET_CREATED_BY_SPLIT_TO_PRODUCT', // ADR-0095 section 10
+  'CUSTOM_FIELDS_CHANGED', // ADR-0118 §13: «Campos modificados»
 ]);
 
 const automationTriggerSchema = z.discriminatedUnion('type', [

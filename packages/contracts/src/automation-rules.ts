@@ -16,7 +16,7 @@ const template = z.string().max(8_000);
 
 /**
  * ADR-0085 §1: what happens to a ticket that makes a rule by event look at it. ADR-0095 sections 6 and 10: a ticket opened by a move, or by a split from
- * another product, has its own trigger in the destination, and «ticket creado» does not run on it.
+ * another product, has its own trigger in the destination, and «ticket creado» does not run on it. ADR-0118 §13: a change of the custom field values.
  */
 export const automationEventSchema = z.enum([
   'TICKET_CREATED',
@@ -29,6 +29,8 @@ export const automationEventSchema = z.enum([
   'ESCALATION_CREATED',
   'TICKET_CREATED_BY_MOVE',
   'TICKET_CREATED_BY_SPLIT_TO_PRODUCT',
+  /** ADR-0118 §13: «Campos modificados», any change of the ticket's custom field values. */
+  'CUSTOM_FIELDS_CHANGED',
 ]);
 
 /**

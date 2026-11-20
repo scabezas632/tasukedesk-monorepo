@@ -26,6 +26,8 @@ export const AutomationEvent = {
   TICKET_CREATED_BY_MOVE: 'TICKET_CREATED_BY_MOVE',
   /** ADR-0095 section 10: a split from another product opened the ticket in this product; «ticket creado» never runs on it either. */
   TICKET_CREATED_BY_SPLIT_TO_PRODUCT: 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT',
+  /** ADR-0118 §13 (Q6): «Campos modificados», any change of the ticket's custom field values, by an agent or by the customer (`TicketCustomFieldsChanged`). */
+  CUSTOM_FIELDS_CHANGED: 'CUSTOM_FIELDS_CHANGED',
 } as const;
 export type AutomationEvent = (typeof AutomationEvent)[keyof typeof AutomationEvent];
 

@@ -54,6 +54,16 @@ const timeScopeValues = (wrapper: VueWrapper) => {
   return [...select.options].map((option) => option.value);
 };
 
+describe('the trigger of an automation rule', () => {
+  // ADR-0118 §13 (Q6): «Campos modificados» runs a rule when the ticket's custom field values change.
+  it('offers «Campos modificados» among the events', () => {
+    const { wrapper } = mountEditor({ ...emptyRuleDraft(), name: 'Nueva' });
+    const select = wrapper.get('[data-part="automation-event"] select').element as HTMLSelectElement;
+    const option = [...select.options].find((candidate) => candidate.value === 'CUSTOM_FIELDS_CHANGED');
+    expect(option?.text.trim()).toBe('Cuando se modifican los campos');
+  });
+});
+
 describe('the time unit of an automation rule', () => {
   it('offers plain units', () => {
     const { wrapper } = mountEditor({

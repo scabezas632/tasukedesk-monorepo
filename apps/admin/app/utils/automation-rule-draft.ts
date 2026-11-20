@@ -18,6 +18,7 @@ export const AUTOMATION_EVENTS = [
   'ESCALATION_CREATED',
   'TICKET_CREATED_BY_MOVE',
   'TICKET_CREATED_BY_SPLIT_TO_PRODUCT',
+  'CUSTOM_FIELDS_CHANGED', // ADR-0118 §13: «Campos modificados»
 ] as const;
 
 export type AutomationEventName = (typeof AUTOMATION_EVENTS)[number];

@@ -46,6 +46,8 @@ describe('AutomationEventRulesHandler (ADR-0085 §1: the events of a ticket the 
     ['ticketing.ticket-topic-changed', { ticketId: TICKET, productId: PRODUCT }, 'TOPIC_CHANGED'],
     ['ticketing.sla-breached', { ticketId: TICKET, productId: PRODUCT }, 'SLA_BREACHED'],
     ['ticketing.escalation-window-opened', { ticketId: TICKET, productId: PRODUCT, escalationId: OTHER }, 'ESCALATION_CREATED'],
+    // ADR-0118 §13 (Q6): «Campos modificados», on every change of the ticket's custom field values, by an agent or by the customer.
+    ['ticketing.ticket-custom-fields-changed', { ticketId: TICKET, productId: PRODUCT, changes: [{ fieldId: OTHER, key: 'project', from: null, to: { value: 'obra-1' } }] }, 'CUSTOM_FIELDS_CHANGED'],
   ])('runs the rules of %s as %s', async (type, payload, event) => {
     expect(await handled(envelope(type, payload))).toEqual([{ tenantId: TEST_TENANT_ID, event, ticketId: TICKET, productId: PRODUCT, triggerEventId: EVENT }]);
   });

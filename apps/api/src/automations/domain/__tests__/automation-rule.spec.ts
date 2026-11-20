@@ -191,6 +191,7 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       { type: 'EVENT', event: 'TOPIC_CHANGED' },
       { type: 'EVENT', event: 'SLA_BREACHED' },
       { type: 'EVENT', event: 'ESCALATION_CREATED' },
+      { type: 'EVENT', event: 'CUSTOM_FIELDS_CHANGED' }, // ADR-0118 §13: «Campos modificados»
       { type: 'TIME', after: { amount: 4, unit: 'DAYS' }, status: { category: 'SOLVED', statusId: null } },
       { type: 'TIME', after: { amount: 48, unit: 'HOURS' }, status: { category: 'WAITING_CUSTOMER', statusId: STATUS } },
       { type: 'TIME', after: { amount: 90, unit: 'MINUTES' }, status: null },
