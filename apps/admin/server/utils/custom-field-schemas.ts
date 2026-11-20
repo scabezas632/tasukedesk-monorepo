@@ -50,9 +50,12 @@ export const topicFieldRuleBody = z.strictObject({ rule });
 export const customFieldParams = z.object({ productId: id, fieldId: id });
 export const topicFieldRuleParams = z.object({ productId: id, topicId: id, fieldId: id });
 
-/** `PUT /api/tickets/:id/custom-fields` (ADR-0118 §10): values by key, `null` clears one; at most the 20 active fields of the product. */
+/**
+ * `PUT /api/tickets/:id/custom-fields` (ADR-0118 §7, §10): values by key, `null` clears one, a list of site options takes `{ value, label }` (the agent types both);
+ * at most the 20 active fields of the product. The limits per key are the API's.
+ */
 export const ticketCustomFieldsBody = z.strictObject({
   values: z
-    .record(key, z.union([z.string().max(1000), z.number(), z.boolean()]).nullable())
+    .record(key, z.union([z.string().max(1000), z.number(), z.boolean(), z.strictObject({ value: z.string().max(1000), label: z.string().max(1000) })]).nullable())
     .refine((values) => Object.keys(values).length <= 20, { message: 'too_many_custom_fields' }),
 });

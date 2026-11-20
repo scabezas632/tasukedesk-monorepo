@@ -164,6 +164,18 @@ describe('the custom field values of a ticket (ADR-0118 §10)', () => {
     expect(callTo('PUT', path)?.body).toEqual({ values: { platform: 'app', appVersion: null } });
   });
 
+  // ADR-0118 §7: an agent corrects a value of site options with its value and its label.
+  it('forwards a value of site options with its label', async () => {
+    api.stub('PUT', path, { status: 200, body: { customFields: [] } });
+    const values = { obra: { value: 'prj_456', label: 'Edificio Ñuñoa' } };
+    expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/custom-fields`, { values })).status).toBe(200);
+    expect(callTo('PUT', path)?.body).toEqual({ values });
+    api.clearCalls();
+    expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/custom-fields`, { values: { obra: { value: 'prj_456' } } })).status).toBe(422);
+    expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/custom-fields`, { values: { obra: { value: 'a', label: 'b', extra: 1 } } })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('forwards the keys a refusal names, and refuses a malformed body before the API', async () => {
     api.stub('PUT', path, { status: 422, code: 'CUSTOM_FIELD_INVALID', members: { customFieldErrors: [{ key: 'platform', reason: 'NOT_AN_OPTION' }] } });
     const refused = await mutate(jar, 'PUT', `/api/tickets/${TICKET}/custom-fields`, { values: { platform: 'tv' } });

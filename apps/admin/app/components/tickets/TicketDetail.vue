@@ -45,6 +45,8 @@ import TicketTimeInStatus from './TicketTimeInStatus.vue';
 import TicketSystemContext from './TicketSystemContext.vue';
 import TicketCustomFields from './TicketCustomFields.vue';
 import type { CustomFieldsSaveOutcome } from './TicketCustomFields.vue';
+import { contextValueRows } from '../../utils/ticket-custom-fields';
+import type { FieldValue } from '../../utils/ticket-custom-fields';
 import { useTicketFieldCatalog } from '../../composables/useTicketFieldCatalog';
 import CommonReplyDialog from './CommonReplyDialog.vue';
 import { canRelateTickets } from '../../utils/ticket-relations';
@@ -478,7 +480,7 @@ const capabilities = computed(() => (ticket.value === undefined ? undefined : ca
  */
 const fieldCatalog = useTicketFieldCatalog(computed(() => ticket.value?.productId));
 const customFieldLabel = (fieldId: string): string | undefined => fieldCatalog.value?.fields.find((field) => field.id === fieldId)?.label;
-async function saveCustomFields(values: Record<string, string | number | boolean | null>): Promise<CustomFieldsSaveOutcome> {
+async function saveCustomFields(values: Record<string, FieldValue>): Promise<CustomFieldsSaveOutcome> {
   try {
     await api(`/api/tickets/${encodeURIComponent(props.ticketId)}/custom-fields`, { method: 'PUT', body: { values } });
   } catch (error) {
@@ -869,8 +871,11 @@ const onTouchEnd = (event: TouchEvent): void => {
         :can-edit="capabilities.triage"
         :save="saveCustomFields"
       />
-      <!-- ADR-0118 §10: what the widget knew when the ticket opened, read-only; nothing for a ticket without it. -->
-      <TicketSystemContext :context="ticket.systemContext" />
+      <!-- ADR-0118 §8, §10: what the widget knew when the ticket opened and the product's context values, read-only; nothing for a ticket without them. -->
+      <TicketSystemContext
+        :context="ticket.systemContext"
+        :product-values="contextValueRows(ticket.customFields ?? [], fieldCatalog)"
+      />
       </div>
       <div class="detail__main">
       <!-- ADR-0110 §5: with requests to other products, the conversations are tabs: the customer's (the activity and its composers) and one per request. -->

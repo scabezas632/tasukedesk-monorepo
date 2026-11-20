@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TicketCustomFieldValue, Topic } from '@tasuke/sdk';
-import { changedValues, inputOf, ticketFieldsView, valueText } from '../ticket-custom-fields';
+import { changedValues, contextValueRows, inputOf, ticketFieldsView, valueText } from '../ticket-custom-fields';
 import { aCatalog, aField } from './custom-field-fixtures';
 
 const topics: Topic[] = [
@@ -62,5 +62,45 @@ describe('changing the values of a ticket', () => {
   it('says a value the type refuses before sending', () => {
     expect(changedValues(rows, { ...start, projectId: 'x'.repeat(501) }).problems).toEqual({ projectId: 'TOO_LONG' });
     expect(changedValues(rows, { ...start, users: 'abc' }).problems).toEqual({ users: 'TYPE' });
+  });
+});
+
+// ADR-0118 §7, §8, §10: a list of site options is corrected by typing its value and its label; a context value is never in «Campos».
+describe('site options and context on a ticket', () => {
+  const site = aField({ id: 'h1', key: 'obra', label: 'Obra afectada', type: 'SELECT', fill: 'SUGGESTED', source: 'HOST' });
+  const plan = aField({ id: 'c1', key: 'plan', label: 'Plan', fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false });
+  const env = aField({ id: 'c2', key: 'env', label: 'Ambiente', type: 'SELECT', fill: 'CONTEXT', trust: 'PAGE', visibleToCustomer: false, options: [{ value: 'prod', label: 'Producción' }] });
+  const siteCatalog = aCatalog([site, plan, env]);
+  const siteValues: TicketCustomFieldValue[] = [
+    { fieldId: 'h1', key: 'obra', type: 'SELECT', fill: 'SUGGESTED', value: 'prj_123', label: 'Obra Las Condes' },
+    { fieldId: 'c1', key: 'plan', type: 'TEXT', fill: 'CONTEXT', trust: 'TOKEN', value: 'Pro' },
+    { fieldId: 'c2', key: 'env', type: 'SELECT', fill: 'CONTEXT', trust: 'PAGE', value: 'prod', label: 'Producción' },
+    { fieldId: 'c9', key: 'gone', type: 'NUMBER', fill: 'CONTEXT', trust: 'PAGE', value: 3 },
+  ];
+
+  it('shows a list of site options among the fields and keeps every context value out of them', () => {
+    const view = ticketFieldsView(siteValues, siteCatalog, topics, null);
+    expect(view.applicable.map((row) => row.key)).toEqual(['obra']);
+    expect(view.notApplicable).toEqual([]);
+    expect(ticketFieldsView(siteValues, undefined, topics, null).applicable.map((row) => row.key)).toEqual(['obra']);
+  });
+
+  it('reads the context values by their field label and with how they arrived', () => {
+    expect(contextValueRows(siteValues, siteCatalog)).toEqual([
+      { fieldId: 'c1', key: 'plan', label: 'Plan', text: 'Pro', trust: 'TOKEN' },
+      { fieldId: 'c2', key: 'env', label: 'Ambiente', text: 'Producción', trust: 'PAGE' },
+      { fieldId: 'c9', key: 'gone', label: 'gone', text: '3', trust: 'PAGE' },
+    ]);
+    expect(contextValueRows(siteValues, undefined).map((row) => row.label)).toEqual(['plan', 'env', 'gone']);
+  });
+
+  it('corrects a value of site options with its value and its label, or clears it', () => {
+    const [row] = ticketFieldsView(siteValues, siteCatalog, topics, null).applicable;
+    expect(inputOf(row!)).toEqual({ value: 'prj_123', label: 'Obra Las Condes' });
+    expect(changedValues([row!], { obra: { value: 'prj_123', label: 'Obra Las Condes' } })).toEqual({ values: {}, problems: {} });
+    expect(changedValues([row!], { obra: { value: ' prj_9 ', label: ' Obra Ñuñoa ' } })).toEqual({ values: { obra: { value: 'prj_9', label: 'Obra Ñuñoa' } }, problems: {} });
+    expect(changedValues([row!], { obra: { value: '', label: '' } })).toEqual({ values: { obra: null }, problems: {} });
+    expect(changedValues([row!], { obra: { value: 'prj_9', label: '' } }).problems).toEqual({ obra: 'EMPTY' });
+    expect(changedValues([row!], { obra: { value: 'x'.repeat(101), label: 'X' } }).problems).toEqual({ obra: 'TOO_LONG' });
   });
 });

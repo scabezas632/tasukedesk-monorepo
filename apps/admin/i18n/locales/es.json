@@ -474,7 +474,11 @@
         "browser": "Navegador",
         "viewport": "Ventana",
         "language": "Idioma",
-        "widgetVersion": "Versión del widget"
+        "widgetVersion": "Versión del widget",
+        "trust": {
+          "PAGE": "Informado por la página",
+          "TOKEN": "Firmado por el producto"
+        }
       },
       "team": "Equipo",
       "assignee": "Asignado a",
@@ -1306,6 +1310,14 @@
         "NOT_AN_OPTION": "No es una de las opciones del campo.",
         "REQUIRED": "El tema del ticket pide este campo.",
         "NOT_AVAILABLE": "Este campo no está disponible para el tema del ticket."
+      },
+      "hostHint": "Las opciones de este campo las manda el producto para cada cliente. Para corregirlo, escribe el nombre que ve el cliente y el valor que guarda el producto; el cambio queda en el historial.",
+      "hostLabel": "Nombre de la opción",
+      "hostValue": "Valor de la opción",
+      "hostReasons": {
+        "TOO_LONG": "Es demasiado largo: hasta 100 caracteres el valor y 120 el nombre.",
+        "EMPTY": "Completa el nombre y el valor, o deja los dos vacíos para quitarlo.",
+        "MULTILINE": "El nombre y el valor tienen que ser de una sola línea."
       }
     }
   },

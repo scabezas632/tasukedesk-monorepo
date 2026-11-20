@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue';
 import type { CustomFieldCatalog, CustomFieldErrorReason, TicketCustomFieldValue, Topic } from '@tasuke/sdk';
-import { changedValues, inputOf, ticketFieldsView, valueText } from '../../utils/ticket-custom-fields';
-import type { FieldInput, FieldRow } from '../../utils/ticket-custom-fields';
+import { changedValues, inputOf, isHostRow, ticketFieldsView, valueText } from '../../utils/ticket-custom-fields';
+import type { FieldInput, FieldRow, FieldValue, HostInput } from '../../utils/ticket-custom-fields';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
@@ -15,9 +15,10 @@ export type CustomFieldsSaveOutcome = { readonly ok: true } | { readonly ok: fal
 /**
  * ADR-0118 §6, §10: the «Campos» section of the ticket. The values by their field's label, the fields the topic shows first and those it does not show folded apart («No
  * aplican a este tema»), with a warning when required fields are missing. Every agent with a role in the product edits them, as the topic (`canEdit`): the form sends only
- * what changed, and a refusal is said beside the field it names. Without a catalog (it could not be read), the values are shown by their keys, read-only.
+ * what changed, and a refusal is said beside the field it names. The agent does not have the customer's site options (§7): a list of site options is corrected by
+ * typing the option's value and its label. Context values (§8) are never here. Without a catalog (it could not be read), the values are shown by their keys, read-only.
  */
-const props = withDefaults(defineProps<{ values: readonly TicketCustomFieldValue[]; catalog?: CustomFieldCatalog; topics: readonly Topic[]; topicId: string | null; canEdit: boolean; save: (values: Record<string, string | number | boolean | null>) => Promise<CustomFieldsSaveOutcome> }>(), { catalog: undefined });
+const props = withDefaults(defineProps<{ values: readonly TicketCustomFieldValue[]; catalog?: CustomFieldCatalog; topics: readonly Topic[]; topicId: string | null; canEdit: boolean; save: (values: Record<string, FieldValue>) => Promise<CustomFieldsSaveOutcome> }>(), { catalog: undefined });
 const { t, te } = useI18n();
 const headingId = useId();
 
@@ -59,7 +60,17 @@ async function submit(): Promise<void> {
 
 const problemOf = (row: FieldRow): string | undefined => {
   const reason = problems.value[row.key];
-  return reason === undefined ? undefined : t(`tickets.customFields.reasons.${reason}`);
+  if (reason === undefined) return undefined;
+  // A value of site options has its own limits (100 characters the value, 120 the label).
+  const host = `tickets.customFields.hostReasons.${reason}`;
+  return t(isHostRow(row) && te(host) ? host : `tickets.customFields.reasons.${reason}`);
+};
+const hostOf = (row: FieldRow): HostInput => {
+  const input = inputs.value[row.key];
+  return typeof input === 'object' ? input : { value: '', label: '' };
+};
+const setHost = (row: FieldRow, part: keyof HostInput, text: string): void => {
+  inputs.value[row.key] = { ...hostOf(row), [part]: text };
 };
 const refusalText = computed(() => (refusal.value === undefined ? undefined : t(te(`errors.${refusal.value}`) ? `errors.${refusal.value}` : 'errors.UNKNOWN')));
 const optionsOf = (row: FieldRow) => (row.field?.options ?? []).map((option) => ({ value: option.value, label: option.label }));
@@ -117,6 +128,32 @@ const missingNames = computed(() => view.value.missing.map((row) => `«${row.lab
           :label="labelOf(row)"
           @update:model-value="(on) => (inputs[row.key] = on)"
         />
+        <fieldset
+          v-else-if="isHostRow(row)"
+          class="fields__host"
+        >
+          <legend class="fields__legend">
+            {{ labelOf(row) }}
+          </legend>
+          <p
+            class="fields__hint"
+            data-part="host-hint"
+          >
+            {{ t('tickets.customFields.hostHint') }}
+          </p>
+          <UiInput
+            :model-value="hostOf(row).label"
+            :label="t('tickets.customFields.hostLabel')"
+            data-part="host-label"
+            @update:model-value="(text) => setHost(row, 'label', text)"
+          />
+          <UiInput
+            :model-value="hostOf(row).value"
+            :label="t('tickets.customFields.hostValue')"
+            data-part="host-value"
+            @update:model-value="(text) => setHost(row, 'value', text)"
+          />
+        </fieldset>
         <UiSelect
           v-else-if="row.field?.type === 'SELECT'"
           :model-value="String(inputs[row.key] ?? '')"
@@ -293,6 +330,20 @@ const missingNames = computed(() => view.value.missing.map((row) => `«${row.lab
 .fields__form {
   display: grid;
   gap: var(--space-3);
+}
+
+.fields__host {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.fields__legend {
+  padding: 0;
+  font-weight: 600;
 }
 
 .fields__problem {

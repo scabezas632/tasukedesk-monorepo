@@ -474,7 +474,11 @@
         "browser": "Browser",
         "viewport": "Window",
         "language": "Language",
-        "widgetVersion": "Widget version"
+        "widgetVersion": "Widget version",
+        "trust": {
+          "PAGE": "Reported by the page",
+          "TOKEN": "Signed by the product"
+        }
       },
       "team": "Team",
       "assignee": "Assigned to",
@@ -1306,6 +1310,14 @@
         "NOT_AN_OPTION": "It is not one of the field's options.",
         "REQUIRED": "The ticket's topic asks for this field.",
         "NOT_AVAILABLE": "This field is not available for the ticket's topic."
+      },
+      "hostHint": "The product sends the options of this field for each customer. To correct it, type the name the customer sees and the value the product keeps; the change stays in the history.",
+      "hostLabel": "Option name",
+      "hostValue": "Option value",
+      "hostReasons": {
+        "TOO_LONG": "It is too long: up to 100 characters for the value and 120 for the name.",
+        "EMPTY": "Fill in the name and the value, or leave both empty to remove it.",
+        "MULTILINE": "The name and the value must be one line each."
       }
     }
   },

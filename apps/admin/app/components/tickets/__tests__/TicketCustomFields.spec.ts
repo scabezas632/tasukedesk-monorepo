@@ -79,3 +79,39 @@ describe('the «Campos» section of a ticket (ADR-0118 §6, §10)', () => {
     wrapper.unmount();
   });
 });
+
+// ADR-0118 §7: the agent does not have the customer's options; they correct a value of site options by typing its value and its label.
+describe('a list of site options in «Campos»', () => {
+  const site = aField({ id: 'h1', key: 'obra', label: 'Obra afectada', type: 'SELECT', fill: 'SUGGESTED', source: 'HOST' });
+  const plan = aField({ id: 'c1', key: 'plan', label: 'Plan', fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false });
+  const siteValues: TicketCustomFieldValue[] = [
+    { fieldId: 'h1', key: 'obra', type: 'SELECT', fill: 'SUGGESTED', value: 'prj_123', label: 'Obra Las Condes' },
+    { fieldId: 'c1', key: 'plan', type: 'TEXT', fill: 'CONTEXT', trust: 'TOKEN', value: 'Pro' },
+  ];
+
+  it('shows its label, never a context value, and corrects it with a value and a label', async () => {
+    const { wrapper, save } = make({ values: siteValues, catalog: aCatalog([site, plan]) });
+    expect(valueOf(wrapper, 'obra')).toBe('Obra Las Condes');
+    expect(wrapper.find('[data-key="plan"]').exists()).toBe(false);
+    await wrapper.get('[data-part="edit-custom-fields"]').trigger('click');
+    expect(wrapper.find('[data-key="plan"]').exists()).toBe(false);
+    expect(wrapper.get('[data-key="obra"] [data-part="host-hint"]').text()).toBe(copy.hostHint);
+    await wrapper.get('[data-key="obra"] [data-part="host-value"] input').setValue('prj_456');
+    await wrapper.get('[data-key="obra"] [data-part="host-label"] input').setValue('Edificio Ñuñoa');
+    await wrapper.get('[data-part="custom-fields-form"]').trigger('submit');
+    await flushPromises();
+    expect(save).toHaveBeenCalledWith({ obra: { value: 'prj_456', label: 'Edificio Ñuñoa' } });
+    wrapper.unmount();
+  });
+
+  it('says the limits of a value of site options that is too long', async () => {
+    const { wrapper, save } = make({ values: siteValues, catalog: aCatalog([site, plan]) });
+    await wrapper.get('[data-part="edit-custom-fields"]').trigger('click');
+    await wrapper.get('[data-key="obra"] [data-part="host-label"] input').setValue('x'.repeat(121));
+    await wrapper.get('[data-part="custom-fields-form"]').trigger('submit');
+    await flushPromises();
+    expect(save).not.toHaveBeenCalled();
+    expect(wrapper.get('[data-key="obra"]').text()).toContain(copy.hostReasons.TOO_LONG);
+    wrapper.unmount();
+  });
+});

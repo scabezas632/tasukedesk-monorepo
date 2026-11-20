@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
 import type { SystemContext } from '@tasuke/sdk';
+import type { ContextValueRow } from '../../utils/ticket-custom-fields';
 
 /**
  * ADR-0118 §8, §10: what the widget knew when the ticket opened (the page it was opened from and the customer's technical data), read-only and for agents. A ticket without it (e-mail,
  * imported, older than the widget sending it) shows nothing. Only an `http:` or `https:` address becomes a link (the API keeps nothing else; this is defense in depth); it is shown without
- * its scheme. A fact that is missing has no row.
+ * its scheme. A fact that is missing has no row. The product's context values (ADR-0118 §8, its CONTEXT fields) come after the page, each by its field and with how it
+ * arrived: «Firmado por el producto» (the customer's token) or «Informado por la página» (unsigned, diagnosis only). Never edited, here or in «Campos».
  */
-const props = defineProps<{ context: SystemContext | null | undefined }>();
+const props = withDefaults(defineProps<{ context: SystemContext | null | undefined; productValues?: readonly ContextValueRow[] }>(), { productValues: () => [] });
 const { t } = useI18n();
 const headingId = useId();
 
@@ -34,7 +36,7 @@ const rows = computed(() => {
 
 <template>
   <section
-    v-if="source || rows.length > 0"
+    v-if="source || rows.length > 0 || productValues.length > 0"
     class="context"
     data-part="system-context"
     :aria-labelledby="headingId"
@@ -72,6 +74,31 @@ const rows = computed(() => {
       >{{ source.text }}</span>
       <span class="context__hint">{{ t('tickets.detail.systemContext.sourceHint') }}</span>
     </div>
+    <dl
+      v-if="productValues.length > 0"
+      class="context__facts"
+      data-part="product-context"
+    >
+      <template
+        v-for="value in productValues"
+        :key="value.fieldId"
+      >
+        <dt class="context__label">
+          {{ value.label }}
+        </dt>
+        <dd
+          class="context__value context__product"
+          data-part="product-context-value"
+          :data-key="value.key"
+        >
+          <span>{{ value.text }}</span>
+          <span
+            class="context__hint"
+            data-part="context-trust"
+          >{{ t(`tickets.detail.systemContext.trust.${value.trust}`) }}</span>
+        </dd>
+      </template>
+    </dl>
     <dl
       v-if="rows.length > 0"
       class="context__facts"
@@ -160,5 +187,10 @@ a.context__url {
 .context__value {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* A product value, then how it arrived, muted, on its own line. */
+.context__product {
+  display: grid;
 }
 </style>
