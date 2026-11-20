@@ -10,7 +10,7 @@ import type { CustomerIdentityLookup } from '../../application/ports/customer-id
 import type { CustomerIdentityConfig, CustomerTokenClaims, CustomerTokenVerifier } from '../../application/ports/customer-token.verifier.js';
 import { ContactAlreadyExistsError, InvalidContactDataError } from '../../domain/contact.errors.js';
 import { CustomerAuthenticationFailedError } from '../../domain/customer-authentication.errors.js';
-import { ContactAuthGuard } from '../http/contact-auth.guard.js';
+import { CONTACT_ACTOR_KEY, ContactAuthGuard, CUSTOMER_TOKEN_DATA_KEY, customerTokenDataOf } from '../http/contact-auth.guard.js';
 import type { ContactActor } from '../http/contact-auth.guard.js';
 import { OTHER_TENANT_ID } from '../../../../test/support/tenant.js';
 
@@ -163,6 +163,59 @@ describe('ContactAuthGuard (golden rules 3, 9, 10; ADR-0023): the paths after th
       expect(await guard.canActivate(context)).toBe(true);
       expect(groupLookups).toBe(0);
       delete (request as Record<string, unknown>)['tasukeCustomerGroup'];
+    });
+  });
+  // ADR-0118 §7, §8: the options and context a product signs into the token are data, never authorization (golden rule 9). The guard leaves them on a key of their
+  // own: the actor, its scopes and the contact it resolves stay exactly what they are without them, and nothing of them reaches the contact.
+  describe('the custom field data of the token (ADR-0118 §7, §8)', () => {
+    const tokenData = { fieldOptions: { projectId: [{ value: 'prj_123', label: 'Obra Las Condes' }] }, context: { plan: 'enterprise', seats: 42 } };
+    const withData = new ContactAuthGuard(lookup, { verify: () => Promise.resolve(Ok({ ...claims, companyScope: true, tokenData })) }, resolve);
+    const withoutData = new ContactAuthGuard(lookup, { verify: () => Promise.resolve(Ok({ ...claims, companyScope: true })) }, resolve);
+    const dataOf = (): unknown => (request as Record<string, unknown>)[CUSTOMER_TOKEN_DATA_KEY];
+    afterEach(() => {
+      delete (request as Record<string, unknown>)[CUSTOMER_TOKEN_DATA_KEY];
+    });
+
+    it('leaves the data on its own request key, never on the actor', async () => {
+      outcome = Ok({ contactId: CONTACT, companyId: '00000000-0000-7000-8000-0000000000dd', created: false });
+      expect(await withData.canActivate(context)).toBe(true);
+      expect(dataOf()).toEqual(tokenData);
+      expect(customerTokenDataOf(request)).toEqual(tokenData);
+      expect(CUSTOMER_TOKEN_DATA_KEY).not.toBe(CONTACT_ACTOR_KEY);
+    });
+
+    it('builds the same actor and resolves the same contact with or without the data', async () => {
+      outcome = Ok({ contactId: CONTACT, companyId: '00000000-0000-7000-8000-0000000000dd', created: false });
+      await withoutData.canActivate(context);
+      const [actorWithout, resolvedWithout] = [request.tasukeContact, resolveCalls.splice(0)];
+      await withData.canActivate(context);
+      expect(request.tasukeContact).toEqual(actorWithout);
+      expect(request.tasukeContact).toEqual({ type: 'CONTACT', tenantId: OTHER_TENANT_ID, contactId: CONTACT, productId: PRODUCT, companyScope: true });
+      expect(resolveCalls).toEqual(resolvedWithout);
+      expect(JSON.stringify(resolveCalls)).not.toMatch(/prj_123|Obra Las Condes|enterprise|projectId|plan/);
+    });
+
+    it('leaves empty data for a token without the claims', async () => {
+      await withoutData.canActivate(context);
+      expect(dataOf()).toEqual({ fieldOptions: {}, context: {} });
+    });
+
+    it('carries the same flat data for the widget of a group (ADR-0116; no namespacing by product)', async () => {
+      request.headers = { 'group-key': GROUP, authorization: 'Bearer a.b.c' };
+      await withData.canActivate(context);
+      expect(dataOf()).toEqual(tokenData);
+      expect(request.tasukeContact).toEqual({ type: 'CONTACT', tenantId: OTHER_TENANT_ID, contactId: CONTACT, groupId: GROUP, companyScope: false });
+    });
+
+    it('leaves no data when the authentication fails', async () => {
+      outcome = Err(new InvalidContactDataError('displayName'));
+      await withData.canActivate(context).catch(() => undefined);
+      expect(dataOf()).toBeUndefined();
+    });
+
+    it('never logs the data', async () => {
+      await withData.canActivate(context);
+      expect(lines.join('\n')).not.toMatch(/prj_123|Obra Las Condes|enterprise/);
     });
   });
 });

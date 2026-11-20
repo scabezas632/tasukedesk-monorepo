@@ -17,6 +17,8 @@ export type CustomerAuthenticationFailureReason =
   | 'MALFORMED_TOKEN'
   | 'TOKEN_EXPIRED'
   | 'INVALID_CLAIMS'
+  /** ADR-0118 §7, §8: a `tasuke_fields` or `tasuke_context` claim that breaks its schema or its caps. */
+  | 'INVALID_FIELD_CLAIMS'
   | 'ALGORITHM_NOT_ALLOWED'
   | 'BAD_SIGNATURE'
   | 'UNKNOWN_KEY';

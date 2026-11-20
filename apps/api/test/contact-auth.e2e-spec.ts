@@ -10,7 +10,8 @@ import { CreateCompany } from '../src/contacts/application/create-company.js';
 import { ContactsModule } from '../src/contacts/contacts.module.js';
 import type { ContactRepository } from '../src/contacts/domain/contact.repository.js';
 import { CONTACT_REPOSITORY } from '../src/contacts/contacts.tokens.js';
-import { ContactAuthGuard, CurrentContact } from '../src/contacts/infrastructure/http/contact-auth.guard.js';
+import { ContactAuthGuard, CurrentContact, CurrentCustomerTokenData } from '../src/contacts/infrastructure/http/contact-auth.guard.js';
+import type { CustomerTokenData } from '../src/contacts/application/ports/customer-token.verifier.js';
 import { JoseCustomerTokenVerifier } from '../src/contacts/infrastructure/jose-customer-token.verifier.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
@@ -51,6 +52,13 @@ class ProbeController {
   @UseGuards(ContactAuthGuard)
   customer(@CurrentContact() actor: ActorRef): ActorRef {
     return actor;
+  }
+
+  /** ADR-0118 §7, §8: the options and context the token carried, read apart from the actor. */
+  @Get('contact-data')
+  @UseGuards(ContactAuthGuard)
+  customerData(@CurrentContact() actor: ActorRef, @CurrentCustomerTokenData() data: CustomerTokenData): { actor: ActorRef; data: CustomerTokenData } {
+    return { actor, data };
   }
 
   @Get('agent')
@@ -285,6 +293,46 @@ describe('customer authentication through the app (ADR-0023)', () => {
     expect(everything).not.toMatch(new RegExp(`${good}|${bad}|leaky-token-value|Bearer|authorization|${SECRET_EMAIL}|${SECRET_NAME}|${SECRET_USER}|canary-1`, 'i')); // ...and nothing else
   });
 
+  // ADR-0118 §7, §8: a product may sign HOST options (`tasuke_fields`) and trusted context (`tasuke_context`) into the token. They reach the use cases apart from the
+  // actor, never change it (golden rule 9) and are never stored on the contact; a claim over its caps is the same generic 401 as any bad credential.
+  describe('the custom field claims of the token (ADR-0118 §7, §8)', () => {
+    const fieldClaims = {
+      tasuke_fields: { projectId: { options: [{ value: 'prj_123', label: 'Obra Las Condes' }, { value: 'prj_456', label: 'Edificio Ñuñoa' }] } },
+      tasuke_context: { plan: 'enterprise', seats: 42 },
+    };
+    const withData = (token: string) => http.get('/v1/probe/contact-data').set('Authorization', `Bearer ${token}`).set('product-key', productA);
+
+    it('hands the options and the context to the route, with the same actor as a token without them', async () => {
+      const plain = (await whoAmI(await customerToken()).expect(200)).body as unknown;
+      const res = await withData(await customerToken({ claims: fieldClaims })).expect(200);
+      expect(res.body).toEqual({ actor: plain, data: { fieldOptions: { projectId: fieldClaims.tasuke_fields.projectId.options }, context: fieldClaims.tasuke_context } });
+      expect((await whoAmI(await customerToken({ claims: fieldClaims })).expect(200)).body).toEqual(plain);
+    });
+
+    it('hands empty data for a token without the claims', async () => {
+      expect(((await withData(await customerToken()).expect(200)).body as { data: unknown }).data).toEqual({ fieldOptions: {}, context: {} });
+    });
+
+    it('never stores the claims on the contact', async () => {
+      await withData(await customerToken({ claims: fieldClaims })).expect(200);
+      const stored = await connection.collection('contacts').find({}).toArray();
+      expect(stored).toHaveLength(1);
+      expect(JSON.stringify(stored)).not.toMatch(/prj_123|Obra Las Condes|enterprise|tasuke_fields|tasuke_context|fieldOptions/);
+    });
+
+    it('answers the generic 401 for a claim over its caps, writing no contact and logging only a reason code', async () => {
+      const oversize = { tasuke_fields: { projectId: { options: [{ value: 'canary-option-value', label: 'x'.repeat(121) }] } } };
+      const answer = await withData(await customerToken({ claims: oversize })).expect(401);
+      expect(answer.headers['www-authenticate']).toBe('Bearer');
+      expect(problemDetailsSchema.parse(answer.body)).toMatchObject({ status: 401, code: 'CUSTOMER_AUTHENTICATION_FAILED', detail: 'Authentication failed' });
+      expect(JSON.stringify(answer.body)).not.toMatch(/canary-option-value|projectId/);
+      await withData(await customerToken({ claims: { tasuke_context: { plan: 'x'.repeat(201) } } })).expect(401);
+      expect(await connection.collection('contacts').countDocuments({})).toBe(0);
+      expect(lines.join('\n')).toContain('contact_auth_failed reason=INVALID_FIELD_CLAIMS');
+      expect(lines.join('\n')).not.toMatch(/canary-option-value|projectId/);
+    });
+  });
+
   // ADR-0116 §2, §3: the widget of a product group sends `group-key`; the token is verified with the group's identity only, the contact is resolved by (groupId, sub)
   // and is the same person as the product widget's when the address is the same; the actor carries the group and no product.
   describe('a customer of a product group (ADR-0116)', () => {
@@ -327,6 +375,15 @@ describe('customer authentication through the app (ADR-0023)', () => {
       await expectGeneric(whoAmI(groupToken)); // the group's issuer on product A's widget
       await expectGeneric(asGroup(groupToken, { 'group-key': '00000000-0000-7000-8000-0000000000ef' }));
       expect(await connection.collection('contacts').countDocuments({})).toBe(0);
+    });
+    it('hands the group\'s widget the same flat claims (no namespacing by product)', async () => {
+      const claims = { iss: ISSUER_G, tasuke_fields: { projectId: { options: [{ value: 'prj_123', label: 'Obra Las Condes' }] } }, tasuke_context: { plan: 'enterprise' } };
+      const res = await http.get('/v1/probe/contact-data').set('Authorization', `Bearer ${await customerToken({ claims })}`).set('group-key', group).expect(200);
+      const contact = (await contacts.findByGroupIdentity({ groupId: group, externalUserId: SECRET_USER })).unwrap();
+      expect(res.body).toEqual({
+        actor: { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: contact.id, groupId: group, companyScope: false },
+        data: { fieldOptions: { projectId: claims.tasuke_fields.projectId.options }, context: claims.tasuke_context },
+      });
     });
   });
 });

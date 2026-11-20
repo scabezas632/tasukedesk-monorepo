@@ -6,7 +6,8 @@ import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import { ResolveContact } from '../../application/resolve-contact.js';
 import type { SystemUserClaims } from '../../application/resolve-contact.js';
 import type { CustomerIdentityLookup } from '../../application/ports/customer-identity.lookup.js';
-import type { CustomerIdentityConfig, CustomerTokenVerifier } from '../../application/ports/customer-token.verifier.js';
+import { EMPTY_CUSTOMER_TOKEN_DATA } from '../../application/ports/customer-token.verifier.js';
+import type { CustomerIdentityConfig, CustomerTokenData, CustomerTokenVerifier } from '../../application/ports/customer-token.verifier.js';
 import { InvalidContactDataError } from '../../domain/contact.errors.js';
 import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } from '../../domain/customer-authentication.errors.js';
 import type { CustomerAuthenticationFailureReason } from '../../domain/customer-authentication.errors.js';
@@ -21,9 +22,13 @@ export type ContactActor = Extract<ActorRef, { type: 'CONTACT' }>;
 /** Where the guard leaves the actor. A key of its own: an agent guard never reads it and this one never reads the agent's. */
 export const CONTACT_ACTOR_KEY = 'tasukeContact';
 
+/** ADR-0118 §7, §8: where the guard leaves the options and context the token carried, apart from the actor: data, never authorization (golden rule 9). */
+export const CUSTOMER_TOKEN_DATA_KEY = 'tasukeCustomerTokenData';
+
 interface AuthenticatedRequest {
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
   [CONTACT_ACTOR_KEY]?: ContactActor;
+  [CUSTOMER_TOKEN_DATA_KEY]?: CustomerTokenData;
   /** The product the CORS middleware already read for a browser request (ADR-0044). */
   readonly [RESOLVED_CUSTOMER_PRODUCT]?: ResolvedCustomerProduct;
   /** The group the CORS middleware already read for a browser request of a group's widget (ADR-0116 §2). */
@@ -136,6 +141,7 @@ export class ContactAuthGuard implements CanActivate {
     request[CONTACT_ACTOR_KEY] = 'productId' in owner
       ? { type: 'CONTACT', tenantId, contactId, productId: owner.productId, companyScope }
       : { type: 'CONTACT', tenantId, contactId, groupId: owner.groupId, companyScope };
+    request[CUSTOMER_TOKEN_DATA_KEY] = claims.tokenData ?? EMPTY_CUSTOMER_TOKEN_DATA;
     return true;
   }
 
@@ -170,4 +176,14 @@ export const CurrentContact = createParamDecorator((_: unknown, context: Executi
   const actor = context.switchToHttp().getRequest<AuthenticatedRequest>()[CONTACT_ACTOR_KEY];
   if (actor === undefined) throw new Error('CurrentContact used on a route without ContactAuthGuard');
   return actor;
+});
+
+/** The custom field data `ContactAuthGuard` left on the request (ADR-0118 §7, §8), if it ran. */
+export const customerTokenDataOf = (request: unknown): CustomerTokenData | undefined => (request as AuthenticatedRequest)[CUSTOMER_TOKEN_DATA_KEY];
+
+/** The options and context the authenticated customer's token carried (empty when it carried none). Only valid on routes protected by `ContactAuthGuard`. */
+export const CurrentCustomerTokenData = createParamDecorator((_: unknown, context: ExecutionContext): CustomerTokenData => {
+  const data = customerTokenDataOf(context.switchToHttp().getRequest());
+  if (data === undefined) throw new Error('CurrentCustomerTokenData used on a route without ContactAuthGuard');
+  return data;
 });
