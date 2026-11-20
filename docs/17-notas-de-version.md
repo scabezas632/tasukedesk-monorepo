@@ -12,6 +12,102 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.12.0 — 2026-11-20
+
+Publicada desde la etiqueta `v0.12.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+El cliente cambia el tamaño del panel del widget arrastrándolo, y el navegador lo recuerda. La conversación abierta en el
+widget y el ticket abierto en el panel se actualizan solos cada 10 s. En el panel, los enlaces con texto de los correos
+entrantes y de los comentarios importados se muestran como enlaces, sin la dirección al lado. El widget carga su inicio y
+sus temas sin saltos, y vuelve a subir los adjuntos del cliente desde otro origen. Sin migraciones, sin variables nuevas,
+sin eventos nuevos y sin cambios en el chart; las dos versiones pueden convivir durante la actualización.
+
+### Qué trae
+
+- **Tamaño del panel del widget** ([ADR-0117](adr/0117-tamano-del-panel-del-widget.md)):
+  - el cliente arrastra la manija de la esquina superior izquierda del panel («Cambiar el tamaño del panel») y cambia el
+    ancho y el alto a la vez, con mouse, lápiz o pantalla táctil. El panel va de 20rem × 24rem al espacio de la ventana;
+  - con el teclado, sobre la manija, las flechas cambian un eje de a 1rem (de a 4rem con Mayús). Inicio o un doble clic
+    lo devuelven al tamaño inicial. Un gesto cancelado por el navegador deja el tamaño que tenía antes;
+  - el navegador guarda el tamaño en `localStorage`, por producto (`tasuke.widget.panel-size:<product-key>`) o por grupo
+    (`tasuke.widget.panel-size:group:<group-key>`), y lo recorta a la ventana al abrir y cuando la ventana cambia. No
+    viaja a la API ni sigue al cliente entre dispositivos;
+  - por debajo de 480 px no hay manija: el panel sigue a pantalla completa. El producto no puede ocultar la manija;
+  - **Widget:** el producto fija el tamaño inicial con las variables nuevas `--tasuke-panel-width` (por defecto
+    `23.75rem`) y `--tasuke-panel-height` (por defecto `40rem`), y estiliza la manija con el part `resize-handle`
+    ([README del widget](../packages/widget/README.md)).
+- **Conversaciones que se actualizan solas:**
+  - en el widget, la consulta abierta se vuelve a leer cada 10 s mientras la página está visible, así una respuesta de
+    Soporte aparece sin recargar. Se pausa con la pestaña oculta y se pone al día al volver. Conserva el borrador, la
+    vista de respuesta y el desplazamiento; si una lectura falla, la consulta sigue en pantalla y la siguiente lo vuelve
+    a intentar. Usa la misma lectura de siempre, que solo trae los mensajes públicos;
+  - en el panel, el ticket abierto se vuelve a leer cada 10 s mientras la pestaña está visible, así un mensaje nuevo
+    del cliente aparece sin recargar. Conserva los borradores, la ventana para deshacer y el desplazamiento, y nunca
+    hace dos lecturas a la vez.
+- **Enlaces con texto en el panel** ([ADR-0108](adr/0108-enlaces-del-panel-con-pagina-de-redireccion.md), ahora
+  completa):
+  - al recibir un correo, Tasuke Desk registra dónde está cada enlace del cuerpo, cruzando los `texto <url>` del texto
+    con los `<a href>` de la parte HTML; un correo solo con HTML también los tiene. El importador de Zendesk hace lo
+    mismo con los enlaces de `html_body` de los comentarios;
+  - el panel muestra el texto del enlace como enlace, a través de `/redirect`, y esconde la dirección escrita al lado:
+    en el texto, la firma y la cita de un correo, y en los mensajes públicos y las notas internas importados;
+  - solo se marcan los enlaces `http` y `https` cuyo texto y dirección coinciden; si no, la URL sigue visible y
+    clickeable, como hasta ahora. El texto guardado no cambia: la búsqueda, Slack, Linear y las notificaciones siguen
+    viendo la URL;
+  - **API:** la vista del ticket para agentes (`GET /v1/tickets/{ticketId}`) suma en cada mensaje el campo `links`
+    (esquema nuevo `MessageLink`: `start`, `length`, `hiddenStart`, `hiddenLength` y `href`), vacío en los mensajes sin
+    marcas. El SDK lo incluye.
+- **Carga del widget:**
+  - el inicio aparece enseguida al abrir el panel, con la primera página que el launcher ya leyó, y la vuelve a leer
+    en silencio. El esqueleto de carga se ve y tiene la forma del inicio;
+  - si esa lectura falla con consultas en pantalla, siguen en pantalla con el aviso «No pudimos actualizar tus
+    consultas.» y la opción de reintentar. Los errores del inicio se muestran dentro de su tarjeta;
+  - el formulario de «Nueva consulta» reserva el lugar de los temas mientras cargan, así no salta. Los temas (o los alias
+    de un grupo) se leen una sola vez y se conservan; una lectura fallida se vuelve a intentar;
+  - cargar consultas anteriores y recargar la lista ya no se pisan.
+- **Corrección:** el widget embebido en el sitio de un producto no podía subir adjuntos: `POST /v1/me/attachments` no
+  respondía CORS, el navegador bloqueaba la subida y el widget mostraba un error de red. Ahora responde CORS como las
+  demás rutas del cliente ([Autenticación](09-autenticacion.md)).
+
+### Cambios que rompen
+
+Ninguno.
+
+### Actualizar desde 0.11.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas y sin cambios en el
+chart. Respaldar antes.
+
+- **Sin migraciones ni colecciones o índices nuevos.** Los mensajes suman el campo opcional `pii.links` (las marcas de
+  enlace); un mensaje sin él, como todos los anteriores, se lee como hasta hoy.
+- **Sin eventos nuevos:** en Kubernetes, 0.11.0 y 0.12.0 pueden convivir durante una actualización continua. Un correo
+  que recibe una réplica de 0.11.0 en ese lapso queda sin marcas de enlace y muestra su URL.
+- **Más lecturas de tickets:** cada consulta abierta en un widget visible y cada ticket abierto en una pestaña visible
+  del panel leen el ticket cada 10 s.
+- **Desde 0.10.0 o antes:** vale además lo de [«Actualizar desde 0.10.0»](#actualizar-desde-0100).
+- **Volver a 0.11.0:** sin migraciones, 0.11.0 arranca sobre los mismos datos. Las marcas de enlace guardadas quedan
+  en la base y 0.11.0 no las muestra: las URLs vuelven a verse junto a su texto.
+
+### Limitaciones conocidas (0.12.0)
+
+- Las marcas de enlace no se calculan para los correos ya recibidos ni para los mensajes del widget: esos muestran la URL
+  visible y clickeable. Los enlaces del widget no cambian. Con esto queda resuelta la limitación de enlaces de 0.9.0
+  (faltaban las marcas del correo entrante y de los comentarios importados).
+- «Tus consultas» no se actualiza sola: solo la consulta abierta se vuelve a leer cada 10 s. La lista se vuelve a leer
+  al reabrir el panel.
+- Siguen las [limitaciones de 0.11.0](#limitaciones-conocidas-0110).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.12.0` (`PENDIENTE`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.12.0` (`PENDIENTE`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.12.0` (`PENDIENTE`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.12.0` |
+
 ## 0.11.0 — 2026-11-18
 
 Publicada desde la etiqueta `v0.11.0` (commit `4e6adf87`). Las referencias de las imágenes y del chart están en
