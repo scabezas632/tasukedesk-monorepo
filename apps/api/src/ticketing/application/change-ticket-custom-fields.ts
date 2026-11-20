@@ -15,7 +15,7 @@ import type { CustomFieldInvalidError, CustomFieldNotAvailableError, TicketAlrea
 import { withGroupMembers } from './group-reach.js';
 import type { GroupMembers } from './group-reach.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
-import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
+import type { CustomFieldFormDirectory, HostFieldOption, HostFieldOptions } from './ports/custom-field-form.directory.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 
@@ -24,6 +24,11 @@ export interface ChangeTicketCustomFieldsCommand {
   readonly ticketId: string;
   /** The values to set, by key, and `null` for the ones to clear; the ones it does not name stay. Never in an event's metadata or a log line (golden rule 7). */
   readonly values: CustomFieldChanges;
+  /**
+   * ADR-0118 §7, the customer's edit only: the options the verified token of THIS request signed for HOST fields, by key; a HOST value must be one of them. Absent:
+   * the token brought none, so no HOST field is editable. An agent gives `{ value, label }` instead and this is not read.
+   */
+  readonly hostOptions?: Readonly<Record<string, readonly HostFieldOption[]>>;
   readonly correlationId?: string;
 }
 
@@ -48,11 +53,18 @@ interface Deps {
  * are evaluated again), the domain's rules for the editor, then the aggregate keeps the result and records `ticket-custom-fields-changed` with every value that
  * entered, changed or left. Answers the form too, for the view of the result.
  */
-async function change(deps: Deps, ticket: Ticket, category: Category | undefined, values: CustomFieldChanges, editor: CustomFieldEditor, ctx: DomainContext): Promise<Result<{ form: CustomFieldForm; changed: boolean }, ValuesError>> {
+async function change(
+  deps: Deps,
+  ticket: Ticket,
+  category: Category | undefined,
+  values: CustomFieldChanges,
+  editor: { readonly editor: CustomFieldEditor; readonly hostOptions: HostFieldOptions },
+  ctx: DomainContext,
+): Promise<Result<{ form: CustomFieldForm; changed: boolean }, ValuesError>> {
   const productId = ticket.productId as string; // `mayChangeCustomFields` refused a ticket without a product before this
   const current = ticket.customFields;
-  const form = await deps.forms.formOf({ productId, topicId: ticket.toSnapshot().topicId, values: customFieldValuesAfter(current, values) });
-  const next = applyCustomFieldChanges({ form, current, changes: values, editor });
+  const form = await deps.forms.formOf({ productId, topicId: ticket.toSnapshot().topicId, values: customFieldValuesAfter(current, values), hostOptions: editor.hostOptions });
+  const next = applyCustomFieldChanges({ form, current, changes: values, editor: editor.editor });
   if (next.isErr()) return next;
   const changed = ticket.changeCustomFields(next.unwrap(), category, ctx);
   if (changed.isErr()) return changed;
@@ -88,7 +100,8 @@ export class ChangeTicketCustomFields {
       const category = await categoryOfTicket(this.statuses, ticket);
       const allowed = ticket.mayChangeCustomFields(category);
       if (allowed.isErr()) return allowed;
-      const done = await change({ tickets: this.tickets, forms: this.forms }, ticket, category, command.values, CustomFieldEditor.AGENT, ctx);
+      // §7: an agent has no list of the customer's options; a HOST value is corrected as `{ value, label }`.
+      const done = await change({ tickets: this.tickets, forms: this.forms }, ticket, category, command.values, { editor: CustomFieldEditor.AGENT, hostOptions: 'LABELLED' }, ctx);
       if (done.isErr()) return done;
       return Ok({ customFields: ticket.customFields, changed: done.unwrap().changed });
     });
@@ -124,7 +137,7 @@ export class ChangeMyTicketCustomFields {
       const category = await categoryOfTicket(this.statuses, ticket);
       // §10: a customer reads a discarded ticket in the category it had, and is never told of the discard (ADR-0024): the same refusal for the three.
       if (category === undefined || category === StatusCategory.SOLVED || category === StatusCategory.CLOSED || ticket.ticketState.type !== 'PRODUCT') return Err(new CustomFieldsNotEditableError());
-      const done = await change({ tickets: this.tickets, forms: this.forms }, ticket, category, command.values, CustomFieldEditor.CUSTOMER, ctx);
+      const done = await change({ tickets: this.tickets, forms: this.forms }, ticket, category, command.values, { editor: CustomFieldEditor.CUSTOMER, hostOptions: command.hostOptions ?? {} }, ctx);
       if (done.isErr()) return done;
       return Ok({ customFields: customerVisibleCustomFields(ticket.customFields, done.unwrap().form), changed: done.unwrap().changed });
     });

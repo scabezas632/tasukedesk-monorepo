@@ -39,7 +39,7 @@ import type { TicketAliasDirectory } from './ports/ticket-alias.directory.js';
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
 import type { TopicDirectory } from './ports/topic.directory.js';
 import type { WidgetOriginDirectory, WidgetOriginOwner } from './ports/widget-origin.directory.js';
-import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
+import type { CustomFieldFormDirectory, HostFieldOption, HostFieldOptions } from './ports/custom-field-form.directory.js';
 import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
 export interface OpenTicketCommand {
@@ -74,7 +74,18 @@ export interface OpenTicketCommand {
    * included, whether the request names any or not: the REQUIRED fields must have one. Never in an event or a log line (golden rule 7).
    */
   readonly customFields?: CustomFieldChanges;
+  /**
+   * ADR-0118 §7, §8: what the verified token of THIS request carried besides the customer (`tasuke_fields`, `tasuke_context`), for a customer only: HOST values are
+   * checked against its options. Data, never authorization (golden rule 9); a service has no customer token, so this is not read for one.
+   */
+  readonly tokenData?: CustomerTokenFieldData;
   readonly correlationId?: string;
+}
+
+/** ADR-0118 §7, §8: the custom field data of a customer's verified token, keyed by field key (flat, also in a group's token: Q3). */
+export interface CustomerTokenFieldData {
+  readonly fieldOptions: Readonly<Record<string, readonly HostFieldOption[]>>;
+  readonly context: Readonly<Record<string, string | number>>;
 }
 
 export interface OpenTicketResult {
@@ -115,6 +126,14 @@ interface Entry {
   /** The alias's level-1 topic: the ticket's topic when none was chosen, and the root of the ones that may be. */
   readonly topicId: string;
   readonly offered: boolean;
+}
+
+/**
+ * ADR-0118 §7: where the HOST values of a new ticket come from. A customer chooses among the options of the token of this very request (none: the HOST fields are not
+ * in their form); a product's backend is the product itself and gives any `{ value, label }`.
+ */
+function hostOptionsOf(command: OpenTicketCommand): HostFieldOptions {
+  return command.actor.type === 'CONTACT' ? (command.tokenData?.fieldOptions ?? {}) : 'LABELLED';
 }
 
 /**
@@ -191,7 +210,7 @@ export class OpenTicket {
     if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError());
     const product = ready.unwrap();
     if (topicId !== undefined && !(await this.isAvailableTopic(productId, topicId, entry))) return Err(new TopicNotAvailableError());
-    const customFields = await this.customFieldsOf(productId, topicId ?? entry?.topicId ?? null, command.customFields ?? {});
+    const customFields = await this.customFieldsOf(productId, topicId ?? entry?.topicId ?? null, command.customFields ?? {}, hostOptionsOf(command));
     if (customFields.isErr()) return customFields;
     const systemContext = await this.systemContextOf(command.systemContext, entry === undefined ? { productId } : { groupId: entry.groupId });
 
@@ -305,9 +324,14 @@ export class OpenTicket {
    * these same values: every key a visible field of the catalog, every value fitting its type, and every REQUIRED field (conditions included) given. Asked before
    * anything is written, like the topic. A product without fields answers an empty form, so a request with none opens as before.
    */
-  private async customFieldsOf(productId: string, topicId: string | null, changes: CustomFieldChanges): Promise<Result<TicketCustomFieldValue[], CustomFieldNotAvailableError | CustomFieldInvalidError>> {
+  private async customFieldsOf(
+    productId: string,
+    topicId: string | null,
+    changes: CustomFieldChanges,
+    hostOptions: HostFieldOptions,
+  ): Promise<Result<TicketCustomFieldValue[], CustomFieldNotAvailableError | CustomFieldInvalidError>> {
     const values = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== null && value !== undefined));
-    const form = await this.forms.formOf({ productId, topicId, values });
+    const form = await this.forms.formOf({ productId, topicId, values, hostOptions });
     return applyCustomFieldChanges({ form, current: [], changes, editor: CustomFieldEditor.OPEN });
   }
 

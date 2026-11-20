@@ -5,7 +5,8 @@ import { problemDetailsSchema, ticketHasOpenDependenciesProblemSchema, changeTic
 import type { ChangeTicketCustomFieldsRequest, TicketCustomFields } from '@tasuke/contracts';
 import { ApiBody, ApiResponse } from '@nestjs/swagger';
 import { z } from 'zod';
-import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
+import { ContactAuthGuard, CurrentContact, OptionalCustomerTokenData } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
+import type { CustomerTokenData } from '../../../contacts/application/ports/customer-token.verifier.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
@@ -177,6 +178,7 @@ export class TicketsController {
     @Body({ schema: openTicketRequestSchema }) body: OpenTicketRequest,
     @TicketActor() actor: ActorRef,
     @Res({ passthrough: true }) response: { status(code: number): unknown },
+    @OptionalCustomerTokenData() token: CustomerTokenData | undefined,
   ): Promise<TicketOpened> {
     const opened = orProblem(
       await this.openTicket.execute({
@@ -190,6 +192,7 @@ export class TicketsController {
         ...(body.attachmentIds === undefined ? {} : { attachmentIds: body.attachmentIds }),
         ...(body.systemContext === undefined ? {} : { systemContext: body.systemContext }), // ADR-0118 §8: the use case cleans it and drops what it may not keep
         ...(body.customFields === undefined ? {} : { customFields: body.customFields }), // ADR-0118 §3: the use case validates them against the product's form
+        ...(token === undefined ? {} : { tokenData: token }), // ADR-0118 §7, §8: the verified token of THIS request, for a customer only
       }),
     );
     response.status(opened.created ? 201 : 200);
@@ -326,8 +329,9 @@ export class TicketsController {
   @UseGuards(ContactOrAgentGuard)
   @ApiOk(ticketViewSchema)
   @ApiProblems(401, 403, 404, 500, 503) // 403: ORIGIN_NOT_ALLOWED, a page of another product's origin (ADR-0044)
-  async get(@Param({ schema: ticketPath }) path: TicketPath, @TicketActor() actor: ActorRef): Promise<WireTicketView> {
-    return toWire(orProblem(await this.getTicket.execute({ actor, ticketId: path.id })));
+  async get(@Param({ schema: ticketPath }) path: TicketPath, @TicketActor() actor: ActorRef, @OptionalCustomerTokenData() token: CustomerTokenData | undefined): Promise<WireTicketView> {
+    // ADR-0118 §7: a customer's editable HOST fields carry the options of the token of this request.
+    return toWire(orProblem(await this.getTicket.execute({ actor, ticketId: path.id, ...(token === undefined ? {} : { hostOptions: token.fieldOptions }) })));
   }
 
   /**

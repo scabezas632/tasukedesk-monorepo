@@ -22,6 +22,8 @@ export type TicketCustomFieldLabel = string | readonly string[];
 export type CustomFieldDefinitionType = 'TEXT' | 'NUMBER' | 'DATE' | 'CHECKBOX' | 'SELECT' | 'MULTI_SELECT';
 /** Who knew a value (§2). */
 export type CustomFieldValueFill = 'MANUAL' | 'SUGGESTED' | 'CONTEXT';
+/** Where a SELECT's options come from (§7): the catalog, or the host product (the customer's token). */
+export type CustomFieldValueSource = 'STATIC' | 'HOST';
 /** How a CONTEXT value arrived (§8): unsigned from the page, or signed in the customer's token. */
 export type CustomFieldValueTrust = 'PAGE' | 'TOKEN';
 
@@ -67,6 +69,8 @@ export interface CustomFieldFormEntry {
   readonly fill: CustomFieldValueFill;
   /** Exactly for a CONTEXT field. */
   readonly trust?: CustomFieldValueTrust;
+  /** `HOST` for a SELECT whose options the customer's token (or the caller) gives, with their label (§7); absent: `STATIC`. */
+  readonly source?: CustomFieldValueSource;
   /** How the field is shown; absent from a form built without it (a fake that only decides what a ticket keeps). */
   readonly definition?: CustomFieldDefinition;
   /** The rule for the ticket's topic with the given values (conditions included); `null` for a field no form shows: archived, or a fill this phase does not take. */
@@ -199,7 +203,8 @@ export function applyCustomFieldChanges(input: {
       errors.push({ key, reason: checked.problem });
       continue;
     }
-    if (at !== -1 && sameData(next[at]?.value, checked.value)) continue; // the value it has: its label snapshot stays
+    // The value it has: a STATIC option keeps its label snapshot; a HOST label is the token's or the caller's, so a new one corrects it (§7).
+    if (at !== -1 && sameData(next[at]?.value, checked.value) && (entry.source !== 'HOST' || sameData(next[at]?.label, checked.label))) continue;
     if (at === -1) next.push(valueOf(entry, checked));
     else next[at] = valueOf(entry, checked);
   }

@@ -97,12 +97,21 @@ export const systemContextSchema = z
 export type SystemContext = z.infer<typeof systemContextSchema>;
 
 /**
- * ADR-0118 §3, §10: the custom field values a request gives, by the field's `key`: a string (TEXT, DATE as `YYYY-MM-DD`, a SELECT's option value), a number or a
- * boolean, and `null` for "no value" (nothing is stored at opening; an edit clears the field). The API validates each one against the product's catalog and the
- * ticket's topic and answers 422 `CUSTOM_FIELD_NOT_AVAILABLE` or `CUSTOM_FIELD_INVALID` with `customFieldErrors` naming each refused key.
+ * ADR-0118 §7: a HOST SELECT's value as a product's backend (an API key) or an agent gives it: the option's `value` (up to 100 characters) and its `label` (up to 120),
+ * which the ticket keeps as the snapshot. A customer never sends one: their HOST value is a plain option value of their token. Bounded loosely here; the API checks
+ * the limits per key (`TOO_LONG`, `EMPTY`).
+ */
+export const labelledCustomFieldValueSchema = z.strictObject({ value: z.string().max(1000), label: z.string().max(1000) }).meta({ id: 'LabelledCustomFieldValue' });
+export type LabelledCustomFieldValue = z.infer<typeof labelledCustomFieldValueSchema>;
+
+/**
+ * ADR-0118 §3, §7, §10: the custom field values a request gives, by the field's `key`: a string (TEXT, DATE as `YYYY-MM-DD`, a SELECT's option value), a number, a
+ * boolean, a `{ value, label }` for a HOST SELECT from a product's backend or an agent, and `null` for "no value" (nothing is stored at opening; an edit clears the
+ * field). The API validates each one against the product's catalog and the ticket's topic (a customer's HOST value against the options of the token of the same
+ * request) and answers 422 `CUSTOM_FIELD_NOT_AVAILABLE` or `CUSTOM_FIELD_INVALID` with `customFieldErrors` naming each refused key.
  */
 export const customFieldValuesRequestSchema = z
-  .record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/), z.union([z.string().max(1000), z.number(), z.boolean()]).nullable())
+  .record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/), z.union([z.string().max(1000), z.number(), z.boolean(), labelledCustomFieldValueSchema]).nullable())
   .refine((values) => Object.keys(values).length <= MAX_ACTIVE_CUSTOM_FIELDS, { message: 'too_many_custom_fields' })
   .meta({ id: 'CustomFieldValuesRequest' });
 export type CustomFieldValuesRequest = z.infer<typeof customFieldValuesRequestSchema>;

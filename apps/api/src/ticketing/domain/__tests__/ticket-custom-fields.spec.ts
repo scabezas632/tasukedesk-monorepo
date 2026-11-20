@@ -174,6 +174,12 @@ describe('ticket custom field values (ADR-0118 §3, §6, §10)', () => {
       const same = expectOk(applyCustomFieldChanges({ form: form(entry(PLATFORM, 'platform', { checked: { ok: true, value: 'app', label: 'App móvil' } })), current: select, changes: { platform: 'app' }, editor: CustomFieldEditor.AGENT }));
       expect(same).toEqual(select);
     });
+    it('corrects the label of a HOST value whose value did not change: the label is the token\'s or the agent\'s, not the catalog\'s (§7)', () => {
+      const host: TicketCustomFieldValue[] = [{ fieldId: PLATFORM, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'prj_1', label: 'Obra vieja' }];
+      const at = (label: string) => form(entry(PLATFORM, 'platform', { type: 'SELECT', source: 'HOST', checked: { ok: true, value: 'prj_1', label } }));
+      expect(expectOk(applyCustomFieldChanges({ form: at('Obra Las Condes'), current: host, changes: { platform: { value: 'prj_1', label: 'Obra Las Condes' } }, editor: CustomFieldEditor.AGENT }))).toEqual([{ ...host[0], label: 'Obra Las Condes' }]);
+      expect(expectOk(applyCustomFieldChanges({ form: at('Obra vieja'), current: host, changes: { platform: { value: 'prj_1', label: 'Obra vieja' } }, editor: CustomFieldEditor.AGENT }))).toEqual(host);
+    });
     it('keeps a value written before phase 3, which has no type, as it was when the request does not name it', () => {
       const legacy: TicketCustomFieldValue[] = [{ fieldId: PROJECT, key: 'project', fill: 'MANUAL', value: 'Las Condes' }];
       const changed = expectOk(applyCustomFieldChanges({ form: form(entry(PROJECT, 'project'), entry(NOTES, 'notes', { checked: { ok: true, value: 'x' } })), current: legacy, changes: { notes: 'x' }, editor: CustomFieldEditor.AGENT }));

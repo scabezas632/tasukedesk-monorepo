@@ -1765,7 +1765,14 @@ export interface ChangeTeamLevelRequest {
   level: number;
 }
 
-export interface CustomFieldValuesRequest {[key: string]: string | number | boolean | null}
+export interface LabelledCustomFieldValue {
+  /** @maxLength 1000 */
+  label: string;
+  /** @maxLength 1000 */
+  value: string;
+}
+
+export interface CustomFieldValuesRequest {[key: string]: string | number | boolean | LabelledCustomFieldValue | null}
 
 export interface ChangeTicketCustomFieldsRequest {
   values: CustomFieldValuesRequest;

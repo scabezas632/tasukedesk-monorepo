@@ -210,4 +210,31 @@ describe('ChangeTicketCustomFields and ChangeMyTicketCustomFields (ADR-0118 §3,
       expectErr(await byCustomer.execute({ actor, ticketId, values: { platform: 'web' } }), TicketNotFoundError);
     });
   });
+
+  describe('HOST values (ADR-0118 §7)', () => {
+    const WORK = '00000000-0000-7000-8000-00000000f105';
+    const options = [{ value: 'prj_123', label: 'Obra Las Condes' }, { value: 'prj_456', label: 'Edificio Ñuñoa' }];
+
+    beforeEach(async () => {
+      forms.define(PRODUCT, [aCustomField({ id: WORK, key: 'workSite', type: 'SELECT', source: 'HOST' })]);
+      ticketId = await store({ customFields: [{ fieldId: WORK, key: 'workSite', type: 'SELECT', fill: 'MANUAL', value: 'prj_123', label: 'Obra Las Condes' }] });
+    });
+
+    it('lets an agent, who has no list of the customer\'s options, correct the value and the label, recorded in the history', async () => {
+      const done = expectOk(await byAgent.execute({ actor: agent('AGENT'), ticketId, values: { workSite: { value: 'prj_123', label: 'Obra Las Condes (norte)' } } }));
+      expect(done.customFields).toEqual([{ fieldId: WORK, key: 'workSite', type: 'SELECT', fill: 'MANUAL', value: 'prj_123', label: 'Obra Las Condes (norte)' }]);
+      expect(forms.asked.at(-1)?.hostOptions).toBe('LABELLED');
+      expect(tickets.outbox.map((e) => e.type)).toEqual(['ticketing.ticket-custom-fields-changed']);
+      const bare = expectErr(await byAgent.execute({ actor: agent('AGENT'), ticketId, values: { workSite: 'prj_456' } }), CustomFieldInvalidError);
+      expect(bare.customFieldErrors).toEqual([{ key: 'workSite', reason: 'TYPE' }]);
+    });
+
+    it('lets the customer choose another option of the token of the request, with the token\'s label, and nothing outside it', async () => {
+      const done = expectOk(await byCustomer.execute({ actor: customer(), ticketId, values: { workSite: 'prj_456' }, hostOptions: { workSite: options } }));
+      expect(done.customFields).toEqual([{ fieldId: WORK, key: 'workSite', type: 'SELECT', fill: 'MANUAL', value: 'prj_456', label: 'Edificio Ñuñoa' }]);
+      expect(expectErr(await byCustomer.execute({ actor: customer(), ticketId, values: { workSite: 'prj_999' }, hostOptions: { workSite: options } }), CustomFieldInvalidError).customFieldErrors).toEqual([{ key: 'workSite', reason: 'NOT_AN_OPTION' }]);
+      // Without options in the token the field is not in the customer's form: not editable, its value kept.
+      expect(expectErr(await byCustomer.execute({ actor: customer(), ticketId, values: { workSite: 'prj_123' } }), CustomFieldNotAvailableError).customFieldErrors).toEqual([{ key: 'workSite', reason: 'NOT_AVAILABLE' }]);
+    });
+  });
 });

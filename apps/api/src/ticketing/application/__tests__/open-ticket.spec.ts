@@ -575,7 +575,7 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
         { fieldId: VERSION, key: 'version', type: 'TEXT', fill: 'MANUAL', value: '4.2.1' },
       ]);
       expect(JSON.stringify(tickets.outbox)).not.toContain(SECRET_VALUE);
-      expect(forms.asked.at(-1)).toEqual({ productId: PRODUCT, topicId: TOPIC, values: { project: ` ${SECRET_VALUE} `, platform: 'app', version: '4.2.1' } });
+      expect(forms.asked.at(-1)).toEqual({ productId: PRODUCT, topicId: TOPIC, values: { project: ` ${SECRET_VALUE} `, platform: 'app', version: '4.2.1' }, hostOptions: {} });
     });
 
     it('asks for the REQUIRED fields of the topic, conditions included, even when the request names none, and writes nothing', async () => {
@@ -602,6 +602,47 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
       expectOk(await open.execute({ actor: customer(), body: SECRET_BODY }));
       const { ticketId } = expectOk(await open.execute({ actor: customer(JANE, OTHER_PRODUCT), body: SECRET_BODY }));
       expect((await ticketOf(ticketId)).customFields).toEqual([]);
+    });
+  });
+
+  describe('HOST values (ADR-0118 §7: the options are the token of the request, or the product backend\'s own)', () => {
+    const WORK = '00000000-0000-7000-8000-00000000f201';
+    const options = [{ value: 'prj_123', label: 'Obra Las Condes' }, { value: 'prj_456', label: 'Edificio Ñuñoa' }];
+    const tokenData = (fieldOptions: Record<string, typeof options> = { workSite: options }) => ({ fieldOptions, context: {} });
+
+    beforeEach(() => {
+      forms.define(PRODUCT, [aCustomField({ id: WORK, key: 'workSite', type: 'SELECT', source: 'HOST', defaultRule: 'REQUIRED' })]);
+    });
+
+    it('keeps a customer\'s value that is one of the token\'s options, with the token\'s label', async () => {
+      const { ticketId } = expectOk(await open.execute({ actor: customer(), body: SECRET_BODY, customFields: { workSite: 'prj_456' }, tokenData: tokenData() }));
+      expect((await ticketOf(ticketId)).customFields).toEqual([{ fieldId: WORK, key: 'workSite', type: 'SELECT', fill: 'MANUAL', value: 'prj_456', label: 'Edificio Ñuñoa' }]);
+      expect(forms.asked.at(-1)?.hostOptions).toEqual({ workSite: options });
+    });
+
+    it('refuses a customer\'s value the token does not bring, and one that names its own label', async () => {
+      for (const workSite of ['prj_999', { value: 'prj_123', label: 'Obra falsa' }]) {
+        const refused = expectErr(await open.execute({ actor: customer(), body: SECRET_BODY, customFields: { workSite }, tokenData: tokenData() }), CustomFieldInvalidError);
+        expect(refused.customFieldErrors).toEqual([{ key: 'workSite', reason: workSite === 'prj_999' ? 'NOT_AN_OPTION' : 'TYPE' }]);
+      }
+    });
+
+    it('neither asks a customer for a HOST field the token brings no options for, REQUIRED as it is, nor takes a value for it', async () => {
+      expectOk(await open.execute({ actor: customer(), body: SECRET_BODY, tokenData: tokenData({}) }));
+      expectOk(await open.execute({ actor: customer(), body: SECRET_BODY }));
+      const refused = expectErr(await open.execute({ actor: customer(), body: SECRET_BODY, customFields: { workSite: 'prj_123' }, tokenData: tokenData({ other: options }) }), CustomFieldNotAvailableError);
+      expect(refused.customFieldErrors).toEqual([{ key: 'workSite', reason: 'NOT_AVAILABLE' }]);
+    });
+
+    it('takes any { value, label } from a product backend, within the limits, and asks it for a REQUIRED HOST field', async () => {
+      const { ticketId } = expectOk(await open.execute(command({ customFields: { workSite: { value: 'prj_9', label: ' Obra Nueva ' } }, tokenData: tokenData() })));
+      expect((await ticketOf(ticketId)).customFields).toEqual([{ fieldId: WORK, key: 'workSite', type: 'SELECT', fill: 'MANUAL', value: 'prj_9', label: 'Obra Nueva' }]);
+      expect(forms.asked.at(-1)?.hostOptions).toBe('LABELLED'); // a service has no customer token: whatever it claims to carry is not read
+      const cases: [unknown, string][] = [['prj_9', 'TYPE'], [{ value: 'v'.repeat(101), label: 'Obra' }, 'TOO_LONG'], [{ value: 'prj_9', label: 'l'.repeat(121) }, 'TOO_LONG']];
+      for (const [workSite, reason] of cases) {
+        expect(expectErr(await open.execute(command({ customFields: { workSite } })), CustomFieldInvalidError).customFieldErrors).toEqual([{ key: 'workSite', reason }]);
+      }
+      expect(expectErr(await open.execute(command()), CustomFieldInvalidError).customFieldErrors).toEqual([{ key: 'workSite', reason: 'REQUIRED' }]);
     });
   });
 });

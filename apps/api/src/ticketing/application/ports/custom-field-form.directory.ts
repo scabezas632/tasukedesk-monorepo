@@ -7,7 +7,21 @@ export interface CustomFieldFormQuery {
   readonly topicId: string | null;
   /** The values after the request (`customFieldValuesAfter`): the conditions read them, and each one is checked against its field. */
   readonly values: Readonly<Record<string, unknown>>;
+  /**
+   * ADR-0118 §7: where HOST fields take their values. For a customer, the options the verified token of THAT request signed, by key: a HOST field it brings none for
+   * is not in the form (not shown, not required), and a value must be one of them, with the token's label. `'LABELLED'` for a product's backend (an API key) and an
+   * agent, who give any `{ value, label }`. Data, never authorization (golden rule 9).
+   */
+  readonly hostOptions: HostFieldOptions;
 }
+
+/** One option a product signed for a HOST field. */
+export interface HostFieldOption {
+  readonly value: string;
+  readonly label: string;
+}
+
+export type HostFieldOptions = Readonly<Record<string, readonly HostFieldOption[]>> | 'LABELLED';
 
 /**
  * ADR-0118 §3-§5: the custom field form of a ticket, answered by the products context from its catalog and topic tree with the same resolver the widget runs: every

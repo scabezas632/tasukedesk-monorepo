@@ -187,3 +187,9 @@ export const CurrentCustomerTokenData = createParamDecorator((_: unknown, contex
   if (data === undefined) throw new Error('CurrentCustomerTokenData used on a route without ContactAuthGuard');
   return data;
 });
+
+/**
+ * The custom field data of a customer's token on a route a customer shares with another caller (`ServiceOrContactGuard`, `ContactOrAgentGuard`): `undefined` when the
+ * request was not authenticated as a customer (an API key, an agent), so a service or an agent never reads data of a token it did not present.
+ */
+export const OptionalCustomerTokenData = createParamDecorator((_: unknown, context: ExecutionContext): CustomerTokenData | undefined => customerTokenDataOf(context.switchToHttp().getRequest()));

@@ -145,4 +145,47 @@ describe('ticket custom fields through the app: POST /v1/tickets, PUT /v1/ticket
     expect(w.problem(refused)).toMatchObject({ code: 'CUSTOM_FIELDS_NOT_EDITABLE' });
     expect(refused.body).not.toHaveProperty('reason');
   });
+
+  // ADR-0118 §7: a HOST value is one of the options the verified token of the same request signed, with the token's label; a product's backend and an agent give
+  // { value, label }. The options are data: they never reach the contact nor change who the customer is.
+  describe('HOST values', () => {
+    const options = [{ value: 'prj_123', label: 'Obra Las Condes' }, { value: 'prj_456', label: 'Edificio Ñuñoa' }];
+    const signed = () => w.customer({ tasuke_fields: { workSite: { options } } });
+    const hostField = async () => addField(await world.productAdminOf(w.productA), { key: 'workSite', label: 'Obra', type: 'SELECT', source: 'HOST', defaultRule: 'REQUIRED' });
+    const valuesOf = async (ticketId: string) => ticketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body).customFields;
+
+    it("opens a customer's ticket with an option of the token, labelled by the token, and refuses one the token does not bring", async () => {
+      const work = await hostField();
+      const refused = await open(await signed(), { customFields: { workSite: 'prj_999' } }).expect(422);
+      expect(customFieldsProblemSchema.parse(refused.body)).toMatchObject({ code: 'CUSTOM_FIELD_INVALID', customFieldErrors: [{ key: 'workSite', reason: 'NOT_AN_OPTION' }] });
+      const forged = await open(await signed(), { customFields: { workSite: { value: 'prj_123', label: 'Obra falsa' } } }).expect(422);
+      expect(customFieldsProblemSchema.parse(forged.body).customFieldErrors).toEqual([{ key: 'workSite', reason: 'TYPE' }]);
+
+      const ticketId = (await open(await signed(), { customFields: { workSite: 'prj_456' } }).expect(201)).body.id as string;
+      expect(await valuesOf(ticketId)).toEqual([{ fieldId: work, key: 'workSite', type: 'SELECT', fill: 'MANUAL', value: 'prj_456', label: 'Edificio Ñuñoa' }]);
+      // §7: without options in the token, the REQUIRED HOST field is not asked for.
+      await open(await w.customer(), {}).expect(201);
+    });
+
+    it('takes { value, label } from a product backend, and lets an agent correct it; the customer edits within the token of the request', async () => {
+      const work = await hostField();
+      const service = w.as(w.http.post('/v1/tickets'), w.service(w.serviceKeyA));
+      const ticketId = (await service.send({ body: SECRET_BODY, requester: { email: 'jane.doe@acme.example.com' }, customFields: { workSite: { value: 'prj_9', label: 'Obra Nueva' } } }).expect(201)).body.id as string;
+      expect(await valuesOf(ticketId)).toEqual([{ fieldId: work, key: 'workSite', type: 'SELECT', fill: 'MANUAL', value: 'prj_9', label: 'Obra Nueva' }]);
+      const tooLong = await w.as(w.http.post('/v1/tickets'), w.service(w.serviceKeyA)).send({ body: SECRET_BODY, requester: { email: 'jane.doe@acme.example.com' }, customFields: { workSite: { value: 'prj_9', label: 'l'.repeat(121) } } }).expect(422);
+      expect(customFieldsProblemSchema.parse(tooLong.body).customFieldErrors).toEqual([{ key: 'workSite', reason: 'TOO_LONG' }]);
+
+      const corrected = await editAsAgent(ticketId, w.agent(w.ada), { workSite: { value: 'prj_9', label: 'Obra Nueva (norte)' } }).expect(200);
+      expect(ticketCustomFieldsSchema.parse(corrected.body).customFields).toEqual([{ fieldId: work, key: 'workSite', type: 'SELECT', fill: 'MANUAL', value: 'prj_9', label: 'Obra Nueva (norte)' }]);
+      expect(customFieldsProblemSchema.parse((await editAsAgent(ticketId, w.agent(w.ada), { workSite: 'prj_9' }).expect(422)).body).customFieldErrors).toEqual([{ key: 'workSite', reason: 'TYPE' }]);
+
+      const mine = (await open(await signed(), { customFields: { workSite: 'prj_123' } }).expect(201)).body.id as string;
+      const view = ticketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${mine}`), await signed()).expect(200)).body);
+      if (view.viewer !== 'CONTACT') throw new Error('a customer reads the customer view');
+      expect(view.editableCustomFields).toEqual([{ fieldId: work, key: 'workSite', label: 'Obra', help: null, type: 'SELECT', options, required: true }]);
+      const edited = await editAsCustomer(await signed(), mine, { workSite: 'prj_456' }).expect(200);
+      expect(ticketCustomFieldsSchema.parse(edited.body).customFields).toMatchObject([{ value: 'prj_456', label: 'Edificio Ñuñoa' }]);
+      expect(customFieldsProblemSchema.parse((await editAsCustomer(await w.customer(), mine, { workSite: 'prj_123' }).expect(422)).body).customFieldErrors).toEqual([{ key: 'workSite', reason: 'NOT_AVAILABLE' }]);
+    });
+  });
 });

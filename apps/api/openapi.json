@@ -5237,6 +5237,9 @@
             },
             {
               "type": "boolean"
+            },
+            {
+              "$ref": "#/components/schemas/LabelledCustomFieldValue"
             }
           ],
           "nullable": true
@@ -7628,6 +7631,24 @@
         },
         "required": [
           "domain"
+        ],
+        "type": "object"
+      },
+      "LabelledCustomFieldValue": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 1000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
         ],
         "type": "object"
       },
