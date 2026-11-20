@@ -799,8 +799,10 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     {
       // ADR-0064 §5: the scope and the filters of the agents' list, shared by the list and the counts of the board.
       provide: TicketListFilters,
-      useFactory: (topics: TopicDirectory, policy: TicketAccessPolicy, escalations: EscalatedTicketsReader, statuses: StatusDirectory, sla: TicketSlaReadout) => new TicketListFilters(topics, policy, escalations, statuses, sla),
-      inject: [TICKET_TOPIC_DIRECTORY, TicketAccessPolicy, ESCALATED_TEAMS_READER, TICKET_STATUS_DIRECTORY, TicketSlaReadout],
+      // ADR-0118 §10: the product's custom field catalog checks the clauses of a filter by custom field value.
+      useFactory: (topics: TopicDirectory, policy: TicketAccessPolicy, escalations: EscalatedTicketsReader, statuses: StatusDirectory, sla: TicketSlaReadout, customFields: CustomFieldFormDirectory) =>
+        new TicketListFilters(topics, policy, escalations, statuses, sla, customFields),
+      inject: [TICKET_TOPIC_DIRECTORY, TicketAccessPolicy, ESCALATED_TEAMS_READER, TICKET_STATUS_DIRECTORY, TicketSlaReadout, TICKET_CUSTOM_FIELD_FORM_DIRECTORY],
     },
     { provide: TicketSlaReadout, useFactory: (terms: SlaTermsDirectory, clock: Clock) => new TicketSlaReadout(terms, clock), inject: [TICKET_SLA_TERMS_DIRECTORY, CLOCK] },
     // ADR-0082 §1, §3, §5: the two engines behind the search, and the search of the agents (HTTP is T6's).

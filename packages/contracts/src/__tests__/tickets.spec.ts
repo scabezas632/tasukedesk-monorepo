@@ -15,6 +15,7 @@ import {
   discardTicketRequestSchema,
   listMyTicketsQuerySchema,
   listTicketsQuerySchema,
+  ticketListItemSchema,
   customerMessageCreatedSchema,
   messageCreatedSchema,
   openTicketRequestSchema,
@@ -689,6 +690,30 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
           topicId: [ID],
           discarded: 'true',
         });
+      });
+
+      // ADR-0118 §10, Q9: clauses `<fieldId>:<op>:<value>` on the custom fields of the product, and the fields whose values the rows carry for the columns.
+      it('takes custom field clauses and columns, one or several, the value keeping any colon', () => {
+        expect(listTicketsQuerySchema.parse({ productId: ID, customField: `${ID}:is:a:b`, customFieldColumn: OTHER })).toEqual({ productId: ID, customField: [`${ID}:is:a:b`], customFieldColumn: [OTHER] });
+        expect(listTicketsQuerySchema.parse({ customField: [`${ID}:gte:1`, `${ID}:lte:9`, `${OTHER}:includes:x`] }).customField).toEqual([`${ID}:gte:1`, `${ID}:lte:9`, `${OTHER}:includes:x`]);
+      });
+
+      it.each([
+        ['an unknown operator', { customField: `${ID}:contains:x` }],
+        ['a clause without a value', { customField: `${ID}:is:` }],
+        ['a field that is not an id', { customField: 'platform:is:ios' }],
+        ['a value over 100 characters', { customField: `${ID}:is:${'x'.repeat(101)}` }],
+        ['a column that is not an id', { customFieldColumn: 'platform' }],
+      ])('refuses %s', (_, query) => {
+        expect(listTicketsQuerySchema.safeParse(query).success).toBe(false);
+      });
+
+      it('lets a row carry the values of the columns asked for, and stays valid without them', () => {
+        const value = { fieldId: ID, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'ios', label: 'iOS' };
+        expect(ticketListItemSchema.shape.customFields.parse([value])).toEqual([value]);
+        expect(ticketListItemSchema.shape.customFields.parse(undefined)).toBeUndefined();
+        expect(ticketStatusCountsQuerySchema.safeParse({ productId: ID, customField: `${ID}:is:ios` }).success).toBe(true);
+        expect(ticketStatusCountsQuerySchema.safeParse({ productId: ID, customFieldColumn: ID }).success).toBe(false); // counts carry no rows
       });
 
       // ADR-0042: a topic with its subtopics; without the scope the filter keeps its meaning (only that topic).

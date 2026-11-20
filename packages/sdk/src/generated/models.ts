@@ -6024,6 +6024,18 @@ export interface SearchTicketsRequest {
      * @maxLength 200
      */
   cursor?: string;
+  /**
+     * @minItems 1
+     * @maxItems 20
+     * @items.pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}:(is|includes|gte|lte):.{1,100}$
+     */
+  customField?: string[];
+  /**
+     * @minItems 1
+     * @maxItems 20
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  customFieldColumn?: string[];
   discarded?: boolean;
   /**
      * @minItems 1
@@ -7526,6 +7538,7 @@ export interface TicketListItem {
   contact: TicketListItemContact;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   createdAt: string;
+  customFields?: TicketCustomFieldValue[];
   /** @nullable */
   discard: TicketListItemDiscard;
   /** @maxLength 140 */
@@ -10251,6 +10264,18 @@ breached?: TicketsListBreached;
 slaAtRisk?: TicketsListSlaAtRisk;
 syncRole?: TicketsListSyncRole;
 /**
+ * @minItems 1
+ * @maxItems 20
+ * @items.pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}:(is|includes|gte|lte):.{1,100}$
+ */
+customField?: string[];
+/**
+ * @minItems 1
+ * @maxItems 20
+ * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+customFieldColumn?: string[];
+/**
  * @minimum 1
  * @maximum 100
  */
@@ -10416,6 +10441,12 @@ discarded?: TicketsStatusCountsDiscarded;
 breached?: TicketsStatusCountsBreached;
 slaAtRisk?: TicketsStatusCountsSlaAtRisk;
 syncRole?: TicketsStatusCountsSyncRole;
+/**
+ * @minItems 1
+ * @maxItems 20
+ * @items.pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}:(is|includes|gte|lte):.{1,100}$
+ */
+customField?: string[];
 /**
  * @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(,[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}){0,49}$
  */

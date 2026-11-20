@@ -3,7 +3,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { PRIORITY_RANK } from '../domain/ticket-vocabulary.js';
 import { InvalidTicketQueryError } from '../domain/ticketing.errors.js';
-import type { TicketListNotAllowedError } from '../domain/ticketing.errors.js';
+import type { CustomFieldFilterNeedsProductError, TicketListNotAllowedError } from '../domain/ticketing.errors.js';
 import type { TicketListReader, TicketListRow } from './ports/ticket-list.reader.js';
 import { decodeListCursor, decodeTicketCursor, encodeListCursor, isTicketSort } from './ticket-cursor.js';
 import type { TicketCursor, TicketSort } from './ticket-cursor.js';
@@ -48,7 +48,7 @@ export interface TicketPage {
   readonly nextCursor: string | null;
 }
 
-export type ListTicketsError = TicketListNotAllowedError | InvalidTicketQueryError;
+export type ListTicketsError = TicketListNotAllowedError | InvalidTicketQueryError | CustomFieldFilterNeedsProductError;
 
 /** The size of a page (1 to 100, 25 by default) and where it starts: the two things the list of the agents and "my tickets" of a customer share. */
 export function pageOf(query: { readonly limit?: number; readonly cursor?: string }): Result<{ limit: number; after: TicketCursor | undefined }, InvalidTicketQueryError> {

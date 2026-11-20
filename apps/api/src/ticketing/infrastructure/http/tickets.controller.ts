@@ -76,7 +76,7 @@ const contactToWire = ({ addressBounce, ...contact }: AgentTicketView['contact']
 const attachmentToWire = (file: AttachmentView): Attachment => ({ ...file, expiredAt: file.expiredAt === null ? null : iso(file.expiredAt) });
 
 /** A row of the list or of a search (ADR-0082 §5: the same item) on the wire: its instants as ISO text. */
-const rowToWire = ({ sla, ...row }: TicketListItem): WireTicketList['items'][number] => ({
+const rowToWire = ({ sla, customFields, ...row }: TicketListItem): WireTicketList['items'][number] => ({
   ...row,
   ...slaToWire(sla),
   createdAt: iso(row.createdAt),
@@ -84,6 +84,7 @@ const rowToWire = ({ sla, ...row }: TicketListItem): WireTicketList['items'][num
   discard: row.discard === null ? null : { reason: row.discard.reason, discardedAt: iso(row.discard.discardedAt) },
   tagIds: [...row.tagIds], // ADR-0091 §4: the ticket's own tags and, apart, its company's
   companyTagIds: [...row.companyTagIds],
+  ...(customFields === undefined ? {} : { customFields: customFieldValuesToWire(customFields) }), // ADR-0118 §10: the columns asked for
 });
 
 /**
@@ -236,6 +237,8 @@ export class TicketsController {
         ...(query.breached === undefined ? {} : { breached: query.breached === 'true' }),
         ...(query.slaAtRisk === undefined ? {} : { slaAtRisk: query.slaAtRisk === 'true' }),
         ...(query.syncRole === undefined ? {} : { syncRole: query.syncRole }),
+        ...(query.customField === undefined ? {} : { customFields: query.customField }), // ADR-0118 §10: checked against the product's catalog
+        ...(query.customFieldColumn === undefined ? {} : { customFieldColumns: query.customFieldColumn }),
         ...(query.limit === undefined ? {} : { limit: query.limit }),
         ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
       }),
@@ -276,6 +279,8 @@ export class TicketsController {
         ...(body.breached === undefined ? {} : { breached: body.breached }),
         ...(body.slaAtRisk === undefined ? {} : { slaAtRisk: body.slaAtRisk }),
         ...(body.syncRole === undefined ? {} : { syncRole: body.syncRole }),
+        ...(body.customField === undefined ? {} : { customFields: body.customField }), // ADR-0118 §10
+        ...(body.customFieldColumn === undefined ? {} : { customFieldColumns: body.customFieldColumn }),
         ...(body.pageSize === undefined ? {} : { limit: body.pageSize }),
         ...(body.cursor === undefined ? {} : { cursor: body.cursor }),
       }),
@@ -321,6 +326,7 @@ export class TicketsController {
         ...(query.breached === undefined ? {} : { breached: query.breached === 'true' }),
         ...(query.slaAtRisk === undefined ? {} : { slaAtRisk: query.slaAtRisk === 'true' }),
         ...(query.syncRole === undefined ? {} : { syncRole: query.syncRole }),
+        ...(query.customField === undefined ? {} : { customFields: query.customField }), // ADR-0118 §10
       }),
     ) as TicketStatusCounts;
   }

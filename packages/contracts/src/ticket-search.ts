@@ -44,6 +44,8 @@ export const searchTicketsRequestSchema = z
     breached: z.boolean().optional(),
     slaAtRisk: z.boolean().optional(),
     syncRole: list.syncRole,
+    customField: list.customField, // ADR-0118 §10: the same clauses as the list, as an array
+    customFieldColumn: list.customFieldColumn,
     cursor: z.string().min(1).max(200).optional(),
     pageSize: z.number().int().min(1).max(MAX_SEARCH_PAGE_SIZE).optional(),
   })

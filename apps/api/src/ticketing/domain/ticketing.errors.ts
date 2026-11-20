@@ -323,8 +323,19 @@ export class TicketDiscardNotAllowedError extends DomainError {
 /** What an agent asked of the ticket list that cannot be answered: a field that is not what it says (a filter, the size of a page, the cursor). The message names the field only. */
 export class InvalidTicketQueryError extends DomainError {
   readonly code = 'INVALID_TICKET_QUERY';
-  constructor(readonly field: 'limit' | 'cursor' | 'productId' | 'ownerTeamId' | 'statusCategory' | 'statusId' | 'statusIds' | 'assignee' | 'sort' | 'number' | 'zendeskNumber' | 'priority' | 'source' | 'topicId' | 'topicScope' | 'companyId' | 'contactId' | 'tagId' | 'companyTagId') {
+  constructor(readonly field: 'limit' | 'cursor' | 'productId' | 'ownerTeamId' | 'statusCategory' | 'statusId' | 'statusIds' | 'assignee' | 'sort' | 'number' | 'zendeskNumber' | 'priority' | 'source' | 'topicId' | 'topicScope' | 'companyId' | 'contactId' | 'tagId' | 'companyTagId' | 'customField' | 'customFieldColumn') {
     super(`Invalid ticket query: ${field}`, { problemField: { field } });
+  }
+}
+
+/**
+ * ADR-0118 §10, Q9: a filter by custom field value is within ONE product: the field ids and their types are of that product's catalog, so without `productId` there
+ * is no catalog to check the clauses against, and the query is refused rather than answered empty. It names `productId`, the parameter to add.
+ */
+export class CustomFieldFilterNeedsProductError extends DomainError {
+  readonly code = 'CUSTOM_FIELD_FILTER_NEEDS_PRODUCT';
+  constructor() {
+    super('A custom field filter needs a product', { problemField: { field: 'productId' } });
   }
 }
 

@@ -6,7 +6,7 @@ import type { Clock } from '../../shared/kernel/clock.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { InvalidSearchTextError, InvalidTicketQueryError } from '../domain/ticketing.errors.js';
-import type { TicketListNotAllowedError } from '../domain/ticketing.errors.js';
+import type { CustomFieldFilterNeedsProductError, TicketListNotAllowedError } from '../domain/ticketing.errors.js';
 import { engineOf } from './get-ticket-search-engine.js';
 import type { TicketListItem } from './list-tickets.js';
 import { isSearchable, worstSearchIndexStatus } from './ports/search-index-catalog.js';
@@ -81,7 +81,7 @@ export interface TicketSearchPage {
   readonly truncated: boolean;
 }
 
-export type SearchTicketsError = TicketListNotAllowedError | InvalidTicketQueryError | InvalidSearchTextError;
+export type SearchTicketsError = TicketListNotAllowedError | InvalidTicketQueryError | CustomFieldFilterNeedsProductError | InvalidSearchTextError;
 
 export interface SearchTicketsDeps {
   readonly reader: TicketListReader;

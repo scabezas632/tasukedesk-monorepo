@@ -242,6 +242,7 @@ import {
   InvalidSearchTextError,
   SearchEngineUnavailableError,
   InvalidTicketQueryError,
+  CustomFieldFilterNeedsProductError,
   MessageNotFoundError,
   MessageNotSplittableError,
   SplitNotAllowedError,
@@ -573,6 +574,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CustomerCompanyLinkNotAllowedError, 403, 'Customer company link not allowed'],
   [LinkedCompanyNotFoundError, 404, 'Company to link not found'],
   [InvalidTicketQueryError, 422, 'Invalid ticket query'],
+  [CustomFieldFilterNeedsProductError, 422, 'Custom field filter needs a product'], // ADR-0118 §10: names `productId`
   // ADR-0082 §5: a search text out of its bounds; the problem names `q`, never the text.
   [InvalidSearchTextError, 422, 'Invalid search text'],
   // ADR-0082 §2: Atlas Search chosen on a MongoDB without it (Community): a state of the installation the request conflicts with.

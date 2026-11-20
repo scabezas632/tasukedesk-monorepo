@@ -8246,7 +8246,7 @@ export const getTicketsListUrl = (params?: TicketsListParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-    const explodeParameters = ["ownerTeamId","statusCategory","assignee","priority","source","topicId","tagId","companyTagId"];
+    const explodeParameters = ["ownerTeamId","statusCategory","assignee","priority","source","topicId","tagId","companyTagId","customField","customFieldColumn"];
 
     if (Array.isArray(value) && explodeParameters.includes(key)) {
       value.forEach((v) => {
@@ -8352,7 +8352,7 @@ export const getTicketsStatusCountsUrl = (params: TicketsStatusCountsParams,) =>
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-    const explodeParameters = ["ownerTeamId","statusCategory","assignee","priority","source","topicId","tagId","companyTagId"];
+    const explodeParameters = ["ownerTeamId","statusCategory","assignee","priority","source","topicId","tagId","companyTagId","customField"];
 
     if (Array.isArray(value) && explodeParameters.includes(key)) {
       value.forEach((v) => {

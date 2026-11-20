@@ -111,7 +111,7 @@ const copyOf = <T>(value: T): T => (Array.isArray(value) ? ([...value] as T) : v
  * not migrated: phase 2 took MANUAL fields only, so a missing `fill` is MANUAL; a missing `type` stays absent, because the value cannot tell a TEXT from a DATE and
  * the catalog (where a field's type never changes and a field is never deleted) answers it for whoever needs it; it never had a trust.
  */
-const customFieldsOf = (docs: readonly CustomFieldValueDoc[]): TicketCustomFieldValue[] =>
+export const customFieldsOf = (docs: readonly CustomFieldValueDoc[]): TicketCustomFieldValue[] =>
   docs.map((d) => ({
     fieldId: fromBinary(d.fieldId),
     key: d.key,
