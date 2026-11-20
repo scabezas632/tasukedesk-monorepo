@@ -10,8 +10,8 @@ import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { BounceCode, DeliveryStatus, Message, RejectedAttachmentReason, ReplyFailureReason } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { SystemContext } from '../domain/system-context.js';
-import { customerVisibleCustomFields, customFieldValuesAfter } from '../domain/ticket-custom-fields.js';
-import type { TicketCustomFieldValue } from '../domain/ticket-custom-fields.js';
+import { customerEditableCustomFields, customerVisibleCustomFields, customFieldValuesAfter } from '../domain/ticket-custom-fields.js';
+import type { CustomerEditableCustomField, TicketCustomFieldValue } from '../domain/ticket-custom-fields.js';
 import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
 import { customerSubjectOf, importedSourceOf } from '../domain/ticket.js';
 import type { ImportedSource, Ticket, TicketSnapshot } from '../domain/ticket.js';
@@ -86,6 +86,8 @@ export interface CustomerTicketView {
   readonly messages: ReadonlyArray<{ readonly id: string; readonly author: 'CUSTOMER' | 'SUPPORT'; readonly body: string; readonly createdAt: Date; readonly attachments: readonly AttachmentView[] }>;
   /** ADR-0118 §10: the values of the active fields visible to the customer and not hidden for the ticket's topic; optional so that a view built by hand has none. */
   readonly customFields?: readonly TicketCustomFieldValue[];
+  /** ADR-0118 §10: those same fields with how they are shown and whether they may be left empty, empty ones included: what the customer may edit. */
+  readonly editableCustomFields?: readonly CustomerEditableCustomField[];
 }
 
 /**
@@ -288,7 +290,7 @@ export class GetTicket {
       subject: customerSubjectOf(snapshot),
       statusCategory,
       ...(statusCategory === StatusCategory.SOLVED && snapshot.solvedAt !== null ? { solvedAt: snapshot.solvedAt } : {}),
-      customFields: await this.customerFieldsOf(snapshot.productId, snapshot.topicId, snapshot.customFields),
+      ...(await this.customerFieldsOf(snapshot.productId, snapshot.topicId, snapshot.customFields)),
       messages: thread.map((message) => {
         const { id, author, createdAt, body, bodyFormat } = message.toSnapshot();
         // ADR-0087 §8: `body` is the plain text (a markdown reply's derived one) for a client that does not draw markdown; a markdown reply also carries its
@@ -307,13 +309,17 @@ export class GetTicket {
   }
 
   /**
-   * ADR-0118 §10: what the customer reads of the ticket's custom field values: the ones of active fields visible to them and not hidden for the topic (the rules
-   * read the stored values), which are the ones they may edit. None without the form, and no question to it for a ticket without values.
+   * ADR-0118 §10: what the customer reads of the ticket's custom fields: the values of active fields visible to them and not hidden for the topic (the rules read the
+   * stored values), and those fields, empty ones included, with how they are shown: the ones they may edit. Nothing without the form.
    */
-  private async customerFieldsOf(productId: string, topicId: string | null, values: readonly TicketCustomFieldValue[]): Promise<TicketCustomFieldValue[]> {
-    if (values.length === 0 || this.forms === undefined) return [];
+  private async customerFieldsOf(
+    productId: string,
+    topicId: string | null,
+    values: readonly TicketCustomFieldValue[],
+  ): Promise<{ customFields: TicketCustomFieldValue[]; editableCustomFields: CustomerEditableCustomField[] }> {
+    if (this.forms === undefined) return { customFields: [], editableCustomFields: [] };
     const form = await this.forms.formOf({ productId, topicId, values: customFieldValuesAfter(values, {}) });
-    return customerVisibleCustomFields(values, form);
+    return { customFields: customerVisibleCustomFields(values, form), editableCustomFields: customerEditableCustomFields(form) };
   }
 
   /** ADR-0087 §8, for the view only, like `readOnly`: the products context failing to answer never takes the ticket down. The default language then, logged with the ticket id. */

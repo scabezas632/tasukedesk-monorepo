@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { problemDetailsSchema } from './problem-details.js';
 import { MAX_MARKDOWN_MESSAGE_BODY, MESSAGE_BODY_FORMATS } from './message-markdown.js';
-import { MAX_ACTIVE_CUSTOM_FIELDS } from './custom-fields.js';
+import { customFieldTypeSchema, MAX_ACTIVE_CUSTOM_FIELDS } from './custom-fields.js';
 import { bounceCodeSchema, importedExternalNumberSchema, importSystemSchema, ticketCustomFieldScalarSchema } from './ticketing-events.js';
 
 const id = z.uuid();
@@ -112,6 +112,23 @@ export const ticketCustomFieldValueSchema = z
   .object({ fieldId: id, key: z.string(), value: ticketCustomFieldScalarSchema, label: z.string().optional() })
   .meta({ id: 'TicketCustomFieldValue' });
 export type TicketCustomFieldValue = z.infer<typeof ticketCustomFieldValueSchema>;
+
+/**
+ * ADR-0118 §10: a field the customer may edit on their ticket, empty or not: how it is shown (label, help, type, the options of a SELECT) and whether it may be left
+ * empty. Never whether it is shared with integrations.
+ */
+export const customerEditableCustomFieldSchema = z
+  .object({
+    fieldId: id,
+    key: z.string(),
+    label: z.string(),
+    help: z.string().nullable(),
+    type: customFieldTypeSchema,
+    options: z.array(z.object({ value: z.string(), label: z.string() })),
+    required: z.boolean(),
+  })
+  .meta({ id: 'CustomerEditableCustomField' });
+export type CustomerEditableCustomField = z.infer<typeof customerEditableCustomFieldSchema>;
 
 /**
  * `PUT /v1/tickets/{id}/custom-fields` (an agent with a role in the product) and `PUT /v1/me/tickets/{id}/custom-fields` (the customer, only the fields visible to
@@ -381,6 +398,12 @@ export const customerTicketViewSchema = z
      * clients built before keep reading the view; the API always sends it.
      */
     customFields: z.array(ticketCustomFieldValueSchema).optional(),
+    /**
+     * ADR-0118 §10: the fields the customer may edit (`PUT /v1/me/tickets/{id}/custom-fields`), in catalog order, empty ones included: the same fields `customFields`
+     * holds values of. Whether the ticket takes edits now is the status's: not while SOLVED or CLOSED (409 `CUSTOM_FIELDS_NOT_EDITABLE`). Optional in the contract so
+     * that clients built before keep reading the view; the API always sends it.
+     */
+    editableCustomFields: z.array(customerEditableCustomFieldSchema).optional(),
   })
   .meta({ id: 'CustomerTicketView' });
 export type CustomerTicketView = z.infer<typeof customerTicketViewSchema>;

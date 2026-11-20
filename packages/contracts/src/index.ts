@@ -336,6 +336,7 @@ export {
   ticketCustomFieldsSchema,
   customFieldErrorSchema,
   customFieldsProblemSchema,
+  customerEditableCustomFieldSchema,
 } from './tickets.js';
 export { copiedMessageLinkSchema, ticketLinkSchema, ticketOriginLinkSchema } from './tickets.js';
 export type { CopiedMessageLink, TicketLink, TicketOriginLink } from './tickets.js';
@@ -389,6 +390,7 @@ export type {
   TicketCustomFields,
   CustomFieldError,
   CustomFieldsProblem,
+  CustomerEditableCustomField,
 } from './tickets.js';
 export { publicTenantSchema } from './tenancy.js';
 export type { PublicTenant } from './tenancy.js';

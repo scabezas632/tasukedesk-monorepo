@@ -118,6 +118,24 @@ describe('ticket custom fields through the app: POST /v1/tickets, PUT /v1/ticket
     await w.as(w.http.put(`/v1/me/tickets/${ticketId}/custom-fields`), w.agent(w.ada)).send({ values: {} }).expect(401); // the customers' route
   });
 
+  // ADR-0118 §10: the customer's view says which fields they may edit and how, empty ones included, so the widget labels and edits them; never an agents' field.
+  it("tells the customer the fields they may edit, empty ones included, and never one for agents only or hidden for the topic", async () => {
+    const { incident, project, platform } = await form();
+    const ticketId = (await open(await w.customer(), { topicId: incident, customFields: { project: 'Las Condes' } }).expect(201)).body.id as string;
+    await editAsAgent(ticketId, w.agent(w.ada), { note: SECRET_INTERNAL }).expect(200);
+    const view = ticketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}`), await w.customer()).expect(200)).body);
+    expect(view.viewer).toBe('CONTACT');
+    if (view.viewer !== 'CONTACT') return;
+    expect(view.editableCustomFields).toEqual([
+      { fieldId: project, key: 'project', label: 'Obra', help: null, type: 'TEXT', options: [], required: true },
+      { fieldId: platform, key: 'platform', label: 'Plataforma', help: null, type: 'SELECT', options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }], required: false },
+    ]);
+    expect(JSON.stringify(view)).not.toContain('Nota');
+    expect(JSON.stringify(view)).not.toContain(SECRET_INTERNAL);
+    const agentView = ticketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body);
+    expect(Object.keys(agentView)).not.toContain('editableCustomFields');
+  });
+
   it('refuses the customer while the ticket is discarded, without saying why, and another customer\'s ticket is not found', async () => {
     const { incident } = await form();
     const ticketId = (await open(await w.customer(), { topicId: incident, customFields: { project: 'Las Condes' } }).expect(201)).body.id as string;

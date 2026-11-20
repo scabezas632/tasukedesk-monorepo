@@ -28,10 +28,22 @@ export type CustomFieldValueProblem = 'TYPE' | 'EMPTY' | 'TOO_LONG' | 'MULTILINE
 /** What the products context said of a value given for a field: the value as the ticket keeps it (trimmed, a SELECT with its label), or why it does not fit. */
 export type CheckedCustomFieldValue = { readonly ok: true; readonly value: TicketCustomFieldScalar; readonly label?: string } | { readonly ok: false; readonly problem: CustomFieldValueProblem };
 
+/** What a person is shown of a field to fill it in (ADR-0118 §10): its label, help, type and, for a SELECT, its options. Never whether it is shared with integrations. */
+export type CustomFieldDefinitionType = 'TEXT' | 'NUMBER' | 'DATE' | 'CHECKBOX' | 'SELECT';
+
+export interface CustomFieldDefinition {
+  readonly label: string;
+  readonly help: string | null;
+  readonly type: CustomFieldDefinitionType;
+  readonly options: readonly { readonly value: string; readonly label: string }[];
+}
+
 /** One field of the product's catalog as the form of a ticket sees it, in catalog order. */
 export interface CustomFieldFormEntry {
   readonly fieldId: string;
   readonly key: string;
+  /** How the field is shown; absent from a form built without it (a fake that only decides what a ticket keeps). */
+  readonly definition?: CustomFieldDefinition;
   /** The rule for the ticket's topic with the given values (conditions included); `null` for a field no form shows: archived, or a fill this phase does not take. */
   readonly rule: CustomFieldFormRule | null;
   readonly visibleToCustomer: boolean;
@@ -178,6 +190,25 @@ export function customFieldChangesBetween(before: readonly TicketCustomFieldValu
  * What the customer reads of a ticket's values (§10): those of ACTIVE fields visible to the customer and not hidden for the ticket's topic, the ones they may edit.
  * A field the catalog no longer knows, an archived one, an internal one and a hidden one stay for the agents only.
  */
+/** A field the customer may edit on their ticket, with how it is shown and whether it may be left empty (ADR-0118 §10). */
+export interface CustomerEditableCustomField extends CustomFieldDefinition {
+  readonly fieldId: string;
+  readonly key: string;
+  readonly required: boolean;
+}
+
+/**
+ * ADR-0118 §10: the fields the customer may edit on their ticket, in catalog order, empty ones included: the active ones visible to them and not hidden for the
+ * topic (with the stored values the form was asked with), the same set whose values they read. A field the form gives no definition of is left out.
+ */
+export function customerEditableCustomFields(form: CustomFieldForm): CustomerEditableCustomField[] {
+  return form.fields.flatMap((entry) => {
+    if (!isAvailable(entry, CustomFieldEditor.CUSTOMER) || entry.definition === undefined) return [];
+    const { label, help, type, options } = entry.definition;
+    return [{ fieldId: entry.fieldId, key: entry.key, label, help, type, options: options.map((o) => ({ value: o.value, label: o.label })), required: entry.rule === 'REQUIRED' }];
+  });
+}
+
 export function customerVisibleCustomFields(values: readonly TicketCustomFieldValue[], form: CustomFieldForm): TicketCustomFieldValue[] {
   return copyCustomFieldValues(
     values.filter((v) => {

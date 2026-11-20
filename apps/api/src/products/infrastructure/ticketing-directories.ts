@@ -147,7 +147,7 @@ export class ProductsWidgetOriginDirectory implements WidgetOriginDirectory {
 
 /**
  * ADR-0118 §3-§5: the form of a ticket from a product's catalog and its topics, with the resolver the widget runs: every field in form order, with its rule for the
- * topic and the values (conditions included), `null` for an archived field or a fill phase 2 does not take; whether the customer sees it; and, for each key of
+ * topic and the values (conditions included), `null` for an archived field or a fill phase 2 does not take; how it is shown; whether the customer sees it; and, for each key of
  * `values` that names a field, the check of its value (`checkCustomFieldValue`). Pure, so the in-memory fakes answer exactly what the store-backed directory does.
  */
 export function customFieldFormOf(fields: readonly CustomFieldDefinitionSnapshot[], topics: readonly FormTopic[], query: Pick<CustomFieldFormQuery, 'topicId' | 'values'>): CustomFieldForm {
@@ -155,7 +155,8 @@ export function customFieldFormOf(fields: readonly CustomFieldDefinitionSnapshot
   return {
     fields: fields.map((field): CustomFieldFormEntry => {
       const given = Object.hasOwn(query.values, field.key) ? query.values[field.key] : undefined;
-      const entry = { fieldId: field.id, key: field.key, rule: field.archived || field.fill !== CustomFieldFill.MANUAL ? null : (rules.get(field.id) ?? null), visibleToCustomer: field.visibleToCustomer };
+      const definition = { label: field.label, help: field.help, type: field.type, options: field.options.map((o) => ({ value: o.value, label: o.label })) };
+      const entry = { fieldId: field.id, key: field.key, definition, rule: field.archived || field.fill !== CustomFieldFill.MANUAL ? null : (rules.get(field.id) ?? null), visibleToCustomer: field.visibleToCustomer };
       if (given === undefined || given === null) return entry;
       const checked = checkCustomFieldValue(field, given);
       return {

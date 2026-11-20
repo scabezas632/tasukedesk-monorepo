@@ -5307,6 +5307,68 @@
         ],
         "type": "object"
       },
+      "CustomerEditableCustomField": {
+        "additionalProperties": false,
+        "properties": {
+          "fieldId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "help": {
+            "nullable": true,
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "value",
+                "label"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "type": {
+            "enum": [
+              "TEXT",
+              "NUMBER",
+              "DATE",
+              "CHECKBOX",
+              "SELECT"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "fieldId",
+          "key",
+          "label",
+          "help",
+          "type",
+          "options",
+          "required"
+        ],
+        "type": "object"
+      },
       "CustomerForm": {
         "additionalProperties": false,
         "properties": {
@@ -5665,6 +5727,12 @@
           "customFields": {
             "items": {
               "$ref": "#/components/schemas/TicketCustomFieldValue"
+            },
+            "type": "array"
+          },
+          "editableCustomFields": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerEditableCustomField"
             },
             "type": "array"
           },
