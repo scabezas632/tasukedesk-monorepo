@@ -4,7 +4,8 @@ import { checkCustomFieldValue, resolveCustomFieldForm } from '../custom-field-f
 import type { FormField, FormTopic } from '../custom-field-form.js';
 
 /**
- * The vectors live in the contracts package so the widget evaluates the very same cases (ADR-0118 §5: "the widget and the API evaluate the same").
+ * The vectors live in the contracts package so the browser's resolver (`packages/sdk/src/custom-field-form.ts`, which the widget and the admin preview use) is tested
+ * against the very same cases (ADR-0118 §5: "the widget and the API evaluate the same").
  * Read as JSON, not imported: they are data, not code of the contracts package.
  */
 interface Vectors {

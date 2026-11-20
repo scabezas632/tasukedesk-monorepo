@@ -1,7 +1,7 @@
 # ADR-0118: Campos personalizados, formulario y contexto del ticket
 
 - Estado: Aceptada (2026-11-19)
-- Implementación: Parcial (fase 1, contexto del sistema, completa; faltan las fases 2 y 3: catálogo de campos, reglas por tema, condiciones, página «Formulario», opciones y contexto del producto)
+- Implementación: Parcial (fases 1 y 2 completas: contexto del sistema; catálogo de campos `MANUAL`, reglas por tema, condiciones, valores del ticket, formulario y edición en el widget, página «Formulario» y sección «Campos» del panel. Falta la fase 3: campos `SUGGESTED` y opciones `HOST` (§7), campos `CONTEXT` del producto y el bloque «Contexto» de la página (§8, §9), filtros y columna de la bandeja (§10, §14), automatizaciones y analítica (§13), mover de producto (§11), `MULTI_SELECT` y el envío de valores a integraciones con `sharedWithIntegrations` (§12))
 - Decisiones del dueño del producto: 2026-11-19.
   - Pidió campos personalizados en el ticket y en el formulario del widget, obligatorios u ocultos según el tema, y
     guardar la página desde donde se abrió el ticket.
@@ -389,6 +389,30 @@ cliente:
 - Los tickets de correo pueden quedar con campos obligatorios vacíos, y el panel tiene que mostrarlo.
 - Los importadores ([ADR-0078](0078-importador-de-tickets-desde-zendesk.md)) podrán mapear los campos personalizados de
   Zendesk a este catálogo más adelante.
+
+## Notas de implementación
+
+- §10: el formulario del cliente se lee con `GET /v1/me/form`: los campos `MANUAL` activos del producto y las reglas de sus
+  temas activos, para que el widget lo resuelva en el navegador. En un widget de grupo (ADR-0116) el widget nombra el alias
+  elegido, `GET /v1/me/form?aliasId=…`, porque ADR-0116 §9 nunca expone el producto: la API resuelve el producto del alias
+  y comprueba que el alias es del grupo y que el grupo lo ofrece. Sin alias responde 422 `CUSTOMER_FORM_REQUIRES_ALIAS`, y
+  con uno que no se ofrece (o desde el widget de un producto), 422 `ALIAS_NOT_AVAILABLE`.
+- §3: los errores por campo no van en `errors[]`, reservado a la validación de la petición, sino en el miembro de
+  extensión `customFieldErrors: [{ key, reason }]` de los 422 `CUSTOM_FIELD_NOT_AVAILABLE` y `CUSTOM_FIELD_INVALID`.
+  `reason` es un código fijo (`TYPE`, `EMPTY`, `TOO_LONG`, `MULTILINE`, `INVALID_DATE`, `NOT_AN_OPTION`, `REQUIRED`,
+  `NOT_AVAILABLE`), nunca el valor.
+- §3, §10: los valores de un ticket nuevo se guardan al abrirlo, sin un `TicketCustomFieldsChanged` (y `TicketOpened` no
+  los nombra); ese evento lo registran las ediciones. El agente edita con `PUT /v1/tickets/{id}/custom-fields` (también en `SOLVED`; 409
+  `TICKET_NOT_MODIFIABLE` en un `CLOSED` o descartado) y el cliente con `PUT /v1/me/tickets/{id}/custom-fields` (409
+  `CUSTOM_FIELDS_NOT_EDITABLE` en `SOLVED`, `CLOSED` o descartado, sin decir cuál). Un campo oculto o archivado no se edita:
+  su valor se conserva. Un campo que pasó a ser obligatorio no se exige al editar otros.
+- §10: el aviso al asignado es el tipo de aviso personal `CUSTOMER_FIELDS_CHANGED`, con el ticket y sin los valores ni los
+  nombres de los campos.
+- §5: el resolvedor del formulario del navegador vive en `@tasuke/sdk` (`custom-field-form.ts`); lo usan el widget y la
+  vista previa de la página «Formulario». Se prueba con los mismos vectores que el resolvedor de la API
+  (`packages/contracts/src/fixtures/custom-field-form-vectors.json`).
+- §12: en esta fase ningún valor llega a una integración, tenga o no `sharedWithIntegrations`; la página ofrece la opción,
+  apagada por defecto.
 
 ## Preguntas abiertas
 

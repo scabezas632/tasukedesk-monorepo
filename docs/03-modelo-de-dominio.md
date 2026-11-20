@@ -15,6 +15,7 @@
 | Respuesta común | ticketing | `CommonReply`: un texto enviado como una respuesta por ticket a un grupo de tickets, con un solo «Deshacer» (ADR-0076) |
 | Dependencia (solicitud interna) | ticketing | `TicketDependency`: un ticket de origen espera a un ticket de otro producto que abrió una solicitud interna, con bloqueo débil al resolver ([ADR-0110](adr/0110-solicitudes-internas-a-otro-producto.md)) |
 | Contacto / Empresa | contacts | Solicitante y su empresa |
+| Catálogo de campos | products | `CustomFieldCatalog`: los campos personalizados de un producto, un documento por producto con control de versión; las reglas por tema viven en el `TopicTree` ([ADR-0118](adr/0118-campos-personalizados-del-ticket.md)) |
 | Grupo de productos | products | `ProductGroup`: varios productos de la organización detrás de un solo widget, con su propia identidad de cliente, su apariencia y sus alias ordenados ([ADR-0116](adr/0116-grupos-de-productos-en-el-widget.md)) |
 | Respuesta rápida | canned-responses | Texto con campos permitidos y adjuntos opcionales que el agente inserta en un compositor, sin enviar nada. Siempre de un producto, con alcance de producto, de equipo o personal; filtrable por tema ([ADR-0080](adr/0080-respuestas-rapidas-por-producto.md)) |
 | Regla de automatización | automations | Evento o tiempo → condición → acción |
@@ -38,6 +39,7 @@ Un **aviso personal** (`AgentNotification`, colección `agent_notifications`) le
 | `REPLY_BOUNCED` | el autor de la respuesta y el agente asignado al ticket, sin duplicados; si el ticket no tiene asignado, el autor y los miembros con rol `SUPERVISOR` o superior de su mesa de ayuda (`ownerTeamId`) | `ticketing.reply-bounced` ([ADR-0061](adr/0061-rebotes-del-correo-saliente.md) §7): rebotó una respuesta por correo. Una demora no avisa |
 | `INTERNAL_REQUEST_REPLIED` | el interlocutor de la solicitud: el asignado actual del ticket de origen o, si no tiene, quien la abrió | `ticketing.reply-delivered` de una respuesta del otro producto en el ticket dependiente ([ADR-0110](adr/0110-solicitudes-internas-a-otro-producto.md) §5). Apunta al ticket de origen |
 | `INTERNAL_REQUEST_RESOLVED` | los mismos que `INTERNAL_REQUEST_REPLIED` | `ticketing.ticket-dependency-resolved` (ADR-0110 §3). Apunta al ticket de origen |
+| `CUSTOMER_FIELDS_CHANGED` | el agente asignado al ticket, si hay uno | `TicketCustomFieldsChanged` con el contacto como actor ([ADR-0118](adr/0118-campos-personalizados-del-ticket.md) §10): el cliente editó campos de su ticket. Sin los valores ni los nombres de los campos |
 
 La regla «quién se entera de qué» es una sola, `NotificationPolicy` (aplicación), para el panel y para un futuro notificador de Slack.
 Un aviso guarda ids, el número del ticket, el producto, el tipo, el reloj de un aviso de SLA (`slaClock`: `FIRST_RESPONSE` o
@@ -61,7 +63,7 @@ Campos principales: `id`, `number`, `productId` (vacío = ticket en triage), `ow
 (vacío = ticket en triage), `assigneeId`, `statusId`, `statusCategory` (copia de la categoría de `statusId`: la categoría de un
 estado es fija, así que la del ticket cambia solo cuando el ticket pasa a otro estado, y la transición actualiza ambos a la vez), `workflowVersion`, `priority`, `topicId` (opcional), `source`,
 `contactSnapshot` (nombre, correo, empresa al momento de crear), `slackThreadTs` (lo guarda el adaptador de Slack en `slack_threads`, uno por ticket y canal, no el ticket: el núcleo no sabe de Slack, ADR-0037),
-`statusChangedAt` (instante del último cambio de estado; un ticket guardado sin él lo toma de `createdAt`), `solvedAt` (ADR-0107: instante en que entró por última vez en un estado de categoría `SOLVED`; un cambio dentro de `SOLVED` lo conserva y salir de `SOLVED` lo deja en `null`), `firstResponseAt`, `lastMessageAt`, `messageCount`, `origin`, `subject` y `excerpt` (ADR-0039: asunto opcional y extracto del primer mensaje del cliente; datos personales bajo `pii`, que el anonimizador vacía), `groupId`, `aliasId` y `aliasLabel` (ADR-0116 §8: el grupo de productos y el alias por los que entró, ver «Grupo de productos»), `version`. Un ticket descartado guarda además, en `discard`, el motivo, el
+`statusChangedAt` (instante del último cambio de estado; un ticket guardado sin él lo toma de `createdAt`), `solvedAt` (ADR-0107: instante en que entró por última vez en un estado de categoría `SOLVED`; un cambio dentro de `SOLVED` lo conserva y salir de `SOLVED` lo deja en `null`), `firstResponseAt`, `lastMessageAt`, `messageCount`, `origin`, `subject` y `excerpt` (ADR-0039: asunto opcional y extracto del primer mensaje del cliente; datos personales bajo `pii`, que el anonimizador vacía), `groupId`, `aliasId` y `aliasLabel` (ADR-0116 §8: el grupo de productos y el alias por los que entró, ver «Grupo de productos»), `customFields` (ADR-0118 §3: los valores de sus campos personalizados, ver «Campos personalizados»), `version`. Un ticket descartado guarda además, en `discard`, el motivo, el
 instante y el lugar que tenía (`statusId`, `statusCategory`, `workflowVersion`), que es lo que necesita restaurarlo. `origin` (ADR-0035)
 es `null` salvo en un ticket que nació de otro: `{ kind: FOLLOW_UP, ticketId }` (el seguimiento de un `CLOSED`) o
 `{ kind: SPLIT, ticketId, messageId }` (un mensaje dividido de un hilo), `{ kind: MOVE, ticketId }` (el ticket de origen de
@@ -200,6 +202,36 @@ de la implementación.
 **Estados archivados.** Se hizo lo que ADR-0027 define: las transiciones hacia un estado archivado no están disponibles y un
 ticket en un estado archivado conserva su categoría y sale por las aristas de su versión. Queda abierto cómo se migran los tickets
 de un estado archivado (ADR-0027 lo deja por definir; tampoco existe el consumidor de `products.status-archived`).
+
+### Campos personalizados (ADR-0118)
+
+[ADR-0118](adr/0118-campos-personalizados-del-ticket.md) deja que cada producto pida datos propios de su negocio. Fases 1 y 2
+construidas; la fase 3 (modos sugerido y de contexto, filtros, automatizaciones, analítica, mover de producto y
+`MULTI_SELECT`) está pendiente.
+
+- **Catálogo** (`CustomFieldCatalog`, contexto `products`, un documento por producto con control de versión). Cada campo
+  (`CustomFieldDefinition`) tiene `key` (estable, única entre activos y archivados), `label`, `help` opcional, `type`
+  (`TEXT`, `NUMBER`, `DATE`, `CHECKBOX` o `SELECT` con opciones estáticas, hasta 100), `fill` (en esta fase solo
+  `MANUAL`), `defaultRule`, `visibleToCustomer`, `sharedWithIntegrations` y una condición opcional. La `key`, el `type` y el
+  `fill` no cambian. Un campo no se borra: se archiva. Hasta 20 campos activos por producto. Lo administra el
+  `PRODUCT_ADMIN`; lo lee cualquier agente con un rol en el producto.
+- **Regla por tema**: `HIDDEN` (oculto), `OPTIONAL` (opcional) o `REQUIRED` (obligatorio). Cada tema del `TopicTree` puede
+  fijarla para un campo; vale la del tema más cercano que la fija subiendo hacia la raíz y, si ninguno, la `defaultRule`
+  (también para un ticket sin tema). Archivar un campo descarta sus reglas.
+- **Condición**: «si el campo A vale X (o uno de X, Y), este campo pasa a `OPTIONAL` o `REQUIRED`». Solo sube la regla; A
+  es un `SELECT` o un `CHECKBOX` y tiene que estar visible; hasta dos niveles y sin ciclos.
+- **Valores del ticket** (`customFields`): `{ fieldId, key, value, label? }`, sin vacíos; `label` es la instantánea del
+  nombre de la opción de un `SELECT`. `OpenTicket` los valida contra el formulario del tema (422
+  `CUSTOM_FIELD_NOT_AVAILABLE` o `CUSTOM_FIELD_INVALID`, con `customFieldErrors: [{ key, reason }]`) y exige los
+  obligatorios; un ticket de correo se abre sin ellos. Pasar a `SOLVED` no los exige. Los valores que un cambio de tema o de
+  condición oculta se conservan.
+- **Edición**: el agente con un rol en el producto (`ChangeTicketCustomFields`, salvo en un `CLOSED` o descartado) y el
+  cliente (`ChangeMyTicketCustomFields`), solo los campos con `visibleToCustomer` que no están ocultos para el tema,
+  mientras el ticket no esté en `SOLVED` o `CLOSED` ni descartado. Cada edición es `TicketCustomFieldsChanged` (actor,
+  valor anterior y nuevo), en la historia del ticket; los valores de un ticket nuevo se guardan al abrirlo, sin ese evento (`TicketOpened` no los nombra). Los valores nunca se registran en logs ni llegan a una integración en esta fase (regla de oro 7).
+- **Panel**: la página «Formulario» de la configuración del producto administra campos, reglas y condiciones, con la
+  vista previa del widget; la pantalla «Temas» muestra las reglas solo lectura. El detalle del ticket tiene la sección
+  «Campos», con el aviso «Faltan campos obligatorios» y, plegados, los valores que «No aplican a este tema».
 
 ### Identificadores (ADR-0018)
 
@@ -761,6 +793,17 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Estado / categoría de estado | `Status` / `StatusCategory` |
 | Categoría (tema) de ticket | `Topic` (`topicId`; árbol de hasta tres niveles, ADR-0042) |
 | Etiqueta (del catálogo del producto; del ticket; de la empresa, por producto) | `Tag` (`TagCatalog`; `Ticket.tagIds`, `ChangeTicketTags`; `company_tags`, `SetCompanyTags`; campo de lectura `companyTagIds`, [ADR-0091](adr/0091-etiquetas-de-tickets-y-empresas.md)) |
+| Campo personalizado (definición) | `CustomFieldDefinition` (`key`, `label`, `type`, `fill`, `defaultRule`, `visibleToCustomer`, `sharedWithIntegrations`; [ADR-0118](adr/0118-campos-personalizados-del-ticket.md)) |
+| Catálogo de campos | `CustomFieldCatalog` (uno por producto; `AddCustomField`, `ChangeCustomField`, `ReorderCustomFields`, `ArchiveCustomField`, `RestoreCustomField`) |
+| Tipo de campo | `type` (`TEXT`, `NUMBER`, `DATE`, `CHECKBOX`, `SELECT`; `MULTI_SELECT` en la fase 3) |
+| Modo de llenado (manual / sugerido / de contexto) | `fill` (`MANUAL` / `SUGGESTED` / `CONTEXT`; solo `MANUAL` construido) |
+| Oculto / Opcional / Obligatorio | `HIDDEN` / `OPTIONAL` / `REQUIRED` (regla de un campo) |
+| Regla por defecto (de un campo) | `CustomFieldDefinition.defaultRule` |
+| Regla por tema (propia, heredada, por defecto) | field rule de un nodo del `TopicTree` (`SetTopicFieldRule`; `ruleSource`: `TOPIC`, `INHERITED`, `DEFAULT`); «Volver a heredar» es `ClearTopicFieldRule` |
+| Condición (entre campos) | `CustomFieldCondition` (campo que decide, valores y regla a la que sube; `raisedByCondition` en el formulario resuelto) |
+| Formulario (del cliente; la página «Formulario») | customer form (`GET /v1/me/form`, `resolveCustomFieldForm`); página `/product/form` del panel |
+| Valores de los campos (del ticket) | `Ticket.customFields` (`{ fieldId, key, value, label? }`; `ChangeTicketCustomFields` del agente, `ChangeMyTicketCustomFields` del cliente; evento `ticketing.ticket-custom-fields-changed`) |
+| Contexto del sistema (página de origen, datos técnicos) | `Ticket.systemContext` (ADR-0118 §8) |
 | Prioridad | `priority` (`LOW`, `NORMAL`, `HIGH`, `URGENT`) |
 | Transición | `Transition` |
 | Flujo | `Workflow` |
