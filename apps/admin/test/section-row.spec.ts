@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
 import { message } from './support/messages';
+import { SECTIONS } from '../app/utils/navigation';
 import { productSection, sectionNav } from './support/rail';
 import { seedWorkspace, signIn } from './support/seed';
 
@@ -57,7 +58,7 @@ test.describe('the row of a section', () => {
     await expect(scopeName(page)).toHaveText(product);
 
     const links = sectionNav(page).getByRole('link');
-    await expect(links).toHaveCount(6);
+    await expect(links, 'the pages of Tickets, in the order of SECTIONS').toHaveText(['statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'automations'].map((entry) => message(`shell.product.${entry}`)));
     const nameBox = await name.boundingBox();
     const scopeBox = await scopeName(page).boundingBox();
     const titleBox = await title(page).boundingBox();
@@ -147,27 +148,42 @@ test.describe('the row of a section', () => {
     });
   }
 
-  for (const width of [1024, 768] as const) {
-    test(`the longest section fits at ${width.toString()} px, and wraps with no sideways scroll when it does not`, async ({ page }) => {
+  // At 1440 the Tickets row, the longest section, takes one line; at 1024 and 768 it may take two (DESIGN.md, Sections and sub-navigation). At every width it stays inside the
+  // viewport, and a row that grows past it wraps again, with no sideways scroll.
+  for (const [width, oneLine] of [[1440, true], [1024, false], [768, false]] as const) {
+    test(`the longest section ${oneLine ? 'fits on one line' : 'stays inside the viewport'} at ${width.toString()} px, and wraps with no sideways scroll when it does not fit`, async ({ page }) => {
       await page.setViewportSize({ width, height: 700 });
       await adminWorkspace(page);
       await page.goto('/product/statuses');
       await expect(title(page)).toBeVisible();
-      expect(await sideways(page)).toBeLessThanOrEqual(0);
+      const links = sectionNav(page).getByRole('link');
+      await expect(links).toHaveCount(SECTIONS.product.find((section) => section.id === 'tickets')?.entries.length ?? 0);
+      const inside = async (): Promise<void> => {
+        expect(await sideways(page), 'no sideways scroll').toBeLessThanOrEqual(0);
+        const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
+        for (const box of await links.evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().toJSON() as DOMRect))) {
+          expect(box.left, 'a link starts inside the viewport').toBeGreaterThanOrEqual(0);
+          expect(box.right, 'a link ends inside the viewport').toBeLessThanOrEqual(clientWidth);
+        }
+        // What it reserves at the top follows its height.
+        await expect.poll(() => page.evaluate(() => {
+          const height = document.querySelector('[data-part="section-row"]')?.getBoundingClientRect().height ?? 0;
+          const reserved = [...getComputedStyle(document.documentElement).scrollPaddingTop.matchAll(/[\d.]+(?=px)/g)].reduce((sum, [px]) => sum + Number(px), 0);
+          return reserved - height;
+        }), 'the room reserved at the top covers the row').toBeGreaterThanOrEqual(0);
+      };
+      await inside();
       const before = (await row(page).boundingBox())?.height ?? 0;
-      expect(before, 'one row').toBeLessThan(60);
+      console.log(`MEASURE ${width} ${before}`);
+      if (oneLine) {
+        expect(before, 'one row').toBeLessThan(60);
+        const tops = await links.evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().top));
+        expect(new Set(tops).size, 'every link on one line').toBe(1);
+      }
 
       await sectionNav(page).locator('[data-part="section-name"]').evaluate((element) => { element.textContent = 'Una sección con un nombre tan largo que no cabe en la misma fila que sus páginas'; });
       await expect.poll(async () => (await row(page).boundingBox())?.height ?? 0, 'it wraps').toBeGreaterThan(before);
-      expect(await sideways(page)).toBeLessThanOrEqual(0);
-      const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
-      for (const box of await sectionNav(page).getByRole('link').evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().right))) expect(box).toBeLessThanOrEqual(clientWidth);
-      // What it reserves at the top follows its height.
-      await expect.poll(() => page.evaluate(() => {
-        const height = document.querySelector('[data-part="section-row"]')?.getBoundingClientRect().height ?? 0;
-        const reserved = [...getComputedStyle(document.documentElement).scrollPaddingTop.matchAll(/[\d.]+(?=px)/g)].reduce((sum, [px]) => sum + Number(px), 0);
-        return reserved - height;
-      })).toBeGreaterThanOrEqual(0);
+      await inside();
     });
   }
 
@@ -185,7 +201,8 @@ test.describe('the row of a section', () => {
       await page.keyboard.press('Shift+Tab');
       await expect(sectionNav(page).getByRole('link').last()).toBeFocused();
       await page.keyboard.press('Shift+Tab');
-      await expect(sectionNav(page).getByRole('link').nth(4)).toBeFocused();
+      const links = sectionNav(page).getByRole('link');
+      await expect(links.nth((await links.count()) - 2), 'the link before the last').toBeFocused();
       expect(await page.evaluate(() => window.scrollY), 'the row sits inside the room it reserves, which must not move the page').toBe(300);
     });
   }
