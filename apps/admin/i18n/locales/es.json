@@ -2034,7 +2034,14 @@
       "tagArchived": "Etiqueta archivada.",
       "tagRestored": "Etiqueta restaurada.",
       "companyTagsChanged": "Etiquetas de la empresa actualizadas.",
-      "topicDeleted": "Tema eliminado."
+      "topicDeleted": "Tema eliminado.",
+      "customFieldAdded": "Campo agregado.",
+      "customFieldChanged": "Campo guardado.",
+      "customFieldsReordered": "Orden de los campos guardado.",
+      "customFieldArchived": "Campo archivado.",
+      "customFieldRestored": "Campo restaurado.",
+      "fieldRuleSet": "Regla del tema guardada.",
+      "fieldRuleCleared": "El campo vuelve a heredar su regla."
     },
     "roles": {
       "AGENT": "Agente",

@@ -2034,7 +2034,14 @@
       "tagArchived": "Tag archived.",
       "tagRestored": "Tag restored.",
       "companyTagsChanged": "Company tags updated.",
-      "topicDeleted": "Topic deleted."
+      "topicDeleted": "Topic deleted.",
+      "customFieldAdded": "Field added.",
+      "customFieldChanged": "Field saved.",
+      "customFieldsReordered": "Field order saved.",
+      "customFieldArchived": "Field archived.",
+      "customFieldRestored": "Field restored.",
+      "fieldRuleSet": "Topic rule saved.",
+      "fieldRuleCleared": "The field inherits its rule again."
     },
     "roles": {
       "AGENT": "Agent",

@@ -1,8 +1,8 @@
 import type { IdentityRequest } from './product-config';
 import type { ConfigureReplySettingsRequest, ConfigureSatisfactionSurveyRequest, UpdateTimeInStatusReportSettingsRequest } from '@tasuke/sdk';
 import type { ProviderRequest } from './identity-providers';
-import type { MailboxMode, RemoveAgentAvatarRequestReason, StatusCategory, TagColor, WidgetAppearanceBreaksProductsProblemProductsItem, WidgetContrastViolation } from '@tasuke/sdk';
-import { problemCode, problemContrastBreaks, problemContrastViolations, problemReason } from './problem';
+import type { AddCustomFieldRequest, ChangeCustomFieldRequest, MailboxMode, RemoveAgentAvatarRequestReason, SetTopicFieldRuleRequestRule, StatusCategory, TagColor, WidgetAppearanceBreaksProductsProblemProductsItem, WidgetContrastViolation } from '@tasuke/sdk';
+import { problemCode, problemContrastBreaks, problemContrastViolations, problemDependentFieldId, problemField, problemReason } from './problem';
 
 /** Everything a product administrator can change on the configuration screens. Each one is a request to the BFF and a sentence that says it worked. */
 export type ConfigAction =
@@ -71,7 +71,15 @@ export type ConfigAction =
   | { readonly kind: 'satisfactionSurvey.configure'; readonly productId: string; readonly body: ConfigureSatisfactionSurveyRequest }
   | { readonly kind: 'mailbox.register'; readonly address: string; readonly aliases: readonly string[]; readonly productId: string | null; readonly plusAddressing: boolean; readonly mode: MailboxMode }
   | { readonly kind: 'mailbox.update'; readonly mailboxId: string; readonly aliases: readonly string[]; readonly plusAddressing: boolean; readonly mode: MailboxMode }
-  | { readonly kind: 'mailbox.disconnect'; readonly mailboxId: string };
+  | { readonly kind: 'mailbox.disconnect'; readonly mailboxId: string }
+  // ADR-0118 §2, §4, §9: the custom field catalog of a product («Formulario») and the rule each topic fixes for a field.
+  | { readonly kind: 'customField.add'; readonly productId: string; readonly field: AddCustomFieldRequest }
+  | { readonly kind: 'customField.change'; readonly productId: string; readonly fieldId: string; readonly field: ChangeCustomFieldRequest }
+  | { readonly kind: 'customField.reorder'; readonly productId: string; readonly fieldIds: readonly string[] }
+  | { readonly kind: 'customField.archive'; readonly productId: string; readonly fieldId: string }
+  | { readonly kind: 'customField.restore'; readonly productId: string; readonly fieldId: string }
+  | { readonly kind: 'fieldRule.set'; readonly productId: string; readonly topicId: string; readonly fieldId: string; readonly rule: SetTopicFieldRuleRequestRule }
+  | { readonly kind: 'fieldRule.clear'; readonly productId: string; readonly topicId: string; readonly fieldId: string };
 
 export interface ConfigRequest {
   readonly method: 'POST' | 'PUT' | 'DELETE';
@@ -216,6 +224,20 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'PUT', url: `/api/products/${id(action.productId)}/reply-settings`, body: { ...action.settings }, successKey: 'config.toast.repliesConfigured' };
     case 'identity.configure':
       return { method: 'PUT', url: `/api/products/${id(action.productId)}/customer-identity`, body: identityBody(action), successKey: 'config.toast.identityConfigured' };
+    case 'customField.add':
+      return { method: 'POST', url: `/api/products/${id(action.productId)}/custom-fields`, body: action.field, successKey: 'config.toast.customFieldAdded' };
+    case 'customField.change':
+      return { method: 'PUT', url: `/api/products/${id(action.productId)}/custom-fields/${id(action.fieldId)}`, body: action.field, successKey: 'config.toast.customFieldChanged' };
+    case 'customField.reorder':
+      return { method: 'PUT', url: `/api/products/${id(action.productId)}/custom-fields/order`, body: { fieldIds: [...action.fieldIds] }, successKey: 'config.toast.customFieldsReordered' };
+    case 'customField.archive':
+      return { method: 'POST', url: `/api/products/${id(action.productId)}/custom-fields/${id(action.fieldId)}/archive`, successKey: 'config.toast.customFieldArchived' };
+    case 'customField.restore':
+      return { method: 'POST', url: `/api/products/${id(action.productId)}/custom-fields/${id(action.fieldId)}/restore`, successKey: 'config.toast.customFieldRestored' };
+    case 'fieldRule.set':
+      return { method: 'PUT', url: `/api/products/${id(action.productId)}/topics/${id(action.topicId)}/field-rules/${id(action.fieldId)}`, body: { rule: action.rule }, successKey: 'config.toast.fieldRuleSet' };
+    case 'fieldRule.clear':
+      return { method: 'DELETE', url: `/api/products/${id(action.productId)}/topics/${id(action.topicId)}/field-rules/${id(action.fieldId)}`, successKey: 'config.toast.fieldRuleCleared' };
     case 'productGroup.rename':
       return { method: 'PUT', url: `/api/product-groups/${id(action.groupId)}/name`, body: { name: action.name }, successKey: 'platform.toast.productGroupRenamed' };
     case 'productGroup.delete':
@@ -263,6 +285,10 @@ export type ConfigOutcome =
       readonly ok: false;
       readonly code: string;
       readonly reason?: string;
+      /** ADR-0118 §2: the input a refused custom field is about (`INVALID_CUSTOM_FIELD_DATA` only, so other refusals keep their plain code). */
+      readonly field?: string;
+      /** ADR-0118 §5: the field whose condition a field controls, when that keeps it from being archived (`CUSTOM_FIELD_CONTROLS_OTHERS`). */
+      readonly dependentFieldId?: string;
       readonly violations?: readonly WidgetContrastViolation[];
       readonly products?: readonly WidgetAppearanceBreaksProductsProblemProductsItem[];
     };
@@ -287,10 +313,15 @@ export async function runConfigAction(action: ConfigAction, { api, refresh, noti
     const reason = problemReason(error);
     const violations = problemContrastViolations(error);
     const products = problemContrastBreaks(error);
+    const code = problemCode(error);
+    const field = code === 'INVALID_CUSTOM_FIELD_DATA' ? problemField(error) : undefined;
+    const dependentFieldId = problemDependentFieldId(error);
     return {
       ok: false,
-      code: problemCode(error),
+      code,
       ...(reason === undefined ? {} : { reason }),
+      ...(field === undefined ? {} : { field }),
+      ...(dependentFieldId === undefined ? {} : { dependentFieldId }),
       ...(violations === undefined ? {} : { violations }),
       ...(products === undefined ? {} : { products }),
     };

@@ -57,6 +57,14 @@ export function problemField(error: unknown): string | undefined {
   return typeof field === 'string' && FIELD.test(field) ? field : undefined;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** ADR-0118 §5: the field a `CUSTOM_FIELD_CONTROLS_OTHERS` refusal names (the one whose condition the field controls), when it is an id; `undefined` otherwise. */
+export function problemDependentFieldId(error: unknown): string | undefined {
+  const dependent = problemMember(error, 'dependentFieldId');
+  return typeof dependent === 'string' && UUID.test(dependent) ? dependent : undefined;
+}
+
 const CONTRAST_FIELD = /^colors\.(light|dark)\.(ink|accentInk|accent|headerInk|edge)$/;
 const HEX_COLOR = /^#[0-9a-f]{6}$/;
 
