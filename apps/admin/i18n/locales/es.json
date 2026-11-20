@@ -354,7 +354,14 @@
     "TOPIC_HAS_TICKETS": "Hay tickets con ese tema: no se puede eliminar. Archívalo para dejar de ofrecerlo.",
     "TOPIC_HAS_CHILDREN": "Ese tema tiene subtemas: elimínalos o muévelos antes.",
     "PRODUCT_HAS_TICKETS": "El producto tiene tickets o derivaciones: no se puede eliminar. Puede quedar desactivado.",
-    "PRODUCT_ACTIVE": "El producto está activo: hay que desactivarlo antes de eliminarlo."
+    "PRODUCT_ACTIVE": "El producto está activo: hay que desactivarlo antes de eliminarlo.",
+    "CUSTOM_FIELD_NOT_FOUND": "Este campo ya no existe. Vuelve a cargar la página.",
+    "INVALID_CUSTOM_FIELD_DATA": "Algún dato del campo no es válido. Revisa lo marcado.",
+    "CUSTOM_FIELD_KEY_TAKEN": "Ya hay un campo con esa clave en el producto, activo o archivado. Elige otra.",
+    "CUSTOM_FIELD_LIMIT_REACHED": "El producto ya tiene el máximo de campos activos. Archiva uno para agregar o restaurar otro.",
+    "CUSTOM_FIELD_CONDITION_INVALID": "La condición del campo no es válida.",
+    "CUSTOM_FIELD_ARCHIVED": "El campo está archivado: restáuralo para cambiarlo.",
+    "CUSTOM_FIELD_CONTROLS_OTHERS": "Otro campo depende de este por su condición. Quita esa condición antes de archivarlo."
   },
   "errorPage": {
     "notFound": {
@@ -3355,6 +3362,78 @@
       "previewName": "Tu producto",
       "breaks": {
         "pair": "{pair} en el tema {theme}"
+      }
+    },
+    "formFields": {
+      "addTitle": "Nuevo campo",
+      "editTitle": "Editar «{name}»",
+      "label": "Nombre",
+      "labelHint": "Lo ven el cliente y el agente. Hasta 60 caracteres.",
+      "key": "Clave",
+      "keyHint": "Identifica el campo en la API y en el producto: letras sin tilde, números y guion bajo, empezando con una letra. No cambia después de crear el campo.",
+      "fixed": "Clave {key} · {type}. La clave y el tipo no cambian.",
+      "type": "Tipo",
+      "help": "Ayuda (opcional)",
+      "helpHint": "Una frase que el cliente ve bajo el campo. Hasta 200 caracteres.",
+      "options": {
+        "title": "Opciones",
+        "hint": "El cliente elige una. El nombre es lo que ve; el valor es lo que guarda el ticket y conviene no cambiarlo.",
+        "label": "Nombre de la opción {number}",
+        "value": "Valor de la opción {number}",
+        "remove": "Quitar",
+        "removeOf": "Quitar la opción {number}",
+        "add": "Agregar opción"
+      },
+      "defaultRule": "Regla por defecto",
+      "defaultRuleHint": "Vale para los temas que no fijan otra.",
+      "visibleToCustomer": "El cliente lo ve y puede editarlo en su ticket",
+      "sharedWithIntegrations": "Puede aparecer en Slack, Linear y avisos internos",
+      "noPersonalData": "Ningún campo es lugar para el correo, el teléfono o un documento de identidad del cliente.",
+      "types": {
+        "TEXT": {
+          "name": "Texto",
+          "sentence": "El cliente escribe una línea de texto."
+        },
+        "NUMBER": {
+          "name": "Número",
+          "sentence": "El cliente escribe un número."
+        },
+        "DATE": {
+          "name": "Fecha",
+          "sentence": "El cliente elige una fecha."
+        },
+        "CHECKBOX": {
+          "name": "Casilla",
+          "sentence": "El cliente marca una casilla: sí o no."
+        },
+        "SELECT": {
+          "name": "Lista de opciones",
+          "sentence": "El cliente elige una de las opciones fijas que se definen aquí."
+        }
+      },
+      "rules": {
+        "HIDDEN": {
+          "name": "Oculto",
+          "sentence": "No aparece; el cliente no lo ve."
+        },
+        "OPTIONAL": {
+          "name": "Opcional",
+          "sentence": "Aparece; el cliente puede dejarlo vacío."
+        },
+        "REQUIRED": {
+          "name": "Obligatorio",
+          "sentence": "Aparece; el cliente no puede enviar sin completarlo."
+        }
+      },
+      "problems": {
+        "EMPTY": "Completa este dato.",
+        "TOO_LONG": "Es demasiado largo.",
+        "KEY_FORMAT": "Usa letras sin tilde, números o guion bajo, empezando con una letra (hasta 40).",
+        "OPTIONS_EMPTY": "Una lista necesita al menos una opción.",
+        "TOO_MANY_OPTIONS": "Una lista tiene hasta 100 opciones.",
+        "OPTION_VALUE_FORMAT": "Usa letras sin tilde, números, guion o guion bajo (hasta 60).",
+        "OPTION_VALUE_DUPLICATE": "Otra opción ya tiene este valor.",
+        "INVALID": "Revisa este dato."
       }
     }
   },

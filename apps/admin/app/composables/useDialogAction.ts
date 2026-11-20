@@ -13,17 +13,27 @@ export function useDialogAction(submit: SubmitAction) {
   const error = ref<string>();
   /** The fixed reason of the last refusal, when the API named one. */
   const reason = ref<string>();
+  /** ADR-0118: the input a refused custom field names, and the field that depends on one that cannot be archived. */
+  const field = ref<string>();
+  const dependentFieldId = ref<string>();
+  const forget = (): void => {
+    error.value = undefined;
+    reason.value = undefined;
+    field.value = undefined;
+    dependentFieldId.value = undefined;
+  };
 
   async function run(action: ConfigAction): Promise<boolean> {
     if (busy.value) return false;
     busy.value = true;
-    error.value = undefined;
-    reason.value = undefined;
+    forget();
     try {
       const outcome = await submit(action);
       if (!outcome.ok) {
         error.value = outcome.code;
         reason.value = outcome.reason;
+        field.value = outcome.field;
+        dependentFieldId.value = outcome.dependentFieldId;
       }
       return outcome.ok;
     } catch (failure) {
@@ -39,10 +49,9 @@ export function useDialogAction(submit: SubmitAction) {
     busy,
     error,
     reason,
+    field,
+    dependentFieldId,
     run,
-    reset: (): void => {
-      error.value = undefined;
-      reason.value = undefined;
-    },
+    reset: forget,
   };
 }

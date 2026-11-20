@@ -354,7 +354,14 @@
     "TOPIC_HAS_TICKETS": "Some tickets have that topic: it cannot be deleted. Archive it to stop offering it.",
     "TOPIC_HAS_CHILDREN": "That topic has subtopics: delete or move them first.",
     "PRODUCT_HAS_TICKETS": "The product has tickets or escalations: it cannot be deleted. It can stay deactivated.",
-    "PRODUCT_ACTIVE": "The product is active: deactivate it before deleting it."
+    "PRODUCT_ACTIVE": "The product is active: deactivate it before deleting it.",
+    "CUSTOM_FIELD_NOT_FOUND": "This field no longer exists. Reload the page.",
+    "INVALID_CUSTOM_FIELD_DATA": "Some data of the field is not valid. Check what is marked.",
+    "CUSTOM_FIELD_KEY_TAKEN": "The product already has a field with that key, active or archived. Choose another.",
+    "CUSTOM_FIELD_LIMIT_REACHED": "The product already has the most active fields it can. Archive one to add or restore another.",
+    "CUSTOM_FIELD_CONDITION_INVALID": "The field's condition is not valid.",
+    "CUSTOM_FIELD_ARCHIVED": "The field is archived: restore it to change it.",
+    "CUSTOM_FIELD_CONTROLS_OTHERS": "Another field depends on this one through its condition. Remove that condition before archiving it."
   },
   "errorPage": {
     "notFound": {
@@ -3355,6 +3362,78 @@
       "previewName": "Your product",
       "breaks": {
         "pair": "{pair} in the {theme} theme"
+      }
+    },
+    "formFields": {
+      "addTitle": "New field",
+      "editTitle": "Edit «{name}»",
+      "label": "Name",
+      "labelHint": "The customer and the agent see it. Up to 60 characters.",
+      "key": "Key",
+      "keyHint": "Identifies the field in the API and in the product: letters without accents, digits and underscore, starting with a letter. It does not change after the field is created.",
+      "fixed": "Key {key} · {type}. The key and the type do not change.",
+      "type": "Type",
+      "help": "Help (optional)",
+      "helpHint": "A sentence the customer sees under the field. Up to 200 characters.",
+      "options": {
+        "title": "Options",
+        "hint": "The customer chooses one. The name is what they see; the value is what the ticket keeps, best left unchanged.",
+        "label": "Name of option {number}",
+        "value": "Value of option {number}",
+        "remove": "Remove",
+        "removeOf": "Remove option {number}",
+        "add": "Add option"
+      },
+      "defaultRule": "Default rule",
+      "defaultRuleHint": "It applies to the topics that set no other.",
+      "visibleToCustomer": "The customer sees it and can edit it on their ticket",
+      "sharedWithIntegrations": "It may appear in Slack, Linear and internal notices",
+      "noPersonalData": "No field is a place for the customer's e-mail, phone or identity document.",
+      "types": {
+        "TEXT": {
+          "name": "Text",
+          "sentence": "The customer writes one line of text."
+        },
+        "NUMBER": {
+          "name": "Number",
+          "sentence": "The customer writes a number."
+        },
+        "DATE": {
+          "name": "Date",
+          "sentence": "The customer picks a date."
+        },
+        "CHECKBOX": {
+          "name": "Checkbox",
+          "sentence": "The customer ticks a box: yes or no."
+        },
+        "SELECT": {
+          "name": "List of options",
+          "sentence": "The customer picks one of the fixed options set here."
+        }
+      },
+      "rules": {
+        "HIDDEN": {
+          "name": "Hidden",
+          "sentence": "It does not appear; the customer does not see it."
+        },
+        "OPTIONAL": {
+          "name": "Optional",
+          "sentence": "It appears; the customer may leave it empty."
+        },
+        "REQUIRED": {
+          "name": "Required",
+          "sentence": "It appears; the customer cannot send without filling it."
+        }
+      },
+      "problems": {
+        "EMPTY": "Fill this in.",
+        "TOO_LONG": "It is too long.",
+        "KEY_FORMAT": "Use letters without accents, digits or underscore, starting with a letter (up to 40).",
+        "OPTIONS_EMPTY": "A list needs at least one option.",
+        "TOO_MANY_OPTIONS": "A list has up to 100 options.",
+        "OPTION_VALUE_FORMAT": "Use letters without accents, digits, hyphen or underscore (up to 60).",
+        "OPTION_VALUE_DUPLICATE": "Another option already has this value.",
+        "INVALID": "Check this."
       }
     }
   },

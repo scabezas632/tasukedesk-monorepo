@@ -74,4 +74,21 @@ describe('the state of a dialog that sends an action', () => {
     expect(await dialog.run(action)).toBe(false);
     expect(dialog.error.value).toBe('API_UNREACHABLE');
   });
+
+  // ADR-0118 §2, §5: a refused custom field names the input it is about, or the field that depends on it; the next run and a reset forget both.
+  it('keeps the input and the dependent field a refusal names until the next run', async () => {
+    const submit = vi
+      .fn<(a: ConfigAction) => Promise<ConfigOutcome>>()
+      .mockResolvedValueOnce({ ok: false, code: 'INVALID_CUSTOM_FIELD_DATA', field: 'options' })
+      .mockResolvedValueOnce({ ok: false, code: 'CUSTOM_FIELD_CONTROLS_OTHERS', dependentFieldId: 'f2' });
+    const dialog = useDialogAction(submit);
+    await dialog.run(action);
+    expect(dialog.field.value).toBe('options');
+    expect(dialog.dependentFieldId.value).toBeUndefined();
+    await dialog.run(action);
+    expect(dialog.field.value).toBeUndefined();
+    expect(dialog.dependentFieldId.value).toBe('f2');
+    dialog.reset();
+    expect(dialog.dependentFieldId.value).toBeUndefined();
+  });
 });
