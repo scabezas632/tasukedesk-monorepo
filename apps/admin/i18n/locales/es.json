@@ -1561,7 +1561,19 @@
       "tag": "Etiqueta del ticket",
       "tagAll": "Etiqueta",
       "companyTag": "Etiqueta de la empresa",
-      "companyTagAll": "Etiqueta de empresa"
+      "companyTagAll": "Etiqueta de empresa",
+      "field": "Campo personalizado",
+      "fieldAll": "Campo",
+      "fieldAny": "Cualquiera",
+      "fieldValue": "Valor de {field}",
+      "fieldFrom": "Desde",
+      "fieldTo": "Hasta",
+      "fieldFromLabel": "{field} desde",
+      "fieldToLabel": "{field} hasta",
+      "fieldChipFrom": "desde {value}",
+      "fieldChipTo": "hasta {value}",
+      "columns": "Columnas",
+      "columnsAll": "Columnas"
     },
     "table": {
       "label": "Tickets",

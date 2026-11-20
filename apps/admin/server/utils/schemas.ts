@@ -18,6 +18,9 @@ export const DISCARD_REASONS = ['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const;
 /** A filter of the list that takes several values: the parameter repeated (`?priority=HIGH&priority=URGENT`), one value read as a list of one. The API bounds how many. */
 const oneOrMany = <T extends z.ZodType>(value: T) => z.preprocess((raw: unknown): unknown[] => (Array.isArray(raw) ? (raw as unknown[]) : [raw]), z.array(value).min(1));
 
+/** ADR-0118 §10: one clause by custom field value, `<fieldId>:<op>:<value>`; the API checks the operator against the field's type. */
+const customFieldClause = z.string().regex(new RegExp(`^${UUID.source.slice(1, -1)}:(is|includes|gte|lte):.{1,100}$`));
+
 /** `GET /api/tickets`: the filters, sort and cursor of `GET /v1/tickets`. `discarded=false` is the default, so only `true` is a filter. */
 export const ticketListQuery = z
   .object({
@@ -44,6 +47,9 @@ export const ticketListQuery = z
     discarded: z.literal('true').optional(),
     /** ADR-0058 §4: «Vencidos». */
     breached: z.literal('true').optional(),
+    /** ADR-0118 §10: the clauses by custom field value, and the fields whose values the rows carry for the columns. */
+    customField: oneOrMany(customFieldClause).optional(),
+    customFieldColumn: oneOrMany(uuid).optional(),
     limit: z.coerce.number().int().min(1).max(100).optional(),
     cursor: z.string().min(1).max(200).optional(),
   })
@@ -58,7 +64,7 @@ const STATUS_ID_LIST = new RegExp(`^${UUID.source.slice(1, -1)}(,${UUID.source.s
  * comma-joined list of ids.
  */
 export const ticketStatusCountsQuery = ticketListQuery
-  .omit({ statusId: true, sort: true, limit: true, cursor: true })
+  .omit({ statusId: true, sort: true, limit: true, cursor: true, customFieldColumn: true })
   .extend({ productId: uuid, statusIds: z.string().regex(STATUS_ID_LIST).optional() })
   .strict();
 
@@ -305,6 +311,8 @@ export const ticketSearchBody = z
     discarded: z.boolean().optional(),
     breached: z.boolean().optional(),
     slaAtRisk: z.boolean().optional(),
+    customField: manyOf(customFieldClause).optional(),
+    customFieldColumn: manyOf(uuid).optional(),
     cursor: z.string().min(1).max(200).optional(),
     pageSize: z.number().int().min(1).max(50).optional(),
   })

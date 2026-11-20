@@ -39,6 +39,8 @@ import { createTicketSelection, selectedOf, selectionProducts } from '../../util
 import { createWorkflowVersions, workflowVersionUrl } from '../../utils/workflow-versions';
 import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams, searchBody } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
+import { keptForCatalog } from '../../utils/inbox-custom-fields';
+import { useCustomFieldCatalog } from '../../composables/useCustomFieldCatalog';
 import { plannerDate } from '../../utils/format';
 import { problemCode } from '../../utils/problem';
 
@@ -57,7 +59,19 @@ const cache = useTicketCache();
 const phone = useMediaQuery('(max-width: 47.99rem)'); // the sort is in the head of the page, except on a phone where it folds into the Filters sheet
 const wide = useMediaQuery('(min-width: 80rem)'); // the detail sits beside the list from here on; below it replaces the list
 
-const filters = computed(() => filtersFromRoute(route.query, view.value));
+/**
+ * ADR-0118 §10: the custom field catalog of the product, for the filter by field value and the columns. The address may name fields this product lacks (a link from
+ * another product, a field archived since): once the catalog is read they are left out (`keptForCatalog`) and the address is cleaned, so the API is never asked for them.
+ * A list whose address names a custom field waits for the catalog (or its failure, which keeps the address as it is).
+ */
+const { catalog: fieldCatalog, status: fieldCatalogStatus } = useCustomFieldCatalog(productId);
+const catalogFields = computed(() => fieldCatalog.value?.fields ?? []);
+const catalogSettled = computed(() => fieldCatalog.value !== undefined || fieldCatalogStatus.value === 'error');
+const askedFilters = computed(() => filtersFromRoute(route.query, view.value));
+const namesFields = computed(() => (askedFilters.value.customFields?.length ?? 0) > 0 || (askedFilters.value.columns?.length ?? 0) > 0);
+const filters = computed(() => (fieldCatalog.value === undefined ? askedFilters.value : keptForCatalog(askedFilters.value, catalogFields.value)));
+/** The fields shown as columns, in the order chosen. */
+const fieldColumns = computed(() => (filters.value.columns ?? []).flatMap((id) => catalogFields.value.filter((field) => field.id === id)));
 /**
  * ADR-0082 §5: the text search on, if any. It lives here only: never in the address, the history, the browser's storage or a log, so it is gone after a reload. It lists
  * through `POST /api/tickets/search` with the filters of the address.
@@ -105,6 +119,13 @@ watch(
   },
   { immediate: true },
 );
+watch(
+  [askedFilters, filters],
+  ([asked, kept]) => {
+    if (fieldCatalog.value !== undefined && JSON.stringify(asked) !== JSON.stringify(kept)) void router.replace({ path: route.path, query: queryOf(kept) });
+  },
+  { immediate: true },
+);
 /** ADR-0042: the active topics in the order of their tree, each named by its whole path, for the filter (which can bring the subtopics of one that has some). */
 const topicChoices = computed(() => lookup.value.topicChoices().map((choice) => ({ id: choice.id, name: choice.path.join(t('common.pathSeparator')), hasChildren: choice.hasChildren })));
 const selectedId = computed(() => (typeof route.params.id === 'string' ? route.params.id : undefined));
@@ -139,7 +160,8 @@ watch([productId, view], () => (searchText.value = undefined));
  * A new list (or board) whenever the product, the view, any filter or the layout changes; the old one is dropped with whatever it was still fetching. The board waits for the
  * directory, whose statuses are its columns.
  */
-const requestKey = computed(() => JSON.stringify([productId.value, view.value, filters.value, layout.value, layout.value === 'kanban' && directoryReady.value, searchText.value ?? null]));
+const fieldsWaiting = computed(() => namesFields.value && !catalogSettled.value);
+const requestKey = computed(() => JSON.stringify([productId.value, view.value, filters.value, layout.value, layout.value === 'kanban' && directoryReady.value, searchText.value ?? null, fieldsWaiting.value]));
 watch(
   requestKey,
   () => {
@@ -152,7 +174,7 @@ watch(
     moves.value = undefined;
     searchNotice.value = undefined;
     assignments.value = undefined;
-    if (product === undefined || current === undefined) return;
+    if (product === undefined || current === undefined || fieldsWaiting.value) return;
     if (layout.value === 'kanban') {
       if (!directoryReady.value) return;
       board.value = createKanbanBoard<TicketListItem>({
@@ -472,6 +494,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         :customer-name="customerName"
         :with-sort="phone"
         :search-text="searchText"
+        :custom-fields="catalogFields"
         @update:filters="setFilters"
         @search="(text) => (searchText = text)"
       />
@@ -645,6 +668,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
             :selection="selection"
             :announcement="bulkAnnouncement"
             :density="preferences.inboxDensity"
+            :field-columns="fieldColumns"
             @toggle-priority-sort="togglePrioritySort"
           />
           <div

@@ -78,6 +78,8 @@ beforeEach(() => {
       agent,
       me: { status: meStatus },
     }),
+    // ADR-0118 §10: the custom field catalog of the product (none here), read through `useCustomFieldCatalog`.
+    useAsyncData: () => ({ data: ref(null), status: ref('success'), error: ref(undefined), refresh: vi.fn() }),
     useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: ref(true), error: ref(undefined), refresh: vi.fn() }),
   });
 });

@@ -363,3 +363,48 @@ test.describe('the inbox', () => {
     await expect(rows.nth(2).locator('[data-part="number"]')).toHaveText(fresh.number); // urgent, normal, the new normal, low
   });
 });
+
+// ADR-0118 §10, Q9: the filter by custom field value (a field, then its value by type) and a column per chosen field, kept in the address.
+test.describe('the custom fields in the inbox', () => {
+  test('filters by the value of a field and shows the chosen field as a column', async ({ page }) => {
+    const world = await seedWorkspace();
+    await world.asAgent.customFieldsAdd(world.productId, { key: 'platform', label: 'Plataforma', type: 'SELECT', options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }] });
+    await world.asAgent.customFieldsAdd(world.productId, { key: 'seats', label: 'Puestos', type: 'NUMBER' });
+    const app = await world.openTicket({ body: 'La aplicación se cierra al abrir el informe' });
+    const web = await world.openTicket({ body: 'El panel web no carga los reportes' });
+    await world.asAgent.ticketsChangeCustomFields(app.id, { values: { platform: 'app', seats: 40 } });
+    await world.asAgent.ticketsChangeCustomFields(web.id, { values: { platform: 'web', seats: 5 } });
+    await signIn(page, world.agent);
+    await expect(row(page, web.number)).toBeVisible();
+
+    await test.step('a SELECT «is» one option', async () => {
+      await page.locator('#filter-field').selectOption({ label: 'Plataforma' });
+      await page.locator('#filter-field-value').selectOption({ label: 'App móvil' });
+      await expect(row(page, app.number)).toBeVisible();
+      await expect(row(page, web.number)).toHaveCount(0);
+      await expect(page.locator('[data-part="chip"]').filter({ hasText: 'Plataforma: App móvil' })).toBeVisible();
+      await expect(page).toHaveURL(/field=/);
+    });
+
+    await test.step('a NUMBER range, every clause applies', async () => {
+      await page.locator('#filter-field').selectOption({ label: 'Puestos' });
+      await page.locator('#filter-field-to').fill('10');
+      await page.locator('#filter-field-to').press('Enter');
+      await expect(page.locator('[data-part="chip"]').filter({ hasText: 'Puestos' })).toBeVisible();
+      await expect(row(page, app.number)).toHaveCount(0);
+      await page.locator('[data-part="chip"]').filter({ hasText: 'Plataforma: App móvil' }).getByRole('button').click();
+      await expect(row(page, web.number)).toBeVisible();
+    });
+
+    await test.step('a column per chosen field, kept when the filters are cleared', async () => {
+      const columns = page.locator('#filter-columns');
+      await columns.locator('[data-part="multi-select-trigger"]').click();
+      await columns.getByRole('group').getByLabel('Plataforma', { exact: true }).check();
+      await page.keyboard.press('Escape');
+      await page.locator('[data-part="clear"]').click();
+      await expect(page.getByRole('columnheader', { name: 'Plataforma' })).toBeVisible();
+      await expect(row(page, app.number).locator('[data-part="field-value"]')).toHaveText('App móvil');
+      await expect(row(page, web.number).locator('[data-part="field-value"]')).toHaveText('Web');
+    });
+  });
+});

@@ -1561,7 +1561,19 @@
       "tag": "Ticket tag",
       "tagAll": "Tag",
       "companyTag": "Company tag",
-      "companyTagAll": "Company tag"
+      "companyTagAll": "Company tag",
+      "field": "Custom field",
+      "fieldAll": "Field",
+      "fieldAny": "Any",
+      "fieldValue": "Value of {field}",
+      "fieldFrom": "From",
+      "fieldTo": "To",
+      "fieldFromLabel": "{field} from",
+      "fieldToLabel": "{field} to",
+      "fieldChipFrom": "from {value}",
+      "fieldChipTo": "to {value}",
+      "columns": "Columns",
+      "columnsAll": "Columns"
     },
     "table": {
       "label": "Tickets",
