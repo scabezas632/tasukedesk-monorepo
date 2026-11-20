@@ -35,3 +35,12 @@ export function automationNoticePlaceholdersFor(event: string | undefined): read
   if ((AUTOMATION_NOTICE_PRODUCT_CHANGE_EVENTS as readonly string[]).includes(event ?? '')) return [...AUTOMATION_NOTICE_PLACEHOLDERS, ...AUTOMATION_NOTICE_PRODUCT_CHANGE_PLACEHOLDERS];
   return [...AUTOMATION_NOTICE_PLACEHOLDERS];
 }
+
+/**
+ * ADR-0118 §13: a custom field of the rule's product, by its key: `{{ticket.fields.<key>}}`. A customer notice may name only a field the customer sees
+ * (`visibleToCustomer`); an internal note any field but a CONTEXT one the page reports. The API checks the key against the catalog when the rule is saved.
+ */
+export const AUTOMATION_CUSTOM_FIELD_PLACEHOLDER_PREFIX = 'ticket.fields.';
+
+/** The placeholder of a custom field by its key. */
+export const automationCustomFieldPlaceholderOf = (key: string): string => `${AUTOMATION_CUSTOM_FIELD_PLACEHOLDER_PREFIX}${key}`;

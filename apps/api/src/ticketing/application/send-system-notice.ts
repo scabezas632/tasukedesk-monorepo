@@ -7,7 +7,7 @@ import type { RetryPolicy } from '../../shared/application/scheduled-task-handle
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import { acknowledgementSubjectOf, renderAcknowledgement } from '../../shared/kernel/acknowledgement-template.js';
 import { renderSatisfactionSurveyTemplate } from '../../shared/kernel/satisfaction-survey-template.js';
-import { renderAutomationNotice } from '../../shared/kernel/automation-notice-template.js';
+import { customFieldPlaceholderKeysOf, renderAutomationNotice } from '../../shared/kernel/automation-notice-template.js';
 import { contactFirstNameOf, ESCALATION_NOTICE_SEPARATION_MS, renderEscalationNotice } from '../../shared/kernel/escalation-notice-template.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
@@ -18,11 +18,13 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { Ticket } from '../domain/ticket.js';
+import { customFieldTextsOf } from '../domain/ticket-custom-fields.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import type { EmailDetails, Message } from '../domain/message.js';
 import { MessageVisibility } from '../domain/ticket-vocabulary.js';
 import type { CustomerChannelCheck } from './customer-channel-check.js';
 import type { AutomationNoticeTemplateDirectory, AutomationRuleNotice } from './ports/automation-notice-template.directory.js';
+import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
 import type { OpenEscalationsReader } from './ports/open-escalations.reader.js';
 import type { PrecreatedNoticeRuleDirectory, PrecreatedNoticeRules } from './ports/precreated-notice-rule.directory.js';
 import type { ProductReplySettings, ReplySettingsDirectory } from './ports/reply-settings.directory.js';
@@ -143,6 +145,11 @@ export interface SendSystemNoticeDeps {
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
   readonly logger: AppLogger;
+  /**
+   * ADR-0118 §13: the product's custom field catalog, for the `{{ticket.fields.<key>}}` of a rule's notice: only a field the customer sees now is shown (golden rule
+   * 1). Without it, every one renders as nothing.
+   */
+  readonly customFields?: Pick<CustomFieldFormDirectory, 'catalogOf'>;
   /** The operational metrics (SP-14): sent, skipped and failed by kind and reason. Without it, none. */
   readonly metrics?: Metrics;
 }
@@ -399,7 +406,7 @@ export class SendSystemNotice {
       productId: ticket.productId as string,
       ticketNumber: notSupport ? null : snapshot.number,
       subject: notSupport ? { kind: 'FIXED', text: NOT_SUPPORT_NOTICE_TEXTS[language].subject } : { kind: 'REPLY_TO', customerSubject: snapshot.originalSubject },
-      text: this.textOf(run.kind, snapshot, product, language, automationTemplate, surveyLink, run.kind === SystemNoticeKind.AUTOMATION_NOTICE ? await this.previousNumberOf(snapshot) : ''),
+      text: this.textOf(run.kind, snapshot, product, language, automationTemplate, surveyLink, run.kind === SystemNoticeKind.AUTOMATION_NOTICE ? await this.previousNumberOf(snapshot) : '', run.kind === SystemNoticeKind.AUTOMATION_NOTICE ? await this.customerFieldsOf(snapshot, language, automationTemplate) : {}),
       senderName: team?.isSome() === true ? team.unwrap() : product.productName,
       to: { displayName: snapshot.contact.displayName, email: snapshot.contact.email },
       previousAttemptUncertain: record.handedOver > 0,
@@ -412,7 +419,27 @@ export class SendSystemNotice {
   }
 
   /** The product's template filled with its allowed fields only (acknowledgement, escalation notice), or the fixed text (NOT_SUPPORT): never a message body. */
-  private textOf(kind: SystemNoticeKind, snapshot: ReturnType<Ticket['toSnapshot']>, product: ProductReplySettings, language: CustomerLanguage, automationTemplate?: string, surveyLink?: string, previousTicketNumber = ''): string {
+  /**
+   * ADR-0118 §13, golden rule 1: the text of the values a rule's notice may show, by key: of the fields of the ticket's product the customer sees NOW (never a CONTEXT
+   * one), read when it leaves, so a field hidden from the customer since the rule was saved shows nothing. Nothing is read for a template that names none.
+   */
+  private async customerFieldsOf(snapshot: ReturnType<Ticket['toSnapshot']>, language: CustomerLanguage, template: string | undefined): Promise<Readonly<Record<string, string>>> {
+    if (template === undefined || customFieldPlaceholderKeysOf(template).length === 0 || snapshot.productId === null || this.deps.customFields === undefined) return {};
+    const catalog = await this.deps.customFields.catalogOf(snapshot.productId);
+    const seen = new Set(catalog.filter((field) => field.visibleToCustomer === true && field.fill !== 'CONTEXT').map((field) => field.fieldId));
+    return customFieldTextsOf(snapshot.customFields, (value) => seen.has(value.fieldId) && value.fill !== 'CONTEXT', language);
+  }
+
+  private textOf(
+    kind: SystemNoticeKind,
+    snapshot: ReturnType<Ticket['toSnapshot']>,
+    product: ProductReplySettings,
+    language: CustomerLanguage,
+    automationTemplate?: string,
+    surveyLink?: string,
+    previousTicketNumber = '',
+    customFields: Readonly<Record<string, string>> = {},
+  ): string {
     switch (kind) {
       case SystemNoticeKind.SATISFACTION_SURVEY:
         return renderSatisfactionSurveyTemplate(product.satisfactionSurvey.template as string, {
@@ -429,6 +456,7 @@ export class SendSystemNotice {
           contactFirstName: contactFirstNameOf(snapshot.contact.displayName),
           ticketSubject: acknowledgementSubjectOf(snapshot.originalSubject),
           previousTicketNumber,
+          customFields,
         });
       case SystemNoticeKind.ACKNOWLEDGEMENT:
         return renderAcknowledgement(product.acknowledgement.template as string, { ticketNumber: snapshot.number, ticketSubject: acknowledgementSubjectOf(snapshot.originalSubject), productName: product.productName });

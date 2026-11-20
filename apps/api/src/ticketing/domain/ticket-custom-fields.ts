@@ -1,3 +1,4 @@
+import type { CustomerLanguage } from '../../shared/kernel/reply-settings.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { CustomFieldInvalidError, CustomFieldNotAvailableError } from './ticketing.errors.js';
@@ -243,6 +244,28 @@ export interface CustomFieldCatalogField {
   /** A STATIC SELECT's or MULTI_SELECT's options, in order (with their current labels); absent for every other field. */
   readonly options?: readonly { readonly value: string; readonly label: string }[];
   readonly archived: boolean;
+  /** ADR-0118 §13: whether the customer sees the value (never a CONTEXT field); absent: no, so a customer notice never shows it (golden rule 1). */
+  readonly visibleToCustomer?: boolean;
+}
+
+const CHECKBOX_TEXT: Readonly<Record<CustomerLanguage, Readonly<Record<'true' | 'false', string>>>> = { es: { true: 'Sí', false: 'No' }, en: { true: 'Yes', false: 'No' } };
+
+/** What a template shows of one value: a SELECT's label (its value without one), a MULTI_SELECT's labels, a CHECKBOX in `language`, the rest as stored. */
+function customFieldTextOf(v: TicketCustomFieldValue, language: CustomerLanguage): string {
+  if (typeof v.value === 'boolean') return CHECKBOX_TEXT[language][v.value ? 'true' : 'false'];
+  if (Array.isArray(v.value)) {
+    const labels = Array.isArray(v.label) && v.label.length === v.value.length ? (v.label as readonly string[]) : (v.value as readonly string[]);
+    return labels.join(', ');
+  }
+  return typeof v.label === 'string' ? v.label : String(v.value);
+}
+
+/**
+ * ADR-0118 §13: the text a rule's template shows of each value the ticket keeps that `include` lets through, by key (a field without value is absent and renders as
+ * nothing). Which values each template may show is the caller's: a customer notice only those the customer sees (golden rule 1), a note never a PAGE one.
+ */
+export function customFieldTextsOf(values: readonly TicketCustomFieldValue[], include: (value: TicketCustomFieldValue) => boolean, language: CustomerLanguage): Record<string, string> {
+  return Object.fromEntries(values.filter(include).map((v) => [v.key, customFieldTextOf(v, language)]));
 }
 
 /**

@@ -1,5 +1,12 @@
 import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
-import { AUTOMATION_NOTICE_FIELDS, AUTOMATION_NOTICE_FIELDS_AT_CREATION, AUTOMATION_NOTICE_FIELDS_ON_PRODUCT_CHANGE, parseAutomationNoticeTemplate } from '../../shared/kernel/automation-notice-template.js';
+import {
+  AUTOMATION_NOTICE_FIELDS,
+  AUTOMATION_NOTICE_FIELDS_AT_CREATION,
+  AUTOMATION_NOTICE_FIELDS_ON_PRODUCT_CHANGE,
+  customFieldPlaceholderKeysOf,
+  parseAutomationNoticeTemplate,
+  withCustomFieldPlaceholders,
+} from '../../shared/kernel/automation-notice-template.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -418,7 +425,8 @@ function parseAction(raw: AutomationAction, trigger: AutomationTrigger): Parsed<
     }
     case 'SEND_CUSTOMER_NOTICE': {
       if (typeof action.template !== 'string') return invalid('actions', 'INVALID');
-      const template = parseAutomationNoticeTemplate(action.template, noticeFieldsOf(trigger));
+      // ADR-0118 §13: and `{{ticket.fields.<key>}}`; which keys the customer may be shown is the catalog's, checked when the rule is saved.
+      const template = parseAutomationNoticeTemplate(action.template, withCustomFieldPlaceholders(noticeFieldsOf(trigger)));
       return template.isErr() ? invalid('actions', template.unwrapErr()) : Ok({ type: 'SEND_CUSTOMER_NOTICE', template: template.unwrap() });
     }
     default:
@@ -602,6 +610,19 @@ export class AutomationRule extends AggregateRoot<string> {
   customFieldIds(): string[] {
     const { all, any } = this.state.conditions;
     return [...new Set([...all, ...any].flatMap((condition) => (condition.field === 'CUSTOM_FIELD' ? [condition.fieldId] : [])))];
+  }
+
+  /**
+   * ADR-0118 §13: the custom field keys the rule's templates name as `{{ticket.fields.<key>}}`, once each: in its customer notice (only fields the customer sees)
+   * and in the text of its notes (any field but a PAGE context one).
+   */
+  customFieldPlaceholders(): { readonly notices: string[]; readonly notes: string[] } {
+    const keysOf = (texts: string[]): string[] => [...new Set(texts.flatMap(customFieldPlaceholderKeysOf))];
+    const { actions } = this.state;
+    return {
+      notices: keysOf(actions.flatMap((action) => (action.type === 'SEND_CUSTOMER_NOTICE' ? [action.template] : []))),
+      notes: keysOf(actions.flatMap((action) => (action.type === 'ADD_INTERNAL_NOTE' && action.note.source === 'TEXT' ? [action.note.text] : []))),
+    };
   }
 
   /** §7: the definitive delete, on or off. Idempotent once deleted. */

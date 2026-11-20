@@ -150,6 +150,27 @@ async function checkCustomFieldConditions(products: AutomationProductDirectory, 
 }
 
 /**
+ * ADR-0118 §13 with golden rule 1: every `{{ticket.fields.<key>}}` of a rule's customer notice is a field of its product the customer sees (never a CONTEXT one),
+ * and of the text of its notes any field but a CONTEXT one the page reports; archived fields too (a ticket may keep their value). Refused as a field outside
+ * the allowed set, as any other placeholder of a notice is. The catalog is read once, and only for a rule that names a custom field.
+ */
+async function checkCustomFieldPlaceholders(products: AutomationProductDirectory, rule: AutomationRule): Promise<Result<void, InvalidAutomationRuleError>> {
+  const { notices, notes } = rule.customFieldPlaceholders();
+  if (notices.length === 0 && notes.length === 0) return Ok(undefined);
+  const catalog = await products.customFieldsOf(rule.productId);
+  const byKey = (key: string): AutomationCustomField | undefined => catalog.find((field) => field.key === key);
+  const customerSees = (key: string): boolean => {
+    const field = byKey(key);
+    return field !== undefined && field.fill !== 'CONTEXT' && field.visibleToCustomer;
+  };
+  const agentsMaySee = (key: string): boolean => {
+    const field = byKey(key);
+    return field !== undefined && decides(field);
+  };
+  return notices.every(customerSees) && notes.every(agentsMaySee) ? Ok(undefined) : Err(new InvalidAutomationRuleError('actions', 'UNKNOWN_FIELD'));
+}
+
+/**
  * ADR-0085 §2, §3: every id a rule names belongs to ITS product, checked in the order the panel shows the parts (trigger, conditions, actions); the first that
  * does not is the answer (422 with a code per kind of reference). Golden rule 9: a rule never reaches what its product does not have.
  */
@@ -160,8 +181,7 @@ export async function checkReferences(directories: ReferenceDirectories, rule: A
       const checked = await check(directories, rule.productId, reference);
       if (checked.isErr()) return checked;
     }
-    if (part !== 'conditions') continue;
-    const customFields = await checkCustomFieldConditions(directories.products, rule);
+    const customFields = part === 'conditions' ? await checkCustomFieldConditions(directories.products, rule) : part === 'actions' ? await checkCustomFieldPlaceholders(directories.products, rule) : Ok(undefined);
     if (customFields.isErr()) return customFields;
   }
   return Ok(undefined);

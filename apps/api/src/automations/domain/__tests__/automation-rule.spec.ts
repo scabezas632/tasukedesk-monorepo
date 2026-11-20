@@ -456,6 +456,23 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
     expect(expectErr(create({ name: SECRET, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: `${SECRET} {{x}}` }] }), InvalidAutomationRuleError).message).not.toContain('Jane');
   });
 
+  describe('custom field placeholders (ADR-0118 §13)', () => {
+    it('takes `{{ticket.fields.<key>}}` in a customer notice and in a note: which keys the rule may name is its catalog\'s', () => {
+      const rule = created({
+        actions: [
+          { type: 'SEND_CUSTOMER_NOTICE', template: 'Obra {{ticket.fields.project}} de {{ticket.number}}' },
+          { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Plan {{ ticket.fields.plan }}, obra {{ticket.fields.project}}' } },
+          { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Sin campos {{ticket.number}}' } },
+        ],
+      });
+      expect(rule.customFieldPlaceholders()).toEqual({ notices: ['project'], notes: ['plan', 'project'] });
+    });
+
+    it('refuses in a customer notice a placeholder that is no key a field may have', () => {
+      expect(refused({ actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Obra {{ticket.fields.1st}}' }] })).toEqual({ field: 'actions', reason: 'UNKNOWN_FIELD' });
+    });
+  });
+
   describe('update', () => {
     it('replaces the whole definition and announces it', () => {
       const rule = created();

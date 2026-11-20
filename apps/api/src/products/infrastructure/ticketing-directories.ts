@@ -202,6 +202,7 @@ export function customFieldCatalogOf(fields: readonly CustomFieldDefinitionSnaps
     ...(field.source === CustomFieldSource.HOST ? { source: field.source } : {}),
     ...(field.source !== CustomFieldSource.HOST && (field.type === 'SELECT' || field.type === 'MULTI_SELECT') ? { options: field.options.map((o) => ({ value: o.value, label: o.label })) } : {}),
     archived: field.archived,
+    visibleToCustomer: field.visibleToCustomer,
   }));
 }
 

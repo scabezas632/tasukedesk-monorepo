@@ -430,6 +430,33 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
     });
   });
 
+  describe('custom field placeholders (ADR-0118 §13, golden rule 1)', () => {
+    const notice = (template: string): Partial<AutomationRuleDefinition> => ({ actions: [{ type: 'SEND_CUSTOMER_NOTICE', template }] });
+    const note = (text: string): Partial<AutomationRuleDefinition> => ({ actions: [{ type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text } }] });
+
+    it.each<[string, Partial<AutomationRuleDefinition>]>([
+      ['a customer notice with a field the customer sees', notice('Obra {{ticket.fields.project}}, puestos {{ticket.fields.seats}}')],
+      ['a note with a field the customer does not see', note('Urgente: {{ticket.fields.urgent}}')],
+      ['a note with a context field signed in the token', note('Plan {{ticket.fields.plan}}')],
+      ['a note with a text field and an archived one', note('{{ticket.fields.notes}} {{ticket.fields.oldProject}}')],
+    ])('takes %s', async (_, overrides) => {
+      await created(overrides);
+    });
+
+    it.each<[string, Partial<AutomationRuleDefinition>]>([
+      ['a customer notice with a field the customer does not see', notice('Urgente: {{ticket.fields.urgent}}')],
+      ['a customer notice with a context field (the customer never sees one)', notice('Plan {{ticket.fields.plan}}')],
+      ['a customer notice with a key of no field', notice('{{ticket.fields.ghost}}')],
+      ['a note with a context field the page reports', note('Versión {{ticket.fields.appVersion}}')],
+      ['a note with a key of no field', note('{{ticket.fields.ghost}}')],
+      ['a note with the key of another product\'s field', note('{{ticket.fields.foreign}}')],
+    ])('refuses %s as an unknown field of the actions, writing nothing', async (_, overrides) => {
+      const error = expectErr(await create.execute({ actor: admin, productId: PRODUCT, enabled: true, rule: definition(overrides) }), InvalidAutomationRuleError);
+      expect([error.field, error.reason]).toEqual(['actions', 'UNKNOWN_FIELD']);
+      nothingWritten();
+    });
+  });
+
   describe('a rule on an alias removed meanwhile (ADR-0116 §14: a write skew with RemoveGroupAlias)', () => {
     const onAlias = definition({ conditions: { all: [{ field: 'ALIAS', operator: 'IS', value: ALIAS }], any: [] } });
     const products = (): FakeProducts => deps.products as FakeProducts;

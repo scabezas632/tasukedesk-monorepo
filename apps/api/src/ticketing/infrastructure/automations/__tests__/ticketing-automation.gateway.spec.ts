@@ -124,6 +124,7 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
     catalog = [];
     gateway = new TicketingAutomationGateway({
       customFields: { catalogOf: (productId) => Promise.resolve(productId === PRODUCT ? catalog : []) },
+      customerLanguageOf: () => Promise.resolve('es'),
       changeTags: new ChangeTicketTags(tickets, tagDirectory, access, uow, contexts),
       tags: tagDirectory,
       companyTags: { tagsOf: (productId, companyId) => Promise.resolve(companyTags.get(`${productId}|${companyId}`) ?? []) },
@@ -323,6 +324,32 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
     expect(await change({ type: 'ADD_INTERNAL_NOTE', triggerEventId: '00000000-0000-7000-8000-0000000000a9', actionIndex: 0, note: { kind: 'TEXT', text: 'Revisar {{ticket.number}}' } })).toEqual({ outcome: 'DONE' });
     const [note] = await messages.findByTicket(ticketId);
     expect(note?.toSnapshot()).toMatchObject({ visibility: 'INTERNAL', author: { type: 'AUTOMATION', id: RULE }, body: 'Revisar {{ticket.number}}' });
+  });
+
+  // ADR-0118 §13: a note of a rule names the ticket's custom field values by key; a SELECT by its label, a CHECKBOX in the product's language, never a PAGE one.
+  it('fills the custom field placeholders of the note with the ticket\'s values, and leaves nothing for one without a value or reported by the page', async () => {
+    const f = (n: number): string => `00000000-0000-7000-8000-00000000f1${String(n).padStart(2, '0')}`;
+    catalog = [
+      { fieldId: f(1), key: 'project', type: 'SELECT', fill: 'MANUAL', archived: false },
+      { fieldId: f(2), key: 'urgent', type: 'CHECKBOX', fill: 'MANUAL', archived: false },
+      { fieldId: f(3), key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', archived: false },
+      { fieldId: f(4), key: 'appVersion', type: 'TEXT', fill: 'CONTEXT', trust: 'PAGE', archived: false },
+      { fieldId: f(5), key: 'seats', type: 'NUMBER', fill: 'MANUAL', archived: false },
+      { fieldId: f(6), key: 'due', type: 'DATE', fill: 'MANUAL', archived: true },
+    ];
+    ticketId = await store({
+      customFields: [
+        { fieldId: f(1), key: 'project', fill: 'MANUAL', value: 'obra-1', label: 'Obra Las Condes' },
+        { fieldId: f(2), key: 'urgent', type: 'CHECKBOX', fill: 'MANUAL', value: true },
+        { fieldId: f(3), key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['planos', 'costos'], label: ['Planos', 'Costos'] },
+        { fieldId: f(4), key: 'appVersion', type: 'TEXT', fill: 'CONTEXT', trust: 'PAGE', value: '4.2.1' },
+        { fieldId: f(6), key: 'due', type: 'DATE', fill: 'MANUAL', value: '2026-12-01' },
+      ],
+    });
+    const text = 'Obra {{ticket.fields.project}}, urgente {{ ticket.fields.urgent }}, módulos {{ticket.fields.modules}}, puestos [{{ticket.fields.seats}}], versión [{{ticket.fields.appVersion}}], fecha {{ticket.fields.due}}, {{ticket.number}}';
+    expect(await change({ type: 'ADD_INTERNAL_NOTE', triggerEventId: '00000000-0000-7000-8000-0000000000a9', actionIndex: 0, note: { kind: 'TEXT', text } })).toEqual({ outcome: 'DONE' });
+    const [note] = await messages.findByTicket(ticketId);
+    expect(note?.toSnapshot().body).toBe('Obra Obra Las Condes, urgente Sí, módulos Planos, Costos, puestos [], versión [], fecha 2026-12-01, {{ticket.number}}');
   });
 
   it('leaves the note of one action of one event once, whatever handles the event again (a redelivery or a retry)', async () => {

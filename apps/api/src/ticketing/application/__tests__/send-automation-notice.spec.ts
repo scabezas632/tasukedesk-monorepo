@@ -21,6 +21,7 @@ import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { CustomerChannelCheck } from '../customer-channel-check.js';
 import type { AutomationNoticeTemplateDirectory, AutomationRuleNotice } from '../ports/automation-notice-template.directory.js';
+import type { CustomFieldCatalogField } from '../../domain/ticket-custom-fields.js';
 import { SendSystemNotice } from '../send-system-notice.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -38,6 +39,9 @@ const WINDOW = '00000000-0000-7000-8000-0000000000e1';
 const KEY = '00000000-0000-7000-8000-0000000000f1';
 const LATER_KEY = '00000000-0000-7000-8000-0000000000f2';
 const BODY = 'It never arrived, my card is 4111';
+const FIELDS_RULE = '00000000-0000-7000-8000-0000000000d6';
+const PROJECT = '00000000-0000-7000-8000-00000000f301';
+const NOTE = '00000000-0000-7000-8000-00000000f302';
 
 /** The templates of the rules that still send a notice, as the automations context answers them. */
 class FakeTemplates implements AutomationNoticeTemplateDirectory {
@@ -47,6 +51,7 @@ class FakeTemplates implements AutomationNoticeTemplateDirectory {
     [ESCALATION_RULE, 'Hola {{contact.firstName}}: otro equipo revisa {{ticket.number}}.'],
     [OTHER_ESCALATION_RULE, 'Otro equipo sigue con {{ticket.number}}.'],
     [MOVE_RULE, 'Hola {{contact.firstName}}: tu consulta {{ticket.previousNumber}} es ahora {{ticket.number}}.'],
+    [FIELDS_RULE, 'Tu consulta de la obra {{ticket.fields.project}}{{ticket.fields.note}} sigue abierta.'],
   ]);
   /** The rules whose trigger is «escalation created». */
   readonly onEscalation = new Set<string>([ESCALATION_RULE, OTHER_ESCALATION_RULE]);
@@ -67,6 +72,7 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
   let quota: InMemorySystemNoticeQuota;
   let escalations: FakeOpenEscalationsReader;
   let conversations: InMemoryEmailConversationRepository;
+  let catalog: CustomFieldCatalogField[];
   let send: SendSystemNotice;
   let number = 3000;
   const clock = new FakeClock(new Date('2026-10-24T12:00:00.000Z'));
@@ -88,7 +94,9 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
     templates = new FakeTemplates();
     quota = new InMemorySystemNoticeQuota({ limit: 3, windowMs: 24 * 3600 * 1000 });
     escalations = new FakeOpenEscalationsReader();
+    catalog = [];
     send = new SendSystemNotice({
+      customFields: { catalogOf: (productId) => Promise.resolve(productId === PRODUCT ? catalog : []) },
       tickets, messages, conversations, settings, teams, channel, log, events, contexts,
       addresses: new InMemorySupportAddressDirectory(),
       logger: new FakeAppLogger(),
@@ -176,6 +184,25 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
       expect(channel.handed).toEqual([]);
       expect(log.records().map((record) => record.reason)).toEqual(['SENDER_NOT_AUTHENTICATED', 'SENDER_NOT_AUTHENTICATED']);
     });
+  });
+
+  // ADR-0118 §13, golden rule 1: a customer notice shows a custom field the customer sees, by its label; one the customer no longer sees renders as nothing.
+  it('fills the custom field placeholders with the values the customer sees only, read when it leaves', async () => {
+    catalog = [
+      { fieldId: PROJECT, key: 'project', type: 'SELECT', fill: 'MANUAL', archived: false, visibleToCustomer: true },
+      { fieldId: NOTE, key: 'note', type: 'TEXT', fill: 'MANUAL', archived: false, visibleToCustomer: false },
+    ];
+    const opened = await openTicket();
+    const ticket = (await tickets.findById(opened.ticketId)).unwrap();
+    expectOk(await tickets.save(Ticket.fromSnapshot({
+      ...ticket.toSnapshot(),
+      customFields: [
+        { fieldId: PROJECT, key: 'project', type: 'SELECT', fill: 'MANUAL', value: 'obra-1', label: 'Las Condes' },
+        { fieldId: NOTE, key: 'note', type: 'TEXT', fill: 'MANUAL', value: ' (secret note for agents)' },
+      ],
+    })));
+    expect(await run(opened.ticketId, FIELDS_RULE)).toEqual({ kind: 'COMPLETED' });
+    expect(channel.handed[0]?.text).toBe('Tu consulta de la obra Las Condes sigue abierta.');
   });
 
   it('skips the notice of a rule that was turned off or lost its notice meanwhile, and of a ticket that is not an e-mail one', async () => {

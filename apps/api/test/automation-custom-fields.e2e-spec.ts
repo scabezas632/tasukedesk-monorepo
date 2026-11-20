@@ -66,4 +66,23 @@ describe('automation rules on custom fields through the app', () => {
     expect(w.problem(await postRule(rule({ field: 'CUSTOM_FIELD', fieldId: seats, operator: 'CONTAINS', value: '3' })).expect(422))).toMatchObject({ code: 'INVALID_AUTOMATION_RULE', field: 'conditions' });
     await postRule(rule({ field: 'CUSTOM_FIELD', fieldId: seats, operator: 'GT', value: 3 })).expect(201);
   });
+
+  it('fills a note with the ticket\'s values by key, and refuses a customer notice that names a field the customer does not see', async () => {
+    await addField({ key: 'platform', label: 'Plataforma', type: 'SELECT', options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }] });
+    await addField({ key: 'internalNote', label: 'Nota', type: 'TEXT', visibleToCustomer: false });
+    const notice = { name: 'Aviso', trigger: { type: 'EVENT', event: 'CUSTOM_FIELDS_CHANGED' }, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Nota: {{ticket.fields.internalNote}}' }] };
+    expect(w.problem(await postRule(notice).expect(422))).toMatchObject({ code: 'INVALID_AUTOMATION_RULE', field: 'actions', reason: 'UNKNOWN_FIELD' });
+    await postRule({ ...notice, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Plataforma: {{ticket.fields.platform}}' }] }).expect(201);
+
+    const ruleId = await createRule({
+      name: 'Nota de campos',
+      trigger: { type: 'EVENT', event: 'CUSTOM_FIELDS_CHANGED' },
+      actions: [{ type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Plataforma {{ticket.fields.platform}}; nota [{{ticket.fields.internalNote}}]' } }],
+    });
+    const ticketId = ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+    await edit(ticketId, { platform: 'app' });
+    await settle();
+    const notes = ((await ticket(ticketId))['messages'] as Array<Record<string, unknown>>).filter((message) => message['visibility'] === 'INTERNAL');
+    expect(notes.map((note) => [note['author'], note['body']])).toEqual([[{ type: 'AUTOMATION', id: ruleId }, 'Plataforma App móvil; nota []']]);
+  });
 });

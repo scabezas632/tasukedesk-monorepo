@@ -1,4 +1,5 @@
 import { NOOP_METRICS } from '../shared/application/metrics.js';
+import { CustomerLanguage } from '../shared/kernel/reply-settings.js';
 import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
 import { commonReplyProductEraser } from './infrastructure/persistence/common-reply-product-eraser.js';
 import { withTimeLimit } from '../shared/application/metrics.js';
@@ -961,6 +962,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
           tags,
           companyTags,
           customFields,
+          customerLanguageOf: async (productId) => (await settings.replySettingsFor(productId)).map((product) => product.customerLanguage).unwrapOr(CustomerLanguage.ES),
           productNameOf: async (productId) => (await settings.replySettingsFor(productId)).map((product) => product.productName).unwrapOr(''),
           access,
           scheduler,

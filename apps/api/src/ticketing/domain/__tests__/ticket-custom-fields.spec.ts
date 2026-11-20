@@ -9,7 +9,7 @@ import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../ticket.js';
 import type { OpenTicketInput, TicketSnapshot } from '../ticket.js';
-import { applyCustomFieldChanges, CustomFieldEditor, customFieldChangesBetween, customFieldValuesAfter, customerVisibleCustomFields, inheritedCustomFieldValues } from '../ticket-custom-fields.js';
+import { applyCustomFieldChanges, CustomFieldEditor, customFieldChangesBetween, customFieldTextsOf, customFieldValuesAfter, customerVisibleCustomFields, inheritedCustomFieldValues } from '../ticket-custom-fields.js';
 import type { CustomFieldCatalogField, CustomFieldForm, CustomFieldFormEntry, TicketCustomFieldValue } from '../ticket-custom-fields.js';
 import { TicketNumber } from '../ticket-number.js';
 import { CustomFieldInvalidError, CustomFieldNotAvailableError, TicketNotModifiableError } from '../ticketing.errors.js';
@@ -404,5 +404,22 @@ describe('inheritedCustomFieldValues: what the new ticket of a move or a split t
     const [kept] = inheritedCustomFieldValues({ values: [value(PLAN, 'modules', chosen, { type: 'MULTI_SELECT', label: ['A', 'B'] })], from: [field(PLAN, 'modules', 'MULTI_SELECT', { source: 'HOST' })], to: [field(TO_PLAN, 'modules', 'MULTI_SELECT', { source: 'HOST' })] });
     expect(kept).toEqual({ fieldId: TO_PLAN, key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['a', 'b'], label: ['A', 'B'] });
     expect(kept?.value).not.toBe(chosen);
+  });
+});
+
+describe('customFieldTextsOf (ADR-0118 §13: what a rule\'s template shows of a value)', () => {
+  const values = [
+    { fieldId: 'f1', key: 'project', fill: 'MANUAL' as const, value: 'obra-1', label: 'Obra Las Condes' },
+    { fieldId: 'f2', key: 'host', fill: 'SUGGESTED' as const, value: 'h-9' },
+    { fieldId: 'f3', key: 'urgent', type: 'CHECKBOX' as const, fill: 'MANUAL' as const, value: false },
+    { fieldId: 'f4', key: 'seats', type: 'NUMBER' as const, fill: 'MANUAL' as const, value: 12.5 },
+    { fieldId: 'f5', key: 'modules', type: 'MULTI_SELECT' as const, fill: 'MANUAL' as const, value: ['planos', 'costos'], label: ['Planos', 'Costos'] },
+    { fieldId: 'f6', key: 'version', type: 'TEXT' as const, fill: 'CONTEXT' as const, trust: 'PAGE' as const, value: '4.2' },
+  ];
+
+  it('shows a SELECT by its label (its value without one), a MULTI_SELECT\'s labels, a CHECKBOX in the language, a number as written, of the keys it is asked for', () => {
+    expect(customFieldTextsOf(values, (value) => value.key !== 'version', 'es')).toEqual({ project: 'Obra Las Condes', host: 'h-9', urgent: 'No', seats: '12.5', modules: 'Planos, Costos' });
+    expect(customFieldTextsOf(values, (value) => value.key === 'urgent', 'en')).toEqual({ urgent: 'No' });
+    expect(customFieldTextsOf([{ ...values[2], value: true } as never], () => true, 'en')).toEqual({ urgent: 'Yes' });
   });
 });

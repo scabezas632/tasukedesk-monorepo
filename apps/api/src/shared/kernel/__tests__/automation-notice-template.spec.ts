@@ -6,8 +6,11 @@ import {
   AUTOMATION_NOTICE_FIELDS_AT_CREATION,
   AUTOMATION_NOTICE_FIELDS_ON_PRODUCT_CHANGE,
   MAX_AUTOMATION_NOTICE_LENGTH,
+  customFieldPlaceholderKeysOf,
   parseAutomationNoticeTemplate,
   renderAutomationNotice,
+  renderCustomFieldPlaceholders,
+  withCustomFieldPlaceholders,
 } from '../automation-notice-template.js';
 
 describe('the customer notice template of an automation rule (ADR-0085 §3, §6)', () => {
@@ -64,5 +67,37 @@ describe('the customer notice template of an automation rule (ADR-0085 §3, §6)
   it('counts its limit in characters of the trimmed NFC text, as the acknowledgement', () => {
     expect(parseAutomationNoticeTemplate('\u{1F600}'.repeat(MAX_AUTOMATION_NOTICE_LENGTH), AUTOMATION_NOTICE_FIELDS).isOk()).toBe(true);
     expect(parseAutomationNoticeTemplate('\u{1F600}'.repeat(MAX_AUTOMATION_NOTICE_LENGTH + 1), AUTOMATION_NOTICE_FIELDS).unwrapErr()).toBe('TOO_LONG');
+  });
+});
+
+describe('the custom field placeholders of a rule\'s templates (ADR-0118 §13)', () => {
+  const values = { ticketNumber: 'IBU-1', productName: 'iBuilder', contactFirstName: 'Jane', ticketSubject: 'x', previousTicketNumber: '' };
+
+  it('takes `{{ticket.fields.<key>}}` of any key that a field may have; which key the rule may name is its catalog\'s, checked by the use case', () => {
+    const fields = withCustomFieldPlaceholders(AUTOMATION_NOTICE_FIELDS);
+    expect(parseAutomationNoticeTemplate('Obra: {{ ticket.fields.project }} ({{ticket.number}})', fields).isOk()).toBe(true);
+    expect(parseAutomationNoticeTemplate('{{ticket.fields.project}}', AUTOMATION_NOTICE_FIELDS).unwrapErr()).toBe('UNKNOWN_FIELD');
+    for (const bad of ['{{ticket.fields.}}', '{{ticket.fields.1st}}', '{{ticket.fields.a-b}}', `{{ticket.fields.${'a'.repeat(41)}}}`, '{{ticket.fields}}']) {
+      expect(parseAutomationNoticeTemplate(bad, fields).unwrapErr()).toBe('UNKNOWN_FIELD');
+    }
+  });
+
+  it('answers the keys a text names, once each, in the order they first appear', () => {
+    expect(customFieldPlaceholderKeysOf('{{ticket.fields.b}} {{ ticket.fields.a }} {{ticket.fields.b}} {{ticket.number}}')).toEqual(['b', 'a']);
+    expect(customFieldPlaceholderKeysOf('Nada que llenar {{ticket.number}}')).toEqual([]);
+  });
+
+  it('fills each key with its text in one pass, an unknown or empty one with nothing, and leaves every other brace as written', () => {
+    expect(renderCustomFieldPlaceholders('Obra {{ticket.fields.project}}, plan {{ ticket.fields.plan }}, {{contact.firstName}}', { project: '{{ticket.fields.plan}}', plan: 'Pro' })).toBe(
+      'Obra {{ticket.fields.plan}}, plan Pro, {{contact.firstName}}',
+    );
+    expect(renderCustomFieldPlaceholders('[{{ticket.fields.missing}}]', {})).toBe('[]');
+  });
+
+  it('renders a notice with the field values it was given, and an empty value as nothing', () => {
+    const template = 'Hola {{contact.firstName}}: obra {{ticket.fields.project}}{{ticket.fields.note}}.';
+    expect(renderAutomationNotice(template, { ...values, customFields: { project: 'Las Condes' } })).toBe('Hola Jane: obra Las Condes.');
+    expect(renderAutomationNotice(template, values)).toBe('Hola Jane: obra .');
+    expect(renderAutomationNotice('{{ticket.fields.project}}', { ...values, contactFirstName: '{{ticket.fields.project}}', customFields: { project: '{{contact.firstName}}' } })).toBe('{{contact.firstName}}');
   });
 });

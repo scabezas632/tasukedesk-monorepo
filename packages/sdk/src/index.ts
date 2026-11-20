@@ -1,9 +1,11 @@
 export { createClient } from './client.js';
 export type { AttachmentsOpenParams, StreamingCalls, TasukeClient, WidgetAppearanceLoadParams, WidgetAppearanceLoadResult, ZendeskImportReportOpenParams } from './client.js';
 export {
+  AUTOMATION_CUSTOM_FIELD_PLACEHOLDER_PREFIX,
   AUTOMATION_NOTICE_CREATION_EVENT,
   AUTOMATION_NOTICE_CREATION_PLACEHOLDERS,
   AUTOMATION_NOTICE_PLACEHOLDERS,
+  automationCustomFieldPlaceholderOf,
   automationNoticePlaceholdersFor,
 } from './automation-notice-placeholders.js';
 export type { AutomationNoticePlaceholder } from './automation-notice-placeholders.js';
