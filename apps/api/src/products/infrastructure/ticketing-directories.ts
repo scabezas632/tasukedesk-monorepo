@@ -14,6 +14,7 @@ import type { CustomFieldForm, CustomFieldFormEntry } from '../../ticketing/doma
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
 import { CustomFieldSource } from '../domain/custom-field-catalog.js';
 import type { CustomFieldDefinitionSnapshot } from '../domain/custom-field-catalog.js';
+import { contextValueOf } from '../domain/custom-field-context.js';
 import { checkCustomFieldValue, resolveCustomFieldForm } from '../domain/custom-field-form.js';
 import type { FormTopic } from '../domain/custom-field-form.js';
 import type { InternalRequestTargetDirectory } from '../../ticketing/application/ports/internal-request-target.directory.js';
@@ -156,10 +157,11 @@ function shownOptionsOf(field: CustomFieldDefinitionSnapshot, hostOptions: Custo
  * ADR-0118 §3-§5, §7: the form of a ticket from a product's catalog and its topics, with the resolver the widget runs: every field in form order, with its rule for the
  * topic and the values (conditions included), `null` for a field no form shows (archived, CONTEXT, or HOST without options in the customer's token); how it is shown
  * (a HOST SELECT with the token's options); whether the customer sees it; and, for each key of `values` that names a field, the check of its value
- * (`checkCustomFieldValue`, a HOST one against the token's options or as `{ value, label }`). Pure, so the in-memory fakes answer exactly what the store-backed
+ * (`checkCustomFieldValue`, a HOST one against the token's options or as `{ value, label }`); for an active CONTEXT field, the value the request's `context` keeps
+ * for it through the channel of its trust (`contextValueOf`). Pure, so the in-memory fakes answer exactly what the store-backed
  * directory does.
  */
-export function customFieldFormOf(fields: readonly CustomFieldDefinitionSnapshot[], topics: readonly FormTopic[], query: Pick<CustomFieldFormQuery, 'topicId' | 'values' | 'hostOptions'>): CustomFieldForm {
+export function customFieldFormOf(fields: readonly CustomFieldDefinitionSnapshot[], topics: readonly FormTopic[], query: Pick<CustomFieldFormQuery, 'topicId' | 'values' | 'hostOptions' | 'context'>): CustomFieldForm {
   const { hostOptions } = query;
   const rules = new Map(resolveCustomFieldForm({ fields, topics, topicId: query.topicId, values: query.values, hostOptions }).map((r) => [r.fieldId, r.rule]));
   return {
@@ -177,6 +179,8 @@ export function customFieldFormOf(fields: readonly CustomFieldDefinitionSnapshot
         rule: rules.get(field.id) ?? null, // the resolver answers no rule for an archived, CONTEXT or option-less HOST field
         visibleToCustomer: field.visibleToCustomer,
       };
+      const context = query.context === undefined ? undefined : contextValueOf(field, query.context);
+      if (context !== undefined) return { ...entry, context: { ok: true, ...context } };
       if (given === undefined || given === null) return entry;
       const checked = checkCustomFieldValue(field, given, hostOptions);
       return {
@@ -205,7 +209,7 @@ export class ProductsCustomFieldFormDirectory implements CustomFieldFormDirector
     const tree = await this.trees.findByProduct(productId);
     const topics = tree.isSome() ? tree.unwrap().topics() : [];
     const topicId = query.topicId === null ? null : (canonicalUuid(query.topicId) ?? null);
-    return customFieldFormOf(catalog.unwrap().fields(), topics, { topicId, values: query.values, hostOptions: query.hostOptions });
+    return customFieldFormOf(catalog.unwrap().fields(), topics, { topicId, values: query.values, hostOptions: query.hostOptions, ...(query.context === undefined ? {} : { context: query.context }) });
   }
 }
 

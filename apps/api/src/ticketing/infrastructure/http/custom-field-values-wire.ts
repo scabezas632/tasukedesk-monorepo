@@ -18,6 +18,13 @@ export const customFieldValueToWire = (v: TicketCustomFieldValue): WireTicketCus
 
 export const customFieldValuesToWire = (values: readonly TicketCustomFieldValue[] | undefined): WireTicketCustomFieldValue[] => (values ?? []).map(customFieldValueToWire);
 
+/**
+ * ADR-0118 §8, §10: the values a customer reads. The use case already answers only fields visible to them; a CONTEXT value and a `trust` (which only a CONTEXT value
+ * has) are dropped here too, so no slip of the form can show the customer what the product sent about them.
+ */
+export const customerCustomFieldValuesToWire = (values: readonly TicketCustomFieldValue[] | undefined): WireTicketCustomFieldValue[] =>
+  (values ?? []).flatMap((v) => (v.fill === 'CONTEXT' ? [] : [customFieldValueToWire({ fieldId: v.fieldId, key: v.key, ...(v.type === undefined ? {} : { type: v.type }), fill: v.fill, value: v.value, ...(v.label === undefined ? {} : { label: v.label }) })]));
+
 const snapshotToWire = (v: CustomFieldSnapshotValue | null) => (v === null ? null : { value: dataToWire(v.value), ...(v.label === undefined ? {} : { label: labelToWire(v.label) }) });
 
 /** The changes of a CUSTOM_FIELDS_CHANGED history line, copied for the wire. */

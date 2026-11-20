@@ -175,6 +175,18 @@ export const customFieldsProblemSchema = problemDetailsSchema
 export type CustomFieldsProblem = z.infer<typeof customFieldsProblemSchema>;
 
 /**
+ * ADR-0118 §8: the product's context of a new ticket, by the key of a `CONTEXT` field: text, a number or a SELECT's option value. Never refused for its content: the
+ * API keeps a value only for an active `CONTEXT` field of its type (TEXT up to 200 characters, NUMBER, a static option), through the channel of the field's `trust` (from
+ * the widget, `PAGE` fields only; `TOKEN` ones come from the customer's token; a product backend with an API key fills both), from the first 20 keys, and DROPS the
+ * rest silently. Only bounded here, as a malformed request (422): up to 100 keys of up to 100 characters, text up to 1000. Agents only; never in a log line or an event.
+ */
+export const ticketContextRequestSchema = z
+  .record(z.string().min(1).max(100), z.union([z.string().max(1000), z.number(), z.boolean()]).nullable())
+  .refine((values) => Object.keys(values).length <= 100, { message: 'too_many_context_keys' })
+  .meta({ id: 'TicketContextRequest' });
+export type TicketContextRequest = z.infer<typeof ticketContextRequestSchema>;
+
+/**
  * `POST /v1/tickets`: a customer through the widget (token of their product + `product-key`) or a product backend with an API key
  * that holds `tickets:create`. STRICT on purpose: the product comes from whoever calls (the key, the token), never from the body,
  * and the status, the owner team, the source and the priority are the system's, so a key that is not declared is refused instead of
@@ -196,6 +208,8 @@ export const openTicketRequestSchema = z
     systemContext: systemContextRequestSchema.optional(),
     /** ADR-0118 §3, §6: the custom field values of the form, by key. The REQUIRED fields of the topic (conditions included) must have one. */
     customFields: customFieldValuesRequestSchema.optional(),
+    /** ADR-0118 §8: the product's context (`CONTEXT` fields), dropped silently where it does not fit; never refuses the ticket for its content. */
+    context: ticketContextRequestSchema.optional(),
   })
   .meta({ id: 'OpenTicketRequest' });
 export type OpenTicketRequest = z.infer<typeof openTicketRequestSchema>;

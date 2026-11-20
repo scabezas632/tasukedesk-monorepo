@@ -24,7 +24,7 @@ import { ChangeTicketTopic } from '../../application/change-ticket-topic.js';
 import { ChangeTicketTags } from '../../application/change-ticket-tags.js';
 import { ChangeTicketCustomFields } from '../../application/change-ticket-custom-fields.js';
 import { CUSTOM_FIELDS_422 } from './custom-fields-openapi.js';
-import { customFieldChangesToWire, customFieldValuesToWire } from './custom-field-values-wire.js';
+import { customerCustomFieldValuesToWire, customFieldChangesToWire, customFieldValuesToWire } from './custom-field-values-wire.js';
 import { SetTicketSatisfactionSurveySuppressed } from '../../application/set-ticket-satisfaction-survey-suppressed.js';
 import { CountCustomerOpenTickets } from '../../application/count-customer-open-tickets.js';
 import { LinkTicketCustomerToCompany } from '../../application/link-ticket-customer-to-company.js';
@@ -93,7 +93,7 @@ const rowToWire = ({ sla, ...row }: TicketListItem): WireTicketList['items'][num
 function toWire(view: TicketView): WireTicketView {
   if (view.viewer === 'CONTACT') {
     const { solvedAt, ...rest } = view;
-    return { ...rest, ...(solvedAt === undefined ? {} : { solvedAt: iso(solvedAt) }), createdAt: iso(view.createdAt), customFields: customFieldValuesToWire(view.customFields), editableCustomFields: (view.editableCustomFields ?? []).map((f) => ({ ...f, options: f.options.map((o) => ({ ...o })) })), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt), attachments: m.attachments.map(attachmentToWire) })) };
+    return { ...rest, ...(solvedAt === undefined ? {} : { solvedAt: iso(solvedAt) }), createdAt: iso(view.createdAt), customFields: customerCustomFieldValuesToWire(view.customFields), editableCustomFields: (view.editableCustomFields ?? []).map((f) => ({ ...f, options: f.options.map((o) => ({ ...o })) })), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt), attachments: m.attachments.map(attachmentToWire) })) };
   }
   const { sla, ...rest } = view;
   return {
@@ -193,6 +193,7 @@ export class TicketsController {
         ...(body.systemContext === undefined ? {} : { systemContext: body.systemContext }), // ADR-0118 §8: the use case cleans it and drops what it may not keep
         ...(body.customFields === undefined ? {} : { customFields: body.customFields }), // ADR-0118 §3: the use case validates them against the product's form
         ...(token === undefined ? {} : { tokenData: token }), // ADR-0118 §7, §8: the verified token of THIS request, for a customer only
+        ...(body.context === undefined ? {} : { context: body.context }), // ADR-0118 §8: the use case keeps only declared keys of the right trust
       }),
     );
     response.status(opened.created ? 201 : 200);

@@ -8594,6 +8594,13 @@
             "minLength": 1,
             "type": "string"
           },
+          "context": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TicketContextRequest"
+              }
+            ]
+          },
           "customFields": {
             "allOf": [
               {
@@ -14886,6 +14893,24 @@
         "required": [
           "results"
         ],
+        "type": "object"
+      },
+      "TicketContextRequest": {
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "nullable": true
+        },
         "type": "object"
       },
       "TicketCustomFieldChange": {

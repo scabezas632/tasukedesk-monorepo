@@ -4582,6 +4582,8 @@ export type OpenTicketRequestRequester = {
   email: string;
 };
 
+export interface TicketContextRequest {[key: string]: string | number | boolean | null}
+
 export type SystemContextRequestSourcePage = {
   /** @maxLength 200 */
   title?: string;
@@ -4628,6 +4630,7 @@ export interface OpenTicketRequest {
      * @maxLength 20000
      */
   body: string;
+  context?: TicketContextRequest;
   customFields?: CustomFieldValuesRequest;
   /**
      * @minLength 1

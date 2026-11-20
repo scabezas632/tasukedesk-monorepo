@@ -188,4 +188,46 @@ describe('ticket custom fields through the app: POST /v1/tickets, PUT /v1/ticket
       expect(customFieldsProblemSchema.parse((await editAsCustomer(await w.customer(), mine, { workSite: 'prj_123' }).expect(422)).body).customFieldErrors).toEqual([{ key: 'workSite', reason: 'NOT_AVAILABLE' }]);
     });
   });
+
+  // ADR-0118 §8: CONTEXT values are kept only for declared fields, through the channel of their trust, and only agents read them, never editing them.
+  describe('CONTEXT values', () => {
+    const SECRET_CONTEXT = 'Canary build the page sent';
+    const contextFields = async () => {
+      const admin = await world.productAdminOf(w.productA);
+      const build = await addField(admin, { key: 'appBuild', label: 'Build', type: 'TEXT', fill: 'CONTEXT', trust: 'PAGE', visibleToCustomer: false });
+      const plan = await addField(admin, { key: 'plan', label: 'Plan', type: 'SELECT', fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false, options: [{ value: 'pro', label: 'Pro' }, { value: 'free', label: 'Gratis' }] });
+      return { build, plan };
+    };
+
+    it('keeps the widget\'s PAGE context and the token\'s TOKEN context, drops the rest, and shows them to agents only, who cannot edit them', async () => {
+      const { build, plan } = await contextFields();
+      const customer = await w.customer({ tasuke_context: { plan: 'free', appBuild: 'from-the-token' } });
+      const opened = await open(customer, { context: { appBuild: SECRET_CONTEXT, plan: 'pro', ghost: 'x', seats: 3 } }).expect(201);
+      const ticketId = opened.body.id as string;
+
+      const agentView = ticketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body);
+      expect(agentView.customFields).toEqual([
+        { fieldId: build, key: 'appBuild', type: 'TEXT', fill: 'CONTEXT', trust: 'PAGE', value: SECRET_CONTEXT },
+        { fieldId: plan, key: 'plan', type: 'SELECT', fill: 'CONTEXT', trust: 'TOKEN', value: 'free', label: 'Gratis' },
+      ]);
+      const customerView = await w.as(w.http.get(`/v1/tickets/${ticketId}`), customer).expect(200);
+      expect(JSON.stringify(customerView.body)).not.toMatch(new RegExp(`${SECRET_CONTEXT}|${build}|${plan}|"trust"|CONTEXT`));
+
+      expect(customFieldsProblemSchema.parse((await editAsAgent(ticketId, w.agent(w.ada), { appBuild: 'x' }).expect(422)).body).customFieldErrors).toEqual([{ key: 'appBuild', reason: 'NOT_AVAILABLE' }]);
+      expect(customFieldsProblemSchema.parse((await editAsCustomer(customer, ticketId, { plan: 'pro' }).expect(422)).body).customFieldErrors).toEqual([{ key: 'plan', reason: 'NOT_AVAILABLE' }]);
+      expect(JSON.stringify(await w.connection.collection('outbox').find({ 'payload.ticketId': ticketId }).toArray())).not.toContain(SECRET_CONTEXT);
+    });
+
+    it('takes both trusts from a product backend with an API key, and never refuses a ticket for its context', async () => {
+      const { build, plan } = await contextFields();
+      const service = () => w.as(w.http.post('/v1/tickets'), w.service(w.serviceKeyA));
+      const ticketId = (await service().send({ body: SECRET_BODY, requester: { email: 'jane.doe@acme.example.com' }, context: { appBuild: '4.2.1', plan: 'pro' } }).expect(201)).body.id as string;
+      expect(ticketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body).customFields).toEqual([
+        { fieldId: build, key: 'appBuild', type: 'TEXT', fill: 'CONTEXT', trust: 'PAGE', value: '4.2.1' },
+        { fieldId: plan, key: 'plan', type: 'SELECT', fill: 'CONTEXT', trust: 'TOKEN', value: 'pro', label: 'Pro' },
+      ]);
+      const dropped = (await open(await w.customer(), { context: { appBuild: 'x'.repeat(201), plan: 'enterprise', 'not a key': true, empty: null } }).expect(201)).body.id as string;
+      expect(ticketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${dropped}`), w.agent(w.ada)).expect(200)).body).customFields).toEqual([]);
+    });
+  });
 });

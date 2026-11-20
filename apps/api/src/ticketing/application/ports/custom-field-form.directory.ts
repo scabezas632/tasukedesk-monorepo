@@ -13,6 +13,11 @@ export interface CustomFieldFormQuery {
    * agent, who give any `{ value, label }`. Data, never authorization (golden rule 9).
    */
   readonly hostOptions: HostFieldOptions;
+  /**
+   * ADR-0118 §8, at opening only: the CONTEXT values the request carried, by channel: `page` unsigned (the widget's `context`; a product backend's), `token` signed in
+   * the customer's token. Each active CONTEXT field keeps the value of the channel of its trust when it fits its type; everything else is dropped, never refused.
+   */
+  readonly context?: { readonly page: Readonly<Record<string, unknown>>; readonly token: Readonly<Record<string, unknown>> };
 }
 
 /** One option a product signed for a HOST field. */

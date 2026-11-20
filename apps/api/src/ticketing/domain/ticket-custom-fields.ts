@@ -78,6 +78,8 @@ export interface CustomFieldFormEntry {
   readonly visibleToCustomer: boolean;
   /** The check of the value given for this key, present exactly when one was given. */
   readonly checked?: CheckedCustomFieldValue;
+  /** ADR-0118 §8, a CONTEXT field only: the value the request's context keeps for it (declared, through the channel of its trust, of its type). */
+  readonly context?: Extract<CheckedCustomFieldValue, { readonly ok: true }>;
 }
 
 export interface CustomFieldForm {
@@ -217,6 +219,14 @@ export function applyCustomFieldChanges(input: {
   }
   if (errors.length === 0) return Ok(next);
   return errors.some((e) => e.reason === 'NOT_AVAILABLE') ? Err(new CustomFieldNotAvailableError(errors)) : Err(new CustomFieldInvalidError(errors));
+}
+
+/**
+ * ADR-0118 §8: the CONTEXT values a new ticket keeps, in catalog order, with their field's trust: the ones the products context kept from the request's context
+ * (declared, active, through the channel of their trust, of their type). Whatever was dropped refuses nothing. Never in an event or a log line (golden rule 7).
+ */
+export function contextCustomFieldValues(form: CustomFieldForm): TicketCustomFieldValue[] {
+  return form.fields.flatMap((entry) => (entry.fill === 'CONTEXT' && entry.trust !== undefined && entry.context !== undefined ? [valueOf(entry, entry.context)] : []));
 }
 
 const snapshotOf = (v: TicketCustomFieldValue | undefined): CustomFieldSnapshotValue | null =>

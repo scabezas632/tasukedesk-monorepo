@@ -237,4 +237,29 @@ describe('ChangeTicketCustomFields and ChangeMyTicketCustomFields (ADR-0118 §3,
       expect(expectErr(await byCustomer.execute({ actor: customer(), ticketId, values: { workSite: 'prj_123' } }), CustomFieldNotAvailableError).customFieldErrors).toEqual([{ key: 'workSite', reason: 'NOT_AVAILABLE' }]);
     });
   });
+
+  describe('CONTEXT values (ADR-0118 §8: agents read them, nobody edits them, the customer never sees them)', () => {
+    const BUILD = '00000000-0000-7000-8000-00000000f106';
+    const build = { fieldId: BUILD, key: 'appBuild', type: 'TEXT', fill: 'CONTEXT', trust: 'TOKEN', value: '4.2.1' } as const;
+
+    beforeEach(async () => {
+      forms.define(PRODUCT, [aCustomField({ id: PROJECT, key: 'project' }), aCustomField({ id: BUILD, key: 'appBuild', fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false })]);
+      ticketId = await store({ customFields: [{ fieldId: PROJECT, key: 'project', fill: 'MANUAL', value: 'Las Condes' }, build] });
+    });
+
+    it('refuses an agent\'s change or clearing of a CONTEXT value, and keeps it through a change of another field', async () => {
+      for (const appBuild of ['5.0.0', null]) {
+        expect(expectErr(await byAgent.execute({ actor: agent('AGENT'), ticketId, values: { appBuild } }), CustomFieldNotAvailableError).customFieldErrors).toEqual([{ key: 'appBuild', reason: 'NOT_AVAILABLE' }]);
+      }
+      const done = expectOk(await byAgent.execute({ actor: agent('AGENT'), ticketId, values: { project: 'Ñuñoa' } }));
+      expect(done.customFields).toContainEqual(build);
+    });
+
+    it('never answers the customer a CONTEXT value nor lets them touch it', async () => {
+      const done = expectOk(await byCustomer.execute({ actor: customer(), ticketId, values: { project: 'Ñuñoa' } }));
+      expect(done.customFields.map((v) => v.key)).toEqual(['project']);
+      expect((await stored()).customFields).toContainEqual(build);
+      expect(expectErr(await byCustomer.execute({ actor: customer(), ticketId, values: { appBuild: 'x' } }), CustomFieldNotAvailableError).customFieldErrors).toEqual([{ key: 'appBuild', reason: 'NOT_AVAILABLE' }]);
+    });
+  });
 });
