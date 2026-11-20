@@ -779,6 +779,21 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
   }
 }
 
+/* In place of the list, or widened, the ticket is the work area itself: its surface and its bar follow the work area's rounded corner under the rail (layouts/default.vue, .shell__main). */
+@media (min-width: 64rem) and (max-width: 79.99rem) {
+  .workspace__detail :deep(.detail),
+  .workspace__detail :deep(.detail__bar) {
+    border-start-start-radius: var(--radius-work);
+  }
+}
+
+@media (min-width: 80rem) {
+  .workspace--full .workspace__detail :deep(.detail),
+  .workspace--full .workspace__detail :deep(.detail__bar) {
+    border-start-start-radius: var(--radius-work);
+  }
+}
+
 .queue {
   container: queue / inline-size;
   display: grid;
