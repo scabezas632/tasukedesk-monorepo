@@ -372,13 +372,14 @@ function checkCommand(command: MoveTicketToProductCommand): Result<CheckedMove, 
 
 /**
  * ADR-0118 §11, Q10: the custom field values of `origin` the new ticket of a move or a split to `productId` keeps (`inheritedCustomFieldValues`). The destination's
- * catalog is read only when the origin has values, and the origin's only for a value written before phase 3, which has no type.
+ * catalog is read only when the origin has values, and the origin's only for a value written before phase 3 (no type) or an option value (its field's source).
  */
 export async function inheritedValuesOf(directory: CustomFieldFormDirectory, origin: Ticket, productId: string): Promise<TicketCustomFieldValue[]> {
   const values = origin.customFields;
   if (values.length === 0) return [];
   const to = await directory.catalogOf(productId);
-  const from = values.some((v) => v.type === undefined) && origin.productId !== null ? await directory.catalogOf(origin.productId) : [];
+  const needsOrigin = values.some((v) => v.type === undefined || v.type === 'SELECT' || v.type === 'MULTI_SELECT'); // the type, or an option field's source
+  const from = needsOrigin && origin.productId !== null ? await directory.catalogOf(origin.productId) : [];
   return inheritedCustomFieldValues({ values, from, to });
 }
 

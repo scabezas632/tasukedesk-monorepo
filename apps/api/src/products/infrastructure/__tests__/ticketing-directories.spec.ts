@@ -567,12 +567,13 @@ describe('ProductsCustomFieldFormDirectory.catalogOf (a move or a split to anoth
     ...override,
   });
 
-  it('answers every field with its key, type, fill, trust, source and whether it is archived, and nothing for a product without a catalog or a value that is not an id', async () => {
+  it('answers every field with its key, type, fill, trust, source, a STATIC SELECT\'s options and whether it is archived, and nothing for a product without a catalog or a value that is not an id', async () => {
     const catalogs = new InMemoryCustomFieldCatalogRepository();
     const fields = [
       definition('00000000-0000-7000-8000-00000000f001', 'project', { archived: true }),
       definition('00000000-0000-7000-8000-00000000f002', 'workSite', { type: 'SELECT', source: 'HOST' }),
       definition('00000000-0000-7000-8000-00000000f003', 'plan', { type: 'NUMBER', fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false }),
+      definition('00000000-0000-7000-8000-00000000f004', 'platform', { type: 'SELECT', options: [{ value: 'web', label: 'Web' }] }),
     ];
     expectOk(await catalogs.save(CustomFieldCatalog.fromSnapshot({ id: PRODUCT, version: 0, fields })));
     const directory = new ProductsCustomFieldFormDirectory(catalogs, new InMemoryTopicTreeRepository());
@@ -580,6 +581,7 @@ describe('ProductsCustomFieldFormDirectory.catalogOf (a move or a split to anoth
       { fieldId: '00000000-0000-7000-8000-00000000f001', key: 'project', type: 'TEXT', fill: 'MANUAL', archived: true },
       { fieldId: '00000000-0000-7000-8000-00000000f002', key: 'workSite', type: 'SELECT', fill: 'MANUAL', source: 'HOST', archived: false },
       { fieldId: '00000000-0000-7000-8000-00000000f003', key: 'plan', type: 'NUMBER', fill: 'CONTEXT', trust: 'TOKEN', archived: false },
+      { fieldId: '00000000-0000-7000-8000-00000000f004', key: 'platform', type: 'SELECT', fill: 'MANUAL', options: [{ value: 'web', label: 'Web' }], archived: false },
     ]);
     expect(await directory.catalogOf('00000000-0000-7000-8000-0000000000bb')).toEqual([]);
     expect(await directory.catalogOf('not-an-id')).toEqual([]);

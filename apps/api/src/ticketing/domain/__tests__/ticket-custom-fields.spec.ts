@@ -327,10 +327,11 @@ describe('inheritedCustomFieldValues: what the new ticket of a move or a split t
 
   it('keeps a value whose key is an active field of the destination with the same type and fill, under the destination field\'s id, as it is', () => {
     const values = [value(PROJECT, 'project', SECRET_TEXT), value(PLATFORM, 'platform', 'app', { type: 'SELECT', fill: 'SUGGESTED', label: 'App móvil' })];
-    const to = [field(TO_PLATFORM, 'platform', 'SELECT', { fill: 'SUGGESTED' }), field(TO_PROJECT, 'project', 'TEXT', { fill: 'MANUAL' })];
-    expect(inheritedCustomFieldValues({ values, from: [], to })).toEqual([
+    const from = [field(PLATFORM, 'platform', 'SELECT', { fill: 'SUGGESTED', options: [{ value: 'app', label: 'App móvil' }] })];
+    const to = [field(TO_PLATFORM, 'platform', 'SELECT', { fill: 'SUGGESTED', options: [{ value: 'app', label: 'App móvil' }] }), field(TO_PROJECT, 'project', 'TEXT', { fill: 'MANUAL' })];
+    expect(inheritedCustomFieldValues({ values, from, to })).toEqual([
       { fieldId: TO_PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: SECRET_TEXT },
-      { fieldId: TO_PLATFORM, key: 'platform', type: 'SELECT', fill: 'SUGGESTED', value: 'app', label: 'App móvil' }, // no check against the destination's options
+      { fieldId: TO_PLATFORM, key: 'platform', type: 'SELECT', fill: 'SUGGESTED', value: 'app', label: 'App móvil' },
     ]);
   });
 
@@ -352,7 +353,7 @@ describe('inheritedCustomFieldValues: what the new ticket of a move or a split t
 
   it('keeps a HOST value with the label the token or the caller gave', () => {
     const values = [value(SITE, 'workSite', 'prj_456', { type: 'SELECT', label: 'Obra Las Condes' })];
-    expect(inheritedCustomFieldValues({ values, from: [], to: [field(TO_SITE, 'workSite', 'SELECT', { source: 'HOST' })] })).toEqual([
+    expect(inheritedCustomFieldValues({ values, from: [field(SITE, 'workSite', 'SELECT', { source: 'HOST' })], to: [field(TO_SITE, 'workSite', 'SELECT', { source: 'HOST' })] })).toEqual([
       { fieldId: TO_SITE, key: 'workSite', type: 'SELECT', fill: 'MANUAL', value: 'prj_456', label: 'Obra Las Condes' },
     ]);
   });
@@ -366,9 +367,41 @@ describe('inheritedCustomFieldValues: what the new ticket of a move or a split t
     expect(inheritedCustomFieldValues({ values: [legacy], from: [], to: [field(TO_PROJECT, 'project', 'TEXT')] })).toEqual([]); // a type nobody knows carries nothing
   });
 
+  describe('an option value lands only where the destination offers it', () => {
+    const OPTIONS = [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }];
+    const select = value(PLATFORM, 'platform', 'app', { type: 'SELECT', label: 'App (old label)' });
+    const staticFrom = [field(PLATFORM, 'platform', 'SELECT', { options: OPTIONS })];
+
+    it('refuses a HOST value for a STATIC destination, and a STATIC value for a HOST one', () => {
+      const host = value(SITE, 'workSite', 'app', { type: 'SELECT', label: 'Obra Las Condes' });
+      expect(inheritedCustomFieldValues({ values: [host], from: [field(SITE, 'workSite', 'SELECT', { source: 'HOST' })], to: [field(TO_SITE, 'workSite', 'SELECT', { options: OPTIONS })] })).toEqual([]);
+      expect(inheritedCustomFieldValues({ values: [select], from: staticFrom, to: [field(TO_PLATFORM, 'platform', 'SELECT', { source: 'HOST' })] })).toEqual([]);
+    });
+
+    it('refuses a value whose field the origin\'s catalog no longer knows, as its source is unknown', () => {
+      expect(inheritedCustomFieldValues({ values: [select], from: [], to: [field(TO_PLATFORM, 'platform', 'SELECT', { options: OPTIONS })] })).toEqual([]);
+    });
+
+    it('refuses a STATIC value that is not an option of the destination, and a MULTI_SELECT with any item that is not', () => {
+      expect(inheritedCustomFieldValues({ values: [select], from: staticFrom, to: [field(TO_PLATFORM, 'platform', 'SELECT', { options: [{ value: 'web', label: 'Web' }] })] })).toEqual([]);
+      const modules = value(PLAN, 'modules', ['web', 'tablet'], { type: 'MULTI_SELECT', label: ['Web', 'Tablet'] });
+      const to = [field(TO_PLAN, 'modules', 'MULTI_SELECT', { options: OPTIONS })];
+      expect(inheritedCustomFieldValues({ values: [modules], from: [field(PLAN, 'modules', 'MULTI_SELECT', { options: OPTIONS })], to })).toEqual([]);
+    });
+
+    it('takes the destination option\'s label for a STATIC value it offers, every item of a MULTI_SELECT included', () => {
+      const to = [field(TO_PLATFORM, 'platform', 'SELECT', { options: [{ value: 'app', label: 'Aplicación' }] }), field(TO_PLAN, 'modules', 'MULTI_SELECT', { options: [{ value: 'app', label: 'Aplicación' }, { value: 'web', label: 'Sitio' }] })];
+      const modules = value(PLAN, 'modules', ['web', 'app'], { type: 'MULTI_SELECT', label: ['Web', 'App'] });
+      expect(inheritedCustomFieldValues({ values: [select, modules], from: [...staticFrom, field(PLAN, 'modules', 'MULTI_SELECT', { options: OPTIONS })], to })).toEqual([
+        { fieldId: TO_PLATFORM, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'app', label: 'Aplicación' },
+        { fieldId: TO_PLAN, key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['web', 'app'], label: ['Sitio', 'Aplicación'] },
+      ]);
+    });
+  });
+
   it('copies a MULTI_SELECT\'s lists, never sharing them with the original', () => {
     const chosen = ['a', 'b'];
-    const [kept] = inheritedCustomFieldValues({ values: [value(PLAN, 'modules', chosen, { type: 'MULTI_SELECT', label: ['A', 'B'] })], from: [], to: [field(TO_PLAN, 'modules', 'MULTI_SELECT')] });
+    const [kept] = inheritedCustomFieldValues({ values: [value(PLAN, 'modules', chosen, { type: 'MULTI_SELECT', label: ['A', 'B'] })], from: [field(PLAN, 'modules', 'MULTI_SELECT', { source: 'HOST' })], to: [field(TO_PLAN, 'modules', 'MULTI_SELECT', { source: 'HOST' })] });
     expect(kept).toEqual({ fieldId: TO_PLAN, key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['a', 'b'], label: ['A', 'B'] });
     expect(kept?.value).not.toBe(chosen);
   });

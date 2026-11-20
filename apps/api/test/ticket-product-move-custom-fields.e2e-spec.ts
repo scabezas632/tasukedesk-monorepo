@@ -10,7 +10,8 @@ const SECRET_REASON = 'Canary reason: the customer wrote to the wrong product';
 
 /**
  * A move or a split to another product through the real app carries the custom field values the destination's catalog takes (ADR-0118 §11, Q10): the same key,
- * type and fill, under the destination's field; the rest stay on the original only, and no event names a value (golden rule 7).
+ * type and fill (for an option, one B offers, with B's label), under the destination's field; the rest stay on the original only, and no event names a
+ * value (golden rule 7).
  */
 describe('custom field values through a move and a split to another product (ADR-0118 §11)', () => {
   const world = configurationWorld();
@@ -26,7 +27,7 @@ describe('custom field values through a move and a split to another product (ADR
     await addField(w.productA, adminA, platform);
     await addField(w.productA, adminA, { key: 'version', label: 'Versión', type: 'TEXT' });
     const project = await addField(w.productB, adminB, { key: 'project', label: 'Proyecto', type: 'TEXT' });
-    const platformB = await addField(w.productB, adminB, platform);
+    const platformB = await addField(w.productB, adminB, { ...platform, options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'Aplicación' }] }); // B names the option its own way
     await addField(w.productB, adminB, { key: 'version', label: 'Versión', type: 'NUMBER' });
     return { project, platform: platformB };
   };
@@ -36,7 +37,7 @@ describe('custom field values through a move and a split to another product (ADR
   const valuesOf = async (ticketId: string, who: Headers) => ticketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}`), who).expect(200)).body).customFields;
   const expected = (ids: { project: string; platform: string }) => [
     { fieldId: ids.project, key: 'project', type: 'TEXT', fill: 'MANUAL', value: SECRET_VALUE },
-    { fieldId: ids.platform, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'app', label: 'App móvil' },
+    { fieldId: ids.platform, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'app', label: 'Aplicación' }, // the destination's label
   ];
   const noEventNamesAValue = async (): Promise<void> => expect(JSON.stringify(await w.connection.collection('outbox').find({}).toArray())).not.toContain(SECRET_VALUE);
 

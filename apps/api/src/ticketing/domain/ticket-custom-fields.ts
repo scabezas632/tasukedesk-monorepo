@@ -240,15 +240,19 @@ export interface CustomFieldCatalogField {
   readonly fill: CustomFieldValueFill;
   readonly trust?: CustomFieldValueTrust;
   readonly source?: CustomFieldValueSource;
+  /** A STATIC SELECT's or MULTI_SELECT's options, in order (with their current labels); absent for every other field. */
+  readonly options?: readonly { readonly value: string; readonly label: string }[];
   readonly archived: boolean;
 }
 
 /**
  * ADR-0118 §11, Q10: the values the new ticket of a move or a split to another product keeps, in the original's order: each one whose key is an ACTIVE field of the
  * destination's catalog (`to`) with the same type and fill, and for a CONTEXT value the same trust. It takes the destination field's id and type and keeps its value
- * and label as they are (a HOST label is the token's or the caller's): no check against the destination's options or topic rules, and a field the destination
- * requires is not asked for. A value written before phase 3 has no `type`: its field in the original's catalog (`from`) says it; without one, it stays behind.
- * Every other value stays on the original only. Keys are compared exactly, as the token claims and the requests name them.
+ * as it is: no topic rules, and a field the destination requires is not asked for. An option value lands only where the destination can hold it: the same source
+ * as its field in the original's catalog (`from`), HOST keeping its label (the token's or the caller's), STATIC only when the value (every item of a
+ * MULTI_SELECT) is an option of the destination field, whose label it then takes. A value written before phase 3 has no `type`: its field in `from` says it.
+ * Without that field, a value with no type or an option value stays behind, as does every other value. Keys are compared exactly, as the token claims and the
+ * requests name them.
  */
 export function inheritedCustomFieldValues(input: { readonly values: readonly TicketCustomFieldValue[]; readonly from: readonly CustomFieldCatalogField[]; readonly to: readonly CustomFieldCatalogField[] }): TicketCustomFieldValue[] {
   return input.values.flatMap((v): TicketCustomFieldValue[] => {
@@ -256,7 +260,16 @@ export function inheritedCustomFieldValues(input: { readonly values: readonly Ti
     const target = input.to.find((f) => f.key === v.key && !f.archived);
     if (type === undefined || target === undefined || target.type !== type || target.fill !== v.fill) return [];
     if (v.fill === 'CONTEXT' && (v.trust === undefined || target.trust !== v.trust)) return [];
-    return [{ ...copyValue(v), fieldId: target.fieldId, key: target.key, type: target.type }];
+    const kept = { ...copyValue(v), fieldId: target.fieldId, key: target.key, type: target.type };
+    if (type !== 'SELECT' && type !== 'MULTI_SELECT') return [kept];
+    const origin = input.from.find((f) => f.fieldId === v.fieldId);
+    if (origin === undefined || (origin.source ?? 'STATIC') !== (target.source ?? 'STATIC')) return [];
+    if (target.source === 'HOST') return [kept];
+    const labelOf = (item: string): string | undefined => target.options?.find((o) => o.value === item)?.label;
+    const items: readonly unknown[] = Array.isArray(v.value) ? v.value : [v.value];
+    const labels = items.map((item) => (typeof item === 'string' ? labelOf(item) : undefined));
+    if (labels.some((label) => label === undefined)) return [];
+    return [{ ...kept, label: Array.isArray(v.value) ? (labels as string[]) : (labels[0] as string) }];
   });
 }
 
