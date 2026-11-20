@@ -229,6 +229,37 @@ export function contextCustomFieldValues(form: CustomFieldForm): TicketCustomFie
   return form.fields.flatMap((entry) => (entry.fill === 'CONTEXT' && entry.trust !== undefined && entry.context !== undefined ? [valueOf(entry, entry.context)] : []));
 }
 
+/**
+ * One field of a product's catalog as a move or a split reads it (ADR-0118 §11): its id, key, type, fill, trust (a CONTEXT field's), source (a HOST SELECT's) and
+ * whether it is archived. Plain data the products context answers; never its label, options or rules.
+ */
+export interface CustomFieldCatalogField {
+  readonly fieldId: string;
+  readonly key: string;
+  readonly type: CustomFieldDefinitionType;
+  readonly fill: CustomFieldValueFill;
+  readonly trust?: CustomFieldValueTrust;
+  readonly source?: CustomFieldValueSource;
+  readonly archived: boolean;
+}
+
+/**
+ * ADR-0118 §11, Q10: the values the new ticket of a move or a split to another product keeps, in the original's order: each one whose key is an ACTIVE field of the
+ * destination's catalog (`to`) with the same type and fill, and for a CONTEXT value the same trust. It takes the destination field's id and type and keeps its value
+ * and label as they are (a HOST label is the token's or the caller's): no check against the destination's options or topic rules, and a field the destination
+ * requires is not asked for. A value written before phase 3 has no `type`: its field in the original's catalog (`from`) says it; without one, it stays behind.
+ * Every other value stays on the original only. Keys are compared exactly, as the token claims and the requests name them.
+ */
+export function inheritedCustomFieldValues(input: { readonly values: readonly TicketCustomFieldValue[]; readonly from: readonly CustomFieldCatalogField[]; readonly to: readonly CustomFieldCatalogField[] }): TicketCustomFieldValue[] {
+  return input.values.flatMap((v): TicketCustomFieldValue[] => {
+    const type = v.type ?? input.from.find((f) => f.fieldId === v.fieldId)?.type;
+    const target = input.to.find((f) => f.key === v.key && !f.archived);
+    if (type === undefined || target === undefined || target.type !== type || target.fill !== v.fill) return [];
+    if (v.fill === 'CONTEXT' && (v.trust === undefined || target.trust !== v.trust)) return [];
+    return [{ ...copyValue(v), fieldId: target.fieldId, key: target.key, type: target.type }];
+  });
+}
+
 const snapshotOf = (v: TicketCustomFieldValue | undefined): CustomFieldSnapshotValue | null =>
   v === undefined ? null : { value: copyData(v.value), ...(v.label === undefined ? {} : { label: copyData(v.label) }) };
 

@@ -9,8 +9,8 @@ import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../ticket.js';
 import type { OpenTicketInput, TicketSnapshot } from '../ticket.js';
-import { applyCustomFieldChanges, CustomFieldEditor, customFieldChangesBetween, customFieldValuesAfter, customerVisibleCustomFields } from '../ticket-custom-fields.js';
-import type { CustomFieldForm, CustomFieldFormEntry, TicketCustomFieldValue } from '../ticket-custom-fields.js';
+import { applyCustomFieldChanges, CustomFieldEditor, customFieldChangesBetween, customFieldValuesAfter, customerVisibleCustomFields, inheritedCustomFieldValues } from '../ticket-custom-fields.js';
+import type { CustomFieldCatalogField, CustomFieldForm, CustomFieldFormEntry, TicketCustomFieldValue } from '../ticket-custom-fields.js';
 import { TicketNumber } from '../ticket-number.js';
 import { CustomFieldInvalidError, CustomFieldNotAvailableError, TicketNotModifiableError } from '../ticketing.errors.js';
 
@@ -312,5 +312,64 @@ describe('Ticket custom fields (ADR-0118 §3)', () => {
     const ticket = Ticket.fromSnapshot({ ...expectOk(Ticket.open(input({ customFields: VALUES }), ctx())).toSnapshot(), version: 1 });
     expectOk(ticket.changeTopic('00000000-0000-7000-8000-0000000000f9', StatusCategory.OPEN, ctx()));
     expect(ticket.customFields).toEqual(VALUES);
+  });
+});
+
+describe('inheritedCustomFieldValues: what the new ticket of a move or a split to another product keeps (ADR-0118 §11, Q10)', () => {
+  const TO_PROJECT = '00000000-0000-7000-8000-00000000e001';
+  const TO_PLATFORM = '00000000-0000-7000-8000-00000000e002';
+  const TO_SITE = '00000000-0000-7000-8000-00000000e003';
+  const TO_PLAN = '00000000-0000-7000-8000-00000000e004';
+  const SITE = '00000000-0000-7000-8000-00000000f006';
+  const PLAN = '00000000-0000-7000-8000-00000000f007';
+  const field = (fieldId: string, key: string, type: CustomFieldCatalogField['type'], override: Partial<CustomFieldCatalogField> = {}): CustomFieldCatalogField => ({ fieldId, key, type, fill: 'MANUAL', archived: false, ...override });
+  const value = (fieldId: string, key: string, data: TicketCustomFieldValue['value'], override: Partial<TicketCustomFieldValue> = {}): TicketCustomFieldValue => ({ fieldId, key, type: 'TEXT', fill: 'MANUAL', value: data, ...override });
+
+  it('keeps a value whose key is an active field of the destination with the same type and fill, under the destination field\'s id, as it is', () => {
+    const values = [value(PROJECT, 'project', SECRET_TEXT), value(PLATFORM, 'platform', 'app', { type: 'SELECT', fill: 'SUGGESTED', label: 'App móvil' })];
+    const to = [field(TO_PLATFORM, 'platform', 'SELECT', { fill: 'SUGGESTED' }), field(TO_PROJECT, 'project', 'TEXT', { fill: 'MANUAL' })];
+    expect(inheritedCustomFieldValues({ values, from: [], to })).toEqual([
+      { fieldId: TO_PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: SECRET_TEXT },
+      { fieldId: TO_PLATFORM, key: 'platform', type: 'SELECT', fill: 'SUGGESTED', value: 'app', label: 'App móvil' }, // no check against the destination's options
+    ]);
+  });
+
+  it.each([
+    ['a key the destination does not have', [field(TO_PROJECT, 'otherKey', 'TEXT')]],
+    ['another type', [field(TO_PROJECT, 'project', 'NUMBER')]],
+    ['another fill', [field(TO_PROJECT, 'project', 'TEXT', { fill: 'SUGGESTED' })]],
+    ['an archived field', [field(TO_PROJECT, 'project', 'TEXT', { archived: true })]],
+    ['a key in another letter case', [field(TO_PROJECT, 'Project', 'TEXT')]],
+  ])('leaves on the original a value whose destination field has %s', (_, to) => {
+    expect(inheritedCustomFieldValues({ values: [value(PROJECT, 'project', SECRET_TEXT)], from: [], to })).toEqual([]);
+  });
+
+  it('keeps a CONTEXT value only for a destination field of the same trust', () => {
+    const values = [value(SITE, 'site', 'https://app.example.com/obras/12', { fill: 'CONTEXT', trust: 'PAGE' }), value(PLAN, 'plan', 3, { type: 'NUMBER', fill: 'CONTEXT', trust: 'TOKEN' })];
+    const to = [field(TO_SITE, 'site', 'TEXT', { fill: 'CONTEXT', trust: 'TOKEN' }), field(TO_PLAN, 'plan', 'NUMBER', { fill: 'CONTEXT', trust: 'TOKEN' })];
+    expect(inheritedCustomFieldValues({ values, from: [], to })).toEqual([{ fieldId: TO_PLAN, key: 'plan', type: 'NUMBER', fill: 'CONTEXT', trust: 'TOKEN', value: 3 }]);
+  });
+
+  it('keeps a HOST value with the label the token or the caller gave', () => {
+    const values = [value(SITE, 'workSite', 'prj_456', { type: 'SELECT', label: 'Obra Las Condes' })];
+    expect(inheritedCustomFieldValues({ values, from: [], to: [field(TO_SITE, 'workSite', 'SELECT', { source: 'HOST' })] })).toEqual([
+      { fieldId: TO_SITE, key: 'workSite', type: 'SELECT', fill: 'MANUAL', value: 'prj_456', label: 'Obra Las Condes' },
+    ]);
+  });
+
+  it('reads the type of a value written before phase 3 from the origin\'s catalog, and stamps the destination\'s', () => {
+    const legacy = { fieldId: PROJECT, key: 'project', fill: 'MANUAL', value: '2026-11-20' } as const; // a TEXT that looks like a DATE
+    expect(inheritedCustomFieldValues({ values: [legacy], from: [field(PROJECT, 'project', 'TEXT', { archived: true })], to: [field(TO_PROJECT, 'project', 'DATE')] })).toEqual([]);
+    expect(inheritedCustomFieldValues({ values: [legacy], from: [field(PROJECT, 'project', 'TEXT')], to: [field(TO_PROJECT, 'project', 'TEXT')] })).toEqual([
+      { fieldId: TO_PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: '2026-11-20' },
+    ]);
+    expect(inheritedCustomFieldValues({ values: [legacy], from: [], to: [field(TO_PROJECT, 'project', 'TEXT')] })).toEqual([]); // a type nobody knows carries nothing
+  });
+
+  it('copies a MULTI_SELECT\'s lists, never sharing them with the original', () => {
+    const chosen = ['a', 'b'];
+    const [kept] = inheritedCustomFieldValues({ values: [value(PLAN, 'modules', chosen, { type: 'MULTI_SELECT', label: ['A', 'B'] })], from: [], to: [field(TO_PLAN, 'modules', 'MULTI_SELECT')] });
+    expect(kept).toEqual({ fieldId: TO_PLAN, key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['a', 'b'], label: ['A', 'B'] });
+    expect(kept?.value).not.toBe(chosen);
   });
 });

@@ -144,6 +144,14 @@ describe('Ticket.openMovedFrom (the new ticket of a move to another product, ADR
     expect(expectOk(Ticket.openMovedFrom(origin(), into(), contextAt(MOVED_AT))).systemContext).toBeNull();
   });
 
+  it('opens with the custom field values the move carries (ADR-0118 §11), never naming them in an event', () => {
+    const customFields = [{ fieldId: '00000000-0000-7000-8000-00000000e001', key: 'project', type: 'TEXT', fill: 'MANUAL', value: 'Canary obra Las Condes' }] as const;
+    const moved = expectOk(Ticket.openMovedFrom(origin(), into({ customFields }), contextAt(MOVED_AT)));
+    expect(moved.customFields).toEqual(customFields);
+    expect(JSON.stringify(moved.peekEvents())).not.toContain('Canary');
+    expect(expectOk(Ticket.openMovedFrom(origin(), into(), contextAt(MOVED_AT))).customFields).toEqual([]);
+  });
+
   it('keeps a missing original subject as missing', () => {
     const moved = expectOk(Ticket.openMovedFrom(origin({ subject: null, originalSubject: null }), into(), contextAt(MOVED_AT)));
     expect(moved.toSnapshot()).toMatchObject({ subject: null, originalSubject: null });

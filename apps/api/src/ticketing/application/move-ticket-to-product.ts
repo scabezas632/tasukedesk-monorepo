@@ -15,6 +15,8 @@ import type { EmailConversationRepository } from '../domain/email-conversation.r
 import { DeliveryStatus, MAX_MOVE_REASON, Message } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import { Ticket } from '../domain/ticket.js';
+import { inheritedCustomFieldValues } from '../domain/ticket-custom-fields.js';
+import type { TicketCustomFieldValue } from '../domain/ticket-custom-fields.js';
 import { TicketNumber } from '../domain/ticket-number.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { DiscardReason, MessageVisibility, TicketSource, TicketStateType } from '../domain/ticket-vocabulary.js';
@@ -31,6 +33,7 @@ import {
 import type { AttachmentNotAvailableError, InvalidAttachmentError, InvalidMessageDataError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
 import { loadTicket } from './load-ticket.js';
 import type { OpenEscalationsReader } from './ports/open-escalations.reader.js';
+import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
 import type { ProductExistenceDirectory } from './ports/product-existence.directory.js';
 import type { ProductIntake, ProductIntakeDirectory } from './ports/product-intake.directory.js';
 import type { ProductMailboxDirectory } from './ports/product-mailbox.directory.js';
@@ -186,6 +189,8 @@ export interface MoveTicketToProductDeps {
   readonly sla: TicketSlaKeeper;
   /** ADR-0116 §13: a ticket that entered through a group goes only to a current member of that group (`PRODUCT_NOT_IN_TICKET_GROUP`). */
   readonly groups: TicketGroupMembershipDirectory;
+  /** ADR-0118 §11: the catalogs the origin's custom field values are compared with; the new ticket keeps the compatible ones. */
+  readonly customFields: CustomFieldFormDirectory;
 }
 
 /** What the command says once it was checked on its own, before anything is read. */
@@ -283,6 +288,7 @@ export class MoveTicketToProduct {
         messageCount: copied.length + 1, // and the note of the reason
         fromNoteId,
         toNoteId,
+        customFields: await inheritedValuesOf(this.deps.customFields, origin, move.productId),
       },
       ctx,
     );
@@ -362,6 +368,18 @@ function checkCommand(command: MoveTicketToProductCommand): Result<CheckedMove, 
   const noteIds = raw.map(canonicalUuid);
   if (noteIds.some((id) => id === undefined)) return Err(new InvalidTicketDataError('noteIds'));
   return Ok({ productId, reason: command.reason, topicId, noteIds: new Set(noteIds as string[]) });
+}
+
+/**
+ * ADR-0118 §11, Q10: the custom field values of `origin` the new ticket of a move or a split to `productId` keeps (`inheritedCustomFieldValues`). The destination's
+ * catalog is read only when the origin has values, and the origin's only for a value written before phase 3, which has no type.
+ */
+export async function inheritedValuesOf(directory: CustomFieldFormDirectory, origin: Ticket, productId: string): Promise<TicketCustomFieldValue[]> {
+  const values = origin.customFields;
+  if (values.length === 0) return [];
+  const to = await directory.catalogOf(productId);
+  const from = values.some((v) => v.type === undefined) && origin.productId !== null ? await directory.catalogOf(origin.productId) : [];
+  return inheritedCustomFieldValues({ values, from, to });
 }
 
 /**

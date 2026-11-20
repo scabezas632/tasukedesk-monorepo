@@ -676,10 +676,11 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         scheduler: Scheduler,
         conversations: EmailConversationRepository,
         groups: TicketGroupMembershipDirectory,
-      ) => new SplitTicket(tickets, messages, policy, intake, numbers, contacts, uow, contexts, sla, { products, topics, mailboxes, attachments, scheduler, conversations, groups }), // ADR-0095 §10, ADR-0116 §13
+        customFields: CustomFieldFormDirectory,
+      ) => new SplitTicket(tickets, messages, policy, intake, numbers, contacts, uow, contexts, sla, { products, topics, mailboxes, attachments, scheduler, conversations, groups, customFields }), // ADR-0095 §10, ADR-0116 §13, ADR-0118 §11
       inject: [
         TICKET_REPOSITORY, MESSAGE_REPOSITORY, TicketAccessPolicy, TICKET_INTAKE_DIRECTORY, TICKET_NUMBER_SEQUENCE, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper,
-        PRODUCT_EXISTENCE_DIRECTORY, TICKET_TOPIC_DIRECTORY, PRODUCT_MAILBOX_DIRECTORY, ATTACHMENT_REPOSITORY, SCHEDULER, EMAIL_CONVERSATION_REPOSITORY, GROUP_MEMBERSHIP_DIRECTORY,
+        PRODUCT_EXISTENCE_DIRECTORY, TICKET_TOPIC_DIRECTORY, PRODUCT_MAILBOX_DIRECTORY, ATTACHMENT_REPOSITORY, SCHEDULER, EMAIL_CONVERSATION_REPOSITORY, GROUP_MEMBERSHIP_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY,
       ],
     },
     {
@@ -903,10 +904,11 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         contexts: DomainContextFactory,
         sla: TicketSlaKeeper,
         groups: TicketGroupMembershipDirectory,
-      ) => new MoveTicketToProduct({ tickets, messages, conversations, commonReplies, attachments, access, products, intake, topics, mailboxes, escalations, numbers, scheduler, unitOfWork, contexts, sla, groups }),
+        customFields: CustomFieldFormDirectory,
+      ) => new MoveTicketToProduct({ tickets, messages, conversations, commonReplies, attachments, access, products, intake, topics, mailboxes, escalations, numbers, scheduler, unitOfWork, contexts, sla, groups, customFields }),
       inject: [
         TICKET_REPOSITORY, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, COMMON_REPLY_REPOSITORY, ATTACHMENT_REPOSITORY, TicketAccessPolicy, PRODUCT_EXISTENCE_DIRECTORY, TICKET_INTAKE_DIRECTORY,
-        TICKET_TOPIC_DIRECTORY, PRODUCT_MAILBOX_DIRECTORY, OPEN_ESCALATIONS_READER, TICKET_NUMBER_SEQUENCE, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper, GROUP_MEMBERSHIP_DIRECTORY,
+        TICKET_TOPIC_DIRECTORY, PRODUCT_MAILBOX_DIRECTORY, OPEN_ESCALATIONS_READER, TICKET_NUMBER_SEQUENCE, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper, GROUP_MEMBERSHIP_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY,
       ],
     },
     {

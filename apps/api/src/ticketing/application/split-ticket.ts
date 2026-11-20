@@ -34,7 +34,8 @@ import {
   TopicNotAvailableError,
 } from '../domain/ticketing.errors.js';
 import { loadTicket } from './load-ticket.js';
-import { copyMessagesInto, copyMovedAttachmentsTaskOf, isInTicketGroup } from './move-ticket-to-product.js';
+import { copyMessagesInto, copyMovedAttachmentsTaskOf, inheritedValuesOf, isInTicketGroup } from './move-ticket-to-product.js';
+import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
 import type { ContactDirectory } from './ports/contact.directory.js';
 import type { ProductExistenceDirectory } from './ports/product-existence.directory.js';
 import type { ProductIntake, ProductIntakeDirectory } from './ports/product-intake.directory.js';
@@ -78,6 +79,8 @@ export interface SplitToProductDeps {
   readonly conversations: EmailConversationRepository;
   /** ADR-0116 §13: a ticket that entered through a group is split into another product only if that product is a member of the group now. */
   readonly groups: TicketGroupMembershipDirectory;
+  /** ADR-0118 §11, Q10: the catalogs the original's custom field values are compared with; the new ticket keeps the compatible ones, as a move's does. */
+  readonly customFields: CustomFieldFormDirectory;
 }
 
 export interface SplitTicketResult {
@@ -291,6 +294,8 @@ export class SplitTicket {
         origin: { kind: TicketOriginKind.SPLIT, ticketId: original.id, messageId: message.id },
         originProductId: original.productId as string, // a product ticket has one
         ...original.entry, // ADR-0116 §13: the way in of the original, kept although the product changes
+        // ADR-0118 §11, Q10: the compatible values, as a move carries them; never the system context, which stays with the original's case (phase 1).
+        customFields: await inheritedValuesOf(deps.customFields, original, to.productId),
       },
       ctx,
     );

@@ -10,7 +10,7 @@ import type { TopicDirectory } from '../../ticketing/application/ports/topic.dir
 import type { TicketAlias, TicketAliasDirectory } from '../../ticketing/application/ports/ticket-alias.directory.js';
 import type { WidgetOriginDirectory, WidgetOriginOwner } from '../../ticketing/application/ports/widget-origin.directory.js';
 import type { CustomFieldFormDirectory, CustomFieldFormQuery } from '../../ticketing/application/ports/custom-field-form.directory.js';
-import type { CustomFieldForm, CustomFieldFormEntry } from '../../ticketing/domain/ticket-custom-fields.js';
+import type { CustomFieldCatalogField, CustomFieldForm, CustomFieldFormEntry } from '../../ticketing/domain/ticket-custom-fields.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
 import { CustomFieldSource } from '../domain/custom-field-catalog.js';
 import type { CustomFieldDefinitionSnapshot } from '../domain/custom-field-catalog.js';
@@ -191,6 +191,19 @@ export function customFieldFormOf(fields: readonly CustomFieldDefinitionSnapshot
   };
 }
 
+/** ADR-0118 §11: the fields of a catalog as a move or a split compares values with them, archived ones included. Pure, so the in-memory fakes answer the same. */
+export function customFieldCatalogOf(fields: readonly CustomFieldDefinitionSnapshot[]): CustomFieldCatalogField[] {
+  return fields.map((field) => ({
+    fieldId: field.id,
+    key: field.key,
+    type: field.type,
+    fill: field.fill,
+    ...(field.trust === null ? {} : { trust: field.trust }),
+    ...(field.source === CustomFieldSource.HOST ? { source: field.source } : {}),
+    archived: field.archived,
+  }));
+}
+
 /**
  * ADR-0118 §3-§5: what ticketing asks of a product's custom field catalog (`CustomFieldFormDirectory`), from the catalog and the topic tree of this context, every topic
  * included (an archived topic keeps its rules, and a ticket may still have it). An empty form for a product without a catalog or a value that is not an id.
@@ -210,6 +223,12 @@ export class ProductsCustomFieldFormDirectory implements CustomFieldFormDirector
     const topics = tree.isSome() ? tree.unwrap().topics() : [];
     const topicId = query.topicId === null ? null : (canonicalUuid(query.topicId) ?? null);
     return customFieldFormOf(catalog.unwrap().fields(), topics, { topicId, values: query.values, hostOptions: query.hostOptions, ...(query.context === undefined ? {} : { context: query.context }) });
+  }
+
+  async catalogOf(productId: string): Promise<readonly CustomFieldCatalogField[]> {
+    const id = canonicalUuid(productId);
+    const catalog = id === undefined ? None : await this.catalogs.findByProduct(id);
+    return catalog.isSome() ? customFieldCatalogOf(catalog.unwrap().fields()) : [];
   }
 }
 

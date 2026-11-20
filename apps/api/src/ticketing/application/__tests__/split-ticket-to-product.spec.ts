@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import {
+  aCustomField,
   FakeContactDirectory,
+  FakeCustomFieldFormDirectory,
   FakeProductExistenceDirectory,
   FakeProductIntakeDirectory,
   FakeProductMailboxDirectory,
@@ -88,6 +90,7 @@ describe('SplitTicket to another product (ADR-0095 §10)', () => {
   let scheduler: InMemoryScheduler;
   let conversations: InMemoryEmailConversationRepository;
   let groups: InMemoryGroupMembershipDirectory;
+  let customFields: FakeCustomFieldFormDirectory;
   let clock: FakeClock;
   let ids: FakeIdGenerator;
   let contexts: DefaultDomainContextFactory;
@@ -115,6 +118,7 @@ describe('SplitTicket to another product (ADR-0095 §10)', () => {
     scheduler = new InMemoryScheduler(ids);
     conversations = new InMemoryEmailConversationRepository();
     groups = new InMemoryGroupMembershipDirectory();
+    customFields = new FakeCustomFieldFormDirectory();
     const contacts = new FakeContactDirectory(ids);
     contacts.add({ contactId: JANE, displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null });
     split = new SplitTicket(tickets, messages, new TicketAccessPolicy(), intake, new InMemoryTicketNumberSequence(), contacts, new InMemoryUnitOfWork(), contexts, slaKeeper(new FakeSlaTermsDirectory()), {
@@ -125,6 +129,7 @@ describe('SplitTicket to another product (ADR-0095 §10)', () => {
       scheduler,
       conversations,
       groups,
+      customFields,
     });
 
     const ctx = contexts.create({ actor: customer });
@@ -260,6 +265,27 @@ describe('SplitTicket to another product (ADR-0095 §10)', () => {
       expect(scheduler.tasks).toEqual([]);
       expect((await ticket(originId)).toSnapshot().messageCount).toBe(1); // untouched
       expect(tickets.outbox[0]?.payload).not.toHaveProperty('originProductId');
+    });
+  });
+
+  describe('the custom field values (ADR-0118 §11, Q10)', () => {
+    const [PROJECT, SITE, TO_PROJECT, TO_SITE] = ['00000000-0000-7000-8000-00000000f001', '00000000-0000-7000-8000-00000000f002', '00000000-0000-7000-8000-00000000f005', '00000000-0000-7000-8000-00000000f006'];
+    const VALUES = [
+      { fieldId: PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: 'Canary obra' },
+      { fieldId: SITE, key: 'workSite', fill: 'MANUAL', value: 'prj_456', label: 'Obra Las Condes' }, // written before phase 3: no type
+    ] as const;
+    const systemContext = { sourcePage: { url: 'https://app.example.com/obras/12', title: null }, browser: 'Chrome 131', os: null, viewport: null, language: 'es-CL', widgetVersion: null };
+
+    it('carries the values the destination takes like a move does, and never the system context; the original keeps all of them', async () => {
+      customFields.define(FROM_PRODUCT, [aCustomField({ id: PROJECT, key: 'project' }), aCustomField({ id: SITE, key: 'workSite', type: 'SELECT', source: 'HOST' })]);
+      customFields.define(TO_PRODUCT, [aCustomField({ id: TO_PROJECT, key: 'project', fill: 'SUGGESTED' }), aCustomField({ id: TO_SITE, key: 'workSite', type: 'SELECT', source: 'HOST' })]);
+      await putOrigin({ customFields: VALUES.map((v) => ({ ...v })), systemContext });
+      const { ticketId } = expectOk(await run());
+      const made = await ticket(ticketId);
+      expect(made.customFields).toEqual([{ fieldId: TO_SITE, key: 'workSite', type: 'SELECT', fill: 'MANUAL', value: 'prj_456', label: 'Obra Las Condes' }]);
+      expect(made.systemContext).toBeNull();
+      expect((await ticket(originId)).customFields).toEqual(VALUES);
+      expect(JSON.stringify([...tickets.outbox, ...messages.outbox])).not.toContain('Canary obra');
     });
   });
 

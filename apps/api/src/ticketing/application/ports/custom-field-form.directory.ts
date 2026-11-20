@@ -1,4 +1,4 @@
-import type { CustomFieldForm } from '../../domain/ticket-custom-fields.js';
+import type { CustomFieldCatalogField, CustomFieldForm } from '../../domain/ticket-custom-fields.js';
 
 /** What the form of a ticket is asked for: the product's catalog, the ticket's topic and the values its conditions read, by field key (ADR-0118 §4-§5). */
 export interface CustomFieldFormQuery {
@@ -36,4 +36,9 @@ export type HostFieldOptions = Readonly<Record<string, readonly HostFieldOption[
  */
 export interface CustomFieldFormDirectory {
   formOf(query: CustomFieldFormQuery): Promise<CustomFieldForm>;
+  /**
+   * ADR-0118 §11: every field of the product's catalog, archived ones included, with its key, type, fill, trust and source: what a move or a split to another
+   * product compares a value with (`inheritedCustomFieldValues`). Empty for a product without a catalog, an unknown one and a value that is not an id.
+   */
+  catalogOf(productId: string): Promise<readonly CustomFieldCatalogField[]>;
 }

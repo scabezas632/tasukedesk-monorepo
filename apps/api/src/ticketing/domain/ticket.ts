@@ -241,6 +241,8 @@ export interface MovedTicketInput {
   readonly messageCount: number;
   readonly fromNoteId: string;
   readonly toNoteId: string;
+  /** ADR-0118 §11: the values of the origin the destination's catalog takes (`inheritedCustomFieldValues`); left out for none. Never named in an event. */
+  readonly customFields?: readonly TicketCustomFieldValue[];
 }
 
 /** What opening a ticket in triage takes (ADR-0018): e-mail that names no single product (ADR-0048 §3). No product, owner team, status or topic yet. */
@@ -602,6 +604,7 @@ export class Ticket extends AggregateRoot<string> {
         aliasId: source.aliasId,
         aliasLabel: source.aliasLabel,
         systemContext: source.systemContext, // ADR-0118 §11: where the case was opened stays with it
+        customFields: input.customFields ?? [], // ADR-0118 §11: the compatible values, part of the ticket as opened
       },
       ctx,
     );
