@@ -1,5 +1,16 @@
 import { createClient, GROUP_KEY_HEADER, PRODUCT_KEY_HEADER, TasukeApiError, TasukeNetworkError, toApiError } from '@tasuke/sdk';
-import type { Attachment, CustomerAliasList, CustomerMessageCreated, CustomerTicketList, CustomerTicketView, CustomerTopicList, SystemContextRequest, TasukeClient, TicketOpened } from '@tasuke/sdk';
+import type {
+  Attachment,
+  CustomerAliasList,
+  CustomerForm,
+  CustomerMessageCreated,
+  CustomerTicketList,
+  CustomerTicketView,
+  CustomerTopicList,
+  SystemContextRequest,
+  TasukeClient,
+  TicketOpened,
+} from '@tasuke/sdk';
 import { TokenSource } from './token-source.js';
 import type { GetToken } from './token-source.js';
 
@@ -31,6 +42,8 @@ export interface OpenTicketInput {
   readonly attachmentIds?: readonly string[] | undefined;
   /** Where the request was opened and the customer's technical data (ADR-0118 §8), read when the customer sends. */
   readonly systemContext?: SystemContextRequest | undefined;
+  /** The custom field values of the form (ADR-0118 §3), by key: only the fields shown for the chosen topic, and only the ones the customer filled. */
+  readonly customFields?: Readonly<Record<string, string | number | boolean>> | undefined;
 }
 
 /** How much of a file went out, from 0 to 1. */
@@ -58,6 +71,8 @@ export class WidgetApi {
   private listGeneration = 0;
   private readonly topics = new Remembered(() => this.call(() => this.client.myTopicsList()));
   private readonly aliases = new Remembered(() => this.call(() => this.client.myAliasesList()));
+  /** The forms read, by alias (`''` for a product's widget, which names none). */
+  private readonly forms = new Map<string, Remembered<CustomerForm>>();
 
   constructor(options: WidgetApiOptions) {
     this.tokens = new TokenSource(options.getToken);
@@ -122,6 +137,7 @@ export class WidgetApi {
         ...(input.topicId === undefined ? {} : { topicId: input.topicId }),
         ...(input.attachmentIds === undefined || input.attachmentIds.length === 0 ? {} : { attachmentIds: [...input.attachmentIds] }),
         ...(input.systemContext === undefined ? {} : { systemContext: input.systemContext }),
+        ...(input.customFields === undefined || Object.keys(input.customFields).length === 0 ? {} : { customFields: { ...input.customFields } }),
       }),
     );
     this.forgetFirstPage();
@@ -165,6 +181,31 @@ export class WidgetApi {
   /** The aliases already read through this client. */
   get knownAliases(): CustomerAliasList | undefined {
     return this.aliases.known;
+  }
+
+  /**
+   * The form of a new request (ADR-0118 §4-§5, §10): the custom fields of the product and the rules its topics fix, which the widget resolves for each topic and
+   * value as the API does. A product's widget names no alias; a group's names the one the customer chose and reads the form of its product. Read once per alias
+   * and client, like the topics; a failed read is tried again, and `forgetCustomerForm` drops one the API said is out of date.
+   */
+  customerForm(aliasId?: string): Promise<CustomerForm> {
+    const key = aliasId ?? '';
+    let form = this.forms.get(key);
+    if (form === undefined) {
+      form = new Remembered(() => this.call(() => this.client.customFieldsCustomerForm(aliasId === undefined ? {} : { aliasId })));
+      this.forms.set(key, form);
+    }
+    return form.read();
+  }
+
+  /** The form already read for this alias (none for a product's widget), for a form that shows it at once. */
+  knownCustomerForm(aliasId?: string): CustomerForm | undefined {
+    return this.forms.get(aliasId ?? '')?.known;
+  }
+
+  /** Forgets the form read for this alias, so the next `customerForm` reads it again. */
+  forgetCustomerForm(aliasId?: string): void {
+    this.forms.delete(aliasId ?? '');
   }
 
   /** Adds the customer's message. `ticketId` of the answer is the ticket that received it: a follow-up when the ticket was closed (ADR-0035). */

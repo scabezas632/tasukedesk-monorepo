@@ -1,5 +1,5 @@
-import { WidgetContrastPair } from './generated/models.js';
-import type { WidgetAppearanceBreaksProductsProblemProductsItem, WidgetContrastViolation } from './generated/models.js';
+import { CustomFieldErrorReason, WidgetContrastPair } from './generated/models.js';
+import type { CustomFieldError, WidgetAppearanceBreaksProductsProblemProductsItem, WidgetContrastViolation } from './generated/models.js';
 
 /** One invalid field of a validation problem: `pointer` is a JSON Pointer in URI-fragment form. */
 export interface FieldProblem {
@@ -195,4 +195,17 @@ export function widgetContrastViolationsOf(error: TasukeApiError): readonly Widg
 export function widgetContrastBreaksOf(error: TasukeApiError): readonly WidgetAppearanceBreaksProductsProblemProductsItem[] | undefined {
   const products = error.code === 'WIDGET_APPEARANCE_BREAKS_PRODUCTS' ? error.members['products'] : undefined;
   return Array.isArray(products) ? products.flatMap(productBreakOf) : undefined;
+}
+
+const CUSTOM_FIELD_REASONS: ReadonlySet<unknown> = new Set(Object.values(CustomFieldErrorReason));
+const CUSTOM_FIELD_CODES: ReadonlySet<string> = new Set(['CUSTOM_FIELD_INVALID', 'CUSTOM_FIELD_NOT_AVAILABLE']);
+const isCustomFieldError = (value: unknown): value is CustomFieldError => isRecord(value) && typeof value['key'] === 'string' && CUSTOM_FIELD_REASONS.has(value['reason']);
+
+/**
+ * The keys a 422 `CUSTOM_FIELD_INVALID` or `CUSTOM_FIELD_NOT_AVAILABLE` refuses (ADR-0118 §3), each with its fixed reason and never a value, in catalog order. An
+ * entry that cannot be read, or with a reason this client does not know yet, is left out. `undefined` for any other error, or when the member is not a list.
+ */
+export function customFieldErrorsOf(error: TasukeApiError): readonly CustomFieldError[] | undefined {
+  const errors = CUSTOM_FIELD_CODES.has(error.code) ? error.members['customFieldErrors'] : undefined;
+  return Array.isArray(errors) ? errors.filter(isCustomFieldError).map(({ key, reason }) => ({ key, reason })) : undefined;
 }

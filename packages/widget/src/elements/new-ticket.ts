@@ -1,11 +1,12 @@
-import { TasukeApiError } from '@tasuke/sdk';
-import type { CustomerAlias, CustomerTopic } from '@tasuke/sdk';
+import { customFieldErrorsOf, TasukeApiError } from '@tasuke/sdk';
+import type { CustomerAlias, CustomerForm, CustomerFormField, CustomerTopic } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
 import { currentSystemContext } from '../context/system-context.js';
+import { checkCustomFieldValue, formTopicsOf, MAX_CUSTOM_FIELD_TEXT, resolveCustomFieldForm } from '../form/custom-field-form.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { theme } from '../theme/theme.js';
 import { AttachmentDraft, attachmentStyles, renderAttachmentPicker } from './attachment-draft.js';
@@ -42,6 +43,37 @@ interface SentRequest {
   readonly excerpt: string;
 }
 
+/** What the customer has put in a custom field so far: the text of a TEXT, NUMBER, DATE or SELECT control, or the «Sí»/«No» of a CHECKBOX. Absent: untouched. */
+type FieldInput = string | boolean;
+
+/** A custom field the form shows for the chosen topic and values, with its rule (ADR-0118 §4-§5). */
+interface ShownField {
+  readonly field: CustomerFormField;
+  readonly required: boolean;
+}
+
+/** The copy of each reason a value is refused for, by the widget or by the API's `customFieldErrors`. A NUMBER of the wrong type asks for a number. */
+const FIELD_PROBLEM: Readonly<Record<string, MessageKey>> = {
+  REQUIRED: 'customFields.errors.REQUIRED',
+  EMPTY: 'customFields.errors.REQUIRED',
+  TYPE: 'customFields.errors.TYPE',
+  TOO_LONG: 'customFields.errors.TOO_LONG',
+  MULTILINE: 'customFields.errors.MULTILINE',
+  INVALID_DATE: 'customFields.errors.INVALID_DATE',
+  NOT_AN_OPTION: 'customFields.errors.NOT_AN_OPTION',
+  NOT_AVAILABLE: 'customFields.errors.NOT_AVAILABLE',
+};
+const problemKeyOf = (field: CustomerFormField, reason: string): MessageKey =>
+  reason === 'TYPE' && field.type === 'NUMBER' ? 'customFields.errors.NUMBER' : (FIELD_PROBLEM[reason] ?? 'customFields.errors.TYPE');
+
+/** The value a control holds as the API types it; `undefined` while it holds nothing (an untouched field, blank text, no option chosen). */
+function valueOf(field: CustomerFormField, input: FieldInput | undefined): unknown {
+  if (input === undefined) return undefined;
+  if (field.type === 'CHECKBOX') return typeof input === 'boolean' ? input : undefined;
+  if (typeof input !== 'string' || input.trim() === '') return undefined;
+  return field.type === 'NUMBER' ? Number(input.trim()) : input;
+}
+
 const excerptOf = (body: string): string => {
   const characters = [...body];
   return characters.length <= EXCERPT ? body : `${characters.slice(0, EXCERPT).join('').trimEnd()}…`;
@@ -59,6 +91,12 @@ const FIELD_ERROR: Readonly<Record<Field, MessageKey>> = { subject: 'newTicket.i
  *
  * A product group's widget (`group-key`, ADR-0116 §6 and §7) asks first for an alias, required, in the administrator's order, then for the topics under the alias's
  * level-1 topic (levels 2 and 3), and opens the request with the alias (parts `alias`, then `topic-1` and `topic-2` under it).
+ *
+ * The product's custom fields (ADR-0118 §4-§5, §10) follow the topic, before the subject, in the catalog's order: the form (`GET /v1/me/form`; for a group, the
+ * form of the chosen alias's product) is resolved again on every topic and value change, as the API resolves it, so a field shows, hides or becomes required as
+ * the customer goes. Each has its visible label, its help, the mark «(obligatorio)» or «(opcional)», and its error tied to it; a CHECKBOX asks «Sí» or «No», so
+ * not answering stays possible. Only the values of the fields shown are sent; a form that cannot be read shows no fields, and the API's refusals are still put
+ * beside the fields they name. Parts: `custom-fields`, `custom-field`, `custom-field-<key>` and `custom-field-input`.
  *
  * `layout="panel"` is the launcher's: its header names the view, so the form's heading is for assistive technology only, and the submit stays docked at the foot of
  * the panel. Files (ADR-0111 §6) are chosen under the message, uploaded one by one with their progress, and sent with the request; «Enviar consulta» waits while
@@ -100,7 +138,8 @@ export class TasukeNewTicket extends TasukeElement {
       /* ADR-0107 point 13: fields write at 16 px or more, so iOS does not zoom into them. */
       .field input,
       .field textarea,
-      .topic select {
+      .topic select,
+      .custom-fields select {
         font-size: 1rem;
       }
       .foot {
@@ -126,7 +165,8 @@ export class TasukeNewTicket extends TasukeElement {
       [role='alert']:empty {
         display: none;
       }
-      .topic select {
+      .topic select,
+      .custom-fields select {
         width: 100%;
         min-height: var(--_tap);
         padding: var(--_space-2) var(--_space-3);
@@ -135,6 +175,44 @@ export class TasukeNewTicket extends TasukeElement {
         background: var(--_surface);
         color: var(--_ink);
         font-family: inherit;
+      }
+      .field .required {
+        color: var(--_muted);
+        font-size: 0.8125rem;
+        font-weight: 400;
+      }
+      /* A CHECKBOX field: a group of two radios under its legend, written like a label. */
+      fieldset.field {
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+      fieldset.field legend {
+        padding: 0;
+        font-weight: 700;
+        font-size: 0.875rem;
+      }
+      .choices {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--_space-4);
+      }
+      .choices label {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--_space-2);
+        min-height: var(--_tap);
+        font-weight: 400;
+        font-size: 1rem;
+      }
+      .field .choices input {
+        width: 1.25rem;
+        height: 1.25rem;
+        min-height: 0;
+        margin: 0;
+        padding: 0;
+        accent-color: var(--_accent);
       }
       /* The select's place while the topics load: one bone of its height, none of the skeleton's own padding. */
       .topic-bones {
@@ -228,6 +306,9 @@ export class TasukeNewTicket extends TasukeElement {
     invalid: { state: true },
     formError: { state: true },
     sent: { state: true },
+    form: { state: true },
+    fieldValues: { state: true },
+    fieldErrors: { state: true },
     layout: {},
     sourcePage: { attribute: 'source-page' },
   };
@@ -258,6 +339,14 @@ export class TasukeNewTicket extends TasukeElement {
   declare private formError: MessageKey | undefined;
   /** The request just sent, while its confirmation shows. */
   declare private sent: SentRequest | undefined;
+  /** The custom fields of the product (for a group, of the chosen alias's product) and the rules of its topics; none until read, or when it cannot be read. */
+  declare private form: CustomerForm | undefined;
+  /** What the customer put in each custom field, by key: kept while a field hides, never sent while hidden (ADR-0118 §4). */
+  declare private fieldValues: Readonly<Record<string, FieldInput>>;
+  /** Why a custom field was refused, by key, by the widget or by the API. */
+  declare private fieldErrors: Readonly<Record<string, MessageKey>>;
+  /** The latest read of the form: only its answer lands. */
+  private formRead: object | undefined;
   /** The files of the request being written (ADR-0111 §6). */
   private readonly files = new AttachmentDraft(this);
 
@@ -271,6 +360,8 @@ export class TasukeNewTicket extends TasukeElement {
     this.message = '';
     this.sending = false;
     this.invalid = {};
+    this.fieldValues = {};
+    this.fieldErrors = {};
   }
 
   /**
@@ -284,6 +375,7 @@ export class TasukeNewTicket extends TasukeElement {
     this.aliasId = undefined;
     this.topicPath = [];
     this.catalog = { kind: 'none' };
+    this.resetFields();
     if (api === undefined) return;
     if (this.forGroup) {
       const known = api.knownAliases;
@@ -293,6 +385,7 @@ export class TasukeNewTicket extends TasukeElement {
       } else this.showAliases(known.items);
       return;
     }
+    this.loadForm(api, undefined);
     const known = api.knownTopics;
     if (known !== undefined) {
       this.showTopics(known.items);
@@ -353,15 +446,95 @@ export class TasukeNewTicket extends TasukeElement {
     }
   }
 
+  /** Forgets the form and everything the customer put in it, as for another product. */
+  private resetFields(): void {
+    this.form = undefined;
+    this.formRead = undefined;
+    this.fieldValues = {};
+    this.fieldErrors = {};
+  }
+
+  /**
+   * ADR-0118 §10: the form of the product, or of the chosen alias's product for a group. The client keeps what it read, so a later visit shows it at once. A form
+   * that cannot be read (an older API, a failure) shows no fields: the request still goes, and the API says what it misses.
+   */
+  private loadForm(api: WidgetApi, aliasId: string | undefined): void {
+    const known = api.knownCustomerForm(aliasId);
+    if (known !== undefined) {
+      this.form = known;
+      return;
+    }
+    const read = {};
+    this.formRead = read;
+    api.customerForm(aliasId).then(
+      (form) => {
+        if (this.formRead === read && this.api === api) this.form = form;
+      },
+      () => undefined,
+    );
+  }
+
+  /** The topic the form is resolved for: the deepest chosen, else for a group the alias's level-1 topic (the request is filed there), else none. */
+  private get formTopicId(): string | null {
+    const chosen = this.topicPath.at(-1);
+    if (chosen !== undefined) return chosen;
+    return this.forGroup ? (this.alias?.topics.find((topic) => topic.depth === 1)?.id ?? null) : null;
+  }
+
+  /** The custom fields shown for the chosen topic and values, in the catalog's order (ADR-0118 §4-§5), resolved as the API resolves them. */
+  private get shownFields(): ShownField[] {
+    const form = this.form;
+    if (form === undefined || form.fields.length === 0) return [];
+    const values = Object.fromEntries(form.fields.map((field) => [field.key, valueOf(field, this.fieldValues[field.key])]));
+    const byId = new Map(form.fields.map((field) => [field.id, field]));
+    return resolveCustomFieldForm({ fields: form.fields, topics: formTopicsOf(form.topics), topicId: this.formTopicId, values }).flatMap((resolved) => {
+      const field = byId.get(resolved.fieldId);
+      return field === undefined || resolved.rule === 'HIDDEN' ? [] : [{ field, required: resolved.rule === 'REQUIRED' }];
+    });
+  }
+
+  private setFieldValue(key: string, input: FieldInput): void {
+    this.fieldValues = { ...this.fieldValues, [key]: input };
+    if (this.fieldErrors[key] !== undefined) {
+      const rest = { ...this.fieldErrors };
+      delete rest[key];
+      this.fieldErrors = rest;
+    }
+  }
+
+  /** The values to send (the shown fields the customer filled, as the API types them) and what refuses one, as the API would. */
+  private checkFields(shown: readonly ShownField[]): { readonly values: Record<string, string | number | boolean>; readonly errors: Record<string, MessageKey> } {
+    const values: Record<string, string | number | boolean> = {};
+    const errors: Record<string, MessageKey> = {};
+    for (const { field, required } of shown) {
+      const value = valueOf(field, this.fieldValues[field.key]);
+      if (value === undefined) {
+        if (required) errors[field.key] = 'customFields.errors.REQUIRED';
+        continue;
+      }
+      const checked = checkCustomFieldValue(field, value);
+      if (checked.ok) values[field.key] = checked.value;
+      else errors[field.key] = problemKeyOf(field, checked.reason);
+    }
+    return { values, errors };
+  }
+
   /** The chosen alias, if any; its topics become the tree the cascade offers. */
   private get alias(): CustomerAlias | undefined {
     return this.aliases.find((alias) => alias.id === this.aliasId);
   }
 
   private chooseAlias(aliasId: string): void {
+    const before = this.aliasId;
     this.aliasId = aliasId === '' ? undefined : aliasId;
     this.topicPath = [];
     if (this.forGroup) this.topics = this.alias?.topics ?? [];
+    // Another alias may be another product, with fields of its own: what was written for the previous one is not carried over.
+    if (this.forGroup && this.aliasId !== before) {
+      this.resetFields();
+      const api = this.api;
+      if (api !== undefined && this.aliasId !== undefined) this.loadForm(api, this.aliasId);
+    }
     if (this.aliasId !== undefined && this.invalid.alias !== undefined) {
       const rest = { ...this.invalid };
       delete rest.alias;
@@ -425,13 +598,18 @@ export class TasukeNewTicket extends TasukeElement {
       return;
     }
     const missingAlias = this.aliases.length > 0 && this.aliasId === undefined;
-    if (missingAlias || body === '') {
+    const shown = this.shownFields;
+    const fields = this.checkFields(shown);
+    const refusedField = shown.find(({ field }) => fields.errors[field.key] !== undefined)?.field.key;
+    if (missingAlias || refusedField !== undefined || body === '') {
       this.invalid = { ...(missingAlias ? { alias: 'newTicket.emptyAlias' } : {}), ...(body === '' ? { message: 'newTicket.emptyMessage' } : {}) };
+      this.fieldErrors = fields.errors;
       await this.updateComplete;
-      this.renderRoot.querySelector<HTMLElement>(missingAlias ? '#alias' : '#message')?.focus();
+      this.renderRoot.querySelector<HTMLElement>(missingAlias ? '#alias' : refusedField !== undefined ? `#cf-${refusedField}` : '#message')?.focus();
       return;
     }
     this.invalid = {};
+    this.fieldErrors = {};
     this.sending = true;
     try {
       const topicId = this.topicPath.at(-1);
@@ -445,11 +623,14 @@ export class TasukeNewTicket extends TasukeElement {
         ...(topicId === undefined ? {} : { topicId }),
         ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
         ...(systemContext === undefined ? {} : { systemContext }),
+        ...(Object.keys(fields.values).length === 0 ? {} : { customFields: fields.values }),
       });
       const path = this.pathNames;
       const topic = path.length === 0 ? undefined : path.join(' › ');
       this.sent = { ticketId: opened.id, number: opened.number, topic, subject: subject === '' ? undefined : subject, excerpt: excerptOf(body) };
       this.chooseAlias('');
+      this.fieldValues = {};
+      this.fieldErrors = {};
       this.subject = '';
       this.message = '';
       this.files.forget(attachmentIds);
@@ -457,11 +638,12 @@ export class TasukeNewTicket extends TasukeElement {
       await this.updateComplete;
       this.renderRoot.querySelector<HTMLElement>('#sent-title')?.focus();
     } catch (error) {
-      const fields = error instanceof TasukeApiError ? error.errors.map((problem) => FIELD_OF_POINTER[problem.pointer]).filter((field) => field !== undefined) : [];
-      if (fields.length > 0) {
-        this.invalid = Object.fromEntries(fields.map((field) => [field, FIELD_ERROR[field]]));
+      if (error instanceof TasukeApiError && (await this.showFieldRefusals(api, error, shown))) return;
+      const refused = error instanceof TasukeApiError ? error.errors.map((problem) => FIELD_OF_POINTER[problem.pointer]).filter((field) => field !== undefined) : [];
+      if (refused.length > 0) {
+        this.invalid = Object.fromEntries(refused.map((field) => [field, FIELD_ERROR[field]]));
         await this.updateComplete;
-        this.renderRoot.querySelector<HTMLElement>(`#${fields[0] ?? 'message'}`)?.focus();
+        this.renderRoot.querySelector<HTMLElement>(`#${refused[0] ?? 'message'}`)?.focus();
       } else {
         this.formError = errorKeyOf(error);
       }
@@ -470,11 +652,38 @@ export class TasukeNewTicket extends TasukeElement {
     }
   }
 
+  /**
+   * ADR-0118 §3: the API refused custom field values (`customFieldErrors`, by key and reason). Each one shown goes beside its field, focus on the first; one the form
+   * does not show (the form changed since it was read) is said for the whole form, and the form is read again. Whether the refusal was about custom fields.
+   */
+  private async showFieldRefusals(api: WidgetApi, error: TasukeApiError, shown: readonly ShownField[]): Promise<boolean> {
+    const refusals = customFieldErrorsOf(error);
+    if (refusals === undefined) return false;
+    const byKey = new Map(shown.map(({ field }) => [field.key, field]));
+    const errors: Record<string, MessageKey> = {};
+    for (const { key, reason } of refusals) {
+      const field = byKey.get(key);
+      if (field !== undefined) errors[key] = problemKeyOf(field, reason);
+    }
+    this.fieldErrors = errors;
+    if (Object.keys(errors).length < refusals.length || error.code === 'CUSTOM_FIELD_NOT_AVAILABLE') {
+      this.formError = errorKeyOf(error);
+      api.forgetCustomerForm(this.forGroup ? this.aliasId : undefined);
+      this.loadForm(api, this.forGroup ? this.aliasId : undefined);
+    }
+    const first = shown.find(({ field }) => errors[field.key] !== undefined)?.field.key;
+    if (first !== undefined) {
+      await this.updateComplete;
+      this.renderRoot.querySelector<HTMLElement>(`#cf-${first}`)?.focus();
+    }
+    return true;
+  }
+
   override render(): TemplateResult {
     if (this.sent !== undefined) return this.renderSent(this.sent);
     return html`<form part="form" novalidate aria-labelledby="title" @submit=${(event: Event) => void this.submit(event)}>
       <h2 id="title" class=${this.inPanel ? 'visually-hidden' : ''}>${this.t('newTicket.title')}</h2>
-      ${this.renderTopic()}
+      ${this.renderTopic()} ${this.renderCustomFields()}
       <section class="card" part="message-card">
         <div class="field">
           <label for="subject">${this.t('newTicket.subject')} <span class="optional">${this.t('newTicket.optional')}</span></label>
@@ -543,6 +752,75 @@ export class TasukeNewTicket extends TasukeElement {
         <button type="button" class="action wide" part="view-ticket" @click=${() => this.viewTicket(sent)}>${this.t('newTicket.sent.view')}</button>
         <button type="button" class="secondary wide" part="home" @click=${() => void this.goHome()}>${this.t('newTicket.sent.home')}</button>
       </div>
+    </div>`;
+  }
+
+  /** ADR-0118 §10: the custom fields shown for the topic, in a card of their own between the topic and the message. */
+  private renderCustomFields(): TemplateResult | typeof nothing {
+    const shown = this.shownFields;
+    if (shown.length === 0) return nothing;
+    return html`<section class="card custom-fields" part="custom-fields" aria-label=${this.t('customFields.title')}>
+      ${shown.map(({ field, required }) => this.renderCustomField(field, required))}
+    </section>`;
+  }
+
+  /** One custom field: its visible label with its mark, its control, its help and its error, the last two tied to the control by `aria-describedby`. */
+  private renderCustomField(field: CustomerFormField, required: boolean): TemplateResult {
+    const id = `cf-${field.key}`;
+    const error = this.fieldErrors[field.key];
+    const describedBy = `${field.help === null ? '' : `${id}-hint `}${id}-error`;
+    const invalid = error === undefined ? 'false' : 'true';
+    const mark = required ? html` <span class="required">${this.t('customFields.required')}</span>` : html` <span class="optional">${this.t('newTicket.optional')}</span>`;
+    const parts = `custom-field custom-field-${field.key}`;
+    const help = field.help === null ? nothing : html`<p class="hint" id="${id}-hint">${field.help}</p>`;
+    const errorLine = html`<p class="field-error" id="${id}-error">${error === undefined ? nothing : this.t(error)}</p>`;
+    const input = this.fieldValues[field.key];
+    if (field.type === 'CHECKBOX') {
+      const choice = (value: boolean, suffix: string, label: MessageKey) =>
+        html`<label
+          ><input
+            type="radio"
+            id=${suffix === '' ? id : `${id}-${suffix}`}
+            name=${id}
+            part="custom-field-input"
+            ?required=${required}
+            aria-describedby=${describedBy}
+            aria-invalid=${invalid}
+            .checked=${live(input === value)}
+            @change=${() => this.setFieldValue(field.key, value)}
+          />${this.t(label)}</label
+        >`;
+      return html`<fieldset class="field" part=${parts}>
+        <legend>${field.label}${mark}</legend>
+        <div class="choices">${choice(true, '', 'customFields.yes')}${choice(false, 'no', 'customFields.no')}</div>
+        ${help}${errorLine}
+      </fieldset>`;
+    }
+    const text = typeof input === 'string' ? input : '';
+    const onInput = (event: Event) => this.setFieldValue(field.key, (event.target as HTMLInputElement | HTMLSelectElement).value);
+    const control =
+      field.type === 'SELECT'
+        ? html`<select id=${id} part="custom-field-input" ?required=${required} aria-describedby=${describedBy} aria-invalid=${invalid} .value=${live(text)} @change=${onInput}>
+            <option value="" ?selected=${text === ''}>${this.t('customFields.chooseOption')}</option>
+            ${field.options.map((option) => html`<option value=${option.value} ?selected=${text === option.value}>${option.label}</option>`)}
+          </select>`
+        : html`<input
+            id=${id}
+            part="custom-field-input"
+            type=${field.type === 'NUMBER' ? 'number' : field.type === 'DATE' ? 'date' : 'text'}
+            step=${field.type === 'NUMBER' ? 'any' : nothing}
+            inputmode=${field.type === 'NUMBER' ? 'decimal' : nothing}
+            maxlength=${field.type === 'TEXT' ? MAX_CUSTOM_FIELD_TEXT : nothing}
+            autocomplete="off"
+            ?required=${required}
+            aria-describedby=${describedBy}
+            aria-invalid=${invalid}
+            .value=${live(text)}
+            @input=${onInput}
+          />`;
+    return html`<div class="field" part=${parts}>
+      <label for=${id}>${field.label}${mark}</label>
+      ${control}${help}${errorLine}
     </div>`;
   }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TasukeApiError, TasukeNetworkError, toApiError, widgetContrastBreaksOf, widgetContrastViolationsOf } from '../errors.js';
+import { customFieldErrorsOf, TasukeApiError, TasukeNetworkError, toApiError, widgetContrastBreaksOf, widgetContrastViolationsOf } from '../errors.js';
 
 const problemResponse = (body: unknown, status: number, contentType = 'application/problem+json') =>
   new Response(typeof body === 'string' ? body : JSON.stringify(body), {
@@ -311,5 +311,21 @@ describe('the extension members of a problem', () => {
     ['products that are not a list', { code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products: { productId: 'p-1' } }],
   ])('reads no products for %s', async (_label, members) => {
     expect(widgetContrastBreaksOf(await toApiError(problemResponse({ ...standard, ...members }, 422)))).toBeUndefined();
+  });
+});
+
+// ADR-0118 §3: the keys a 422 CUSTOM_FIELD_INVALID or CUSTOM_FIELD_NOT_AVAILABLE refuses, each with its fixed reason, never a value.
+describe('customFieldErrorsOf', () => {
+  const problem = { type: 'https://errors.example.test/x', title: 'Custom field invalid', status: 422, detail: 'x', instance: '/v1/tickets' };
+
+  it.each(['CUSTOM_FIELD_INVALID', 'CUSTOM_FIELD_NOT_AVAILABLE'])('reads the refused keys of %s, leaving out an entry it cannot read', async (code) => {
+    const customFieldErrors = [{ key: 'projectId', reason: 'REQUIRED' }, { key: 'appVersion', reason: 'TOO_LONG' }, { key: 'x' }, { key: 'y', reason: 'SOMETHING_NEW' }, 'z'];
+    const error = await toApiError(problemResponse({ ...problem, code, customFieldErrors }, 422));
+    expect(customFieldErrorsOf(error)).toEqual([{ key: 'projectId', reason: 'REQUIRED' }, { key: 'appVersion', reason: 'TOO_LONG' }]);
+  });
+
+  it('reads nothing for another code, or when the member is not a list', async () => {
+    expect(customFieldErrorsOf(await toApiError(problemResponse({ ...problem, code: 'VALIDATION_FAILED', customFieldErrors: [{ key: 'a', reason: 'TYPE' }] }, 422)))).toBeUndefined();
+    expect(customFieldErrorsOf(await toApiError(problemResponse({ ...problem, code: 'CUSTOM_FIELD_INVALID', customFieldErrors: { key: 'a' } }, 422)))).toBeUndefined();
   });
 });
