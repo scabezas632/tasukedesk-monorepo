@@ -877,8 +877,8 @@
         "detail": "Added: {added}. Removed: {removed}."
       },
       "CUSTOM_FIELDS_CHANGED": {
-        "summary": "{actor} changed the custom fields",
-        "detail": "Fields: {fields}"
+        "summary": "{actor} changed fields of the ticket: {fields}",
+        "detail": "{changes}"
       },
       "TICKET_DISCARDED": {
         "summary": "{actor} discarded the ticket",
@@ -1033,7 +1033,13 @@
         "EXCLUDED_COMPANY": "The contact's company is excluded from the survey",
         "EXCLUDED_TOPIC": "The ticket's topic is excluded from the survey"
       },
-      "noTags": "none"
+      "noTags": "none",
+      "customField": {
+        "change": "{field}: {from} → {to}",
+        "empty": "empty",
+        "yes": "Yes",
+        "no": "No"
+      }
     },
     "imported": {
       "label": "{system} #{number}",
@@ -1436,7 +1442,8 @@
         "INTERNAL_REQUEST_REPLIED": "An internal request of {number} got a reply",
         "AGENT_RENAMED": "Your display name changed",
         "AGENT_AVATAR_REMOVED": "An administrator removed your profile image",
-        "other": "News on {number}"
+        "other": "News on {number}",
+        "CUSTOMER_FIELDS_CHANGED": "The customer changed the fields of {number}"
       },
       "bouncedWith": "A reply on {number} was not delivered: {reason}",
       "lowRatingWith": "Low satisfaction rating ({rating}) on {number}",
@@ -1984,7 +1991,11 @@
         "text": "The topic is deleted for good. This cannot be undone.",
         "submit": "Delete topic",
         "archive": "Archive instead"
-      }
+      },
+      "fieldRules": "Fields: {rules}",
+      "fieldRule": "{field} ({rule})",
+      "formNotice": "The field rules of each topic are seen and changed on «Form».",
+      "formLink": "Go to Form"
     },
     "identity": {
       "title": "Customer identity",
@@ -5990,7 +6001,8 @@
         "INTERNAL_REQUEST_RESOLVED": "An internal request was resolved",
         "INTERNAL_REQUEST_REPLIED": "An internal request got a reply",
         "AGENT_RENAMED": "Your display name changed",
-        "AGENT_AVATAR_REMOVED": "An administrator removed your image"
+        "AGENT_AVATAR_REMOVED": "An administrator removed your image",
+        "CUSTOMER_FIELDS_CHANGED": "The customer changed the fields of a ticket"
       }
     }
   }

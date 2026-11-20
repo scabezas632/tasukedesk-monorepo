@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { Topic, TopicUsages } from '@tasuke/sdk';
+import type { CustomFieldCatalog, Topic, TopicUsages } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import { cleanName } from '../../utils/product-config';
@@ -21,8 +21,21 @@ import TopicDeleteDialog from './TopicDeleteDialog.vue';
  * moved with its subtree, archived and restored, and deleted when no ticket has it and it has no subtopics (ADR-0115 §2: the dialog reads where it is used first). The panel only
  * offers what can work (no fourth level, no archiving over active subtopics); the API decides, and its refusals are said in words.
  */
-const props = defineProps<{ productId: string; topics: readonly Topic[]; submit: SubmitAction; loadUsages: (topicId: string) => Promise<TopicUsages> }>();
+const props = defineProps<{ productId: string; topics: readonly Topic[]; submit: SubmitAction; loadUsages: (topicId: string) => Promise<TopicUsages>; fieldCatalog?: CustomFieldCatalog }>();
 const { t } = useI18n();
+
+/** ADR-0118 §9: the rules a topic fixes itself for the active custom fields, in form order, read-only («Formulario» changes them); empty when it fixes none. */
+function fieldRulesOf(topicId: string): string {
+  const catalog = props.fieldCatalog;
+  if (catalog === undefined) return '';
+  const rules = catalog.fields
+    .filter((field) => !field.archived)
+    .flatMap((field) => {
+      const fixed = catalog.topicRules.find((rule) => rule.topicId === topicId && rule.fieldId === field.id);
+      return fixed === undefined ? [] : [t('config.topics.fieldRule', { field: field.label, rule: t(`config.formFields.rules.${fixed.rule}.name`) })];
+    });
+  return rules.length === 0 ? '' : t('config.topics.fieldRules', { rules: rules.join(', ') });
+}
 
 const rows = computed(() => topicRows(props.topics));
 const pathText = (row: TopicRow): string => row.path.join(t('common.pathSeparator'));
@@ -138,6 +151,19 @@ async function restore(): Promise<void> {
       >
         {{ t('config.topics.recommendation') }}
       </p>
+      <p
+        v-if="fieldCatalog && fieldCatalog.fields.length > 0"
+        class="panel__hint cfg-muted"
+        data-part="form-notice"
+      >
+        {{ t('config.topics.formNotice') }}
+        <NuxtLink
+          class="panel__link"
+          to="/product/form"
+        >
+          {{ t('config.topics.formLink') }}
+        </NuxtLink>
+      </p>
       <ConfigPageAction>
         <UiButton
           data-part="new-topic"
@@ -208,6 +234,11 @@ async function restore(): Promise<void> {
                 data-part="path"
               >{{ pathText(row) }}</span>
             </span>
+            <span
+              v-if="fieldRulesOf(row.topic.id)"
+              class="topic__fields"
+              data-part="topic-field-rules"
+            >{{ fieldRulesOf(row.topic.id) }}</span>
           </td>
           <td role="cell" :data-label="t('config.topics.columns.state')">
             <span
@@ -469,6 +500,18 @@ async function restore(): Promise<void> {
 
 .topic__branch {
   display: none;
+}
+
+/* The field rules the topic fixes, under its name and at its indent, in muted ink: read here, changed on «Formulario». */
+.topic__fields {
+  display: block;
+  padding-inline-start: var(--space-5);
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
+}
+
+.panel__link {
+  color: var(--color-action-text);
 }
 
 .topic--depth-2 .topic__branch,

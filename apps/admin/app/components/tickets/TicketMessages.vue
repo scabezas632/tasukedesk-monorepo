@@ -49,6 +49,8 @@ const props = withDefaults(
     /** «Todo»: the facts of the history to place among the messages, in the order the API gave them; none in «Conversación». */
     facts?: readonly TicketActivityEntry[];
     automationRuleName?: (id: string) => string | undefined;
+    /** ADR-0118 §3: the labels of the custom fields a fact of «Todo» names. */
+    customFieldLabel?: (fieldId: string) => string | undefined;
     /** ADR-0095 section 5: the number of another ticket a fact of «Todo» names. */
     ticketNumber?: (id: string) => string | undefined;
     /** ADR-0110 §5: the name of an agent of the origin product who wrote as the requester of an INTERNAL ticket, when this product's directory does not know them. */
@@ -205,6 +207,7 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
         :product-name="productName"
         :automation-rule-name="automationRuleName"
         :ticket-number="ticketNumber"
+        :custom-field-label="customFieldLabel"
       />
     </li>
     <li

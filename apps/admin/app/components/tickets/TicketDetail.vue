@@ -477,6 +477,7 @@ const capabilities = computed(() => (ticket.value === undefined ? undefined : ca
  * the ticket and its history are read again, and a refusal comes back to the section with the keys it names.
  */
 const fieldCatalog = useTicketFieldCatalog(computed(() => ticket.value?.productId));
+const customFieldLabel = (fieldId: string): string | undefined => fieldCatalog.value?.fields.find((field) => field.id === fieldId)?.label;
 async function saveCustomFields(values: Record<string, string | number | boolean | null>): Promise<CustomFieldsSaveOutcome> {
   try {
     await api(`/api/tickets/${encodeURIComponent(props.ticketId)}/custom-fields`, { method: 'PUT', body: { values } });
@@ -915,6 +916,7 @@ const onTouchEnd = (event: TouchEvent): void => {
           :contact-name="ticket.contact.displayName"
           :revision="activityRevision"
           :automation-rule-name="automationRuleName"
+          :custom-field-label="customFieldLabel"
         >
           <template #default="{ facts, ticketNumber }">
             <TicketMessages
@@ -933,6 +935,7 @@ const onTouchEnd = (event: TouchEvent): void => {
               :ticket-number="ticketNumber"
               :contact-id="ticket.contact.contactId"
               :automation-rule-name="automationRuleName"
+              :custom-field-label="customFieldLabel"
               :requester-agent-name="requesterAgentName"
               @split="askSplit"
               @undo="undoReply"

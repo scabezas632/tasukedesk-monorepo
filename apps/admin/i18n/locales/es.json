@@ -877,8 +877,8 @@
         "detail": "Agregadas: {added}. Quitadas: {removed}."
       },
       "CUSTOM_FIELDS_CHANGED": {
-        "summary": "{actor} cambió los campos personalizados",
-        "detail": "Campos: {fields}"
+        "summary": "{actor} cambió campos del ticket: {fields}",
+        "detail": "{changes}"
       },
       "TICKET_DISCARDED": {
         "summary": "{actor} descartó el ticket",
@@ -1033,7 +1033,13 @@
         "EXCLUDED_COMPANY": "La empresa del contacto está excluida de la encuesta",
         "EXCLUDED_TOPIC": "El tema del ticket está excluido de la encuesta"
       },
-      "noTags": "ninguna"
+      "noTags": "ninguna",
+      "customField": {
+        "change": "{field}: {from} → {to}",
+        "empty": "vacío",
+        "yes": "Sí",
+        "no": "No"
+      }
     },
     "imported": {
       "label": "{system} #{number}",
@@ -1436,7 +1442,8 @@
         "INTERNAL_REQUEST_REPLIED": "Respondieron una solicitud interna de {number}",
         "AGENT_RENAMED": "Tu nombre visible cambió",
         "AGENT_AVATAR_REMOVED": "Un administrador quitó tu imagen de perfil",
-        "other": "Novedad en {number}"
+        "other": "Novedad en {number}",
+        "CUSTOMER_FIELDS_CHANGED": "El cliente cambió los campos de {number}"
       },
       "bouncedWith": "Una respuesta de {number} no se entregó: {reason}",
       "lowRatingWith": "Calificación baja de satisfacción ({rating}) en {number}",
@@ -1984,7 +1991,11 @@
         "text": "El tema se elimina para siempre. No se puede deshacer.",
         "submit": "Eliminar tema",
         "archive": "Archivar en su lugar"
-      }
+      },
+      "fieldRules": "Campos: {rules}",
+      "fieldRule": "{field} ({rule})",
+      "formNotice": "Las reglas de los campos de cada tema se ven y se cambian en «Formulario».",
+      "formLink": "Ir a Formulario"
     },
     "identity": {
       "title": "Identidad de clientes",
@@ -5990,7 +6001,8 @@
         "INTERNAL_REQUEST_RESOLVED": "Se resolvió una solicitud interna",
         "INTERNAL_REQUEST_REPLIED": "Respondieron una solicitud interna",
         "AGENT_RENAMED": "Cambió tu nombre visible",
-        "AGENT_AVATAR_REMOVED": "Un administrador quitó tu imagen"
+        "AGENT_AVATAR_REMOVED": "Un administrador quitó tu imagen",
+        "CUSTOMER_FIELDS_CHANGED": "El cliente cambió los campos de un ticket"
       }
     }
   }

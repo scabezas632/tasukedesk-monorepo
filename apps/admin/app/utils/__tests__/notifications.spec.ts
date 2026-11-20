@@ -159,3 +159,20 @@ describe('the notices of an internal request', () => {
     expect(ticketPathOf({ ticketId: 't1', kind })).toBe('/inbox/t1#internal-requests');
   });
 });
+
+// ADR-0118 §10: the customer changed the custom fields of a ticket; the assignee is told by kind and number, never the values.
+describe('the notice of custom fields changed by the customer', () => {
+  it('words it in Spanish and English and opens its ticket', () => {
+    const [item] = bellItems([notice({ kind: 'CUSTOMER_FIELDS_CHANGED' })], []);
+    if (item === undefined) throw new Error('no item');
+    const t = (key: string, params?: Record<string, unknown>) => i18n.global.t(key, params ?? {});
+    expect(bellText(item, t)).toBe('El cliente cambió los campos de IBU-4');
+    setLocale('en');
+    try {
+      expect(bellText(item, t)).toBe('The customer changed the fields of IBU-4');
+    } finally {
+      setLocale('es');
+    }
+    expect(ticketPathOf({ ticketId: 't1', kind: 'CUSTOMER_FIELDS_CHANGED' })).toBe('/inbox/t1');
+  });
+});

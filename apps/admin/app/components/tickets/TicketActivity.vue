@@ -25,6 +25,8 @@ const props = defineProps<{
   revision: number;
   /** ADR-0085 §5: from the ticket detail so labels are read once per open ticket. */
   automationRuleName?: (ruleId: string) => string | undefined;
+  /** ADR-0118 §3: the labels of the custom fields, from the catalog the ticket detail reads. */
+  customFieldLabel?: (fieldId: string) => string | undefined;
 }>();
 defineSlots<{ default(props: { facts: readonly TicketActivityEntry[]; ticketNumber: (id: string) => string | undefined }): unknown }>();
 const { t, te } = useI18n();
@@ -153,6 +155,7 @@ const loadMore = (): void => {
             :product-name="productName"
             :automation-rule-name="props.automationRuleName"
             :ticket-number="ticketNumber"
+            :custom-field-label="props.customFieldLabel"
           />
         </li>
       </ol>

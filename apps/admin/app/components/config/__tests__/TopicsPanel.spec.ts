@@ -387,3 +387,36 @@ describe('deleting a topic (ADR-0115 §2)', () => {
     wrapper.unmount();
   });
 });
+
+// ADR-0118 §9: the field rules each topic fixes are read here and changed on «Formulario».
+describe('the field rules of each topic', () => {
+  const catalog = {
+    productId: 'p',
+    maxActiveFields: 20,
+    fields: [
+      { id: 'f1', key: 'projectId', label: 'Obra', help: null, type: 'TEXT' as const, fill: 'MANUAL' as const, options: [], defaultRule: 'OPTIONAL' as const, visibleToCustomer: true, sharedWithIntegrations: false, condition: null, archived: false },
+      { id: 'f2', key: 'old', label: 'Viejo', help: null, type: 'TEXT' as const, fill: 'MANUAL' as const, options: [], defaultRule: 'OPTIONAL' as const, visibleToCustomer: true, sharedWithIntegrations: false, condition: null, archived: true },
+    ],
+    topicRules: [{ topicId: 'tp1', fieldId: 'f1', rule: 'REQUIRED' as const }, { topicId: 'tp1', fieldId: 'f2', rule: 'HIDDEN' as const }],
+  };
+  const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
+  const mountWith = () => mount(TopicsPanel, { props: { productId: 'p', topics, submit: vi.fn(), loadUsages: vi.fn(), fieldCatalog: catalog }, attachTo: document.body, global: { stubs: { NuxtLink } } });
+
+  it('says under each topic the rules it fixes for active fields, read-only, and links to «Formulario»', () => {
+    const wrapper = mountWith();
+    const rows = wrapper.findAll('tbody tr');
+    const access = rows.find((row) => row.text().includes('Acceso'))!;
+    expect(access.get('[data-part="topic-field-rules"]').text()).toBe('Campos: Obra (Obligatorio)');
+    expect(rows.find((row) => row.text().includes('Facturación'))!.find('[data-part="topic-field-rules"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="form-notice"] a').attributes('href')).toBe('/product/form');
+    expect(wrapper.get('[data-part="form-notice"]').text()).toContain(es.config.topics.formNotice);
+    wrapper.unmount();
+  });
+
+  it('says nothing of fields when the product has none', () => {
+    const wrapper = make();
+    expect(wrapper.wrapper.find('[data-part="form-notice"]').exists()).toBe(false);
+    expect(wrapper.wrapper.find('[data-part="topic-field-rules"]').exists()).toBe(false);
+    wrapper.wrapper.unmount();
+  });
+});
