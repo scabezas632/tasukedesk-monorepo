@@ -339,6 +339,7 @@
     "COMPANY_TAG_NOT_AVAILABLE": "Solo se agregan etiquetas activas del producto.",
     "COMPANY_TAG_LIMIT_REACHED": "Una empresa tiene como máximo 50 etiquetas en cada producto.",
     "AUTOMATION_RULE_TAG_UNAVAILABLE": "La regla nombra una etiqueta que ya no está activa. Elige una etiqueta activa.",
+    "AUTOMATION_RULE_CUSTOM_FIELD_UNAVAILABLE": "La regla nombra un campo personalizado que no se puede usar en una condición. Elige un campo del producto que no sea informado por la página.",
     "AUTOMATION_RULE_ALIAS_UNAVAILABLE": "La regla nombra un alias que ya no es de este producto. Elige un alias del producto.",
     "WIDGET_LOGO_TOO_LARGE": "El logotipo pesa demasiado: hasta 256 KB.",
     "UNSUPPORTED_WIDGET_LOGO_TYPE": "Ese formato no sirve para el logotipo: usa PNG, WebP o JPEG.",
@@ -2623,7 +2624,16 @@
         "operatorHas": {
           "IS": "tiene",
           "IS_NOT": "no tiene"
-        }
+        },
+        "customOperator": {
+          "IS": "es",
+          "IS_NOT": "no es",
+          "CONTAINS": "incluye",
+          "GT": "mayor que",
+          "LT": "menor que"
+        },
+        "checked": "Marcado",
+        "unchecked": "Sin marcar"
       },
       "editor": {
         "name": "Nombre",
@@ -2650,6 +2660,7 @@
         "noteText": "Texto de la nota",
         "noticeTemplate": "Plantilla del aviso",
         "noticePlaceholders": "Campos que puedes usar en el aviso:",
+        "notePlaceholders": "Campos que puedes usar en la nota:",
         "enabledOnCreate": "Encender al crearla",
         "actionsHeading": "Acciones",
         "addAction": "Agregar acción",

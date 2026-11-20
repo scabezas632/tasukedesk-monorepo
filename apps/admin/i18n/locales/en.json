@@ -339,6 +339,7 @@
     "COMPANY_TAG_NOT_AVAILABLE": "Only active tags of the product can be added.",
     "COMPANY_TAG_LIMIT_REACHED": "A company has at most 50 tags in each product.",
     "AUTOMATION_RULE_TAG_UNAVAILABLE": "The rule names a tag that is no longer active. Choose an active tag.",
+    "AUTOMATION_RULE_CUSTOM_FIELD_UNAVAILABLE": "The rule names a custom field that a condition cannot use. Choose a field of the product that the page does not report.",
     "AUTOMATION_RULE_ALIAS_UNAVAILABLE": "The rule names an alias that no longer belongs to this product. Choose an alias of the product.",
     "WIDGET_LOGO_TOO_LARGE": "The logo is too heavy: up to 256 KB.",
     "UNSUPPORTED_WIDGET_LOGO_TYPE": "That format cannot be used for the logo: use PNG, WebP or JPEG.",
@@ -2623,7 +2624,16 @@
         "operatorHas": {
           "IS": "has",
           "IS_NOT": "has not"
-        }
+        },
+        "customOperator": {
+          "IS": "is",
+          "IS_NOT": "is not",
+          "CONTAINS": "includes",
+          "GT": "greater than",
+          "LT": "less than"
+        },
+        "checked": "Checked",
+        "unchecked": "Unchecked"
       },
       "editor": {
         "name": "Name",
@@ -2650,6 +2660,7 @@
         "noteText": "Note text",
         "noticeTemplate": "Notice template",
         "noticePlaceholders": "Fields you can use in the notice:",
+        "notePlaceholders": "Fields you can use in the note:",
         "enabledOnCreate": "Turn on when created",
         "actionsHeading": "Actions",
         "addAction": "Add action",

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { automationNoticePlaceholdersFor } from '@tasuke/sdk';
-import type { AutomationAction } from '@tasuke/sdk';
+import type { AutomationAction, CustomField } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
+import { noteFieldPlaceholders, noticeFieldPlaceholders } from '../../utils/automation-rule-custom-fields';
 import { ACTION_TYPES, defaultAutomationAction } from '../../utils/automation-rule-actions';
 import { referenceLabel, withReferenced } from '../../utils/automation-rule-condition-fields';
 import { agentMark, personMark, priorityMark, statusMark } from '../../utils/select-marks';
@@ -14,9 +15,10 @@ import UiSelect from '../ui/UiSelect.vue';
 
 /**
  * `removable`: the rule has more than one action, so this one may be taken away (a rule keeps at least one). `triggerEvent`: the event the rule runs on,
- * `undefined` for a time rule; it decides which placeholders a customer notice may hold.
+ * `undefined` for a time rule; it decides which placeholders a customer notice may hold. `customFields`: the product's catalog, whose fields a notice or a note may
+ * name (ADR-0118 §13).
  */
-const props = defineProps<{ modelValue: AutomationAction; lookup: Lookup; productId: string; index: number; removable?: boolean; triggerEvent?: string }>();
+const props = defineProps<{ modelValue: AutomationAction; lookup: Lookup; productId: string; index: number; removable?: boolean; triggerEvent?: string; customFields?: readonly CustomField[] }>();
 const emit = defineEmits<{ 'update:modelValue': [AutomationAction]; remove: [] }>();
 const { t } = useI18n();
 const api = useApi();
@@ -74,7 +76,9 @@ const notifyAgentChoices = computed(() => {
 });
 
 /** The placeholders the API accepts in a notice of this rule (ADR-0085 §3): `{{ticket.subject}}` only when the rule runs on a new ticket. */
-const noticePlaceholders = computed(() => automationNoticePlaceholdersFor(props.triggerEvent).map((field) => `{{${field}}}`));
+const noticePlaceholders = computed(() => [...automationNoticePlaceholdersFor(props.triggerEvent).map((field) => `{{${field}}}`), ...noticeFieldPlaceholders(props.customFields ?? [])]);
+/** ADR-0118 §13: the custom fields the text of a note may name (never one the page reports). */
+const notePlaceholders = computed(() => noteFieldPlaceholders(props.customFields ?? []));
 
 const quickReplies = ref<readonly { id: string; title: string }[]>([]);
 const quickRepliesLoadFailed = ref(false);
@@ -239,6 +243,21 @@ const setNotifyText = (text: string): void => {
       >
         {{ t('config.automations.editor.quickReplyLoadFailed') }}
       </p>
+      <div
+        v-if="action.note.source === 'TEXT' && notePlaceholders.length > 0"
+        class="action__placeholders"
+        data-part="note-placeholders"
+      >
+        <p class="action__placeholders-label">{{ t('config.automations.editor.notePlaceholders') }}</p>
+        <ul class="action__placeholders-list">
+          <li
+            v-for="placeholder in notePlaceholders"
+            :key="placeholder"
+          >
+            <code>{{ placeholder }}</code>
+          </li>
+        </ul>
+      </div>
     </template>
     <template v-else-if="action.type === 'NOTIFY_AGENTS'">
       <UiSelect

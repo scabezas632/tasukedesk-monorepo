@@ -2,7 +2,7 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
-import type { AutomationConditions } from '@tasuke/sdk';
+import type { AutomationConditions, CustomField } from '@tasuke/sdk';
 import { agentHueOf } from '../../../utils/agent-hue';
 import { createLookup, EMPTY_DIRECTORY } from '../../../utils/directory';
 import AutomationRuleConditionsEditor from '../AutomationRuleConditionsEditor.vue';
@@ -219,5 +219,62 @@ describe('a tag condition', () => {
     expect(selects[1]!.findAll('option').map((o) => o.text())).toEqual([es.config.automations.conditions.operatorHas.IS, es.config.automations.conditions.operatorHas.IS_NOT]);
     expect(selects[2]!.findAll('option').map((o) => o.text())).toEqual(['Riesgo de churn', es.tags.archivedName.replace('{name}', 'Migración')]);
     expect((selects[2]!.element as HTMLSelectElement).value).toBe(OLD);
+  });
+});
+
+// ADR-0118 §13 (Q6): a condition on a custom field of the product, with the operators of its type; never a context field the page reports.
+describe('the custom field conditions', () => {
+  const field = (id: string, key: string, label: string, type: CustomField['type'], extra: Partial<CustomField> = {}): CustomField => ({
+    id, key, label, help: null, type, fill: 'MANUAL', source: 'STATIC', trust: null, options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, archived: false, condition: null, ...extra,
+  });
+  const PROJECT = field('00000000-0000-7000-8000-00000000f001', 'project', 'Obra', 'SELECT', { options: [{ value: 'obra-1', label: 'Las Condes' }, { value: 'obra-2', label: 'Ñuñoa' }] });
+  const SEATS = field('00000000-0000-7000-8000-00000000f002', 'seats', 'Puestos', 'NUMBER');
+  const MODULES = field('00000000-0000-7000-8000-00000000f003', 'modules', 'Módulos', 'MULTI_SELECT', { options: [{ value: 'planos', label: 'Planos' }] });
+  const VERSION = field('00000000-0000-7000-8000-00000000f004', 'appVersion', 'Versión', 'TEXT', { fill: 'CONTEXT', trust: 'PAGE', visibleToCustomer: false });
+  const OLD = field('00000000-0000-7000-8000-00000000f005', 'old', 'Obra antigua', 'SELECT', { archived: true, options: [{ value: 'x', label: 'X' }] });
+  const customFields = [PROJECT, SEATS, MODULES, VERSION, OLD];
+  const optionsOf = (select: { element: Element }) => [...(select.element as HTMLSelectElement).options].map((option) => [option.value, option.text.trim()]);
+
+  it('offers the fields a condition may test among the fields, and starts one with its first operator and option', async () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, customFields, modelValue: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }], any: [] } } });
+    const fieldSelect = wrapper.get('[data-part="condition-all-0"] select');
+    const offered = optionsOf(fieldSelect).filter(([value]) => value?.startsWith('custom:'));
+    expect(offered).toEqual([[`custom:${PROJECT.id}`, 'Obra'], [`custom:${SEATS.id}`, 'Puestos'], [`custom:${MODULES.id}`, 'Módulos']]);
+    await fieldSelect.setValue(`custom:${PROJECT.id}`);
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ all: [{ field: 'CUSTOM_FIELD', fieldId: PROJECT.id, operator: 'IS', value: 'obra-1' }], any: [] });
+  });
+
+  it('offers the operators of each type and the options of a select', () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, {
+      props: {
+        lookup,
+        customFields,
+        modelValue: {
+          all: [{ field: 'CUSTOM_FIELD', fieldId: PROJECT.id, operator: 'IS_NOT', value: 'obra-2' }, { field: 'CUSTOM_FIELD', fieldId: SEATS.id, operator: 'GT', value: 3 }],
+          any: [{ field: 'CUSTOM_FIELD', fieldId: MODULES.id, operator: 'CONTAINS', value: 'planos' }],
+        },
+      },
+    });
+    const [, projectOperator, projectValue] = wrapper.get('[data-part="condition-all-0"]').findAll('select');
+    expect(optionsOf(projectOperator!).map(([value]) => value)).toEqual(['IS', 'IS_NOT']);
+    expect(optionsOf(projectValue!)).toEqual([['obra-1', 'Las Condes'], ['obra-2', 'Ñuñoa']]);
+    const [, seatsOperator] = wrapper.get('[data-part="condition-all-1"]').findAll('select');
+    expect(optionsOf(seatsOperator!)).toEqual([['IS', es.config.automations.conditions.customOperator.IS], ['GT', es.config.automations.conditions.customOperator.GT], ['LT', es.config.automations.conditions.customOperator.LT]]);
+    expect((wrapper.get('[data-part="condition-all-1"] input').element as HTMLInputElement).value).toBe('3');
+    const [, modulesOperator] = wrapper.get('[data-part="condition-any-0"]').findAll('select');
+    expect(optionsOf(modulesOperator!)).toEqual([['CONTAINS', es.config.automations.conditions.customOperator.CONTAINS]]);
+  });
+
+  it('keeps a field archived since the rule named it, marked as archived', () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, customFields, modelValue: { all: [{ field: 'CUSTOM_FIELD', fieldId: OLD.id, operator: 'IS', value: 'x' }], any: [] } } });
+    const fieldSelect = wrapper.get('[data-part="condition-all-0"] select').element as HTMLSelectElement;
+    expect(fieldSelect.value).toBe(`custom:${OLD.id}`);
+    expect(fieldSelect.options[fieldSelect.selectedIndex]?.text.trim()).toBe(es.config.automations.editor.referenceArchived.replace('{name}', 'Obra antigua'));
+  });
+
+  it('turns a typed number into a number', async () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, customFields, modelValue: { all: [{ field: 'CUSTOM_FIELD', fieldId: SEATS.id, operator: 'GT', value: 3 }], any: [] } } });
+    await wrapper.get('[data-part="condition-all-0"] input').setValue('12.5');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ all: [{ field: 'CUSTOM_FIELD', fieldId: SEATS.id, operator: 'GT', value: 12.5 }], any: [] });
   });
 });

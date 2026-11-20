@@ -36,6 +36,15 @@ describe('createAutomationRuleBody (ADR-0085 BFF)', () => {
     expect(createAutomationRuleBody.safeParse({ ...base, trigger: { type: 'EVENT', event: 'CUSTOM_FIELDS_CHANGED' } }).success).toBe(true);
   });
 
+  it('accepts a custom field condition by field id, and refuses one by key or without a value (ADR-0118 §13)', () => {
+    const on = (condition: object) => createAutomationRuleBody.safeParse({ ...base, conditions: { all: [condition], any: [] } }).success;
+    const fieldId = '00000000-0000-7000-8000-00000000f001';
+    expect(on({ field: 'CUSTOM_FIELD', fieldId, operator: 'GT', value: 3 })).toBe(true);
+    expect(on({ field: 'CUSTOM_FIELD', fieldId, operator: 'CONTAINS', value: 'planos' })).toBe(true);
+    expect(on({ field: 'CUSTOM_FIELD', fieldId: 'project', operator: 'IS', value: 'x' })).toBe(false);
+    expect(on({ field: 'CUSTOM_FIELD', fieldId, operator: 'IS', value: '' })).toBe(false);
+  });
+
   it('caps TIME triggers at 365 days for each unit', () => {
     const time = (amount: number, unit: 'MINUTES' | 'HOURS' | 'DAYS') => ({
       ...base,

@@ -6,6 +6,7 @@ import type {
   CreateAutomationRuleRequest,
   UpdateAutomationRuleRequest,
 } from '@tasuke/sdk';
+import { customFieldConditionInvalid } from './automation-rule-custom-fields';
 
 export const AUTOMATION_EVENTS = [
   'TICKET_CREATED',
@@ -148,6 +149,7 @@ export type RuleDraftValidationIssue =
   | 'condition';
 
 const conditionInvalid = (condition: AutomationCondition): boolean => {
+  if (condition.field === 'CUSTOM_FIELD') return customFieldConditionInvalid(condition);
   if (condition.field === 'OWNER_TEAM' || condition.field === 'STATUS' || condition.field === 'TICKET_TAG' || condition.field === 'COMPANY_TAG' || condition.field === 'ALIAS') return condition.value === '';
   return false;
 };

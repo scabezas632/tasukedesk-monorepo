@@ -59,6 +59,13 @@ const automationConditionSchema = z.discriminatedUnion('field', [
   // ADR-0091 §5: IS reads "has the tag", IS_NOT "has not".
   z.strictObject({ field: z.literal('TICKET_TAG'), operator, value: id }),
   z.strictObject({ field: z.literal('COMPANY_TAG'), operator, value: id }),
+  // ADR-0118 §13: a custom field of the product by id; which operator its type takes is the API's to check.
+  z.strictObject({
+    field: z.literal('CUSTOM_FIELD'),
+    fieldId: id,
+    operator: z.enum(['IS', 'IS_NOT', 'CONTAINS', 'GT', 'LT']),
+    value: z.union([z.string().min(1).max(100), z.number(), z.boolean()]),
+  }),
 ]);
 
 const automationConditionsSchema = z.strictObject({ all: z.array(automationConditionSchema).max(100), any: z.array(automationConditionSchema).max(100) });

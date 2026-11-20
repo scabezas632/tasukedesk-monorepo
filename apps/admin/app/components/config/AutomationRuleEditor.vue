@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import type { AutomationAction } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
 import { useProductAliases } from '../../composables/useProductAliases';
+import { useTicketFieldCatalog } from '../../composables/useTicketFieldCatalog';
 import {
   AUTOMATION_EVENTS,
   TIME_RULE_STATUS_CATEGORIES,
@@ -36,6 +37,9 @@ const emit = defineEmits<{ done: []; cancel: [] }>();
 const { t, te } = useI18n();
 // ADR-0116 §14: the alias condition offers the aliases of the product groups that point at this product.
 const { aliases, status: aliasesStatus } = useProductAliases(computed(() => props.productId));
+// ADR-0118 §13: the product's custom fields, for the conditions and the placeholders of the templates; none while (or if) the catalog cannot be read.
+const fieldCatalog = useTicketFieldCatalog(computed(() => props.productId));
+const customFields = computed(() => fieldCatalog.value?.fields ?? []);
 
 const cloneDraft = (draft: RuleDraft): RuleDraft => JSON.parse(JSON.stringify(draft)) as RuleDraft;
 const form = ref<RuleDraft>(cloneDraft(props.draft));
@@ -250,6 +254,7 @@ async function submit(): Promise<void> {
       :lookup="lookup"
       :aliases="aliases"
       :aliases-failed="aliasesStatus === 'error'"
+      :custom-fields="customFields"
     />
 
     <div class="rule-editor__actions-block">
@@ -263,6 +268,7 @@ async function submit(): Promise<void> {
         :product-id="productId"
         :removable="form.actions.length > 1"
         :trigger-event="form.trigger.kind === 'EVENT' ? form.trigger.event : undefined"
+        :custom-fields="customFields"
         @update:model-value="(value) => setAction(index, value)"
         @remove="removeAction(index)"
       />
