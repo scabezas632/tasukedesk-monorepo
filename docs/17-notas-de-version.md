@@ -14,7 +14,7 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.12.0 — 2026-11-20
 
-Publicada desde la etiqueta `v0.12.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+Publicada desde la etiqueta `v0.12.0` (commit `0fa09ea5`). Las referencias de las imágenes y del chart están en
 «Artefactos», al final de esta sección.
 
 El cliente cambia el tamaño del panel del widget arrastrándolo, y el navegador lo recuerda. La conversación abierta en el
@@ -103,9 +103,9 @@ chart. Respaldar antes.
 
 | Artefacto | Referencia |
 |---|---|
-| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.12.0` (`PENDIENTE`) |
-| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.12.0` (`PENDIENTE`) |
-| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.12.0` (`PENDIENTE`) |
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.12.0` (`sha256:f252d7c73b855670f21ba5b8c07f90fa3e8d23e1fbffaf2c42e95a6b6bb29440`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.12.0` (`sha256:4bbe60f595ced06e95b3c7882277b8730efba554023ce7a024faf5e7824b7b07`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.12.0` (`sha256:6db9b2119c7b7730e6a0814fa675271d725aaf9bb6ccb4a48bac685380ef018a`) |
 | Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.12.0` |
 
 ## 0.11.0 — 2026-11-18
