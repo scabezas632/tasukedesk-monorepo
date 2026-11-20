@@ -112,6 +112,7 @@ import type {
   CurrentZendeskImportRun,
   CustomFieldCatalog,
   CustomFieldCreated,
+  CustomFieldsCustomerFormParams,
   CustomerAliasList,
   CustomerForm,
   CustomerMessageCreated,
@@ -4096,17 +4097,24 @@ export const myEscalationsList = async (params?: MyEscalationsListParams, option
 
 
 
-export const getCustomFieldsCustomerFormUrl = () => {
+export const getCustomFieldsCustomerFormUrl = (params?: CustomFieldsCustomerFormParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/v1/me/form`
+  return stringifiedParams.length > 0 ? `/v1/me/form?${stringifiedParams}` : `/v1/me/form`
 }
 
-export const customFieldsCustomerForm = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomerForm> => {
+export const customFieldsCustomerForm = async (params?: CustomFieldsCustomerFormParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomerForm> => {
 
-  return tasukeFetch<CustomerForm>(getCustomFieldsCustomerFormUrl(),
+  return tasukeFetch<CustomerForm>(getCustomFieldsCustomerFormUrl(params),
   {
     ...options,
     method: 'GET'

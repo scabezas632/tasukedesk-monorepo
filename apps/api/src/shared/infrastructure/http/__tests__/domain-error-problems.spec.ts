@@ -109,8 +109,9 @@ import {
   CustomFieldKeyTakenError,
   CustomFieldLimitReachedError,
   CustomFieldNotFoundError,
+  CustomerFormAliasNotAvailableError,
   CustomerFormNotAllowedError,
-  CustomerFormRequiresProductKeyError,
+  CustomerFormRequiresAliasError,
   InvalidCustomFieldDataError,
 } from '../../../../products/domain/custom-field.errors.js';
 
@@ -303,7 +304,8 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new CustomFieldConditionInvalidError('DEPTH'), 422, 'CUSTOM_FIELD_CONDITION_INVALID', { field: 'condition', reason: 'DEPTH' }],
     [new CustomFieldArchivedError(), 409, 'CUSTOM_FIELD_ARCHIVED', {}],
     [new CustomerFormNotAllowedError(), 403, 'CUSTOMER_FORM_NOT_ALLOWED', {}],
-    [new CustomerFormRequiresProductKeyError(), 422, 'CUSTOMER_FORM_REQUIRES_PRODUCT_KEY', {}],
+    [new CustomerFormRequiresAliasError(), 422, 'CUSTOMER_FORM_REQUIRES_ALIAS', {}],
+    [new CustomerFormAliasNotAvailableError(), 422, 'ALIAS_NOT_AVAILABLE', {}],
     [new CustomFieldControlsOthersError('00000000-0000-7000-8000-0000000000aa', 'VALUE_UNKNOWN'), 409, 'CUSTOM_FIELD_CONTROLS_OTHERS', { dependentFieldId: '00000000-0000-7000-8000-0000000000aa' }],
   ])('maps the custom field refusal %j to %i', (error, status, code, members) => {
     const { problem } = buildProblem({ kind: 'domain', error }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });

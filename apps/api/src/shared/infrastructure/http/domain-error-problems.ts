@@ -202,8 +202,9 @@ import {
   CustomFieldKeyTakenError,
   CustomFieldLimitReachedError,
   CustomFieldNotFoundError,
+  CustomerFormAliasNotAvailableError,
   CustomerFormNotAllowedError,
-  CustomerFormRequiresProductKeyError,
+  CustomerFormRequiresAliasError,
   InvalidCustomFieldDataError,
 } from '../../../products/domain/custom-field.errors.js';
 import { CompanyTagLimitReachedError, CompanyTagNotAvailableError, InvalidTagDataError, TagCatalogFullError, TagNameTakenError, TagNotFoundError } from '../../../products/domain/tag.errors.js';
@@ -475,7 +476,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CustomFieldArchivedError, 409, 'Custom field archived'],
   [CustomFieldControlsOthersError, 409, 'Custom field controls others'],
   [CustomerFormNotAllowedError, 403, 'Customer form not allowed'],
-  [CustomerFormRequiresProductKeyError, 422, 'Customer form requires product key'],
+  [CustomerFormRequiresAliasError, 422, 'Customer form requires alias'],
+  [CustomerFormAliasNotAvailableError, 422, 'Customer form alias not available'],
   [TopicNotFoundError, 404, 'Topic not found'],
   [InvalidTopicDataError, 422, 'Invalid topic data'],
   [TopicNameTakenError, 409, 'Topic name taken'],

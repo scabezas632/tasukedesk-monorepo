@@ -31003,7 +31003,18 @@
     "/v1/me/form": {
       "get": {
         "operationId": "customFieldsCustomerForm",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "aliasId",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

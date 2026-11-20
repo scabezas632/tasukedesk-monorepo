@@ -91,10 +91,24 @@ export class CustomerFormNotAllowedError extends DomainError {
   }
 }
 
-/** ADR-0116: a group's widget has no product of its own until the customer picks an alias; the form of a group is not offered yet. 422. */
-export class CustomerFormRequiresProductKeyError extends DomainError {
-  readonly code = 'CUSTOMER_FORM_REQUIRES_PRODUCT_KEY';
+/**
+ * ADR-0118 §10 over ADR-0116 §9: a group's widget has no product of its own, so it reads the form of the product of the alias the customer chose
+ * (`GET /v1/me/form?aliasId=`). Without an alias there is no form to answer. 422.
+ */
+export class CustomerFormRequiresAliasError extends DomainError {
+  readonly code = 'CUSTOMER_FORM_REQUIRES_ALIAS';
   constructor() {
-    super("The customer form is read with a product's widget key");
+    super("The form of a group's widget is read for the alias the customer chose");
+  }
+}
+
+/**
+ * ADR-0116 §9-§10, as opening a ticket answers it (`ALIAS_NOT_AVAILABLE`): the alias whose form is asked is one the customer's group offers now. Another group's, an
+ * unknown or removed one, one not offered (its product inactive, its topic archived), and any alias sent through a product's widget. 422; the detail never names it.
+ */
+export class CustomerFormAliasNotAvailableError extends DomainError {
+  readonly code = 'ALIAS_NOT_AVAILABLE';
+  constructor() {
+    super('The alias is not offered by this widget');
   }
 }

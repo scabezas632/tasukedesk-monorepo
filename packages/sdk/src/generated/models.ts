@@ -9650,6 +9650,14 @@ export const MyEscalationsListState = {
   closed: 'closed',
 } as const;
 
+export type CustomFieldsCustomerFormParams = {
+/**
+ * @minLength 1
+ * @maxLength 100
+ */
+aliasId?: string;
+};
+
 export type MyNotificationsListParams = {
 /**
  * @minimum 1

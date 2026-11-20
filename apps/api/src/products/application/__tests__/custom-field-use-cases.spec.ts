@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryCustomFieldCatalogRepository } from '../../../../test/in-memory/in-memory-custom-field-catalog.repository.js';
+import { InMemoryProductGroupRepository } from '../../../../test/in-memory/in-memory-product-group.repository.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
 import { InMemoryTopicTreeRepository } from '../../../../test/in-memory/in-memory-topic-tree.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -12,7 +13,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
-import { CustomFieldArchivedError, CustomFieldControlsOthersError, CustomFieldKeyTakenError, CustomFieldNotFoundError, CustomerFormNotAllowedError, CustomerFormRequiresProductKeyError } from '../../domain/custom-field.errors.js';
+import { CustomFieldArchivedError, CustomFieldControlsOthersError, CustomFieldKeyTakenError, CustomFieldNotFoundError, CustomerFormNotAllowedError, CustomerFormRequiresAliasError } from '../../domain/custom-field.errors.js';
 import { Product } from '../../domain/product.js';
 import { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../../domain/product.errors.js';
 import { TopicArchivedError, TopicNotFoundError } from '../../domain/topic.errors.js';
@@ -83,7 +84,7 @@ describe('custom field use cases (ADR-0118 §2, §4, §9-§10)', () => {
     setRule = new SetTopicFieldRule(products, catalogs, trees, policy, uow, contexts);
     clearRule = new ClearTopicFieldRule(products, catalogs, trees, policy, uow, contexts);
     read = new GetCustomFieldCatalog(products, catalogs, trees, new ProductMemberReadPolicy());
-    form = new GetCustomerForm(catalogs, trees);
+    form = new GetCustomerForm(catalogs, trees, new InMemoryProductGroupRepository(), products);
     const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
     expectOk(await products.save(product));
     productId = product.id;
@@ -242,11 +243,11 @@ describe('custom field use cases (ADR-0118 §2, §4, §9-§10)', () => {
       expect(JSON.stringify(view)).not.toContain(gone);
     });
 
-    it('answers a customer of a product without fields or topics an empty form, and refuses agents and group customers', async () => {
+    it('answers a customer of a product without fields or topics an empty form, and refuses agents and group customers that name no alias', async () => {
       expect(expectOk(await form.execute({ actor: contactOf(productId) }))).toEqual({ fields: [], topics: [] });
       expectErr(await form.execute({ actor: admin }), CustomerFormNotAllowedError);
       const group: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: '00000000-0000-7000-8000-00000000c001', companyScope: false, groupId: '00000000-0000-7000-8000-00000000a001' };
-      expectErr(await form.execute({ actor: group }), CustomerFormRequiresProductKeyError);
+      expectErr(await form.execute({ actor: group }), CustomerFormRequiresAliasError);
     });
   });
 

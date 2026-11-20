@@ -10,7 +10,7 @@ const SECRET_LABEL = 'Secret field label';
 
 /**
  * The custom fields of a product through the real app (ADR-0118 §2, §4, §9-§10): the PRODUCT_ADMIN writes the catalog and the topic rules, any member reads it, and the
- * customer's widget reads the form of its product. The guard only authenticates; the use cases authorize (golden rule 9).
+ * customer's widget reads the form of its product, or a group's widget that of the alias's product. The guard only authenticates; the use cases authorize (golden rule 9).
  */
 describe('custom fields through the app: /v1/products/:productId/custom-fields and /v1/me/form', () => {
   const world = configurationWorld();
@@ -103,12 +103,41 @@ describe('custom fields through the app: /v1/products/:productId/custom-fields a
       });
     });
 
-    it('is the customers\' only: an agent, a service or nobody gets 401, and a group\'s customer 422', async () => {
+    it('is the customers\' only: an agent, a service or nobody gets 401, and a group\'s customer that names no alias 422', async () => {
       await w.as(w.http.get('/v1/me/form'), w.agent(w.ada)).expect(401);
       await w.as(w.http.get('/v1/me/form'), w.service(w.serviceKeyA)).expect(401);
       await w.http.get('/v1/me/form').expect(401);
       const group = await w.group();
-      expect(w.problem(await w.as(w.http.get('/v1/me/form'), await w.groupCustomer(group)).expect(422))).toMatchObject({ code: 'CUSTOMER_FORM_REQUIRES_PRODUCT_KEY' });
+      expect(w.problem(await w.as(w.http.get('/v1/me/form'), await w.groupCustomer(group)).expect(422))).toMatchObject({ code: 'CUSTOMER_FORM_REQUIRES_ALIAS' });
+    });
+
+    // ADR-0118 §10 over ADR-0116 §9: a group's widget reads the form of the product of the alias the customer chose, never learning the product.
+    it("answers a group's customer the form of the alias's product, with only the topics under the alias", async () => {
+      const group = await w.group();
+      const { aliasId, topicId } = await w.groupAlias(group, w.productA, 'Incidencia técnica');
+      const sub = await topic('Login', topicId);
+      const elsewhere = await topic('Facturación');
+      const field = customFieldCreatedSchema.parse((await add(await world.productAdminOf(w.productA), w.productA, { key: 'projectId', label: 'Obra', type: 'TEXT' }).expect(201)).body).id;
+
+      const res = await w.as(w.http.get('/v1/me/form').query({ aliasId }), await w.groupCustomer(group)).expect(200);
+      const body = customerFormSchema.parse(res.body);
+      expect(body).toEqual(res.body);
+      expect(body.fields.map((f) => f.id)).toEqual([field]);
+      expect(body.topics.map((t) => t.topicId).sort()).toEqual([topicId, sub].sort());
+      expect(JSON.stringify(res.body)).not.toContain(elsewhere);
+      expect(JSON.stringify(res.body)).not.toContain(w.productA);
+    });
+
+    it("refuses with 422 ALIAS_NOT_AVAILABLE another group's alias, an unknown one and any alias sent through a product's widget; an unknown query member is refused by the schema", async () => {
+      const [mine, other] = [await w.group(), await w.group()];
+      const { aliasId: foreign } = await w.groupAlias(other, w.productA, 'De otro portal');
+      const { aliasId: own } = await w.groupAlias(mine, w.productA, 'Del portal');
+      const customer = await w.groupCustomer(mine);
+      for (const aliasId of [foreign, '00000000-0000-7000-8000-0000000000e1', 'not-an-id']) {
+        expect(w.problem(await w.as(w.http.get('/v1/me/form').query({ aliasId }), customer).expect(422))).toMatchObject({ code: 'ALIAS_NOT_AVAILABLE' });
+      }
+      expect(w.problem(await w.as(w.http.get('/v1/me/form').query({ aliasId: own }), await w.customer()).expect(422))).toMatchObject({ code: 'ALIAS_NOT_AVAILABLE' });
+      expect(w.problem(await w.as(w.http.get('/v1/me/form').query({ productId: w.productA }), await w.customer()).expect(422)).code).not.toBe('ALIAS_NOT_AVAILABLE');
     });
   });
 });

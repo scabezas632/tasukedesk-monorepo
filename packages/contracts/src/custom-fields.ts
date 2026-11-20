@@ -131,8 +131,15 @@ export const customerFormTopicSchema = z
 export type CustomerFormTopic = z.infer<typeof customerFormTopicSchema>;
 
 /**
+ * The query of `GET /v1/me/form`: a group's widget (ADR-0116 §9) names the alias the customer chose, whose product's form it reads; a product's widget names none. Any
+ * text up to a bound: what is not an alias the group offers now is a 422 `ALIAS_NOT_AVAILABLE`, as when opening a ticket. STRICT.
+ */
+export const customerFormQuerySchema = z.strictObject({ aliasId: z.string().min(1).max(100).optional() });
+export type CustomerFormQuery = z.infer<typeof customerFormQuerySchema>;
+
+/**
  * `GET /v1/me/form` (ADR-0118 §4-§5, §10): what the widget needs to evaluate the form of a new ticket locally: the ACTIVE MANUAL fields of the product of the customer's
- * token in form order, and every ACTIVE topic with where it hangs and the rules it fixes (rules for archived fields never appear). The widget resolves the rule of each
+ * token (for a group, of the alias's product, with only the topics under the alias) in form order, and every ACTIVE topic with where it hangs and the rules it fixes (rules for archived fields never appear). The widget resolves the rule of each
  * field as the API does: nearest topic rule, else `defaultRule`; a condition only raises and needs a visible controller.
  */
 export const customerFormSchema = z.object({ fields: z.array(customerFormFieldSchema), topics: z.array(customerFormTopicSchema) }).meta({ id: 'CustomerForm' });

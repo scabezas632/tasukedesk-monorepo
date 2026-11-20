@@ -17,11 +17,12 @@ import { ProductMemberReadPolicy } from './application/product-member-read.polic
 import { ClearTopicFieldRule, SetTopicFieldRule } from './application/topic-field-rules.js';
 import type { CustomFieldCatalogRepository } from './domain/custom-field-catalog.repository.js';
 import type { ProductRepository } from './domain/product.repository.js';
+import type { ProductGroupRepository } from './domain/product-group.repository.js';
 import type { TopicTreeRepository } from './domain/topic-tree.repository.js';
 import { CustomFieldCatalogSchema } from './infrastructure/persistence/custom-field-catalog.schema.js';
 import type { CustomFieldCatalogDoc } from './infrastructure/persistence/custom-field-catalog.schema.js';
 import { MongoCustomFieldCatalogRepository } from './infrastructure/persistence/mongo-custom-field-catalog.repository.js';
-import { CUSTOM_FIELD_CATALOG_MODEL, CUSTOM_FIELD_CATALOG_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TREE_REPOSITORY } from './products.tokens.js';
+import { CUSTOM_FIELD_CATALOG_MODEL, CUSTOM_FIELD_CATALOG_REPOSITORY, PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TREE_REPOSITORY } from './products.tokens.js';
 
 type Config = { policy: ProductConfigurationPolicy; uow: UnitOfWork; contexts: DomainContextFactory };
 const COMMON = [ProductConfigurationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY];
@@ -56,7 +57,11 @@ export const CUSTOM_FIELD_PROVIDERS: readonly Provider[] = [
     useFactory: (products: ProductRepository, catalogs: CustomFieldCatalogRepository, trees: TopicTreeRepository, policy: ProductMemberReadPolicy) => new GetCustomFieldCatalog(products, catalogs, trees, policy),
     inject: [PRODUCT_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, ProductMemberReadPolicy],
   },
-  { provide: GetCustomerForm, useFactory: (catalogs: CustomFieldCatalogRepository, trees: TopicTreeRepository) => new GetCustomerForm(catalogs, trees), inject: [CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY] },
+  {
+    provide: GetCustomerForm,
+    useFactory: (catalogs: CustomFieldCatalogRepository, trees: TopicTreeRepository, groups: ProductGroupRepository, products: ProductRepository) => new GetCustomerForm(catalogs, trees, groups, products),
+    inject: [CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY],
+  },
 ];
 
 export const CUSTOM_FIELD_EXPORTS = [
