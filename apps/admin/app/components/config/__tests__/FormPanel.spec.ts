@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
-import type { CustomField } from '@tasuke/sdk';
+import type { CustomField, Topic } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import type { ConfigAction, ConfigOutcome } from '../../../utils/config-actions';
 import { aCatalog, aField } from '../../../utils/__tests__/custom-field-fixtures';
@@ -14,7 +14,7 @@ const platform = aField({ id: 'f2', key: 'platform', label: 'Plataforma', type: 
 const old = aField({ id: 'f3', key: 'legacy', label: 'Sistema antiguo', archived: true });
 
 function make(fields: CustomField[] = [project, platform, old], submit: (action: ConfigAction) => Promise<ConfigOutcome> = vi.fn(() => Promise.resolve(ok)), max = 20) {
-  const wrapper = mount(FormPanel, { props: { productId: 'p', catalog: aCatalog(fields, [], max), submit }, attachTo: document.body });
+  const wrapper = mount(FormPanel, { props: { productId: 'p', catalog: aCatalog(fields, [], max), topics: [], submit }, attachTo: document.body });
   return { wrapper, submit: submit as ReturnType<typeof vi.fn> };
 }
 type W = ReturnType<typeof make>['wrapper'];
@@ -121,6 +121,78 @@ describe('the fields of the «Formulario» page (ADR-0118 §2, §9)', () => {
     await dialogOf(wrapper, 'Restaurar «Sistema antiguo»').get('form').trigger('submit');
     await flushPromises();
     expect(submit).toHaveBeenCalledWith({ kind: 'customField.restore', productId: 'p', fieldId: 'f3' });
+    wrapper.unmount();
+  });
+});
+
+describe('the rules of each topic on the «Formulario» page (ADR-0118 §4-§5, §9)', () => {
+  const topics: Topic[] = [
+    { id: 'tech', name: 'Incidencia técnica', productId: 'p', parentTopicId: null, depth: 1, archived: false },
+    { id: 'tech-app', name: 'App', productId: 'p', parentTopicId: 'tech', depth: 2, archived: false },
+    { id: 'old', name: 'Antiguo', productId: 'p', parentTopicId: null, depth: 1, archived: true },
+  ];
+  const version = aField({ id: 'f4', key: 'appVersion', label: 'Versión', defaultRule: 'HIDDEN', condition: { fieldId: 'f2', values: ['app'], raiseTo: 'REQUIRED' } });
+  const catalog = aCatalog([project, platform, version], [{ topicId: 'tech', fieldId: 'f1', rule: 'REQUIRED' }]);
+  function makeRules(submit: (action: ConfigAction) => Promise<ConfigOutcome> = vi.fn(() => Promise.resolve(ok))) {
+    const wrapper = mount(FormPanel, { props: { productId: 'p', catalog, topics, submit }, attachTo: document.body });
+    return { wrapper, submit: submit as ReturnType<typeof vi.fn> };
+  }
+  const pick = async (wrapper: W, topicId: string) => {
+    await wrapper.get(`[data-part="form-topic"][data-topic="${topicId}"]`).trigger('click');
+  };
+
+  it('lists the active topics after «Sin tema», each with how many fields it shows and requires', () => {
+    const { wrapper } = makeRules();
+    expect(wrapper.findAll('[data-part="form-topic"]').map((b) => b.attributes('data-topic'))).toEqual(['', 'tech', 'tech-app']);
+    expect(wrapper.get('[data-part="form-topic"][data-topic="tech"] [data-part="topic-summary"]').text()).toBe('Visibles: 2 · Obligatorios: 1');
+    expect(wrapper.get('[data-part="form-topic"][data-topic=""]').attributes('aria-pressed')).toBe('true');
+    wrapper.unmount();
+  });
+
+  it('shows the rule of each field for the topic in view and where it comes from', async () => {
+    const { wrapper } = makeRules();
+    await pick(wrapper, 'tech-app');
+    const rule = row(wrapper, 'projectId').get('[data-part="field-rule"]');
+    expect(rule.attributes('data-source')).toBe('INHERITED');
+    expect(rule.get('[data-part="rule-source"]').text()).toBe('Heredada de «Incidencia técnica»');
+    expect((rule.get('input[data-rule="REQUIRED"]').element as HTMLInputElement).checked).toBe(true);
+    expect(rule.get('[data-part="rule-sentence"]').text()).toBe(copy.rules.REQUIRED.sentence);
+    expect(rule.attributes('aria-describedby')).toBe(rule.get('[data-part="rule-sentence"]').attributes('id'));
+    expect(rule.find('[data-part="inherit"]').exists()).toBe(false);
+    expect(row(wrapper, 'platform').get('[data-part="rule-source"]').text()).toBe(copy.ruleSource.DEFAULT);
+    wrapper.unmount();
+  });
+
+  it('fixes a rule on the topic in view and gives an own rule back to inheritance', async () => {
+    const { wrapper, submit } = makeRules();
+    await pick(wrapper, 'tech');
+    await row(wrapper, 'platform').get('input[data-rule="HIDDEN"]').trigger('change');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({ kind: 'fieldRule.set', productId: 'p', topicId: 'tech', fieldId: 'f2', rule: 'HIDDEN' });
+    await row(wrapper, 'projectId').get('[data-part="inherit"]').trigger('click');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({ kind: 'fieldRule.clear', productId: 'p', topicId: 'tech', fieldId: 'f1' });
+    wrapper.unmount();
+  });
+
+  it('says a condition on the field it raises and on the field that decides', () => {
+    const { wrapper } = makeRules();
+    expect(row(wrapper, 'appVersion').get('[data-part="field-condition"]').text()).toBe('Pasa a Obligatorio si «Plataforma» es App móvil.');
+    expect(row(wrapper, 'platform').get('[data-part="field-controls"]').text()).toBe('Decide sobre «Versión».');
+    wrapper.unmount();
+  });
+
+  it('defines every rule in a disclosure', () => {
+    const { wrapper } = makeRules();
+    expect(wrapper.get('[data-part="rules-help"] summary').text()).toBe(copy.glossary.summary);
+    expect(wrapper.get('[data-part="rules-help"]').text()).toContain(copy.glossary.inherited.text);
+    wrapper.unmount();
+  });
+
+  it('warns of a list that decides on others and is seen under one topic only', () => {
+    const hidden = { ...platform, defaultRule: 'HIDDEN' as const };
+    const wrapper = mount(FormPanel, { props: { productId: 'p', catalog: aCatalog([hidden, version], [{ topicId: 'tech', fieldId: 'f2', rule: 'OPTIONAL' }]), topics, submit: vi.fn() }, attachTo: document.body });
+    expect(wrapper.get('[data-part="subtopic-warning"]').text()).toContain('«Plataforma» decide qué otros campos aparecen y solo se ve en «Incidencia técnica»');
     wrapper.unmount();
   });
 });

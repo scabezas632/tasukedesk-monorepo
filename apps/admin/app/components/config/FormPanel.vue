@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { CustomField, CustomFieldCatalog } from '@tasuke/sdk';
+import type { CustomField, CustomFieldCatalog, CustomFieldRule, Topic } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import { activeFields, archivedFields, draftOptions, fieldLimit, moveField } from '../../utils/custom-fields';
 import type { FieldDraft } from '../../utils/custom-fields';
+import { dependentsOf, rulesFor, subtopicWarnings } from '../../utils/form-rules';
+import { problemMessageKey } from '../../utils/problem';
+import { pushToast } from '../../utils/toasts';
+import { topicPath } from '../../utils/topic-tree';
 import UiButton from '../ui/UiButton.vue';
 import UiMenu from '../ui/UiMenu.vue';
 import UiNotice from '../ui/UiNotice.vue';
@@ -12,19 +16,60 @@ import UiState from '../ui/UiState.vue';
 import ConfigDialog from './ConfigDialog.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import CustomFieldDialog from './CustomFieldDialog.vue';
+import FieldRuleControl from './FieldRuleControl.vue';
+import FormRulesHelp from './FormRulesHelp.vue';
+import FormTopicList from './FormTopicList.vue';
 
 /**
- * The «Formulario» page (ADR-0118 §9): the custom fields of the product in form order, each said by its name, its key and a sentence of what the customer does with it,
- * with the count against the limit of active fields. A field is added, edited, moved a place, archived (its values stay on the tickets, its topic rules go) and restored.
- * The panel only offers what can work (no new field at the limit); the API decides, and its refusals are said in words.
+ * The «Formulario» page (ADR-0118 §9): the topics to look at the form through, the custom fields of the product in form order and a live preview of the widget's form.
+ * Each field is said by its name, its key and a sentence of what the customer does with it, with the count against the limit of active fields; it is added, edited,
+ * moved a place, archived (its values stay on the tickets, its topic rules go) and restored. For the topic in view, each field shows its rule and where it comes from
+ * (this topic, an ancestor, its default), with «Volver a heredar»; its condition is said on it and on the field that controls it. A list that controls others and is seen
+ * under one topic only is flagged as a subtopic in disguise. The panel only offers what can work; the API decides, and its refusals are said in words.
  */
-const props = defineProps<{ productId: string; catalog: CustomFieldCatalog; submit: SubmitAction }>();
-const { t } = useI18n();
+const props = defineProps<{ productId: string; catalog: CustomFieldCatalog; topics: readonly Topic[]; submit: SubmitAction }>();
+const { t, te } = useI18n();
+
+// The topic the page looks through: `null` is a ticket without one, where every field has its default rule.
+const selectedTopic = ref<string | null>(null);
+const topicName = (topicId: string | null): string => (topicId === null ? t('config.formFields.topics.none') : (topicPath(props.topics, topicId)?.join(t('common.pathSeparator')) ?? '—'));
+/** The rules of the topic in view, before any condition: what each row shows. */
+const rules = computed(() => rulesFor(props.catalog, props.topics, selectedTopic.value));
+const warnings = computed(() => subtopicWarnings(props.catalog, props.topics));
 
 const active = computed(() => activeFields(props.catalog));
 const archived = computed(() => archivedFields(props.catalog));
 const limit = computed(() => fieldLimit(props.catalog));
 const labelOf = (fieldId: string): string => props.catalog.fields.find((field) => field.id === fieldId)?.label ?? '—';
+
+/** A field's condition in a sentence: «Sube a Obligatorio si «Plataforma» es App móvil». */
+function conditionText(field: CustomField): string | undefined {
+  const condition = field.condition;
+  if (condition === null) return undefined;
+  const controller = props.catalog.fields.find((candidate) => candidate.id === condition.fieldId);
+  const valueWord = (value: string): string =>
+    controller?.type === 'CHECKBOX' ? t(value === 'true' ? 'config.formFields.condition.ticked' : 'config.formFields.condition.notTicked') : (controller?.options.find((option) => option.value === value)?.label ?? value);
+  return t('config.formFields.condition.summary', { rule: t(`config.formFields.rules.${condition.raiseTo}.name`), field: controller?.label ?? '—', values: condition.values.map(valueWord).join(', ') });
+}
+/** The fields a controller raises, by name: said on the controller. */
+const controlsText = (field: CustomField): string | undefined => {
+  const dependents = dependentsOf(props.catalog, field.id);
+  return dependents.length === 0 ? undefined : t('config.formFields.condition.controls', { fields: dependents.map((dependent) => `«${dependent.label}»`).join(', ') });
+};
+
+// The rule of a field on the topic in view: one change at a time, a refusal said in a toast.
+const ruleBusy = ref<string>();
+async function changeRule(field: CustomField, rule: CustomFieldRule | 'INHERIT'): Promise<void> {
+  const topicId = selectedTopic.value;
+  if (topicId === null || ruleBusy.value !== undefined) return;
+  ruleBusy.value = field.id;
+  try {
+    const outcome = await props.submit(rule === 'INHERIT' ? { kind: 'fieldRule.clear', productId: props.productId, topicId, fieldId: field.id } : { kind: 'fieldRule.set', productId: props.productId, topicId, fieldId: field.id, rule });
+    if (!outcome.ok) pushToast({ kind: 'error', message: t(problemMessageKey(outcome.code, (key) => te(key))) });
+  } finally {
+    ruleBusy.value = undefined;
+  }
+}
 
 // Adding and editing share one dialog: no field is a new one.
 const editing = ref<CustomField>();
@@ -87,7 +132,16 @@ async function restore(): Promise<void> {
 </script>
 
 <template>
-  <div class="panel">
+  <div class="form-frame">
+  <div class="form">
+  <FormTopicList
+    class="form__topics"
+    :catalog="catalog"
+    :topics="topics"
+    :selected="selectedTopic"
+    @select="(topicId) => (selectedTopic = topicId)"
+  />
+  <div class="panel form__fields">
     <div class="panel__bar">
       <p
         class="panel__count cfg-muted"
@@ -112,6 +166,15 @@ async function restore(): Promise<void> {
     >
       {{ t('config.formFields.limitReached', { max: limit.max }) }}
     </UiNotice>
+    <UiNotice
+      v-for="warning in warnings"
+      :key="warning.field.id"
+      tone="warning"
+      data-part="subtopic-warning"
+    >
+      {{ t('config.formFields.subtopicWarning', { field: warning.field.label, topic: warning.topic.name }) }}
+    </UiNotice>
+    <FormRulesHelp />
 
     <UiState
       v-if="active.length === 0"
@@ -133,9 +196,9 @@ async function restore(): Promise<void> {
           <th
             scope="col"
             role="columnheader"
-            class="cfg-table__narrow"
+            class="form__rule-column"
           >
-            {{ t('config.formFields.columns.rule') }}
+            {{ selectedTopic === null ? t('config.formFields.columns.rule') : t('config.formFields.columns.ruleIn', { topic: topicName(selectedTopic) }) }}
           </th>
           <th
             scope="col"
@@ -164,9 +227,32 @@ async function restore(): Promise<void> {
               class="field__sentence"
               data-part="field-sentence"
             >{{ t(`config.formFields.types.${field.type}.sentence`) }}</span>
+            <span
+              v-if="conditionText(field)"
+              class="field__sentence"
+              data-part="field-condition"
+            >{{ conditionText(field) }}</span>
+            <span
+              v-if="controlsText(field)"
+              class="field__sentence"
+              data-part="field-controls"
+            >{{ controlsText(field) }}</span>
           </td>
           <td role="cell" :data-label="t('config.formFields.columns.rule')">
-            <span data-part="default-rule">{{ t('config.formFields.byDefault', { rule: t(`config.formFields.rules.${field.defaultRule}.name`) }) }}</span>
+            <FieldRuleControl
+              v-if="selectedTopic !== null && rules.get(field.id)"
+              :field-label="field.label"
+              :topic-name="topicName(selectedTopic)"
+              :resolved="rules.get(field.id)!"
+              :source-topic-name="rules.get(field.id)?.ruleTopicId ? topicName(rules.get(field.id)!.ruleTopicId) : undefined"
+              :busy="ruleBusy !== undefined"
+              @set="(rule) => changeRule(field, rule)"
+              @inherit="changeRule(field, 'INHERIT')"
+            />
+            <span
+              v-else
+              data-part="default-rule"
+            >{{ t('config.formFields.byDefault', { rule: t(`config.formFields.rules.${field.defaultRule}.name`) }) }}</span>
           </td>
           <td role="cell" :data-label="t('config.actions')">
             <div class="cfg-actions">
@@ -297,9 +383,46 @@ async function restore(): Promise<void> {
       <p>{{ t('config.formFields.restoreText') }}</p>
     </ConfigDialog>
   </div>
+  </div>
+  </div>
 </template>
 
 <style scoped>
+/* One column on a phone and a narrow work area; the topics beside the fields from 56rem of the page; the preview at the end of the row from 88rem. */
+.form-frame {
+  container-type: inline-size;
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+@container (min-width: 56rem) {
+  .form {
+    grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
+  }
+
+  .form__preview {
+    grid-column: 2;
+  }
+}
+
+@container (min-width: 88rem) {
+  .form {
+    grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr) minmax(18rem, 22rem);
+  }
+
+  .form__preview {
+    grid-column: 3;
+  }
+}
+
+.form__topics,
+.form__preview {
+  align-self: start;
+}
+
 .panel {
   display: grid;
   gap: var(--space-3);
@@ -317,6 +440,10 @@ async function restore(): Promise<void> {
   flex: 1 1 18rem;
   margin: 0;
   font-size: var(--text-sm);
+}
+
+.form__rule-column {
+  width: 18rem;
 }
 
 .field__key {

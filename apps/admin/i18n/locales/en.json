@@ -3378,7 +3378,8 @@
       "table": "Fields of the form",
       "columns": {
         "field": "Field",
-        "rule": "Rule"
+        "rule": "Rule",
+        "ruleIn": "Rule in «{topic}»"
       },
       "byDefault": "By default: {rule}",
       "edit": "Edit",
@@ -3462,6 +3463,48 @@
         "OPTION_VALUE_FORMAT": "Use letters without accents, digits, hyphen or underscore (up to 60).",
         "OPTION_VALUE_DUPLICATE": "Another option already has this value.",
         "INVALID": "Check this."
+      },
+      "ruleOf": "Rule of «{field}» in «{topic}»",
+      "ruleSource": {
+        "TOPIC": "Set by this topic",
+        "INHERITED": "Inherited from «{topic}»",
+        "DEFAULT": "The field's default"
+      },
+      "inherit": "Inherit again",
+      "subtopicWarning": "«{field}» decides which other fields appear and is seen only in «{topic}». If its options only make sense there, consider turning them into subtopics of «{topic}».",
+      "topics": {
+        "title": "See the form of",
+        "none": "No topic",
+        "summary": "Visible: {visible} · Required: {required}"
+      },
+      "condition": {
+        "ticked": "Ticked",
+        "notTicked": "Not ticked",
+        "summary": "Becomes {rule} if «{field}» is {values}.",
+        "controls": "Decides on {fields}."
+      },
+      "glossary": {
+        "summary": "What each rule and each type of field means",
+        "own": {
+          "term": "Set by the topic",
+          "text": "The chosen topic sets the field's rule; its subtopics inherit it."
+        },
+        "inherited": {
+          "term": "Inherited",
+          "text": "The topic sets no rule: the one of the nearest topic above that sets it applies."
+        },
+        "default": {
+          "term": "Default",
+          "text": "No topic of the branch sets the rule: the field's default rule applies. It is also the rule of a ticket without a topic."
+        },
+        "condition": {
+          "term": "Condition",
+          "text": "Shows a field or makes it required depending on another field; it never hides it or loosens what the topic sets."
+        },
+        "fill": {
+          "term": "Filled by the customer",
+          "text": "The customer writes or picks the value in the widget and, when the field allows it, can change it later on their ticket. Agents can change it too."
+        }
       }
     }
   },

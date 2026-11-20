@@ -1,0 +1,50 @@
+import { resolveCustomFieldForm } from '@tasuke/sdk';
+import type { CustomField, CustomFieldCatalog, FormTopic, ResolvedCustomField, Topic } from '@tasuke/sdk';
+import { activeFields } from './custom-fields';
+import { topicLineage } from './topic-tree';
+
+/**
+ * ADR-0118 §4-§5, §9: the rules of the «Formulario» page, worked out with the resolver the widget uses (`@tasuke/sdk`), so the page says of each topic exactly what the
+ * customer will see. The API decides again when a ticket opens; nothing here is a rule of its own.
+ */
+
+/** The topics of the product as the resolver reads them, each with the rules the catalog says it fixes. */
+export function formTopicsOf(topics: readonly Topic[], catalog: CustomFieldCatalog): FormTopic[] {
+  return topics.map((topic) => ({
+    id: topic.id,
+    parentTopicId: topic.parentTopicId,
+    fieldRules: catalog.topicRules.filter((rule) => rule.topicId === topic.id).map(({ fieldId, rule }) => ({ fieldId, rule })),
+  }));
+}
+
+/** The rule of every active field for a topic (`null`: a ticket without one), with where it comes from, given these test values for the conditions. */
+export function rulesFor(catalog: CustomFieldCatalog, topics: readonly Topic[], topicId: string | null, values: Readonly<Record<string, unknown>> = {}): Map<string, ResolvedCustomField> {
+  const resolved = resolveCustomFieldForm({ fields: catalog.fields, topics: formTopicsOf(topics, catalog), topicId, values });
+  return new Map(resolved.map((rule) => [rule.fieldId, rule]));
+}
+
+/** How many fields a topic shows and requires before any condition is met: the summary beside each topic. */
+export function topicSummary(catalog: CustomFieldCatalog, topics: readonly Topic[], topicId: string | null): { readonly visible: number; readonly required: number } {
+  const rules = [...rulesFor(catalog, topics, topicId).values()];
+  return { visible: rules.filter((rule) => rule.rule !== 'HIDDEN').length, required: rules.filter((rule) => rule.rule === 'REQUIRED').length };
+}
+
+/** The fields whose condition this field controls, active ones only. */
+export const dependentsOf = (catalog: CustomFieldCatalog, fieldId: string): CustomField[] => activeFields(catalog).filter((field) => field.condition?.fieldId === fieldId);
+
+/**
+ * ADR-0118 §1, §9: a list that controls other fields and is seen only under one topic (hidden everywhere else in the tree, and without a topic) is a subtopic in
+ * disguise. For each such field, the topic under which it is seen: the highest topic that shows it and holds every other topic that shows it.
+ */
+export function subtopicWarnings(catalog: CustomFieldCatalog, topics: readonly Topic[]): { readonly field: CustomField; readonly topic: Topic }[] {
+  const active = topics.filter((topic) => !topic.archived);
+  return activeFields(catalog).flatMap((field) => {
+    if (field.type !== 'SELECT' || dependentsOf(catalog, field.id).length === 0) return [];
+    if (rulesFor(catalog, topics, null).get(field.id)?.rule !== 'HIDDEN') return [];
+    const showing = active.filter((topic) => rulesFor(catalog, topics, topic.id).get(field.id)?.rule !== 'HIDDEN');
+    if (showing.length === 0) return [];
+    const within = (topic: Topic, ancestor: Topic): boolean => topicLineage(topics, topic.id).some((step) => step.id === ancestor.id);
+    const holder = showing.find((candidate) => showing.every((topic) => within(topic, candidate)));
+    return holder === undefined ? [] : [{ field, topic: holder }];
+  });
+}

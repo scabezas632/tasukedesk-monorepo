@@ -9,7 +9,7 @@ import { problemCode } from '../../utils/problem';
 const { t } = useI18n();
 const { productId: workspaceProduct } = useWorkspace();
 const fields = useCustomFieldCatalog(workspaceProduct);
-const { productId, productName, state: screenState, code: screenCode, retry: retryScreen, submit } = useConfigScreen({ alsoRefresh: () => fields.refresh() });
+const { productId, productName, directory, state: screenState, code: screenCode, retry: retryScreen, submit } = useConfigScreen({ alsoRefresh: () => fields.refresh() });
 /** The screen waits for the catalog too, and a catalog that could not be read is the screen's error, with its retry. */
 const state = computed(() => {
   if (screenState.value !== 'ready') return screenState.value;
@@ -35,6 +35,7 @@ useHead({ title: () => t('config.formFields.title') });
       v-if="productId && fields.catalog.value"
       :product-id="productId"
       :catalog="fields.catalog.value"
+      :topics="directory.topics"
       :submit="submit"
     />
   </ConfigPage>

@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import type { Topic } from '@tasuke/sdk';
+import { dependentsOf, rulesFor, subtopicWarnings, topicSummary } from '../form-rules';
+import { aCatalog, aField } from './custom-field-fixtures';
+
+const topic = (id: string, parentTopicId: string | null = null, archived = false): Topic => ({ id, name: id, productId: 'p', parentTopicId, depth: parentTopicId === null ? 1 : 2, archived });
+// «Incidencia técnica» (tech) › «App» (tech-app); «Nueva obra» (new); «Facturación» (billing).
+const topics = [topic('tech'), topic('tech-app', 'tech'), topic('new'), topic('billing'), topic('gone', null, true)];
+const project = aField({ id: 'f1', key: 'projectId', label: 'Obra' });
+const platform = aField({ id: 'f2', key: 'platform', label: 'Plataforma', type: 'SELECT', options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }] });
+const version = aField({ id: 'f3', key: 'appVersion', label: 'Versión', defaultRule: 'HIDDEN', condition: { fieldId: 'f2', values: ['app'], raiseTo: 'REQUIRED' } });
+const urgent = aField({ id: 'f4', key: 'urgent', label: 'Urgente', type: 'CHECKBOX' });
+const catalog = aCatalog([project, platform, version, urgent], [
+  { topicId: 'tech', fieldId: 'f1', rule: 'REQUIRED' },
+  { topicId: 'new', fieldId: 'f1', rule: 'HIDDEN' },
+]);
+
+describe('the rules of a topic on the «Formulario» page (ADR-0118 §4-§5)', () => {
+  it('says where each rule comes from: the topic, an ancestor or the field default', () => {
+    expect(rulesFor(catalog, topics, 'tech').get('f1')).toMatchObject({ rule: 'REQUIRED', ruleSource: 'TOPIC', ruleTopicId: 'tech' });
+    expect(rulesFor(catalog, topics, 'tech-app').get('f1')).toMatchObject({ rule: 'REQUIRED', ruleSource: 'INHERITED', ruleTopicId: 'tech' });
+    expect(rulesFor(catalog, topics, 'billing').get('f1')).toMatchObject({ rule: 'OPTIONAL', ruleSource: 'DEFAULT', ruleTopicId: null });
+    expect(rulesFor(catalog, topics, null).get('f1')).toMatchObject({ rule: 'OPTIONAL', ruleSource: 'DEFAULT' });
+  });
+
+  it('raises a field when the test values meet its condition', () => {
+    expect(rulesFor(catalog, topics, 'tech', {}).get('f3')?.rule).toBe('HIDDEN');
+    expect(rulesFor(catalog, topics, 'tech', { platform: 'app' }).get('f3')).toMatchObject({ rule: 'REQUIRED', raisedByCondition: true });
+  });
+
+  it('counts the visible and required fields of a topic before any condition', () => {
+    expect(topicSummary(catalog, topics, 'tech')).toEqual({ visible: 3, required: 1 });
+    expect(topicSummary(catalog, topics, 'new')).toEqual({ visible: 2, required: 0 });
+  });
+});
+
+describe('the conditions between fields (ADR-0118 §5)', () => {
+  it('knows the fields a controller raises', () => {
+    expect(dependentsOf(catalog, 'f2').map((field) => field.id)).toEqual(['f3']);
+    expect(dependentsOf(catalog, 'f1')).toEqual([]);
+  });
+});
+
+describe('the subtopic warning (ADR-0118 §1, §9)', () => {
+  it('names the topic under which alone a controlling list is seen', () => {
+    const hiddenPlatform = { ...platform, defaultRule: 'HIDDEN' as const };
+    const only = aCatalog([hiddenPlatform, version], [{ topicId: 'tech', fieldId: 'f2', rule: 'OPTIONAL' }]);
+    expect(subtopicWarnings(only, topics).map(({ field, topic: under }) => [field.key, under.id])).toEqual([['platform', 'tech']]);
+  });
+
+  it('says nothing of a list seen under several topics, seen without a topic, or controlling nothing', () => {
+    const hiddenPlatform = { ...platform, defaultRule: 'HIDDEN' as const };
+    const two = aCatalog([hiddenPlatform, version], [{ topicId: 'tech', fieldId: 'f2', rule: 'OPTIONAL' }, { topicId: 'billing', fieldId: 'f2', rule: 'OPTIONAL' }]);
+    expect(subtopicWarnings(two, topics)).toEqual([]);
+    expect(subtopicWarnings(aCatalog([platform, version]), topics)).toEqual([]);
+    expect(subtopicWarnings(aCatalog([hiddenPlatform], [{ topicId: 'tech', fieldId: 'f2', rule: 'OPTIONAL' }]), topics)).toEqual([]);
+  });
+});

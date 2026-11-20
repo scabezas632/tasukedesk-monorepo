@@ -3378,7 +3378,8 @@
       "table": "Campos del formulario",
       "columns": {
         "field": "Campo",
-        "rule": "Regla"
+        "rule": "Regla",
+        "ruleIn": "Regla en «{topic}»"
       },
       "byDefault": "Por defecto: {rule}",
       "edit": "Editar",
@@ -3462,6 +3463,48 @@
         "OPTION_VALUE_FORMAT": "Usa letras sin tilde, números, guion o guion bajo (hasta 60).",
         "OPTION_VALUE_DUPLICATE": "Otra opción ya tiene este valor.",
         "INVALID": "Revisa este dato."
+      },
+      "ruleOf": "Regla de «{field}» en «{topic}»",
+      "ruleSource": {
+        "TOPIC": "Propia de este tema",
+        "INHERITED": "Heredada de «{topic}»",
+        "DEFAULT": "Por defecto del campo"
+      },
+      "inherit": "Volver a heredar",
+      "subtopicWarning": "«{field}» decide qué otros campos aparecen y solo se ve en «{topic}». Si sus opciones solo tienen sentido ahí, conviene convertirlas en subtemas de «{topic}».",
+      "topics": {
+        "title": "Ver el formulario de",
+        "none": "Sin tema",
+        "summary": "Visibles: {visible} · Obligatorios: {required}"
+      },
+      "condition": {
+        "ticked": "Marcada",
+        "notTicked": "Sin marcar",
+        "summary": "Pasa a {rule} si «{field}» es {values}.",
+        "controls": "Decide sobre {fields}."
+      },
+      "glossary": {
+        "summary": "Qué significa cada regla y cada tipo de campo",
+        "own": {
+          "term": "Propia",
+          "text": "El tema elegido fija la regla del campo; sus subtemas la heredan."
+        },
+        "inherited": {
+          "term": "Heredada",
+          "text": "El tema no fija la regla: vale la del tema superior más cercano que la fija."
+        },
+        "default": {
+          "term": "Por defecto",
+          "text": "Ningún tema de la rama fija la regla: vale la regla por defecto del campo. También es la regla de un ticket sin tema."
+        },
+        "condition": {
+          "term": "Condición",
+          "text": "Muestra un campo o lo vuelve obligatorio según otro campo; nunca lo oculta ni afloja lo que fija el tema."
+        },
+        "fill": {
+          "term": "Lo completa el cliente",
+          "text": "El cliente escribe o elige el valor en el widget y, si el campo lo permite, puede cambiarlo después en su ticket. Los agentes también pueden cambiarlo."
+        }
       }
     }
   },
