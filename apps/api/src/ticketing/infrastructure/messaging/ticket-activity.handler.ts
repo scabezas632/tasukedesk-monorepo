@@ -35,7 +35,7 @@ const INTERNAL_REQUEST_FACTS = {
 
 /**
  * Every event the history tells (ADR-0067 §3): the facts of the ticket, the steps of its escalations with linking and unlinking, assigning (ADR-0071) and the
- * release of one by an agent or because its agent was deactivated (ADR-0065), and the system's notices, SLA marks, bounces and expired attachments (ADR-0072 §9), relating and unrelating tickets (ADR-0076 §1), the internal requests of a ticket (ADR-0110), the import of a ticket (ADR-0078 §2), a move to another product (ADR-0095 §8) and the change of its tags (ADR-0091 §7). Never a message or a note (they are the conversation), a reply delivery
+ * release of one by an agent or because its agent was deactivated (ADR-0065), and the system's notices, SLA marks, bounces and expired attachments (ADR-0072 §9), relating and unrelating tickets (ADR-0076 §1), the internal requests of a ticket (ADR-0110), the import of a ticket (ADR-0078 §2), a move to another product (ADR-0095 §8), the change of its tags (ADR-0091 §7) and of its custom field values (ADR-0118 §3). Never a message or a note (they are the conversation), a reply delivery
  * nor any technical event.
  */
 const TICKET_ACTIVITY_EVENT_TYPES = [
@@ -50,6 +50,7 @@ const TICKET_ACTIVITY_EVENT_TYPES = [
   'ticketing.ticket-company-changed',
   'ticketing.ticket-topic-changed',
   'ticketing.ticket-tags-changed',
+  'ticketing.ticket-custom-fields-changed',
   'ticketing.ticket-discarded',
   'ticketing.ticket-restored',
   'ticketing.ticket-triaged',
@@ -72,6 +73,9 @@ const TICKET_ACTIVITY_EVENT_TYPES = [
   'escalations.ticket-unlinked',
 ] as const satisfies readonly EventType[];
 type ActivityEventType = (typeof TICKET_ACTIVITY_EVENT_TYPES)[number];
+
+/** A value of a custom field change as the history keeps it: the label only when the event carried one. */
+const snapshotValueOf = (v: { value: string | number | boolean; label?: string | undefined } | null) => (v === null ? null : { value: v.value, ...(v.label === undefined ? {} : { label: v.label }) });
 
 const parse = <T extends EventType>(type: T, payload: unknown): Payload<T> => {
   const parsed = (schemas[type] as z.ZodType).safeParse(payload);
@@ -137,6 +141,11 @@ function factsOf(type: ActivityEventType, payload: unknown): ReadonlyArray<reado
     case 'ticketing.ticket-tags-changed': {
       const changed = parse(type, payload);
       return [[changed.ticketId, { type: 'TAGS_CHANGED', addedTagIds: changed.added, removedTagIds: changed.removed }]];
+    }
+    case 'ticketing.ticket-custom-fields-changed': {
+      // ADR-0118 §3: the history keeps the values, as the panel tells them to the agents; no integration and no log line reads this projection's rows.
+      const changed = parse(type, payload);
+      return [[changed.ticketId, { type: 'CUSTOM_FIELDS_CHANGED', changes: changed.changes.map((c) => ({ fieldId: c.fieldId, key: c.key, from: snapshotValueOf(c.from), to: snapshotValueOf(c.to) })) }]];
     }
     case 'ticketing.ticket-discarded': {
       const discarded = parse(type, payload);

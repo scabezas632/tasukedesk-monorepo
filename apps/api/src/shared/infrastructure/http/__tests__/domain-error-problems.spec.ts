@@ -53,6 +53,10 @@ import {
   TagChangeNotAllowedError,
   TagNotAvailableError,
   TicketTagLimitReachedError,
+  CustomFieldNotAvailableError,
+  CustomFieldInvalidError,
+  CustomFieldsNotEditableError,
+  CustomFieldsChangeNotAllowedError,
   TransitionNotAllowedError,
   TransitionValidationFailedError,
   TicketHasOpenDependenciesError,
@@ -304,5 +308,17 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
   ])('maps the custom field refusal %j to %i', (error, status, code, members) => {
     const { problem } = buildProblem({ kind: 'domain', error }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });
     expect(problem).toMatchObject({ status, code, ...members });
+  });
+
+  // ADR-0118 §3, §10: the refusals of a ticket's custom field values name each key and a fixed reason in `customFieldErrors`, never a value; `errors` stays for validation.
+  it.each([
+    [new CustomFieldNotAvailableError([{ key: 'project', reason: 'NOT_AVAILABLE' }, { key: 'version', reason: 'REQUIRED' }]), 422, 'CUSTOM_FIELD_NOT_AVAILABLE', { customFieldErrors: [{ key: 'project', reason: 'NOT_AVAILABLE' }, { key: 'version', reason: 'REQUIRED' }] }],
+    [new CustomFieldInvalidError([{ key: 'since', reason: 'INVALID_DATE' }]), 422, 'CUSTOM_FIELD_INVALID', { customFieldErrors: [{ key: 'since', reason: 'INVALID_DATE' }] }],
+    [new CustomFieldsNotEditableError(), 409, 'CUSTOM_FIELDS_NOT_EDITABLE', {}],
+    [new CustomFieldsChangeNotAllowedError(), 403, 'CUSTOM_FIELDS_CHANGE_NOT_ALLOWED', {}],
+  ])('maps the ticket custom field refusal %j to %i', (error, status, code, members) => {
+    const { problem } = buildProblem({ kind: 'domain', error }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });
+    expect(problem).toMatchObject({ status, code, ...members });
+    expect(problem).not.toHaveProperty('errors');
   });
 });

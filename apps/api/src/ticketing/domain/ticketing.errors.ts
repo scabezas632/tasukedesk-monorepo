@@ -725,3 +725,56 @@ export class TicketHasOpenDependenciesError extends DomainError {
     });
   }
 }
+
+/** ADR-0118 §2-§3, §6: why one key of a request's custom field values was refused. A fixed code; never the value itself (golden rule 7). */
+export type CustomFieldErrorReason = 'TYPE' | 'EMPTY' | 'TOO_LONG' | 'MULTILINE' | 'INVALID_DATE' | 'NOT_AN_OPTION' | 'REQUIRED' | 'NOT_AVAILABLE';
+
+/** One refused key, as the `customFieldErrors` extension member names it: the field's key (an identifier an admin chose, never a value) and the reason. */
+export interface CustomFieldError {
+  readonly key: string;
+  readonly reason: CustomFieldErrorReason;
+}
+
+const customFieldMembersOf = (errors: readonly CustomFieldError[]) => ({ customFieldErrors: errors.map(({ key, reason }) => ({ key, reason })) });
+
+/**
+ * ADR-0118 §3: a value was given for a key that is no field the request may fill: unknown to the product's catalog, archived, hidden for the ticket's topic (after
+ * conditions) or, for the customer, not visible to the customer. Every refused key goes in `customFieldErrors`, the other problems of the request included; `errors[]`
+ * stays reserved for request validation. Keys and codes only.
+ */
+export class CustomFieldNotAvailableError extends DomainError {
+  readonly code = 'CUSTOM_FIELD_NOT_AVAILABLE';
+  constructor(readonly customFieldErrors: readonly CustomFieldError[]) {
+    super(`${customFieldErrors.length} custom field value(s) cannot be taken`, { problemMembers: customFieldMembersOf(customFieldErrors) });
+  }
+}
+
+/** ADR-0118 §3, §6: a value does not fit its field, or a REQUIRED field is missing (at opening) or would be cleared (on an edit). Keys and codes only. */
+export class CustomFieldInvalidError extends DomainError {
+  readonly code = 'CUSTOM_FIELD_INVALID';
+  constructor(readonly customFieldErrors: readonly CustomFieldError[]) {
+    super(`${customFieldErrors.length} custom field value(s) are invalid`, { problemMembers: customFieldMembersOf(customFieldErrors) });
+  }
+}
+
+/**
+ * ADR-0118 §10: the customer edits the custom fields of their ticket only while it is not in a SOLVED or CLOSED category, nor discarded. The error does not say
+ * which: a customer is never told of a discard (ADR-0024).
+ */
+export class CustomFieldsNotEditableError extends DomainError {
+  readonly code = 'CUSTOM_FIELDS_NOT_EDITABLE';
+  constructor() {
+    super('The custom fields of this ticket cannot be edited now');
+  }
+}
+
+/**
+ * ADR-0118 §10 over ADR-0063 §2: every agent with a role in the ticket's product edits its custom fields, as its topic. Whoever sees the ticket and may not (no such
+ * agent today, but an actor kind added later) gets this; whoever does not see it is told it does not exist.
+ */
+export class CustomFieldsChangeNotAllowedError extends DomainError {
+  readonly code = 'CUSTOM_FIELDS_CHANGE_NOT_ALLOWED';
+  constructor() {
+    super('This actor cannot change the custom fields of this ticket');
+  }
+}

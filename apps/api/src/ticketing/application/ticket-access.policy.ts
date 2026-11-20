@@ -169,6 +169,14 @@ export class TicketAccessPolicy {
   }
 
   /**
+   * Change the custom field values of a ticket (ADR-0118 §10 over ADR-0063 §2): every agent with a role in the ticket's product, as for its topic. Not an automation
+   * (ADR-0085 is phase 3 for fields), and the customer only through their own use case, which asks `viewerOf`.
+   */
+  canChangeCustomFields(actor: ActorRef, ticket: Ticket): boolean {
+    return this.isProductAgent(actor, ticket);
+  }
+
+  /**
    * Change the tags of a ticket (ADR-0091 §2): the same readers who change its topic and priority, every agent with a role in the ticket's product (ADR-0063 §2), and an automation
    * of its rule's product (§5). A tag is a mark of context, not work. The customer never does: tags are internal.
    */

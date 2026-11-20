@@ -76,7 +76,7 @@ describe('tickets through the app: subject and excerpt', () => {
       const ticketId = await opened({ subject: SUBJECT });
       await changeSubject(w.agent(w.ada), ticketId, { subject: 'Rewritten by the help desk' }).expect(204);
       const customerView = await view(ticketId, await w.customer());
-      expect(Object.keys(customerView).sort()).toEqual(['createdAt', 'id', 'messages', 'number', 'statusCategory', 'subject', 'viewer']);
+      expect(Object.keys(customerView).sort()).toEqual(['createdAt', 'customFields', 'id', 'messages', 'number', 'statusCategory', 'subject', 'viewer']); // ADR-0118 §10: customFields
       expect(customerView).toMatchObject({ subject: SUBJECT, statusCategory: 'NEW' });
       const mine = (await w.as(w.http.get('/v1/me/tickets'), await w.customer()).expect(200)).body as { items: Array<Record<string, unknown>> };
       expect(mine.items.find((item) => item['id'] === ticketId)).toEqual({ id: ticketId, number: expect.any(String), createdAt: expect.any(String), origin: null, subject: SUBJECT, statusCategory: 'NEW' });

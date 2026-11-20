@@ -43,6 +43,8 @@ export const NotificationKind = {
    * of the organization. `avatarRemoval` says why; never who removed it, nor the image.
    */
   AGENT_AVATAR_REMOVED: 'AGENT_AVATAR_REMOVED',
+  /** ADR-0118 §10: the customer edited the custom fields of the ticket the agent is assigned to. Never the values (golden rule 7). */
+  CUSTOMER_FIELDS_CHANGED: 'CUSTOMER_FIELDS_CHANGED',
 } as const;
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
 

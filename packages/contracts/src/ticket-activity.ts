@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 import { surveySkipReasonSchema } from './satisfaction-events.js';
 import { satisfactionScaleSchema } from './satisfaction-survey-settings.js';
-import { bounceCodeSchema, importedExternalNumberSchema, importSystemSchema } from './ticketing-events.js';
+import { bounceCodeSchema, importedExternalNumberSchema, importSystemSchema, ticketCustomFieldChangeSchema } from './ticketing-events.js';
 
 const id = z.uuid();
 const instant = z.iso.datetime();
@@ -60,6 +60,11 @@ export const ticketActivityEntrySchema = z
     fact('TOPIC_CHANGED', { fromTopicId: id.nullable(), toTopicId: id }),
     /** ADR-0091 §7: tags entered or left the ticket, by id (at most the 50 a ticket keeps); the panel shows each with its current name, archived ones marked. */
     fact('TAGS_CHANGED', { addedTagIds: z.array(id).max(50), removedTagIds: z.array(id).max(50) }),
+    /**
+     * ADR-0118 §3: custom field values entered, changed or left the ticket: each field by id and key (the panel names it with its current label) with the value
+     * before and after and a SELECT's label snapshot. Values a person wrote or chose: only the agents read the history (golden rule 7).
+     */
+    fact('CUSTOM_FIELDS_CHANGED', { changes: z.array(ticketCustomFieldChangeSchema.meta({ id: 'TicketCustomFieldChange' })).min(1).max(40) }),
     /** ADR-0024: why, by a closed set, and the status it was in (none for a ticket discarded from triage). */
     fact('TICKET_DISCARDED', { reason: z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT', 'MOVED']), previousStatusId: id.nullable() }),
     fact('TICKET_RESTORED', { statusId: id }),

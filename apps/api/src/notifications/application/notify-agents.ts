@@ -16,6 +16,8 @@ import type { NotifiedTicket, NotifiedTicketDirectory } from './ports/notified-t
 export type NotificationTrigger =
   | { readonly kind: 'TICKET_ASSIGNED'; readonly ticketId: string; readonly assigneeId: string; readonly by: ActorSummary }
   | { readonly kind: 'CUSTOMER_MESSAGE'; readonly ticketId: string }
+  /** ADR-0118 §10: the customer edited the custom fields of the ticket. The trigger names the ticket only: never a field's value. */
+  | { readonly kind: 'CUSTOMER_FIELDS_CHANGED'; readonly ticketId: string }
   /**
    * An escalation was opened, or redirected, to a team (ADR-0055): the escalations context's handler calls this use case with the ACTIVE members of the target
    * team (it reads them; this context does not know teams) and the actor of the event.
@@ -72,7 +74,8 @@ function factOf(trigger: NotificationTrigger, ticket: NotifiedTicket, supervisor
     case 'TICKET_ASSIGNED':
       return { kind: 'TICKET_ASSIGNED', ticket, assigneeId: trigger.assigneeId, by: trigger.by };
     case 'CUSTOMER_MESSAGE':
-      return { kind: 'CUSTOMER_MESSAGE', ticket };
+    case 'CUSTOMER_FIELDS_CHANGED':
+      return { kind: trigger.kind, ticket };
     case 'ESCALATION_OPENED':
     case 'ESCALATION_RELEASED':
       return { kind: trigger.kind, ticket, activeTeamMemberIds: trigger.activeTeamMemberIds, by: trigger.by };

@@ -93,7 +93,7 @@ export { productsWorkflowEventSchemas } from './products-workflow-events.js';
 export { productsTopicEventSchemas } from './products-topic-events.js';
 export { productsCustomFieldEventSchemas } from './products-custom-field-events.js';
 export { productsTagEventSchemas } from './products-tag-events.js';
-export { ticketingEventSchemas } from './ticketing-events.js';
+export { ticketingEventSchemas, ticketCustomFieldChangeSchema, ticketCustomFieldScalarSchema } from './ticketing-events.js';
 export { satisfactionEventSchemas, satisfactionEventSchemasV2, satisfactionSurveySourceSchema, surveySkipReasonSchema, type SatisfactionSurveySource, type SurveySkipReason } from './satisfaction-events.js';
 export type { SatisfactionEventType } from './satisfaction-events.js';
 export { satisfactionSurveyPageQuerySchema, satisfactionSurveySubmitBodySchema, satisfactionSurveyTokenParamSchema, satisfactionSurveyTokenPathSchema } from './satisfaction-survey-public.js';
@@ -330,6 +330,12 @@ export {
   transitionTicketRequestSchema,
   openTicketDependencySchema,
   ticketHasOpenDependenciesProblemSchema,
+  customFieldValuesRequestSchema,
+  ticketCustomFieldValueSchema,
+  changeTicketCustomFieldsRequestSchema,
+  ticketCustomFieldsSchema,
+  customFieldErrorSchema,
+  customFieldsProblemSchema,
 } from './tickets.js';
 export { copiedMessageLinkSchema, ticketLinkSchema, ticketOriginLinkSchema } from './tickets.js';
 export type { CopiedMessageLink, TicketLink, TicketOriginLink } from './tickets.js';
@@ -377,6 +383,12 @@ export type {
   TransitionTicketRequest,
   OpenTicketDependency,
   TicketHasOpenDependenciesProblem,
+  CustomFieldValuesRequest,
+  TicketCustomFieldValue,
+  ChangeTicketCustomFieldsRequest,
+  TicketCustomFields,
+  CustomFieldError,
+  CustomFieldsProblem,
 } from './tickets.js';
 export { publicTenantSchema } from './tenancy.js';
 export type { PublicTenant } from './tenancy.js';

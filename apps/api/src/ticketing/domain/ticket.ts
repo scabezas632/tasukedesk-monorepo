@@ -9,6 +9,8 @@ import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { meetClock, rebaseClock, retargetStoppedClock, SlaStanding, standingOf, startedClock, steerClock } from './sla-clock.js';
 import type { SlaClockGoal, SlaClockSnapshot, SlaClockState } from './sla-clock.js';
 import type { SystemContext } from './system-context.js';
+import { copyCustomFieldValues, customFieldChangesBetween } from './ticket-custom-fields.js';
+import type { CustomFieldChange, TicketCustomFieldValue } from './ticket-custom-fields.js';
 import type { TicketNumber } from './ticket-number.js';
 import { clockCalendarOf, copyTicketSla, rearmedNotices, lastCalendarChangeOf, slaClockOf, slaGoalOf, SlaNoticeKind, slaNoticeInstantOf, slaNoticeKeyOf } from './ticket-sla.js';
 import type { SlaNotice, TicketSlaSnapshot, TicketSlaTerms } from './ticket-sla.js';
@@ -124,6 +126,12 @@ export interface TicketSnapshot {
    * `null` for a ticket opened without it (e-mail, an import, the panel) and for one stored before ADR-0118. A move inherits it (§11); a split does not.
    */
   systemContext: SystemContext | null;
+  /**
+   * ADR-0118 §3: the custom field values of the ticket, one per field that has one (an empty field is absent), with a SELECT's label as a snapshot. They survive a
+   * topic change and the archive of their field (§6). Text a person wrote or chose: never in a log line, a span or an integration (golden rule 7). Empty for a ticket
+   * opened without them (e-mail, an import, a move or a split in this phase) and for one stored before ADR-0118.
+   */
+  customFields: TicketCustomFieldValue[];
 }
 
 /** ADR-0116 §8: the group and the alias a ticket entered through, with the label it stored; the three always together. */
@@ -213,6 +221,8 @@ export interface OpenTicketInput {
   readonly aliasLabel?: string | null;
   /** ADR-0118 §8: the system context the use case kept (`cleanSystemContext`, the page from an allowed origin only); left out, or null, for none. */
   readonly systemContext?: SystemContext | null;
+  /** ADR-0118 §3: the values the use case validated against the product's form (`applyCustomFieldChanges`); left out for none. Never named in the opening event. */
+  readonly customFields?: readonly TicketCustomFieldValue[];
 }
 
 /**
@@ -304,6 +314,8 @@ export const TICKET_COMPANY_CHANGED = 'ticketing.ticket-company-changed';
 export const TICKET_TOPIC_CHANGED = 'ticketing.ticket-topic-changed';
 /** ADR-0091 §2: tags entered or left the ticket. The tags by id, never a name (§6). */
 export const TICKET_TAGS_CHANGED = 'ticketing.ticket-tags-changed';
+/** ADR-0118 §3: custom field values entered, changed or left the ticket: each field by id and key with the value before and after. Never to an integration. */
+export const TICKET_CUSTOM_FIELDS_CHANGED = 'ticketing.ticket-custom-fields-changed';
 export const TICKET_TRIAGED = 'ticketing.ticket-triaged';
 /** ADR-0058 §5: a clock of the ticket entered its last quarter, or reached its target. Ids and the clock only (golden rule 7). */
 export const SLA_AT_RISK = 'ticketing.sla-at-risk';
@@ -526,6 +538,7 @@ export class Ticket extends AggregateRoot<string> {
       aliasId,
       aliasLabel,
       systemContext: copySystemContext(input.systemContext ?? null), // golden rule 7: never named in the event below
+      customFields: copyCustomFieldValues(input.customFields ?? []), // nor are the values (ADR-0118 §3)
     });
     ticket.record(
       eventOf(
@@ -651,6 +664,7 @@ export class Ticket extends AggregateRoot<string> {
       tagIds: [],
       ...NO_ENTRY, // only a widget of a product group opens a ticket with an entry (ADR-0116 §8)
       systemContext: null, // e-mail has no system context (ADR-0118 §8)
+      customFields: [], // nor custom field values: the sender cannot fill them (ADR-0118 §6)
     });
     ticket.record(
       eventOf(
@@ -735,6 +749,7 @@ export class Ticket extends AggregateRoot<string> {
       tagIds: [],
       ...NO_ENTRY, // only a widget of a product group opens a ticket with an entry (ADR-0116 §8)
       systemContext: null, // an import has no system context (ADR-0118 §8)
+      customFields: [], // nor custom field values (ADR-0118 §6)
     });
     ticket.record(
       eventOf(
@@ -773,6 +788,11 @@ export class Ticket extends AggregateRoot<string> {
   /** ADR-0118 §8: the page the ticket was opened from and the customer's technical data; `null` for a ticket without them. Agents only. */
   get systemContext(): SystemContext | null {
     return copySystemContext(this.state.systemContext);
+  }
+
+  /** ADR-0118 §3: the custom field values of the ticket, as a copy. */
+  get customFields(): TicketCustomFieldValue[] {
+    return copyCustomFieldValues(this.state.customFields);
   }
 
   /** The help desk an imported ticket came from (ADR-0078 §2); `undefined` for every other ticket. */
@@ -995,6 +1015,33 @@ export class Ticket extends AggregateRoot<string> {
     this.state = { ...this.state, topicId };
     this.record(eventOf(TICKET_TOPIC_CHANGED, { type: 'Ticket', id: this.id, productId: this.state.productId }, { ticketId: this.id, productId: this.state.productId, from, to: topicId }, ctx));
     return Ok(undefined);
+  }
+
+  /**
+   * ADR-0118 §10, §6: whether the ticket takes a change of its custom field values. A CLOSED ticket is immutable and a DISCARDED one takes nothing, as for its topic;
+   * a ticket in triage has no product, so no catalog. A SOLVED one does: resolving never asks for the fields, and an agent may still complete them.
+   */
+  mayChangeCustomFields(category: StatusCategory | undefined): Result<void, TicketNotModifiableError> {
+    const blocked = this.blockedBy(category);
+    if (blocked !== undefined) return Err(new TicketNotModifiableError(blocked));
+    if (this.state.productId === null) return Err(new TicketNotModifiableError('PENDING_TRIAGE'));
+    return Ok(undefined);
+  }
+
+  /**
+   * ADR-0118 §3: the ticket keeps `values` (what `applyCustomFieldChanges` answered for the request) and records `ticket-custom-fields-changed` with every field whose
+   * value entered, changed or left, by id and key with the value before and after; nothing for the values it already has. Answers the changes. The use case decides
+   * who may and validates the values; it never changes the status, the clocks or the conversation (§10).
+   */
+  changeCustomFields(values: readonly TicketCustomFieldValue[], category: StatusCategory | undefined, ctx: DomainContext): Result<CustomFieldChange[], TicketNotModifiableError> {
+    const allowed = this.mayChangeCustomFields(category);
+    if (allowed.isErr()) return allowed;
+    const changes = customFieldChangesBetween(this.state.customFields, values);
+    if (changes.length === 0) return Ok([]);
+    const productId = this.state.productId as string; // checked by mayChangeCustomFields
+    this.state = { ...this.state, customFields: copyCustomFieldValues(values) };
+    this.record(eventOf(TICKET_CUSTOM_FIELDS_CHANGED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, changes: changes.map((c) => ({ ...c })) }, ctx));
+    return Ok(changes);
   }
 
   /**
@@ -1554,6 +1601,7 @@ function copy(snapshot: TicketSnapshot): TicketSnapshot {
     aliasId: snapshot.aliasId ?? null,
     aliasLabel: snapshot.aliasLabel ?? null,
     systemContext: copySystemContext(snapshot.systemContext ?? null), // a snapshot of before ADR-0118 has none
+    customFields: copyCustomFieldValues(snapshot.customFields ?? []), // nor custom field values
   };
 }
 

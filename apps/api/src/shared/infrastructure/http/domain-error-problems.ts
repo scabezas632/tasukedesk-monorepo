@@ -272,6 +272,10 @@ import {
   TicketDiscardNotAllowedError,
   PriorityChangeNotAllowedError,
   TopicChangeNotAllowedError,
+  CustomFieldNotAvailableError,
+  CustomFieldInvalidError,
+  CustomFieldsNotEditableError,
+  CustomFieldsChangeNotAllowedError,
   TagChangeNotAllowedError,
   TagNotAvailableError,
   TicketTagLimitReachedError,
@@ -559,6 +563,10 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [SatisfactionSurveySuppressNotAllowedError, 403, 'Satisfaction survey suppression not allowed'],
   [PriorityChangeNotAllowedError, 403, 'Priority change not allowed'],
   [TopicChangeNotAllowedError, 403, 'Topic change not allowed'],
+  [CustomFieldNotAvailableError, 422, 'Custom field not available'], // ADR-0118 §3: `customFieldErrors` names each key
+  [CustomFieldInvalidError, 422, 'Custom field invalid'],
+  [CustomFieldsNotEditableError, 409, 'Custom fields not editable'], // ADR-0118 §10: the customer, while SOLVED, CLOSED or discarded
+  [CustomFieldsChangeNotAllowedError, 403, 'Custom fields change not allowed'],
   [TagChangeNotAllowedError, 403, 'Tag change not allowed'],
   [CustomerCompanyLinkNotAllowedError, 403, 'Customer company link not allowed'],
   [LinkedCompanyNotFoundError, 404, 'Company to link not found'],

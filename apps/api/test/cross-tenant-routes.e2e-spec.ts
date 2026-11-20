@@ -285,6 +285,11 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/topics': () => [probe('customer', 'GET', '/v1/me/topics', 200)],
   // ADR-0118 §10: the form of A's customer is A's product's; a group's customer is refused (422).
   'GET /v1/me/form': () => [probe('customer', 'GET', '/v1/me/form', 200), probe('groupCustomer', 'GET', '/v1/me/form', 422)],
+  // ADR-0118 §10: B's ticket is not A's customer's: "not found" for a customer of A's product and of A's group.
+  'PUT /v1/me/tickets/{id}/custom-fields': (_, b) => [
+    probe('customer', 'PUT', `/v1/me/tickets/${b.ticketId}/custom-fields`, NOT_FOUND, { values: { hijack: 'x' } }),
+    probe('groupCustomer', 'PUT', `/v1/me/tickets/${b.ticketId}/custom-fields`, NOT_FOUND, { values: { hijack: 'x' } }),
+  ],
   // ADR-0116 §9: A's group answers its own aliases only; a product's widget is the generic 401.
   'GET /v1/me/aliases': () => [probe('groupCustomer', 'GET', '/v1/me/aliases', 200), probe('customer', 'GET', '/v1/me/aliases', 401)],
   // ADR-0111 §1: a customer's pending upload is their own, in their product; a request without a file stores nothing anywhere (INVALID_ATTACHMENT).
@@ -695,6 +700,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/tickets/{id}/satisfaction-survey-suppressed': (_, b) => [probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/satisfaction-survey-suppressed`, NOT_FOUND, { suppressed: true })],
   'POST /v1/tickets/{id}/restore': (_, b) => [probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/restore`, NOT_FOUND)],
   'PUT /v1/tickets/{id}/subject': (_, b) => [probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/subject`, NOT_FOUND, { subject: 'Hijack' })],
+  // ADR-0118 §10: B's ticket names nothing in A.
+  'PUT /v1/tickets/{id}/custom-fields': (_, b) => [probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/custom-fields`, NOT_FOUND, { values: { hijack: 'x' } })],
   'PUT /v1/tickets/{id}/topic': (a, b) => [
     probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/topic`, NOT_FOUND, { topicId: b.topicId }),
     probe('attacker', 'PUT', `/v1/tickets/${a.ticketId}/topic`, UNKNOWN_REFERENCE, { topicId: b.topicId }),

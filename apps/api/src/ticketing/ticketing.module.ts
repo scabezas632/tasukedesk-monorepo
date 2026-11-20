@@ -90,6 +90,9 @@ import { SYSTEM_NOTICE_PROVIDERS } from './system-notices.providers.js';
 import { COMMON_REPLY_PROVIDERS } from './common-replies.providers.js';
 import { SendSystemNotice } from './application/send-system-notice.js';
 import { SendSystemNoticeTaskHandler } from './infrastructure/notices/send-system-notice.task-handler.js';
+import { TICKET_CUSTOM_FIELD_FORM_DIRECTORY } from '../products/products.tokens.js';
+import type { CustomFieldFormDirectory } from './application/ports/custom-field-form.directory.js';
+import { ChangeMyTicketCustomFields, ChangeTicketCustomFields } from './application/change-ticket-custom-fields.js';
 import { AGENT_PRODUCT_ACCESS, GROUP_MEMBERSHIP_DIRECTORY, PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY, TICKET_ALIAS_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, PRODUCT_POLICY_SLA_READER, SIGNATURE_ATTACHMENT_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_PRODUCT_ACTIVITY_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
@@ -591,10 +594,11 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         sla: TicketSlaKeeper,
         aliases: TicketAliasDirectory,
         origins: WidgetOriginDirectory,
+        forms: CustomFieldFormDirectory,
         attachments: AttachmentRepository,
         config: AttachmentsConfig,
-      ) => new OpenTicket(tickets, messages, numbers, intake, topics, contacts, uow, contexts, sla, aliases, origins, { attachments, limits: config.limits }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_NUMBER_SEQUENCE, TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper, TICKET_ALIAS_DIRECTORY, TICKET_WIDGET_ORIGIN_DIRECTORY, ATTACHMENT_REPOSITORY, attachmentsConfig.KEY],
+      ) => new OpenTicket(tickets, messages, numbers, intake, topics, contacts, uow, contexts, sla, aliases, origins, forms, { attachments, limits: config.limits }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_NUMBER_SEQUENCE, TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper, TICKET_ALIAS_DIRECTORY, TICKET_WIDGET_ORIGIN_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, ATTACHMENT_REPOSITORY, attachmentsConfig.KEY],
     },
     // ADR-0118 §8 over ADR-0044: the products context answers which origins a widget allows; ticketing only knows its own port.
     {
@@ -708,6 +712,19 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       useFactory: (tickets: TicketRepository, statuses: StatusDirectory, topics: TopicDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
         new ChangeTicketTopic(tickets, statuses, topics, policy, uow, contexts),
       inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_TOPIC_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      // ADR-0118 §10: the custom field values of a ticket, by an agent of its product and by its customer; the form comes from the products context.
+      provide: ChangeTicketCustomFields,
+      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, forms: CustomFieldFormDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new ChangeTicketCustomFields(tickets, statuses, forms, policy, uow, contexts),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: ChangeMyTicketCustomFields,
+      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, forms: CustomFieldFormDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory, groups: TicketGroupMembershipDirectory) =>
+        new ChangeMyTicketCustomFields(tickets, statuses, forms, policy, uow, contexts, groups),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, GROUP_MEMBERSHIP_DIRECTORY],
     },
     {
       provide: ChangeTicketTags,
@@ -983,8 +1000,9 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         settings: ReplySettingsDirectory,
         splits: TicketSplitsReader,
         groups: TicketGroupMembershipDirectory,
-      ) => new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck, new NestAppLogger(GetTicket.name), escalatedTeams, sla, contacts, automationLimit, settings, splits, groups),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, CustomerChannelCheck, ESCALATED_TEAMS_READER, TicketSlaReadout, TICKET_CONTACT_DIRECTORY, TICKET_AUTOMATION_LIMIT_READER, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_SPLITS_READER, GROUP_MEMBERSHIP_DIRECTORY],
+        forms: CustomFieldFormDirectory,
+      ) => new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck, new NestAppLogger(GetTicket.name), escalatedTeams, sla, contacts, automationLimit, settings, splits, groups, forms),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, CustomerChannelCheck, ESCALATED_TEAMS_READER, TicketSlaReadout, TICKET_CONTACT_DIRECTORY, TICKET_AUTOMATION_LIMIT_READER, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_SPLITS_READER, GROUP_MEMBERSHIP_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY],
     },
     {
       // ADR-0067 §4, §7: the history of a ticket, read with the rule of GetTicket and, for the facts of an escalation, the rule of the escalations of a ticket.

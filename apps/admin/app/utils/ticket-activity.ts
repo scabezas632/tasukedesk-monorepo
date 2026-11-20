@@ -27,6 +27,7 @@ const TOLD: Record<FactType, true> = {
   COMPANY_CHANGED: true,
   TOPIC_CHANGED: true,
   TAGS_CHANGED: true,
+  CUSTOM_FIELDS_CHANGED: true,
   TICKET_DISCARDED: true,
   TICKET_RESTORED: true,
   TICKET_TRIAGED: true,
@@ -177,6 +178,9 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
       const names = (ids: readonly string[]): string => (ids.length === 0 ? t(`${PREFIX}.noTags`) : ids.map(tag).join(', '));
       return said(entry.type, { added: names(entry.addedTagIds), removed: names(entry.removedTagIds) });
     }
+    case 'CUSTOM_FIELDS_CHANGED':
+      // ADR-0118 §3: the fields by key for now; the «Campos» section (P5) names them by their labels and shows the values.
+      return said(entry.type, { fields: entry.changes.map((change) => change.key).join(', ') });
     case 'COMPANY_CHANGED': {
       const company = (id: string | null): string => (id === null ? t(`${PREFIX}.noCompany`) : (lookup.companyName(id) ?? '—'));
       return said(entry.type, { from: company(entry.fromCompanyId), to: company(entry.toCompanyId) });

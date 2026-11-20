@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { problemDetailsSchema } from './problem-details.js';
 import { MAX_MARKDOWN_MESSAGE_BODY, MESSAGE_BODY_FORMATS } from './message-markdown.js';
-import { bounceCodeSchema, importedExternalNumberSchema, importSystemSchema } from './ticketing-events.js';
+import { MAX_ACTIVE_CUSTOM_FIELDS } from './custom-fields.js';
+import { bounceCodeSchema, importedExternalNumberSchema, importSystemSchema, ticketCustomFieldScalarSchema } from './ticketing-events.js';
 
 const id = z.uuid();
 const instant = z.iso.datetime();
@@ -96,6 +97,46 @@ export const systemContextSchema = z
 export type SystemContext = z.infer<typeof systemContextSchema>;
 
 /**
+ * ADR-0118 §3, §10: the custom field values a request gives, by the field's `key`: a string (TEXT, DATE as `YYYY-MM-DD`, a SELECT's option value), a number or a
+ * boolean, and `null` for "no value" (nothing is stored at opening; an edit clears the field). The API validates each one against the product's catalog and the
+ * ticket's topic and answers 422 `CUSTOM_FIELD_NOT_AVAILABLE` or `CUSTOM_FIELD_INVALID` with `customFieldErrors` naming each refused key.
+ */
+export const customFieldValuesRequestSchema = z
+  .record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/), z.union([z.string().max(1000), z.number(), z.boolean()]).nullable())
+  .refine((values) => Object.keys(values).length <= MAX_ACTIVE_CUSTOM_FIELDS, { message: 'too_many_custom_fields' })
+  .meta({ id: 'CustomFieldValuesRequest' });
+export type CustomFieldValuesRequest = z.infer<typeof customFieldValuesRequestSchema>;
+
+/** ADR-0118 §3: one value a ticket keeps: its field by id and key, the typed value and, for a SELECT, the label of its option when it was saved. */
+export const ticketCustomFieldValueSchema = z
+  .object({ fieldId: id, key: z.string(), value: ticketCustomFieldScalarSchema, label: z.string().optional() })
+  .meta({ id: 'TicketCustomFieldValue' });
+export type TicketCustomFieldValue = z.infer<typeof ticketCustomFieldValueSchema>;
+
+/**
+ * `PUT /v1/tickets/{id}/custom-fields` (an agent with a role in the product) and `PUT /v1/me/tickets/{id}/custom-fields` (the customer, only the fields visible to
+ * them): the values to set or, with `null`, clear; the ones not named stay. STRICT.
+ */
+export const changeTicketCustomFieldsRequestSchema = z.strictObject({ values: customFieldValuesRequestSchema }).meta({ id: 'ChangeTicketCustomFieldsRequest' });
+export type ChangeTicketCustomFieldsRequest = z.infer<typeof changeTicketCustomFieldsRequestSchema>;
+
+/** The values of the ticket after a change: all of them for an agent, the ones visible to the customer for the customer. */
+export const ticketCustomFieldsSchema = z.object({ customFields: z.array(ticketCustomFieldValueSchema) }).meta({ id: 'TicketCustomFields' });
+export type TicketCustomFields = z.infer<typeof ticketCustomFieldsSchema>;
+
+/** Why one key was refused: a value problem of its type, `REQUIRED` or `NOT_AVAILABLE`. Never the value. */
+export const customFieldErrorSchema = z
+  .object({ key: z.string(), reason: z.enum(['TYPE', 'EMPTY', 'TOO_LONG', 'MULTILINE', 'INVALID_DATE', 'NOT_AN_OPTION', 'REQUIRED', 'NOT_AVAILABLE']) })
+  .meta({ id: 'CustomFieldError' });
+export type CustomFieldError = z.infer<typeof customFieldErrorSchema>;
+
+/** 422 `CUSTOM_FIELD_NOT_AVAILABLE` / `CUSTOM_FIELD_INVALID` (ADR-0118 §3): every refused key with its reason, in catalog order; nothing was written. */
+export const customFieldsProblemSchema = problemDetailsSchema
+  .extend({ code: z.enum(['CUSTOM_FIELD_NOT_AVAILABLE', 'CUSTOM_FIELD_INVALID']), customFieldErrors: z.array(customFieldErrorSchema).min(1) })
+  .meta({ id: 'CustomFieldsProblem' });
+export type CustomFieldsProblem = z.infer<typeof customFieldsProblemSchema>;
+
+/**
  * `POST /v1/tickets`: a customer through the widget (token of their product + `product-key`) or a product backend with an API key
  * that holds `tickets:create`. STRICT on purpose: the product comes from whoever calls (the key, the token), never from the body,
  * and the status, the owner team, the source and the priority are the system's, so a key that is not declared is refused instead of
@@ -115,6 +156,8 @@ export const openTicketRequestSchema = z
     attachmentIds: attachmentIds.optional(),
     /** ADR-0118 §8: where the ticket was opened and the customer's technical data; the API drops what it may not keep and never refuses the ticket for it. */
     systemContext: systemContextRequestSchema.optional(),
+    /** ADR-0118 §3, §6: the custom field values of the form, by key. The REQUIRED fields of the topic (conditions included) must have one. */
+    customFields: customFieldValuesRequestSchema.optional(),
   })
   .meta({ id: 'OpenTicketRequest' });
 export type OpenTicketRequest = z.infer<typeof openTicketRequestSchema>;
@@ -333,6 +376,11 @@ export const customerTicketViewSchema = z
         attachments: z.array(attachmentSchema).optional(),
       }),
     ),
+    /**
+     * ADR-0118 §10: the values of the fields visible to the customer and not hidden for the ticket's topic, the ones they may edit. Optional in the contract so that
+     * clients built before keep reading the view; the API always sends it.
+     */
+    customFields: z.array(ticketCustomFieldValueSchema).optional(),
   })
   .meta({ id: 'CustomerTicketView' });
 export type CustomerTicketView = z.infer<typeof customerTicketViewSchema>;
@@ -471,6 +519,11 @@ export const agentTicketViewSchema = z
      * only. Optional in the contract so that clients built before it keep reading the view (ADR-0016); the API always sends it.
      */
     systemContext: systemContextSchema.nullable().optional(),
+    /**
+     * ADR-0118 §3, §6: every custom field value of the ticket, the ones of archived fields and of fields hidden for its topic included (the panel shows them apart).
+     * Agents only. Optional in the contract so that clients built before keep reading the view; the API always sends it.
+     */
+    customFields: z.array(ticketCustomFieldValueSchema).optional(),
     /** ADR-0058 §4: the SLA badge of the detail, with the policy of its clocks (ADR-0060 §8.6); absent without clocks or while the product's SLA is off. */
     sla: ticketSlaDetailSchema.optional(),
     messages: z.array(

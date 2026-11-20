@@ -1,0 +1,257 @@
+import { ticketingEventSchemas } from '@tasuke/contracts';
+import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../shared/kernel/domain-context.js';
+import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { Ticket } from '../ticket.js';
+import type { OpenTicketInput, TicketSnapshot } from '../ticket.js';
+import { applyCustomFieldChanges, CustomFieldEditor, customFieldChangesBetween, customFieldValuesAfter, customerVisibleCustomFields } from '../ticket-custom-fields.js';
+import type { CustomFieldForm, CustomFieldFormEntry, TicketCustomFieldValue } from '../ticket-custom-fields.js';
+import { TicketNumber } from '../ticket-number.js';
+import { CustomFieldInvalidError, CustomFieldNotAvailableError, TicketNotModifiableError } from '../ticketing.errors.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const STATUS = '00000000-0000-7000-8000-0000000000c1';
+const CONTACT = '00000000-0000-7000-8000-0000000000cc';
+const MESSAGE = '00000000-0000-7000-8000-0000000000d1';
+const PROJECT = '00000000-0000-7000-8000-00000000f001';
+const PLATFORM = '00000000-0000-7000-8000-00000000f002';
+const VERSION = '00000000-0000-7000-8000-00000000f003';
+const NOTES = '00000000-0000-7000-8000-00000000f004';
+const OLD = '00000000-0000-7000-8000-00000000f005';
+const SECRET_TEXT = 'Canary text the customer typed';
+
+const entry = (fieldId: string, key: string, override: Partial<CustomFieldFormEntry> = {}): CustomFieldFormEntry => ({ fieldId, key, rule: 'OPTIONAL', visibleToCustomer: true, ...override });
+
+/** The products context checked the values it was given; the form here says what it would answer. */
+const form = (...fields: CustomFieldFormEntry[]): CustomFieldForm => ({ fields });
+
+describe('ticket custom field values (ADR-0118 §3, §6, §10)', () => {
+  describe('applyCustomFieldChanges when a ticket is opened', () => {
+    it('keeps every valid value of a visible field in catalog order, with the SELECT label as a snapshot', () => {
+      const opened = expectOk(
+        applyCustomFieldChanges({
+          form: form(
+            entry(PLATFORM, 'platform', { checked: { ok: true, value: 'app', label: 'App móvil' } }),
+            entry(PROJECT, 'project', { checked: { ok: true, value: 'Las Condes' } }),
+          ),
+          current: [],
+          changes: { project: 'Las Condes', platform: 'app' },
+          editor: CustomFieldEditor.OPEN,
+        }),
+      );
+      expect(opened).toEqual([
+        { fieldId: PLATFORM, key: 'platform', value: 'app', label: 'App móvil' },
+        { fieldId: PROJECT, key: 'project', value: 'Las Condes' },
+      ]);
+    });
+
+    it.each([
+      ['an unknown key', form(), 'project'],
+      ['an archived field (no rule)', form(entry(PROJECT, 'project', { rule: null, checked: { ok: true, value: 'x' } })), 'project'],
+      ['a field hidden for the topic', form(entry(PROJECT, 'project', { rule: 'HIDDEN', checked: { ok: true, value: 'x' } })), 'project'],
+    ])('refuses %s as NOT_AVAILABLE, naming the key and never the value', (_, given, key) => {
+      const refused = expectErr(applyCustomFieldChanges({ form: given, current: [], changes: { [key]: SECRET_TEXT }, editor: CustomFieldEditor.OPEN }), CustomFieldNotAvailableError);
+      expect(refused.code).toBe('CUSTOM_FIELD_NOT_AVAILABLE');
+      expect(refused.customFieldErrors).toEqual([{ key, reason: 'NOT_AVAILABLE' }]);
+      expect(refused.problemMembers).toEqual({ customFieldErrors: [{ key, reason: 'NOT_AVAILABLE' }] });
+      expect(JSON.stringify(refused.problemMembers)).not.toContain(SECRET_TEXT);
+      expect(refused.message).not.toContain(SECRET_TEXT);
+    });
+
+    it('refuses a bad value with its problem and a missing REQUIRED field with REQUIRED, all keys at once', () => {
+      const refused = expectErr(
+        applyCustomFieldChanges({
+          form: form(entry(PROJECT, 'project', { rule: 'REQUIRED' }), entry(VERSION, 'version', { checked: { ok: false, problem: 'TOO_LONG' } })),
+          current: [],
+          changes: { version: SECRET_TEXT },
+          editor: CustomFieldEditor.OPEN,
+        }),
+        CustomFieldInvalidError,
+      );
+      expect(refused.code).toBe('CUSTOM_FIELD_INVALID');
+      expect(refused.customFieldErrors).toEqual([
+        { key: 'version', reason: 'TOO_LONG' },
+        { key: 'project', reason: 'REQUIRED' },
+      ]);
+    });
+
+    it('answers NOT_AVAILABLE when any key is not available, listing the other problems too', () => {
+      const refused = expectErr(
+        applyCustomFieldChanges({ form: form(entry(PROJECT, 'project', { rule: 'REQUIRED' })), current: [], changes: { ghost: 1 }, editor: CustomFieldEditor.OPEN }),
+        CustomFieldNotAvailableError,
+      );
+      expect(refused.customFieldErrors).toEqual([
+        { key: 'ghost', reason: 'NOT_AVAILABLE' },
+        { key: 'project', reason: 'REQUIRED' },
+      ]);
+    });
+
+    it('reads a null as no value: it is never stored and a REQUIRED field given null is missing', () => {
+      expect(expectOk(applyCustomFieldChanges({ form: form(entry(PROJECT, 'project')), current: [], changes: { project: null }, editor: CustomFieldEditor.OPEN }))).toEqual([]);
+      const refused = expectErr(applyCustomFieldChanges({ form: form(entry(PROJECT, 'project', { rule: 'REQUIRED' })), current: [], changes: { project: null }, editor: CustomFieldEditor.OPEN }), CustomFieldInvalidError);
+      expect(refused.customFieldErrors).toEqual([{ key: 'project', reason: 'REQUIRED' }]);
+    });
+  });
+
+  describe('applyCustomFieldChanges on an open ticket', () => {
+    const current: TicketCustomFieldValue[] = [
+      { fieldId: PROJECT, key: 'project', value: 'Las Condes' },
+      { fieldId: OLD, key: 'old', value: true },
+    ];
+
+    it('replaces, adds and clears values, keeping the ones it does not name (an archived field included)', () => {
+      const changed = expectOk(
+        applyCustomFieldChanges({
+          form: form(entry(PROJECT, 'project', { checked: { ok: true, value: 'Ñuñoa' } }), entry(NOTES, 'notes', { checked: { ok: true, value: 'Second floor' } }), entry(OLD, 'old', { rule: null })),
+          current,
+          changes: { notes: 'Second floor', project: 'Ñuñoa' },
+          editor: CustomFieldEditor.AGENT,
+        }),
+      );
+      expect(changed).toEqual([
+        { fieldId: PROJECT, key: 'project', value: 'Ñuñoa' },
+        { fieldId: OLD, key: 'old', value: true },
+        { fieldId: NOTES, key: 'notes', value: 'Second floor' },
+      ]);
+      expect(expectOk(applyCustomFieldChanges({ form: form(entry(PROJECT, 'project')), current, changes: { project: null }, editor: CustomFieldEditor.AGENT }))).toEqual([{ fieldId: OLD, key: 'old', value: true }]);
+    });
+
+    it('does not require the REQUIRED fields it does not name, but never lets one be cleared', () => {
+      const required = form(entry(PROJECT, 'project', { rule: 'REQUIRED' }), entry(VERSION, 'version', { rule: 'REQUIRED' }), entry(NOTES, 'notes', { checked: { ok: true, value: 'x' } }));
+      expect(expectOk(applyCustomFieldChanges({ form: required, current, changes: { notes: 'x' }, editor: CustomFieldEditor.AGENT }))).toHaveLength(3);
+      const refused = expectErr(applyCustomFieldChanges({ form: required, current, changes: { project: null }, editor: CustomFieldEditor.CUSTOMER }), CustomFieldInvalidError);
+      expect(refused.customFieldErrors).toEqual([{ key: 'project', reason: 'REQUIRED' }]);
+    });
+
+    it('refuses any change of a hidden or archived field, clearing included: its stored value is kept', () => {
+      for (const rule of ['HIDDEN', null] as const) {
+        const refused = expectErr(applyCustomFieldChanges({ form: form(entry(PROJECT, 'project', { rule })), current, changes: { project: null }, editor: CustomFieldEditor.AGENT }), CustomFieldNotAvailableError);
+        expect(refused.customFieldErrors).toEqual([{ key: 'project', reason: 'NOT_AVAILABLE' }]);
+      }
+    });
+
+    it('lets the customer change only the fields visible to the customer', () => {
+      const internal = form(entry(PROJECT, 'project', { visibleToCustomer: false, checked: { ok: true, value: 'Ñuñoa' } }));
+      expect(expectErr(applyCustomFieldChanges({ form: internal, current, changes: { project: 'Ñuñoa' }, editor: CustomFieldEditor.CUSTOMER }), CustomFieldNotAvailableError).customFieldErrors).toEqual([{ key: 'project', reason: 'NOT_AVAILABLE' }]);
+      expect(expectOk(applyCustomFieldChanges({ form: internal, current, changes: { project: 'Ñuñoa' }, editor: CustomFieldEditor.AGENT }))[0]).toEqual({ fieldId: PROJECT, key: 'project', value: 'Ñuñoa' });
+    });
+
+    it('keeps the label snapshot of a SELECT whose value did not change', () => {
+      const select: TicketCustomFieldValue[] = [{ fieldId: PLATFORM, key: 'platform', value: 'app', label: 'App' }];
+      const same = expectOk(applyCustomFieldChanges({ form: form(entry(PLATFORM, 'platform', { checked: { ok: true, value: 'app', label: 'App móvil' } })), current: select, changes: { platform: 'app' }, editor: CustomFieldEditor.AGENT }));
+      expect(same).toEqual(select);
+    });
+  });
+
+  it('customFieldValuesAfter is the stored values by key with the changes over them, a null taking a value out', () => {
+    const current: TicketCustomFieldValue[] = [
+      { fieldId: PROJECT, key: 'project', value: 'Las Condes' },
+      { fieldId: PLATFORM, key: 'platform', value: 'app', label: 'App' },
+    ];
+    expect(customFieldValuesAfter(current, { platform: null, version: '4.2' })).toEqual({ project: 'Las Condes', version: '4.2' });
+  });
+
+  it('customFieldChangesBetween names each field whose value entered, changed or left, by id and key', () => {
+    const before: TicketCustomFieldValue[] = [
+      { fieldId: PROJECT, key: 'project', value: 'Las Condes' },
+      { fieldId: PLATFORM, key: 'platform', value: 'app', label: 'App' },
+    ];
+    const after: TicketCustomFieldValue[] = [
+      { fieldId: PLATFORM, key: 'platform', value: 'web', label: 'Web' },
+      { fieldId: VERSION, key: 'version', value: 4 },
+    ];
+    expect(customFieldChangesBetween(before, after)).toEqual([
+      { fieldId: PROJECT, key: 'project', from: { value: 'Las Condes' }, to: null },
+      { fieldId: PLATFORM, key: 'platform', from: { value: 'app', label: 'App' }, to: { value: 'web', label: 'Web' } },
+      { fieldId: VERSION, key: 'version', from: null, to: { value: 4 } },
+    ]);
+    expect(customFieldChangesBetween(before, before)).toEqual([]);
+  });
+
+  it('customerVisibleCustomFields keeps only the values of active fields visible to the customer and not hidden for the topic', () => {
+    const values: TicketCustomFieldValue[] = [
+      { fieldId: PROJECT, key: 'project', value: 'Las Condes' },
+      { fieldId: PLATFORM, key: 'platform', value: 'app' },
+      { fieldId: VERSION, key: 'version', value: 4 },
+      { fieldId: OLD, key: 'old', value: true },
+      { fieldId: NOTES, key: 'notes', value: 'gone from the catalog' },
+    ];
+    const visible = customerVisibleCustomFields(values, form(entry(PROJECT, 'project'), entry(PLATFORM, 'platform', { visibleToCustomer: false }), entry(VERSION, 'version', { rule: 'HIDDEN' }), entry(OLD, 'old', { rule: null })));
+    expect(visible).toEqual([{ fieldId: PROJECT, key: 'project', value: 'Las Condes' }]);
+  });
+});
+
+const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
+const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+const ctx = (): DomainContext => contexts.create({ actor: { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: CONTACT, productId: PRODUCT, companyScope: false }, correlationId: 'corr-1' });
+const input = (override: Partial<OpenTicketInput> = {}): OpenTicketInput => ({
+  number: expectOk(TicketNumber.of('IBU', 7)),
+  productId: PRODUCT,
+  ownerTeamId: TEAM,
+  statusId: STATUS,
+  workflowVersion: 1,
+  source: 'WEB',
+  contactId: CONTACT,
+  contact: { displayName: 'Jane', email: 'jane@example.test', companyId: null },
+  firstMessageId: MESSAGE,
+  firstMessageBody: 'It fails',
+  ...override,
+});
+const VALUES: TicketCustomFieldValue[] = [{ fieldId: PROJECT, key: 'project', value: SECRET_TEXT }];
+
+describe('Ticket custom fields (ADR-0118 §3)', () => {
+  it('opens with the values the use case kept, never naming them in its opening event', () => {
+    const ticket = expectOk(Ticket.open(input({ customFields: VALUES }), ctx()));
+    expect(ticket.customFields).toEqual(VALUES);
+    expect(ticket.toSnapshot().customFields).toEqual(VALUES);
+    expect(JSON.stringify(ticket.peekEvents().map((e) => e.payload))).not.toContain(SECRET_TEXT);
+    expect(expectOk(Ticket.open(input(), ctx())).customFields).toEqual([]);
+  });
+
+  it('reads a snapshot stored before ADR-0118 as one without values', () => {
+    const before: Partial<TicketSnapshot> = expectOk(Ticket.open(input(), ctx())).toSnapshot();
+    delete before.customFields;
+    expect(Ticket.fromSnapshot(before as TicketSnapshot).customFields).toEqual([]);
+  });
+
+  it('records ticket-custom-fields-changed with each change by id, key and the two values, and nothing for the values it already has', () => {
+    const ticket = Ticket.fromSnapshot({ ...expectOk(Ticket.open(input({ customFields: VALUES }), ctx())).toSnapshot(), version: 1 });
+    const next: TicketCustomFieldValue[] = [{ fieldId: PLATFORM, key: 'platform', value: 'app', label: 'App móvil' }];
+    expect(expectOk(ticket.changeCustomFields(VALUES, StatusCategory.OPEN, ctx()))).toEqual([]);
+    expect(ticket.peekEvents()).toEqual([]);
+    expect(expectOk(ticket.changeCustomFields(next, StatusCategory.SOLVED, ctx()))).toHaveLength(2);
+    expect(ticket.customFields).toEqual(next);
+    const [event] = ticket.peekEvents();
+    expect(event?.type).toBe('ticketing.ticket-custom-fields-changed');
+    expect(event?.payload).toEqual({
+      ticketId: ticket.id,
+      productId: PRODUCT,
+      changes: [
+        { fieldId: PROJECT, key: 'project', from: { value: SECRET_TEXT }, to: null },
+        { fieldId: PLATFORM, key: 'platform', from: null, to: { value: 'app', label: 'App móvil' } },
+      ],
+    });
+    expect(ticketingEventSchemas['ticketing.ticket-custom-fields-changed'].safeParse(event?.payload).success).toBe(true);
+  });
+
+  it('takes no change on a CLOSED or discarded ticket', () => {
+    const ticket = Ticket.fromSnapshot({ ...expectOk(Ticket.open(input(), ctx())).toSnapshot(), version: 1 });
+    expect(expectErr(ticket.mayChangeCustomFields(StatusCategory.CLOSED), TicketNotModifiableError).reason).toBe('CLOSED');
+    expectErr(ticket.changeCustomFields(VALUES, StatusCategory.CLOSED, ctx()), TicketNotModifiableError);
+    expectOk(ticket.mayChangeCustomFields(StatusCategory.SOLVED)); // §6: a SOLVED ticket still takes them from an agent
+    const discarded = Ticket.fromSnapshot({ ...ticket.toSnapshot(), state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: clock.now(), previous: { statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 } } });
+    expect(expectErr(discarded.mayChangeCustomFields(undefined), TicketNotModifiableError).reason).toBe('DISCARDED');
+  });
+
+  it('a topic change keeps the stored values, the ones it hides included (§6)', () => {
+    const ticket = Ticket.fromSnapshot({ ...expectOk(Ticket.open(input({ customFields: VALUES }), ctx())).toSnapshot(), version: 1 });
+    expectOk(ticket.changeTopic('00000000-0000-7000-8000-0000000000f9', StatusCategory.OPEN, ctx()));
+    expect(ticket.customFields).toEqual(VALUES);
+  });
+});

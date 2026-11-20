@@ -862,6 +862,10 @@
         "summary": "{actor} changed the tags",
         "detail": "Added: {added}. Removed: {removed}."
       },
+      "CUSTOM_FIELDS_CHANGED": {
+        "summary": "{actor} changed the custom fields",
+        "detail": "Fields: {fields}"
+      },
       "TICKET_DISCARDED": {
         "summary": "{actor} discarded the ticket",
         "detail": "Reason: {reason}."

@@ -20,7 +20,8 @@ import { TicketAlreadyExistsError } from '../../domain/ticketing.errors.js';
 import type { TicketOrigin, TicketPriority, TicketSource, TicketState } from '../../domain/ticket-vocabulary.js';
 import { DiscardReason, isDiscardReason, isImportSystem, PRIORITY_RANK, TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
 import { TICKET_EXTERNAL_ID_INDEX_KEY, TICKET_FOLLOW_UP_INDEX_KEY, TICKET_MOVE_INDEX_KEY, TICKET_SPLIT_INDEX_KEY } from './ticket.schema.js';
-import type { SlaClockDoc, SystemContextDoc, TicketDoc } from './ticket.schema.js';
+import type { CustomFieldValueDoc, SlaClockDoc, SystemContextDoc, TicketDoc } from './ticket.schema.js';
+import type { TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
 
 const optionalId = (binary: TicketDoc['productId']): string | null => (binary === null ? null : fromBinary(binary));
 const optionalBinary = (id: string | null): TicketDoc['productId'] => (id === null ? null : toBinary(id));
@@ -102,6 +103,13 @@ const systemContextOf = (doc: SystemContextDoc | null): SystemContext | null =>
 const systemContextDocOf = (context: SystemContext | null): SystemContextDoc | null =>
   context === null ? null : { ...context, sourcePage: context.sourcePage === null ? null : { ...context.sourcePage }, viewport: context.viewport === null ? null : { ...context.viewport } };
 
+/** ADR-0118 §3: the stored custom field values (a label Mongoose kept as null reads as none). */
+const customFieldsOf = (docs: readonly CustomFieldValueDoc[]): TicketCustomFieldValue[] =>
+  docs.map((d) => ({ fieldId: fromBinary(d.fieldId), key: d.key, value: d.value, ...(d.label === null || d.label === undefined ? {} : { label: d.label }) }));
+
+const customFieldDocsOf = (values: readonly TicketCustomFieldValue[]): CustomFieldValueDoc[] =>
+  values.map((v) => ({ fieldId: toBinary(v.fieldId), key: v.key, value: v.value, ...(v.label === undefined ? {} : { label: v.label }) }));
+
 const originDocOf = (origin: TicketOrigin | null): TicketDoc['origin'] =>
   origin === null ? null : { kind: origin.kind, ticketId: toBinary(origin.ticketId), messageId: origin.kind === TicketOriginKind.SPLIT ? toBinary(origin.messageId) : null };
 
@@ -139,6 +147,7 @@ const toAggregate = (doc: TicketDoc): Ticket =>
     tagIds: (doc.tagIds ?? []).map(fromBinary), // a ticket stored before ADR-0091 has no tags
     ...entryOf(doc),
     systemContext: systemContextOf(doc.systemContext ?? null), // a ticket stored before ADR-0118 has none
+    customFields: customFieldsOf(doc.customFields ?? []), // nor custom field values
   });
 
 function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> {
@@ -193,6 +202,7 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> 
     aliasId: optionalBinary(s.aliasId),
     aliasLabel: s.aliasLabel,
     systemContext: systemContextDocOf(s.systemContext), // null, never absent
+    customFields: customFieldDocsOf(s.customFields),
     // ADR-0058 §4: the keys of the inbox's `triage` order and of its «Vencidos» filter, kept with the clocks they come from.
     slaDueKey: slaDueKeyOf(s.sla),
     slaBreachAt: slaBreachAtOf(s.sla),

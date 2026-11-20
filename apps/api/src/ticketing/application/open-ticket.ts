@@ -10,6 +10,9 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { isAcceptableMessageBody, Message } from '../domain/message.js';
 import { cleanSystemContext, isSourcePageFrom, withoutSourcePage } from '../domain/system-context.js';
+import { applyCustomFieldChanges, CustomFieldEditor } from '../domain/ticket-custom-fields.js';
+import type { CustomFieldChanges, TicketCustomFieldValue } from '../domain/ticket-custom-fields.js';
+import type { CustomFieldInvalidError, CustomFieldNotAvailableError } from '../domain/ticketing.errors.js';
 import type { SystemContext, SystemContextInput } from '../domain/system-context.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import { cleanExternalId, cleanSubject, Ticket } from '../domain/ticket.js';
@@ -36,6 +39,7 @@ import type { TicketAliasDirectory } from './ports/ticket-alias.directory.js';
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
 import type { TopicDirectory } from './ports/topic.directory.js';
 import type { WidgetOriginDirectory, WidgetOriginOwner } from './ports/widget-origin.directory.js';
+import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
 import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
 export interface OpenTicketCommand {
@@ -65,6 +69,11 @@ export interface OpenTicketCommand {
    * dropped, and the page is kept only from an origin the widget allows (ADR-0044). Agents only; never in an event or a log line (golden rule 7).
    */
   readonly systemContext?: SystemContextInput;
+  /**
+   * ADR-0118 §3, §6: the custom field values of the form, by key (`null`: no value). Validated here against the product's catalog and the topic's form, conditions
+   * included, whether the request names any or not: the REQUIRED fields must have one. Never in an event or a log line (golden rule 7).
+   */
+  readonly customFields?: CustomFieldChanges;
   readonly correlationId?: string;
 }
 
@@ -88,6 +97,8 @@ export type OpenTicketError =
   | TicketAlreadyExistsError
   | AttachmentUploadNotAllowedError
   | LinkAttachmentsError
+  | CustomFieldNotAvailableError
+  | CustomFieldInvalidError
   | ConcurrencyError;
 
 interface Origin {
@@ -142,6 +153,8 @@ export class OpenTicket {
     private readonly aliases: TicketAliasDirectory,
     /** ADR-0118 §8 over ADR-0044: the origins a product's or a group's widget allows, which the source page of a new ticket must come from. */
     private readonly origins: WidgetOriginDirectory,
+    /** ADR-0118 §3-§5: the custom field form of the product for the ticket's topic, which the values of a new ticket must fit. */
+    private readonly forms: CustomFieldFormDirectory,
     /** The customer's uploads and the limits of the installation (ADR-0111 §1); without them a request with files is a wiring fault. */
     private readonly files?: MessageAttachments,
   ) {}
@@ -178,6 +191,8 @@ export class OpenTicket {
     if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError());
     const product = ready.unwrap();
     if (topicId !== undefined && !(await this.isAvailableTopic(productId, topicId, entry))) return Err(new TopicNotAvailableError());
+    const customFields = await this.customFieldsOf(productId, topicId ?? entry?.topicId ?? null, command.customFields ?? {});
+    if (customFields.isErr()) return customFields;
     const systemContext = await this.systemContextOf(command.systemContext, entry === undefined ? { productId } : { groupId: entry.groupId });
 
     let contactId: string;
@@ -215,6 +230,7 @@ export class OpenTicket {
           subject: subject ?? null,
           ...(entry === undefined ? {} : { groupId: entry.groupId, aliasId: entry.aliasId, aliasLabel: entry.aliasLabel }),
           systemContext,
+          customFields: customFields.unwrap(),
         },
         ctx,
       );
@@ -282,6 +298,17 @@ export class OpenTicket {
     if (context === null || context.sourcePage === null) return context;
     const allowed = await this.origins.allowedOriginsOf(owner);
     return isSourcePageFrom(context.sourcePage, allowed) ? context : withoutSourcePage(context);
+  }
+
+  /**
+   * ADR-0118 §3, §6: the values the new ticket keeps, validated in the use case (golden rule 3) against the form the products context resolves for the topic with
+   * these same values: every key a visible field of the catalog, every value fitting its type, and every REQUIRED field (conditions included) given. Asked before
+   * anything is written, like the topic. A product without fields answers an empty form, so a request with none opens as before.
+   */
+  private async customFieldsOf(productId: string, topicId: string | null, changes: CustomFieldChanges): Promise<Result<TicketCustomFieldValue[], CustomFieldNotAvailableError | CustomFieldInvalidError>> {
+    const values = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== null && value !== undefined));
+    const form = await this.forms.formOf({ productId, topicId, values });
+    return applyCustomFieldChanges({ form, current: [], changes, editor: CustomFieldEditor.OPEN });
   }
 
   /** An ACTIVE topic of the product; through an alias, also one of the subtree of its level-1 topic (ADR-0116 §9). */

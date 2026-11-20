@@ -165,6 +165,15 @@ describe('MongoTicketRepository', () => {
     expect((await repository.findById(ticket.id)).unwrap().systemContext).toBeNull();
   });
 
+  // ADR-0118 §14: the tickets stored before custom fields have none; they read as tickets without values, with no migration.
+  it('reads a ticket stored before custom fields, which has no customFields, as one without values', async () => {
+    await reset();
+    const ticket = aGroupedTicket();
+    expectOk(await repository.save(ticket));
+    await tickets.collection.updateOne({ _id: new mongo.UUID(ticket.id) } as never, { $unset: { customFields: '' } });
+    expect((await repository.findById(ticket.id)).unwrap().customFields).toEqual([]);
+  });
+
   // ADR-0116 §8 stores the three together or none of them: a ticket with only some is storage we did not write (a manual edit), a
   // fault that names the ticket, never a ticket that quietly lost the group that bounds its moves and splits.
   it.each(['groupId', 'aliasId', 'aliasLabel'])('refuses to load a ticket that stores its entry without %s', async (field) => {

@@ -98,6 +98,7 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
         aliasId: null,
         aliasLabel: null,
         systemContext: null, // ADR-0118 §8: opened without one
+        customFields: [], // ADR-0118 §3: opened without values
       });
     });
 

@@ -2,6 +2,7 @@ import type { SatisfactionScale, SurveySkipReason } from '@tasuke/contracts';
 import type { ActorSummary } from '../../shared/kernel/actor-ref.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { BounceCode } from '../domain/message.js';
+import type { CustomFieldChange } from '../domain/ticket-custom-fields.js';
 import type { DiscardReason, ImportSystem, TicketOriginKind, TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
 
 /** Who did it (ADR-0067 §2): the kind of actor and its id, `null` for the system; an automation's is its rule's (ADR-0085 §5). Never a name nor an address: the panel resolves names. */
@@ -41,6 +42,8 @@ export type TicketActivityFact =
   | { readonly type: 'TOPIC_CHANGED'; readonly fromTopicId: string | null; readonly toTopicId: string }
   /** ADR-0091 §7: the tags that entered and the ones that left the ticket, by id. */
   | { readonly type: 'TAGS_CHANGED'; readonly addedTagIds: string[]; readonly removedTagIds: string[] }
+  /** ADR-0118 §3: custom field values entered, changed or left the ticket: each field by id and key with the value before and after. Agents only (golden rule 7). */
+  | { readonly type: 'CUSTOM_FIELDS_CHANGED'; readonly changes: CustomFieldChange[] }
   | { readonly type: 'TICKET_DISCARDED'; readonly reason: DiscardReason; readonly previousStatusId: string | null }
   | { readonly type: 'TICKET_RESTORED'; readonly statusId: string }
   | { readonly type: 'TICKET_TRIAGED'; readonly productId: string; readonly ownerTeamId: string; readonly statusId: string }

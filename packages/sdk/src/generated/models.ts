@@ -69,6 +69,7 @@ export const NotificationKind = {
   INTERNAL_REQUEST_REPLIED: 'INTERNAL_REQUEST_REPLIED',
   AGENT_RENAMED: 'AGENT_RENAMED',
   AGENT_AVATAR_REMOVED: 'AGENT_AVATAR_REMOVED',
+  CUSTOMER_FIELDS_CHANGED: 'CUSTOMER_FIELDS_CHANGED',
 } as const;
 
 export interface AccountNotice {
@@ -904,6 +905,14 @@ export const AgentTicketViewViewer = {
   AGENT: 'AGENT',
 } as const;
 
+export interface TicketCustomFieldValue {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fieldId: string;
+  key: string;
+  label?: string;
+  value: string | number | boolean;
+}
+
 export type TicketOriginLinkKind = typeof TicketOriginLinkKind[keyof typeof TicketOriginLinkKind];
 
 
@@ -1028,6 +1037,7 @@ export interface AgentTicketView {
   contact: AgentTicketViewContact;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   createdAt: string;
+  customFields?: TicketCustomFieldValue[];
   /** @nullable */
   discard: AgentTicketViewDiscard;
   escalationAccess?: true;
@@ -1702,6 +1712,12 @@ export interface ChangeTeamLevelRequest {
      * @maximum 9007199254740991
      */
   level: number;
+}
+
+export interface CustomFieldValuesRequest {[key: string]: string | number | boolean | null}
+
+export interface ChangeTicketCustomFieldsRequest {
+  values: CustomFieldValuesRequest;
 }
 
 export type ChangeTicketPriorityRequestPriority = typeof ChangeTicketPriorityRequestPriority[keyof typeof ChangeTicketPriorityRequestPriority];
@@ -2959,6 +2975,53 @@ export interface CustomFieldCreated {
   id: string;
 }
 
+export type CustomFieldErrorReason = typeof CustomFieldErrorReason[keyof typeof CustomFieldErrorReason];
+
+
+export const CustomFieldErrorReason = {
+  TYPE: 'TYPE',
+  EMPTY: 'EMPTY',
+  TOO_LONG: 'TOO_LONG',
+  MULTILINE: 'MULTILINE',
+  INVALID_DATE: 'INVALID_DATE',
+  NOT_AN_OPTION: 'NOT_AN_OPTION',
+  REQUIRED: 'REQUIRED',
+  NOT_AVAILABLE: 'NOT_AVAILABLE',
+} as const;
+
+export interface CustomFieldError {
+  key: string;
+  reason: CustomFieldErrorReason;
+}
+
+export type CustomFieldsProblemCode = typeof CustomFieldsProblemCode[keyof typeof CustomFieldsProblemCode];
+
+
+export const CustomFieldsProblemCode = {
+  CUSTOM_FIELD_NOT_AVAILABLE: 'CUSTOM_FIELD_NOT_AVAILABLE',
+  CUSTOM_FIELD_INVALID: 'CUSTOM_FIELD_INVALID',
+} as const;
+
+export interface CustomFieldsProblem {
+  code: CustomFieldsProblemCode;
+  /** @minItems 1 */
+  customFieldErrors: CustomFieldError[];
+  detail: string;
+  /** @pattern ^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$ */
+  field?: string;
+  instance: string;
+  /** @pattern ^[A-Z][A-Z0-9_]*$ */
+  reason?: string;
+  /**
+     * @minimum 400
+     * @maximum 599
+     */
+  status: number;
+  title: string;
+  traceId?: string;
+  type: string;
+}
+
 export interface CustomerTopic {
   /**
      * @minimum 1
@@ -3184,6 +3247,7 @@ export const CustomerTicketViewViewer = {
 export interface CustomerTicketView {
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   createdAt: string;
+  customFields?: TicketCustomFieldValue[];
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   messages: CustomerTicketViewMessagesItem[];
@@ -4434,6 +4498,7 @@ export interface OpenTicketRequest {
      * @maxLength 20000
      */
   body: string;
+  customFields?: CustomFieldValuesRequest;
   /**
      * @minLength 1
      * @maxLength 200
@@ -6429,6 +6494,41 @@ export interface TicketActivityActor {
   type: TicketActivityActorType;
 }
 
+/**
+ * @nullable
+ */
+export type TicketCustomFieldChangeFrom = {
+  /**
+     * @minLength 1
+     * @maxLength 60
+     */
+  label?: string;
+  value: string | number | boolean;
+} | null;
+
+/**
+ * @nullable
+ */
+export type TicketCustomFieldChangeTo = {
+  /**
+     * @minLength 1
+     * @maxLength 60
+     */
+  label?: string;
+  value: string | number | boolean;
+} | null;
+
+export interface TicketCustomFieldChange {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fieldId: string;
+  /** @nullable */
+  from: TicketCustomFieldChangeFrom;
+  /** @pattern ^[A-Za-z][A-Za-z0-9_]{0,39}$ */
+  key: string;
+  /** @nullable */
+  to: TicketCustomFieldChangeTo;
+}
+
 export type TicketActivityEntry = {
   actor: TicketActivityActor;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -6584,6 +6684,18 @@ export type TicketActivityEntry = {
      */
   removedTagIds: string[];
   type: 'TAGS_CHANGED';
+} | {
+  actor: TicketActivityActor;
+  /**
+     * @minItems 1
+     * @maxItems 40
+     */
+  changes: TicketCustomFieldChange[];
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  occurredAt: string;
+  type: 'CUSTOM_FIELDS_CHANGED';
 } | {
   actor: TicketActivityActor;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -7046,6 +7158,10 @@ export interface TicketBulkActionResult {
 
 export interface TicketBulkActionResults {
   results: TicketBulkActionResult[];
+}
+
+export interface TicketCustomFields {
+  customFields: TicketCustomFieldValue[];
 }
 
 /**

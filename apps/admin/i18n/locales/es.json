@@ -862,6 +862,10 @@
         "summary": "{actor} cambió las etiquetas",
         "detail": "Agregadas: {added}. Quitadas: {removed}."
       },
+      "CUSTOM_FIELDS_CHANGED": {
+        "summary": "{actor} cambió los campos personalizados",
+        "detail": "Campos: {fields}"
+      },
       "TICKET_DISCARDED": {
         "summary": "{actor} descartó el ticket",
         "detail": "Motivo: {reason}."

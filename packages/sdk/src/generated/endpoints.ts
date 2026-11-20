@@ -58,6 +58,7 @@ import type {
   CannedResponsesOfferedParams,
   ChangeCustomFieldRequest,
   ChangeTeamLevelRequest,
+  ChangeTicketCustomFieldsRequest,
   ChangeTicketPriorityRequest,
   ChangeTicketSubjectRequest,
   ChangeTicketTagsRequest,
@@ -285,6 +286,7 @@ import type {
   TicketAssignment,
   TicketBulkActionRequest,
   TicketBulkActionResults,
+  TicketCustomFields,
   TicketDependencyList,
   TicketDependencyOrigin,
   TicketDiscard,
@@ -4423,6 +4425,42 @@ export const myTicketsList = async (params?: MyTicketsListParams, options?: Para
 
 
 
+export const getMyTicketsChangeCustomFieldsUrl = (id: string,) => {
+
+
+
+
+  return `/v1/me/tickets/${encodeURIComponent(String(id))}/custom-fields`
+}
+
+export const myTicketsChangeCustomFields = async (id: string,
+    changeTicketCustomFieldsRequest: ChangeTicketCustomFieldsRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketCustomFields> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<TicketCustomFields>(getMyTicketsChangeCustomFieldsUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeTicketCustomFieldsRequest)
+  }
+);}
+
+
+
 export const getMyTopicsListUrl = () => {
 
 
@@ -8476,6 +8514,42 @@ export const attachmentsDownload = async (id: string,
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getTicketsChangeCustomFieldsUrl = (id: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(id))}/custom-fields`
+}
+
+export const ticketsChangeCustomFields = async (id: string,
+    changeTicketCustomFieldsRequest: ChangeTicketCustomFieldsRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketCustomFields> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<TicketCustomFields>(getTicketsChangeCustomFieldsUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeTicketCustomFieldsRequest)
   }
 );}
 

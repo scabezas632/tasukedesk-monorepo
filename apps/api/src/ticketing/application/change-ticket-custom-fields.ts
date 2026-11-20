@@ -1,0 +1,132 @@
+import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
+import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { StatusCategory } from '../../shared/kernel/status-category.js';
+import type { StatusCategory as Category } from '../../shared/kernel/status-category.js';
+import type { Ticket } from '../domain/ticket.js';
+import { applyCustomFieldChanges, CustomFieldEditor, customerVisibleCustomFields, customFieldValuesAfter } from '../domain/ticket-custom-fields.js';
+import type { CustomFieldChanges, CustomFieldForm, TicketCustomFieldValue } from '../domain/ticket-custom-fields.js';
+import type { TicketRepository } from '../domain/ticket.repository.js';
+import { CustomFieldsChangeNotAllowedError, CustomFieldsNotEditableError, TicketNotFoundError } from '../domain/ticketing.errors.js';
+import type { CustomFieldInvalidError, CustomFieldNotAvailableError, TicketAlreadyExistsError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
+import { withGroupMembers } from './group-reach.js';
+import type { GroupMembers } from './group-reach.js';
+import { categoryOfTicket, loadTicket } from './load-ticket.js';
+import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
+import type { StatusDirectory } from './ports/status.directory.js';
+import type { TicketAccessPolicy } from './ticket-access.policy.js';
+
+export interface ChangeTicketCustomFieldsCommand {
+  readonly actor: ActorRef;
+  readonly ticketId: string;
+  /** The values to set, by key, and `null` for the ones to clear; the ones it does not name stay. Never in an event's metadata or a log line (golden rule 7). */
+  readonly values: CustomFieldChanges;
+  readonly correlationId?: string;
+}
+
+/** The values of the ticket after the change: all of them for an agent, the ones visible to the customer for the customer. `changed` is `false` when nothing was written. */
+export interface ChangeTicketCustomFieldsResult {
+  readonly customFields: TicketCustomFieldValue[];
+  readonly changed: boolean;
+}
+
+type ValuesError = CustomFieldNotAvailableError | CustomFieldInvalidError | TicketNotModifiableError | TicketAlreadyExistsError | ConcurrencyError;
+
+export type ChangeTicketCustomFieldsError = TicketNotFoundError | CustomFieldsChangeNotAllowedError | ValuesError;
+export type ChangeMyTicketCustomFieldsError = TicketNotFoundError | CustomFieldsNotEditableError | ValuesError;
+
+interface Deps {
+  readonly tickets: TicketRepository;
+  readonly forms: CustomFieldFormDirectory;
+}
+
+/**
+ * The shared part of both edits (ADR-0118 §3, §10): the form the products context resolves for the ticket's topic with the values AFTER the change (so conditions
+ * are evaluated again), the domain's rules for the editor, then the aggregate keeps the result and records `ticket-custom-fields-changed` with every value that
+ * entered, changed or left. Answers the form too, for the view of the result.
+ */
+async function change(deps: Deps, ticket: Ticket, category: Category | undefined, values: CustomFieldChanges, editor: CustomFieldEditor, ctx: DomainContext): Promise<Result<{ form: CustomFieldForm; changed: boolean }, ValuesError>> {
+  const productId = ticket.productId as string; // `mayChangeCustomFields` refused a ticket without a product before this
+  const current = ticket.customFields;
+  const form = await deps.forms.formOf({ productId, topicId: ticket.toSnapshot().topicId, values: customFieldValuesAfter(current, values) });
+  const next = applyCustomFieldChanges({ form, current, changes: values, editor });
+  if (next.isErr()) return next;
+  const changed = ticket.changeCustomFields(next.unwrap(), category, ctx);
+  if (changed.isErr()) return changed;
+  if (changed.unwrap().length === 0) return Ok({ form, changed: false });
+  const saved = await deps.tickets.save(ticket);
+  return saved.isErr() ? saved : Ok({ form, changed: true });
+}
+
+/**
+ * `ChangeTicketCustomFields` (ADR-0118 §10 over ADR-0063 §2): every agent with a role in the ticket's product edits its custom field values, as its topic; whoever does
+ * not read the ticket is told it does not exist. The ticket's state comes first: a CLOSED or discarded ticket answers 409, a SOLVED one still takes them (§6). The
+ * values must fit the form of the ticket's topic now: a hidden or archived field takes no change, a REQUIRED field is never cleared, and the REQUIRED fields it does
+ * not name are not asked for (the panel shows them as missing). A change of nothing writes nothing.
+ */
+export class ChangeTicketCustomFields {
+  constructor(
+    private readonly tickets: TicketRepository,
+    private readonly statuses: StatusDirectory,
+    private readonly forms: CustomFieldFormDirectory,
+    private readonly access: TicketAccessPolicy,
+    private readonly unitOfWork: UnitOfWork,
+    private readonly contexts: DomainContextFactory,
+  ) {}
+
+  async execute(command: ChangeTicketCustomFieldsCommand): Promise<Result<ChangeTicketCustomFieldsResult, ChangeTicketCustomFieldsError>> {
+    const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
+    return this.unitOfWork.run(async (): Promise<Result<ChangeTicketCustomFieldsResult, ChangeTicketCustomFieldsError>> => {
+      const loaded = await loadTicket(this.tickets, command.ticketId);
+      if (loaded.isErr()) return loaded;
+      const ticket = loaded.unwrap();
+      if (!this.access.canRead(command.actor, ticket)) return Err(new TicketNotFoundError());
+      if (!this.access.canChangeCustomFields(command.actor, ticket)) return Err(new CustomFieldsChangeNotAllowedError());
+      const category = await categoryOfTicket(this.statuses, ticket);
+      const allowed = ticket.mayChangeCustomFields(category);
+      if (allowed.isErr()) return allowed;
+      const done = await change({ tickets: this.tickets, forms: this.forms }, ticket, category, command.values, CustomFieldEditor.AGENT, ctx);
+      if (done.isErr()) return done;
+      return Ok({ customFields: ticket.customFields, changed: done.unwrap().changed });
+    });
+  }
+}
+
+/**
+ * `ChangeMyTicketCustomFields` (ADR-0118 §10): the customer who owns the ticket edits the values of the fields visible to them and not hidden for its topic, with the
+ * validations of the opening (a REQUIRED field is never cleared; conditions are evaluated again). Only while the ticket is not in a SOLVED or CLOSED category nor
+ * discarded (409 `CUSTOM_FIELDS_NOT_EDITABLE`, which never says which). It is not a reply: it moves no status and no clock; the assignee is told in the panel by the
+ * notifications context, from the event. Whoever does not own the ticket is told it does not exist.
+ */
+export class ChangeMyTicketCustomFields {
+  constructor(
+    private readonly tickets: TicketRepository,
+    private readonly statuses: StatusDirectory,
+    private readonly forms: CustomFieldFormDirectory,
+    private readonly access: TicketAccessPolicy,
+    private readonly unitOfWork: UnitOfWork,
+    private readonly contexts: DomainContextFactory,
+    /** ADR-0116 §9: the members of a group, for the tickets its customer owns; without it, only the ones that entered through the group. */
+    private readonly groups?: GroupMembers,
+  ) {}
+
+  async execute(command: ChangeTicketCustomFieldsCommand): Promise<Result<ChangeTicketCustomFieldsResult, ChangeMyTicketCustomFieldsError>> {
+    const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
+    const actor = await withGroupMembers(this.groups, command.actor);
+    return this.unitOfWork.run(async (): Promise<Result<ChangeTicketCustomFieldsResult, ChangeMyTicketCustomFieldsError>> => {
+      const loaded = await loadTicket(this.tickets, command.ticketId);
+      if (loaded.isErr()) return loaded;
+      const ticket = loaded.unwrap();
+      if (actor.type !== 'CONTACT' || this.access.viewerOf(actor, ticket).isNone()) return Err(new TicketNotFoundError());
+      const category = await categoryOfTicket(this.statuses, ticket);
+      // §10: a customer reads a discarded ticket in the category it had, and is never told of the discard (ADR-0024): the same refusal for the three.
+      if (category === undefined || category === StatusCategory.SOLVED || category === StatusCategory.CLOSED || ticket.ticketState.type !== 'PRODUCT') return Err(new CustomFieldsNotEditableError());
+      const done = await change({ tickets: this.tickets, forms: this.forms }, ticket, category, command.values, CustomFieldEditor.CUSTOMER, ctx);
+      if (done.isErr()) return done;
+      return Ok({ customFields: customerVisibleCustomFields(ticket.customFields, done.unwrap().form), changed: done.unwrap().changed });
+    });
+  }
+}

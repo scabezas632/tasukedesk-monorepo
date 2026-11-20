@@ -11,6 +11,8 @@ export type NotificationFact =
   | { readonly kind: 'TICKET_ASSIGNED'; readonly ticket: NotifiedTicket; readonly assigneeId: string; readonly by: ActorSummary }
   /** The customer wrote on the ticket (`ticketing.customer-message-added`, PUBLIC only). */
   | { readonly kind: 'CUSTOMER_MESSAGE'; readonly ticket: NotifiedTicket }
+  /** ADR-0118 §10: the customer edited the custom fields of the ticket (`ticketing.ticket-custom-fields-changed` with a CONTACT actor). Never the values. */
+  | { readonly kind: 'CUSTOMER_FIELDS_CHANGED'; readonly ticket: NotifiedTicket }
   /** An escalation was opened, or redirected, to a team (`escalations.escalation-opened` / `-redirected`). The caller reads the active members of the TARGET team. */
   | { readonly kind: 'ESCALATION_OPENED'; readonly ticket: NotifiedTicket; readonly activeTeamMemberIds: readonly string[]; readonly by: ActorSummary }
   /** ADR-0071 §5: an escalation of the ticket was assigned to `assigneeId` (`escalations.escalation-assigned`); `by` is who assigned it. */
@@ -64,7 +66,7 @@ const isActor = (by: ActorSummary, agentId: string): boolean => by.type === 'AGE
  * again. Pure: it answers agent ids, each once, and never looks anything up.
  *
  * - A ticket assigned to an agent: that agent, unless they took it themselves.
- * - A public customer message: the agent the ticket is assigned to, if any.
+ * - A public customer message, or the customer's edit of the ticket's custom fields (ADR-0118 §10): the agent the ticket is assigned to, if any.
  * - An escalation opened (or redirected) to a team: every active member of that team, except whoever did it.
  * - An escalation of the ticket asks for information, is resolved or is returned: the agent the ticket is assigned to, if any, unless they did it (ADR-0056 §2).
  * - An escalation assigned to an agent: that agent, unless they assigned it to themselves; reassigned away from one: that one, unless they passed it on
@@ -87,6 +89,7 @@ export class NotificationPolicy {
       case 'TICKET_ASSIGNED':
         return isActor(fact.by, fact.assigneeId) ? [] : [fact.assigneeId];
       case 'CUSTOMER_MESSAGE':
+      case 'CUSTOMER_FIELDS_CHANGED':
         return fact.ticket.assigneeId === null ? [] : [fact.ticket.assigneeId];
       case 'ESCALATION_OPENED':
       case 'ESCALATION_RELEASED':

@@ -288,6 +288,21 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect((await stored(none)).systemContext).toBeNull();
     });
 
+    it('persists the custom field values of every type, a SELECT with its label, and none for a ticket without them (ADR-0118 §3)', async () => {
+      const customFields = [
+        { fieldId: '00000000-0000-7000-8000-00000000f101', key: 'project', value: 'Las Condes' },
+        { fieldId: '00000000-0000-7000-8000-00000000f102', key: 'platform', value: 'app', label: 'App móvil' },
+        { fieldId: '00000000-0000-7000-8000-00000000f103', key: 'floors', value: 12.5 },
+        { fieldId: '00000000-0000-7000-8000-00000000f104', key: 'urgent', value: false },
+        { fieldId: '00000000-0000-7000-8000-00000000f105', key: 'since', value: '2026-05-01' },
+      ];
+      const [full, none] = [aTicket({ customFields }), aTicket()];
+      for (const ticket of [full, none]) expectOk(await world.repository.save(ticket));
+      expect((await stored(full)).toSnapshot()).toEqual({ ...full.toSnapshot(), version: 1 });
+      expect((await stored(full)).customFields).toEqual(customFields);
+      expect((await stored(none)).customFields).toEqual([]);
+    });
+
     it('persists a ticket without a company, a topic, an external id or an assignee', async () => {
       const ticket = aTicket({ contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null } });
       expectOk(await world.repository.save(ticket));

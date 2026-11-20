@@ -1,5 +1,8 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
-import { customerTicketListSchema, listMyTicketsQuerySchema } from '@tasuke/contracts';
+import { Body, Controller, Get, Param, Put, Query, UseGuards } from '@nestjs/common';
+import { ApiResponse } from '@nestjs/swagger';
+import { z } from 'zod';
+import { changeTicketCustomFieldsRequestSchema, customerTicketListSchema, listMyTicketsQuerySchema, ticketCustomFieldsSchema } from '@tasuke/contracts';
+import type { ChangeTicketCustomFieldsRequest, TicketCustomFields } from '@tasuke/contracts';
 import type { CustomerTicketList, ListMyTicketsQuery as WireListMyTicketsQuery } from '@tasuke/contracts';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -7,6 +10,12 @@ import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decora
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { ListMyTickets } from '../../application/list-my-tickets.js';
+import { ChangeMyTicketCustomFields } from '../../application/change-ticket-custom-fields.js';
+import { CUSTOM_FIELDS_422 } from './custom-fields-openapi.js';
+
+/** The id of a ticket in a path: any text up to a bound; what is not a ticket's id is "not found". */
+const ticketPath = z.object({ id: z.string().min(1).max(100) });
+type TicketPath = z.infer<typeof ticketPath>;
 
 /**
  * "Mis tickets" over HTTP (ADR-0035 section 6): the routes of a customer about themselves, under `/v1/me`. An adapter like the others (golden rule 3): it turns a request into
@@ -17,7 +26,26 @@ import { ListMyTickets } from '../../application/list-my-tickets.js';
  */
 @Controller({ path: 'me/tickets', version: '1' })
 export class MyTicketsController {
-  constructor(private readonly listMyTickets: ListMyTickets) {}
+  constructor(
+    private readonly listMyTickets: ListMyTickets,
+    private readonly changeMyTicketCustomFields: ChangeMyTicketCustomFields,
+  ) {}
+
+  /**
+   * ADR-0118 §10: the customer who owns the ticket sets values of the custom fields visible to them and not hidden for its topic, or clears them with `null`, with the
+   * validations of the opening (a REQUIRED field is never cleared; conditions are evaluated again). Answers the values visible to them after the change. Not a reply:
+   * the status and the clocks stay; the assignee is told in the panel. 409 `CUSTOM_FIELDS_NOT_EDITABLE` while the ticket is SOLVED, CLOSED or discarded (it never
+   * says which); 422 `CUSTOM_FIELD_NOT_AVAILABLE` / `CUSTOM_FIELD_INVALID` with `customFieldErrors`. 404 for a ticket that is not theirs.
+   */
+  @Put(':id/custom-fields')
+  @UseGuards(ContactAuthGuard)
+  @ApiOk(ticketCustomFieldsSchema)
+  @ApiProblems(401, 403, 404, 409, 500, 503) // 403: ORIGIN_NOT_ALLOWED, a page of another product's origin (ADR-0044)
+  @ApiResponse(CUSTOM_FIELDS_422)
+  async changeCustomFields(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: changeTicketCustomFieldsRequestSchema }) body: ChangeTicketCustomFieldsRequest, @CurrentContact() actor: ContactActor): Promise<TicketCustomFields> {
+    const { customFields } = orProblem(await this.changeMyTicketCustomFields.execute({ actor, ticketId: path.id, values: body.values }));
+    return { customFields: customFields.map((v) => ({ ...v })) };
+  }
 
   /**
    * The tickets of the customer in the product of their token, newest first, a page at a time: each as the customer reads a ticket without its messages (id, number, when
