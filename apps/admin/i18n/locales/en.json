@@ -361,7 +361,13 @@
     "CUSTOM_FIELD_LIMIT_REACHED": "The product already has the most active fields it can. Archive one to add or restore another.",
     "CUSTOM_FIELD_CONDITION_INVALID": "The field's condition is not valid.",
     "CUSTOM_FIELD_ARCHIVED": "The field is archived: restore it to change it.",
-    "CUSTOM_FIELD_CONTROLS_OTHERS": "Another field depends on this one through its condition. Remove that condition before archiving it."
+    "CUSTOM_FIELD_CONTROLS_OTHERS": "Another field depends on this one through its condition. Remove that condition before archiving it.",
+    "CUSTOM_FIELD_NOT_AVAILABLE": "Some field is not available for the ticket's topic. Check what is marked.",
+    "CUSTOM_FIELD_INVALID": "Some value is not valid. Check what is marked.",
+    "CUSTOM_FIELDS_NOT_EDITABLE": "The fields of this ticket can no longer be changed.",
+    "CUSTOM_FIELDS_CHANGE_NOT_ALLOWED": "You may not change the fields of this ticket.",
+    "CUSTOMER_FORM_REQUIRES_ALIAS": "The form of a product group needs the customer to choose first what it is about.",
+    "ALIAS_NOT_AVAILABLE": "That option of the product group is no longer available."
   },
   "errorPage": {
     "notFound": {
@@ -545,7 +551,8 @@
       "replyResent": "Reply resent",
       "tagsChanged": "Tags updated.",
       "movedToProduct": "Ticket moved: {number} opened in the other product.",
-      "splitToProduct": "Ticket split: {number} opened in the other product."
+      "splitToProduct": "Ticket split: {number} opened in the other product.",
+      "customFieldsChanged": "Fields saved."
     },
     "company": {
       "title": "Company of {name}",
@@ -1272,6 +1279,28 @@
       "movedTo": "Moved to {number}",
       "splitTo": "Split to {number}",
       "copiedFrom": "copied from {number}"
+    },
+    "customFields": {
+      "title": "Fields",
+      "edit": "Edit fields",
+      "missing": "Required fields are missing: {fields}. Fill them in or ask the customer for them.",
+      "noValue": "Not filled",
+      "requiredLabel": "{label} (required)",
+      "notApplicable": "Not for this topic ({count})",
+      "notApplicableHint": "Values the ticket keeps that its topic no longer asks for. They are kept.",
+      "archivedLabel": "{label} (archived)",
+      "yes": "Yes",
+      "no": "No",
+      "reasons": {
+        "TYPE": "The value is not of the field's type.",
+        "EMPTY": "The value is empty.",
+        "TOO_LONG": "It is too long: up to 500 characters.",
+        "MULTILINE": "It must be a single line.",
+        "INVALID_DATE": "It is not a valid date.",
+        "NOT_AN_OPTION": "It is not one of the field's options.",
+        "REQUIRED": "The ticket's topic asks for this field.",
+        "NOT_AVAILABLE": "This field is not available for the ticket's topic."
+      }
     }
   },
   "common": {

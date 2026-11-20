@@ -361,7 +361,13 @@
     "CUSTOM_FIELD_LIMIT_REACHED": "El producto ya tiene el máximo de campos activos. Archiva uno para agregar o restaurar otro.",
     "CUSTOM_FIELD_CONDITION_INVALID": "La condición del campo no es válida.",
     "CUSTOM_FIELD_ARCHIVED": "El campo está archivado: restáuralo para cambiarlo.",
-    "CUSTOM_FIELD_CONTROLS_OTHERS": "Otro campo depende de este por su condición. Quita esa condición antes de archivarlo."
+    "CUSTOM_FIELD_CONTROLS_OTHERS": "Otro campo depende de este por su condición. Quita esa condición antes de archivarlo.",
+    "CUSTOM_FIELD_NOT_AVAILABLE": "Algún campo no está disponible para el tema del ticket. Revisa lo marcado.",
+    "CUSTOM_FIELD_INVALID": "Algún valor no es válido. Revisa lo marcado.",
+    "CUSTOM_FIELDS_NOT_EDITABLE": "Los campos de este ticket ya no se pueden cambiar.",
+    "CUSTOM_FIELDS_CHANGE_NOT_ALLOWED": "No tienes permiso para cambiar los campos de este ticket.",
+    "CUSTOMER_FORM_REQUIRES_ALIAS": "El formulario de un grupo de productos necesita que el cliente elija primero de qué se trata.",
+    "ALIAS_NOT_AVAILABLE": "Esa opción del grupo de productos ya no está disponible."
   },
   "errorPage": {
     "notFound": {
@@ -545,7 +551,8 @@
       "replyResent": "Respuesta reenviada",
       "tagsChanged": "Etiquetas actualizadas.",
       "movedToProduct": "Ticket movido: se abrió {number} en el otro producto.",
-      "splitToProduct": "Ticket dividido: se abrió {number} en el otro producto."
+      "splitToProduct": "Ticket dividido: se abrió {number} en el otro producto.",
+      "customFieldsChanged": "Campos guardados."
     },
     "company": {
       "title": "Empresa de {name}",
@@ -1272,6 +1279,28 @@
       "movedTo": "Movido a {number}",
       "splitTo": "Dividido a {number}",
       "copiedFrom": "copiado de {number}"
+    },
+    "customFields": {
+      "title": "Campos",
+      "edit": "Editar campos",
+      "missing": "Faltan campos obligatorios: {fields}. Complétalos o pídeselos al cliente.",
+      "noValue": "Sin completar",
+      "requiredLabel": "{label} (obligatorio)",
+      "notApplicable": "No aplican a este tema ({count})",
+      "notApplicableHint": "Valores que el ticket guarda y que su tema ya no pide. Se conservan.",
+      "archivedLabel": "{label} (archivado)",
+      "yes": "Sí",
+      "no": "No",
+      "reasons": {
+        "TYPE": "El valor no es del tipo del campo.",
+        "EMPTY": "El valor está vacío.",
+        "TOO_LONG": "Es demasiado largo: hasta 500 caracteres.",
+        "MULTILINE": "Tiene que ser una sola línea.",
+        "INVALID_DATE": "No es una fecha válida.",
+        "NOT_AN_OPTION": "No es una de las opciones del campo.",
+        "REQUIRED": "El tema del ticket pide este campo.",
+        "NOT_AVAILABLE": "Este campo no está disponible para el tema del ticket."
+      }
     }
   },
   "common": {

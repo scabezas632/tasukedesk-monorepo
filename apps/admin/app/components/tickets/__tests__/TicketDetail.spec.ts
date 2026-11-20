@@ -31,7 +31,7 @@ interface Call {
 
 let calls: Call[];
 /** What the fake API refuses: set by a test before it acts. */
-let failing: { readonly subject?: Error; readonly ticket?: string; readonly company?: Error; readonly count?: Error; readonly topic?: Error; readonly note?: Error; readonly move?: Error; readonly split?: Error; readonly targets?: Error };
+let failing: { readonly subject?: Error; readonly ticket?: string; readonly company?: Error; readonly count?: Error; readonly topic?: Error; readonly note?: Error; readonly move?: Error; readonly split?: Error; readonly targets?: Error; readonly customFields?: Error };
 /** The files the fake API hands back with an undone reply. */
 let undoneFiles: unknown[] | undefined;
 /** How many other open tickets the fake API says the customer has (ADR-0041). */
@@ -57,6 +57,9 @@ const scheduledReply = {
   id: 'm9', author: { type: 'AGENT' as const, id: 'a1' }, visibility: 'PUBLIC' as const, body: 'El texto de la respuesta deshecha', bodyFormat: 'PLAIN' as const, createdAt: '2026-10-08T11:30:00.000Z',
   reply: { status: 'SCHEDULED' as const, sendAt: '2099-01-01T00:00:00.000Z', sentAt: null, failureReason: null, signature: null, waitingForChannelSince: null, bounceCode: null, deliveryDelayedAt: null }, attachments: [], email: null,
 };
+
+/** ADR-0118: the custom field catalog of product `p`: a required line of text on every topic. */
+const fieldCatalog = { productId: 'p', maxActiveFields: 20, topicRules: [], fields: [{ id: 'f1', key: 'projectId', label: 'Obra', help: null, type: 'TEXT', fill: 'MANUAL', options: [], defaultRule: 'REQUIRED', visibleToCustomer: true, sharedWithIntegrations: false, condition: null, archived: false }] };
 
 /** The BFF as the component sees it: two tickets, one workflow, and a split that is recorded. */
 function installApi(): void {
@@ -87,6 +90,9 @@ function installApi(): void {
     if (url.endsWith('/transitions') && openOnServer !== undefined && (options?.body as { confirmOpenDependencies?: boolean }).confirmOpenDependencies !== true) {
       return Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: 'TICKET_HAS_OPEN_DEPENDENCIES', openDependencies: openOnServer } } }));
     }
+    if (url === '/api/products/p/custom-fields') return Promise.resolve(fieldCatalog);
+    if (/^\/api\/tickets\/\w+\/custom-fields$/.test(url) && failing.customFields !== undefined) return Promise.reject(failing.customFields);
+    if (/^\/api\/tickets\/\w+\/custom-fields$/.test(url)) return Promise.resolve({ customFields: [] });
     if (url.endsWith('/dependencies')) return Promise.resolve({ items: dependencies });
     if (url.endsWith('/dependency-origin')) return Promise.resolve({ origin });
     if (url === '/api/internal-request-targets') return Promise.resolve({ items: [] });
@@ -576,6 +582,44 @@ describe('what the ticket says under its header', () => {
     const section = wrapper.get('.detail__side [data-part="system-context"]');
     expect(section.get('h3').text()).toBe(es.tickets.detail.systemContext.title);
     expect(section.get('a').attributes('href')).toBe('https://app.example.com/obras');
+    wrapper.unmount();
+  });
+});
+
+// ADR-0118 §6, §10: «Campos», by the labels of the product's catalog, in the side column; edited by the agents who change the topic.
+describe('the custom fields of the ticket', () => {
+  it('names the values by the catalog, warns of a missing required field and saves a change through the BFF', async () => {
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    const section = wrapper.get('.detail__side [data-part="custom-fields"]');
+    expect(section.get('h3').text()).toBe(es.tickets.customFields.title);
+    expect(section.get('[data-part="missing-required"]').text()).toContain('«Obra»');
+    await section.get('[data-part="edit-custom-fields"]').trigger('click');
+    await section.get('[data-key="projectId"] input').setValue('Las Condes');
+    await section.get('[data-part="custom-fields-form"]').trigger('submit');
+    await flushPromises();
+    expect(calls).toContainEqual({ url: '/api/tickets/tk1/custom-fields', method: 'PUT', body: { values: { projectId: 'Las Condes' } } });
+    wrapper.unmount();
+  });
+
+  it('says a refusal of the API beside the field it names', async () => {
+    failing = { customFields: Object.assign(new Error('refused'), { data: { data: { code: 'CUSTOM_FIELD_INVALID', customFieldErrors: [{ key: 'projectId', reason: 'TOO_LONG' }] } } }) };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    const section = wrapper.get('[data-part="custom-fields"]');
+    await section.get('[data-part="edit-custom-fields"]').trigger('click');
+    await section.get('[data-key="projectId"] input').setValue('Las Condes');
+    await section.get('[data-part="custom-fields-form"]').trigger('submit');
+    await flushPromises();
+    expect(section.get('[data-key="projectId"]').text()).toContain(es.tickets.customFields.reasons.TOO_LONG);
+    expect(section.get('[data-part="custom-fields-error"]').text()).toBe(es.errors.CUSTOM_FIELD_INVALID);
+    wrapper.unmount();
+  });
+
+  it('offers no edit to an agent who cannot change the ticket', async () => {
+    const wrapper = mountDetail('tk9');
+    await flushPromises();
+    expect(wrapper.get('[data-part="custom-fields"]').find('[data-part="edit-custom-fields"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

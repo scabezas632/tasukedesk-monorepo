@@ -1,4 +1,4 @@
-import type { WidgetAppearanceBreaksProductsProblemProductsItem, WidgetContrastViolation } from '@tasuke/sdk';
+import type { CustomFieldErrorReason, WidgetAppearanceBreaksProductsProblemProductsItem, WidgetContrastViolation } from '@tasuke/sdk';
 
 const record = (value: unknown): Record<string, unknown> | undefined => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined);
 
@@ -56,6 +56,19 @@ export function problemField(error: unknown): string | undefined {
   const field = problemMember(error, 'field');
   return typeof field === 'string' && FIELD.test(field) ? field : undefined;
 }
+
+/**
+ * ADR-0118 §3: the keys a refused change of custom field values names (`customFieldErrors`), each with its reason, read where `problemCode` reads the code. Only
+ * well-formed entries; empty when it names none.
+ */
+export function problemCustomFieldErrors(error: unknown): Array<{ key: string; reason: CustomFieldErrorReason }> {
+  const listed = problemMember(error, 'customFieldErrors');
+  return (Array.isArray(listed) ? listed : []).flatMap((item) => {
+    const entry = record(item);
+    return typeof entry?.key === 'string' && typeof entry.reason === 'string' && CUSTOM_FIELD_REASONS.has(entry.reason) ? [{ key: entry.key, reason: entry.reason as CustomFieldErrorReason }] : [];
+  });
+}
+const CUSTOM_FIELD_REASONS: ReadonlySet<string> = new Set(['TYPE', 'EMPTY', 'TOO_LONG', 'MULTILINE', 'INVALID_DATE', 'NOT_AN_OPTION', 'REQUIRED', 'NOT_AVAILABLE']);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
