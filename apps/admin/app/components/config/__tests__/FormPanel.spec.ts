@@ -68,7 +68,28 @@ describe('the fields of the «Formulario» page (ADR-0118 §2, §9)', () => {
     expect(submit).toHaveBeenCalledWith({
       kind: 'customField.add',
       productId: 'p',
-      field: { key: 'versionDeLaApp', type: 'SELECT', fill: 'MANUAL', label: 'Versión de la app', help: null, options: [{ label: 'App móvil', value: 'app-movil' }], defaultRule: 'HIDDEN', visibleToCustomer: true, sharedWithIntegrations: false, condition: null },
+      field: { key: 'versionDeLaApp', type: 'SELECT', fill: 'MANUAL', source: 'STATIC', label: 'Versión de la app', help: null, options: [{ label: 'App móvil', value: 'app-movil' }], defaultRule: 'HIDDEN', visibleToCustomer: true, sharedWithIntegrations: false, condition: null },
+    });
+    wrapper.unmount();
+  });
+
+  // ADR-0118 §7, §9: a list of site options is said in words and sent with its fill and source.
+  it('says what the customer does with a suggested list of site options, and adds one', async () => {
+    const site = aField({ id: 'f5', key: 'obra', label: 'Obra afectada', type: 'SELECT', fill: 'SUGGESTED', source: 'HOST' });
+    const { wrapper, submit } = make([project, site]);
+    expect(row(wrapper, 'obra').findAll('[data-part="field-sentence"]').map((n) => n.text())).toEqual([copy.sources.HOST.sentence, copy.fills.SUGGESTED.sentence]);
+    await wrapper.get('[data-part="new-field"]').trigger('click');
+    const dialog = dialogOf(wrapper, copy.addTitle);
+    await dialog.get('[data-part="field-label"] input').setValue('Proyecto');
+    await dialog.get('[data-part="field-type"] select').setValue('SELECT');
+    await dialog.get('[data-part="field-fill"] select').setValue('SUGGESTED');
+    await dialog.get('[data-part="field-source"] select').setValue('HOST');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({
+      kind: 'customField.add',
+      productId: 'p',
+      field: { key: 'proyecto', type: 'SELECT', fill: 'SUGGESTED', source: 'HOST', label: 'Proyecto', help: null, options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, condition: null },
     });
     wrapper.unmount();
   });

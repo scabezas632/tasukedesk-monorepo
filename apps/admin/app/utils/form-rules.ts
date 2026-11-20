@@ -1,5 +1,5 @@
 import { checkCustomFieldValue, resolveCustomFieldForm } from '@tasuke/sdk';
-import type { CustomField, CustomFieldCatalog, FormTopic, ResolvedCustomField, Topic } from '@tasuke/sdk';
+import type { CustomField, CustomFieldCatalog, FormTopic, HostOptions, ResolvedCustomField, Topic } from '@tasuke/sdk';
 import { activeFields } from './custom-fields';
 import { topicLineage } from './topic-tree';
 
@@ -17,9 +17,12 @@ export function formTopicsOf(topics: readonly Topic[], catalog: CustomFieldCatal
   }));
 }
 
-/** The rule of every active field for a topic (`null`: a ticket without one), with where it comes from, given these test values for the conditions. */
-export function rulesFor(catalog: CustomFieldCatalog, topics: readonly Topic[], topicId: string | null, values: Readonly<Record<string, unknown>> = {}): Map<string, ResolvedCustomField> {
-  const resolved = resolveCustomFieldForm({ fields: catalog.fields, topics: formTopicsOf(topics, catalog), topicId, values });
+/**
+ * The rule of every active MANUAL and SUGGESTED field for a topic (`null`: a ticket without one), with where it comes from, given these test values for the conditions.
+ * A list of site options (§7) resolves as for a product that sends options (`'LABELLED'`, as an agent reads it) unless test options are given; a CONTEXT field has no rule.
+ */
+export function rulesFor(catalog: CustomFieldCatalog, topics: readonly Topic[], topicId: string | null, values: Readonly<Record<string, unknown>> = {}, hostOptions: HostOptions = 'LABELLED'): Map<string, ResolvedCustomField> {
+  const resolved = resolveCustomFieldForm({ fields: catalog.fields, topics: formTopicsOf(topics, catalog), topicId, values, hostOptions });
   return new Map(resolved.map((rule) => [rule.fieldId, rule]));
 }
 
@@ -33,11 +36,13 @@ export function topicSummary(catalog: CustomFieldCatalog, topics: readonly Topic
 export const dependentsOf = (catalog: CustomFieldCatalog, fieldId: string): CustomField[] => activeFields(catalog).filter((field) => field.condition?.fieldId === fieldId);
 
 /**
- * ADR-0118 §5: the fields that may control another one's condition: an active list of fixed options or a checkbox, filled by the customer, other than the field itself.
- * The API checks the depth and the cycles.
+ * ADR-0118 §5: the fields that may control another one's condition: an active list of fixed options or a checkbox, filled (or confirmed) by the customer, other than
+ * the field itself; never a list of site options nor a context field. The API checks the depth and the cycles.
  */
 export const controllerCandidates = (catalog: CustomFieldCatalog, fieldId: string | undefined): CustomField[] =>
-  activeFields(catalog).filter((field) => field.id !== fieldId && field.fill === 'MANUAL' && (field.type === 'SELECT' || field.type === 'CHECKBOX'));
+  activeFields(catalog).filter(
+    (field) => field.id !== fieldId && (field.fill === 'MANUAL' || field.fill === 'SUGGESTED') && field.source !== 'HOST' && (field.type === 'SELECT' || field.type === 'CHECKBOX'),
+  );
 
 /** The values a condition may compare for a controller, with the words the page shows: a list's options, or ticked and not ticked for a checkbox. */
 export function conditionChoices(controller: CustomField, words: { readonly ticked: string; readonly notTicked: string }): { readonly value: string; readonly label: string }[] {

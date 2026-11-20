@@ -77,10 +77,24 @@ describe('the custom field catalog of a product (ADR-0118 §2, §9)', () => {
     expect(callTo('POST', base)?.body).toEqual(body);
   });
 
-  it('refuses a malformed field before the API sees it: a key that is not one, a mode other than MANUAL, an unknown member', async () => {
+  // ADR-0118 §2, §7, §8: the fill, the source of a list's options and the trust of a context value go to the API, which decides which combinations hold.
+  it('adds a suggested list of site options and a context field with its trust', async () => {
+    api.stub('POST', base, { status: 201, body: { id: FIELD } });
+    const host = { key: 'projectId', type: 'SELECT', fill: 'SUGGESTED', source: 'HOST', label: 'Obra', options: [] };
+    expect((await mutate(jar, 'POST', panel, host)).status).toBe(200);
+    expect(callTo('POST', base)?.body).toEqual(host);
+    api.clearCalls();
+    const plan = { key: 'plan', type: 'TEXT', fill: 'CONTEXT', source: 'STATIC', trust: 'TOKEN', label: 'Plan', visibleToCustomer: false };
+    expect((await mutate(jar, 'POST', panel, plan)).status).toBe(200);
+    expect(callTo('POST', base)?.body).toEqual(plan);
+  });
+
+  it('refuses a malformed field before the API sees it: a key that is not one, an unknown fill, source or trust, an unknown member', async () => {
     for (const body of [
       { key: '1st', type: 'TEXT', label: 'Uno' },
-      { key: 'ok', type: 'TEXT', label: 'Uno', fill: 'CONTEXT' },
+      { key: 'ok', type: 'TEXT', label: 'Uno', fill: 'AUTO' },
+      { key: 'ok', type: 'SELECT', label: 'Uno', source: 'TOKEN' },
+      { key: 'ok', type: 'TEXT', label: 'Uno', fill: 'CONTEXT', trust: 'COOKIE' },
       { key: 'ok', type: 'COLOR', label: 'Uno' },
       { key: 'ok', type: 'TEXT', label: '   ' },
       { key: 'ok', type: 'TEXT', label: 'Uno', archived: true },

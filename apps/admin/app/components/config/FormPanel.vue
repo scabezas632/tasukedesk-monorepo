@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import type { CustomField, CustomFieldCatalog, CustomFieldRule, Topic } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
-import { activeFields, archivedFields, draftOptions, fieldLimit, moveField } from '../../utils/custom-fields';
+import { activeFields, addRequestOf, archivedFields, changeRequestOf, fieldLimit, fieldSentenceKeys, moveField } from '../../utils/custom-fields';
 import type { FieldDraft } from '../../utils/custom-fields';
 import { controllerCandidates, dependentsOf, rulesFor, subtopicWarnings } from '../../utils/form-rules';
 import { problemMessageKey } from '../../utils/problem';
@@ -83,12 +83,10 @@ function openDialog(field: CustomField | undefined): void {
 }
 async function save(draft: FieldDraft): Promise<void> {
   const field = editing.value;
-  const help = draft.help.trim() === '' ? null : draft.help.trim();
-  const common = { label: draft.label.trim(), help, options: draftOptions(draft), defaultRule: draft.defaultRule, visibleToCustomer: draft.visibleToCustomer, sharedWithIntegrations: draft.sharedWithIntegrations };
   const ok =
     field === undefined
-      ? await saveAction.run({ kind: 'customField.add', productId: props.productId, field: { key: draft.key.trim(), type: draft.type, fill: 'MANUAL', ...common, condition: draft.condition } })
-      : await saveAction.run({ kind: 'customField.change', productId: props.productId, fieldId: field.id, field: { ...common, condition: draft.condition } });
+      ? await saveAction.run({ kind: 'customField.add', productId: props.productId, field: addRequestOf(draft) })
+      : await saveAction.run({ kind: 'customField.change', productId: props.productId, fieldId: field.id, field: changeRequestOf(draft) });
   if (ok) dialogOpen.value = false;
 }
 
@@ -225,9 +223,11 @@ async function restore(): Promise<void> {
             >{{ field.label }}</span>
             <code class="field__key">{{ field.key }}</code>
             <span
+              v-for="sentence in fieldSentenceKeys(field)"
+              :key="sentence"
               class="field__sentence"
               data-part="field-sentence"
-            >{{ t(`config.formFields.types.${field.type}.sentence`) }}</span>
+            >{{ t(sentence) }}</span>
             <span
               v-if="conditionText(field)"
               class="field__sentence"

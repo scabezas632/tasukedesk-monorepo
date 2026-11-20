@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue';
 import type { CustomField } from '@tasuke/sdk';
-import { FIELD_RULES, FIELD_TYPES, MAX_FIELD_OPTIONS, fieldDraftOf, draftProblems, emptyDraft, keyFromLabel, optionValueFromLabel } from '../../utils/custom-fields';
+import { FIELD_RULES, FIELD_TRUSTS, FIELD_TYPES, MAX_FIELD_OPTIONS, fieldDraftOf, draftProblems, emptyDraft, fillChoices, hasStaticOptions, keyFromLabel, optionValueFromLabel, sourceChoices, withKind } from '../../utils/custom-fields';
 import type { DraftProblems, FieldDraft } from '../../utils/custom-fields';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
@@ -11,8 +11,9 @@ import ConfigDialog from './ConfigDialog.vue';
 import CustomFieldConditionEditor from './CustomFieldConditionEditor.vue';
 
 /**
- * Adding or editing a custom field (ADR-0118 §2): its name, its key and type (chosen once: they never change after the field exists), a help line, the fixed options of a list,
- * the rule when no topic says otherwise, its condition on another field (`controllers` are the fields that may decide) and who sees it. Each type and rule is said in a sentence of what the customer does, never with an internal value. The dialog checks what
+ * Adding or editing a custom field (ADR-0118 §2, §7, §8): its name, its key, type, fill, the source of a list's options and the trust of a context value (chosen once,
+ * only in the combinations the catalog takes: they never change after the field exists, so editing shows them read-only), a help line, the fixed options of a list,
+ * the rule when no topic says otherwise (a context field has none of what the customer would see: no rule, condition, help or visibility), its condition on another field (`controllers` are the fields that may decide) and who sees it. Each type and rule is said in a sentence of what the customer does, never with an internal value. The dialog checks what
  * is plainly malformed before sending (`draftProblems`) and says the API's refusal in words, beside the input it names when it names one. The parent sends the draft.
  */
 const props = withDefaults(defineProps<{ open: boolean; field?: CustomField; busy?: boolean; error?: string; errorField?: string; errorReason?: string; controllers?: readonly CustomField[] }>(), {
@@ -26,6 +27,9 @@ const props = withDefaults(defineProps<{ open: boolean; field?: CustomField; bus
 const emit = defineEmits<{ submit: [draft: FieldDraft]; close: [] }>();
 const { t, te } = useI18n();
 const typeHintId = useId();
+const fillHintId = useId();
+const sourceHintId = useId();
+const trustHintId = useId();
 const ruleHintId = useId();
 
 const isNew = computed(() => props.field === undefined);
@@ -79,8 +83,29 @@ const removeOption = (index: number): void => {
 const typeOptions = computed(() => FIELD_TYPES.map((type) => ({ value: type, label: t(`config.formFields.types.${type}.name`) })));
 const ruleOptions = computed(() => FIELD_RULES.map((rule) => ({ value: rule, label: t(`config.formFields.rules.${rule}.name`) })));
 const setType = (type: string): void => {
-  draft.value.type = FIELD_TYPES.find((known) => known === type) ?? 'TEXT';
+  draft.value = withKind(draft.value, { type: FIELD_TYPES.find((known) => known === type) ?? 'TEXT' });
 };
+const fillOptions = computed(() => fillChoices(draft.value.type).map((fill) => ({ value: fill, label: t(`config.formFields.fills.${fill}.name`) })));
+const sourceOptions = computed(() => sourceChoices(draft.value).map((source) => ({ value: source, label: t(`config.formFields.sources.${source}.name`) })));
+const trustOptions = computed(() => FIELD_TRUSTS.map((trust) => ({ value: trust, label: t(`config.formFields.trusts.${trust}.name`) })));
+const setFill = (fill: string): void => {
+  draft.value = withKind(draft.value, { fill: fillChoices(draft.value.type).find((known) => known === fill) ?? 'MANUAL' });
+};
+const setSource = (source: string): void => {
+  draft.value = withKind(draft.value, { source: sourceChoices(draft.value).find((known) => known === source) ?? 'STATIC' });
+};
+const setTrust = (trust: string): void => {
+  draft.value = withKind(draft.value, { trust: FIELD_TRUSTS.find((known) => known === trust) ?? 'PAGE' });
+};
+const isContext = computed(() => draft.value.fill === 'CONTEXT');
+const showsSource = computed(() => sourceChoices(draft.value).length > 1);
+/** The kind of an existing field, read-only: «Lista de opciones · Sugerido · Del sitio», «Texto · Contexto · Token firmado». */
+const kindText = computed(() => {
+  const parts = [t(`config.formFields.types.${draft.value.type}.name`), t(`config.formFields.fills.${draft.value.fill}.name`)];
+  if (draft.value.source === 'HOST') parts.push(t('config.formFields.sources.HOST.name'));
+  if (draft.value.trust !== null) parts.push(t(`config.formFields.trusts.${draft.value.trust}.name`));
+  return parts.join(' · ');
+});
 const setRule = (rule: string): void => {
   draft.value.defaultRule = FIELD_RULES.find((known) => known === rule) ?? 'OPTIONAL';
 };
@@ -143,7 +168,7 @@ function submit(): void {
       class="dialog__fixed"
       data-part="fixed"
     >
-      {{ t('config.formFields.fixed', { key: draft.key, type: t(`config.formFields.types.${draft.type}.name`) }) }}
+      {{ t('config.formFields.fixed', { key: draft.key, kind: kindText }) }}
     </p>
     <div
       v-if="isNew"
@@ -164,7 +189,65 @@ function submit(): void {
         {{ t(`config.formFields.types.${draft.type}.sentence`) }}
       </p>
     </div>
+    <div
+      v-if="isNew"
+      class="dialog__choice"
+    >
+      <UiSelect
+        :model-value="draft.fill"
+        :label="t('config.formFields.fill')"
+        :options="fillOptions"
+        :described-by="fillHintId"
+        data-part="field-fill"
+        @update:model-value="setFill"
+      />
+      <p
+        :id="fillHintId"
+        class="dialog__sentence"
+      >
+        {{ t(`config.formFields.fills.${draft.fill}.sentence`) }}
+      </p>
+    </div>
+    <div
+      v-if="isNew && showsSource"
+      class="dialog__choice"
+    >
+      <UiSelect
+        :model-value="draft.source"
+        :label="t('config.formFields.source')"
+        :options="sourceOptions"
+        :described-by="sourceHintId"
+        data-part="field-source"
+        @update:model-value="setSource"
+      />
+      <p
+        :id="sourceHintId"
+        class="dialog__sentence"
+      >
+        {{ t(`config.formFields.sources.${draft.source}.sentence`) }}
+      </p>
+    </div>
+    <div
+      v-if="isNew && isContext"
+      class="dialog__choice"
+    >
+      <UiSelect
+        :model-value="draft.trust ?? 'PAGE'"
+        :label="t('config.formFields.trust')"
+        :options="trustOptions"
+        :described-by="trustHintId"
+        data-part="field-trust"
+        @update:model-value="setTrust"
+      />
+      <p
+        :id="trustHintId"
+        class="dialog__sentence"
+      >
+        {{ t(`config.formFields.trusts.${draft.trust ?? 'PAGE'}.sentence`) }}
+      </p>
+    </div>
     <UiInput
+      v-if="!isContext"
       :model-value="draft.help"
       :label="t('config.formFields.help')"
       :hint="t('config.formFields.helpHint')"
@@ -173,7 +256,7 @@ function submit(): void {
       @update:model-value="(help) => (draft.help = help)"
     />
     <fieldset
-      v-if="draft.type === 'SELECT'"
+      v-if="hasStaticOptions(draft)"
       class="options"
       data-part="options"
     >
@@ -226,7 +309,10 @@ function submit(): void {
         {{ t('config.formFields.options.add') }}
       </UiButton>
     </fieldset>
-    <div class="dialog__choice">
+    <div
+      v-if="!isContext"
+      class="dialog__choice"
+    >
       <UiSelect
         :model-value="draft.defaultRule"
         :label="t('config.formFields.defaultRule')"
@@ -243,12 +329,14 @@ function submit(): void {
       </p>
     </div>
     <CustomFieldConditionEditor
+      v-if="!isContext"
       :model-value="draft.condition"
       :controllers="controllers"
       :problem="conditionProblem"
       @update:model-value="(condition) => (draft.condition = condition)"
     />
     <UiCheckbox
+      v-if="!isContext"
       :model-value="draft.visibleToCustomer"
       :label="t('config.formFields.visibleToCustomer')"
       data-part="field-visible"

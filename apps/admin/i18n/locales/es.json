@@ -3435,8 +3435,45 @@
       "labelHint": "Lo ven el cliente y el agente. Hasta 60 caracteres.",
       "key": "Clave",
       "keyHint": "Identifica el campo en la API y en el producto: letras sin tilde, números y guion bajo, empezando con una letra. No cambia después de crear el campo.",
-      "fixed": "Clave {key} · {type}. La clave y el tipo no cambian.",
+      "fixed": "Clave {key} · {kind}. Nada de esto cambia después de crear el campo.",
       "type": "Tipo",
+      "fill": "Quién lo completa",
+      "source": "Origen de las opciones",
+      "trust": "De dónde viene el valor",
+      "fills": {
+        "MANUAL": {
+          "name": "Manual",
+          "sentence": "El cliente escribe o elige el valor en el widget; si el campo lo permite, puede cambiarlo después en su ticket. Los agentes también pueden cambiarlo."
+        },
+        "SUGGESTED": {
+          "name": "Sugerido",
+          "sentence": "La página del producto puede dejar un valor ya elegido; el cliente lo confirma o lo cambia."
+        },
+        "CONTEXT": {
+          "name": "Contexto",
+          "sentence": "Lo manda el producto sin preguntarle al cliente, que no lo ve. Solo lo leen los agentes, en el «Contexto» del ticket."
+        }
+      },
+      "sources": {
+        "STATIC": {
+          "name": "Estáticas",
+          "sentence": "Las opciones fijas que se definen aquí."
+        },
+        "HOST": {
+          "name": "Del sitio",
+          "sentence": "El cliente elige entre las opciones que manda el producto para él, como sus obras. Sin opciones del producto, el campo no aparece."
+        }
+      },
+      "trusts": {
+        "PAGE": {
+          "name": "Página",
+          "sentence": "La página del producto lo informa sin firmar: sirve para diagnosticar y nunca decide nada (ni automatizaciones, ni SLA, ni permisos)."
+        },
+        "TOKEN": {
+          "name": "Token firmado",
+          "sentence": "El producto lo firma en el token del cliente y la página no puede cambiarlo. Sirve para lo que tiene que ser confiable, como el plan contratado."
+        }
+      },
       "help": "Ayuda (opcional)",
       "helpHint": "Una frase que el cliente ve bajo el campo. Hasta 200 caracteres.",
       "options": {
@@ -3551,7 +3588,7 @@
         "ready": "Con estos valores, el cliente podría enviar el formulario."
       },
       "glossary": {
-        "summary": "Qué significa cada regla y cada tipo de campo",
+        "summary": "Qué significa cada regla, cada modo de llenado y cada tipo de campo",
         "own": {
           "term": "Propia",
           "text": "El tema elegido fija la regla del campo; sus subtemas la heredan."
@@ -3567,10 +3604,6 @@
         "condition": {
           "term": "Condición",
           "text": "Muestra un campo o lo vuelve obligatorio según otro campo; nunca lo oculta ni afloja lo que fija el tema."
-        },
-        "fill": {
-          "term": "Lo completa el cliente",
-          "text": "El cliente escribe o elige el valor en el widget y, si el campo lo permite, puede cambiarlo después en su ticket. Los agentes también pueden cambiarlo."
         }
       }
     }

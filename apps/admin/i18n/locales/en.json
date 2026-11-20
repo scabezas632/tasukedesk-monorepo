@@ -3435,8 +3435,45 @@
       "labelHint": "The customer and the agent see it. Up to 60 characters.",
       "key": "Key",
       "keyHint": "Identifies the field in the API and in the product: letters without accents, digits and underscore, starting with a letter. It does not change after the field is created.",
-      "fixed": "Key {key} · {type}. The key and the type do not change.",
+      "fixed": "Key {key} · {kind}. None of this changes after the field is created.",
       "type": "Type",
+      "fill": "Who fills it in",
+      "source": "Where the options come from",
+      "trust": "Where the value comes from",
+      "fills": {
+        "MANUAL": {
+          "name": "Manual",
+          "sentence": "The customer writes or picks the value in the widget; when the field allows it, they can change it later on their ticket. Agents can change it too."
+        },
+        "SUGGESTED": {
+          "name": "Suggested",
+          "sentence": "The product's page can leave a value already picked; the customer confirms or changes it."
+        },
+        "CONTEXT": {
+          "name": "Context",
+          "sentence": "The product sends it without asking the customer, who does not see it. Only agents read it, in the ticket's «Context»."
+        }
+      },
+      "sources": {
+        "STATIC": {
+          "name": "Fixed",
+          "sentence": "The fixed options set here."
+        },
+        "HOST": {
+          "name": "From the site",
+          "sentence": "The customer picks among the options the product sends for them, such as their projects. Without options from the product, the field does not appear."
+        }
+      },
+      "trusts": {
+        "PAGE": {
+          "name": "Page",
+          "sentence": "The product's page reports it unsigned: it helps to diagnose and never decides anything (no automations, no SLA, no permissions)."
+        },
+        "TOKEN": {
+          "name": "Signed token",
+          "sentence": "The product signs it in the customer's token and the page cannot change it. It is for what must be trustworthy, such as the plan they pay for."
+        }
+      },
       "help": "Help (optional)",
       "helpHint": "A sentence the customer sees under the field. Up to 200 characters.",
       "options": {
@@ -3551,7 +3588,7 @@
         "ready": "With these values, the customer could send the form."
       },
       "glossary": {
-        "summary": "What each rule and each type of field means",
+        "summary": "What each rule, each way of filling and each type of field means",
         "own": {
           "term": "Set by the topic",
           "text": "The chosen topic sets the field's rule; its subtopics inherit it."
@@ -3567,10 +3604,6 @@
         "condition": {
           "term": "Condition",
           "text": "Shows a field or makes it required depending on another field; it never hides it or loosens what the topic sets."
-        },
-        "fill": {
-          "term": "Filled by the customer",
-          "text": "The customer writes or picks the value in the widget and, when the field allows it, can change it later on their ticket. Agents can change it too."
         }
       }
     }

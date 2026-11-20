@@ -28,6 +28,15 @@ describe('the rules of a topic on the «Formulario» page (ADR-0118 §4-§5)', (
     expect(rulesFor(catalog, topics, 'tech', { platform: 'app' }).get('f3')).toMatchObject({ rule: 'REQUIRED', raisedByCondition: true });
   });
 
+  // ADR-0118 §7: the page reads a list of site options as the form of a product that sends them; a context field is never in the form (§8).
+  it('gives a list of site options its rule and a context field none', () => {
+    const host = aField({ id: 'h', key: 'projectId', type: 'SELECT', source: 'HOST', defaultRule: 'REQUIRED' });
+    const context = aField({ id: 'c', key: 'plan', fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false });
+    const rules = rulesFor(aCatalog([host, context]), topics, null);
+    expect(rules.get('h')).toMatchObject({ rule: 'REQUIRED' });
+    expect(rules.has('c')).toBe(false);
+  });
+
   it('counts the visible and required fields of a topic before any condition', () => {
     expect(topicSummary(catalog, topics, 'tech')).toEqual({ visible: 3, required: 1 });
     expect(topicSummary(catalog, topics, 'new')).toEqual({ visible: 2, required: 0 });
@@ -38,6 +47,13 @@ describe('the conditions between fields (ADR-0118 §5)', () => {
   it('offers lists and checkboxes as controllers, never the field itself', () => {
     expect(controllerCandidates(catalog, 'f2').map((field) => field.id)).toEqual(['f4']);
     expect(controllerCandidates(catalog, undefined).map((field) => field.id)).toEqual(['f2', 'f4']);
+  });
+
+  it('offers a suggested list too, never one of site options or a context field (F3)', () => {
+    const suggested = aField({ id: 's', key: 'module', type: 'SELECT', fill: 'SUGGESTED', options: [{ value: 'a', label: 'A' }] });
+    const host = aField({ id: 'h', key: 'projectId', type: 'SELECT', source: 'HOST' });
+    const context = aField({ id: 'c', key: 'env', type: 'SELECT', fill: 'CONTEXT', trust: 'PAGE', visibleToCustomer: false, options: [{ value: 'prod', label: 'Producción' }] });
+    expect(controllerCandidates(aCatalog([suggested, host, context, urgent]), undefined).map((field) => field.id)).toEqual(['s', 'f4']);
   });
 
   it('compares the options of a list or ticked and not ticked for a checkbox', () => {

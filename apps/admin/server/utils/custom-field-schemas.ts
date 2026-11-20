@@ -14,11 +14,13 @@ const option = z.strictObject({ value: z.string().regex(/^[A-Za-z0-9_-]{1,60}$/)
 const options = z.array(option).max(100);
 const condition = z.strictObject({ fieldId: id, values: z.array(z.string().min(1).max(60)).min(1).max(100), raiseTo: z.enum(['OPTIONAL', 'REQUIRED']) });
 
-/** `POST /api/products/:productId/custom-fields`. Phase 2 sends `MANUAL` fields only, and the API refuses any other `fill`. */
+/** `POST /api/products/:productId/custom-fields`: `fill`, `source` and `trust` (§2, §7, §8) are shaped here; which combinations hold is the API's (422 naming the member). */
 export const addCustomFieldBody = z.strictObject({
   key,
   type: z.enum(['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT']),
-  fill: z.literal('MANUAL').optional(),
+  fill: z.enum(['MANUAL', 'SUGGESTED', 'CONTEXT']).optional(),
+  source: z.enum(['STATIC', 'HOST']).optional(),
+  trust: z.enum(['PAGE', 'TOKEN']).optional(),
   label,
   help: help.optional(),
   options: options.optional(),
@@ -28,7 +30,7 @@ export const addCustomFieldBody = z.strictObject({
   condition: condition.nullable().optional(),
 });
 
-/** `PUT /api/products/:productId/custom-fields/:fieldId`: the whole editable part; `key`, `type` and `fill` never change. */
+/** `PUT /api/products/:productId/custom-fields/:fieldId`: the whole editable part; `key`, `type`, `fill`, `source` and `trust` never change. */
 export const changeCustomFieldBody = z.strictObject({
   label,
   help,
