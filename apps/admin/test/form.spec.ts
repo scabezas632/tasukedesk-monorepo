@@ -12,7 +12,7 @@ test.describe('the form of a product', () => {
     await signIn(page, world.agent);
     await page.goto('/product/form');
     await expect(page.getByRole('heading', { level: 1, name: message('config.formFields.title') })).toBeVisible();
-    await expect(page.getByText(message('config.formFields.empty.title'))).toBeVisible();
+    await expect(page.getByText(message('config.formFields.empty.title'), { exact: true })).toBeVisible();
 
     await test.step('add a field', async () => {
       await page.getByRole('button', { name: message('config.formFields.add') }).click();
