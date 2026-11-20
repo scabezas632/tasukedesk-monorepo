@@ -163,3 +163,46 @@ test.describe('a request as a case (ADR-0107 points 3 to 5)', () => {
     await expect(panel.getByLabel(copy('thread.replyLabel'))).toHaveAccessibleDescription(copy('thread.followUpHint'));
   });
 });
+
+// ADR-0118 §10: «Datos de tu consulta» on the customer's request, edited in place. The fake knows no custom fields, so the test adds them to its view of the request
+// and answers the edit; everything else is the fake's.
+test.describe('the custom fields of a request', () => {
+  const editableCustomFields = [
+    { fieldId: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f01', key: 'projectId', label: 'Obra', help: null, type: 'TEXT', options: [], required: true },
+    { fieldId: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f02', key: 'platform', label: 'Plataforma', help: null, type: 'SELECT', options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }], required: false },
+  ];
+
+  test('lists the fields the customer may edit and saves a change, by keyboard @critical', async ({ host }) => {
+    let customFields: unknown[] = [{ fieldId: editableCustomFields[0]?.fieldId, key: 'projectId', value: 'Las Condes' }];
+    const sent: unknown[] = [];
+    await host.page.route(/\/v1\/tickets\/[^/]+$/, async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      const response = await route.fetch();
+      const view = (await response.json()) as Record<string, unknown>;
+      return route.fulfill({ response, json: { ...view, customFields, editableCustomFields } });
+    });
+    await host.page.route(/\/v1\/me\/tickets\/[^/]+\/custom-fields$/, async (route) => {
+      sent.push(route.request().postDataJSON());
+      customFields = [{ fieldId: editableCustomFields[0]?.fieldId, key: 'projectId', value: 'Vitacura' }, { fieldId: editableCustomFields[1]?.fieldId, key: 'platform', value: 'app', label: 'App móvil' }];
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ customFields }) });
+    });
+    await host.open();
+    await waitingRequest(host);
+    const fields = host.panel.locator('[part~="ticket-fields"]');
+    await expect(fields.getByRole('heading', { name: copy('customFields.title') })).toBeVisible();
+    await expect(fields.locator('dd')).toHaveText(['Las Condes', copy('ticketFields.empty')]);
+
+    await fields.getByRole('button', { name: copy('ticketFields.edit') }).click();
+    const project = fields.getByLabel(`Obra ${copy('customFields.required')}`);
+    await expect(project).toHaveValue('Las Condes');
+    await project.fill('Vitacura');
+    await project.press('Tab');
+    await expect(fields.getByLabel(`Plataforma ${copy('newTicket.optional')}`)).toBeFocused();
+    await fields.getByLabel(`Plataforma ${copy('newTicket.optional')}`).selectOption({ label: 'App móvil' });
+    await fields.getByRole('button', { name: copy('ticketFields.save') }).click();
+
+    await expect(fields.getByRole('status')).toHaveText(copy('ticketFields.saved'));
+    await expect(fields.locator('dd')).toHaveText(['Vitacura', 'App móvil']);
+    expect(sent).toEqual([{ values: { projectId: 'Vitacura', platform: 'app' } }]);
+  });
+});

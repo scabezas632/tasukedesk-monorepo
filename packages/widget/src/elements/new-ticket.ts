@@ -6,10 +6,12 @@ import { live } from 'lit/directives/live.js';
 import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
 import { currentSystemContext } from '../context/system-context.js';
-import { checkCustomFieldValue, formTopicsOf, MAX_CUSTOM_FIELD_TEXT, resolveCustomFieldForm } from '../form/custom-field-form.js';
+import { checkCustomFieldValue, formTopicsOf, resolveCustomFieldForm } from '../form/custom-field-form.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { theme } from '../theme/theme.js';
 import { AttachmentDraft, attachmentStyles, renderAttachmentPicker } from './attachment-draft.js';
+import { customFieldStyles, problemKeyOf, renderCustomField, valueOf } from './custom-field-control.js';
+import type { FieldInput } from './custom-field-control.js';
 import { check } from './icons.js';
 import type { TicketSelectedDetail } from './my-tickets.js';
 import { TasukeElement } from './tasuke-element.js';
@@ -43,35 +45,10 @@ interface SentRequest {
   readonly excerpt: string;
 }
 
-/** What the customer has put in a custom field so far: the text of a TEXT, NUMBER, DATE or SELECT control, or the «Sí»/«No» of a CHECKBOX. Absent: untouched. */
-type FieldInput = string | boolean;
-
 /** A custom field the form shows for the chosen topic and values, with its rule (ADR-0118 §4-§5). */
 interface ShownField {
   readonly field: CustomerFormField;
   readonly required: boolean;
-}
-
-/** The copy of each reason a value is refused for, by the widget or by the API's `customFieldErrors`. A NUMBER of the wrong type asks for a number. */
-const FIELD_PROBLEM: Readonly<Record<string, MessageKey>> = {
-  REQUIRED: 'customFields.errors.REQUIRED',
-  EMPTY: 'customFields.errors.REQUIRED',
-  TYPE: 'customFields.errors.TYPE',
-  TOO_LONG: 'customFields.errors.TOO_LONG',
-  MULTILINE: 'customFields.errors.MULTILINE',
-  INVALID_DATE: 'customFields.errors.INVALID_DATE',
-  NOT_AN_OPTION: 'customFields.errors.NOT_AN_OPTION',
-  NOT_AVAILABLE: 'customFields.errors.NOT_AVAILABLE',
-};
-const problemKeyOf = (field: CustomerFormField, reason: string): MessageKey =>
-  reason === 'TYPE' && field.type === 'NUMBER' ? 'customFields.errors.NUMBER' : (FIELD_PROBLEM[reason] ?? 'customFields.errors.TYPE');
-
-/** The value a control holds as the API types it; `undefined` while it holds nothing (an untouched field, blank text, no option chosen). */
-function valueOf(field: CustomerFormField, input: FieldInput | undefined): unknown {
-  if (input === undefined) return undefined;
-  if (field.type === 'CHECKBOX') return typeof input === 'boolean' ? input : undefined;
-  if (typeof input !== 'string' || input.trim() === '') return undefined;
-  return field.type === 'NUMBER' ? Number(input.trim()) : input;
 }
 
 const excerptOf = (body: string): string => {
@@ -108,6 +85,7 @@ export class TasukeNewTicket extends TasukeElement {
   static override styles = [
     theme,
     attachmentStyles,
+    customFieldStyles,
     css`
       /* In the launcher the view fills the panel's body, so the foot sits at its bottom even when the form is short. */
       :host([layout='panel']) {
@@ -175,44 +153,6 @@ export class TasukeNewTicket extends TasukeElement {
         background: var(--_surface);
         color: var(--_ink);
         font-family: inherit;
-      }
-      .field .required {
-        color: var(--_muted);
-        font-size: 0.8125rem;
-        font-weight: 400;
-      }
-      /* A CHECKBOX field: a group of two radios under its legend, written like a label. */
-      fieldset.field {
-        min-width: 0;
-        margin: 0;
-        padding: 0;
-        border: 0;
-      }
-      fieldset.field legend {
-        padding: 0;
-        font-weight: 700;
-        font-size: 0.875rem;
-      }
-      .choices {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--_space-4);
-      }
-      .choices label {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--_space-2);
-        min-height: var(--_tap);
-        font-weight: 400;
-        font-size: 1rem;
-      }
-      .field .choices input {
-        width: 1.25rem;
-        height: 1.25rem;
-        min-height: 0;
-        margin: 0;
-        padding: 0;
-        accent-color: var(--_accent);
       }
       /* The select's place while the topics load: one bone of its height, none of the skeleton's own padding. */
       .topic-bones {
@@ -760,68 +700,10 @@ export class TasukeNewTicket extends TasukeElement {
     const shown = this.shownFields;
     if (shown.length === 0) return nothing;
     return html`<section class="card custom-fields" part="custom-fields" aria-label=${this.t('customFields.title')}>
-      ${shown.map(({ field, required }) => this.renderCustomField(field, required))}
+      ${shown.map(({ field, required }) =>
+        renderCustomField(this, { field, required, input: this.fieldValues[field.key], error: this.fieldErrors[field.key], idPrefix: 'cf', onInput: (input) => this.setFieldValue(field.key, input) }),
+      )}
     </section>`;
-  }
-
-  /** One custom field: its visible label with its mark, its control, its help and its error, the last two tied to the control by `aria-describedby`. */
-  private renderCustomField(field: CustomerFormField, required: boolean): TemplateResult {
-    const id = `cf-${field.key}`;
-    const error = this.fieldErrors[field.key];
-    const describedBy = `${field.help === null ? '' : `${id}-hint `}${id}-error`;
-    const invalid = error === undefined ? 'false' : 'true';
-    const mark = required ? html` <span class="required">${this.t('customFields.required')}</span>` : html` <span class="optional">${this.t('newTicket.optional')}</span>`;
-    const parts = `custom-field custom-field-${field.key}`;
-    const help = field.help === null ? nothing : html`<p class="hint" id="${id}-hint">${field.help}</p>`;
-    const errorLine = html`<p class="field-error" id="${id}-error">${error === undefined ? nothing : this.t(error)}</p>`;
-    const input = this.fieldValues[field.key];
-    if (field.type === 'CHECKBOX') {
-      const choice = (value: boolean, suffix: string, label: MessageKey) =>
-        html`<label
-          ><input
-            type="radio"
-            id=${suffix === '' ? id : `${id}-${suffix}`}
-            name=${id}
-            part="custom-field-input"
-            ?required=${required}
-            aria-describedby=${describedBy}
-            aria-invalid=${invalid}
-            .checked=${live(input === value)}
-            @change=${() => this.setFieldValue(field.key, value)}
-          />${this.t(label)}</label
-        >`;
-      return html`<fieldset class="field" part=${parts}>
-        <legend>${field.label}${mark}</legend>
-        <div class="choices">${choice(true, '', 'customFields.yes')}${choice(false, 'no', 'customFields.no')}</div>
-        ${help}${errorLine}
-      </fieldset>`;
-    }
-    const text = typeof input === 'string' ? input : '';
-    const onInput = (event: Event) => this.setFieldValue(field.key, (event.target as HTMLInputElement | HTMLSelectElement).value);
-    const control =
-      field.type === 'SELECT'
-        ? html`<select id=${id} part="custom-field-input" ?required=${required} aria-describedby=${describedBy} aria-invalid=${invalid} .value=${live(text)} @change=${onInput}>
-            <option value="" ?selected=${text === ''}>${this.t('customFields.chooseOption')}</option>
-            ${field.options.map((option) => html`<option value=${option.value} ?selected=${text === option.value}>${option.label}</option>`)}
-          </select>`
-        : html`<input
-            id=${id}
-            part="custom-field-input"
-            type=${field.type === 'NUMBER' ? 'number' : field.type === 'DATE' ? 'date' : 'text'}
-            step=${field.type === 'NUMBER' ? 'any' : nothing}
-            inputmode=${field.type === 'NUMBER' ? 'decimal' : nothing}
-            maxlength=${field.type === 'TEXT' ? MAX_CUSTOM_FIELD_TEXT : nothing}
-            autocomplete="off"
-            ?required=${required}
-            aria-describedby=${describedBy}
-            aria-invalid=${invalid}
-            .value=${live(text)}
-            @input=${onInput}
-          />`;
-    return html`<div class="field" part=${parts}>
-      <label for=${id}>${field.label}${mark}</label>
-      ${control}${help}${errorLine}
-    </div>`;
   }
 
   /**

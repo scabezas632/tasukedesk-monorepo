@@ -8,6 +8,7 @@ import type {
   CustomerTicketView,
   CustomerTopicList,
   SystemContextRequest,
+  TicketCustomFields,
   TasukeClient,
   TicketOpened,
 } from '@tasuke/sdk';
@@ -206,6 +207,14 @@ export class WidgetApi {
   /** Forgets the form read for this alias, so the next `customerForm` reads it again. */
   forgetCustomerForm(aliasId?: string): void {
     this.forms.delete(aliasId ?? '');
+  }
+
+  /**
+   * ADR-0118 §10: the customer sets values of the fields they may edit on their request, or clears one with `null`; the API checks everything again and answers the
+   * values they see after it. 409 `CUSTOM_FIELDS_NOT_EDITABLE` while the request is solved, closed or discarded.
+   */
+  changeMyTicketCustomFields(ticketId: string, values: Readonly<Record<string, string | number | boolean | null>>): Promise<TicketCustomFields> {
+    return this.call(() => this.client.myTicketsChangeCustomFields(ticketId, { values: { ...values } }));
   }
 
   /** Adds the customer's message. `ticketId` of the answer is the ticket that received it: a follow-up when the ticket was closed (ADR-0035). */

@@ -154,6 +154,15 @@ export const es = {
       NOT_AVAILABLE: 'Este dato ya no aplica a tu consulta.',
     },
   },
+  /** ADR-0118 §10: the custom fields on the customer's request, under «Datos de tu consulta». */
+  ticketFields: {
+    empty: 'Sin completar',
+    edit: 'Editar datos',
+    save: 'Guardar datos',
+    saving: 'Guardando…',
+    saved: 'Guardamos los datos de tu consulta.',
+    notEditable: 'Esta consulta ya no admite cambios en sus datos.',
+  },
   attachments: {
     attach: 'Adjuntar archivos',
     hint: 'Hasta {count} archivos de {size} cada uno, {total} en total.',
@@ -340,6 +349,14 @@ export const en: Catalog<typeof es> = {
       NOT_AN_OPTION: 'Choose one of the options.',
       NOT_AVAILABLE: 'This detail no longer applies to your request.',
     },
+  },
+  ticketFields: {
+    empty: 'Not filled in',
+    edit: 'Edit details',
+    save: 'Save details',
+    saving: 'Saving…',
+    saved: 'We saved the details of your request.',
+    notEditable: 'This request no longer takes changes to its details.',
   },
   attachments: {
     attach: 'Attach files',
