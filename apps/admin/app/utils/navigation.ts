@@ -18,7 +18,7 @@ export interface NavItem {
 }
 
 /** The entries of the Product and Platform areas that have a screen. Each is added here when its screen lands (B5 to B8): the rail never names a screen that is not there. */
-export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'widget', 'companies', 'contacts', 'products', 'productGroups', 'widgetAppearance', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation', 'retention', 'zendeskImport', 'search', 'aiAssistants']);
+export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'widget', 'companies', 'contacts', 'products', 'productGroups', 'widgetAppearance', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation', 'retention', 'zendeskImport', 'search', 'aiAssistants']);
 
 /** What the rail knows of the installation besides the agent: a self-hosted one (single mode) has an «Instalación» page (ADR-0052 §5) and a «Retención de datos» page (ADR-0072 §5). */
 export interface NavigationOptions {
@@ -78,7 +78,7 @@ export function entitledEntries(me: AgentMe, productId: string | undefined, opti
     // one is its owner's; the product's scope is its administrator's). The CSAT report is for
     // the roles that reach the product's minimum (ADR-0089 §3).
     product: administersProduct(me, productId)
-      ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'widget'])
+      ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'widget'])
       : memberOfProduct(me, productId)
         ? items('product', ['sla', ...(seesSatisfactionReport(me, productId, options.satisfactionReportMinimumRole) ? ['satisfactionReport'] : []), ...(seesTimeInStatusReport(me, productId, options.timeInStatusMinimumRole) ? ['timeInStatus'] : []), 'quickReplies'])
         : [],
@@ -106,7 +106,7 @@ export const SECTIONS = {
   product: [
     { id: 'teams', labelKey: 'shell.product.teams', entries: ['teams'] },
     { id: 'identity', labelKey: 'shell.product.identity', entries: ['identity'] },
-    { id: 'tickets', labelKey: 'shell.product.sections.tickets', entries: ['statuses', 'workflow', 'topics', 'tags', 'sla', 'automations'] },
+    { id: 'tickets', labelKey: 'shell.product.sections.tickets', entries: ['statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'automations'] },
     { id: 'replies', labelKey: 'shell.product.sections.replies', entries: ['replies', 'quickReplies'] },
     { id: 'channels', labelKey: 'shell.product.sections.channels', entries: ['mailbox', 'slack', 'widget'] },
     { id: 'satisfaction', labelKey: 'shell.product.sections.satisfaction', entries: ['satisfactionSurvey', 'satisfactionReport'] },

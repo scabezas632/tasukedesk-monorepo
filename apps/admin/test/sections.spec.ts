@@ -18,7 +18,7 @@ test.describe('the sections of the panel', () => {
     await expect(page).toHaveURL(/\/product\/statuses$/);
     await expect(tickets).toHaveAttribute('aria-current', 'page');
     await expect(sectionNav(page)).toHaveAccessibleName(message('shell.product.sections.tickets'));
-    await expect(sectionNav(page).getByRole('link')).toHaveText(['statuses', 'workflow', 'topics', 'tags', 'sla', 'automations'].map((entry) => message(`shell.product.${entry}`)));
+    await expect(sectionNav(page).getByRole('link')).toHaveText(['statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'automations'].map((entry) => message(`shell.product.${entry}`)));
     await expect(sectionNav(page).getByRole('link', { name: message('shell.product.statuses') })).toHaveAttribute('aria-current', 'page');
 
     await sectionNav(page).getByRole('link', { name: message('shell.product.topics') }).click();

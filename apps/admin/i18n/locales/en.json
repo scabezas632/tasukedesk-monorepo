@@ -1334,7 +1334,8 @@
       "slack": "Slack",
       "widget": "Widget",
       "quickReplies": "Quick replies",
-      "tags": "Tags"
+      "tags": "Tags",
+      "form": "Form"
     },
     "platform": {
       "title": "Organization",
@@ -3365,6 +3366,28 @@
       }
     },
     "formFields": {
+      "title": "Form",
+      "description": "The fields the customer fills in the widget after choosing the topic, and which ones each topic asks for.",
+      "add": "Add field",
+      "count": "{active} of {max} active fields",
+      "limitReached": "The product reached the most of {max} active fields. Archive one to add another.",
+      "empty": {
+        "title": "No fields yet",
+        "text": "Add a field to ask the customer for data of this product, such as the affected project or the app version."
+      },
+      "table": "Fields of the form",
+      "columns": {
+        "field": "Field",
+        "rule": "Rule"
+      },
+      "byDefault": "By default: {rule}",
+      "edit": "Edit",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "archive": "Archive",
+      "restore": "Restore",
+      "archivedTitle": "Archived",
+      "archivedHint": "They do not appear in new forms; their values stay on the tickets that have them.",
       "addTitle": "New field",
       "editTitle": "Edit «{name}»",
       "label": "Name",
@@ -3389,6 +3412,11 @@
       "visibleToCustomer": "The customer sees it and can edit it on their ticket",
       "sharedWithIntegrations": "It may appear in Slack, Linear and internal notices",
       "noPersonalData": "No field is a place for the customer's e-mail, phone or identity document.",
+      "archiveTitle": "Archive «{name}»",
+      "archiveText": "The field stops appearing in new forms and the topics lose their rules for it. The values tickets already have are kept.",
+      "archiveControls": "«{name}» depends on this field through its condition.",
+      "restoreTitle": "Restore «{name}»",
+      "restoreText": "The field returns to the form with its default rule; the topics do not get back the rules they had.",
       "types": {
         "TEXT": {
           "name": "Text",

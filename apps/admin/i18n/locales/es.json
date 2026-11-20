@@ -1334,7 +1334,8 @@
       "slack": "Slack",
       "widget": "Widget",
       "quickReplies": "Respuestas rápidas",
-      "tags": "Etiquetas"
+      "tags": "Etiquetas",
+      "form": "Formulario"
     },
     "platform": {
       "title": "Organización",
@@ -3365,6 +3366,28 @@
       }
     },
     "formFields": {
+      "title": "Formulario",
+      "description": "Los campos que el cliente completa en el widget después de elegir el tema, y cuáles pide cada tema.",
+      "add": "Agregar campo",
+      "count": "{active} de {max} campos activos",
+      "limitReached": "El producto llegó al máximo de {max} campos activos. Archiva uno para agregar otro.",
+      "empty": {
+        "title": "Aún no hay campos",
+        "text": "Agrega un campo para pedirle al cliente un dato propio de este producto, como la obra afectada o la versión de la app."
+      },
+      "table": "Campos del formulario",
+      "columns": {
+        "field": "Campo",
+        "rule": "Regla"
+      },
+      "byDefault": "Por defecto: {rule}",
+      "edit": "Editar",
+      "moveUp": "Subir",
+      "moveDown": "Bajar",
+      "archive": "Archivar",
+      "restore": "Restaurar",
+      "archivedTitle": "Archivados",
+      "archivedHint": "No aparecen en formularios nuevos; sus valores siguen en los tickets que los tienen.",
       "addTitle": "Nuevo campo",
       "editTitle": "Editar «{name}»",
       "label": "Nombre",
@@ -3389,6 +3412,11 @@
       "visibleToCustomer": "El cliente lo ve y puede editarlo en su ticket",
       "sharedWithIntegrations": "Puede aparecer en Slack, Linear y avisos internos",
       "noPersonalData": "Ningún campo es lugar para el correo, el teléfono o un documento de identidad del cliente.",
+      "archiveTitle": "Archivar «{name}»",
+      "archiveText": "El campo deja de aparecer en formularios nuevos y los temas pierden sus reglas para él. Los valores que ya tienen los tickets se conservan.",
+      "archiveControls": "«{name}» depende de este campo por su condición.",
+      "restoreTitle": "Restaurar «{name}»",
+      "restoreText": "El campo vuelve al formulario con su regla por defecto; los temas no recuperan las reglas que tenían.",
       "types": {
         "TEXT": {
           "name": "Texto",
