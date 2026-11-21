@@ -3143,6 +3143,9 @@
         "agentDisplayName": "The display name of whoever inserts the reply, as in the signature."
       },
       "fieldHelpNever": "Never the customer's e-mail, phone or full name, the ticket's subject or anything about an escalation. The fields are filled when the reply is inserted, and the text can be edited before it is sent.",
+      "customFieldHelp": "The product's custom fields: they are filled with the ticket's value when the reply is inserted. A reply to the customer fills only the ones the customer sees; the others stay empty, as a field without a value does.",
+      "customFieldCustomer": "The customer sees it",
+      "customFieldInternal": "Internal notes only",
       "text": "Text",
       "textHint": "With formatting, up to {max} characters. The images and files of the text are the quick reply's own. Each reply adds the signature when it is sent.",
       "preview": "What whoever inserts it will see (sample data)",

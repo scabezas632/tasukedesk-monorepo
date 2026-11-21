@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseMessageMarkdown } from '@tasuke/sdk';
-import type { CannedResponse } from '@tasuke/sdk';
+import type { CannedResponse, CustomField } from '@tasuke/sdk';
 import {
   MAX_QUICK_REPLY_TEXT,
   QUICK_REPLY_FIELDS,
@@ -16,6 +16,7 @@ import {
   managedUrl,
   memberScreenState,
   previewQuickReply,
+  quickReplyCustomFieldHelp,
   quickReplyFileUrl,
   quickReplyForm,
   quickReplyRefusal,
@@ -244,5 +245,34 @@ describe('the pages every member of the product uses (team and personal quick re
     expect(teamChoices(teams, ['t2', 'other-product'], false).map((choice) => choice.id)).toEqual(['t2']);
     expect(teamChoices(teams, [], true).map((choice) => choice.id)).toEqual(['t1', 't2', 't3']);
     expect(teamChoices(teams, [], false)).toEqual([]);
+  });
+});
+
+describe('the custom field placeholders of a quick reply (ADR-0118 §13)', () => {
+  const values = (text: string) => quickReplyValues({ ...emptyQuickReplyForm(), title: 'T', text }, { hasFiles: false, forcedInternal: false });
+
+  it('takes `{{ticket.fields.<key>}}` of any key a field may have, and says a malformed key is not a field', () => {
+    expect(values('Obra {{ ticket.fields.project }} de {{contact.firstName}}')).toMatchObject({ ok: true, values: { text: 'Obra {{ ticket.fields.project }} de {{contact.firstName}}' } });
+    expect(values('Obra {{ticket.fields.1st}}')).toEqual({ ok: false, errors: { text: { key: 'config.quickReplies.errors.textUnknown', params: { fields: 'ticket.fields.1st' } } } });
+  });
+
+  const field = (overrides: Partial<CustomField>): CustomField => ({
+    id: 'f', key: 'k', label: 'L', type: 'TEXT', fill: 'MANUAL', trust: null, source: null, archived: false, visibleToCustomer: false, sharedWithIntegrations: false,
+    help: null, condition: null, defaultRule: 'OPTIONAL', options: [], ...overrides,
+  } as CustomField);
+
+  it('lists the active fields a note may show, in catalog order, and says which ones a reply to the customer fills', () => {
+    const fields = [
+      field({ id: 'f1', key: 'plan', label: 'Plan', visibleToCustomer: true }),
+      field({ id: 'f2', key: 'project', label: 'Obra' }),
+      field({ id: 'f3', key: 'appVersion', label: 'Versión', fill: 'CONTEXT', trust: 'PAGE' }),
+      field({ id: 'f4', key: 'account', label: 'Cuenta', fill: 'CONTEXT', trust: 'TOKEN' }),
+      field({ id: 'f5', key: 'old', label: 'Viejo', archived: true, visibleToCustomer: true }),
+    ];
+    expect(quickReplyCustomFieldHelp(fields)).toEqual([
+      { token: '{{ticket.fields.plan}}', label: 'Plan', customer: true },
+      { token: '{{ticket.fields.project}}', label: 'Obra', customer: false },
+      { token: '{{ticket.fields.account}}', label: 'Cuenta', customer: false },
+    ]);
   });
 });

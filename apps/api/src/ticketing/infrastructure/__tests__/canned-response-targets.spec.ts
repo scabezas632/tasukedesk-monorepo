@@ -10,6 +10,7 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { TicketAccessPolicy } from '../../application/ticket-access.policy.js';
 import { Ticket } from '../../domain/ticket.js';
+import type { CustomFieldCatalogField, TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { TicketingCannedResponseTargets } from '../canned-response-targets.js';
 
@@ -36,11 +37,13 @@ const agent = (role: ProductRole | null, productId = PRODUCT): ActorRef => ({
 describe('TicketingCannedResponseTargets', () => {
   let tickets: InMemoryTicketRepository;
   let ticketId: string;
+  let catalog: CustomFieldCatalogField[];
   const ids = new FakeIdGenerator();
   const contexts = new DefaultDomainContextFactory(new FakeClock(), ids);
 
   beforeEach(async () => {
     tickets = new InMemoryTicketRepository();
+    catalog = [];
     const opened = expectOk(
       Ticket.open(
         {
@@ -69,8 +72,10 @@ describe('TicketingCannedResponseTargets', () => {
       new TicketAccessPolicy(),
       { readableOf: (_actor, escalationIds) => Promise.resolve(escalationIds.filter((id) => id !== UNREADABLE_ESCALATION)) },
       { groupOf: (escalationId) => Promise.resolve(canonicalUuid(escalationId) === ESCALATION ? Some({ originTicketId: ticketId, ticketIds: [ticketId] }) : None) },
+      { catalogOf: (productId) => Promise.resolve(productId === PRODUCT ? catalog : []) },
+      () => Promise.resolve('en'),
     );
-  const expected = () => ({ ticketId, productId: PRODUCT, ticketNumber: 'IBU-1042', topicId: TOPIC, contactFirstName: 'Jane' });
+  const expected = () => ({ ticketId, productId: PRODUCT, ticketNumber: 'IBU-1042', topicId: TOPIC, contactFirstName: 'Jane', customFields: { customer: {}, internal: {} } });
 
   it('answers the product, number and topic of a ticket the agent reads, and the first name of its contact only', async () => {
     const found = await targets().ticketOf(agent('AGENT'), { ticketId: ticketId.toUpperCase() });
@@ -80,6 +85,26 @@ describe('TicketingCannedResponseTargets', () => {
 
   it('answers the origin ticket of an escalation the agent reads', async () => {
     expect((await targets().ticketOf(agent('AGENT'), { escalationId: ESCALATION })).unwrap()).toEqual(expected());
+  });
+
+  it('answers the text of its custom field values: the ones the customer sees apart, and for notes every one but a CONTEXT one the page reported (ADR-0118 §13)', async () => {
+    const f = (n: number): string => `00000000-0000-7000-8000-00000000f1${String(n).padStart(2, '0')}`;
+    catalog = [
+      { fieldId: f(1), key: 'plan', type: 'SELECT', fill: 'MANUAL', archived: false, visibleToCustomer: true },
+      { fieldId: f(2), key: 'urgent', type: 'CHECKBOX', fill: 'MANUAL', archived: false },
+      { fieldId: f(3), key: 'appVersion', type: 'TEXT', fill: 'CONTEXT', trust: 'PAGE', archived: false },
+      { fieldId: f(4), key: 'account', type: 'TEXT', fill: 'CONTEXT', trust: 'TOKEN', archived: false },
+    ];
+    const ticket = (await tickets.findById(ticketId)).unwrap();
+    const values: TicketCustomFieldValue[] = [
+      { fieldId: f(1), key: 'plan', type: 'SELECT', fill: 'MANUAL', value: 'pro', label: 'Pro' },
+      { fieldId: f(2), key: 'urgent', type: 'CHECKBOX', fill: 'MANUAL', value: true },
+      { fieldId: f(3), key: 'appVersion', type: 'TEXT', fill: 'CONTEXT', trust: 'PAGE', value: '4.2.1' },
+      { fieldId: f(4), key: 'account', type: 'TEXT', fill: 'CONTEXT', trust: 'TOKEN', value: 'acc-7' },
+    ];
+    const stored = Ticket.fromSnapshot({ ...ticket.toSnapshot(), customFields: values });
+    expectOk(await tickets.save(stored));
+    expect((await targets().ticketOf(agent('AGENT'), { ticketId })).unwrap().customFields).toEqual({ customer: { plan: 'Pro' }, internal: { plan: 'Pro', urgent: 'Yes', account: 'acc-7' } });
   });
 
   it('answers nothing for a ticket the agent does not read, an unknown one, a value that is not an id, and an escalation that is not readable or links nothing', async () => {

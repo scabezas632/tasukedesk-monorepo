@@ -212,6 +212,17 @@ describe('quick replies through the app (ADR-0080)', () => {
     expect(await storedBytes(copy.id)).toBe(1);
   });
 
+  it('saves custom field placeholders by the syntax of their key, and fills one the ticket has no value for with nothing (ADR-0118 §13)', async () => {
+    const id = await createdId({ scope: 'TEAM', teamId: w.helpDeskA, title: 'Con campos', text: 'Hola' });
+    const patch = (text: string): request.Test => w.as(w.http.patch(`/v1/canned-responses/${id}`), w.agent(w.ada)).send({ text });
+    expect(w.problem(await patch('Obra {{ticket.fields.1st}}').expect(422))).toMatchObject({ code: 'INVALID_CANNED_RESPONSE', field: 'text', reason: 'UNKNOWN_FIELD' });
+    await patch('Hola {{contact.firstName}}, obra [{{ticket.fields.project}}]').expect(204);
+    const ticket = await openTicket();
+    for (const composer of ['CUSTOMER_REPLY', 'INTERNAL_NOTE']) {
+      expect(renderedCannedResponseSchema.parse((await render(id, { ticketId: ticket.id, composer }).expect(200)).body).text).toBe('Hola Jane, obra \\[\\]');
+    }
+  });
+
   it('keeps its text in markdown with its own files inline, and inserts it with the references pointing at the copies (ADR-0087 §6)', async () => {
     const id = await createdId({ scope: 'TEAM', teamId: w.helpDeskA, title: 'Con logo', text: 'Hola' });
     const png = await uploadedId(id, FILES.png, 'logo.png');

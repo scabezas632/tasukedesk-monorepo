@@ -269,6 +269,24 @@ export function customFieldTextsOf(values: readonly TicketCustomFieldValue[], in
 }
 
 /**
+ * ADR-0118 §13: the texts an internal note may show (a rule's note, a quick reply in a note): every value but one of a CONTEXT field the page reports (trust PAGE
+ * decides and shows nothing, §8), by the catalog and by the value alike.
+ */
+export function noteCustomFieldTextsOf(catalog: readonly CustomFieldCatalogField[], values: readonly TicketCustomFieldValue[], language: CustomerLanguage): Record<string, string> {
+  const page = new Set(catalog.filter((field) => field.fill === 'CONTEXT' && field.trust !== 'TOKEN').map((field) => field.fieldId));
+  return customFieldTextsOf(values, (v) => !page.has(v.fieldId) && v.trust !== 'PAGE', language);
+}
+
+/**
+ * ADR-0118 §13, golden rule 1: the texts what reaches the customer may show (a rule's notice, a quick reply in a reply to the customer): only the values of the
+ * fields the customer sees NOW, never a CONTEXT one.
+ */
+export function customerCustomFieldTextsOf(catalog: readonly CustomFieldCatalogField[], values: readonly TicketCustomFieldValue[], language: CustomerLanguage): Record<string, string> {
+  const seen = new Set(catalog.filter((field) => field.visibleToCustomer === true && field.fill !== 'CONTEXT').map((field) => field.fieldId));
+  return customFieldTextsOf(values, (v) => seen.has(v.fieldId) && v.fill !== 'CONTEXT', language);
+}
+
+/**
  * ADR-0118 §11, Q10: the values the new ticket of a move or a split to another product keeps, in the original's order: each one whose key is an ACTIVE field of the
  * destination's catalog (`to`) with the same type and fill, and for a CONTEXT value the same trust. It takes the destination field's id and type and keeps its value
  * as it is: no topic rules, and a field the destination requires is not asked for. An option value lands only where the destination can hold it: the same source

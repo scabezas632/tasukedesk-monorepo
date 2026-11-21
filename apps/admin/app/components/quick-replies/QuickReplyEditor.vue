@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useId, useTemplateRef } from 'vue';
 import type { JSONContent } from '@tiptap/core';
-import type { CannedResponse, Topic } from '@tasuke/sdk';
+import type { CannedResponse, CustomField, Topic } from '@tasuke/sdk';
 import type { QuickReplyActions } from '../../composables/useQuickReplies';
 import { problemMessageKey } from '../../utils/problem';
 import {
@@ -11,6 +11,7 @@ import {
   MAX_QUICK_REPLY_TEXT,
   previewQuickReply,
   QUICK_REPLY_FIELDS,
+  quickReplyCustomFieldHelp,
   quickReplyFileUrl,
   quickReplyForm,
   quickReplyValues,
@@ -36,7 +37,16 @@ import QuickReplyFiles from './QuickReplyFiles.vue';
  * The text is written in the visual editor and saved as markdown of the subset (ADR-0087 §6); a field goes in as its token at the caret, and the preview fills it
  * with a sample value as literal text. The images and files of the text are the reply's own: uploaded from the editor once the reply is saved, shown through the BFF.
  */
-const props = defineProps<{ reply?: CannedResponse | undefined; forcedInternal: boolean; topics: readonly Topic[]; productName: string; agentName: string; actions: QuickReplyActions }>();
+const props = defineProps<{
+  reply?: CannedResponse | undefined;
+  forcedInternal: boolean;
+  topics: readonly Topic[];
+  productName: string;
+  agentName: string;
+  actions: QuickReplyActions;
+  /** ADR-0118 §13: the product's custom fields, for the help of `{{ticket.fields.<key>}}`; none while (or if) the catalog cannot be read. */
+  customFields?: readonly CustomField[] | undefined;
+}>();
 const emit = defineEmits<{ created: [id: string]; done: []; cancel: [] }>();
 const { t, te } = useI18n();
 const id = useId();
@@ -91,6 +101,9 @@ onMounted(() => void nextTick(() => heading.value?.focus()));
 
 /** vue-i18n reads a dot as a level: the labels of the fields are kept under keys without one. */
 const FIELD_KEY: Readonly<Record<QuickReplyField, string>> = { 'contact.firstName': 'contactFirstName', 'ticket.number': 'ticketNumber', 'product.name': 'productName', 'agent.displayName': 'agentDisplayName' };
+
+/** ADR-0118 §13: the custom fields the text may name, and which ones a reply to the customer fills. */
+const customFieldHelp = computed(() => quickReplyCustomFieldHelp(props.customFields ?? []));
 
 /** How a field is written in the text. */
 const token = (field: QuickReplyField): string => `{{${field}}}`;
@@ -310,6 +323,21 @@ async function submit(): Promise<void> {
           </template>
         </dl>
         <p>{{ t('config.quickReplies.fieldHelpNever') }}</p>
+        <section
+          v-if="customFieldHelp.length > 0"
+          data-part="quick-reply-custom-fields-help"
+        >
+          <p>{{ t('config.quickReplies.customFieldHelp') }}</p>
+          <dl>
+            <template
+              v-for="entry in customFieldHelp"
+              :key="entry.token"
+            >
+              <dt><code>{{ entry.token }}</code></dt>
+              <dd>{{ entry.label }} · {{ entry.customer ? t('config.quickReplies.customFieldCustomer') : t('config.quickReplies.customFieldInternal') }}</dd>
+            </template>
+          </dl>
+        </section>
       </details>
 
       <figure

@@ -139,11 +139,16 @@ describe('CannedResponse', () => {
       ['a remote image', { text: '![x](https://example.com/x.png)' }, 'text', 'IMAGE_SOURCE_NOT_ALLOWED'],
       ['a reference to a file it does not carry', { text: '[guía](attachment:00000000-0000-7000-8000-000000000101)' }, 'text', 'ATTACHMENT_NOT_LISTED'],
       ['a field in a link address', { text: '[estado](https://example.com/{{ticket.number}})' }, 'text', 'FIELD_IN_LINK_ADDRESS'],
+      ['a custom field whose key no field may have (ADR-0118 §13)', { text: 'Obra {{ticket.fields.1st}}' }, 'text', 'UNKNOWN_FIELD'],
     ])('refuses %s, naming the field and never the value', (_, overrides, field, reason) => {
       const error = expectErr(CannedResponse.create(input(overrides), ctx()), InvalidCannedResponseError);
       expect(error.problemField).toEqual({ field, reason });
       expect(error.code).toBe('INVALID_CANNED_RESPONSE');
       expect(error.message).not.toMatch(/email|devoluci|mi atajo/);
+    });
+
+    it('accepts a custom field by any key a field may have, checked by its syntax only (ADR-0118 §13)', () => {
+      expect(expectOk(CannedResponse.create(input({ text: 'Obra **{{ticket.fields.project}}** de {{contact.firstName}}' }), ctx())).toSnapshot().text).toBe('Obra **{{ticket.fields.project}}** de {{contact.firstName}}');
     });
 
     it('accepts the longest title and shortcut', () => {

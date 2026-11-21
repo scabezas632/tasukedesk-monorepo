@@ -18,7 +18,7 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { Ticket } from '../domain/ticket.js';
-import { customFieldTextsOf } from '../domain/ticket-custom-fields.js';
+import { customerCustomFieldTextsOf } from '../domain/ticket-custom-fields.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import type { EmailDetails, Message } from '../domain/message.js';
 import { MessageVisibility } from '../domain/ticket-vocabulary.js';
@@ -425,9 +425,7 @@ export class SendSystemNotice {
    */
   private async customerFieldsOf(snapshot: ReturnType<Ticket['toSnapshot']>, language: CustomerLanguage, template: string | undefined): Promise<Readonly<Record<string, string>>> {
     if (template === undefined || customFieldPlaceholderKeysOf(template).length === 0 || snapshot.productId === null || this.deps.customFields === undefined) return {};
-    const catalog = await this.deps.customFields.catalogOf(snapshot.productId);
-    const seen = new Set(catalog.filter((field) => field.visibleToCustomer === true && field.fill !== 'CONTEXT').map((field) => field.fieldId));
-    return customFieldTextsOf(snapshot.customFields, (value) => seen.has(value.fieldId) && value.fill !== 'CONTEXT', language);
+    return customerCustomFieldTextsOf(await this.deps.customFields.catalogOf(snapshot.productId), snapshot.customFields, language);
   }
 
   private textOf(

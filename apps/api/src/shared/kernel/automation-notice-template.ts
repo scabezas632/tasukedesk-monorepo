@@ -51,6 +51,14 @@ export const customFieldPlaceholderKeysOf = (text: string): string[] => [...new 
 export const renderCustomFieldPlaceholders = (text: string, byKey: Readonly<Record<string, string>>): string =>
   text.replace(CUSTOM_FIELD_PLACEHOLDER, (_, key: string) => (Object.hasOwn(byKey, key) ? (byKey[key] as string) : ''));
 
+/**
+ * ADR-0118 §13: the value of every `ticket.fields.<key>` placeholder a text names, by placeholder, for `renderNoticeTemplate`: the text of its value in
+ * `customFields`, nothing for a key without one. Which keys a template may be given is the caller's (golden rule 1 for what reaches the customer).
+ */
+export function customFieldPlaceholderValuesOf(text: string, customFields: Readonly<Record<string, string>> = {}): Record<string, string> {
+  return Object.fromEntries(customFieldPlaceholderKeysOf(text).map((key): [string, string] => [automationCustomFieldPlaceholderOf(key), Object.hasOwn(customFields, key) ? (customFields[key] as string) : '']));
+}
+
 /** A plain-text body of up to 2,000 characters, counted as the acknowledgement's and the escalation notice's (ADR-0050 §2, ADR-0053 §2). */
 export const MAX_AUTOMATION_NOTICE_LENGTH = 2000;
 
@@ -85,10 +93,8 @@ export interface AutomationNoticeValues {
 
 /** Fills a parsed template in one pass: a value is plain text, so a value that looks like a field is never expanded again. */
 export function renderAutomationNotice(template: string, values: AutomationNoticeValues): string {
-  const customFields = values.customFields ?? {};
-  const byKey = customFieldPlaceholderKeysOf(template).map((key): [string, string] => [automationCustomFieldPlaceholderOf(key), Object.hasOwn(customFields, key) ? (customFields[key] as string) : '']);
   return renderNoticeTemplate(template, {
-    ...Object.fromEntries(byKey),
+    ...customFieldPlaceholderValuesOf(template, values.customFields),
     'ticket.number': values.ticketNumber,
     'product.name': values.productName,
     'contact.firstName': values.contactFirstName,

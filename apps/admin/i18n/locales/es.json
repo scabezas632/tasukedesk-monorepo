@@ -3143,6 +3143,9 @@
         "agentDisplayName": "El nombre visible de quien inserta la respuesta, como en la firma."
       },
       "fieldHelpNever": "Nunca el correo, el teléfono ni el nombre completo del cliente, el asunto del ticket ni nada de una derivación. Los campos se completan al insertar la respuesta, y el texto se puede editar antes de enviarlo.",
+      "customFieldHelp": "Campos personalizados del producto: se completan con el valor del ticket al insertar la respuesta. En una respuesta al cliente solo se completan los que ve el cliente; los demás quedan vacíos, igual que un campo sin valor.",
+      "customFieldCustomer": "Lo ve el cliente",
+      "customFieldInternal": "Solo en notas internas",
       "text": "Texto",
       "textHint": "Con formato, hasta {max} caracteres. Las imágenes y los archivos del texto son los de la respuesta rápida. La firma la agrega cada respuesta al enviarse.",
       "preview": "Así lo verá quien la inserte (datos de ejemplo)",

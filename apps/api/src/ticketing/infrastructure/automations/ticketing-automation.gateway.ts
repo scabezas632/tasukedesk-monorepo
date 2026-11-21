@@ -28,7 +28,7 @@ import { automationNoticeTaskOf } from '../../application/system-notice-task.js'
 import type { TicketAccessPolicy } from '../../application/ticket-access.policy.js';
 import type { TicketSlaReadout } from '../../application/ticket-sla-readout.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
-import { customFieldTextsOf } from '../../domain/ticket-custom-fields.js';
+import { noteCustomFieldTextsOf } from '../../domain/ticket-custom-fields.js';
 import type { CustomFieldCatalogField, TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
 import type { TicketRepository } from '../../domain/ticket.repository.js';
 import { TicketStateType } from '../../domain/ticket-vocabulary.js';
@@ -253,10 +253,14 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
     const id = canonicalUuid(ticketId);
     const found = id === undefined ? None : await this.deps.tickets.findById(id);
     const snapshot = found.isSome() ? found.unwrap().toSnapshot() : undefined;
-    if (snapshot === undefined || snapshot.productId === null) return renderCustomFieldPlaceholders(text, {});
-    const page = new Set((await this.deps.customFields.catalogOf(snapshot.productId)).filter((field) => field.fill === 'CONTEXT' && field.trust !== 'TOKEN').map((field) => field.fieldId));
-    const shown = (v: TicketCustomFieldValue): boolean => !page.has(v.fieldId) && v.trust !== 'PAGE';
-    return renderCustomFieldPlaceholders(text, customFieldTextsOf(snapshot.customFields, shown, await this.deps.customerLanguageOf(snapshot.productId)));
+    return renderCustomFieldPlaceholders(text, await this.noteCustomFieldsOf(snapshot));
+  }
+
+  /** ADR-0118 §13: the text of the values a note of a rule may show, by key: never one the page reported; none for a ticket that is gone or in triage. */
+  private async noteCustomFieldsOf(snapshot: TicketSnapshot | undefined): Promise<Readonly<Record<string, string>>> {
+    if (snapshot === undefined || snapshot.productId === null) return {};
+    const [catalog, language] = await Promise.all([this.deps.customFields.catalogOf(snapshot.productId), this.deps.customerLanguageOf(snapshot.productId)]);
+    return noteCustomFieldTextsOf(catalog, snapshot.customFields, language);
   }
 
   /**
@@ -272,6 +276,8 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
       ticketNumber: snapshot?.number ?? '',
       productName: snapshot?.productId === null || snapshot === undefined ? '' : await this.deps.productNameOf(snapshot.productId),
       agentDisplayName: authorName,
+      // ADR-0118 §13: a note, so the values a rule's note may show; read only when the reply names a field.
+      customFields: customFieldPlaceholderKeysOf(template).length === 0 ? {} : await this.noteCustomFieldsOf(snapshot),
     });
   }
 }

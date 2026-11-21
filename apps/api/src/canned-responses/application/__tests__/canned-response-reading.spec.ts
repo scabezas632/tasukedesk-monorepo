@@ -60,7 +60,15 @@ const grace = agent('AGENT', [BILLING], GRACE);
 const admin = agent('PRODUCT_ADMIN', [], '00000000-0000-7000-8000-0000000000e3');
 const outsider = agent('PRODUCT_ADMIN', [FOREIGN_TEAM], '00000000-0000-7000-8000-0000000000e4', OTHER_PRODUCT);
 
-const ticket = { ticketId: TICKET, productId: PRODUCT, ticketNumber: 'IBU-1042', topicId: CHILD_TOPIC, contactFirstName: 'Jane' };
+const ticket = {
+  ticketId: TICKET,
+  productId: PRODUCT,
+  ticketNumber: 'IBU-1042',
+  topicId: CHILD_TOPIC,
+  contactFirstName: 'Jane',
+  // ADR-0118 §13: `plan` the customer sees, `project` only the agents do.
+  customFields: { customer: { plan: 'Pro' }, internal: { plan: 'Pro', project: 'Las Condes' } },
+};
 const readsProduct = (actor: ActorRef): boolean => actor.type === 'AGENT' && roleIn(actor, PRODUCT).isSome();
 
 describe('reading quick replies (ADR-0080 §3, §5, §6, §10)', () => {
@@ -201,6 +209,13 @@ describe('reading quick replies (ADR-0080 §3, §5, §6, §10)', () => {
       const id = await seed({ scope: 'PRODUCT' }, { text: 'Hola {{contact.firstName}}: tu caso {{ticket.number}} en {{product.name}}.\n{{agent.displayName}}' });
       expect(expectOk(await render(ada, id.toUpperCase()))).toEqual({ cannedResponseId: id, text: 'Hola Jane: tu caso IBU-1042 en Acme.\nAda Lovelace', textFormat: 'MARKDOWN', attachments: [], skipped: [] });
       expect(copier.calls).toEqual([]); // a reply without files copies nothing
+    });
+
+    it('fills the custom fields of the ticket: in a note every one the agents see, in a reply to the customer only those the customer sees (ADR-0118 §13, golden rule 1)', async () => {
+      const id = await seed({ scope: 'PRODUCT' }, { text: 'Plan {{ticket.fields.plan}}, obra {{ ticket.fields.project }}, {{ticket.fields.unknown}}.' });
+      expect(expectOk(await render(ada, id, 'INTERNAL_NOTE')).text).toBe('Plan Pro, obra Las Condes, .');
+      expect(expectOk(await render(ada, id, 'CUSTOMER_REPLY')).text).toBe('Plan Pro, obra , .');
+      expect(expectOk(await render(grace, id, 'ESCALATION_NOTE', { escalationId: ESCALATION })).text).toBe('Plan Pro, obra Las Condes, .');
     });
 
     it('copies each clean or unscanned file into a pending upload of the ticket for the agent, and holds back the pending and infected ones (ADR-0080 §7)', async () => {

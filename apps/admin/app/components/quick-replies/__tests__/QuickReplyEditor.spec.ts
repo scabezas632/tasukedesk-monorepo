@@ -2,7 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import type { Editor } from '@tiptap/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CannedResponse } from '@tasuke/sdk';
+import type { CannedResponse, CustomField } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import type { QuickReplyActions } from '../../../composables/useQuickReplies';
 import { contentOfPlainText } from '../../../utils/rich-text';
@@ -46,10 +46,10 @@ function actions(save: QuickReplyActions['save'] = vi.fn(() => Promise.resolve({
     ...overrides,
   };
 }
-function make(options: { reply?: CannedResponse; forcedInternal?: boolean; calls?: QuickReplyActions } = {}) {
+function make(options: { reply?: CannedResponse; forcedInternal?: boolean; calls?: QuickReplyActions; customFields?: readonly CustomField[] } = {}) {
   const calls = options.calls ?? actions();
   const wrapper = mount(QuickReplyEditor, {
-    props: { reply: options.reply, forcedInternal: options.forcedInternal ?? false, topics: TOPICS, productName: 'Acme', agentName: 'Ada Lovelace', actions: calls },
+    props: { reply: options.reply, forcedInternal: options.forcedInternal ?? false, topics: TOPICS, productName: 'Acme', agentName: 'Ada Lovelace', actions: calls, customFields: options.customFields },
     attachTo: document.body,
   });
   return { wrapper, calls };
@@ -104,6 +104,23 @@ describe('the form of a quick reply (ADR-0080 §4, §6)', () => {
     await flushPromises();
     expect(markdownOf(wrapper)).toBe('Hola{{contact.firstName}}');
     expect(wrapper.get('[data-part="quick-reply-fields-help"]').text()).toContain(copy.fieldHelp.agentDisplayName);
+  });
+
+  it('lists the custom fields of the product in the help, saying which ones a reply to the customer fills (ADR-0118 §13)', () => {
+    const base = { type: 'TEXT', trust: null, source: null, archived: false, sharedWithIntegrations: false, help: null, condition: null, defaultRule: 'OPTIONAL', options: [] };
+    const customFields = [
+      { ...base, id: 'f1', key: 'plan', label: 'Plan', fill: 'MANUAL', visibleToCustomer: true },
+      { ...base, id: 'f2', key: 'project', label: 'Obra', fill: 'MANUAL', visibleToCustomer: false },
+      { ...base, id: 'f3', key: 'appVersion', label: 'Versión', fill: 'CONTEXT', trust: 'PAGE', visibleToCustomer: false },
+    ] as unknown as CustomField[];
+    const help = make({ customFields }).wrapper.get('[data-part="quick-reply-custom-fields-help"]');
+    expect(help.text()).toContain('{{ticket.fields.plan}}');
+    expect(help.text()).toContain('{{ticket.fields.project}}');
+    expect(help.text()).not.toContain('appVersion');
+    expect(help.text()).toContain(copy.customFieldCustomer);
+    expect(help.text()).toContain(copy.customFieldInternal);
+    expect(help.text()).toContain(copy.customFieldHelp);
+    expect(make().wrapper.find('[data-part="quick-reply-custom-fields-help"]').exists()).toBe(false);
   });
 
   it('says what is wrong before saving, on the field, and sends nothing', async () => {

@@ -5,6 +5,7 @@ import QuickReplies from './QuickReplies.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiState from '../ui/UiState.vue';
 import { useQuickReplies } from '../../composables/useQuickReplies';
+import { useTicketFieldCatalog } from '../../composables/useTicketFieldCatalog';
 import { administersProduct, memberOfProduct } from '../../utils/navigation';
 import { problemCode } from '../../utils/problem';
 import { forcedInternal, memberScreenState, teamChoices } from '../../utils/quick-replies';
@@ -19,6 +20,8 @@ const { t } = useI18n();
  * team's replies are always for internal notes.
  */
 const { productId, productName, directory, state: baseState, code: baseCode, retry } = useConfigScreen();
+// ADR-0118 §13: the product's custom fields, for the help of `{{ticket.fields.<key>}}` in the editor; none while (or if) the catalog cannot be read.
+const fieldCatalog = useTicketFieldCatalog(productId);
 const { ready, error: directoryError } = useDirectory();
 const { agent } = useWorkspace();
 const administers = computed(() => agent.value !== undefined && administersProduct(agent.value, productId.value));
@@ -95,6 +98,7 @@ const retryAll = async (): Promise<void> => {
         :history="true"
         :agents="directory.agents"
         :actions="replies.actions"
+        :custom-fields="fieldCatalog?.fields"
       />
     </div>
   </ConfigPage>

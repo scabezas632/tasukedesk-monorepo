@@ -1174,8 +1174,9 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     // ADR-0080 §5: the ticket a quick reply composer writes on, for the canned-responses context.
     {
       provide: CANNED_RESPONSE_TARGET_DIRECTORY,
-      useFactory: (tickets: TicketRepository, access: TicketAccessPolicy, escalations: ReadableEscalations, groups: EscalationGroupReader) => new TicketingCannedResponseTargets(tickets, access, escalations, groups),
-      inject: [TICKET_REPOSITORY, TicketAccessPolicy, ESCALATION_READ_ACCESS, ESCALATION_TICKET_READER],
+      useFactory: (tickets: TicketRepository, access: TicketAccessPolicy, escalations: ReadableEscalations, groups: EscalationGroupReader, customFields: CustomFieldFormDirectory, settings: ReplySettingsDirectory) =>
+        new TicketingCannedResponseTargets(tickets, access, escalations, groups, customFields, async (productId) => (await settings.replySettingsFor(productId)).map((product) => product.customerLanguage).unwrapOr(CustomerLanguage.ES)),
+      inject: [TICKET_REPOSITORY, TicketAccessPolicy, ESCALATION_READ_ACCESS, ESCALATION_TICKET_READER, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY],
     },
     // ADR-0080 §7: a quick reply's own files, checked by the rules of ADR-0049 and kept in the same attachment store.
     {

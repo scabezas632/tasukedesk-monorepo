@@ -170,3 +170,27 @@ describe('rendering a quick reply (ADR-0087 §6)', () => {
     expect(renderCannedResponse(`![logo](attachment:${LOGO}) y la [guía](attachment:${GUIDE}).`, values)).toBe('logo y la guía.');
   });
 });
+
+describe('the custom field placeholders of a quick reply (ADR-0118 §13)', () => {
+  const values = { contactFirstName: 'Ana', ticketNumber: 'IBU-1042', productName: 'iBuilder', agentDisplayName: 'Ada' };
+
+  it('saves `{{ticket.fields.<key>}}` of any key a field may have, since a reply is not checked against a catalog', () => {
+    expect(parseCannedResponseTemplate('Obra {{ ticket.fields.project }} de {{contact.firstName}}').isOk()).toBe(true);
+    expect(checkCannedResponseMarkdown('**Obra** {{ticket.fields.project}}, `{{ticket.fields.plan}}`', []).isOk()).toBe(true);
+  });
+
+  it.each(['{{ticket.fields.}}', '{{ticket.fields.1st}}', '{{ticket.fields.a-b}}', `{{ticket.fields.${'a'.repeat(41)}}}`, '{{ticket.fields}}'])('refuses the malformed key %s', (text) => {
+    expect(parseCannedResponseTemplate(text).unwrapErr()).toBe('UNKNOWN_FIELD');
+    expect(checkCannedResponseMarkdown(text, []).unwrapErr()).toBe('UNKNOWN_FIELD');
+  });
+
+  it('fills each key with the text it was given as literal text, and a key without one with nothing', () => {
+    const text = renderCannedResponse('Obra {{ticket.fields.project}} ({{ ticket.fields.missing }}) para {{contact.firstName}}', { ...values, customFields: { project: '**Las Condes**' } });
+    expect(text).toBe('Obra \\*\\*Las Condes\\*\\* () para Ana');
+    expect(renderCannedResponse('[{{ticket.fields.project}}]', values)).toBe('\\[\\]');
+  });
+
+  it('fills in one pass: a value that looks like a field is never expanded again', () => {
+    expect(renderCannedResponse('{{ticket.fields.project}}', { ...values, customFields: { project: '{{contact.firstName}}' } })).toBe('{{contact.firstName}}');
+  });
+});

@@ -352,6 +352,26 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
     expect(note?.toSnapshot().body).toBe('Obra Obra Las Condes, urgente Sí, módulos Planos, Costos, puestos [], versión [], fecha 2026-12-01, {{ticket.number}}');
   });
 
+  it('fills the custom field placeholders of a quick reply in the note as the text of a rule does: never a PAGE one, nothing for one without a value (ADR-0118 §13)', async () => {
+    const f = (n: number): string => `00000000-0000-7000-8000-00000000f1${String(n).padStart(2, '0')}`;
+    catalog = [
+      { fieldId: f(1), key: 'project', type: 'SELECT', fill: 'MANUAL', archived: false },
+      { fieldId: f(2), key: 'urgent', type: 'CHECKBOX', fill: 'MANUAL', archived: false },
+      { fieldId: f(4), key: 'appVersion', type: 'TEXT', fill: 'CONTEXT', trust: 'PAGE', archived: false },
+    ];
+    ticketId = await store({
+      customFields: [
+        { fieldId: f(1), key: 'project', fill: 'MANUAL', value: 'obra-1', label: '**Obra** Las Condes' },
+        { fieldId: f(2), key: 'urgent', type: 'CHECKBOX', fill: 'MANUAL', value: false },
+        { fieldId: f(4), key: 'appVersion', type: 'TEXT', fill: 'CONTEXT', trust: 'PAGE', value: '4.2.1' },
+      ],
+    });
+    const template = 'Obra {{ticket.fields.project}}, urgente {{ ticket.fields.urgent }}, versión [{{ticket.fields.appVersion}}], puestos [{{ticket.fields.seats}}]';
+    expect(await change({ type: 'ADD_INTERNAL_NOTE', triggerEventId: '00000000-0000-7000-8000-0000000000a9', actionIndex: 0, note: { kind: 'QUICK_REPLY', template, authorName: 'Regla' } })).toEqual({ outcome: 'DONE' });
+    const [note] = await messages.findByTicket(ticketId);
+    expect(note?.toSnapshot().body).toBe('Obra \\*\\*Obra\\*\\* Las Condes, urgente No, versión \\[\\], puestos \\[\\]');
+  });
+
   it('leaves the note of one action of one event once, whatever handles the event again (a redelivery or a retry)', async () => {
     const note = { type: 'ADD_INTERNAL_NOTE', triggerEventId: '00000000-0000-7000-8000-0000000000a9', actionIndex: 0, note: { kind: 'TEXT', text: 'Revisar' } } as const;
     expect(await change(note)).toEqual({ outcome: 'DONE' });
