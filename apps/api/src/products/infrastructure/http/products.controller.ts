@@ -6,7 +6,7 @@ import { configureInternalRequestsRequestSchema, internalRequestSettingsSchema }
 import type { ConfigureInternalRequestsRequest, InternalRequestSettings } from '@tasuke/contracts';
 import { timeInStatusReportSettingsSchema, updateTimeInStatusReportSettingsRequestSchema } from '@tasuke/contracts';
 import type { TimeInStatusReportSettings, UpdateTimeInStatusReportSettingsRequest } from '@tasuke/contracts';
-import { productWidgetAppearanceSchema, validationProblemDetailsSchema, widgetAppearanceContrastProblemSchema, widgetAppearanceOptionsSchema } from '@tasuke/contracts';
+import { productWidgetAppearanceSchema, validationProblemDetailsSchema, widgetAppearanceOptionsSchema } from '@tasuke/contracts';
 import type { ProductWidgetAppearance, WidgetAppearanceOptions } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
@@ -405,16 +405,16 @@ export class ProductsController {
   }
 
   /**
-   * ADR-0107 §17, §20, §22: the PRODUCT_ADMIN replaces the product's own widget options (an option left out inherits from the organization). The product is
-   * resolved over the organization's options before it is saved: a pair below its contrast is 422 `WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT` with the
-   * `violations`, and nothing is saved. Audited without the options. The logos are not set here (ADR-0107 §21): a `logo` in the body is ignored and the stored
+   * ADR-0107 §17, §20, §22 with ADR-0119: the PRODUCT_ADMIN replaces the product's own widget options (an option left out inherits from the organization). The
+   * product is resolved over the organization's options and the pairs below their contrast come back in `contrastWarnings`: it is saved anyway (422 only for a
+   * body that is not a valid appearance, `INVALID_WIDGET_APPEARANCE`). Audited without the options. The logos are not set here (ADR-0107 §21): a `logo` in the body is ignored and the stored
    * ones are kept; they change through `PUT`/`DELETE .../widget-appearance/logos/{theme}`.
    */
   @Put(':productId/widget-appearance')
   @UseGuards(AgentAuthGuard)
   @ApiOk(productWidgetAppearanceSchema, { description: 'The widget appearance of the product as it is now' })
   @ApiProblems(401, 403, 404, 409, 500)
-  @ApiResponse({ status: 422, description: 'Unprocessable Content', standardSchema: z.union([validationProblemDetailsSchema, widgetAppearanceContrastProblemSchema]) })
+  @ApiResponse({ status: 422, description: 'Unprocessable Content', standardSchema: validationProblemDetailsSchema })
   async configureWidgetAppearance(
     @Param({ schema: productPath }) path: ProductPath,
     @Body({ schema: widgetAppearanceOptionsSchema }) body: WidgetAppearanceOptions,

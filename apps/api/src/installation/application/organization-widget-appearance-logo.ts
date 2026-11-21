@@ -7,8 +7,10 @@ import { isTenantAdmin } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { resolveWidgetAppearance } from '../../shared/kernel/widget-appearance.js';
 import type { WidgetPalette } from '../../shared/kernel/widget-appearance.js';
-import type { ConfigureOrganizationWidgetAppearance, ConfigureOrganizationWidgetAppearanceError, GetOrganizationWidgetAppearance, OrganizationWidgetAppearanceView } from './organization-widget-appearance.js';
+import type { ConfigureOrganizationWidgetAppearance, ConfigureOrganizationWidgetAppearanceError, OrganizationWidgetAppearanceView } from './organization-widget-appearance.js';
+import type { WidgetAppearanceSettings } from './ports/widget-appearance-settings.js';
 
 export interface ChangeOrganizationWidgetLogoCommand {
   readonly actor: ActorRef;
@@ -43,14 +45,15 @@ export class ChangeOrganizationWidgetLogo {
  */
 export class GetOrganizationWidgetLogo {
   constructor(
-    private readonly appearance: GetOrganizationWidgetAppearance,
+    private readonly settings: Pick<WidgetAppearanceSettings, 'widgetAppearance'>,
     private readonly store: WidgetLogoChangeDeps['store'],
   ) {}
 
   async execute(query: { readonly actor: ActorRef; readonly theme: WidgetPalette }): Promise<Result<WidgetLogoImage, InsufficientRoleError | WidgetLogoNotFoundError>> {
-    const view = await this.appearance.execute(query);
-    if (view.isErr()) return view;
-    const ref = view.unwrap().resolved.logo[query.theme];
+    const { actor } = query;
+    if (actor.type !== 'AGENT' || !isTenantAdmin(actor)) return Err(new InsufficientRoleError('TENANT_ADMIN'));
+    const organization = (await this.settings.widgetAppearance())?.options ?? {};
+    const ref = resolveWidgetAppearance({ product: {}, organization }).logo[query.theme];
     if (ref === null) return Err(new WidgetLogoNotFoundError());
     const logo = await this.store.open(query.actor.tenantId, ref);
     return logo.isSome() ? Ok(logo.unwrap()) : Err(new WidgetLogoNotFoundError());

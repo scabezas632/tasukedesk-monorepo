@@ -101,7 +101,7 @@ describe('the color field', () => {
   describe('the contrast state', () => {
     it.each([
       ['pass', 'Cumple 4,5:1', 'check'],
-      ['fail', '1,6:1, necesita 3:1', 'triangle-alert'],
+      ['warn', '1,6:1, se recomienda 3:1', 'triangle-alert'],
     ] as const)('says %s with its words and a mark, tied to the field', (kind, words, mark) => {
       const wrapper = mount(UiColorField, { props: { ...base, state: { kind, text: words } } });
       const state = wrapper.get('[data-part="state"]');
@@ -110,6 +110,13 @@ describe('the color field', () => {
       expect(state.get('[data-part="state-mark"]').attributes('data-mark')).toBe(mark);
       expect(state.get('[data-part="state-mark"]').attributes('aria-hidden')).toBe('true'); // the words say it; the mark backs them
       expect(describedBy(wrapper)).toContain(state.attributes('id'));
+    });
+
+    it('says a colour below the recommended contrast as a warning, never as an invalid field (ADR-0119)', () => {
+      const wrapper = mount(UiColorField, { props: { ...base, state: { kind: 'warn', text: '1,6:1, se recomienda 3:1' } } });
+      expect(wrapper.get('[data-part="state"]').classes()).toContain('color-field__state--warn');
+      expect(wrapper.get('input[data-part="color-text"]').attributes('aria-invalid')).toBeUndefined();
+      expect(wrapper.find('[data-part="error"]').exists()).toBe(false);
     });
 
     it('takes a line of the caller in its slot instead', () => {

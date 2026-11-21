@@ -93,4 +93,25 @@ test.describe('the wide view of a ticket (ADR-0068)', () => {
     await expect(expand(page)).toHaveCount(0);
     await expect(detail(page)).not.toHaveClass(/\bdetail--wide\b/);
   });
+
+  // The work area tucks under the rail with a rounded top-leading corner; a ticket that is the work area itself keeps that corner, as the inbox does.
+  for (const { name, width, query } of [
+    { name: 'in place of the list', width: 1100, query: '' },
+    { name: 'widened', width: 1440, query: '?full=1' },
+  ]) {
+    test(`keeps the rounded corner of the work area ${name}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const world = await seedWorkspace();
+      const ticket = await world.openTicket({ body: 'No puedo entrar al panel', subject: 'Sin acceso' });
+      await signIn(page, world.agent);
+      await page.goto(`/inbox/${ticket.id}${query}`);
+      await expect(detail(page).locator('[data-part="number"]')).toHaveText(ticket.number);
+
+      const corner = (locator: Locator): Promise<string> => locator.evaluate((element) => getComputedStyle(element).borderStartStartRadius);
+      const workCorner = await corner(page.locator('.shell__main'));
+      expect(workCorner).toBe('20px');
+      expect(await corner(detail(page))).toBe(workCorner);
+      expect(await corner(detail(page).locator('[data-part="bar"]'))).toBe(workCorner);
+    });
+  }
 });

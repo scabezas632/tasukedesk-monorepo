@@ -1,8 +1,8 @@
 import type { IdentityRequest } from './product-config';
 import type { ConfigureReplySettingsRequest, ConfigureSatisfactionSurveyRequest, UpdateTimeInStatusReportSettingsRequest } from '@tasuke/sdk';
 import type { ProviderRequest } from './identity-providers';
-import type { AddCustomFieldRequest, ChangeCustomFieldRequest, MailboxMode, RemoveAgentAvatarRequestReason, SetTopicFieldRuleRequestRule, StatusCategory, TagColor, WidgetAppearanceBreaksProductsProblemProductsItem, WidgetContrastViolation } from '@tasuke/sdk';
-import { problemCode, problemContrastBreaks, problemContrastViolations, problemDependentFieldId, problemField, problemReason } from './problem';
+import type { AddCustomFieldRequest, ChangeCustomFieldRequest, MailboxMode, RemoveAgentAvatarRequestReason, SetTopicFieldRuleRequestRule, StatusCategory, TagColor } from '@tasuke/sdk';
+import { problemCode, problemDependentFieldId, problemField, problemReason } from './problem';
 
 /** Everything a product administrator can change on the configuration screens. Each one is a request to the BFF and a sentence that says it worked. */
 export type ConfigAction =
@@ -276,8 +276,8 @@ function identityBody(action: IdentityRequest): Record<string, unknown> {
 }
 
 /**
- * A refusal's code, its fixed `reason` when the API names one (why a signature was refused, ADR-0087 §5), and the contrast refusals of a widget appearance
- * (ADR-0107 §20, §22): the `violations` of the saved level, or the `products` an organization change would break.
+ * A refusal's code, its fixed `reason` when the API names one (why a signature was refused, ADR-0087 §5), and what a refused custom field is about (ADR-0118
+ * §2, §5).
  */
 export type ConfigOutcome =
   | { readonly ok: true }
@@ -289,8 +289,6 @@ export type ConfigOutcome =
       readonly field?: string;
       /** ADR-0118 §5: the field whose condition a field controls, when that keeps it from being archived (`CUSTOM_FIELD_CONTROLS_OTHERS`). */
       readonly dependentFieldId?: string;
-      readonly violations?: readonly WidgetContrastViolation[];
-      readonly products?: readonly WidgetAppearanceBreaksProductsProblemProductsItem[];
     };
 
 export interface ConfigDeps {
@@ -311,8 +309,6 @@ export async function runConfigAction(action: ConfigAction, { api, refresh, noti
     await api(request.url, request.body === undefined ? { method: request.method } : { method: request.method, body: request.body });
   } catch (error) {
     const reason = problemReason(error);
-    const violations = problemContrastViolations(error);
-    const products = problemContrastBreaks(error);
     const code = problemCode(error);
     const field = code === 'INVALID_CUSTOM_FIELD_DATA' ? problemField(error) : undefined;
     const dependentFieldId = problemDependentFieldId(error);
@@ -322,8 +318,6 @@ export async function runConfigAction(action: ConfigAction, { api, refresh, noti
       ...(reason === undefined ? {} : { reason }),
       ...(field === undefined ? {} : { field }),
       ...(dependentFieldId === undefined ? {} : { dependentFieldId }),
-      ...(violations === undefined ? {} : { violations }),
-      ...(products === undefined ? {} : { products }),
     };
   }
   try {

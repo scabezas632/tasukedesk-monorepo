@@ -2,7 +2,7 @@ import { S3Client } from '@aws-sdk/client-s3';
 import type { Provider } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { ChangeOrganizationWidgetLogo, GetOrganizationWidgetLogo } from '../../../installation/application/organization-widget-appearance-logo.js';
-import { ConfigureOrganizationWidgetAppearance, GetOrganizationWidgetAppearance } from '../../../installation/application/organization-widget-appearance.js';
+import { ConfigureOrganizationWidgetAppearance } from '../../../installation/application/organization-widget-appearance.js';
 import type { ProductWidgetAppearances } from '../../../installation/application/ports/product-widget-appearances.js';
 import type { WidgetAppearanceSettings } from '../../../installation/application/ports/widget-appearance-settings.js';
 import { WIDGET_APPEARANCE_SETTINGS } from '../../../installation/installation.tokens.js';
@@ -99,8 +99,8 @@ export const WIDGET_LOGO_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: GetOrganizationWidgetLogo,
-    useFactory: (appearance: GetOrganizationWidgetAppearance, store: WidgetLogoStore) => new GetOrganizationWidgetLogo(appearance, store),
-    inject: [GetOrganizationWidgetAppearance, WIDGET_LOGO_STORE],
+    useFactory: (settings: WidgetAppearanceSettings, store: WidgetLogoStore) => new GetOrganizationWidgetLogo(settings, store),
+    inject: [WIDGET_APPEARANCE_SETTINGS, WIDGET_LOGO_STORE],
   },
 ];
 

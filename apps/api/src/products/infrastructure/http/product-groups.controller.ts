@@ -15,7 +15,6 @@ import {
   renameProductGroupRequestSchema,
   reorderProductGroupAliasesRequestSchema,
   validationProblemDetailsSchema,
-  widgetAppearanceContrastProblemSchema,
   widgetAppearanceOptionsSchema,
 } from '@tasuke/contracts';
 import type {
@@ -260,14 +259,14 @@ export class ProductGroupsController {
   }
 
   /**
-   * ADR-0116 §5 with ADR-0107 §20, §22: the TENANT_ADMIN replaces the group's own widget options. A pair below its contrast once resolved over the organization is 422
-   * `WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT` with the `violations`, and nothing is saved. A `logo` in the body is ignored and the stored ones kept.
+   * ADR-0116 §5 with ADR-0107 §20, §22 and ADR-0119: the TENANT_ADMIN replaces the group's own widget options. The pairs below their contrast once resolved over the
+   * organization come back in `contrastWarnings`, and the options are saved anyway. A `logo` in the body is ignored and the stored ones kept.
    */
   @Put(':groupId/widget-appearance')
   @UseGuards(AgentAuthGuard)
   @ApiOk(productGroupWidgetAppearanceSchema, { description: 'The widget appearance of the group as it is now' })
   @ApiProblems(401, 403, 404, 409, 500)
-  @ApiResponse({ status: 422, description: 'Unprocessable Content', standardSchema: z.union([validationProblemDetailsSchema, widgetAppearanceContrastProblemSchema]) })
+  @ApiResponse({ status: 422, description: 'Unprocessable Content', standardSchema: validationProblemDetailsSchema })
   async configureWidgetAppearance(
     @Param({ schema: groupPath }) path: GroupPath,
     @Body({ schema: widgetAppearanceOptionsSchema }) body: WidgetAppearanceOptions,

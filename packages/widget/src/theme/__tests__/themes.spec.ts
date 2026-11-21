@@ -69,7 +69,12 @@ function palette(block: string, fixedFrom: string) {
     ground: neutral('--_ground'),
     // ADR-0107 point 3: the tint of the one status that asks something of the customer, the accent mixed into the surface.
     statusTint: mix(accent, surface, share(value(base, '--_status-tint'), '--_accent', '--_surface')),
+    // The customer's own message cards in the history: the accent mixed into the surface, a step stronger than the status tint; their muted text is mixed over it.
+    customerTint: mix(accent, surface, share(value(base, '--_customer-tint'), '--_accent', '--_surface')),
     // ADR-0107 point 2: with no --tasuke-header-* the header is the accent with its ink.
+    get customerMuted(): Rgb {
+      return mix(ink, this.customerTint, share(value(base, '--_customer-muted'), '--_ink', '--_customer-tint'));
+    },
     headerBg: accent,
     headerInk: accentInk,
     headerHover: mix(accentInk, accent, share(value(base, '--_header-hover'), '--_header-ink', '--_header-bg')),
@@ -89,6 +94,9 @@ const PAIRS: ReadonlyArray<readonly [keyof Palette, keyof Palette, string, numbe
   ['ink', 'hover', 'text on a hovered row', TEXT],
   ['ink', 'ground', 'text on the ground of the panel', TEXT],
   ['ink', 'statusTint', 'the status that waits for the customer', TEXT],
+  ['ink', 'customerTint', "the customer's message card", TEXT],
+  ['customerMuted', 'customerTint', "the date on the customer's message card", TEXT],
+  ['accent', 'customerTint', "a link on the customer's message card", TEXT],
   ['accent', 'surface', 'a link', TEXT],
   ['accent', 'ground', 'a link on the ground of the panel', TEXT],
   ['accent', 'hover', 'a link on a hovered row', TEXT],

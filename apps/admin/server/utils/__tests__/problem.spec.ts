@@ -59,18 +59,12 @@ describe('problemOf', () => {
   });
 });
 
-describe('problemOf with extension members (ADR-0107 §20, §22)', () => {
-  const violation = { theme: 'light', pair: 'edge/surface', ratio: 1.6, required: 3, field: 'colors.light.edge', suggestion: '#8d95a8' };
+describe('problemOf with extension members', () => {
+  const openDependencies = [{ ticketId: 't-1', number: 'IBU-1042', productId: 'p-1' }];
 
-  it('forwards the contrast violations of a widget appearance', () => {
-    const problem = problemOf(apiError({ status: 422, code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', members: { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [violation] } }));
-    expect(problem?.data).toEqual({ code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [violation] });
-  });
-
-  it('forwards the products an organization change would break', () => {
-    const products = [{ productId: 'p-1', productName: 'Billing', violations: [violation] }];
-    const problem = problemOf(apiError({ status: 422, code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', members: { products } }));
-    expect(problem?.data).toMatchObject({ code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products });
+  it('forwards the extension members of a refusal as they are', () => {
+    const problem = problemOf(apiError({ status: 409, code: 'TICKET_HAS_OPEN_DEPENDENCIES', members: { code: 'TICKET_HAS_OPEN_DEPENDENCIES', openDependencies } }));
+    expect(problem?.data).toEqual({ code: 'TICKET_HAS_OPEN_DEPENDENCIES', openDependencies });
   });
 
   it('never lets a member override what the SDK already parsed', () => {

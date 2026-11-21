@@ -412,7 +412,7 @@ const widgetColors = z
 /**
  * ADR-0107 §17, §22: one level's own widget options, as the API takes them for a product or the organization; an option left out inherits (a product's from the
  * organization, the organization's from the Tasuke defaults; `null` is not "inherit": refused).
- * No `logo`: the logos change only through their own routes. Whether the colours keep their contrast is the API's to judge (§20).
+ * No `logo`: the logos change only through their own routes. The contrast of the colours is the API's to measure, as warnings that never refuse (ADR-0119).
  */
 export const widgetAppearanceBody = z
   .object({

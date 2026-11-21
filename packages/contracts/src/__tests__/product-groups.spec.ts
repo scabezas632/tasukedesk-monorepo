@@ -96,7 +96,9 @@ describe('the product group responses (ADR-0116)', () => {
     expect(productGroupTopicsSchema.safeParse({ items: [{ productId: PRODUCT, topics: null }] }).success).toBe(false);
   });
 
-  it('reads the widget appearance of a group as its options, the organization and the resolved appearance', () => {
+  it('reads the widget appearance of a group as its options, the organization, the resolved appearance and its contrast warnings', () => {
     expect(productGroupWidgetAppearanceSchema.safeParse({ options: {}, organization: {} }).success).toBe(false);
+    expect(productGroupWidgetAppearanceSchema.safeParse({ options: {}, organization: {}, resolved: {} }).success).toBe(false);
+    expect(productGroupWidgetAppearanceSchema.shape.contrastWarnings).toBeDefined();
   });
 });

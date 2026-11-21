@@ -40,11 +40,13 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
   });
 
   // ADR-0107 §17, §22 (R3-002): the options schema is a zod pipe with a transform, so the PUT bodies must be documented by its INPUT side, as the options
-  // object; the 422 says which problems a client reads (the validation one, the contrast violations and, for the organization, the products it would break).
+  // object; the 422 is the validation problem only. ADR-0119: contrast is never a 422 (the two contrast problems are gone); the
+  // views carry it as warnings.
   it.each([
-    ['/v1/products/{productId}/widget-appearance', 'ProductWidgetAppearance', ['ValidationProblemDetails', 'WidgetAppearanceContrastProblem']],
-    ['/v1/installation/widget-appearance', 'OrganizationWidgetAppearance', ['ValidationProblemDetails', 'WidgetAppearanceContrastProblem', 'WidgetAppearanceBreaksProductsProblem']],
-  ])('documents the widget appearance at %s: the options object as the PUT body, the named view, and its contrast problems', async (path, view, problems) => {
+    ['/v1/products/{productId}/widget-appearance', 'ProductWidgetAppearance', ['contrastWarnings']],
+    ['/v1/product-groups/{groupId}/widget-appearance', 'ProductGroupWidgetAppearance', ['contrastWarnings']],
+    ['/v1/installation/widget-appearance', 'OrganizationWidgetAppearance', ['contrastWarnings', 'productContrastWarnings']],
+  ])('documents the widget appearance at %s: the options object as the PUT body, the named view with its contrast warnings, and the validation problem as its 422', async (path, view, warnings) => {
     type Media = Record<string, { schema: { $ref?: string; anyOf?: Array<{ $ref: string }> } }>;
     const document = JSON.parse(await generateOpenApi()) as {
       paths: Record<string, Record<'get' | 'put', { requestBody?: { content: Media }; responses: Record<string, { content?: Media }> }>>;
@@ -57,8 +59,11 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
     expect(Object.keys(options?.properties ?? {}).sort()).toEqual(['colors', 'font', 'logo', 'radius', 'seal', 'tasu', 'theme', 'variant']);
     expect(options?.required ?? []).toEqual([]);
     for (const method of ['get', 'put'] as const) expect(operations?.[method].responses['200']?.content?.['application/json']?.schema).toEqual({ $ref: `#/components/schemas/${view}` });
-    expect(operations?.put.responses['422']?.content?.['application/problem+json']?.schema.anyOf?.map((s) => s.$ref)).toEqual(problems.map((name) => `#/components/schemas/${name}`));
-    expect(Object.keys(document.components.schemas['WidgetAppearanceContrastProblem']?.properties ?? {})).toContain('violations');
+    expect(operations?.put.responses['422']?.content?.['application/problem+json']?.schema).toEqual({ $ref: '#/components/schemas/ValidationProblemDetails' });
+    expect(document.components.schemas[view]?.required).toEqual(expect.arrayContaining(warnings));
+    expect(document.components.schemas['WidgetContrastWarning']).toBeDefined();
+    expect(document.components.schemas['WidgetAppearanceContrastProblem']).toBeUndefined();
+    expect(document.components.schemas['WidgetAppearanceBreaksProductsProblem']).toBeUndefined();
   });
 
   // ADR-0016: inside /v1 the API only grows (oasdiff checks it against the base commit in CI). What the ticket operations promise is pinned here.

@@ -14,7 +14,7 @@ interface CustomerRoute {
   readonly methods: readonly string[];
 }
 
-/** The customer routes of ADR-0044: open a ticket, my tickets, read a ticket, write in it, download its files, the customer topics or a group's aliases, and the widget's appearance. */
+/** The customer routes of ADR-0044: open a ticket, my tickets, read a ticket, write in it, download its files, upload a file, the customer topics or a group's aliases, and the widget's appearance. */
 export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
   { path: /^\/v1\/tickets\/?$/, methods: ['POST'] },
   { path: /^\/v1\/me\/tickets\/?$/, methods: ['GET'] },
@@ -25,6 +25,8 @@ export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
   { path: /^\/v1\/tickets\/[^/]+\/messages\/?$/, methods: ['POST'] },
   // A file of the conversation, downloaded by the widget with the customer's token (ADR-0049 §4) and shown inline when it is an image (ADR-0087 §8).
   { path: /^\/v1\/tickets\/[^/]+\/attachments\/[^/]+\/?$/, methods: ['GET'] },
+  // A file the customer uploads before the message that carries it (ADR-0111 §1).
+  { path: /^\/v1\/me\/attachments\/?$/, methods: ['POST'] },
   // The appearance the widget paints before anyone signs in, by its product-key alone (ADR-0107 §18): public, but only to the product's own origins.
   { path: /^\/v1\/widget\/appearance\/?$/, methods: ['GET'] },
 ];

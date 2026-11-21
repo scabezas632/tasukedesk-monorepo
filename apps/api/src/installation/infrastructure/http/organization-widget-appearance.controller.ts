@@ -3,8 +3,6 @@ import { ApiBody, ApiConsumes, ApiResponse } from '@nestjs/swagger';
 import {
   organizationWidgetAppearanceSchema,
   validationProblemDetailsSchema,
-  widgetAppearanceBreaksProductsProblemSchema,
-  widgetAppearanceContrastProblemSchema,
   widgetAppearanceOptionsSchema,
 } from '@tasuke/contracts';
 import type { OrganizationWidgetAppearance, WidgetAppearanceOptions } from '@tasuke/contracts';
@@ -52,8 +50,9 @@ export class OrganizationWidgetAppearanceController {
   }
 
   /**
-   * Replaces the organization's options. The organization alone must reach every contrast (422 `WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT`, `violations`), and so
-   * must every product with its own options over the new ones (422 `WIDGET_APPEARANCE_BREAKS_PRODUCTS`, `products`); otherwise nothing is saved. Audited. The
+   * Replaces the organization's options (ADR-0119: contrast is a recommendation). The pairs of the organization below their contrast come back in
+   * `contrastWarnings`, and every product or group left below its contrast with its own options over the new ones in `productContrastWarnings`; the options are
+   * saved anyway. Audited. The
    * logos are not set here (ADR-0107 §21): a `logo` in the body is ignored and the stored ones are kept; they change through `.../logos/{theme}`.
    */
   @Put()
@@ -63,7 +62,7 @@ export class OrganizationWidgetAppearanceController {
   @ApiResponse({
     status: 422,
     description: 'Unprocessable Content',
-    standardSchema: z.union([validationProblemDetailsSchema, widgetAppearanceContrastProblemSchema, widgetAppearanceBreaksProductsProblemSchema]),
+    standardSchema: validationProblemDetailsSchema,
   })
   async configure(@Body({ schema: widgetAppearanceOptionsSchema }) body: WidgetAppearanceOptions, @CurrentActor() actor: AgentActorRef): Promise<OrganizationWidgetAppearance> {
     return toWire(orProblem(await this.configureAppearance.execute({ actor, options: body })));

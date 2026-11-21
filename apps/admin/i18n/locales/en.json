@@ -348,8 +348,6 @@
     "INVALID_WIDGET_LOGO_IMAGE": "We could not read that image. Try another PNG, WebP or JPEG file.",
     "WIDGET_LOGO_NOT_FOUND": "That logo is no longer there. Reload the page.",
     "LENGTH_REQUIRED": "The file could not be sent. Try again.",
-    "WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT": "Some colours do not have enough contrast. Fix them or use the colour suggested beside each one.",
-    "WIDGET_APPEARANCE_BREAKS_PRODUCTS": "This change leaves products that inherit these colours without enough contrast. Fix the colour or customize those products first.",
     "TICKET_NOT_MOVABLE": "This ticket cannot be moved to another product now.",
     "TICKET_MOVE_NOT_ALLOWED": "Only the help desk that owns the ticket can move it to another product.",
     "TOPIC_HAS_TICKETS": "Some tickets have that topic: it cannot be deleted. Archive it to stop offering it.",
@@ -3358,17 +3356,19 @@
         },
         "pass": "Meets the contrast",
         "pending": "Checked on save.",
-        "fail": "{ratio}:1, needs {required}:1",
-        "refused": "Not enough contrast: {pairs}.",
+        "fail": "{ratio}:1, {required}:1 recommended.",
+        "warning": "Below the recommended contrast: {pairs}.",
+        "warnings": "Some colours are below the recommended contrast, so the widget may be hard to read. They are saved anyway; the suggested colour is beside each one.",
         "pair": {
           "ink/surface": "the ink on the surface",
           "accentInk/accent": "the ink on the accent",
           "accent/surface": "the accent on the surface",
           "headerInk/headerBackground": "the header ink on its background",
           "ink/statusTint": "the ink on the status tint",
+          "ink/customerTint": "the text on the customer's messages",
           "edge/surface": "the edge on the surface"
         },
-        "recheck": "Saving checks every pair again: the accent also paints the header and the status tint."
+        "recheck": "Saving checks every pair again: the accent also paints the header, the status tint and the customer's messages."
       },
       "shape": {
         "title": "Shape and type",
@@ -3445,7 +3445,8 @@
       "title": "Widget appearance",
       "description": "The appearance every product inherits. Each product can customize its own in Channels › Widget.",
       "previewName": "Your product",
-      "breaks": {
+      "productWarnings": {
+        "text": "These products inherit this appearance and are below the recommended contrast. It was saved anyway; check their colours on their Widget page:",
         "pair": "{pair} in the {theme} theme"
       }
     },
@@ -4479,7 +4480,7 @@
       "maxReached": "With the maximum chosen",
       "linkForm": "A link in a button’s shape: a full navigation",
       "passes": "Meets contrast",
-      "withSuggestion": "No contrast, with a suggestion",
+      "withSuggestion": "Below the recommended contrast, with a suggestion",
       "switchOn": "On",
       "switchOff": "Off"
     },
@@ -4520,7 +4521,7 @@
       "hint": "The color of the widget's buttons and links.",
       "edgeLabel": "Edge",
       "pass": "Meets 4.5:1",
-      "fail": "1.6:1, needs 3:1",
+      "warn": "1.6:1, 3:1 recommended.",
       "error": "The edge does not stand out from the surface."
     },
     "switch": {

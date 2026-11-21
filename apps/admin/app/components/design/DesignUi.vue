@@ -191,7 +191,7 @@ const cycle = (): void => {
       <DesignSpecimen :caption="t('design.caption.withSuggestion')"><UiColorField
         v-model="colors.failing"
         :label="t('design.colorField.edgeLabel')"
-        :state="colors.failing === '#8d95a8' ? { kind: 'pass', text: t('design.colorField.pass') } : { kind: 'fail', text: t('design.colorField.fail') }"
+        :state="colors.failing === '#8d95a8' ? { kind: 'pass', text: t('design.colorField.pass') } : { kind: 'warn', text: t('design.colorField.warn') }"
         :suggestion="colors.failing === '#8d95a8' ? undefined : '#8d95a8'"
       /></DesignSpecimen>
       <DesignSpecimen :caption="t('design.caption.withError')"><UiColorField

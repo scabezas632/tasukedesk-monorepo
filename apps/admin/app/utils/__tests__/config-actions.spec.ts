@@ -220,16 +220,11 @@ describe('running an action', () => {
     });
   });
 
-  it('reports the contrast violations of a refused widget appearance with its code', async () => {
+  it('reports a refusal by its code only, never a contrast member beside it: a widget appearance is never refused for contrast (ADR-0119)', async () => {
     const violation = { theme: 'light', pair: 'edge/surface', ratio: 1.6, required: 3, field: 'colors.light.edge', suggestion: '#8d95a8' };
-    const api = vi.fn().mockRejectedValue(Object.assign(new Error('x'), { statusCode: 422, data: { data: { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [violation] } } }));
-    expect(await runConfigAction({ kind: 'topic.archive', topicId: 'tp' }, { api, refresh: vi.fn(), notify: vi.fn() })).toEqual({ ok: false, code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations: [violation] });
-  });
-
-  it('reports the products a refused organization appearance would break with its code', async () => {
-    const products = [{ productId: 'p-1', productName: 'Billing', violations: [{ theme: 'light', pair: 'edge/surface', ratio: 1.6, required: 3, field: 'colors.light.edge', suggestion: '#8d95a8' }] }];
-    const api = vi.fn().mockRejectedValue(Object.assign(new Error('x'), { statusCode: 422, data: { data: { code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products } } }));
-    expect(await runConfigAction({ kind: 'topic.archive', topicId: 'tp' }, { api, refresh: vi.fn(), notify: vi.fn() })).toEqual({ ok: false, code: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS', products });
+    const products = [{ productId: 'p-1', productName: 'Billing', violations: [violation] }];
+    const api = vi.fn().mockRejectedValue(Object.assign(new Error('x'), { statusCode: 422, data: { data: { code: 'VALIDATION_FAILED', violations: [violation], products } } }));
+    expect(await runConfigAction({ kind: 'topic.archive', topicId: 'tp' }, { api, refresh: vi.fn(), notify: vi.fn() })).toEqual({ ok: false, code: 'VALIDATION_FAILED' });
   });
 
   it('still reports success when the write went through and the new reading failed: the change is not lost', async () => {

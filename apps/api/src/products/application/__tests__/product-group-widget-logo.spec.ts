@@ -6,7 +6,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { GHOST_ID, ProductGroupWorld, TENANT_ADMIN, productAdminOf } from '../../../../test/support/product-group-world.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { parseWidgetAppearance, WidgetLogoRef } from '../../../shared/kernel/widget-appearance.js';
-import { ProductAdministrationNotAllowedError, WidgetAppearanceContrastInsufficientError, WidgetLogoDimensionsTooLargeError, WidgetLogoNotFoundError } from '../../domain/product.errors.js';
+import { ProductAdministrationNotAllowedError, WidgetLogoDimensionsTooLargeError, WidgetLogoNotFoundError } from '../../domain/product.errors.js';
 import { ProductGroupNotFoundError } from '../../domain/product-group.errors.js';
 import { ConfigureProductGroupWidgetAppearance, GetProductGroupWidgetAppearance } from '../product-group-widget-appearance.js';
 import { ChangeProductGroupWidgetLogo, GetProductGroupWidgetLogo } from '../product-group-widget-logo.js';
@@ -63,13 +63,18 @@ describe('the logos of a product group\'s widget (ADR-0116 §5, ADR-0107 §21): 
     expect(store.keys()).toEqual([]);
   });
 
-  it('refuses an upload the normalizer refuses, and deletes the new bytes when the save is refused', async () => {
+  it('refuses an upload the normalizer refuses, storing and saving nothing', async () => {
     normalizer.refusal = new WidgetLogoDimensionsTooLargeError();
     expectErr(await upload(PNG), WidgetLogoDimensionsTooLargeError);
-    normalizer.refusal = undefined;
-    world.organization.options = expectOk(parseWidgetAppearance({ colors: { light: { ink: '#ffff00' } } }));
-    expectErr(await upload(PNG), WidgetAppearanceContrastInsufficientError);
     expect([store.keys(), world.groupEvents(), world.revision.bumps]).toEqual([[], [], 0]);
+  });
+
+  it('saves the logo even when a resolved pair is below its contrast, answering the warnings (ADR-0119)', async () => {
+    world.organization.options = expectOk(parseWidgetAppearance({ colors: { light: { ink: '#ffff00' } } }));
+    const view = expectOk(await upload(PNG));
+    expect(view.options.logo?.light).toBeDefined();
+    expect(view.contrastWarnings.map((v) => [v.theme, v.pair])).toContainEqual(['light', 'ink/surface']);
+    expect(store.keys()).toHaveLength(1);
   });
 
   it('refuses anyone but the TENANT_ADMIN and answers not found for an unknown group, before decoding anything', async () => {

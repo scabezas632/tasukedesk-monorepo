@@ -1,35 +1,42 @@
 import type {
   OrganizationWidgetAppearance,
+  ProductContrastWarnings,
   ProductWidgetAppearance,
   ResolvedWidgetAppearance,
-  WidgetAppearanceBreaksProductsProblemProductsItem,
   WidgetAppearanceLevel,
   WidgetAppearanceOptions,
   WidgetColorRole,
-  WidgetContrastViolation,
+  WidgetContrastWarning,
   WidgetFont,
   WidgetPalette,
   WidgetTheme,
   WidgetVariant,
 } from '@tasuke/sdk';
 import { MAX_WIDGET_RADIUS, MIN_WIDGET_RADIUS, WIDGET_COLOR_ROLES, WIDGET_PALETTES, resolveWidgetAppearance } from '@tasuke/sdk';
-import { problemCode, problemContrastBreaks, problemContrastViolations, problemFieldErrors } from './problem';
+import { problemCode, problemFieldErrors } from './problem';
 import type { ProblemFieldError } from './problem';
 
 /**
- * The state of the product «Widget» page and of the organization's «Apariencia del widget» (ADR-0107 §17, §20, §22): a draft of one level's own options, whether
- * each one is inherited or custom, the preview of the draft and the refusals of a save mapped to their fields. No UI here. The API stays the authority: it
- * resolves, validates and checks the contrast on save.
+ * The state of the product «Widget» page and of the organization's «Apariencia del widget» (ADR-0107 §17, §20, §22, ADR-0119): a draft of one level's own
+ * options, whether each one is inherited or custom, the preview of the draft, the contrast warnings of the saved view and the refusals of a save mapped to their
+ * fields. No UI here. The API stays the authority: it resolves, validates and measures the contrast; a pair below its contrast is a warning, never a refusal.
  */
 
 /**
- * A view as the page state reads it: one level's own options, the level above it and the result. The product's view is the API's as it is; the organization's
- * has no level above it but the Tasuke defaults (`organizationWidgetView`).
+ * A view as the page state reads it: one level's own options, the level above it, the result and the pairs of that result below their contrast. The product's
+ * view is the API's as it is; the organization's has no level above it but the Tasuke defaults, and lists the products that inherit it below their contrast
+ * (`organizationWidgetView`).
  */
-export type WidgetAppearanceView = ProductWidgetAppearance;
+export type WidgetAppearanceView = ProductWidgetAppearance & { readonly productContrastWarnings?: readonly ProductContrastWarnings[] };
 
-/** The organization's view (`{ options, resolved }`) as the page state reads it: nothing above it, so every option it leaves out is the Tasuke default. */
-export const organizationWidgetView = (view: OrganizationWidgetAppearance): WidgetAppearanceView => ({ options: view.options, organization: {}, resolved: view.resolved });
+/** The organization's view as the page state reads it: nothing above it, so every option it leaves out is the Tasuke default. */
+export const organizationWidgetView = (view: OrganizationWidgetAppearance): WidgetAppearanceView => ({
+  options: view.options,
+  organization: {},
+  resolved: view.resolved,
+  contrastWarnings: view.contrastWarnings,
+  productContrastWarnings: view.productContrastWarnings,
+});
 
 /**
  * «Reintentar» on a widget appearance page reads the workspace and the view again, each on its own: one failing never stops the other. It never rejects; it
@@ -64,7 +71,7 @@ export function latestWidgetRetry(workspace: () => Promise<unknown>, view: () =>
   };
 }
 
-/** A colour of one theme, keyed as the contrast violations name it (`colors.light.accent`). */
+/** A colour of one theme, keyed as the contrast warnings name it (`colors.light.accent`). */
 export type WidgetColorKey = `colors.${WidgetPalette}.${WidgetColorRole}`;
 export const WIDGET_SCALAR_KEYS = ['theme', 'variant', 'font', 'radius', 'tasu', 'seal'] as const;
 export type WidgetScalarKey = (typeof WIDGET_SCALAR_KEYS)[number];
@@ -237,14 +244,82 @@ export function saveBodyOf(draft: WidgetAppearanceDraft): WidgetSaveBody {
   return Object.keys(errors).length === 0 ? { ok: true, body: levelOf(draft) } : { ok: false, errors };
 }
 
+const record = (value: unknown): Record<string, unknown> | undefined => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined);
+const CONTRAST_FIELD = /^colors\.(light|dark)\.[a-zA-Z]+$/;
+const SUGGESTION = /^#[0-9a-f]{6}$/;
+
 /**
- * What a refused save says about one option. `contrast`: the pairs it breaks and the API's closest passing colour (the first violation's). Applying an accent
- * suggestion fixes that pair only (the accent also paints the header and the status tint), so another pair may fail on the next save: the API re-checks every
- * pair then and stays authoritative. `invalid`: the shape the API refused (`VALIDATION_FAILED`), with its issue code.
+ * Only a warning whose field is a colour of its own theme and whose suggestion is `#rrggbb`: the panel paints the suggestion beside that field and writes it on
+ * «Usar», so nothing else is ever taken for one. A field of a role the page does not know is kept, and said without a field (`unplaced`).
  */
-export type WidgetFieldProblem =
-  | { readonly kind: 'contrast'; readonly violations: readonly WidgetContrastViolation[]; readonly suggestion: string }
-  | { readonly kind: 'invalid'; readonly code?: string };
+const isWarning = (value: unknown): value is WidgetContrastWarning => {
+  const entry = record(value);
+  return (
+    (entry?.theme === 'light' || entry?.theme === 'dark') &&
+    typeof entry.pair === 'string' &&
+    typeof entry.ratio === 'number' &&
+    typeof entry.required === 'number' &&
+    typeof entry.field === 'string' &&
+    CONTRAST_FIELD.exec(entry.field)?.[1] === entry.theme &&
+    typeof entry.suggestion === 'string' &&
+    SUGGESTION.test(entry.suggestion)
+  );
+};
+/** The warnings of a list that can be read, item by item (one of a newer API, or malformed, is left out); empty when the value is not a list. */
+const warningsIn = (value: unknown): WidgetContrastWarning[] => (Array.isArray(value) ? value.filter(isWarning) : []);
+
+/** What the saved view says about one colour below its contrast (ADR-0119): the pairs it misses and the API's closest passing colour (the first warning's). */
+export interface WidgetContrastAdvice {
+  readonly warnings: readonly WidgetContrastWarning[];
+  readonly suggestion: string;
+}
+
+export interface WidgetContrastAdvices {
+  readonly fields: Partial<Record<WidgetColorKey, WidgetContrastAdvice>>;
+  /** Whether a warning named a colour no option of the page shows: the page then still says that some colour misses its contrast. */
+  readonly unplaced: boolean;
+}
+
+const COLOR_KEYS: ReadonlySet<string> = new Set(WIDGET_COLOR_KEYS);
+const isColorOptionKey = (value: string): value is WidgetColorKey => COLOR_KEYS.has(value);
+
+/**
+ * The contrast warnings of a view, each put on the colour it names. Applying an accent suggestion fixes that pair only (the accent also paints the header and the
+ * tints), so another pair may miss its contrast after the next save: the API measures every pair then. Never a reason not to save.
+ */
+export function widgetContrastAdvice(view: WidgetAppearanceView): WidgetContrastAdvices {
+  const fields: Partial<Record<WidgetColorKey, WidgetContrastAdvice>> = {};
+  let unplaced = false;
+  for (const warning of warningsIn(view.contrastWarnings)) {
+    if (!isColorOptionKey(warning.field)) {
+      unplaced = true;
+      continue;
+    }
+    const current = fields[warning.field];
+    fields[warning.field] = current === undefined ? { warnings: [warning], suggestion: warning.suggestion } : { ...current, warnings: [...current.warnings, warning] };
+  }
+  return { fields, unplaced };
+}
+
+/**
+ * The products and groups that inherit the organization's view below their contrast, each named in full with the warnings that can be read (it may end with
+ * none, and it is still listed). A product without its id, name or list is left out. Empty for a product's view.
+ */
+export function widgetProductWarnings(view: WidgetAppearanceView): ProductContrastWarnings[] {
+  const listed: unknown = view.productContrastWarnings;
+  return (Array.isArray(listed) ? listed : []).flatMap((value: unknown) => {
+    const entry = record(value);
+    return typeof entry?.productId === 'string' && typeof entry.productName === 'string' && Array.isArray(entry.contrastWarnings)
+      ? [{ productId: entry.productId, productName: entry.productName, contrastWarnings: warningsIn(entry.contrastWarnings) }]
+      : [];
+  });
+}
+
+/** What a refused save says about one option: the shape the API refused (`VALIDATION_FAILED`), with its issue code. Contrast never refuses a save (ADR-0119). */
+export interface WidgetFieldProblem {
+  readonly kind: 'invalid';
+  readonly code?: string;
+}
 
 export interface WidgetFieldProblems {
   readonly fields: Partial<Record<WidgetOptionKey, WidgetFieldProblem>>;
@@ -261,18 +336,10 @@ const keyOfPointer = (pointer: string): WidgetOptionKey | undefined => {
   return isOptionKey(key) ? key : undefined;
 };
 
-/** The violations of a 422 `WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT` and the pointers of a `VALIDATION_FAILED`, each put on the option it names. */
-export function widgetFieldProblems({ violations = [], fieldErrors = [] }: { readonly violations?: readonly WidgetContrastViolation[]; readonly fieldErrors?: readonly ProblemFieldError[] }): WidgetFieldProblems {
+/** The pointers of a `VALIDATION_FAILED`, each put on the option it names. */
+export function widgetFieldProblems({ fieldErrors = [] }: { readonly fieldErrors?: readonly ProblemFieldError[] }): WidgetFieldProblems {
   const fields: Partial<Record<WidgetOptionKey, WidgetFieldProblem>> = {};
   let unplaced = false;
-  for (const violation of violations) {
-    if (!isOptionKey(violation.field)) {
-      unplaced = true;
-      continue;
-    }
-    const current = fields[violation.field];
-    fields[violation.field] = current?.kind === 'contrast' ? { ...current, violations: [...current.violations, violation] } : { kind: 'contrast', violations: [violation], suggestion: violation.suggestion };
-  }
   for (const error of fieldErrors) {
     const key = keyOfPointer(error.pointer);
     if (key === undefined) unplaced = true;
@@ -283,22 +350,9 @@ export function widgetFieldProblems({ violations = [], fieldErrors = [] }: { rea
 
 export interface WidgetAppearanceRefusal extends WidgetFieldProblems {
   readonly code: string;
-  /**
-   * The products an organization change would leave without contrast (422 `WIDGET_APPEARANCE_BREAKS_PRODUCTS`), each with its own failing pairs. They are listed,
-   * never put on the organization's fields: a pair fails over the product's own colours, not the organization's.
-   */
-  readonly products?: readonly WidgetAppearanceBreaksProductsProblemProductsItem[];
 }
 
-/**
- * A failed save as the BFF forwarded it: its code and its problems by option. A contrast refusal with no violation the page can place is `unplaced`, since the
- * save was still refused.
- */
+/** A failed save as the BFF forwarded it: its code and its problems by option. */
 export function widgetAppearanceRefusal(error: unknown): WidgetAppearanceRefusal {
-  const code = problemCode(error);
-  const violations = problemContrastViolations(error);
-  const problems = widgetFieldProblems({ ...(violations === undefined ? {} : { violations }), fieldErrors: problemFieldErrors(error) });
-  const unplaced = problems.unplaced || (code === 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT' && Object.keys(problems.fields).length === 0);
-  const products = problemContrastBreaks(error);
-  return { code, ...problems, unplaced, ...(products === undefined ? {} : { products }) };
+  return { code: problemCode(error), ...widgetFieldProblems({ fieldErrors: problemFieldErrors(error) }) };
 }

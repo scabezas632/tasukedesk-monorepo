@@ -20,8 +20,19 @@ import {
   saveBodyOf,
   setOption,
   widgetAppearanceRefusal,
+  widgetContrastAdvice,
+  widgetProductWarnings,
 } from '../../utils/widget-appearance';
-import type { WidgetAppearanceDraft, WidgetAppearanceRefusal, WidgetAppearanceView, WidgetColorKey, WidgetDraftValue, WidgetFieldProblem, WidgetOptionKey } from '../../utils/widget-appearance';
+import type {
+  WidgetAppearanceDraft,
+  WidgetAppearanceRefusal,
+  WidgetAppearanceView,
+  WidgetColorKey,
+  WidgetContrastAdvice,
+  WidgetDraftValue,
+  WidgetFieldProblem,
+  WidgetOptionKey,
+} from '../../utils/widget-appearance';
 import UiButton from '../ui/UiButton.vue';
 import UiColorField from '../ui/UiColorField.vue';
 import UiInput from '../ui/UiInput.vue';
@@ -39,16 +50,16 @@ import WidgetPreview from './WidgetPreview.vue';
 type Theme = WidgetPalette;
 /** The contrast line of a colour field (`UiColorField`'s `state`). */
 interface ContrastLine {
-  readonly kind: 'pass' | 'fail';
+  readonly kind: 'pass' | 'warn';
   readonly text: string;
 }
 /**
  * ADR-0107 §17, §20–§22, the product «Widget» page and the organization's «Apariencia del widget»: one level's own options as a draft over what it inherits,
  * four summary cards, the live preview and «Guardar cambios» in the page header. The draft lives here (`utils/widget-appearance.ts`); the page passes the calls
  * to the BFF, each answering the new view (the organization's read through `organizationWidgetView`, with nothing above it but the Tasuke defaults). A logo goes
- * at once and keeps the draft; a save replaces the level's options and the API checks the contrast of every resolved pair, so its refusals land beside their
- * colours, and a change of the organization that would break a product that inherits it lists those products. The rules stay the API's: nothing here judges a
- * contrast.
+ * at once and keeps the draft; a save replaces the level's options. ADR-0119: a save is never refused for contrast. Every view (read or saved) carries the pairs
+ * below their recommended contrast, which show as warnings beside their colours while those colours keep their saved value, and the organization's view lists the
+ * products that inherit it below their contrast. The rules stay the API's: nothing here measures a contrast.
  */
 const props = defineProps<{
   /** Whose appearance this is (a product, or the organization): a view of another one replaces the draft instead of merging into it. */
@@ -65,9 +76,14 @@ const props = defineProps<{
 }>();
 const { t, te, locale } = useI18n();
 
+/** The themes of a view with a colour below its contrast, light first. */
+const warnedThemes = (view: WidgetAppearanceView): Theme[] => (['light', 'dark'] as const).filter((theme) => Object.keys(widgetContrastAdvice(view).fields).some((key) => key.startsWith(`colors.${theme}.`)));
+/** The tab a view opens on: the first theme with a warning, so it is in sight; light otherwise. */
+const warnedTheme = (view: WidgetAppearanceView): Theme | undefined => warnedThemes(view)[0];
+
 const current = ref(props.view);
 const draft = ref<WidgetAppearanceDraft>(widgetDraftOf(props.view));
-const colorTab = ref<Theme>('light');
+const colorTab = ref<Theme>(warnedTheme(props.view) ?? 'light');
 const saving = ref(false);
 const attempted = ref(false);
 const refusal = ref<WidgetAppearanceRefusal>();
@@ -91,6 +107,7 @@ watch(
     if (keep) return;
     draft.value = widgetDraftOf(view);
     if (subject === previous) return;
+    colorTab.value = warnedTheme(view) ?? 'light';
     attempted.value = false;
     refusal.value = undefined;
     suggested.value = false;
@@ -103,6 +120,10 @@ const stateOf = (key: WidgetOptionKey) => optionState(draft.value, key);
 const sourceOf = (key: WidgetOptionKey) => inheritedSource(current.value, key);
 const valueOf = <K extends WidgetOptionKey>(key: K): WidgetDraftValue<K> => optionValue(draft.value, current.value, key);
 const problemOf = (key: WidgetOptionKey): WidgetFieldProblem | undefined => refusal.value?.fields[key];
+/** The contrast warnings of the saved view, put on their colours; the organization's also lists the products that inherit it below their contrast. */
+const advice = computed(() => widgetContrastAdvice(current.value));
+const productWarnings = computed(() => widgetProductWarnings(current.value));
+const warned = computed(() => advice.value.unplaced || Object.keys(advice.value.fields).length > 0);
 
 function forget(key: WidgetOptionKey): void {
   if (refusal.value?.fields[key] === undefined) return;
@@ -151,32 +172,34 @@ const selectTab = (id: string): void => {
   colorTab.value = id === 'dark' ? 'dark' : 'light';
 };
 const ratio = (value: number): string => new Intl.NumberFormat(locale.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
-function colorError(key: WidgetColorKey): string | undefined {
-  const problem = problemOf(key);
-  if (problem?.kind === 'contrast') return t('config.widget.colors.refused', { pairs: problem.violations.map((violation) => t(`config.widget.colors.pair.${violation.pair}`)).join(', ') });
-  if (problem?.kind === 'invalid' || invalid.value[key] !== undefined) return t('common.colorField.invalid');
-  return undefined;
+const colorError = (key: WidgetColorKey): string | undefined => (problemOf(key) !== undefined || invalid.value[key] !== undefined ? t('common.colorField.invalid') : undefined);
+/** Whether the colour still shows what was saved: the warnings of the saved view are about that value, and a new one is measured on the next save. */
+const asSaved = (role: WidgetColorRole): boolean => preview.value.colors[colorTab.value][role] === current.value.resolved.colors[colorTab.value][role];
+/** The warnings of a colour as saved; none once it changes, since they were measured on the saved value. */
+const adviceOf = (key: WidgetColorKey, role: WidgetColorRole): WidgetContrastAdvice | undefined => (asSaved(role) ? advice.value.fields[key] : undefined);
+/** «No llega al contraste recomendado: …» with the API's figure for the first pair, as one sentence. */
+function warningText(found: WidgetContrastAdvice): string {
+  const pairs = found.warnings.map((warning) => t(`config.widget.colors.pair.${warning.pair}`)).join(', ');
+  const [first] = found.warnings;
+  const figure = first === undefined ? '' : ` ${t('config.widget.colors.fail', { ratio: ratio(first.ratio), required: ratio(first.required) })}`;
+  return `${t('config.widget.colors.warning', { pairs })}${figure}`;
 }
-/** The contrast line: the API's figure for a refused pair, a check for a colour as saved (it passed when saved), and «Se comprueba al guardar» for a new one. */
+const warningOf = (key: WidgetColorKey, role: WidgetColorRole): string | undefined => {
+  const found = adviceOf(key, role);
+  return found === undefined ? undefined : warningText(found);
+};
+/** The contrast line: the warning of a colour as saved below its contrast, a check for one as saved that passes, and «Se comprueba al guardar» for a new one. */
 function colorState(key: WidgetColorKey, role: WidgetColorRole): ContrastLine | 'pending' {
-  const problem = problemOf(key);
-  const first = problem?.kind === 'contrast' ? problem.violations[0] : undefined;
-  if (first !== undefined) return { kind: 'fail', text: t('config.widget.colors.fail', { ratio: ratio(first.ratio), required: ratio(first.required) }) };
-  return preview.value.colors[colorTab.value][role] === current.value.resolved.colors[colorTab.value][role] ? { kind: 'pass', text: t('config.widget.colors.pass') } : 'pending';
+  if (!asSaved(role)) return 'pending';
+  const warning = warningOf(key, role);
+  return warning === undefined ? { kind: 'pass', text: t('config.widget.colors.pass') } : { kind: 'warn', text: warning };
 }
-const suggestionOf = (key: WidgetColorKey): string | undefined => {
-  const problem = problemOf(key);
-  return problem?.kind === 'contrast' ? problem.suggestion : undefined;
-};
-const failText = (key: WidgetColorKey, role: WidgetColorRole): string => {
-  const state = colorState(key, role);
-  return state !== 'pending' && state.kind === 'fail' ? state.text : '';
-};
+const suggestionOf = (key: WidgetColorKey, role: WidgetColorRole): string | undefined => adviceOf(key, role)?.suggestion;
 const colorFieldState = (key: WidgetColorKey, role: WidgetColorRole): ContrastLine | undefined => {
   const state = colorState(key, role);
   return state === 'pending' ? undefined : state;
 };
-const onColorInput = (key: WidgetColorKey, value: string): void => (suggestionOf(key) === value ? useSuggestion(key, value) : set(key, value));
+const onColorInput = (key: WidgetColorKey, role: WidgetColorRole, value: string): void => (suggestionOf(key, role) === value ? useSuggestion(key, value) : set(key, value));
 const THEMES = ['light', 'dark'] as const;
 const SWITCHES = ['tasu', 'seal'] as const;
 
@@ -222,6 +245,9 @@ async function submit(): Promise<void> {
     draft.value = widgetDraftOf(saved);
     attempted.value = false;
     suggested.value = false;
+    // A colour saved below its contrast is saved: its theme opens, unless the open one has a warning too, so the warning is in sight.
+    const themes = warnedThemes(saved);
+    if (themes.length > 0 && !themes.includes(colorTab.value)) colorTab.value = themes[0] ?? colorTab.value;
     pushToast({ kind: 'success', message: t('config.widget.saved') });
   } catch (error) {
     refusal.value = widgetAppearanceRefusal(error);
@@ -233,10 +259,10 @@ async function submit(): Promise<void> {
 }
 const fixFirst = computed(() => Object.keys(invalid.value).length > 0);
 
-/** A product the organization's change would break: its «Widget» page, opened in that product, and its failing pairs in words. */
+/** A product that inherits the organization below its contrast: its «Widget» page, opened in that product, and its pairs in words. */
 const productWidgetPage = (productId: string): string => `/product/widget?product=${encodeURIComponent(productId)}`;
-const brokenPairs = (violations: readonly { readonly theme: string; readonly pair: string }[]): string =>
-  violations.map((violation) => t('config.orgWidget.breaks.pair', { pair: t(`config.widget.colors.pair.${violation.pair}`), theme: t(`config.widget.colors.${violation.theme}`).toLowerCase() })).join('; ');
+const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair: string }[]): string =>
+  warnings.map((warning) => t('config.orgWidget.productWarnings.pair', { pair: t(`config.widget.colors.pair.${warning.pair}`), theme: t(`config.widget.colors.${warning.theme}`).toLowerCase() })).join('; ');
 </script>
 
 <template>
@@ -264,19 +290,6 @@ const brokenPairs = (violations: readonly { readonly theme: string; readonly pai
         data-part="widget-refusal"
       >
         {{ t(problemMessageKey(refusal.code, (key) => te(key))) }}
-        <ul
-          v-if="refusal.products?.length"
-          class="wpanel__broken"
-          data-part="broken-products"
-        >
-          <li
-            v-for="broken in refusal.products"
-            :key="broken.productId"
-            data-part="broken-product"
-          >
-            <NuxtLink :to="productWidgetPage(broken.productId)">{{ broken.productName }}</NuxtLink><template v-if="broken.violations.length > 0">: {{ brokenPairs(broken.violations) }}</template>
-          </li>
-        </ul>
       </UiNotice>
       <UiNotice
         v-else-if="fixFirst"
@@ -284,6 +297,32 @@ const brokenPairs = (violations: readonly { readonly theme: string; readonly pai
         data-part="widget-fix-first"
       >
         {{ t('config.widget.fixFirst') }}
+      </UiNotice>
+      <UiNotice
+        v-if="warned"
+        tone="warning"
+        data-part="widget-contrast-warnings"
+      >
+        {{ t('config.widget.colors.warnings') }}
+      </UiNotice>
+      <UiNotice
+        v-if="productWarnings.length > 0"
+        tone="warning"
+        data-part="product-warnings"
+      >
+        {{ t('config.orgWidget.productWarnings.text') }}
+        <ul
+          class="wpanel__warned"
+          data-part="product-warnings-list"
+        >
+          <li
+            v-for="warnedProduct in productWarnings"
+            :key="warnedProduct.productId"
+            data-part="product-warning"
+          >
+            <NuxtLink :to="productWidgetPage(warnedProduct.productId)">{{ warnedProduct.productName }}</NuxtLink><template v-if="warnedProduct.contrastWarnings.length > 0">: {{ warnedPairs(warnedProduct.contrastWarnings) }}</template>
+          </li>
+        </ul>
       </UiNotice>
 
       <div data-card="brand">
@@ -372,15 +411,22 @@ const brokenPairs = (violations: readonly { readonly theme: string; readonly pai
                   v-if="colorError(colorKey(role))"
                   class="wpanel__error"
                 >
-                  {{ colorError(colorKey(role)) }} {{ failText(colorKey(role), role) }}
+                  {{ colorError(colorKey(role)) }}
                 </p>
-                <div v-if="suggestionOf(colorKey(role))">
+                <p
+                  v-if="warningOf(colorKey(role), role)"
+                  class="wpanel__warning"
+                  data-part="contrast-warning"
+                >
+                  {{ warningOf(colorKey(role), role) }}
+                </p>
+                <div v-if="suggestionOf(colorKey(role), role)">
                   <UiButton
                     variant="secondary"
                     data-part="suggest"
-                    @click="useSuggestion(colorKey(role), suggestionOf(colorKey(role)) ?? '')"
+                    @click="useSuggestion(colorKey(role), suggestionOf(colorKey(role), role) ?? '')"
                   >
-                    {{ t('common.colorField.suggest', { value: suggestionOf(colorKey(role)) }) }}
+                    {{ t('common.colorField.suggest', { value: suggestionOf(colorKey(role), role) }) }}
                   </UiButton>
                 </div>
               </template>
@@ -390,8 +436,8 @@ const brokenPairs = (violations: readonly { readonly theme: string; readonly pai
                 :model-value="valueOf(colorKey(role))"
                 :error="colorError(colorKey(role))"
                 :state="colorFieldState(colorKey(role), role)"
-                :suggestion="suggestionOf(colorKey(role))"
-                @update:model-value="(value) => onColorInput(colorKey(role), value)"
+                :suggestion="suggestionOf(colorKey(role), role)"
+                @update:model-value="(value) => onColorInput(colorKey(role), role, value)"
               >
                 <template
                   v-if="colorState(colorKey(role), role) === 'pending'"
@@ -613,6 +659,16 @@ const brokenPairs = (violations: readonly { readonly theme: string; readonly pai
   border-radius: var(--radius-sm);
 }
 
+/* A colour below its recommended contrast (ADR-0119): the warning ground and edge, never the red of a refusal; the words say it. */
+.wpanel__warning {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-line);
+  border-radius: var(--radius-sm);
+}
+
 .wpanel__font {
   display: block;
   padding: var(--space-2) var(--space-3);
@@ -655,8 +711,8 @@ const brokenPairs = (violations: readonly { readonly theme: string; readonly pai
   max-width: 8rem;
 }
 
-/* The products a change of the organization would break, one per line under the refusal. */
-.wpanel__broken {
+/* The products that inherit the organization below their contrast, one per line under the warning. */
+.wpanel__warned {
   display: grid;
   gap: var(--space-1);
   margin-block-start: var(--space-2);

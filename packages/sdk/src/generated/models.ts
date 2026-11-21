@@ -4655,6 +4655,46 @@ export interface OpenTicketRequest {
   topicId?: string;
 }
 
+/**
+ * @pattern ^colors\.(light|dark)\.(ink|accentInk|accent|headerInk|edge)$
+ */
+export type WidgetContrastField = string;
+
+export type WidgetContrastPair = typeof WidgetContrastPair[keyof typeof WidgetContrastPair];
+
+
+export const WidgetContrastPair = {
+  'ink/surface': 'ink/surface',
+  'accentInk/accent': 'accentInk/accent',
+  'accent/surface': 'accent/surface',
+  'headerInk/headerBackground': 'headerInk/headerBackground',
+  'ink/statusTint': 'ink/statusTint',
+  'ink/customerTint': 'ink/customerTint',
+  'edge/surface': 'edge/surface',
+} as const;
+
+export type WidgetContrastWarningTheme = typeof WidgetContrastWarningTheme[keyof typeof WidgetContrastWarningTheme];
+
+
+export const WidgetContrastWarningTheme = {
+  light: 'light',
+  dark: 'dark',
+} as const;
+
+export interface WidgetContrastWarning {
+  field: WidgetContrastField;
+  pair: WidgetContrastPair;
+  /**
+     * @minimum 1
+     * @maximum 21
+     */
+  ratio: number;
+  required: number;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  suggestion: string;
+  theme: WidgetContrastWarningTheme;
+}
+
 export type WidgetFont = typeof WidgetFont[keyof typeof WidgetFont];
 
 
@@ -4741,6 +4781,13 @@ export interface WidgetAppearanceLevel {
   variant?: WidgetVariant;
 }
 
+export interface ProductContrastWarnings {
+  /** @minItems 1 */
+  contrastWarnings: WidgetContrastWarning[];
+  productId: string;
+  productName: string;
+}
+
 export interface ResolvedWidgetColors {
   /** @pattern ^#[0-9a-f]{6}$ */
   accent: string;
@@ -4792,7 +4839,11 @@ export interface ResolvedWidgetAppearance {
 }
 
 export interface OrganizationWidgetAppearance {
+  /** ADR-0119: the resolved pairs below their contrast, light theme first; empty when every pair passes. Warnings only: the appearance is saved anyway. */
+  contrastWarnings: WidgetContrastWarning[];
   options: WidgetAppearanceLevel;
+  /** The products and groups that inherit from the organization and resolve to pairs below their contrast, in the order the store answers them. */
+  productContrastWarnings: ProductContrastWarnings[];
   resolved: ResolvedWidgetAppearance;
 }
 
@@ -4994,6 +5045,8 @@ export interface ProductGroupTopics {
 }
 
 export interface ProductGroupWidgetAppearance {
+  /** ADR-0119: the resolved pairs below their contrast, light theme first; empty when every pair passes. Warnings only: the appearance is saved anyway. */
+  contrastWarnings: WidgetContrastWarning[];
   options: WidgetAppearanceLevel;
   organization: WidgetAppearanceLevel;
   resolved: ResolvedWidgetAppearance;
@@ -5389,6 +5442,8 @@ export interface ProductUsages {
 }
 
 export interface ProductWidgetAppearance {
+  /** ADR-0119: the resolved pairs below their contrast, light theme first; empty when every pair passes. Warnings only: the appearance is saved anyway. */
+  contrastWarnings: WidgetContrastWarning[];
   options: WidgetAppearanceLevel;
   organization: WidgetAppearanceLevel;
   resolved: ResolvedWidgetAppearance;
@@ -9021,106 +9076,6 @@ export interface ValidationProblemDetails {
   title: string;
   traceId?: string;
   type: string;
-}
-
-export type WidgetAppearanceBreaksProductsProblemCode = typeof WidgetAppearanceBreaksProductsProblemCode[keyof typeof WidgetAppearanceBreaksProductsProblemCode];
-
-
-export const WidgetAppearanceBreaksProductsProblemCode = {
-  WIDGET_APPEARANCE_BREAKS_PRODUCTS: 'WIDGET_APPEARANCE_BREAKS_PRODUCTS',
-} as const;
-
-/**
- * @pattern ^colors\.(light|dark)\.(ink|accentInk|accent|headerInk|edge)$
- */
-export type WidgetContrastField = string;
-
-export type WidgetContrastPair = typeof WidgetContrastPair[keyof typeof WidgetContrastPair];
-
-
-export const WidgetContrastPair = {
-  'ink/surface': 'ink/surface',
-  'accentInk/accent': 'accentInk/accent',
-  'accent/surface': 'accent/surface',
-  'headerInk/headerBackground': 'headerInk/headerBackground',
-  'ink/statusTint': 'ink/statusTint',
-  'edge/surface': 'edge/surface',
-} as const;
-
-export type WidgetContrastViolationTheme = typeof WidgetContrastViolationTheme[keyof typeof WidgetContrastViolationTheme];
-
-
-export const WidgetContrastViolationTheme = {
-  light: 'light',
-  dark: 'dark',
-} as const;
-
-export interface WidgetContrastViolation {
-  field: WidgetContrastField;
-  pair: WidgetContrastPair;
-  /**
-     * @minimum 1
-     * @maximum 21
-     */
-  ratio: number;
-  required: number;
-  /** @pattern ^#[0-9a-f]{6}$ */
-  suggestion: string;
-  theme: WidgetContrastViolationTheme;
-}
-
-export type WidgetAppearanceBreaksProductsProblemProductsItem = {
-  productId: string;
-  productName: string;
-  /** @minItems 1 */
-  violations: WidgetContrastViolation[];
-};
-
-export interface WidgetAppearanceBreaksProductsProblem {
-  code: WidgetAppearanceBreaksProductsProblemCode;
-  detail: string;
-  /** @pattern ^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$ */
-  field?: string;
-  instance: string;
-  /** @minItems 1 */
-  products: WidgetAppearanceBreaksProductsProblemProductsItem[];
-  /** @pattern ^[A-Z][A-Z0-9_]*$ */
-  reason?: string;
-  /**
-     * @minimum 400
-     * @maximum 599
-     */
-  status: number;
-  title: string;
-  traceId?: string;
-  type: string;
-}
-
-export type WidgetAppearanceContrastProblemCode = typeof WidgetAppearanceContrastProblemCode[keyof typeof WidgetAppearanceContrastProblemCode];
-
-
-export const WidgetAppearanceContrastProblemCode = {
-  WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT',
-} as const;
-
-export interface WidgetAppearanceContrastProblem {
-  code: WidgetAppearanceContrastProblemCode;
-  detail: string;
-  /** @pattern ^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$ */
-  field?: string;
-  instance: string;
-  /** @pattern ^[A-Z][A-Z0-9_]*$ */
-  reason?: string;
-  /**
-     * @minimum 400
-     * @maximum 599
-     */
-  status: number;
-  title: string;
-  traceId?: string;
-  type: string;
-  /** @minItems 1 */
-  violations: WidgetContrastViolation[];
 }
 
 export interface WidgetColorOptions {
