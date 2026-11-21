@@ -68,6 +68,25 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     expect(text(described.detail)).toBe(detail);
   });
 
+  // ADR-0118 §3: each field by its label in the catalog (its key when the panel does not know it), with the value before and after.
+  it('tells a change of custom fields by their labels and values: an option by its label, a checkbox as yes or no, an empty side as empty', () => {
+    const labels: Record<string, string> = { f1: 'Obra', f2: 'Plataforma', f3: 'Urgente' };
+    const withLabels: ActivityContext = { ...context, customFieldLabel: (id) => labels[id] };
+    const fact = entry({
+      type: 'CUSTOM_FIELDS_CHANGED',
+      changes: [
+        { fieldId: 'f1', key: 'projectId', from: null, to: { value: 'Las Condes' } },
+        { fieldId: 'f2', key: 'platform', from: { value: 'web', label: 'Web' }, to: { value: 'app', label: 'App móvil' } },
+        { fieldId: 'f3', key: 'urgent', from: { value: true }, to: null },
+        { fieldId: 'f9', key: 'legacy', from: { value: 3 }, to: { value: 4 } },
+      ],
+    });
+    const described = describeFact(fact, withLabels);
+    expect(text(described.summary)).toBe('Samuel cambió campos del ticket: Obra, Plataforma, Urgente, legacy');
+    expect(text(described.detail)).toBe('Obra: vacío → Las Condes; Plataforma: Web → App móvil; Urgente: Sí → vacío; legacy: 3 → 4');
+    expect(text(describeFact(fact, context).summary)).toBe('Samuel cambió campos del ticket: projectId, platform, urgent, legacy');
+  });
+
   it('tells a satisfaction rating by the label of its scale: a thumbs-down is «Mal», never «0» (ADR-0086 §5)', () => {
     const rated = (scale: string, rating: number) =>
       text(describeFact(entry({ type: 'SATISFACTION_RATED', surveyId: 's1', resolutionCycle: 1, rating, scale, reasonTexts: [], comment: null }), context).detail);

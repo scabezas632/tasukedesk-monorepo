@@ -27,6 +27,12 @@ const ticketDependency = z.strictObject({ originTicketId: id, originProductId: i
 /** ADR-0035, MOVE (ADR-0095 §4): a ticket opened by moving another one to this product, and INACTIVE_PRODUCT_REPLY (ADR-0115 §4): a triage ticket opened by
  * an e-mail answering a ticket of an inactive product. */
 const originKind = z.enum(['FOLLOW_UP', 'SPLIT', 'MOVE', 'INACTIVE_PRODUCT_REPLY']);
+/** ADR-0118 §3: a custom field value as a ticket keeps it: a TEXT (one line, up to 500 characters), a NUMBER, a DATE (`YYYY-MM-DD`), a CHECKBOX or a SELECT's option value. */
+export const ticketCustomFieldScalarSchema = z.union([z.string().min(1).max(500), z.number(), z.boolean()]);
+/** A value with the label of its SELECT option when it was saved (an admin's text, up to 60 characters). */
+const customFieldSnapshotValue = z.strictObject({ value: ticketCustomFieldScalarSchema, label: z.string().min(1).max(60).optional() });
+/** One field whose value entered, changed or left a ticket (ADR-0118 §3): by id and key, never by label. */
+export const ticketCustomFieldChangeSchema = z.strictObject({ fieldId: id, key: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/), from: customFieldSnapshotValue.nullable(), to: customFieldSnapshotValue.nullable() });
 /** The two customer clocks of a ticket (ADR-0058 §1): a closed set. */
 const slaClock = z.enum(['FIRST_RESPONSE', 'RESOLUTION']);
 /** The target of a customer clock in business minutes, as the product set it for the ticket's priority: a whole number, never zero. */
@@ -180,6 +186,12 @@ export const ticketingEventSchemas = {
    * panel shows each with its current name. Recorded on a CLOSED or discarded ticket too: tagging is not work.
    */
   'ticketing.ticket-tags-changed': z.strictObject({ ticketId: id, productId: id, added: z.array(id).max(50), removed: z.array(id).max(50) }),
+  /**
+   * ADR-0118 §3: custom field values entered, changed or left the ticket, by an agent, the customer (§10) or a product backend: each field by id and key with its value
+   * before and after (`null`: it had none, or has none now) and a SELECT's label snapshot. The values travel only to the ticket's history: they are text a person
+   * wrote or chose, so no integration, notice or log reads them (golden rule 7), and `changes` is no key the audit trail keeps.
+   */
+  'ticketing.ticket-custom-fields-changed': z.strictObject({ ticketId: id, productId: id, changes: z.array(ticketCustomFieldChangeSchema).min(1).max(40) }),
   /**
    * A customer message moved a SOLVED ticket to the OPEN category, as the system, outside the edges of its workflow (ADR-0035). The two statuses
    * by id (the target is the status that holds the REOPEN role), their categories, the workflow version the ticket runs on (which does not change)

@@ -5,6 +5,8 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
+import { isCustomFieldRule } from './custom-field-catalog.js';
+import type { CustomFieldRule } from './custom-field-catalog.js';
 import {
   InvalidTopicDataError,
   TopicArchivedError,
@@ -29,6 +31,17 @@ export interface TopicSnapshot {
   name: string;
   /** A topic in use is archived, never deleted: tickets keep pointing at it (ADR-0115 deletes only one no ticket has). */
   archived: boolean;
+  /**
+   * ADR-0118 §4: the rules this topic fixes for custom fields of the product, one per field; a field it does not name inherits from the nearest ancestor
+   * that does, else takes its `defaultRule`. Absent when the topic fixes none (every document written before ADR-0118 reads that way).
+   */
+  fieldRules?: TopicFieldRule[];
+}
+
+/** The rule a topic fixes for one custom field (ADR-0118 §4). Which fields exist is the catalog's: the use case checks the field before setting a rule. */
+export interface TopicFieldRule {
+  fieldId: string;
+  rule: CustomFieldRule;
 }
 
 export interface TopicTreeSnapshot {
@@ -56,6 +69,9 @@ export const TOPIC_MOVED = 'products.topic-moved';
 export const TOPIC_ARCHIVED = 'products.topic-archived';
 export const TOPIC_RESTORED = 'products.topic-restored';
 export const TOPIC_DELETED = 'products.topic-deleted';
+export const TOPIC_FIELD_RULE_SET = 'products.topic-field-rule-set';
+export const TOPIC_FIELD_RULE_CLEARED = 'products.topic-field-rule-cleared';
+export const TOPIC_FIELD_RULES_DROPPED = 'products.topic-field-rules-dropped';
 
 const MAX_NAME = 100;
 
@@ -103,7 +119,15 @@ function assertSnapshotInvariants(snapshot: TopicTreeSnapshot): void {
   if (topics.some((t) => !t.archived && t.parentTopicId !== null && byId.get(t.parentTopicId)?.archived === true)) broken('an active topic under an archived parent');
   const keys = topics.filter((t) => !t.archived).map((t) => `${t.parentTopicId ?? ''}/${topicNameKey(t.name)}`);
   if (new Set(keys).size !== keys.length) broken('two active topics share a sibling name');
+  for (const topic of topics) {
+    const rules = topic.fieldRules ?? [];
+    if (rules.length === 0 && topic.fieldRules !== undefined) broken('an empty list of field rules');
+    if (new Set(rules.map((r) => r.fieldId)).size !== rules.length) broken('two rules of a topic for one field');
+    if (!rules.every((r) => isCustomFieldRule(r.rule))) broken('a field rule outside the fixed set');
+  }
 }
+
+const copyTopic = (t: TopicSnapshot): TopicSnapshot => (t.fieldRules === undefined ? { ...t } : { ...t, fieldRules: t.fieldRules.map((r) => ({ ...r })) });
 
 /**
  * The topics of ONE product (ADR-0042, modifying the topics of ADR-0027): a single aggregate, because its rules span topics (at most three levels, no
@@ -125,7 +149,7 @@ export class TopicTree extends AggregateRoot<string> {
 
   static fromSnapshot(snapshot: TopicTreeSnapshot): TopicTree {
     assertSnapshotInvariants(snapshot);
-    return new TopicTree({ ...snapshot, topics: snapshot.topics.map((t) => ({ ...t })) });
+    return new TopicTree({ ...snapshot, topics: snapshot.topics.map(copyTopic) });
   }
 
   get productId(): string {
@@ -135,7 +159,7 @@ export class TopicTree extends AggregateRoot<string> {
   /** A copy of a topic of the tree, archived or not; `undefined` for one that is not of this tree. */
   topic(topicId: string): TopicSnapshot | undefined {
     const topic = this.find(topicId);
-    return topic === undefined ? undefined : { ...topic };
+    return topic === undefined ? undefined : copyTopic(topic);
   }
 
   /** The level of a topic (1 for a root); `undefined` for one that is not of this tree. */
@@ -148,7 +172,7 @@ export class TopicTree extends AggregateRoot<string> {
 
   /** Every topic with its depth, archived ones included, in the order they were added. */
   topics(): TopicView[] {
-    return this.state.topics.map((t) => ({ ...t, depth: this.depthOf(t.id) ?? 1 }));
+    return this.state.topics.map((t) => ({ ...copyTopic(t), depth: this.depthOf(t.id) ?? 1 }));
   }
 
   /** Whether the topic is an ACTIVE topic of this tree: what a ticket may take. */
@@ -254,8 +278,45 @@ export class TopicTree extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
+  /**
+   * ADR-0118 §4: fixes the rule of a custom field on a topic, replacing the one it had. The topic is active (an archived one is history); whether the field is an
+   * active MANUAL field of the product is the use case's check against the catalog. Idempotent.
+   */
+  setFieldRule(topicId: string, fieldId: string, rule: string, ctx: DomainContext): Result<void, TopicNotFoundError | TopicArchivedError | InvalidTopicDataError> {
+    const topic = this.find(topicId);
+    if (topic === undefined) return Err(new TopicNotFoundError());
+    if (!isCustomFieldRule(rule)) return Err(new InvalidTopicDataError('rule'));
+    if (topic.archived) return Err(new TopicArchivedError());
+    const rules = topic.fieldRules ?? [];
+    const from = rules.find((r) => r.fieldId === fieldId)?.rule ?? null;
+    if (from === rule) return Ok(undefined);
+    const fieldRules = rules.some((r) => r.fieldId === fieldId) ? rules.map((r) => (r.fieldId === fieldId ? { fieldId, rule } : r)) : [...rules, { fieldId, rule }];
+    this.replace(topic.id, { fieldRules });
+    this.emit(TOPIC_FIELD_RULE_SET, { topicId: topic.id, fieldId, from, to: rule }, ctx); // from/to: what the audit trail keeps
+    return Ok(undefined);
+  }
+
+  /** ADR-0118 §9 «Volver a heredar»: the topic stops fixing the rule of a field, which inherits again. Idempotent; allowed on an archived topic too. */
+  clearFieldRule(topicId: string, fieldId: string, ctx: DomainContext): Result<void, TopicNotFoundError> {
+    const topic = this.find(topicId);
+    if (topic === undefined) return Err(new TopicNotFoundError());
+    const rules = topic.fieldRules ?? [];
+    if (!rules.some((r) => r.fieldId === fieldId)) return Ok(undefined);
+    this.replaceRules(topic.id, rules.filter((r) => r.fieldId !== fieldId));
+    this.emit(TOPIC_FIELD_RULE_CLEARED, { topicId: topic.id, fieldId }, ctx);
+    return Ok(undefined);
+  }
+
+  /** ADR-0118 §4: archiving a field drops its rules from every topic, archived ones included. Records how many, once; nothing when there were none. */
+  dropFieldRules(fieldId: string, ctx: DomainContext): void {
+    const holders = this.state.topics.filter((t) => (t.fieldRules ?? []).some((r) => r.fieldId === fieldId));
+    if (holders.length === 0) return;
+    for (const topic of holders) this.replaceRules(topic.id, (topic.fieldRules ?? []).filter((r) => r.fieldId !== fieldId));
+    this.emit(TOPIC_FIELD_RULES_DROPPED, { fieldId, count: holders.length }, ctx);
+  }
+
   toSnapshot(): TopicTreeSnapshot {
-    return { ...this.state, version: this.version, topics: this.state.topics.map((t) => ({ ...t })) };
+    return { ...this.state, version: this.version, topics: this.state.topics.map(copyTopic) };
   }
 
   private find(topicId: string): TopicSnapshot | undefined {
@@ -274,6 +335,18 @@ export class TopicTree extends AggregateRoot<string> {
 
   private replace(topicId: string, change: Partial<TopicSnapshot>): void {
     this.state = { ...this.state, topics: this.state.topics.map((t) => (t.id === topicId ? { ...t, ...change } : t)) };
+  }
+
+  /** A topic with no rule left holds none: the key goes away, as in a document written before ADR-0118. */
+  private replaceRules(topicId: string, fieldRules: TopicFieldRule[]): void {
+    this.state = {
+      ...this.state,
+      topics: this.state.topics.map((t) => {
+        if (t.id !== topicId) return t;
+        const rest: TopicSnapshot = { id: t.id, parentTopicId: t.parentTopicId, name: t.name, archived: t.archived };
+        return fieldRules.length === 0 ? rest : { ...rest, fieldRules };
+      }),
+    };
   }
 
   private emit(type: string, payload: Record<string, unknown>, ctx: DomainContext): void {

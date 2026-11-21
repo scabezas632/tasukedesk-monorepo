@@ -32,7 +32,7 @@ describe('the entries a role is entitled to', () => {
     const admin = me({ memberships: [{ productId: P1, role: 'AGENT' }, { productId: P2, role: 'PRODUCT_ADMIN' }] });
     expect(entitledEntries(admin, P1).product.map((item) => item.id)).toEqual(['sla', 'quickReplies']);
     expect(entitledEntries(me({ memberships: [{ productId: P2, role: 'AGENT' }] }), P1).product).toEqual([]);
-    expect(entitledEntries(admin, P2).product.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'widget']);
+    expect(entitledEntries(admin, P2).product.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'widget']);
   });
 
   // ADR-0089 §3: the product chooses the least role that sees its CSAT report (PRODUCT_ADMIN by default); a member below it, or a minimum not yet read, gets no entry.
@@ -78,7 +78,7 @@ describe('the entries a role is entitled to', () => {
   it('point each entry at the page that has it: the address is kebab-case, the id is not', () => {
     const entries = entitledEntries(me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1);
     expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/product-groups', '/platform/widget-appearance', '/platform/agents', '/platform/api-keys', '/platform/identity-providers', '/platform/mailboxes', '/platform/import/zendesk', '/platform/search', '/platform/ai-assistants']);
-    expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/tags', '/product/sla', '/product/satisfaction-survey', '/product/satisfaction-report', '/product/time-in-status', '/product/identity', '/product/replies', '/product/automations', '/product/quick-replies', '/product/mailbox', '/product/slack', '/product/widget']);
+    expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/form', '/product/tags', '/product/sla', '/product/satisfaction-survey', '/product/satisfaction-report', '/product/time-in-status', '/product/identity', '/product/replies', '/product/automations', '/product/quick-replies', '/product/mailbox', '/product/slack', '/product/widget']);
   });
 
   // ADR-0079 §1: the Zendesk import belongs to the organization, in single and hosted mode alike, and only its administrator (TENANT_ADMIN) runs it.
@@ -203,7 +203,7 @@ describe('the sections of the navigation', () => {
     expect(outline(navigationSections(productAdmin, P1).product)).toEqual([
       ['teams', ['teams']],
       ['identity', ['identity']],
-      ['tickets', ['statuses', 'workflow', 'topics', 'tags', 'sla', 'automations']],
+      ['tickets', ['statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'automations']],
       ['replies', ['replies', 'quickReplies']],
       ['channels', ['mailbox', 'slack', 'widget']],
       ['satisfaction', ['satisfactionSurvey', 'satisfactionReport']],

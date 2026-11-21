@@ -1,0 +1,56 @@
+import { z } from 'zod';
+
+/**
+ * ADR-0118 §2-§5: the bodies the BFF accepts for the custom field catalog of a product and for the values of a ticket. Shape only, kept aligned with
+ * `packages/contracts/src/custom-fields.ts` and `tickets.ts` (the admin cannot import contracts); every rule (a key taken, the limit of 20, a condition's chain) is the API's.
+ */
+const id = z.uuid();
+/** ADR-0118 §2: ASCII letters, digits and underscore, a letter first, up to 40 characters. */
+const key = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/);
+const label = z.string().trim().normalize('NFC').min(1).max(60);
+const help = z.string().trim().normalize('NFC').max(200).nullable();
+const rule = z.enum(['HIDDEN', 'OPTIONAL', 'REQUIRED']);
+const option = z.strictObject({ value: z.string().regex(/^[A-Za-z0-9_-]{1,60}$/), label });
+const options = z.array(option).max(100);
+const condition = z.strictObject({ fieldId: id, values: z.array(z.string().min(1).max(60)).min(1).max(100), raiseTo: z.enum(['OPTIONAL', 'REQUIRED']) });
+
+/** `POST /api/products/:productId/custom-fields`. Phase 2 sends `MANUAL` fields only, and the API refuses any other `fill`. */
+export const addCustomFieldBody = z.strictObject({
+  key,
+  type: z.enum(['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT']),
+  fill: z.literal('MANUAL').optional(),
+  label,
+  help: help.optional(),
+  options: options.optional(),
+  defaultRule: rule.optional(),
+  visibleToCustomer: z.boolean().optional(),
+  sharedWithIntegrations: z.boolean().optional(),
+  condition: condition.nullable().optional(),
+});
+
+/** `PUT /api/products/:productId/custom-fields/:fieldId`: the whole editable part; `key`, `type` and `fill` never change. */
+export const changeCustomFieldBody = z.strictObject({
+  label,
+  help,
+  options,
+  defaultRule: rule,
+  visibleToCustomer: z.boolean(),
+  sharedWithIntegrations: z.boolean(),
+  condition: condition.nullable(),
+});
+
+/** `PUT /api/products/:productId/custom-fields/order`: every active field once, in form order (at most the 20 active ones). */
+export const reorderCustomFieldsBody = z.strictObject({ fieldIds: z.array(id).max(20) });
+
+/** `PUT /api/products/:productId/topics/:topicId/field-rules/:fieldId`: the rule the topic fixes for the field. */
+export const topicFieldRuleBody = z.strictObject({ rule });
+
+export const customFieldParams = z.object({ productId: id, fieldId: id });
+export const topicFieldRuleParams = z.object({ productId: id, topicId: id, fieldId: id });
+
+/** `PUT /api/tickets/:id/custom-fields` (ADR-0118 §10): values by key, `null` clears one; at most the 20 active fields of the product. */
+export const ticketCustomFieldsBody = z.strictObject({
+  values: z
+    .record(key, z.union([z.string().max(1000), z.number(), z.boolean()]).nullable())
+    .refine((values) => Object.keys(values).length <= 20, { message: 'too_many_custom_fields' }),
+});

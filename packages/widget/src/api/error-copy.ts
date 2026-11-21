@@ -15,6 +15,9 @@ const BY_CODE: Readonly<Record<string, MessageKey>> = {
   // ADR-0116 §9: an alias the group no longer offers, or a topic no longer under it (ADR-0042), since the form was read.
   ALIAS_NOT_AVAILABLE: 'errors.TOPIC_NOT_AVAILABLE',
   TOPIC_NOT_AVAILABLE: 'errors.TOPIC_NOT_AVAILABLE',
+  // ADR-0118 §3: custom field values refused; the form puts each one it shows beside its field, and says the rest with these.
+  CUSTOM_FIELD_INVALID: 'errors.CUSTOM_FIELD_INVALID',
+  CUSTOM_FIELD_NOT_AVAILABLE: 'errors.CUSTOM_FIELD_NOT_AVAILABLE',
   // ADR-0072 §8: a file whose retention ran out since the thread was read; a file that is no longer offered reads the same.
   ATTACHMENT_EXPIRED: 'errors.ATTACHMENT_UNAVAILABLE',
   ATTACHMENT_NOT_FOUND: 'errors.ATTACHMENT_UNAVAILABLE',

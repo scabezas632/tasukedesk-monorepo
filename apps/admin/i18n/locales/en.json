@@ -352,7 +352,20 @@
     "TOPIC_HAS_TICKETS": "Some tickets have that topic: it cannot be deleted. Archive it to stop offering it.",
     "TOPIC_HAS_CHILDREN": "That topic has subtopics: delete or move them first.",
     "PRODUCT_HAS_TICKETS": "The product has tickets or escalations: it cannot be deleted. It can stay deactivated.",
-    "PRODUCT_ACTIVE": "The product is active: deactivate it before deleting it."
+    "PRODUCT_ACTIVE": "The product is active: deactivate it before deleting it.",
+    "CUSTOM_FIELD_NOT_FOUND": "This field no longer exists. Reload the page.",
+    "INVALID_CUSTOM_FIELD_DATA": "Some data of the field is not valid. Check what is marked.",
+    "CUSTOM_FIELD_KEY_TAKEN": "The product already has a field with that key, active or archived. Choose another.",
+    "CUSTOM_FIELD_LIMIT_REACHED": "The product already has the most active fields it can. Archive one to add or restore another.",
+    "CUSTOM_FIELD_CONDITION_INVALID": "The field's condition is not valid.",
+    "CUSTOM_FIELD_ARCHIVED": "The field is archived: restore it to change it.",
+    "CUSTOM_FIELD_CONTROLS_OTHERS": "Another field depends on this one through its condition. Remove that condition before archiving it.",
+    "CUSTOM_FIELD_NOT_AVAILABLE": "Some field is not available for the ticket's topic. Check what is marked.",
+    "CUSTOM_FIELD_INVALID": "Some value is not valid. Check what is marked.",
+    "CUSTOM_FIELDS_NOT_EDITABLE": "The fields of this ticket can no longer be changed.",
+    "CUSTOM_FIELDS_CHANGE_NOT_ALLOWED": "You may not change the fields of this ticket.",
+    "CUSTOMER_FORM_REQUIRES_ALIAS": "The form of a product group needs the customer to choose first what it is about.",
+    "ALIAS_NOT_AVAILABLE": "That option of the product group is no longer available."
   },
   "errorPage": {
     "notFound": {
@@ -536,7 +549,8 @@
       "replyResent": "Reply resent",
       "tagsChanged": "Tags updated.",
       "movedToProduct": "Ticket moved: {number} opened in the other product.",
-      "splitToProduct": "Ticket split: {number} opened in the other product."
+      "splitToProduct": "Ticket split: {number} opened in the other product.",
+      "customFieldsChanged": "Fields saved."
     },
     "company": {
       "title": "Company of {name}",
@@ -860,6 +874,10 @@
         "summary": "{actor} changed the tags",
         "detail": "Added: {added}. Removed: {removed}."
       },
+      "CUSTOM_FIELDS_CHANGED": {
+        "summary": "{actor} changed fields of the ticket: {fields}",
+        "detail": "{changes}"
+      },
       "TICKET_DISCARDED": {
         "summary": "{actor} discarded the ticket",
         "detail": "Reason: {reason}."
@@ -1013,7 +1031,13 @@
         "EXCLUDED_COMPANY": "The contact's company is excluded from the survey",
         "EXCLUDED_TOPIC": "The ticket's topic is excluded from the survey"
       },
-      "noTags": "none"
+      "noTags": "none",
+      "customField": {
+        "change": "{field}: {from} → {to}",
+        "empty": "empty",
+        "yes": "Yes",
+        "no": "No"
+      }
     },
     "imported": {
       "label": "{system} #{number}",
@@ -1259,6 +1283,28 @@
       "movedTo": "Moved to {number}",
       "splitTo": "Split to {number}",
       "copiedFrom": "copied from {number}"
+    },
+    "customFields": {
+      "title": "Fields",
+      "edit": "Edit fields",
+      "missing": "Required fields are missing: {fields}. Fill them in or ask the customer for them.",
+      "noValue": "Not filled",
+      "requiredLabel": "{label} (required)",
+      "notApplicable": "Not for this topic ({count})",
+      "notApplicableHint": "Values the ticket keeps that its topic no longer asks for. They are kept.",
+      "archivedLabel": "{label} (archived)",
+      "yes": "Yes",
+      "no": "No",
+      "reasons": {
+        "TYPE": "The value is not of the field's type.",
+        "EMPTY": "The value is empty.",
+        "TOO_LONG": "It is too long: up to 500 characters.",
+        "MULTILINE": "It must be a single line.",
+        "INVALID_DATE": "It is not a valid date.",
+        "NOT_AN_OPTION": "It is not one of the field's options.",
+        "REQUIRED": "The ticket's topic asks for this field.",
+        "NOT_AVAILABLE": "This field is not available for the ticket's topic."
+      }
     }
   },
   "common": {
@@ -1321,7 +1367,8 @@
       "slack": "Slack",
       "widget": "Widget",
       "quickReplies": "Quick replies",
-      "tags": "Tags"
+      "tags": "Tags",
+      "form": "Form"
     },
     "platform": {
       "title": "Organization",
@@ -1393,7 +1440,8 @@
         "INTERNAL_REQUEST_REPLIED": "An internal request of {number} got a reply",
         "AGENT_RENAMED": "Your display name changed",
         "AGENT_AVATAR_REMOVED": "An administrator removed your profile image",
-        "other": "News on {number}"
+        "other": "News on {number}",
+        "CUSTOMER_FIELDS_CHANGED": "The customer changed the fields of {number}"
       },
       "bouncedWith": "A reply on {number} was not delivered: {reason}",
       "lowRatingWith": "Low satisfaction rating ({rating}) on {number}",
@@ -1941,7 +1989,11 @@
         "text": "The topic is deleted for good. This cannot be undone.",
         "submit": "Delete topic",
         "archive": "Archive instead"
-      }
+      },
+      "fieldRules": "Fields: {rules}",
+      "fieldRule": "{field} ({rule})",
+      "formNotice": "The field rules of each topic are seen and changed on «Form».",
+      "formLink": "Go to Form"
     },
     "identity": {
       "title": "Customer identity",
@@ -2028,7 +2080,14 @@
       "tagArchived": "Tag archived.",
       "tagRestored": "Tag restored.",
       "companyTagsChanged": "Company tags updated.",
-      "topicDeleted": "Topic deleted."
+      "topicDeleted": "Topic deleted.",
+      "customFieldAdded": "Field added.",
+      "customFieldChanged": "Field saved.",
+      "customFieldsReordered": "Field order saved.",
+      "customFieldArchived": "Field archived.",
+      "customFieldRestored": "Field restored.",
+      "fieldRuleSet": "Topic rule saved.",
+      "fieldRuleCleared": "The field inherits its rule again."
     },
     "roles": {
       "AGENT": "Agent",
@@ -3345,6 +3404,175 @@
       "productWarnings": {
         "text": "These products inherit this appearance and are below the recommended contrast. It was saved anyway; check their colours on their Widget page:",
         "pair": "{pair} in the {theme} theme"
+      }
+    },
+    "formFields": {
+      "title": "Form",
+      "description": "The fields the customer fills in the widget after choosing the topic, and which ones each topic asks for.",
+      "add": "Add field",
+      "count": "{active} of {max} active fields",
+      "limitReached": "The product reached the most of {max} active fields. Archive one to add another.",
+      "empty": {
+        "title": "No fields yet",
+        "text": "Add a field to ask the customer for data of this product, such as the affected project or the app version."
+      },
+      "table": "Fields of the form",
+      "columns": {
+        "field": "Field",
+        "rule": "Rule",
+        "ruleIn": "Rule in «{topic}»"
+      },
+      "byDefault": "By default: {rule}",
+      "edit": "Edit",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "archive": "Archive",
+      "restore": "Restore",
+      "archivedTitle": "Archived",
+      "archivedHint": "They do not appear in new forms; their values stay on the tickets that have them.",
+      "addTitle": "New field",
+      "editTitle": "Edit «{name}»",
+      "label": "Name",
+      "labelHint": "The customer and the agent see it. Up to 60 characters.",
+      "key": "Key",
+      "keyHint": "Identifies the field in the API and in the product: letters without accents, digits and underscore, starting with a letter. It does not change after the field is created.",
+      "fixed": "Key {key} · {type}. The key and the type do not change.",
+      "type": "Type",
+      "help": "Help (optional)",
+      "helpHint": "A sentence the customer sees under the field. Up to 200 characters.",
+      "options": {
+        "title": "Options",
+        "hint": "The customer chooses one. The name is what they see; the value is what the ticket keeps, best left unchanged.",
+        "label": "Name of option {number}",
+        "value": "Value of option {number}",
+        "remove": "Remove",
+        "removeOf": "Remove option {number}",
+        "add": "Add option"
+      },
+      "defaultRule": "Default rule",
+      "defaultRuleHint": "It applies to the topics that set no other.",
+      "visibleToCustomer": "The customer sees it and can edit it on their ticket",
+      "sharedWithIntegrations": "It may appear in Slack, Linear and internal notices",
+      "noPersonalData": "No field is a place for the customer's e-mail, phone or identity document.",
+      "archiveTitle": "Archive «{name}»",
+      "archiveText": "The field stops appearing in new forms and the topics lose their rules for it. The values tickets already have are kept.",
+      "archiveControls": "«{name}» depends on this field through its condition.",
+      "restoreTitle": "Restore «{name}»",
+      "restoreText": "The field returns to the form with its default rule; the topics do not get back the rules they had.",
+      "types": {
+        "TEXT": {
+          "name": "Text",
+          "sentence": "The customer writes one line of text."
+        },
+        "NUMBER": {
+          "name": "Number",
+          "sentence": "The customer writes a number."
+        },
+        "DATE": {
+          "name": "Date",
+          "sentence": "The customer picks a date."
+        },
+        "CHECKBOX": {
+          "name": "Checkbox",
+          "sentence": "The customer ticks a box: yes or no."
+        },
+        "SELECT": {
+          "name": "List of options",
+          "sentence": "The customer picks one of the fixed options set here."
+        }
+      },
+      "rules": {
+        "HIDDEN": {
+          "name": "Hidden",
+          "sentence": "It does not appear; the customer does not see it."
+        },
+        "OPTIONAL": {
+          "name": "Optional",
+          "sentence": "It appears; the customer may leave it empty."
+        },
+        "REQUIRED": {
+          "name": "Required",
+          "sentence": "It appears; the customer cannot send without filling it."
+        }
+      },
+      "problems": {
+        "EMPTY": "Fill this in.",
+        "TOO_LONG": "It is too long.",
+        "KEY_FORMAT": "Use letters without accents, digits or underscore, starting with a letter (up to 40).",
+        "OPTIONS_EMPTY": "A list needs at least one option.",
+        "TOO_MANY_OPTIONS": "A list has up to 100 options.",
+        "OPTION_VALUE_FORMAT": "Use letters without accents, digits, hyphen or underscore (up to 60).",
+        "OPTION_VALUE_DUPLICATE": "Another option already has this value.",
+        "INVALID": "Check this.",
+        "CONDITION_VALUES_EMPTY": "Choose at least one value."
+      },
+      "ruleOf": "Rule of «{field}» in «{topic}»",
+      "ruleSource": {
+        "TOPIC": "Set by this topic",
+        "INHERITED": "Inherited from «{topic}»",
+        "DEFAULT": "The field's default"
+      },
+      "inherit": "Inherit again",
+      "subtopicWarning": "«{field}» decides which other fields appear and is seen only in «{topic}». If its options only make sense there, consider turning them into subtopics of «{topic}».",
+      "topics": {
+        "title": "See the form of",
+        "none": "No topic",
+        "summary": "Visible: {visible} · Required: {required}"
+      },
+      "condition": {
+        "title": "Condition",
+        "hint": "Shows this field or makes it required depending on what the customer answers in another one.",
+        "none": "To use a condition, first add a list of options or a checkbox.",
+        "use": "This field depends on another",
+        "controller": "Field that decides",
+        "values": "When «{field}» is",
+        "raiseTo": "This field becomes",
+        "onlyRaises": "A condition only shows a field or makes it required; it never hides it or loosens what the topic sets.",
+        "ticked": "Ticked",
+        "notTicked": "Not ticked",
+        "summary": "Becomes {rule} if «{field}» is {values}.",
+        "controls": "Decides on {fields}.",
+        "reasons": {
+          "SELF": "A field cannot depend on itself.",
+          "CONTROLLER_NOT_AVAILABLE": "The field that decides is no longer available: it may be archived.",
+          "CONTROLLER_TYPE": "Only a list of options or a checkbox can decide on another field.",
+          "VALUE_UNKNOWN": "One of the values is no longer an option of the field that decides.",
+          "DEPTH": "Conditions chain up to two levels: the field that decides already depends on another, or this one already decides on another.",
+          "CYCLE": "That condition makes a circle: a field would end up depending on itself."
+        }
+      },
+      "preview": {
+        "title": "Widget preview",
+        "hint": "What the customer sees with the topic «{topic}». Try values to see which fields appear; nothing is saved.",
+        "empty": "With this topic the form asks for no fields.",
+        "choose": "Choose an option",
+        "requiredLabel": "{label} (required)",
+        "raised": "It appears because of a condition.",
+        "missing": "The customer could not send the form yet: {fields} still to fill.",
+        "ready": "With these values, the customer could send the form."
+      },
+      "glossary": {
+        "summary": "What each rule and each type of field means",
+        "own": {
+          "term": "Set by the topic",
+          "text": "The chosen topic sets the field's rule; its subtopics inherit it."
+        },
+        "inherited": {
+          "term": "Inherited",
+          "text": "The topic sets no rule: the one of the nearest topic above that sets it applies."
+        },
+        "default": {
+          "term": "Default",
+          "text": "No topic of the branch sets the rule: the field's default rule applies. It is also the rule of a ticket without a topic."
+        },
+        "condition": {
+          "term": "Condition",
+          "text": "Shows a field or makes it required depending on another field; it never hides it or loosens what the topic sets."
+        },
+        "fill": {
+          "term": "Filled by the customer",
+          "text": "The customer writes or picks the value in the widget and, when the field allows it, can change it later on their ticket. Agents can change it too."
+        }
       }
     }
   },
@@ -5774,7 +6002,8 @@
         "INTERNAL_REQUEST_RESOLVED": "An internal request was resolved",
         "INTERNAL_REQUEST_REPLIED": "An internal request got a reply",
         "AGENT_RENAMED": "Your display name changed",
-        "AGENT_AVATAR_REMOVED": "An administrator removed your image"
+        "AGENT_AVATAR_REMOVED": "An administrator removed your image",
+        "CUSTOMER_FIELDS_CHANGED": "The customer changed the fields of a ticket"
       }
     }
   }

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
-import { DEFAULT_SLA_POLICY, FakeReplySettingsDirectory, FakeSlaTermsDirectory, FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { aCustomField, DEFAULT_SLA_POLICY, FakeCustomFieldFormDirectory, FakeReplySettingsDirectory, FakeSlaTermsDirectory, FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryGroupMembershipDirectory } from '../../../../test/in-memory/in-memory-group-membership.directory.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
@@ -119,6 +119,8 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
           { id: openingMessageId, author: 'CUSTOMER', body: 'My invoice is wrong', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:00:00.000Z'), attachments: [] },
           { id: expect.any(String), author: 'CUSTOMER', body: 'Any news?', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:10:00.000Z'), attachments: [] },
         ],
+        customFields: [], // ADR-0118 §10: none without values
+        editableCustomFields: [], // nor any field to edit without the form
       });
     });
 
@@ -159,6 +161,66 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       const mine = expectOk(await get.execute({ actor: customer(), ticketId }));
       expect(Object.keys(mine)).not.toContain('systemContext');
       for (const value of ['app.example.com', 'Chrome 131', 'es-CL']) expect(JSON.stringify(mine)).not.toContain(value);
+    });
+
+    // ADR-0118 §3, §10: agents read every value; the customer only those of active fields visible to them and not hidden for the topic.
+    it('gives the agent every custom field value and the customer only the ones they may edit', async () => {
+      const [PROJECT, INTERNAL, HIDDEN, ARCHIVED] = ['00000000-0000-7000-8000-00000000f101', '00000000-0000-7000-8000-00000000f102', '00000000-0000-7000-8000-00000000f103', '00000000-0000-7000-8000-00000000f104'];
+      const forms = new FakeCustomFieldFormDirectory();
+      forms.define(PRODUCT, [
+        aCustomField({ id: PROJECT, key: 'project' }),
+        aCustomField({ id: INTERNAL, key: 'internal', visibleToCustomer: false }),
+        aCustomField({ id: HIDDEN, key: 'hidden', defaultRule: 'HIDDEN' }),
+        aCustomField({ id: ARCHIVED, key: 'archived', archived: true }),
+      ]);
+      const customFields = [
+        { fieldId: PROJECT, key: 'project', value: 'Las Condes' },
+        { fieldId: INTERNAL, key: 'internal', value: 'Agents only' },
+        { fieldId: HIDDEN, key: 'hidden', value: 'Not for this topic' },
+        { fieldId: ARCHIVED, key: 'archived', value: true },
+      ];
+      const stored = (await tickets.findById(ticketId)).unwrap();
+      expectOk(await tickets.save(Ticket.fromSnapshot({ ...stored.toSnapshot(), customFields })));
+      const withForms = new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, forms);
+      expect(expectOk(await withForms.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }))).toMatchObject({ viewer: 'AGENT', customFields });
+      expect(expectOk(await withForms.execute({ actor: customer(), ticketId }))).toMatchObject({ viewer: 'CONTACT', customFields: [customFields[0]] });
+      expect(expectOk(await get.execute({ actor: customer(), ticketId }))).toMatchObject({ customFields: [] }); // without the form, none
+    });
+
+    // ADR-0118 §10: the customer's view says which fields they may edit and how, empty ones included, so the widget can label and edit them; never another field.
+    it('gives the customer the definitions of the fields they may edit, empty ones included, and the agent none', async () => {
+      const [PROJECT, PLATFORM, REQUIRED, INTERNAL, HIDDEN, ARCHIVED] = [
+        '00000000-0000-7000-8000-00000000f201',
+        '00000000-0000-7000-8000-00000000f202',
+        '00000000-0000-7000-8000-00000000f203',
+        '00000000-0000-7000-8000-00000000f204',
+        '00000000-0000-7000-8000-00000000f205',
+        '00000000-0000-7000-8000-00000000f206',
+      ];
+      const options = [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }];
+      const forms = new FakeCustomFieldFormDirectory();
+      forms.define(PRODUCT, [
+        aCustomField({ id: PROJECT, key: 'project', label: 'Obra', help: 'La obra afectada' }),
+        aCustomField({ id: PLATFORM, key: 'platform', label: 'Plataforma', type: 'SELECT', options }),
+        aCustomField({ id: REQUIRED, key: 'contract', label: 'Contrato', defaultRule: 'REQUIRED' }),
+        aCustomField({ id: INTERNAL, key: 'internal', visibleToCustomer: false }),
+        aCustomField({ id: HIDDEN, key: 'hidden', defaultRule: 'HIDDEN' }),
+        aCustomField({ id: ARCHIVED, key: 'archived', archived: true }),
+      ]);
+      const stored = (await tickets.findById(ticketId)).unwrap();
+      expectOk(await tickets.save(Ticket.fromSnapshot({ ...stored.toSnapshot(), customFields: [{ fieldId: PROJECT, key: 'project', value: 'Las Condes' }] })));
+      const withForms = new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, forms);
+      const mine = expectOk(await withForms.execute({ actor: customer(), ticketId }));
+      expect(mine).toMatchObject({
+        customFields: [{ fieldId: PROJECT, key: 'project', value: 'Las Condes' }],
+        editableCustomFields: [
+          { fieldId: PROJECT, key: 'project', label: 'Obra', help: 'La obra afectada', type: 'TEXT', options: [], required: false },
+          { fieldId: PLATFORM, key: 'platform', label: 'Plataforma', help: null, type: 'SELECT', options, required: false },
+          { fieldId: REQUIRED, key: 'contract', label: 'Contrato', help: null, type: 'TEXT', options: [], required: true },
+        ],
+      });
+      expect(Object.keys(expectOk(await withForms.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId })))).not.toContain('editableCustomFields');
+      expect(expectOk(await get.execute({ actor: customer(), ticketId }))).toMatchObject({ editableCustomFields: [] }); // without the form, none
     });
 
     // ADR-0091 §6: tags are internal marks; the agent reads them, the customer reads nothing of them.
@@ -520,6 +582,7 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
         groupId: null, // ADR-0116 §8: no group: the ticket did not enter through one
         aliasLabel: null,
         systemContext: null, // ADR-0118 §8: opened without one
+        customFields: [], // ADR-0118 §3: opened without values
         messages: [
           { id: openingMessageId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'My invoice is wrong', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:00:00.000Z'), reply: null, attachments: [], email: null, links: [] },
           { id: expect.any(String), visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA }, body: 'Looks like a duplicated charge', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:05:00.000Z'), reply: null, attachments: [], email: null, links: [] },

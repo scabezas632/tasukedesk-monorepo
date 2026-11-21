@@ -21,6 +21,8 @@ export const WORKFLOW_CANVAS_LAYOUT_MODEL = Symbol('WorkflowCanvasLayoutModel');
 export const WORKFLOW_CANVAS_LAYOUT_REPOSITORY = Symbol('WorkflowCanvasLayoutRepository');
 export const TOPIC_TREE_MODEL = Symbol('TopicTreeModel');
 export const TOPIC_TREE_REPOSITORY = Symbol('TopicTreeRepository');
+export const CUSTOM_FIELD_CATALOG_MODEL = Symbol('CustomFieldCatalogModel');
+export const CUSTOM_FIELD_CATALOG_REPOSITORY = Symbol('CustomFieldCatalogRepository');
 export const TAG_CATALOG_MODEL = Symbol('TagCatalogModel');
 export const TAG_CATALOG_REPOSITORY = Symbol('TagCatalogRepository');
 export const COMPANY_TAG_ASSIGNMENT_MODEL = Symbol('CompanyTagAssignmentModel');
@@ -120,3 +122,5 @@ export const PRODUCT_GROUP_REPOSITORY = Symbol('ProductGroupRepository');
 export const GROUP_MEMBERSHIP_DIRECTORY = Symbol('GroupMembershipDirectory');
 /** ADR-0116 §9: the alias a customer of a group chose (`ProductsAliasDirectory`), ticketing's `TicketAliasDirectory` (OpenTicket). */
 export const TICKET_ALIAS_DIRECTORY = Symbol('TicketAliasDirectory');
+/** ADR-0118 §3-§5: `ProductsCustomFieldFormDirectory`, the custom field form of a ticket from a product's catalog and topic tree (ticketing's `CustomFieldFormDirectory`). */
+export const TICKET_CUSTOM_FIELD_FORM_DIRECTORY = Symbol('TicketCustomFieldFormDirectory');

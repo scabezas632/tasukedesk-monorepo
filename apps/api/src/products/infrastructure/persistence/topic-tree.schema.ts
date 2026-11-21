@@ -1,6 +1,7 @@
 import { Schema } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { CUSTOM_FIELD_RULES } from '../../domain/custom-field-catalog.js';
 
 export const TOPIC_TREES_COLLECTION = 'topic_trees';
 
@@ -9,6 +10,8 @@ export interface TopicNodeDoc {
   parentTopicId: Binary | null;
   name: string;
   archived: boolean;
+  /** ADR-0118 §4: absent on every topic that fixes no rule, documents written before ADR-0118 included. */
+  fieldRules?: { fieldId: Binary; rule: string }[];
 }
 
 /**
@@ -27,6 +30,8 @@ const TopicNodeSchema = new Schema<TopicNodeDoc>(
     parentTopicId: { type: Schema.Types.UUID, required: false, default: null },
     name: { type: String, required: true },
     archived: { type: Boolean, required: true },
+    // `default: undefined`: a topic without rules stores no key at all, as before ADR-0118.
+    fieldRules: { type: [new Schema({ fieldId: { type: Schema.Types.UUID, required: true }, rule: { type: String, required: true, enum: [...CUSTOM_FIELD_RULES] } }, { _id: false })], required: false, default: undefined },
   },
   { _id: false },
 );

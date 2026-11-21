@@ -11,7 +11,7 @@ import { ProductsProductEraser } from '../products-product-eraser.js';
 import type { ProductsOwnCollections } from '../products-product-eraser.js';
 
 const BY_PRODUCT = { teams: 'teams', workflows: 'workflows', companySlaAssignments: 'company_sla_policies', companyTags: 'company_tags', signatureAttachments: 'product_signature_attachments' } as const;
-const ONE_PER_PRODUCT = { statusCatalogs: 'status_catalogs', topicTrees: 'topic_trees', tagCatalogs: 'tag_catalogs', canvasLayouts: 'workflow_canvas_layouts', products: 'products' } as const;
+const ONE_PER_PRODUCT = { statusCatalogs: 'status_catalogs', topicTrees: 'topic_trees', customFieldCatalogs: 'custom_field_catalogs', tagCatalogs: 'tag_catalogs', canvasLayouts: 'workflow_canvas_layouts', products: 'products' } as const;
 
 /** ADR-0115 §3: what a deleted product takes with it in the products context, and nothing of another product or another tenant. */
 describe('ProductsProductEraser (the products data of a deleted product)', () => {
@@ -38,6 +38,7 @@ describe('ProductsProductEraser (the products data of a deleted product)', () =>
     await one('status_catalogs', () => ({ statuses: [{}, {}, {}] }));
     await one('topic_trees', () => ({ topics: [{}, {}] }));
     await one('tag_catalogs', () => ({ tags: [{}] }));
+    await one('custom_field_catalogs', () => ({ fields: [{}] }));
     await one('workflow_canvas_layouts', () => ({}));
     await one('products', () => ({ slaPolicies: { policies: [{}, {}] }, widgetAppearance: { logo: { light: 'logo-1', dark: 'logo-1' } } }));
   });

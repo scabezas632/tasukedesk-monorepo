@@ -51,6 +51,7 @@ export const PROFILE_NOTIFICATION_KINDS = Object.freeze([
   'INTERNAL_REQUEST_REPLIED',
   'AGENT_RENAMED',
   'AGENT_AVATAR_REMOVED',
+  'CUSTOMER_FIELDS_CHANGED',
 ] as const);
 export type ProfileNotificationKind = (typeof PROFILE_NOTIFICATION_KINDS)[number];
 

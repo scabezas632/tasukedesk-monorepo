@@ -7,7 +7,7 @@ import { canLinkTicket } from '../../utils/escalations';
 import { useProductCalendarZone } from '../../composables/useProductCalendarZone';
 import { administersProduct } from '../../utils/navigation';
 import { PRODUCT_PARAMETER } from '../../utils/product-address';
-import { problemCode } from '../../utils/problem';
+import { problemCode, problemCustomFieldErrors } from '../../utils/problem';
 import { swipeDirection } from '../../utils/swipe';
 import type { Point } from '../../utils/swipe';
 import { capabilitiesOf, assignTargets as targetsOf } from '../../utils/ticket-capabilities';
@@ -43,6 +43,9 @@ import EscalationsPanel from '../escalations/EscalationsPanel.vue';
 import RelatedTicketsSection from './RelatedTicketsSection.vue';
 import TicketTimeInStatus from './TicketTimeInStatus.vue';
 import TicketSystemContext from './TicketSystemContext.vue';
+import TicketCustomFields from './TicketCustomFields.vue';
+import type { CustomFieldsSaveOutcome } from './TicketCustomFields.vue';
+import { useTicketFieldCatalog } from '../../composables/useTicketFieldCatalog';
 import CommonReplyDialog from './CommonReplyDialog.vue';
 import { canRelateTickets } from '../../utils/ticket-relations';
 import { canMoveTicket, moveNoteChoices } from '../../utils/ticket-move';
@@ -470,6 +473,24 @@ const escalationChanged = (): void => {
 };
 const capabilities = computed(() => (ticket.value === undefined ? undefined : capabilitiesOf(props.me, ticket.value)));
 /**
+ * ADR-0118 §10: the custom field catalog of the ticket's product, which names the values of «Campos» and says which ones its topic asks for. A change goes through the BFF;
+ * the ticket and its history are read again, and a refusal comes back to the section with the keys it names.
+ */
+const fieldCatalog = useTicketFieldCatalog(computed(() => ticket.value?.productId));
+const customFieldLabel = (fieldId: string): string | undefined => fieldCatalog.value?.fields.find((field) => field.id === fieldId)?.label;
+async function saveCustomFields(values: Record<string, string | number | boolean | null>): Promise<CustomFieldsSaveOutcome> {
+  try {
+    await api(`/api/tickets/${encodeURIComponent(props.ticketId)}/custom-fields`, { method: 'PUT', body: { values } });
+  } catch (error) {
+    return { ok: false, code: problemCode(error), fieldErrors: problemCustomFieldErrors(error) };
+  }
+  pushToast({ kind: 'success', message: t('tickets.toast.customFieldsChanged') });
+  activityRevision.value += 1;
+  void store.refresh();
+  emit('changed');
+  return { ok: true };
+}
+/**
  * The open composer is only ever one the agent may use now, so what shrinks the capabilities while it is open (the ticket closes, the owner team changes) can leave no «Cancelar» without a composer and no foot hidden
  * behind it. A composer that goes away stays closed if the capability comes back (its draft went with it); one the agent keeps is not touched, draft included (a mailbox turned read-only only locks the reply).
  */
@@ -838,6 +859,16 @@ const onTouchEnd = (event: TouchEvent): void => {
         @count="(count) => (relatedCount = count)"
         @changed="relationChanged"
       />
+      <!-- ADR-0118 §6, §10: the custom field values, by their labels, editable by the agents who change the topic; nothing for a ticket and product without them. -->
+      <TicketCustomFields
+        :key="`custom-fields-${ticketId}`"
+        :values="ticket.customFields ?? []"
+        :catalog="fieldCatalog"
+        :topics="lookup.topics()"
+        :topic-id="ticket.topicId"
+        :can-edit="capabilities.triage"
+        :save="saveCustomFields"
+      />
       <!-- ADR-0118 §10: what the widget knew when the ticket opened, read-only; nothing for a ticket without it. -->
       <TicketSystemContext :context="ticket.systemContext" />
       </div>
@@ -885,6 +916,7 @@ const onTouchEnd = (event: TouchEvent): void => {
           :contact-name="ticket.contact.displayName"
           :revision="activityRevision"
           :automation-rule-name="automationRuleName"
+          :custom-field-label="customFieldLabel"
         >
           <template #default="{ facts, ticketNumber }">
             <TicketMessages
@@ -903,6 +935,7 @@ const onTouchEnd = (event: TouchEvent): void => {
               :ticket-number="ticketNumber"
               :contact-id="ticket.contact.contactId"
               :automation-rule-name="automationRuleName"
+              :custom-field-label="customFieldLabel"
               :requester-agent-name="requesterAgentName"
               @split="askSplit"
               @undo="undoReply"

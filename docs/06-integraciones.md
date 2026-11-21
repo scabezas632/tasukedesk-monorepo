@@ -358,7 +358,7 @@ Los elementos son:
 | `<tasuke-launcher>` | Botón flotante que abre «Soporte» en un panel de unos 380 px (pantalla completa en teléfonos) con las tres vistas de abajo. Escape o «Cerrar» lo cierran y el foco vuelve al botón. |
 | `<tasuke-my-tickets>` | «Mis consultas»: las consultas del cliente en ese producto (o en los productos del grupo, cada una con la etiqueta de su alias), de la más reciente a la más antigua, cada una con su asunto y su estado, con las anteriores a pedido. |
 | `<tasuke-ticket-thread>` | Una consulta como correspondencia: su número, estado y asunto (con el sello de resuelto), las cartas de «Tú» y de «Soporte» con su fecha, y la caja de respuesta. |
-| `<tasuke-new-ticket>` | «Nueva consulta»: tema opcional del producto (en cascada, hasta tres niveles, cualquier nivel), asunto opcional de una línea y mensaje. En el widget de un grupo, primero un alias obligatorio («Elige un tema») y después, opcionales, hasta dos niveles de temas bajo él. |
+| `<tasuke-new-ticket>` | «Nueva consulta»: tema opcional del producto (en cascada, hasta tres niveles, cualquier nivel), los campos personalizados del producto para ese tema, asunto opcional de una línea y mensaje. En el widget de un grupo, primero un alias obligatorio («Elige un tema») y después, opcionales, hasta dos niveles de temas bajo él. |
 
 - **Qué ve el cliente:** solo lo que la vista de cliente de la API devuelve: número, fecha de apertura, origen, su asunto
   en sus propias palabras, una etiqueta fija por categoría de estado (Recibido, En curso, Esperamos tu respuesta, En pausa,
@@ -389,6 +389,15 @@ Los elementos son:
 <tasuke-launcher api-url="https://desk.example.com" product-key="..." source-page="/obras/:id/planos"></tasuke-launcher>
 ```
 
+- **Campos personalizados (ADR-0118):** después del tema y antes del asunto, «Nueva consulta» muestra los campos que el
+  producto definió en «Formulario», en el orden del catálogo, con su nombre, su ayuda y la marca «(obligatorio)». El
+  formulario se lee de `GET /v1/me/form` (en el widget de un grupo, `GET /v1/me/form?aliasId=…`, el del producto del alias
+  elegido) y se recalcula en el navegador en cada cambio de tema o de valor, con el mismo resolvedor que la API: un campo
+  aparece, desaparece o pasa a ser obligatorio según el tema y las condiciones. Solo se envían los valores de los campos
+  visibles. En la consulta, «Datos de tu consulta» lista los campos que el cliente puede ver («Sin completar» si están
+  vacíos) y «Editar datos» los cambia con las mismas validaciones, mientras la consulta no esté resuelta, cerrada ni
+  descartada. Los errores de la API se muestran junto al campo que nombran. Los valores no llegan a Slack, Linear ni a los
+  avisos internos en esta fase (regla de oro 7).
 - **Respuestas a consultas cerradas:** si la consulta estaba cerrada, la respuesta abre un seguimiento (ADR-0035) y el
   widget pasa a esa consulta y lo dice. Si la conversación ya no recibe mensajes (`CONVERSATION_CLOSED`), el texto queda
   en la caja y se ofrece escribir una consulta nueva.
@@ -421,6 +430,15 @@ Las respuestas de error (4xx y 5xx) son `application/problem+json` (RFC 9457) co
 validación incluyen `errors` con `pointer` y `detail` por campo. Los servicios en otros
 lenguajes deben decidir a partir de `status` y `code`, no del texto de `title` o `detail`
 (ver ADR-0014).
+
+Campos personalizados (ADR-0118): `POST /v1/tickets` acepta `customFields`, un objeto `key → value` (texto, número,
+fecha `YYYY-MM-DD`, booleano o el `value` de una opción), con los mismos campos y reglas que el widget para el tema del
+ticket; los obligatorios se exigen al abrir. El cliente lee su formulario con `GET /v1/me/form` (`?aliasId=` en un widget de
+grupo) y edita los valores de su ticket con `PUT /v1/me/tickets/{id}/custom-fields`; el agente, con
+`PUT /v1/tickets/{id}/custom-fields`. En ambas, `null` borra un valor y las claves que no se nombran no cambian. Una clave
+que no es un campo disponible para el tema responde 422 `CUSTOM_FIELD_NOT_AVAILABLE`, y un valor que no corresponde o un
+obligatorio vacío, 422 `CUSTOM_FIELD_INVALID`; ambos nombran cada clave en el miembro `customFieldErrors`
+(`[{ key, reason }]`), nunca el valor.
 
 ## RabbitMQ
 

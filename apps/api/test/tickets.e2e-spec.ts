@@ -187,6 +187,8 @@ describe('tickets through the app: open and read', () => {
           { id: expect.any(String), author: 'CUSTOMER', body: SECRET_BODY, bodyFormat: 'PLAIN', createdAt: START.toISOString(), attachments: [] },
           { id: expect.any(String), author: 'CUSTOMER', body: 'Any news?', bodyFormat: 'PLAIN', createdAt: new Date(START.getTime() + 300_000).toISOString(), attachments: [] },
         ],
+        customFields: [], // ADR-0118 §10: the values they may edit; none here
+        editableCustomFields: [], // and the fields they may edit; the product has none
       });
       const text = JSON.stringify(res.body);
       for (const leaked of [SECRET_NOTE, 'INTERNAL', 'messageCount', 'assignee', 'ownerTeam', SECRET_EXTERNAL, SECRET_EMAIL]) expect(text).not.toContain(leaked);

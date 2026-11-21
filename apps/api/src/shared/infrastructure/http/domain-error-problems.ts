@@ -193,6 +193,18 @@ import {
   TopicParentArchivedError,
   TopicParentNotAvailableError,
 } from '../../../products/domain/topic.errors.js';
+import {
+  CustomFieldArchivedError,
+  CustomFieldConditionInvalidError,
+  CustomFieldControlsOthersError,
+  CustomFieldKeyTakenError,
+  CustomFieldLimitReachedError,
+  CustomFieldNotFoundError,
+  CustomerFormAliasNotAvailableError,
+  CustomerFormNotAllowedError,
+  CustomerFormRequiresAliasError,
+  InvalidCustomFieldDataError,
+} from '../../../products/domain/custom-field.errors.js';
 import { CompanyTagLimitReachedError, CompanyTagNotAvailableError, InvalidTagDataError, TagCatalogFullError, TagNameTakenError, TagNotFoundError } from '../../../products/domain/tag.errors.js';
 import {
   HelpDeskAlreadyExistsError,
@@ -259,6 +271,10 @@ import {
   TicketDiscardNotAllowedError,
   PriorityChangeNotAllowedError,
   TopicChangeNotAllowedError,
+  CustomFieldNotAvailableError,
+  CustomFieldInvalidError,
+  CustomFieldsNotEditableError,
+  CustomFieldsChangeNotAllowedError,
   TagChangeNotAllowedError,
   TagNotAvailableError,
   TicketTagLimitReachedError,
@@ -447,6 +463,17 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [SolvedTransitionRequiresValidatorError, 422, 'Solved transition requires validator'],
   [ReopenStatusNotReferencedError, 422, 'Reopen status not referenced'],
   [WorkflowVersionNotFoundError, 404, 'Workflow version not found'],
+  // ADR-0118 §2, §5: the custom field catalog. What the admin typed that the catalog refuses is a 422; a state that refuses the write (archived, a dependent) a 409.
+  [CustomFieldNotFoundError, 404, 'Custom field not found'],
+  [InvalidCustomFieldDataError, 422, 'Invalid custom field data'],
+  [CustomFieldKeyTakenError, 422, 'Custom field key taken'],
+  [CustomFieldLimitReachedError, 422, 'Custom field limit reached'],
+  [CustomFieldConditionInvalidError, 422, 'Custom field condition invalid'],
+  [CustomFieldArchivedError, 409, 'Custom field archived'],
+  [CustomFieldControlsOthersError, 409, 'Custom field controls others'],
+  [CustomerFormNotAllowedError, 403, 'Customer form not allowed'],
+  [CustomerFormRequiresAliasError, 422, 'Customer form requires alias'],
+  [CustomerFormAliasNotAvailableError, 422, 'Customer form alias not available'],
   [TopicNotFoundError, 404, 'Topic not found'],
   [InvalidTopicDataError, 422, 'Invalid topic data'],
   [TopicNameTakenError, 409, 'Topic name taken'],
@@ -534,6 +561,10 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [SatisfactionSurveySuppressNotAllowedError, 403, 'Satisfaction survey suppression not allowed'],
   [PriorityChangeNotAllowedError, 403, 'Priority change not allowed'],
   [TopicChangeNotAllowedError, 403, 'Topic change not allowed'],
+  [CustomFieldNotAvailableError, 422, 'Custom field not available'], // ADR-0118 §3: `customFieldErrors` names each key
+  [CustomFieldInvalidError, 422, 'Custom field invalid'],
+  [CustomFieldsNotEditableError, 409, 'Custom fields not editable'], // ADR-0118 §10: the customer, while SOLVED, CLOSED or discarded
+  [CustomFieldsChangeNotAllowedError, 403, 'Custom fields change not allowed'],
   [TagChangeNotAllowedError, 403, 'Tag change not allowed'],
   [CustomerCompanyLinkNotAllowedError, 403, 'Customer company link not allowed'],
   [LinkedCompanyNotFoundError, 404, 'Company to link not found'],

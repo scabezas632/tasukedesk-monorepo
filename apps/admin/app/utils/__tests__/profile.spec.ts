@@ -96,4 +96,9 @@ describe('the notifications card', () => {
     expect(rows.filter((row) => row.locked).map((row) => row.kind)).toEqual(['TICKET_ASSIGNED', 'SLA_BREACHED']);
     expect(rows.filter((row) => row.locked).every((row) => row.alerts)).toBe(true);
   });
+
+  // ADR-0118 §10: the assignee may silence the pop-up of a customer's change of custom fields like any other notice.
+  it('offers the notice of custom fields changed by the customer, on by default', () => {
+    expect(notificationRows(undefined).find((row) => row.kind === 'CUSTOMER_FIELDS_CHANGED')).toEqual({ kind: 'CUSTOMER_FIELDS_CHANGED', locked: false, alerts: true });
+  });
 });

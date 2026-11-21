@@ -37,6 +37,8 @@ const valid = {
   'ticketing.ticket-topic-changed': { ticketId: TICKET, productId: PRODUCT, from: null, to: TOPIC },
   // ADR-0091 §2: tags entered or left the ticket, by id only.
   'ticketing.ticket-tags-changed': { ticketId: TICKET, productId: PRODUCT, added: [TOPIC], removed: [] },
+  // ADR-0118 §3: custom field values that entered, changed or left, by field id and key, with the values (history only, never an integration).
+  'ticketing.ticket-custom-fields-changed': { ticketId: TICKET, productId: PRODUCT, changes: [{ fieldId: TOPIC, key: 'platform', from: null, to: { value: 'app', label: 'App móvil' } }] },
   // ADR-0018: a ticket in triage got its product, its owner help desk and the NEW status it starts in, on that workflow version.
   'ticketing.ticket-triaged': { ticketId: TICKET, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 2 },
   'ticketing.ticket-reopened': { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'SOLVED', to: 'OPEN', workflowVersion: 2, messageId: MESSAGE, resolutionCycle: 1 },
@@ -464,5 +466,28 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
       expect(ticketingEventSchemas[type].parse(valid[type])).toEqual(valid[type]); // recorded before the target travelled
       for (const targetMinutes of [0, -60, 1.5, '480', null]) expect(ticketingEventSchemas[type].safeParse({ ...valid[type], targetMinutes }).success).toBe(false);
     }
+  });
+});
+
+// ADR-0118 §3: custom field values that entered, changed or left a ticket, by field id and key; never a label as the field's name.
+describe('ticket-custom-fields-changed (each field by id and key with the value before and after)', () => {
+  const schema = ticketingEventSchemas['ticketing.ticket-custom-fields-changed'];
+  const event = valid['ticketing.ticket-custom-fields-changed'];
+  const change = event.changes[0];
+
+  it('takes a value that entered, changed or left, of every scalar type', () => {
+    expect(schema.safeParse(event).success).toBe(true);
+    expect(schema.safeParse({ ...event, changes: [{ ...change, from: { value: 3 }, to: { value: true } }, { ...change, from: { value: '2026-05-01' }, to: null }] }).success).toBe(true);
+  });
+
+  it.each([
+    ['no change at all', { changes: [] }],
+    ['a field by its label instead of its key', { changes: [{ ...change, key: 'Plataforma del cliente' }] }],
+    ['a value that is an object', { changes: [{ ...change, to: { value: { nested: true } } }] }],
+    ['a TEXT past 500 characters', { changes: [{ ...change, to: { value: 'x'.repeat(501) } }] }],
+    ['the labels of the field riding along', { changes: [{ ...change, fieldLabel: 'Plataforma' }] }],
+    ['no product', { productId: null }],
+  ])('refuses %s', (_, override) => {
+    expect(schema.safeParse({ ...event, ...override }).success).toBe(false);
   });
 });

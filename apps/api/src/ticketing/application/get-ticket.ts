@@ -10,6 +10,9 @@ import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { BounceCode, DeliveryStatus, Message, RejectedAttachmentReason, ReplyFailureReason } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { SystemContext } from '../domain/system-context.js';
+import { customerEditableCustomFields, customerVisibleCustomFields, customFieldValuesAfter } from '../domain/ticket-custom-fields.js';
+import type { CustomerEditableCustomField, TicketCustomFieldValue } from '../domain/ticket-custom-fields.js';
+import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
 import { customerSubjectOf, importedSourceOf } from '../domain/ticket.js';
 import type { ImportedSource, Ticket, TicketSnapshot } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
@@ -81,6 +84,10 @@ export interface CustomerTicketView {
   readonly solvedAt?: Date;
   /** Each message with the files the customer may download (ADR-0049 §4): never one the scanner held back. */
   readonly messages: ReadonlyArray<{ readonly id: string; readonly author: 'CUSTOMER' | 'SUPPORT'; readonly body: string; readonly createdAt: Date; readonly attachments: readonly AttachmentView[] }>;
+  /** ADR-0118 §10: the values of the active fields visible to the customer and not hidden for the ticket's topic; optional so that a view built by hand has none. */
+  readonly customFields?: readonly TicketCustomFieldValue[];
+  /** ADR-0118 §10: those same fields with how they are shown and whether they may be left empty, empty ones included: what the customer may edit. */
+  readonly editableCustomFields?: readonly CustomerEditableCustomField[];
 }
 
 /**
@@ -132,6 +139,8 @@ export interface AgentTicketView extends Partial<ImportedSource> {
    * `agentView` always sets it; optional so that a view built by hand reads as one without it (the wire sends `null`).
    */
   readonly systemContext?: SystemContext | null;
+  /** ADR-0118 §3, §6: every custom field value of the ticket, hidden and archived ones included. `agentView` always sets it; optional for a view built by hand. */
+  readonly customFields?: readonly TicketCustomFieldValue[];
   /** Present (true) only when the ticket's mailbox is READ_ONLY (decision of 2026-10-12): nothing can be sent to the customer, notes still can. */
   readonly mailboxReadOnly?: true;
   /** Present (true) only when automation rules reached the limit of automatic changes on this ticket (ADR-0085 §4): the panel should review the rules. */
@@ -232,6 +241,8 @@ export class GetTicket {
     private readonly splits?: TicketSplitsReader,
     /** ADR-0116 §9: the members of a group, read now, for the tickets its customer reads; without it, only the ones that entered through the group. */
     private readonly groups?: GroupMembers,
+    /** ADR-0118 §10: the custom field form of the ticket's product, for the values its customer sees; without it, the customer's view shows none. */
+    private readonly forms?: CustomFieldFormDirectory,
   ) {}
 
   async execute(query: GetTicketQuery): Promise<Result<TicketView, TicketNotFoundError>> {
@@ -279,6 +290,7 @@ export class GetTicket {
       subject: customerSubjectOf(snapshot),
       statusCategory,
       ...(statusCategory === StatusCategory.SOLVED && snapshot.solvedAt !== null ? { solvedAt: snapshot.solvedAt } : {}),
+      ...(await this.customerFieldsOf(snapshot.productId, snapshot.topicId, snapshot.customFields)),
       messages: thread.map((message) => {
         const { id, author, createdAt, body, bodyFormat } = message.toSnapshot();
         // ADR-0087 §8: `body` is the plain text (a markdown reply's derived one) for a client that does not draw markdown; a markdown reply also carries its
@@ -294,6 +306,20 @@ export class GetTicket {
         };
       }),
     };
+  }
+
+  /**
+   * ADR-0118 §10: what the customer reads of the ticket's custom fields: the values of active fields visible to them and not hidden for the topic (the rules read the
+   * stored values), and those fields, empty ones included, with how they are shown: the ones they may edit. Nothing without the form.
+   */
+  private async customerFieldsOf(
+    productId: string,
+    topicId: string | null,
+    values: readonly TicketCustomFieldValue[],
+  ): Promise<{ customFields: TicketCustomFieldValue[]; editableCustomFields: CustomerEditableCustomField[] }> {
+    if (this.forms === undefined) return { customFields: [], editableCustomFields: [] };
+    const form = await this.forms.formOf({ productId, topicId, values: customFieldValuesAfter(values, {}) });
+    return { customFields: customerVisibleCustomFields(values, form), editableCustomFields: customerEditableCustomFields(form) };
   }
 
   /** ADR-0087 §8, for the view only, like `readOnly`: the products context failing to answer never takes the ticket down. The default language then, logged with the ticket id. */
@@ -382,6 +408,7 @@ export class GetTicket {
       groupId: snapshot.groupId,
       aliasLabel: snapshot.aliasLabel,
       systemContext: ticket.systemContext,
+      customFields: snapshot.customFields,
       ...(readOnly ? { mailboxReadOnly: true as const } : {}),
       ...(reviewAutomationRules ? { reviewAutomationRules: true as const } : {}),
       ...(sla === undefined ? {} : { sla }),

@@ -75,6 +75,12 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     ['ticketing.ticket-topic-changed', { ticketId: TICKET, productId: PRODUCT, from: null, to: TOPIC }, { type: 'TOPIC_CHANGED', fromTopicId: null, toTopicId: TOPIC }],
     // ADR-0091 §7: who, which tags entered and which left, by id.
     ['ticketing.ticket-tags-changed', { ticketId: TICKET, productId: PRODUCT, added: [TOPIC], removed: [STATUS] }, { type: 'TAGS_CHANGED', addedTagIds: [TOPIC], removedTagIds: [STATUS] }],
+    // ADR-0118 §3: who, and each field by id and key with the value before and after.
+    [
+      'ticketing.ticket-custom-fields-changed',
+      { ticketId: TICKET, productId: PRODUCT, changes: [{ fieldId: TOPIC, key: 'platform', from: { value: 'web', label: 'Web' }, to: { value: 'app', label: 'App móvil' } }] },
+      { type: 'CUSTOM_FIELDS_CHANGED', changes: [{ fieldId: TOPIC, key: 'platform', from: { value: 'web', label: 'Web' }, to: { value: 'app', label: 'App móvil' } }] },
+    ],
     ['ticketing.ticket-discarded', { ticketId: TICKET, productId: null, reason: 'NOT_SUPPORT', previousStatusId: null }, { type: 'TICKET_DISCARDED', reason: 'NOT_SUPPORT', previousStatusId: null }],
     ['ticketing.ticket-restored', { ticketId: TICKET, productId: PRODUCT, statusId: STATUS, workflowVersion: 2 }, { type: 'TICKET_RESTORED', statusId: STATUS }],
     ['ticketing.ticket-triaged', { ticketId: TICKET, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 2 }, { type: 'TICKET_TRIAGED', productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS }],
@@ -221,7 +227,7 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     for (const excluded of ['ticketing.customer-message-added', 'ticketing.internal-note-added', 'ticketing.reply-scheduled', 'ticketing.reply-delivered', 'ticketing.reply-failed', 'escalations.note-added']) {
       expect(types).not.toContain(excluded);
     }
-    expect(types).toHaveLength(39); // ADR-0095 §8: a move to another product; ADR-0110: the internal requests of the ticket
+    expect(types).toHaveLength(40); // ADR-0095 §8: a move to another product; ADR-0110: the internal requests of the ticket; ADR-0118 §3: custom field values
   });
 
   it('fails an event that breaks its contract for good, without echoing it', async () => {

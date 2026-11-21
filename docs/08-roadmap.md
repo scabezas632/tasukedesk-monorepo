@@ -261,10 +261,10 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
 
 ## Backlog de ideas
 - Tipos de ticket con flujo, formulario y SLA propios (ej. incidente vs. solicitud).
-- Campos custom por producto/tema (JSON Schema). Los campos dependientes (estilo Zendesk o Jira, según
-  respuestas previas) son de uso extendido: ADR-0042 cubre el caso principal (servicio → problema) y el
-  resto irá después en un ADR propio, con límites por producto, campos reutilizables y vista previa del
-  formulario.
+- Campos personalizados por producto y tema: los decide [ADR-0118](adr/0118-campos-personalizados-del-ticket.md)
+  (catálogo por producto, regla por tema, condiciones entre campos y página «Formulario» con vista previa). Las fases 1 y 2
+  están construidas; queda la fase 3 (modos sugerido y de contexto, filtros, automatizaciones, analítica, mover de
+  producto y selección múltiple).
 - Macros (respuesta rápida + acciones): fuera de [ADR-0080](adr/0080-respuestas-rapidas-por-producto.md), requieren su propio ADR.
 - Vistas guardadas.
 - Sincronización con Linear: especificada en [06](06-integraciones.md); fase por decidir, depende de

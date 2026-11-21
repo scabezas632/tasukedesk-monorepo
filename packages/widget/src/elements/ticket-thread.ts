@@ -16,6 +16,7 @@ import { renderSeal } from './seal.js';
 import { renderState } from './state-view.js';
 import { renderSolvedOn, renderStatus } from './status-label.js';
 import { TasukeElement } from './tasuke-element.js';
+import { TicketFields, ticketFieldsStyles } from './ticket-fields.js';
 
 /** Detail of `tasuke:reply-sent`. `followUp` is true when the request was closed and the reply opened a new one (ADR-0035). */
 export interface ReplySentDetail {
@@ -46,6 +47,10 @@ export const THREAD_REFRESH_INTERVAL_MS = 10_000;
  * `reply-button`, `reply`, `reply-head`, `reply-context`, `reply-quote`, `reply-quote-head`, `reply-quote-body`, `reply-input`, `reply-actions`, `cancel`, `send`,
  * `state`, `tasu`.
  *
+ * Under the case card, «Datos de tu consulta» (ADR-0118 §10) lists the custom fields the customer may edit and edits them in place, in both variants (see
+ * `TicketFields`). Its parts: `ticket-fields`, `ticket-fields-list`, `ticket-field`, `ticket-field-<key>`, `ticket-fields-edit`, `ticket-fields-form`,
+ * `ticket-fields-cancel`, `ticket-fields-save`, and those of each control (`custom-field`, `custom-field-<key>`, `custom-field-input`).
+ *
  * `variant="chat"` (ADR-0107 point 16; the attribute, then the product, then `case`) changes only the messages and the reply: the messages are bubbles, the
  * customer's on the right in the accent and Support's on the left on the surface, each with its time under it and a pill for each day; no mark or person sits
  * beside Support's bubbles (the product's mark lives in the header only). The reply is a composer always open at the foot: a labelled box and one send button
@@ -63,6 +68,7 @@ export class TasukeTicketThread extends TasukeElement {
   static override styles = [
     theme,
     attachmentStyles,
+    ...ticketFieldsStyles,
     css`
       :host {
         /* How far the panel header's fill reaches behind the case card, in the launcher (ADR-0107: a raised card overlapping the header). */
@@ -569,6 +575,8 @@ export class TasukeTicketThread extends TasukeElement {
   private focusAfterUpdate: 'box' | 'reply-button' | undefined;
   /** The files of the reply being written (ADR-0111 §6), kept with the draft. */
   private readonly files = new AttachmentDraft(this);
+  /** «Datos de tu consulta» (ADR-0118 §10): the custom fields the customer may edit. */
+  private readonly fields = new TicketFields(this);
   /** A load of the request on its way: a quiet re-read waits for the next tick instead of asking for the same request twice. */
   private reading = false;
 
@@ -850,7 +858,7 @@ export class TasukeTicketThread extends TasukeElement {
   private renderTicket(ticket: CustomerTicketView): TemplateResult {
     if (this.chat) return this.renderChat(ticket);
     return html`<div class="case-view" ?hidden=${this.replying}>
-        ${this.renderCase(ticket)}
+        ${this.renderCase(ticket)} ${this.fields.render(ticket, this.renderRoot)}
         <section class="history" part="letters" aria-labelledby="history-title">
           <h3 id="history-title" class="section-title">${this.t('thread.letters')}</h3>
           ${ticket.messages.length === 0 ? html`<p class="no-letters">${this.t('thread.noLetters')}</p>` : ticket.messages.map((message) => this.renderLetter(ticket.id, message))}
@@ -908,7 +916,7 @@ export class TasukeTicketThread extends TasukeElement {
     const now = new Date();
     const messages = ticket.messages;
     return html`<div class="case-view">
-      ${this.renderCase(ticket)}
+      ${this.renderCase(ticket)} ${this.fields.render(ticket, this.renderRoot)}
       <section class="history chat" part="letters" aria-labelledby="history-title">
         <h3 id="history-title" class="visually-hidden">${this.t('thread.letters')}</h3>
         ${messages.length === 0

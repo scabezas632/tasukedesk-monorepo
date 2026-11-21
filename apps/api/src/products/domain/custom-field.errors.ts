@@ -1,0 +1,114 @@
+import { DomainError } from '../../shared/kernel/domain-error.js';
+
+// Messages name fields, ids and fixed reasons only: never a label, a help text, an option or a value (golden rules 7, ADR-0118 §12).
+
+export class CustomFieldNotFoundError extends DomainError {
+  readonly code = 'CUSTOM_FIELD_NOT_FOUND';
+  constructor() {
+    super('The custom field does not exist in this product');
+  }
+}
+
+/** The input of a definition that the catalog refuses, named as the API calls it (`label`, `options`, `condition.values`). */
+export type CustomFieldDataField =
+  | 'productId'
+  | 'key'
+  | 'label'
+  | 'help'
+  | 'type'
+  | 'fill'
+  | 'options'
+  | 'defaultRule'
+  | 'condition.values'
+  | 'condition.raiseTo'
+  | 'fieldIds';
+
+export class InvalidCustomFieldDataError extends DomainError {
+  readonly code = 'INVALID_CUSTOM_FIELD_DATA';
+  constructor(readonly field: CustomFieldDataField) {
+    super(`Invalid custom field data: ${field}`, { problemField: { field } });
+  }
+}
+
+/** ADR-0118 §2: a key is unique in the product among active AND archived fields (a ticket keeps the key it was saved with), without regard to letter case. */
+export class CustomFieldKeyTakenError extends DomainError {
+  readonly code = 'CUSTOM_FIELD_KEY_TAKEN';
+  constructor() {
+    super('Another custom field of the product already has that key', { problemField: { field: 'key' } });
+  }
+}
+
+/** ADR-0118 §2: a product has at most `MAX_ACTIVE_CUSTOM_FIELDS` active fields (a platform constant); archived ones do not count. */
+export class CustomFieldLimitReachedError extends DomainError {
+  readonly code = 'CUSTOM_FIELD_LIMIT_REACHED';
+  constructor(readonly limit: number) {
+    super(`A product has at most ${limit} active custom fields`, { problemMembers: { limit } });
+  }
+}
+
+/** An archived field is history: it is not changed (restore it first). */
+export class CustomFieldArchivedError extends DomainError {
+  readonly code = 'CUSTOM_FIELD_ARCHIVED';
+  constructor() {
+    super('The custom field is archived');
+  }
+}
+
+/**
+ * Why a condition cannot hold (ADR-0118 §5): it names itself (`SELF`), its controller is not an active MANUAL field of the product (`CONTROLLER_NOT_AVAILABLE`),
+ * is not a SELECT or a CHECKBOX (`CONTROLLER_TYPE`), a value is not one the controller can take (`VALUE_UNKNOWN`), the chain is deeper than two levels (`DEPTH`)
+ * or closes on itself (`CYCLE`).
+ */
+export type CustomFieldConditionProblem = 'SELF' | 'CONTROLLER_NOT_AVAILABLE' | 'CONTROLLER_TYPE' | 'VALUE_UNKNOWN' | 'DEPTH' | 'CYCLE';
+
+/** The condition of the field being added, changed or restored cannot hold. */
+export class CustomFieldConditionInvalidError extends DomainError {
+  readonly code = 'CUSTOM_FIELD_CONDITION_INVALID';
+  constructor(readonly reason: CustomFieldConditionProblem) {
+    super(`The condition of the custom field is invalid: ${reason}`, { problemField: { field: 'condition', reason } });
+  }
+}
+
+/**
+ * The change would break the condition of ANOTHER active field: archiving its controller, removing an option it uses, or making its chain deeper than two
+ * levels. Refused rather than silently dropping that condition; the problem names the dependent field by id so the panel can point at it.
+ */
+export class CustomFieldControlsOthersError extends DomainError {
+  readonly code = 'CUSTOM_FIELD_CONTROLS_OTHERS';
+  constructor(
+    readonly dependentFieldId: string,
+    readonly problem: CustomFieldConditionProblem,
+  ) {
+    super(`The change breaks the condition of another custom field: ${problem}`, { problemMembers: { dependentFieldId } });
+  }
+}
+
+/** `GET /v1/me/form` is read by a customer, with the token of their product; an agent reads the catalog instead. 403. */
+export class CustomerFormNotAllowedError extends DomainError {
+  readonly code = 'CUSTOMER_FORM_NOT_ALLOWED';
+  constructor() {
+    super('Only a customer reads the customer form');
+  }
+}
+
+/**
+ * ADR-0118 §10 over ADR-0116 §9: a group's widget has no product of its own, so it reads the form of the product of the alias the customer chose
+ * (`GET /v1/me/form?aliasId=`). Without an alias there is no form to answer. 422.
+ */
+export class CustomerFormRequiresAliasError extends DomainError {
+  readonly code = 'CUSTOMER_FORM_REQUIRES_ALIAS';
+  constructor() {
+    super("The form of a group's widget is read for the alias the customer chose");
+  }
+}
+
+/**
+ * ADR-0116 §9-§10, as opening a ticket answers it (`ALIAS_NOT_AVAILABLE`): the alias whose form is asked is one the customer's group offers now. Another group's, an
+ * unknown or removed one, one not offered (its product inactive, its topic archived), and any alias sent through a product's widget. 422; the detail never names it.
+ */
+export class CustomerFormAliasNotAvailableError extends DomainError {
+  readonly code = 'ALIAS_NOT_AVAILABLE';
+  constructor() {
+    super('The alias is not offered by this widget');
+  }
+}

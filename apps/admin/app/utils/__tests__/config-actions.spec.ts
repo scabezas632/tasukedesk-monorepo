@@ -116,6 +116,31 @@ const cases: Array<[string, ConfigAction, { method: string; url: string; body?: 
     { kind: 'mailbox.update', mailboxId: 'm/1', aliases: [], plusAddressing: false, mode: 'ACTIVE' },
     { method: 'PUT', url: '/api/mailboxes/m%2F1', body: { aliases: [], plusAddressing: false, mode: 'ACTIVE' }, successKey: 'mailboxes.toast.updated' },
   ],
+  // ADR-0118 §2, §4, §9: the custom field catalog of a product and the rules its topics fix.
+  [
+    'adds a custom field',
+    { kind: 'customField.add', productId: P, field: { key: 'platform', type: 'SELECT', label: 'Plataforma', options: [{ value: 'web', label: 'Web' }], defaultRule: 'OPTIONAL' } },
+    { method: 'POST', url: `/api/products/${P}/custom-fields`, body: { key: 'platform', type: 'SELECT', label: 'Plataforma', options: [{ value: 'web', label: 'Web' }], defaultRule: 'OPTIONAL' }, successKey: 'config.toast.customFieldAdded' },
+  ],
+  [
+    'changes a custom field',
+    { kind: 'customField.change', productId: P, fieldId: 'f/1', field: { label: 'Plataforma', help: null, options: [], defaultRule: 'HIDDEN', visibleToCustomer: true, sharedWithIntegrations: false, condition: null } },
+    {
+      method: 'PUT',
+      url: `/api/products/${P}/custom-fields/f%2F1`,
+      body: { label: 'Plataforma', help: null, options: [], defaultRule: 'HIDDEN', visibleToCustomer: true, sharedWithIntegrations: false, condition: null },
+      successKey: 'config.toast.customFieldChanged',
+    },
+  ],
+  ['orders the custom fields', { kind: 'customField.reorder', productId: P, fieldIds: ['f2', 'f1'] }, { method: 'PUT', url: `/api/products/${P}/custom-fields/order`, body: { fieldIds: ['f2', 'f1'] }, successKey: 'config.toast.customFieldsReordered' }],
+  ['archives a custom field', { kind: 'customField.archive', productId: P, fieldId: 'f1' }, { method: 'POST', url: `/api/products/${P}/custom-fields/f1/archive`, successKey: 'config.toast.customFieldArchived' }],
+  ['restores a custom field', { kind: 'customField.restore', productId: P, fieldId: 'f1' }, { method: 'POST', url: `/api/products/${P}/custom-fields/f1/restore`, successKey: 'config.toast.customFieldRestored' }],
+  [
+    'fixes the rule of a field on a topic',
+    { kind: 'fieldRule.set', productId: P, topicId: 't1', fieldId: 'f1', rule: 'REQUIRED' },
+    { method: 'PUT', url: `/api/products/${P}/topics/t1/field-rules/f1`, body: { rule: 'REQUIRED' }, successKey: 'config.toast.fieldRuleSet' },
+  ],
+  ['gives the rule of a field back to inheritance', { kind: 'fieldRule.clear', productId: P, topicId: 't1', fieldId: 'f1' }, { method: 'DELETE', url: `/api/products/${P}/topics/t1/field-rules/f1`, successKey: 'config.toast.fieldRuleCleared' }],
   ['disconnects a mailbox', { kind: 'mailbox.disconnect', mailboxId: 'm1' }, { method: 'DELETE', url: '/api/mailboxes/m1/connection', successKey: 'mailboxes.toast.disconnected' }],
 ];
 
@@ -181,6 +206,18 @@ describe('running an action', () => {
     const api = vi.fn().mockRejectedValue(Object.assign(new Error('x'), { statusCode: 422, data: { data: { code: 'INVALID_REPLY_SETTINGS', field: 'signature', reason: 'FIELD_OUTSIDE_TEXT' } } }));
     const settings = { undoWindowSeconds: 10, senderName: 'PRODUCT_ONLY' as const, signature: '`{{agent.displayName}}`', customerLanguage: 'es' as const };
     expect(await runConfigAction({ kind: 'replies.configure', productId: P, settings }, { api, refresh: vi.fn(), notify: vi.fn() })).toEqual({ ok: false, code: 'INVALID_REPLY_SETTINGS', reason: 'FIELD_OUTSIDE_TEXT' });
+  });
+
+  // ADR-0118 §2, §5: a refused field names the input it is about, and a field that cannot be archived names the field its condition controls.
+  it('reports the input a refused custom field names and the field that depends on it', async () => {
+    const invalid = vi.fn().mockRejectedValue(Object.assign(new Error('x'), { statusCode: 422, data: { data: { code: 'INVALID_CUSTOM_FIELD_DATA', field: 'options' } } }));
+    expect(await runConfigAction({ kind: 'customField.archive', productId: P, fieldId: 'f1' }, { api: invalid, refresh: vi.fn(), notify: vi.fn() })).toEqual({ ok: false, code: 'INVALID_CUSTOM_FIELD_DATA', field: 'options' });
+    const controls = vi.fn().mockRejectedValue(Object.assign(new Error('x'), { statusCode: 409, data: { data: { code: 'CUSTOM_FIELD_CONTROLS_OTHERS', dependentFieldId: '2c1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a03' } } }));
+    expect(await runConfigAction({ kind: 'customField.archive', productId: P, fieldId: 'f1' }, { api: controls, refresh: vi.fn(), notify: vi.fn() })).toEqual({
+      ok: false,
+      code: 'CUSTOM_FIELD_CONTROLS_OTHERS',
+      dependentFieldId: '2c1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a03',
+    });
   });
 
   it('reports a refusal by its code only, never a contrast member beside it: a widget appearance is never refused for contrast (ADR-0119)', async () => {

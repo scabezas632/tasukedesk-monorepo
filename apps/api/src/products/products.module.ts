@@ -9,7 +9,7 @@ import { GLOBAL_DIRECTORY, TENANT_RESOLVER } from '../shared/infrastructure/dire
 import type { GlobalDirectory } from '../shared/infrastructure/directory/global-directory.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { OnModuleInit } from '@nestjs/common';
-import { productsEventSchemas, productsStatusEventSchemas, productsTagEventSchemas, productsTopicEventSchemas, productsWorkflowEventSchemas } from '@tasuke/contracts';
+import { productsCustomFieldEventSchemas, productsEventSchemas, productsStatusEventSchemas, productsTagEventSchemas, productsTopicEventSchemas, productsWorkflowEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { AgentStoreModule } from '../identity/agent-store.module.js';
@@ -62,6 +62,7 @@ import type { StatusCatalogRepository } from './domain/status-catalog.repository
 import type { TeamRepository } from './domain/team.repository.js';
 import type { WorkflowRepository } from './domain/workflow.repository.js';
 import { PRODUCT_CONFIGURATION_EXPORTS, PRODUCT_CONFIGURATION_PROVIDERS } from './product-configuration.providers.js';
+import { CUSTOM_FIELD_EXPORTS, CUSTOM_FIELD_PROVIDERS } from './custom-field.providers.js';
 import { PRODUCT_READ_EXPORTS, PRODUCT_READ_PROVIDERS } from './product-read.providers.js';
 import { AgentDeactivatedHandler } from './infrastructure/messaging/agent-deactivated.handler.js';
 import { ProductRoleRevokedHandler } from './infrastructure/messaging/product-role-revoked.handler.js';
@@ -87,7 +88,7 @@ import { ProductsCannedResponseProductDirectory, ProductsCannedResponseTeamDirec
 import { AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_LIST, AUTOMATION_PRODUCT_NOTICES } from '../automations/automations.tokens.js';
 import { ProductsAutomationDirectory } from './infrastructure/automation-directories.js';
 import { CANNED_RESPONSE_PRODUCT_DIRECTORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
-import { ProductsActivityDirectory, ProductsAliasDirectory, ProductsCompanyTagDirectory, ProductsIntakeDirectory, ProductsInternalRequestTargetDirectory, ProductsStatusDirectory, ProductsReplySettingsDirectory, ProductsTagDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from './infrastructure/ticketing-directories.js';
+import { ProductsActivityDirectory, ProductsAliasDirectory, ProductsCompanyTagDirectory, ProductsCustomFieldFormDirectory, ProductsIntakeDirectory, ProductsInternalRequestTargetDirectory, ProductsStatusDirectory, ProductsReplySettingsDirectory, ProductsTagDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from './infrastructure/ticketing-directories.js';
 import { TeamMembershipDirectory } from './infrastructure/team-membership.directory.js';
 import { SLA_POLICY_EXPORTS, SLA_POLICY_PROVIDERS } from './sla-policies.providers.js';
 import {
@@ -129,7 +130,8 @@ import type { TagCatalogRepository } from './domain/tag-catalog.repository.js';
 import type { CompanyTagAssignments } from './application/ports/company-tag-assignments.js';
 import type { ProductReader } from './application/ports/product.reader.js';
 import { ProductsTriageDirectory } from './infrastructure/ticketing-directories.js';
-import { PRODUCT_READER, TICKET_TRIAGE_DIRECTORY } from './products.tokens.js';
+import { CUSTOM_FIELD_CATALOG_REPOSITORY, PRODUCT_READER, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, TICKET_TRIAGE_DIRECTORY } from './products.tokens.js';
+import type { CustomFieldCatalogRepository } from './domain/custom-field-catalog.repository.js';
 import { ALIAS_AUTOMATION_RULE_REFERENCES, GROUP_MEMBERSHIP_DIRECTORY, PRODUCT_GROUP_MODEL, PRODUCT_GROUP_REPOSITORY, TICKET_ALIAS_DIRECTORY, WIDGET_LOGO_STORE } from './products.tokens.js';
 import type { WidgetLogoStore } from './application/ports/widget-logos.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
@@ -256,7 +258,7 @@ class ProductsEventRegistration implements OnModuleInit {
   constructor(@Inject(EVENT_SCHEMA_REGISTRY) private readonly schemas: EventSchemaRegistry) {}
 
   onModuleInit(): void {
-    const all = { ...productsEventSchemas, ...productsStatusEventSchemas, ...productsWorkflowEventSchemas, ...productsTopicEventSchemas, ...productsTagEventSchemas };
+    const all = { ...productsEventSchemas, ...productsStatusEventSchemas, ...productsWorkflowEventSchemas, ...productsTopicEventSchemas, ...productsTagEventSchemas, ...productsCustomFieldEventSchemas };
     for (const [type, schema] of Object.entries(all)) this.schemas.register(type, schema);
   }
 }
@@ -430,6 +432,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
       inject: [PRODUCT_REPOSITORY, TEAM_REPOSITORY],
     },
     ...PRODUCT_CONFIGURATION_PROVIDERS,
+    ...CUSTOM_FIELD_PROVIDERS,
     ...PRODUCT_READ_PROVIDERS,
     // What the ticketing context asks of this one (ports in `ticketing/application/ports`): readiness, topics, status categories, team members.
     {
@@ -439,6 +442,12 @@ class ProductsHandlerRegistration implements OnModuleInit {
       inject: [ProductReadiness, PRODUCT_REPOSITORY, STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY],
     },
     { provide: TICKET_TOPIC_DIRECTORY, useFactory: (trees: TopicTreeRepository) => new ProductsTopicDirectory(trees), inject: [TOPIC_TREE_REPOSITORY] },
+    // ADR-0118 §3-§5: the form of a ticket from the catalog and the topic tree; ticketing only knows its own port.
+    {
+      provide: TICKET_CUSTOM_FIELD_FORM_DIRECTORY,
+      useFactory: (catalogs: CustomFieldCatalogRepository, trees: TopicTreeRepository) => new ProductsCustomFieldFormDirectory(catalogs, trees),
+      inject: [CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY],
+    },
     // ADR-0115 §4: whether a product was deactivated, asked by ReceiveEmail (its mail goes to triage without joining its tickets).
     { provide: TICKET_PRODUCT_ACTIVITY_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsActivityDirectory(products), inject: [PRODUCT_REPOSITORY] },
     // ADR-0110 §2: whether a product receives internal requests, asked by OpenInternalRequest.
@@ -489,12 +498,13 @@ class ProductsHandlerRegistration implements OnModuleInit {
     ProductsHandlerRegistration,
   ],
   exports: [
+    ...CUSTOM_FIELD_EXPORTS,
     GetPublicWidgetAppearance,
     ...WIDGET_LOGO_EXPORTS,
     ...PRODUCT_DELETION_EXPORTS,
     CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, RenameProduct, RenameTeam, DeactivateProduct, ReactivateProduct,
     TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, GROUP_MEMBERSHIP_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_EXPIRY_PREVIEW, SIGNATURE_FILES_IN_USE_READER, PRODUCT_WIDGET_APPEARANCES,
-    TICKET_INTAKE_DIRECTORY, TICKET_PRODUCT_ACTIVITY_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_ALIAS_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,
+    TICKET_INTAKE_DIRECTORY, TICKET_PRODUCT_ACTIVITY_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, TICKET_ALIAS_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,
     ...PRODUCT_CONFIGURATION_EXPORTS,
     ...PRODUCT_READ_EXPORTS,
     ...SLA_POLICY_EXPORTS,

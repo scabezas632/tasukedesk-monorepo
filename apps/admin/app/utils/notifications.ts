@@ -149,6 +149,7 @@ const KNOWN = new Set([
   'INTERNAL_REQUEST_REPLIED',
   'AGENT_RENAMED',
   'AGENT_AVATAR_REMOVED',
+  'CUSTOMER_FIELDS_CHANGED',
 ]);
 /** The reasons an `AGENT_AVATAR_REMOVED` notice may name (ADR-0102 §2.10), each with words of its own; any other (the API may add one) is said without a reason. */
 const AVATAR_REMOVAL_REASONS: ReadonlySet<string> = new Set(['INAPPROPRIATE', 'IMPERSONATION', 'OTHER']);

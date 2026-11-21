@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeAliasDirectory, FakeContactDirectory, FakeProductIntakeDirectory, FakeTopicDirectory, FakeWidgetOriginDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { aCustomField, FakeAliasDirectory, FakeContactDirectory, FakeCustomFieldFormDirectory, FakeProductIntakeDirectory, FakeTopicDirectory, FakeWidgetOriginDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
@@ -14,6 +14,8 @@ import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
 import {
   AliasNotAvailableError,
+  CustomFieldInvalidError,
+  CustomFieldNotAvailableError,
   InvalidMessageDataError,
   InvalidTicketDataError,
   OpenTicketNotAllowedError,
@@ -62,6 +64,7 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
   let contacts: FakeContactDirectory;
   let aliases: FakeAliasDirectory;
   let origins: FakeWidgetOriginDirectory;
+  let forms: FakeCustomFieldFormDirectory;
   let open: OpenTicket;
   const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
   const ids = new FakeIdGenerator();
@@ -75,11 +78,12 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
     contacts = new FakeContactDirectory(ids);
     aliases = new FakeAliasDirectory();
     origins = new FakeWidgetOriginDirectory();
+    forms = new FakeCustomFieldFormDirectory();
     intake.offer({ productId: PRODUCT, prefix: 'IBU', ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 3 });
     intake.offer({ productId: OTHER_PRODUCT, prefix: 'OTH', ownerTeamId: OTHER_TEAM, statusId: OTHER_STATUS, workflowVersion: 1 });
     contacts.add({ contactId: JANE, email: SECRET_EMAIL, displayName: SECRET_NAME, companyId: COMPANY });
     contacts.add({ contactId: JOHN, email: 'john@acme.example.com', displayName: 'John Roe' });
-    open = new OpenTicket(tickets, messages, numbers, intake, topics, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(), aliases, origins);
+    open = new OpenTicket(tickets, messages, numbers, intake, topics, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(), aliases, origins, forms);
   });
 
   const command = (override: Partial<OpenTicketCommand> = {}): OpenTicketCommand => ({ actor: service(), body: SECRET_BODY, requester: { email: SECRET_EMAIL }, ...override });
@@ -452,7 +456,7 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
       topics.allow(PRODUCT, TOPIC);
       const first = expectOk(await open.execute(command({ externalId: 'ext-topic', topicId: TOPIC })));
       const archivedLater = new FakeTopicDirectory(); // knows no active topic
-      const reopen = new OpenTicket(tickets, messages, numbers, intake, archivedLater, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(), aliases, origins);
+      const reopen = new OpenTicket(tickets, messages, numbers, intake, archivedLater, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(), aliases, origins, forms);
       expect(expectOk(await reopen.execute(command({ externalId: 'ext-topic', topicId: TOPIC }))).ticketId).toBe(first.ticketId);
     });
 
@@ -522,7 +526,7 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
   });
 
   describe('SLA clocks (ADR-0058 §8: a ticket gets them when it enters a product whose SLA is on)', () => {
-    const openWith = (terms: FakeSlaTermsDirectory) => new OpenTicket(tickets, messages, numbers, intake, topics, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(terms), aliases, origins);
+    const openWith = (terms: FakeSlaTermsDirectory) => new OpenTicket(tickets, messages, numbers, intake, topics, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(terms), aliases, origins, forms);
 
     it('starts both clocks from the creation, with the targets of the priority of the ticket', async () => {
       const terms = new FakeSlaTermsDirectory();
@@ -540,6 +544,64 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
       terms.configure(PRODUCT, slaOn({ enabled: false }));
       const { ticketId } = expectOk(await openWith(terms).execute(command()));
       expect((await ticketOf(ticketId)).slaClocks).toBeNull();
+    });
+  });
+
+  describe('custom field values (ADR-0118 §3, §6)', () => {
+    const PROJECT = '00000000-0000-7000-8000-00000000f101';
+    const PLATFORM = '00000000-0000-7000-8000-00000000f102';
+    const VERSION = '00000000-0000-7000-8000-00000000f103';
+    const SECRET_VALUE = 'Canary project the customer typed';
+
+    beforeEach(() => {
+      topics.allow(PRODUCT, TOPIC);
+      forms.define(
+        PRODUCT,
+        [
+          aCustomField({ id: PROJECT, key: 'project' }),
+          aCustomField({ id: PLATFORM, key: 'platform', type: 'SELECT', options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }] }),
+          // §5: hidden by default, REQUIRED when the platform is the app.
+          aCustomField({ id: VERSION, key: 'version', defaultRule: 'HIDDEN', condition: { fieldId: PLATFORM, values: ['app'], raiseTo: 'REQUIRED' } }),
+        ],
+        [{ id: TOPIC, parentTopicId: null, fieldRules: [{ fieldId: PROJECT, rule: 'REQUIRED' }] }],
+      );
+    });
+
+    it('opens with the values of the form, trimmed, a SELECT with the label of its option, and names none in an event', async () => {
+      const { ticketId } = expectOk(await open.execute({ actor: customer(), body: SECRET_BODY, topicId: TOPIC, customFields: { project: ` ${SECRET_VALUE} `, platform: 'app', version: '4.2.1' } }));
+      expect((await ticketOf(ticketId)).customFields).toEqual([
+        { fieldId: PROJECT, key: 'project', value: SECRET_VALUE },
+        { fieldId: PLATFORM, key: 'platform', value: 'app', label: 'App móvil' },
+        { fieldId: VERSION, key: 'version', value: '4.2.1' },
+      ]);
+      expect(JSON.stringify(tickets.outbox)).not.toContain(SECRET_VALUE);
+      expect(forms.asked.at(-1)).toEqual({ productId: PRODUCT, topicId: TOPIC, values: { project: ` ${SECRET_VALUE} `, platform: 'app', version: '4.2.1' } });
+    });
+
+    it('asks for the REQUIRED fields of the topic, conditions included, even when the request names none, and writes nothing', async () => {
+      const missing = expectErr(await open.execute({ actor: customer(), body: SECRET_BODY, topicId: TOPIC }), CustomFieldInvalidError);
+      expect(missing.customFieldErrors).toEqual([{ key: 'project', reason: 'REQUIRED' }]);
+      const raised = expectErr(await open.execute({ actor: customer(), body: SECRET_BODY, topicId: TOPIC, customFields: { project: 'x', platform: 'app' } }), CustomFieldInvalidError);
+      expect(raised.customFieldErrors).toEqual([{ key: 'version', reason: 'REQUIRED' }]);
+      expect(tickets.outbox).toEqual([]);
+      expect(await numbers.next('IBU')).toBe(1); // no number was spent
+    });
+
+    it('refuses an unknown key, a hidden field and a bad value, per key, never echoing the value', async () => {
+      const refused = expectErr(await open.execute({ actor: service(), body: SECRET_BODY, requester: { email: SECRET_EMAIL }, customFields: { ghost: SECRET_VALUE, version: '1', platform: 'tablet' } }), CustomFieldNotAvailableError);
+      expect(refused.customFieldErrors).toEqual([
+        { key: 'platform', reason: 'NOT_AN_OPTION' },
+        { key: 'version', reason: 'NOT_AVAILABLE' },
+        { key: 'ghost', reason: 'NOT_AVAILABLE' },
+      ]);
+      expect(JSON.stringify(refused.problemMembers)).not.toContain(SECRET_VALUE);
+      expect(contacts.resolveCalls).toEqual([]); // refused before the contact is resolved
+    });
+
+    it('opens a ticket without a topic on the defaults, and a product without fields as before', async () => {
+      expectOk(await open.execute({ actor: customer(), body: SECRET_BODY }));
+      const { ticketId } = expectOk(await open.execute({ actor: customer(JANE, OTHER_PRODUCT), body: SECRET_BODY }));
+      expect((await ticketOf(ticketId)).customFields).toEqual([]);
     });
   });
 });

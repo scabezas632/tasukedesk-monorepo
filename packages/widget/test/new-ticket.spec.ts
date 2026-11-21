@@ -127,3 +127,70 @@ test.describe('the confirmation of a sent request', () => {
     await expect(panel.getByRole('button', { name: new RegExp(number) })).toBeVisible();
   });
 });
+
+// ADR-0118 §4-§5, §10: the product's custom fields after the topic, worked out again on every change, with their errors tied to them. The fake has no form, so
+// the test serves one; the request goes to the fake, which opens it.
+test.describe('custom fields', () => {
+  const form = {
+    fields: [
+      { id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f01', key: 'projectId', label: 'Obra', help: 'El nombre de la obra afectada.', type: 'TEXT', options: [], defaultRule: 'REQUIRED', visibleToCustomer: true, condition: null },
+      {
+        id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f02',
+        key: 'platform',
+        label: 'Plataforma',
+        help: null,
+        type: 'SELECT',
+        options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }],
+        defaultRule: 'OPTIONAL',
+        visibleToCustomer: true,
+        condition: null,
+      },
+      {
+        id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f03',
+        key: 'appVersion',
+        label: 'Versión de la app',
+        help: null,
+        type: 'TEXT',
+        options: [],
+        defaultRule: 'HIDDEN',
+        visibleToCustomer: true,
+        condition: { fieldId: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f02', values: ['app'], raiseTo: 'REQUIRED' },
+      },
+    ],
+    topics: [],
+  };
+
+  test('asks for the fields of the form, shows one when a condition is met, and sends their values @critical', async ({ host }) => {
+    await host.page.route('**/v1/me/form', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(form) }));
+    const sent: unknown[] = [];
+    await host.page.route('**/v1/tickets', async (route) => {
+      if (route.request().method() === 'POST') sent.push(route.request().postDataJSON());
+      await route.fallback();
+    });
+    await host.open();
+    await openForm(host);
+    const { panel } = host;
+    const fields = panel.locator('tasuke-new-ticket [part~="custom-fields"]');
+    await expect(fields.locator('[part~="custom-field"]')).toHaveCount(2);
+    const project = panel.getByLabel(`Obra ${copy('customFields.required')}`);
+    await expect(project).toHaveAccessibleDescription(/El nombre de la obra afectada\./);
+
+    await panel.getByLabel(copy('newTicket.message')).fill('No sincroniza la obra.');
+    await panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+    await expect(project).toBeFocused();
+    await expect(project).toHaveAttribute('aria-invalid', 'true');
+    await expect(project).toHaveAccessibleDescription(new RegExp(copy('customFields.errors.REQUIRED')));
+    expect(sent).toEqual([]);
+
+    await project.fill('Obra Las Condes');
+    await panel.getByLabel(`Plataforma ${copy('newTicket.optional')}`).selectOption({ label: 'App móvil' });
+    const version = panel.getByLabel(`Versión de la app ${copy('customFields.required')}`);
+    await expect(version).toBeVisible();
+    await expect(fields.locator('[part~="custom-field-appVersion"]')).toBeVisible();
+    await version.fill('2.3.1');
+    await panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+
+    await expect(panel.locator('[part~="sent"]')).toBeVisible();
+    expect(sent).toEqual([expect.objectContaining({ customFields: { projectId: 'Obra Las Condes', platform: 'app', appVersion: '2.3.1' } })]);
+  });
+});

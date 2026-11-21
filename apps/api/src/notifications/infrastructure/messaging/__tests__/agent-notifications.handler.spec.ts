@@ -45,7 +45,30 @@ describe('AgentNotificationsHandler', () => {
 
   it('has a stable inbox name and listens to assignments, public customer messages, SLA notices and bounced replies only', () => {
     expect(handler.consumer).toBe('notifications-agent');
-    expect(handler.eventTypes).toEqual(['ticketing.ticket-assigned', 'ticketing.customer-message-added', 'ticketing.sla-at-risk', 'ticketing.sla-breached', 'ticketing.reply-bounced']);
+    expect(handler.eventTypes).toEqual(['ticketing.ticket-assigned', 'ticketing.customer-message-added', 'ticketing.sla-at-risk', 'ticketing.sla-breached', 'ticketing.reply-bounced', 'ticketing.ticket-custom-fields-changed']);
+  });
+
+  describe('ticket-custom-fields-changed (ADR-0118 §10)', () => {
+    const SECRET = 'Canary value the customer typed';
+    const changed = { ticketId: TICKET, productId: PRODUCT, changes: [{ fieldId: MESSAGE, key: 'project', from: null, to: { value: SECRET } }] };
+
+    it('tells the assignee of the customer\'s edit, without a word of the values', async () => {
+      await handler.handle(envelope('ticketing.ticket-custom-fields-changed', changed, { type: 'CONTACT', id: 'c' } as never));
+      expect(store.all().map((n) => [n.recipientId, n.kind, n.ticketId])).toEqual([[ADA, 'CUSTOMER_FIELDS_CHANGED', TICKET]]);
+      expect(JSON.stringify(store.all())).not.toContain(SECRET);
+    });
+
+    it.each([
+      ['an agent', { type: 'AGENT' as const, id: SAM }],
+      ['a product backend', { type: 'SERVICE', id: 'key' }],
+    ])('tells nobody of an edit by %s: it is their own work', async (_, actor) => {
+      await handler.handle(envelope('ticketing.ticket-custom-fields-changed', changed, actor as never));
+      expect(store.all()).toEqual([]);
+    });
+
+    it('fails for good on a payload that breaks the contract, never echoing it', async () => {
+      await expect(handler.handle(envelope('ticketing.ticket-custom-fields-changed', { ...changed, changes: [] }, { type: 'CONTACT', id: 'c' } as never))).rejects.toBeInstanceOf(PermanentHandlerError);
+    });
   });
 
   it('turns ticket-assigned into a notice for the assignee, with the actor of the event as who assigned it', async () => {

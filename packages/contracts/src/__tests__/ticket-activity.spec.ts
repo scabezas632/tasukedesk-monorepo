@@ -37,6 +37,8 @@ const valid: Record<string, Record<string, unknown>> = {
   TOPIC_CHANGED: { fromTopicId: null, toTopicId: TOPIC },
   // ADR-0091 §7: the tags that entered and left, by id; the panel shows each with its current name.
   TAGS_CHANGED: { addedTagIds: [TOPIC], removedTagIds: [] },
+  // ADR-0118 §3: each field by id and key with the values before and after.
+  CUSTOM_FIELDS_CHANGED: { changes: [{ fieldId: TOPIC, key: 'platform', from: null, to: { value: 'app', label: 'App móvil' } }] },
   TICKET_DISCARDED: { reason: 'SPAM', previousStatusId: STATUS },
   TICKET_RESTORED: { statusId: STATUS },
   TICKET_TRIAGED: { productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS },

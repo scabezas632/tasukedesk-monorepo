@@ -11,7 +11,7 @@ export class TopicNotFoundError extends DomainError {
 
 export class InvalidTopicDataError extends DomainError {
   readonly code = 'INVALID_TOPIC_DATA';
-  constructor(readonly field: 'name' | 'productId') {
+  constructor(readonly field: 'name' | 'productId' | 'rule') {
     super(`Invalid topic data: ${field}`, { problemField: { field } });
   }
 }

@@ -109,6 +109,11 @@ export interface TicketDoc extends VersionedDoc {
    */
   systemContext?: SystemContextDoc | null;
   /**
+   * ADR-0118 §3: the custom field values, one per field that has one: the field by id (BSON UUID) and key, the typed value and a SELECT's label snapshot. Absent on
+   * a ticket stored before ADR-0118 → read as none, with no migration. Never in an event's metadata, a log line or an integration (golden rule 7).
+   */
+  customFields?: CustomFieldValueDoc[];
+  /**
    * ADR-0091 §4: a READ field, outside the aggregate: the tags the ticket's company (`contact.companyId`) has in the ticket's product, for the inbox to show and filter.
    * No use case of the ticket writes it and the repository never names it (its `$set` leaves it as it is); `RefreshTicketCompanyTags` keeps it from the outbox. Absent → none.
    */
@@ -134,6 +139,25 @@ const OriginSchema = new Schema<NonNullable<TicketDoc['origin']>>(
     kind: { type: String, required: true },
     ticketId: { type: Schema.Types.UUID, required: true },
     messageId: { type: Schema.Types.UUID, required: false, default: null },
+  },
+  { _id: false },
+);
+
+/** ADR-0118 §3: one stored custom field value of a ticket. */
+export interface CustomFieldValueDoc {
+  fieldId: Binary;
+  key: string;
+  value: string | number | boolean;
+  label?: string | null;
+}
+
+const CustomFieldValueSchema = new Schema<CustomFieldValueDoc>(
+  {
+    fieldId: { type: Schema.Types.UUID, required: true },
+    key: { type: String, required: true },
+    // Mixed: a TEXT or DATE is a string, a NUMBER a number, a CHECKBOX a boolean; Mongoose must not cast one into another.
+    value: { type: Schema.Types.Mixed, required: true },
+    label: { type: String, required: false, default: undefined },
   },
   { _id: false },
 );
@@ -291,6 +315,7 @@ export const TicketSchema = new Schema<TicketDoc>(
     aliasId: { type: Schema.Types.UUID, required: false, default: null },
     aliasLabel: { type: String, required: false, default: null },
     systemContext: { type: SystemContextSchema, required: false, default: null },
+    customFields: { type: [CustomFieldValueSchema], required: false, default: undefined },
     companyTagIds: { type: [{ type: Schema.Types.UUID }], required: false, default: undefined },
     companyTagsRevision: { type: Number, required: false },
   },

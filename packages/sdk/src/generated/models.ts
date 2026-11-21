@@ -69,6 +69,7 @@ export const NotificationKind = {
   INTERNAL_REQUEST_REPLIED: 'INTERNAL_REQUEST_REPLIED',
   AGENT_RENAMED: 'AGENT_RENAMED',
   AGENT_AVATAR_REMOVED: 'AGENT_AVATAR_REMOVED',
+  CUSTOMER_FIELDS_CHANGED: 'CUSTOMER_FIELDS_CHANGED',
 } as const;
 
 export interface AccountNotice {
@@ -113,6 +114,89 @@ export interface AddCompanyDomainRequest {
      * @maxLength 512
      */
   domain: string;
+}
+
+export type AddCustomFieldRequestDefaultRule = typeof AddCustomFieldRequestDefaultRule[keyof typeof AddCustomFieldRequestDefaultRule];
+
+
+export const AddCustomFieldRequestDefaultRule = {
+  HIDDEN: 'HIDDEN',
+  OPTIONAL: 'OPTIONAL',
+  REQUIRED: 'REQUIRED',
+} as const;
+
+export type AddCustomFieldRequestFill = typeof AddCustomFieldRequestFill[keyof typeof AddCustomFieldRequestFill];
+
+
+export const AddCustomFieldRequestFill = {
+  MANUAL: 'MANUAL',
+  SUGGESTED: 'SUGGESTED',
+  CONTEXT: 'CONTEXT',
+} as const;
+
+export type AddCustomFieldRequestType = typeof AddCustomFieldRequestType[keyof typeof AddCustomFieldRequestType];
+
+
+export const AddCustomFieldRequestType = {
+  TEXT: 'TEXT',
+  NUMBER: 'NUMBER',
+  DATE: 'DATE',
+  CHECKBOX: 'CHECKBOX',
+  SELECT: 'SELECT',
+} as const;
+
+export type CustomFieldConditionRaiseTo = typeof CustomFieldConditionRaiseTo[keyof typeof CustomFieldConditionRaiseTo];
+
+
+export const CustomFieldConditionRaiseTo = {
+  OPTIONAL: 'OPTIONAL',
+  REQUIRED: 'REQUIRED',
+} as const;
+
+export interface CustomFieldCondition {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fieldId: string;
+  raiseTo: CustomFieldConditionRaiseTo;
+  /**
+     * @minItems 1
+     * @maxItems 100
+     * @items.minLength 1
+     * @items.maxLength 60
+     */
+  values: string[];
+}
+
+export interface CustomFieldOption {
+  /**
+     * @minLength 1
+     * @maxLength 60
+     */
+  label: string;
+  /** @pattern ^[A-Za-z0-9_-]{1,60}$ */
+  value: string;
+}
+
+export interface AddCustomFieldRequest {
+  condition?: CustomFieldCondition | null;
+  defaultRule?: AddCustomFieldRequestDefaultRule;
+  fill?: AddCustomFieldRequestFill;
+  /**
+     * @maxLength 200
+     * @nullable
+     */
+  help?: string | null;
+  /** @pattern ^[A-Za-z][A-Za-z0-9_]{0,39}$ */
+  key: string;
+  /**
+     * @minLength 1
+     * @maxLength 60
+     */
+  label: string;
+  /** @maxItems 100 */
+  options?: CustomFieldOption[];
+  sharedWithIntegrations?: boolean;
+  type: AddCustomFieldRequestType;
+  visibleToCustomer?: boolean;
 }
 
 export interface AddProductGroupAliasRequest {
@@ -821,6 +905,14 @@ export const AgentTicketViewViewer = {
   AGENT: 'AGENT',
 } as const;
 
+export interface TicketCustomFieldValue {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fieldId: string;
+  key: string;
+  label?: string;
+  value: string | number | boolean;
+}
+
 export type TicketOriginLinkKind = typeof TicketOriginLinkKind[keyof typeof TicketOriginLinkKind];
 
 
@@ -945,6 +1037,7 @@ export interface AgentTicketView {
   contact: AgentTicketViewContact;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   createdAt: string;
+  customFields?: TicketCustomFieldValue[];
   /** @nullable */
   discard: AgentTicketViewDiscard;
   escalationAccess?: true;
@@ -1585,12 +1678,46 @@ export const CannedResponseSkipReason = {
   NOT_AVAILABLE: 'NOT_AVAILABLE',
 } as const;
 
+export type ChangeCustomFieldRequestDefaultRule = typeof ChangeCustomFieldRequestDefaultRule[keyof typeof ChangeCustomFieldRequestDefaultRule];
+
+
+export const ChangeCustomFieldRequestDefaultRule = {
+  HIDDEN: 'HIDDEN',
+  OPTIONAL: 'OPTIONAL',
+  REQUIRED: 'REQUIRED',
+} as const;
+
+export interface ChangeCustomFieldRequest {
+  condition: CustomFieldCondition | null;
+  defaultRule: ChangeCustomFieldRequestDefaultRule;
+  /**
+     * @maxLength 200
+     * @nullable
+     */
+  help: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 60
+     */
+  label: string;
+  /** @maxItems 100 */
+  options: CustomFieldOption[];
+  sharedWithIntegrations: boolean;
+  visibleToCustomer: boolean;
+}
+
 export interface ChangeTeamLevelRequest {
   /**
      * @minimum 1
      * @maximum 9007199254740991
      */
   level: number;
+}
+
+export interface CustomFieldValuesRequest {[key: string]: string | number | boolean | null}
+
+export interface ChangeTicketCustomFieldsRequest {
+  values: CustomFieldValuesRequest;
 }
 
 export type ChangeTicketPriorityRequestPriority = typeof ChangeTicketPriorityRequestPriority[keyof typeof ChangeTicketPriorityRequestPriority];
@@ -2744,6 +2871,157 @@ export interface CurrentZendeskImportRun {
   run: ZendeskImportRun | null;
 }
 
+export type CustomFieldConditionPropertyRaiseTo = typeof CustomFieldConditionPropertyRaiseTo[keyof typeof CustomFieldConditionPropertyRaiseTo];
+
+
+export const CustomFieldConditionPropertyRaiseTo = {
+  OPTIONAL: 'OPTIONAL',
+  REQUIRED: 'REQUIRED',
+} as const;
+
+/**
+ * @nullable
+ */
+export type CustomFieldConditionProperty = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fieldId: string;
+  raiseTo: CustomFieldConditionPropertyRaiseTo;
+  values: string[];
+} | null;
+
+export type CustomFieldDefaultRule = typeof CustomFieldDefaultRule[keyof typeof CustomFieldDefaultRule];
+
+
+export const CustomFieldDefaultRule = {
+  HIDDEN: 'HIDDEN',
+  OPTIONAL: 'OPTIONAL',
+  REQUIRED: 'REQUIRED',
+} as const;
+
+export type CustomFieldFill = typeof CustomFieldFill[keyof typeof CustomFieldFill];
+
+
+export const CustomFieldFill = {
+  MANUAL: 'MANUAL',
+  SUGGESTED: 'SUGGESTED',
+  CONTEXT: 'CONTEXT',
+} as const;
+
+export type CustomFieldOptionsItem = {
+  label: string;
+  value: string;
+};
+
+export type CustomFieldType = typeof CustomFieldType[keyof typeof CustomFieldType];
+
+
+export const CustomFieldType = {
+  TEXT: 'TEXT',
+  NUMBER: 'NUMBER',
+  DATE: 'DATE',
+  CHECKBOX: 'CHECKBOX',
+  SELECT: 'SELECT',
+} as const;
+
+export interface CustomField {
+  archived: boolean;
+  /** @nullable */
+  condition: CustomFieldConditionProperty;
+  defaultRule: CustomFieldDefaultRule;
+  fill: CustomFieldFill;
+  /** @nullable */
+  help: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  key: string;
+  label: string;
+  options: CustomFieldOptionsItem[];
+  sharedWithIntegrations: boolean;
+  type: CustomFieldType;
+  visibleToCustomer: boolean;
+}
+
+export type TopicFieldRuleRule = typeof TopicFieldRuleRule[keyof typeof TopicFieldRuleRule];
+
+
+export const TopicFieldRuleRule = {
+  HIDDEN: 'HIDDEN',
+  OPTIONAL: 'OPTIONAL',
+  REQUIRED: 'REQUIRED',
+} as const;
+
+export interface TopicFieldRule {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fieldId: string;
+  rule: TopicFieldRuleRule;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  topicId: string;
+}
+
+export interface CustomFieldCatalog {
+  fields: CustomField[];
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  maxActiveFields: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  topicRules: TopicFieldRule[];
+}
+
+export interface CustomFieldCreated {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+}
+
+export type CustomFieldErrorReason = typeof CustomFieldErrorReason[keyof typeof CustomFieldErrorReason];
+
+
+export const CustomFieldErrorReason = {
+  TYPE: 'TYPE',
+  EMPTY: 'EMPTY',
+  TOO_LONG: 'TOO_LONG',
+  MULTILINE: 'MULTILINE',
+  INVALID_DATE: 'INVALID_DATE',
+  NOT_AN_OPTION: 'NOT_AN_OPTION',
+  REQUIRED: 'REQUIRED',
+  NOT_AVAILABLE: 'NOT_AVAILABLE',
+} as const;
+
+export interface CustomFieldError {
+  key: string;
+  reason: CustomFieldErrorReason;
+}
+
+export type CustomFieldsProblemCode = typeof CustomFieldsProblemCode[keyof typeof CustomFieldsProblemCode];
+
+
+export const CustomFieldsProblemCode = {
+  CUSTOM_FIELD_NOT_AVAILABLE: 'CUSTOM_FIELD_NOT_AVAILABLE',
+  CUSTOM_FIELD_INVALID: 'CUSTOM_FIELD_INVALID',
+} as const;
+
+export interface CustomFieldsProblem {
+  code: CustomFieldsProblemCode;
+  /** @minItems 1 */
+  customFieldErrors: CustomFieldError[];
+  detail: string;
+  /** @pattern ^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$ */
+  field?: string;
+  instance: string;
+  /** @pattern ^[A-Z][A-Z0-9_]*$ */
+  reason?: string;
+  /**
+     * @minimum 400
+     * @maximum 599
+     */
+  status: number;
+  title: string;
+  traceId?: string;
+  type: string;
+}
+
 export interface CustomerTopic {
   /**
      * @minimum 1
@@ -2769,6 +3047,123 @@ export interface CustomerAlias {
 
 export interface CustomerAliasList {
   items: CustomerAlias[];
+}
+
+export type CustomerEditableCustomFieldOptionsItem = {
+  label: string;
+  value: string;
+};
+
+export type CustomerEditableCustomFieldType = typeof CustomerEditableCustomFieldType[keyof typeof CustomerEditableCustomFieldType];
+
+
+export const CustomerEditableCustomFieldType = {
+  TEXT: 'TEXT',
+  NUMBER: 'NUMBER',
+  DATE: 'DATE',
+  CHECKBOX: 'CHECKBOX',
+  SELECT: 'SELECT',
+} as const;
+
+export interface CustomerEditableCustomField {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fieldId: string;
+  /** @nullable */
+  help: string | null;
+  key: string;
+  label: string;
+  options: CustomerEditableCustomFieldOptionsItem[];
+  required: boolean;
+  type: CustomerEditableCustomFieldType;
+}
+
+export type CustomerFormFieldConditionRaiseTo = typeof CustomerFormFieldConditionRaiseTo[keyof typeof CustomerFormFieldConditionRaiseTo];
+
+
+export const CustomerFormFieldConditionRaiseTo = {
+  OPTIONAL: 'OPTIONAL',
+  REQUIRED: 'REQUIRED',
+} as const;
+
+export type CustomerFormFieldDefaultRule = typeof CustomerFormFieldDefaultRule[keyof typeof CustomerFormFieldDefaultRule];
+
+
+export const CustomerFormFieldDefaultRule = {
+  HIDDEN: 'HIDDEN',
+  OPTIONAL: 'OPTIONAL',
+  REQUIRED: 'REQUIRED',
+} as const;
+
+export type CustomerFormFieldType = typeof CustomerFormFieldType[keyof typeof CustomerFormFieldType];
+
+
+export const CustomerFormFieldType = {
+  TEXT: 'TEXT',
+  NUMBER: 'NUMBER',
+  DATE: 'DATE',
+  CHECKBOX: 'CHECKBOX',
+  SELECT: 'SELECT',
+} as const;
+
+/**
+ * @nullable
+ */
+export type CustomerFormFieldCondition = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fieldId: string;
+  raiseTo: CustomerFormFieldConditionRaiseTo;
+  values: string[];
+} | null;
+
+export type CustomerFormFieldOptionsItem = {
+  label: string;
+  value: string;
+};
+
+export interface CustomerFormField {
+  /** @nullable */
+  condition: CustomerFormFieldCondition;
+  defaultRule: CustomerFormFieldDefaultRule;
+  /** @nullable */
+  help: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  key: string;
+  label: string;
+  options: CustomerFormFieldOptionsItem[];
+  type: CustomerFormFieldType;
+  visibleToCustomer: boolean;
+}
+
+export type CustomerFormTopicFieldRulesItemRule = typeof CustomerFormTopicFieldRulesItemRule[keyof typeof CustomerFormTopicFieldRulesItemRule];
+
+
+export const CustomerFormTopicFieldRulesItemRule = {
+  HIDDEN: 'HIDDEN',
+  OPTIONAL: 'OPTIONAL',
+  REQUIRED: 'REQUIRED',
+} as const;
+
+export type CustomerFormTopicFieldRulesItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fieldId: string;
+  rule: CustomerFormTopicFieldRulesItemRule;
+};
+
+export interface CustomerFormTopic {
+  fieldRules: CustomerFormTopicFieldRulesItem[];
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  parentTopicId: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  topicId: string;
+}
+
+export interface CustomerForm {
+  fields: CustomerFormField[];
+  topics: CustomerFormTopic[];
 }
 
 export interface CustomerMessageCreated {
@@ -2880,6 +3275,8 @@ export const CustomerTicketViewViewer = {
 export interface CustomerTicketView {
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   createdAt: string;
+  customFields?: TicketCustomFieldValue[];
+  editableCustomFields?: CustomerEditableCustomField[];
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   messages: CustomerTicketViewMessagesItem[];
@@ -4130,6 +4527,7 @@ export interface OpenTicketRequest {
      * @maxLength 20000
      */
   body: string;
+  customFields?: CustomFieldValuesRequest;
   /**
      * @minLength 1
      * @maxLength 200
@@ -5306,6 +5704,14 @@ export interface ReorderAutomationRulesRequest {
   ruleIds: string[];
 }
 
+export interface ReorderCustomFieldsRequest {
+  /**
+     * @maxItems 20
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  fieldIds: string[];
+}
+
 export interface ReorderProductGroupAliasesRequest {
   /**
      * @maxItems 50
@@ -5670,6 +6076,19 @@ export interface SetSlackSigningSecretRequest {
 
 export interface SetTicketSatisfactionSurveySuppressedRequest {
   suppressed: boolean;
+}
+
+export type SetTopicFieldRuleRequestRule = typeof SetTopicFieldRuleRequestRule[keyof typeof SetTopicFieldRuleRequestRule];
+
+
+export const SetTopicFieldRuleRequestRule = {
+  HIDDEN: 'HIDDEN',
+  OPTIONAL: 'OPTIONAL',
+  REQUIRED: 'REQUIRED',
+} as const;
+
+export interface SetTopicFieldRuleRequest {
+  rule: SetTopicFieldRuleRequestRule;
 }
 
 export type SignInOptionsItemsItem = {
@@ -6159,6 +6578,41 @@ export interface TicketActivityActor {
   type: TicketActivityActorType;
 }
 
+/**
+ * @nullable
+ */
+export type TicketCustomFieldChangeFrom = {
+  /**
+     * @minLength 1
+     * @maxLength 60
+     */
+  label?: string;
+  value: string | number | boolean;
+} | null;
+
+/**
+ * @nullable
+ */
+export type TicketCustomFieldChangeTo = {
+  /**
+     * @minLength 1
+     * @maxLength 60
+     */
+  label?: string;
+  value: string | number | boolean;
+} | null;
+
+export interface TicketCustomFieldChange {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fieldId: string;
+  /** @nullable */
+  from: TicketCustomFieldChangeFrom;
+  /** @pattern ^[A-Za-z][A-Za-z0-9_]{0,39}$ */
+  key: string;
+  /** @nullable */
+  to: TicketCustomFieldChangeTo;
+}
+
 export type TicketActivityEntry = {
   actor: TicketActivityActor;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -6314,6 +6768,18 @@ export type TicketActivityEntry = {
      */
   removedTagIds: string[];
   type: 'TAGS_CHANGED';
+} | {
+  actor: TicketActivityActor;
+  /**
+     * @minItems 1
+     * @maxItems 40
+     */
+  changes: TicketCustomFieldChange[];
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  occurredAt: string;
+  type: 'CUSTOM_FIELDS_CHANGED';
 } | {
   actor: TicketActivityActor;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -6776,6 +7242,10 @@ export interface TicketBulkActionResult {
 
 export interface TicketBulkActionResults {
   results: TicketBulkActionResult[];
+}
+
+export interface TicketCustomFields {
+  customFields: TicketCustomFieldValue[];
 }
 
 /**
@@ -9163,6 +9633,14 @@ export const MyEscalationsListState = {
   open: 'open',
   closed: 'closed',
 } as const;
+
+export type CustomFieldsCustomerFormParams = {
+/**
+ * @minLength 1
+ * @maxLength 100
+ */
+aliasId?: string;
+};
 
 export type MyNotificationsListParams = {
 /**

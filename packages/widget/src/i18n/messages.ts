@@ -135,6 +135,34 @@ export const es = {
     invalidMessage: 'Revisa el mensaje: puede tener hasta 20 000 caracteres.',
   },
   /** ADR-0111 §6: the files of a new request or a reply. */
+  /** ADR-0118 §10: the custom fields of a request, in «Nueva consulta» and on the request itself. */
+  customFields: {
+    title: 'Datos de tu consulta',
+    required: '(obligatorio)',
+    chooseOption: 'Elige una opción',
+    yes: 'Sí',
+    no: 'No',
+    /** Why a value was refused, by the widget or by the API (`customFieldErrors`); never the value. */
+    errors: {
+      REQUIRED: 'Completa este dato para enviar la consulta.',
+      TYPE: 'Revisa este dato.',
+      NUMBER: 'Escribe un número.',
+      TOO_LONG: 'Puede tener hasta 500 caracteres.',
+      MULTILINE: 'Escríbelo en una sola línea.',
+      INVALID_DATE: 'Escribe una fecha válida.',
+      NOT_AN_OPTION: 'Elige una de las opciones.',
+      NOT_AVAILABLE: 'Este dato ya no aplica a tu consulta.',
+    },
+  },
+  /** ADR-0118 §10: the custom fields on the customer's request, under «Datos de tu consulta». */
+  ticketFields: {
+    empty: 'Sin completar',
+    edit: 'Editar datos',
+    save: 'Guardar datos',
+    saving: 'Guardando…',
+    saved: 'Guardamos los datos de tu consulta.',
+    notEditable: 'Esta consulta ya no admite cambios en sus datos.',
+  },
   attachments: {
     attach: 'Adjuntar archivos',
     hint: 'Hasta {count} archivos de {size} cada uno, {total} en total.',
@@ -173,6 +201,9 @@ export const es = {
     ATTACHMENT_UNAVAILABLE: 'Este archivo ya no está disponible.',
     ATTACHMENTS_LIMIT: 'Los archivos superan lo que podemos recibir en un mensaje. Quita alguno e inténtalo otra vez.',
     NETWORK: 'No pudimos conectarnos. Revisa tu conexión e inténtalo otra vez.',
+    /** ADR-0118 §3: custom field values the API refused that the form does not show (it changed since it was read). */
+    CUSTOM_FIELD_INVALID: 'Revisa los datos de tu consulta e inténtalo otra vez.',
+    CUSTOM_FIELD_NOT_AVAILABLE: 'Los datos que pedimos para este tema cambiaron. Revísalos e inténtalo otra vez.',
     UNKNOWN: 'Algo salió mal de nuestro lado. Inténtalo otra vez en un momento.',
   },
 } as const;
@@ -302,6 +333,31 @@ export const en: Catalog<typeof es> = {
     invalidSubject: 'Check the subject: a single line of up to 200 characters.',
     invalidMessage: 'Check the message: it can have up to 20,000 characters.',
   },
+  customFields: {
+    title: 'About your request',
+    required: '(required)',
+    chooseOption: 'Choose an option',
+    yes: 'Yes',
+    no: 'No',
+    errors: {
+      REQUIRED: 'Fill this in to send the request.',
+      TYPE: 'Check this detail.',
+      NUMBER: 'Enter a number.',
+      TOO_LONG: 'It can be up to 500 characters.',
+      MULTILINE: 'Write it on a single line.',
+      INVALID_DATE: 'Enter a valid date.',
+      NOT_AN_OPTION: 'Choose one of the options.',
+      NOT_AVAILABLE: 'This detail no longer applies to your request.',
+    },
+  },
+  ticketFields: {
+    empty: 'Not filled in',
+    edit: 'Edit details',
+    save: 'Save details',
+    saving: 'Saving…',
+    saved: 'We saved the details of your request.',
+    notEditable: 'This request no longer takes changes to its details.',
+  },
   attachments: {
     attach: 'Attach files',
     hint: 'Up to {count} files of {size} each, {total} in total.',
@@ -338,6 +394,8 @@ export const en: Catalog<typeof es> = {
     ATTACHMENT_UNAVAILABLE: 'This file is no longer available.',
     ATTACHMENTS_LIMIT: 'The files are more than we can take in one message. Remove one and try again.',
     NETWORK: 'We could not connect. Check your connection and try again.',
+    CUSTOM_FIELD_INVALID: 'Check the details of your request and try again.',
+    CUSTOM_FIELD_NOT_AVAILABLE: 'The details we ask for on this topic changed. Check them and try again.',
     UNKNOWN: 'Something went wrong on our side. Try again in a moment.',
   },
 };

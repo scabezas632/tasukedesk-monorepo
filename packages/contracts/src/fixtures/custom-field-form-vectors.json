@@ -1,0 +1,1124 @@
+{
+  "$comment": "ADR-0118 §4-§5 and §3: the same cases for the API resolver (apps/api products/domain/custom-field-form.ts) and the widget. Rules: nearest topic rule, else defaultRule; a condition only raises and is met only when its controller is not HIDDEN and holds one of its values.",
+  "fields": [
+    {
+      "id": "00000000-0000-7000-8000-00000000f001",
+      "key": "projectId",
+      "type": "TEXT",
+      "fill": "MANUAL",
+      "options": [],
+      "defaultRule": "OPTIONAL",
+      "archived": false,
+      "condition": null
+    },
+    {
+      "id": "00000000-0000-7000-8000-00000000f002",
+      "key": "platform",
+      "type": "SELECT",
+      "fill": "MANUAL",
+      "options": [
+        {
+          "value": "web",
+          "label": "Web"
+        },
+        {
+          "value": "app",
+          "label": "App móvil"
+        }
+      ],
+      "defaultRule": "OPTIONAL",
+      "archived": false,
+      "condition": null
+    },
+    {
+      "id": "00000000-0000-7000-8000-00000000f003",
+      "key": "appVersion",
+      "type": "TEXT",
+      "fill": "MANUAL",
+      "options": [],
+      "defaultRule": "HIDDEN",
+      "archived": false,
+      "condition": {
+        "fieldId": "00000000-0000-7000-8000-00000000f002",
+        "values": [
+          "app"
+        ],
+        "raiseTo": "REQUIRED"
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-00000000f004",
+      "key": "urgent",
+      "type": "CHECKBOX",
+      "fill": "MANUAL",
+      "options": [],
+      "defaultRule": "OPTIONAL",
+      "archived": false,
+      "condition": null
+    },
+    {
+      "id": "00000000-0000-7000-8000-00000000f005",
+      "key": "detail",
+      "type": "TEXT",
+      "fill": "MANUAL",
+      "options": [],
+      "defaultRule": "HIDDEN",
+      "archived": false,
+      "condition": {
+        "fieldId": "00000000-0000-7000-8000-00000000f004",
+        "values": [
+          "true"
+        ],
+        "raiseTo": "OPTIONAL"
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-00000000f006",
+      "key": "os",
+      "type": "SELECT",
+      "fill": "MANUAL",
+      "options": [
+        {
+          "value": "ios",
+          "label": "iOS"
+        },
+        {
+          "value": "android",
+          "label": "Android"
+        }
+      ],
+      "defaultRule": "HIDDEN",
+      "archived": false,
+      "condition": {
+        "fieldId": "00000000-0000-7000-8000-00000000f002",
+        "values": [
+          "app"
+        ],
+        "raiseTo": "OPTIONAL"
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-00000000f007",
+      "key": "osVersion",
+      "type": "TEXT",
+      "fill": "MANUAL",
+      "options": [],
+      "defaultRule": "HIDDEN",
+      "archived": false,
+      "condition": {
+        "fieldId": "00000000-0000-7000-8000-00000000f006",
+        "values": [
+          "android"
+        ],
+        "raiseTo": "REQUIRED"
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-00000000f008",
+      "key": "legacy",
+      "type": "TEXT",
+      "fill": "MANUAL",
+      "options": [],
+      "defaultRule": "REQUIRED",
+      "archived": true,
+      "condition": null
+    }
+  ],
+  "topics": [
+    {
+      "id": "00000000-0000-7000-8000-00000000e001",
+      "parentTopicId": null,
+      "fieldRules": [
+        {
+          "fieldId": "00000000-0000-7000-8000-00000000f001",
+          "rule": "REQUIRED"
+        },
+        {
+          "fieldId": "00000000-0000-7000-8000-00000000f002",
+          "rule": "REQUIRED"
+        },
+        {
+          "fieldId": "00000000-0000-7000-8000-00000000f005",
+          "rule": "REQUIRED"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-7000-8000-00000000e002",
+      "parentTopicId": "00000000-0000-7000-8000-00000000e001",
+      "fieldRules": [
+        {
+          "fieldId": "00000000-0000-7000-8000-00000000f002",
+          "rule": "HIDDEN"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-7000-8000-00000000e003",
+      "parentTopicId": "00000000-0000-7000-8000-00000000e002",
+      "fieldRules": []
+    },
+    {
+      "id": "00000000-0000-7000-8000-00000000e004",
+      "parentTopicId": null,
+      "fieldRules": [
+        {
+          "fieldId": "00000000-0000-7000-8000-00000000f001",
+          "rule": "HIDDEN"
+        }
+      ]
+    }
+  ],
+  "formCases": [
+    {
+      "name": "no topic and no values: every field takes its default rule",
+      "topicId": null,
+      "values": {},
+      "expected": [
+        {
+          "key": "projectId",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "platform",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "appVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "urgent",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "detail",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "os",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "osVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        }
+      ]
+    },
+    {
+      "name": "an unknown topic resolves like no topic",
+      "topicId": "00000000-0000-7000-8000-00000000e999",
+      "values": {},
+      "expected": [
+        {
+          "key": "projectId",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "platform",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "appVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "urgent",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "detail",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "os",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "osVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        }
+      ]
+    },
+    {
+      "name": "the topic rule wins over the default, and a met condition raises a hidden field",
+      "topicId": "00000000-0000-7000-8000-00000000e001",
+      "values": {
+        "platform": "app"
+      },
+      "expected": [
+        {
+          "key": "projectId",
+          "rule": "REQUIRED",
+          "ruleSource": "TOPIC",
+          "ruleTopicId": "00000000-0000-7000-8000-00000000e001",
+          "raisedByCondition": false
+        },
+        {
+          "key": "platform",
+          "rule": "REQUIRED",
+          "ruleSource": "TOPIC",
+          "ruleTopicId": "00000000-0000-7000-8000-00000000e001",
+          "raisedByCondition": false
+        },
+        {
+          "key": "appVersion",
+          "rule": "REQUIRED",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        },
+        {
+          "key": "urgent",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "detail",
+          "rule": "REQUIRED",
+          "ruleSource": "TOPIC",
+          "ruleTopicId": "00000000-0000-7000-8000-00000000e001",
+          "raisedByCondition": false
+        },
+        {
+          "key": "os",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        },
+        {
+          "key": "osVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        }
+      ]
+    },
+    {
+      "name": "a subtopic inherits the nearest ancestor rule; a hidden controller meets no condition",
+      "topicId": "00000000-0000-7000-8000-00000000e003",
+      "values": {
+        "platform": "app",
+        "os": "android"
+      },
+      "expected": [
+        {
+          "key": "projectId",
+          "rule": "REQUIRED",
+          "ruleSource": "INHERITED",
+          "ruleTopicId": "00000000-0000-7000-8000-00000000e001",
+          "raisedByCondition": false
+        },
+        {
+          "key": "platform",
+          "rule": "HIDDEN",
+          "ruleSource": "INHERITED",
+          "ruleTopicId": "00000000-0000-7000-8000-00000000e002",
+          "raisedByCondition": false
+        },
+        {
+          "key": "appVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "urgent",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "detail",
+          "rule": "REQUIRED",
+          "ruleSource": "INHERITED",
+          "ruleTopicId": "00000000-0000-7000-8000-00000000e001",
+          "raisedByCondition": false
+        },
+        {
+          "key": "os",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "osVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        }
+      ]
+    },
+    {
+      "name": "a topic can hide a field",
+      "topicId": "00000000-0000-7000-8000-00000000e004",
+      "values": {},
+      "expected": [
+        {
+          "key": "projectId",
+          "rule": "HIDDEN",
+          "ruleSource": "TOPIC",
+          "ruleTopicId": "00000000-0000-7000-8000-00000000e004",
+          "raisedByCondition": false
+        },
+        {
+          "key": "platform",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "appVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "urgent",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "detail",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "os",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "osVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        }
+      ]
+    },
+    {
+      "name": "a checked checkbox meets a \"true\" condition",
+      "topicId": null,
+      "values": {
+        "urgent": true
+      },
+      "expected": [
+        {
+          "key": "projectId",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "platform",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "appVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "urgent",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "detail",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        },
+        {
+          "key": "os",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "osVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        }
+      ]
+    },
+    {
+      "name": "an unchecked checkbox does not meet a \"true\" condition",
+      "topicId": null,
+      "values": {
+        "urgent": false
+      },
+      "expected": [
+        {
+          "key": "projectId",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "platform",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "appVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "urgent",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "detail",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "os",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "osVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        }
+      ]
+    },
+    {
+      "name": "a condition only raises: a required field stays required and is not marked as raised",
+      "topicId": "00000000-0000-7000-8000-00000000e001",
+      "values": {
+        "urgent": true
+      },
+      "expected": [
+        {
+          "key": "projectId",
+          "rule": "REQUIRED",
+          "ruleSource": "TOPIC",
+          "ruleTopicId": "00000000-0000-7000-8000-00000000e001",
+          "raisedByCondition": false
+        },
+        {
+          "key": "platform",
+          "rule": "REQUIRED",
+          "ruleSource": "TOPIC",
+          "ruleTopicId": "00000000-0000-7000-8000-00000000e001",
+          "raisedByCondition": false
+        },
+        {
+          "key": "appVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "urgent",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "detail",
+          "rule": "REQUIRED",
+          "ruleSource": "TOPIC",
+          "ruleTopicId": "00000000-0000-7000-8000-00000000e001",
+          "raisedByCondition": false
+        },
+        {
+          "key": "os",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "osVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        }
+      ]
+    },
+    {
+      "name": "a chain of two levels: platform shows os, os requires osVersion",
+      "topicId": null,
+      "values": {
+        "platform": "app",
+        "os": "android"
+      },
+      "expected": [
+        {
+          "key": "projectId",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "platform",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "appVersion",
+          "rule": "REQUIRED",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        },
+        {
+          "key": "urgent",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "detail",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "os",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        },
+        {
+          "key": "osVersion",
+          "rule": "REQUIRED",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        }
+      ]
+    },
+    {
+      "name": "a value that is not one of the condition values meets nothing",
+      "topicId": null,
+      "values": {
+        "platform": "web",
+        "os": "android"
+      },
+      "expected": [
+        {
+          "key": "projectId",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "platform",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "appVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "urgent",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "detail",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "os",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "osVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        }
+      ]
+    }
+  ],
+  "valueCases": [
+    {
+      "name": "TEXT: one line",
+      "field": {
+        "type": "TEXT"
+      },
+      "value": "Obra Las Condes",
+      "expected": {
+        "ok": true,
+        "value": "Obra Las Condes"
+      }
+    },
+    {
+      "name": "TEXT: trimmed",
+      "field": {
+        "type": "TEXT"
+      },
+      "value": "  v2.3  ",
+      "expected": {
+        "ok": true,
+        "value": "v2.3"
+      }
+    },
+    {
+      "name": "TEXT: 500 characters",
+      "field": {
+        "type": "TEXT"
+      },
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "expected": {
+        "ok": true,
+        "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    {
+      "name": "TEXT: 500 characters counted as code points",
+      "field": {
+        "type": "TEXT"
+      },
+      "value": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "expected": {
+        "ok": true,
+        "value": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      }
+    },
+    {
+      "name": "TEXT: 501 characters",
+      "field": {
+        "type": "TEXT"
+      },
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "expected": {
+        "ok": false,
+        "reason": "TOO_LONG"
+      }
+    },
+    {
+      "name": "TEXT: a new line",
+      "field": {
+        "type": "TEXT"
+      },
+      "value": "a\nb",
+      "expected": {
+        "ok": false,
+        "reason": "MULTILINE"
+      }
+    },
+    {
+      "name": "TEXT: a carriage return",
+      "field": {
+        "type": "TEXT"
+      },
+      "value": "a\rb",
+      "expected": {
+        "ok": false,
+        "reason": "MULTILINE"
+      }
+    },
+    {
+      "name": "TEXT: blank",
+      "field": {
+        "type": "TEXT"
+      },
+      "value": "   ",
+      "expected": {
+        "ok": false,
+        "reason": "EMPTY"
+      }
+    },
+    {
+      "name": "TEXT: a number",
+      "field": {
+        "type": "TEXT"
+      },
+      "value": 12,
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "NUMBER: an integer",
+      "field": {
+        "type": "NUMBER"
+      },
+      "value": 42,
+      "expected": {
+        "ok": true,
+        "value": 42
+      }
+    },
+    {
+      "name": "NUMBER: a negative decimal",
+      "field": {
+        "type": "NUMBER"
+      },
+      "value": -1.5,
+      "expected": {
+        "ok": true,
+        "value": -1.5
+      }
+    },
+    {
+      "name": "NUMBER: a numeric string",
+      "field": {
+        "type": "NUMBER"
+      },
+      "value": "42",
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "NUMBER: null",
+      "field": {
+        "type": "NUMBER"
+      },
+      "value": null,
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "DATE: a calendar date",
+      "field": {
+        "type": "DATE"
+      },
+      "value": "2026-02-28",
+      "expected": {
+        "ok": true,
+        "value": "2026-02-28"
+      }
+    },
+    {
+      "name": "DATE: a leap day",
+      "field": {
+        "type": "DATE"
+      },
+      "value": "2024-02-29",
+      "expected": {
+        "ok": true,
+        "value": "2024-02-29"
+      }
+    },
+    {
+      "name": "DATE: 29 February of a common year",
+      "field": {
+        "type": "DATE"
+      },
+      "value": "2026-02-29",
+      "expected": {
+        "ok": false,
+        "reason": "INVALID_DATE"
+      }
+    },
+    {
+      "name": "DATE: 29 February 1900 (not a leap year)",
+      "field": {
+        "type": "DATE"
+      },
+      "value": "1900-02-29",
+      "expected": {
+        "ok": false,
+        "reason": "INVALID_DATE"
+      }
+    },
+    {
+      "name": "DATE: 29 February 2000 (a leap year)",
+      "field": {
+        "type": "DATE"
+      },
+      "value": "2000-02-29",
+      "expected": {
+        "ok": true,
+        "value": "2000-02-29"
+      }
+    },
+    {
+      "name": "DATE: month 13",
+      "field": {
+        "type": "DATE"
+      },
+      "value": "2026-13-01",
+      "expected": {
+        "ok": false,
+        "reason": "INVALID_DATE"
+      }
+    },
+    {
+      "name": "DATE: day 0",
+      "field": {
+        "type": "DATE"
+      },
+      "value": "2026-01-00",
+      "expected": {
+        "ok": false,
+        "reason": "INVALID_DATE"
+      }
+    },
+    {
+      "name": "DATE: a single-digit month",
+      "field": {
+        "type": "DATE"
+      },
+      "value": "2026-1-01",
+      "expected": {
+        "ok": false,
+        "reason": "INVALID_DATE"
+      }
+    },
+    {
+      "name": "DATE: with a time",
+      "field": {
+        "type": "DATE"
+      },
+      "value": "2026-02-28T00:00:00Z",
+      "expected": {
+        "ok": false,
+        "reason": "INVALID_DATE"
+      }
+    },
+    {
+      "name": "DATE: a number",
+      "field": {
+        "type": "DATE"
+      },
+      "value": 20260228,
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "CHECKBOX: true",
+      "field": {
+        "type": "CHECKBOX"
+      },
+      "value": true,
+      "expected": {
+        "ok": true,
+        "value": true
+      }
+    },
+    {
+      "name": "CHECKBOX: false",
+      "field": {
+        "type": "CHECKBOX"
+      },
+      "value": false,
+      "expected": {
+        "ok": true,
+        "value": false
+      }
+    },
+    {
+      "name": "CHECKBOX: the string \"true\"",
+      "field": {
+        "type": "CHECKBOX"
+      },
+      "value": "true",
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "SELECT: an option, with its label",
+      "field": {
+        "type": "SELECT",
+        "options": [
+          {
+            "value": "web",
+            "label": "Web"
+          },
+          {
+            "value": "app",
+            "label": "App móvil"
+          }
+        ]
+      },
+      "value": "app",
+      "expected": {
+        "ok": true,
+        "value": "app",
+        "label": "App móvil"
+      }
+    },
+    {
+      "name": "SELECT: not an option",
+      "field": {
+        "type": "SELECT",
+        "options": [
+          {
+            "value": "web",
+            "label": "Web"
+          },
+          {
+            "value": "app",
+            "label": "App móvil"
+          }
+        ]
+      },
+      "value": "desktop",
+      "expected": {
+        "ok": false,
+        "reason": "NOT_AN_OPTION"
+      }
+    },
+    {
+      "name": "SELECT: an option label is not its value",
+      "field": {
+        "type": "SELECT",
+        "options": [
+          {
+            "value": "web",
+            "label": "Web"
+          },
+          {
+            "value": "app",
+            "label": "App móvil"
+          }
+        ]
+      },
+      "value": "Web",
+      "expected": {
+        "ok": false,
+        "reason": "NOT_AN_OPTION"
+      }
+    },
+    {
+      "name": "SELECT: a number",
+      "field": {
+        "type": "SELECT",
+        "options": [
+          {
+            "value": "web",
+            "label": "Web"
+          },
+          {
+            "value": "app",
+            "label": "App móvil"
+          }
+        ]
+      },
+      "value": 1,
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    }
+  ]
+}

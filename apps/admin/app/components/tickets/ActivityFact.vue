@@ -19,13 +19,15 @@ const props = defineProps<{
   automationRuleName?: (id: string) => string | undefined;
   /** ADR-0095 section 5: the number of another ticket a fact names, from the history's `ticketNumbers`. */
   ticketNumber?: (id: string) => string | undefined;
+  /** ADR-0118 §3: the label of a custom field, from the catalog of the ticket's product. */
+  customFieldLabel?: (fieldId: string) => string | undefined;
 }>();
 const { t, locale } = useI18n();
 
 const open = ref(false);
 const detailId = `fact-${useId()}`;
 const described = computed(() =>
-  describeFact(props.entry, { lookup: props.lookup, contactId: props.contactId, contactName: props.contactName, productName: props.productName, automationRuleName: props.automationRuleName, ticketNumber: props.ticketNumber, t: (key, params) => t(key, params ?? {}) }),
+  describeFact(props.entry, { lookup: props.lookup, contactId: props.contactId, contactName: props.contactName, productName: props.productName, automationRuleName: props.automationRuleName, ticketNumber: props.ticketNumber, customFieldLabel: props.customFieldLabel, t: (key, params) => t(key, params ?? {}) }),
 );
 </script>
 

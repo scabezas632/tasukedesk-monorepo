@@ -9,6 +9,13 @@ import type { TeamDirectory } from '../../ticketing/application/ports/team.direc
 import type { TopicDirectory } from '../../ticketing/application/ports/topic.directory.js';
 import type { TicketAlias, TicketAliasDirectory } from '../../ticketing/application/ports/ticket-alias.directory.js';
 import type { WidgetOriginDirectory, WidgetOriginOwner } from '../../ticketing/application/ports/widget-origin.directory.js';
+import type { CustomFieldFormDirectory, CustomFieldFormQuery } from '../../ticketing/application/ports/custom-field-form.directory.js';
+import type { CustomFieldForm, CustomFieldFormEntry } from '../../ticketing/domain/ticket-custom-fields.js';
+import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
+import { CustomFieldFill } from '../domain/custom-field-catalog.js';
+import type { CustomFieldDefinitionSnapshot } from '../domain/custom-field-catalog.js';
+import { checkCustomFieldValue, resolveCustomFieldForm } from '../domain/custom-field-form.js';
+import type { FormTopic } from '../domain/custom-field-form.js';
 import type { InternalRequestTargetDirectory } from '../../ticketing/application/ports/internal-request-target.directory.js';
 import type { TriageDirectory, TriageProduct } from '../../ticketing/application/ports/triage.directory.js';
 import type { CompanyTagAssignments } from '../application/ports/company-tag-assignments.js';
@@ -135,6 +142,50 @@ export class ProductsWidgetOriginDirectory implements WidgetOriginDirectory {
     const id = canonicalUuid(owner.groupId);
     const found = id === undefined ? None : await this.groups.findById(id);
     return found.isSome() ? (found.unwrap().customerIdentity?.allowedOrigins ?? []) : [];
+  }
+}
+
+/**
+ * ADR-0118 §3-§5: the form of a ticket from a product's catalog and its topics, with the resolver the widget runs: every field in form order, with its rule for the
+ * topic and the values (conditions included), `null` for an archived field or a fill phase 2 does not take; how it is shown; whether the customer sees it; and, for each key of
+ * `values` that names a field, the check of its value (`checkCustomFieldValue`). Pure, so the in-memory fakes answer exactly what the store-backed directory does.
+ */
+export function customFieldFormOf(fields: readonly CustomFieldDefinitionSnapshot[], topics: readonly FormTopic[], query: Pick<CustomFieldFormQuery, 'topicId' | 'values'>): CustomFieldForm {
+  const rules = new Map(resolveCustomFieldForm({ fields, topics, topicId: query.topicId, values: query.values }).map((r) => [r.fieldId, r.rule]));
+  return {
+    fields: fields.map((field): CustomFieldFormEntry => {
+      const given = Object.hasOwn(query.values, field.key) ? query.values[field.key] : undefined;
+      const definition = { label: field.label, help: field.help, type: field.type, options: field.options.map((o) => ({ value: o.value, label: o.label })) };
+      const entry = { fieldId: field.id, key: field.key, definition, rule: field.archived || field.fill !== CustomFieldFill.MANUAL ? null : (rules.get(field.id) ?? null), visibleToCustomer: field.visibleToCustomer };
+      if (given === undefined || given === null) return entry;
+      const checked = checkCustomFieldValue(field, given);
+      return {
+        ...entry,
+        checked: checked.isOk() ? { ok: true, ...checked.unwrap() } : { ok: false, problem: checked.unwrapErr() },
+      };
+    }),
+  };
+}
+
+/**
+ * ADR-0118 §3-§5: what ticketing asks of a product's custom field catalog (`CustomFieldFormDirectory`), from the catalog and the topic tree of this context, every topic
+ * included (an archived topic keeps its rules, and a ticket may still have it). An empty form for a product without a catalog or a value that is not an id.
+ */
+export class ProductsCustomFieldFormDirectory implements CustomFieldFormDirectory {
+  constructor(
+    private readonly catalogs: Pick<CustomFieldCatalogRepository, 'findByProduct'>,
+    private readonly trees: Pick<TopicTreeRepository, 'findByProduct'>,
+  ) {}
+
+  async formOf(query: CustomFieldFormQuery): Promise<CustomFieldForm> {
+    const productId = canonicalUuid(query.productId);
+    if (productId === undefined) return { fields: [] };
+    const catalog = await this.catalogs.findByProduct(productId);
+    if (catalog.isNone()) return { fields: [] };
+    const tree = await this.trees.findByProduct(productId);
+    const topics = tree.isSome() ? tree.unwrap().topics() : [];
+    const topicId = query.topicId === null ? null : (canonicalUuid(query.topicId) ?? null);
+    return customFieldFormOf(catalog.unwrap().fields(), topics, { topicId, values: query.values });
   }
 }
 

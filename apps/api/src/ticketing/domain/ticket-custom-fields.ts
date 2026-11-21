@@ -1,0 +1,219 @@
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { CustomFieldInvalidError, CustomFieldNotAvailableError } from './ticketing.errors.js';
+import type { CustomFieldError } from './ticketing.errors.js';
+
+/**
+ * ADR-0118 §3, §6, §10: the custom field values a ticket keeps, and the rules that decide which values a request may give. The catalog, the topic rules and the
+ * check of each value against its type belong to the products context, which answers them as a `CustomFieldForm` through a ticketing port; this module decides,
+ * from that plain data, what the ticket keeps and what it refuses, so the domain imports nothing of products (golden rules 3 and 8).
+ *
+ * Values are text a person wrote (a TEXT) or a choice: they never appear in a log line, a span, an error message or an integration (golden rule 7). Only the
+ * field's id and key do.
+ */
+
+export type TicketCustomFieldScalar = string | number | boolean;
+
+/** One value of a ticket (§3): a field by id and key, its typed value and, for a SELECT, the label of its option when it was saved. A field without value is absent. */
+export interface TicketCustomFieldValue {
+  readonly fieldId: string;
+  readonly key: string;
+  readonly value: TicketCustomFieldScalar;
+  readonly label?: string;
+}
+
+export type CustomFieldFormRule = 'HIDDEN' | 'OPTIONAL' | 'REQUIRED';
+export type CustomFieldValueProblem = 'TYPE' | 'EMPTY' | 'TOO_LONG' | 'MULTILINE' | 'INVALID_DATE' | 'NOT_AN_OPTION';
+
+/** What the products context said of a value given for a field: the value as the ticket keeps it (trimmed, a SELECT with its label), or why it does not fit. */
+export type CheckedCustomFieldValue = { readonly ok: true; readonly value: TicketCustomFieldScalar; readonly label?: string } | { readonly ok: false; readonly problem: CustomFieldValueProblem };
+
+/** What a person is shown of a field to fill it in (ADR-0118 §10): its label, help, type and, for a SELECT, its options. Never whether it is shared with integrations. */
+export type CustomFieldDefinitionType = 'TEXT' | 'NUMBER' | 'DATE' | 'CHECKBOX' | 'SELECT';
+
+export interface CustomFieldDefinition {
+  readonly label: string;
+  readonly help: string | null;
+  readonly type: CustomFieldDefinitionType;
+  readonly options: readonly { readonly value: string; readonly label: string }[];
+}
+
+/** One field of the product's catalog as the form of a ticket sees it, in catalog order. */
+export interface CustomFieldFormEntry {
+  readonly fieldId: string;
+  readonly key: string;
+  /** How the field is shown; absent from a form built without it (a fake that only decides what a ticket keeps). */
+  readonly definition?: CustomFieldDefinition;
+  /** The rule for the ticket's topic with the given values (conditions included); `null` for a field no form shows: archived, or a fill this phase does not take. */
+  readonly rule: CustomFieldFormRule | null;
+  readonly visibleToCustomer: boolean;
+  /** The check of the value given for this key, present exactly when one was given. */
+  readonly checked?: CheckedCustomFieldValue;
+}
+
+export interface CustomFieldForm {
+  readonly fields: readonly CustomFieldFormEntry[];
+}
+
+/** Who gives the values: the request that opens the ticket, an agent of the product, or the customer who owns it (§6, §10). */
+export const CustomFieldEditor = { OPEN: 'OPEN', AGENT: 'AGENT', CUSTOMER: 'CUSTOMER' } as const;
+export type CustomFieldEditor = (typeof CustomFieldEditor)[keyof typeof CustomFieldEditor];
+
+/** The values a request gives, by key. `null` (or a missing value) is "no value": nothing is stored at opening, and an edit clears the field. */
+export type CustomFieldChanges = Readonly<Record<string, unknown>>;
+
+/** One field whose value entered, changed or left, as `TicketCustomFieldsChanged` carries it. */
+export interface CustomFieldChange {
+  readonly fieldId: string;
+  readonly key: string;
+  readonly from: CustomFieldSnapshotValue | null;
+  readonly to: CustomFieldSnapshotValue | null;
+}
+
+export interface CustomFieldSnapshotValue {
+  readonly value: TicketCustomFieldScalar;
+  readonly label?: string;
+}
+
+const isNoValue = (raw: unknown): boolean => raw === null || raw === undefined;
+
+/** Whether the editor may give a value to (or clear) the field: a field of the catalog the form shows and does not hide, and for the customer one they see. */
+function isAvailable(entry: CustomFieldFormEntry | undefined, editor: CustomFieldEditor): entry is CustomFieldFormEntry {
+  if (entry === undefined || entry.rule === null || entry.rule === 'HIDDEN') return false;
+  return editor !== CustomFieldEditor.CUSTOMER || entry.visibleToCustomer;
+}
+
+const valueOf = (entry: CustomFieldFormEntry, checked: { readonly value: TicketCustomFieldScalar; readonly label?: string }): TicketCustomFieldValue => ({
+  fieldId: entry.fieldId,
+  key: entry.key,
+  value: checked.value,
+  ...(checked.label === undefined ? {} : { label: checked.label }),
+});
+
+const copyValue = (v: TicketCustomFieldValue): TicketCustomFieldValue => ({ fieldId: v.fieldId, key: v.key, value: v.value, ...(v.label === undefined ? {} : { label: v.label }) });
+
+/** A copy of a ticket's values, safe to keep: the aggregate never shares its arrays. */
+export const copyCustomFieldValues = (values: readonly TicketCustomFieldValue[]): TicketCustomFieldValue[] => values.map(copyValue);
+
+/**
+ * The values the form's conditions read after a change (§5): the stored ones by key, with the given ones over them; a `null` takes a value out. This is what the
+ * products context evaluates the rules and checks the values with; validating them is `applyCustomFieldChanges`'.
+ */
+export function customFieldValuesAfter(current: readonly TicketCustomFieldValue[], changes: CustomFieldChanges): Record<string, unknown> {
+  const values = new Map<string, unknown>(current.map((v) => [v.key, v.value]));
+  for (const [key, raw] of Object.entries(changes)) {
+    if (isNoValue(raw)) values.delete(key);
+    else values.set(key, raw);
+  }
+  return Object.fromEntries(values);
+}
+
+/**
+ * The values the ticket keeps after a request, or why it is refused (ADR-0118 §3, §6, §10). Every given key must be a field the editor may fill
+ * (`NOT_AVAILABLE` otherwise: unknown, archived, hidden for the topic, or not visible to a customer), and every value must fit its field (the products context's
+ * check). At opening, every REQUIRED field must have a value. On an edit, the REQUIRED fields it does not name are not asked for (an e-mail ticket opens without
+ * them, a topic change does not ask for them), but a REQUIRED field is never cleared. Values it does not name stay as they are, hidden and archived ones included;
+ * the value a field already has keeps its label snapshot. Errors list every refused key, in catalog order; `NOT_AVAILABLE` wins the code when any key has it.
+ */
+export function applyCustomFieldChanges(input: {
+  readonly form: CustomFieldForm;
+  readonly current: readonly TicketCustomFieldValue[];
+  readonly changes: CustomFieldChanges;
+  readonly editor: CustomFieldEditor;
+}): Result<TicketCustomFieldValue[], CustomFieldNotAvailableError | CustomFieldInvalidError> {
+  const { form, changes, editor } = input;
+  const byKey = new Map(form.fields.map((f) => [f.key, f]));
+  const rank = (key: string): number => form.fields.findIndex((f) => f.key === key);
+  const keys = Object.keys(changes).sort((a, b) => {
+    const [ra, rb] = [rank(a), rank(b)];
+    if (ra !== rb) return (ra === -1 ? Number.MAX_SAFE_INTEGER : ra) - (rb === -1 ? Number.MAX_SAFE_INTEGER : rb);
+    return a < b ? -1 : a > b ? 1 : 0;
+  });
+  const next = copyCustomFieldValues(input.current);
+  const errors: CustomFieldError[] = [];
+
+  for (const key of keys) {
+    const entry = byKey.get(key);
+    if (!isAvailable(entry, editor)) {
+      errors.push({ key, reason: 'NOT_AVAILABLE' });
+      continue;
+    }
+    const at = next.findIndex((v) => v.fieldId === entry.fieldId);
+    if (isNoValue(changes[key])) {
+      if (at === -1) continue;
+      if (entry.rule === 'REQUIRED') {
+        errors.push({ key, reason: 'REQUIRED' });
+        continue;
+      }
+      next.splice(at, 1);
+      continue;
+    }
+    const { checked } = entry;
+    if (checked === undefined) throw new Error('The custom field form lacks the check of a value it was given'); // a wiring bug, never a business outcome
+    if (!checked.ok) {
+      errors.push({ key, reason: checked.problem });
+      continue;
+    }
+    if (at !== -1 && next[at]?.value === checked.value) continue; // the value it has: its label snapshot stays
+    if (at === -1) next.push(valueOf(entry, checked));
+    else next[at] = valueOf(entry, checked);
+  }
+
+  if (editor === CustomFieldEditor.OPEN) {
+    for (const entry of form.fields) {
+      if (entry.rule !== 'REQUIRED' || next.some((v) => v.fieldId === entry.fieldId) || errors.some((e) => e.key === entry.key)) continue;
+      errors.push({ key: entry.key, reason: 'REQUIRED' });
+    }
+  }
+  if (errors.length === 0) return Ok(next);
+  return errors.some((e) => e.reason === 'NOT_AVAILABLE') ? Err(new CustomFieldNotAvailableError(errors)) : Err(new CustomFieldInvalidError(errors));
+}
+
+const snapshotOf = (v: TicketCustomFieldValue | undefined): CustomFieldSnapshotValue | null => (v === undefined ? null : { value: v.value, ...(v.label === undefined ? {} : { label: v.label }) });
+
+/** The fields whose value entered, changed or left between two lists: the ones of `before` in its order, then the new ones in `after`'s. Empty when nothing did. */
+export function customFieldChangesBetween(before: readonly TicketCustomFieldValue[], after: readonly TicketCustomFieldValue[]): CustomFieldChange[] {
+  const changes: CustomFieldChange[] = [];
+  for (const old of before) {
+    const now = after.find((v) => v.fieldId === old.fieldId);
+    if (now !== undefined && now.value === old.value && now.label === old.label) continue;
+    changes.push({ fieldId: old.fieldId, key: old.key, from: snapshotOf(old), to: snapshotOf(now) });
+  }
+  for (const now of after) {
+    if (before.some((v) => v.fieldId === now.fieldId)) continue;
+    changes.push({ fieldId: now.fieldId, key: now.key, from: null, to: snapshotOf(now) });
+  }
+  return changes;
+}
+
+/**
+ * What the customer reads of a ticket's values (§10): those of ACTIVE fields visible to the customer and not hidden for the ticket's topic, the ones they may edit.
+ * A field the catalog no longer knows, an archived one, an internal one and a hidden one stay for the agents only.
+ */
+/** A field the customer may edit on their ticket, with how it is shown and whether it may be left empty (ADR-0118 §10). */
+export interface CustomerEditableCustomField extends CustomFieldDefinition {
+  readonly fieldId: string;
+  readonly key: string;
+  readonly required: boolean;
+}
+
+/**
+ * ADR-0118 §10: the fields the customer may edit on their ticket, in catalog order, empty ones included: the active ones visible to them and not hidden for the
+ * topic (with the stored values the form was asked with), the same set whose values they read. A field the form gives no definition of is left out.
+ */
+export function customerEditableCustomFields(form: CustomFieldForm): CustomerEditableCustomField[] {
+  return form.fields.flatMap((entry) => {
+    if (!isAvailable(entry, CustomFieldEditor.CUSTOMER) || entry.definition === undefined) return [];
+    const { label, help, type, options } = entry.definition;
+    return [{ fieldId: entry.fieldId, key: entry.key, label, help, type, options: options.map((o) => ({ value: o.value, label: o.label })), required: entry.rule === 'REQUIRED' }];
+  });
+}
+
+export function customerVisibleCustomFields(values: readonly TicketCustomFieldValue[], form: CustomFieldForm): TicketCustomFieldValue[] {
+  return copyCustomFieldValues(
+    values.filter((v) => {
+      const entry = form.fields.find((f) => f.fieldId === v.fieldId);
+      return isAvailable(entry, CustomFieldEditor.CUSTOMER);
+    }),
+  );
+}

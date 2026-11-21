@@ -419,4 +419,85 @@ describe('TopicTree (ADR-0042: the topics of a product as one tree of up to thre
       expect(topicNameKey('Facturación')).not.toBe(topicNameKey('Facturacion'));
     });
   });
+
+  describe('field rules (ADR-0118 §4: a topic may fix the rule of a custom field)', () => {
+    const FIELD = '00000000-0000-7000-8000-00000000f001';
+    const OTHER = '00000000-0000-7000-8000-00000000f002';
+
+    it('sets a rule on a topic, replacing the one it had, and records ids and the rule only', () => {
+      const { tree, login } = aChain();
+      expectOk(tree.setFieldRule(login, FIELD, 'REQUIRED', ctx()));
+      expectOk(tree.setFieldRule(login, FIELD, 'HIDDEN', ctx()));
+      expect(tree.topic(login)?.fieldRules).toEqual([{ fieldId: FIELD, rule: 'HIDDEN' }]);
+      expect(eventsOf(tree)).toEqual([
+        ['products.topic-field-rule-set', { productId: PRODUCT, topicId: login, fieldId: FIELD, from: null, to: 'REQUIRED' }],
+        ['products.topic-field-rule-set', { productId: PRODUCT, topicId: login, fieldId: FIELD, from: 'REQUIRED', to: 'HIDDEN' }],
+      ]);
+    });
+
+    it('is idempotent: the rule the topic already has records nothing', () => {
+      const { tree, login } = aChain();
+      expectOk(tree.setFieldRule(login, FIELD, 'REQUIRED', ctx()));
+      forget(tree);
+      expectOk(tree.setFieldRule(login, FIELD, 'REQUIRED', ctx()));
+      expect(tree.peekEvents()).toEqual([]);
+    });
+
+    it('refuses an unknown topic, an archived one and a rule outside the fixed set', () => {
+      const { tree, android } = aChain();
+      expectErr(tree.setFieldRule(GHOST, FIELD, 'REQUIRED', ctx()), TopicNotFoundError);
+      expect(expectErr(tree.setFieldRule(android, FIELD, 'SOMETIMES', ctx()), InvalidTopicDataError).field).toBe('rule');
+      expectOk(tree.archiveTopic(android, ctx()));
+      expectErr(tree.setFieldRule(android, FIELD, 'REQUIRED', ctx()), TopicArchivedError);
+    });
+
+    it('clears a rule back to inheriting, idempotently; a topic with no rule left has none', () => {
+      const { tree, login } = aChain();
+      expectOk(tree.setFieldRule(login, FIELD, 'REQUIRED', ctx()));
+      forget(tree);
+      expectOk(tree.clearFieldRule(login, FIELD, ctx()));
+      expectOk(tree.clearFieldRule(login, FIELD, ctx()));
+      expect(tree.topic(login)?.fieldRules).toBeUndefined();
+      expect(eventsOf(tree)).toEqual([['products.topic-field-rule-cleared', { productId: PRODUCT, topicId: login, fieldId: FIELD }]]);
+      expectErr(tree.clearFieldRule(GHOST, FIELD, ctx()), TopicNotFoundError);
+    });
+
+    it('drops the rules of a field from every topic, archived ones included, recording how many', () => {
+      const { tree, mobile, login, web } = aChain();
+      expectOk(tree.setFieldRule(mobile, FIELD, 'REQUIRED', ctx()));
+      expectOk(tree.setFieldRule(login, FIELD, 'HIDDEN', ctx()));
+      expectOk(tree.setFieldRule(login, OTHER, 'OPTIONAL', ctx()));
+      expectOk(tree.setFieldRule(web, FIELD, 'OPTIONAL', ctx()));
+      expectOk(tree.archiveTopic(web, ctx()));
+      forget(tree);
+      tree.dropFieldRules(FIELD, ctx());
+      expect(tree.topic(mobile)?.fieldRules).toBeUndefined();
+      expect(tree.topic(login)?.fieldRules).toEqual([{ fieldId: OTHER, rule: 'OPTIONAL' }]);
+      expect(tree.topic(web)?.fieldRules).toBeUndefined();
+      expect(eventsOf(tree)).toEqual([['products.topic-field-rules-dropped', { productId: PRODUCT, fieldId: FIELD, count: 3 }]]);
+      forget(tree);
+      tree.dropFieldRules(FIELD, ctx());
+      expect(tree.peekEvents()).toEqual([]);
+    });
+
+    it('keeps the rules of a topic when it is archived and restored (§4)', () => {
+      const { tree, web } = aChain();
+      expectOk(tree.setFieldRule(web, FIELD, 'REQUIRED', ctx()));
+      expectOk(tree.archiveTopic(web, ctx()));
+      expectOk(tree.restoreTopic(web, ctx()));
+      expect(tree.topic(web)?.fieldRules).toEqual([{ fieldId: FIELD, rule: 'REQUIRED' }]);
+    });
+
+    it('round-trips rules through a snapshot and refuses a topic with two rules for one field', () => {
+      const { tree, login } = aChain();
+      expectOk(tree.setFieldRule(login, FIELD, 'REQUIRED', ctx()));
+      const snapshot = tree.toSnapshot();
+      expect(TopicTree.fromSnapshot(snapshot).toSnapshot()).toEqual(snapshot);
+      const twice = {
+        ...snapshot,
+        topics: snapshot.topics.map((t) => (t.id === login ? { ...t, fieldRules: [{ fieldId: FIELD, rule: 'REQUIRED' as const }, { fieldId: FIELD, rule: 'HIDDEN' as const }] } : t)),
+      };
+      expect(() => TopicTree.fromSnapshot(twice)).toThrow(/invariants/);
+    });
+  });
 });

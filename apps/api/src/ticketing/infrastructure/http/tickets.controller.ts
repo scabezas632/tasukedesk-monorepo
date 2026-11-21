@@ -1,7 +1,8 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, changeTicketTagsRequestSchema, ticketTagsSchema, setTicketSatisfactionSurveySuppressedRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, moveTicketToProductRequestSchema, splitTicketRequestSchema, ticketMovedToProductSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema, searchTicketsRequestSchema, ticketSearchPageSchema } from '@tasuke/contracts';
 import type { Attachment, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, ChangeTicketTagsRequest, TicketTags, SetTicketSatisfactionSurveySuppressedRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, MoveTicketToProductRequest, SplitTicketRequest, TicketMovedToProduct, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
-import { problemDetailsSchema, ticketHasOpenDependenciesProblemSchema } from '@tasuke/contracts';
+import { problemDetailsSchema, ticketHasOpenDependenciesProblemSchema, changeTicketCustomFieldsRequestSchema, ticketCustomFieldsSchema } from '@tasuke/contracts';
+import type { ChangeTicketCustomFieldsRequest, TicketCustomFields } from '@tasuke/contracts';
 import { ApiBody, ApiResponse } from '@nestjs/swagger';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -20,6 +21,8 @@ import { AssignTicket } from '../../application/assign-ticket.js';
 import { ChangeTicketPriority } from '../../application/change-ticket-priority.js';
 import { ChangeTicketTopic } from '../../application/change-ticket-topic.js';
 import { ChangeTicketTags } from '../../application/change-ticket-tags.js';
+import { ChangeTicketCustomFields } from '../../application/change-ticket-custom-fields.js';
+import { CUSTOM_FIELDS_422 } from './custom-fields-openapi.js';
 import { SetTicketSatisfactionSurveySuppressed } from '../../application/set-ticket-satisfaction-survey-suppressed.js';
 import { CountCustomerOpenTickets } from '../../application/count-customer-open-tickets.js';
 import { LinkTicketCustomerToCompany } from '../../application/link-ticket-customer-to-company.js';
@@ -48,6 +51,9 @@ const messagePath = z.object({ id: z.string().min(1).max(100), messageId: z.stri
 type MessagePath = z.infer<typeof messagePath>;
 
 const iso = (date: Date): string => date.toISOString();
+/** ADR-0118 §3: the custom field values of a view or of a change, copied for the wire. */
+const customFieldsToWire = (values: readonly { fieldId: string; key: string; value: string | number | boolean; label?: string }[] | undefined) => (values ?? []).map((v) => ({ ...v }));
+
 const isoOrNull = (date: Date | null): string | null => (date === null ? null : iso(date));
 const slaClockToWire = (clock: SlaClockView) => ({ ...clock, dueAt: isoOrNull(clock.dueAt), breachedAt: isoOrNull(clock.breachedAt), metAt: isoOrNull(clock.metAt) });
 /** ADR-0058 §4: the SLA of a row or of the detail, with its instants as ISO text; absent stays absent. */
@@ -87,7 +93,7 @@ const rowToWire = ({ sla, ...row }: TicketListItem): WireTicketList['items'][num
 function toWire(view: TicketView): WireTicketView {
   if (view.viewer === 'CONTACT') {
     const { solvedAt, ...rest } = view;
-    return { ...rest, ...(solvedAt === undefined ? {} : { solvedAt: iso(solvedAt) }), createdAt: iso(view.createdAt), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt), attachments: m.attachments.map(attachmentToWire) })) };
+    return { ...rest, ...(solvedAt === undefined ? {} : { solvedAt: iso(solvedAt) }), createdAt: iso(view.createdAt), customFields: customFieldsToWire(view.customFields), editableCustomFields: (view.editableCustomFields ?? []).map((f) => ({ ...f, options: f.options.map((o) => ({ ...o })) })), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt), attachments: m.attachments.map(attachmentToWire) })) };
   }
   const { sla, ...rest } = view;
   return {
@@ -100,6 +106,7 @@ function toWire(view: TicketView): WireTicketView {
     groupId: view.groupId ?? null, // ADR-0116 §8: null for a ticket that did not enter through a group
     aliasLabel: view.aliasLabel ?? null,
     systemContext: view.systemContext ?? null, // ADR-0118 §8: agents only; the customer branch above never carries it
+    customFields: customFieldsToWire(view.customFields), // ADR-0118 §3: every value; the customer branch carries only the ones visible to them
     discard: view.discard === null ? null : { reason: view.discard.reason, discardedAt: iso(view.discard.discardedAt) },
     messages: view.messages.map((m) => ({
       ...m,
@@ -151,6 +158,7 @@ export class TicketsController {
     private readonly getTicketActivity: GetTicketActivity,
     private readonly searchTickets: SearchTickets,
     private readonly moveTicketToProduct: MoveTicketToProduct,
+    private readonly changeTicketCustomFields: ChangeTicketCustomFields,
   ) {}
 
   /**
@@ -164,7 +172,8 @@ export class TicketsController {
   @RequireScopes('tickets:create')
   @ApiOk(ticketOpenedSchema, { status: 201, description: 'The ticket was opened' })
   @ApiOk(ticketOpenedSchema, { status: 200, description: 'An earlier request with the same externalId had opened it: nothing was written' })
-  @ApiProblems(401, 403, 404, 409, 413, 422, 500, 503)
+  @ApiProblems(401, 403, 404, 409, 413, 500, 503)
+  @ApiResponse(CUSTOM_FIELDS_422)
   async open(
     @Body({ schema: openTicketRequestSchema }) body: OpenTicketRequest,
     @TicketActor() actor: ActorRef,
@@ -181,6 +190,7 @@ export class TicketsController {
         ...(body.requester === undefined ? {} : { requester: { email: body.requester.email, ...(body.requester.displayName === undefined ? {} : { displayName: body.requester.displayName }) } }),
         ...(body.attachmentIds === undefined ? {} : { attachmentIds: body.attachmentIds }),
         ...(body.systemContext === undefined ? {} : { systemContext: body.systemContext }), // ADR-0118 §8: the use case cleans it and drops what it may not keep
+        ...(body.customFields === undefined ? {} : { customFields: body.customFields }), // ADR-0118 §3: the use case validates them against the product's form
       }),
     );
     response.status(opened.created ? 201 : 200);
@@ -421,6 +431,23 @@ export class TicketsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async changeTopic(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: changeTicketTopicRequestSchema }) body: ChangeTicketTopicRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.changeTicketTopic.execute({ actor, ticketId: path.id, topicId: body.topicId }));
+  }
+
+  /**
+   * ADR-0118 §10 over ADR-0063 §2: every agent with a role in the ticket's product sets custom field values of the ticket, or clears them with `null`; the ones it does
+   * not name stay. Answers every value of the ticket after the change. A SOLVED ticket takes it; 409 `TICKET_NOT_MODIFIABLE` for a CLOSED or discarded one. 422
+   * `CUSTOM_FIELD_NOT_AVAILABLE` for a key that is no visible field of the topic (an archived or hidden one included: their values are kept, not changed) and
+   * `CUSTOM_FIELD_INVALID` for a value that does not fit or a REQUIRED field cleared, each key in `customFieldErrors`. Told in the history; never to an integration.
+   * Idempotent: the values it already has write nothing. 404 to whoever does not see the ticket.
+   */
+  @Put(':id/custom-fields')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(ticketCustomFieldsSchema)
+  @ApiProblems(401, 403, 404, 409, 500)
+  @ApiResponse(CUSTOM_FIELDS_422)
+  async changeCustomFields(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: changeTicketCustomFieldsRequestSchema }) body: ChangeTicketCustomFieldsRequest, @CurrentActor() actor: AgentActorRef): Promise<TicketCustomFields> {
+    const { customFields } = orProblem(await this.changeTicketCustomFields.execute({ actor, ticketId: path.id, values: body.values }));
+    return { customFields: customFieldsToWire(customFields) };
   }
 
   /**

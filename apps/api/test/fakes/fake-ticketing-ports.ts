@@ -31,6 +31,11 @@ import type { ProductRole } from '../../src/shared/kernel/actor-ref.js';
 import type { TopicDirectory } from '../../src/ticketing/application/ports/topic.directory.js';
 import type { TicketAlias, TicketAliasDirectory } from '../../src/ticketing/application/ports/ticket-alias.directory.js';
 import type { WidgetOriginDirectory, WidgetOriginOwner } from '../../src/ticketing/application/ports/widget-origin.directory.js';
+import type { CustomFieldFormDirectory, CustomFieldFormQuery } from '../../src/ticketing/application/ports/custom-field-form.directory.js';
+import type { CustomFieldForm } from '../../src/ticketing/domain/ticket-custom-fields.js';
+import type { CustomFieldDefinitionSnapshot } from '../../src/products/domain/custom-field-catalog.js';
+import type { FormTopic } from '../../src/products/domain/custom-field-form.js';
+import { customFieldFormOf } from '../../src/products/infrastructure/ticketing-directories.js';
 import type { TagDirectory } from '../../src/ticketing/application/ports/tag.directory.js';
 import type { TransitionConditions, TransitionRule, TransitionValidatorName, WorkflowDirectory } from '../../src/ticketing/application/ports/workflow.directory.js';
 import type { TicketContactSnapshot } from '../../src/ticketing/domain/ticket.js';
@@ -159,6 +164,40 @@ export class FakeWidgetOriginDirectory implements WidgetOriginDirectory {
 }
 
 const keyOf = (owner: WidgetOriginOwner): string => ('productId' in owner ? `product|${owner.productId}` : `group|${owner.groupId}`);
+
+/** A MANUAL, active, OPTIONAL TEXT field visible to the customer, to override (ADR-0118 §2). */
+export const aCustomField = (override: Partial<CustomFieldDefinitionSnapshot> & Pick<CustomFieldDefinitionSnapshot, 'id' | 'key'>): CustomFieldDefinitionSnapshot => ({
+  label: `Label of ${override.key}`,
+  help: null,
+  type: 'TEXT',
+  fill: 'MANUAL',
+  options: [],
+  defaultRule: 'OPTIONAL',
+  visibleToCustomer: true,
+  sharedWithIntegrations: false,
+  archived: false,
+  condition: null,
+  ...override,
+});
+
+/**
+ * The custom field catalog and topics of each product, set by the test (ADR-0118), answered with the same pure `customFieldFormOf` the products directory uses: an
+ * empty form for a product never set. `asked` records every query.
+ */
+export class FakeCustomFieldFormDirectory implements CustomFieldFormDirectory {
+  private readonly catalogs = new Map<string, { fields: CustomFieldDefinitionSnapshot[]; topics: FormTopic[] }>();
+  readonly asked: CustomFieldFormQuery[] = [];
+
+  define(productId: string, fields: CustomFieldDefinitionSnapshot[], topics: FormTopic[] = []): void {
+    this.catalogs.set(productId, { fields, topics });
+  }
+
+  formOf(query: CustomFieldFormQuery): Promise<CustomFieldForm> {
+    this.asked.push(query);
+    const catalog = this.catalogs.get(query.productId);
+    return Promise.resolve(catalog === undefined ? { fields: [] } : customFieldFormOf(catalog.fields, catalog.topics, query));
+  }
+}
 
 /** The active tags of each product, set by the test (ADR-0091): a tag never allowed is archived, another product's or unknown. `asked` records every tag asked about. */
 export class FakeTagDirectory implements TagDirectory {

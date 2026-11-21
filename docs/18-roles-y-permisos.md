@@ -48,6 +48,7 @@ producto. Si además tiene un rol, suma los permisos de ese rol.
 |---|---|---|---|---|
 | Ver todos los tickets del producto | ✅ | ✅ | ✅ | ❌ |
 | Cambiar prioridad, tema y persona asignada | ✅ | ✅ | ✅ | ❌ |
+| Cambiar los campos personalizados del ticket (sección «Campos») | ✅ | ✅ | ✅ | ❌ |
 | Responder al cliente, reenviar una respuesta fallida, respuesta común | Equipo | Equipo | Equipo | ❌ |
 | Relacionar tickets | Equipo | Equipo | Equipo | ❌ |
 | Descartar o restaurar, cambiar el asunto, omitir la encuesta de satisfacción | Equipo | Equipo | Equipo | ❌ |
@@ -81,6 +82,7 @@ internas del ticket ni habla con el cliente.
 | Ver la configuración (equipos, estados, flujos, temas, SLA, ajustes) | ✅ | ✅ | ✅ | Parcial ³ |
 | Equipos y sus miembros | ❌ | ❌ | ✅ | ❌ |
 | Estados, flujos de trabajo y temas | ❌ | ❌ | ✅ | ❌ |
+| Campos personalizados y sus reglas por tema (página «Formulario», [ADR-0118](adr/0118-campos-personalizados-del-ticket.md)) | ❌ | ❌ | ✅ | ❌ |
 | Políticas de SLA | ❌ | ❌ | ✅ | ❌ |
 | Reglas de automatización | ❌ | ❌ | ✅ | ❌ |
 | Ajustes de respuesta, acuse de recibo y aviso de derivación | ❌ | ❌ | ✅ | ❌ |
@@ -158,7 +160,8 @@ No todo lo hace una persona del equipo:
 
 - **Cliente** (con el token firmado por el producto, o por correo): abre tickets en su producto, ve sus
   propios tickets y escribe en ellos. Nunca cambia prioridad, tema, asunto ni estado, y nunca ve notas
-  internas.
+  internas. Desde el widget edita los campos personalizados que puede ver mientras el ticket no esté
+  resuelto, cerrado ni descartado (ADR-0118 §10).
 - **Producto con clave de API**: crea tickets en nombre de sus clientes. No administra nada.
 - **Regla de automatización**: actúa solo sobre los tickets de su producto. Asigna, cambia prioridad y
   tema, agrega notas internas de texto y solo usa transiciones de estado sin condiciones de rol,
