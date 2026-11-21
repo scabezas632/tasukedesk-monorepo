@@ -12,6 +12,199 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.13.0 — 2026-11-21
+
+Publicada desde la etiqueta `v0.13.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+Cada producto define los campos personalizados de sus tickets en la página nueva «Formulario»: el widget los pide según el
+tema, el cliente los edita en su consulta y los agentes los ven y corrigen en «Campos». El producto puede sugerir valores,
+firmar las opciones de una lista en el token del cliente y enviar contexto que el cliente no ve; el ticket guarda además
+la página y el navegador desde los que se abrió («Contexto»). La bandeja filtra por campo, las reglas de automatización
+deciden y escriben con ellos y Slack muestra los valores compartidos. El contraste de colores del widget pasa a ser una
+recomendación. Dos migraciones por organización, sin variables nuevas y sin cambios en el chart; en Kubernetes se
+actualiza sin que convivan las dos versiones.
+
+### Qué trae
+
+- **Contexto del sistema del ticket** ([ADR-0118](adr/0118-campos-personalizados-del-ticket.md), fase 1):
+  - al enviar una consulta, el widget manda la página (origen y ruta, sin la consulta ni el fragmento) con su título, un
+    resumen del navegador y del sistema, el tamaño de la ventana, el idioma y la versión del widget. Nunca el agente de
+    usuario completo (regla de oro 7);
+  - la API guarda la página solo si su origen está entre los orígenes permitidos del widget (los del grupo para un
+    cliente de grupo, los del producto en otro caso; [ADR-0044](adr/0044-origenes-permitidos-del-widget.md)), recorta
+    los textos y descarta lo que no puede guardar, sin rechazar la consulta;
+  - en el ticket, la sección «Contexto» (solo agentes, «Solo agentes · no se edita») muestra «Creado desde»,
+    «Navegador», «Ventana», «Idioma» y «Versión del widget», cada fila solo si se conoce. Un ticket movido a otro
+    producto lo conserva; uno dividido, no. Las vistas del cliente, los eventos y las integraciones nunca lo llevan;
+  - **Widget:** el atributo nuevo `source-page` de `<tasuke-launcher>` y `<tasuke-new-ticket>` reemplaza la página por
+    una dirección o una ruta (por ejemplo `/obras/:id/planos`), con la misma limpieza;
+  - **API:** `POST /v1/tickets` acepta `systemContext`, y la vista del ticket para agentes lo devuelve. El SDK lo incluye.
+- **Campos personalizados** ([ADR-0118](adr/0118-campos-personalizados-del-ticket.md), fase 2):
+  - cada producto tiene un catálogo de hasta 20 campos activos (texto, número, fecha, casilla y lista), en la página
+    nueva «Formulario», junto a «Temas». El administrador del producto los agrega, edita, ordena, archiva y restaura; la
+    clave y el tipo se eligen una sola vez;
+  - cada tema fija para cada campo «Oculto», «Opcional» u «Obligatorio», o lo hereda del tema superior o del valor por
+    defecto, con «Volver a heredar». «Temas» muestra esas reglas, sin editarlas, con un enlace a «Formulario»;
+  - una condición sube la regla de un campo según el valor de una lista o una casilla, con hasta dos niveles y sin ciclos.
+    Un cambio que rompería la condición de otro campo se rechaza y nombra ese campo;
+  - «Formulario» tiene una vista previa en vivo del formulario del widget para el tema elegido, con el mismo resolvedor
+    que el widget y la API;
+  - en el widget, «Nueva consulta» pide los campos después del tema, con la marca «(obligatorio)», y los recalcula en
+    cada cambio de tema o de valor. En la consulta, «Datos de tu consulta» lista los campos que el cliente ve («Sin
+    completar» si están vacíos) y «Editar datos» los cambia mientras la consulta no esté resuelta, cerrada ni
+    descartada. Los errores de la API se muestran junto a su campo;
+  - en el ticket, la sección «Campos» muestra los valores con los nombres del catálogo, marca los obligatorios que faltan
+    (un ticket de correo se abre sin valores) y agrupa aparte, en «No aplican a este tema», los que el tema ya no muestra:
+    un cambio de tema no pierde nada. Lo editan los agentes que pueden cambiar el tema;
+  - el historial nombra cada campo cambiado con su valor antes y después. Cuando el cliente cambia los campos, la persona
+    asignada recibe el aviso «El cliente cambió los campos de {number}», que se silencia como los demás;
+  - **API:** las rutas `/v1/products/{productId}/custom-fields/**`, `PUT`/`DELETE
+    /v1/products/{productId}/topics/{topicId}/field-rules/{fieldId}`, `GET /v1/me/form` (con `aliasId` en el widget de
+    un grupo), `PUT /v1/tickets/{id}/custom-fields` y `PUT /v1/me/tickets/{id}/custom-fields`, y `customFields` en
+    `POST /v1/tickets`. Los errores por campo van en `customFieldErrors` (`CUSTOM_FIELD_NOT_AVAILABLE`,
+    `CUSTOM_FIELD_INVALID`); la edición del cliente fuera de plazo responde 409 `CUSTOM_FIELDS_NOT_EDITABLE`. El SDK los
+    incluye, con el resolvedor del formulario. Eventos nuevos: `products.custom-field-added`, `-changed`, `-archived` y
+    `-restored`, `products.custom-fields-reordered`, `products.topic-field-rule-set`, `-cleared` y
+    `products.topic-field-rules-dropped`, y `ticketing.ticket-custom-fields-changed`.
+- **Opciones del sitio, valores sugeridos y contexto del producto**
+  ([ADR-0118](adr/0118-campos-personalizados-del-ticket.md) §7, §8, fase 3):
+  - en el diálogo de un campo se elige quién lo llena («Manual», «Sugerido» o «Contexto»), de dónde salen las opciones de
+    una lista («Estáticas» o «Del sitio») y, para un campo de contexto, de dónde sale su valor («Página» o «Token
+    firmado»). Son fijos después de crearlo;
+  - el producto firma en el token del cliente las opciones de los campos «Del sitio» (claim `tasuke_fields`) y el contexto
+    de confianza (claim `tasuke_context`). Un claim que no cumple sus límites rechaza el token. Son datos, nunca permisos
+    (regla de oro 9);
+  - la página preselecciona valores con el atributo `field-values` o `setFieldValues(...)` (el cliente los ve y puede
+    cambiarlos) y manda el contexto «Página» con el atributo `context` o `setContext(...)`, que el cliente no ve.
+    `<tasuke-launcher>` los pasa a su formulario;
+  - «Formulario» lista los campos de contexto aparte, en su bloque «Contexto», con el código de ejemplo para enviarlos
+    con las claves del producto;
+  - en el ticket, «Contexto» muestra los valores de contexto con «Firmado por el producto» o «Informado por la página»,
+    sin edición. Un agente corrige un valor «Del sitio» escribiendo su nombre y su valor;
+  - **API:** `context` en `POST /v1/tickets`; una API key y la edición del agente envían un valor «Del sitio» como
+    `{ value, label }`. El SDK lo incluye.
+- **Selección múltiple:** el tipo «Selección múltiple», con opciones fijas o «Del sitio», nunca como contexto. Una de
+  opciones fijas puede decidir una condición («contiene»). El widget la dibuja como un grupo de casillas.
+- **Filtro y columnas en la bandeja:** dentro de un producto, la barra de filtros ofrece sus campos (una opción de una
+  lista, sí o no de una casilla, cualquiera de las opciones de una selección múltiple, desde y hasta de un número o una
+  fecha). Cada filtro es una etiqueta y viaja en la dirección (`field`), igual que los demás, para la lista, los conteos
+  del tablero y la búsqueda. «Columnas» suma una columna por campo (`column`), que «Limpiar filtros» conserva. Un texto
+  nunca es filtro. **API:** los parámetros `customField` y `customFieldColumn` de la lista de tickets y `customField` de
+  los conteos; sin producto, `CUSTOM_FIELD_FILTER_NEEDS_PRODUCT`.
+- **Automatizaciones** ([ADR-0118](adr/0118-campos-personalizados-del-ticket.md) §13):
+  - la condición nueva de campo personalizado: es / no es para una lista y una casilla, contiene para una selección
+    múltiple, es / mayor que / menor que para un número. Nunca un campo de contexto «Página»;
+  - el disparador nuevo «Cuando se modifican los campos», que corre solo cuando un valor entra, cambia o sale;
+  - los placeholders `{{ticket.fields.<clave>}}` en notas y avisos: un aviso al cliente solo nombra campos que el cliente
+    ve, y lo vuelve a comprobar al enviarse (regla de oro 1). Las respuestas rápidas también los aceptan; en una
+    respuesta al cliente solo se completan los que ve el cliente.
+- **Mover y dividir a otro producto:** el ticket nuevo conserva cada valor cuyo campo existe, activo, en el producto de
+  destino con la misma clave, tipo y forma de llenarse. Una opción fija pasa solo si el destino la ofrece, con su nombre
+  en el destino. Los demás valores quedan en el ticket original.
+- **Slack:** el mensaje que abre el hilo del ticket y el de la derivación en un canal de equipo listan los valores de
+  los campos compartidos con integraciones, y se actualizan cuando los valores cambian. Nunca en un canal externo, un
+  texto solo con el contenido de los mensajes encendido
+  ([ADR-0070](adr/0070-contenido-de-los-mensajes-en-las-integraciones.md)), y nunca el contexto «Página» ni el contexto
+  del sistema (regla de oro 7).
+- **Contraste del widget como recomendación** ([ADR-0119](adr/0119-contraste-del-widget-como-recomendacion.md)):
+  - guardar la apariencia del widget de un producto, un grupo o la organización ya no se rechaza por contraste. La API
+    devuelve los pares por debajo de 4,5:1 o 3:1 como avisos, con el color sugerido;
+  - el panel muestra el aviso junto al color, con la proporción, la recomendada y «Usar {value}»; al cambiar el color
+    vuelve a decir «Se comprueba al guardar.». En la organización, un aviso lista con enlaces los productos y grupos que
+    heredan la apariencia y quedan por debajo;
+  - se comprueba un par nuevo: el texto sobre el tinte de las tarjetas del cliente.
+- **Correcciones:**
+  - en el widget, las tarjetas de los mensajes del cliente llevan el tinte del color de acento;
+  - en el panel, la esquina del área de trabajo del ticket abierto vuelve a ser redondeada;
+  - el editor de reglas del panel no podía guardar una condición de alias (ADR-0116): el BFF la rechazaba con 400 antes
+    de llegar a la API.
+
+### Cambios que rompen
+
+- **Cambios aceptados en `/v1` por los campos personalizados**
+  ([ADR-0118](adr/0118-campos-personalizados-del-ticket.md)). El dueño del producto los aceptó el 2026-11-21
+  (ADR-0016); son los 19 hallazgos de `oasdiff` contra `v0.12.0`, listados en
+  `.github/oasdiff/accepted-breaks-v0.12.0.txt`. Un cliente tiene que tolerar valores que no conoce:
+  - **El aviso `CUSTOMER_FIELDS_CHANGED`** puede llegar en `kind` de `GET /v1/me/notifications` y de
+    `GET /v1/me/account-notices`.
+  - **Las reglas de automatización** pueden traer el disparador `CUSTOM_FIELDS_CHANGED` y la condición nueva de campo
+    personalizado en `conditions.all` y `conditions.any`, en `GET /v1/products/{productId}/automation-rules` y
+    `.../automation-rules/{ruleId}`, y el evento `CUSTOM_FIELDS_CHANGED` en `.../automation-rules/{ruleId}/runs`.
+  - **`POST /v1/tickets`** puede responder 422 con `ValidationProblemDetails`, `ProblemDetails` o el esquema nuevo
+    `CustomFieldsProblem` (con `customFieldErrors`). La respuesta 422 pasa a ser una de esas tres, así que oasdiff
+    informa que deja de exigir `type`, `title`, `status`, `detail`, `instance`, `code` y `errors`; un cliente que lee
+    `errors` tiene que leer también `customFieldErrors`.
+  - **El historial** (`GET /v1/tickets/{id}/activity`) suma la entrada del cambio de campos personalizados.
+- **El contraste del widget ya no responde 422**
+  ([ADR-0119](adr/0119-contraste-del-widget-como-recomendacion.md)): guardar una apariencia por debajo del contraste
+  responde 200 con `contrastWarnings` (y `productContrastWarnings` en la organización), en lugar de
+  `WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT` y `WIDGET_APPEARANCE_BREAKS_PRODUCTS`. Esos dos problemas y sus lectores del
+  SDK se quitan.
+- **Despliegue sin convivencia de versiones:** ver «Actualizar desde 0.12.0».
+
+### Actualizar desde 0.12.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin variables nuevas y sin cambios en el
+chart. Respaldar antes.
+
+- **Dos migraciones,** hacia adelante e idempotentes, en cada base de organización:
+  - `2026-11-20-001-ticket-custom-field-values-index` construye en los tickets el índice `ticket_custom_field_values`
+    (`{ tenantId, customFields.fieldId, customFields.value }`), que usa el filtro de la bandeja. No cambia datos. En una
+    base con muchos tickets puede tardar unos minutos en construirse;
+  - `2026-11-21-001-ticket-personal-context-under-pii` deja el contexto del sistema y los textos de los campos de tipo
+    texto dentro de `pii` del ticket, junto al asunto, para que una sola actualización pueda borrarlos (ADR-0021). Recorre
+    los tickets de a 500 sin cambiar su versión. Sobre datos de 0.12.0, que no tienen ninguno de los dos, no cambia nada.
+
+  Con `MIGRATIONS_AUTO_RUN=true` (lo predeterminado) la API las aplica al arrancar; con `false`, correr `migrate`
+  primero.
+- **Colección nueva:** `custom_field_catalogs` en cada base de organización, con un documento por producto que se crea
+  con su primer campo. Los campos nuevos de los tickets (`customFields`, `pii.systemContext`,
+  `pii.customFieldTexts`) y las reglas de campo de los temas son opcionales: un documento sin ellos se lee como hasta hoy.
+- **Kubernetes: actualizar la API sin que convivan las dos versiones,** con los pasos de
+  [«Actualizar desde 0.8.2»](#actualizar-desde-082): escalar la API a cero
+  (`kubectl scale deployment -n tasuke -l app.kubernetes.io/component=api --replicas=0`) y luego `helm upgrade` con
+  `--set api.strategy.type=Recreate --set api.strategy.rollingUpdate=null`. Una réplica de 0.12.0 no conoce los eventos
+  nuevos (`products.custom-field-*`, `products.custom-fields-reordered`, `products.topic-field-rule*`,
+  `ticketing.ticket-custom-fields-changed`) ni la actualización `FIELDS_CHANGED` de la tarea `slack.post-thread-update`,
+  y los deja en `failed`. Después, comprobar que `tasuke_outbox_failed_events` y `tasuke_scheduler_failed_tasks` no
+  subieron.
+- **Productos sin campos personalizados:** no hay nada que configurar. Su widget no muestra campos nuevos y solo suma el
+  contexto del sistema al abrir una consulta.
+- **Productos que firman opciones o contexto:** el backend del producto suma al token del cliente los claims
+  `tasuke_fields` (las opciones de cada campo «Del sitio») y `tasuke_context` (los valores «Token firmado»), con claves
+  planas también en el token de un grupo, y la página usa los atributos `field-values`, `context` y `source-page` o
+  `setFieldValues(...)` y `setContext(...)`. Los límites y ejemplos están en
+  [Integraciones, «Widget para clientes»](06-integraciones.md#widget-para-clientes). Un token cuyo claim no cumple los
+  límites se rechaza: probarlo antes en un entorno de prueba.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.13.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). Desde esta versión, el archivo publicado informa `0.13.0` en la «Versión del widget» del
+  contexto del ticket; uno construido sin `TASUKE_VERSION` informa `dev`.
+- **Desde 0.11.0 o antes:** vale además lo de [«Actualizar desde 0.11.0»](#actualizar-desde-0110).
+- **Volver a 0.12.0:** por las migraciones, 0.12.0 se niega a arrancar (`MigrationDowngradeError`); lo indicado es
+  restaurar el respaldo. No usar `MIGRATIONS_ALLOW_DOWNGRADE=true`: 0.12.0 no conoce los campos personalizados ni el
+  contexto, y el widget vuelve a rechazar colores por contraste.
+
+### Limitaciones conocidas (0.13.0)
+
+- No hay analítica por campo personalizado: queda para un ADR futuro de informes personalizados de tickets.
+- Un ticket abierto por correo, importado o de seguimiento empieza sin valores, aunque el tema tenga campos obligatorios;
+  «Campos» los marca como faltantes.
+- El filtro de la bandeja por campo funciona dentro de un producto; un campo de texto no se filtra.
+- En Slack, el mensaje de un canal elegido para varios productos o equipos no se actualiza cuando cambian los valores.
+- Una respuesta rápida acepta cualquier clave de campo bien escrita; una clave que el producto no tiene queda vacía.
+- Siguen las [limitaciones de 0.12.0](#limitaciones-conocidas-0120).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.13.0` (`PENDIENTE`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.13.0` (`PENDIENTE`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.13.0` (`PENDIENTE`) |
+| Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.13.0` |
+
 ## 0.12.0 — 2026-11-20
 
 Publicada desde la etiqueta `v0.12.0` (commit `0fa09ea5`). Las referencias de las imágenes y del chart están en
