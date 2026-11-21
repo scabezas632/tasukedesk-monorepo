@@ -216,6 +216,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: [],
     reason: 'Builds the multikey index of tickets by custom field value (ADR-0118 sections 10 and 14), led by tenantId, in every organization location: an index, never a document.',
   },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2026-11-21-001-ticket-personal-context-under-pii.ts',
+    classes: [],
+    reason: 'Moves the system context and the text of TEXT custom field values of every ticket under its pii (ADR-0118 sections 3 and 8, ADR-0021), in every organization location: of every tenant there, each document by its own id.',
+  },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {
     file: 'doctor/mongo-doctor-database.ts',

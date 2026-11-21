@@ -460,6 +460,15 @@ Fase 3 (decisiones del dueño del producto del 2026-11-20):
   edita con `chat.update`. No abre hilos ni publica mensajes. No toca un canal `external`, un canal que ya no está
   elegido (el de triage) ni uno elegido para varios equipos o para el producto y un equipo a la vez. El inbox del
   consumidor evita una segunda edición si el evento se entrega de nuevo, y los valores nunca se registran en los logs.
+- §8, §3: el contexto del sistema y el texto de los valores `TEXT` (con cualquier `fill`) son datos personales: una ruta o
+  un título de página pueden nombrar a una persona, y los datos técnicos ayudan a identificarla. Por eso se guardan en el
+  `pii` del ticket (`pii.systemContext` y `pii.customFieldTexts`, con `fieldId`, `value` y `label`, en el orden de los
+  valores), junto al asunto y al extracto. Así el anonimizador futuro (ADR-0021, Fase 4) los borra en una sola
+  actualización. La entrada de cada valor en `customFields` conserva su lugar, `fieldId`, `key`, `type`, `fill` y `trust`.
+  Los valores estructurados (opciones, números, fechas, casillas, también los `CONTEXT`) siguen ahí, porque los leen el
+  filtro y su índice. La migración `2026-11-21-001-ticket-personal-context-under-pii` mueve los datos existentes. El
+  repositorio también lee la forma anterior, la de un documento sin migrar o escrito por un pod más antiguo durante un
+  despliegue gradual.
 
 ## Preguntas abiertas
 

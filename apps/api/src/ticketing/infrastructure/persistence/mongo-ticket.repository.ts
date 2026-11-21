@@ -20,7 +20,7 @@ import { TicketAlreadyExistsError } from '../../domain/ticketing.errors.js';
 import type { TicketOrigin, TicketPriority, TicketSource, TicketState } from '../../domain/ticket-vocabulary.js';
 import { DiscardReason, isDiscardReason, isImportSystem, PRIORITY_RANK, TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
 import { TICKET_EXTERNAL_ID_INDEX_KEY, TICKET_FOLLOW_UP_INDEX_KEY, TICKET_MOVE_INDEX_KEY, TICKET_SPLIT_INDEX_KEY } from './ticket.schema.js';
-import type { CustomFieldValueDoc, SlaClockDoc, SystemContextDoc, TicketDoc } from './ticket.schema.js';
+import type { CustomFieldTextDoc, CustomFieldValueDoc, SlaClockDoc, SystemContextDoc, TicketDoc } from './ticket.schema.js';
 import type { CustomFieldDefinitionType, CustomFieldValueFill, CustomFieldValueTrust, TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
 
 const optionalId = (binary: TicketDoc['productId']): string | null => (binary === null ? null : fromBinary(binary));
@@ -111,27 +111,44 @@ const copyOf = <T>(value: T): T => (Array.isArray(value) ? ([...value] as T) : v
  * not migrated: phase 2 took MANUAL fields only, so a missing `fill` is MANUAL; a missing `type` stays absent, because the value cannot tell a TEXT from a DATE and
  * the catalog (where a field's type never changes and a field is never deleted) answers it for whoever needs it; it never had a trust.
  */
-export const customFieldsOf = (docs: readonly CustomFieldValueDoc[]): TicketCustomFieldValue[] =>
-  docs.map((d) => ({
-    fieldId: fromBinary(d.fieldId),
-    key: d.key,
-    ...(present(d.type) ? { type: d.type as CustomFieldDefinitionType } : {}),
-    fill: (d.fill ?? 'MANUAL') as CustomFieldValueFill,
-    ...(present(d.trust) ? { trust: d.trust as CustomFieldValueTrust } : {}),
-    value: copyOf(d.value),
-    ...(present(d.label) ? { label: copyOf(d.label) } : {}),
-  }));
+export const customFieldsOf = (doc: Pick<TicketDoc, '_id' | 'customFields' | 'pii'>): TicketCustomFieldValue[] => {
+  const texts = new Map((doc.pii?.customFieldTexts ?? []).map((text) => [fromBinary(text.fieldId), text]));
+  return (doc.customFields ?? []).map((d) => {
+    const fieldId = fromBinary(d.fieldId);
+    // ADR-0118 §3: a TEXT value keeps its text under `pii`; one of the layout before 2026-11-21-001 (or of an older pod) still has it in its entry.
+    const text = d.value === undefined ? texts.get(fieldId) : undefined;
+    if (d.value === undefined && text === undefined) throw new Error(`The ticket ${fromBinary(doc._id)} has a custom field value without its text`);
+    const value = text === undefined ? d.value : text.value;
+    const label = text === undefined ? d.label : text.label;
+    return {
+      fieldId,
+      key: d.key,
+      ...(present(d.type) ? { type: d.type as CustomFieldDefinitionType } : {}),
+      fill: (d.fill ?? 'MANUAL') as CustomFieldValueFill,
+      ...(present(d.trust) ? { trust: d.trust as CustomFieldValueTrust } : {}),
+      value: copyOf(value as NonNullable<CustomFieldValueDoc['value']>),
+      ...(present(label) ? { label: copyOf(label) } : {}),
+    };
+  });
+};
 
-const customFieldDocsOf = (values: readonly TicketCustomFieldValue[]): CustomFieldValueDoc[] =>
-  values.map((v) => ({
-    fieldId: toBinary(v.fieldId),
-    key: v.key,
-    ...(v.type === undefined ? {} : { type: v.type }),
-    fill: v.fill,
-    ...(v.trust === undefined ? {} : { trust: v.trust }),
-    value: Array.isArray(v.value) ? [...(v.value as readonly string[])] : (v.value as string | number | boolean),
-    ...(v.label === undefined ? {} : { label: Array.isArray(v.label) ? [...(v.label as readonly string[])] : (v.label as string) }),
-  }));
+/** Free text a person wrote: a TEXT value of any fill. Structured values (and the untyped ones of before phase 3, never released) stay in the entry. */
+const isFreeText = (value: TicketCustomFieldValue): boolean => value.type === 'TEXT' && typeof value.value === 'string';
+
+/** The entries of `customFields` (a TEXT one without its text) and the texts that go under `pii`, in the same order (ADR-0118 §3, ADR-0021). */
+const customFieldDocsOf = (values: readonly TicketCustomFieldValue[]): { entries: CustomFieldValueDoc[]; texts: CustomFieldTextDoc[] } => {
+  const texts: CustomFieldTextDoc[] = [];
+  const entries = values.map((v): CustomFieldValueDoc => {
+    const entry = { fieldId: toBinary(v.fieldId), key: v.key, ...(v.type === undefined ? {} : { type: v.type }), fill: v.fill, ...(v.trust === undefined ? {} : { trust: v.trust }) };
+    const label = v.label === undefined ? {} : { label: Array.isArray(v.label) ? [...(v.label as readonly string[])] : (v.label as string) };
+    if (isFreeText(v)) {
+      texts.push({ fieldId: toBinary(v.fieldId), value: v.value as string, ...(label as { label?: string }) });
+      return entry;
+    }
+    return { ...entry, value: Array.isArray(v.value) ? [...(v.value as readonly string[])] : (v.value as string | number | boolean), ...label };
+  });
+  return { entries, texts };
+};
 
 const originDocOf = (origin: TicketOrigin | null): TicketDoc['origin'] =>
   origin === null ? null : { kind: origin.kind, ticketId: toBinary(origin.ticketId), messageId: origin.kind === TicketOriginKind.SPLIT ? toBinary(origin.messageId) : null };
@@ -169,11 +186,13 @@ const toAggregate = (doc: TicketDoc): Ticket =>
     satisfactionSurveySuppressed: doc.satisfactionSurveySuppressed ?? false,
     tagIds: (doc.tagIds ?? []).map(fromBinary), // a ticket stored before ADR-0091 has no tags
     ...entryOf(doc),
-    systemContext: systemContextOf(doc.systemContext ?? null), // a ticket stored before ADR-0118 has none
-    customFields: customFieldsOf(doc.customFields ?? []), // nor custom field values
+    // ADR-0118 §8 under `pii`; a document of the layout before 2026-11-21-001 (or of an older pod) has no such key and keeps it outside; one before ADR-0118 has none.
+    systemContext: systemContextOf(doc.pii?.systemContext === undefined ? (doc.systemContext ?? null) : doc.pii.systemContext),
+    customFields: customFieldsOf(doc), // none on a ticket stored before them
   });
 
 function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> {
+  const customFields = customFieldDocsOf(s.customFields);
   const product = s.state.type === TicketStateType.PRODUCT ? s.state : undefined;
   return {
     _id: toBinary(s.id),
@@ -213,7 +232,8 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> 
     messageCount: s.messageCount,
     // Null, never absent: an update that left the field out would keep what the document had.
     origin: originDocOf(s.origin),
-    pii: { subject: s.subject, originalSubject: s.originalSubject, excerpt: s.excerpt }, // subject null, never absent: clearing it is an update
+    // Subject and context null, never absent: clearing them is an update. ADR-0021 (Fase 4): what may identify a person, in one place for the anonymizer.
+    pii: { subject: s.subject, originalSubject: s.originalSubject, excerpt: s.excerpt, systemContext: systemContextDocOf(s.systemContext), customFieldTexts: customFields.texts },
     sla:
       s.sla === null
         ? null
@@ -224,8 +244,8 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> 
     groupId: optionalBinary(s.groupId),
     aliasId: optionalBinary(s.aliasId),
     aliasLabel: s.aliasLabel,
-    systemContext: systemContextDocOf(s.systemContext), // null, never absent
-    customFields: customFieldDocsOf(s.customFields),
+    systemContext: null, // ADR-0118 §8: under `pii` now; null here, so that an earlier layout's copy never lingers
+    customFields: customFields.entries,
     // ADR-0058 §4: the keys of the inbox's `triage` order and of its «Vencidos» filter, kept with the clocks they come from.
     slaDueKey: slaDueKeyOf(s.sla),
     slaBreachAt: slaBreachAtOf(s.sla),

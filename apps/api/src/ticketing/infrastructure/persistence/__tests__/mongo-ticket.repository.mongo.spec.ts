@@ -100,7 +100,7 @@ describe('MongoTicketRepository', () => {
     const withSubject = Ticket.fromSnapshot({ ...ticket.toSnapshot(), version: 0, subject: 'Canary subject', originalSubject: 'Canary original', excerpt: 'Canary excerpt' });
     expectOk(await repository.save(withSubject));
     const raw = (await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never)) as unknown as { pii: unknown; contact: { pii: unknown } };
-    expect(raw.pii).toEqual({ subject: 'Canary subject', originalSubject: 'Canary original', excerpt: 'Canary excerpt' });
+    expect(raw.pii).toEqual({ subject: 'Canary subject', originalSubject: 'Canary original', excerpt: 'Canary excerpt', systemContext: null, customFieldTexts: [] });
     const { contact, ...rest } = raw as unknown as { pii: unknown; contact: { pii: unknown; companyId: unknown } };
     expect(JSON.stringify({ ...rest, pii: undefined, contact: { companyId: contact.companyId } })).not.toMatch(/canary/i);
     expect(JSON.stringify(await outbox.find({}).lean())).not.toMatch(/canary/i);
@@ -153,6 +153,75 @@ describe('MongoTicketRepository', () => {
     expect(await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never)).toMatchObject({ groupId: new mongo.UUID(group), aliasId: new mongo.UUID(alias), aliasLabel: 'Facturación' });
     await tickets.collection.updateOne({ _id: new mongo.UUID(ticket.id) } as never, { $unset: { groupId: '', aliasId: '', aliasLabel: '' } });
     expect((await repository.findById(ticket.id)).unwrap().toSnapshot()).toMatchObject({ groupId: null, aliasId: null, aliasLabel: null });
+  });
+
+  // ADR-0118 §8, §3 and ADR-0021 (Fase 4): the system context and the free text of a TEXT field can identify a person, so they live under `pii` with the subject;
+  // the entry of every value keeps its place, id, key, type, fill and trust, and the structured values (options, numbers, dates, checkboxes) stay where the filter reads them.
+  const F_NOTES = '00000000-0000-7000-8000-00000000f201';
+  const F_PLATFORM = '00000000-0000-7000-8000-00000000f202';
+  const F_PAGE_NOTE = '00000000-0000-7000-8000-00000000f203';
+  const F_SEATS = '00000000-0000-7000-8000-00000000f204';
+  const SYSTEM_CONTEXT = {
+    sourcePage: { url: 'https://canary.example.test/obra/canary-person', title: 'Canary page title' },
+    browser: 'Canary Browser 1',
+    os: 'Canary OS',
+    viewport: { width: 1280, height: 800 },
+    language: 'es-CL',
+    widgetVersion: '9.9.9',
+  };
+  const VALUES = [
+    { fieldId: F_NOTES, key: 'notes', type: 'TEXT', fill: 'MANUAL', value: 'Canary note: call me' },
+    { fieldId: F_PLATFORM, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'app', label: 'App móvil' },
+    { fieldId: F_PAGE_NOTE, key: 'pageNote', type: 'TEXT', fill: 'CONTEXT', trust: 'SIGNED', value: 'Canary signed text' },
+    { fieldId: F_SEATS, key: 'seats', type: 'NUMBER', fill: 'CONTEXT', trust: 'SIGNED', value: 12 },
+  ] as const;
+  const aTicketWithContext = (): Ticket =>
+    Ticket.fromSnapshot({ ...aTicket().toSnapshot(), version: 0, systemContext: SYSTEM_CONTEXT, customFields: VALUES.map((value) => ({ ...value })) } as never);
+
+  it('keeps the system context and the text of TEXT values under `pii`, each entry in its place, and nothing personal outside of the two `pii`', async () => {
+    await reset();
+    const ticket = aTicketWithContext();
+    expectOk(await repository.save(ticket));
+    const raw = (await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never)) as unknown as Record<string, unknown> & { pii: Record<string, unknown>; contact: { companyId: unknown } };
+
+    expect(raw.pii).toMatchObject({
+      systemContext: SYSTEM_CONTEXT,
+      customFieldTexts: [
+        { fieldId: new mongo.UUID(F_NOTES), value: 'Canary note: call me' },
+        { fieldId: new mongo.UUID(F_PAGE_NOTE), value: 'Canary signed text' },
+      ],
+    });
+    expect(raw['systemContext']).toBeNull();
+    expect(raw['customFields']).toEqual([
+      { fieldId: new mongo.UUID(F_NOTES), key: 'notes', type: 'TEXT', fill: 'MANUAL' },
+      { fieldId: new mongo.UUID(F_PLATFORM), key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'app', label: 'App móvil' },
+      { fieldId: new mongo.UUID(F_PAGE_NOTE), key: 'pageNote', type: 'TEXT', fill: 'CONTEXT', trust: 'SIGNED' },
+      { fieldId: new mongo.UUID(F_SEATS), key: 'seats', type: 'NUMBER', fill: 'CONTEXT', trust: 'SIGNED', value: 12 },
+    ]);
+    expect(JSON.stringify({ ...raw, pii: undefined, contact: { companyId: raw.contact.companyId } })).not.toMatch(/canary|1280|es-CL|9\.9\.9/i);
+    expect(JSON.stringify(await outbox.find({}).lean())).not.toMatch(/canary/i);
+    expect((await repository.findById(ticket.id)).unwrap().toSnapshot()).toMatchObject({ systemContext: SYSTEM_CONTEXT, customFields: VALUES });
+  });
+
+  // Documents of the layout before 2026-11-21-001 (not migrated yet, or written by an older pod during a rolling deploy) keep both outside `pii`: they read the same.
+  it('reads the system context and a TEXT value of a document of the earlier layout, outside `pii`', async () => {
+    await reset();
+    const ticket = aTicketWithContext();
+    expectOk(await repository.save(ticket));
+    const legacy = VALUES.map((value) => ({ ...value, fieldId: new mongo.UUID(value.fieldId) }));
+    // An older pod writes `pii` without the two keys and both outside it.
+    await tickets.collection.updateOne({ _id: new mongo.UUID(ticket.id) } as never, {
+      $set: { systemContext: SYSTEM_CONTEXT, customFields: legacy, pii: { subject: null, originalSubject: null, excerpt: 'My invoice is wrong' } },
+    });
+
+    expect((await repository.findById(ticket.id)).unwrap().toSnapshot()).toMatchObject({ systemContext: SYSTEM_CONTEXT, customFields: VALUES });
+  });
+
+  it('stores a ticket without a system context or TEXT values with `pii.systemContext` null and no texts, so clearing them is an update that sticks', async () => {
+    await reset();
+    const ticket = aTicket();
+    expectOk(await repository.save(ticket));
+    expect(await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never)).toMatchObject({ systemContext: null, pii: { systemContext: null, customFieldTexts: [] } });
   });
 
   // ADR-0118 §14: staging holds tickets stored before the system context; they read as tickets without one, with no migration.

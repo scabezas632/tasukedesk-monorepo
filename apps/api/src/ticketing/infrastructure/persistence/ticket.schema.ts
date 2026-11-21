@@ -8,9 +8,11 @@ export const TICKETS_COLLECTION = 'tickets';
  * RETENTION (Ley 21.719, Phase 4, ADR-0021): what identifies the requester is kept apart so that an anonymizer clears it in one
  * place: the `contact.pii` subdocument (name and address as they were when the ticket was opened). The company is an id and stays,
  * and so do the other ids. The `externalId` is whatever the sender chose and is NOT personal data of the contact by construction,
- * but a sender may put anything in it: it never reaches an event, a log line or a span. The subject and the excerpt of the first message (ADR-0039) are personal
- * data too and live apart in the `pii` subdocument. Nothing personal lives anywhere else in this
- * document, and the anonymizer itself is not built yet; this layout is what it relies on (see its test).
+ * but a sender may put anything in it: it never reaches an event, a log line or a span. The subject and the excerpt of the first message (ADR-0039), the system
+ * context (ADR-0118 §8) and the free text of the TEXT custom field values (ADR-0118 §3, any fill) are personal data too and live apart in the `pii` subdocument;
+ * the structured values (options, numbers, dates, checkboxes) stay in `customFields`, where the filter and its index read them. Nothing personal lives anywhere
+ * else in this document, and the anonymizer itself is not built yet; this layout is what it relies on (see its test). A document of the layout before
+ * migration 2026-11-21-001 (or one an older pod wrote) keeps the context and the texts outside `pii`: the repository reads both layouts.
  */
 export interface TicketDoc extends VersionedDoc {
   /** ADR-0030: the tenant the ticket belongs to, stamped by the TenantScopedCollection. */
@@ -78,7 +80,18 @@ export interface TicketDoc extends VersionedDoc {
    * apart from the rest so that the anonymizer of Phase 4 clears it in one update, like `contact.pii`. `subject` is null, never absent, for a ticket without one (an update
    * that left the field out would keep what the document had). A ticket stored before ADR-0039 has no `pii` at all: that is no subject and no excerpt.
    */
-  pii: { subject: string | null; originalSubject?: string | null; excerpt: string };
+  pii: {
+    subject: string | null;
+    originalSubject?: string | null;
+    excerpt: string;
+    /**
+     * ADR-0118 §8: the system context, personal data (a page path or title may name a person, and the technical data narrow them down). Null for a ticket
+     * without it, never absent once written by this layout: absent means a document of the layout before, whose context is the top-level `systemContext`.
+     */
+    systemContext?: SystemContextDoc | null;
+    /** ADR-0118 §3: the text of each TEXT value (any fill), in the order of `customFields`, where its entry keeps the rest without `value` or `label`. */
+    customFieldTexts?: CustomFieldTextDoc[];
+  };
   /**
    * The customer's SLA clocks (ADR-0058): null, never absent, for a ticket without them; a ticket stored before ADR-0058 has no field, which is none. Business
    * minutes, instants and closed words: nothing personal. `dueAt` is null unless the clock runs, and it is what the inbox will sort and filter by (S5).
@@ -104,13 +117,14 @@ export interface TicketDoc extends VersionedDoc {
   aliasId?: Binary | null;
   aliasLabel?: string | null;
   /**
-   * ADR-0118 §8: the page the ticket was opened from (`origin + pathname`, never a query string or a fragment) and the customer's technical data, each member
-   * null when it was not kept. Null for a ticket without it; absent on a ticket stored before ADR-0118 → read as null, with no migration. Never in an event.
+   * ADR-0118 §8: the layout before migration 2026-11-21-001 kept the system context here; it now lives in `pii.systemContext` and this is written null. Read only
+   * when `pii` has no `systemContext` (a document not migrated yet, or one an older pod wrote); absent on a ticket stored before ADR-0118 → null. Never in an event.
    */
   systemContext?: SystemContextDoc | null;
   /**
-   * ADR-0118 §3: the custom field values, one per field that has one: the field by id (BSON UUID) and key, the typed value and a SELECT's label snapshot. Absent on
-   * a ticket stored before ADR-0118 → read as none, with no migration. Never in an event's metadata, a log line or an integration (golden rule 7).
+   * ADR-0118 §3: the custom field values, one per field that has one: the field by id (BSON UUID) and key, the typed value and a SELECT's label snapshot. A TEXT
+   * value keeps its entry here (its place, id, key, type, fill and trust) and its text under `pii.customFieldTexts`. Absent on a ticket stored before ADR-0118 →
+   * read as none, with no migration. Never in an event's metadata, a log line or an integration (golden rule 7).
    */
   customFields?: CustomFieldValueDoc[];
   /**
@@ -151,9 +165,26 @@ export interface CustomFieldValueDoc {
   type?: string | null;
   fill?: string | null;
   trust?: string | null;
-  value: string | number | boolean | string[];
+  /** Absent on a TEXT value of this layout: its text is under `pii.customFieldTexts`. */
+  value?: string | number | boolean | string[];
   label?: string | string[] | null;
 }
+
+/** ADR-0118 §3: the text of one TEXT value, under the ticket's `pii`, by the id of its field. */
+export interface CustomFieldTextDoc {
+  fieldId: Binary;
+  value: string;
+  label?: string | null;
+}
+
+const CustomFieldTextSchema = new Schema<CustomFieldTextDoc>(
+  {
+    fieldId: { type: Schema.Types.UUID, required: true },
+    value: { type: String, required: true },
+    label: { type: String, required: false, default: undefined },
+  },
+  { _id: false },
+);
 
 const CustomFieldValueSchema = new Schema<CustomFieldValueDoc>(
   {
@@ -163,8 +194,9 @@ const CustomFieldValueSchema = new Schema<CustomFieldValueDoc>(
     type: { type: String, required: false, default: undefined },
     fill: { type: String, required: false, default: undefined },
     trust: { type: String, required: false, default: undefined },
-    // Mixed: a TEXT or DATE is a string, a NUMBER a number, a CHECKBOX a boolean, a MULTI_SELECT a list of strings; Mongoose must not cast one into another.
-    value: { type: Schema.Types.Mixed, required: true },
+    // Mixed: a DATE is a string, a NUMBER a number, a CHECKBOX a boolean, a MULTI_SELECT a list of strings; Mongoose must not cast one into another. Absent on a
+    // TEXT value, whose text is under `pii.customFieldTexts` (a TEXT value of the layout before 2026-11-21-001 still has it here).
+    value: { type: Schema.Types.Mixed, required: false, default: undefined },
     // Mixed: one label for a SELECT, one per chosen option for a MULTI_SELECT.
     label: { type: Schema.Types.Mixed, required: false, default: undefined },
   },
@@ -223,6 +255,9 @@ const TicketPiiSchema = new Schema<TicketDoc['pii']>(
     /** ADR-0043: the subject the ticket was opened with, never rewritten. Absent on a ticket stored before it: no original subject. */
     originalSubject: { type: String, required: false, default: null },
     excerpt: { type: String, required: true },
+    // ADR-0118 §8, §3: not required, so that a document of the layout before (no such keys) still loads.
+    systemContext: { type: SystemContextSchema, required: false, default: undefined },
+    customFieldTexts: { type: [CustomFieldTextSchema], required: false, default: undefined },
   },
   { _id: false },
 );

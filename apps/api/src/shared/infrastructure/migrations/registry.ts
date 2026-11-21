@@ -20,9 +20,10 @@ import { ticketSolvedAt } from './scripts/2026-11-12-001-ticket-solved-at.js';
 import { automationProductChangeNoticeRules } from './scripts/2026-11-14-001-automation-product-change-notice-rules.js';
 import { ticketStatusFactsBackfill } from './scripts/2026-11-16-001-ticket-status-facts-backfill.js';
 import { ticketCustomFieldValuesIndex } from './scripts/2026-11-20-001-ticket-custom-field-values-index.js';
+import { ticketPersonalContextUnderPii } from './scripts/2026-11-21-001-ticket-personal-context-under-pii.js';
 
 /**
  * Every migration of this build. Add a module under `scripts/` named after its id and list it here; the runner orders them by id. A released migration is
  * never edited or removed: its id is recorded in the databases it ran in, and a build without it refuses them (docs/14).
  */
-export const MIGRATIONS: readonly Migration[] = [directoryBaseline, organizationBaseline, systemNoticesWindowKey, ticketRetentionStartsAt, ticketStatusChangedAt, automationAutoCloseExample, automationTimeRulesSchedule, automationNoticeRules, satisfactionSurveyTenantId, csatSurveyFactsBackfill, satisfactionHistoricalReasons, contactEmailDomain, companySuggestions, signatureMarkdown, quickRepliesMarkdown, messageSearchText, expiredAttachmentReferences, ticketSolvedAt, automationProductChangeNoticeRules, ticketStatusFactsBackfill, ticketCustomFieldValuesIndex];
+export const MIGRATIONS: readonly Migration[] = [directoryBaseline, organizationBaseline, systemNoticesWindowKey, ticketRetentionStartsAt, ticketStatusChangedAt, automationAutoCloseExample, automationTimeRulesSchedule, automationNoticeRules, satisfactionSurveyTenantId, csatSurveyFactsBackfill, satisfactionHistoricalReasons, contactEmailDomain, companySuggestions, signatureMarkdown, quickRepliesMarkdown, messageSearchText, expiredAttachmentReferences, ticketSolvedAt, automationProductChangeNoticeRules, ticketStatusFactsBackfill, ticketCustomFieldValuesIndex, ticketPersonalContextUnderPii];

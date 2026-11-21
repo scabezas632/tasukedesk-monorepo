@@ -217,7 +217,7 @@ const projectionOf = (criteria: { readonly customFieldColumns?: readonly string[
 const columnValuesOf = (doc: TicketDoc, columns: readonly string[] | undefined) => {
   if (columns === undefined) return undefined;
   const wanted = new Set(columns.flatMap((id) => canonicalUuid(id) ?? []));
-  return customFieldsOf(doc.customFields ?? []).filter((value) => wanted.has(value.fieldId));
+  return customFieldsOf(doc).filter((value) => wanted.has(value.fieldId));
 };
 
 const rowOf = (doc: TicketDoc, columns?: readonly string[]): TicketListRow => {
