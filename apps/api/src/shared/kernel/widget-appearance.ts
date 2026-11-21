@@ -144,7 +144,7 @@ const OPTIONS = Object.keys(OPTION_PARSERS) as (keyof typeof OPTION_PARSERS)[];
 /**
  * Normalises and validates one level of the appearance from untrusted input (ADR-0107 §15, §21): strict keys, `#rrggbb` colours in lower case, a whole
  * radius of 0–24 px. Only a left-out field means «inherit»; `null` is refused like any other wrong value. Contrast is checked on the resolved result
- * (`contrastViolations`), never here, since a pair can mix two levels (§22).
+ * (`contrastWarnings`), never here, since a pair can mix two levels (§22).
  */
 export function parseWidgetAppearance(input: unknown): Result<WidgetAppearanceOptions, WidgetAppearanceProblem> {
   const record = recordAt(input, 'appearance', OPTIONS);
@@ -172,6 +172,8 @@ const BASE_PALETTES: { readonly [P in WidgetPalette]: Pick<ResolvedWidgetColors,
 const EDGE_INK_WEIGHT = 0.51;
 /** The tint behind the status block (ADR-0107 §20): `color-mix(in srgb, accent 10%, surface)`. */
 const STATUS_TINT_ACCENT_WEIGHT = 0.1;
+/** The tint of the customer's own message cards (ADR-0119 §5, `--_customer-tint`): `color-mix(in srgb, accent 30%, surface)`. */
+const CUSTOMER_TINT_ACCENT_WEIGHT = 0.3;
 
 const DEFAULT_OPTIONS = {
   radius: 10,
@@ -252,13 +254,14 @@ function deepFreeze<T extends object>(value: T): T {
 
 export const DEFAULT_WIDGET_APPEARANCE: ResolvedWidgetAppearance = deepFreeze(resolveWidgetAppearance({ product: {}, organization: {} }));
 
-/** The pairs checked on save (ADR-0107 §20), foreground on background. */
+/** The pairs checked on read and on save (ADR-0107 §20, ADR-0119), foreground on background. */
 export const WidgetContrastPair = {
   INK_ON_SURFACE: 'ink/surface',
   ACCENT_INK_ON_ACCENT: 'accentInk/accent',
   ACCENT_ON_SURFACE: 'accent/surface',
   HEADER_INK_ON_HEADER: 'headerInk/headerBackground',
   INK_ON_STATUS_TINT: 'ink/statusTint',
+  INK_ON_CUSTOMER_TINT: 'ink/customerTint',
   EDGE_ON_SURFACE: 'edge/surface',
 } as const;
 export type WidgetContrastPair = (typeof WidgetContrastPair)[keyof typeof WidgetContrastPair];
@@ -267,12 +270,14 @@ export type WidgetContrastPair = (typeof WidgetContrastPair)[keyof typeof Widget
 const TEXT_CONTRAST = 4.5;
 const UI_CONTRAST = 3;
 
-/** The colour a violation names as its field: the one of the pair the panel offers to change. */
+/** The colour a warning names as its field: the one of the pair the panel offers to change. */
 export type WidgetContrastField = `colors.${WidgetPalette}.${'ink' | 'accentInk' | 'accent' | 'headerInk' | 'edge'}`;
 
-export interface WidgetContrastViolation {
+/** ADR-0119: a resolved pair below its ratio. A recommendation for the panel, never a reason to refuse a save. */
+export interface WidgetContrastWarning {
   readonly theme: WidgetPalette;
   readonly pair: WidgetContrastPair;
+  /** Rounded DOWN to two decimals, so a pair below its ratio never reads as passing (4.49, not 4.5). */
   readonly ratio: number;
   readonly required: number;
   /** The editable colour of the pair (`colors.<theme>.<role>`). */
@@ -285,29 +290,34 @@ type EditableRole = 'ink' | 'accentInk' | 'accent' | 'headerInk' | 'edge';
 
 /**
  * Each pair as [pair, editable role, foreground, background, required]. The editable side is the foreground the panel suggests a change for: the edge, the ink,
- * the accent ink and the header ink over their backgrounds, the ink over the status tint (the tint follows the accent and the surface), and the accent for the
+ * the accent ink and the header ink over their backgrounds, the ink over the status tint and the customer tint (both follow the accent and the surface), and the accent for the
  * links on the surface. A suggestion for the accent fixes the link pair only: the accent also paints the header background and the status tint.
  */
 function pairsOf(colors: ResolvedWidgetColors): readonly (readonly [WidgetContrastPair, EditableRole, HexColor, HexColor, number])[] {
   const statusTint = mix(colors.accent, colors.surface, STATUS_TINT_ACCENT_WEIGHT);
+  const customerTint = mix(colors.accent, colors.surface, CUSTOMER_TINT_ACCENT_WEIGHT);
   return [
     [WidgetContrastPair.INK_ON_SURFACE, 'ink', colors.ink, colors.surface, TEXT_CONTRAST],
     [WidgetContrastPair.ACCENT_INK_ON_ACCENT, 'accentInk', colors.accentInk, colors.accent, TEXT_CONTRAST],
     [WidgetContrastPair.ACCENT_ON_SURFACE, 'accent', colors.accent, colors.surface, TEXT_CONTRAST],
     [WidgetContrastPair.HEADER_INK_ON_HEADER, 'headerInk', colors.headerInk, colors.headerBackground, TEXT_CONTRAST],
     [WidgetContrastPair.INK_ON_STATUS_TINT, 'ink', colors.ink, statusTint, TEXT_CONTRAST],
+    [WidgetContrastPair.INK_ON_CUSTOMER_TINT, 'ink', colors.ink, customerTint, TEXT_CONTRAST],
     [WidgetContrastPair.EDGE_ON_SURFACE, 'edge', colors.edge, colors.surface, UI_CONTRAST],
   ];
 }
 
-/** ADR-0107 §20, §22: the resolved pairs that miss their ratio, light palette first, each with its editable field and a passing suggestion; empty when the appearance can be saved. */
-export function contrastViolations(resolved: ResolvedWidgetAppearance): WidgetContrastViolation[] {
+/**
+ * ADR-0107 §20, §22 with ADR-0119: the resolved pairs that miss their ratio, light palette first, each with its editable field and a passing suggestion; empty when
+ * every pair passes. Warnings only: whatever they say, the appearance is saved.
+ */
+export function contrastWarnings(resolved: ResolvedWidgetAppearance): WidgetContrastWarning[] {
   return PALETTES.flatMap((theme) =>
     pairsOf(resolved.colors[theme]).flatMap(([pair, role, foreground, background, required]) => {
       const ratio = contrastRatio(foreground, background);
       if (ratio >= required) return [];
       const field: WidgetContrastField = `colors.${theme}.${role}`;
-      return [{ theme, pair, ratio, required, field, suggestion: closestPassingColor(foreground, background, required) }];
+      return [{ theme, pair, ratio: Math.floor(ratio * 100) / 100, required, field, suggestion: closestPassingColor(foreground, background, required) }];
     }),
   );
 }

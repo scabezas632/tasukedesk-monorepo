@@ -80,6 +80,9 @@ export const theme = css`
     --_card: var(--_surface);
     /* ADR-0107 point 3: the one status that asks something of the customer sits on the accent, 10% into the surface. */
     --_status-tint: color-mix(in srgb, var(--_accent) 10%, var(--_surface));
+    /* The customer's own message cards in the history: the accent 30% into the surface, so they stand apart from the ground; muted text on them is mixed over the tint. */
+    --_customer-tint: color-mix(in srgb, var(--_accent) 30%, var(--_surface));
+    --_customer-muted: color-mix(in srgb, var(--_ink) 70%, var(--_customer-tint));
     --_header-hover: color-mix(in srgb, var(--_header-ink) 16%, var(--_header-bg));
     --_hover: color-mix(in srgb, var(--_ink) 6%, var(--_surface));
     /* The lines of a loading skeleton: clearly apart from the ground (5% ink) and from a card (the surface). */

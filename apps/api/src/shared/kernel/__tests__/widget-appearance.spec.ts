@@ -5,7 +5,7 @@ import { contrastRatio, parseHexColor } from '../color-contrast.js';
 import type { WidgetAppearanceOptions } from '../widget-appearance.js';
 import {
   canonicalJson,
-  contrastViolations,
+  contrastWarnings,
   DEFAULT_WIDGET_APPEARANCE,
   parseWidgetAppearance,
   resolveWidgetAppearance,
@@ -109,7 +109,7 @@ describe('widget appearance (ADR-0107 §15, §19–22)', () => {
     });
 
     it('meets every contrast pair in both themes', () => {
-      expect(contrastViolations(DEFAULT_WIDGET_APPEARANCE)).toEqual([]);
+      expect(contrastWarnings(DEFAULT_WIDGET_APPEARANCE)).toEqual([]);
     });
 
     it('cannot be changed, not even in its nested groups', () => {
@@ -173,10 +173,10 @@ describe('widget appearance (ADR-0107 §15, §19–22)', () => {
     });
   });
 
-  describe('contrastViolations', () => {
+  describe('contrastWarnings (ADR-0119: a recommendation, never a refusal)', () => {
     it('lists each failing pair with its theme, ratio and requirement', () => {
       const resolved = resolveWidgetAppearance({ product: options({ colors: { light: { accent: '#93c5fd' } } }), organization: {} });
-      const violations = contrastViolations(resolved);
+      const violations = contrastWarnings(resolved);
       expect(violations.map((v) => [v.theme, v.pair, v.required])).toEqual([
         ['light', WidgetContrastPair.ACCENT_INK_ON_ACCENT, 4.5],
         ['light', WidgetContrastPair.ACCENT_ON_SURFACE, 4.5],
@@ -184,12 +184,29 @@ describe('widget appearance (ADR-0107 §15, §19–22)', () => {
       ]);
       const accent = parseHexColor('#93c5fd').unwrap();
       const white = parseHexColor('#ffffff').unwrap();
-      expect(violations[0]?.ratio).toBeCloseTo(contrastRatio(accent, white), 5);
+      // Rounded down to two decimals: never a ratio on the wire that reads as passing.
+      expect(violations[0]?.ratio).toBe(Math.floor(contrastRatio(accent, white) * 100) / 100);
+    });
+
+    it('checks the ink on the tint of the customer cards (the accent mixed 30% into the surface) in both themes', () => {
+      const resolved = resolveWidgetAppearance({
+        product: options({
+          colors: { light: { accent: '#000000', ink: '#595959', edge: '#767676' }, dark: { accent: '#ffffff', ink: '#a0a0a0', edge: '#8a8a8a' } },
+        }),
+        organization: {},
+      });
+      const warnings = contrastWarnings(resolved);
+      expect(warnings.map((v) => [v.theme, v.pair, v.required, v.field])).toEqual([
+        ['light', WidgetContrastPair.INK_ON_CUSTOMER_TINT, 4.5, 'colors.light.ink'],
+        ['dark', WidgetContrastPair.INK_ON_CUSTOMER_TINT, 4.5, 'colors.dark.ink'],
+      ]);
+      const tint = parseHexColor('#b3b3b3').unwrap(); // black 30% into white
+      expect(warnings[0]?.ratio).toBe(Math.floor(contrastRatio(parseHexColor('#595959').unwrap(), tint) * 100) / 100);
     });
 
     it('checks the edge against 3:1 and the ink on the status tint', () => {
       const resolved = resolveWidgetAppearance({ product: options({ colors: { dark: { edge: '#2a3045', ink: '#5b6170' } } }), organization: {} });
-      const pairs = contrastViolations(resolved).map((v) => [v.theme, v.pair, v.required]);
+      const pairs = contrastWarnings(resolved).map((v) => [v.theme, v.pair, v.required]);
       expect(pairs).toContainEqual(['dark', WidgetContrastPair.EDGE_ON_SURFACE, 3]);
       expect(pairs).toContainEqual(['dark', WidgetContrastPair.INK_ON_SURFACE, 4.5]);
       expect(pairs).toContainEqual(['dark', WidgetContrastPair.INK_ON_STATUS_TINT, 4.5]);
@@ -201,13 +218,14 @@ describe('widget appearance (ADR-0107 §15, §19–22)', () => {
         product: options({ colors: { light: { accent: '#93c5fd' }, dark: { edge: '#2a3045', ink: '#5b6170' } } }),
         organization: {},
       });
-      const fields = Object.fromEntries(contrastViolations(resolved).map((v) => [`${v.theme} ${v.pair}`, v.field]));
+      const fields = Object.fromEntries(contrastWarnings(resolved).map((v) => [`${v.theme} ${v.pair}`, v.field]));
       expect(fields).toEqual({
         [`light ${WidgetContrastPair.ACCENT_INK_ON_ACCENT}`]: 'colors.light.accentInk',
         [`light ${WidgetContrastPair.ACCENT_ON_SURFACE}`]: 'colors.light.accent',
         [`light ${WidgetContrastPair.HEADER_INK_ON_HEADER}`]: 'colors.light.headerInk',
         [`dark ${WidgetContrastPair.INK_ON_SURFACE}`]: 'colors.dark.ink',
         [`dark ${WidgetContrastPair.INK_ON_STATUS_TINT}`]: 'colors.dark.ink',
+        [`dark ${WidgetContrastPair.INK_ON_CUSTOMER_TINT}`]: 'colors.dark.ink',
         [`dark ${WidgetContrastPair.EDGE_ON_SURFACE}`]: 'colors.dark.edge',
       });
     });
@@ -217,7 +235,7 @@ describe('widget appearance (ADR-0107 §15, §19–22)', () => {
         product: options({ colors: { light: { accent: '#93c5fd', edge: '#c9cdd6' }, dark: { edge: '#2a3045', ink: '#5b6170' } } }),
         organization: {},
       });
-      const violations = contrastViolations(resolved);
+      const violations = contrastWarnings(resolved);
       expect(violations.length).toBeGreaterThan(0);
       for (const violation of violations) {
         const [, theme, name] = violation.field.split('.') as [string, 'light' | 'dark', keyof typeof resolved.colors.light];
@@ -226,7 +244,7 @@ describe('widget appearance (ADR-0107 §15, §19–22)', () => {
           product: options({ colors: { ...resolved.colors, [theme]: { ...resolved.colors[theme], [name]: violation.suggestion } } }),
           organization: {},
         });
-        expect(contrastViolations(after).some((v) => v.theme === theme && v.pair === violation.pair)).toBe(false);
+        expect(contrastWarnings(after).some((v) => v.theme === theme && v.pair === violation.pair)).toBe(false);
       }
       const edge = violations.find((v) => v.theme === 'light' && v.pair === WidgetContrastPair.EDGE_ON_SURFACE);
       expect(edge?.field).toBe('colors.light.edge');

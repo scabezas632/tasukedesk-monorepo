@@ -160,15 +160,16 @@ export class TasukeTicketThread extends TasukeElement {
         grid-template-columns: minmax(0, 1fr);
         gap: var(--_space-3);
       }
-      /* ADR-0107 point 4: full-width message cards, no bubbles and no avatars. The customer's is outlined on the ground; Support's is raised, its name in the accent. */
+      /* ADR-0107 point 4: full-width message cards, no bubbles and no avatars. The customer's is tinted with the accent; Support's is raised, its name in the accent. */
       .letter {
         display: grid;
         gap: var(--_space-2);
         padding: var(--_space-3) var(--_space-4) var(--_space-4);
       }
       .letter.customer {
-        background: transparent;
-        box-shadow: inset 0 0 0 1px var(--_line);
+        --_muted: var(--_customer-muted);
+        background: var(--_customer-tint);
+        box-shadow: none;
       }
       .letter.support h4 {
         color: var(--_accent);

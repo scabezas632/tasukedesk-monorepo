@@ -15,7 +15,6 @@ import type { WidgetAppearanceOptions } from '../../../shared/kernel/widget-appe
 import {
   ProductAdministrationNotAllowedError,
   ProductNotFoundError,
-  WidgetAppearanceContrastInsufficientError,
   WidgetLogoDimensionsTooLargeError,
   WidgetLogoNotFoundError,
 } from '../../domain/product.errors.js';
@@ -129,10 +128,12 @@ describe('the logo of a product\'s widget (ADR-0107 §21, §22): ChangeProductWi
       expect([store.keys(), products.outbox, revision.bumps]).toEqual([[], [], 0]);
     });
 
-    it('deletes the new bytes when the save is refused (a resolved pair already below its contrast)', async () => {
+    it('saves the logo even when a resolved pair is below its contrast, answering the warnings (ADR-0119)', async () => {
       organization.options = expectOk(parseWidgetAppearance({ colors: { light: { ink: '#ffff00' } } }));
-      expectErr(await upload(PNG), WidgetAppearanceContrastInsufficientError);
-      expect([store.keys(), products.outbox]).toEqual([[], []]);
+      const view = expectOk(await upload(PNG));
+      expect(view.options.logo?.light).toBeDefined();
+      expect(view.contrastWarnings.map((v) => [v.theme, v.pair])).toContainEqual(['light', 'ink/surface']);
+      expect(store.keys()).toHaveLength(1);
     });
 
     it.each([

@@ -5,7 +5,8 @@
 - Fecha: 2026-11-09
 - Aceptada: 2026-11-09 (dueño del producto)
 - Modificada por: [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (punto 22: un grupo hereda la apariencia de la organización
-  como un producto)
+  como un producto), [ADR-0119](0119-contraste-del-widget-como-recomendacion.md) (puntos 20 y 22: el contraste se comprueba y
+  se avisa, pero no impide guardar)
 - Relacionada con: [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (responder a una consulta resuelta o cerrada),
   [ADR-0043](0043-lo-que-ve-el-cliente-estado-y-asunto.md) (los textos de estado no cambian),
   [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) (el cuerpo en MARKDOWN se sigue dibujando igual),
@@ -129,6 +130,9 @@ rediseño permite personalizar sin tocar el código del anfitrión.
     superficie, tinta sobre acento, tinta del encabezado sobre su fondo, tinta sobre el tinte de estado) o a 3:1 (borde
     sobre superficie), en cada tema. El panel muestra el error junto al color y sugiere el valor más cercano que cumple.
     Las propiedades que el anfitrión fija por CSS no se pueden validar: siguen bajo su responsabilidad, como hoy.
+
+    > Modificado por [ADR-0119](0119-contraste-del-widget-como-recomendacion.md): la API guarda siempre y devuelve los pares
+    > que no cumplen como avisos; se comprueba también la tinta sobre el tinte de las cartas del cliente.
 21. **Logotipo propio del producto.** Cada producto puede subir su logotipo para el encabezado del widget, desde la
     misma sección «Widget» del panel o por la API de administración.
     - **Formato:** PNG, WebP o JPEG, de hasta 256 KB y 1024 px en el lado mayor. Se sube un logotipo por tema (claro y
@@ -170,6 +174,9 @@ rediseño permite personalizar sin tocar el código del anfitrión.
 
     > Modificado por [ADR-0116](0116-grupos-de-productos-en-el-widget.md) §5: un grupo de productos tiene su propia apariencia y
     > la hereda de la organización opción por opción, como un producto.
+
+    > Modificado por [ADR-0119](0119-contraste-del-widget-como-recomendacion.md): un cambio en la organización se guarda siempre;
+    > los productos y grupos que heredan y quedan sin contraste se listan como avisos.
 
 ## Consecuencias
 

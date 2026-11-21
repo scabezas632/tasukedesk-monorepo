@@ -30,7 +30,7 @@ export interface BffProblem {
     /** The input a field-scoped refusal names, and its fixed reason code: what the panel reads instead of `detail`. */
     readonly field?: string;
     readonly reason?: string;
-    /** The other extension members of the problem (the `violations` or `products` of a widget appearance refusal, ADR-0107), JSON-safe values only. */
+    /** The other extension members of the problem (the `openDependencies` of a `TICKET_HAS_OPEN_DEPENDENCIES` refusal, ADR-0110), JSON-safe values only. */
     readonly [member: string]: unknown;
   };
   readonly headers?: Record<string, string>;

@@ -156,7 +156,7 @@ describe('the aliases of a product group', () => {
 });
 
 describe('the widget appearance of a product group', () => {
-  const VIEW = { options: { radius: 8 }, organization: {}, resolved: { radius: 8 } };
+  const VIEW = { options: { radius: 8 }, organization: {}, resolved: { radius: 8 }, contrastWarnings: [] };
 
   it('reads and replaces the options of the group, answering its view', async () => {
     api.stub('GET', `${BASE}/widget-appearance`, { status: 200, body: VIEW });
@@ -167,12 +167,12 @@ describe('the widget appearance of a product group', () => {
     expect(callTo('PUT', `${BASE}/widget-appearance`)?.body).toEqual({ radius: 8 });
   });
 
-  it('forwards a contrast refusal with its violations', async () => {
-    const violations = [{ theme: 'light', pair: 'accent/surface', ratio: 1.6, required: 4.5, field: 'colors.light.accent', suggestion: '#0f5c56' }];
-    api.stub('PUT', `${BASE}/widget-appearance`, { status: 422, code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', members: { violations } });
-    const refused = await mutate(jar, 'PUT', `/api/product-groups/${GROUP}/widget-appearance`, { colors: { light: { accent: '#e0f2f1' } } });
-    expect(refused.status).toBe(422);
-    expect(await refused.json()).toMatchObject({ data: { code: 'WIDGET_APPEARANCE_CONTRAST_INSUFFICIENT', violations } });
+  it('answers a save below the recommended contrast with the view and its warnings (ADR-0119)', async () => {
+    const contrastWarnings = [{ theme: 'light', pair: 'accent/surface', ratio: 1.6, required: 4.5, field: 'colors.light.accent', suggestion: '#0f5c56' }];
+    api.stub('PUT', `${BASE}/widget-appearance`, { status: 200, body: { ...VIEW, contrastWarnings } });
+    const saved = await mutate(jar, 'PUT', `/api/product-groups/${GROUP}/widget-appearance`, { colors: { light: { accent: '#e0f2f1' } } });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({ ...VIEW, contrastWarnings });
   });
 });
 

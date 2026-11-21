@@ -6,7 +6,6 @@ import { TenantScopedCollection } from '../shared/infrastructure/persistence/ten
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import { SharedModule } from '../shared/shared.module.js';
-import { GetOrganizationWidgetAppearance } from './application/organization-widget-appearance.js';
 import type { WidgetAppearanceSettings } from './application/ports/widget-appearance-settings.js';
 import { MongoWidgetAppearanceSettings, WidgetAppearanceSettingSchema } from './infrastructure/persistence/mongo-widget-appearance-settings.js';
 import type { WidgetAppearanceSettingDoc } from './infrastructure/persistence/mongo-widget-appearance-settings.js';
@@ -25,8 +24,7 @@ import { WIDGET_APPEARANCE_SETTINGS } from './installation.tokens.js';
         new MongoWidgetAppearanceSettings(new TenantScopedCollection(models.model<WidgetAppearanceSettingDoc>('WidgetAppearanceSetting', WidgetAppearanceSettingSchema), tenants)),
       inject: [TENANT_MODELS, TENANT_CONTEXT],
     },
-    { provide: GetOrganizationWidgetAppearance, useFactory: (settings: WidgetAppearanceSettings) => new GetOrganizationWidgetAppearance(settings), inject: [WIDGET_APPEARANCE_SETTINGS] },
   ],
-  exports: [WIDGET_APPEARANCE_SETTINGS, GetOrganizationWidgetAppearance],
+  exports: [WIDGET_APPEARANCE_SETTINGS],
 })
 export class WidgetAppearanceSettingsModule {}
