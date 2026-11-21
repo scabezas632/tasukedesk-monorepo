@@ -99,6 +99,7 @@ function toWire(view: TicketView): WireTicketView {
     tagIds: [...view.tagIds],
     groupId: view.groupId ?? null, // ADR-0116 §8: null for a ticket that did not enter through a group
     aliasLabel: view.aliasLabel ?? null,
+    systemContext: view.systemContext ?? null, // ADR-0118 §8: agents only; the customer branch above never carries it
     discard: view.discard === null ? null : { reason: view.discard.reason, discardedAt: iso(view.discard.discardedAt) },
     messages: view.messages.map((m) => ({
       ...m,
@@ -179,6 +180,7 @@ export class TicketsController {
         ...(body.subject === undefined ? {} : { subject: body.subject }),
         ...(body.requester === undefined ? {} : { requester: { email: body.requester.email, ...(body.requester.displayName === undefined ? {} : { displayName: body.requester.displayName }) } }),
         ...(body.attachmentIds === undefined ? {} : { attachmentIds: body.attachmentIds }),
+        ...(body.systemContext === undefined ? {} : { systemContext: body.systemContext }), // ADR-0118 §8: the use case cleans it and drops what it may not keep
       }),
     );
     response.status(opened.created ? 201 : 200);

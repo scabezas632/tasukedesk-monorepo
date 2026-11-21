@@ -278,6 +278,16 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect((await stored(other)).toSnapshot()).toMatchObject({ groupId: null, aliasId: null, aliasLabel: null });
     });
 
+    it('persists the system context a ticket was opened with, every member included, and none for a ticket without one (ADR-0118 §8)', async () => {
+      const systemContext = { sourcePage: { url: 'https://app.example.com/obras/12', title: 'Planos' }, browser: 'Chrome 131', os: 'Windows', viewport: { width: 1280, height: 720 }, language: 'es-CL', widgetVersion: '0.11.0' };
+      const partial = { sourcePage: null, browser: null, os: null, viewport: null, language: 'es', widgetVersion: null };
+      const [full, some, none] = [aTicket({ systemContext }), aTicket({ systemContext: partial }), aTicket()];
+      for (const ticket of [full, some, none]) expectOk(await world.repository.save(ticket));
+      expect((await stored(full)).toSnapshot()).toEqual({ ...full.toSnapshot(), version: 1 });
+      expect((await stored(some)).systemContext).toEqual(partial);
+      expect((await stored(none)).systemContext).toBeNull();
+    });
+
     it('persists a ticket without a company, a topic, an external id or an assignee', async () => {
       const ticket = aTicket({ contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null } });
       expectOk(await world.repository.save(ticket));

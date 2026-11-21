@@ -8,6 +8,7 @@ import type { TagDirectory } from '../../ticketing/application/ports/tag.directo
 import type { TeamDirectory } from '../../ticketing/application/ports/team.directory.js';
 import type { TopicDirectory } from '../../ticketing/application/ports/topic.directory.js';
 import type { TicketAlias, TicketAliasDirectory } from '../../ticketing/application/ports/ticket-alias.directory.js';
+import type { WidgetOriginDirectory, WidgetOriginOwner } from '../../ticketing/application/ports/widget-origin.directory.js';
 import type { InternalRequestTargetDirectory } from '../../ticketing/application/ports/internal-request-target.directory.js';
 import type { TriageDirectory, TriageProduct } from '../../ticketing/application/ports/triage.directory.js';
 import type { CompanyTagAssignments } from '../application/ports/company-tag-assignments.js';
@@ -111,6 +112,29 @@ export class ProductsAliasDirectory implements TicketAliasDirectory {
     const [product, tree] = await Promise.all([this.products.findById(alias.productId), this.trees.findByProduct(alias.productId)]);
     const offered = product.isSome() && product.unwrap().active && tree.isSome() && tree.unwrap().isActive(alias.topicId) && tree.unwrap().depthOf(alias.topicId) === 1;
     return Some({ productId: alias.productId, topicId: alias.topicId, label: alias.label, offered });
+  }
+}
+
+/**
+ * ADR-0118 §8 over ADR-0044: the origins the widget of a product or of a group allows, from its customer identity, in the form it keeps them (normalized when
+ * configured). The same source the CORS of the customer routes reads (`CustomerIdentityDirectory`), so the two never disagree. None without a customer identity,
+ * for an unknown product or group, and for a value that is not an id.
+ */
+export class ProductsWidgetOriginDirectory implements WidgetOriginDirectory {
+  constructor(
+    private readonly products: Pick<ProductRepository, 'findById'>,
+    private readonly groups: Pick<ProductGroupRepository, 'findById'>,
+  ) {}
+
+  async allowedOriginsOf(owner: WidgetOriginOwner): Promise<readonly string[]> {
+    if ('productId' in owner) {
+      const id = canonicalUuid(owner.productId);
+      const found = id === undefined ? None : await this.products.findById(id);
+      return found.isSome() ? (found.unwrap().customerIdentity?.allowedOrigins ?? []) : [];
+    }
+    const id = canonicalUuid(owner.groupId);
+    const found = id === undefined ? None : await this.groups.findById(id);
+    return found.isSome() ? (found.unwrap().customerIdentity?.allowedOrigins ?? []) : [];
   }
 }
 

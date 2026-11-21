@@ -137,6 +137,13 @@ describe('Ticket.openMovedFrom (the new ticket of a move to another product, ADR
     expect(expectOk(Ticket.openMovedFrom(origin(), into(), contextAt(MOVED_AT))).toSnapshot()).toMatchObject({ groupId: null, aliasId: null, aliasLabel: null });
   });
 
+  // ADR-0118 §11: the new ticket inherits the system context of the case (where it was opened and the customer's technical data).
+  it('inherits the system context of the origin, and none from an origin without one', () => {
+    const systemContext = { sourcePage: { url: 'https://app.example.com/obras/12', title: null }, browser: 'Chrome 131', os: null, viewport: null, language: 'es-CL', widgetVersion: null };
+    expect(expectOk(Ticket.openMovedFrom(origin({ systemContext }), into(), contextAt(MOVED_AT))).systemContext).toEqual(systemContext);
+    expect(expectOk(Ticket.openMovedFrom(origin(), into(), contextAt(MOVED_AT))).systemContext).toBeNull();
+  });
+
   it('keeps a missing original subject as missing', () => {
     const moved = expectOk(Ticket.openMovedFrom(origin({ subject: null, originalSubject: null }), into(), contextAt(MOVED_AT)));
     expect(moved.toSnapshot()).toMatchObject({ subject: null, originalSubject: null });

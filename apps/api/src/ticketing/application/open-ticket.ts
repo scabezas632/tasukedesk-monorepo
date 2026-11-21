@@ -9,6 +9,8 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { isAcceptableMessageBody, Message } from '../domain/message.js';
+import { cleanSystemContext, isSourcePageFrom, withoutSourcePage } from '../domain/system-context.js';
+import type { SystemContext, SystemContextInput } from '../domain/system-context.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import { cleanExternalId, cleanSubject, Ticket } from '../domain/ticket.js';
 import { TicketNumber } from '../domain/ticket-number.js';
@@ -33,6 +35,7 @@ import type { ProductIntakeDirectory } from './ports/product-intake.directory.js
 import type { TicketAliasDirectory } from './ports/ticket-alias.directory.js';
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
 import type { TopicDirectory } from './ports/topic.directory.js';
+import type { WidgetOriginDirectory, WidgetOriginOwner } from './ports/widget-origin.directory.js';
 import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
 export interface OpenTicketCommand {
@@ -57,6 +60,11 @@ export interface OpenTicketCommand {
    * that sends any is refused (403), and the text is still required (the subject and the excerpt come from it, ADR-0039).
    */
   readonly attachmentIds?: readonly string[];
+  /**
+   * ADR-0118 §8: where the ticket was opened and the customer's technical data, as the widget (or a backend) sent them. Never refused: what may not be kept is
+   * dropped, and the page is kept only from an origin the widget allows (ADR-0044). Agents only; never in an event or a log line (golden rule 7).
+   */
+  readonly systemContext?: SystemContextInput;
   readonly correlationId?: string;
 }
 
@@ -132,6 +140,8 @@ export class OpenTicket {
     private readonly sla: TicketSlaKeeper,
     /** ADR-0116 §9: the aliases of the groups, through which a group's customer opens a ticket. */
     private readonly aliases: TicketAliasDirectory,
+    /** ADR-0118 §8 over ADR-0044: the origins a product's or a group's widget allows, which the source page of a new ticket must come from. */
+    private readonly origins: WidgetOriginDirectory,
     /** The customer's uploads and the limits of the installation (ADR-0111 §1); without them a request with files is a wiring fault. */
     private readonly files?: MessageAttachments,
   ) {}
@@ -168,6 +178,7 @@ export class OpenTicket {
     if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError());
     const product = ready.unwrap();
     if (topicId !== undefined && !(await this.isAvailableTopic(productId, topicId, entry))) return Err(new TopicNotAvailableError());
+    const systemContext = await this.systemContextOf(command.systemContext, entry === undefined ? { productId } : { groupId: entry.groupId });
 
     let contactId: string;
     if (command.actor.type === 'CONTACT') {
@@ -203,6 +214,7 @@ export class OpenTicket {
           firstMessageBody: command.body,
           subject: subject ?? null,
           ...(entry === undefined ? {} : { groupId: entry.groupId, aliasId: entry.aliasId, aliasLabel: entry.aliasLabel }),
+          systemContext,
         },
         ctx,
       );
@@ -258,6 +270,18 @@ export class OpenTicket {
       return scoped.isErr() ? scoped : Ok({ productId: actor.productId, source: TicketSource.API });
     }
     return Err(new OpenTicketNotAllowedError());
+  }
+
+  /**
+   * ADR-0118 §8: the system context the ticket keeps, cleaned by the domain, with its page only when the page's origin is one the widget it came through allows
+   * (ADR-0044): the group's for a customer of a group, the product's for a customer of the product and for its backend. The same rule as the CORS of the customer
+   * routes: the normalized origin is in the list, and an empty list allows none. What is not allowed is dropped, never refused; the origins are asked only for a page.
+   */
+  private async systemContextOf(input: SystemContextInput | undefined, owner: WidgetOriginOwner): Promise<SystemContext | null> {
+    const context = cleanSystemContext(input);
+    if (context === null || context.sourcePage === null) return context;
+    const allowed = await this.origins.allowedOriginsOf(owner);
+    return isSourcePageFrom(context.sourcePage, allowed) ? context : withoutSourcePage(context);
   }
 
   /** An ACTIVE topic of the product; through an alias, also one of the subtree of its level-1 topic (ADR-0116 §9). */

@@ -117,6 +117,52 @@ describe('tickets through the app: open and read', () => {
     });
   });
 
+  // ADR-0118 §8: the widget sends where the ticket was opened and the customer's technical data; the API keeps the page without its query or fragment, only
+  // from an origin the widget allows (ADR-0044), never refuses the ticket for it, and shows it to agents only (golden rule 7).
+  describe('the system context of a ticket opened through the widget (ADR-0118 §8)', () => {
+    const APP = 'https://app.obrapro.example.com';
+    const systemContext = { sourcePage: { url: `${APP}/obras/12/planos?token=s3cr3t-canary#detalle`, title: 'Planos de la obra' }, browser: 'Chrome 131', os: 'Windows', viewport: { width: 1280, height: 720 }, language: 'es-CL', widgetVersion: '0.11.0' };
+    const kept = { ...systemContext, sourcePage: { url: `${APP}/obras/12/planos`, title: 'Planos de la obra' } };
+
+    it('keeps the page from an allowed origin without its query string or fragment, and shows it to an agent in the ticket', async () => {
+      await w.allowOrigins(w.productA, [APP]);
+      const res = await openAsCustomer(await w.customer(), { systemContext }).set('Origin', APP).expect(201);
+      const ticketId = res.body.id as string;
+      const view = await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200);
+      expect(ticketViewSchema.parse(view.body)).toEqual(view.body);
+      expect(view.body).toMatchObject({ viewer: 'AGENT', systemContext: kept });
+      const stored = JSON.stringify(await w.stored(ticketId));
+      expect(stored).not.toContain('s3cr3t-canary');
+      expect(stored).not.toContain('detalle');
+      // Golden rule 7: no event (and so no integration fed by one) carries any of it.
+      expect(await w.count('outbox', { 'payload.systemContext': { $exists: true } })).toBe(0);
+      expect(await w.count('outbox', { type: 'ticketing.ticket-opened', 'payload.ticketId': ticketId })).toBe(1);
+    });
+
+    it('drops a page whose origin the product does not allow, keeps the rest, and still opens the ticket (201)', async () => {
+      await w.allowOrigins(w.productA, [APP]);
+      const elsewhere = { ...systemContext, sourcePage: { url: 'https://evil.example.test/phish', title: 'Otra' } };
+      const res = await openAsCustomer(await w.customer(), { systemContext: elsewhere }).set('Origin', APP).expect(201);
+      const view = await w.as(w.http.get(`/v1/tickets/${res.body.id as string}`), w.agent(w.ada)).expect(200);
+      expect(view.body.systemContext).toEqual({ ...kept, sourcePage: null });
+    });
+
+    it('never tells the customer: their ticket carries no system context', async () => {
+      await w.allowOrigins(w.productA, [APP]);
+      const res = await openAsCustomer(await w.customer(), { systemContext }).set('Origin', APP).expect(201);
+      const mine = await w.as(w.http.get(`/v1/tickets/${res.body.id as string}`), await w.customer()).set('Origin', APP).expect(200);
+      expect(mine.body.viewer).toBe('CONTACT');
+      expect(mine.body).not.toHaveProperty('systemContext');
+      for (const value of ['obras', 'Chrome 131', 'es-CL', 'Planos de la obra']) expect(JSON.stringify(mine.body), value).not.toContain(value);
+    });
+
+    it('answers null to an agent for a ticket opened without one', async () => {
+      const res = await openAsService().expect(201);
+      const view = await w.as(w.http.get(`/v1/tickets/${res.body.id as string}`), w.agent(w.ada)).expect(200);
+      expect(view.body.systemContext).toBeNull();
+    });
+  });
+
   describe('GET /v1/tickets/:id', () => {
     const open = async () => {
       const ticketId = ((await openAsCustomer(await w.customer(), { externalId: SECRET_EXTERNAL }).expect(201)).body as { id: string }).id;

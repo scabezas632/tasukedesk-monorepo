@@ -563,6 +563,21 @@ describe('what the ticket says under its header', () => {
     expect(fact.text()).toBe(es.tickets.surveySuppressed);
     suppressed.unmount();
   });
+
+  // ADR-0118 §10: «Contexto», read-only, in the side column; a ticket without it shows nothing.
+  it('shows the system context of a widget ticket in the side column, and nothing for a ticket without it', async () => {
+    const plain = mountDetail('tk1');
+    await flushPromises();
+    expect(plain.find('[data-part="system-context"]').exists()).toBe(false);
+    plain.unmount();
+    changedOnServer = { tk1: { systemContext: { sourcePage: { url: 'https://app.example.com/obras', title: null }, browser: 'Chrome 131', os: 'Windows', viewport: null, language: null, widgetVersion: null } } };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    const section = wrapper.get('.detail__side [data-part="system-context"]');
+    expect(section.get('h3').text()).toBe(es.tickets.detail.systemContext.title);
+    expect(section.get('a').attributes('href')).toBe('https://app.example.com/obras');
+    wrapper.unmount();
+  });
 });
 
 describe('the automation change limit flag (ADR-0085 §4)', () => {

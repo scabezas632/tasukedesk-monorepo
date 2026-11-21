@@ -2,6 +2,10 @@
   "$schema": "https://turborepo.dev/schema.json",
   "extends": ["//"],
   "tasks": {
+    // TASUKE_VERSION names the release the bundle is built for (scripts/widget-version.mjs): it reaches the build and keys its cache.
+    "build": {
+      "env": ["$TURBO_EXTENDS$", "TASUKE_VERSION"]
+    },
     "test:e2e": {
       // The browser tests start the API and the development identity provider from their builds over a throwaway MongoDB (test/support/stack.ts).
       "dependsOn": ["$TURBO_EXTENDS$", "api#build", "dev-idp#build"],

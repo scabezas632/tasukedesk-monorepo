@@ -90,7 +90,7 @@ import { SYSTEM_NOTICE_PROVIDERS } from './system-notices.providers.js';
 import { COMMON_REPLY_PROVIDERS } from './common-replies.providers.js';
 import { SendSystemNotice } from './application/send-system-notice.js';
 import { SendSystemNoticeTaskHandler } from './infrastructure/notices/send-system-notice.task-handler.js';
-import { AGENT_PRODUCT_ACCESS, GROUP_MEMBERSHIP_DIRECTORY, TICKET_ALIAS_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, PRODUCT_POLICY_SLA_READER, SIGNATURE_ATTACHMENT_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_PRODUCT_ACTIVITY_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
+import { AGENT_PRODUCT_ACCESS, GROUP_MEMBERSHIP_DIRECTORY, PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY, TICKET_ALIAS_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, PRODUCT_POLICY_SLA_READER, SIGNATURE_ATTACHMENT_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_PRODUCT_ACTIVITY_DIRECTORY, TICKET_INTERNAL_REQUEST_TARGET_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
@@ -214,7 +214,11 @@ import type { TicketSearch } from './application/ports/ticket-search.js';
 import { SearchTickets } from './application/search-tickets.js';
 import { TicketSearchSettingSchema } from './infrastructure/persistence/ticket-search-settings.schema.js';
 import type { TicketSearchSettingDoc } from './infrastructure/persistence/ticket-search-settings.schema.js';
-import { COMMON_REPLY_MODEL, CUSTOMER_UPLOAD_RATE_LIMITER } from './ticketing.tokens.js';
+import { COMMON_REPLY_MODEL, CUSTOMER_UPLOAD_RATE_LIMITER, TICKET_WIDGET_ORIGIN_DIRECTORY } from './ticketing.tokens.js';
+import { ProductsWidgetOriginDirectory } from '../products/infrastructure/ticketing-directories.js';
+import type { ProductRepository } from '../products/domain/product.repository.js';
+import type { ProductGroupRepository } from '../products/domain/product-group.repository.js';
+import type { WidgetOriginDirectory } from './application/ports/widget-origin.directory.js';
 import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, COMMON_REPLY_REPOSITORY, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, MAILBOX_MODE_GATE, PRODUCT_MAILBOX_DIRECTORY, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY, RELATED_TICKETS_DEPS, TICKET_DEPENDENCY_MODEL, TICKET_DEPENDENCY_REPOSITORY, TICKET_REQUESTER_AGENT_DIRECTORY, OPEN_INTERNAL_REQUEST_DEPS, TICKET_DEPENDENCY_READ_DEPS, TICKET_SEARCH_SETTINGS_MODEL, TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, TEXT_TICKET_SEARCH, ATLAS_TICKET_SEARCH, TICKET_AUTOMATION_LIMIT_READER, TICKET_SPLITS_READER } from './ticketing.tokens.js';
 import { TicketActivityHandler } from './infrastructure/messaging/ticket-activity.handler.js';
 import { TicketCompanyDomainHandler } from './infrastructure/messaging/ticket-company-domain.handler.js';
@@ -586,10 +590,17 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         contexts: DomainContextFactory,
         sla: TicketSlaKeeper,
         aliases: TicketAliasDirectory,
+        origins: WidgetOriginDirectory,
         attachments: AttachmentRepository,
         config: AttachmentsConfig,
-      ) => new OpenTicket(tickets, messages, numbers, intake, topics, contacts, uow, contexts, sla, aliases, { attachments, limits: config.limits }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_NUMBER_SEQUENCE, TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper, TICKET_ALIAS_DIRECTORY, ATTACHMENT_REPOSITORY, attachmentsConfig.KEY],
+      ) => new OpenTicket(tickets, messages, numbers, intake, topics, contacts, uow, contexts, sla, aliases, origins, { attachments, limits: config.limits }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_NUMBER_SEQUENCE, TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper, TICKET_ALIAS_DIRECTORY, TICKET_WIDGET_ORIGIN_DIRECTORY, ATTACHMENT_REPOSITORY, attachmentsConfig.KEY],
+    },
+    // ADR-0118 §8 over ADR-0044: the products context answers which origins a widget allows; ticketing only knows its own port.
+    {
+      provide: TICKET_WIDGET_ORIGIN_DIRECTORY,
+      useFactory: (products: ProductRepository, groups: ProductGroupRepository) => new ProductsWidgetOriginDirectory(products, groups),
+      inject: [PRODUCT_REPOSITORY, PRODUCT_GROUP_REPOSITORY],
     },
     {
       provide: AddInternalNote,

@@ -104,6 +104,11 @@ export interface TicketDoc extends VersionedDoc {
   aliasId?: Binary | null;
   aliasLabel?: string | null;
   /**
+   * ADR-0118 §8: the page the ticket was opened from (`origin + pathname`, never a query string or a fragment) and the customer's technical data, each member
+   * null when it was not kept. Null for a ticket without it; absent on a ticket stored before ADR-0118 → read as null, with no migration. Never in an event.
+   */
+  systemContext?: SystemContextDoc | null;
+  /**
    * ADR-0091 §4: a READ field, outside the aggregate: the tags the ticket's company (`contact.companyId`) has in the ticket's product, for the inbox to show and filter.
    * No use case of the ticket writes it and the repository never names it (its `$set` leaves it as it is); `RefreshTicketCompanyTags` keeps it from the outbox. Absent → none.
    */
@@ -129,6 +134,44 @@ const OriginSchema = new Schema<NonNullable<TicketDoc['origin']>>(
     kind: { type: String, required: true },
     ticketId: { type: Schema.Types.UUID, required: true },
     messageId: { type: Schema.Types.UUID, required: false, default: null },
+  },
+  { _id: false },
+);
+
+/** ADR-0118 §8: the stored system context of a ticket. */
+export interface SystemContextDoc {
+  sourcePage: { url: string; title: string | null } | null;
+  browser: string | null;
+  os: string | null;
+  viewport: { width: number; height: number } | null;
+  language: string | null;
+  widgetVersion: string | null;
+}
+
+const SourcePageSchema = new Schema<NonNullable<SystemContextDoc['sourcePage']>>(
+  {
+    url: { type: String, required: true },
+    title: { type: String, required: false, default: null },
+  },
+  { _id: false },
+);
+
+const ViewportSchema = new Schema<NonNullable<SystemContextDoc['viewport']>>(
+  {
+    width: { type: Number, required: true },
+    height: { type: Number, required: true },
+  },
+  { _id: false },
+);
+
+const SystemContextSchema = new Schema<SystemContextDoc>(
+  {
+    sourcePage: { type: SourcePageSchema, required: false, default: null },
+    browser: { type: String, required: false, default: null },
+    os: { type: String, required: false, default: null },
+    viewport: { type: ViewportSchema, required: false, default: null },
+    language: { type: String, required: false, default: null },
+    widgetVersion: { type: String, required: false, default: null },
   },
   { _id: false },
 );
@@ -247,6 +290,7 @@ export const TicketSchema = new Schema<TicketDoc>(
     groupId: { type: Schema.Types.UUID, required: false, default: null },
     aliasId: { type: Schema.Types.UUID, required: false, default: null },
     aliasLabel: { type: String, required: false, default: null },
+    systemContext: { type: SystemContextSchema, required: false, default: null },
     companyTagIds: { type: [{ type: Schema.Types.UUID }], required: false, default: undefined },
     companyTagsRevision: { type: Number, required: false },
   },

@@ -124,6 +124,41 @@ describe('openTicketRequestSchema (POST /v1/tickets: a customer through the widg
   });
 });
 
+describe('the system context of a new ticket (ADR-0118 §8: what the widget reads on its own when it sends)', () => {
+  const context = { sourcePage: { url: 'https://app.example.com/obras/12/planos', title: 'Planos' }, browser: 'Chrome 131', os: 'Windows', viewport: { width: 1280, height: 720 }, language: 'es-CL', widgetVersion: '0.11.0' };
+
+  it('accepts the whole context, and every member on its own', () => {
+    expect(openTicketRequestSchema.parse({ body: 'x', systemContext: context }).systemContext).toEqual(context);
+    for (const [key, value] of Object.entries(context)) expect(openTicketRequestSchema.parse({ body: 'x', systemContext: { [key]: value } }).systemContext).toEqual({ [key]: value });
+    expect(openTicketRequestSchema.parse({ body: 'x', systemContext: {} }).systemContext).toEqual({});
+  });
+
+  // The API cleans the address and drops what it may not keep (a query, another origin) without refusing the ticket, so the wire only bounds its length.
+  it('accepts any text as the address of the page, up to 2000 characters, so that the API drops what it may not keep instead of refusing the ticket', () => {
+    for (const url of ['https://app.example.com/a?token=secret#x', 'not an address', 'javascript:alert(1)', `https://app.example.com/${'a'.repeat(1975)}`]) {
+      expect(openTicketRequestSchema.safeParse({ body: 'x', systemContext: { sourcePage: { url } } }).success).toBe(true);
+    }
+  });
+
+  it.each([
+    ['an address over 2000 characters', { sourcePage: { url: `https://app.example.com/${'a'.repeat(1977)}` } }],
+    ['a page without an address', { sourcePage: { title: 'Planos' } }],
+    ['a title over 200 characters', { sourcePage: { url: 'https://app.example.com/', title: 'x'.repeat(201) } }],
+    ['a browser over 60 characters', { browser: 'x'.repeat(61) }],
+    ['an operating system over 60 characters', { os: 'x'.repeat(61) }],
+    ['a language over 35 characters', { language: 'x'.repeat(36) }],
+    ['a widget version over 40 characters', { widgetVersion: 'x'.repeat(41) }],
+    ['a viewport that is not whole pixels', { viewport: { width: 12.5, height: 720 } }],
+    ['a viewport of zero', { viewport: { width: 0, height: 720 } }],
+    ['a viewport over 100000 pixels', { viewport: { width: 1280, height: 100_001 } }],
+    ['a viewport without its height', { viewport: { width: 1280 } }],
+    ['an unknown member (the user agent is never sent whole)', { userAgent: 'Mozilla/5.0' }],
+    ['an unknown member of the page (its query string is never a member)', { sourcePage: { url: 'https://app.example.com/', query: 'a=1' } }],
+  ])('refuses %s', (_, systemContext) => {
+    expect(openTicketRequestSchema.safeParse({ body: 'x', systemContext }).success).toBe(false);
+  });
+});
+
 describe('customer files on a new ticket and on a reply (ADR-0111 §1)', () => {
   const FILE = '00000000-0000-7000-8000-0000000000f1';
 
@@ -193,6 +228,7 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     tagIds: [OTHER],
     groupId: null,
     aliasLabel: null,
+    systemContext: null,
     messages: [{ id: OTHER, visibility: 'INTERNAL', author: { type: 'AGENT', id: ID }, body: 'note', bodyFormat: 'MARKDOWN', createdAt: WHEN, reply: null, attachments: [] }],
   };
 
@@ -305,6 +341,19 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       expect(agentTicketViewSchema.safeParse({ ...agentView, ...override }).success).toBe(false);
     }
     expect(customerTicketViewSchema.parse({ ...customerView, groupId: OTHER, aliasLabel: 'Algo no funciona' })).not.toHaveProperty('groupId'); // never the customer's
+  });
+
+  // ADR-0118 §8, §10: where the ticket was opened and the customer's technical data, for agents only (read-only «Contexto»); `null` for a ticket without it.
+  it('answers an agent the system context of the ticket (or null, the field optional for older clients), and never tells the customer', () => {
+    const systemContext = { sourcePage: { url: 'https://app.example.com/obras/12', title: null }, browser: 'Chrome 131', os: null, viewport: { width: 1280, height: 720 }, language: null, widgetVersion: '0.11.0' };
+    expect(agentTicketViewSchema.parse({ ...agentView, systemContext }).systemContext).toEqual(systemContext);
+    expect(agentTicketViewSchema.parse({ ...agentView, systemContext: { ...systemContext, sourcePage: null } }).systemContext?.sourcePage).toBeNull();
+    expect(agentTicketViewSchema.parse(agentView).systemContext).toBeNull();
+    expect(agentTicketViewSchema.safeParse({ ...agentView, systemContext: undefined }).success).toBe(true); // optional: a client built before keeps parsing
+    expect(agentTicketViewSchema.safeParse({ ...agentView, systemContext: { ...systemContext, viewport: { width: 0, height: 720 } } }).success).toBe(false);
+    expect(Object.keys(customerTicketViewSchema.shape)).not.toContain('systemContext');
+    expect(Object.keys(customerTicketListItemSchema.shape)).not.toContain('systemContext');
+    expect(customerTicketViewSchema.parse({ ...customerView, systemContext })).not.toHaveProperty('systemContext');
   });
 
   // ADR-0039: the subject the help desk writes is internal (golden rule 2), and the excerpt is a derivation for agents' lists.

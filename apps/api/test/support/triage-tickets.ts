@@ -45,6 +45,7 @@ export function aTriageTicket(override: Partial<TicketSnapshot> & { minutes?: nu
     groupId: null,
     aliasId: null,
     aliasLabel: null,
+    systemContext: null,
     ...rest,
   };
 }

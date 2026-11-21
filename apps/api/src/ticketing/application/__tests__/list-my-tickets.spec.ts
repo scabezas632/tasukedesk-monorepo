@@ -166,6 +166,15 @@ describe('ListMyTickets (ADR-0035 section 6: a customer lists their own tickets)
     expect(asked).not.toHaveBeenCalled();
   });
 
+  // ADR-0118 §10: the system context is the agents'; «Mis consultas» never carries it (golden rule 7).
+  it('carries nothing of the system context a ticket was opened with', async () => {
+    await seed({ systemContext: { sourcePage: { url: 'https://app.example.com/obras/12', title: 'Planos' }, browser: 'Chrome 131', os: 'Windows', viewport: { width: 1280, height: 720 }, language: 'es-CL', widgetVersion: '0.11.0' } });
+    const page = expectOk(await run(jane()));
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]).not.toHaveProperty('systemContext');
+    for (const value of ['app.example.com', 'Planos', 'Chrome 131', 'es-CL', '0.11.0']) expect(JSON.stringify(page)).not.toContain(value);
+  });
+
   it('does not let a cursor of one\'s own widen what the customer sees', async () => {
     await seed({ contactId: OTHER_CONTACT });
     const own = await seed();

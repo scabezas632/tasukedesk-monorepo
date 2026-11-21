@@ -281,6 +281,9 @@ jobs:
       # packages/widget/scripts/served-bundle.mjs writes dist/served/ (the file without its sourceMappingURL line, its
       # .gz/.br forms and tasuke-widget.js.sha384), the same script the image build runs.
       - run: pnpm turbo run build --filter @tasuke/widget
+        env:
+          # The bundle records the release version in the ticket context it sends (ADR-0118 §8).
+          TASUKE_VERSION: ${{ needs.prepare.outputs.version }}
 
       - name: Collect the Release files
         run: |

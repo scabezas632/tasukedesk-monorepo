@@ -3,6 +3,7 @@
 // through fileURLToPath: `.pathname` keeps percent-encoding (a folder with a space) and breaks on Windows.
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { widgetVersionOf } from './widget-version.mjs';
 
 await build({
   entryPoints: [fileURLToPath(new URL('../src/index.ts', import.meta.url))],
@@ -15,4 +16,6 @@ await build({
   sourcemap: true,
   legalComments: 'eof',
   logLevel: 'warning',
+  // The version a new ticket reports in its system context (ADR-0118 §8); src/context/widget-version.ts reads it through `typeof`.
+  define: { __TASUKE_WIDGET_VERSION__: JSON.stringify(widgetVersionOf(process.env)) },
 });

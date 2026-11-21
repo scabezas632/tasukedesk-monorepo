@@ -60,6 +60,41 @@ const requester = z.strictObject({ email: z.string().trim().min(3).max(254), dis
  */
 const attachmentIds = z.array(id).max(100);
 
+/** A side of the customer's window, in whole CSS pixels. */
+const viewportSide = z.int().min(1).max(100_000);
+
+/**
+ * ADR-0118 §8: the system context of a new ticket, what the widget reads on its own when it sends (nothing the customer is asked): the page it was opened from
+ * (`origin + pathname` and the title) and the customer's technical data, summarized (never the whole user agent). STRICT, every member optional. The address is
+ * any text up to 2000 characters ON PURPOSE: the API keeps only `origin + pathname` of an `https` address (or `http` on loopback) whose origin the widget allows
+ * (ADR-0044), and DROPS anything else without refusing the ticket. The other members are only bounded here (the widget cuts them before sending); the domain
+ * trims them and drops what is left empty. Agents only: no customer view, event or integration carries it (golden rule 7).
+ */
+export const systemContextRequestSchema = z
+  .strictObject({
+    sourcePage: z.strictObject({ url: z.string().max(2000), title: z.string().max(200).optional() }).optional(),
+    browser: z.string().max(60).optional(),
+    os: z.string().max(60).optional(),
+    viewport: z.strictObject({ width: viewportSide, height: viewportSide }).optional(),
+    language: z.string().max(35).optional(),
+    widgetVersion: z.string().max(40).optional(),
+  })
+  .meta({ id: 'SystemContextRequest' });
+export type SystemContextRequest = z.infer<typeof systemContextRequestSchema>;
+
+/** ADR-0118 §8, §10: the system context the API kept, for the «Contexto» of the ticket detail (read-only); each member `null` when it was not sent or was dropped. */
+export const systemContextSchema = z
+  .object({
+    sourcePage: z.object({ url: z.string(), title: z.string().nullable() }).nullable(),
+    browser: z.string().nullable(),
+    os: z.string().nullable(),
+    viewport: z.object({ width: viewportSide, height: viewportSide }).nullable(),
+    language: z.string().nullable(),
+    widgetVersion: z.string().nullable(),
+  })
+  .meta({ id: 'SystemContext' });
+export type SystemContext = z.infer<typeof systemContextSchema>;
+
 /**
  * `POST /v1/tickets`: a customer through the widget (token of their product + `product-key`) or a product backend with an API key
  * that holds `tickets:create`. STRICT on purpose: the product comes from whoever calls (the key, the token), never from the body,
@@ -78,6 +113,8 @@ export const openTicketRequestSchema = z
     requester: requester.optional(),
     /** ADR-0111 §1: a customer's pending uploads (`POST /v1/me/attachments`); the text is still required. A service that sends any gets 403 `ATTACHMENT_UPLOAD_NOT_ALLOWED`. */
     attachmentIds: attachmentIds.optional(),
+    /** ADR-0118 §8: where the ticket was opened and the customer's technical data; the API drops what it may not keep and never refuses the ticket for it. */
+    systemContext: systemContextRequestSchema.optional(),
   })
   .meta({ id: 'OpenTicketRequest' });
 export type OpenTicketRequest = z.infer<typeof openTicketRequestSchema>;
@@ -429,6 +466,11 @@ export const agentTicketViewSchema = z
     groupId: id.nullable(),
     /** ADR-0116 §8: the label of the alias the customer chose, as it was when the ticket opened; `null` exactly when `groupId` is. Agents only. */
     aliasLabel: z.string().nullable(),
+    /**
+     * ADR-0118 §8, §10: where the ticket was opened and the customer's technical data, `null` for a ticket without it (e-mail, an import, the tickets before). Agents
+     * only. Optional in the contract so that clients built before it keep reading the view (ADR-0016); the API always sends it.
+     */
+    systemContext: systemContextSchema.nullable().optional(),
     /** ADR-0058 §4: the SLA badge of the detail, with the policy of its clocks (ADR-0060 §8.6); absent without clocks or while the product's SLA is off. */
     sla: ticketSlaDetailSchema.optional(),
     messages: z.array(

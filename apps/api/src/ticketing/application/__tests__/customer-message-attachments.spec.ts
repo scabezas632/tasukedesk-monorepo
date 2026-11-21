@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeAliasDirectory, FakeContactDirectory, FakeProductIntakeDirectory, FakeStatusDirectory, FakeTopicDirectory, FakeWorkflowDirectory, slaKeeper } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeAliasDirectory, FakeContactDirectory, FakeProductIntakeDirectory, FakeStatusDirectory, FakeTopicDirectory, FakeWidgetOriginDirectory, FakeWorkflowDirectory, slaKeeper } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryGroupMembershipDirectory } from '../../../../test/in-memory/in-memory-group-membership.directory.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
@@ -78,7 +78,7 @@ describe('customer messages with files (ADR-0111)', () => {
     contacts.add({ contactId: JANE, email: 'jane@acme.example.com', displayName: 'Jane Doe' });
     contacts.add({ contactId: JOHN, email: 'john@acme.example.com', displayName: 'John Roe' });
     const files = { attachments, limits };
-    open = new OpenTicket(tickets, messages, numbers, intake, new FakeTopicDirectory(), contacts, new InMemoryUnitOfWork(), contexts, slaKeeper(), new FakeAliasDirectory(), files);
+    open = new OpenTicket(tickets, messages, numbers, intake, new FakeTopicDirectory(), contacts, new InMemoryUnitOfWork(), contexts, slaKeeper(), new FakeAliasDirectory(), new FakeWidgetOriginDirectory(), files);
     const workflows = new FakeWorkflowDirectory();
     workflows.reference(PRODUCT, 1, REOPEN);
     write = new AddCustomerMessage(tickets, messages, statuses, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, workflows, new FakeAppLogger(), { intake, numbers, contacts }, slaKeeper(), files);
@@ -248,7 +248,7 @@ describe('customer messages with files (ADR-0111)', () => {
       const aliases = new FakeAliasDirectory();
       aliases.set(GROUP, ALIAS, { productId: PRODUCT, topicId: TOPIC, label: 'Algo no funciona' });
       const files = { attachments, limits };
-      open = new OpenTicket(tickets, messages, numbers, intake, new FakeTopicDirectory(), contacts, new InMemoryUnitOfWork(), contexts, slaKeeper(), aliases, files);
+      open = new OpenTicket(tickets, messages, numbers, intake, new FakeTopicDirectory(), contacts, new InMemoryUnitOfWork(), contexts, slaKeeper(), aliases, new FakeWidgetOriginDirectory(), files);
       const workflows = new FakeWorkflowDirectory();
       workflows.reference(PRODUCT, 1, REOPEN);
       viaGroup = new AddCustomerMessage(tickets, messages, statuses, new TicketAccessPolicy(), new InMemoryUnitOfWork(), contexts, workflows, new FakeAppLogger(), { intake, numbers, contacts }, slaKeeper(), files, groups);

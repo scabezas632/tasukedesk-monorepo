@@ -451,6 +451,16 @@
       "openCompanyOf": "Open the company {name}",
       "topic": "Topic",
       "alias": "Alias",
+      "systemContext": {
+        "title": "Context",
+        "note": "Agents only · not editable",
+        "source": "Created from",
+        "sourceHint": "Where the ticket was opened, not necessarily where the failure happened.",
+        "browser": "Browser",
+        "viewport": "Window",
+        "language": "Language",
+        "widgetVersion": "Widget version"
+      },
       "team": "Team",
       "assignee": "Assigned to",
       "back": "Back to the inbox",

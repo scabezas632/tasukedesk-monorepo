@@ -330,7 +330,11 @@ export class TasukeLauncher extends TasukeElement {
     view: { state: true },
     waiting: { state: true },
     size: { state: true },
+    sourcePage: { attribute: 'source-page' },
   };
+
+  /** The page a new request says it comes from (ADR-0118 §8, attribute `source-page`), passed to the form; see `TasukeNewTicket.sourcePage`. */
+  declare sourcePage: string | undefined;
 
   declare private open: boolean;
   /** The views exist from the first opening on, so closing the panel never drops a request in flight. */
@@ -706,6 +710,7 @@ export class TasukeLauncher extends TasukeElement {
           font=${connection.font}
           theme=${connection.theme}
           layout="panel"
+          source-page=${this.sourcePage ?? nothing}
           .getToken=${this.getToken}
           @tasuke:ticket-created=${() => (this.view = { ...view, sent: true })}
           @tasuke:ticket-selected=${(event: CustomEvent<TicketSelectedDetail>) => this.go({ kind: 'thread', ticketId: event.detail.ticketId, from: view.from, replying: false }, 'back')}
