@@ -6,9 +6,25 @@ import type { TicketSnapshot } from '../../src/ticketing/domain/ticket.js';
 import { PRIORITY_RANK } from '../../src/ticketing/domain/ticket-vocabulary.js';
 import { copyTicketSla, slaBreachAtOf, slaDueKeyOf } from '../../src/ticketing/domain/ticket-sla.js';
 import { isSlaAtRiskAsOf } from '../../src/ticketing/application/sla-at-risk.js';
+import type { CustomFieldFilter } from '../../src/ticketing/domain/ticket-custom-field-filter.js';
+import type { TicketCustomFieldValue } from '../../src/ticketing/domain/ticket-custom-fields.js';
 import type { InMemoryTicketRepository } from './in-memory-ticket.repository.js';
 
-const rowOf = (snapshot: TicketSnapshot, companyTagIds: readonly string[]): TicketListRow => {
+/**
+ * ADR-0118 §10: whether a ticket's values match one custom field filter, as the store's `$elemMatch` does: a value of that field equal to the one asked, holding any
+ * of the options asked (a MULTI_SELECT's list), or within the range, compared only with a bound of its own kind (a number with a number, a date text with a text).
+ */
+const matchesCustomField = (values: readonly TicketCustomFieldValue[], filter: CustomFieldFilter): boolean =>
+  values.some((v) => {
+    if (v.fieldId !== filter.fieldId) return false;
+    const data = v.value;
+    if (filter.match === 'EQUALS') return data === filter.value;
+    if (filter.match === 'ANY_OF') return Array.isArray(data) ? data.some((item: string) => filter.values.includes(item)) : typeof data === 'string' && filter.values.includes(data);
+    const within = (bound: number | string | undefined, ok: (a: number | string, b: number | string) => boolean) => bound === undefined || (typeof data === typeof bound && ok(data as number | string, bound));
+    return (filter.gte !== undefined || filter.lte !== undefined) && within(filter.gte, (a, b) => a >= b) && within(filter.lte, (a, b) => a <= b);
+  });
+
+const rowOf = (snapshot: TicketSnapshot, companyTagIds: readonly string[], columns: readonly string[] | undefined): TicketListRow => {
   const { state } = snapshot;
   if (state.type === 'PENDING_TRIAGE' || snapshot.productId === null || snapshot.ownerTeamId === null) throw new Error('A list shows tickets of a product only');
   const place = state.type === 'PRODUCT' ? state : state.previous; // a discarded ticket is listed with the place it had
@@ -36,6 +52,8 @@ const rowOf = (snapshot: TicketSnapshot, companyTagIds: readonly string[]): Tick
     workflowVersion: state.type === 'PRODUCT' ? state.workflowVersion : null, // ADR-0064 §5: a discarded ticket is in no workflow
     tagIds: [...snapshot.tagIds],
     companyTagIds: [...companyTagIds], // ADR-0091 §4: the read field, kept beside the ticket
+    // ADR-0118 §10: the values of the columns asked for only, like the store
+    ...(columns === undefined ? {} : { customFields: snapshot.customFields.filter((v) => columns.includes(v.fieldId)).map((v) => ({ ...v })) }),
   };
 };
 
@@ -142,10 +160,12 @@ export class InMemoryTicketListReader implements TicketListReader {
         return breachAt !== null && breachAt <= criteria.breachedAsOf;
       })
       .filter((s) => criteria.slaAtRiskAsOf === undefined || isSlaAtRiskAsOf(s.sla ?? null, criteria.slaAtRiskAsOf))
+      .filter((s) => criteria.customFields === undefined || criteria.customFields.every((filter) => matchesCustomField(s.customFields, filter)))
       .filter(afterCursor)
       .sort(order)
       .slice(0, criteria.limit);
-    return Promise.resolve(rows.map((s) => rowOf(s, this.tickets.companyTagIdsOf(s.id))));
+    const columns = criteria.customFieldColumns?.flatMap((id) => canonicalUuid(id) ?? []);
+    return Promise.resolve(rows.map((s) => rowOf(s, this.tickets.companyTagIdsOf(s.id), columns)));
   }
 
   /** ADR-0082 §5: the page's query (the same scope and filters) narrowed to the ids, in their order, each once; a value that is not an id answers nothing, like the store. */

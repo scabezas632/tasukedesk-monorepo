@@ -4,6 +4,7 @@ import { blocksWithoutEmptied, checkMarkdownBody, documentOf, isVisibleInline } 
 import type { InlineReferences, MarkdownBodyRejection } from './message-body.js';
 import { Err, Ok } from './result.js';
 import type { Result } from './result.js';
+import { customFieldPlaceholderValuesOf, withCustomFieldPlaceholders } from './automation-notice-template.js';
 import { parseNoticeTemplate, renderNoticeTemplate } from './notice-template.js';
 import type { NoticeTemplateProblem } from './notice-template.js';
 
@@ -14,6 +15,12 @@ import type { NoticeTemplateProblem } from './notice-template.js';
  * the kernel with the other template rules: canned-responses validates the text when it is saved and renders it when an agent inserts it.
  */
 export const CANNED_RESPONSE_FIELDS: ReadonlySet<string> = new Set(['contact.firstName', 'ticket.number', 'product.name', 'agent.displayName']);
+
+/**
+ * ADR-0118 §13: and `{{ticket.fields.<key>}}` of any key a custom field may have. A reply is checked by the syntax of the key only, never against a catalog: a key
+ * no field of the ticket's product has, or a field without value, is filled with nothing when the reply is inserted.
+ */
+const CANNED_RESPONSE_TEMPLATE_FIELDS = withCustomFieldPlaceholders(CANNED_RESPONSE_FIELDS);
 
 /**
  * ADR-0087 §1 (assumption A3): a quick reply is markdown of the closed subset, of up to 10,000 characters of the stored markdown, counted as the
@@ -27,11 +34,16 @@ export interface CannedResponseValues {
   readonly ticketNumber: string;
   readonly productName: string;
   readonly agentDisplayName: string;
+  /**
+   * ADR-0118 §13: the text of the ticket's custom field values by key, of the fields the composer may show (golden rule 1: only those the customer sees for a reply
+   * to the customer; never a CONTEXT one the page reported). A key without one renders as nothing. Absent: none.
+   */
+  readonly customFields?: Readonly<Record<string, string>>;
 }
 
 /** A quick reply's text as it is saved: trimmed, NFC, at most 10,000 characters, every `{{ … }}` an allowed field; `null` when it is empty. */
 export function parseCannedResponseTemplate(raw: string): Result<string | null, NoticeTemplateProblem> {
-  return parseNoticeTemplate(raw, CANNED_RESPONSE_FIELDS, MAX_CANNED_RESPONSE_LENGTH);
+  return parseNoticeTemplate(raw, CANNED_RESPONSE_TEMPLATE_FIELDS, MAX_CANNED_RESPONSE_LENGTH);
 }
 
 /** Why the markdown of a quick reply is refused: a rule of the subset, a file it does not carry, a field where no text goes, or a field outside the set. */
@@ -64,7 +76,7 @@ export function checkCannedResponseMarkdown(text: string, attachmentIds: readonl
   const { document, references } = checked.unwrap();
   let problem: CannedResponseMarkdownProblem | undefined;
   const fieldsOf = (literal: string): void => {
-    const fields = parseNoticeTemplate(literal, CANNED_RESPONSE_FIELDS, Number.MAX_SAFE_INTEGER);
+    const fields = parseNoticeTemplate(literal, CANNED_RESPONSE_TEMPLATE_FIELDS, Number.MAX_SAFE_INTEGER);
     if (fields.isErr()) problem ??= fields.unwrapErr();
   };
   visitMarkdownDocument(document, {
@@ -106,7 +118,7 @@ export function renderCannedResponse(template: string, values: CannedResponseVal
     'product.name': values.productName,
     'agent.displayName': values.agentDisplayName,
   };
-  const fill = (literal: string): string => renderNoticeTemplate(literal, byField);
+  const fill = (literal: string): string => renderNoticeTemplate(literal, { ...customFieldPlaceholderValuesOf(literal, values.customFields), ...byField });
   /** The words of a reference, or `fallback` for a copy whose own are empty; a reference left without any is no reference. */
   const wordsOf = (literal: string, fallback: (copy: CannedResponseFileCopy) => string, copy: CannedResponseFileCopy | undefined): string => {
     const words = fill(literal).trim();

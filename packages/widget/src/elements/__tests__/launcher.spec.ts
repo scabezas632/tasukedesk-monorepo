@@ -63,6 +63,26 @@ describe('<tasuke-launcher>', () => {
     expect(view(element)?.hasAttribute('source-page')).toBe(false);
   });
 
+  // ADR-0118 §7, §8 and §10: the host suggests values and sends context through the launcher, and its form uses them.
+  it('passes its field-values and context to the form, and follows setFieldValues and setContext', async () => {
+    stubApi({ 'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }) });
+    const element = await mount<TasukeLauncher>('tasuke-launcher', { 'field-values': '{"projectId":"prj_123"}', context: '{"appVersion":"4.2.1"}' });
+    await open(element);
+    await fire(element, 'tasuke:new-ticket-requested', {});
+    const form = () => view(element) as HTMLElement & { fieldValues: unknown; context: unknown };
+    expect(form().tagName).toBe('TASUKE-NEW-TICKET');
+    expect(form().fieldValues).toEqual({ projectId: 'prj_123' });
+    expect(form().context).toEqual({ appVersion: '4.2.1' });
+    element.setFieldValues({ projectId: 'prj_456' });
+    element.setContext({ appVersion: '4.2.2', module: 'planos' });
+    await settle(element);
+    expect(form().fieldValues).toEqual({ projectId: 'prj_456' });
+    expect(form().context).toEqual({ appVersion: '4.2.2', module: 'planos' });
+    element.setAttribute('context', 'not json');
+    await settle(element);
+    expect(form().context).toBeUndefined();
+  });
+
   it('passes its theme to every view it renders, and follows when it changes', async () => {
     stubApi({
       'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }),

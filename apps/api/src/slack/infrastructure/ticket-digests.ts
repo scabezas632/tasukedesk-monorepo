@@ -4,12 +4,14 @@ import type { EscalationRepository } from '../../escalations/domain/escalation.r
 import type { ProductRepository } from '../../products/domain/product.repository.js';
 import { withoutAddresses } from '../../ticketing/application/customer-address-redaction.js';
 import type { AgentDirectory } from '../../ticketing/application/ports/agent.directory.js';
+import type { CustomFieldFormDirectory } from '../../ticketing/application/ports/custom-field-form.directory.js';
+import { integrationCustomFieldsOf } from '../../ticketing/application/integration-custom-fields.js';
 import type { AttachmentRepository } from '../../ticketing/domain/attachment.repository.js';
 import type { MessageRepository } from '../../ticketing/domain/message.repository.js';
 import type { TicketRepository } from '../../ticketing/domain/ticket.repository.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { TicketSnapshot } from '../../ticketing/domain/ticket.js';
-import type { EscalationNoteDigest, EscalationStep, EscalationStepDigest, EscalationStepRef, EscalationStepText, MessageDigest, TicketDigest, TicketDigests } from '../application/ports/slack-threads.js';
+import type { EscalationNoteDigest, EscalationStep, EscalationStepDigest, EscalationStepRef, EscalationStepText, MessageDigest, SharedFieldDigest, TicketDigest, TicketDigests, TicketSharedFields } from '../application/ports/slack-threads.js';
 import type { EscalationSnapshot } from '../../escalations/domain/escalation.js';
 import type { SlackLocale } from './slack.config.js';
 
@@ -22,6 +24,8 @@ export interface TicketDigestSources {
   readonly escalations: Pick<EscalationRepository, 'findById'>;
   readonly contacts: Pick<ContactRepository, 'findById'>;
   readonly attachments: Pick<AttachmentRepository, 'findByIds'>;
+  /** ADR-0118 §12: the product's custom field catalog as ticketing reads it (labels and `sharedWithIntegrations` included). */
+  readonly customFields: Pick<CustomFieldFormDirectory, 'catalogOf'>;
 }
 
 /** ADR-0070 §6: what stands for the customer's e-mail in a text posted to Slack, in the installation's language. */
@@ -64,16 +68,31 @@ function stepTextOf(escalation: EscalationSnapshot, step: EscalationStep, exact:
  * wrote (the subject, a mirrored message, a note of an escalation) by a mark, whatever the integration content setting says (ADR-0070 §6), so the Slack
  * context never holds it. Both addresses count: the one the ticket kept and the one the contact has now. A name that cannot be found is left out.
  */
-export class StoreTicketDigests implements TicketDigests {
+export class StoreTicketDigests implements TicketDigests, TicketSharedFields {
   private readonly mark: string;
   private readonly imageLabel: (alt: string) => string;
 
   constructor(
     private readonly sources: TicketDigestSources,
-    locale: SlackLocale,
+    private readonly locale: SlackLocale,
   ) {
     this.mark = EMAIL_MARK[locale];
     this.imageLabel = IMAGE_LABEL[locale];
+  }
+
+  /**
+   * ADR-0118 §12, Q11: the shared custom field values of a ticket by its product's catalog read now, a CHECKBOX in the installation's language. A TEXT is what a
+   * person wrote, and so may be an option label a product signed: the contact's e-mail is replaced in every text, as everywhere else here (ADR-0070 §6).
+   */
+  async sharedFieldsOf(ticketId: string): Promise<readonly SharedFieldDigest[]> {
+    const found = await this.sources.tickets.findById(ticketId);
+    if (found.isNone()) return [];
+    const ticket = found.unwrap().toSnapshot();
+    if (ticket.productId === null || ticket.customFields.length === 0) return [];
+    const shared = integrationCustomFieldsOf(await this.sources.customFields.catalogOf(ticket.productId), ticket.customFields, this.locale);
+    if (shared.length === 0) return [];
+    const addresses = await this.addressesOf([ticket]);
+    return shared.map((field) => ({ label: withoutAddresses(field.label, addresses, this.mark), text: withoutAddresses(field.text, addresses, this.mark), writtenByPerson: field.type === 'TEXT' }));
   }
 
   async ticketOf(ticketId: string): Promise<TicketDigest | undefined> {

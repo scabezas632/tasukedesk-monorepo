@@ -93,7 +93,7 @@ export { productsWorkflowEventSchemas } from './products-workflow-events.js';
 export { productsTopicEventSchemas } from './products-topic-events.js';
 export { productsCustomFieldEventSchemas } from './products-custom-field-events.js';
 export { productsTagEventSchemas } from './products-tag-events.js';
-export { ticketingEventSchemas, ticketCustomFieldChangeSchema, ticketCustomFieldScalarSchema } from './ticketing-events.js';
+export { ticketingEventSchemas, ticketCustomFieldChangeSchema, ticketCustomFieldDataSchema, ticketCustomFieldLabelSchema, ticketCustomFieldScalarSchema } from './ticketing-events.js';
 export { satisfactionEventSchemas, satisfactionEventSchemasV2, satisfactionSurveySourceSchema, surveySkipReasonSchema, type SatisfactionSurveySource, type SurveySkipReason } from './satisfaction-events.js';
 export type { SatisfactionEventType } from './satisfaction-events.js';
 export { satisfactionSurveyPageQuerySchema, satisfactionSurveySubmitBodySchema, satisfactionSurveyTokenParamSchema, satisfactionSurveyTokenPathSchema } from './satisfaction-survey-public.js';
@@ -331,6 +331,8 @@ export {
   openTicketDependencySchema,
   ticketHasOpenDependenciesProblemSchema,
   customFieldValuesRequestSchema,
+  labelledCustomFieldValueSchema,
+  ticketContextRequestSchema,
   ticketCustomFieldValueSchema,
   changeTicketCustomFieldsRequestSchema,
   ticketCustomFieldsSchema,
@@ -385,6 +387,8 @@ export type {
   OpenTicketDependency,
   TicketHasOpenDependenciesProblem,
   CustomFieldValuesRequest,
+  LabelledCustomFieldValue,
+  TicketContextRequest,
   TicketCustomFieldValue,
   ChangeTicketCustomFieldsRequest,
   TicketCustomFields,
@@ -678,6 +682,8 @@ export {
   customFieldOptionSchema,
   customFieldRuleSchema,
   customFieldSchema,
+  customFieldSourceSchema,
+  customFieldTrustSchema,
   customFieldTypeSchema,
   MAX_ACTIVE_CUSTOM_FIELDS,
   MAX_CUSTOM_FIELD_OPTIONS,
@@ -699,6 +705,8 @@ export type {
   CustomFieldFill,
   CustomFieldOption,
   CustomFieldRule,
+  CustomFieldSource,
+  CustomFieldTrust,
   CustomFieldType,
   ReorderCustomFieldsRequest,
   SetTopicFieldRuleRequest,

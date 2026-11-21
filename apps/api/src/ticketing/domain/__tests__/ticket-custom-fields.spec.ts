@@ -9,8 +9,8 @@ import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../ticket.js';
 import type { OpenTicketInput, TicketSnapshot } from '../ticket.js';
-import { applyCustomFieldChanges, CustomFieldEditor, customFieldChangesBetween, customFieldValuesAfter, customerVisibleCustomFields } from '../ticket-custom-fields.js';
-import type { CustomFieldForm, CustomFieldFormEntry, TicketCustomFieldValue } from '../ticket-custom-fields.js';
+import { applyCustomFieldChanges, CustomFieldEditor, customFieldChangesBetween, customFieldTextsOf, customFieldValuesAfter, customerVisibleCustomFields, inheritedCustomFieldValues } from '../ticket-custom-fields.js';
+import type { CustomFieldCatalogField, CustomFieldForm, CustomFieldFormEntry, TicketCustomFieldValue } from '../ticket-custom-fields.js';
 import { TicketNumber } from '../ticket-number.js';
 import { CustomFieldInvalidError, CustomFieldNotAvailableError, TicketNotModifiableError } from '../ticketing.errors.js';
 
@@ -26,7 +26,16 @@ const NOTES = '00000000-0000-7000-8000-00000000f004';
 const OLD = '00000000-0000-7000-8000-00000000f005';
 const SECRET_TEXT = 'Canary text the customer typed';
 
-const entry = (fieldId: string, key: string, override: Partial<CustomFieldFormEntry> = {}): CustomFieldFormEntry => ({ fieldId, key, rule: 'OPTIONAL', visibleToCustomer: true, ...override });
+const TYPE_OF: Readonly<Record<string, CustomFieldFormEntry['type']>> = { project: 'TEXT', platform: 'SELECT', version: 'NUMBER', notes: 'TEXT', old: 'CHECKBOX' };
+const entry = (fieldId: string, key: string, override: Partial<CustomFieldFormEntry> = {}): CustomFieldFormEntry => ({
+  fieldId,
+  key,
+  type: TYPE_OF[key] ?? 'TEXT',
+  fill: 'MANUAL',
+  rule: 'OPTIONAL',
+  visibleToCustomer: true,
+  ...override,
+});
 
 /** The products context checked the values it was given; the form here says what it would answer. */
 const form = (...fields: CustomFieldFormEntry[]): CustomFieldForm => ({ fields });
@@ -46,8 +55,26 @@ describe('ticket custom field values (ADR-0118 §3, §6, §10)', () => {
         }),
       );
       expect(opened).toEqual([
-        { fieldId: PLATFORM, key: 'platform', value: 'app', label: 'App móvil' },
-        { fieldId: PROJECT, key: 'project', value: 'Las Condes' },
+        { fieldId: PLATFORM, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'app', label: 'App móvil' },
+        { fieldId: PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: 'Las Condes' },
+      ]);
+    });
+
+    it('stamps each value it writes with the type and fill its field has now, and a CONTEXT value with its trust (Q10)', () => {
+      const opened = expectOk(
+        applyCustomFieldChanges({
+          form: form(
+            entry(PLATFORM, 'platform', { checked: { ok: true, value: 'app', label: 'App móvil' } }),
+            entry(VERSION, 'version', { fill: 'CONTEXT', trust: 'TOKEN', checked: { ok: true, value: 4 } }),
+          ),
+          current: [],
+          changes: { platform: 'app', version: 4 },
+          editor: CustomFieldEditor.OPEN,
+        }),
+      );
+      expect(opened).toEqual([
+        { fieldId: PLATFORM, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'app', label: 'App móvil' },
+        { fieldId: VERSION, key: 'version', type: 'NUMBER', fill: 'CONTEXT', trust: 'TOKEN', value: 4 },
       ]);
     });
 
@@ -101,8 +128,8 @@ describe('ticket custom field values (ADR-0118 §3, §6, §10)', () => {
 
   describe('applyCustomFieldChanges on an open ticket', () => {
     const current: TicketCustomFieldValue[] = [
-      { fieldId: PROJECT, key: 'project', value: 'Las Condes' },
-      { fieldId: OLD, key: 'old', value: true },
+      { fieldId: PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: 'Las Condes' },
+      { fieldId: OLD, key: 'old', type: 'CHECKBOX', fill: 'MANUAL', value: true },
     ];
 
     it('replaces, adds and clears values, keeping the ones it does not name (an archived field included)', () => {
@@ -115,11 +142,11 @@ describe('ticket custom field values (ADR-0118 §3, §6, §10)', () => {
         }),
       );
       expect(changed).toEqual([
-        { fieldId: PROJECT, key: 'project', value: 'Ñuñoa' },
-        { fieldId: OLD, key: 'old', value: true },
-        { fieldId: NOTES, key: 'notes', value: 'Second floor' },
+        { fieldId: PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: 'Ñuñoa' },
+        { fieldId: OLD, key: 'old', type: 'CHECKBOX', fill: 'MANUAL', value: true },
+        { fieldId: NOTES, key: 'notes', type: 'TEXT', fill: 'MANUAL', value: 'Second floor' },
       ]);
-      expect(expectOk(applyCustomFieldChanges({ form: form(entry(PROJECT, 'project')), current, changes: { project: null }, editor: CustomFieldEditor.AGENT }))).toEqual([{ fieldId: OLD, key: 'old', value: true }]);
+      expect(expectOk(applyCustomFieldChanges({ form: form(entry(PROJECT, 'project')), current, changes: { project: null }, editor: CustomFieldEditor.AGENT }))).toEqual([{ fieldId: OLD, key: 'old', type: 'CHECKBOX', fill: 'MANUAL', value: true }]);
     });
 
     it('does not require the REQUIRED fields it does not name, but never lets one be cleared', () => {
@@ -139,32 +166,56 @@ describe('ticket custom field values (ADR-0118 §3, §6, §10)', () => {
     it('lets the customer change only the fields visible to the customer', () => {
       const internal = form(entry(PROJECT, 'project', { visibleToCustomer: false, checked: { ok: true, value: 'Ñuñoa' } }));
       expect(expectErr(applyCustomFieldChanges({ form: internal, current, changes: { project: 'Ñuñoa' }, editor: CustomFieldEditor.CUSTOMER }), CustomFieldNotAvailableError).customFieldErrors).toEqual([{ key: 'project', reason: 'NOT_AVAILABLE' }]);
-      expect(expectOk(applyCustomFieldChanges({ form: internal, current, changes: { project: 'Ñuñoa' }, editor: CustomFieldEditor.AGENT }))[0]).toEqual({ fieldId: PROJECT, key: 'project', value: 'Ñuñoa' });
+      expect(expectOk(applyCustomFieldChanges({ form: internal, current, changes: { project: 'Ñuñoa' }, editor: CustomFieldEditor.AGENT }))[0]).toEqual({ fieldId: PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: 'Ñuñoa' });
     });
 
     it('keeps the label snapshot of a SELECT whose value did not change', () => {
-      const select: TicketCustomFieldValue[] = [{ fieldId: PLATFORM, key: 'platform', value: 'app', label: 'App' }];
+      const select: TicketCustomFieldValue[] = [{ fieldId: PLATFORM, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'app', label: 'App' }];
       const same = expectOk(applyCustomFieldChanges({ form: form(entry(PLATFORM, 'platform', { checked: { ok: true, value: 'app', label: 'App móvil' } })), current: select, changes: { platform: 'app' }, editor: CustomFieldEditor.AGENT }));
       expect(same).toEqual(select);
+    });
+    it('corrects the label of a HOST value whose value did not change: the label is the token\'s or the agent\'s, not the catalog\'s (§7)', () => {
+      const host: TicketCustomFieldValue[] = [{ fieldId: PLATFORM, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'prj_1', label: 'Obra vieja' }];
+      const at = (label: string) => form(entry(PLATFORM, 'platform', { type: 'SELECT', source: 'HOST', checked: { ok: true, value: 'prj_1', label } }));
+      expect(expectOk(applyCustomFieldChanges({ form: at('Obra Las Condes'), current: host, changes: { platform: { value: 'prj_1', label: 'Obra Las Condes' } }, editor: CustomFieldEditor.AGENT }))).toEqual([{ ...host[0], label: 'Obra Las Condes' }]);
+      expect(expectOk(applyCustomFieldChanges({ form: at('Obra vieja'), current: host, changes: { platform: { value: 'prj_1', label: 'Obra vieja' } }, editor: CustomFieldEditor.AGENT }))).toEqual(host);
+    });
+    it('keeps a value written before phase 3, which has no type, as it was when the request does not name it', () => {
+      const legacy: TicketCustomFieldValue[] = [{ fieldId: PROJECT, key: 'project', fill: 'MANUAL', value: 'Las Condes' }];
+      const changed = expectOk(applyCustomFieldChanges({ form: form(entry(PROJECT, 'project'), entry(NOTES, 'notes', { checked: { ok: true, value: 'x' } })), current: legacy, changes: { notes: 'x' }, editor: CustomFieldEditor.AGENT }));
+      expect(changed[0]).toEqual(legacy[0]);
+    });
+
+    it('keeps the label snapshot of a list value whose options did not change', () => {
+      const chosen: TicketCustomFieldValue[] = [{ fieldId: PLATFORM, key: 'platform', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['app', 'web'], label: ['App', 'Web'] }];
+      const same = expectOk(
+        applyCustomFieldChanges({
+          form: form(entry(PLATFORM, 'platform', { type: 'MULTI_SELECT', checked: { ok: true, value: ['app', 'web'], label: ['App móvil', 'Sitio web'] } })),
+          current: chosen,
+          changes: { platform: ['app', 'web'] },
+          editor: CustomFieldEditor.AGENT,
+        }),
+      );
+      expect(same).toEqual(chosen);
     });
   });
 
   it('customFieldValuesAfter is the stored values by key with the changes over them, a null taking a value out', () => {
     const current: TicketCustomFieldValue[] = [
-      { fieldId: PROJECT, key: 'project', value: 'Las Condes' },
-      { fieldId: PLATFORM, key: 'platform', value: 'app', label: 'App' },
+      { fieldId: PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: 'Las Condes' },
+      { fieldId: PLATFORM, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'app', label: 'App' },
     ];
     expect(customFieldValuesAfter(current, { platform: null, version: '4.2' })).toEqual({ project: 'Las Condes', version: '4.2' });
   });
 
   it('customFieldChangesBetween names each field whose value entered, changed or left, by id and key', () => {
     const before: TicketCustomFieldValue[] = [
-      { fieldId: PROJECT, key: 'project', value: 'Las Condes' },
-      { fieldId: PLATFORM, key: 'platform', value: 'app', label: 'App' },
+      { fieldId: PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: 'Las Condes' },
+      { fieldId: PLATFORM, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'app', label: 'App' },
     ];
     const after: TicketCustomFieldValue[] = [
-      { fieldId: PLATFORM, key: 'platform', value: 'web', label: 'Web' },
-      { fieldId: VERSION, key: 'version', value: 4 },
+      { fieldId: PLATFORM, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'web', label: 'Web' },
+      { fieldId: VERSION, key: 'version', type: 'NUMBER', fill: 'MANUAL', value: 4 },
     ];
     expect(customFieldChangesBetween(before, after)).toEqual([
       { fieldId: PROJECT, key: 'project', from: { value: 'Las Condes' }, to: null },
@@ -174,16 +225,24 @@ describe('ticket custom field values (ADR-0118 §3, §6, §10)', () => {
     expect(customFieldChangesBetween(before, before)).toEqual([]);
   });
 
+  it('customFieldChangesBetween compares a list value by its options, in order', () => {
+    const list = (value: string[]): TicketCustomFieldValue[] => [{ fieldId: PLATFORM, key: 'platform', type: 'MULTI_SELECT', fill: 'MANUAL', value, label: value.map((v) => v.toUpperCase()) }];
+    expect(customFieldChangesBetween(list(['app', 'web']), list(['app', 'web']))).toEqual([]);
+    expect(customFieldChangesBetween(list(['app']), list(['app', 'web']))).toEqual([
+      { fieldId: PLATFORM, key: 'platform', from: { value: ['app'], label: ['APP'] }, to: { value: ['app', 'web'], label: ['APP', 'WEB'] } },
+    ]);
+  });
+
   it('customerVisibleCustomFields keeps only the values of active fields visible to the customer and not hidden for the topic', () => {
     const values: TicketCustomFieldValue[] = [
-      { fieldId: PROJECT, key: 'project', value: 'Las Condes' },
-      { fieldId: PLATFORM, key: 'platform', value: 'app' },
-      { fieldId: VERSION, key: 'version', value: 4 },
-      { fieldId: OLD, key: 'old', value: true },
-      { fieldId: NOTES, key: 'notes', value: 'gone from the catalog' },
+      { fieldId: PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: 'Las Condes' },
+      { fieldId: PLATFORM, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'app' },
+      { fieldId: VERSION, key: 'version', type: 'NUMBER', fill: 'MANUAL', value: 4 },
+      { fieldId: OLD, key: 'old', type: 'CHECKBOX', fill: 'MANUAL', value: true },
+      { fieldId: NOTES, key: 'notes', type: 'TEXT', fill: 'MANUAL', value: 'gone from the catalog' },
     ];
     const visible = customerVisibleCustomFields(values, form(entry(PROJECT, 'project'), entry(PLATFORM, 'platform', { visibleToCustomer: false }), entry(VERSION, 'version', { rule: 'HIDDEN' }), entry(OLD, 'old', { rule: null })));
-    expect(visible).toEqual([{ fieldId: PROJECT, key: 'project', value: 'Las Condes' }]);
+    expect(visible).toEqual([{ fieldId: PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: 'Las Condes' }]);
   });
 });
 
@@ -203,7 +262,7 @@ const input = (override: Partial<OpenTicketInput> = {}): OpenTicketInput => ({
   firstMessageBody: 'It fails',
   ...override,
 });
-const VALUES: TicketCustomFieldValue[] = [{ fieldId: PROJECT, key: 'project', value: SECRET_TEXT }];
+const VALUES: TicketCustomFieldValue[] = [{ fieldId: PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: SECRET_TEXT }];
 
 describe('Ticket custom fields (ADR-0118 §3)', () => {
   it('opens with the values the use case kept, never naming them in its opening event', () => {
@@ -222,7 +281,7 @@ describe('Ticket custom fields (ADR-0118 §3)', () => {
 
   it('records ticket-custom-fields-changed with each change by id, key and the two values, and nothing for the values it already has', () => {
     const ticket = Ticket.fromSnapshot({ ...expectOk(Ticket.open(input({ customFields: VALUES }), ctx())).toSnapshot(), version: 1 });
-    const next: TicketCustomFieldValue[] = [{ fieldId: PLATFORM, key: 'platform', value: 'app', label: 'App móvil' }];
+    const next: TicketCustomFieldValue[] = [{ fieldId: PLATFORM, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'app', label: 'App móvil' }];
     expect(expectOk(ticket.changeCustomFields(VALUES, StatusCategory.OPEN, ctx()))).toEqual([]);
     expect(ticket.peekEvents()).toEqual([]);
     expect(expectOk(ticket.changeCustomFields(next, StatusCategory.SOLVED, ctx()))).toHaveLength(2);
@@ -253,5 +312,114 @@ describe('Ticket custom fields (ADR-0118 §3)', () => {
     const ticket = Ticket.fromSnapshot({ ...expectOk(Ticket.open(input({ customFields: VALUES }), ctx())).toSnapshot(), version: 1 });
     expectOk(ticket.changeTopic('00000000-0000-7000-8000-0000000000f9', StatusCategory.OPEN, ctx()));
     expect(ticket.customFields).toEqual(VALUES);
+  });
+});
+
+describe('inheritedCustomFieldValues: what the new ticket of a move or a split to another product keeps (ADR-0118 §11, Q10)', () => {
+  const TO_PROJECT = '00000000-0000-7000-8000-00000000e001';
+  const TO_PLATFORM = '00000000-0000-7000-8000-00000000e002';
+  const TO_SITE = '00000000-0000-7000-8000-00000000e003';
+  const TO_PLAN = '00000000-0000-7000-8000-00000000e004';
+  const SITE = '00000000-0000-7000-8000-00000000f006';
+  const PLAN = '00000000-0000-7000-8000-00000000f007';
+  const field = (fieldId: string, key: string, type: CustomFieldCatalogField['type'], override: Partial<CustomFieldCatalogField> = {}): CustomFieldCatalogField => ({ fieldId, key, type, fill: 'MANUAL', archived: false, ...override });
+  const value = (fieldId: string, key: string, data: TicketCustomFieldValue['value'], override: Partial<TicketCustomFieldValue> = {}): TicketCustomFieldValue => ({ fieldId, key, type: 'TEXT', fill: 'MANUAL', value: data, ...override });
+
+  it('keeps a value whose key is an active field of the destination with the same type and fill, under the destination field\'s id, as it is', () => {
+    const values = [value(PROJECT, 'project', SECRET_TEXT), value(PLATFORM, 'platform', 'app', { type: 'SELECT', fill: 'SUGGESTED', label: 'App móvil' })];
+    const from = [field(PLATFORM, 'platform', 'SELECT', { fill: 'SUGGESTED', options: [{ value: 'app', label: 'App móvil' }] })];
+    const to = [field(TO_PLATFORM, 'platform', 'SELECT', { fill: 'SUGGESTED', options: [{ value: 'app', label: 'App móvil' }] }), field(TO_PROJECT, 'project', 'TEXT', { fill: 'MANUAL' })];
+    expect(inheritedCustomFieldValues({ values, from, to })).toEqual([
+      { fieldId: TO_PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: SECRET_TEXT },
+      { fieldId: TO_PLATFORM, key: 'platform', type: 'SELECT', fill: 'SUGGESTED', value: 'app', label: 'App móvil' },
+    ]);
+  });
+
+  it.each([
+    ['a key the destination does not have', [field(TO_PROJECT, 'otherKey', 'TEXT')]],
+    ['another type', [field(TO_PROJECT, 'project', 'NUMBER')]],
+    ['another fill', [field(TO_PROJECT, 'project', 'TEXT', { fill: 'SUGGESTED' })]],
+    ['an archived field', [field(TO_PROJECT, 'project', 'TEXT', { archived: true })]],
+    ['a key in another letter case', [field(TO_PROJECT, 'Project', 'TEXT')]],
+  ])('leaves on the original a value whose destination field has %s', (_, to) => {
+    expect(inheritedCustomFieldValues({ values: [value(PROJECT, 'project', SECRET_TEXT)], from: [], to })).toEqual([]);
+  });
+
+  it('keeps a CONTEXT value only for a destination field of the same trust', () => {
+    const values = [value(SITE, 'site', 'https://app.example.com/obras/12', { fill: 'CONTEXT', trust: 'PAGE' }), value(PLAN, 'plan', 3, { type: 'NUMBER', fill: 'CONTEXT', trust: 'TOKEN' })];
+    const to = [field(TO_SITE, 'site', 'TEXT', { fill: 'CONTEXT', trust: 'TOKEN' }), field(TO_PLAN, 'plan', 'NUMBER', { fill: 'CONTEXT', trust: 'TOKEN' })];
+    expect(inheritedCustomFieldValues({ values, from: [], to })).toEqual([{ fieldId: TO_PLAN, key: 'plan', type: 'NUMBER', fill: 'CONTEXT', trust: 'TOKEN', value: 3 }]);
+  });
+
+  it('keeps a HOST value with the label the token or the caller gave', () => {
+    const values = [value(SITE, 'workSite', 'prj_456', { type: 'SELECT', label: 'Obra Las Condes' })];
+    expect(inheritedCustomFieldValues({ values, from: [field(SITE, 'workSite', 'SELECT', { source: 'HOST' })], to: [field(TO_SITE, 'workSite', 'SELECT', { source: 'HOST' })] })).toEqual([
+      { fieldId: TO_SITE, key: 'workSite', type: 'SELECT', fill: 'MANUAL', value: 'prj_456', label: 'Obra Las Condes' },
+    ]);
+  });
+
+  it('reads the type of a value written before phase 3 from the origin\'s catalog, and stamps the destination\'s', () => {
+    const legacy = { fieldId: PROJECT, key: 'project', fill: 'MANUAL', value: '2026-11-20' } as const; // a TEXT that looks like a DATE
+    expect(inheritedCustomFieldValues({ values: [legacy], from: [field(PROJECT, 'project', 'TEXT', { archived: true })], to: [field(TO_PROJECT, 'project', 'DATE')] })).toEqual([]);
+    expect(inheritedCustomFieldValues({ values: [legacy], from: [field(PROJECT, 'project', 'TEXT')], to: [field(TO_PROJECT, 'project', 'TEXT')] })).toEqual([
+      { fieldId: TO_PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: '2026-11-20' },
+    ]);
+    expect(inheritedCustomFieldValues({ values: [legacy], from: [], to: [field(TO_PROJECT, 'project', 'TEXT')] })).toEqual([]); // a type nobody knows carries nothing
+  });
+
+  describe('an option value lands only where the destination offers it', () => {
+    const OPTIONS = [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }];
+    const select = value(PLATFORM, 'platform', 'app', { type: 'SELECT', label: 'App (old label)' });
+    const staticFrom = [field(PLATFORM, 'platform', 'SELECT', { options: OPTIONS })];
+
+    it('refuses a HOST value for a STATIC destination, and a STATIC value for a HOST one', () => {
+      const host = value(SITE, 'workSite', 'app', { type: 'SELECT', label: 'Obra Las Condes' });
+      expect(inheritedCustomFieldValues({ values: [host], from: [field(SITE, 'workSite', 'SELECT', { source: 'HOST' })], to: [field(TO_SITE, 'workSite', 'SELECT', { options: OPTIONS })] })).toEqual([]);
+      expect(inheritedCustomFieldValues({ values: [select], from: staticFrom, to: [field(TO_PLATFORM, 'platform', 'SELECT', { source: 'HOST' })] })).toEqual([]);
+    });
+
+    it('refuses a value whose field the origin\'s catalog no longer knows, as its source is unknown', () => {
+      expect(inheritedCustomFieldValues({ values: [select], from: [], to: [field(TO_PLATFORM, 'platform', 'SELECT', { options: OPTIONS })] })).toEqual([]);
+    });
+
+    it('refuses a STATIC value that is not an option of the destination, and a MULTI_SELECT with any item that is not', () => {
+      expect(inheritedCustomFieldValues({ values: [select], from: staticFrom, to: [field(TO_PLATFORM, 'platform', 'SELECT', { options: [{ value: 'web', label: 'Web' }] })] })).toEqual([]);
+      const modules = value(PLAN, 'modules', ['web', 'tablet'], { type: 'MULTI_SELECT', label: ['Web', 'Tablet'] });
+      const to = [field(TO_PLAN, 'modules', 'MULTI_SELECT', { options: OPTIONS })];
+      expect(inheritedCustomFieldValues({ values: [modules], from: [field(PLAN, 'modules', 'MULTI_SELECT', { options: OPTIONS })], to })).toEqual([]);
+    });
+
+    it('takes the destination option\'s label for a STATIC value it offers, every item of a MULTI_SELECT included', () => {
+      const to = [field(TO_PLATFORM, 'platform', 'SELECT', { options: [{ value: 'app', label: 'Aplicación' }] }), field(TO_PLAN, 'modules', 'MULTI_SELECT', { options: [{ value: 'app', label: 'Aplicación' }, { value: 'web', label: 'Sitio' }] })];
+      const modules = value(PLAN, 'modules', ['web', 'app'], { type: 'MULTI_SELECT', label: ['Web', 'App'] });
+      expect(inheritedCustomFieldValues({ values: [select, modules], from: [...staticFrom, field(PLAN, 'modules', 'MULTI_SELECT', { options: OPTIONS })], to })).toEqual([
+        { fieldId: TO_PLATFORM, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'app', label: 'Aplicación' },
+        { fieldId: TO_PLAN, key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['web', 'app'], label: ['Sitio', 'Aplicación'] },
+      ]);
+    });
+  });
+
+  it('copies a MULTI_SELECT\'s lists, never sharing them with the original', () => {
+    const chosen = ['a', 'b'];
+    const [kept] = inheritedCustomFieldValues({ values: [value(PLAN, 'modules', chosen, { type: 'MULTI_SELECT', label: ['A', 'B'] })], from: [field(PLAN, 'modules', 'MULTI_SELECT', { source: 'HOST' })], to: [field(TO_PLAN, 'modules', 'MULTI_SELECT', { source: 'HOST' })] });
+    expect(kept).toEqual({ fieldId: TO_PLAN, key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['a', 'b'], label: ['A', 'B'] });
+    expect(kept?.value).not.toBe(chosen);
+  });
+});
+
+describe('customFieldTextsOf (ADR-0118 §13: what a rule\'s template shows of a value)', () => {
+  const values = [
+    { fieldId: 'f1', key: 'project', fill: 'MANUAL' as const, value: 'obra-1', label: 'Obra Las Condes' },
+    { fieldId: 'f2', key: 'host', fill: 'SUGGESTED' as const, value: 'h-9' },
+    { fieldId: 'f3', key: 'urgent', type: 'CHECKBOX' as const, fill: 'MANUAL' as const, value: false },
+    { fieldId: 'f4', key: 'seats', type: 'NUMBER' as const, fill: 'MANUAL' as const, value: 12.5 },
+    { fieldId: 'f5', key: 'modules', type: 'MULTI_SELECT' as const, fill: 'MANUAL' as const, value: ['planos', 'costos'], label: ['Planos', 'Costos'] },
+    { fieldId: 'f6', key: 'version', type: 'TEXT' as const, fill: 'CONTEXT' as const, trust: 'PAGE' as const, value: '4.2' },
+  ];
+
+  it('shows a SELECT by its label (its value without one), a MULTI_SELECT\'s labels, a CHECKBOX in the language, a number as written, of the keys it is asked for', () => {
+    expect(customFieldTextsOf(values, (value) => value.key !== 'version', 'es')).toEqual({ project: 'Obra Las Condes', host: 'h-9', urgent: 'No', seats: '12.5', modules: 'Planos, Costos' });
+    expect(customFieldTextsOf(values, (value) => value.key === 'urgent', 'en')).toEqual({ urgent: 'No' });
+    expect(customFieldTextsOf([{ ...values[2], value: true } as never], () => true, 'en')).toEqual({ urgent: 'Yes' });
   });
 });

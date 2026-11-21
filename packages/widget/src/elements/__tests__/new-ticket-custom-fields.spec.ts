@@ -26,6 +26,8 @@ const field = (id: string, key: string, label: string, type: CustomerForm['field
   label,
   help: null,
   type,
+  fill: 'MANUAL',
+  source: 'STATIC',
   options: [],
   defaultRule: 'OPTIONAL',
   visibleToCustomer: true,
@@ -200,6 +202,74 @@ describe('<tasuke-new-ticket> custom fields (ADR-0118 §4-§5, §10)', () => {
     await write(element, 'Hola');
     await submit(element);
     expect(posted(api)).toEqual([{ body: 'Hola', systemContext }]);
+  });
+
+  describe('a MULTI_SELECT (ADR-0118 §2, Q8)', () => {
+    const m = { modules: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f07', sheet: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f08' };
+    const multiForm: CustomerForm = {
+      fields: [
+        field(m.modules, 'modules', 'Módulos', 'MULTI_SELECT', { help: 'Todos los que fallan.', options: [{ value: 'planos', label: 'Planos' }, { value: 'costos', label: 'Costos' }, { value: 'ventas', label: 'Ventas' }] }),
+        field(m.sheet, 'sheet', 'Lámina', 'TEXT', { defaultRule: 'HIDDEN', condition: { fieldId: m.modules, values: ['planos'], raiseTo: 'REQUIRED' } }),
+      ],
+      topics: [{ topicId: incident, parentTopicId: null, fieldRules: [{ fieldId: m.modules, rule: 'REQUIRED' }] }],
+    };
+    const boxes = (element: TasukeNewTicket) => [...root(element).querySelectorAll<HTMLInputElement>('[part~="custom-field-modules"] input[type="checkbox"]')];
+    async function tick(element: TasukeNewTicket, value: string): Promise<void> {
+      const box = boxes(element).find((input) => input.value === value);
+      if (box === undefined) throw new Error(`no option ${value}`);
+      box.checked = !box.checked;
+      box.dispatchEvent(new Event('change'));
+      await settle(element);
+    }
+
+    it('is a group of checkboxes under its legend, one per option, with its help and error tied to each', async () => {
+      stubApi({ 'GET /v1/me/form': respond.json(multiForm) });
+      const element = await product();
+      const group = root(element).querySelector('fieldset[part~="custom-field-modules"]');
+      expect(text(group?.querySelector('legend') ?? null)).toBe('Módulos (opcional)');
+      expect([...(group?.querySelectorAll('label') ?? [])].map(text)).toEqual(['Planos', 'Costos', 'Ventas']);
+      expect(boxes(element).map((box) => [box.id, box.getAttribute('part'), box.getAttribute('aria-describedby')])).toEqual([
+        ['cf-modules', 'custom-field-input', 'cf-modules-hint cf-modules-error'],
+        ['cf-modules-1', 'custom-field-input', 'cf-modules-hint cf-modules-error'],
+        ['cf-modules-2', 'custom-field-input', 'cf-modules-hint cf-modules-error'],
+      ]);
+    });
+
+    it('sends the options checked, in the order of the options, and shows the field a contained option raises', async () => {
+      const api = stubApi({ 'GET /v1/me/form': respond.json(multiForm), 'POST /v1/tickets': opened });
+      const element = await product();
+      await tick(element, 'ventas');
+      expect(shownKeys(element)).toEqual(['modules']);
+      await tick(element, 'planos');
+      expect(shownKeys(element)).toEqual(['modules', 'sheet']);
+      expect(text(root(element).querySelector('label[for="cf-sheet"]'))).toBe('Lámina (obligatorio)');
+      await type(element, 'sheet', 'A-101');
+      await write(element, 'No abre');
+      await submit(element);
+      expect(posted(api)).toEqual([{ body: 'No abre', systemContext, customFields: { modules: ['planos', 'ventas'], sheet: 'A-101' } }]);
+    });
+
+    it('sends nothing for it once every option is unchecked, and asks for it when REQUIRED, with focus on its first box', async () => {
+      const api = stubApi({ 'GET /v1/me/topics': respond.json(topics), 'GET /v1/me/form': respond.json(multiForm), 'POST /v1/tickets': opened });
+      const element = await product();
+      await chooseTopic(element, 1, incident);
+      await tick(element, 'costos');
+      await tick(element, 'costos');
+      await write(element, 'No abre');
+      await submit(element);
+      expect(posted(api)).toEqual([]);
+      expect(text(root(element).querySelector('#cf-modules-error'))).toBe('Completa este dato para enviar la consulta.');
+      expect(root(element).activeElement?.id).toBe('cf-modules');
+    });
+
+    it('starts with the options the host suggests in field-values, only when every one is an option', async () => {
+      stubApi({ 'GET /v1/me/form': respond.json(multiForm) });
+      const element = await mount<TasukeNewTicket>('tasuke-new-ticket', { 'field-values': JSON.stringify({ modules: ['costos', 'planos'] }) });
+      expect(boxes(element).map((box) => box.checked)).toEqual([true, true, false]);
+      element.setFieldValues({ modules: ['costos', 'otros'] });
+      await settle(element);
+      expect(boxes(element).map((box) => box.checked)).toEqual([false, false, false]);
+    });
   });
 
   it('reads in English with lang="en"', async () => {

@@ -56,11 +56,30 @@ describe('ticket custom fields through the app: POST /v1/tickets, PUT /v1/ticket
     const view = await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200);
     expect(ticketViewSchema.parse(view.body)).toEqual(view.body);
     expect(view.body.customFields).toEqual([
-      { fieldId: project, key: 'project', value: SECRET_VALUE },
-      { fieldId: platform, key: 'platform', value: 'web', label: 'Web' },
+      { fieldId: project, key: 'project', type: 'TEXT', fill: 'MANUAL', value: SECRET_VALUE },
+      { fieldId: platform, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'web', label: 'Web' },
     ]);
     // Golden rule 7: the opening event names no value, and so no integration fed by one does.
     expect(JSON.stringify(await w.connection.collection('outbox').find({ 'payload.ticketId': ticketId }).toArray())).not.toContain(SECRET_VALUE);
+  });
+
+  it('opens a ticket with a MULTI_SELECT, raises the field its contained option controls, and lets the customer change and clear it (Q8)', async () => {
+    const admin = await world.productAdminOf(w.productA);
+    const modules = await addField(admin, { key: 'modules', label: 'Módulos', type: 'MULTI_SELECT', options: [{ value: 'planos', label: 'Planos' }, { value: 'costos', label: 'Costos' }] });
+    await addField(admin, { key: 'sheet', label: 'Lámina', type: 'TEXT', defaultRule: 'HIDDEN', condition: { fieldId: modules, values: ['planos'], raiseTo: 'REQUIRED' } });
+    const customer = await w.customer();
+
+    expect(customFieldsProblemSchema.parse((await open(customer, { customFields: { modules: ['costos', 'planos'] } }).expect(422)).body).customFieldErrors).toEqual([{ key: 'sheet', reason: 'REQUIRED' }]);
+    expect(customFieldsProblemSchema.parse((await open(customer, { customFields: { modules: [] } }).expect(422)).body).customFieldErrors).toEqual([{ key: 'modules', reason: 'EMPTY' }]);
+    const ticketId = (await open(customer, { customFields: { modules: ['costos', 'planos'], sheet: 'A-101' } }).expect(201)).body.id as string;
+    const view = ticketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body);
+    expect(view.customFields?.find((v) => v.key === 'modules')).toEqual({ fieldId: modules, key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['costos', 'planos'], label: ['Costos', 'Planos'] });
+
+    // Without «Planos» the sheet hides again: its value is kept, and it takes no change while hidden (§6).
+    const changed = ticketCustomFieldsSchema.parse((await editAsCustomer(customer, ticketId, { modules: ['costos'] }).expect(200)).body);
+    expect(changed.customFields.find((v) => v.key === 'modules')?.value).toEqual(['costos']);
+    const cleared = ticketCustomFieldsSchema.parse((await editAsAgent(ticketId, w.agent(w.ada), { modules: null }).expect(200)).body);
+    expect(cleared.customFields.map((v) => v.key)).toEqual(['sheet']);
   });
 
   it('lets an agent of the product edit the values, tells the history with the values, and keeps them out of the audit trail', async () => {
@@ -101,8 +120,8 @@ describe('ticket custom fields through the app: POST /v1/tickets, PUT /v1/ticket
 
     const edited = await editAsCustomer(await w.customer(), ticketId, { project: SECRET_VALUE, platform: 'app', appVersion: '4.2.1' }).expect(200);
     expect(ticketCustomFieldsSchema.parse(edited.body).customFields).toEqual([
-      { fieldId: project, key: 'project', value: SECRET_VALUE },
-      { fieldId: platform, key: 'platform', value: 'app', label: 'App móvil' },
+      { fieldId: project, key: 'project', type: 'TEXT', fill: 'MANUAL', value: SECRET_VALUE },
+      { fieldId: platform, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'app', label: 'App móvil' },
       expect.objectContaining({ key: 'appVersion', value: '4.2.1' }),
     ]);
     expect(customFieldsProblemSchema.parse((await editAsCustomer(await w.customer(), ticketId, { note: 'mine' }).expect(422)).body)).toMatchObject({ code: 'CUSTOM_FIELD_NOT_AVAILABLE', customFieldErrors: [{ key: 'note', reason: 'NOT_AVAILABLE' }] });
@@ -144,5 +163,90 @@ describe('ticket custom fields through the app: POST /v1/tickets, PUT /v1/ticket
     const refused = await editAsCustomer(await w.customer(), ticketId, { project: 'Ñuñoa' }).expect(409);
     expect(w.problem(refused)).toMatchObject({ code: 'CUSTOM_FIELDS_NOT_EDITABLE' });
     expect(refused.body).not.toHaveProperty('reason');
+  });
+
+  // ADR-0118 §7: a HOST value is one of the options the verified token of the same request signed, with the token's label; a product's backend and an agent give
+  // { value, label }. The options are data: they never reach the contact nor change who the customer is.
+  describe('HOST values', () => {
+    const options = [{ value: 'prj_123', label: 'Obra Las Condes' }, { value: 'prj_456', label: 'Edificio Ñuñoa' }];
+    const signed = () => w.customer({ tasuke_fields: { workSite: { options } } });
+    const hostField = async () => addField(await world.productAdminOf(w.productA), { key: 'workSite', label: 'Obra', type: 'SELECT', source: 'HOST', defaultRule: 'REQUIRED' });
+    const valuesOf = async (ticketId: string) => ticketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body).customFields;
+
+    it("opens a customer's ticket with an option of the token, labelled by the token, and refuses one the token does not bring", async () => {
+      const work = await hostField();
+      const refused = await open(await signed(), { customFields: { workSite: 'prj_999' } }).expect(422);
+      expect(customFieldsProblemSchema.parse(refused.body)).toMatchObject({ code: 'CUSTOM_FIELD_INVALID', customFieldErrors: [{ key: 'workSite', reason: 'NOT_AN_OPTION' }] });
+      const forged = await open(await signed(), { customFields: { workSite: { value: 'prj_123', label: 'Obra falsa' } } }).expect(422);
+      expect(customFieldsProblemSchema.parse(forged.body).customFieldErrors).toEqual([{ key: 'workSite', reason: 'TYPE' }]);
+
+      const ticketId = (await open(await signed(), { customFields: { workSite: 'prj_456' } }).expect(201)).body.id as string;
+      expect(await valuesOf(ticketId)).toEqual([{ fieldId: work, key: 'workSite', type: 'SELECT', fill: 'MANUAL', value: 'prj_456', label: 'Edificio Ñuñoa' }]);
+      // §7: without options in the token, the REQUIRED HOST field is not asked for.
+      await open(await w.customer(), {}).expect(201);
+    });
+
+    it('takes { value, label } from a product backend, and lets an agent correct it; the customer edits within the token of the request', async () => {
+      const work = await hostField();
+      const service = w.as(w.http.post('/v1/tickets'), w.service(w.serviceKeyA));
+      const ticketId = (await service.send({ body: SECRET_BODY, requester: { email: 'jane.doe@acme.example.com' }, customFields: { workSite: { value: 'prj_9', label: 'Obra Nueva' } } }).expect(201)).body.id as string;
+      expect(await valuesOf(ticketId)).toEqual([{ fieldId: work, key: 'workSite', type: 'SELECT', fill: 'MANUAL', value: 'prj_9', label: 'Obra Nueva' }]);
+      const tooLong = await w.as(w.http.post('/v1/tickets'), w.service(w.serviceKeyA)).send({ body: SECRET_BODY, requester: { email: 'jane.doe@acme.example.com' }, customFields: { workSite: { value: 'prj_9', label: 'l'.repeat(121) } } }).expect(422);
+      expect(customFieldsProblemSchema.parse(tooLong.body).customFieldErrors).toEqual([{ key: 'workSite', reason: 'TOO_LONG' }]);
+
+      const corrected = await editAsAgent(ticketId, w.agent(w.ada), { workSite: { value: 'prj_9', label: 'Obra Nueva (norte)' } }).expect(200);
+      expect(ticketCustomFieldsSchema.parse(corrected.body).customFields).toEqual([{ fieldId: work, key: 'workSite', type: 'SELECT', fill: 'MANUAL', value: 'prj_9', label: 'Obra Nueva (norte)' }]);
+      expect(customFieldsProblemSchema.parse((await editAsAgent(ticketId, w.agent(w.ada), { workSite: 'prj_9' }).expect(422)).body).customFieldErrors).toEqual([{ key: 'workSite', reason: 'TYPE' }]);
+
+      const mine = (await open(await signed(), { customFields: { workSite: 'prj_123' } }).expect(201)).body.id as string;
+      const view = ticketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${mine}`), await signed()).expect(200)).body);
+      if (view.viewer !== 'CONTACT') throw new Error('a customer reads the customer view');
+      expect(view.editableCustomFields).toEqual([{ fieldId: work, key: 'workSite', label: 'Obra', help: null, type: 'SELECT', options, required: true }]);
+      const edited = await editAsCustomer(await signed(), mine, { workSite: 'prj_456' }).expect(200);
+      expect(ticketCustomFieldsSchema.parse(edited.body).customFields).toMatchObject([{ value: 'prj_456', label: 'Edificio Ñuñoa' }]);
+      expect(customFieldsProblemSchema.parse((await editAsCustomer(await w.customer(), mine, { workSite: 'prj_123' }).expect(422)).body).customFieldErrors).toEqual([{ key: 'workSite', reason: 'NOT_AVAILABLE' }]);
+    });
+  });
+
+  // ADR-0118 §8: CONTEXT values are kept only for declared fields, through the channel of their trust, and only agents read them, never editing them.
+  describe('CONTEXT values', () => {
+    const SECRET_CONTEXT = 'Canary build the page sent';
+    const contextFields = async () => {
+      const admin = await world.productAdminOf(w.productA);
+      const build = await addField(admin, { key: 'appBuild', label: 'Build', type: 'TEXT', fill: 'CONTEXT', trust: 'PAGE', visibleToCustomer: false });
+      const plan = await addField(admin, { key: 'plan', label: 'Plan', type: 'SELECT', fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false, options: [{ value: 'pro', label: 'Pro' }, { value: 'free', label: 'Gratis' }] });
+      return { build, plan };
+    };
+
+    it('keeps the widget\'s PAGE context and the token\'s TOKEN context, drops the rest, and shows them to agents only, who cannot edit them', async () => {
+      const { build, plan } = await contextFields();
+      const customer = await w.customer({ tasuke_context: { plan: 'free', appBuild: 'from-the-token' } });
+      const opened = await open(customer, { context: { appBuild: SECRET_CONTEXT, plan: 'pro', ghost: 'x', seats: 3 } }).expect(201);
+      const ticketId = opened.body.id as string;
+
+      const agentView = ticketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body);
+      expect(agentView.customFields).toEqual([
+        { fieldId: build, key: 'appBuild', type: 'TEXT', fill: 'CONTEXT', trust: 'PAGE', value: SECRET_CONTEXT },
+        { fieldId: plan, key: 'plan', type: 'SELECT', fill: 'CONTEXT', trust: 'TOKEN', value: 'free', label: 'Gratis' },
+      ]);
+      const customerView = await w.as(w.http.get(`/v1/tickets/${ticketId}`), customer).expect(200);
+      expect(JSON.stringify(customerView.body)).not.toMatch(new RegExp(`${SECRET_CONTEXT}|${build}|${plan}|"trust"|CONTEXT`));
+
+      expect(customFieldsProblemSchema.parse((await editAsAgent(ticketId, w.agent(w.ada), { appBuild: 'x' }).expect(422)).body).customFieldErrors).toEqual([{ key: 'appBuild', reason: 'NOT_AVAILABLE' }]);
+      expect(customFieldsProblemSchema.parse((await editAsCustomer(customer, ticketId, { plan: 'pro' }).expect(422)).body).customFieldErrors).toEqual([{ key: 'plan', reason: 'NOT_AVAILABLE' }]);
+      expect(JSON.stringify(await w.connection.collection('outbox').find({ 'payload.ticketId': ticketId }).toArray())).not.toContain(SECRET_CONTEXT);
+    });
+
+    it('takes both trusts from a product backend with an API key, and never refuses a ticket for its context', async () => {
+      const { build, plan } = await contextFields();
+      const service = () => w.as(w.http.post('/v1/tickets'), w.service(w.serviceKeyA));
+      const ticketId = (await service().send({ body: SECRET_BODY, requester: { email: 'jane.doe@acme.example.com' }, context: { appBuild: '4.2.1', plan: 'pro' } }).expect(201)).body.id as string;
+      expect(ticketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body).customFields).toEqual([
+        { fieldId: build, key: 'appBuild', type: 'TEXT', fill: 'CONTEXT', trust: 'PAGE', value: '4.2.1' },
+        { fieldId: plan, key: 'plan', type: 'SELECT', fill: 'CONTEXT', trust: 'TOKEN', value: 'pro', label: 'Pro' },
+      ]);
+      const dropped = (await open(await w.customer(), { context: { appBuild: 'x'.repeat(201), plan: 'enterprise', 'not a key': true, empty: null } }).expect(201)).body.id as string;
+      expect(ticketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${dropped}`), w.agent(w.ada)).expect(200)).body).customFields).toEqual([]);
+    });
   });
 });

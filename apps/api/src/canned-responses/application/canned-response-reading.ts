@@ -249,7 +249,14 @@ export class RenderCannedResponse {
     // ADR-0087 §6: the references of the text point at the copies; one to a file that was not copied becomes its text (see renderCannedResponse).
     const text = renderCannedResponse(
       reply.text,
-      { contactFirstName: ticket.contactFirstName, ticketNumber: ticket.ticketNumber, productName: productName.unwrapOr(''), agentDisplayName: agentDisplayName?.unwrapOr('') ?? '' },
+      {
+        contactFirstName: ticket.contactFirstName,
+        ticketNumber: ticket.ticketNumber,
+        productName: productName.unwrapOr(''),
+        agentDisplayName: agentDisplayName?.unwrapOr('') ?? '',
+        // ADR-0118 §13, golden rule 1: the reply to the customer shows only the fields the customer sees; any other one is filled with nothing.
+        customFields: composer === CannedResponseComposer.CUSTOMER_REPLY ? ticket.customFields.customer : ticket.customFields.internal,
+      },
       copies,
     );
     // The notes of an escalation are plain text (ADR-0056), not of the subset: they take the plain text of the reply, never its marks.

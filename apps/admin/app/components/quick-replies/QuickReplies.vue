@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue';
-import type { CannedResponse, CannedResponseScope, ProductAgent, Topic } from '@tasuke/sdk';
+import type { CannedResponse, CannedResponseScope, CustomField, ProductAgent, Topic } from '@tasuke/sdk';
 import type { QuickReplyActions } from '../../composables/useQuickReplies';
 import { problemMessageKey } from '../../utils/problem';
 import { canAddQuickReply, canDeleteQuickReply, QUICK_REPLY_LIMITS, shownQuickReplies } from '../../utils/quick-replies';
@@ -33,6 +33,8 @@ const props = defineProps<{
   history: boolean;
   agents: readonly ProductAgent[];
   actions: QuickReplyActions;
+  /** ADR-0118 §13: the product's custom fields, for the help of the editor. */
+  customFields?: readonly CustomField[] | undefined;
 }>();
 const { t, te } = useI18n();
 const id = useId();
@@ -115,6 +117,7 @@ async function confirmDelete(): Promise<void> {
       :product-name="productName"
       :agent-name="agentName"
       :actions="actions"
+      :custom-fields="customFields"
       @created="(createdId) => (editing = { kind: 'edit', id: createdId })"
       @done="close"
       @cancel="close"

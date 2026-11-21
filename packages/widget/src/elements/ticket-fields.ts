@@ -15,7 +15,10 @@ export interface TicketFieldsHost extends ReactiveControllerHost {
 }
 
 /** The values a change sends: a new value, or `null` to clear one. */
-type Changes = Record<string, string | number | boolean | null>;
+type Changes = Record<string, string | number | boolean | readonly string[] | null>;
+
+/** Two values are the same: equal scalars, or lists with the same options in the same order. */
+const same = (a: unknown, b: unknown): boolean => (Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((item, i) => item === b[i]) : a === b);
 
 /** ADR-0118 §10: no edits while the request is solved or closed; the API also refuses a discarded one (409 `CUSTOM_FIELDS_NOT_EDITABLE`). */
 const isClosed = (ticket: CustomerTicketView): boolean => ticket.statusCategory === 'SOLVED' || ticket.statusCategory === 'CLOSED';
@@ -113,7 +116,7 @@ export class TicketFields implements ReactiveController {
       }
       const checked = checkCustomFieldValue(field, value);
       if (!checked.ok) errors[field.key] = problemKeyOf(field, checked.reason);
-      else if (checked.value !== before) changes[field.key] = checked.value;
+      else if (!same(checked.value, before)) changes[field.key] = checked.value;
     }
     return { changes, errors };
   }
@@ -184,6 +187,8 @@ export class TicketFields implements ReactiveController {
   private shown(field: CustomerEditableCustomField, value: TicketCustomFieldValue | undefined): string {
     if (value === undefined) return this.host.t('ticketFields.empty');
     if (typeof value.value === 'boolean') return this.host.t(value.value ? 'customFields.yes' : 'customFields.no');
+    if (Array.isArray(value.label)) return value.label.join(', ');
+    if (Array.isArray(value.value)) return value.value.join(', ');
     if (field.type === 'SELECT') return value.label ?? field.options.find((option) => option.value === value.value)?.label ?? String(value.value);
     return String(value.value);
   }

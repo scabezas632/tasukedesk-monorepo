@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { AutomationCondition, AutomationConditions, ProductAlias } from '@tasuke/sdk';
+import type { AutomationCondition, AutomationConditions, CustomField, ProductAlias } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import {
   CONDITION_FIELDS,
@@ -10,18 +10,29 @@ import {
   withReferenced,
   type ConditionField,
 } from '../../utils/automation-rule-condition-fields';
+import {
+  conditionCustomFields,
+  customFieldChoiceValue,
+  customFieldIdOfChoice,
+  customFieldOperators,
+  emptyCustomFieldCondition,
+  type CustomFieldCondition,
+} from '../../utils/automation-rule-custom-fields';
 import { aliasName } from '../../utils/report-entry-filters';
 import { agentMark, personMark, priorityMark, statusMark } from '../../utils/select-marks';
 import UiButton from '../ui/UiButton.vue';
+import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
 /**
  * `aliases`: the aliases of the product groups that point at the product (ADR-0116 §14), the only ones an alias condition offers. `aliasesFailed`: their read
- * failed, so an alias the rule names stays as stored, marked as not loaded rather than as gone, and the row says the aliases could not be loaded.
+ * failed, so an alias the rule names stays as stored, marked as not loaded rather than as gone, and the row says the aliases could not be loaded. `customFields`:
+ * the product's custom field catalog (ADR-0118 §13), whose fields a condition may test.
  */
-const props = withDefaults(defineProps<{ modelValue: AutomationConditions; lookup: Lookup; aliases?: readonly ProductAlias[]; aliasesFailed?: boolean }>(), {
+const props = withDefaults(defineProps<{ modelValue: AutomationConditions; lookup: Lookup; aliases?: readonly ProductAlias[]; aliasesFailed?: boolean; customFields?: readonly CustomField[] }>(), {
   aliases: () => [],
   aliasesFailed: false,
+  customFields: () => [],
 });
 const emit = defineEmits<{ 'update:modelValue': [AutomationConditions] }>();
 const { t } = useI18n();
@@ -45,6 +56,9 @@ const remove = (group: 'all' | 'any', index: number): void => {
 };
 
 const setField = (group: 'all' | 'any', index: number, field: string): void => {
+  const customFieldId = customFieldIdOfChoice(field);
+  const customField = customFieldId === undefined ? undefined : props.customFields.find((candidate) => candidate.id === customFieldId);
+  if (customField !== undefined) return replace(group, index, emptyCustomFieldCondition(customField));
   if (!CONDITION_FIELDS.includes(field as ConditionField)) return;
   let next = emptyCondition(field as ConditionField);
   if (next.field === 'OWNER_TEAM') {
@@ -126,6 +140,44 @@ const heldAlias = (): string => t(props.aliasesFailed ? 'config.automations.edit
 const held = (kind: 'status' | 'topic' | 'agent' | 'tag') => (id: string): string => referenceLabel(props.lookup, kind, id, t);
 
 const rowKey = (group: 'all' | 'any', index: number): string => `${group}-${index}`;
+
+/** ADR-0118 §13: the custom fields a condition may test, with any the rule already names (archived since) kept and marked. */
+const heldCustomFieldIds = computed(() => [...props.modelValue.all, ...props.modelValue.any].flatMap((condition) => (condition.field === 'CUSTOM_FIELD' ? [condition.fieldId] : [])));
+const customFieldChoices = computed(() =>
+  conditionCustomFields(props.customFields, heldCustomFieldIds.value).map((field) => ({
+    value: customFieldChoiceValue(field.id),
+    label: field.archived ? t('config.automations.editor.referenceArchived', { name: field.label }) : field.label,
+  })),
+);
+const fieldOptions = (condition: AutomationCondition) => {
+  const fixed = conditionFieldOptions(t, props.aliases.length > 0 || condition.field === 'ALIAS');
+  const custom = withReferenced(customFieldChoices.value, condition.field === 'CUSTOM_FIELD' ? customFieldChoiceValue(condition.fieldId) : undefined, () => t('config.automations.editor.referenceMissing'));
+  return [...fixed, ...custom];
+};
+const fieldValue = (condition: AutomationCondition): string => (condition.field === 'CUSTOM_FIELD' ? customFieldChoiceValue(condition.fieldId) : condition.field);
+const customFieldOf = (condition: CustomFieldCondition): CustomField | undefined => props.customFields.find((field) => field.id === condition.fieldId);
+const customOperatorOptions = (condition: CustomFieldCondition) => {
+  const field = customFieldOf(condition);
+  const operators = field === undefined ? [condition.operator] : customFieldOperators(field.type);
+  return operators.map((operator) => ({ value: operator, label: t(`config.automations.conditions.customOperator.${operator}`) }));
+};
+const customOptionChoices = (condition: CustomFieldCondition) => {
+  const options = (customFieldOf(condition)?.options ?? []).map((option) => ({ value: option.value, label: option.label }));
+  return withReferenced(options, String(condition.value), (value) => value);
+};
+const checkboxOptions = [
+  { value: 'true', label: t('config.automations.conditions.checked') },
+  { value: 'false', label: t('config.automations.conditions.unchecked') },
+];
+/** A number as typed: a text that is not one stays NaN, which the validation of the rule names, never a silent 0. */
+const numberOf = (text: string): number => (text.trim() === '' ? Number.NaN : Number(text));
+const customValueKind = (condition: CustomFieldCondition): 'options' | 'text' | 'checkbox' | 'number' => {
+  const field = customFieldOf(condition);
+  if (field === undefined) return typeof condition.value === 'number' ? 'number' : typeof condition.value === 'boolean' ? 'checkbox' : 'text';
+  if (field.type === 'CHECKBOX') return 'checkbox';
+  if (field.type === 'NUMBER') return 'number';
+  return field.source === 'HOST' ? 'text' : 'options';
+};
 </script>
 
 <template>
@@ -147,12 +199,49 @@ const rowKey = (group: 'all' | 'any', index: number): string => `${group}-${inde
         :data-part="`condition-${group}-${index}`"
       >
         <UiSelect
-          :model-value="condition.field"
+          :model-value="fieldValue(condition)"
           :label="t('config.automations.conditions.fieldLabel')"
-          :options="conditionFieldOptions(t, aliases.length > 0 || condition.field === 'ALIAS')"
+          :options="fieldOptions(condition)"
           @update:model-value="(field) => setField(group, index, field)"
         />
+        <template v-if="condition.field === 'CUSTOM_FIELD'">
+          <UiSelect
+            :model-value="condition.operator"
+            :label="t('config.automations.conditions.operatorLabel')"
+            :options="customOperatorOptions(condition)"
+            @update:model-value="(operator) => replace(group, index, { ...condition, operator: operator as CustomFieldCondition['operator'] })"
+          />
+          <UiSelect
+            v-if="customValueKind(condition) === 'options'"
+            :model-value="String(condition.value)"
+            :label="t('config.automations.conditions.valueLabel')"
+            :options="customOptionChoices(condition)"
+            @update:model-value="(value) => replace(group, index, { ...condition, value })"
+          />
+          <UiSelect
+            v-else-if="customValueKind(condition) === 'checkbox'"
+            :model-value="String(condition.value)"
+            :label="t('config.automations.conditions.valueLabel')"
+            :options="checkboxOptions"
+            @update:model-value="(value) => replace(group, index, { ...condition, value: value === 'true' })"
+          />
+          <UiInput
+            v-else-if="customValueKind(condition) === 'number'"
+            :model-value="Number.isFinite(condition.value) ? String(condition.value) : ''"
+            type="number"
+            :label="t('config.automations.conditions.valueLabel')"
+            @update:model-value="(value) => replace(group, index, { ...condition, value: numberOf(value) })"
+          />
+          <UiInput
+            v-else
+            :model-value="String(condition.value)"
+            :label="t('config.automations.conditions.valueLabel')"
+            :maxlength="100"
+            @update:model-value="(value) => replace(group, index, { ...condition, value })"
+          />
+        </template>
         <UiSelect
+          v-else
           :model-value="condition.operator"
           :label="t('config.automations.conditions.operatorLabel')"
           :options="isTagField(condition.field) ? tagOperatorOptions : operatorOptions"

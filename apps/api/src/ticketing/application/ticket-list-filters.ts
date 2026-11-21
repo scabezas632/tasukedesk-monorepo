@@ -5,7 +5,10 @@ import { isStatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { importedExternalId } from '../domain/ticket.js';
 import { ImportSystem, isTicketPriority, isTicketSource } from '../domain/ticket-vocabulary.js';
-import { InvalidTicketQueryError, TicketListNotAllowedError } from '../domain/ticketing.errors.js';
+import { customFieldFilterClauseOf, customFieldFiltersOf } from '../domain/ticket-custom-field-filter.js';
+import type { CustomFieldFilter, CustomFieldFilterClause } from '../domain/ticket-custom-field-filter.js';
+import { CustomFieldFilterNeedsProductError, InvalidTicketQueryError, TicketListNotAllowedError } from '../domain/ticketing.errors.js';
+import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
 import type { EscalatedTicketsReader } from './ports/escalated-tickets.reader.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { AssigneeFilter, TicketListCriteria, TicketVisibilityScope } from './ports/ticket-list.reader.js';
@@ -85,6 +88,13 @@ export interface TicketListFilterQuery {
   readonly slaAtRisk?: boolean;
   /** ADR-0074 §1: only the tickets in the status that holds this sync role in their product (`PENDING_COMMUNICATION`: «Pendientes de comunicar»). */
   readonly syncRole?: ListSyncRole;
+  /**
+   * ADR-0118 §10, Q9: clauses `<fieldId>:<op>:<value>` on the custom fields of `productId` (required with them): `is` (SELECT, CHECKBOX), `includes` (MULTI_SELECT,
+   * repeated: any of the options), `gte` / `lte` (NUMBER, DATE). Every clause applies; 1 to `MAX_FILTER_VALUES` of them.
+   */
+  readonly customFields?: readonly string[];
+  /** ADR-0118 §10: the field ids whose values each row carries, for the columns of the inbox (1 to `MAX_FILTER_VALUES`). */
+  readonly customFieldColumns?: readonly string[];
 }
 
 /** What the store is asked, without the order, the position or the size of a page. */
@@ -106,6 +116,8 @@ export class TicketListFilters {
     private readonly statuses: StatusDirectory,
     /** ADR-0058 §4: the instant «Vencidos» compares with. */
     private readonly sla: TicketSlaReadout,
+    /** ADR-0118 §10: the product's custom field catalog, to check each clause of a custom field filter against its field's type. Without it, no field is known. */
+    private readonly customFields: Pick<CustomFieldFormDirectory, 'catalogOf'> = { catalogOf: () => Promise.resolve([]) },
   ) {}
 
   /** The scope of an agent's list, or a refusal: a list is for agents (docs/04 "Consultas"); a customer, a service and the system are refused. */
@@ -119,12 +131,18 @@ export class TicketListFilters {
    * The filters as the store takes them, with the scope they apply within; `undefined` when the scope lets nothing through (no role in any product), so nothing is read.
    * Every value is checked (and canonical) before anything is read; a refused one is named, never repeated.
    */
-  async resolve(query: TicketListFilterQuery, granted: { readonly scope: TicketVisibilityScope; readonly agentId: string }): Promise<Result<ResolvedTicketFilters | undefined, InvalidTicketQueryError>> {
+  async resolve(
+    query: TicketListFilterQuery,
+    granted: { readonly scope: TicketVisibilityScope; readonly agentId: string },
+  ): Promise<Result<ResolvedTicketFilters | undefined, InvalidTicketQueryError | CustomFieldFilterNeedsProductError>> {
     const typed = this.filtersOf(query, granted.agentId);
     if (typed.isErr()) return typed;
     const filters = typed.unwrap();
     const status = await this.checkStatus(filters);
     if (status.isErr()) return status;
+    const checked = await this.customFieldFiltersOf(query.customFields, filters.productId);
+    if (checked.isErr()) return checked;
+    const customFields = checked.unwrap();
     if (granted.scope.memberProductIds.length === 0) return Ok(undefined); // no role in any product: nothing to read
 
     const topicIds = await this.topicIdsOf(filters.topicIds, query.topicScope);
@@ -136,8 +154,22 @@ export class TicketListFilters {
       ...(query.breached === true ? { breachedAsOf: this.sla.now() } : {}),
       ...(query.slaAtRisk === true ? { slaAtRiskAsOf: this.sla.now() } : {}),
       ...(statusIds === undefined ? {} : { statusIds }),
+      ...(customFields === undefined ? {} : { customFields }),
       scope,
     });
+  }
+
+  /**
+   * ADR-0118 §10, Q9: the clauses of a custom field filter, checked against the catalog of the product asked for (one read of it): the operator must be one its field's
+   * type takes and the value of that type. A filter needs the product (otherwise there is no catalog to read); the refusals name `customField` and repeat no value.
+   */
+  private async customFieldFiltersOf(asked: readonly string[] | undefined, productId: string | undefined): Promise<Result<readonly CustomFieldFilter[] | undefined, InvalidTicketQueryError | CustomFieldFilterNeedsProductError>> {
+    if (asked === undefined) return Ok(undefined);
+    const clauses = valuesOf<CustomFieldFilterClause>(asked, customFieldFilterClauseOf, (c) => `${c.fieldId}:${c.op}:${c.value}`);
+    if (clauses === undefined) return Err(new InvalidTicketQueryError('customField'));
+    if (productId === undefined) return Err(new CustomFieldFilterNeedsProductError());
+    const filters = customFieldFiltersOf(clauses, await this.customFields.catalogOf(productId));
+    return filters === undefined ? Err(new InvalidTicketQueryError('customField')) : Ok(filters);
   }
 
   /** ADR-0074 §1: the status that holds `role` in each of the products, found by role (golden rule 5); a product without one adds none, so none at all lists nothing. */
@@ -192,6 +224,8 @@ export class TicketListFilters {
     if (query.tagIds !== undefined && tagIds === undefined) return Err(new InvalidTicketQueryError('tagId'));
     const companyTagIds = query.companyTagIds === undefined ? undefined : valuesOf(query.companyTagIds, canonicalUuid);
     if (query.companyTagIds !== undefined && companyTagIds === undefined) return Err(new InvalidTicketQueryError('companyTagId'));
+    const customFieldColumns = query.customFieldColumns === undefined ? undefined : valuesOf(query.customFieldColumns, canonicalUuid);
+    if (query.customFieldColumns !== undefined && customFieldColumns === undefined) return Err(new InvalidTicketQueryError('customFieldColumn'));
 
     return Ok({
       ...(productId === undefined ? {} : { productId }),
@@ -208,6 +242,7 @@ export class TicketListFilters {
       ...(contactId === undefined ? {} : { contactId }),
       ...(tagIds === undefined ? {} : { tagIds }),
       ...(companyTagIds === undefined ? {} : { companyTagIds }),
+      ...(customFieldColumns === undefined ? {} : { customFieldColumns }),
       ...(query.discarded === true ? { discarded: true } : {}),
     });
   }

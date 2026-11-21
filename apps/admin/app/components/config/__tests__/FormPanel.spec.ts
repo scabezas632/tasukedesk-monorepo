@@ -68,8 +68,47 @@ describe('the fields of the «Formulario» page (ADR-0118 §2, §9)', () => {
     expect(submit).toHaveBeenCalledWith({
       kind: 'customField.add',
       productId: 'p',
-      field: { key: 'versionDeLaApp', type: 'SELECT', fill: 'MANUAL', label: 'Versión de la app', help: null, options: [{ label: 'App móvil', value: 'app-movil' }], defaultRule: 'HIDDEN', visibleToCustomer: true, sharedWithIntegrations: false, condition: null },
+      field: { key: 'versionDeLaApp', type: 'SELECT', fill: 'MANUAL', source: 'STATIC', label: 'Versión de la app', help: null, options: [{ label: 'App móvil', value: 'app-movil' }], defaultRule: 'HIDDEN', visibleToCustomer: true, sharedWithIntegrations: false, condition: null },
     });
+    wrapper.unmount();
+  });
+
+  // ADR-0118 §7, §9: a list of site options is said in words and sent with its fill and source.
+  it('says what the customer does with a suggested list of site options, and adds one', async () => {
+    const site = aField({ id: 'f5', key: 'obra', label: 'Obra afectada', type: 'SELECT', fill: 'SUGGESTED', source: 'HOST' });
+    const { wrapper, submit } = make([project, site]);
+    expect(row(wrapper, 'obra').findAll('[data-part="field-sentence"]').map((n) => n.text())).toEqual([copy.sources.HOST.sentence, copy.fills.SUGGESTED.sentence]);
+    await wrapper.get('[data-part="new-field"]').trigger('click');
+    const dialog = dialogOf(wrapper, copy.addTitle);
+    await dialog.get('[data-part="field-label"] input').setValue('Proyecto');
+    await dialog.get('[data-part="field-type"] select').setValue('SELECT');
+    await dialog.get('[data-part="field-fill"] select').setValue('SUGGESTED');
+    await dialog.get('[data-part="field-source"] select').setValue('HOST');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({
+      kind: 'customField.add',
+      productId: 'p',
+      field: { key: 'proyecto', type: 'SELECT', fill: 'SUGGESTED', source: 'HOST', label: 'Proyecto', help: null, options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, condition: null },
+    });
+    wrapper.unmount();
+  });
+
+  // ADR-0118 §9: the context fields are listed apart, in «Contexto», and never take a rule or a place in the form.
+  it('keeps the context fields out of the form table, edits them from «Contexto» and moves the form fields around them', async () => {
+    const plan = aField({ id: 'c1', key: 'plan', label: 'Plan', fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false });
+    const { wrapper, submit } = make([project, plan, platform]);
+    expect(wrapper.findAll('tbody [data-part="field-name"]').map((n) => n.text())).toEqual(['Obra', 'Plataforma']);
+    expect(wrapper.get('[data-part="form-context"] [data-key="plan"]').text()).toContain('Plan');
+    expect(wrapper.get('[data-part="field-count"]').text()).toBe('3 de 20 campos activos');
+    await act(row(wrapper, 'platform'), 'move-up');
+    expect(submit).toHaveBeenCalledWith({ kind: 'customField.reorder', productId: 'p', fieldIds: ['f2', 'f1', 'c1'] });
+    await wrapper.get('[data-part="form-context"] [data-key="plan"] [data-part="edit"]').trigger('click');
+    const dialog = dialogOf(wrapper, 'Editar «Plan»');
+    expect(dialog.get('[data-part="fixed"]').text()).toContain(copy.trusts.TOKEN.name);
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit).toHaveBeenCalledWith({ kind: 'customField.change', productId: 'p', fieldId: 'c1', field: { label: 'Plan', help: null, options: [], defaultRule: 'OPTIONAL', visibleToCustomer: false, sharedWithIntegrations: false, condition: null } });
     wrapper.unmount();
   });
 
@@ -179,6 +218,14 @@ describe('the rules of each topic on the «Formulario» page (ADR-0118 §4-§5, 
     const { wrapper } = makeRules();
     expect(row(wrapper, 'appVersion').get('[data-part="field-condition"]').text()).toBe('Pasa a Obligatorio si «Plataforma» es App móvil.');
     expect(row(wrapper, 'platform').get('[data-part="field-controls"]').text()).toBe('Decide sobre «Versión».');
+    wrapper.unmount();
+  });
+
+  it('says a condition on a MULTI_SELECT with «contiene» (Q8)', () => {
+    const modules = aField({ id: 'm1', key: 'modules', label: 'Módulos', type: 'MULTI_SELECT', options: [{ value: 'planos', label: 'Planos' }] });
+    const sheet = aField({ id: 'm2', key: 'sheet', label: 'Lámina', defaultRule: 'HIDDEN', condition: { fieldId: 'm1', values: ['planos'], raiseTo: 'REQUIRED' } });
+    const { wrapper } = make([modules, sheet]);
+    expect(row(wrapper, 'sheet').get('[data-part="field-condition"]').text()).toBe('Pasa a Obligatorio si «Módulos» contiene Planos.');
     wrapper.unmount();
   });
 

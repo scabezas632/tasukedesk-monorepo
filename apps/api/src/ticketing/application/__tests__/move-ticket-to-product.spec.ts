@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import {
+  aCustomField,
+  FakeCustomFieldFormDirectory,
   FakeOpenEscalationsReader,
   FakeProductExistenceDirectory,
   FakeProductIntakeDirectory,
@@ -104,6 +106,7 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
   let scheduler: InMemoryScheduler;
   let slaTerms: FakeSlaTermsDirectory;
   let groups: InMemoryGroupMembershipDirectory;
+  let customFields: FakeCustomFieldFormDirectory;
   let move: MoveTicketToProduct;
   let originId: string;
   let question: Message; // the opening message: PUBLIC, the customer's, with a file
@@ -137,6 +140,7 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
     scheduler = new InMemoryScheduler(ids);
     slaTerms = new FakeSlaTermsDirectory();
     groups = new InMemoryGroupMembershipDirectory();
+    customFields = new FakeCustomFieldFormDirectory();
     move = new MoveTicketToProduct({
       tickets,
       messages,
@@ -155,6 +159,7 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
       contexts,
       sla: slaKeeper(slaTerms),
       groups,
+      customFields,
     });
 
     const ctx = contexts.create({ actor: customer });
@@ -394,6 +399,51 @@ describe('MoveTicketToProduct (ADR-0095 §1-§5, §8, §9)', () => {
       expect(thread.some((message) => message.writtenByCustomerSince(sentReply.toSnapshot().createdAt))).toBe(true);
       expect((await ticket(ticketId)).toSnapshot().firstResponseAt).toBeNull();
       expect(thread.map((message) => message.deliveryStatus)).toEqual([undefined, undefined, undefined, undefined]);
+    });
+  });
+
+  describe('the custom field values (ADR-0118 §11)', () => {
+    const [PROJECT, SITE, PLAN, LEGACY, TO_PROJECT, TO_SITE, TO_PLAN, TO_LEGACY] = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `00000000-0000-7000-8000-00000000f0${String(n).padStart(2, '0')}`) as [string, string, string, string, string, string, string, string];
+    const VALUES = [
+      { fieldId: PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: 'Canary obra' },
+      { fieldId: SITE, key: 'workSite', type: 'SELECT', fill: 'MANUAL', value: 'prj_456', label: 'Obra Las Condes' },
+      { fieldId: PLAN, key: 'plan', type: 'NUMBER', fill: 'CONTEXT', trust: 'TOKEN', value: 3 },
+      { fieldId: LEGACY, key: 'since', fill: 'MANUAL', value: '2026-11-01' }, // written before phase 3: no type
+    ] as const;
+
+    beforeEach(async () => {
+      customFields.define(FROM_PRODUCT, [
+        aCustomField({ id: PROJECT, key: 'project' }),
+        aCustomField({ id: SITE, key: 'workSite', type: 'SELECT', source: 'HOST' }),
+        aCustomField({ id: PLAN, key: 'plan', type: 'NUMBER', fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false }),
+        aCustomField({ id: LEGACY, key: 'since', type: 'DATE' }),
+      ]);
+      await putOrigin({ customFields: VALUES.map((v) => ({ ...v })) });
+    });
+
+    it('carries the values whose key is an active field of the destination with the same type and fill, under its ids; the rest stay on the origin only', async () => {
+      customFields.define(TO_PRODUCT, [
+        aCustomField({ id: TO_PROJECT, key: 'project', type: 'NUMBER' }), // another type
+        aCustomField({ id: TO_SITE, key: 'workSite', type: 'SELECT', source: 'HOST', defaultRule: 'REQUIRED' }),
+        aCustomField({ id: TO_PLAN, key: 'plan', type: 'NUMBER', fill: 'CONTEXT', trust: 'PAGE', visibleToCustomer: false }), // another trust
+        aCustomField({ id: TO_LEGACY, key: 'since', type: 'DATE' }),
+      ]);
+      const { ticketId } = expectOk(await run());
+      expect((await ticket(ticketId)).customFields).toEqual([
+        { fieldId: TO_SITE, key: 'workSite', type: 'SELECT', fill: 'MANUAL', value: 'prj_456', label: 'Obra Las Condes' },
+        { fieldId: TO_LEGACY, key: 'since', type: 'DATE', fill: 'MANUAL', value: '2026-11-01' },
+      ]);
+      expect((await ticket(originId)).customFields).toEqual(VALUES);
+      expect(JSON.stringify([...tickets.outbox, ...messages.outbox])).not.toContain('Canary obra');
+    });
+
+    it('moves with no value to a destination without a catalog', async () => {
+      expect((await ticket(expectOk(await run()).ticketId)).customFields).toEqual([]);
+    });
+
+    it('carries no value to an archived field of the destination', async () => {
+      customFields.define(TO_PRODUCT, [aCustomField({ id: TO_SITE, key: 'workSite', type: 'SELECT', source: 'HOST', archived: true })]);
+      expect((await ticket(expectOk(await run()).ticketId)).customFields).toEqual([]);
     });
   });
 

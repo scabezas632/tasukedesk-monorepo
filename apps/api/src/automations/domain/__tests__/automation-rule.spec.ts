@@ -191,6 +191,7 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       { type: 'EVENT', event: 'TOPIC_CHANGED' },
       { type: 'EVENT', event: 'SLA_BREACHED' },
       { type: 'EVENT', event: 'ESCALATION_CREATED' },
+      { type: 'EVENT', event: 'CUSTOM_FIELDS_CHANGED' }, // ADR-0118 §13: «Campos modificados»
       { type: 'TIME', after: { amount: 4, unit: 'DAYS' }, status: { category: 'SOLVED', statusId: null } },
       { type: 'TIME', after: { amount: 48, unit: 'HOURS' }, status: { category: 'WAITING_CUSTOMER', statusId: STATUS } },
       { type: 'TIME', after: { amount: 90, unit: 'MINUTES' }, status: null },
@@ -276,6 +277,54 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       ['no alias', { field: 'ALIAS', operator: 'IS', value: null }],
     ])('refuses %s', (_, condition) => {
       expect(refused({ conditions: { all: [condition as AutomationCondition], any: [] } })).toEqual({ field: 'conditions', reason: 'INVALID' });
+    });
+
+    describe('a custom field (ADR-0118 §13)', () => {
+      const FIELD = '00000000-0000-7000-8000-0000000000a9';
+
+      it.each<AutomationCondition>([
+        { field: 'CUSTOM_FIELD', fieldId: FIELD, operator: 'IS', value: 'obra-1' },
+        { field: 'CUSTOM_FIELD', fieldId: FIELD, operator: 'IS_NOT', value: true },
+        { field: 'CUSTOM_FIELD', fieldId: FIELD, operator: 'IS', value: 42.5 },
+        { field: 'CUSTOM_FIELD', fieldId: FIELD, operator: 'CONTAINS', value: 'planos' },
+        { field: 'CUSTOM_FIELD', fieldId: FIELD, operator: 'GT', value: 10 },
+        { field: 'CUSTOM_FIELD', fieldId: FIELD, operator: 'LT', value: -3 },
+      ])('takes %j: whether its field takes it is the catalog\'s, checked when the rule is saved', (condition) => {
+        expect(expectOk(create({ conditions: { all: [condition], any: [] } })).toSnapshot().conditions.all).toEqual([condition]);
+      });
+
+      it('keeps the field id in its canonical form', () => {
+        const condition: AutomationCondition = { field: 'CUSTOM_FIELD', fieldId: FIELD.toUpperCase(), operator: 'IS', value: 'obra-1' };
+        expect(expectOk(create({ conditions: { all: [condition], any: [] } })).toSnapshot().conditions.all).toEqual([{ ...condition, fieldId: FIELD }]);
+      });
+
+      it.each<[string, unknown]>([
+        ['a field by key', { field: 'CUSTOM_FIELD', fieldId: 'projectId', operator: 'IS', value: 'obra-1' }],
+        ['no field', { field: 'CUSTOM_FIELD', operator: 'IS', value: 'obra-1' }],
+        ['an unknown operator', { field: 'CUSTOM_FIELD', fieldId: FIELD, operator: 'STARTS_WITH', value: 'obra' }],
+        ['no value', { field: 'CUSTOM_FIELD', fieldId: FIELD, operator: 'IS', value: null }],
+        ['an empty value', { field: 'CUSTOM_FIELD', fieldId: FIELD, operator: 'IS', value: '' }],
+        ['a value longer than an option', { field: 'CUSTOM_FIELD', fieldId: FIELD, operator: 'IS', value: 'x'.repeat(101) }],
+        ['a number that is not finite', { field: 'CUSTOM_FIELD', fieldId: FIELD, operator: 'IS', value: Number.POSITIVE_INFINITY }],
+        ['a list', { field: 'CUSTOM_FIELD', fieldId: FIELD, operator: 'CONTAINS', value: ['planos'] }],
+        ['contains a number', { field: 'CUSTOM_FIELD', fieldId: FIELD, operator: 'CONTAINS', value: 3 }],
+        ['greater than a text', { field: 'CUSTOM_FIELD', fieldId: FIELD, operator: 'GT', value: '3' }],
+        ['less than a checkbox', { field: 'CUSTOM_FIELD', fieldId: FIELD, operator: 'LT', value: true }],
+        ['a custom field operator on another field', { field: 'PRIORITY', operator: 'GT', value: 'LOW' }],
+      ])('refuses %s', (_, condition) => {
+        expect(refused({ conditions: { all: [condition as AutomationCondition], any: [] } })).toEqual({ field: 'conditions', reason: 'INVALID' });
+      });
+
+      it('answers the custom fields its conditions name, once each', () => {
+        const OTHER = '00000000-0000-7000-8000-0000000000aa';
+        const rule = created({
+          conditions: {
+            all: [{ field: 'CUSTOM_FIELD', fieldId: FIELD, operator: 'IS', value: 'obra-1' }],
+            any: [{ field: 'CUSTOM_FIELD', fieldId: FIELD, operator: 'IS_NOT', value: 'obra-2' }, { field: 'CUSTOM_FIELD', fieldId: OTHER, operator: 'GT', value: 1 }],
+          },
+        });
+        expect(rule.customFieldIds()).toEqual([FIELD, OTHER]);
+      });
     });
 
     it(`refuses more than ${MAX_AUTOMATION_CONDITIONS} conditions in a group`, () => {
@@ -405,6 +454,23 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
     const rule = expectOk(create({ name: SECRET, actions: [{ type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: SECRET } }, { type: 'SEND_CUSTOMER_NOTICE', template: SECRET }] }));
     expect(JSON.stringify(rule.pullEvents())).not.toContain('Jane');
     expect(expectErr(create({ name: SECRET, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: `${SECRET} {{x}}` }] }), InvalidAutomationRuleError).message).not.toContain('Jane');
+  });
+
+  describe('custom field placeholders (ADR-0118 §13)', () => {
+    it('takes `{{ticket.fields.<key>}}` in a customer notice and in a note: which keys the rule may name is its catalog\'s', () => {
+      const rule = created({
+        actions: [
+          { type: 'SEND_CUSTOMER_NOTICE', template: 'Obra {{ticket.fields.project}} de {{ticket.number}}' },
+          { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Plan {{ ticket.fields.plan }}, obra {{ticket.fields.project}}' } },
+          { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Sin campos {{ticket.number}}' } },
+        ],
+      });
+      expect(rule.customFieldPlaceholders()).toEqual({ notices: ['project'], notes: ['plan', 'project'] });
+    });
+
+    it('refuses in a customer notice a placeholder that is no key a field may have', () => {
+      expect(refused({ actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Obra {{ticket.fields.1st}}' }] })).toEqual({ field: 'actions', reason: 'UNKNOWN_FIELD' });
+    });
   });
 
   describe('update', () => {

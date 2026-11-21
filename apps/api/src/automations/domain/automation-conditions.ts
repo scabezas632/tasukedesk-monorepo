@@ -1,7 +1,19 @@
 import type { SlaStanding } from '../../shared/kernel/sla-clock.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
 import { thresholdMinutesOf } from './automation-rule.js';
-import type { AutomationChannel, AutomationCondition, AutomationOrigin, AutomationConditions, AutomationPriority, AutomationSlaClock, AutomationTimeTrigger } from './automation-rule.js';
+import { customFieldConditionFits } from './automation-rule.js';
+import type { AutomationChannel, AutomationCondition, AutomationCustomFieldConditionType, AutomationOrigin, AutomationConditions, AutomationPriority, AutomationSlaClock, AutomationTimeTrigger } from './automation-rule.js';
+
+/**
+ * ADR-0118 §13: one custom field of the ticket's product a condition may test, and the ticket's value for it (`null`: none). Only an active field that may decide
+ * (a SELECT, CHECKBOX, NUMBER or MULTI_SELECT; never a CONTEXT field with trust PAGE) is in the facts, so a condition on any other never holds. Values only
+ * ever compared, never logged (golden rule 7).
+ */
+export interface AutomationCustomFieldFact {
+  readonly fieldId: string;
+  readonly type: AutomationCustomFieldConditionType;
+  readonly value: string | number | boolean | readonly string[] | null;
+}
 
 /**
  * What a rule's conditions look at in a ticket of its product (ADR-0085 §2), as ticketing answers it when the rule runs: ids and closed sets only. The status
@@ -32,11 +44,38 @@ export interface AutomationTicketFacts {
   readonly companyTagIds: readonly string[];
   /** ADR-0116 §8, §14: the alias of a product group the ticket entered through, as the ticket stored it; `null` for a ticket that entered without one. */
   readonly aliasId: string | null;
+  /** ADR-0118 §13: every custom field of the product a condition may test, with the ticket's value. */
+  readonly customFields: readonly AutomationCustomFieldFact[];
 }
 
 const tagsOf = (field: 'TICKET_TAG' | 'COMPANY_TAG', facts: AutomationTicketFacts): readonly string[] => (field === 'TICKET_TAG' ? facts.tagIds : facts.companyTagIds);
 
-function valueOf(condition: Exclude<AutomationCondition, { readonly field: 'TICKET_TAG' | 'COMPANY_TAG' }>, facts: AutomationTicketFacts): unknown {
+type CustomFieldCondition = Extract<AutomationCondition, { readonly field: 'CUSTOM_FIELD' }>;
+
+/**
+ * ADR-0118 §13: a field the facts do not carry (archived, unknown, PAGE) never holds, not even `IS_NOT`; nor an operator or a value its type does not take. A
+ * checkbox without value is unchecked; any other field without value IS nothing and IS_NOT anything. A NUMBER compares as a number, a MULTI_SELECT CONTAINS an
+ * option among its chosen ones.
+ */
+function customFieldHolds(condition: CustomFieldCondition, facts: AutomationTicketFacts): boolean {
+  const fact = facts.customFields.find((field) => field.fieldId === condition.fieldId);
+  if (fact === undefined || !customFieldConditionFits(fact.type, condition.operator, condition.value)) return false;
+  const value = fact.type === 'CHECKBOX' ? (fact.value ?? false) : fact.value;
+  switch (condition.operator) {
+    case 'IS':
+      return value === condition.value;
+    case 'IS_NOT':
+      return value !== condition.value;
+    case 'CONTAINS':
+      return Array.isArray(value) && value.includes(condition.value);
+    case 'GT':
+      return typeof value === 'number' && value > (condition.value as number);
+    case 'LT':
+      return typeof value === 'number' && value < (condition.value as number);
+  }
+}
+
+function valueOf(condition: Exclude<AutomationCondition, { readonly field: 'TICKET_TAG' | 'COMPANY_TAG' | 'CUSTOM_FIELD' }>, facts: AutomationTicketFacts): unknown {
   switch (condition.field) {
     case 'CHANNEL':
       return facts.channel;
@@ -65,6 +104,7 @@ function valueOf(condition: Exclude<AutomationCondition, { readonly field: 'TICK
 
 /** One condition: `IS` the value (`null` is "none"), or `IS_NOT`. A clock the ticket does not have IS no standing at all. A tag condition `IS` "has the tag". */
 export function holds(condition: AutomationCondition, facts: AutomationTicketFacts): boolean {
+  if (condition.field === 'CUSTOM_FIELD') return customFieldHolds(condition, facts);
   const same = condition.field === 'TICKET_TAG' || condition.field === 'COMPANY_TAG' ? tagsOf(condition.field, facts).includes(condition.value) : valueOf(condition, facts) === condition.value;
   return condition.operator === 'IS' ? same : !same;
 }

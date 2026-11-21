@@ -69,6 +69,19 @@ describe('the ticket list', () => {
     expect(api.calls).toHaveLength(0);
   });
 
+  // ADR-0118 §10: the clauses by custom field value and the columns reach the API as they are; which operator a field takes is the API's to say.
+  it('passes the custom field clauses and columns to the API, and refuses a malformed clause', async () => {
+    const clauses = `customField=${TICKET}%3Ais%3Aweb&customField=${TICKET}%3Agte%3A10&customFieldColumn=${CONTACT}`;
+    api.stub('GET', `/v1/tickets?productId=${PRODUCT}&${clauses}&limit=30`, { status: 200, body: { items: [], nextCursor: null } });
+    expect((await send(jar, `/api/tickets?productId=${PRODUCT}&${clauses}&limit=30`)).status).toBe(200);
+    expect(callTo('GET', `/v1/tickets?productId=${PRODUCT}&${clauses}&limit=30`)).toBeDefined();
+    api.clearCalls();
+    expect((await send(jar, `/api/tickets?productId=${PRODUCT}&customField=platform%3Ais%3Aweb`)).status).toBe(422);
+    expect((await send(jar, `/api/tickets?productId=${PRODUCT}&customField=${TICKET}%3Acontains%3Aweb`)).status).toBe(422);
+    expect((await send(jar, `/api/tickets/status-counts?productId=${PRODUCT}&customFieldColumn=${CONTACT}`)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   // ADR-0058 §4: «Vencidos» reaches the API as it is; the order of the page stays the API's (triage: priority, then the SLA due first).
   it('passes the breached filter to the API, and refuses any other value of it', async () => {
     api.stub('GET', `/v1/tickets?productId=${PRODUCT}&sort=triage&breached=true&limit=30`, { status: 200, body: { items: [], nextCursor: null } });

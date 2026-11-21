@@ -3,8 +3,9 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid, isCanonicalUuid } from '../../shared/kernel/uuid.js';
-import { CustomFieldFill, MAX_ACTIVE_CUSTOM_FIELDS } from '../domain/custom-field-catalog.js';
-import type { CustomFieldCondition, CustomFieldDefinitionSnapshot, CustomFieldOption, CustomFieldRule, CustomFieldType } from '../domain/custom-field-catalog.js';
+import { CustomFieldFill, CustomFieldSource, MAX_ACTIVE_CUSTOM_FIELDS } from '../domain/custom-field-catalog.js';
+import type { CustomFieldCondition, CustomFieldDefinitionSnapshot, CustomFieldRule, CustomFieldType } from '../domain/custom-field-catalog.js';
+import type { HostOption } from '../domain/custom-field-form.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
 import { CustomerFormAliasNotAvailableError, CustomerFormNotAllowedError, CustomerFormRequiresAliasError } from '../domain/custom-field.errors.js';
 import { ProductNotFoundError } from '../domain/product.errors.js';
@@ -66,6 +67,11 @@ export interface GetCustomerFormQuery {
   readonly actor: ActorRef;
   /** The caller's text (a query): the alias a group's customer chose (ADR-0116 §9). Required by a group's widget, refused by a product's. */
   readonly aliasId?: string | undefined;
+  /**
+   * ADR-0118 §7: the options the verified token of THIS request signed for its HOST fields, by key (flat, also for a group: Q3). Data, never authorization (golden
+   * rule 9): it only fills the options of HOST fields the product declares. Absent: the token brought none.
+   */
+  readonly hostOptions?: Readonly<Record<string, readonly HostOption[]>> | undefined;
 }
 
 export type GetCustomerFormError = CustomerFormNotAllowedError | CustomerFormRequiresAliasError | CustomerFormAliasNotAvailableError;
@@ -83,7 +89,12 @@ export interface CustomerFormFieldView {
   readonly label: string;
   readonly help: string | null;
   readonly type: CustomFieldType;
-  readonly options: readonly CustomFieldOption[];
+  /** `MANUAL` or `SUGGESTED` (§7: the page may preload a SUGGESTED one); a CONTEXT field never reaches the customer. */
+  readonly fill: typeof CustomFieldFill.MANUAL | typeof CustomFieldFill.SUGGESTED;
+  /** `HOST` when the options are the token's (§7). */
+  readonly source: CustomFieldSource;
+  /** A STATIC SELECT's options, or a HOST one's from the token of the request. */
+  readonly options: readonly HostOption[];
   readonly defaultRule: CustomFieldRule;
   readonly visibleToCustomer: boolean;
   readonly condition: CustomFieldCondition | null;
@@ -101,8 +112,9 @@ export interface CustomerFormView {
 }
 
 /**
- * `GET /v1/me/form` (ADR-0118 §4-§5, §10): everything the widget needs to evaluate the form of a new ticket locally with the same resolver as the API: the ACTIVE MANUAL
- * fields of the product of the customer's token in form order, and every ACTIVE topic with where it hangs and the rules it fixes for those fields. Nothing archived, and
+ * `GET /v1/me/form` (ADR-0118 §4-§5, §7, §10): everything the widget needs to evaluate the form of a new ticket locally with the same resolver as the API: the ACTIVE
+ * MANUAL and SUGGESTED fields of the product of the customer's token in form order (a HOST one with the options the token of this request signed for its key, and
+ * left out when it signed none: §7; never a CONTEXT field: §8), and every ACTIVE topic with where it hangs and the rules it fixes for those fields. Nothing archived, and
  * nothing the customer does not need (whether a field is shared with integrations). A group's widget (ADR-0116) names the alias the customer chose: the form is that of
  * the alias's product, with only the topics under the alias's level-1 topic, and the product is never named, as in `GET /v1/me/aliases`.
  */
@@ -119,9 +131,8 @@ export class GetCustomerForm {
     if (source.isErr()) return source;
     const { productId, aliasTopicId } = source.unwrap();
     const [catalog, tree] = await Promise.all([this.catalogs.findByProduct(productId), this.trees.findByProduct(productId)]);
-    const active = catalog.isSome() ? catalog.unwrap().fields().filter((f) => !f.archived && f.fill === CustomFieldFill.MANUAL) : [];
-    const ids = new Set(active.map((f) => f.id));
-    const fields = active.map(({ id, key, label, help, type, options, defaultRule, visibleToCustomer, condition }) => ({ id, key, label, help, type, options, defaultRule, visibleToCustomer, condition }));
+    const fields = (catalog.isSome() ? catalog.unwrap().fields() : []).flatMap((f) => customerFormFieldOf(f, query.hostOptions ?? {}));
+    const ids = new Set(fields.map((f) => f.id));
     const topics = tree.isSome()
       ? topicsUnder(tree.unwrap(), aliasTopicId)
           .filter((t) => !t.archived)
@@ -149,6 +160,15 @@ export class GetCustomerForm {
     const offered = product.isSome() && product.unwrap().active && tree.isSome() && tree.unwrap().isActive(alias.topicId) && tree.unwrap().depthOf(alias.topicId) === 1;
     return offered ? Ok({ productId: alias.productId, aliasTopicId: alias.topicId }) : Err(new CustomerFormAliasNotAvailableError());
   }
+}
+
+/** A field as the customer's form shows it, or nothing: archived, CONTEXT, or HOST without options in the token (§7: not shown, not required). */
+function customerFormFieldOf(field: CustomFieldDefinitionSnapshot, hostOptions: Readonly<Record<string, readonly HostOption[]>>): CustomerFormFieldView[] {
+  if (field.archived || field.fill === CustomFieldFill.CONTEXT) return [];
+  const options = field.source === CustomFieldSource.HOST ? (Object.hasOwn(hostOptions, field.key) ? (hostOptions[field.key] ?? []) : []) : field.options;
+  if (field.source === CustomFieldSource.HOST && options.length === 0) return [];
+  const { id, key, label, help, type, fill, source, defaultRule, visibleToCustomer, condition } = field;
+  return [{ id, key, label, help, type, fill, source, options: options.map((o) => ({ value: o.value, label: o.label })), defaultRule, visibleToCustomer, condition }];
 }
 
 /** Every topic of the tree, or only `rootId` and the topics under it. */

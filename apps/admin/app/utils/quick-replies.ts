@@ -1,4 +1,5 @@
-import type { CannedResponse, CannedResponseAttachment, CannedResponseHistoryEntry, CannedResponseScope, CannedResponseUsage, ProductAgent, Team } from '@tasuke/sdk';
+import { AUTOMATION_CUSTOM_FIELD_PLACEHOLDER_PREFIX, automationCustomFieldPlaceholderOf } from '@tasuke/sdk';
+import type { CannedResponse, CannedResponseAttachment, CannedResponseHistoryEntry, CannedResponseScope, CannedResponseUsage, CustomField, ProductAgent, Team } from '@tasuke/sdk';
 import { MAX_FILE_BYTES, MAX_FILES, MAX_OUTBOUND_MESSAGE_BYTES } from './attachments';
 import { teamRows } from './product-config';
 import type { ScreenState } from './product-config';
@@ -14,6 +15,31 @@ import { fillTemplateAsText, templateTooLong, unknownTemplateFields } from './te
 /** ADR-0080 §4: the fields a quick reply may hold. Never the contact's address, phone or full name, the ticket's subject, a message nor the team. */
 export const QUICK_REPLY_FIELDS = ['contact.firstName', 'ticket.number', 'product.name', 'agent.displayName'] as const;
 export type QuickReplyField = (typeof QUICK_REPLY_FIELDS)[number];
+
+/** ADR-0118 §2: a key a custom field may have (an ASCII letter, then letters, digits or `_`, up to 40 characters). */
+const CUSTOM_FIELD_KEY = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
+
+/**
+ * ADR-0118 §13: whether a field of the text is `ticket.fields.<key>` of a key a custom field may have. A quick reply is checked by the syntax only, as the API does: a key
+ * no field of the ticket's product has, or a field without value, is filled with nothing when the reply is inserted.
+ */
+const isCustomFieldPlaceholder = (name: string): boolean => name.startsWith(AUTOMATION_CUSTOM_FIELD_PLACEHOLDER_PREFIX) && CUSTOM_FIELD_KEY.test(name.slice(AUTOMATION_CUSTOM_FIELD_PLACEHOLDER_PREFIX.length));
+
+/** One custom field of the product in the help of the editor: how it is written, its label, and whether a reply to the customer fills it. */
+export interface QuickReplyCustomFieldHelp {
+  readonly token: string;
+  readonly label: string;
+  readonly customer: boolean;
+}
+
+/**
+ * ADR-0118 §13: the custom fields of the product a quick reply may name, in catalog order: every active one but a CONTEXT one the page reports, which a note never shows.
+ * A reply to the customer fills only the ones the customer sees (golden rule 1); the others are left empty there.
+ */
+export const quickReplyCustomFieldHelp = (fields: readonly CustomField[]): QuickReplyCustomFieldHelp[] =>
+  fields
+    .filter((field) => !field.archived && (field.fill !== 'CONTEXT' || field.trust === 'TOKEN'))
+    .map((field) => ({ token: `{{${automationCustomFieldPlaceholderOf(field.key)}}}`, label: field.label, customer: field.fill !== 'CONTEXT' && field.visibleToCustomer }));
 
 /** ADR-0087 A3: characters of the stored markdown, the API's limit. */
 export const MAX_QUICK_REPLY_TEXT = 10_000;
@@ -79,7 +105,7 @@ export function quickReplyValues(form: QuickReplyForm, options: { readonly hasFi
   else if (characters(shortcut) > MAX_QUICK_REPLY_SHORTCUT) errors.shortcut = { key: 'config.quickReplies.errors.shortcutTooLong', params: { max: MAX_QUICK_REPLY_SHORTCUT } };
   if (form.topicIds.length > MAX_QUICK_REPLY_TOPICS) errors.topicIds = { key: 'config.quickReplies.errors.topicsTooMany', params: { max: MAX_QUICK_REPLY_TOPICS } };
   const text = clean(form.text);
-  const unknown = unknownTemplateFields(text, QUICK_REPLY_FIELDS);
+  const unknown = unknownTemplateFields(text, QUICK_REPLY_FIELDS).filter((name) => !isCustomFieldPlaceholder(name));
   if (unknown.length > 0) errors.text = { key: 'config.quickReplies.errors.textUnknown', params: { fields: unknown.join(', ') } };
   else if (templateTooLong(text, MAX_QUICK_REPLY_TEXT)) errors.text = { key: 'config.quickReplies.errors.textTooLong', params: { max: MAX_QUICK_REPLY_TEXT } };
   else if (text === '' && !options.hasFiles) errors.text = { key: 'config.quickReplies.errors.textRequired' };

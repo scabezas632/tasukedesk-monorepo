@@ -427,3 +427,70 @@ describe('the tag filters', () => {
     expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', companyTagIds: [OLD] });
   });
 });
+
+// ADR-0118 §10, Q9: a field of the product, then its value by type; each clause a chip; and the columns of chosen fields, which are not filters.
+describe('the custom field filter and columns', () => {
+  const PLATFORM = '3d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a01';
+  const URGENT = '3d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a02';
+  const MODULES = '3d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a03';
+  const SEATS = '3d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a04';
+  const NOTES = '3d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a05';
+  const field = (id: string, label: string, type: string, options: Array<{ value: string; label: string }> = []) =>
+    ({ id, key: label.toLowerCase(), label, type, options, archived: false, fill: 'MANUAL', source: 'STATIC', trust: null, help: null, condition: null, defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false });
+  const customFields = [
+    field(PLATFORM, 'Plataforma', 'SELECT', [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }]),
+    field(URGENT, 'Urgente', 'CHECKBOX'),
+    field(MODULES, 'Módulos', 'MULTI_SELECT', [{ value: 'billing', label: 'Facturación' }, { value: 'stock', label: 'Inventario' }]),
+    field(SEATS, 'Puestos', 'NUMBER'),
+    field(NOTES, 'Notas', 'TEXT'),
+  ];
+
+  it('offers every field but a TEXT one, and sets «is» on a SELECT and a CHECKBOX', async () => {
+    const wrapper = make({ customFields });
+    expect(wrapper.findAll('#filter-field option').map((option) => option.text())).toEqual(['Campo', 'Plataforma', 'Urgente', 'Módulos', 'Puestos']);
+    await wrapper.get('#filter-field').setValue(PLATFORM);
+    await wrapper.get('#filter-field-value').setValue('app');
+    expect(lastUpdate(wrapper).customFields).toEqual([{ fieldId: PLATFORM, op: 'is', value: 'app' }]);
+    await wrapper.get('#filter-field').setValue(URGENT);
+    expect(wrapper.findAll('#filter-field-value option').map((option) => option.text())).toEqual(['Cualquiera', 'Sí', 'No']);
+  });
+
+  it('sets «includes» for each option of a MULTI_SELECT, and a range on a NUMBER keeping the other bound', async () => {
+    const wrapper = make({ customFields });
+    await wrapper.get('#filter-field').setValue(MODULES);
+    await pick(wrapper, 'field-options', 'Facturación');
+    expect(lastUpdate(wrapper).customFields).toEqual([{ fieldId: MODULES, op: 'includes', value: 'billing' }]);
+
+    const ranged = make({ customFields, filters: { sort: 'triage', customFields: [{ fieldId: SEATS, op: 'gte', value: '10' }] } });
+    expect((ranged.get('#filter-field').element as HTMLSelectElement).value).toBe(SEATS); // what is on can be changed
+    await ranged.get('#filter-field-to').setValue('20');
+    expect(lastUpdate(ranged).customFields).toEqual([{ fieldId: SEATS, op: 'gte', value: '10' }, { fieldId: SEATS, op: 'lte', value: '20' }]);
+    await ranged.get('#filter-field-from').setValue('');
+    expect(lastUpdate(ranged)).not.toHaveProperty('customFields'); // no bound left: the field's filter is off
+  });
+
+  it('shows each clause as a chip in words, which takes that clause alone off; clearing keeps the columns', async () => {
+    const filters = { sort: 'triage' as const, customFields: [{ fieldId: PLATFORM, op: 'is' as const, value: 'app' }, { fieldId: SEATS, op: 'gte' as const, value: '10' }], columns: [NOTES] };
+    const wrapper = make({ customFields, filters });
+    const chips = wrapper.findAll('[data-part="chip"]');
+    expect(chips.map((chip) => chip.text())).toEqual(expect.arrayContaining(['Plataforma: App móvil', 'Puestos: desde 10']));
+    await chips.find((chip) => chip.text().startsWith('Plataforma'))!.get('button').trigger('click');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', customFields: [{ fieldId: SEATS, op: 'gte', value: '10' }], columns: [NOTES] });
+    await wrapper.get('[data-part="clear"]').trigger('click');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', columns: [NOTES] });
+  });
+
+  it('chooses the columns among every field, without a chip', async () => {
+    const wrapper = make({ customFields });
+    expect(await openFilter(wrapper, 'columns')).toEqual(['Plataforma', 'Urgente', 'Módulos', 'Puestos', 'Notas']);
+    await pick(wrapper, 'columns', 'Notas');
+    expect(lastUpdate(wrapper).columns).toEqual([NOTES]);
+    expect(make({ customFields, filters: { sort: 'triage', columns: [NOTES] } }).findAll('[data-part="chip"]')).toHaveLength(0);
+  });
+
+  it('offers neither without custom fields', () => {
+    const wrapper = make();
+    expect(wrapper.find('#filter-field').exists()).toBe(false);
+    expect(wrapper.find('#filter-columns').exists()).toBe(false);
+  });
+});

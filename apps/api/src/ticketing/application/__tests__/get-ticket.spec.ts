@@ -22,6 +22,7 @@ import { AddCustomerMessage } from '../add-customer-message.js';
 import { AddInternalNote } from '../add-internal-note.js';
 import { GetTicket } from '../get-ticket.js';
 import type { ReplySettingsDirectory } from '../ports/reply-settings.directory.js';
+import type { TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
 import { TicketSlaReadout } from '../ticket-sla-readout.js';
 import { startClocksOf } from '../../../../test/support/sla-clocks.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
@@ -173,11 +174,11 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
         aCustomField({ id: HIDDEN, key: 'hidden', defaultRule: 'HIDDEN' }),
         aCustomField({ id: ARCHIVED, key: 'archived', archived: true }),
       ]);
-      const customFields = [
-        { fieldId: PROJECT, key: 'project', value: 'Las Condes' },
-        { fieldId: INTERNAL, key: 'internal', value: 'Agents only' },
-        { fieldId: HIDDEN, key: 'hidden', value: 'Not for this topic' },
-        { fieldId: ARCHIVED, key: 'archived', value: true },
+      const customFields: TicketCustomFieldValue[] = [
+        { fieldId: PROJECT, key: 'project', fill: 'MANUAL', value: 'Las Condes' },
+        { fieldId: INTERNAL, key: 'internal', fill: 'MANUAL', value: 'Agents only' },
+        { fieldId: HIDDEN, key: 'hidden', fill: 'MANUAL', value: 'Not for this topic' },
+        { fieldId: ARCHIVED, key: 'archived', fill: 'MANUAL', value: true },
       ];
       const stored = (await tickets.findById(ticketId)).unwrap();
       expectOk(await tickets.save(Ticket.fromSnapshot({ ...stored.toSnapshot(), customFields })));
@@ -208,11 +209,11 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
         aCustomField({ id: ARCHIVED, key: 'archived', archived: true }),
       ]);
       const stored = (await tickets.findById(ticketId)).unwrap();
-      expectOk(await tickets.save(Ticket.fromSnapshot({ ...stored.toSnapshot(), customFields: [{ fieldId: PROJECT, key: 'project', value: 'Las Condes' }] })));
+      expectOk(await tickets.save(Ticket.fromSnapshot({ ...stored.toSnapshot(), customFields: [{ fieldId: PROJECT, key: 'project', fill: 'MANUAL', value: 'Las Condes' }] })));
       const withForms = new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, forms);
       const mine = expectOk(await withForms.execute({ actor: customer(), ticketId }));
       expect(mine).toMatchObject({
-        customFields: [{ fieldId: PROJECT, key: 'project', value: 'Las Condes' }],
+        customFields: [{ fieldId: PROJECT, key: 'project', fill: 'MANUAL', value: 'Las Condes' }],
         editableCustomFields: [
           { fieldId: PROJECT, key: 'project', label: 'Obra', help: 'La obra afectada', type: 'TEXT', options: [], required: false },
           { fieldId: PLATFORM, key: 'platform', label: 'Plataforma', help: null, type: 'SELECT', options, required: false },

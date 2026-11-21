@@ -12,7 +12,7 @@ import type { MessageRepository } from '../domain/message.repository.js';
 import type { SystemContext } from '../domain/system-context.js';
 import { customerEditableCustomFields, customerVisibleCustomFields, customFieldValuesAfter } from '../domain/ticket-custom-fields.js';
 import type { CustomerEditableCustomField, TicketCustomFieldValue } from '../domain/ticket-custom-fields.js';
-import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
+import type { CustomFieldFormDirectory, HostFieldOption } from './ports/custom-field-form.directory.js';
 import { customerSubjectOf, importedSourceOf } from '../domain/ticket.js';
 import type { ImportedSource, Ticket, TicketSnapshot } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
@@ -64,6 +64,11 @@ export interface TicketLinkView {
 export interface GetTicketQuery {
   readonly actor: ActorRef;
   readonly ticketId: string;
+  /**
+   * ADR-0118 §7, a customer's read only: the options the verified token of THIS request signed for HOST fields, by key, so the fields they may edit carry them. Absent:
+   * the token brought none, and a HOST field is neither editable nor read by the customer. Data, never authorization (golden rule 9).
+   */
+  readonly hostOptions?: Readonly<Record<string, readonly HostFieldOption[]>>;
 }
 
 /**
@@ -252,7 +257,7 @@ export class GetTicket {
     const viewer = await this.readerOf(await withGroupMembers(this.groups, query.actor), ticket);
     if (viewer.isNone()) return Err(new TicketNotFoundError());
     if (viewer.unwrap() === 'CONTACT') {
-      const view = await this.customerView(ticket);
+      const view = await this.customerView(ticket, query.hostOptions ?? {});
       return view === undefined ? Err(new TicketNotFoundError()) : Ok(view);
     }
     const view = await this.agentView(ticket, query.actor);
@@ -273,7 +278,7 @@ export class GetTicket {
   }
 
   /** `undefined` for a ticket without the category of a status (in triage): the policy never shows one to a customer, and if it did, it is "not found" (ADR-0043). */
-  private async customerView(ticket: Ticket): Promise<CustomerTicketView | undefined> {
+  private async customerView(ticket: Ticket, hostOptions: Readonly<Record<string, readonly HostFieldOption[]>>): Promise<CustomerTicketView | undefined> {
     const [thread, category] = await Promise.all([this.messages.findCustomerVisibleByTicket(ticket.id), categoryOfTicket(this.statuses, ticket)]);
     const snapshot = ticket.toSnapshot();
     const place = snapshot.state.type === 'DISCARDED' ? (snapshot.state.previous ?? undefined) : snapshot.state.type === 'PRODUCT' ? { statusId: snapshot.state.statusId, statusCategory: category } : undefined;
@@ -290,7 +295,7 @@ export class GetTicket {
       subject: customerSubjectOf(snapshot),
       statusCategory,
       ...(statusCategory === StatusCategory.SOLVED && snapshot.solvedAt !== null ? { solvedAt: snapshot.solvedAt } : {}),
-      ...(await this.customerFieldsOf(snapshot.productId, snapshot.topicId, snapshot.customFields)),
+      ...(await this.customerFieldsOf(snapshot.productId, snapshot.topicId, snapshot.customFields, hostOptions)),
       messages: thread.map((message) => {
         const { id, author, createdAt, body, bodyFormat } = message.toSnapshot();
         // ADR-0087 §8: `body` is the plain text (a markdown reply's derived one) for a client that does not draw markdown; a markdown reply also carries its
@@ -316,9 +321,10 @@ export class GetTicket {
     productId: string,
     topicId: string | null,
     values: readonly TicketCustomFieldValue[],
+    hostOptions: Readonly<Record<string, readonly HostFieldOption[]>>,
   ): Promise<{ customFields: TicketCustomFieldValue[]; editableCustomFields: CustomerEditableCustomField[] }> {
     if (this.forms === undefined) return { customFields: [], editableCustomFields: [] };
-    const form = await this.forms.formOf({ productId, topicId, values: customFieldValuesAfter(values, {}) });
+    const form = await this.forms.formOf({ productId, topicId, values: customFieldValuesAfter(values, {}), hostOptions });
     return { customFields: customerVisibleCustomFields(values, form), editableCustomFields: customerEditableCustomFields(form) };
   }
 

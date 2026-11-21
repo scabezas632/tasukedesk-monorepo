@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryCustomFieldCatalogRepository } from '../../../../test/in-memory/in-memory-custom-field-catalog.repository.js';
 import { InMemoryProductGroupRepository } from '../../../../test/in-memory/in-memory-product-group.repository.js';
 import { InMemoryProductReader } from '../../../../test/in-memory/in-memory-product.reader.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
@@ -13,6 +14,8 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { Err } from '../../../shared/kernel/result.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { CustomFieldCatalog } from '../../domain/custom-field-catalog.js';
+import type { CustomFieldDefinitionSnapshot } from '../../domain/custom-field-catalog.js';
 import { CustomerIssuerTakenError } from '../../domain/product.errors.js';
 import { ProductGroup } from '../../domain/product-group.js';
 import { Product } from '../../domain/product.js';
@@ -36,6 +39,7 @@ describe('ProductsAutomationDirectory', () => {
   let products: InMemoryProductRepository;
   let tags: InMemoryTagCatalogRepository;
   let groups: InMemoryProductGroupRepository;
+  let customFields: InMemoryCustomFieldCatalogRepository;
   let directory: ProductsAutomationDirectory;
 
   beforeEach(() => {
@@ -45,7 +49,43 @@ describe('ProductsAutomationDirectory', () => {
     products = new InMemoryProductRepository();
     tags = new InMemoryTagCatalogRepository();
     groups = new InMemoryProductGroupRepository();
-    directory = new ProductsAutomationDirectory(topics, catalogs, teams, products, new InMemoryProductReader(products), tags, groups);
+    customFields = new InMemoryCustomFieldCatalogRepository();
+    directory = new ProductsAutomationDirectory(topics, catalogs, teams, products, new InMemoryProductReader(products), tags, groups, customFields);
+  });
+
+  it('answers every custom field of the product, archived ones too, as a rule names it (ADR-0118 §13), and none for another product or a value that is not an id', async () => {
+    const definition = (id: string, key: string, override: Partial<CustomFieldDefinitionSnapshot>): CustomFieldDefinitionSnapshot => ({
+      id,
+      key,
+      label: 'Label an admin wrote',
+      help: null,
+      type: 'TEXT',
+      fill: 'MANUAL',
+      source: 'STATIC',
+      trust: null,
+      options: [],
+      defaultRule: 'OPTIONAL',
+      visibleToCustomer: true,
+      sharedWithIntegrations: false,
+      archived: false,
+      condition: null,
+      ...override,
+    });
+    const fields = [
+      definition('00000000-0000-7000-8000-00000000f001', 'project', { type: 'SELECT', options: [{ value: 'obra-1', label: 'Obra Las Condes' }], archived: true }),
+      definition('00000000-0000-7000-8000-00000000f002', 'workSite', { type: 'SELECT', source: 'HOST', fill: 'SUGGESTED', visibleToCustomer: false }),
+      definition('00000000-0000-7000-8000-00000000f003', 'plan', { type: 'NUMBER', fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false }),
+      definition('00000000-0000-7000-8000-00000000f004', 'modules', { type: 'MULTI_SELECT', options: [{ value: 'planos', label: 'Planos' }] }),
+    ];
+    expectOk(await customFields.save(CustomFieldCatalog.fromSnapshot({ id: PRODUCT, version: 0, fields })));
+    expect(await directory.customFieldsOf(PRODUCT.toUpperCase())).toEqual([
+      { fieldId: '00000000-0000-7000-8000-00000000f001', key: 'project', type: 'SELECT', fill: 'MANUAL', trust: null, visibleToCustomer: true, archived: true, optionValues: ['obra-1'] },
+      { fieldId: '00000000-0000-7000-8000-00000000f002', key: 'workSite', type: 'SELECT', fill: 'SUGGESTED', trust: null, visibleToCustomer: false, archived: false, optionValues: null },
+      { fieldId: '00000000-0000-7000-8000-00000000f003', key: 'plan', type: 'NUMBER', fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false, archived: false, optionValues: null },
+      { fieldId: '00000000-0000-7000-8000-00000000f004', key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', trust: null, visibleToCustomer: true, archived: false, optionValues: ['planos'] },
+    ]);
+    expect(await directory.customFieldsOf(OTHER_PRODUCT)).toEqual([]);
+    expect(await directory.customFieldsOf('not-an-id')).toEqual([]);
   });
 
   it('lists every product of the organization, page after page (ADR-0085 §9: the post-rollout step reconciles each one)', async () => {

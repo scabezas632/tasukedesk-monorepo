@@ -49,6 +49,7 @@ describe('AutomationTimeRulesRearmHandler (ADR-0085 §4: the changes of a ticket
     'ticketing.reply-delivered',
     'ticketing.customer-message-added',
     'ticketing.ticket-tags-changed', // ADR-0091 §5
+    'ticketing.ticket-custom-fields-changed', // ADR-0118 §13: a custom field condition may stop holding
   ])('re-arms the rules of the ticket on %s, whoever made the change: a rule\'s change too', async (type) => {
     expect(await handled(envelope(type, { ticketId: TICKET.toUpperCase(), productId: PRODUCT }, { type: 'AUTOMATION', id: RULE }))).toEqual([{ ticketId: TICKET }]);
   });

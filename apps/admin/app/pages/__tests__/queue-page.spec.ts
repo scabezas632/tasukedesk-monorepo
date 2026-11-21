@@ -43,6 +43,8 @@ let currentView: ReturnType<typeof ref<string>>;
 let replace: ReturnType<typeof vi.fn>;
 let listQueries: unknown[];
 let head: { title: () => string | undefined } | undefined;
+/** ADR-0118 §10: what the custom field catalog of the product answers (`null`: none read). */
+let fieldCatalog: ReturnType<typeof ref<unknown>>;
 
 beforeEach(() => {
   route = reactive({ params: { view: 'inbox' }, query: {}, path: '/inbox' });
@@ -52,6 +54,7 @@ beforeEach(() => {
   replace = vi.fn(() => Promise.resolve());
   listQueries = [];
   head = undefined;
+  fieldCatalog = ref(null);
   workspace = { products: { status: ref('success'), error: ref(undefined), refresh: vi.fn() }, productList: ref([{ id: 'p', name: 'Producto Uno', prefix: 'UNO', active: true }]), productId: ref<string | undefined>('p') };
   directoryState = { error: ref(undefined), refresh: vi.fn(), ready: ref(true) };
   const api = vi.fn((url: string, options?: { query?: unknown }) => {
@@ -75,6 +78,8 @@ beforeEach(() => {
     usePolling: () => undefined,
     useTicketCache: () => ({ prefetch: vi.fn() }),
     useWorkspace: () => ({ ...workspace, view: currentView, agent: ref(undefined) }),
+    // ADR-0118 §10: the custom field catalog of the product (none here), read through `useCustomFieldCatalog`.
+    useAsyncData: () => ({ data: fieldCatalog, status: ref('success'), error: ref(undefined), refresh: vi.fn() }),
     useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: directoryState.ready, error: directoryState.error, refresh: directoryState.refresh }),
   });
 });
@@ -302,3 +307,35 @@ describe('the discarded list with «Vencidos» in the address', () => {
   });
 });
 
+
+// ADR-0118 §10: the clauses by custom field value and the columns of the address reach the list once the product's catalog is read; a field it lacks is left out of both.
+describe('the custom field filter and columns of the queue page', () => {
+  const PLATFORM = '3d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a01';
+  const GONE = '3d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a09';
+  const catalog = { productId: 'p', maxActiveFields: 50, topicRules: [], fields: [{ id: PLATFORM, key: 'platform', label: 'Plataforma', type: 'SELECT', options: [{ value: 'web', label: 'Web' }], archived: false, fill: 'MANUAL', source: 'STATIC', trust: null, help: null, condition: null, defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false }] };
+
+  it('asks the list for the clauses and the columns, and shows a column per chosen field', async () => {
+    fieldCatalog.value = catalog;
+    route.query = { field: `${PLATFORM}:is:web`, column: PLATFORM };
+    listOutcome = [() => ({ items: [{ ...item('a', 'UNO-1'), customFields: [{ fieldId: PLATFORM, key: 'platform', fill: 'MANUAL', value: 'web', label: 'Web' }] }], nextCursor: null })];
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(listQueries[0]).toMatchObject({ customField: [`${PLATFORM}:is:web`], customFieldColumn: [PLATFORM] });
+    expect(wrapper.findAll('thead th.col-field').map((th) => th.text())).toEqual(['Plataforma']);
+    expect(wrapper.get('td.row__field').text()).toBe('Web');
+    wrapper.unmount();
+  });
+
+  it('waits for the catalog when the address names a field, then leaves out and cleans what the product lacks', async () => {
+    route.query = { field: [`${GONE}:is:web`, `${PLATFORM}:is:web`] as unknown as string, column: GONE, priority: 'URGENT' };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(listCalls).toBe(0);
+    fieldCatalog.value = catalog;
+    await flushPromises();
+    expect(listQueries[0]).toMatchObject({ customField: [`${PLATFORM}:is:web`], priority: ['URGENT'] });
+    expect(listQueries[0]).not.toHaveProperty('customFieldColumn');
+    expect(replace).toHaveBeenCalledWith({ path: '/inbox', query: { priority: 'URGENT', field: `${PLATFORM}:is:web` } });
+    wrapper.unmount();
+  });
+});

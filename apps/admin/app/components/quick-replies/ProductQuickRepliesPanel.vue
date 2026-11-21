@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import ConfigPage from '../config/ConfigPage.vue';
 import QuickReplies from './QuickReplies.vue';
 import { useQuickReplies } from '../../composables/useQuickReplies';
+import { useTicketFieldCatalog } from '../../composables/useTicketFieldCatalog';
 import type { QuickReplyOwner } from '../../utils/quick-replies';
 
 /** The page's title, given by the page that holds the scopes; the description is this scope's. */
@@ -10,6 +11,8 @@ defineProps<{ title: string }>();
 const { t } = useI18n();
 // ADR-0080 §2, §9: the product's quick replies are its PRODUCT_ADMIN's to manage; every agent of the product is offered them in its composers.
 const { productId, productName, directory, state: baseState, code: baseCode, retry } = useConfigScreen();
+// ADR-0118 §13: the product's custom fields, for the help of `{{ticket.fields.<key>}}` in the editor; none while (or if) the catalog cannot be read.
+const fieldCatalog = useTicketFieldCatalog(productId);
 const { agent } = useWorkspace();
 const owner = computed<QuickReplyOwner | undefined>(() => (baseState.value === 'ready' ? { scope: 'PRODUCT' } : undefined));
 const replies = useQuickReplies(productId, owner);
@@ -46,6 +49,7 @@ const retryAll = async (): Promise<void> => {
       :history="true"
       :agents="directory.agents"
       :actions="replies.actions"
+      :custom-fields="fieldCatalog?.fields"
     />
   </ConfigPage>
 </template>

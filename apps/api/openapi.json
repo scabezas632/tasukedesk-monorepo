@@ -203,13 +203,28 @@
           "sharedWithIntegrations": {
             "type": "boolean"
           },
+          "source": {
+            "enum": [
+              "STATIC",
+              "HOST"
+            ],
+            "type": "string"
+          },
+          "trust": {
+            "enum": [
+              "PAGE",
+              "TOKEN"
+            ],
+            "type": "string"
+          },
           "type": {
             "enum": [
               "TEXT",
               "NUMBER",
               "DATE",
               "CHECKBOX",
-              "SELECT"
+              "SELECT",
+              "MULTI_SELECT"
             ],
             "type": "string"
           },
@@ -2365,6 +2380,54 @@
               "value"
             ],
             "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "enum": [
+                  "CUSTOM_FIELD"
+                ],
+                "type": "string"
+              },
+              "fieldId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "operator": {
+                "enum": [
+                  "IS",
+                  "IS_NOT",
+                  "CONTAINS",
+                  "GT",
+                  "LT"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "fieldId",
+              "operator",
+              "value"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -2590,7 +2653,8 @@
               "SLA_BREACHED",
               "ESCALATION_CREATED",
               "TICKET_CREATED_BY_MOVE",
-              "TICKET_CREATED_BY_SPLIT_TO_PRODUCT"
+              "TICKET_CREATED_BY_SPLIT_TO_PRODUCT",
+              "CUSTOM_FIELDS_CHANGED"
             ],
             "nullable": true,
             "type": "string"
@@ -2656,7 +2720,8 @@
                   "SLA_BREACHED",
                   "ESCALATION_CREATED",
                   "TICKET_CREATED_BY_MOVE",
-                  "TICKET_CREATED_BY_SPLIT_TO_PRODUCT"
+                  "TICKET_CREATED_BY_SPLIT_TO_PRODUCT",
+                  "CUSTOM_FIELDS_CHANGED"
                 ],
                 "type": "string"
               },
@@ -5038,13 +5103,29 @@
           "sharedWithIntegrations": {
             "type": "boolean"
           },
+          "source": {
+            "enum": [
+              "STATIC",
+              "HOST"
+            ],
+            "type": "string"
+          },
+          "trust": {
+            "enum": [
+              "PAGE",
+              "TOKEN"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
           "type": {
             "enum": [
               "TEXT",
               "NUMBER",
               "DATE",
               "CHECKBOX",
-              "SELECT"
+              "SELECT",
+              "MULTI_SELECT"
             ],
             "type": "string"
           },
@@ -5059,6 +5140,8 @@
           "help",
           "type",
           "fill",
+          "source",
+          "trust",
           "options",
           "defaultRule",
           "visibleToCustomer",
@@ -5204,6 +5287,24 @@
             },
             {
               "type": "boolean"
+            },
+            {
+              "$ref": "#/components/schemas/LabelledCustomFieldValue"
+            },
+            {
+              "items": {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              "maxItems": 200,
+              "type": "array"
+            },
+            {
+              "items": {
+                "$ref": "#/components/schemas/LabelledCustomFieldValue"
+              },
+              "maxItems": 200,
+              "type": "array"
             }
           ],
           "nullable": true
@@ -5353,7 +5454,8 @@
               "NUMBER",
               "DATE",
               "CHECKBOX",
-              "SELECT"
+              "SELECT",
+              "MULTI_SELECT"
             ],
             "type": "string"
           }
@@ -5432,6 +5534,13 @@
             ],
             "type": "string"
           },
+          "fill": {
+            "enum": [
+              "MANUAL",
+              "SUGGESTED"
+            ],
+            "type": "string"
+          },
           "help": {
             "nullable": true,
             "type": "string"
@@ -5466,13 +5575,21 @@
             },
             "type": "array"
           },
+          "source": {
+            "enum": [
+              "STATIC",
+              "HOST"
+            ],
+            "type": "string"
+          },
           "type": {
             "enum": [
               "TEXT",
               "NUMBER",
               "DATE",
               "CHECKBOX",
-              "SELECT"
+              "SELECT",
+              "MULTI_SELECT"
             ],
             "type": "string"
           },
@@ -5486,6 +5603,8 @@
           "label",
           "help",
           "type",
+          "fill",
+          "source",
           "options",
           "defaultRule",
           "visibleToCustomer",
@@ -7580,6 +7699,24 @@
         ],
         "type": "object"
       },
+      "LabelledCustomFieldValue": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 1000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ],
+        "type": "object"
+      },
       "LinkContactCompanyRequest": {
         "additionalProperties": false,
         "properties": {
@@ -8521,6 +8658,13 @@
             "maxLength": 20000,
             "minLength": 1,
             "type": "string"
+          },
+          "context": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TicketContextRequest"
+              }
+            ]
           },
           "customFields": {
             "allOf": [
@@ -11218,6 +11362,26 @@
             "maxLength": 200,
             "minLength": 1,
             "type": "string"
+          },
+          "customField": {
+            "items": {
+              "description": "`<fieldId>:<op>:<value>`, op one of is, includes, gte, lte",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}:(is|includes|gte|lte):.{1,100}$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          },
+          "customFieldColumn": {
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
           },
           "discarded": {
             "type": "boolean"
@@ -14872,6 +15036,24 @@
         ],
         "type": "object"
       },
+      "TicketContextRequest": {
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "nullable": true
+        },
+        "type": "object"
+      },
       "TicketCustomFieldChange": {
         "additionalProperties": false,
         "properties": {
@@ -14885,22 +15067,50 @@
             "nullable": true,
             "properties": {
               "label": {
-                "maxLength": 60,
-                "minLength": 1,
-                "type": "string"
-              },
-              "value": {
                 "anyOf": [
                   {
-                    "maxLength": 500,
+                    "maxLength": 120,
                     "minLength": 1,
                     "type": "string"
                   },
                   {
-                    "type": "number"
+                    "items": {
+                      "maxLength": 120,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ]
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "maxLength": 500,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
                   },
                   {
-                    "type": "boolean"
+                    "items": {
+                      "maxLength": 100,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array"
                   }
                 ]
               }
@@ -14919,22 +15129,50 @@
             "nullable": true,
             "properties": {
               "label": {
-                "maxLength": 60,
-                "minLength": 1,
-                "type": "string"
-              },
-              "value": {
                 "anyOf": [
                   {
-                    "maxLength": 500,
+                    "maxLength": 120,
                     "minLength": 1,
                     "type": "string"
                   },
                   {
-                    "type": "number"
+                    "items": {
+                      "maxLength": 120,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ]
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "maxLength": 500,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
                   },
                   {
-                    "type": "boolean"
+                    "items": {
+                      "maxLength": 100,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array"
                   }
                 ]
               }
@@ -14961,24 +15199,74 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
+          "fill": {
+            "enum": [
+              "MANUAL",
+              "SUGGESTED",
+              "CONTEXT"
+            ],
+            "type": "string"
+          },
           "key": {
             "type": "string"
           },
           "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ]
+          },
+          "trust": {
+            "enum": [
+              "PAGE",
+              "TOKEN"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "TEXT",
+              "NUMBER",
+              "DATE",
+              "CHECKBOX",
+              "SELECT",
+              "MULTI_SELECT"
+            ],
             "type": "string"
           },
           "value": {
             "anyOf": [
               {
-                "maxLength": 500,
-                "minLength": 1,
-                "type": "string"
+                "anyOf": [
+                  {
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
               },
               {
-                "type": "number"
-              },
-              {
-                "type": "boolean"
+                "items": {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "minItems": 1,
+                "type": "array"
               }
             ]
           }
@@ -14986,6 +15274,7 @@
         "required": [
           "fieldId",
           "key",
+          "fill",
           "value"
         ],
         "type": "object"
@@ -15377,6 +15666,12 @@
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "type": "string"
+          },
+          "customFields": {
+            "items": {
+              "$ref": "#/components/schemas/TicketCustomFieldValue"
+            },
+            "type": "array"
           },
           "discard": {
             "additionalProperties": false,
@@ -44108,6 +44403,36 @@
           },
           {
             "in": "query",
+            "name": "customField",
+            "required": false,
+            "schema": {
+              "items": {
+                "description": "`<fieldId>:<op>:<value>`, op one of is, includes, gte, lte",
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}:(is|includes|gte|lte):.{1,100}$",
+                "type": "string"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "customFieldColumn",
+            "required": false,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
@@ -44645,6 +44970,21 @@
                 "REOPEN"
               ],
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "customField",
+            "required": false,
+            "schema": {
+              "items": {
+                "description": "`<fieldId>:<op>:<value>`, op one of is, includes, gte, lte",
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}:(is|includes|gte|lte):.{1,100}$",
+                "type": "string"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array"
             }
           },
           {

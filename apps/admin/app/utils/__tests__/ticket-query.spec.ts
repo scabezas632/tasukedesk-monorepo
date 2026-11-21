@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { countParams } from '../kanban';
 import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams, normalizeNumber, normalizeSearch, searchBody, searchOf } from '../ticket-query';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
@@ -281,5 +282,29 @@ describe('the source filter', () => {
     expect(listParams('inbox', filters, 'p1')).toMatchObject({ source: ['WEB', 'API'] });
     expect(searchBody('inbox', filters, 'p1', 'factura')).toMatchObject({ source: ['WEB', 'API'] });
     expect(listParams('inbox', { sort: 'triage', sources: [] }, 'p1')).not.toHaveProperty('source');
+  });
+});
+
+// ADR-0118 §10, Q9: the filter by custom field value (clauses `<fieldId>:<op>:<value>`) and the columns of chosen fields, kept in the address like the other filters.
+describe('the custom field filters and columns', () => {
+  it('read the clauses and the columns from the address, dropping what is malformed, and write them back', () => {
+    const filters = filtersFromRoute({ field: [`${ID}:is:web`, `${ID.toUpperCase()}:is:web`, `${OTHER}:gte:10`, 'platform:is:web', `${ID}:contains:x`, `${ID}:is:`], column: [OTHER, 'notes', OTHER] });
+    expect(filters).toMatchObject({ customFields: [{ fieldId: ID, op: 'is', value: 'web' }, { fieldId: OTHER, op: 'gte', value: '10' }], columns: [OTHER] });
+    expect(filtersToRoute(filters)).toEqual({ field: [`${ID}:is:web`, `${OTHER}:gte:10`], column: OTHER });
+    expect(filtersFromRoute({ field: `${ID}:is:a:b` }).customFields).toEqual([{ fieldId: ID, op: 'is', value: 'a:b' }]);
+  });
+
+  it('count a clause as a filter, never a column', () => {
+    expect(hasFilters({ sort: 'triage', customFields: [{ fieldId: ID, op: 'is', value: 'web' }] })).toBe(true);
+    expect(hasFilters({ sort: 'triage', columns: [ID] })).toBe(false);
+  });
+
+  it('ask the list and the search for the clauses and the columns, and the counts for the clauses only', () => {
+    const filters = { sort: 'triage' as const, customFields: [{ fieldId: ID, op: 'includes' as const, value: 'billing' }, { fieldId: OTHER, op: 'lte' as const, value: '2026-12-31' }], columns: [OTHER] };
+    expect(listParams('inbox', filters, 'p1')).toMatchObject({ customField: [`${ID}:includes:billing`, `${OTHER}:lte:2026-12-31`], customFieldColumn: [OTHER] });
+    expect(searchBody('inbox', filters, 'p1', 'factura')).toMatchObject({ customField: [`${ID}:includes:billing`, `${OTHER}:lte:2026-12-31`], customFieldColumn: [OTHER] });
+    expect(countParams('inbox', filters, 'p1', ['s1'])).toMatchObject({ customField: [`${ID}:includes:billing`, `${OTHER}:lte:2026-12-31`] });
+    expect(countParams('inbox', filters, 'p1', ['s1'])).not.toHaveProperty('customFieldColumn');
+    expect(listParams('inbox', { sort: 'triage' }, 'p1')).not.toHaveProperty('customField');
   });
 });

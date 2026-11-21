@@ -108,6 +108,20 @@ describe('the table of the inbox', () => {
     wrapper.unmount();
   });
 
+  // ADR-0118 §10: a column per chosen custom field, after the client, each cell the row's value as the ticket's «Campos» reads it, empty without one.
+  it('adds a column per chosen custom field, with the value of each row', () => {
+    const platform = { id: 'f1', key: 'platform', label: 'Plataforma', type: 'SELECT', options: [{ value: 'app', label: 'App móvil' }], archived: false };
+    const urgent = { id: 'f2', key: 'urgent', label: 'Urgente', type: 'CHECKBOX', options: [], archived: false };
+    const withValues = { ...item('a', 'IBU-1'), customFields: [{ fieldId: 'f1', key: 'platform', fill: 'MANUAL', value: 'app', label: 'App móvil' }, { fieldId: 'f2', key: 'urgent', fill: 'MANUAL', value: true }] };
+    const wrapper = table({ items: [withValues, item('b', 'IBU-2')], fieldColumns: [platform, urgent] });
+    expect(wrapper.findAll('thead th')).toHaveLength(7);
+    expect(wrapper.findAll('thead th.col-field').map((th) => th.text())).toEqual(['Plataforma', 'Urgente']);
+    const cells = (row: number) => wrapper.findAll('tbody tr')[row]!.findAll('td.row__field').map((td) => td.text());
+    expect(cells(0)).toEqual(['App móvil', 'Sí']);
+    expect(cells(1)).toEqual(['', '']);
+    wrapper.unmount();
+  });
+
   it('says in the header whether the priority column orders the list, and asks to toggle the sort when it is pressed', async () => {
     const plain = table({ sort: 'newest' });
     expect(plain.get('thead th').attributes('aria-sort')).toBe('none');

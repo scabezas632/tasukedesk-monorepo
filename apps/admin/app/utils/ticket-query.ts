@@ -17,6 +17,23 @@ export type Sort = (typeof SORTS)[number];
 export const MAX_FILTER_VALUES = 20;
 
 /**
+ * ADR-0118 §10, Q9: the operators of a filter by custom field value: `is` (a SELECT's option, a CHECKBOX's `true`/`false`), `includes` (a MULTI_SELECT that holds any of
+ * the options, one clause per option) and `gte`/`lte` (from and to of a NUMBER or a DATE). Which field takes which is the API's rule; the panel only offers those.
+ */
+export const CUSTOM_FIELD_OPS = ['is', 'includes', 'gte', 'lte'] as const;
+export type CustomFieldOp = (typeof CUSTOM_FIELD_OPS)[number];
+/** One clause on a custom field of the product: the field by id, the operator and the value as text (a number or a date as typed). */
+export interface CustomFieldClause {
+  readonly fieldId: string;
+  readonly op: CustomFieldOp;
+  readonly value: string;
+}
+/** The longest value a clause takes (the API's bound). */
+export const MAX_CLAUSE_VALUE = 100;
+/** A clause as the address and the API write it: `<fieldId>:<op>:<value>`. */
+export const clauseText = (clause: CustomFieldClause): string => `${clause.fieldId}:${clause.op}:${clause.value}`;
+
+/**
  * What the filter bar holds. Status, assignee, priority, source, topic, team and the two tag filters take several values each: a ticket with any of the values of a filter, and every filter given (the API
  * decides). A filter that is off is absent, never an empty list. An assignee is `me`, `unassigned` or an agent id; the ids of the rest are the ones of the directory.
  */
@@ -40,6 +57,10 @@ export interface Filters {
   readonly contactId?: string;
   /** ADR-0058 §4: «Vencidos», the tickets whose SLA is breached by now. Kept in the address as `breached=true`. */
   readonly breached?: true;
+  /** ADR-0118 §10: clauses on the product's custom fields, every one applies. Kept in the address as `field` (repeated). */
+  readonly customFields?: readonly CustomFieldClause[];
+  /** ADR-0118 §10: the custom fields shown as columns of the table, by id, in the order chosen. Not a filter. Kept in the address as `column` (repeated). */
+  readonly columns?: readonly string[];
 }
 
 /** The inbox opens by triage (user decision, 2026-10-08): by priority and, within each, the SLA due first (ADR-0058 §4), then the ticket that has waited longest. The API orders it. */
@@ -78,6 +99,21 @@ const id = (value: unknown): string | undefined => {
 };
 const assignee = (value: unknown): string | undefined => oneOf(value, ['me', 'unassigned'] as const) ?? id(value);
 
+/** A clause of the address in its canonical text (the id in lower case), or `undefined` when it is not `<fieldId>:<op>:<value>` with a known operator and a value of 1 to 100 characters. */
+const clause = (value: unknown): string | undefined => {
+  const candidate = text(value);
+  if (candidate === undefined) return undefined;
+  const [fieldId, op] = candidate.split(':', 2);
+  const known = id(fieldId);
+  const operator = oneOf(op, CUSTOM_FIELD_OPS);
+  const rest = candidate.slice((fieldId ?? '').length + (op ?? '').length + 2);
+  return known === undefined || operator === undefined || rest.length === 0 || rest.length > MAX_CLAUSE_VALUE ? undefined : clauseText({ fieldId: known, op: operator, value: rest });
+};
+const clauseOf = (canonical: string): CustomFieldClause => {
+  const [fieldId = '', op = 'is'] = canonical.split(':', 2);
+  return { fieldId, op: op as CustomFieldOp, value: canonical.slice(fieldId.length + op.length + 2) };
+};
+
 /**
  * The values of a filter in the address: the parameter repeated is a list, one parameter a list of one (an address of before the lists still works). Each value is read by `read`,
  * a value it does not know is dropped, a repeated one kept once, and at most `MAX_FILTER_VALUES` are kept. `undefined` when none is left.
@@ -109,6 +145,8 @@ export function filtersFromRoute(query: Record<string, unknown>, view?: View): F
   const number = typedNumber === undefined ? undefined : normalizeSearch(typedNumber);
   const contactId = id(query.customer);
   const breached = query.breached === 'true' && view !== 'discarded' ? true : undefined;
+  const customFields = many(query.field, clause)?.map(clauseOf);
+  const columns = many(query.column, id);
   return {
     sort: oneOf(query.sort, SORTS) ?? DEFAULT_SORT,
     ...(statuses === undefined ? {} : { statuses }),
@@ -123,6 +161,8 @@ export function filtersFromRoute(query: Record<string, unknown>, view?: View): F
     ...(number === undefined ? {} : { number }),
     ...(contactId === undefined ? {} : { contactId }),
     ...(breached === undefined ? {} : { breached }),
+    ...(customFields === undefined ? {} : { customFields }),
+    ...(columns === undefined ? {} : { columns }),
   };
 }
 
@@ -146,11 +186,19 @@ export function filtersToRoute(filters: Filters): Record<string, string | string
     ...(filters.number === undefined ? {} : { q: filters.number }),
     ...(filters.contactId === undefined ? {} : { customer: filters.contactId }),
     ...(filters.breached === true ? { breached: 'true' } : {}),
+    ...routeValue('field', filters.customFields?.map(clauseText)),
+    ...routeValue('column', filters.columns),
   };
 }
 
-/** Whether any filter narrows the list. The sort is not a filter. */
-export const hasFilters = (filters: Filters): boolean => Object.keys(filtersToRoute({ ...filters, sort: DEFAULT_SORT })).length > 0;
+/** Whether any filter narrows the list. The sort is not a filter, nor are the columns. */
+export const hasFilters = (filters: Filters): boolean => Object.keys(filtersToRoute({ ...filters, sort: DEFAULT_SORT, columns: [] })).length > 0;
+
+/** ADR-0118 §10: the clauses and the columns as the API takes them (`customField`, `customFieldColumn`), for the list and the search alike. */
+const customFieldParams = (filters: Filters) => ({
+  ...(on(filters.customFields) ? { customField: filters.customFields.map(clauseText) } : {}),
+  ...(on(filters.columns) ? { customFieldColumn: [...filters.columns] } : {}),
+});
 
 /** The search as the API takes it: a Tasuke number as `number`, the Zendesk number of an imported ticket as `zendeskNumber` (ADR-0078 §5). */
 function searchParam(search: string | undefined): { number?: string; zendeskNumber?: string } {
@@ -182,6 +230,7 @@ export function listParams(view: View, filters: Filters, productId: string, curs
     ...(filters.contactId === undefined ? {} : { contactId: filters.contactId }),
     ...(filters.breached === true && view !== 'discarded' ? { breached: 'true' as const } : {}),
     ...(view === 'discarded' ? { discarded: 'true' as const } : {}),
+    ...customFieldParams(filters),
     ...(cursor === undefined ? {} : { cursor }),
   };
 }
@@ -227,6 +276,7 @@ export function searchBody(view: View, filters: Filters, productId: string, text
     ...(filters.contactId === undefined ? {} : { contactId: filters.contactId }),
     ...(filters.breached === true && view !== 'discarded' ? { breached: true } : {}),
     ...(view === 'discarded' ? { discarded: true } : {}),
+    ...customFieldParams(filters),
     pageSize: PAGE_SIZE,
     ...(cursor === undefined ? {} : { cursor }),
   };

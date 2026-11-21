@@ -7,7 +7,8 @@ import { customerSubjectOf, importedSourceOf } from '../../domain/ticket.js';
 import { isImportSystem, PRIORITY_RANK } from '../../domain/ticket-vocabulary.js';
 import type { DiscardReason, TicketOriginKind, TicketPriority, TicketSource } from '../../domain/ticket-vocabulary.js';
 import type { TicketSort } from '../../application/ticket-cursor.js';
-import { slaOf } from './mongo-ticket.repository.js';
+import type { CustomFieldFilter } from '../../domain/ticket-custom-field-filter.js';
+import { customFieldsOf, slaOf } from './mongo-ticket.repository.js';
 import type { TicketDoc } from './ticket.schema.js';
 
 /** The order of the list: newest first, the id breaking a tie of instants. Both never change, so a page is the same page whatever happens to the tickets. */
@@ -117,6 +118,16 @@ export function ticketListFilter(criteria: Omit<TicketListCriteria, 'limit'> & {
     if (contactId === undefined) return undefined;
     clauses.push({ contactId: toBinary(contactId) });
   }
+  if (criteria.customFields !== undefined) {
+    // ADR-0118 §10, §14: one `$elemMatch` per field, so the field and its value are of the SAME element (the multikey index `tenantId + customFields.fieldId +
+    // customFields.value` bounds both). A MULTI_SELECT's value is a list, which `$in` matches when it holds any of the options; a range compares only values of the
+    // bound's own BSON type (a number with numbers, a `YYYY-MM-DD` text with texts). They filter; the order stays the sort's.
+    for (const filter of criteria.customFields) {
+      const fieldId = canonicalUuid(filter.fieldId);
+      if (fieldId === undefined) return undefined;
+      clauses.push({ customFields: { $elemMatch: { fieldId: toBinary(fieldId), value: customFieldValueCondition(filter) } } });
+    }
+  }
   // ADR-0058 §4, «Vencidos»: breached by now. The partial indexes on `slaBreachAt` hold only dates, and `$lte` a date never matches `null`.
   if (criteria.breachedAsOf !== undefined) clauses.push({ slaBreachAt: { $type: 'date', $lte: criteria.breachedAsOf } });
   // ADR-0074 §1, «SLA at risk» (`isSlaAtRiskAsOf`): breached by now, or a running clock whose at-risk notice was handled in its stretch, while the SLA is on.
@@ -133,6 +144,13 @@ export function ticketListFilter(criteria: Omit<TicketListCriteria, 'limit'> & {
     clauses.push(keyset);
   }
   return { $and: clauses };
+}
+
+/** What the value of the field must be for one custom field filter. */
+function customFieldValueCondition(filter: CustomFieldFilter): unknown {
+  if (filter.match === 'EQUALS') return filter.value;
+  if (filter.match === 'ANY_OF') return { $in: filter.values };
+  return { ...(filter.gte === undefined ? {} : { $gte: filter.gte }), ...(filter.lte === undefined ? {} : { $lte: filter.lte }) };
 }
 
 /** A clock of the ticket that runs, unmet, with its at-risk notice handled (`SlaNoticeKey`), on a ticket whose SLA is not suspended (a ticket of before it has no flag). */
@@ -189,7 +207,20 @@ function keysetAfter(sort: TicketSort, after: NonNullable<TicketListCriteria['af
   return { $or: [{ priorityRank: { $gt: rank } }, { priorityRank: rank, ...older }] }; // `older` is an $or: spread keeps its key next to the rank
 }
 
-const rowOf = (doc: TicketDoc): TicketListRow => {
+/**
+ * The projection of a page: without the requester's address, and without the custom field values unless a column asks for them (ADR-0118 §10: then the row keeps
+ * only the values of those fields).
+ */
+const projectionOf = (criteria: { readonly customFieldColumns?: readonly string[] }) => (criteria.customFieldColumns === undefined ? { ...TICKET_LIST_PROJECTION, customFields: 0 } : TICKET_LIST_PROJECTION);
+
+/** The values of the fields asked as columns, in the ticket's order; `undefined` when no column was asked. */
+const columnValuesOf = (doc: TicketDoc, columns: readonly string[] | undefined) => {
+  if (columns === undefined) return undefined;
+  const wanted = new Set(columns.flatMap((id) => canonicalUuid(id) ?? []));
+  return customFieldsOf(doc.customFields ?? []).filter((value) => wanted.has(value.fieldId));
+};
+
+const rowOf = (doc: TicketDoc, columns?: readonly string[]): TicketListRow => {
   if (doc.productId === null || doc.ownerTeamId === null) throw new Error(`The ticket ${fromBinary(doc._id)} is listed but has no product or owner team`); // the query only asks for them
   // A ticket in a workflow is in its status; a discarded one is listed with the place it had (ADR-0024). The query only selects documents that have one or the other.
   const discard = doc.state === 'DISCARDED' ? doc.discard : null;
@@ -222,6 +253,7 @@ const rowOf = (doc: TicketDoc): TicketListRow => {
     // ADR-0091 §4: the ticket's own tags and, apart, its company's (the read field); a ticket stored before them has neither.
     tagIds: (doc.tagIds ?? []).map(fromBinary),
     companyTagIds: (doc.companyTagIds ?? []).map(fromBinary),
+    ...(columns === undefined ? {} : { customFields: columnValuesOf(doc, columns) ?? [] }),
   };
 };
 
@@ -345,8 +377,8 @@ export class MongoTicketListReader implements TicketListReader {
     const filter = ticketListFilter(criteria);
     if (filter === undefined) return [];
     // The driver's collection, not the model: Mongoose casts a BSON UUID and refuses `$lt` on it, and the keyset needs it on `_id`.
-    const docs = await this.tickets.driver.find(filter, { projection: TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORTS[criteria.sort ?? 'newest'], limit: criteria.limit });
-    return docs.map(rowOf);
+    const docs = await this.tickets.driver.find(filter, { projection: projectionOf(criteria), sort: TICKET_LIST_SORTS[criteria.sort ?? 'newest'], limit: criteria.limit });
+    return docs.map((doc) => rowOf(doc, criteria.customFieldColumns));
   }
 
   /** ADR-0082 §5: the page's query (`ticketListFilter`) narrowed to the ids, with the page's projection; the store has no order for an `$in`, so the ids give it. */
@@ -354,11 +386,11 @@ export class MongoTicketListReader implements TicketListReader {
     const wanted = [...new Set(ids.map((id) => canonicalUuid(id)).filter((id): id is string => id !== undefined))];
     const filter = ticketListFilter(criteria);
     if (wanted.length === 0 || filter === undefined) return [];
-    const docs = await this.tickets.driver.find({ $and: [filter, { _id: { $in: wanted.map(toBinary) } }] }, { projection: TICKET_LIST_PROJECTION });
+    const docs = await this.tickets.driver.find({ $and: [filter, { _id: { $in: wanted.map(toBinary) } }] }, { projection: projectionOf(criteria) });
     const rows = new Map(docs.map((doc) => [fromBinary(doc._id), doc]));
     return wanted.flatMap((id) => {
       const doc = rows.get(id);
-      return doc === undefined ? [] : [rowOf(doc)];
+      return doc === undefined ? [] : [rowOf(doc, criteria.customFieldColumns)];
     });
   }
 }

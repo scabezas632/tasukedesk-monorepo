@@ -33,3 +33,40 @@ describe('the preview of the widget form', () => {
     wrapper.unmount();
   });
 });
+
+// ADR-0118 §7, §9: a list of site options shows test options, one chosen as a page would, and says they come from the site.
+describe('the preview of a list of site options', () => {
+  it('offers sample options with the first one chosen, marked as coming from the site', async () => {
+    const project = aField({ id: 'h1', key: 'projectId', label: 'Obra', type: 'SELECT', source: 'HOST', defaultRule: 'REQUIRED' });
+    const wrapper = mount(FormPreview, { props: { catalog: aCatalog([project]), topics: [], topicId: null, topicName: 'Sin tema' }, attachTo: document.body });
+    const select = wrapper.get('[data-key="projectId"] select');
+    expect(select.findAll('option').map((o) => o.text())).toEqual([copy.choose, 'Opción del sitio 1', 'Opción del sitio 2']);
+    expect((select.element as HTMLSelectElement).value).toBe('sample-1');
+    expect(wrapper.get('[data-key="projectId"] [data-part="from-site"]').text()).toBe(copy.fromSite);
+    expect(wrapper.find('[data-part="preview-ready"]').exists()).toBe(true);
+    await select.setValue('');
+    expect(wrapper.get('[data-part="preview-blocked"]').text()).toContain('«Obra»');
+    wrapper.unmount();
+  });
+});
+
+// ADR-0118 Q8: a multiple selection is a group of checkboxes; a dependent shows when it contains the option, and a required one needs one checked.
+describe('the preview of a MULTI_SELECT', () => {
+  it('checks options, shows the field a contained option raises and says when the form could be sent', async () => {
+    const modules = aField({ id: 'm1', key: 'modules', label: 'Módulos', type: 'MULTI_SELECT', defaultRule: 'REQUIRED', options: [{ value: 'planos', label: 'Planos' }, { value: 'costos', label: 'Costos' }] });
+    const sheet = aField({ id: 'm2', key: 'sheet', label: 'Lámina', defaultRule: 'HIDDEN', condition: { fieldId: 'm1', values: ['planos'], raiseTo: 'OPTIONAL' } });
+    const wrapper = mount(FormPreview, { props: { catalog: aCatalog([modules, sheet]), topics: [], topicId: null, topicName: 'Sin tema' }, attachTo: document.body });
+    expect(wrapper.get('[data-key="modules"] legend').text()).toBe('Módulos (obligatorio)');
+    expect(wrapper.get('[data-part="preview-blocked"]').text()).toContain('«Módulos»');
+    const boxes = () => wrapper.findAll('[data-key="modules"] input[type="checkbox"]');
+    await boxes()[1]!.setValue(true);
+    expect(keys(wrapper)).toEqual(['modules']);
+    expect(wrapper.get('[data-part="preview-ready"]').text()).toBe(copy.ready);
+    await boxes()[0]!.setValue(true);
+    expect(keys(wrapper)).toEqual(['modules', 'sheet']);
+    await boxes()[0]!.setValue(false);
+    await boxes()[1]!.setValue(false);
+    expect(wrapper.find('[data-part="preview-blocked"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+});

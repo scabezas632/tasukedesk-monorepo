@@ -11,7 +11,7 @@ import { AGENT_MODEL } from '../identity/identity.tokens.js';
 import type { AgentDoc } from '../identity/infrastructure/persistence/agent.schema.js';
 import { SlackUserDirectory } from './application/slack-user-directory.js';
 import { PostSlackThreadUpdate } from './application/post-slack-thread-update.js';
-import type { TicketDigests } from './application/ports/slack-threads.js';
+import type { TicketDigests, TicketSharedFields } from './application/ports/slack-threads.js';
 import { SlackThreadEventsHandler } from './infrastructure/messaging/slack-thread-events.handler.js';
 import { SlackThreadUpdateTaskHandler } from './infrastructure/messaging/slack-thread-update.task-handler.js';
 import { MongoSlackThreads, SlackThreadSchema } from './infrastructure/persistence/mongo-slack-threads.js';
@@ -30,7 +30,8 @@ import { COMPANY_REPOSITORY, CONTACT_REPOSITORY } from '../contacts/contacts.tok
 import type { ContactRepository } from '../contacts/domain/contact.repository.js';
 import type { CompanyRepository } from '../contacts/domain/company.repository.js';
 import { TICKET_AGENT_DIRECTORY } from '../identity/identity.tokens.js';
-import { PRODUCT_REPOSITORY } from '../products/products.tokens.js';
+import { PRODUCT_REPOSITORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY } from '../products/products.tokens.js';
+import type { CustomFieldFormDirectory } from '../ticketing/application/ports/custom-field-form.directory.js';
 import type { ProductRepository } from '../products/domain/product.repository.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
 import { EVENT_HANDLER_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
@@ -377,9 +378,10 @@ class SlackHandlerRegistration implements OnModuleInit {
         escalations: EscalationRepository,
         contacts: ContactRepository,
         attachments: AttachmentRepository,
+        customFields: CustomFieldFormDirectory,
         config: ConfigType<typeof slackConfig>,
-      ): TicketDigests => new StoreTicketDigests({ tickets, messages, products, companies, agents, escalations, contacts, attachments }, config.locale),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, PRODUCT_REPOSITORY, COMPANY_REPOSITORY, TICKET_AGENT_DIRECTORY, ESCALATION_REPOSITORY, CONTACT_REPOSITORY, ATTACHMENT_REPOSITORY, slackConfig.KEY],
+      ): TicketDigests & TicketSharedFields => new StoreTicketDigests({ tickets, messages, products, companies, agents, escalations, contacts, attachments, customFields }, config.locale),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, PRODUCT_REPOSITORY, COMPANY_REPOSITORY, TICKET_AGENT_DIRECTORY, ESCALATION_REPOSITORY, CONTACT_REPOSITORY, ATTACHMENT_REPOSITORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, slackConfig.KEY],
     },
     {
       provide: SLACK_NOTE_ECHOES,
@@ -391,7 +393,7 @@ class SlackHandlerRegistration implements OnModuleInit {
       provide: PostSlackThreadUpdate,
       useFactory: (
         app: InstallationSlackApp,
-        digests: TicketDigests,
+        digests: TicketDigests & TicketSharedFields,
         bindings: SlackChannelBindings,
         models: TenantModels,
         tenants: TenantContext,
@@ -405,6 +407,7 @@ class SlackHandlerRegistration implements OnModuleInit {
         new PostSlackThreadUpdate({
           connected: connectedOf(app),
           tickets: digests,
+          fields: digests,
           bindings,
           threads: new MongoSlackThreads(new TenantScopedCollection(models.model<SlackThreadDoc>('SlackThread', SlackThreadSchema), tenants)),
           poster: new WebApiSlackPoster(clients, app),

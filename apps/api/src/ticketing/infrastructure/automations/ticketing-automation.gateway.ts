@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
 import type { AutomationCustomerNoticeCommand, AutomationTicketChangeCommand, AutomationTicketGateway, AutomationTimeCandidate, AutomationTimeQuery } from '../../../automations/application/ports/automation-ticket.gateway.js';
-import type { AutomationTicketFacts } from '../../../automations/domain/automation-conditions.js';
+import type { AutomationCustomFieldFact, AutomationTicketFacts } from '../../../automations/domain/automation-conditions.js';
 import type { AutomationOrigin } from '../../../automations/domain/automation-rule.js';
 import type { AutomationActionOutcome } from '../../../automations/domain/automation-rule-run.js';
+import { customFieldPlaceholderKeysOf, renderCustomFieldPlaceholders } from '../../../shared/kernel/automation-notice-template.js';
 import { renderCannedResponse } from '../../../shared/kernel/canned-response-template.js';
+import type { CustomerLanguage } from '../../../shared/kernel/reply-settings.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { contactFirstNameOf, ESCALATION_NOTICE_GRACE_MS } from '../../../shared/kernel/escalation-notice-template.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
@@ -20,11 +22,14 @@ import type { ChangeTicketTopic } from '../../application/change-ticket-topic.js
 import { changeOutcomeOf } from '../../application/move-ticket-to-category.js';
 import type { MoveTicketToCategory, TicketChangeResult } from '../../application/move-ticket-to-category.js';
 import type { CompanyTagDirectory } from '../../application/ports/company-tag.directory.js';
+import type { CustomFieldFormDirectory } from '../../application/ports/custom-field-form.directory.js';
 import type { TagDirectory } from '../../application/ports/tag.directory.js';
 import { automationNoticeTaskOf } from '../../application/system-notice-task.js';
 import type { TicketAccessPolicy } from '../../application/ticket-access.policy.js';
 import type { TicketSlaReadout } from '../../application/ticket-sla-readout.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
+import { noteCustomFieldTextsOf } from '../../domain/ticket-custom-fields.js';
+import type { CustomFieldCatalogField, TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
 import type { TicketRepository } from '../../domain/ticket.repository.js';
 import { TicketStateType } from '../../domain/ticket-vocabulary.js';
 
@@ -41,6 +46,10 @@ export interface TicketingAutomationGatewayDeps {
   readonly tags: TagDirectory;
   /** ADR-0091 §5: the tags the ticket's company has in its product now (the company condition never reads the inbox's read field). */
   readonly companyTags: CompanyTagDirectory;
+  /** ADR-0118 §13: the product's custom field catalog, for the values a condition may test. */
+  readonly customFields: Pick<CustomFieldFormDirectory, 'catalogOf'>;
+  /** The language of the product's customer texts, for a CHECKBOX value in a note (ADR-0118 §13). */
+  readonly customerLanguageOf: (productId: string) => Promise<CustomerLanguage>;
   /** The product's name, for `{{product.name}}` in a quick reply; empty when it has none. */
   readonly productNameOf: (productId: string) => Promise<string>;
   readonly access: TicketAccessPolicy;
@@ -95,6 +104,29 @@ const originOf = (ticket: TicketSnapshot): AutomationOrigin => {
   }
 };
 
+/** ADR-0118 §13: the kind of value each type a condition may test keeps. */
+const CONDITION_VALUE_KIND = { SELECT: 'string', CHECKBOX: 'boolean', NUMBER: 'number', MULTI_SELECT: 'list' } as const;
+
+/** The ticket's value of a field as a condition compares it, or `null` for none (or one not of the field's kind). */
+function conditionValueOf(kind: (typeof CONDITION_VALUE_KIND)[keyof typeof CONDITION_VALUE_KIND], stored: TicketCustomFieldValue | undefined): AutomationCustomFieldFact['value'] {
+  const value = stored?.value;
+  if (kind === 'list') return Array.isArray(value) ? [...(value as readonly string[])] : null;
+  return typeof value === kind ? (value as string | number | boolean) : null;
+}
+
+/**
+ * ADR-0118 §8, §13: the custom fields a condition may test, in catalog order, with the ticket's value: an ACTIVE field of a type a condition compares, and never a
+ * CONTEXT field the page reports (unsigned, it never decides). A field archived since a rule named it is left out, so the rule never matches. Values are compared,
+ * never logged (golden rule 7).
+ */
+function customFieldFactsOf(catalog: readonly CustomFieldCatalogField[], values: readonly TicketCustomFieldValue[]): AutomationCustomFieldFact[] {
+  return catalog.flatMap((field): AutomationCustomFieldFact[] => {
+    if (field.archived || (field.fill === 'CONTEXT' && field.trust !== 'TOKEN') || !Object.hasOwn(CONDITION_VALUE_KIND, field.type)) return [];
+    const type = field.type as keyof typeof CONDITION_VALUE_KIND;
+    return [{ fieldId: field.fieldId, type, value: conditionValueOf(CONDITION_VALUE_KIND[type], values.find((v) => v.fieldId === field.fieldId)) }];
+  });
+}
+
 /** A refusal is an outcome; a conflicting write is not: thrown, so the whole event is handled again on the ticket as it is now. */
 function outcomeOf(ticketId: string, result: TicketChangeResult): AutomationActionOutcome {
   if (result.outcome === 'CHANGED') return { outcome: 'DONE' };
@@ -126,6 +158,7 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
     const sla = (await this.deps.sla.viewerFor([productId]))(productId, snapshot.sla);
     const { companyId } = snapshot.contact;
     const companyTagIds = companyId === null ? [] : [...(await this.deps.companyTags.tagsOf(productId, companyId))];
+    const customFields = customFieldFactsOf(await this.deps.customFields.catalogOf(productId), snapshot.customFields);
     return Some({
       ticketId: snapshot.id,
       productId,
@@ -143,6 +176,7 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
       tagIds: [...snapshot.tagIds],
       companyTagIds,
       aliasId: snapshot.aliasId,
+      customFields,
     });
   }
 
@@ -172,7 +206,7 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
       case 'ADD_INTERNAL_NOTE': {
         // ADR-0087 §6: a quick reply is markdown of the subset and stays so in the note (rendered with no files: a rule's note carries none, so its references
         // become their text); the text typed in the rule is plain text. Either way only ever an internal note (golden rule 1).
-        const body = change.note.kind === 'TEXT' ? change.note.text : await this.render(ticketId, change.note.template, change.note.authorName);
+        const body = change.note.kind === 'TEXT' ? await this.withCustomFields(ticketId, change.note.text) : await this.render(ticketId, change.note.template, change.note.authorName);
         const bodyFormat = change.note.kind === 'TEXT' ? 'PLAIN' : 'MARKDOWN';
         // One note per action of the rule on the event: its id is derived from the key, so a redelivered or retried event finds it there.
         return outcomeOfResult(ticketId, await this.deps.addNote.execute({ ...base, body, bodyFormat, noteId: automationNoteIdOf(change.triggerEventId, command.actor.ruleId, change.actionIndex) }), (r) => r.alreadyAdded !== true);
@@ -211,6 +245,25 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
   }
 
   /**
+   * ADR-0118 §13: the text of a rule's note with its `{{ticket.fields.<key>}}` filled with the ticket's values, never one the page reported (a CONTEXT field with
+   * trust PAGE decides and shows nothing); a field without value, or a ticket that is gone, leaves nothing. Read now, so the note says what the ticket keeps.
+   */
+  private async withCustomFields(ticketId: string, text: string): Promise<string> {
+    if (customFieldPlaceholderKeysOf(text).length === 0) return text;
+    const id = canonicalUuid(ticketId);
+    const found = id === undefined ? None : await this.deps.tickets.findById(id);
+    const snapshot = found.isSome() ? found.unwrap().toSnapshot() : undefined;
+    return renderCustomFieldPlaceholders(text, await this.noteCustomFieldsOf(snapshot));
+  }
+
+  /** ADR-0118 §13: the text of the values a note of a rule may show, by key: never one the page reported; none for a ticket that is gone or in triage. */
+  private async noteCustomFieldsOf(snapshot: TicketSnapshot | undefined): Promise<Readonly<Record<string, string>>> {
+    if (snapshot === undefined || snapshot.productId === null) return {};
+    const [catalog, language] = await Promise.all([this.deps.customFields.catalogOf(snapshot.productId), this.deps.customerLanguageOf(snapshot.productId)]);
+    return noteCustomFieldTextsOf(catalog, snapshot.customFields, language);
+  }
+
+  /**
    * ADR-0080 §4-§5 as on insert: the contact's first name, the number, the product's name, and for the agent the rule's name (the note's author is the rule,
    * ADR-0085 §5). A ticket that is gone renders with empty values; the note then refuses it as not found.
    */
@@ -223,6 +276,8 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
       ticketNumber: snapshot?.number ?? '',
       productName: snapshot?.productId === null || snapshot === undefined ? '' : await this.deps.productNameOf(snapshot.productId),
       agentDisplayName: authorName,
+      // ADR-0118 §13: a note, so the values a rule's note may show; read only when the reply names a field.
+      customFields: customFieldPlaceholderKeysOf(template).length === 0 ? {} : await this.noteCustomFieldsOf(snapshot),
     });
   }
 }

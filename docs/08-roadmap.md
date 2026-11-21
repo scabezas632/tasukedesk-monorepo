@@ -262,9 +262,10 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
 ## Backlog de ideas
 - Tipos de ticket con flujo, formulario y SLA propios (ej. incidente vs. solicitud).
 - Campos personalizados por producto y tema: los decide [ADR-0118](adr/0118-campos-personalizados-del-ticket.md)
-  (catálogo por producto, regla por tema, condiciones entre campos y página «Formulario» con vista previa). Las fases 1 y 2
-  están construidas; queda la fase 3 (modos sugerido y de contexto, filtros, automatizaciones, analítica, mover de
-  producto y selección múltiple).
+  (catálogo por producto, regla por tema, condiciones entre campos y página «Formulario» con vista previa). Las fases 1 a 3
+  están construidas (modos sugerido y de contexto, opciones firmadas por el producto, filtros y columnas de la bandeja,
+  automatizaciones, herencia al mover y al dividir, selección múltiple y valores compartidos en Slack). La analítica por
+  campo queda para un ADR futuro de informes personalizados de tickets.
 - Macros (respuesta rápida + acciones): fuera de [ADR-0080](adr/0080-respuestas-rapidas-por-producto.md), requieren su propio ADR.
 - Vistas guardadas.
 - Sincronización con Linear: especificada en [06](06-integraciones.md); fase por decidir, depende de

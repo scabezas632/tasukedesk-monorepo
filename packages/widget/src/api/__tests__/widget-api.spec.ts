@@ -129,6 +129,15 @@ describe('WidgetApi', () => {
     expect(JSON.parse(sent(0).body)).toEqual({ body: 'No puedo entrar', systemContext });
   });
 
+  // ADR-0118 §8: the product's context the page gave, for its PAGE fields; none is no key at all.
+  it('opens a ticket with the context of the page', async () => {
+    const { api, sent } = apiWith([json(201, { id: customerView.id, number: 'OBR-1' }), json(201, { id: customerView.id, number: 'OBR-2' })]);
+    await api.openTicket({ body: 'No puedo entrar', context: { appVersion: '4.2.1', build: 42 } });
+    await api.openTicket({ body: 'No puedo entrar', context: {} });
+    expect(JSON.parse(sent(0).body)).toEqual({ body: 'No puedo entrar', context: { appVersion: '4.2.1', build: 42 } });
+    expect(JSON.parse(sent(1).body)).toEqual({ body: 'No puedo entrar' });
+  });
+
   it('returns the customer view of a ticket', async () => {
     const { api } = apiWith([json(200, customerView)]);
     await expect(api.getTicket(customerView.id)).resolves.toEqual(customerView);

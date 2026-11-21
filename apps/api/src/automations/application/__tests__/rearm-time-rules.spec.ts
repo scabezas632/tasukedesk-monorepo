@@ -42,6 +42,7 @@ const waitingHigh: AutomationTicketFacts = {
   tagIds: [SALES],
   companyTagIds: [],
   aliasId: null,
+  customFields: [],
 };
 
 /** «Esperando al cliente hace más de 48 horas», only for HIGH tickets. */

@@ -29,8 +29,15 @@ const ticketDependency = z.strictObject({ originTicketId: id, originProductId: i
 const originKind = z.enum(['FOLLOW_UP', 'SPLIT', 'MOVE', 'INACTIVE_PRODUCT_REPLY']);
 /** ADR-0118 §3: a custom field value as a ticket keeps it: a TEXT (one line, up to 500 characters), a NUMBER, a DATE (`YYYY-MM-DD`), a CHECKBOX or a SELECT's option value. */
 export const ticketCustomFieldScalarSchema = z.union([z.string().min(1).max(500), z.number(), z.boolean()]);
-/** A value with the label of its SELECT option when it was saved (an admin's text, up to 60 characters). */
-const customFieldSnapshotValue = z.strictObject({ value: ticketCustomFieldScalarSchema, label: z.string().min(1).max(60).optional() });
+/**
+ * ADR-0118 §2, Q8: any value a ticket keeps: a scalar, or for a MULTI_SELECT the chosen option values (a HOST option value is up to 100 characters, and a product
+ * sends at most 200 options for a field).
+ */
+export const ticketCustomFieldDataSchema = z.union([ticketCustomFieldScalarSchema, z.array(z.string().min(1).max(100)).min(1).max(200)]);
+/** The label snapshot of a SELECT option (an admin's text up to 60, a HOST option's up to 120), or one per chosen option of a MULTI_SELECT. */
+export const ticketCustomFieldLabelSchema = z.union([z.string().min(1).max(120), z.array(z.string().min(1).max(120)).min(1).max(200)]);
+/** A value with the label of its option(s) when it was saved. */
+const customFieldSnapshotValue = z.strictObject({ value: ticketCustomFieldDataSchema, label: ticketCustomFieldLabelSchema.optional() });
 /** One field whose value entered, changed or left a ticket (ADR-0118 §3): by id and key, never by label. */
 export const ticketCustomFieldChangeSchema = z.strictObject({ fieldId: id, key: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/), from: customFieldSnapshotValue.nullable(), to: customFieldSnapshotValue.nullable() });
 /** The two customer clocks of a ticket (ADR-0058 §1): a closed set. */

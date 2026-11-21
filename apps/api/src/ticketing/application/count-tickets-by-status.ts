@@ -3,7 +3,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { InvalidTicketQueryError } from '../domain/ticketing.errors.js';
-import type { TicketListNotAllowedError } from '../domain/ticketing.errors.js';
+import type { CustomFieldFilterNeedsProductError, TicketListNotAllowedError } from '../domain/ticketing.errors.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TicketListReader } from './ports/ticket-list.reader.js';
 import type { TicketListFilterQuery, TicketListFilters } from './ticket-list-filters.js';
@@ -30,7 +30,7 @@ export interface TicketStatusCount {
   readonly capped: boolean;
 }
 
-export type CountTicketsByStatusError = TicketListNotAllowedError | InvalidTicketQueryError;
+export type CountTicketsByStatusError = TicketListNotAllowedError | InvalidTicketQueryError | CustomFieldFilterNeedsProductError;
 
 /**
  * ADR-0064 §5: how many tickets of each status the agent's list would show with the same filters: the totals of the columns of the board. The scope and the filters are

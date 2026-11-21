@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Topic } from '@tasuke/sdk';
-import { changedValues, inputOf, ticketFieldsView, valueText } from '../ticket-custom-fields';
+import type { TicketCustomFieldValue, Topic } from '@tasuke/sdk';
+import { changedValues, contextValueRows, inputOf, ticketFieldsView, valueText } from '../ticket-custom-fields';
 import { aCatalog, aField } from './custom-field-fixtures';
 
 const topics: Topic[] = [
@@ -16,9 +16,9 @@ const catalog = aCatalog([project, platform, urgent, users, legacy], [
   { topicId: 'tech', fieldId: 'f1', rule: 'REQUIRED' },
   { topicId: 'new', fieldId: 'f1', rule: 'HIDDEN' },
 ]);
-const values = [
-  { fieldId: 'f2', key: 'platform', value: 'app', label: 'App móvil (antes)' },
-  { fieldId: 'f5', key: 'legacy', value: 'SAP' },
+const values: TicketCustomFieldValue[] = [
+  { fieldId: 'f2', key: 'platform', fill: 'MANUAL', value: 'app', label: 'App móvil (antes)' },
+  { fieldId: 'f5', key: 'legacy', fill: 'MANUAL', value: 'SAP' },
 ];
 
 describe('the «Campos» section of a ticket (ADR-0118 §6, §10)', () => {
@@ -29,7 +29,7 @@ describe('the «Campos» section of a ticket (ADR-0118 §6, §10)', () => {
   });
 
   it('keeps apart the values the topic does not show, archived fields included', () => {
-    const view = ticketFieldsView([...values, { fieldId: 'f1', key: 'projectId', value: 'Las Condes' }], catalog, topics, 'new');
+    const view = ticketFieldsView([...values, { fieldId: 'f1', key: 'projectId', fill: 'MANUAL', value: 'Las Condes' }], catalog, topics, 'new');
     expect(view.notApplicable.map((row) => [row.label, row.archived])).toEqual([['Sistema antiguo', true], ['Obra', false]]);
     expect(view.missing).toEqual([]);
   });
@@ -42,15 +42,15 @@ describe('the «Campos» section of a ticket (ADR-0118 §6, §10)', () => {
 
   it('says an option by the label saved with it, a checkbox as yes or no', () => {
     const words = { yes: 'Sí', no: 'No' };
-    const view = ticketFieldsView([...values, { fieldId: 'f3', key: 'urgent', value: false }], catalog, topics, null);
+    const view = ticketFieldsView([...values, { fieldId: 'f3', key: 'urgent', fill: 'MANUAL', value: false }], catalog, topics, null);
     expect(valueText(view.applicable.find((row) => row.key === 'platform')!, words)).toBe('App móvil (antes)');
     expect(valueText(view.applicable.find((row) => row.key === 'urgent')!, words)).toBe('No');
-    expect(valueText({ fieldId: 'f2', key: 'platform', label: 'Plataforma', field: platform, value: { fieldId: 'f2', key: 'platform', value: 'web' }, required: false, archived: false }, words)).toBe('Web');
+    expect(valueText({ fieldId: 'f2', key: 'platform', label: 'Plataforma', field: platform, value: { fieldId: 'f2', key: 'platform', fill: 'MANUAL', value: 'web' }, required: false, archived: false }, words)).toBe('Web');
   });
 });
 
 describe('changing the values of a ticket', () => {
-  const rows = ticketFieldsView([{ fieldId: 'f2', key: 'platform', value: 'app' }, { fieldId: 'f4', key: 'users', value: 3 }], catalog, topics, 'tech').applicable;
+  const rows = ticketFieldsView([{ fieldId: 'f2', key: 'platform', fill: 'MANUAL', value: 'app' }, { fieldId: 'f4', key: 'users', fill: 'MANUAL', value: 3 }], catalog, topics, 'tech').applicable;
   const start = Object.fromEntries(rows.map((row) => [row.key, inputOf(row)]));
 
   it('sends only what changed, a number as a number and an emptied field as null', () => {
@@ -62,5 +62,81 @@ describe('changing the values of a ticket', () => {
   it('says a value the type refuses before sending', () => {
     expect(changedValues(rows, { ...start, projectId: 'x'.repeat(501) }).problems).toEqual({ projectId: 'TOO_LONG' });
     expect(changedValues(rows, { ...start, users: 'abc' }).problems).toEqual({ users: 'TYPE' });
+  });
+});
+
+// ADR-0118 §7, §8, §10: a list of site options is corrected by typing its value and its label; a context value is never in «Campos».
+describe('site options and context on a ticket', () => {
+  const site = aField({ id: 'h1', key: 'obra', label: 'Obra afectada', type: 'SELECT', fill: 'SUGGESTED', source: 'HOST' });
+  const plan = aField({ id: 'c1', key: 'plan', label: 'Plan', fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false });
+  const env = aField({ id: 'c2', key: 'env', label: 'Ambiente', type: 'SELECT', fill: 'CONTEXT', trust: 'PAGE', visibleToCustomer: false, options: [{ value: 'prod', label: 'Producción' }] });
+  const siteCatalog = aCatalog([site, plan, env]);
+  const siteValues: TicketCustomFieldValue[] = [
+    { fieldId: 'h1', key: 'obra', type: 'SELECT', fill: 'SUGGESTED', value: 'prj_123', label: 'Obra Las Condes' },
+    { fieldId: 'c1', key: 'plan', type: 'TEXT', fill: 'CONTEXT', trust: 'TOKEN', value: 'Pro' },
+    { fieldId: 'c2', key: 'env', type: 'SELECT', fill: 'CONTEXT', trust: 'PAGE', value: 'prod', label: 'Producción' },
+    { fieldId: 'c9', key: 'gone', type: 'NUMBER', fill: 'CONTEXT', trust: 'PAGE', value: 3 },
+  ];
+
+  it('shows a list of site options among the fields and keeps every context value out of them', () => {
+    const view = ticketFieldsView(siteValues, siteCatalog, topics, null);
+    expect(view.applicable.map((row) => row.key)).toEqual(['obra']);
+    expect(view.notApplicable).toEqual([]);
+    expect(ticketFieldsView(siteValues, undefined, topics, null).applicable.map((row) => row.key)).toEqual(['obra']);
+  });
+
+  it('reads the context values by their field label and with how they arrived', () => {
+    expect(contextValueRows(siteValues, siteCatalog)).toEqual([
+      { fieldId: 'c1', key: 'plan', label: 'Plan', text: 'Pro', trust: 'TOKEN' },
+      { fieldId: 'c2', key: 'env', label: 'Ambiente', text: 'Producción', trust: 'PAGE' },
+      { fieldId: 'c9', key: 'gone', label: 'gone', text: '3', trust: 'PAGE' },
+    ]);
+    expect(contextValueRows(siteValues, undefined).map((row) => row.label)).toEqual(['plan', 'env', 'gone']);
+  });
+
+  it('corrects a value of site options with its value and its label, or clears it', () => {
+    const [row] = ticketFieldsView(siteValues, siteCatalog, topics, null).applicable;
+    expect(inputOf(row!)).toEqual({ value: 'prj_123', label: 'Obra Las Condes' });
+    expect(changedValues([row!], { obra: { value: 'prj_123', label: 'Obra Las Condes' } })).toEqual({ values: {}, problems: {} });
+    expect(changedValues([row!], { obra: { value: ' prj_9 ', label: ' Obra Ñuñoa ' } })).toEqual({ values: { obra: { value: 'prj_9', label: 'Obra Ñuñoa' } }, problems: {} });
+    expect(changedValues([row!], { obra: { value: '', label: '' } })).toEqual({ values: { obra: null }, problems: {} });
+    expect(changedValues([row!], { obra: { value: 'prj_9', label: '' } }).problems).toEqual({ obra: 'EMPTY' });
+    expect(changedValues([row!], { obra: { value: 'x'.repeat(101), label: 'X' } }).problems).toEqual({ obra: 'TOO_LONG' });
+  });
+});
+
+// ADR-0118 §2, Q8: a MULTI_SELECT is a list of options; a list of site options is corrected as a list of values and labels.
+describe('MULTI_SELECT values on a ticket', () => {
+  const modules = aField({ id: 'm1', key: 'modules', label: 'Módulos', type: 'MULTI_SELECT', options: [{ value: 'planos', label: 'Planos' }, { value: 'costos', label: 'Costos' }, { value: 'ventas', label: 'Ventas' }] });
+  const sites = aField({ id: 'm2', key: 'sites', label: 'Obras', type: 'MULTI_SELECT', source: 'HOST' });
+  const multiCatalog = aCatalog([modules, sites]);
+  const multiValues: TicketCustomFieldValue[] = [
+    { fieldId: 'm1', key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['ventas', 'planos'], label: ['Ventas', 'Planos'] },
+    { fieldId: 'm2', key: 'sites', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['prj_1', 'prj_2'], label: ['Obra Las Condes', 'Edificio Ñuñoa'] },
+  ];
+  const [modulesRow, sitesRow] = ticketFieldsView(multiValues, multiCatalog, topics, null).applicable;
+
+  it('reads the labels kept, in their order', () => {
+    expect(valueText(modulesRow!, { yes: 'Sí', no: 'No' })).toBe('Ventas, Planos');
+    expect(valueText(sitesRow!, { yes: 'Sí', no: 'No' })).toBe('Obra Las Condes, Edificio Ñuñoa');
+  });
+
+  it('edits a list of fixed options as the options checked, sending the new list, nothing for the same one and null for none', () => {
+    expect(inputOf(modulesRow!)).toEqual(['ventas', 'planos']);
+    expect(changedValues([modulesRow!], { modules: ['ventas', 'planos'] })).toEqual({ values: {}, problems: {} });
+    expect(changedValues([modulesRow!], { modules: ['planos', 'costos'] })).toEqual({ values: { modules: ['planos', 'costos'] }, problems: {} });
+    expect(changedValues([modulesRow!], { modules: [] })).toEqual({ values: { modules: null }, problems: {} });
+  });
+
+  it('corrects a list of site options as values and labels, leaving out the empty lines, and says what it refuses', () => {
+    expect(inputOf(sitesRow!)).toEqual([{ value: 'prj_1', label: 'Obra Las Condes' }, { value: 'prj_2', label: 'Edificio Ñuñoa' }]);
+    expect(changedValues([sitesRow!], { sites: [{ value: 'prj_1', label: 'Obra Las Condes' }, { value: 'prj_2', label: 'Edificio Ñuñoa' }] })).toEqual({ values: {}, problems: {} });
+    expect(changedValues([sitesRow!], { sites: [{ value: ' prj_1 ', label: 'Obra Las Condes (norte)' }, { value: '', label: '' }, { value: 'prj_9', label: 'Obra nueva' }] })).toEqual({
+      values: { sites: [{ value: 'prj_1', label: 'Obra Las Condes (norte)' }, { value: 'prj_9', label: 'Obra nueva' }] },
+      problems: {},
+    });
+    expect(changedValues([sitesRow!], { sites: [{ value: '', label: '' }] })).toEqual({ values: { sites: null }, problems: {} });
+    expect(changedValues([sitesRow!], { sites: [{ value: 'prj_1', label: '' }] }).problems).toEqual({ sites: 'EMPTY' });
+    expect(changedValues([sitesRow!], { sites: [{ value: 'prj_1', label: 'A' }, { value: 'prj_1', label: 'B' }] }).problems).toEqual({ sites: 'TYPE' });
   });
 });

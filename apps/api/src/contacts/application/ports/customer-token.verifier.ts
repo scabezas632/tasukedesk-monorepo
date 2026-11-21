@@ -42,7 +42,29 @@ export interface CustomerTokenClaims {
   readonly companyName?: string;
   /** True only when the product sent `companyScope: true`: the customer may see their company's tickets too. */
   readonly companyScope: boolean;
+  /** ADR-0118 §7, §8: the options and context the product signed, present only when the token carries one of the claims. Never part of the contact. */
+  readonly tokenData?: CustomerTokenData;
 }
+
+/** ADR-0118 §7: one option a product signed for a HOST field. */
+export interface HostFieldOption {
+  readonly value: string;
+  readonly label: string;
+}
+
+/**
+ * ADR-0118 §7, §8: what a verified customer token says besides who the customer is, keyed by catalog field `key` (flat, also in a group's token: ADR-0116, Q3).
+ * Data, never authorization (golden rule 9): it never changes the `ActorRef` and is never stored on the contact; it is valid while the token is.
+ */
+export interface CustomerTokenData {
+  /** `tasuke_fields`: the options of each HOST field. */
+  readonly fieldOptions: Readonly<Record<string, readonly HostFieldOption[]>>;
+  /** `tasuke_context`: the value of each `trust: TOKEN` CONTEXT field. */
+  readonly context: Readonly<Record<string, string | number>>;
+}
+
+/** The data of a token that carries neither claim. */
+export const EMPTY_CUSTOMER_TOKEN_DATA: CustomerTokenData = Object.freeze({ fieldOptions: Object.freeze({}), context: Object.freeze({}) });
 
 /**
  * Verifies a customer token with the keys and issuer of THE PRODUCT it was presented for (ADR-0023, golden rule 10): the

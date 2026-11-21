@@ -656,6 +656,53 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
       });
     });
 
+    // ADR-0118 §10, Q9: the custom field filters, already checked against the catalog by the use case, and the values of the columns of the inbox.
+    describe('the custom field filters and columns', () => {
+      const PLATFORM = '00000000-0000-7000-8000-00000000f001';
+      const URGENT = '00000000-0000-7000-8000-00000000f002';
+      const MODULES = '00000000-0000-7000-8000-00000000f003';
+      const SEATS = '00000000-0000-7000-8000-00000000f004';
+      const DUE = '00000000-0000-7000-8000-00000000f005';
+      const value = (fieldId: string, key: string, data: string | number | boolean | string[], label?: string | string[]) => ({ fieldId, key, fill: 'MANUAL' as const, value: data, ...(label === undefined ? {} : { label }) });
+      const ids = async (criteria: Partial<TicketListCriteria>): Promise<Set<string>> => new Set(await page(criteria));
+
+      it('narrows by an equal value, a MULTI_SELECT holding any option, and a NUMBER or DATE range; every filter applies', async () => {
+        const a = await seed({ customFields: [value(PLATFORM, 'platform', 'ios', 'iOS'), value(URGENT, 'urgent', true), value(SEATS, 'seats', 10), value(DUE, 'due', '2026-03-01')] });
+        const b = await seed({ customFields: [value(PLATFORM, 'platform', 'web', 'Web'), value(URGENT, 'urgent', false), value(MODULES, 'modules', ['billing', 'stock'], ['Billing', 'Stock']), value(SEATS, 'seats', 25)] });
+        const c = await seed({ customFields: [value(MODULES, 'modules', ['stock'], ['Stock']), value(SEATS, 'seats', 5), value(DUE, 'due', '2026-12-24')] });
+        await seed({ customFields: [value(SEATS, 'seats', '10')] }); // a text that looks like a number is never in a numeric range
+        await seed();
+        expect(await ids({ customFields: [{ fieldId: PLATFORM, match: 'EQUALS', value: 'ios' }] })).toEqual(new Set([a]));
+        expect(await ids({ customFields: [{ fieldId: URGENT, match: 'EQUALS', value: false }] })).toEqual(new Set([b]));
+        expect(await ids({ customFields: [{ fieldId: MODULES, match: 'ANY_OF', values: ['billing', 'none'] }] })).toEqual(new Set([b]));
+        expect(await ids({ customFields: [{ fieldId: MODULES, match: 'ANY_OF', values: ['stock'] }] })).toEqual(new Set([b, c]));
+        expect(await ids({ customFields: [{ fieldId: SEATS, match: 'RANGE', gte: 10 }] })).toEqual(new Set([a, b]));
+        expect(await ids({ customFields: [{ fieldId: SEATS, match: 'RANGE', gte: 6, lte: 20 }] })).toEqual(new Set([a]));
+        expect(await ids({ customFields: [{ fieldId: DUE, match: 'RANGE', lte: '2026-06-30' }] })).toEqual(new Set([a]));
+        expect(await ids({ customFields: [{ fieldId: SEATS, match: 'RANGE', gte: 1 }, { fieldId: MODULES, match: 'ANY_OF', values: ['stock'] }] })).toEqual(new Set([b, c]));
+        // the value of one field never answers for another's
+        expect(await ids({ customFields: [{ fieldId: PLATFORM, match: 'EQUALS', value: 'ios' }, { fieldId: SEATS, match: 'RANGE', gte: 20 }] })).toEqual(new Set());
+        expect(await ids({ customFields: [{ fieldId: 'not-an-id', match: 'EQUALS', value: 'ios' }] })).toEqual(new Set());
+      });
+
+      it('applies them to the counts of the board and to the rows of a search', async () => {
+        const [a, b] = [await seed({ customFields: [value(SEATS, 'seats', 3)] }), await seed({ customFields: [value(SEATS, 'seats', 30)] })];
+        const scope = scopeOf(agent([role(PRODUCT_A, 'SUPERVISOR')], []));
+        const customFields = [{ fieldId: SEATS, match: 'RANGE', gte: 10 }] as const;
+        expect(await world.reader.countByStatus({ scope, productId: PRODUCT_A, customFields }, [STATUS_NEW], 100)).toEqual([{ statusId: STATUS_NEW, count: 1 }]);
+        expect((await world.reader.rowsByIds({ scope, customFields }, [a, b])).map((row) => row.id)).toEqual([b]);
+      });
+
+      it('carries the values of the columns asked for only, and no values at all when none is asked', async () => {
+        const a = await seed({ customFields: [value(PLATFORM, 'platform', 'ios', 'iOS'), value(SEATS, 'seats', 10), value(MODULES, 'modules', ['billing'], ['Billing'])] });
+        const scope = scopeOf(agent([role(PRODUCT_A, 'SUPERVISOR')], []));
+        const [row] = await world.reader.page({ scope, limit: 10, customFieldColumns: [MODULES, PLATFORM, DUE] });
+        expect(row?.customFields).toEqual([value(PLATFORM, 'platform', 'ios', 'iOS'), value(MODULES, 'modules', ['billing'], ['Billing'])]);
+        expect((await world.reader.rowsByIds({ scope, customFieldColumns: [SEATS] }, [a]))[0]?.customFields).toEqual([value(SEATS, 'seats', 10)]);
+        expect((await world.reader.page({ scope, limit: 10 }))[0]).not.toHaveProperty('customFields');
+      });
+    });
+
     describe('the history filters: by company (the one in the snapshot of the ticket) and by customer', () => {
       const ACME = '00000000-0000-7000-8000-0000000000d1';
       const GLOBEX = '00000000-0000-7000-8000-0000000000d2';

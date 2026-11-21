@@ -11,7 +11,7 @@ const FIELD = /\{\{\s*([^{}]*?)\s*\}\}/g;
  * The rule of every admin-written notice template (ADR-0050 §2, ADR-0053 §2): trimmed, NFC, at most `maxLength` characters, every `{{ … }}` one of `fields`
  * and no brace left over; `null` when it is empty.
  */
-export function parseNoticeTemplate(raw: string, fields: ReadonlySet<string>, maxLength: number): Result<string | null, NoticeTemplateProblem> {
+export function parseNoticeTemplate(raw: string, fields: Pick<ReadonlySet<string>, 'has'>, maxLength: number): Result<string | null, NoticeTemplateProblem> {
   const template = raw.trim().normalize('NFC');
   if (template === '') return Ok(null);
   if (characterCount(template) > maxLength) return Err('TOO_LONG');

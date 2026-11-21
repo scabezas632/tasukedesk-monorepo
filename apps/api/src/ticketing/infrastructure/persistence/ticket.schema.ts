@@ -147,17 +147,26 @@ const OriginSchema = new Schema<NonNullable<TicketDoc['origin']>>(
 export interface CustomFieldValueDoc {
   fieldId: Binary;
   key: string;
-  value: string | number | boolean;
-  label?: string | null;
+  /** ADR-0118 phase 3: the field's type and fill when the value was written, and a CONTEXT value's trust. Absent on a value stored before (see the mapper). */
+  type?: string | null;
+  fill?: string | null;
+  trust?: string | null;
+  value: string | number | boolean | string[];
+  label?: string | string[] | null;
 }
 
 const CustomFieldValueSchema = new Schema<CustomFieldValueDoc>(
   {
     fieldId: { type: Schema.Types.UUID, required: true },
     key: { type: String, required: true },
-    // Mixed: a TEXT or DATE is a string, a NUMBER a number, a CHECKBOX a boolean; Mongoose must not cast one into another.
+    // Not required: a value stored before phase 3 has none of them (no migration).
+    type: { type: String, required: false, default: undefined },
+    fill: { type: String, required: false, default: undefined },
+    trust: { type: String, required: false, default: undefined },
+    // Mixed: a TEXT or DATE is a string, a NUMBER a number, a CHECKBOX a boolean, a MULTI_SELECT a list of strings; Mongoose must not cast one into another.
     value: { type: Schema.Types.Mixed, required: true },
-    label: { type: String, required: false, default: undefined },
+    // Mixed: one label for a SELECT, one per chosen option for a MULTI_SELECT.
+    label: { type: Schema.Types.Mixed, required: false, default: undefined },
   },
   { _id: false },
 );
@@ -398,6 +407,12 @@ TicketSchema.index({ tenantId: 1, 'contact.companyId': 1, createdAt: -1, _id: -1
 // answer a rare tag through them (and sort what it found) or keep reading the scope's index in order and check the tags of each document.
 TicketSchema.index({ tenantId: 1, tagIds: 1 });
 TicketSchema.index({ tenantId: 1, companyTagIds: 1 });
+// ADR-0118 §10, §14: the inbox filter by custom field value (within one product): one `$elemMatch` per field on the field and its value, which this multikey index
+// bounds (one entry per value, and per option of a MULTI_SELECT's list). It filters, never orders, like the tags. Built on every location by the forward migration
+// `2026-11-20-001-ticket-custom-field-values-index` too (staging has tickets): the same key and name, so either build is a no-op for the other.
+export const TICKET_CUSTOM_FIELD_VALUES_INDEX_KEY = { tenantId: 1, 'customFields.fieldId': 1, 'customFields.value': 1 } as const;
+export const TICKET_CUSTOM_FIELD_VALUES_INDEX_NAME = 'ticket_custom_field_values';
+TicketSchema.index(TICKET_CUSTOM_FIELD_VALUES_INDEX_KEY, { name: TICKET_CUSTOM_FIELD_VALUES_INDEX_NAME });
 // ADR-0082 §1, §4, §6: the text search of the inbox (phase A: the number, the subject and the excerpt; phase C: the name of the contact, never its address),
 // the `$text` engine and the fallback of Atlas Search, so it always exists. The tenant leads as an equality, which `$text` requires of the keys before the text
 // part and the chokepoint always adds. Spanish words, stemmed, case and accents ignored (text index version 3), every field with the same weight. A collection

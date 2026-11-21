@@ -8,6 +8,7 @@ import { JwksTooLargeError } from '../../../shared/infrastructure/jose/guarded-j
 import type { CustomerIdentityConfig, CustomerIdentityOwner } from '../../application/ports/customer-token.verifier.js';
 import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } from '../../domain/customer-authentication.errors.js';
 import type { CustomerAuthenticationFailureReason } from '../../domain/customer-authentication.errors.js';
+import { MAX_TOKEN_CLAIM_KEYS, MAX_TOKEN_CONTEXT_TEXT, MAX_TOKEN_FIELD_OPTIONS } from '../customer-token-data.schema.js';
 import { CUSTOMER_AUDIENCE, JoseCustomerTokenVerifier, MAX_CUSTOMER_TOKEN_LIFETIME_SECONDS } from '../jose-customer-token.verifier.js';
 
 const PRODUCT_A = '00000000-0000-7000-8000-0000000000aa';
@@ -103,6 +104,96 @@ describe('JoseCustomerTokenVerifier (ADR-0023: the token a product signs for its
       ['a companyScope that is not a boolean', { companyScope: 'true' }],
     ])('rejects a token with %s', async (_, claims) => {
       expect(await reasonOf(await token({ claims }))).toBe('INVALID_CLAIMS');
+    });
+  });
+
+  // ADR-0118 §7, §8: a product may sign the options of its HOST fields (`tasuke_fields`) and trusted context (`tasuke_context`) into the token. They are data, never
+  // authorization (golden rule 9), and a claim that breaks its schema or its caps fails the verification instead of being truncated in silence.
+  describe('the custom field claims (ADR-0118 §7, §8)', () => {
+    const options = (count: number, value = (i: number) => `prj_${i}`) => Array.from({ length: count }, (_, i) => ({ value: value(i), label: `Obra ${i}` }));
+    const keys = (count: number, entry: (i: number) => unknown) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`field${i}`, entry(i)]));
+
+    it('answers a token without them exactly as before: no token data at all', async () => {
+      expect(expectOk(await verifier.verify(await token(), configA()))).not.toHaveProperty('tokenData');
+    });
+
+    it('answers the options and the context the product signed, apart from the claims the contact is made of', async () => {
+      const claims = expectOk(await verifier.verify(await token({ claims: {
+        tasuke_fields: { projectId: { options: [{ value: 'prj_123', label: 'Obra Las Condes' }, { value: 'prj_456', label: 'Edificio Ñuñoa' }] } },
+        tasuke_context: { plan: 'enterprise', seats: 42 },
+      } }), configA()));
+      expect(claims.tokenData).toEqual({
+        fieldOptions: { projectId: [{ value: 'prj_123', label: 'Obra Las Condes' }, { value: 'prj_456', label: 'Edificio Ñuñoa' }] },
+        context: { plan: 'enterprise', seats: 42 },
+      });
+      expect(claims).toMatchObject({ externalUserId: SECRET_USER, email: SECRET_EMAIL, displayName: SECRET_NAME, companyScope: false });
+    });
+
+    it('answers an empty side for the claim the token does not carry', async () => {
+      expect(expectOk(await verifier.verify(await token({ claims: { tasuke_context: { plan: 'pro' } } }), configA())).tokenData).toEqual({ fieldOptions: {}, context: { plan: 'pro' } });
+      expect(expectOk(await verifier.verify(await token({ claims: { tasuke_fields: { projectId: { options: [] } } } }), configA())).tokenData).toEqual({ fieldOptions: { projectId: [] }, context: {} });
+    });
+
+    it('accepts both claims at their caps', async () => {
+      const atCaps = await token({ claims: {
+        tasuke_fields: { projectId: { options: options(MAX_TOKEN_FIELD_OPTIONS, (i) => `p${i}`) } },
+        tasuke_context: keys(MAX_TOKEN_CLAIM_KEYS, (i) => (i === 0 ? 'x'.repeat(MAX_TOKEN_CONTEXT_TEXT) : i)),
+      } });
+      const data = expectOk(await verifier.verify(atCaps, configA())).tokenData;
+      expect(data?.fieldOptions['projectId']).toHaveLength(MAX_TOKEN_FIELD_OPTIONS);
+      expect(Object.keys(data?.context ?? {})).toHaveLength(MAX_TOKEN_CLAIM_KEYS);
+      expectOk(await verifier.verify(await token({ claims: { tasuke_fields: { projectId: { options: [{ value: 'v'.repeat(100), label: 'l'.repeat(120) }] } } } }), configA()));
+      expectOk(await verifier.verify(await token({ claims: { tasuke_fields: keys(MAX_TOKEN_CLAIM_KEYS, () => ({ options: options(1) })) } }), configA()));
+    });
+
+    it('drops what a field entry carries besides its options', async () => {
+      const data = expectOk(await verifier.verify(await token({ claims: { tasuke_fields: { projectId: { options: options(1), extra: 'ignored' } } } }), configA())).tokenData;
+      expect(data?.fieldOptions).toEqual({ projectId: options(1) });
+    });
+
+    it.each([
+      ['tasuke_fields that is not an object', { tasuke_fields: [] }],
+      ['tasuke_fields with a key outside the catalog pattern', { tasuke_fields: { '1project': { options: options(1) } } }],
+      ['tasuke_fields with a prototype key', { tasuke_fields: JSON.parse('{"__proto__":{"options":[]}}') as unknown }],
+      ['tasuke_fields with more than 20 keys', { tasuke_fields: keys(MAX_TOKEN_CLAIM_KEYS + 1, () => ({ options: options(1) })) }],
+      ['a field without options', { tasuke_fields: { projectId: {} } }],
+      ['a field whose options are a bare list', { tasuke_fields: { projectId: options(1) } }],
+      ['a field with more than 200 options', { tasuke_fields: { projectId: { options: options(MAX_TOKEN_FIELD_OPTIONS + 1) } } }],
+      ['an option value over 100 characters', { tasuke_fields: { projectId: { options: [{ value: 'v'.repeat(101), label: 'Obra' }] } } }],
+      ['an empty option value', { tasuke_fields: { projectId: { options: [{ value: '', label: 'Obra' }] } } }],
+      ['an option label over 120 characters', { tasuke_fields: { projectId: { options: [{ value: 'prj_1', label: 'l'.repeat(121) }] } } }],
+      ['a blank option label', { tasuke_fields: { projectId: { options: [{ value: 'prj_1', label: '   ' }] } } }],
+      ['an option value that is not text', { tasuke_fields: { projectId: { options: [{ value: 7, label: 'Obra' }] } } }],
+      ['the same option value twice in a field', { tasuke_fields: { projectId: { options: [{ value: 'prj_1', label: 'A' }, { value: 'prj_1', label: 'B' }] } } }],
+      ['tasuke_fields over its size cap', { tasuke_fields: keys(MAX_TOKEN_CLAIM_KEYS, (k) => ({ options: options(MAX_TOKEN_FIELD_OPTIONS, (i) => `k${k}_${i}`) })) }],
+      ['tasuke_context that is not an object', { tasuke_context: 'enterprise' }],
+      ['tasuke_context with a key outside the catalog pattern', { tasuke_context: { 'plan-name': 'pro' } }],
+      ['tasuke_context with more than 20 keys', { tasuke_context: keys(MAX_TOKEN_CLAIM_KEYS + 1, (i) => i) }],
+      ['a context text over 200 characters', { tasuke_context: { plan: 'x'.repeat(MAX_TOKEN_CONTEXT_TEXT + 1) } }],
+      ['a context value that is neither text nor a number', { tasuke_context: { plan: true } }],
+      ['a context value that is an object', { tasuke_context: { plan: { tier: 'pro' } } }],
+      ['a context value that is null', { tasuke_context: { plan: null } }],
+    ])('fails the verification with one constant reason for %s', async (_, claims) => {
+      const rejected = await rejection(await token({ claims }));
+      expect(rejected.reason).toBe('INVALID_FIELD_CLAIMS');
+      expect(rejected.message).toBe('Authentication failed');
+    });
+
+    it('never echoes what the claim carried', async () => {
+      const rejected = await rejection(await token({ claims: { tasuke_fields: { projectId: { options: [{ value: 'secret-value-canary', label: 'l'.repeat(121) }] } } } }));
+      expect(JSON.stringify({ ...rejected, message: rejected.message })).not.toMatch(/secret-value-canary|projectId/);
+    });
+
+    // The claims are read only after the token proved to be the product's, for Tasuke and alive: a broken claim never says more about a token than its audience,
+    // issuer or lifetime would.
+    it.each([
+      ['another audience', { aud: 'tasuke-api' }, 'INVALID_CLAIMS'],
+      ['another issuer', { iss: ISSUER_B }, 'INVALID_CLAIMS'],
+      ['an expired token', { iat: nowSeconds - 400, exp: nowSeconds - 60 }, 'TOKEN_EXPIRED'],
+      ['a lifetime over fifteen minutes', { exp: nowSeconds + MAX_CUSTOMER_TOKEN_LIFETIME_SECONDS + 1 }, 'INVALID_CLAIMS'],
+      ['claims a contact cannot be made of', { email: 'jane' }, 'INVALID_CLAIMS'],
+    ])('answers the reason of %s before looking at a broken custom field claim', async (_, claims, reason) => {
+      expect(await reasonOf(await token({ claims: { tasuke_fields: { projectId: {} }, tasuke_context: { plan: null }, ...claims } }))).toBe(reason);
     });
   });
 

@@ -10,10 +10,11 @@ import type { TopicDirectory } from '../../ticketing/application/ports/topic.dir
 import type { TicketAlias, TicketAliasDirectory } from '../../ticketing/application/ports/ticket-alias.directory.js';
 import type { WidgetOriginDirectory, WidgetOriginOwner } from '../../ticketing/application/ports/widget-origin.directory.js';
 import type { CustomFieldFormDirectory, CustomFieldFormQuery } from '../../ticketing/application/ports/custom-field-form.directory.js';
-import type { CustomFieldForm, CustomFieldFormEntry } from '../../ticketing/domain/ticket-custom-fields.js';
+import type { CustomFieldCatalogField, CustomFieldForm, CustomFieldFormEntry } from '../../ticketing/domain/ticket-custom-fields.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
-import { CustomFieldFill } from '../domain/custom-field-catalog.js';
+import { CustomFieldSource } from '../domain/custom-field-catalog.js';
 import type { CustomFieldDefinitionSnapshot } from '../domain/custom-field-catalog.js';
+import { contextValueOf } from '../domain/custom-field-context.js';
 import { checkCustomFieldValue, resolveCustomFieldForm } from '../domain/custom-field-form.js';
 import type { FormTopic } from '../domain/custom-field-form.js';
 import type { InternalRequestTargetDirectory } from '../../ticketing/application/ports/internal-request-target.directory.js';
@@ -145,26 +146,66 @@ export class ProductsWidgetOriginDirectory implements WidgetOriginDirectory {
   }
 }
 
+/** The options a field is shown with: a STATIC SELECT's own, a HOST one's from the customer's token (none for a caller that gives `{ value, label }`). */
+function shownOptionsOf(field: CustomFieldDefinitionSnapshot, hostOptions: CustomFieldFormQuery['hostOptions']): readonly { readonly value: string; readonly label: string }[] {
+  if (field.source !== CustomFieldSource.HOST) return field.options;
+  if (hostOptions === 'LABELLED' || !Object.hasOwn(hostOptions, field.key)) return [];
+  return hostOptions[field.key] ?? [];
+}
+
 /**
- * ADR-0118 §3-§5: the form of a ticket from a product's catalog and its topics, with the resolver the widget runs: every field in form order, with its rule for the
- * topic and the values (conditions included), `null` for an archived field or a fill phase 2 does not take; how it is shown; whether the customer sees it; and, for each key of
- * `values` that names a field, the check of its value (`checkCustomFieldValue`). Pure, so the in-memory fakes answer exactly what the store-backed directory does.
+ * ADR-0118 §3-§5, §7: the form of a ticket from a product's catalog and its topics, with the resolver the widget runs: every field in form order, with its rule for the
+ * topic and the values (conditions included), `null` for a field no form shows (archived, CONTEXT, or HOST without options in the customer's token); how it is shown
+ * (a HOST SELECT with the token's options); whether the customer sees it; and, for each key of `values` that names a field, the check of its value
+ * (`checkCustomFieldValue`, a HOST one against the token's options or as `{ value, label }`); for an active CONTEXT field, the value the request's `context` keeps
+ * for it through the channel of its trust (`contextValueOf`). Pure, so the in-memory fakes answer exactly what the store-backed
+ * directory does.
  */
-export function customFieldFormOf(fields: readonly CustomFieldDefinitionSnapshot[], topics: readonly FormTopic[], query: Pick<CustomFieldFormQuery, 'topicId' | 'values'>): CustomFieldForm {
-  const rules = new Map(resolveCustomFieldForm({ fields, topics, topicId: query.topicId, values: query.values }).map((r) => [r.fieldId, r.rule]));
+export function customFieldFormOf(fields: readonly CustomFieldDefinitionSnapshot[], topics: readonly FormTopic[], query: Pick<CustomFieldFormQuery, 'topicId' | 'values' | 'hostOptions' | 'context'>): CustomFieldForm {
+  const { hostOptions } = query;
+  const rules = new Map(resolveCustomFieldForm({ fields, topics, topicId: query.topicId, values: query.values, hostOptions }).map((r) => [r.fieldId, r.rule]));
   return {
     fields: fields.map((field): CustomFieldFormEntry => {
       const given = Object.hasOwn(query.values, field.key) ? query.values[field.key] : undefined;
-      const definition = { label: field.label, help: field.help, type: field.type, options: field.options.map((o) => ({ value: o.value, label: o.label })) };
-      const entry = { fieldId: field.id, key: field.key, definition, rule: field.archived || field.fill !== CustomFieldFill.MANUAL ? null : (rules.get(field.id) ?? null), visibleToCustomer: field.visibleToCustomer };
+      const definition = { label: field.label, help: field.help, type: field.type, options: shownOptionsOf(field, hostOptions).map((o) => ({ value: o.value, label: o.label })) };
+      const entry = {
+        fieldId: field.id,
+        key: field.key,
+        type: field.type,
+        fill: field.fill,
+        ...(field.trust === null ? {} : { trust: field.trust }),
+        ...(field.source === CustomFieldSource.HOST ? { source: field.source } : {}),
+        definition,
+        rule: rules.get(field.id) ?? null, // the resolver answers no rule for an archived, CONTEXT or option-less HOST field
+        visibleToCustomer: field.visibleToCustomer,
+      };
+      const context = query.context === undefined ? undefined : contextValueOf(field, query.context);
+      if (context !== undefined) return { ...entry, context: { ok: true, ...context } };
       if (given === undefined || given === null) return entry;
-      const checked = checkCustomFieldValue(field, given);
+      const checked = checkCustomFieldValue(field, given, hostOptions);
       return {
         ...entry,
         checked: checked.isOk() ? { ok: true, ...checked.unwrap() } : { ok: false, problem: checked.unwrapErr() },
       };
     }),
   };
+}
+
+/** ADR-0118 §11: the fields of a catalog as a move or a split compares values with them, archived ones included. Pure, so the in-memory fakes answer the same. */
+export function customFieldCatalogOf(fields: readonly CustomFieldDefinitionSnapshot[]): CustomFieldCatalogField[] {
+  return fields.map((field) => ({
+    fieldId: field.id,
+    key: field.key,
+    type: field.type,
+    fill: field.fill,
+    ...(field.trust === null ? {} : { trust: field.trust }),
+    ...(field.source === CustomFieldSource.HOST ? { source: field.source } : {}),
+    ...(field.source !== CustomFieldSource.HOST && (field.type === 'SELECT' || field.type === 'MULTI_SELECT') ? { options: field.options.map((o) => ({ value: o.value, label: o.label })) } : {}),
+    archived: field.archived,
+    visibleToCustomer: field.visibleToCustomer,
+    label: field.label,
+    sharedWithIntegrations: field.sharedWithIntegrations,
+  }));
 }
 
 /**
@@ -185,7 +226,13 @@ export class ProductsCustomFieldFormDirectory implements CustomFieldFormDirector
     const tree = await this.trees.findByProduct(productId);
     const topics = tree.isSome() ? tree.unwrap().topics() : [];
     const topicId = query.topicId === null ? null : (canonicalUuid(query.topicId) ?? null);
-    return customFieldFormOf(catalog.unwrap().fields(), topics, { topicId, values: query.values });
+    return customFieldFormOf(catalog.unwrap().fields(), topics, { topicId, values: query.values, hostOptions: query.hostOptions, ...(query.context === undefined ? {} : { context: query.context }) });
+  }
+
+  async catalogOf(productId: string): Promise<readonly CustomFieldCatalogField[]> {
+    const id = canonicalUuid(productId);
+    const catalog = id === undefined ? None : await this.catalogs.findByProduct(id);
+    return catalog.isSome() ? customFieldCatalogOf(catalog.unwrap().fields()) : [];
   }
 }
 

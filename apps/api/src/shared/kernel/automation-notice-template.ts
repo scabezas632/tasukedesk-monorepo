@@ -1,4 +1,10 @@
-import { AUTOMATION_NOTICE_CREATION_EVENT, AUTOMATION_NOTICE_PRODUCT_CHANGE_EVENTS, automationNoticePlaceholdersFor } from '@tasuke/contracts/automation-notice-placeholders';
+import {
+  AUTOMATION_CUSTOM_FIELD_PLACEHOLDER_PREFIX,
+  AUTOMATION_NOTICE_CREATION_EVENT,
+  AUTOMATION_NOTICE_PRODUCT_CHANGE_EVENTS,
+  automationCustomFieldPlaceholderOf,
+  automationNoticePlaceholdersFor,
+} from '@tasuke/contracts/automation-notice-placeholders';
 import { Err, Ok } from './result.js';
 import type { Result } from './result.js';
 import { parseNoticeTemplate, renderNoticeTemplate } from './notice-template.js';
@@ -20,6 +26,39 @@ export const AUTOMATION_NOTICE_FIELDS_AT_CREATION: ReadonlySet<string> = new Set
  */
 export const AUTOMATION_NOTICE_FIELDS_ON_PRODUCT_CHANGE: ReadonlySet<string> = new Set(automationNoticePlaceholdersFor(AUTOMATION_NOTICE_PRODUCT_CHANGE_EVENTS[0]));
 
+/** A key a custom field may have (ADR-0118 §2): an ASCII letter, then letters, digits or `_`, up to 40 characters. */
+const CUSTOM_FIELD_KEY = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
+const CUSTOM_FIELD_PLACEHOLDER = /\{\{\s*ticket\.fields\.([A-Za-z][A-Za-z0-9_]{0,39})\s*\}\}/g;
+
+/**
+ * ADR-0118 §13: `fields` and every `ticket.fields.<key>` of a key a field may have. Whether the rule may name that key (a field of its product, the customer sees
+ * it in a customer notice, never a PAGE context field) is the catalog's, checked by the use case when the rule is saved.
+ */
+export function withCustomFieldPlaceholders(fields: ReadonlySet<string>): Pick<ReadonlySet<string>, 'has'> {
+  return {
+    has: (name: string): boolean =>
+      fields.has(name) || (name.startsWith(AUTOMATION_CUSTOM_FIELD_PLACEHOLDER_PREFIX) && CUSTOM_FIELD_KEY.test(name.slice(AUTOMATION_CUSTOM_FIELD_PLACEHOLDER_PREFIX.length))),
+  };
+}
+
+/** ADR-0118 §13: the custom field keys a text names as `{{ticket.fields.<key>}}`, once each, in the order they first appear. */
+export const customFieldPlaceholderKeysOf = (text: string): string[] => [...new Set([...text.matchAll(CUSTOM_FIELD_PLACEHOLDER)].map((match) => match[1] as string))];
+
+/**
+ * ADR-0118 §13: fills every `{{ticket.fields.<key>}}` of a text in one pass with the text of its value (`byKey`), nothing for a key without one; every other
+ * brace stays as written (the text of a rule's note has no other field).
+ */
+export const renderCustomFieldPlaceholders = (text: string, byKey: Readonly<Record<string, string>>): string =>
+  text.replace(CUSTOM_FIELD_PLACEHOLDER, (_, key: string) => (Object.hasOwn(byKey, key) ? (byKey[key] as string) : ''));
+
+/**
+ * ADR-0118 §13: the value of every `ticket.fields.<key>` placeholder a text names, by placeholder, for `renderNoticeTemplate`: the text of its value in
+ * `customFields`, nothing for a key without one. Which keys a template may be given is the caller's (golden rule 1 for what reaches the customer).
+ */
+export function customFieldPlaceholderValuesOf(text: string, customFields: Readonly<Record<string, string>> = {}): Record<string, string> {
+  return Object.fromEntries(customFieldPlaceholderKeysOf(text).map((key): [string, string] => [automationCustomFieldPlaceholderOf(key), Object.hasOwn(customFields, key) ? (customFields[key] as string) : '']));
+}
+
 /** A plain-text body of up to 2,000 characters, counted as the acknowledgement's and the escalation notice's (ADR-0050 §2, ADR-0053 §2). */
 export const MAX_AUTOMATION_NOTICE_LENGTH = 2000;
 
@@ -29,7 +68,7 @@ export type AutomationNoticeTemplateProblem = NoticeTemplateProblem | 'REQUIRED'
  * A template as an admin saved it: trimmed, NFC, at most `MAX_AUTOMATION_NOTICE_LENGTH` characters, every `{{ … }}` one of `fields` and no brace left over.
  * Unlike the old fixed notices it cannot be empty: a rule that sends nothing has no notice action. The problem names a kind, never the text.
  */
-export function parseAutomationNoticeTemplate(raw: string, fields: ReadonlySet<string>): Result<string, AutomationNoticeTemplateProblem> {
+export function parseAutomationNoticeTemplate(raw: string, fields: Pick<ReadonlySet<string>, 'has'>): Result<string, AutomationNoticeTemplateProblem> {
   const parsed = parseNoticeTemplate(raw, fields, MAX_AUTOMATION_NOTICE_LENGTH);
   if (parsed.isErr()) return parsed;
   const template = parsed.unwrap();
@@ -45,11 +84,17 @@ export interface AutomationNoticeValues {
   readonly ticketSubject: string;
   /** The number of the ticket a move or a split into another product opened this one from; empty for any other ticket. Only their rules' templates hold it. */
   readonly previousTicketNumber: string;
+  /**
+   * ADR-0118 §13: the text of the ticket's values by key, of the fields the customer sees only (golden rule 1): a key without one renders as nothing. Absent:
+   * none.
+   */
+  readonly customFields?: Readonly<Record<string, string>>;
 }
 
 /** Fills a parsed template in one pass: a value is plain text, so a value that looks like a field is never expanded again. */
 export function renderAutomationNotice(template: string, values: AutomationNoticeValues): string {
   return renderNoticeTemplate(template, {
+    ...customFieldPlaceholderValuesOf(template, values.customFields),
     'ticket.number': values.ticketNumber,
     'product.name': values.productName,
     'contact.firstName': values.contactFirstName,

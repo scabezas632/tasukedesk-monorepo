@@ -10,7 +10,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { isAcceptableMessageBody, Message } from '../domain/message.js';
 import { cleanSystemContext, isSourcePageFrom, withoutSourcePage } from '../domain/system-context.js';
-import { applyCustomFieldChanges, CustomFieldEditor } from '../domain/ticket-custom-fields.js';
+import { applyCustomFieldChanges, contextCustomFieldValues, CustomFieldEditor } from '../domain/ticket-custom-fields.js';
 import type { CustomFieldChanges, TicketCustomFieldValue } from '../domain/ticket-custom-fields.js';
 import type { CustomFieldInvalidError, CustomFieldNotAvailableError } from '../domain/ticketing.errors.js';
 import type { SystemContext, SystemContextInput } from '../domain/system-context.js';
@@ -39,7 +39,7 @@ import type { TicketAliasDirectory } from './ports/ticket-alias.directory.js';
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
 import type { TopicDirectory } from './ports/topic.directory.js';
 import type { WidgetOriginDirectory, WidgetOriginOwner } from './ports/widget-origin.directory.js';
-import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
+import type { CustomFieldFormDirectory, HostFieldOption, HostFieldOptions } from './ports/custom-field-form.directory.js';
 import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
 export interface OpenTicketCommand {
@@ -74,7 +74,24 @@ export interface OpenTicketCommand {
    * included, whether the request names any or not: the REQUIRED fields must have one. Never in an event or a log line (golden rule 7).
    */
   readonly customFields?: CustomFieldChanges;
+  /**
+   * ADR-0118 §7, §8: what the verified token of THIS request carried besides the customer (`tasuke_fields`, `tasuke_context`), for a customer only: HOST values are
+   * checked against its options. Data, never authorization (golden rule 9); a service has no customer token, so this is not read for one.
+   */
+  readonly tokenData?: CustomerTokenFieldData;
+  /**
+   * ADR-0118 §8: the product's context, by key, unsigned: what the widget's `context` (a customer) or a product backend sent. Never refused: only active CONTEXT
+   * fields keep a value (a customer's only for `trust: PAGE` fields, a backend's for both trusts), of their type, from at most the first 20 keys; the rest is dropped.
+   * Never in an event or a log line (golden rule 7).
+   */
+  readonly context?: Readonly<Record<string, unknown>>;
   readonly correlationId?: string;
+}
+
+/** ADR-0118 §7, §8: the custom field data of a customer's verified token, keyed by field key (flat, also in a group's token: Q3). */
+export interface CustomerTokenFieldData {
+  readonly fieldOptions: Readonly<Record<string, readonly HostFieldOption[]>>;
+  readonly context: Readonly<Record<string, string | number>>;
 }
 
 export interface OpenTicketResult {
@@ -115,6 +132,28 @@ interface Entry {
   /** The alias's level-1 topic: the ticket's topic when none was chosen, and the root of the ones that may be. */
   readonly topicId: string;
   readonly offered: boolean;
+}
+
+/**
+ * ADR-0118 §7: where the HOST values of a new ticket come from. A customer chooses among the options of the token of this very request (none: the HOST fields are not
+ * in their form); a product's backend is the product itself and gives any `{ value, label }`.
+ */
+function hostOptionsOf(command: OpenTicketCommand): HostFieldOptions {
+  return command.actor.type === 'CONTACT' ? (command.tokenData?.fieldOptions ?? {}) : 'LABELLED';
+}
+
+/** §8: at most 20 context keys per request; the ones past the twentieth are dropped. */
+export const MAX_CONTEXT_KEYS = 20;
+
+const firstKeys = (values: Readonly<Record<string, unknown>> | undefined): Record<string, unknown> => Object.fromEntries(Object.entries(values ?? {}).slice(0, MAX_CONTEXT_KEYS));
+
+/**
+ * ADR-0118 §8: the channels the CONTEXT values of a new ticket come through. A customer's `context` is the page's, unsigned, and only the token of this request is
+ * signed; a product backend is the product itself, so its `context` counts for both trusts (and a token it did not present is never read).
+ */
+function contextOf(command: OpenTicketCommand): { page: Record<string, unknown>; token: Record<string, unknown> } {
+  const page = firstKeys(command.context);
+  return command.actor.type === 'CONTACT' ? { page, token: firstKeys(command.tokenData?.context) } : { page, token: page };
 }
 
 /**
@@ -191,7 +230,7 @@ export class OpenTicket {
     if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError());
     const product = ready.unwrap();
     if (topicId !== undefined && !(await this.isAvailableTopic(productId, topicId, entry))) return Err(new TopicNotAvailableError());
-    const customFields = await this.customFieldsOf(productId, topicId ?? entry?.topicId ?? null, command.customFields ?? {});
+    const customFields = await this.customFieldsOf(productId, topicId ?? entry?.topicId ?? null, command.customFields ?? {}, { hostOptions: hostOptionsOf(command), context: contextOf(command) });
     if (customFields.isErr()) return customFields;
     const systemContext = await this.systemContextOf(command.systemContext, entry === undefined ? { productId } : { groupId: entry.groupId });
 
@@ -305,10 +344,16 @@ export class OpenTicket {
    * these same values: every key a visible field of the catalog, every value fitting its type, and every REQUIRED field (conditions included) given. Asked before
    * anything is written, like the topic. A product without fields answers an empty form, so a request with none opens as before.
    */
-  private async customFieldsOf(productId: string, topicId: string | null, changes: CustomFieldChanges): Promise<Result<TicketCustomFieldValue[], CustomFieldNotAvailableError | CustomFieldInvalidError>> {
+  private async customFieldsOf(
+    productId: string,
+    topicId: string | null,
+    changes: CustomFieldChanges,
+    from: { readonly hostOptions: HostFieldOptions; readonly context: { readonly page: Record<string, unknown>; readonly token: Record<string, unknown> } },
+  ): Promise<Result<TicketCustomFieldValue[], CustomFieldNotAvailableError | CustomFieldInvalidError>> {
     const values = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== null && value !== undefined));
-    const form = await this.forms.formOf({ productId, topicId, values });
-    return applyCustomFieldChanges({ form, current: [], changes, editor: CustomFieldEditor.OPEN });
+    const form = await this.forms.formOf({ productId, topicId, values, ...from });
+    const kept = applyCustomFieldChanges({ form, current: [], changes, editor: CustomFieldEditor.OPEN });
+    return kept.isErr() ? kept : Ok([...kept.unwrap(), ...contextCustomFieldValues(form)]); // §8: CONTEXT values never refuse the ticket
   }
 
   /** An ACTIVE topic of the product; through an alias, also one of the subtree of its level-1 topic (ADR-0116 §9). */

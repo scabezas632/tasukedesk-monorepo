@@ -6,7 +6,7 @@ import type { RearmTimeRules } from '../../application/rearm-time-rules.js';
 
 /**
  * ADR-0085 §4: the events of a ticket that change something the condition of a rule by time reads: its status (any change, a reopening, a discard and a
- * restore), its assignee, priority, topic and company, and the standing of its SLA clocks (at risk, breached, met by the first reply, resumed by the
+ * restore), its assignee, priority, topic, company, tags and custom field values, and the standing of its SLA clocks (at risk, breached, met by the first reply, resumed by the
  * customer). The channel and the owner team never change.
  */
 const TICKET_CHANGES = [
@@ -25,6 +25,8 @@ const TICKET_CHANGES = [
   'ticketing.customer-message-added',
   // ADR-0091 §5: a change of the ticket's tags counts as a change of the ticket.
   'ticketing.ticket-tags-changed',
+  // ADR-0118 §13: a change of the custom field values, which a condition may test.
+  'ticketing.ticket-custom-fields-changed',
 ];
 
 /** ADR-0091 §5: a change of the tags of a company in a product counts as a change of each of its tickets there. */

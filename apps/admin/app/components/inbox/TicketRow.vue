@@ -21,6 +21,8 @@ import TicketContextMenu from './TicketContextMenu.vue';
 import ListItemTags from '../tags/ListItemTags.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import { SOURCE_ICONS } from '../../utils/ticket-source';
+import type { CustomField } from '@tasuke/sdk';
+import { columnText } from '../../utils/inbox-custom-fields';
 
 /**
  * One ticket in the inbox, one line of the planner (its tags and its company's under the client, ADR-0091 §4), on the shell of a queue row (`QueueRow`): the tape leads (priority and waiting time), then the number (the link that opens the ticket, its hit area stretches over the row) with the subject, one
@@ -53,8 +55,10 @@ const props = withDefaults(
     checked?: boolean;
     /** The selection is locked while a bulk action applies: the box is disabled. */
     checkLocked?: boolean;
+    /** ADR-0118 §10: the custom fields shown as columns, a cell each with the ticket's value. */
+    fieldColumns?: readonly CustomField[];
   }>(),
-  { hideCompany: false, hideClient: false, productName: undefined, statusFallback: 'dash', menu: false, moves: undefined, assignments: undefined, checkable: false, checked: false, checkLocked: false },
+  { fieldColumns: () => [], hideCompany: false, hideClient: false, productName: undefined, statusFallback: 'dash', menu: false, moves: undefined, assignments: undefined, checkable: false, checked: false, checkLocked: false },
 );
 defineEmits<{ check: [range: boolean] }>();
 const { t, locale } = useI18n();
@@ -78,6 +82,10 @@ const deadlineTitle = computed(() => {
   return t(window.expired ? 'tickets.discard.expired' : 'tickets.discard.restoreBy', { date: formatDate(window.deadline, locale.value) });
 });
 const categoryText = computed(() => t(`tickets.category.${props.item.statusCategory}`));
+const fieldCells = computed(() => {
+  const words = { yes: t('tickets.customFields.yes'), no: t('tickets.customFields.no') };
+  return props.fieldColumns.map((field) => ({ id: field.id, text: columnText(props.item, field, words) }));
+});
 /** Where the ticket came from, compact: an icon closing the client line, after the contact (which gives way first), named for assistive technology and in its tooltip. */
 const sourceText = computed(() => t('inbox.row.source', { source: t(`tickets.source.${props.item.source}`) }));
 /** The pickers of the cells: in the inbox (`menu`), with the table's moves and assignments, for a ticket that can still change. */
@@ -166,6 +174,17 @@ const rowListeners = computed(() =>
         :company-tag-ids="item.companyTagIds"
         :lookup="lookup"
       />
+    </td>
+    <td
+      v-for="cell in fieldCells"
+      :key="cell.id"
+      class="row__field"
+      role="cell"
+    >
+      <span
+        data-part="field-value"
+        :title="cell.text || undefined"
+      >{{ cell.text }}</span>
     </td>
     <td class="row__seal" role="cell">
       <DiscardStamp
@@ -297,6 +316,7 @@ const rowListeners = computed(() =>
 }
 
 .row__product span,
+.row__field span,
 .row__assignee span {
   display: block;
   overflow: hidden;
@@ -312,6 +332,7 @@ const rowListeners = computed(() =>
 }
 
 .row__product,
+.row__field,
 .row__assignee {
   color: var(--color-ink-muted);
 }

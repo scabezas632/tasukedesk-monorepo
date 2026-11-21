@@ -472,8 +472,9 @@ class ProductsHandlerRegistration implements OnModuleInit {
         reader: ProductReader,
         tags: TagCatalogRepository,
         groups: ProductGroupRepository,
-      ) => new ProductsAutomationDirectory(trees, catalogs, teams, products, reader, tags, groups),
-      inject: [TOPIC_TREE_REPOSITORY, STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY, PRODUCT_REPOSITORY, PRODUCT_READER, TAG_CATALOG_REPOSITORY, PRODUCT_GROUP_REPOSITORY],
+        customFields: CustomFieldCatalogRepository,
+      ) => new ProductsAutomationDirectory(trees, catalogs, teams, products, reader, tags, groups, customFields),
+      inject: [TOPIC_TREE_REPOSITORY, STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY, PRODUCT_REPOSITORY, PRODUCT_READER, TAG_CATALOG_REPOSITORY, PRODUCT_GROUP_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY],
     },
     // ADR-0085 §9: the acknowledgement and escalation notice a product's pre-created notice rules start from.
     { provide: AUTOMATION_PRODUCT_NOTICES, useExisting: AUTOMATION_PRODUCT_DIRECTORY },

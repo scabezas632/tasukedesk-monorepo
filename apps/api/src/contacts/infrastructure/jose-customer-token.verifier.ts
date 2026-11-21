@@ -10,6 +10,7 @@ import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } f
 import type { CustomerIdentityUnavailableReason } from '../domain/customer-authentication.errors.js';
 import { cleanDisplayName } from '../domain/contact.js';
 import { normalizeEmail } from '../domain/email.js';
+import { parseCustomerTokenData } from './customer-token-data.schema.js';
 
 /** Golden rule 10: customer tokens (`tasuke-contact`), agent tokens (`tasuke-api`) and staff provider tokens (`tasuke-agent`) are never interchangeable. */
 export const CUSTOMER_AUDIENCE = 'tasuke-contact';
@@ -57,7 +58,8 @@ const ownerIdOf = (owner: CustomerIdentityOwner): string => (owner.groupId === u
 /**
  * `CustomerTokenVerifier` over `jose` (ADR-0023). The token is verified ONLY with the key set and issuer of the product it was
  * presented for, with the algorithms that product allowed (asymmetric only, `none` and HMAC never), the audience
- * `tasuke-contact`, a lifetime of at most 15 minutes, `sub`, `email` and `name` required and `company`, `companyScope` optional.
+ * `tasuke-contact`, a lifetime of at most 15 minutes, `sub`, `email` and `name` required and `company`, `companyScope` optional. The optional
+ * `tasuke_fields` and `tasuke_context` (ADR-0118 §7, §8) are read last and answered apart, as `tokenData`.
  * A rejection carries a reason for the log; the caller only ever sees the generic error, or a 503 when the product's key set is the problem.
  */
 export class JoseCustomerTokenVerifier implements CustomerTokenVerifier {
@@ -85,7 +87,11 @@ export class JoseCustomerTokenVerifier implements CustomerTokenVerifier {
       const nowSeconds = Math.floor(this.clock.now().getTime() / 1000);
       if (expiresAt - issuedAt > MAX_CUSTOMER_TOKEN_LIFETIME_SECONDS || issuedAt > nowSeconds + CLOCK_TOLERANCE_SECONDS) return invalid('INVALID_CLAIMS');
       const claims = claimsOf(payload);
-      return claims === undefined ? invalid('INVALID_CLAIMS') : Ok(claims);
+      if (claims === undefined) return invalid('INVALID_CLAIMS');
+      // ADR-0118 §7, §8: read only once the token proved to be this product's, for Tasuke and alive; a broken claim refuses the token, never truncated.
+      const tokenData = parseCustomerTokenData(payload);
+      if (tokenData === 'INVALID') return invalid('INVALID_FIELD_CLAIMS');
+      return Ok(tokenData === undefined ? claims : { ...claims, tokenData });
     } catch (error) {
       // Order matters: what is wrong with the credential (401), then what is wrong with the product's key set (503); an error
       // that is neither is a fault of ours and surfaces as a 500 instead of being blamed on the caller or on the product.

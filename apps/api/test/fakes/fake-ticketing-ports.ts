@@ -32,10 +32,10 @@ import type { TopicDirectory } from '../../src/ticketing/application/ports/topic
 import type { TicketAlias, TicketAliasDirectory } from '../../src/ticketing/application/ports/ticket-alias.directory.js';
 import type { WidgetOriginDirectory, WidgetOriginOwner } from '../../src/ticketing/application/ports/widget-origin.directory.js';
 import type { CustomFieldFormDirectory, CustomFieldFormQuery } from '../../src/ticketing/application/ports/custom-field-form.directory.js';
-import type { CustomFieldForm } from '../../src/ticketing/domain/ticket-custom-fields.js';
+import type { CustomFieldCatalogField, CustomFieldForm } from '../../src/ticketing/domain/ticket-custom-fields.js';
 import type { CustomFieldDefinitionSnapshot } from '../../src/products/domain/custom-field-catalog.js';
 import type { FormTopic } from '../../src/products/domain/custom-field-form.js';
-import { customFieldFormOf } from '../../src/products/infrastructure/ticketing-directories.js';
+import { customFieldCatalogOf, customFieldFormOf } from '../../src/products/infrastructure/ticketing-directories.js';
 import type { TagDirectory } from '../../src/ticketing/application/ports/tag.directory.js';
 import type { TransitionConditions, TransitionRule, TransitionValidatorName, WorkflowDirectory } from '../../src/ticketing/application/ports/workflow.directory.js';
 import type { TicketContactSnapshot } from '../../src/ticketing/domain/ticket.js';
@@ -171,6 +171,8 @@ export const aCustomField = (override: Partial<CustomFieldDefinitionSnapshot> & 
   help: null,
   type: 'TEXT',
   fill: 'MANUAL',
+  source: 'STATIC',
+  trust: null,
   options: [],
   defaultRule: 'OPTIONAL',
   visibleToCustomer: true,
@@ -196,6 +198,11 @@ export class FakeCustomFieldFormDirectory implements CustomFieldFormDirectory {
     this.asked.push(query);
     const catalog = this.catalogs.get(query.productId);
     return Promise.resolve(catalog === undefined ? { fields: [] } : customFieldFormOf(catalog.fields, catalog.topics, query));
+  }
+
+  catalogOf(productId: string): Promise<readonly CustomFieldCatalogField[]> {
+    const catalog = this.catalogs.get(productId);
+    return Promise.resolve(catalog === undefined ? [] : customFieldCatalogOf(catalog.fields));
   }
 }
 

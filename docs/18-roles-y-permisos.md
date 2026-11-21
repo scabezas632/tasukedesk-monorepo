@@ -161,10 +161,15 @@ No todo lo hace una persona del equipo:
 - **Cliente** (con el token firmado por el producto, o por correo): abre tickets en su producto, ve sus
   propios tickets y escribe en ellos. Nunca cambia prioridad, tema, asunto ni estado, y nunca ve notas
   internas. Desde el widget edita los campos personalizados que puede ver mientras el ticket no esté
-  resuelto, cerrado ni descartado (ADR-0118 §10).
-- **Producto con clave de API**: crea tickets en nombre de sus clientes. No administra nada.
+  resuelto, cerrado ni descartado (ADR-0118 §10). Las claims `tasuke_fields` y `tasuke_context` de su token son
+  datos, nunca permisos: no cambian su `ActorRef` ni sus alcances, y un valor de un campo «Del sitio» solo vale si está
+  entre las opciones del token de esa misma petición (ADR-0118 §7). No ve ni edita los campos de contexto.
+- **Producto con clave de API**: crea tickets en nombre de sus clientes. No administra nada. Al abrir un ticket puede dar
+  cualquier `{ value, label }` en un campo «Del sitio» y el contexto del producto de los dos orígenes (`PAGE` y `TOKEN`),
+  porque es el backend del propio producto (ADR-0118 §7, §8).
 - **Regla de automatización**: actúa solo sobre los tickets de su producto. Asigna, cambia prioridad y
   tema, agrega notas internas de texto y solo usa transiciones de estado sin condiciones de rol,
-  asignación o equipo.
+  asignación o equipo. Puede decidir por un campo personalizado (nunca uno de contexto informado por la página), pero
+  ninguna acción cambia sus valores (ADR-0118 §13).
 - **Sistema**: envía los avisos automáticos (acuse de recibo, aviso de derivación, avisos de reglas,
   encuesta de satisfacción) y hace limpiezas, como quitar la asignación de una cuenta desactivada.

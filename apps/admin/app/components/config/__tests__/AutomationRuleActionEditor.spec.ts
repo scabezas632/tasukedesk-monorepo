@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import { ref } from 'vue';
-import type { AutomationAction } from '@tasuke/sdk';
+import type { AutomationAction, CustomField } from '@tasuke/sdk';
 import { agentHueOf } from '../../../utils/agent-hue';
 import { createLookup, EMPTY_DIRECTORY } from '../../../utils/directory';
 import AutomationRuleActionEditor from '../AutomationRuleActionEditor.vue';
@@ -194,5 +194,25 @@ describe('a tag action', () => {
     expect(tag.findAll('option').map((o) => o.text())).toEqual(['Riesgo de churn', es.tags.archivedName.replace('{name}', 'Migración')]);
     await tag.setValue(CHURN);
     expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ type: 'ADD_TICKET_TAG', tagId: CHURN });
+  });
+});
+
+// ADR-0118 §13, golden rule 1: the template helper lists the custom fields a notice or a note may name.
+describe('the custom field placeholders of an action', () => {
+  const field = (key: string, extra: Partial<CustomField> = {}): CustomField => ({
+    id: `00000000-0000-7000-8000-0000000${String(key.length).padStart(5, '0')}`, key, label: key, help: null, type: 'TEXT', fill: 'MANUAL', source: 'STATIC', trust: null, options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, archived: false, condition: null, ...extra,
+  });
+  const customFields = [field('project'), field('internal', { visibleToCustomer: false }), field('appVersion', { fill: 'CONTEXT', trust: 'PAGE', visibleToCustomer: false })];
+  const listed = (wrapper: ReturnType<typeof mount>, part: string) => wrapper.findAll(`[data-part="${part}"] code`).map((code) => code.text());
+
+  it('lists in a customer notice only the fields the customer sees', () => {
+    const wrapper = mount(AutomationRuleActionEditor, { props: { index: 0, productId: 'p', lookup, customFields, modelValue: { type: 'SEND_CUSTOMER_NOTICE', template: 'Hola' } } });
+    expect(listed(wrapper, 'notice-placeholders')).toContain('{{ticket.fields.project}}');
+    expect(listed(wrapper, 'notice-placeholders')).not.toContain('{{ticket.fields.internal}}');
+  });
+
+  it('lists in a note every field but a context one the page reports', () => {
+    const wrapper = mount(AutomationRuleActionEditor, { props: { index: 0, productId: 'p', lookup, customFields, modelValue: { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'x' } } } });
+    expect(listed(wrapper, 'note-placeholders')).toEqual(['{{ticket.fields.project}}', '{{ticket.fields.internal}}']);
   });
 });

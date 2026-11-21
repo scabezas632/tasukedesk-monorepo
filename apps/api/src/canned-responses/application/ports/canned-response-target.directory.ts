@@ -15,6 +15,11 @@ export interface CannedResponseTargetTicket {
   readonly ticketNumber: string;
   readonly topicId: string | null;
   readonly contactFirstName: string;
+  /**
+   * ADR-0118 §13: the text of the ticket's custom field values by key, for its `{{ticket.fields.<key>}}`: `customer`, of the fields the customer sees (a reply to
+   * the customer fills only these, golden rule 1); `internal`, of every field but a CONTEXT one the page reported (the notes). A field without value is absent.
+   */
+  readonly customFields: { readonly customer: Readonly<Record<string, string>>; readonly internal: Readonly<Record<string, string>> };
 }
 
 /** What canned-responses asks of the ticketing context about the target of a composer; ticketing implements it. */

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { MAX_FILTER_VALUES, MAX_SEARCH_TEXT, PRIORITIES, SOURCES, STATUS_CATEGORIES, hasFilters, searchOf } from '../../utils/ticket-query';
-import type { Filters } from '../../utils/ticket-query';
+import type { CustomField } from '@tasuke/sdk';
+import { MAX_FILTER_VALUES, MAX_SEARCH_TEXT, PRIORITIES, SOURCES, STATUS_CATEGORIES, clauseText, hasFilters, searchOf } from '../../utils/ticket-query';
+import type { CustomFieldClause, Filters } from '../../utils/ticket-query';
+import { clauseChipText, columnFields, filterableFields } from '../../utils/inbox-custom-fields';
 import type { View } from '../../utils/navigation';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
@@ -9,6 +11,7 @@ import UiChip from '../ui/UiChip.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiMultiSelect from '../ui/UiMultiSelect.vue';
 import SortSelect from './SortSelect.vue';
+import CustomFieldFilter from './CustomFieldFilter.vue';
 
 /**
  * The filter bar, as one compact row: the exact number, a multi-select (checkboxes) for each of status, assignee, priority, topic, team, ticket tag and company tag (ADR-0091 §4, shown
@@ -16,6 +19,9 @@ import SortSelect from './SortSelect.vue';
  * each (OR within a filter, AND across them; the API decides), the «Vencidos» toggle (ADR-0058 §4) and, on a phone, the order of the list. A multi-select's button says what it
  * filters and what is chosen; its group of checkboxes is named in full. When the row does not fit (a phone) or a ticket is open beside the list, the controls fold behind a "Filters"
  * button («Vencidos» stays on the line beside an open ticket), and every value that is on stays visible as a chip of its own that takes it off. It holds no state beyond what is being typed: each change is a new `Filters`.
+ *
+ * ADR-0118 §10: with the product's custom fields (`customFields`), a filter by field value (`CustomFieldFilter`, a chip per clause) and the choice of the columns of chosen fields,
+ * which is not a filter: it has no chip and «Limpiar filtros» keeps it.
  *
  * ADR-0082 §5: the box finds an exact number (a new `Filters`, so the address keeps it as today) or, for any other text of 3 to 200 characters, asks the page for a text search
  * (`search`). The page holds that text; it never becomes a filter, so it never reaches the address or the history.
@@ -36,7 +42,9 @@ const props = withDefaults(defineProps<{
   withSort?: boolean;
   /** The text search on, held by the page (ADR-0082 §5); `undefined` when there is none. */
   searchText?: string | undefined;
-}>(), { tags: () => [], customerName: undefined, withSort: false, searchText: undefined });
+  /** ADR-0118 §10: the custom field catalog of the product, archived fields included (the bar offers the active ones). */
+  customFields?: readonly CustomField[];
+}>(), { tags: () => [], customerName: undefined, withSort: false, searchText: undefined, customFields: () => [] });
 const emit = defineEmits<{ 'update:filters': [filters: Filters]; search: [text: string | undefined] }>();
 const { t } = useI18n();
 
@@ -48,7 +56,7 @@ watch([() => props.filters.number, () => props.searchText], ([number, text]) => 
 
 /** The filters that take several values, and the single ones. */
 type ListKey = 'statuses' | 'assignees' | 'priorities' | 'sources' | 'topicIds' | 'teamIds' | 'tagIds' | 'companyTagIds';
-type Key = ListKey | 'number' | 'contactId' | 'breached' | 'text';
+type Key = ListKey | 'number' | 'contactId' | 'breached' | 'text' | 'customField';
 const showAssignee = computed(() => props.view !== 'assigned' && props.view !== 'unassigned');
 /** No clock runs on a discarded ticket, so the discarded list does not offer «Vencidos». */
 const showBreached = computed(() => props.view !== 'discarded');
@@ -66,6 +74,28 @@ const tagOptions = computed(() =>
 const tagName = (id: string): string => tagOptions.value.find((option) => option.value === id)?.label ?? '—';
 
 const topicOf = (id: string) => props.topics.find((topic) => topic.id === id);
+
+/** ADR-0118 §10: the fields a filter takes, and the ones a column can show. */
+const filterable = computed(() => filterableFields(props.customFields));
+const columnChoices = computed(() => columnFields(props.customFields).map((field) => ({ value: field.id, label: field.label })));
+const fieldWords = computed(() => ({
+  yes: t('tickets.customFields.yes'),
+  no: t('tickets.customFields.no'),
+  from: (value: string) => t('inbox.filters.fieldChipFrom', { value }),
+  to: (value: string) => t('inbox.filters.fieldChipTo', { value }),
+}));
+const setClauses = (clauses: readonly CustomFieldClause[]): void => {
+  const next: Record<string, unknown> = { ...props.filters };
+  if (clauses.length === 0) delete next['customFields'];
+  else next['customFields'] = clauses;
+  emit('update:filters', next as unknown as Filters);
+};
+const setColumns = (columns: readonly string[]): void => {
+  const next: Record<string, unknown> = { ...props.filters };
+  if (columns.length === 0) delete next['columns'];
+  else next['columns'] = columns;
+  emit('update:filters', next as unknown as Filters);
+};
 
 /** Every value that is on, in the order of the bar, as the words of a chip: a filter of several values has a chip per value, which takes that value alone off. */
 const chips = computed(() => {
@@ -90,6 +120,9 @@ const chips = computed(() => {
   each('companyTagIds', f.companyTagIds, t('inbox.filters.companyTag'), tagName);
   if (f.contactId !== undefined) list.push({ key: 'contactId', text: `${t('inbox.filters.customer')}: ${props.customerName ?? t('inbox.filters.thisCustomer')}` });
   if (f.breached === true && showBreached.value) list.push({ key: 'breached', text: t('inbox.filters.breachedChip') });
+  for (const clause of f.customFields ?? []) {
+    list.push({ key: 'customField', value: clauseText(clause), text: clauseChipText(clause, props.customFields.find((field) => field.id === clause.fieldId), fieldWords.value) });
+  }
   return list;
 });
 
@@ -113,6 +146,12 @@ function withValues(key: ListKey, values: readonly string[]): Filters {
 }
 
 function without(key: Exclude<Key, 'text'>, value?: string): Filters {
+  if (key === 'customField') {
+    const clauses = (props.filters.customFields ?? []).filter((clause) => clauseText(clause) !== value);
+    const next: Record<string, unknown> = { ...props.filters, customFields: clauses };
+    if (clauses.length === 0) delete next['customFields'];
+    return next as unknown as Filters;
+  }
   if (value !== undefined && key !== 'number' && key !== 'contactId' && key !== 'breached') return withValues(key, (props.filters[key] ?? []).filter((one) => one !== value));
   const next: Record<string, unknown> = { ...props.filters };
   delete next[key];
@@ -157,9 +196,10 @@ function search(): void {
 /** A chip off: the text search ends in the page; any other is a new `Filters`. */
 const remove = (key: Key, value?: string): void => (key === 'text' ? endTextSearch() : emit('update:filters', without(key, value)));
 
+/** Every filter off; the order and the columns (not filters) stay. */
 const clear = (): void => {
   endTextSearch();
-  emit('update:filters', { sort: props.filters.sort });
+  emit('update:filters', { sort: props.filters.sort, ...(props.filters.columns === undefined ? {} : { columns: props.filters.columns }) });
 };
 const options = <T extends string>(values: readonly T[], label: (value: T) => string) => values.map((value) => ({ value, label: label(value) }));
 </script>
@@ -306,6 +346,22 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
           :options="tagOptions"
           :max="MAX_FILTER_VALUES"
           @update:model-value="change('companyTagIds', $event)"
+        />
+        <CustomFieldFilter
+          v-if="filterable.length > 0"
+          :fields="filterable"
+          :clauses="filters.customFields ?? []"
+          @update:clauses="setClauses"
+        />
+        <UiMultiSelect
+          v-if="columnChoices.length > 0"
+          id="filter-columns"
+          :label="t('inbox.filters.columns')"
+          :placeholder="t('inbox.filters.columnsAll')"
+          :model-value="filters.columns ?? []"
+          :options="columnChoices"
+          :max="MAX_FILTER_VALUES"
+          @update:model-value="setColumns"
         />
         <div
           v-if="showBreached"

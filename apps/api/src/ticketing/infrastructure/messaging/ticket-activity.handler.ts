@@ -75,7 +75,7 @@ const TICKET_ACTIVITY_EVENT_TYPES = [
 type ActivityEventType = (typeof TICKET_ACTIVITY_EVENT_TYPES)[number];
 
 /** A value of a custom field change as the history keeps it: the label only when the event carried one. */
-const snapshotValueOf = (v: { value: string | number | boolean; label?: string | undefined } | null) => (v === null ? null : { value: v.value, ...(v.label === undefined ? {} : { label: v.label }) });
+const snapshotValueOf = (v: { value: string | number | boolean | string[]; label?: string | string[] | undefined } | null) => (v === null ? null : { value: v.value, ...(v.label === undefined ? {} : { label: v.label }) });
 
 const parse = <T extends EventType>(type: T, payload: unknown): Payload<T> => {
   const parsed = (schemas[type] as z.ZodType).safeParse(payload);

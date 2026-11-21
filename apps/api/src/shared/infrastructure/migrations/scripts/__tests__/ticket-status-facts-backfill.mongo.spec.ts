@@ -183,8 +183,8 @@ describe('migration 2026-11-16-001-ticket-status-facts-backfill', () => {
     ]);
   });
 
-  it('is registered last, for every organization location', () => {
-    expect(MIGRATIONS.at(-1)).toBe(ticketStatusFactsBackfill);
+  it('is registered, for every organization location', () => {
+    expect(MIGRATIONS).toContain(ticketStatusFactsBackfill); // later migrations follow it by id
     expect(ticketStatusFactsBackfill.target).toBe('organization');
   });
 

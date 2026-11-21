@@ -27,6 +27,8 @@ const TRIGGERS: Readonly<Record<string, AutomationEvent>> = {
   'ticketing.sla-breached': AutomationEvent.SLA_BREACHED,
   'ticketing.escalation-window-opened': AutomationEvent.ESCALATION_CREATED,
   'ticketing.ticket-moved-to-product': AutomationEvent.TICKET_CREATED_BY_MOVE,
+  // ADR-0118 §13 (Q6): «Campos modificados». Recorded only when a value entered, changed or left, so an edit that changes nothing runs nothing.
+  'ticketing.ticket-custom-fields-changed': AutomationEvent.CUSTOM_FIELDS_CHANGED,
 };
 
 /** The new ticket an event is about: the moved-to ticket of a move, the `ticketId` of any other. */

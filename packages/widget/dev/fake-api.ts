@@ -11,6 +11,7 @@ import type {
   Attachment,
   CustomerAlias,
   CustomerAliasList,
+  CustomerForm,
   CustomerMessageCreated,
   CustomerTicketList,
   CustomerTicketListItemOrigin,
@@ -62,8 +63,11 @@ interface FakeTicket {
   followUpId: string | undefined;
 }
 
-/** Who is calling, as the fake reads it from a token; `undefined` refuses the call with the generic 401. */
-export type VerifyCustomer = (token: string) => Promise<{ readonly customer: string } | undefined>;
+/** The options of HOST fields a customer's token signs (ADR-0118 §7), by field key. */
+export type FakeHostOptions = Readonly<Record<string, readonly { readonly value: string; readonly label: string }[]>>;
+
+/** Who is calling, as the fake reads it from a token, with the HOST options it signs; `undefined` refuses the call with the generic 401. */
+export type VerifyCustomer = (token: string) => Promise<{ readonly customer: string; readonly hostOptions?: FakeHostOptions } | undefined>;
 
 export interface FakeApiOptions {
   /** The only `product-key` the fake accepts. */
@@ -86,6 +90,7 @@ export interface FakeApiOptions {
 interface Caller {
   readonly customer: string;
   readonly group: boolean;
+  readonly hostOptions: FakeHostOptions;
 }
 
 /**
@@ -168,6 +173,16 @@ const readUpload = async (request: IncomingMessage): Promise<{ readonly filename
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', pdf: 'application/pdf', txt: 'text/plain; charset=utf-8' };
 
+/** ADR-0118 §8: the bounds of `context` in the contracts (TicketContextRequest): up to 100 keys of 1..100 characters, text up to 1000, a number, a boolean or null. */
+const isContext = (value: unknown): boolean => {
+  if (value === undefined) return true;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const entries = Object.entries(value);
+  return (
+    entries.length <= 100 &&
+    entries.every(([key, entry]) => key.length >= 1 && key.length <= 100 && (entry === null || typeof entry === 'boolean' || (typeof entry === 'number' && Number.isFinite(entry)) || (typeof entry === 'string' && entry.length <= 1000)))
+  );
+};
 const record = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 
 function send(response: ServerResponse, status: number, body?: unknown, headers: Record<string, string> = {}): void {
@@ -201,6 +216,8 @@ export class FakeApi {
   /** Tokens the fake has accepted, and those it refuses from now on (`/__fake/revoke-tokens`: an expired or rotated key, as the API sees it). */
   private readonly seenTokens = new Set<string>();
   private revokedTokens = new Set<string>();
+  /** `/__fake/form`: the form each customer's widget reads (ADR-0118 §10), by customer, so parallel tests never share one; none is an empty form. */
+  private readonly forms = new Map<string, CustomerForm>();
   private readonly options: FakeApiOptions;
   private readonly prefix: string;
   private readonly now: () => Date;
@@ -228,6 +245,7 @@ export class FakeApi {
         if (!caller.group) throw new Problem(401, 'CUSTOMER_AUTHENTICATION_FAILED');
         return send(response, 200, { items: [...(this.options.aliases ?? [])] } satisfies CustomerAliasList);
       }
+      if (route === 'GET /v1/me/form') return send(response, 200, this.form(caller));
       if (route === 'POST /v1/me/attachments') return send(response, 201, await this.upload(customer, request));
       if (route === 'POST /v1/tickets') return send(response, 201, this.open(caller, await readJson(request)));
       if ((match = /^GET \/v1\/tickets\/([^/]+)$/.exec(route))) return send(response, 200, this.view(customer, decodeURIComponent(match[1] ?? '')));
@@ -266,6 +284,13 @@ export class FakeApi {
       this.uploadDelayMs = 0;
       this.seenTokens.clear();
       this.revokedTokens = new Set();
+      this.forms.clear();
+      return send(response, 204);
+    }
+    if (url.pathname === '/__fake/form') {
+      const customer = body['customer'];
+      if (typeof customer !== 'string') return send(response, 422);
+      this.forms.set(customer, body['form'] as CustomerForm);
       return send(response, 204);
     }
     if (url.pathname === '/__fake/revoke-tokens') {
@@ -322,7 +347,7 @@ export class FakeApi {
     const caller = await this.options.verify(token);
     if (caller === undefined || this.revokedTokens.has(token)) throw new Problem(401, 'CUSTOMER_AUTHENTICATION_FAILED');
     this.seenTokens.add(token);
-    return { customer: caller.customer, group };
+    return { customer: caller.customer, group, hostOptions: caller.hostOptions ?? {} };
   }
 
   private list(customer: string, query: URLSearchParams): CustomerTicketList {
@@ -349,6 +374,7 @@ export class FakeApi {
     if (subject !== undefined && (typeof subject !== 'string' || subject.trim() === '' || subject.trim().length > MAX_SUBJECT || !SINGLE_LINE.test(subject))) {
       errors.push({ pointer: '#/subject', detail: 'Invalid subject' });
     }
+    if (!isContext(body['context'])) errors.push({ pointer: '#/context', detail: 'Invalid context' });
     if (errors.length > 0) throw new Problem(422, 'VALIDATION_FAILED', errors);
     const topicId = body['topicId'];
     // ADR-0116 §9: a group's request names an offered alias, and its topic lies under the alias; a product's never names one.
@@ -437,6 +463,17 @@ export class FakeApi {
     // Someone else's ticket is a 404, like an unknown one: nobody learns which tickets exist. A discarded one is out of the views.
     if (ticket === undefined || ticket.customer !== customer) throw new Problem(404, 'TICKET_NOT_FOUND');
     return ticket;
+  }
+
+  /** ADR-0118 §7: the customer's form, a HOST field with the options of the caller's token, and left out when the token signs none, as the real API answers it. */
+  private form({ customer, hostOptions }: Caller): CustomerForm {
+    const form = this.forms.get(customer) ?? { fields: [], topics: [] };
+    const fields = form.fields.flatMap((field) => {
+      if (field.source !== 'HOST') return [field];
+      const options = Object.hasOwn(hostOptions, field.key) ? (hostOptions[field.key] ?? []) : [];
+      return options.length === 0 ? [] : [{ ...field, options: options.map((option) => ({ ...option })) }];
+    });
+    return { ...form, fields };
   }
 
   private find(id: string): FakeTicket {

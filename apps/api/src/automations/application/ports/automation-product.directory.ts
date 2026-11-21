@@ -4,12 +4,32 @@ import type { StatusCategory } from '../../../shared/kernel/status-category.js';
 import type { ProductCustomerNotices } from '../../domain/automation-notice-rules.js';
 
 /**
+ * ADR-0118 §13: one field of a product's custom field catalog as a rule names it: in a condition by id, in a template by key. Its types and modes are the products
+ * context's, written again here so automations imports nothing of it. `optionValues` are a STATIC SELECT's or MULTI_SELECT's option values; `null` for every
+ * other field (a HOST SELECT's options come from each customer's token).
+ */
+export interface AutomationCustomField {
+  readonly fieldId: string;
+  readonly key: string;
+  readonly type: 'TEXT' | 'NUMBER' | 'DATE' | 'CHECKBOX' | 'SELECT' | 'MULTI_SELECT';
+  readonly fill: 'MANUAL' | 'SUGGESTED' | 'CONTEXT';
+  /** Exactly for a CONTEXT field: unsigned from the page (`PAGE`, never decides nor is shown by a rule) or signed in the token (`TOKEN`). */
+  readonly trust: 'PAGE' | 'TOKEN' | null;
+  /** Whether the customer sees the value on their ticket (never a CONTEXT field): only those may go in a notice to the customer (golden rule 1). */
+  readonly visibleToCustomer: boolean;
+  readonly archived: boolean;
+  readonly optionValues: readonly string[] | null;
+}
+
+/**
  * What the automations context asks of the products context to check the references of a rule (ADR-0085 §2, §3): the topics, statuses and teams of THE
  * product. An id of another product is not found, however valid. The products context implements it.
  */
 export interface AutomationProductDirectory {
   /** The product exists in the organization of the context: a product id of another organization (or none) is not found (ADR-0030). */
   productExists(productId: string): Promise<boolean>;
+  /** ADR-0118 §13: every field of that product's custom field catalog, archived ones included; empty for a product without one. */
+  customFieldsOf(productId: string): Promise<readonly AutomationCustomField[]>;
   /** The topic of that product and whether it is active (ADR-0042: archived, never deleted); `None` for one that is not the product's. */
   topicOf(productId: string, topicId: string): Promise<Option<{ readonly active: boolean }>>;
   /** The category of a status of that product, archived or not (a ticket may still be in an archived status); `None` for one that is not the product's. */

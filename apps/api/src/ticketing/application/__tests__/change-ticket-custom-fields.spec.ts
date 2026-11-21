@@ -70,7 +70,7 @@ describe('ChangeTicketCustomFields and ChangeMyTicketCustomFields (ADR-0118 §3,
           contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
           firstMessageId: ids.next(),
           firstMessageBody: 'My login fails',
-          customFields: [{ fieldId: PROJECT, key: 'project', value: 'Las Condes' }],
+          customFields: [{ fieldId: PROJECT, key: 'project', fill: 'MANUAL', value: 'Las Condes' }],
         },
         contexts.create({ actor: customer() }),
       ),
@@ -116,10 +116,10 @@ describe('ChangeTicketCustomFields and ChangeMyTicketCustomFields (ADR-0118 §3,
       const done = expectOk(await byAgent.execute({ actor, ticketId, values: { platform: 'app', version: '4.2', internal: SECRET }, correlationId: 'corr-1' }));
       expect(done.changed).toBe(true);
       expect(done.customFields).toEqual([
-        { fieldId: PROJECT, key: 'project', value: 'Las Condes' },
-        { fieldId: PLATFORM, key: 'platform', value: 'app', label: 'App móvil' },
-        { fieldId: VERSION, key: 'version', value: '4.2' },
-        { fieldId: INTERNAL, key: 'internal', value: SECRET },
+        { fieldId: PROJECT, key: 'project', fill: 'MANUAL', value: 'Las Condes' },
+        { fieldId: PLATFORM, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'app', label: 'App móvil' },
+        { fieldId: VERSION, key: 'version', type: 'TEXT', fill: 'MANUAL', value: '4.2' },
+        { fieldId: INTERNAL, key: 'internal', type: 'TEXT', fill: 'MANUAL', value: SECRET },
       ]);
       expect((await stored()).customFields).toEqual(done.customFields);
       expect(tickets.outbox.map((e) => [e.type, e.actor, e.correlationId])).toEqual([['ticketing.ticket-custom-fields-changed', { type: 'AGENT', id: ADA }, 'corr-1']]);
@@ -165,7 +165,7 @@ describe('ChangeTicketCustomFields and ChangeMyTicketCustomFields (ADR-0118 §3,
 
     it('keeps the stored values through a topic that hides them, and still refuses to change them there (§6)', async () => {
       ticketId = await store({ topicId: OTHER_TOPIC });
-      expect((await stored()).customFields).toEqual([{ fieldId: PROJECT, key: 'project', value: 'Las Condes' }]);
+      expect((await stored()).customFields).toEqual([{ fieldId: PROJECT, key: 'project', fill: 'MANUAL', value: 'Las Condes' }]);
       expectErr(await byAgent.execute({ actor: agent('AGENT'), ticketId, values: { project: 'Ñuñoa' } }), CustomFieldNotAvailableError);
     });
   });
@@ -174,8 +174,8 @@ describe('ChangeTicketCustomFields and ChangeMyTicketCustomFields (ADR-0118 §3,
     it('edits the fields visible to them, recorded with the contact as actor, and reads back only those', async () => {
       const done = expectOk(await byCustomer.execute({ actor: customer(), ticketId, values: { project: 'Ñuñoa', platform: 'web' } }));
       expect(done.customFields).toEqual([
-        { fieldId: PROJECT, key: 'project', value: 'Ñuñoa' },
-        { fieldId: PLATFORM, key: 'platform', value: 'web', label: 'Web' },
+        { fieldId: PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: 'Ñuñoa' },
+        { fieldId: PLATFORM, key: 'platform', type: 'SELECT', fill: 'MANUAL', value: 'web', label: 'Web' },
       ]);
       expect(tickets.outbox.map((e) => [e.type, e.actor])).toEqual([['ticketing.ticket-custom-fields-changed', { type: 'CONTACT', id: JANE }]]);
       expect((await stored()).ticketState).toEqual({ type: 'PRODUCT', statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 }); // not a reply: nothing else moves
@@ -208,6 +208,98 @@ describe('ChangeTicketCustomFields and ChangeMyTicketCustomFields (ADR-0118 §3,
       ['an agent', agent('PRODUCT_ADMIN', [TEAM])],
     ])('is "not found" for %s', async (_, actor) => {
       expectErr(await byCustomer.execute({ actor, ticketId, values: { platform: 'web' } }), TicketNotFoundError);
+    });
+  });
+
+  describe('HOST values (ADR-0118 §7)', () => {
+    const WORK = '00000000-0000-7000-8000-00000000f105';
+    const options = [{ value: 'prj_123', label: 'Obra Las Condes' }, { value: 'prj_456', label: 'Edificio Ñuñoa' }];
+
+    beforeEach(async () => {
+      forms.define(PRODUCT, [aCustomField({ id: WORK, key: 'workSite', type: 'SELECT', source: 'HOST' })]);
+      ticketId = await store({ customFields: [{ fieldId: WORK, key: 'workSite', type: 'SELECT', fill: 'MANUAL', value: 'prj_123', label: 'Obra Las Condes' }] });
+    });
+
+    it('lets an agent, who has no list of the customer\'s options, correct the value and the label, recorded in the history', async () => {
+      const done = expectOk(await byAgent.execute({ actor: agent('AGENT'), ticketId, values: { workSite: { value: 'prj_123', label: 'Obra Las Condes (norte)' } } }));
+      expect(done.customFields).toEqual([{ fieldId: WORK, key: 'workSite', type: 'SELECT', fill: 'MANUAL', value: 'prj_123', label: 'Obra Las Condes (norte)' }]);
+      expect(forms.asked.at(-1)?.hostOptions).toBe('LABELLED');
+      expect(tickets.outbox.map((e) => e.type)).toEqual(['ticketing.ticket-custom-fields-changed']);
+      const bare = expectErr(await byAgent.execute({ actor: agent('AGENT'), ticketId, values: { workSite: 'prj_456' } }), CustomFieldInvalidError);
+      expect(bare.customFieldErrors).toEqual([{ key: 'workSite', reason: 'TYPE' }]);
+    });
+
+    it('lets the customer choose another option of the token of the request, with the token\'s label, and nothing outside it', async () => {
+      const done = expectOk(await byCustomer.execute({ actor: customer(), ticketId, values: { workSite: 'prj_456' }, hostOptions: { workSite: options } }));
+      expect(done.customFields).toEqual([{ fieldId: WORK, key: 'workSite', type: 'SELECT', fill: 'MANUAL', value: 'prj_456', label: 'Edificio Ñuñoa' }]);
+      expect(expectErr(await byCustomer.execute({ actor: customer(), ticketId, values: { workSite: 'prj_999' }, hostOptions: { workSite: options } }), CustomFieldInvalidError).customFieldErrors).toEqual([{ key: 'workSite', reason: 'NOT_AN_OPTION' }]);
+      // Without options in the token the field is not in the customer's form: not editable, its value kept.
+      expect(expectErr(await byCustomer.execute({ actor: customer(), ticketId, values: { workSite: 'prj_123' } }), CustomFieldNotAvailableError).customFieldErrors).toEqual([{ key: 'workSite', reason: 'NOT_AVAILABLE' }]);
+    });
+  });
+
+  describe('MULTI_SELECT values (ADR-0118 §2, Q8)', () => {
+    const MODULES = '00000000-0000-7000-8000-00000000f106';
+    const SITES = '00000000-0000-7000-8000-00000000f107';
+    const sites = [{ value: 'prj_123', label: 'Obra Las Condes' }, { value: 'prj_456', label: 'Edificio Ñuñoa' }];
+
+    beforeEach(async () => {
+      forms.define(PRODUCT, [
+        aCustomField({ id: MODULES, key: 'modules', type: 'MULTI_SELECT', options: [{ value: 'planos', label: 'Planos' }, { value: 'costos', label: 'Costos' }] }),
+        aCustomField({ id: SITES, key: 'sites', type: 'MULTI_SELECT', source: 'HOST' }),
+      ]);
+      ticketId = await store({
+        customFields: [
+          { fieldId: MODULES, key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['planos'], label: ['Planos'] },
+          { fieldId: SITES, key: 'sites', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['prj_123'], label: ['Obra Las Condes'] },
+        ],
+      });
+    });
+
+    it('lets the customer choose other options, a HOST one among the token\'s, recorded with the lists before and after', async () => {
+      const done = expectOk(await byCustomer.execute({ actor: customer(), ticketId, values: { modules: ['costos', 'planos'], sites: ['prj_456', 'prj_123'] }, hostOptions: { sites } }));
+      expect(done.customFields).toEqual([
+        { fieldId: MODULES, key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['costos', 'planos'], label: ['Costos', 'Planos'] },
+        { fieldId: SITES, key: 'sites', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['prj_456', 'prj_123'], label: ['Edificio Ñuñoa', 'Obra Las Condes'] },
+      ]);
+      expect(tickets.outbox[0]?.payload).toMatchObject({ changes: [{ key: 'modules', from: { value: ['planos'], label: ['Planos'] }, to: { value: ['costos', 'planos'], label: ['Costos', 'Planos'] } }, { key: 'sites' }] });
+    });
+
+    it('writes nothing for the same list, and clears the field with null', async () => {
+      expect(expectOk(await byAgent.execute({ actor: agent('AGENT'), ticketId, values: { modules: ['planos'] } })).changed).toBe(false);
+      const cleared = expectOk(await byAgent.execute({ actor: agent('AGENT'), ticketId, values: { modules: null } }));
+      expect(cleared.customFields.map((v) => v.key)).toEqual(['sites']);
+      expect(expectErr(await byAgent.execute({ actor: agent('AGENT'), ticketId, values: { modules: [] } }), CustomFieldInvalidError).customFieldErrors).toEqual([{ key: 'modules', reason: 'EMPTY' }]);
+    });
+
+    it('lets an agent correct a HOST MULTI_SELECT with a list of { value, label }', async () => {
+      const done = expectOk(await byAgent.execute({ actor: agent('AGENT'), ticketId, values: { sites: [{ value: 'prj_123', label: 'Obra Las Condes (norte)' }, { value: 'prj_9', label: 'Obra nueva' }] } }));
+      expect(done.customFields.find((v) => v.key === 'sites')).toEqual({ fieldId: SITES, key: 'sites', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['prj_123', 'prj_9'], label: ['Obra Las Condes (norte)', 'Obra nueva'] });
+    });
+  });
+
+  describe('CONTEXT values (ADR-0118 §8: agents read them, nobody edits them, the customer never sees them)', () => {
+    const BUILD = '00000000-0000-7000-8000-00000000f106';
+    const build = { fieldId: BUILD, key: 'appBuild', type: 'TEXT', fill: 'CONTEXT', trust: 'TOKEN', value: '4.2.1' } as const;
+
+    beforeEach(async () => {
+      forms.define(PRODUCT, [aCustomField({ id: PROJECT, key: 'project' }), aCustomField({ id: BUILD, key: 'appBuild', fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false })]);
+      ticketId = await store({ customFields: [{ fieldId: PROJECT, key: 'project', fill: 'MANUAL', value: 'Las Condes' }, build] });
+    });
+
+    it('refuses an agent\'s change or clearing of a CONTEXT value, and keeps it through a change of another field', async () => {
+      for (const appBuild of ['5.0.0', null]) {
+        expect(expectErr(await byAgent.execute({ actor: agent('AGENT'), ticketId, values: { appBuild } }), CustomFieldNotAvailableError).customFieldErrors).toEqual([{ key: 'appBuild', reason: 'NOT_AVAILABLE' }]);
+      }
+      const done = expectOk(await byAgent.execute({ actor: agent('AGENT'), ticketId, values: { project: 'Ñuñoa' } }));
+      expect(done.customFields).toContainEqual(build);
+    });
+
+    it('never answers the customer a CONTEXT value nor lets them touch it', async () => {
+      const done = expectOk(await byCustomer.execute({ actor: customer(), ticketId, values: { project: 'Ñuñoa' } }));
+      expect(done.customFields.map((v) => v.key)).toEqual(['project']);
+      expect((await stored()).customFields).toContainEqual(build);
+      expect(expectErr(await byCustomer.execute({ actor: customer(), ticketId, values: { appBuild: 'x' } }), CustomFieldNotAvailableError).customFieldErrors).toEqual([{ key: 'appBuild', reason: 'NOT_AVAILABLE' }]);
     });
   });
 });

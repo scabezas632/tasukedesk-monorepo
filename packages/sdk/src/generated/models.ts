@@ -134,6 +134,22 @@ export const AddCustomFieldRequestFill = {
   CONTEXT: 'CONTEXT',
 } as const;
 
+export type AddCustomFieldRequestSource = typeof AddCustomFieldRequestSource[keyof typeof AddCustomFieldRequestSource];
+
+
+export const AddCustomFieldRequestSource = {
+  STATIC: 'STATIC',
+  HOST: 'HOST',
+} as const;
+
+export type AddCustomFieldRequestTrust = typeof AddCustomFieldRequestTrust[keyof typeof AddCustomFieldRequestTrust];
+
+
+export const AddCustomFieldRequestTrust = {
+  PAGE: 'PAGE',
+  TOKEN: 'TOKEN',
+} as const;
+
 export type AddCustomFieldRequestType = typeof AddCustomFieldRequestType[keyof typeof AddCustomFieldRequestType];
 
 
@@ -143,6 +159,7 @@ export const AddCustomFieldRequestType = {
   DATE: 'DATE',
   CHECKBOX: 'CHECKBOX',
   SELECT: 'SELECT',
+  MULTI_SELECT: 'MULTI_SELECT',
 } as const;
 
 export type CustomFieldConditionRaiseTo = typeof CustomFieldConditionRaiseTo[keyof typeof CustomFieldConditionRaiseTo];
@@ -195,6 +212,8 @@ export interface AddCustomFieldRequest {
   /** @maxItems 100 */
   options?: CustomFieldOption[];
   sharedWithIntegrations?: boolean;
+  source?: AddCustomFieldRequestSource;
+  trust?: AddCustomFieldRequestTrust;
   type: AddCustomFieldRequestType;
   visibleToCustomer?: boolean;
 }
@@ -905,12 +924,44 @@ export const AgentTicketViewViewer = {
   AGENT: 'AGENT',
 } as const;
 
+export type TicketCustomFieldValueFill = typeof TicketCustomFieldValueFill[keyof typeof TicketCustomFieldValueFill];
+
+
+export const TicketCustomFieldValueFill = {
+  MANUAL: 'MANUAL',
+  SUGGESTED: 'SUGGESTED',
+  CONTEXT: 'CONTEXT',
+} as const;
+
+export type TicketCustomFieldValueTrust = typeof TicketCustomFieldValueTrust[keyof typeof TicketCustomFieldValueTrust];
+
+
+export const TicketCustomFieldValueTrust = {
+  PAGE: 'PAGE',
+  TOKEN: 'TOKEN',
+} as const;
+
+export type TicketCustomFieldValueType = typeof TicketCustomFieldValueType[keyof typeof TicketCustomFieldValueType];
+
+
+export const TicketCustomFieldValueType = {
+  TEXT: 'TEXT',
+  NUMBER: 'NUMBER',
+  DATE: 'DATE',
+  CHECKBOX: 'CHECKBOX',
+  SELECT: 'SELECT',
+  MULTI_SELECT: 'MULTI_SELECT',
+} as const;
+
 export interface TicketCustomFieldValue {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   fieldId: string;
+  fill: TicketCustomFieldValueFill;
   key: string;
-  label?: string;
-  value: string | number | boolean;
+  label?: string | string[];
+  trust?: TicketCustomFieldValueTrust;
+  type?: TicketCustomFieldValueType;
+  value: string | number | boolean | string[];
 }
 
 export type TicketOriginLinkKind = typeof TicketOriginLinkKind[keyof typeof TicketOriginLinkKind];
@@ -1358,6 +1409,12 @@ export type AutomationCondition = {
   operator: 'IS' | 'IS_NOT';
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   value: string;
+} | {
+  field: 'CUSTOM_FIELD';
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fieldId: string;
+  operator: 'IS' | 'IS_NOT' | 'CONTAINS' | 'GT' | 'LT';
+  value: string | number | boolean;
 };
 
 export interface AutomationConditions {
@@ -1368,7 +1425,7 @@ export interface AutomationConditions {
 }
 
 export type AutomationTrigger = {
-  event: 'TICKET_CREATED' | 'CUSTOMER_REPLIED' | 'STATUS_CHANGED' | 'ASSIGNEE_CHANGED' | 'PRIORITY_CHANGED' | 'TOPIC_CHANGED' | 'SLA_BREACHED' | 'ESCALATION_CREATED' | 'TICKET_CREATED_BY_MOVE' | 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT';
+  event: 'TICKET_CREATED' | 'CUSTOMER_REPLIED' | 'STATUS_CHANGED' | 'ASSIGNEE_CHANGED' | 'PRIORITY_CHANGED' | 'TOPIC_CHANGED' | 'SLA_BREACHED' | 'ESCALATION_CREATED' | 'TICKET_CREATED_BY_MOVE' | 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT' | 'CUSTOM_FIELDS_CHANGED';
   type: 'EVENT';
 } | {
   after: {
@@ -1495,6 +1552,7 @@ export const AutomationRuleRunEvent = {
   ESCALATION_CREATED: 'ESCALATION_CREATED',
   TICKET_CREATED_BY_MOVE: 'TICKET_CREATED_BY_MOVE',
   TICKET_CREATED_BY_SPLIT_TO_PRODUCT: 'TICKET_CREATED_BY_SPLIT_TO_PRODUCT',
+  CUSTOM_FIELDS_CHANGED: 'CUSTOM_FIELDS_CHANGED',
 } as const;
 
 export interface AutomationRuleRun {
@@ -1714,7 +1772,14 @@ export interface ChangeTeamLevelRequest {
   level: number;
 }
 
-export interface CustomFieldValuesRequest {[key: string]: string | number | boolean | null}
+export interface LabelledCustomFieldValue {
+  /** @maxLength 1000 */
+  label: string;
+  /** @maxLength 1000 */
+  value: string;
+}
+
+export interface CustomFieldValuesRequest {[key: string]: string | number | boolean | LabelledCustomFieldValue | string[] | LabelledCustomFieldValue[] | null}
 
 export interface ChangeTicketCustomFieldsRequest {
   values: CustomFieldValuesRequest;
@@ -2912,6 +2977,25 @@ export type CustomFieldOptionsItem = {
   value: string;
 };
 
+export type CustomFieldSource = typeof CustomFieldSource[keyof typeof CustomFieldSource];
+
+
+export const CustomFieldSource = {
+  STATIC: 'STATIC',
+  HOST: 'HOST',
+} as const;
+
+/**
+ * @nullable
+ */
+export type CustomFieldTrust = typeof CustomFieldTrust[keyof typeof CustomFieldTrust] | null;
+
+
+export const CustomFieldTrust = {
+  PAGE: 'PAGE',
+  TOKEN: 'TOKEN',
+} as const;
+
 export type CustomFieldType = typeof CustomFieldType[keyof typeof CustomFieldType];
 
 
@@ -2921,6 +3005,7 @@ export const CustomFieldType = {
   DATE: 'DATE',
   CHECKBOX: 'CHECKBOX',
   SELECT: 'SELECT',
+  MULTI_SELECT: 'MULTI_SELECT',
 } as const;
 
 export interface CustomField {
@@ -2937,6 +3022,9 @@ export interface CustomField {
   label: string;
   options: CustomFieldOptionsItem[];
   sharedWithIntegrations: boolean;
+  source: CustomFieldSource;
+  /** @nullable */
+  trust: CustomFieldTrust;
   type: CustomFieldType;
   visibleToCustomer: boolean;
 }
@@ -3063,6 +3151,7 @@ export const CustomerEditableCustomFieldType = {
   DATE: 'DATE',
   CHECKBOX: 'CHECKBOX',
   SELECT: 'SELECT',
+  MULTI_SELECT: 'MULTI_SELECT',
 } as const;
 
 export interface CustomerEditableCustomField {
@@ -3094,6 +3183,22 @@ export const CustomerFormFieldDefaultRule = {
   REQUIRED: 'REQUIRED',
 } as const;
 
+export type CustomerFormFieldFill = typeof CustomerFormFieldFill[keyof typeof CustomerFormFieldFill];
+
+
+export const CustomerFormFieldFill = {
+  MANUAL: 'MANUAL',
+  SUGGESTED: 'SUGGESTED',
+} as const;
+
+export type CustomerFormFieldSource = typeof CustomerFormFieldSource[keyof typeof CustomerFormFieldSource];
+
+
+export const CustomerFormFieldSource = {
+  STATIC: 'STATIC',
+  HOST: 'HOST',
+} as const;
+
 export type CustomerFormFieldType = typeof CustomerFormFieldType[keyof typeof CustomerFormFieldType];
 
 
@@ -3103,6 +3208,7 @@ export const CustomerFormFieldType = {
   DATE: 'DATE',
   CHECKBOX: 'CHECKBOX',
   SELECT: 'SELECT',
+  MULTI_SELECT: 'MULTI_SELECT',
 } as const;
 
 /**
@@ -3124,6 +3230,7 @@ export interface CustomerFormField {
   /** @nullable */
   condition: CustomerFormFieldCondition;
   defaultRule: CustomerFormFieldDefaultRule;
+  fill: CustomerFormFieldFill;
   /** @nullable */
   help: string | null;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -3131,6 +3238,7 @@ export interface CustomerFormField {
   key: string;
   label: string;
   options: CustomerFormFieldOptionsItem[];
+  source: CustomerFormFieldSource;
   type: CustomerFormFieldType;
   visibleToCustomer: boolean;
 }
@@ -4481,6 +4589,8 @@ export type OpenTicketRequestRequester = {
   email: string;
 };
 
+export interface TicketContextRequest {[key: string]: string | number | boolean | null}
+
 export type SystemContextRequestSourcePage = {
   /** @maxLength 200 */
   title?: string;
@@ -4527,6 +4637,7 @@ export interface OpenTicketRequest {
      * @maxLength 20000
      */
   body: string;
+  context?: TicketContextRequest;
   customFields?: CustomFieldValuesRequest;
   /**
      * @minLength 1
@@ -5975,6 +6086,18 @@ export interface SearchTicketsRequest {
      * @maxLength 200
      */
   cursor?: string;
+  /**
+     * @minItems 1
+     * @maxItems 20
+     * @items.pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}:(is|includes|gte|lte):.{1,100}$
+     */
+  customField?: string[];
+  /**
+     * @minItems 1
+     * @maxItems 20
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  customFieldColumn?: string[];
   discarded?: boolean;
   /**
      * @minItems 1
@@ -6582,24 +6705,16 @@ export interface TicketActivityActor {
  * @nullable
  */
 export type TicketCustomFieldChangeFrom = {
-  /**
-     * @minLength 1
-     * @maxLength 60
-     */
-  label?: string;
-  value: string | number | boolean;
+  label?: string | string[];
+  value: string | number | boolean | string[];
 } | null;
 
 /**
  * @nullable
  */
 export type TicketCustomFieldChangeTo = {
-  /**
-     * @minLength 1
-     * @maxLength 60
-     */
-  label?: string;
-  value: string | number | boolean;
+  label?: string | string[];
+  value: string | number | boolean | string[];
 } | null;
 
 export interface TicketCustomFieldChange {
@@ -7485,6 +7600,7 @@ export interface TicketListItem {
   contact: TicketListItemContact;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   createdAt: string;
+  customFields?: TicketCustomFieldValue[];
   /** @nullable */
   discard: TicketListItemDiscard;
   /** @maxLength 140 */
@@ -10110,6 +10226,18 @@ breached?: TicketsListBreached;
 slaAtRisk?: TicketsListSlaAtRisk;
 syncRole?: TicketsListSyncRole;
 /**
+ * @minItems 1
+ * @maxItems 20
+ * @items.pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}:(is|includes|gte|lte):.{1,100}$
+ */
+customField?: string[];
+/**
+ * @minItems 1
+ * @maxItems 20
+ * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+customFieldColumn?: string[];
+/**
  * @minimum 1
  * @maximum 100
  */
@@ -10275,6 +10403,12 @@ discarded?: TicketsStatusCountsDiscarded;
 breached?: TicketsStatusCountsBreached;
 slaAtRisk?: TicketsStatusCountsSlaAtRisk;
 syncRole?: TicketsStatusCountsSyncRole;
+/**
+ * @minItems 1
+ * @maxItems 20
+ * @items.pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}:(is|includes|gte|lte):.{1,100}$
+ */
+customField?: string[];
 /**
  * @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(,[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}){0,49}$
  */

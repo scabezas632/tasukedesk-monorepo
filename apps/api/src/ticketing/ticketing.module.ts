@@ -1,4 +1,5 @@
 import { NOOP_METRICS } from '../shared/application/metrics.js';
+import { CustomerLanguage } from '../shared/kernel/reply-settings.js';
 import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
 import { commonReplyProductEraser } from './infrastructure/persistence/common-reply-product-eraser.js';
 import { withTimeLimit } from '../shared/application/metrics.js';
@@ -676,10 +677,11 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         scheduler: Scheduler,
         conversations: EmailConversationRepository,
         groups: TicketGroupMembershipDirectory,
-      ) => new SplitTicket(tickets, messages, policy, intake, numbers, contacts, uow, contexts, sla, { products, topics, mailboxes, attachments, scheduler, conversations, groups }), // ADR-0095 §10, ADR-0116 §13
+        customFields: CustomFieldFormDirectory,
+      ) => new SplitTicket(tickets, messages, policy, intake, numbers, contacts, uow, contexts, sla, { products, topics, mailboxes, attachments, scheduler, conversations, groups, customFields }), // ADR-0095 §10, ADR-0116 §13, ADR-0118 §11
       inject: [
         TICKET_REPOSITORY, MESSAGE_REPOSITORY, TicketAccessPolicy, TICKET_INTAKE_DIRECTORY, TICKET_NUMBER_SEQUENCE, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper,
-        PRODUCT_EXISTENCE_DIRECTORY, TICKET_TOPIC_DIRECTORY, PRODUCT_MAILBOX_DIRECTORY, ATTACHMENT_REPOSITORY, SCHEDULER, EMAIL_CONVERSATION_REPOSITORY, GROUP_MEMBERSHIP_DIRECTORY,
+        PRODUCT_EXISTENCE_DIRECTORY, TICKET_TOPIC_DIRECTORY, PRODUCT_MAILBOX_DIRECTORY, ATTACHMENT_REPOSITORY, SCHEDULER, EMAIL_CONVERSATION_REPOSITORY, GROUP_MEMBERSHIP_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY,
       ],
     },
     {
@@ -798,8 +800,10 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     {
       // ADR-0064 §5: the scope and the filters of the agents' list, shared by the list and the counts of the board.
       provide: TicketListFilters,
-      useFactory: (topics: TopicDirectory, policy: TicketAccessPolicy, escalations: EscalatedTicketsReader, statuses: StatusDirectory, sla: TicketSlaReadout) => new TicketListFilters(topics, policy, escalations, statuses, sla),
-      inject: [TICKET_TOPIC_DIRECTORY, TicketAccessPolicy, ESCALATED_TEAMS_READER, TICKET_STATUS_DIRECTORY, TicketSlaReadout],
+      // ADR-0118 §10: the product's custom field catalog checks the clauses of a filter by custom field value.
+      useFactory: (topics: TopicDirectory, policy: TicketAccessPolicy, escalations: EscalatedTicketsReader, statuses: StatusDirectory, sla: TicketSlaReadout, customFields: CustomFieldFormDirectory) =>
+        new TicketListFilters(topics, policy, escalations, statuses, sla, customFields),
+      inject: [TICKET_TOPIC_DIRECTORY, TicketAccessPolicy, ESCALATED_TEAMS_READER, TICKET_STATUS_DIRECTORY, TicketSlaReadout, TICKET_CUSTOM_FIELD_FORM_DIRECTORY],
     },
     { provide: TicketSlaReadout, useFactory: (terms: SlaTermsDirectory, clock: Clock) => new TicketSlaReadout(terms, clock), inject: [TICKET_SLA_TERMS_DIRECTORY, CLOCK] },
     // ADR-0082 §1, §3, §5: the two engines behind the search, and the search of the agents (HTTP is T6's).
@@ -903,10 +907,11 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         contexts: DomainContextFactory,
         sla: TicketSlaKeeper,
         groups: TicketGroupMembershipDirectory,
-      ) => new MoveTicketToProduct({ tickets, messages, conversations, commonReplies, attachments, access, products, intake, topics, mailboxes, escalations, numbers, scheduler, unitOfWork, contexts, sla, groups }),
+        customFields: CustomFieldFormDirectory,
+      ) => new MoveTicketToProduct({ tickets, messages, conversations, commonReplies, attachments, access, products, intake, topics, mailboxes, escalations, numbers, scheduler, unitOfWork, contexts, sla, groups, customFields }),
       inject: [
         TICKET_REPOSITORY, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, COMMON_REPLY_REPOSITORY, ATTACHMENT_REPOSITORY, TicketAccessPolicy, PRODUCT_EXISTENCE_DIRECTORY, TICKET_INTAKE_DIRECTORY,
-        TICKET_TOPIC_DIRECTORY, PRODUCT_MAILBOX_DIRECTORY, OPEN_ESCALATIONS_READER, TICKET_NUMBER_SEQUENCE, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper, GROUP_MEMBERSHIP_DIRECTORY,
+        TICKET_TOPIC_DIRECTORY, PRODUCT_MAILBOX_DIRECTORY, OPEN_ESCALATIONS_READER, TICKET_NUMBER_SEQUENCE, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper, GROUP_MEMBERSHIP_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY,
       ],
     },
     {
@@ -943,6 +948,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         changeTags: ChangeTicketTags,
         tags: TagDirectory,
         companyTags: CompanyTagDirectory,
+        customFields: CustomFieldFormDirectory,
       ) =>
         new TicketingAutomationGateway({
           tickets,
@@ -955,12 +961,14 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
           changeTags,
           tags,
           companyTags,
+          customFields,
+          customerLanguageOf: async (productId) => (await settings.replySettingsFor(productId)).map((product) => product.customerLanguage).unwrapOr(CustomerLanguage.ES),
           productNameOf: async (productId) => (await settings.replySettingsFor(productId)).map((product) => product.productName).unwrapOr(''),
           access,
           scheduler,
           clock,
         }),
-      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TicketAccessPolicy, TicketSlaReadout, AssignTicket, ChangeTicketPriority, ChangeTicketTopic, TransitionTicket, AddInternalNote, TICKET_REPLY_SETTINGS_DIRECTORY, SCHEDULER, CLOCK, ChangeTicketTags, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY],
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TicketAccessPolicy, TicketSlaReadout, AssignTicket, ChangeTicketPriority, ChangeTicketTopic, TransitionTicket, AddInternalNote, TICKET_REPLY_SETTINGS_DIRECTORY, SCHEDULER, CLOCK, ChangeTicketTags, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY],
     },
     {
       provide: ApplyTicketBulkAction,
@@ -1166,8 +1174,9 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     // ADR-0080 §5: the ticket a quick reply composer writes on, for the canned-responses context.
     {
       provide: CANNED_RESPONSE_TARGET_DIRECTORY,
-      useFactory: (tickets: TicketRepository, access: TicketAccessPolicy, escalations: ReadableEscalations, groups: EscalationGroupReader) => new TicketingCannedResponseTargets(tickets, access, escalations, groups),
-      inject: [TICKET_REPOSITORY, TicketAccessPolicy, ESCALATION_READ_ACCESS, ESCALATION_TICKET_READER],
+      useFactory: (tickets: TicketRepository, access: TicketAccessPolicy, escalations: ReadableEscalations, groups: EscalationGroupReader, customFields: CustomFieldFormDirectory, settings: ReplySettingsDirectory) =>
+        new TicketingCannedResponseTargets(tickets, access, escalations, groups, customFields, async (productId) => (await settings.replySettingsFor(productId)).map((product) => product.customerLanguage).unwrapOr(CustomerLanguage.ES)),
+      inject: [TICKET_REPOSITORY, TicketAccessPolicy, ESCALATION_READ_ACCESS, ESCALATION_TICKET_READER, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY],
     },
     // ADR-0080 §7: a quick reply's own files, checked by the rules of ADR-0049 and kept in the same attachment store.
     {

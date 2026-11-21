@@ -16,7 +16,7 @@ const template = z.string().max(8_000);
 
 /**
  * ADR-0085 §1: what happens to a ticket that makes a rule by event look at it. ADR-0095 sections 6 and 10: a ticket opened by a move, or by a split from
- * another product, has its own trigger in the destination, and «ticket creado» does not run on it.
+ * another product, has its own trigger in the destination, and «ticket creado» does not run on it. ADR-0118 §13: a change of the custom field values.
  */
 export const automationEventSchema = z.enum([
   'TICKET_CREATED',
@@ -29,6 +29,8 @@ export const automationEventSchema = z.enum([
   'ESCALATION_CREATED',
   'TICKET_CREATED_BY_MOVE',
   'TICKET_CREATED_BY_SPLIT_TO_PRODUCT',
+  /** ADR-0118 §13: «Campos modificados», any change of the ticket's custom field values. */
+  'CUSTOM_FIELDS_CHANGED',
 ]);
 
 /**
@@ -74,6 +76,17 @@ export const automationConditionSchema = z
      * that points at the rule's product; a ticket without an alias never IS one.
      */
     z.strictObject({ field: z.literal('ALIAS'), operator, value: id }),
+    /**
+     * ADR-0118 §13: a custom field of the rule's product, by id. A SELECT and a CHECKBOX take `IS` / `IS_NOT`, a MULTI_SELECT `CONTAINS`, a NUMBER `IS`, `GT`
+     * or `LT`; never a CONTEXT field the page reports (unsigned). The catalog decides when the rule is saved (422 `AUTOMATION_RULE_CUSTOM_FIELD_UNAVAILABLE`
+     * for a field the rule cannot test, `INVALID_AUTOMATION_RULE` for an operator or value its type does not take). A field archived later never matches.
+     */
+    z.strictObject({
+      field: z.literal('CUSTOM_FIELD'),
+      fieldId: id,
+      operator: z.enum(['IS', 'IS_NOT', 'CONTAINS', 'GT', 'LT']),
+      value: z.union([z.string().min(1).max(100), z.number(), z.boolean()]),
+    }),
   ])
   .meta({ id: 'AutomationCondition' });
 export type AutomationCondition = z.infer<typeof automationConditionSchema>;

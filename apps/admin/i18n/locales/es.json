@@ -339,6 +339,7 @@
     "COMPANY_TAG_NOT_AVAILABLE": "Solo se agregan etiquetas activas del producto.",
     "COMPANY_TAG_LIMIT_REACHED": "Una empresa tiene como máximo 50 etiquetas en cada producto.",
     "AUTOMATION_RULE_TAG_UNAVAILABLE": "La regla nombra una etiqueta que ya no está activa. Elige una etiqueta activa.",
+    "AUTOMATION_RULE_CUSTOM_FIELD_UNAVAILABLE": "La regla nombra un campo personalizado que no se puede usar en una condición. Elige un campo del producto que no sea informado por la página.",
     "AUTOMATION_RULE_ALIAS_UNAVAILABLE": "La regla nombra un alias que ya no es de este producto. Elige un alias del producto.",
     "WIDGET_LOGO_TOO_LARGE": "El logotipo pesa demasiado: hasta 256 KB.",
     "UNSUPPORTED_WIDGET_LOGO_TYPE": "Ese formato no sirve para el logotipo: usa PNG, WebP o JPEG.",
@@ -472,7 +473,11 @@
         "browser": "Navegador",
         "viewport": "Ventana",
         "language": "Idioma",
-        "widgetVersion": "Versión del widget"
+        "widgetVersion": "Versión del widget",
+        "trust": {
+          "PAGE": "Informado por la página",
+          "TOKEN": "Firmado por el producto"
+        }
       },
       "team": "Equipo",
       "assignee": "Asignado a",
@@ -1304,7 +1309,20 @@
         "NOT_AN_OPTION": "No es una de las opciones del campo.",
         "REQUIRED": "El tema del ticket pide este campo.",
         "NOT_AVAILABLE": "Este campo no está disponible para el tema del ticket."
-      }
+      },
+      "hostHint": "Las opciones de este campo las manda el producto para cada cliente. Para corregirlo, escribe el nombre que ve el cliente y el valor que guarda el producto; el cambio queda en el historial.",
+      "hostLabel": "Nombre de la opción",
+      "hostValue": "Valor de la opción",
+      "hostReasons": {
+        "TOO_LONG": "Es demasiado largo: hasta 100 caracteres el valor y 120 el nombre.",
+        "EMPTY": "Completa el nombre y el valor, o deja los dos vacíos para quitarlo.",
+        "MULTILINE": "El nombre y el valor tienen que ser de una sola línea."
+      },
+      "hostLineLabel": "Nombre de la opción {number}",
+      "hostLineValue": "Valor de la opción {number}",
+      "hostRemove": "Quitar la opción {number}",
+      "hostRemoveShort": "Quitar",
+      "hostAdd": "Agregar opción"
     }
   },
   "common": {
@@ -1547,7 +1565,19 @@
       "tag": "Etiqueta del ticket",
       "tagAll": "Etiqueta",
       "companyTag": "Etiqueta de la empresa",
-      "companyTagAll": "Etiqueta de empresa"
+      "companyTagAll": "Etiqueta de empresa",
+      "field": "Campo personalizado",
+      "fieldAll": "Campo",
+      "fieldAny": "Cualquiera",
+      "fieldValue": "Valor de {field}",
+      "fieldFrom": "Desde",
+      "fieldTo": "Hasta",
+      "fieldFromLabel": "{field} desde",
+      "fieldToLabel": "{field} hasta",
+      "fieldChipFrom": "desde {value}",
+      "fieldChipTo": "hasta {value}",
+      "columns": "Columnas",
+      "columnsAll": "Columnas"
     },
     "table": {
       "label": "Tickets",
@@ -2498,7 +2528,8 @@
           "SLA_BREACHED": "Cuando se vence un SLA",
           "ESCALATION_CREATED": "Cuando se crea una derivación",
           "TICKET_CREATED_BY_MOVE": "Cuando se crea un ticket por un movimiento desde otro producto",
-          "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "Cuando se crea un ticket por una división desde otro producto"
+          "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "Cuando se crea un ticket por una división desde otro producto",
+          "CUSTOM_FIELDS_CHANGED": "Cuando se modifican los campos"
         }
       },
       "statusCategory": {
@@ -2596,7 +2627,16 @@
         "operatorHas": {
           "IS": "tiene",
           "IS_NOT": "no tiene"
-        }
+        },
+        "customOperator": {
+          "IS": "es",
+          "IS_NOT": "no es",
+          "CONTAINS": "incluye",
+          "GT": "mayor que",
+          "LT": "menor que"
+        },
+        "checked": "Marcado",
+        "unchecked": "Sin marcar"
       },
       "editor": {
         "name": "Nombre",
@@ -2623,6 +2663,7 @@
         "noteText": "Texto de la nota",
         "noticeTemplate": "Plantilla del aviso",
         "noticePlaceholders": "Campos que puedes usar en el aviso:",
+        "notePlaceholders": "Campos que puedes usar en la nota:",
         "enabledOnCreate": "Encender al crearla",
         "actionsHeading": "Acciones",
         "addAction": "Agregar acción",
@@ -3105,6 +3146,9 @@
         "agentDisplayName": "El nombre visible de quien inserta la respuesta, como en la firma."
       },
       "fieldHelpNever": "Nunca el correo, el teléfono ni el nombre completo del cliente, el asunto del ticket ni nada de una derivación. Los campos se completan al insertar la respuesta, y el texto se puede editar antes de enviarlo.",
+      "customFieldHelp": "Campos personalizados del producto: se completan con el valor del ticket al insertar la respuesta. En una respuesta al cliente solo se completan los que ve el cliente; los demás quedan vacíos, igual que un campo sin valor.",
+      "customFieldCustomer": "Lo ve el cliente",
+      "customFieldInternal": "Solo en notas internas",
       "text": "Texto",
       "textHint": "Con formato, hasta {max} caracteres. Las imágenes y los archivos del texto son los de la respuesta rápida. La firma la agrega cada respuesta al enviarse.",
       "preview": "Así lo verá quien la inserte (datos de ejemplo)",
@@ -3436,8 +3480,46 @@
       "labelHint": "Lo ven el cliente y el agente. Hasta 60 caracteres.",
       "key": "Clave",
       "keyHint": "Identifica el campo en la API y en el producto: letras sin tilde, números y guion bajo, empezando con una letra. No cambia después de crear el campo.",
-      "fixed": "Clave {key} · {type}. La clave y el tipo no cambian.",
+      "fixed": "Clave {key} · {kind}. Nada de esto cambia después de crear el campo.",
       "type": "Tipo",
+      "fill": "Quién lo completa",
+      "source": "Origen de las opciones",
+      "trust": "De dónde viene el valor",
+      "fills": {
+        "MANUAL": {
+          "name": "Manual",
+          "sentence": "El cliente escribe o elige el valor en el widget; si el campo lo permite, puede cambiarlo después en su ticket. Los agentes también pueden cambiarlo."
+        },
+        "SUGGESTED": {
+          "name": "Sugerido",
+          "sentence": "La página del producto puede dejar un valor ya elegido; el cliente lo confirma o lo cambia."
+        },
+        "CONTEXT": {
+          "name": "Contexto",
+          "sentence": "Lo manda el producto sin preguntarle al cliente, que no lo ve. Solo lo leen los agentes, en el «Contexto» del ticket."
+        }
+      },
+      "sources": {
+        "STATIC": {
+          "name": "Estáticas",
+          "sentence": "Las opciones fijas que se definen aquí."
+        },
+        "HOST": {
+          "name": "Del sitio",
+          "sentence": "El cliente elige entre las opciones que manda el producto para él, como sus obras. Sin opciones del producto, el campo no aparece.",
+          "multiSentence": "El cliente marca una o varias de las opciones que manda el producto para él, como sus obras. Sin opciones del producto, el campo no aparece."
+        }
+      },
+      "trusts": {
+        "PAGE": {
+          "name": "Página",
+          "sentence": "La página del producto lo informa sin firmar: sirve para diagnosticar y nunca decide nada (ni automatizaciones, ni SLA, ni permisos)."
+        },
+        "TOKEN": {
+          "name": "Token firmado",
+          "sentence": "El producto lo firma en el token del cliente y la página no puede cambiarlo. Sirve para lo que tiene que ser confiable, como el plan contratado."
+        }
+      },
       "help": "Ayuda (opcional)",
       "helpHint": "Una frase que el cliente ve bajo el campo. Hasta 200 caracteres.",
       "options": {
@@ -3479,6 +3561,10 @@
         "SELECT": {
           "name": "Lista de opciones",
           "sentence": "El cliente elige una de las opciones fijas que se definen aquí."
+        },
+        "MULTI_SELECT": {
+          "name": "Selección múltiple",
+          "sentence": "El cliente marca una o varias de las opciones fijas que se definen aquí."
         }
       },
       "rules": {
@@ -3522,20 +3608,22 @@
       "condition": {
         "title": "Condición",
         "hint": "Muestra este campo o lo vuelve obligatorio según lo que el cliente responda en otro.",
-        "none": "Para usar una condición, primero agrega una lista de opciones o una casilla.",
+        "none": "Para usar una condición, primero agrega una lista de opciones, una selección múltiple o una casilla.",
         "use": "Este campo depende de otro",
         "controller": "Campo que decide",
         "values": "Cuando «{field}» es",
+        "valuesContains": "Cuando «{field}» contiene",
         "raiseTo": "Este campo pasa a ser",
         "onlyRaises": "Una condición solo muestra o vuelve obligatorio un campo; nunca oculta ni afloja lo que fija el tema.",
         "ticked": "Marcada",
         "notTicked": "Sin marcar",
         "summary": "Pasa a {rule} si «{field}» es {values}.",
+        "summaryContains": "Pasa a {rule} si «{field}» contiene {values}.",
         "controls": "Decide sobre {fields}.",
         "reasons": {
           "SELF": "Un campo no puede depender de sí mismo.",
           "CONTROLLER_NOT_AVAILABLE": "El campo que decide ya no está disponible: puede estar archivado.",
-          "CONTROLLER_TYPE": "Solo una lista de opciones o una casilla puede decidir sobre otro campo.",
+          "CONTROLLER_TYPE": "Solo una lista de opciones, una selección múltiple de opciones fijas o una casilla puede decidir sobre otro campo.",
           "VALUE_UNKNOWN": "Uno de los valores ya no es una opción del campo que decide.",
           "DEPTH": "Las condiciones se encadenan hasta dos niveles: el campo que decide ya depende de otro, o este ya decide sobre otro.",
           "CYCLE": "Esa condición forma un círculo: un campo terminaría dependiendo de sí mismo."
@@ -3549,10 +3637,28 @@
         "requiredLabel": "{label} (obligatorio)",
         "raised": "Aparece por una condición.",
         "missing": "El cliente todavía no podría enviar el formulario: falta completar {fields}.",
-        "ready": "Con estos valores, el cliente podría enviar el formulario."
+        "ready": "Con estos valores, el cliente podría enviar el formulario.",
+        "sampleOption": "Opción del sitio {number}",
+        "fromSite": "Opciones de ejemplo: las reales las manda el producto para cada cliente. La primera está elegida, como si la página la indicara."
+      },
+      "context": {
+        "title": "Contexto",
+        "hint": "Lo que el producto manda sin preguntarle al cliente. El cliente no lo ve; los agentes lo leen en el «Contexto» del ticket, sin poder editarlo.",
+        "empty": "Aún no hay campos de contexto. Agrega un campo con el modo «Contexto» para recibir lo que solo sabe el producto, como la versión de la app o el plan contratado.",
+        "list": "Campos de contexto",
+        "editOf": "Editar «{name}»",
+        "archiveOf": "Archivar «{name}»",
+        "howTitle": "Cómo los manda el producto",
+        "howHint": "Con las claves de este producto y valores de ejemplo. Lo que el producto manda sin un campo declarado aquí se descarta.",
+        "page": "Los campos «Página» van en el atributo context del widget, fijos al cargar la página:",
+        "pageScript": "En una aplicación de una sola página, cada vez que cambia algo (ruta, módulo, versión):",
+        "token": "Los campos «Token firmado» van en el claim tasuke_context del token del cliente; la página no puede cambiarlos:",
+        "api": "Sin widget (una aplicación nativa o un backend), los mismos datos van en context al abrir el ticket por la API o el SDK.",
+        "host": "Las opciones de las listas «Del sitio» van firmadas en el claim tasuke_fields del token del cliente:",
+        "preselect": "Para dejar un valor ya elegido en un campo «Sugerido» o en una lista «Del sitio», la página usa el atributo field-values o, en una aplicación de una sola página, setFieldValues. El cliente lo ve y puede cambiarlo:"
       },
       "glossary": {
-        "summary": "Qué significa cada regla y cada tipo de campo",
+        "summary": "Qué significa cada regla, cada modo de llenado y cada tipo de campo",
         "own": {
           "term": "Propia",
           "text": "El tema elegido fija la regla del campo; sus subtemas la heredan."
@@ -3568,10 +3674,6 @@
         "condition": {
           "term": "Condición",
           "text": "Muestra un campo o lo vuelve obligatorio según otro campo; nunca lo oculta ni afloja lo que fija el tema."
-        },
-        "fill": {
-          "term": "Lo completa el cliente",
-          "text": "El cliente escribe o elige el valor en el widget y, si el campo lo permite, puede cambiarlo después en su ticket. Los agentes también pueden cambiarlo."
         }
       }
     }
@@ -5019,7 +5121,8 @@
         "internal": "Solo en canales internos: el del producto, el de triage y los de los equipos.",
         "external": "Un canal compartido con otra organización nunca recibe nada de una derivación.",
         "attachments": "Los adjuntos nunca se suben a Slack: se listan por nombre, con un enlace al ticket en el panel.",
-        "email": "El correo del cliente se reemplaza en todo texto que llega a Slack, se encienda o no."
+        "email": "El correo del cliente se reemplaza en todo texto que llega a Slack, se encienda o no.",
+        "customFields": "Los campos personalizados marcados para compartir con integraciones aparecen en el mensaje que abre el hilo, solo en canales internos. Un campo de texto aparece solo con esta opción encendida."
       },
       "updatedAt": "Último cambio: {date}",
       "confirmOff": {

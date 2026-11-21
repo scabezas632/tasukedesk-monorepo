@@ -32,6 +32,8 @@ import type { TicketRepository } from './domain/ticket.repository.js';
 import { NotConfiguredSystemNoticeChannel, SwitchableSupportAddressDirectory, SwitchableSystemNoticeChannel } from './infrastructure/notices/switchable-system-notices.js';
 import { MongoSystemNoticeLog, MongoSystemNoticeQuota, SystemNoticeQuotaSchema, SystemNoticeSchema } from './infrastructure/persistence/mongo-system-notice.log.js';
 import type { SystemNoticeDoc, SystemNoticeQuotaDoc } from './infrastructure/persistence/mongo-system-notice.log.js';
+import { TICKET_CUSTOM_FIELD_FORM_DIRECTORY } from '../products/products.tokens.js';
+import type { CustomFieldFormDirectory } from './application/ports/custom-field-form.directory.js';
 import { AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, PRECREATED_NOTICE_RULE_DIRECTORY, EMAIL_CONVERSATION_REPOSITORY, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, SYSTEM_NOTICE_QUOTA, TICKET_REPOSITORY } from './ticketing.tokens.js';
 
 /**
@@ -73,13 +75,15 @@ export const SYSTEM_NOTICE_PROVIDERS: Provider[] = [
       automationNotices: AutomationNoticeTemplateDirectory,
       precreatedRules: PrecreatedNoticeRuleDirectory,
       metrics: Metrics | undefined,
+      customFields: CustomFieldFormDirectory,
     ) =>
       new SendSystemNotice({
-        tickets, messages, conversations, settings, teams, channel, log, quota, addresses, channelCheck, escalations, automationNotices, precreatedRules, events, unitOfWork, contexts, logger: new NestAppLogger(SendSystemNotice.name), metrics: metrics ?? NOOP_METRICS,
+        tickets, messages, conversations, settings, teams, channel, log, quota, addresses, channelCheck, escalations, automationNotices, precreatedRules, events, unitOfWork, contexts, logger: new NestAppLogger(SendSystemNotice.name), metrics: metrics ?? NOOP_METRICS, customFields,
       }),
     inject: [
       TICKET_REPOSITORY, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_TEAM_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, SYSTEM_NOTICE_QUOTA,
       SUPPORT_ADDRESS_DIRECTORY, CustomerChannelCheck, OPEN_ESCALATIONS_READER, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, PRECREATED_NOTICE_RULE_DIRECTORY, { token: METRICS, optional: true },
+      TICKET_CUSTOM_FIELD_FORM_DIRECTORY,
     ],
   },
 ];

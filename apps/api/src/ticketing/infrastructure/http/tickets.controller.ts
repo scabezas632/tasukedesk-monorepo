@@ -5,7 +5,8 @@ import { problemDetailsSchema, ticketHasOpenDependenciesProblemSchema, changeTic
 import type { ChangeTicketCustomFieldsRequest, TicketCustomFields } from '@tasuke/contracts';
 import { ApiBody, ApiResponse } from '@nestjs/swagger';
 import { z } from 'zod';
-import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
+import { ContactAuthGuard, CurrentContact, OptionalCustomerTokenData } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
+import type { CustomerTokenData } from '../../../contacts/application/ports/customer-token.verifier.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
@@ -23,6 +24,7 @@ import { ChangeTicketTopic } from '../../application/change-ticket-topic.js';
 import { ChangeTicketTags } from '../../application/change-ticket-tags.js';
 import { ChangeTicketCustomFields } from '../../application/change-ticket-custom-fields.js';
 import { CUSTOM_FIELDS_422 } from './custom-fields-openapi.js';
+import { customerCustomFieldValuesToWire, customFieldChangesToWire, customFieldValuesToWire } from './custom-field-values-wire.js';
 import { SetTicketSatisfactionSurveySuppressed } from '../../application/set-ticket-satisfaction-survey-suppressed.js';
 import { CountCustomerOpenTickets } from '../../application/count-customer-open-tickets.js';
 import { LinkTicketCustomerToCompany } from '../../application/link-ticket-customer-to-company.js';
@@ -51,8 +53,6 @@ const messagePath = z.object({ id: z.string().min(1).max(100), messageId: z.stri
 type MessagePath = z.infer<typeof messagePath>;
 
 const iso = (date: Date): string => date.toISOString();
-/** ADR-0118 §3: the custom field values of a view or of a change, copied for the wire. */
-const customFieldsToWire = (values: readonly { fieldId: string; key: string; value: string | number | boolean; label?: string }[] | undefined) => (values ?? []).map((v) => ({ ...v }));
 
 const isoOrNull = (date: Date | null): string | null => (date === null ? null : iso(date));
 const slaClockToWire = (clock: SlaClockView) => ({ ...clock, dueAt: isoOrNull(clock.dueAt), breachedAt: isoOrNull(clock.breachedAt), metAt: isoOrNull(clock.metAt) });
@@ -76,7 +76,7 @@ const contactToWire = ({ addressBounce, ...contact }: AgentTicketView['contact']
 const attachmentToWire = (file: AttachmentView): Attachment => ({ ...file, expiredAt: file.expiredAt === null ? null : iso(file.expiredAt) });
 
 /** A row of the list or of a search (ADR-0082 §5: the same item) on the wire: its instants as ISO text. */
-const rowToWire = ({ sla, ...row }: TicketListItem): WireTicketList['items'][number] => ({
+const rowToWire = ({ sla, customFields, ...row }: TicketListItem): WireTicketList['items'][number] => ({
   ...row,
   ...slaToWire(sla),
   createdAt: iso(row.createdAt),
@@ -84,6 +84,7 @@ const rowToWire = ({ sla, ...row }: TicketListItem): WireTicketList['items'][num
   discard: row.discard === null ? null : { reason: row.discard.reason, discardedAt: iso(row.discard.discardedAt) },
   tagIds: [...row.tagIds], // ADR-0091 §4: the ticket's own tags and, apart, its company's
   companyTagIds: [...row.companyTagIds],
+  ...(customFields === undefined ? {} : { customFields: customFieldValuesToWire(customFields) }), // ADR-0118 §10: the columns asked for
 });
 
 /**
@@ -93,7 +94,7 @@ const rowToWire = ({ sla, ...row }: TicketListItem): WireTicketList['items'][num
 function toWire(view: TicketView): WireTicketView {
   if (view.viewer === 'CONTACT') {
     const { solvedAt, ...rest } = view;
-    return { ...rest, ...(solvedAt === undefined ? {} : { solvedAt: iso(solvedAt) }), createdAt: iso(view.createdAt), customFields: customFieldsToWire(view.customFields), editableCustomFields: (view.editableCustomFields ?? []).map((f) => ({ ...f, options: f.options.map((o) => ({ ...o })) })), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt), attachments: m.attachments.map(attachmentToWire) })) };
+    return { ...rest, ...(solvedAt === undefined ? {} : { solvedAt: iso(solvedAt) }), createdAt: iso(view.createdAt), customFields: customerCustomFieldValuesToWire(view.customFields), editableCustomFields: (view.editableCustomFields ?? []).map((f) => ({ ...f, options: f.options.map((o) => ({ ...o })) })), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt), attachments: m.attachments.map(attachmentToWire) })) };
   }
   const { sla, ...rest } = view;
   return {
@@ -106,7 +107,7 @@ function toWire(view: TicketView): WireTicketView {
     groupId: view.groupId ?? null, // ADR-0116 §8: null for a ticket that did not enter through a group
     aliasLabel: view.aliasLabel ?? null,
     systemContext: view.systemContext ?? null, // ADR-0118 §8: agents only; the customer branch above never carries it
-    customFields: customFieldsToWire(view.customFields), // ADR-0118 §3: every value; the customer branch carries only the ones visible to them
+    customFields: customFieldValuesToWire(view.customFields), // ADR-0118 §3: every value; the customer branch carries only the ones visible to them
     discard: view.discard === null ? null : { reason: view.discard.reason, discardedAt: iso(view.discard.discardedAt) },
     messages: view.messages.map((m) => ({
       ...m,
@@ -178,6 +179,7 @@ export class TicketsController {
     @Body({ schema: openTicketRequestSchema }) body: OpenTicketRequest,
     @TicketActor() actor: ActorRef,
     @Res({ passthrough: true }) response: { status(code: number): unknown },
+    @OptionalCustomerTokenData() token: CustomerTokenData | undefined,
   ): Promise<TicketOpened> {
     const opened = orProblem(
       await this.openTicket.execute({
@@ -191,6 +193,8 @@ export class TicketsController {
         ...(body.attachmentIds === undefined ? {} : { attachmentIds: body.attachmentIds }),
         ...(body.systemContext === undefined ? {} : { systemContext: body.systemContext }), // ADR-0118 §8: the use case cleans it and drops what it may not keep
         ...(body.customFields === undefined ? {} : { customFields: body.customFields }), // ADR-0118 §3: the use case validates them against the product's form
+        ...(token === undefined ? {} : { tokenData: token }), // ADR-0118 §7, §8: the verified token of THIS request, for a customer only
+        ...(body.context === undefined ? {} : { context: body.context }), // ADR-0118 §8: the use case keeps only declared keys of the right trust
       }),
     );
     response.status(opened.created ? 201 : 200);
@@ -233,6 +237,8 @@ export class TicketsController {
         ...(query.breached === undefined ? {} : { breached: query.breached === 'true' }),
         ...(query.slaAtRisk === undefined ? {} : { slaAtRisk: query.slaAtRisk === 'true' }),
         ...(query.syncRole === undefined ? {} : { syncRole: query.syncRole }),
+        ...(query.customField === undefined ? {} : { customFields: query.customField }), // ADR-0118 §10: checked against the product's catalog
+        ...(query.customFieldColumn === undefined ? {} : { customFieldColumns: query.customFieldColumn }),
         ...(query.limit === undefined ? {} : { limit: query.limit }),
         ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
       }),
@@ -273,6 +279,8 @@ export class TicketsController {
         ...(body.breached === undefined ? {} : { breached: body.breached }),
         ...(body.slaAtRisk === undefined ? {} : { slaAtRisk: body.slaAtRisk }),
         ...(body.syncRole === undefined ? {} : { syncRole: body.syncRole }),
+        ...(body.customField === undefined ? {} : { customFields: body.customField }), // ADR-0118 §10
+        ...(body.customFieldColumn === undefined ? {} : { customFieldColumns: body.customFieldColumn }),
         ...(body.pageSize === undefined ? {} : { limit: body.pageSize }),
         ...(body.cursor === undefined ? {} : { cursor: body.cursor }),
       }),
@@ -318,6 +326,7 @@ export class TicketsController {
         ...(query.breached === undefined ? {} : { breached: query.breached === 'true' }),
         ...(query.slaAtRisk === undefined ? {} : { slaAtRisk: query.slaAtRisk === 'true' }),
         ...(query.syncRole === undefined ? {} : { syncRole: query.syncRole }),
+        ...(query.customField === undefined ? {} : { customFields: query.customField }), // ADR-0118 §10
       }),
     ) as TicketStatusCounts;
   }
@@ -327,8 +336,9 @@ export class TicketsController {
   @UseGuards(ContactOrAgentGuard)
   @ApiOk(ticketViewSchema)
   @ApiProblems(401, 403, 404, 500, 503) // 403: ORIGIN_NOT_ALLOWED, a page of another product's origin (ADR-0044)
-  async get(@Param({ schema: ticketPath }) path: TicketPath, @TicketActor() actor: ActorRef): Promise<WireTicketView> {
-    return toWire(orProblem(await this.getTicket.execute({ actor, ticketId: path.id })));
+  async get(@Param({ schema: ticketPath }) path: TicketPath, @TicketActor() actor: ActorRef, @OptionalCustomerTokenData() token: CustomerTokenData | undefined): Promise<WireTicketView> {
+    // ADR-0118 §7: a customer's editable HOST fields carry the options of the token of this request.
+    return toWire(orProblem(await this.getTicket.execute({ actor, ticketId: path.id, ...(token === undefined ? {} : { hostOptions: token.fieldOptions }) })));
   }
 
   /**
@@ -342,7 +352,7 @@ export class TicketsController {
   @ApiProblems(401, 403, 404, 422, 500)
   async activity(@Param({ schema: ticketPath }) path: TicketPath, @Query({ schema: listTicketActivityQuerySchema }) query: ListTicketActivityQuery, @CurrentActor() actor: AgentActorRef): Promise<TicketActivityPage> {
     const page = orProblem(await this.getTicketActivity.execute({ actor, ticketId: path.id, limit: query.limit, cursor: query.cursor }));
-    return { items: page.items.map(({ eventId, occurredAt, actor: by, fact }) => ({ id: eventId, occurredAt: iso(occurredAt), actor: { ...by }, ...fact })), nextCursor: page.nextCursor, ticketNumbers: page.ticketNumbers.map((linked) => ({ ...linked })) };
+    return { items: page.items.map(({ eventId, occurredAt, actor: by, fact }) => ({ id: eventId, occurredAt: iso(occurredAt), actor: { ...by }, ...(fact.type === 'CUSTOM_FIELDS_CHANGED' ? { ...fact, changes: customFieldChangesToWire(fact.changes) } : fact) })), nextCursor: page.nextCursor, ticketNumbers: page.ticketNumbers.map((linked) => ({ ...linked })) };
   }
 
   /**
@@ -447,7 +457,7 @@ export class TicketsController {
   @ApiResponse(CUSTOM_FIELDS_422)
   async changeCustomFields(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: changeTicketCustomFieldsRequestSchema }) body: ChangeTicketCustomFieldsRequest, @CurrentActor() actor: AgentActorRef): Promise<TicketCustomFields> {
     const { customFields } = orProblem(await this.changeTicketCustomFields.execute({ actor, ticketId: path.id, values: body.values }));
-    return { customFields: customFieldsToWire(customFields) };
+    return { customFields: customFieldValuesToWire(customFields) };
   }
 
   /**

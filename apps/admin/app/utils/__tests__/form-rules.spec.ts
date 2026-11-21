@@ -28,6 +28,15 @@ describe('the rules of a topic on the «Formulario» page (ADR-0118 §4-§5)', (
     expect(rulesFor(catalog, topics, 'tech', { platform: 'app' }).get('f3')).toMatchObject({ rule: 'REQUIRED', raisedByCondition: true });
   });
 
+  // ADR-0118 §7: the page reads a list of site options as the form of a product that sends them; a context field is never in the form (§8).
+  it('gives a list of site options its rule and a context field none', () => {
+    const host = aField({ id: 'h', key: 'projectId', type: 'SELECT', source: 'HOST', defaultRule: 'REQUIRED' });
+    const context = aField({ id: 'c', key: 'plan', fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false });
+    const rules = rulesFor(aCatalog([host, context]), topics, null);
+    expect(rules.get('h')).toMatchObject({ rule: 'REQUIRED' });
+    expect(rules.has('c')).toBe(false);
+  });
+
   it('counts the visible and required fields of a topic before any condition', () => {
     expect(topicSummary(catalog, topics, 'tech')).toEqual({ visible: 3, required: 1 });
     expect(topicSummary(catalog, topics, 'new')).toEqual({ visible: 2, required: 0 });
@@ -38,6 +47,31 @@ describe('the conditions between fields (ADR-0118 §5)', () => {
   it('offers lists and checkboxes as controllers, never the field itself', () => {
     expect(controllerCandidates(catalog, 'f2').map((field) => field.id)).toEqual(['f4']);
     expect(controllerCandidates(catalog, undefined).map((field) => field.id)).toEqual(['f2', 'f4']);
+  });
+
+  it('offers a suggested list too, never one of site options or a context field (F3)', () => {
+    const suggested = aField({ id: 's', key: 'module', type: 'SELECT', fill: 'SUGGESTED', options: [{ value: 'a', label: 'A' }] });
+    const host = aField({ id: 'h', key: 'projectId', type: 'SELECT', source: 'HOST' });
+    const context = aField({ id: 'c', key: 'env', type: 'SELECT', fill: 'CONTEXT', trust: 'PAGE', visibleToCustomer: false, options: [{ value: 'prod', label: 'Producción' }] });
+    expect(controllerCandidates(aCatalog([suggested, host, context, urgent]), undefined).map((field) => field.id)).toEqual(['s', 'f4']);
+  });
+
+  it('offers a MULTI_SELECT of fixed options as a controller, never one of site options (Q8)', () => {
+    const modules = aField({ id: 'm', key: 'modules', type: 'MULTI_SELECT', options: [{ value: 'planos', label: 'Planos' }] });
+    const sites = aField({ id: 'ms', key: 'sites', type: 'MULTI_SELECT', source: 'HOST' });
+    expect(controllerCandidates(aCatalog([modules, sites, urgent]), undefined).map((field) => field.id)).toEqual(['m', 'f4']);
+    expect(conditionChoices(modules, { ticked: 'Marcada', notTicked: 'Sin marcar' })).toEqual([{ value: 'planos', label: 'Planos' }]);
+  });
+
+  it('previews a MULTI_SELECT: a dependent shows when the list contains its option, and a required one needs at least one option (Q8)', () => {
+    const modules = aField({ id: 'm', key: 'modules', type: 'MULTI_SELECT', defaultRule: 'REQUIRED', options: [{ value: 'planos', label: 'Planos' }, { value: 'costos', label: 'Costos' }] });
+    const sheet = aField({ id: 's', key: 'sheet', defaultRule: 'HIDDEN', condition: { fieldId: 'm', values: ['planos'], raiseTo: 'OPTIONAL' } });
+    const multi = aCatalog([modules, sheet]);
+    expect(previewOf(multi, topics, null, {}).missing.map((field) => field.key)).toEqual(['modules']);
+    expect(previewOf(multi, topics, null, { modules: [] }).missing.map((field) => field.key)).toEqual(['modules']);
+    expect(previewOf(multi, topics, null, { modules: ['costos'] }).visible.map(({ field }) => field.key)).toEqual(['modules']);
+    const contains = previewOf(multi, topics, null, { modules: ['costos', 'planos'] });
+    expect([contains.visible.map(({ field }) => field.key), contains.missing]).toEqual([['modules', 'sheet'], []]);
   });
 
   it('compares the options of a list or ticked and not ticked for a checkbox', () => {
@@ -77,5 +111,17 @@ describe('the preview of the form (ADR-0118 §9)', () => {
     expect(app.visible.map(({ field }) => field.key)).toEqual(['projectId', 'platform', 'appVersion', 'urgent']);
     expect(app.missing.map((field) => field.key)).toEqual(['appVersion']);
     expect(previewOf(catalog, topics, 'tech', { projectId: '   ', platform: 'web' }).missing.map((field) => field.key)).toEqual(['projectId']);
+  });
+});
+
+describe('the preview of a list of site options (ADR-0118 §7, §9)', () => {
+  it('offers the test options and takes only one of them', () => {
+    const host = aField({ id: 'h', key: 'projectId', label: 'Obra', type: 'SELECT', source: 'HOST', defaultRule: 'REQUIRED' });
+    const samples = { projectId: [{ value: 'sample-1', label: 'Opción 1' }] };
+    const hostCatalog = aCatalog([host]);
+    expect(previewOf(hostCatalog, topics, null, {}, samples).missing.map((field) => field.key)).toEqual(['projectId']);
+    expect(previewOf(hostCatalog, topics, null, { projectId: 'sample-1' }, samples).missing).toEqual([]);
+    expect(previewOf(hostCatalog, topics, null, { projectId: 'other' }, samples).missing.map((field) => field.key)).toEqual(['projectId']);
+    expect(previewOf(hostCatalog, topics, null, {}, {}).visible).toEqual([]);
   });
 });

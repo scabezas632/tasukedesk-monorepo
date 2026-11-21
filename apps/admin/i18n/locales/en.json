@@ -339,6 +339,7 @@
     "COMPANY_TAG_NOT_AVAILABLE": "Only active tags of the product can be added.",
     "COMPANY_TAG_LIMIT_REACHED": "A company has at most 50 tags in each product.",
     "AUTOMATION_RULE_TAG_UNAVAILABLE": "The rule names a tag that is no longer active. Choose an active tag.",
+    "AUTOMATION_RULE_CUSTOM_FIELD_UNAVAILABLE": "The rule names a custom field that a condition cannot use. Choose a field of the product that the page does not report.",
     "AUTOMATION_RULE_ALIAS_UNAVAILABLE": "The rule names an alias that no longer belongs to this product. Choose an alias of the product.",
     "WIDGET_LOGO_TOO_LARGE": "The logo is too heavy: up to 256 KB.",
     "UNSUPPORTED_WIDGET_LOGO_TYPE": "That format cannot be used for the logo: use PNG, WebP or JPEG.",
@@ -472,7 +473,11 @@
         "browser": "Browser",
         "viewport": "Window",
         "language": "Language",
-        "widgetVersion": "Widget version"
+        "widgetVersion": "Widget version",
+        "trust": {
+          "PAGE": "Reported by the page",
+          "TOKEN": "Signed by the product"
+        }
       },
       "team": "Team",
       "assignee": "Assigned to",
@@ -1304,7 +1309,20 @@
         "NOT_AN_OPTION": "It is not one of the field's options.",
         "REQUIRED": "The ticket's topic asks for this field.",
         "NOT_AVAILABLE": "This field is not available for the ticket's topic."
-      }
+      },
+      "hostHint": "The product sends the options of this field for each customer. To correct it, type the name the customer sees and the value the product keeps; the change stays in the history.",
+      "hostLabel": "Option name",
+      "hostValue": "Option value",
+      "hostReasons": {
+        "TOO_LONG": "It is too long: up to 100 characters for the value and 120 for the name.",
+        "EMPTY": "Fill in the name and the value, or leave both empty to remove it.",
+        "MULTILINE": "The name and the value must be one line each."
+      },
+      "hostLineLabel": "Option name {number}",
+      "hostLineValue": "Option value {number}",
+      "hostRemove": "Remove option {number}",
+      "hostRemoveShort": "Remove",
+      "hostAdd": "Add option"
     }
   },
   "common": {
@@ -1547,7 +1565,19 @@
       "tag": "Ticket tag",
       "tagAll": "Tag",
       "companyTag": "Company tag",
-      "companyTagAll": "Company tag"
+      "companyTagAll": "Company tag",
+      "field": "Custom field",
+      "fieldAll": "Field",
+      "fieldAny": "Any",
+      "fieldValue": "Value of {field}",
+      "fieldFrom": "From",
+      "fieldTo": "To",
+      "fieldFromLabel": "{field} from",
+      "fieldToLabel": "{field} to",
+      "fieldChipFrom": "from {value}",
+      "fieldChipTo": "to {value}",
+      "columns": "Columns",
+      "columnsAll": "Columns"
     },
     "table": {
       "label": "Tickets",
@@ -2498,7 +2528,8 @@
           "SLA_BREACHED": "When an SLA is breached",
           "ESCALATION_CREATED": "When an escalation is created",
           "TICKET_CREATED_BY_MOVE": "When a ticket is created by a move from another product",
-          "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "When a ticket is created by a split from another product"
+          "TICKET_CREATED_BY_SPLIT_TO_PRODUCT": "When a ticket is created by a split from another product",
+          "CUSTOM_FIELDS_CHANGED": "When the fields change"
         }
       },
       "statusCategory": {
@@ -2596,7 +2627,16 @@
         "operatorHas": {
           "IS": "has",
           "IS_NOT": "has not"
-        }
+        },
+        "customOperator": {
+          "IS": "is",
+          "IS_NOT": "is not",
+          "CONTAINS": "includes",
+          "GT": "greater than",
+          "LT": "less than"
+        },
+        "checked": "Checked",
+        "unchecked": "Unchecked"
       },
       "editor": {
         "name": "Name",
@@ -2623,6 +2663,7 @@
         "noteText": "Note text",
         "noticeTemplate": "Notice template",
         "noticePlaceholders": "Fields you can use in the notice:",
+        "notePlaceholders": "Fields you can use in the note:",
         "enabledOnCreate": "Turn on when created",
         "actionsHeading": "Actions",
         "addAction": "Add action",
@@ -3105,6 +3146,9 @@
         "agentDisplayName": "The display name of whoever inserts the reply, as in the signature."
       },
       "fieldHelpNever": "Never the customer's e-mail, phone or full name, the ticket's subject or anything about an escalation. The fields are filled when the reply is inserted, and the text can be edited before it is sent.",
+      "customFieldHelp": "The product's custom fields: they are filled with the ticket's value when the reply is inserted. A reply to the customer fills only the ones the customer sees; the others stay empty, as a field without a value does.",
+      "customFieldCustomer": "The customer sees it",
+      "customFieldInternal": "Internal notes only",
       "text": "Text",
       "textHint": "With formatting, up to {max} characters. The images and files of the text are the quick reply's own. Each reply adds the signature when it is sent.",
       "preview": "What whoever inserts it will see (sample data)",
@@ -3436,8 +3480,46 @@
       "labelHint": "The customer and the agent see it. Up to 60 characters.",
       "key": "Key",
       "keyHint": "Identifies the field in the API and in the product: letters without accents, digits and underscore, starting with a letter. It does not change after the field is created.",
-      "fixed": "Key {key} · {type}. The key and the type do not change.",
+      "fixed": "Key {key} · {kind}. None of this changes after the field is created.",
       "type": "Type",
+      "fill": "Who fills it in",
+      "source": "Where the options come from",
+      "trust": "Where the value comes from",
+      "fills": {
+        "MANUAL": {
+          "name": "Manual",
+          "sentence": "The customer writes or picks the value in the widget; when the field allows it, they can change it later on their ticket. Agents can change it too."
+        },
+        "SUGGESTED": {
+          "name": "Suggested",
+          "sentence": "The product's page can leave a value already picked; the customer confirms or changes it."
+        },
+        "CONTEXT": {
+          "name": "Context",
+          "sentence": "The product sends it without asking the customer, who does not see it. Only agents read it, in the ticket's «Context»."
+        }
+      },
+      "sources": {
+        "STATIC": {
+          "name": "Fixed",
+          "sentence": "The fixed options set here."
+        },
+        "HOST": {
+          "name": "From the site",
+          "sentence": "The customer picks among the options the product sends for them, such as their projects. Without options from the product, the field does not appear.",
+          "multiSentence": "The customer ticks one or more of the options the product sends for them, such as their projects. Without options from the product, the field does not appear."
+        }
+      },
+      "trusts": {
+        "PAGE": {
+          "name": "Page",
+          "sentence": "The product's page reports it unsigned: it helps to diagnose and never decides anything (no automations, no SLA, no permissions)."
+        },
+        "TOKEN": {
+          "name": "Signed token",
+          "sentence": "The product signs it in the customer's token and the page cannot change it. It is for what must be trustworthy, such as the plan they pay for."
+        }
+      },
       "help": "Help (optional)",
       "helpHint": "A sentence the customer sees under the field. Up to 200 characters.",
       "options": {
@@ -3479,6 +3561,10 @@
         "SELECT": {
           "name": "List of options",
           "sentence": "The customer picks one of the fixed options set here."
+        },
+        "MULTI_SELECT": {
+          "name": "Multiple choice",
+          "sentence": "The customer ticks one or more of the fixed options set here."
         }
       },
       "rules": {
@@ -3522,20 +3608,22 @@
       "condition": {
         "title": "Condition",
         "hint": "Shows this field or makes it required depending on what the customer answers in another one.",
-        "none": "To use a condition, first add a list of options or a checkbox.",
+        "none": "To use a condition, first add a list of options, a multiple choice or a checkbox.",
         "use": "This field depends on another",
         "controller": "Field that decides",
         "values": "When «{field}» is",
+        "valuesContains": "When «{field}» contains",
         "raiseTo": "This field becomes",
         "onlyRaises": "A condition only shows a field or makes it required; it never hides it or loosens what the topic sets.",
         "ticked": "Ticked",
         "notTicked": "Not ticked",
         "summary": "Becomes {rule} if «{field}» is {values}.",
+        "summaryContains": "Becomes {rule} if «{field}» contains {values}.",
         "controls": "Decides on {fields}.",
         "reasons": {
           "SELF": "A field cannot depend on itself.",
           "CONTROLLER_NOT_AVAILABLE": "The field that decides is no longer available: it may be archived.",
-          "CONTROLLER_TYPE": "Only a list of options or a checkbox can decide on another field.",
+          "CONTROLLER_TYPE": "Only a list of options, a multiple choice of fixed options or a checkbox can decide on another field.",
           "VALUE_UNKNOWN": "One of the values is no longer an option of the field that decides.",
           "DEPTH": "Conditions chain up to two levels: the field that decides already depends on another, or this one already decides on another.",
           "CYCLE": "That condition makes a circle: a field would end up depending on itself."
@@ -3549,10 +3637,28 @@
         "requiredLabel": "{label} (required)",
         "raised": "It appears because of a condition.",
         "missing": "The customer could not send the form yet: {fields} still to fill.",
-        "ready": "With these values, the customer could send the form."
+        "ready": "With these values, the customer could send the form.",
+        "sampleOption": "Site option {number}",
+        "fromSite": "Sample options: the product sends the real ones for each customer. The first one is chosen, as if the page said so."
+      },
+      "context": {
+        "title": "Context",
+        "hint": "What the product sends without asking the customer. The customer does not see it; agents read it in the ticket's «Context», without editing it.",
+        "empty": "No context fields yet. Add a field with the «Context» fill to receive what only the product knows, such as the app version or the plan they pay for.",
+        "list": "Context fields",
+        "editOf": "Edit «{name}»",
+        "archiveOf": "Archive «{name}»",
+        "howTitle": "How the product sends them",
+        "howHint": "With this product's keys and sample values. What the product sends without a field declared here is dropped.",
+        "page": "«Page» fields go in the widget's context attribute, fixed when the page loads:",
+        "pageScript": "In a single-page application, each time something changes (route, module, version):",
+        "token": "«Signed token» fields go in the tasuke_context claim of the customer's token; the page cannot change them:",
+        "api": "Without the widget (a native app or a backend), the same data goes in context when opening the ticket through the API or the SDK.",
+        "host": "The options of «From the site» lists go signed in the tasuke_fields claim of the customer's token:",
+        "preselect": "To leave a value already chosen in a «Suggested» field or a «From the site» list, the page uses the field-values attribute or, in a single-page application, setFieldValues. The customer sees it and can change it:"
       },
       "glossary": {
-        "summary": "What each rule and each type of field means",
+        "summary": "What each rule, each way of filling and each type of field means",
         "own": {
           "term": "Set by the topic",
           "text": "The chosen topic sets the field's rule; its subtopics inherit it."
@@ -3568,10 +3674,6 @@
         "condition": {
           "term": "Condition",
           "text": "Shows a field or makes it required depending on another field; it never hides it or loosens what the topic sets."
-        },
-        "fill": {
-          "term": "Filled by the customer",
-          "text": "The customer writes or picks the value in the widget and, when the field allows it, can change it later on their ticket. Agents can change it too."
         }
       }
     }
@@ -5019,7 +5121,8 @@
         "internal": "Internal channels only: the product, triage and team channels.",
         "external": "A channel shared with another organization never receives anything of an escalation.",
         "attachments": "Attachments are never uploaded to Slack: they are listed by name, linking to the ticket in the panel.",
-        "email": "The customer's e-mail is replaced in every text that reaches Slack, on or off."
+        "email": "The customer's e-mail is replaced in every text that reaches Slack, on or off.",
+        "customFields": "Custom fields marked to be shared with integrations appear in the message that opens the thread, in internal channels only. A text field appears only with this setting on."
       },
       "updatedAt": "Last changed: {date}",
       "confirmOff": {

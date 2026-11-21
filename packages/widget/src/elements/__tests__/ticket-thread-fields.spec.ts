@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CustomerEditableCustomField } from '@tasuke/sdk';
+import type { CustomerEditableCustomField, TicketCustomFieldValue } from '@tasuke/sdk';
 import '../ticket-thread.js';
 import type { TasukeTicketThread } from '../ticket-thread.js';
 import { ids, mount, respond, settle, shadow, stubApi, text, ticketView } from './support.js';
@@ -16,10 +16,10 @@ const editable: CustomerEditableCustomField[] = [
   { fieldId: f.urgent, key: 'urgent', label: 'Urgente', help: null, type: 'CHECKBOX', options: [], required: false },
   { fieldId: f.seats, key: 'seats', label: 'Puestos', help: null, type: 'NUMBER', options: [], required: false },
 ];
-const values = [
-  { fieldId: f.project, key: 'projectId', value: 'Las Condes' },
-  { fieldId: f.platform, key: 'platform', value: 'app', label: 'App móvil' },
-  { fieldId: f.urgent, key: 'urgent', value: false },
+const values: TicketCustomFieldValue[] = [
+  { fieldId: f.project, key: 'projectId', fill: 'MANUAL', value: 'Las Condes' },
+  { fieldId: f.platform, key: 'platform', fill: 'MANUAL', value: 'app', label: 'App móvil' },
+  { fieldId: f.urgent, key: 'urgent', fill: 'MANUAL', value: false },
 ];
 const view = (overrides: Parameters<typeof ticketView>[0] = {}) => ticketView({ statusCategory: 'OPEN', customFields: values, editableCustomFields: editable, ...overrides });
 const route = `GET /v1/tickets/${ids.a}`;
@@ -61,7 +61,7 @@ describe('<tasuke-ticket-thread> custom fields (ADR-0118 §10)', () => {
   it('edits the fields with the controls of a new request and sends only what changed, a value emptied as null', async () => {
     const api = stubApi({
       [route]: respond.json(view()),
-      [put]: respond.json({ customFields: [{ fieldId: f.project, key: 'projectId', value: 'Vitacura' }, { fieldId: f.urgent, key: 'urgent', value: true }, { fieldId: f.seats, key: 'seats', value: 4 }] }),
+      [put]: respond.json({ customFields: [{ fieldId: f.project, key: 'projectId', fill: 'MANUAL', value: 'Vitacura' }, { fieldId: f.urgent, key: 'urgent', fill: 'MANUAL', value: true }, { fieldId: f.seats, key: 'seats', fill: 'MANUAL', value: 4 }] }),
     });
     const element = await thread();
     await click(element, 'ticket-fields-edit');
@@ -133,6 +133,38 @@ describe('<tasuke-ticket-thread> custom fields (ADR-0118 §10)', () => {
     await click(element, 'ticket-fields-cancel');
     expect(api.calls.filter((call) => call.method === 'PUT')).toEqual([]);
     expect([...(section(element)?.querySelectorAll('dd') ?? [])].map(text)[0]).toBe('Las Condes');
+  });
+
+  it('shows a MULTI_SELECT by the labels kept, and edits it as a group of checkboxes, sending the new list, and null once every box is unchecked (Q8)', async () => {
+    const modules = '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f05';
+    const field: CustomerEditableCustomField = { fieldId: modules, key: 'modules', label: 'Módulos', help: null, type: 'MULTI_SELECT', options: [{ value: 'planos', label: 'Planos' }, { value: 'costos', label: 'Costos' }, { value: 'ventas', label: 'Ventas' }], required: false };
+    const stored: TicketCustomFieldValue = { fieldId: modules, key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['ventas', 'planos'], label: ['Ventas', 'Planos'] };
+    const api = stubApi({
+      [route]: respond.json(ticketView({ statusCategory: 'OPEN', customFields: [stored], editableCustomFields: [field] })),
+      [put]: respond.json({ customFields: [{ ...stored, value: ['planos', 'costos'], label: ['Planos', 'Costos'] }] }),
+    });
+    const element = await thread();
+    expect([...(section(element)?.querySelectorAll('dd') ?? [])].map(text)).toEqual(['Ventas, Planos']);
+    await click(element, 'ticket-fields-edit');
+    const boxes = () => [...shadow(element).querySelectorAll<HTMLInputElement>('fieldset[part~="custom-field-modules"] input[type="checkbox"]')];
+    expect(text(shadow(element).querySelector('fieldset[part~="custom-field-modules"] legend'))).toBe('Módulos (opcional)');
+    expect(boxes().map((box) => box.checked)).toEqual([true, false, true]);
+    const toggle = async (index: number) => {
+      const box = boxes()[index] as HTMLInputElement;
+      box.checked = !box.checked;
+      box.dispatchEvent(new Event('change'));
+      await settle(element);
+    };
+    await toggle(2);
+    await toggle(1);
+    await click(element, 'ticket-fields-save');
+    expect(api.calls.filter((call) => call.method === 'PUT').map((call) => call.body)).toEqual([{ values: { modules: ['planos', 'costos'] } }]);
+    expect([...(section(element)?.querySelectorAll('dd') ?? [])].map(text)).toEqual(['Planos, Costos']);
+    await click(element, 'ticket-fields-edit');
+    await toggle(0);
+    await toggle(1);
+    await click(element, 'ticket-fields-save');
+    expect(api.calls.filter((call) => call.method === 'PUT').map((call) => call.body).at(-1)).toEqual({ values: { modules: null } });
   });
 
   it('shows the fields in the chat variant too', async () => {

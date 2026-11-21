@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryCustomFieldCatalogRepository } from '../../../../test/in-memory/in-memory-custom-field-catalog.repository.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
 import { InMemoryStatusCatalogRepository } from '../../../../test/in-memory/in-memory-status-catalog.repository.js';
 import { InMemoryTeamRepository } from '../../../../test/in-memory/in-memory-team.repository.js';
@@ -10,12 +11,14 @@ import { expectOk } from '../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { DEFAULT_SATISFACTION_SURVEY_SETTINGS } from '../../../shared/kernel/satisfaction-survey-settings.js';
 import { ProductReadiness } from '../../application/product-readiness.js';
+import { CustomFieldCatalog } from '../../domain/custom-field-catalog.js';
+import type { CustomFieldDefinitionSnapshot } from '../../domain/custom-field-catalog.js';
 import { Product } from '../../domain/product.js';
 import { StatusCatalog } from '../../domain/status-catalog.js';
 import { Team } from '../../domain/team.js';
 import { TopicTree } from '../../domain/topic-tree.js';
 import { TransitionValidator, Workflow } from '../../domain/workflow.js';
-import { ProductsActivityDirectory, ProductsImportTeamDirectory, ProductsInternalRequestTargetDirectory, ProductsIntakeDirectory, ProductsReplySettingsDirectory, ProductsStatusDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from '../ticketing-directories.js';
+import { ProductsActivityDirectory, ProductsCustomFieldFormDirectory, ProductsImportTeamDirectory, ProductsInternalRequestTargetDirectory, ProductsIntakeDirectory, ProductsReplySettingsDirectory, ProductsStatusDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from '../ticketing-directories.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const ADA = '00000000-0000-7000-8000-00000000a001';
@@ -541,5 +544,46 @@ describe('what the products context offers ticketing', () => {
       expect((await directory.replySettingsFor(GHOST)).isNone()).toBe(true);
       expect((await directory.replySettingsFor('acme')).isNone()).toBe(true);
     });
+  });
+});
+
+describe('ProductsCustomFieldFormDirectory.catalogOf (a move or a split to another product compares values with it, ADR-0118 §11)', () => {
+  const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+  const definition = (id: string, key: string, override: Partial<CustomFieldDefinitionSnapshot>): CustomFieldDefinitionSnapshot => ({
+    id,
+    key,
+    label: 'Label an admin wrote',
+    help: null,
+    type: 'TEXT',
+    fill: 'MANUAL',
+    source: 'STATIC',
+    trust: null,
+    options: [],
+    defaultRule: 'OPTIONAL',
+    visibleToCustomer: true,
+    sharedWithIntegrations: false,
+    archived: false,
+    condition: null,
+    ...override,
+  });
+
+  it('answers every field with its key, type, fill, trust, source, a STATIC SELECT\'s options, whether it is archived, whether the customer sees it, its label and whether it is shared with integrations, and nothing for a product without a catalog or a value that is not an id', async () => {
+    const catalogs = new InMemoryCustomFieldCatalogRepository();
+    const fields = [
+      definition('00000000-0000-7000-8000-00000000f001', 'project', { archived: true }),
+      definition('00000000-0000-7000-8000-00000000f002', 'workSite', { type: 'SELECT', source: 'HOST' }),
+      definition('00000000-0000-7000-8000-00000000f003', 'plan', { type: 'NUMBER', fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false, sharedWithIntegrations: true }),
+      definition('00000000-0000-7000-8000-00000000f004', 'platform', { type: 'SELECT', options: [{ value: 'web', label: 'Web' }] }),
+    ];
+    expectOk(await catalogs.save(CustomFieldCatalog.fromSnapshot({ id: PRODUCT, version: 0, fields })));
+    const directory = new ProductsCustomFieldFormDirectory(catalogs, new InMemoryTopicTreeRepository());
+    expect(await directory.catalogOf(PRODUCT.toUpperCase())).toEqual([
+      { fieldId: '00000000-0000-7000-8000-00000000f001', key: 'project', type: 'TEXT', fill: 'MANUAL', archived: true, visibleToCustomer: true, label: 'Label an admin wrote', sharedWithIntegrations: false },
+      { fieldId: '00000000-0000-7000-8000-00000000f002', key: 'workSite', type: 'SELECT', fill: 'MANUAL', source: 'HOST', archived: false, visibleToCustomer: true, label: 'Label an admin wrote', sharedWithIntegrations: false },
+      { fieldId: '00000000-0000-7000-8000-00000000f003', key: 'plan', type: 'NUMBER', fill: 'CONTEXT', trust: 'TOKEN', archived: false, visibleToCustomer: false, label: 'Label an admin wrote', sharedWithIntegrations: true },
+      { fieldId: '00000000-0000-7000-8000-00000000f004', key: 'platform', type: 'SELECT', fill: 'MANUAL', options: [{ value: 'web', label: 'Web' }], archived: false, visibleToCustomer: true, label: 'Label an admin wrote', sharedWithIntegrations: false },
+    ]);
+    expect(await directory.catalogOf('00000000-0000-7000-8000-0000000000bb')).toEqual([]);
+    expect(await directory.catalogOf('not-an-id')).toEqual([]);
   });
 });

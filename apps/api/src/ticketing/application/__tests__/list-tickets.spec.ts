@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeTopicDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { aCustomField, FakeCustomFieldFormDirectory, FakeTopicDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryTicketListReader } from '../../../../test/in-memory/in-memory-ticket-list.reader.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -10,7 +10,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
-import { InvalidTicketQueryError, TicketListNotAllowedError } from '../../domain/ticketing.errors.js';
+import { CustomFieldFilterNeedsProductError, InvalidTicketQueryError, TicketListNotAllowedError } from '../../domain/ticketing.errors.js';
 import { ListTickets } from '../list-tickets.js';
 import { TicketListFilters } from '../ticket-list-filters.js';
 import type { EscalatedTicketsCustomer } from '../ports/escalated-tickets.reader.js';
@@ -565,6 +565,67 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       const asked = vi.spyOn(reader, 'page');
       expect(expectErr(await run(ada, query), InvalidTicketQueryError).field).toBe(field);
       expect(asked).not.toHaveBeenCalled();
+    });
+  });
+
+  // ADR-0118 §10, Q9: a filter by custom field value within one product, and the values of the columns the inbox shows.
+  describe('the custom field filters and columns', () => {
+    const PLATFORM = '00000000-0000-7000-8000-00000000f001';
+    const SEATS = '00000000-0000-7000-8000-00000000f002';
+    const NOTES = '00000000-0000-7000-8000-00000000f003';
+    let catalogs: FakeCustomFieldFormDirectory;
+    const value = (fieldId: string, key: string, type: 'SELECT' | 'NUMBER' | 'TEXT', data: string | number, label?: string) => ({ fieldId, key, type, fill: 'MANUAL' as const, value: data, ...(label === undefined ? {} : { label }) });
+
+    beforeEach(() => {
+      catalogs = new FakeCustomFieldFormDirectory();
+      catalogs.define(PRODUCT, [
+        aCustomField({ id: PLATFORM, key: 'platform', type: 'SELECT', options: [{ value: 'ios', label: 'iOS' }, { value: 'web', label: 'Web' }] }),
+        aCustomField({ id: SEATS, key: 'seats', type: 'NUMBER' }),
+        aCustomField({ id: NOTES, key: 'notes', type: 'TEXT' }),
+      ]);
+      const sla = new TicketSlaReadout(new FakeSlaTermsDirectory(), new FakeClock());
+      list = new ListTickets(reader, new TicketListFilters(topics, new TicketAccessPolicy(), escalations, statuses, sla, catalogs), sla);
+    });
+
+    it('lists the tickets whose values match every clause, checked against the product catalog', async () => {
+      const ios = await seed({ customFields: [value(PLATFORM, 'platform', 'SELECT', 'ios', 'iOS'), value(SEATS, 'seats', 'NUMBER', 12)] });
+      await seed({ customFields: [value(PLATFORM, 'platform', 'SELECT', 'web', 'Web'), value(SEATS, 'seats', 'NUMBER', 12)] });
+      await seed({ customFields: [value(PLATFORM, 'platform', 'SELECT', 'ios', 'iOS'), value(SEATS, 'seats', 'NUMBER', 50)] });
+      await seed();
+      const asked = vi.spyOn(reader, 'page');
+      const page = expectOk(await run(supervisor, { productId: PRODUCT, customFields: [`${PLATFORM}:is:ios`, `${SEATS}:gte:10`, `${SEATS}:lte:20`] }));
+      expect(page.items.map((item) => item.id)).toEqual([ios]);
+      expect(asked.mock.calls[0]?.[0].customFields).toEqual([
+        { fieldId: PLATFORM, match: 'EQUALS', value: 'ios' },
+        { fieldId: SEATS, match: 'RANGE', gte: 10, lte: 20 },
+      ]);
+    });
+
+    it('refuses a custom field filter without a product, reading nothing', async () => {
+      const asked = vi.spyOn(reader, 'page');
+      expectErr(await run(supervisor, { customFields: [`${PLATFORM}:is:ios`] }), CustomFieldFilterNeedsProductError);
+      expect(asked).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a TEXT field', [`${NOTES}:is:hello`]],
+      ['an operator its type does not take', [`${PLATFORM}:gte:a`]],
+      ['a field of another product', [`${'00000000-0000-7000-8000-00000000f0ff'}:is:ios`]],
+      ['a clause that is not `<fieldId>:<op>:<value>`', ['platform=ios']],
+      ['an empty list', []],
+      ['more than 20 clauses', Array.from({ length: 21 }, (_, i) => `${SEATS}:gte:${i}`)],
+    ])('refuses %s as an invalid query naming customField, reading nothing', async (_, customFields) => {
+      const asked = vi.spyOn(reader, 'page');
+      expect(expectErr(await run(supervisor, { productId: PRODUCT, customFields }), InvalidTicketQueryError).field).toBe('customField');
+      expect(asked).not.toHaveBeenCalled();
+    });
+
+    it('carries only the values of the columns asked for, and none when no column is asked', async () => {
+      await seed({ customFields: [value(PLATFORM, 'platform', 'SELECT', 'ios', 'iOS'), value(NOTES, 'notes', 'TEXT', 'Call after 5')] });
+      const [row] = expectOk(await run(supervisor, { customFieldColumns: [PLATFORM.toUpperCase(), SEATS] })).items;
+      expect(row?.customFields).toEqual([value(PLATFORM, 'platform', 'SELECT', 'ios', 'iOS')]);
+      expect(expectOk(await run(supervisor)).items[0]).not.toHaveProperty('customFields');
+      expect(expectErr(await run(supervisor, { customFieldColumns: ['platform'] }), InvalidTicketQueryError).field).toBe('customFieldColumn');
     });
   });
 

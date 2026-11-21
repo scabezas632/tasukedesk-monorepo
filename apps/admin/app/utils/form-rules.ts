@@ -1,5 +1,5 @@
 import { checkCustomFieldValue, resolveCustomFieldForm } from '@tasuke/sdk';
-import type { CustomField, CustomFieldCatalog, FormTopic, ResolvedCustomField, Topic } from '@tasuke/sdk';
+import type { CustomField, CustomFieldCatalog, FormTopic, HostOption, HostOptions, ResolvedCustomField, Topic } from '@tasuke/sdk';
 import { activeFields } from './custom-fields';
 import { topicLineage } from './topic-tree';
 
@@ -17,9 +17,12 @@ export function formTopicsOf(topics: readonly Topic[], catalog: CustomFieldCatal
   }));
 }
 
-/** The rule of every active field for a topic (`null`: a ticket without one), with where it comes from, given these test values for the conditions. */
-export function rulesFor(catalog: CustomFieldCatalog, topics: readonly Topic[], topicId: string | null, values: Readonly<Record<string, unknown>> = {}): Map<string, ResolvedCustomField> {
-  const resolved = resolveCustomFieldForm({ fields: catalog.fields, topics: formTopicsOf(topics, catalog), topicId, values });
+/**
+ * The rule of every active MANUAL and SUGGESTED field for a topic (`null`: a ticket without one), with where it comes from, given these test values for the conditions.
+ * A list of site options (§7) resolves as for a product that sends options (`'LABELLED'`, as an agent reads it) unless test options are given; a CONTEXT field has no rule.
+ */
+export function rulesFor(catalog: CustomFieldCatalog, topics: readonly Topic[], topicId: string | null, values: Readonly<Record<string, unknown>> = {}, hostOptions: HostOptions = 'LABELLED'): Map<string, ResolvedCustomField> {
+  const resolved = resolveCustomFieldForm({ fields: catalog.fields, topics: formTopicsOf(topics, catalog), topicId, values, hostOptions });
   return new Map(resolved.map((rule) => [rule.fieldId, rule]));
 }
 
@@ -33,11 +36,13 @@ export function topicSummary(catalog: CustomFieldCatalog, topics: readonly Topic
 export const dependentsOf = (catalog: CustomFieldCatalog, fieldId: string): CustomField[] => activeFields(catalog).filter((field) => field.condition?.fieldId === fieldId);
 
 /**
- * ADR-0118 §5: the fields that may control another one's condition: an active list of fixed options or a checkbox, filled by the customer, other than the field itself.
- * The API checks the depth and the cycles.
+ * ADR-0118 §5: the fields that may control another one's condition: an active list or multiple selection of fixed options (met when it contains the option, Q8) or a
+ * checkbox, filled (or confirmed) by the customer, other than the field itself; never one of site options nor a context field. The API checks the depth and the cycles.
  */
 export const controllerCandidates = (catalog: CustomFieldCatalog, fieldId: string | undefined): CustomField[] =>
-  activeFields(catalog).filter((field) => field.id !== fieldId && field.fill === 'MANUAL' && (field.type === 'SELECT' || field.type === 'CHECKBOX'));
+  activeFields(catalog).filter(
+    (field) => field.id !== fieldId && (field.fill === 'MANUAL' || field.fill === 'SUGGESTED') && field.source !== 'HOST' && (field.type === 'SELECT' || field.type === 'MULTI_SELECT' || field.type === 'CHECKBOX'),
+  );
 
 /** The values a condition may compare for a controller, with the words the page shows: a list's options, or ticked and not ticked for a checkbox. */
 export function conditionChoices(controller: CustomField, words: { readonly ticked: string; readonly notTicked: string }): { readonly value: string; readonly label: string }[] {
@@ -52,7 +57,7 @@ export function conditionChoices(controller: CustomField, words: { readonly tick
 export function subtopicWarnings(catalog: CustomFieldCatalog, topics: readonly Topic[]): { readonly field: CustomField; readonly topic: Topic }[] {
   const active = topics.filter((topic) => !topic.archived);
   return activeFields(catalog).flatMap((field) => {
-    if (field.type !== 'SELECT' || dependentsOf(catalog, field.id).length === 0) return [];
+    if ((field.type !== 'SELECT' && field.type !== 'MULTI_SELECT') || dependentsOf(catalog, field.id).length === 0) return [];
     if (rulesFor(catalog, topics, null).get(field.id)?.rule !== 'HIDDEN') return [];
     const showing = active.filter((topic) => rulesFor(catalog, topics, topic.id).get(field.id)?.rule !== 'HIDDEN');
     if (showing.length === 0) return [];
@@ -62,16 +67,25 @@ export function subtopicWarnings(catalog: CustomFieldCatalog, topics: readonly T
   });
 }
 
-/** ADR-0118 §6, §9: what the preview says of a form filled with these test values: the visible fields in order, and the required ones still missing a valid value. */
-export function previewOf(catalog: CustomFieldCatalog, topics: readonly Topic[], topicId: string | null, values: Readonly<Record<string, unknown>>): { readonly visible: { readonly field: CustomField; readonly rule: ResolvedCustomField }[]; readonly missing: CustomField[] } {
-  const rules = rulesFor(catalog, topics, topicId, values);
+/**
+ * ADR-0118 §6, §7, §9: what the preview says of a form filled with these test values: the visible fields in order, and the required ones still missing a valid value.
+ * A list of site options offers the test options given for its key (none: it is left out, as the widget does without options from the token).
+ */
+export function previewOf(
+  catalog: CustomFieldCatalog,
+  topics: readonly Topic[],
+  topicId: string | null,
+  values: Readonly<Record<string, unknown>>,
+  hostOptions: Readonly<Record<string, readonly HostOption[]>> = {},
+): { readonly visible: { readonly field: CustomField; readonly rule: ResolvedCustomField }[]; readonly missing: CustomField[] } {
+  const rules = rulesFor(catalog, topics, topicId, values, hostOptions);
   const visible = activeFields(catalog).flatMap((field) => {
     const rule = rules.get(field.id);
     return rule === undefined || rule.rule === 'HIDDEN' ? [] : [{ field, rule }];
   });
   const filled = (field: CustomField): boolean => {
     const value = values[field.key];
-    return value !== undefined && value !== '' && checkCustomFieldValue(field, value).ok;
+    return value !== undefined && value !== '' && checkCustomFieldValue(field, value, hostOptions).ok;
   };
   return { visible, missing: visible.filter(({ field, rule }) => rule.rule === 'REQUIRED' && !filled(field)).map(({ field }) => field) };
 }

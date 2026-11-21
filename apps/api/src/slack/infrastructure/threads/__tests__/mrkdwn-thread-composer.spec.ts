@@ -65,6 +65,48 @@ describe('the mrkdwn of the threads', () => {
     expect(JSON.parse(buttons[0]?.value ?? '')).toEqual({ ticketId: TICKET, teamId: TEAM });
   });
 
+  // ADR-0118 §12: the shared custom field values, a compact list under the facts; which ones an audience gets was decided before (PostSlackThreadUpdate).
+  describe('the shared custom field values of an internal parent', () => {
+    it('lists each as its label and its text under the status, before the link, escaped', () => {
+      const fields = [
+        { label: 'Obra', text: 'Las Condes <!channel>' },
+        { label: 'Módulos & más', text: 'Planos, Costos' },
+      ];
+
+      expect(es.parent({ ...internalParent, fields })).toBe(
+        [
+          '*AAA-7* · Cannot sign in',
+          'Cliente: Jane Customer (Acme)',
+          'Estado: Abierto',
+          '• Obra: Las Condes &lt;!channel&gt;',
+          '• Módulos &amp; más: Planos, Costos',
+          `<https://desk.example.com/inbox/${TICKET}|Abrir en Tasuke Desk>`,
+        ].join('\n'),
+      );
+    });
+
+    it('writes a value on one line', () => {
+      expect(es.parent({ ...internalParent, fields: [{ label: 'Notas', text: 'one\ntwo\r\nthree' }] })).toContain('• Notas: one two three');
+    });
+
+    it('writes the parent as before when there is none', () => {
+      expect(es.parent({ ...internalParent, fields: [] })).toBe(es.parent(internalParent));
+    });
+
+    it('keeps the longest parent within a section block, saying how many values were left out, in both languages', () => {
+      const fields = Array.from({ length: 20 }, (_, i) => ({ label: `L${i}`.padEnd(300, '&'), text: 'v'.repeat(500) }));
+      const long = { ...internalParent, subject: 'a&'.repeat(3_000), contactName: '<b>'.repeat(1_000), companyName: '&'.repeat(2_000), fields, actions: { kind: 'TICKET' } } as const;
+
+      const text = (es.parentBlocks(long)?.[0] as { text: { text: string } }).text.text;
+
+      expect(text.length).toBeLessThanOrEqual(MAX_SECTION_CHARACTERS);
+      expect(text.replaceAll(/&(amp|lt|gt);/g, '')).not.toContain('&');
+      expect(text).toMatch(/_y \d+ campos más en Tasuke Desk_/);
+      expect(text).toContain(`<https://desk.example.com/inbox/${TICKET}|Abrir en Tasuke Desk>`);
+      expect(new MrkdwnThreadComposer('en', undefined).parent(long)).toMatch(/_and \d+ more fields in Tasuke Desk_/);
+    });
+  });
+
   it('gives no blocks to a parent without actions or of an external channel', () => {
     expect(es.parentBlocks(internalParent)).toBeUndefined();
     expect(es.parentBlocks({ audience: 'EXTERNAL', ticketId: TICKET, number: 'AAA-7', inTriage: false, statusCategory: 'OPEN' })).toBeUndefined();

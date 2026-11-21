@@ -211,6 +211,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: [],
     reason: 'Seeds the time in status projection of analytics (ADR-0114) once from the stored ticket events, in every organization location: each fact carries the tenant of its ticket.',
   },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2026-11-20-001-ticket-custom-field-values-index.ts',
+    classes: [],
+    reason: 'Builds the multikey index of tickets by custom field value (ADR-0118 sections 10 and 14), led by tenantId, in every organization location: an index, never a document.',
+  },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {
     file: 'doctor/mongo-doctor-database.ts',

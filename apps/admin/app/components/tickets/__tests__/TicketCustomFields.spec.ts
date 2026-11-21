@@ -13,7 +13,7 @@ const project = aField({ id: 'f1', key: 'projectId', label: 'Obra' });
 const platform = aField({ id: 'f2', key: 'platform', label: 'Plataforma', type: 'SELECT', options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }] });
 const hidden = aField({ id: 'f3', key: 'old', label: 'Dato viejo', defaultRule: 'HIDDEN' });
 const catalog = aCatalog([project, platform, hidden], [{ topicId: 'tech', fieldId: 'f1', rule: 'REQUIRED' }]);
-const values: TicketCustomFieldValue[] = [{ fieldId: 'f2', key: 'platform', value: 'app', label: 'App móvil' }, { fieldId: 'f3', key: 'old', value: 'algo' }];
+const values: TicketCustomFieldValue[] = [{ fieldId: 'f2', key: 'platform', fill: 'MANUAL', value: 'app', label: 'App móvil' }, { fieldId: 'f3', key: 'old', fill: 'MANUAL', value: 'algo' }];
 
 function make(props: { canEdit?: boolean; save?: () => Promise<CustomFieldsSaveOutcome>; values?: TicketCustomFieldValue[]; catalog?: typeof catalog } = {}) {
   const save = props.save ?? vi.fn(() => Promise.resolve<CustomFieldsSaveOutcome>({ ok: true }));
@@ -76,6 +76,82 @@ describe('the «Campos» section of a ticket (ADR-0118 §6, §10)', () => {
     await flushPromises();
     expect(wrapper.get('[data-key="projectId"]').text()).toContain(copy.reasons.REQUIRED);
     expect(wrapper.get('[data-part="custom-fields-error"]').text()).toBe(es.errors.CUSTOM_FIELD_INVALID);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0118 §7: the agent does not have the customer's options; they correct a value of site options by typing its value and its label.
+describe('a list of site options in «Campos»', () => {
+  const site = aField({ id: 'h1', key: 'obra', label: 'Obra afectada', type: 'SELECT', fill: 'SUGGESTED', source: 'HOST' });
+  const plan = aField({ id: 'c1', key: 'plan', label: 'Plan', fill: 'CONTEXT', trust: 'TOKEN', visibleToCustomer: false });
+  const siteValues: TicketCustomFieldValue[] = [
+    { fieldId: 'h1', key: 'obra', type: 'SELECT', fill: 'SUGGESTED', value: 'prj_123', label: 'Obra Las Condes' },
+    { fieldId: 'c1', key: 'plan', type: 'TEXT', fill: 'CONTEXT', trust: 'TOKEN', value: 'Pro' },
+  ];
+
+  it('shows its label, never a context value, and corrects it with a value and a label', async () => {
+    const { wrapper, save } = make({ values: siteValues, catalog: aCatalog([site, plan]) });
+    expect(valueOf(wrapper, 'obra')).toBe('Obra Las Condes');
+    expect(wrapper.find('[data-key="plan"]').exists()).toBe(false);
+    await wrapper.get('[data-part="edit-custom-fields"]').trigger('click');
+    expect(wrapper.find('[data-key="plan"]').exists()).toBe(false);
+    expect(wrapper.get('[data-key="obra"] [data-part="host-hint"]').text()).toBe(copy.hostHint);
+    await wrapper.get('[data-key="obra"] [data-part="host-value"] input').setValue('prj_456');
+    await wrapper.get('[data-key="obra"] [data-part="host-label"] input').setValue('Edificio Ñuñoa');
+    await wrapper.get('[data-part="custom-fields-form"]').trigger('submit');
+    await flushPromises();
+    expect(save).toHaveBeenCalledWith({ obra: { value: 'prj_456', label: 'Edificio Ñuñoa' } });
+    wrapper.unmount();
+  });
+
+  it('says the limits of a value of site options that is too long', async () => {
+    const { wrapper, save } = make({ values: siteValues, catalog: aCatalog([site, plan]) });
+    await wrapper.get('[data-part="edit-custom-fields"]').trigger('click');
+    await wrapper.get('[data-key="obra"] [data-part="host-label"] input').setValue('x'.repeat(121));
+    await wrapper.get('[data-part="custom-fields-form"]').trigger('submit');
+    await flushPromises();
+    expect(save).not.toHaveBeenCalled();
+    expect(wrapper.get('[data-key="obra"]').text()).toContain(copy.hostReasons.TOO_LONG);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0118 §2, Q8: a multiple selection is shown by the labels kept and edited as checkboxes; one of site options line by line.
+describe('a MULTI_SELECT in «Campos»', () => {
+  const modules = aField({ id: 'm1', key: 'modules', label: 'Módulos', type: 'MULTI_SELECT', options: [{ value: 'planos', label: 'Planos' }, { value: 'costos', label: 'Costos' }] });
+  const sites = aField({ id: 'm2', key: 'sites', label: 'Obras', type: 'MULTI_SELECT', source: 'HOST' });
+  const multiValues: TicketCustomFieldValue[] = [{ fieldId: 'm1', key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['costos'], label: ['Costos'] }];
+
+  it('shows the labels kept and saves the options checked, in the order of the options', async () => {
+    const { wrapper, save } = make({ values: multiValues, catalog: aCatalog([modules]) });
+    expect(valueOf(wrapper, 'modules')).toBe('Costos');
+    await wrapper.get('[data-part="edit-custom-fields"]').trigger('click');
+    const group = wrapper.get('[data-key="modules"] fieldset[data-part="multi-select"]');
+    expect(group.get('legend').text()).toBe('Módulos');
+    const boxes = group.findAll('input[type="checkbox"]');
+    expect(boxes.map((box) => (box.element as HTMLInputElement).checked)).toEqual([false, true]);
+    await boxes[0]!.setValue(true);
+    await wrapper.get('[data-part="custom-fields-form"]').trigger('submit');
+    await flushPromises();
+    expect(save).toHaveBeenCalledWith({ modules: ['planos', 'costos'] });
+    wrapper.unmount();
+  });
+
+  it('corrects a multiple selection of site options line by line: one added, one removed', async () => {
+    const stored: TicketCustomFieldValue[] = [{ fieldId: 'm2', key: 'sites', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['prj_1', 'prj_2'], label: ['Obra Las Condes', 'Edificio Ñuñoa'] }];
+    const { wrapper, save } = make({ values: stored, catalog: aCatalog([sites]) });
+    expect(valueOf(wrapper, 'sites')).toBe('Obra Las Condes, Edificio Ñuñoa');
+    await wrapper.get('[data-part="edit-custom-fields"]').trigger('click');
+    expect(wrapper.findAll('[data-key="sites"] [data-part="host-line"]')).toHaveLength(2);
+    await wrapper.findAll('[data-key="sites"] [data-part="host-remove"]')[0]!.trigger('click');
+    await wrapper.get('[data-key="sites"] [data-part="host-add"]').trigger('click');
+    const lines = wrapper.findAll('[data-key="sites"] [data-part="host-line"]');
+    expect(lines).toHaveLength(2);
+    await lines[1]!.get('[data-part="host-label"] input').setValue('Obra nueva');
+    await lines[1]!.get('[data-part="host-value"] input').setValue('prj_9');
+    await wrapper.get('[data-part="custom-fields-form"]').trigger('submit');
+    await flushPromises();
+    expect(save).toHaveBeenCalledWith({ sites: [{ value: 'prj_2', label: 'Edificio Ñuñoa' }, { value: 'prj_9', label: 'Obra nueva' }] });
     wrapper.unmount();
   });
 });

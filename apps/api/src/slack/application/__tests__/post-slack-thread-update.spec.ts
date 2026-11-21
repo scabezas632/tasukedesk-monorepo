@@ -5,7 +5,7 @@ import { InMemorySlackChannelBindings } from '../../../../test/in-memory/in-memo
 import { InMemorySlackNoteEchoes } from '../../../../test/in-memory/in-memory-slack-note-echoes.js';
 import { InMemorySlackThreads } from '../../../../test/in-memory/in-memory-slack-threads.js';
 import type { SlackChannelBinding } from '../../domain/slack-channel-binding.js';
-import type { ChannelAudiences, ChannelPace, EscalationNoteDigest, EscalationStepDigest, EscalationStep, EscalationStepRef, IntegrationContent, MessageDigest, ParentSearch, SlackBlock, SlackPoster, SlackPostOutcome, SlackPostRequest, TicketDigest, SlackAudience, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from '../ports/slack-threads.js';
+import type { ChannelAudiences, ChannelPace, EscalationNoteDigest, EscalationStepDigest, EscalationStep, EscalationStepRef, IntegrationContent, MessageDigest, ParentSearch, SharedFieldDigest, SlackBlock, SlackPoster, SlackPostOutcome, SlackPostRequest, TicketDigest, SlackAudience, TicketDigests, TicketSharedFields, ThreadComposer, ThreadParentView, ThreadReplyView } from '../ports/slack-threads.js';
 import { PostSlackThreadUpdate } from '../post-slack-thread-update.js';
 import type { SlackThreadUpdate } from '../post-slack-thread-update.js';
 
@@ -56,6 +56,16 @@ class FakeDigests implements TicketDigests {
     const key = `${escalationId}:${step}${ref === '' ? '' : `:${ref}`}`;
     this.stepReads.push(key);
     return Promise.resolve(this.escalationSteps.get(key));
+  };
+}
+
+/** ADR-0118 §12: the shared custom field values of the ticket, as the ticketing and products contexts answer them; records each read. */
+class FakeSharedFields implements TicketSharedFields {
+  fields: SharedFieldDigest[] = [];
+  readonly reads: string[] = [];
+  sharedFieldsOf = (ticketId: string): Promise<readonly SharedFieldDigest[]> => {
+    this.reads.push(ticketId);
+    return Promise.resolve(this.fields);
   };
 }
 
@@ -149,6 +159,7 @@ describe('posting a ticket update to its Slack thread', () => {
   let logger: FakeAppLogger;
   let echoes: InMemorySlackNoteEchoes;
   let content: FakeIntegrationContent;
+  let fields: FakeSharedFields;
   let post: PostSlackThreadUpdate;
   const run = (update: SlackThreadUpdate, claimant = 'task-1') => post.execute(update, claimant);
 
@@ -165,7 +176,8 @@ describe('posting a ticket update to its Slack thread', () => {
     logger = new FakeAppLogger();
     echoes = new InMemorySlackNoteEchoes();
     content = new FakeIntegrationContent();
-    post = new PostSlackThreadUpdate({ connected: () => connected, tickets: digests, bindings, threads, poster, pace, audiences, composer, echoes, content, clock, logger, postTimeoutMs: 10_000 });
+    fields = new FakeSharedFields();
+    post = new PostSlackThreadUpdate({ connected: () => connected, tickets: digests, fields, bindings, threads, poster, pace, audiences, composer, echoes, content, clock, logger, postTimeoutMs: 10_000 });
     await bindings.put(binding(`PRODUCT:${PRODUCT}`, 'C0PRODUCT'));
     await bindings.put(binding('TRIAGE', 'C0TRIAGE'));
   });
@@ -874,6 +886,70 @@ describe('posting a ticket update to its Slack thread', () => {
       await bindings.put(binding(`TEAM:${TEAM}`, 'G0TEAM'));
       expect(await run({ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: TEAM })).toEqual({ kind: 'DONE' });
       expect(poster.posts.map((posted) => [posted.channelId, posted.threadTs])).toEqual([['G0TEAM', undefined]]);
+    });
+  });
+  // ADR-0118 §12, Q11: the shared custom field values in the parent of the ticket's thread and of the escalation's thread in a team channel, internal channels only.
+  describe('the shared custom field values of the parent (ADR-0118 §12)', () => {
+    const TEAM = '00000000-0000-7000-8000-0000000000b1';
+    const PROJECT = { label: 'Obra', text: 'Las Condes', writtenByPerson: false };
+    const NOTES = { label: 'Notas', text: 'CANARY-FIELD-TEXT', writtenByPerson: true };
+
+    beforeEach(() => {
+      fields.fields = [PROJECT, NOTES];
+    });
+
+    it('shows the option and other values in an internal parent, and a TEXT value only while the organization shows message content', async () => {
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      expect(composer.parents[0]).toMatchObject({ audience: 'INTERNAL', fields: [{ label: 'Obra', text: 'Las Condes' }] });
+
+      content.on = true;
+      await bindings.put(binding(`TEAM:${TEAM}`, 'G0TEAM'));
+      await run({ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: TEAM });
+      expect(composer.parents[1]).toMatchObject({
+        audience: 'INTERNAL',
+        actions: { kind: 'ESCALATION', teamId: TEAM },
+        fields: [
+          { label: 'Obra', text: 'Las Condes' },
+          { label: 'Notas', text: 'CANARY-FIELD-TEXT' },
+        ],
+      });
+    });
+
+    it('reads the content setting only for a TEXT value, when the parent is composed', async () => {
+      fields.fields = [PROJECT];
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      expect(content.reads).toBe(0);
+      expect(fields.reads).toEqual([TICKET]);
+
+      await run({ kind: 'ASSIGNED', ticketId: TICKET }); // a reply in the open thread composes no parent
+      expect(fields.reads).toEqual([TICKET]);
+    });
+
+    it('leaves the parent as before when no value is shared, or every one is a TEXT while the content is off', async () => {
+      fields.fields = [NOTES];
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      expect(composer.parents[0]).not.toHaveProperty('fields');
+    });
+
+    it('never gives a value to a channel shared with another organization, not even asking for them (golden rule 2)', async () => {
+      content.on = true;
+      await bindings.put(binding(`PRODUCT:${PRODUCT}`, 'C0SHARED', true));
+      await bindings.put(binding(`TEAM:${TEAM}`, 'G0TEAM'));
+      audiences.now.set('G0TEAM', 'EXTERNAL'); // shared since it was chosen
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      await run({ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: TEAM });
+
+      expect(composer.parents.map((parent) => parent.audience)).toEqual(['EXTERNAL', 'EXTERNAL']);
+      for (const parent of composer.parents) expect(parent).not.toHaveProperty('fields');
+      expect(fields.reads).toEqual([]);
+      expect(JSON.stringify(poster.posts)).not.toContain('CANARY-FIELD-TEXT');
+    });
+
+    it('asks for none of a ticket in triage, which has no product and so no catalog', async () => {
+      digests.ticket = aTicket({ productId: null, productName: null, number: 'TRI-3', statusCategory: null });
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      expect(fields.reads).toEqual([]);
+      expect(composer.parents[0]).not.toHaveProperty('fields');
     });
   });
 });

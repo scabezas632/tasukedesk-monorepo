@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MAX_CUSTOM_FIELD_TEXT, checkCustomFieldValue, formTopicsOf, resolveCustomFieldForm } from '../index.js';
-import type { FormField, FormTopic } from '../index.js';
+import type { FormField, FormTopic, HostOptions } from '../index.js';
 
 /**
  * The same vectors as the API's resolver (apps/api products/domain/__tests__/custom-field-form.spec.ts), read from the contracts source as data: ADR-0118 §5
@@ -11,8 +11,8 @@ import type { FormField, FormTopic } from '../index.js';
 interface Vectors {
   fields: FormField[];
   topics: FormTopic[];
-  formCases: { name: string; topicId: string | null; values: Record<string, unknown>; expected: { key: string; rule: string; ruleSource: string; ruleTopicId: string | null; raisedByCondition: boolean }[] }[];
-  valueCases: { name: string; field: Pick<FormField, 'type'> & { options?: FormField['options'] }; value: unknown; expected: { ok: true; value: unknown; label?: string } | { ok: false; reason: string } }[];
+  formCases: { name: string; topicId: string | null; values: Record<string, unknown>; hostOptions?: HostOptions; expected: { key: string; rule: string; ruleSource: string; ruleTopicId: string | null; raisedByCondition: boolean }[] }[];
+  valueCases: { name: string; field: Pick<FormField, 'type'> & { options?: FormField['options']; source?: FormField['source']; key?: string }; hostOptions?: HostOptions; value: unknown; expected: { ok: true; value: unknown; label?: string } | { ok: false; reason: string } }[];
 }
 const vectors = JSON.parse(readFileSync(new URL('../../../contracts/src/fixtures/custom-field-form-vectors.json', import.meta.url), 'utf8')) as Vectors;
 
@@ -22,13 +22,13 @@ describe('resolveCustomFieldForm in the SDK (ADR-0118 §4-§5)', () => {
   });
 
   it.each(vectors.formCases.map((c) => [c.name, c] as const))('%s', (_, c) => {
-    const resolved = resolveCustomFieldForm({ fields: vectors.fields, topics: vectors.topics, topicId: c.topicId, values: c.values });
+    const resolved = resolveCustomFieldForm({ fields: vectors.fields, topics: vectors.topics, topicId: c.topicId, values: c.values, ...(c.hostOptions === undefined ? {} : { hostOptions: c.hostOptions }) });
     expect(resolved.map((r) => ({ key: r.key, rule: r.rule, ruleSource: r.ruleSource, ruleTopicId: r.ruleTopicId, raisedByCondition: r.raisedByCondition }))).toEqual(c.expected);
   });
 
-  it('answers the active MANUAL fields only, in catalog order, with their ids', () => {
+  it('answers the active MANUAL and SUGGESTED fields in catalog order, with their ids: never a CONTEXT field, nor a HOST one without options', () => {
     const resolved = resolveCustomFieldForm({ fields: vectors.fields, topics: vectors.topics, topicId: null, values: {} });
-    expect(resolved.map((r) => r.fieldId)).toEqual(vectors.fields.filter((f) => f.archived !== true).map((f) => f.id));
+    expect(resolved.map((r) => r.fieldId)).toEqual(vectors.fields.filter((f) => f.archived !== true && f.fill !== 'CONTEXT' && f.source !== 'HOST').map((f) => f.id));
   });
 
   it('reads the topics of GET /v1/me/form, which name their id topicId', () => {
@@ -49,9 +49,17 @@ describe('resolveCustomFieldForm in the SDK (ADR-0118 §4-§5)', () => {
 
 describe('checkCustomFieldValue in the SDK (ADR-0118 §2-§3)', () => {
   it.each(vectors.valueCases.map((c) => [c.name, c] as const))('%s', (_, c) => {
-    const result = checkCustomFieldValue({ type: c.field.type, options: c.field.options ?? [] }, c.value);
+    const result = checkCustomFieldValue({ type: c.field.type, options: c.field.options ?? [], ...(c.field.source === undefined ? {} : { source: c.field.source }), key: c.field.key ?? 'field' }, c.value, c.hostOptions);
     if (c.expected.ok) expect(result).toEqual(c.expected.label === undefined ? { ok: true, value: c.expected.value } : { ok: true, value: c.expected.value, label: c.expected.label });
     else expect(result).toEqual({ ok: false, reason: c.expected.reason });
+  });
+
+  it('takes up to 200 labelled options for a HOST MULTI_SELECT, what a token may offer, and refuses more (Q8)', () => {
+    const items = (n: number) => Array.from({ length: n }, (_, i) => ({ value: `prj_${i}`, label: `Obra ${i}` }));
+    const field = { type: 'MULTI_SELECT', source: 'HOST', key: 'projects', options: [] };
+    const taken = checkCustomFieldValue(field, items(200), 'LABELLED');
+    expect(taken.ok && Array.isArray(taken.value) ? taken.value.length : 0).toBe(200);
+    expect(checkCustomFieldValue(field, items(201), 'LABELLED')).toEqual({ ok: false, reason: 'TOO_LONG' });
   });
 
   it('exports the ceiling of a TEXT value', () => {

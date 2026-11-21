@@ -2,12 +2,14 @@ import {
   addCustomFieldRequestSchema,
   customFieldFillSchema,
   customFieldRuleSchema,
+  customFieldSourceSchema,
+  customFieldTrustSchema,
   customFieldTypeSchema,
   MAX_ACTIVE_CUSTOM_FIELDS as WIRE_MAX_ACTIVE,
   MAX_CUSTOM_FIELD_OPTIONS as WIRE_MAX_OPTIONS,
 } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
-import { CUSTOM_FIELD_FILLS, CUSTOM_FIELD_RULES, CUSTOM_FIELD_TYPES, CustomFieldCatalog, MAX_ACTIVE_CUSTOM_FIELDS, MAX_CUSTOM_FIELD_OPTIONS } from '../src/products/domain/custom-field-catalog.js';
+import { CUSTOM_FIELD_FILLS, CUSTOM_FIELD_RULES, CUSTOM_FIELD_SOURCES, CUSTOM_FIELD_TRUSTS, CUSTOM_FIELD_TYPES, CustomFieldCatalog, MAX_ACTIVE_CUSTOM_FIELDS, MAX_CUSTOM_FIELD_OPTIONS } from '../src/products/domain/custom-field-catalog.js';
 import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
@@ -29,6 +31,8 @@ describe('the limits of the custom field contracts are the limits of the domain 
     expect(customFieldTypeSchema.options).toEqual([...CUSTOM_FIELD_TYPES]);
     expect(customFieldFillSchema.options).toEqual([...CUSTOM_FIELD_FILLS]);
     expect(customFieldRuleSchema.options).toEqual([...CUSTOM_FIELD_RULES]);
+    expect(customFieldSourceSchema.options).toEqual([...CUSTOM_FIELD_SOURCES]);
+    expect(customFieldTrustSchema.options).toEqual([...CUSTOM_FIELD_TRUSTS]);
     expect([WIRE_MAX_ACTIVE, WIRE_MAX_OPTIONS]).toEqual([MAX_ACTIVE_CUSTOM_FIELDS, MAX_CUSTOM_FIELD_OPTIONS]);
   });
 
@@ -51,5 +55,14 @@ describe('the limits of the custom field contracts are the limits of the domain 
   ])('a SELECT with %s: both accept or both refuse', (_, count, expected) => {
     const options = Array.from({ length: count }, (__, i) => ({ value: `v${i}`, label: `Opción ${i}` }));
     expect(accepted({ key: 'platform', label: 'Plataforma', type: 'SELECT', options })).toEqual({ domain: expected, contract: expected });
+  });
+
+  it.each([
+    ['a SUGGESTED TEXT', { key: 'projectId', label: 'Obra', type: 'TEXT', fill: 'SUGGESTED' }],
+    ['a HOST SELECT without static options', { key: 'projectId', label: 'Obra', type: 'SELECT', source: 'HOST' }],
+    ['a CONTEXT TEXT with a PAGE trust', { key: 'appVersion', label: 'Versión', type: 'TEXT', fill: 'CONTEXT', trust: 'PAGE' }],
+    ['a CONTEXT static SELECT with a TOKEN trust', { key: 'plan', label: 'Plan', type: 'SELECT', fill: 'CONTEXT', trust: 'TOKEN', options: [{ value: 'pro', label: 'Pro' }] }],
+  ])('%s: both accept (ADR-0118 §7, §8)', (_, body) => {
+    expect(accepted(body)).toEqual({ domain: true, contract: true });
   });
 });

@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { FIELD_RULES, FIELD_TYPES } from '../../utils/custom-fields';
+import { FIELD_FILLS, FIELD_RULES, FIELD_SOURCES, FIELD_TRUSTS, FIELD_TYPES } from '../../utils/custom-fields';
 
 /**
- * ADR-0118 §9: «Qué significa cada regla y cada tipo de campo», a disclosure that defines the rules (oculto, opcional, obligatorio), where a rule comes from (propia,
- * heredada, por defecto), a condition, who fills the fields and each type, in words and never with an internal value. Closed until asked for.
+ * ADR-0118 §9: «Qué significa cada regla, cada modo de llenado y cada tipo de campo», a disclosure that defines the rules (oculto, opcional, obligatorio), where a rule
+ * comes from (propia, heredada, por defecto), a condition, the fills (manual, sugerido, contexto), where a list's options come from (estáticas, del sitio), where a
+ * context value comes from (página, token firmado) and each type, in words and never with an internal value. Closed until asked for.
  */
 const { t } = useI18n();
-const SOURCES = ['own', 'inherited', 'default', 'condition', 'fill'] as const;
+const SOURCES = ['own', 'inherited', 'default', 'condition'] as const;
+/** The fixed choices of a field, each by its name and the sentence the dialog says under it. */
+const KINDS = [...FIELD_FILLS.map((fill) => `fills.${fill}`), ...FIELD_SOURCES.map((source) => `sources.${source}`), ...FIELD_TRUSTS.map((trust) => `trusts.${trust}`)];
 </script>
 
 <template>
@@ -32,6 +35,18 @@ const SOURCES = ['own', 'inherited', 'default', 'condition', 'fill'] as const;
         >
           <dt>{{ t(`config.formFields.glossary.${source}.term`) }}</dt>
           <dd>{{ t(`config.formFields.glossary.${source}.text`) }}</dd>
+        </template>
+      </dl>
+      <dl
+        class="help__list"
+        data-part="kinds-help"
+      >
+        <template
+          v-for="kind in KINDS"
+          :key="kind"
+        >
+          <dt>{{ t(`config.formFields.${kind}.name`) }}</dt>
+          <dd>{{ t(`config.formFields.${kind}.sentence`) }}</dd>
         </template>
       </dl>
       <dl class="help__list">

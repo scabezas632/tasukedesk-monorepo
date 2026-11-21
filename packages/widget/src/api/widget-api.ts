@@ -32,6 +32,16 @@ export type WidgetApiOptions = WidgetKey & {
 /** The header and value a key travels in. */
 export const keyHeaderOf = (key: WidgetKey): readonly [string, string] => (key.groupKey === undefined ? [PRODUCT_KEY_HEADER, key.productKey] : [GROUP_KEY_HEADER, key.groupKey]);
 
+/** A custom field value the customer gives: a scalar, or the options checked in a MULTI_SELECT (ADR-0118 Q8). */
+export type CustomFieldInputValue = string | number | boolean | readonly string[];
+
+const isList = (value: CustomFieldInputValue | null): value is readonly string[] => Array.isArray(value);
+
+/** The values as the request carries them: a fresh object, each list copied (the client's types are mutable). */
+function requestValuesOf(values: Readonly<Record<string, CustomFieldInputValue | null>>): Record<string, string | number | boolean | string[] | null> {
+  return Object.fromEntries(Object.entries(values).map(([key, value]): [string, string | number | boolean | string[] | null] => [key, isList(value) ? [...value] : value]));
+}
+
 export interface OpenTicketInput {
   readonly body: string;
   readonly subject?: string | undefined;
@@ -44,7 +54,9 @@ export interface OpenTicketInput {
   /** Where the request was opened and the customer's technical data (ADR-0118 §8), read when the customer sends. */
   readonly systemContext?: SystemContextRequest | undefined;
   /** The custom field values of the form (ADR-0118 §3), by key: only the fields shown for the chosen topic, and only the ones the customer filled. */
-  readonly customFields?: Readonly<Record<string, string | number | boolean>> | undefined;
+  readonly customFields?: Readonly<Record<string, CustomFieldInputValue>> | undefined;
+  /** The product's context the page gave (ADR-0118 §8), by the key of a PAGE `CONTEXT` field; the API keeps only what is declared. */
+  readonly context?: Readonly<Record<string, string | number>> | undefined;
 }
 
 /** How much of a file went out, from 0 to 1. */
@@ -138,7 +150,8 @@ export class WidgetApi {
         ...(input.topicId === undefined ? {} : { topicId: input.topicId }),
         ...(input.attachmentIds === undefined || input.attachmentIds.length === 0 ? {} : { attachmentIds: [...input.attachmentIds] }),
         ...(input.systemContext === undefined ? {} : { systemContext: input.systemContext }),
-        ...(input.customFields === undefined || Object.keys(input.customFields).length === 0 ? {} : { customFields: { ...input.customFields } }),
+        ...(input.customFields === undefined || Object.keys(input.customFields).length === 0 ? {} : { customFields: requestValuesOf(input.customFields) }),
+        ...(input.context === undefined || Object.keys(input.context).length === 0 ? {} : { context: { ...input.context } }),
       }),
     );
     this.forgetFirstPage();
@@ -213,8 +226,8 @@ export class WidgetApi {
    * ADR-0118 §10: the customer sets values of the fields they may edit on their request, or clears one with `null`; the API checks everything again and answers the
    * values they see after it. 409 `CUSTOM_FIELDS_NOT_EDITABLE` while the request is solved, closed or discarded.
    */
-  changeMyTicketCustomFields(ticketId: string, values: Readonly<Record<string, string | number | boolean | null>>): Promise<TicketCustomFields> {
-    return this.call(() => this.client.myTicketsChangeCustomFields(ticketId, { values: { ...values } }));
+  changeMyTicketCustomFields(ticketId: string, values: Readonly<Record<string, CustomFieldInputValue | null>>): Promise<TicketCustomFields> {
+    return this.call(() => this.client.myTicketsChangeCustomFields(ticketId, { values: requestValuesOf(values) }));
   }
 
   /** Adds the customer's message. `ticketId` of the answer is the ticket that received it: a follow-up when the ticket was closed (ADR-0035). */

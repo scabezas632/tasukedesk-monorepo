@@ -72,3 +72,29 @@ describe('the system context of a ticket', () => {
     }
   });
 });
+
+// ADR-0118 §8, §10: the product's context values, read-only, each with how it arrived.
+describe('the product context of a ticket', () => {
+  const values = [
+    { fieldId: 'c1', key: 'plan', label: 'Plan', text: 'Pro', trust: 'TOKEN' as const },
+    { fieldId: 'c2', key: 'appVersion', label: 'Versión de la app', text: '4.2.1', trust: 'PAGE' as const },
+  ];
+
+  it('shows each value by its field with «Firmado por el producto» or «Informado por la página», with no way to edit it', () => {
+    const wrapper = mount(TicketSystemContext, { props: { context: full, productValues: values } });
+    const items = wrapper.findAll('[data-part="product-context-value"]');
+    expect(items.map((item) => item.attributes('data-key'))).toEqual(['plan', 'appVersion']);
+    expect(items[0]!.text()).toContain('Pro');
+    expect(items[0]!.get('[data-part="context-trust"]').text()).toBe(copy.trust.TOKEN);
+    expect(items[1]!.get('[data-part="context-trust"]').text()).toBe(copy.trust.PAGE);
+    expect(wrapper.find('input, select, button').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows the section for product values alone, on a ticket without system context', () => {
+    const wrapper = mount(TicketSystemContext, { props: { context: null, productValues: values } });
+    expect(wrapper.get('h3').text()).toBe(copy.title);
+    expect(wrapper.find('[data-part="source-page"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});

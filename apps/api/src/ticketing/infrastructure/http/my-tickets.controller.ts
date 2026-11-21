@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { changeTicketCustomFieldsRequestSchema, customerTicketListSchema, listMyTicketsQuerySchema, ticketCustomFieldsSchema } from '@tasuke/contracts';
 import type { ChangeTicketCustomFieldsRequest, TicketCustomFields } from '@tasuke/contracts';
 import type { CustomerTicketList, ListMyTicketsQuery as WireListMyTicketsQuery } from '@tasuke/contracts';
-import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
+import { ContactAuthGuard, CurrentContact, CurrentCustomerTokenData } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
+import type { CustomerTokenData } from '../../../contacts/application/ports/customer-token.verifier.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
@@ -12,6 +13,7 @@ import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { ListMyTickets } from '../../application/list-my-tickets.js';
 import { ChangeMyTicketCustomFields } from '../../application/change-ticket-custom-fields.js';
 import { CUSTOM_FIELDS_422 } from './custom-fields-openapi.js';
+import { customerCustomFieldValuesToWire } from './custom-field-values-wire.js';
 
 /** The id of a ticket in a path: any text up to a bound; what is not a ticket's id is "not found". */
 const ticketPath = z.object({ id: z.string().min(1).max(100) });
@@ -42,9 +44,10 @@ export class MyTicketsController {
   @ApiOk(ticketCustomFieldsSchema)
   @ApiProblems(401, 403, 404, 409, 500, 503) // 403: ORIGIN_NOT_ALLOWED, a page of another product's origin (ADR-0044)
   @ApiResponse(CUSTOM_FIELDS_422)
-  async changeCustomFields(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: changeTicketCustomFieldsRequestSchema }) body: ChangeTicketCustomFieldsRequest, @CurrentContact() actor: ContactActor): Promise<TicketCustomFields> {
-    const { customFields } = orProblem(await this.changeMyTicketCustomFields.execute({ actor, ticketId: path.id, values: body.values }));
-    return { customFields: customFields.map((v) => ({ ...v })) };
+  async changeCustomFields(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: changeTicketCustomFieldsRequestSchema }) body: ChangeTicketCustomFieldsRequest, @CurrentContact() actor: ContactActor, @CurrentCustomerTokenData() token: CustomerTokenData): Promise<TicketCustomFields> {
+    // ADR-0118 §7: a HOST value is checked against the options of the token of this request.
+    const { customFields } = orProblem(await this.changeMyTicketCustomFields.execute({ actor, ticketId: path.id, values: body.values, hostOptions: token.fieldOptions }));
+    return { customFields: customerCustomFieldValuesToWire(customFields) };
   }
 
   /**

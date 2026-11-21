@@ -14,11 +14,13 @@ const option = z.strictObject({ value: z.string().regex(/^[A-Za-z0-9_-]{1,60}$/)
 const options = z.array(option).max(100);
 const condition = z.strictObject({ fieldId: id, values: z.array(z.string().min(1).max(60)).min(1).max(100), raiseTo: z.enum(['OPTIONAL', 'REQUIRED']) });
 
-/** `POST /api/products/:productId/custom-fields`. Phase 2 sends `MANUAL` fields only, and the API refuses any other `fill`. */
+/** `POST /api/products/:productId/custom-fields`: `fill`, `source` and `trust` (§2, §7, §8) are shaped here; which combinations hold is the API's (422 naming the member). */
 export const addCustomFieldBody = z.strictObject({
   key,
-  type: z.enum(['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT']),
-  fill: z.literal('MANUAL').optional(),
+  type: z.enum(['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT']),
+  fill: z.enum(['MANUAL', 'SUGGESTED', 'CONTEXT']).optional(),
+  source: z.enum(['STATIC', 'HOST']).optional(),
+  trust: z.enum(['PAGE', 'TOKEN']).optional(),
   label,
   help: help.optional(),
   options: options.optional(),
@@ -28,7 +30,7 @@ export const addCustomFieldBody = z.strictObject({
   condition: condition.nullable().optional(),
 });
 
-/** `PUT /api/products/:productId/custom-fields/:fieldId`: the whole editable part; `key`, `type` and `fill` never change. */
+/** `PUT /api/products/:productId/custom-fields/:fieldId`: the whole editable part; `key`, `type`, `fill`, `source` and `trust` never change. */
 export const changeCustomFieldBody = z.strictObject({
   label,
   help,
@@ -48,9 +50,15 @@ export const topicFieldRuleBody = z.strictObject({ rule });
 export const customFieldParams = z.object({ productId: id, fieldId: id });
 export const topicFieldRuleParams = z.object({ productId: id, topicId: id, fieldId: id });
 
-/** `PUT /api/tickets/:id/custom-fields` (ADR-0118 §10): values by key, `null` clears one; at most the 20 active fields of the product. */
+const labelled = z.strictObject({ value: z.string().max(1000), label: z.string().max(1000) });
+
+/**
+ * `PUT /api/tickets/:id/custom-fields` (ADR-0118 §7, §10, Q8): values by key, `null` clears one, a list of site options takes `{ value, label }` (the agent types both),
+ * a multiple selection a list of option values or, of site options, of `{ value, label }` (up to 200); at most the 20 active fields of the product. The limits per key
+ * are the API's.
+ */
 export const ticketCustomFieldsBody = z.strictObject({
   values: z
-    .record(key, z.union([z.string().max(1000), z.number(), z.boolean()]).nullable())
+    .record(key, z.union([z.string().max(1000), z.number(), z.boolean(), labelled, z.array(z.string().max(1000)).max(200), z.array(labelled).max(200)]).nullable())
     .refine((values) => Object.keys(values).length <= 20, { message: 'too_many_custom_fields' }),
 });

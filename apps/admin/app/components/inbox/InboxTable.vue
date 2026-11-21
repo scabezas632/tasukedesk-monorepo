@@ -14,6 +14,7 @@ import type { TicketSelection } from '../../utils/ticket-selection';
 import UiSortHeader from '../ui/UiSortHeader.vue';
 import QueueTable from '../queue/QueueTable.vue';
 import TicketRow from './TicketRow.vue';
+import type { CustomField } from '@tasuke/sdk';
 
 /**
  * The inbox as a white table on the canvas (`QueueTable`): one dense line per ticket, the priority tape first. Whoever shows it
@@ -53,6 +54,8 @@ const props = withDefaults(
     loading?: boolean;
     /** ADR-0102 §5: the agent's inbox density. Compact rows are 36 px with the number and the subject only, from 48rem up; a phone keeps its block. */
     density?: 'comfortable' | 'compact';
+    /** ADR-0118 §10: the custom fields chosen as columns, in order: a column each after the client, its cells the rows' values (`customFields` of each item). */
+    fieldColumns?: readonly CustomField[];
   }>(),
   {
     lookups: undefined,
@@ -69,6 +72,7 @@ const props = withDefaults(
     announcement: undefined,
     loading: false,
     density: 'comfortable',
+    fieldColumns: () => [],
   },
 );
 defineEmits<{ 'toggle-priority-sort': [] }>();
@@ -211,6 +215,15 @@ function onAllTargetClick(event: MouseEvent): void {
           {{ t('inbox.table.client') }}
         </th>
         <th
+          v-for="field in fieldColumns"
+          :key="field.id"
+          class="col-field"
+          scope="col"
+          role="columnheader"
+        >
+          {{ field.label }}
+        </th>
+        <th
           class="col-seal"
           scope="col"
           role="columnheader"
@@ -281,6 +294,14 @@ function onAllTargetClick(event: MouseEvent): void {
             <span class="placeholder-bar" />
           </td>
           <td
+            v-for="field in fieldColumns"
+            :key="field.id"
+            class="row__field"
+            role="cell"
+          >
+            <span class="placeholder-bar" />
+          </td>
+          <td
             class="row__seal"
             role="cell"
           >
@@ -319,6 +340,7 @@ function onAllTargetClick(event: MouseEvent): void {
         :hide-company="hideCompany"
         :hide-client="hideClient"
         :product-name="productName(item.productId)"
+        :field-columns="fieldColumns"
         :status-fallback="statusFallback"
         :to="ticketLink(item)"
         :menu="menu"
@@ -389,6 +411,10 @@ function onAllTargetClick(event: MouseEvent): void {
 
 .col-product {
   width: 9rem;
+}
+
+.col-field {
+  width: 9rem; /* ADR-0118 §10: a custom field's value, cut with an ellipsis */
 }
 
 .col-assignee {
@@ -581,7 +607,9 @@ function onAllTargetClick(event: MouseEvent): void {
 /* The product gives way before the client: on the page of a company or a contact most rows share it. */
 @container queue (max-width: 48rem) {
   .col-product,
-  .inbox :deep(.row__product) {
+  .inbox :deep(.row__product),
+  .col-field,
+  .inbox :deep(.row__field) {
     display: none;
   }
 }

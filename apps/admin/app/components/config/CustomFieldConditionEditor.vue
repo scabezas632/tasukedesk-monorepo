@@ -75,7 +75,7 @@ function setRaise(raiseTo: string): void {
           data-part="condition-values"
         >
           <legend class="condition__legend">
-            {{ t('config.formFields.condition.values', { field: controller?.label ?? '' }) }}
+            {{ t(controller?.type === 'MULTI_SELECT' ? 'config.formFields.condition.valuesContains' : 'config.formFields.condition.values', { field: controller?.label ?? '' }) }}
           </legend>
           <UiCheckbox
             v-for="choice in choices"

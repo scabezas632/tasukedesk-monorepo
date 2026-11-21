@@ -2,6 +2,8 @@ import type { StatusCategory } from '../../../shared/kernel/status-category.js';
 import type { ImportedSource } from '../../domain/ticket.js';
 import type { DiscardReason, ImportSystem, TicketOriginKind, TicketPriority, TicketSource } from '../../domain/ticket-vocabulary.js';
 import type { TicketSlaSnapshot } from '../../domain/ticket-sla.js';
+import type { CustomFieldFilter } from '../../domain/ticket-custom-field-filter.js';
+import type { TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
 import type { TicketCursor, TicketSort } from '../ticket-cursor.js';
 
 /**
@@ -75,6 +77,13 @@ export interface TicketListCriteria {
   readonly companyTagIds?: readonly string[];
   /** The tickets of this customer: the history of a customer. */
   readonly contactId?: string;
+  /**
+   * ADR-0118 §10, Q9: the tickets whose custom field values match EVERY one of these, each a field of the product asked for (the use case checked the operator against
+   * the field's type): an equal value, a MULTI_SELECT holding any of the options, a NUMBER or DATE within a range. Filters, never orders.
+   */
+  readonly customFields?: readonly CustomFieldFilter[];
+  /** ADR-0118 §10: the fields whose values each row carries, by id, for the columns of the inbox; without it a row carries none. Never a filter. */
+  readonly customFieldColumns?: readonly string[];
   /** The exact number people use (`IBU-1042`): at most one ticket, if the scope lets it through. */
   readonly number?: string;
   /** ADR-0078 §5: the imported ticket of this help desk whose namespaced key (`zendesk:12345`, `importedExternalId`) is this one: at most one, if the scope lets it through. */
@@ -134,6 +143,8 @@ export interface TicketListRow extends Partial<ImportedSource> {
   readonly tagIds: readonly string[];
   /** ADR-0091 §4: the tags of the ticket's company in its product, by id, apart from the ticket's own (the read field, which follows the company a moment late). */
   readonly companyTagIds: readonly string[];
+  /** ADR-0118 §10: the ticket's values of the fields asked as columns (`customFieldColumns`), in the ticket's order; absent when no column was asked. */
+  readonly customFields?: readonly TicketCustomFieldValue[];
 }
 
 /**

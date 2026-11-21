@@ -2,12 +2,18 @@ import { z } from 'zod';
 
 const id = z.uuid();
 
-/** ADR-0118 §2: the types of a custom field (`MULTI_SELECT` is phase 3). Kept equal to the API's `CUSTOM_FIELD_TYPES` by a test there. */
-export const customFieldTypeSchema = z.enum(['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT']);
+/** ADR-0118 §2: the types of a custom field. Kept equal to the API's `CUSTOM_FIELD_TYPES` by a test there. A `MULTI_SELECT` holds several options (Q8). */
+export const customFieldTypeSchema = z.enum(['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT']);
 export type CustomFieldType = z.infer<typeof customFieldTypeSchema>;
-/** ADR-0118 §2: who knows the value. Every mode is readable; phase 2 accepts only `MANUAL` when a field is added. */
+/** ADR-0118 §2: who knows the value: the customer (`MANUAL`), the customer confirming the product's value (`SUGGESTED`) or the product alone (`CONTEXT`). */
 export const customFieldFillSchema = z.enum(['MANUAL', 'SUGGESTED', 'CONTEXT']);
 export type CustomFieldFill = z.infer<typeof customFieldFillSchema>;
+/** ADR-0118 §7: where a SELECT's options come from: the catalog (`STATIC`) or the customer's token (`HOST`). Every other field is `STATIC`. */
+export const customFieldSourceSchema = z.enum(['STATIC', 'HOST']);
+export type CustomFieldSource = z.infer<typeof customFieldSourceSchema>;
+/** ADR-0118 §8: how a `CONTEXT` value arrives: unsigned from the page (`PAGE`) or signed in the customer's token (`TOKEN`). */
+export const customFieldTrustSchema = z.enum(['PAGE', 'TOKEN']);
+export type CustomFieldTrust = z.infer<typeof customFieldTrustSchema>;
 /** ADR-0118 §4: ordered `HIDDEN` < `OPTIONAL` < `REQUIRED`. */
 export const customFieldRuleSchema = z.enum(['HIDDEN', 'OPTIONAL', 'REQUIRED']);
 export type CustomFieldRule = z.infer<typeof customFieldRuleSchema>;
@@ -23,7 +29,7 @@ const optionValue = z.string().regex(/^[A-Za-z0-9_-]{1,60}$/);
 export const customFieldOptionSchema = z.object({ value: optionValue, label }).meta({ id: 'CustomFieldOption' });
 export type CustomFieldOption = z.infer<typeof customFieldOptionSchema>;
 
-/** ADR-0118 §5: "if the controller (a SELECT's option values, or "true"/"false" for a CHECKBOX) holds one of `values`, this field rises to `raiseTo`". */
+/** ADR-0118 §5: "if the controller (a STATIC SELECT's or MULTI_SELECT's option values, or "true"/"false" for a CHECKBOX) holds one of `values` (a MULTI_SELECT: contains one, Q8), this field rises to `raiseTo`". */
 export const customFieldConditionSchema = z
   .object({ fieldId: id, values: z.array(z.string().min(1).max(60)).min(1).max(MAX_CUSTOM_FIELD_OPTIONS), raiseTo: z.enum(['OPTIONAL', 'REQUIRED']) })
   .meta({ id: 'CustomFieldCondition' });
@@ -38,6 +44,9 @@ export const customFieldSchema = z
     help: z.string().nullable(),
     type: customFieldTypeSchema,
     fill: customFieldFillSchema,
+    source: customFieldSourceSchema,
+    /** Exactly for a `CONTEXT` field; `null` for every other. */
+    trust: customFieldTrustSchema.nullable(),
     options: z.array(z.object({ value: z.string(), label: z.string() })),
     defaultRule: customFieldRuleSchema,
     visibleToCustomer: z.boolean(),
@@ -73,11 +82,15 @@ const editable = {
 };
 
 /**
- * `POST /v1/products/:productId/custom-fields` (ADR-0118 §2): a PRODUCT_ADMIN adds a field. `key`, `type` and `fill` never change afterwards. STRICT. Phase 2 accepts
- * `fill: MANUAL` only (the default); the domain refuses the others with 422 `INVALID_CUSTOM_FIELD_DATA` (`field: fill`). Omitted flags take the ADR's defaults: rule
- * `OPTIONAL`, visible to the customer, not shared with integrations.
+ * `POST /v1/products/:productId/custom-fields` (ADR-0118 §2): a PRODUCT_ADMIN adds a field. `key`, `type`, `fill`, `source` and `trust` never change afterwards. STRICT.
+ * `fill` defaults to `MANUAL` and `source` to `STATIC`; `HOST` is for a SELECT or MULTI_SELECT that is not `CONTEXT` and has no static options (§7). A `CONTEXT` field (§8) is a TEXT, a
+ * NUMBER or a static SELECT, requires `trust`, is never visible to the customer and takes no condition and no topic rule; any other field takes no `trust`. The domain
+ * refuses a combination that breaks these (a `MULTI_SELECT` is STATIC or HOST, MANUAL or SUGGESTED, never CONTEXT) with 422 `INVALID_CUSTOM_FIELD_DATA` naming the member (`fill`, `source`, `trust`,
+ * `type`, `options`, `visibleToCustomer`, `defaultRule`, `condition`). Omitted flags take the ADR's defaults: rule `OPTIONAL`, visible to the customer (not for
+ * `CONTEXT`), not shared with integrations.
  */
-export const addCustomFieldRequestSchema = z.strictObject({ key, type: customFieldTypeSchema, fill: customFieldFillSchema.optional(), ...editable }).meta({ id: 'AddCustomFieldRequest' });
+export const addCustomFieldRequestSchema = z
+  .strictObject({ key, type: customFieldTypeSchema, fill: customFieldFillSchema.optional(), source: customFieldSourceSchema.optional(), trust: customFieldTrustSchema.optional(), ...editable }).meta({ id: 'AddCustomFieldRequest' });
 export type AddCustomFieldRequest = z.infer<typeof addCustomFieldRequestSchema>;
 
 export const customFieldCreatedSchema = z.object({ id }).meta({ id: 'CustomFieldCreated' });
@@ -85,7 +98,7 @@ export type CustomFieldCreated = z.infer<typeof customFieldCreatedSchema>;
 
 /**
  * `PUT /v1/products/:productId/custom-fields/:fieldId` (ADR-0118 §2): replaces the editable part of an active field. Every member is required (a PUT is the whole state),
- * and `key`, `type` and `fill` are not members: they never change. STRICT.
+ * and `key`, `type`, `fill`, `source` and `trust` are not members: they never change. STRICT.
  */
 export const changeCustomFieldRequestSchema = z
   .strictObject({
@@ -108,7 +121,10 @@ export type ReorderCustomFieldsRequest = z.infer<typeof reorderCustomFieldsReque
 export const setTopicFieldRuleRequestSchema = z.strictObject({ rule: customFieldRuleSchema }).meta({ id: 'SetTopicFieldRuleRequest' });
 export type SetTopicFieldRuleRequest = z.infer<typeof setTopicFieldRuleRequestSchema>;
 
-/** One field as the customer's form reads it (ADR-0118 §10): what the widget shows and evaluates, never whether it is shared with integrations. */
+/**
+ * One field as the customer's form reads it (ADR-0118 §7, §10): what the widget shows and evaluates, never whether it is shared with integrations. A `SUGGESTED` field
+ * is shown like a `MANUAL` one (the page may preload it); a `HOST` SELECT carries the options the customer's token signed for its key (never a CONTEXT field).
+ */
 export const customerFormFieldSchema = z
   .object({
     id,
@@ -116,6 +132,8 @@ export const customerFormFieldSchema = z
     label: z.string(),
     help: z.string().nullable(),
     type: customFieldTypeSchema,
+    fill: z.enum(['MANUAL', 'SUGGESTED']),
+    source: customFieldSourceSchema,
     options: z.array(z.object({ value: z.string(), label: z.string() })),
     defaultRule: customFieldRuleSchema,
     visibleToCustomer: z.boolean(),
@@ -138,8 +156,9 @@ export const customerFormQuerySchema = z.strictObject({ aliasId: z.string().min(
 export type CustomerFormQuery = z.infer<typeof customerFormQuerySchema>;
 
 /**
- * `GET /v1/me/form` (ADR-0118 §4-§5, §10): what the widget needs to evaluate the form of a new ticket locally: the ACTIVE MANUAL fields of the product of the customer's
- * token (for a group, of the alias's product, with only the topics under the alias) in form order, and every ACTIVE topic with where it hangs and the rules it fixes (rules for archived fields never appear). The widget resolves the rule of each
+ * `GET /v1/me/form` (ADR-0118 §4-§5, §7, §10): what the widget needs to evaluate the form of a new ticket locally: the ACTIVE MANUAL and SUGGESTED fields of the product
+ * of the customer's token (for a group, of the alias's product, with only the topics under the alias) in form order, a `HOST` SELECT with the options the token of this
+ * request signed for its key (flat keys, also for a group) and left out when it signed none; never a `CONTEXT` field; and every ACTIVE topic with where it hangs and the rules it fixes (rules for archived fields never appear). The widget resolves the rule of each
  * field as the API does: nearest topic rule, else `defaultRule`; a condition only raises and needs a visible controller.
  */
 export const customerFormSchema = z.object({ fields: z.array(customerFormFieldSchema), topics: z.array(customerFormTopicSchema) }).meta({ id: 'CustomerForm' });

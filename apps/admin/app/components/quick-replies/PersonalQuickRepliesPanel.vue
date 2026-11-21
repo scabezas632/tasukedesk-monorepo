@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import ConfigPage from '../config/ConfigPage.vue';
 import QuickReplies from './QuickReplies.vue';
 import { useQuickReplies } from '../../composables/useQuickReplies';
+import { useTicketFieldCatalog } from '../../composables/useTicketFieldCatalog';
 import { memberOfProduct } from '../../utils/navigation';
 import { problemCode } from '../../utils/problem';
 import { memberScreenState } from '../../utils/quick-replies';
@@ -16,6 +17,8 @@ const { t } = useI18n();
  * so there is no history, and they are archived or deleted directly. Every member of the product has this scope.
  */
 const { productId, productName, directory, state: baseState, code: baseCode, retry } = useConfigScreen();
+// ADR-0118 §13: the product's custom fields, for the help of `{{ticket.fields.<key>}}` in the editor; none while (or if) the catalog cannot be read.
+const fieldCatalog = useTicketFieldCatalog(productId);
 const { ready, error: directoryError } = useDirectory();
 const { agent } = useWorkspace();
 const screen = computed(() =>
@@ -61,6 +64,7 @@ const retryAll = async (): Promise<void> => {
       :history="false"
       :agents="directory.agents"
       :actions="replies.actions"
+      :custom-fields="fieldCatalog?.fields"
     />
   </ConfigPage>
 </template>

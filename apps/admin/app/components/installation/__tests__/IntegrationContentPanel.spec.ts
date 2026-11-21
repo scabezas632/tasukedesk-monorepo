@@ -18,6 +18,8 @@ describe('the message content in integrations', () => {
     expect(wrapper.text()).toContain('Mostrar el contenido de los mensajes en las integraciones');
     expect(wrapper.text()).toContain('la pregunta y la respuesta de cada pedido de información');
     expect(wrapper.text()).toContain('se listan por nombre');
+    // ADR-0118 §12: a shared custom field of type text also waits for this setting.
+    expect(wrapper.text()).toContain('Un campo de texto aparece solo con esta opción encendida');
 
     await box.setValue(true);
 

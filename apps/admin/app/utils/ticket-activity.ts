@@ -184,10 +184,11 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
       // ADR-0118 §3: each field by its label (its key when the catalog does not know it), with the value before and after: an option by the label saved with it,
       // a checkbox as yes or no, a side without a value as empty.
       const name = (change: (typeof entry.changes)[number]): string => context.customFieldLabel?.(change.fieldId) ?? change.key;
-      const side = (value: { readonly value: string | number | boolean; readonly label?: string } | null): string => {
+      const side = (value: { readonly value: string | number | boolean | readonly string[]; readonly label?: string | readonly string[] } | null): string => {
         if (value === null) return t(`${PREFIX}.customField.empty`);
-        if (value.label !== undefined) return value.label;
-        return typeof value.value === 'boolean' ? t(`${PREFIX}.customField.${value.value ? 'yes' : 'no'}`) : String(value.value);
+        if (value.label !== undefined) return typeof value.label === 'string' ? value.label : value.label.join(', ');
+        if (typeof value.value === 'boolean') return t(`${PREFIX}.customField.${value.value ? 'yes' : 'no'}`);
+        return typeof value.value === 'object' ? value.value.join(', ') : String(value.value);
       };
       const changes = entry.changes.map((change) => t(`${PREFIX}.customField.change`, { field: name(change), from: side(change.from), to: side(change.to) })).join('; ');
       return said(entry.type, { changes }, { fields: entry.changes.map(name).join(', ') });

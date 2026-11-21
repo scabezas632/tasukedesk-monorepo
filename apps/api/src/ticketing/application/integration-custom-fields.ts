@@ -1,0 +1,31 @@
+import type { CustomerLanguage } from '../../shared/kernel/reply-settings.js';
+import { customFieldTextsOf } from '../domain/ticket-custom-fields.js';
+import type { CustomFieldCatalogField, CustomFieldDefinitionType, TicketCustomFieldValue } from '../domain/ticket-custom-fields.js';
+
+/** ADR-0118 §12: one value an integration may show, by its field's label and the text a template would show of it, with its field's type. */
+export interface IntegrationCustomField {
+  readonly fieldId: string;
+  readonly key: string;
+  readonly label: string;
+  readonly text: string;
+  /** A `TEXT` is what a person wrote (ADR-0070): whoever posts it also asks whether the organization shows message content. */
+  readonly type: CustomFieldDefinitionType;
+}
+
+/**
+ * ADR-0118 §12, Q11: the values an integration may show, in catalog order: those of a field with `sharedWithIntegrations` now, never one the page reported (a
+ * CONTEXT field with trust PAGE decides and shows nothing, §8: by the catalog and by the value alike). The system context is not a custom field, so it never
+ * comes here. A value of a field the catalog no longer has is left out. Where it may go (internal channels, the content setting for a TEXT) is the caller's.
+ * Values are never logged (golden rule 7).
+ */
+export function integrationCustomFieldsOf(catalog: readonly CustomFieldCatalogField[], values: readonly TicketCustomFieldValue[], language: CustomerLanguage): IntegrationCustomField[] {
+  const shared = catalog.filter((field) => field.sharedWithIntegrations === true && (field.fill !== 'CONTEXT' || field.trust === 'TOKEN'));
+  const ids = new Set(shared.map((field) => field.fieldId));
+  const kept = values.filter((v) => ids.has(v.fieldId) && v.trust !== 'PAGE');
+  const texts = customFieldTextsOf(kept, () => true, language);
+  return shared.flatMap((field): IntegrationCustomField[] => {
+    const value = kept.find((v) => v.fieldId === field.fieldId);
+    const text = value === undefined ? undefined : texts[value.key];
+    return value === undefined || text === undefined ? [] : [{ fieldId: field.fieldId, key: field.key, label: field.label ?? field.key, text, type: value.type ?? field.type }];
+  });
+}

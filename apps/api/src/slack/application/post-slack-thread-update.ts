@@ -4,7 +4,7 @@ import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import { slackChannelKeyOf, slackChannelTargetOf } from '../domain/slack-channel-binding.js';
 import type { SlackChannelBinding } from '../domain/slack-channel-binding.js';
 import type { SlackChannelBindings } from './ports/slack-channels.js';
-import type { ChannelAudiences, ChannelPace, EscalationStep, EscalationStepContent, IntegrationContent, SlackAudience, SlackBlock, SlackNoteEchoes, SlackPoster, SlackPostOutcome, SlackThreads, ThreadActions, TicketDigest, TicketDigests, ThreadComposer, ThreadParentView, ThreadReplyView } from './ports/slack-threads.js';
+import type { ChannelAudiences, ChannelPace, EscalationStep, EscalationStepContent, IntegrationContent, SlackAudience, SlackBlock, SlackNoteEchoes, SlackPoster, SlackPostOutcome, SlackThreads, ThreadActions, TicketDigest, TicketDigests, TicketSharedFields, ThreadComposer, ThreadParentField, ThreadParentView, ThreadReplyView } from './ports/slack-threads.js';
 
 /** ADR-0056 §4: the steps after which the escalation is still open, so the help desk can still act on it from the ticket's thread. */
 const OPEN_STEPS: ReadonlySet<EscalationStep> = new Set<EscalationStep>(['OPENED', 'TAKEN', 'ASSIGNED', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RELEASED']);
@@ -67,6 +67,8 @@ export interface PostSlackThreadUpdateDeps {
   /** Whether the installation has a Slack app connected (ADR-0037: without one nothing is posted). */
   readonly connected: () => boolean;
   readonly tickets: TicketDigests;
+  /** ADR-0118 §12: the ticket's shared custom field values, read when a parent is composed for an internal channel. */
+  readonly fields: TicketSharedFields;
   readonly bindings: SlackChannelBindings;
   readonly threads: SlackThreads;
   readonly poster: SlackPoster;
@@ -260,7 +262,7 @@ export class PostSlackThreadUpdate {
       if (claim.uncertainSince === undefined) await this.deps.threads.abandon(ticket.id, channelId, claimant);
       return { ok: false, outcome: { kind: 'WAIT', until: wait } };
     }
-    const view = this.parentView(ticket, audience, actionsOf(binding, ticket));
+    const view = await this.parentView(ticket, audience, actionsOf(binding, ticket));
     const blocks = this.deps.composer.parentBlocks(view);
     const outcome = await this.deps.poster.post({ ticketId: ticket.id, channelId, threadTs: undefined, text: this.deps.composer.parent(view), ...(blocks === undefined ? {} : { blocks }) });
     if (outcome.kind === 'POSTED') return this.record(ticket.id, channelId, claimant, outcome.ts);
@@ -284,10 +286,30 @@ export class PostSlackThreadUpdate {
     return { kind: 'WAIT', until: new Date(now.getTime() + BUSY_WAIT_MS) };
   }
 
-  private parentView(ticket: TicketDigest, audience: SlackAudience, actions: ThreadActions | undefined): ThreadParentView {
+  private async parentView(ticket: TicketDigest, audience: SlackAudience, actions: ThreadActions | undefined): Promise<ThreadParentView> {
     const common = { ticketId: ticket.id, number: ticket.number, inTriage: ticket.productId === null, statusCategory: ticket.statusCategory };
     if (audience === 'EXTERNAL') return { audience, ...common };
-    return { audience, ...common, subject: ticket.subject, contactName: ticket.contactName, companyName: ticket.companyName, ...(actions === undefined ? {} : { actions }) };
+    const fields = await this.sharedFieldsOf(ticket);
+    return {
+      audience,
+      ...common,
+      subject: ticket.subject,
+      contactName: ticket.contactName,
+      companyName: ticket.companyName,
+      ...(actions === undefined ? {} : { actions }),
+      ...(fields.length === 0 ? {} : { fields }),
+    };
+  }
+
+  /**
+   * ADR-0118 §12, Q11: the shared custom field values an internal parent lists (the ticket's thread and the escalation's in a team channel alike): every type,
+   * but a TEXT only while the organization shows message content (read now, ADR-0070 §4, and only when there is one). None in triage: no product, no catalog.
+   */
+  private async sharedFieldsOf(ticket: TicketDigest): Promise<readonly ThreadParentField[]> {
+    if (ticket.productId === null) return [];
+    const shared = await this.deps.fields.sharedFieldsOf(ticket.id);
+    const showText = shared.some((field) => field.writtenByPerson) && (await this.deps.content.isOn());
+    return shared.filter((field) => showText || !field.writtenByPerson).map((field) => ({ label: field.label, text: field.text }));
   }
 
   /** The reply an update makes in a channel of that audience; `undefined` when the audience must not see it at all. */

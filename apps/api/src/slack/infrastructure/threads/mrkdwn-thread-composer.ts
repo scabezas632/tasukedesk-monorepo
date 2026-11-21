@@ -1,5 +1,5 @@
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
-import type { EscalationStepContent, MirroredFiles, SlackBlock, ThreadActions, ThreadComposer, ThreadParentView, ThreadReplyView } from '../../application/ports/slack-threads.js';
+import type { EscalationStepContent, MirroredFiles, SlackBlock, ThreadActions, ThreadComposer, ThreadParentField, ThreadParentView, ThreadReplyView } from '../../application/ports/slack-threads.js';
 import { actionValueOf, SlackAction } from '../inbound/slack-actions.js';
 import type { SlackLocale } from '../slack.config.js';
 
@@ -30,6 +30,7 @@ const COPY = {
     cut: '_(continúa en Tasuke Desk)_',
     files: '_Adjuntos:_',
     moreFiles: (count: number) => `_y ${count} más_`,
+    moreFields: (count: number) => `_y ${count} ${count === 1 ? 'campo más' : 'campos más'} en Tasuke Desk_`,
     stepReason: '*Motivo*',
     stepSummary: '*Resumen*',
     stepRedirectReason: '*Motivo de la redirección*',
@@ -82,6 +83,7 @@ const COPY = {
     cut: '_(continues in Tasuke Desk)_',
     files: '_Attachments:_',
     moreFiles: (count: number) => `_and ${count} more_`,
+    moreFields: (count: number) => `_and ${count} more ${count === 1 ? 'field' : 'fields'} in Tasuke Desk_`,
     stepReason: '*Reason*',
     stepSummary: '*Summary*',
     stepRedirectReason: '*Reason for the redirection*',
@@ -127,6 +129,13 @@ const ESCALATION_BUTTONS = [SlackAction.TAKE_ESCALATION, SlackAction.REQUEST_INF
 export const MAX_SECTION_CHARACTERS = 3_000;
 const MAX_SUBJECT_CHARACTERS = 1_200;
 const MAX_NAME_CHARACTERS = 300;
+/**
+ * ADR-0118 §12: the shared custom field values of a parent share what the subject, the contact and the company leave of a section: each line cuts its label and
+ * its text, and the lines stop (saying how many were left out) before the list passes `MAX_FIELDS_CHARACTERS`.
+ */
+const MAX_FIELDS_CHARACTERS = 800;
+const MAX_FIELD_LABEL_CHARACTERS = 80;
+const MAX_FIELD_TEXT_CHARACTERS = 200;
 /** ADR-0070 §2: the files of a mirrored message are listed by name, each cut to this length, at most `MAX_LISTED_FILES` of them. */
 const MAX_FILE_NAME_CHARACTERS = 100;
 const MAX_LISTED_FILES = 10;
@@ -183,6 +192,7 @@ export class MrkdwnThreadComposer implements ThreadComposer {
       lines.push(`${this.copy.customer}: ${escapedCut(view.contactName, MAX_NAME_CHARACTERS)}${company}`);
     }
     lines.push(`${this.copy.status}: ${view.inTriage || view.statusCategory === null ? this.copy.triage : this.category(view.statusCategory)}`);
+    if (view.audience === 'INTERNAL' && view.fields !== undefined) lines.push(...this.fieldLines(view.fields));
     const link = this.linkTo(view.ticketId, view.inTriage);
     if (link !== undefined) lines.push(link);
     return lines.join('\n');
@@ -258,6 +268,23 @@ export class MrkdwnThreadComposer implements ThreadComposer {
     const name = view.authorName === undefined || view.authorName === null ? null : escapeMrkdwn(view.authorName);
     const heading = view.kind === 'CUSTOMER_MESSAGE' ? copy.customerWrote(name) : view.kind === 'INTERNAL_NOTE' ? copy.note(name) : copy.replySent(name);
     return this.quoted(heading, view.body, view.files === undefined ? (view.attachments ?? 0) : 0) + (view.files === undefined ? '' : `\n${this.files(view.files)}`);
+  }
+
+  /** ADR-0118 §12: one line per value, `• label: text`, escaped, cut and on one line; past the list's budget, how many more there are. */
+  private fieldLines(fields: readonly ThreadParentField[]): string[] {
+    const oneLine = (text: string): string => text.replaceAll(/[\r\n]+/g, ' ');
+    const lines: string[] = [];
+    let used = 0;
+    for (const [index, field] of fields.entries()) {
+      const line = `• ${escapedCut(oneLine(field.label), MAX_FIELD_LABEL_CHARACTERS)}: ${escapedCut(oneLine(field.text), MAX_FIELD_TEXT_CHARACTERS)}`;
+      if (used + line.length + 1 > MAX_FIELDS_CHARACTERS) {
+        lines.push(this.copy.moreFields(fields.length - index));
+        break;
+      }
+      lines.push(line);
+      used += line.length + 1;
+    }
+    return lines;
   }
 
   /** ADR-0070 §2: the names of the files, escaped and cut, each linking to the ticket in the panel (never to the file); past ten, how many more. */

@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { problemDetailsSchema } from './problem-details.js';
 import { MAX_MARKDOWN_MESSAGE_BODY, MESSAGE_BODY_FORMATS } from './message-markdown.js';
-import { customFieldTypeSchema, MAX_ACTIVE_CUSTOM_FIELDS } from './custom-fields.js';
-import { bounceCodeSchema, importedExternalNumberSchema, importSystemSchema, ticketCustomFieldScalarSchema } from './ticketing-events.js';
+import { customFieldFillSchema, customFieldTrustSchema, customFieldTypeSchema, MAX_ACTIVE_CUSTOM_FIELDS } from './custom-fields.js';
+import { bounceCodeSchema, importedExternalNumberSchema, importSystemSchema, ticketCustomFieldDataSchema } from './ticketing-events.js';
 
 const id = z.uuid();
 const instant = z.iso.datetime();
@@ -97,19 +97,58 @@ export const systemContextSchema = z
 export type SystemContext = z.infer<typeof systemContextSchema>;
 
 /**
- * ADR-0118 §3, §10: the custom field values a request gives, by the field's `key`: a string (TEXT, DATE as `YYYY-MM-DD`, a SELECT's option value), a number or a
- * boolean, and `null` for "no value" (nothing is stored at opening; an edit clears the field). The API validates each one against the product's catalog and the
- * ticket's topic and answers 422 `CUSTOM_FIELD_NOT_AVAILABLE` or `CUSTOM_FIELD_INVALID` with `customFieldErrors` naming each refused key.
+ * ADR-0118 §7: a HOST SELECT's value as a product's backend (an API key) or an agent gives it: the option's `value` (up to 100 characters) and its `label` (up to 120),
+ * which the ticket keeps as the snapshot; a HOST MULTI_SELECT's is a list of them (Q8). A customer never sends one: their HOST value is a plain option value (or a
+ * list of them) of their token. Bounded loosely here; the API checks
+ * the limits per key (`TOO_LONG`, `EMPTY`).
+ */
+export const labelledCustomFieldValueSchema = z.strictObject({ value: z.string().max(1000), label: z.string().max(1000) }).meta({ id: 'LabelledCustomFieldValue' });
+export type LabelledCustomFieldValue = z.infer<typeof labelledCustomFieldValueSchema>;
+
+/** ADR-0118 §2, Q8: the most items a MULTI_SELECT value takes in a request: the options a token may offer for one HOST field (a STATIC one has at most 100). */
+const MAX_MULTI_SELECT_ITEMS = 200;
+
+/**
+ * ADR-0118 §3, §7, §10: the custom field values a request gives, by the field's `key`: a string (TEXT, DATE as `YYYY-MM-DD`, a SELECT's option value), a number, a
+ * boolean, a `{ value, label }` for a HOST SELECT from a product's backend or an agent, a list of option values for a MULTI_SELECT (Q8) or, for a HOST MULTI_SELECT
+ * from a product's backend or an agent, a list of `{ value, label }`, and `null` for "no value" (nothing is stored at opening; an edit clears the field, a
+ * MULTI_SELECT included: an empty list is refused as `EMPTY`). The API validates each one against the product's catalog and the ticket's topic (a customer's HOST
+ * value against the options of the token of the same request) and answers 422 `CUSTOM_FIELD_NOT_AVAILABLE` or `CUSTOM_FIELD_INVALID` with `customFieldErrors`
+ * naming each refused key.
  */
 export const customFieldValuesRequestSchema = z
-  .record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/), z.union([z.string().max(1000), z.number(), z.boolean()]).nullable())
+  .record(
+    z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/),
+    z
+      .union([
+        z.string().max(1000),
+        z.number(),
+        z.boolean(),
+        labelledCustomFieldValueSchema,
+        z.array(z.string().max(1000)).max(MAX_MULTI_SELECT_ITEMS),
+        z.array(labelledCustomFieldValueSchema).max(MAX_MULTI_SELECT_ITEMS),
+      ])
+      .nullable(),
+  )
   .refine((values) => Object.keys(values).length <= MAX_ACTIVE_CUSTOM_FIELDS, { message: 'too_many_custom_fields' })
   .meta({ id: 'CustomFieldValuesRequest' });
 export type CustomFieldValuesRequest = z.infer<typeof customFieldValuesRequestSchema>;
 
-/** ADR-0118 §3: one value a ticket keeps: its field by id and key, the typed value and, for a SELECT, the label of its option when it was saved. */
+/**
+ * ADR-0118 §3: one value a ticket keeps: its field by id and key, the `type` and `fill` the field had when the value was written (absent `type`: a value written
+ * before phase 3, whose field's type the catalog still knows), the `trust` of a CONTEXT value, the typed value (a MULTI_SELECT's is the list of chosen option
+ * values) and, for a SELECT or MULTI_SELECT, the label snapshot of its option(s) when it was saved.
+ */
 export const ticketCustomFieldValueSchema = z
-  .object({ fieldId: id, key: z.string(), value: ticketCustomFieldScalarSchema, label: z.string().optional() })
+  .object({
+    fieldId: id,
+    key: z.string(),
+    type: customFieldTypeSchema.optional(),
+    fill: customFieldFillSchema,
+    trust: customFieldTrustSchema.optional(),
+    value: ticketCustomFieldDataSchema,
+    label: z.union([z.string(), z.array(z.string())]).optional(),
+  })
   .meta({ id: 'TicketCustomFieldValue' });
 export type TicketCustomFieldValue = z.infer<typeof ticketCustomFieldValueSchema>;
 
@@ -154,6 +193,18 @@ export const customFieldsProblemSchema = problemDetailsSchema
 export type CustomFieldsProblem = z.infer<typeof customFieldsProblemSchema>;
 
 /**
+ * ADR-0118 §8: the product's context of a new ticket, by the key of a `CONTEXT` field: text, a number or a SELECT's option value. Never refused for its content: the
+ * API keeps a value only for an active `CONTEXT` field of its type (TEXT up to 200 characters, NUMBER, a static option), through the channel of the field's `trust` (from
+ * the widget, `PAGE` fields only; `TOKEN` ones come from the customer's token; a product backend with an API key fills both), from the first 20 keys, and DROPS the
+ * rest silently. Only bounded here, as a malformed request (422): up to 100 keys of up to 100 characters, text up to 1000. Agents only; never in a log line or an event.
+ */
+export const ticketContextRequestSchema = z
+  .record(z.string().min(1).max(100), z.union([z.string().max(1000), z.number(), z.boolean()]).nullable())
+  .refine((values) => Object.keys(values).length <= 100, { message: 'too_many_context_keys' })
+  .meta({ id: 'TicketContextRequest' });
+export type TicketContextRequest = z.infer<typeof ticketContextRequestSchema>;
+
+/**
  * `POST /v1/tickets`: a customer through the widget (token of their product + `product-key`) or a product backend with an API key
  * that holds `tickets:create`. STRICT on purpose: the product comes from whoever calls (the key, the token), never from the body,
  * and the status, the owner team, the source and the priority are the system's, so a key that is not declared is refused instead of
@@ -175,6 +226,8 @@ export const openTicketRequestSchema = z
     systemContext: systemContextRequestSchema.optional(),
     /** ADR-0118 §3, §6: the custom field values of the form, by key. The REQUIRED fields of the topic (conditions included) must have one. */
     customFields: customFieldValuesRequestSchema.optional(),
+    /** ADR-0118 §8: the product's context (`CONTEXT` fields), dropped silently where it does not fit; never refuses the ticket for its content. */
+    context: ticketContextRequestSchema.optional(),
   })
   .meta({ id: 'OpenTicketRequest' });
 export type OpenTicketRequest = z.infer<typeof openTicketRequestSchema>;
@@ -755,6 +808,16 @@ const oneOrMany = <T extends z.ZodType>(value: T) =>
 
 const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * ADR-0118 §10, Q9: one clause of the filter by custom field value, `<fieldId>:<op>:<value>`: the field by id, the operator and the value (up to 100 characters, a
+ * colon in it is part of it). `is` for a SELECT (an option value) or a CHECKBOX (`true`, `false`); `includes` for a MULTI_SELECT (repeat the clause, one option
+ * each: any of them); `gte` and `lte` for a NUMBER or a DATE (`YYYY-MM-DD`). The API checks the operator and the value against the field's type in the product.
+ */
+const customFieldFilterClause = z
+  .string()
+  .regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}:(is|includes|gte|lte):.{1,100}$/)
+  .describe('`<fieldId>:<op>:<value>`, op one of is, includes, gte, lte');
+
 /** The values in the order given, each once: two UUID texts that differ only in case are one value. */
 function withoutRepeats(values: readonly unknown[]): unknown[] {
   const seen = new Map<unknown, unknown>();
@@ -842,6 +905,14 @@ export const listTicketsQuerySchema = z.strictObject({
    * Optional: a client that does not send it lists as before.
    */
   syncRole: z.enum(['INTERNAL_REVIEW', 'PENDING_COMMUNICATION', 'REOPEN']).optional(),
+  /**
+   * ADR-0118 §10, Q9: the tickets whose custom field values match EVERY clause (`customFieldFilterClause`), on fields of `productId`, which is then required (422
+   * `CUSTOM_FIELD_FILTER_NEEDS_PRODUCT`). A field the product lacks, a TEXT field, an operator its type does not take or a value of another type is 422
+   * `INVALID_TICKET_QUERY` naming `customField`. Optional: a client that does not send it lists as before.
+   */
+  customField: oneOrMany(customFieldFilterClause).optional(),
+  /** ADR-0118 §10: the fields (by id) whose values each row carries in `customFields`, for the columns of the inbox. Without it a row carries none. */
+  customFieldColumn: oneOrMany(id).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
   cursor: z.string().min(1).max(200).optional(),
 }); // no component of its own: the document expands the properties of a query schema into the parameters of the operation
@@ -888,6 +959,8 @@ export const ticketListItemSchema = z
     tagIds: z.array(id).max(50),
     /** ADR-0091 §4: the tags of the ticket's company in its product, by id, shown apart from the ticket's own; empty without a company. */
     companyTagIds: z.array(id).max(50),
+    /** ADR-0118 §10: the ticket's values of the fields asked as columns (`customFieldColumn`), in the ticket's order; absent when no column was asked. Agents only. */
+    customFields: z.array(ticketCustomFieldValueSchema).optional(),
   })
   .meta({ id: 'TicketListItem' });
 export type TicketListItem = z.infer<typeof ticketListItemSchema>;
@@ -906,7 +979,7 @@ const UUID_TEXT = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[
  * product is counted, archived ones included. STRICT, like the list.
  */
 export const ticketStatusCountsQuerySchema = listTicketsQuerySchema
-  .omit({ cursor: true, sort: true, limit: true, statusId: true })
+  .omit({ cursor: true, sort: true, limit: true, statusId: true, customFieldColumn: true })
   .extend({
     productId: id,
     statusIds: z.string().regex(new RegExp(`^${UUID_TEXT}(,${UUID_TEXT}){0,${MAX_COUNTED_STATUSES - 1}}$`)).optional(),

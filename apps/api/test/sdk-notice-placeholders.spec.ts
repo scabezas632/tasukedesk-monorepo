@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import {
+  AUTOMATION_CUSTOM_FIELD_PLACEHOLDER_PREFIX,
   AUTOMATION_NOTICE_CREATION_EVENT,
   AUTOMATION_NOTICE_CREATION_PLACEHOLDERS,
   AUTOMATION_NOTICE_PLACEHOLDERS,
@@ -32,6 +33,10 @@ describe('the notice placeholders the SDK lists are the ones the API accepts', (
   it('lists the placeholders of a ticket opened by a move or a split into another product, and their events (ADR-0095)', () => {
     expect(listOf('AUTOMATION_NOTICE_PRODUCT_CHANGE_PLACEHOLDERS')).toEqual([...AUTOMATION_NOTICE_PRODUCT_CHANGE_PLACEHOLDERS]);
     expect(listOf('AUTOMATION_NOTICE_PRODUCT_CHANGE_EVENTS')).toEqual([...AUTOMATION_NOTICE_PRODUCT_CHANGE_EVENTS]);
+  });
+
+  it('names a custom field by the same prefix (ADR-0118 §13)', () => {
+    expect(/export const AUTOMATION_CUSTOM_FIELD_PLACEHOLDER_PREFIX = '([^']+)'/.exec(sdk)?.[1]).toBe(AUTOMATION_CUSTOM_FIELD_PLACEHOLDER_PREFIX);
   });
 
   it('adds them on the same event', () => {
