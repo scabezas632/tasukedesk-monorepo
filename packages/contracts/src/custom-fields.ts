@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const id = z.uuid();
 
-/** ADR-0118 §2: the types of a custom field. Kept equal to the API's `CUSTOM_FIELD_TYPES` by a test there; the domain refuses `MULTI_SELECT` until it is opened. */
+/** ADR-0118 §2: the types of a custom field. Kept equal to the API's `CUSTOM_FIELD_TYPES` by a test there. A `MULTI_SELECT` holds several options (Q8). */
 export const customFieldTypeSchema = z.enum(['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT']);
 export type CustomFieldType = z.infer<typeof customFieldTypeSchema>;
 /** ADR-0118 §2: who knows the value: the customer (`MANUAL`), the customer confirming the product's value (`SUGGESTED`) or the product alone (`CONTEXT`). */
@@ -29,7 +29,7 @@ const optionValue = z.string().regex(/^[A-Za-z0-9_-]{1,60}$/);
 export const customFieldOptionSchema = z.object({ value: optionValue, label }).meta({ id: 'CustomFieldOption' });
 export type CustomFieldOption = z.infer<typeof customFieldOptionSchema>;
 
-/** ADR-0118 §5: "if the controller (a SELECT's option values, or "true"/"false" for a CHECKBOX) holds one of `values`, this field rises to `raiseTo`". */
+/** ADR-0118 §5: "if the controller (a STATIC SELECT's or MULTI_SELECT's option values, or "true"/"false" for a CHECKBOX) holds one of `values` (a MULTI_SELECT: contains one, Q8), this field rises to `raiseTo`". */
 export const customFieldConditionSchema = z
   .object({ fieldId: id, values: z.array(z.string().min(1).max(60)).min(1).max(MAX_CUSTOM_FIELD_OPTIONS), raiseTo: z.enum(['OPTIONAL', 'REQUIRED']) })
   .meta({ id: 'CustomFieldCondition' });
@@ -83,9 +83,9 @@ const editable = {
 
 /**
  * `POST /v1/products/:productId/custom-fields` (ADR-0118 §2): a PRODUCT_ADMIN adds a field. `key`, `type`, `fill`, `source` and `trust` never change afterwards. STRICT.
- * `fill` defaults to `MANUAL` and `source` to `STATIC`; `HOST` is for a SELECT that is not `CONTEXT` and has no static options (§7). A `CONTEXT` field (§8) is a TEXT, a
+ * `fill` defaults to `MANUAL` and `source` to `STATIC`; `HOST` is for a SELECT or MULTI_SELECT that is not `CONTEXT` and has no static options (§7). A `CONTEXT` field (§8) is a TEXT, a
  * NUMBER or a static SELECT, requires `trust`, is never visible to the customer and takes no condition and no topic rule; any other field takes no `trust`. The domain
- * refuses a combination that breaks these, and `MULTI_SELECT` until it is opened, with 422 `INVALID_CUSTOM_FIELD_DATA` naming the member (`fill`, `source`, `trust`,
+ * refuses a combination that breaks these (a `MULTI_SELECT` is STATIC or HOST, MANUAL or SUGGESTED, never CONTEXT) with 422 `INVALID_CUSTOM_FIELD_DATA` naming the member (`fill`, `source`, `trust`,
  * `type`, `options`, `visibleToCustomer`, `defaultRule`, `condition`). Omitted flags take the ADR's defaults: rule `OPTIONAL`, visible to the customer (not for
  * `CONTEXT`), not shared with integrations.
  */

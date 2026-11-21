@@ -18,8 +18,11 @@ export interface ShownCustomField {
   readonly options: readonly { readonly value: string; readonly label: string }[];
 }
 
-/** What the customer has put in a field so far: the text of a TEXT, NUMBER, DATE or SELECT control, or the «Sí»/«No» of a CHECKBOX. Absent: untouched. */
-export type FieldInput = string | boolean;
+/**
+ * What the customer has put in a field so far: the text of a TEXT, NUMBER, DATE or SELECT control, the «Sí»/«No» of a CHECKBOX, or the options checked in a
+ * MULTI_SELECT (in the order of its options). Absent: untouched.
+ */
+export type FieldInput = string | boolean | readonly string[];
 
 /** The copy of each reason a value is refused for, by the widget or by the API's `customFieldErrors`. */
 const FIELD_PROBLEM: Readonly<Record<string, MessageKey>> = {
@@ -37,16 +40,26 @@ const FIELD_PROBLEM: Readonly<Record<string, MessageKey>> = {
 export const problemKeyOf = (field: Pick<ShownCustomField, 'type'>, reason: string): MessageKey =>
   reason === 'TYPE' && field.type === 'NUMBER' ? 'customFields.errors.NUMBER' : (FIELD_PROBLEM[reason] ?? 'customFields.errors.TYPE');
 
-/** The value a control holds as the API types it; `undefined` while it holds nothing (an untouched field, blank text, no option chosen). */
+/** Whether a control holds a list: the options checked of a MULTI_SELECT. */
+const isList = (input: FieldInput | number): input is readonly string[] => Array.isArray(input);
+
+/** The value a control holds as the API types it; `undefined` while it holds nothing (an untouched field, blank text, no option chosen or checked). */
 export function valueOf(field: Pick<ShownCustomField, 'type'>, input: FieldInput | undefined): unknown {
   if (input === undefined) return undefined;
   if (field.type === 'CHECKBOX') return typeof input === 'boolean' ? input : undefined;
+  if (field.type === 'MULTI_SELECT') return isList(input) && input.length > 0 ? [...input] : undefined;
   if (typeof input !== 'string' || input.trim() === '') return undefined;
   return field.type === 'NUMBER' ? Number(input.trim()) : input;
 }
 
-/** What a control shows for a stored value: its text, or the answer of a CHECKBOX. */
-export const inputOf = (value: string | number | boolean): FieldInput => (typeof value === 'boolean' ? value : String(value));
+/** What a control shows for a stored value: its text, the answer of a CHECKBOX, or the options of a MULTI_SELECT. */
+export const inputOf = (value: string | number | boolean | readonly string[]): FieldInput => (typeof value === 'boolean' ? value : isList(value) ? [...value] : String(value));
+
+/** The options of a MULTI_SELECT checked after one is toggled, in the order of its options. */
+const toggled = (field: ShownCustomField, input: FieldInput | undefined, value: string, checked: boolean): readonly string[] => {
+  const before = Array.isArray(input) ? input : [];
+  return field.options.map((option) => option.value).filter((option) => (option === value ? checked : before.includes(option)));
+};
 
 export const customFieldStyles = css`
   .field .required {
@@ -65,7 +78,7 @@ export const customFieldStyles = css`
     font-family: inherit;
     font-size: 1rem;
   }
-  /* A CHECKBOX field: a group of two radios under its legend, written like a label. */
+  /* A CHECKBOX field (two radios) and a MULTI_SELECT (a checkbox per option): a group under its legend, written like a label. */
   fieldset.field {
     min-width: 0;
     margin: 0;
@@ -112,7 +125,8 @@ export interface CustomFieldControl {
 
 /**
  * One custom field: its visible label with «(obligatorio)» or «(opcional)», its control, its help and its error, the last two tied to the control by
- * `aria-describedby`. A CHECKBOX asks «Sí» or «No», so not answering stays possible. Parts: `custom-field`, `custom-field-<key>` and `custom-field-input`.
+ * `aria-describedby`. A CHECKBOX asks «Sí» or «No», so not answering stays possible; a MULTI_SELECT is a group of checkboxes, one per option, the first with the
+ * control's id. Parts: `custom-field`, `custom-field-<key>` and `custom-field-input`.
  */
 export function renderCustomField(host: { t(key: MessageKey): string }, control: CustomFieldControl): TemplateResult {
   const { field, required, input, error } = control;
@@ -141,6 +155,28 @@ export function renderCustomField(host: { t(key: MessageKey): string }, control:
     return html`<fieldset class="field" part=${parts}>
       <legend>${field.label}${mark}</legend>
       <div class="choices">${choice(true, '', 'customFields.yes')}${choice(false, 'no', 'customFields.no')}</div>
+      ${help}${errorLine}
+    </fieldset>`;
+  }
+  if (field.type === 'MULTI_SELECT') {
+    const checked = Array.isArray(input) ? input : [];
+    const box = (option: { readonly value: string; readonly label: string }, index: number) =>
+      html`<label
+        ><input
+          type="checkbox"
+          id=${index === 0 ? id : `${id}-${index}`}
+          name=${id}
+          value=${option.value}
+          part="custom-field-input"
+          aria-describedby=${describedBy}
+          aria-invalid=${invalid}
+          .checked=${live(checked.includes(option.value))}
+          @change=${(event: Event) => control.onInput(toggled(field, input, option.value, (event.target as HTMLInputElement).checked))}
+        />${option.label}</label
+      >`;
+    return html`<fieldset class="field" part=${parts}>
+      <legend>${field.label}${mark}</legend>
+      <div class="choices">${field.options.map(box)}</div>
       ${help}${errorLine}
     </fieldset>`;
   }

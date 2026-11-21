@@ -54,6 +54,14 @@ describe('checkCustomFieldValue in the SDK (ADR-0118 §2-§3)', () => {
     else expect(result).toEqual({ ok: false, reason: c.expected.reason });
   });
 
+  it('takes up to 200 labelled options for a HOST MULTI_SELECT, what a token may offer, and refuses more (Q8)', () => {
+    const items = (n: number) => Array.from({ length: n }, (_, i) => ({ value: `prj_${i}`, label: `Obra ${i}` }));
+    const field = { type: 'MULTI_SELECT', source: 'HOST', key: 'projects', options: [] };
+    const taken = checkCustomFieldValue(field, items(200), 'LABELLED');
+    expect(taken.ok && Array.isArray(taken.value) ? taken.value.length : 0).toBe(200);
+    expect(checkCustomFieldValue(field, items(201), 'LABELLED')).toEqual({ ok: false, reason: 'TOO_LONG' });
+  });
+
   it('exports the ceiling of a TEXT value', () => {
     expect(MAX_CUSTOM_FIELD_TEXT).toBe(500);
   });

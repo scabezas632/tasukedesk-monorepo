@@ -646,6 +646,53 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
     });
   });
 
+  describe('MULTI_SELECT values (ADR-0118 §2, Q8: a list of options, with a label per option)', () => {
+    const MODULES = '00000000-0000-7000-8000-00000000f401';
+    const SHEET = '00000000-0000-7000-8000-00000000f402';
+    const SITES = '00000000-0000-7000-8000-00000000f403';
+    const sites = [{ value: 'prj_123', label: 'Obra Las Condes' }, { value: 'prj_456', label: 'Edificio Ñuñoa' }];
+    const modules = [{ value: 'planos', label: 'Planos' }, { value: 'costos', label: 'Costos' }, { value: 'ventas', label: 'Ventas' }];
+
+    beforeEach(() => {
+      forms.define(PRODUCT, [
+        aCustomField({ id: MODULES, key: 'modules', type: 'MULTI_SELECT', options: modules }),
+        // §5, Q8: REQUIRED when the modules contain «Planos».
+        aCustomField({ id: SHEET, key: 'sheet', defaultRule: 'HIDDEN', condition: { fieldId: MODULES, values: ['planos'], raiseTo: 'REQUIRED' } }),
+        aCustomField({ id: SITES, key: 'sites', type: 'MULTI_SELECT', source: 'HOST' }),
+      ]);
+    });
+
+    it('keeps the options chosen in the order given, with their labels, and a HOST one with the token\'s labels', async () => {
+      const { ticketId } = expectOk(
+        await open.execute({ actor: customer(), body: SECRET_BODY, customFields: { modules: ['costos', 'planos'], sheet: 'A-101', sites: ['prj_456'] }, tokenData: { fieldOptions: { sites }, context: {} } }),
+      );
+      expect((await ticketOf(ticketId)).customFields).toEqual([
+        { fieldId: MODULES, key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['costos', 'planos'], label: ['Costos', 'Planos'] },
+        { fieldId: SHEET, key: 'sheet', type: 'TEXT', fill: 'MANUAL', value: 'A-101' },
+        { fieldId: SITES, key: 'sites', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['prj_456'], label: ['Edificio Ñuñoa'] },
+      ]);
+    });
+
+    it('asks for the field a contained option makes REQUIRED, and nothing when the list does not contain it', async () => {
+      const raised = expectErr(await open.execute({ actor: customer(), body: SECRET_BODY, customFields: { modules: ['ventas', 'planos'] } }), CustomFieldInvalidError);
+      expect(raised.customFieldErrors).toEqual([{ key: 'sheet', reason: 'REQUIRED' }]);
+      expectOk(await open.execute({ actor: customer(), body: SECRET_BODY, customFields: { modules: ['ventas'] } }));
+    });
+
+    it('refuses an empty list, a repeated option, an option it does not offer and a single value, per key', async () => {
+      const cases: [unknown, string][] = [[[], 'EMPTY'], [['ventas', 'ventas'], 'TYPE'], [['ventas', 'otros'], 'NOT_AN_OPTION'], ['ventas', 'TYPE']];
+      for (const [value, reason] of cases) {
+        expect(expectErr(await open.execute({ actor: customer(), body: SECRET_BODY, customFields: { modules: value } }), CustomFieldInvalidError).customFieldErrors).toEqual([{ key: 'modules', reason }]);
+      }
+    });
+
+    it('takes a list of { value, label } from a product backend for a HOST MULTI_SELECT', async () => {
+      const { ticketId } = expectOk(await open.execute(command({ customFields: { sites: [{ value: 'prj_9', label: ' Obra Nueva ' }, { value: 'prj_123', label: 'Obra Las Condes' }] } })));
+      expect((await ticketOf(ticketId)).customFields).toEqual([{ fieldId: SITES, key: 'sites', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['prj_9', 'prj_123'], label: ['Obra Nueva', 'Obra Las Condes'] }]);
+      expect(expectErr(await open.execute(command({ customFields: { sites: ['prj_9'] } })), CustomFieldInvalidError).customFieldErrors).toEqual([{ key: 'sites', reason: 'TYPE' }]);
+    });
+  });
+
   describe('CONTEXT values (ADR-0118 §8: only what is declared, through the channel of its trust)', () => {
     const BUILD = '00000000-0000-7000-8000-00000000f301';
     const PLAN = '00000000-0000-7000-8000-00000000f302';

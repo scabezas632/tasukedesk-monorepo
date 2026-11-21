@@ -1779,7 +1779,7 @@ export interface LabelledCustomFieldValue {
   value: string;
 }
 
-export interface CustomFieldValuesRequest {[key: string]: string | number | boolean | LabelledCustomFieldValue | null}
+export interface CustomFieldValuesRequest {[key: string]: string | number | boolean | LabelledCustomFieldValue | string[] | LabelledCustomFieldValue[] | null}
 
 export interface ChangeTicketCustomFieldsRequest {
   values: CustomFieldValuesRequest;

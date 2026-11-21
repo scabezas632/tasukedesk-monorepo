@@ -473,8 +473,8 @@ export class TasukeNewTicket extends TasukeElement {
   }
 
   /** The values to send (the shown fields the customer filled, as the API types them) and what refuses one, as the API would. */
-  private checkFields(shown: readonly ShownField[]): { readonly values: Record<string, string | number | boolean>; readonly errors: Record<string, MessageKey> } {
-    const values: Record<string, string | number | boolean> = {};
+  private checkFields(shown: readonly ShownField[]): { readonly values: Record<string, string | number | boolean | readonly string[]>; readonly errors: Record<string, MessageKey> } {
+    const values: Record<string, string | number | boolean | readonly string[]> = {};
     const errors: Record<string, MessageKey> = {};
     for (const { field, required } of shown) {
       const value = valueOf(field, this.inputOf(field));

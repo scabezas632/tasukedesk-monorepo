@@ -1,5 +1,5 @@
 {
-  "$comment": "ADR-0118 §4-§5 and §3: the same cases for the API resolver (apps/api products/domain/custom-field-form.ts) and the widget. Rules: nearest topic rule, else defaultRule; a condition only raises and is met only when its controller is not HIDDEN and holds one of its values. Phase 3 (§7, §8): SUGGESTED fields behave like MANUAL ones; a HOST SELECT takes its options from `hostOptions` (the customer's token, by key) and is left out when it brings none, or from its own options when no `hostOptions` is given (the form the API already filled); `\"LABELLED\"` is a product's backend or an agent, who give any { value, label }; a CONTEXT field never appears.",
+  "$comment": "ADR-0118 §4-§5 and §3: the same cases for the API resolver (apps/api products/domain/custom-field-form.ts) and the widget. Rules: nearest topic rule, else defaultRule; a condition only raises and is met only when its controller is not HIDDEN and holds one of its values. Phase 3 (§7, §8): SUGGESTED fields behave like MANUAL ones; a HOST SELECT takes its options from `hostOptions` (the customer's token, by key) and is left out when it brings none, or from its own options when no `hostOptions` is given (the form the API already filled); `\"LABELLED\"` is a product's backend or an agent, who give any { value, label }; a CONTEXT field never appears. A MULTI_SELECT (Q8) holds a list of option values; as a controller it meets a condition when it is visible and its list contains one of the condition values.",
   "fields": [
     {
       "id": "00000000-0000-7000-8000-00000000f001",
@@ -172,6 +172,54 @@
       "defaultRule": "OPTIONAL",
       "archived": false,
       "condition": null
+    },
+    {
+      "id": "00000000-0000-7000-8000-00000000f012",
+      "key": "modules",
+      "type": "MULTI_SELECT",
+      "fill": "MANUAL",
+      "options": [
+        {
+          "value": "planos",
+          "label": "Planos"
+        },
+        {
+          "value": "costos",
+          "label": "Costos"
+        },
+        {
+          "value": "ventas",
+          "label": "Ventas"
+        }
+      ],
+      "defaultRule": "HIDDEN",
+      "archived": false,
+      "condition": {
+        "fieldId": "00000000-0000-7000-8000-00000000f002",
+        "values": [
+          "app"
+        ],
+        "raiseTo": "OPTIONAL"
+      },
+      "source": "STATIC"
+    },
+    {
+      "id": "00000000-0000-7000-8000-00000000f013",
+      "key": "sheet",
+      "type": "TEXT",
+      "fill": "MANUAL",
+      "options": [],
+      "defaultRule": "HIDDEN",
+      "archived": false,
+      "condition": {
+        "fieldId": "00000000-0000-7000-8000-00000000f012",
+        "values": [
+          "planos",
+          "ventas"
+        ],
+        "raiseTo": "REQUIRED"
+      },
+      "source": "STATIC"
     }
   ],
   "topics": [
@@ -280,6 +328,20 @@
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
+        },
+        {
+          "key": "modules",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "sheet",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
         }
       ]
     },
@@ -340,6 +402,20 @@
         {
           "key": "site",
           "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "modules",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "sheet",
+          "rule": "HIDDEN",
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
@@ -405,6 +481,20 @@
         {
           "key": "site",
           "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "modules",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        },
+        {
+          "key": "sheet",
+          "rule": "HIDDEN",
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
@@ -474,6 +564,20 @@
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
+        },
+        {
+          "key": "modules",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "sheet",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
         }
       ]
     },
@@ -534,6 +638,20 @@
         {
           "key": "site",
           "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "modules",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "sheet",
+          "rule": "HIDDEN",
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
@@ -602,6 +720,20 @@
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
+        },
+        {
+          "key": "modules",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "sheet",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
         }
       ]
     },
@@ -667,6 +799,20 @@
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
+        },
+        {
+          "key": "modules",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "sheet",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
         }
       ]
     },
@@ -729,6 +875,20 @@
         {
           "key": "site",
           "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "modules",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "sheet",
+          "rule": "HIDDEN",
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
@@ -798,6 +958,20 @@
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
+        },
+        {
+          "key": "modules",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        },
+        {
+          "key": "sheet",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
         }
       ]
     },
@@ -861,6 +1035,20 @@
         {
           "key": "site",
           "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "modules",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "sheet",
+          "rule": "HIDDEN",
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
@@ -946,6 +1134,20 @@
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
+        },
+        {
+          "key": "modules",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "sheet",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
         }
       ]
     },
@@ -1009,6 +1211,20 @@
         {
           "key": "site",
           "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "modules",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "sheet",
+          "rule": "HIDDEN",
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
@@ -1083,6 +1299,20 @@
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
+        },
+        {
+          "key": "modules",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "sheet",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
         }
       ]
     },
@@ -1151,6 +1381,426 @@
         {
           "key": "workSite",
           "rule": "REQUIRED",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "modules",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "sheet",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        }
+      ]
+    },
+    {
+      "name": "a MULTI_SELECT controller that contains one of the condition values raises its dependent (two levels: platform shows modules, modules requires sheet)",
+      "topicId": null,
+      "values": {
+        "platform": "app",
+        "modules": [
+          "costos",
+          "planos"
+        ]
+      },
+      "expected": [
+        {
+          "key": "projectId",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "platform",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "appVersion",
+          "rule": "REQUIRED",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        },
+        {
+          "key": "urgent",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "detail",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "os",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        },
+        {
+          "key": "osVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "site",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "modules",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        },
+        {
+          "key": "sheet",
+          "rule": "REQUIRED",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        }
+      ]
+    },
+    {
+      "name": "a MULTI_SELECT that contains none of the condition values meets nothing",
+      "topicId": null,
+      "values": {
+        "platform": "app",
+        "modules": [
+          "costos"
+        ]
+      },
+      "expected": [
+        {
+          "key": "projectId",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "platform",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "appVersion",
+          "rule": "REQUIRED",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        },
+        {
+          "key": "urgent",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "detail",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "os",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        },
+        {
+          "key": "osVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "site",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "modules",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        },
+        {
+          "key": "sheet",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        }
+      ]
+    },
+    {
+      "name": "a MULTI_SELECT without a value meets nothing",
+      "topicId": null,
+      "values": {
+        "platform": "app"
+      },
+      "expected": [
+        {
+          "key": "projectId",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "platform",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "appVersion",
+          "rule": "REQUIRED",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        },
+        {
+          "key": "urgent",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "detail",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "os",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        },
+        {
+          "key": "osVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "site",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "modules",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        },
+        {
+          "key": "sheet",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        }
+      ]
+    },
+    {
+      "name": "a hidden MULTI_SELECT meets no condition, even when it contains the value",
+      "topicId": null,
+      "values": {
+        "platform": "web",
+        "modules": [
+          "planos"
+        ]
+      },
+      "expected": [
+        {
+          "key": "projectId",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "platform",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "appVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "urgent",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "detail",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "os",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "osVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "site",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "modules",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "sheet",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        }
+      ]
+    },
+    {
+      "name": "a MULTI_SELECT value that is not a list meets nothing",
+      "topicId": null,
+      "values": {
+        "platform": "app",
+        "modules": "planos"
+      },
+      "expected": [
+        {
+          "key": "projectId",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "platform",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "appVersion",
+          "rule": "REQUIRED",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        },
+        {
+          "key": "urgent",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "detail",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "os",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        },
+        {
+          "key": "osVersion",
+          "rule": "HIDDEN",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "site",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": false
+        },
+        {
+          "key": "modules",
+          "rule": "OPTIONAL",
+          "ruleSource": "DEFAULT",
+          "ruleTopicId": null,
+          "raisedByCondition": true
+        },
+        {
+          "key": "sheet",
+          "rule": "HIDDEN",
           "ruleSource": "DEFAULT",
           "ruleTopicId": null,
           "raisedByCondition": false
@@ -1829,6 +2479,462 @@
         "value": "web",
         "label": "Web"
       },
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "MULTI_SELECT: options, with their labels in the order given",
+      "field": {
+        "type": "MULTI_SELECT",
+        "options": [
+          {
+            "value": "planos",
+            "label": "Planos"
+          },
+          {
+            "value": "costos",
+            "label": "Costos"
+          }
+        ]
+      },
+      "value": [
+        "costos",
+        "planos"
+      ],
+      "expected": {
+        "ok": true,
+        "value": [
+          "costos",
+          "planos"
+        ],
+        "label": [
+          "Costos",
+          "Planos"
+        ]
+      }
+    },
+    {
+      "name": "MULTI_SELECT: one option",
+      "field": {
+        "type": "MULTI_SELECT",
+        "options": [
+          {
+            "value": "planos",
+            "label": "Planos"
+          },
+          {
+            "value": "costos",
+            "label": "Costos"
+          }
+        ]
+      },
+      "value": [
+        "planos"
+      ],
+      "expected": {
+        "ok": true,
+        "value": [
+          "planos"
+        ],
+        "label": [
+          "Planos"
+        ]
+      }
+    },
+    {
+      "name": "MULTI_SELECT: an empty list",
+      "field": {
+        "type": "MULTI_SELECT",
+        "options": [
+          {
+            "value": "planos",
+            "label": "Planos"
+          },
+          {
+            "value": "costos",
+            "label": "Costos"
+          }
+        ]
+      },
+      "value": [],
+      "expected": {
+        "ok": false,
+        "reason": "EMPTY"
+      }
+    },
+    {
+      "name": "MULTI_SELECT: a single value that is not a list",
+      "field": {
+        "type": "MULTI_SELECT",
+        "options": [
+          {
+            "value": "planos",
+            "label": "Planos"
+          },
+          {
+            "value": "costos",
+            "label": "Costos"
+          }
+        ]
+      },
+      "value": "planos",
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "MULTI_SELECT: a repeated option",
+      "field": {
+        "type": "MULTI_SELECT",
+        "options": [
+          {
+            "value": "planos",
+            "label": "Planos"
+          },
+          {
+            "value": "costos",
+            "label": "Costos"
+          }
+        ]
+      },
+      "value": [
+        "planos",
+        "planos"
+      ],
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "MULTI_SELECT: an item that is not an option",
+      "field": {
+        "type": "MULTI_SELECT",
+        "options": [
+          {
+            "value": "planos",
+            "label": "Planos"
+          },
+          {
+            "value": "costos",
+            "label": "Costos"
+          }
+        ]
+      },
+      "value": [
+        "planos",
+        "ventas"
+      ],
+      "expected": {
+        "ok": false,
+        "reason": "NOT_AN_OPTION"
+      }
+    },
+    {
+      "name": "MULTI_SELECT: an item that is not text",
+      "field": {
+        "type": "MULTI_SELECT",
+        "options": [
+          {
+            "value": "planos",
+            "label": "Planos"
+          },
+          {
+            "value": "costos",
+            "label": "Costos"
+          }
+        ]
+      },
+      "value": [
+        "planos",
+        1
+      ],
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "MULTI_SELECT: an option label is not its value",
+      "field": {
+        "type": "MULTI_SELECT",
+        "options": [
+          {
+            "value": "planos",
+            "label": "Planos"
+          },
+          {
+            "value": "costos",
+            "label": "Costos"
+          }
+        ]
+      },
+      "value": [
+        "Planos"
+      ],
+      "expected": {
+        "ok": false,
+        "reason": "NOT_AN_OPTION"
+      }
+    },
+    {
+      "name": "HOST MULTI_SELECT: options of the token, with the token's labels",
+      "field": {
+        "type": "MULTI_SELECT",
+        "source": "HOST",
+        "key": "projects",
+        "options": []
+      },
+      "hostOptions": {
+        "projects": [
+          {
+            "value": "prj_1",
+            "label": "Obra Las Condes"
+          },
+          {
+            "value": "prj_2",
+            "label": "Edificio Ñuñoa"
+          }
+        ]
+      },
+      "value": [
+        "prj_2",
+        "prj_1"
+      ],
+      "expected": {
+        "ok": true,
+        "value": [
+          "prj_2",
+          "prj_1"
+        ],
+        "label": [
+          "Edificio Ñuñoa",
+          "Obra Las Condes"
+        ]
+      }
+    },
+    {
+      "name": "HOST MULTI_SELECT: a value the token does not bring",
+      "field": {
+        "type": "MULTI_SELECT",
+        "source": "HOST",
+        "key": "projects",
+        "options": []
+      },
+      "hostOptions": {
+        "projects": [
+          {
+            "value": "prj_1",
+            "label": "Obra Las Condes"
+          },
+          {
+            "value": "prj_2",
+            "label": "Edificio Ñuñoa"
+          }
+        ]
+      },
+      "value": [
+        "prj_1",
+        "prj_9"
+      ],
+      "expected": {
+        "ok": false,
+        "reason": "NOT_AN_OPTION"
+      }
+    },
+    {
+      "name": "HOST MULTI_SELECT: a customer cannot name the labels",
+      "field": {
+        "type": "MULTI_SELECT",
+        "source": "HOST",
+        "key": "projects",
+        "options": []
+      },
+      "hostOptions": {
+        "projects": [
+          {
+            "value": "prj_1",
+            "label": "Obra Las Condes"
+          },
+          {
+            "value": "prj_2",
+            "label": "Edificio Ñuñoa"
+          }
+        ]
+      },
+      "value": [
+        {
+          "value": "prj_1",
+          "label": "Mine"
+        }
+      ],
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "HOST MULTI_SELECT labelled: a list of value and label, trimmed",
+      "field": {
+        "type": "MULTI_SELECT",
+        "source": "HOST",
+        "key": "projects",
+        "options": []
+      },
+      "hostOptions": "LABELLED",
+      "value": [
+        {
+          "value": " prj_1 ",
+          "label": " Obra Las Condes "
+        },
+        {
+          "value": "prj_9",
+          "label": "Obra nueva"
+        }
+      ],
+      "expected": {
+        "ok": true,
+        "value": [
+          "prj_1",
+          "prj_9"
+        ],
+        "label": [
+          "Obra Las Condes",
+          "Obra nueva"
+        ]
+      }
+    },
+    {
+      "name": "HOST MULTI_SELECT labelled: an empty list",
+      "field": {
+        "type": "MULTI_SELECT",
+        "source": "HOST",
+        "key": "projects",
+        "options": []
+      },
+      "hostOptions": "LABELLED",
+      "value": [],
+      "expected": {
+        "ok": false,
+        "reason": "EMPTY"
+      }
+    },
+    {
+      "name": "HOST MULTI_SELECT labelled: a single value and label that is not a list",
+      "field": {
+        "type": "MULTI_SELECT",
+        "source": "HOST",
+        "key": "projects",
+        "options": []
+      },
+      "hostOptions": "LABELLED",
+      "value": {
+        "value": "prj_1",
+        "label": "Obra"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "HOST MULTI_SELECT labelled: bare values",
+      "field": {
+        "type": "MULTI_SELECT",
+        "source": "HOST",
+        "key": "projects",
+        "options": []
+      },
+      "hostOptions": "LABELLED",
+      "value": [
+        "prj_1"
+      ],
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "HOST MULTI_SELECT labelled: a repeated value",
+      "field": {
+        "type": "MULTI_SELECT",
+        "source": "HOST",
+        "key": "projects",
+        "options": []
+      },
+      "hostOptions": "LABELLED",
+      "value": [
+        {
+          "value": "prj_1",
+          "label": "A"
+        },
+        {
+          "value": "prj_1 ",
+          "label": "B"
+        }
+      ],
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "HOST MULTI_SELECT labelled: a label of 121 characters",
+      "field": {
+        "type": "MULTI_SELECT",
+        "source": "HOST",
+        "key": "projects",
+        "options": []
+      },
+      "hostOptions": "LABELLED",
+      "value": [
+        {
+          "value": "prj_1",
+          "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        }
+      ],
+      "expected": {
+        "ok": false,
+        "reason": "TOO_LONG"
+      }
+    },
+    {
+      "name": "HOST labelled SELECT: a list is not one value and label",
+      "field": {
+        "type": "SELECT",
+        "source": "HOST",
+        "key": "workSite",
+        "options": []
+      },
+      "hostOptions": "LABELLED",
+      "value": [
+        {
+          "value": "prj_1",
+          "label": "Obra"
+        }
+      ],
+      "expected": {
+        "ok": false,
+        "reason": "TYPE"
+      }
+    },
+    {
+      "name": "SELECT: a list is not one option",
+      "field": {
+        "type": "SELECT",
+        "options": [
+          {
+            "value": "web",
+            "label": "Web"
+          }
+        ]
+      },
+      "value": [
+        "web"
+      ],
       "expected": {
         "ok": false,
         "reason": "TYPE"

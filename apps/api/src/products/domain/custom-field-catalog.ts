@@ -16,12 +16,12 @@ import {
 } from './custom-field.errors.js';
 import type { CustomFieldConditionProblem } from './custom-field.errors.js';
 
-/** ADR-0118 §2: the types of a custom field. Fixed for the life of a field. `MULTI_SELECT` (several options, phase 3) is modelled and refused until it is opened. */
+/** ADR-0118 §2: the types of a custom field. Fixed for the life of a field. A `MULTI_SELECT` holds several options of the field (phase 3, Q8). */
 export const CustomFieldType = { TEXT: 'TEXT', NUMBER: 'NUMBER', DATE: 'DATE', CHECKBOX: 'CHECKBOX', SELECT: 'SELECT', MULTI_SELECT: 'MULTI_SELECT' } as const;
 export type CustomFieldType = (typeof CustomFieldType)[keyof typeof CustomFieldType];
 export const CUSTOM_FIELD_TYPES: readonly CustomFieldType[] = Object.values(CustomFieldType);
-/** The types a field may be added with in this phase. */
-export const ACCEPTED_CUSTOM_FIELD_TYPES: readonly CustomFieldType[] = [CustomFieldType.TEXT, CustomFieldType.NUMBER, CustomFieldType.DATE, CustomFieldType.CHECKBOX, CustomFieldType.SELECT];
+/** The types a field may be added with: every type (phase 3 opened `MULTI_SELECT`). */
+export const ACCEPTED_CUSTOM_FIELD_TYPES: readonly CustomFieldType[] = CUSTOM_FIELD_TYPES;
 /** The types whose values are options of the field. */
 const OPTION_TYPES: readonly CustomFieldType[] = [CustomFieldType.SELECT, CustomFieldType.MULTI_SELECT];
 
@@ -174,7 +174,7 @@ type Kind = Pick<CustomFieldDefinitionSnapshot, 'type' | 'fill' | 'source' | 'tr
 
 /**
  * The fixed part of a new field: a `CONTEXT` field is a TEXT, a NUMBER or a static SELECT and has a trust (§8, decided 2026-11-20); any other has none,
- * and only a SELECT takes `HOST` options (§2, §7). `MULTI_SELECT` is refused by its type until it is opened.
+ * and only a SELECT or a MULTI_SELECT takes `HOST` options (§2, §7, Q8). A `MULTI_SELECT` is never `CONTEXT`.
  */
 function parseKind(input: AddCustomFieldInput): Result<Kind, InvalidCustomFieldDataError> {
   const type = ACCEPTED_CUSTOM_FIELD_TYPES.find((t) => t === input.type);
@@ -246,12 +246,13 @@ function parseOptions(input: readonly { readonly value: string; readonly label: 
 }
 
 /**
- * The values a controller can take: a STATIC SELECT's option values, or "true"/"false" for a CHECKBOX. `undefined` for a field that cannot control, a HOST
- * SELECT included: its options are each customer's, so the widget and the API could not evaluate it the same way (§5).
+ * The values a controller can take: a STATIC SELECT's or MULTI_SELECT's option values (a MULTI_SELECT meets a condition when it contains one, Q8), or
+ * "true"/"false" for a CHECKBOX. `undefined` for a field that cannot control, a HOST one included: its options are each customer's, so the widget and the API
+ * could not evaluate it the same way (§5).
  */
 function controllableValues(field: CustomFieldDefinitionSnapshot): readonly string[] | undefined {
   if (field.type === CustomFieldType.CHECKBOX) return CHECKBOX_CONDITION_VALUES;
-  if (field.type === CustomFieldType.SELECT && field.source === CustomFieldSource.STATIC) return field.options.map((o) => o.value);
+  if (OPTION_TYPES.includes(field.type) && field.source === CustomFieldSource.STATIC) return field.options.map((o) => o.value);
   return undefined;
 }
 

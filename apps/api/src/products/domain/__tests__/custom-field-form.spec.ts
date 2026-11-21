@@ -51,6 +51,13 @@ describe('checkCustomFieldValue (ADR-0118 §2-§3: a value of the type of its fi
     }
   });
 
+  it('takes up to 200 labelled options for a HOST MULTI_SELECT, what a token may offer, and refuses more (Q8)', () => {
+    const items = (n: number) => Array.from({ length: n }, (_, i) => ({ value: `prj_${i}`, label: `Obra ${i}` }));
+    const field = { type: 'MULTI_SELECT' as const, source: 'HOST', key: 'projects', options: [] };
+    expect(checkCustomFieldValue(field, items(200), 'LABELLED').unwrap().value).toHaveLength(200);
+    expect(checkCustomFieldValue(field, items(201), 'LABELLED').unwrapErr()).toBe('TOO_LONG');
+  });
+
   it('refuses numbers that are not finite', () => {
     expect(checkCustomFieldValue({ type: 'NUMBER', options: [] }, Number.NaN).unwrapErr()).toBe('TYPE');
     expect(checkCustomFieldValue({ type: 'NUMBER', options: [] }, Number.POSITIVE_INFINITY).unwrapErr()).toBe('TYPE');

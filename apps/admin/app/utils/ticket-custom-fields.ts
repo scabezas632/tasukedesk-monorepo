@@ -138,14 +138,14 @@ export function changedValues(rows: readonly FieldRow[], inputs: Readonly<Record
     }
     if (typeof input === 'object') {
       const checked = checkCustomFieldValue(field, { value: input.value, label: input.label }, 'LABELLED');
-      if (checked.ok) values[row.key] = { value: String(checked.value), label: checked.label ?? '' };
+      if (checked.ok) values[row.key] = { value: String(checked.value), label: typeof checked.label === 'string' ? checked.label : '' };
       else problems[row.key] = checked.reason;
       continue;
     }
     const raw = field.type === 'NUMBER' && typeof input === 'string' ? Number(input) : input;
     const checked = checkCustomFieldValue(field, raw);
-    if (checked.ok) values[row.key] = checked.value;
-    else problems[row.key] = checked.reason;
+    if (checked.ok && !Array.isArray(checked.value)) values[row.key] = checked.value as string | number | boolean;
+    else if (!checked.ok) problems[row.key] = checked.reason;
   }
   return { values, problems };
 }

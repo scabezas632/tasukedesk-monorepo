@@ -5,6 +5,7 @@ import {
   customFieldSourceSchema,
   customFieldTrustSchema,
   customFieldTypeSchema,
+  customFieldValuesRequestSchema,
   ticketCustomFieldValueSchema,
   ticketingEventSchemas,
 } from '../index.js';
@@ -88,5 +89,25 @@ describe('ticket-custom-fields-changed carries every shape a value may have', ()
     ['an empty list', { value: [] }],
   ])('refuses %s', (_, to) => {
     expect(schema.safeParse(event(to)).success).toBe(false);
+  });
+});
+
+describe('customFieldValuesRequestSchema takes a MULTI_SELECT value (ADR-0118 §2, Q8)', () => {
+  it.each([
+    ['a list of option values', { modules: ['planos', 'costos'] }],
+    ['a list of { value, label } for a HOST MULTI_SELECT from a backend or an agent', { projects: [{ value: 'prj_1', label: 'Obra Las Condes' }] }],
+    ['null to clear it', { modules: null }],
+    ['200 items, what a token may offer', { projects: Array.from({ length: 200 }, (_, i) => `prj_${i}`) }],
+  ])('takes %s', (_, values) => {
+    expect(customFieldValuesRequestSchema.safeParse(values).success).toBe(true);
+  });
+
+  it.each([
+    ['a list of numbers', { modules: [1, 2] }],
+    ['a list mixing values and labelled values', { modules: ['a', { value: 'b', label: 'B' }] }],
+    ['more than 200 items', { projects: Array.from({ length: 201 }, (_, i) => `prj_${i}`) }],
+    ['a list of labelled values with another member', { projects: [{ value: 'prj_1', label: 'Obra', extra: true }] }],
+  ])('refuses %s', (_, values) => {
+    expect(customFieldValuesRequestSchema.safeParse(values).success).toBe(false);
   });
 });

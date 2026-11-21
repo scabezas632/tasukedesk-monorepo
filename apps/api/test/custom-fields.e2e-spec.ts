@@ -76,7 +76,8 @@ describe('custom fields through the app: /v1/products/:productId/custom-fields a
     expect(w.problem(await add(admin, w.productA, { key: 'ctx', label: 'Contexto', type: 'TEXT', fill: 'CONTEXT', trust: 'PAGE', visibleToCustomer: true }).expect(422))).toMatchObject({ code: 'INVALID_CUSTOM_FIELD_DATA', field: 'visibleToCustomer' });
     expect(w.problem(await add(admin, w.productA, { key: 'project', label: 'Obra', type: 'TEXT', source: 'HOST' }).expect(422))).toMatchObject({ code: 'INVALID_CUSTOM_FIELD_DATA', field: 'source' });
     expect(w.problem(await add(admin, w.productA, { key: 'plan', label: 'Plan', type: 'TEXT', trust: 'TOKEN' }).expect(422))).toMatchObject({ code: 'INVALID_CUSTOM_FIELD_DATA', field: 'trust' });
-    expect(w.problem(await add(admin, w.productA, { key: 'modules', label: 'Módulos', type: 'MULTI_SELECT', options: [{ value: 'a', label: 'A' }] }).expect(422))).toMatchObject({ code: 'INVALID_CUSTOM_FIELD_DATA', field: 'type' });
+    // ADR-0118 Q8: a MULTI_SELECT is never CONTEXT.
+    expect(w.problem(await add(admin, w.productA, { key: 'modules', label: 'Módulos', type: 'MULTI_SELECT', fill: 'CONTEXT', trust: 'TOKEN', options: [{ value: 'a', label: 'A' }] }).expect(422))).toMatchObject({ code: 'INVALID_CUSTOM_FIELD_DATA', field: 'type' });
     expect(w.problem(await add(admin, w.productA, { key: '1bad', label: 'Mal', type: 'TEXT' }).expect(422))).toMatchObject({ code: 'VALIDATION_FAILED' });
     expect(w.problem(await w.as(w.http.post(`${base(w.productA)}/00000000-0000-7000-8000-0000000000ee/archive`), admin).expect(404))).toMatchObject({ code: 'CUSTOM_FIELD_NOT_FOUND' });
   });

@@ -106,7 +106,7 @@ describe('CustomFieldCatalog (ADR-0118 §2: the custom fields of a product as on
       ['a label longer than 60 characters', { label: 'x'.repeat(61) }, 'label'],
       ['a help longer than 200 characters', { help: 'x'.repeat(201) }, 'help'],
       ['an unknown type', { type: 'ANYTHING' }, 'type'],
-      ['a MULTI_SELECT, modelled but not accepted until phase 3', { type: 'MULTI_SELECT' }, 'type'],
+      ['a STATIC MULTI_SELECT without options', { type: 'MULTI_SELECT' }, 'options'],
       ['an unknown default rule', { defaultRule: 'SOMETIMES' }, 'defaultRule'],
       ['options on a field that is not a SELECT', { options: [{ value: 'a', label: 'A' }] }, 'options'],
     ])('refuses %s', (_, delta, field) => {
@@ -134,8 +134,37 @@ describe('CustomFieldCatalog (ADR-0118 §2: the custom fields of a product as on
       expect(catalog.peekEvents()).toEqual([]);
     });
 
-    it('refuses a MULTI_SELECT with HOST options until MULTI_SELECT is opened', () => {
-      expect(expectErr(aCatalog().addField({ key: 'projects', label: 'Obras', type: 'MULTI_SELECT', source: 'HOST' }, ctx()), InvalidCustomFieldDataError).field).toBe('type');
+    describe('MULTI_SELECT fields (§2, Q8)', () => {
+      it.each([['MANUAL'], ['SUGGESTED']])('accepts a %s MULTI_SELECT with static options', (fill) => {
+        const catalog = aCatalog();
+        const id = add(catalog, { ...select('modules', ['planos', 'costos']), type: 'MULTI_SELECT', fill });
+        expect(fieldOf(catalog, id)).toMatchObject({ type: 'MULTI_SELECT', fill, source: 'STATIC', trust: null, options: [{ value: 'planos' }, { value: 'costos' }] });
+        expect(eventsOf(catalog)).toEqual([['products.custom-field-added', { productId: PRODUCT, fieldId: id, fieldType: 'MULTI_SELECT', fill, source: 'STATIC', trust: null }]]);
+      });
+
+      it.each([['MANUAL'], ['SUGGESTED']])('accepts a %s MULTI_SELECT with HOST options, and no static ones', (fill) => {
+        const catalog = aCatalog();
+        const id = add(catalog, { key: 'projects', label: 'Obras', type: 'MULTI_SELECT', fill, source: 'HOST' });
+        expect(fieldOf(catalog, id)).toMatchObject({ type: 'MULTI_SELECT', fill, source: 'HOST', options: [] });
+        expect(expectErr(aCatalog().addField({ ...select('projects', ['a']), type: 'MULTI_SELECT', source: 'HOST' }, ctx()), InvalidCustomFieldDataError).field).toBe('options');
+      });
+
+      it('takes up to 100 static options, as a SELECT', () => {
+        const values = Array.from({ length: 101 }, (_, i) => `o${i}`);
+        add(aCatalog(), { ...select('modules', values.slice(0, 100)), type: 'MULTI_SELECT' });
+        expect(expectErr(aCatalog().addField({ ...select('modules', values), type: 'MULTI_SELECT' }, ctx()), InvalidCustomFieldDataError).field).toBe('options');
+      });
+
+      it('refuses a CONTEXT MULTI_SELECT', () => {
+        expect(expectErr(aCatalog().addField({ ...select('modules', ['a']), type: 'MULTI_SELECT', fill: 'CONTEXT', trust: 'TOKEN' }, ctx()), InvalidCustomFieldDataError).field).toBe('type');
+      });
+
+      it('round-trips through its snapshot', () => {
+        const catalog = aCatalog();
+        add(catalog, { ...select('modules', ['a', 'b']), type: 'MULTI_SELECT' });
+        add(catalog, { key: 'projects', label: 'Obras', type: 'MULTI_SELECT', source: 'HOST' });
+        expect(CustomFieldCatalog.fromSnapshot(catalog.toSnapshot()).toSnapshot()).toEqual(catalog.toSnapshot());
+      });
     });
 
     describe('SUGGESTED fields (§7)', () => {
@@ -346,6 +375,29 @@ describe('CustomFieldCatalog (ADR-0118 §2: the custom fields of a product as on
       const catalog = aCatalog();
       const platform = add(catalog, select('platform', ['web'], { fill: 'SUGGESTED' }));
       add(catalog, text('other', { condition: { fieldId: platform, values: ['web'], raiseTo: 'REQUIRED' } }));
+    });
+
+    it('accepts a STATIC MULTI_SELECT controller: the condition is met when it contains one of the values (§5, Q8)', () => {
+      const catalog = aCatalog();
+      const modules = add(catalog, { ...select('modules', ['planos', 'costos']), type: 'MULTI_SELECT', fill: 'SUGGESTED' });
+      const sheet = add(catalog, text('sheet', { defaultRule: 'HIDDEN', condition: { fieldId: modules, values: ['planos'], raiseTo: 'REQUIRED' } }));
+      expect(fieldOf(catalog, sheet).condition).toEqual({ fieldId: modules, values: ['planos'], raiseTo: 'REQUIRED' });
+      expect(expectErr(catalog.addField(text('other', { condition: { fieldId: modules, values: ['ventas'], raiseTo: 'REQUIRED' } }), ctx()), CustomFieldConditionInvalidError).reason).toBe('VALUE_UNKNOWN');
+    });
+
+    it('keeps the two-level limit with a MULTI_SELECT in the chain', () => {
+      const catalog = aCatalog();
+      const a = add(catalog, select('a', ['x']));
+      const b = add(catalog, { ...select('b', ['y']), type: 'MULTI_SELECT', condition: { fieldId: a, values: ['x'], raiseTo: 'OPTIONAL' } });
+      const c = add(catalog, { ...select('c', ['z']), type: 'MULTI_SELECT', condition: { fieldId: b, values: ['y'], raiseTo: 'OPTIONAL' } });
+      expect(expectErr(catalog.addField(text('d', { condition: { fieldId: c, values: ['z'], raiseTo: 'OPTIONAL' } }), ctx()), CustomFieldConditionInvalidError).reason).toBe('DEPTH');
+      expect(expectErr(change(catalog, a, { condition: { fieldId: b, values: ['y'], raiseTo: 'OPTIONAL' } }), CustomFieldConditionInvalidError).reason).toBe('CYCLE');
+    });
+
+    it('refuses a HOST MULTI_SELECT as a controller, like a HOST SELECT', () => {
+      const catalog = aCatalog();
+      const projects = add(catalog, { key: 'projects', label: 'Obras', type: 'MULTI_SELECT', source: 'HOST' });
+      expect(expectErr(catalog.addField(text('a', { condition: { fieldId: projects, values: ['x'], raiseTo: 'REQUIRED' } }), ctx()), CustomFieldConditionInvalidError).reason).toBe('CONTROLLER_TYPE');
     });
 
     it('refuses a HOST SELECT and a CONTEXT field as controllers', () => {

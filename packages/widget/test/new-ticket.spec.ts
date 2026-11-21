@@ -238,4 +238,34 @@ test.describe('values and context the host page gives', () => {
     await expect(panel.locator('[part~="sent"]')).toBeVisible();
     expect(sent).toEqual([expect.objectContaining({ customFields: { projectId: 'prj_456', module: 'Libro de obra' }, context: { appVersion: '4.2.1', environment: 'production' } })]);
   });
+
+  test('offers a MULTI_SELECT as a group of checkboxes, preselects the list the page names and sends the options checked (ADR-0118 Q8) @critical', async ({ host }) => {
+    const multi = {
+      fields: [
+        { ...field, id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f14', key: 'projectId', label: 'Obras', type: 'MULTI_SELECT', fill: 'SUGGESTED', source: 'HOST' },
+        { ...field, id: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f15', key: 'modules', label: 'Módulos', type: 'MULTI_SELECT', fill: 'MANUAL', source: 'STATIC', options: [{ value: 'planos', label: 'Planos' }, { value: 'costos', label: 'Costos' }] },
+      ],
+      topics: [],
+    };
+    await host.control('/form', { customer: host.customer, form: multi });
+    const sent: unknown[] = [];
+    await host.page.route('**/v1/tickets', async (route) => {
+      if (route.request().method() === 'POST') sent.push(route.request().postDataJSON());
+      await route.fallback();
+    });
+    await host.open();
+    await host.launcher.evaluate((launcher) => launcher.setAttribute('field-values', JSON.stringify({ projectId: ['prj_123'] })));
+    await openForm(host);
+    const { panel } = host;
+    const projects = panel.getByRole('group', { name: `Obras ${copy('newTicket.optional')}` });
+    await expect(projects.getByRole('checkbox')).toHaveCount(2);
+    await expect(projects.getByRole('checkbox', { name: 'Obra Las Condes' })).toBeChecked();
+    await projects.getByRole('checkbox', { name: 'Edificio Ñuñoa' }).check();
+    await panel.getByRole('group', { name: `Módulos ${copy('newTicket.optional')}` }).getByRole('checkbox', { name: 'Costos' }).check();
+    await panel.getByLabel(copy('newTicket.message')).fill('No sincronizan las obras.');
+    await panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+
+    await expect(panel.locator('[part~="sent"]')).toBeVisible();
+    expect(sent).toEqual([expect.objectContaining({ customFields: { projectId: ['prj_123', 'prj_456'], modules: ['costos'] } })]);
+  });
 });

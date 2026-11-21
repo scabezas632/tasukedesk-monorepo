@@ -238,6 +238,46 @@ describe('ChangeTicketCustomFields and ChangeMyTicketCustomFields (ADR-0118 §3,
     });
   });
 
+  describe('MULTI_SELECT values (ADR-0118 §2, Q8)', () => {
+    const MODULES = '00000000-0000-7000-8000-00000000f106';
+    const SITES = '00000000-0000-7000-8000-00000000f107';
+    const sites = [{ value: 'prj_123', label: 'Obra Las Condes' }, { value: 'prj_456', label: 'Edificio Ñuñoa' }];
+
+    beforeEach(async () => {
+      forms.define(PRODUCT, [
+        aCustomField({ id: MODULES, key: 'modules', type: 'MULTI_SELECT', options: [{ value: 'planos', label: 'Planos' }, { value: 'costos', label: 'Costos' }] }),
+        aCustomField({ id: SITES, key: 'sites', type: 'MULTI_SELECT', source: 'HOST' }),
+      ]);
+      ticketId = await store({
+        customFields: [
+          { fieldId: MODULES, key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['planos'], label: ['Planos'] },
+          { fieldId: SITES, key: 'sites', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['prj_123'], label: ['Obra Las Condes'] },
+        ],
+      });
+    });
+
+    it('lets the customer choose other options, a HOST one among the token\'s, recorded with the lists before and after', async () => {
+      const done = expectOk(await byCustomer.execute({ actor: customer(), ticketId, values: { modules: ['costos', 'planos'], sites: ['prj_456', 'prj_123'] }, hostOptions: { sites } }));
+      expect(done.customFields).toEqual([
+        { fieldId: MODULES, key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['costos', 'planos'], label: ['Costos', 'Planos'] },
+        { fieldId: SITES, key: 'sites', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['prj_456', 'prj_123'], label: ['Edificio Ñuñoa', 'Obra Las Condes'] },
+      ]);
+      expect(tickets.outbox[0]?.payload).toMatchObject({ changes: [{ key: 'modules', from: { value: ['planos'], label: ['Planos'] }, to: { value: ['costos', 'planos'], label: ['Costos', 'Planos'] } }, { key: 'sites' }] });
+    });
+
+    it('writes nothing for the same list, and clears the field with null', async () => {
+      expect(expectOk(await byAgent.execute({ actor: agent('AGENT'), ticketId, values: { modules: ['planos'] } })).changed).toBe(false);
+      const cleared = expectOk(await byAgent.execute({ actor: agent('AGENT'), ticketId, values: { modules: null } }));
+      expect(cleared.customFields.map((v) => v.key)).toEqual(['sites']);
+      expect(expectErr(await byAgent.execute({ actor: agent('AGENT'), ticketId, values: { modules: [] } }), CustomFieldInvalidError).customFieldErrors).toEqual([{ key: 'modules', reason: 'EMPTY' }]);
+    });
+
+    it('lets an agent correct a HOST MULTI_SELECT with a list of { value, label }', async () => {
+      const done = expectOk(await byAgent.execute({ actor: agent('AGENT'), ticketId, values: { sites: [{ value: 'prj_123', label: 'Obra Las Condes (norte)' }, { value: 'prj_9', label: 'Obra nueva' }] } }));
+      expect(done.customFields.find((v) => v.key === 'sites')).toEqual({ fieldId: SITES, key: 'sites', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['prj_123', 'prj_9'], label: ['Obra Las Condes (norte)', 'Obra nueva'] });
+    });
+  });
+
   describe('CONTEXT values (ADR-0118 §8: agents read them, nobody edits them, the customer never sees them)', () => {
     const BUILD = '00000000-0000-7000-8000-00000000f106';
     const build = { fieldId: BUILD, key: 'appBuild', type: 'TEXT', fill: 'CONTEXT', trust: 'TOKEN', value: '4.2.1' } as const;
