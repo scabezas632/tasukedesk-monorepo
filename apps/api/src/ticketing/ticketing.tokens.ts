@@ -114,5 +114,3 @@ export const AUTOMATION_NOTICE_TEMPLATE_DIRECTORY = Symbol('AutomationNoticeTemp
 export const PRECREATED_NOTICE_RULE_DIRECTORY = Symbol('PrecreatedNoticeRuleDirectory');
 /** `AutomationTicketLimitReaderAdapter`, bound by `AutomationRuleStoreModule`: whether a ticket reached the automation change limit (`AutomationTicketLimitReader`). */
 export const TICKET_AUTOMATION_LIMIT_READER = Symbol('TicketAutomationLimitReader');
-/** ADR-0118 §8 over ADR-0044: `ProductsWidgetOriginDirectory`, the origins a product's or a group's widget allows (`WidgetOriginDirectory`, OpenTicket). */
-export const TICKET_WIDGET_ORIGIN_DIRECTORY = Symbol('TicketWidgetOriginDirectory');

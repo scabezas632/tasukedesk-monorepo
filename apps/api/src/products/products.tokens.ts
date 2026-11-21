@@ -124,3 +124,5 @@ export const GROUP_MEMBERSHIP_DIRECTORY = Symbol('GroupMembershipDirectory');
 export const TICKET_ALIAS_DIRECTORY = Symbol('TicketAliasDirectory');
 /** ADR-0118 §3-§5: `ProductsCustomFieldFormDirectory`, the custom field form of a ticket from a product's catalog and topic tree (ticketing's `CustomFieldFormDirectory`). */
 export const TICKET_CUSTOM_FIELD_FORM_DIRECTORY = Symbol('TicketCustomFieldFormDirectory');
+/** ADR-0118 §8 over ADR-0044: `ProductsWidgetOriginDirectory`, the origins a product's or a group's widget allows (ticketing's `WidgetOriginDirectory`, OpenTicket). */
+export const TICKET_WIDGET_ORIGIN_DIRECTORY = Symbol('TicketWidgetOriginDirectory');
