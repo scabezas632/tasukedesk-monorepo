@@ -51,6 +51,20 @@ describe('custom field values through a move and a split to another product (ADR
     await noEventNamesAValue();
   });
 
+  it('moves a MULTI_SELECT to B only when B offers every option chosen, with B\'s labels (Q8, Q10)', async () => {
+    const [adminA, adminB] = [await world.productAdminOf(w.productA), await world.productAdminOf(w.productB)];
+    const modules = { key: 'modules', label: 'Módulos', type: 'MULTI_SELECT' };
+    await addField(w.productA, adminA, { ...modules, options: [{ value: 'planos', label: 'Planos' }, { value: 'costos', label: 'Costos' }, { value: 'ventas', label: 'Ventas' }] });
+    const modulesB = await addField(w.productB, adminB, { ...modules, options: [{ value: 'planos', label: 'Láminas' }, { value: 'costos', label: 'Presupuesto' }] });
+    const open = async (chosen: string[]) => ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY, customFields: { modules: chosen } }).expect(201)).body as { id: string }).id;
+    const move = async (ticketId: string) => ((await w.as(w.http.post(`/v1/tickets/${ticketId}/product-move`), w.agent(w.ada)).send({ productId: w.productB, reason: SECRET_REASON }).expect(200)).body as { toTicketId: string }).toTicketId;
+
+    expect(await valuesOf(await move(await open(['costos', 'planos'])), w.agent(w.bob))).toEqual([
+      { fieldId: modulesB, key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['costos', 'planos'], label: ['Presupuesto', 'Láminas'] },
+    ]);
+    expect(await keysOf(await move(await open(['planos', 'ventas'])), w.agent(w.bob))).toEqual([]); // B does not offer «Ventas»
+  });
+
   it('splits a customer message into B with the same values a move carries, and leaves the original\'s as they were', async () => {
     const ids = await catalogs();
     const ticketId = await openWithValues();

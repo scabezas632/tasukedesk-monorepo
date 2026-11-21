@@ -48,6 +48,21 @@ describe('custom field filters and columns of the ticket list: GET /v1/tickets, 
     expect(ticketListSchema.parse((await list(`productId=${w.productA}`).expect(200)).body).items.every((item) => item.customFields === undefined)).toBe(true);
   });
 
+  it('lists the tickets whose MULTI_SELECT includes any of the options asked, each once, and carries its list in a column (Q8, Q9)', async () => {
+    const admin = await world.productAdminOf(w.productA);
+    const modules = await addField(admin, { key: 'modules', label: 'Módulos', type: 'MULTI_SELECT', options: [{ value: 'planos', label: 'Planos' }, { value: 'costos', label: 'Costos' }, { value: 'ventas', label: 'Ventas' }] });
+    const both = await open({ modules: ['planos', 'costos'] });
+    const sales = await open({ modules: ['ventas'] });
+    await open({});
+    const ids = async (query: string) => ticketListSchema.parse((await list(`productId=${w.productA}&${query}`).expect(200)).body).items.map((item) => item.id);
+
+    expect(await ids(`customField=${modules}:includes:costos`)).toEqual([both]);
+    expect(new Set(await ids(`customField=${modules}:includes:planos&customField=${modules}:includes:ventas`))).toEqual(new Set([both, sales]));
+    expect(await ids(`customField=${modules}:includes:planos&customField=${modules}:includes:costos`)).toEqual([both]); // matched by both options, listed once
+    const page = ticketListSchema.parse((await list(`productId=${w.productA}&customField=${modules}:includes:costos&customFieldColumn=${modules}`).expect(200)).body);
+    expect(page.items[0]?.customFields).toEqual([{ fieldId: modules, key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['planos', 'costos'], label: ['Planos', 'Costos'] }]);
+  });
+
   it('applies the same clauses to the counts of the board and to a search', async () => {
     const { seats, web } = await seed();
     const statusId = ticketListSchema.parse((await list(`productId=${w.productA}`).expect(200)).body).items[0]?.statusId;

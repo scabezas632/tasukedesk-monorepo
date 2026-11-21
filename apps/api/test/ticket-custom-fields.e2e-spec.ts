@@ -63,6 +63,25 @@ describe('ticket custom fields through the app: POST /v1/tickets, PUT /v1/ticket
     expect(JSON.stringify(await w.connection.collection('outbox').find({ 'payload.ticketId': ticketId }).toArray())).not.toContain(SECRET_VALUE);
   });
 
+  it('opens a ticket with a MULTI_SELECT, raises the field its contained option controls, and lets the customer change and clear it (Q8)', async () => {
+    const admin = await world.productAdminOf(w.productA);
+    const modules = await addField(admin, { key: 'modules', label: 'Módulos', type: 'MULTI_SELECT', options: [{ value: 'planos', label: 'Planos' }, { value: 'costos', label: 'Costos' }] });
+    await addField(admin, { key: 'sheet', label: 'Lámina', type: 'TEXT', defaultRule: 'HIDDEN', condition: { fieldId: modules, values: ['planos'], raiseTo: 'REQUIRED' } });
+    const customer = await w.customer();
+
+    expect(customFieldsProblemSchema.parse((await open(customer, { customFields: { modules: ['costos', 'planos'] } }).expect(422)).body).customFieldErrors).toEqual([{ key: 'sheet', reason: 'REQUIRED' }]);
+    expect(customFieldsProblemSchema.parse((await open(customer, { customFields: { modules: [] } }).expect(422)).body).customFieldErrors).toEqual([{ key: 'modules', reason: 'EMPTY' }]);
+    const ticketId = (await open(customer, { customFields: { modules: ['costos', 'planos'], sheet: 'A-101' } }).expect(201)).body.id as string;
+    const view = ticketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body);
+    expect(view.customFields?.find((v) => v.key === 'modules')).toEqual({ fieldId: modules, key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['costos', 'planos'], label: ['Costos', 'Planos'] });
+
+    // Without «Planos» the sheet hides again: its value is kept, and it takes no change while hidden (§6).
+    const changed = ticketCustomFieldsSchema.parse((await editAsCustomer(customer, ticketId, { modules: ['costos'] }).expect(200)).body);
+    expect(changed.customFields.find((v) => v.key === 'modules')?.value).toEqual(['costos']);
+    const cleared = ticketCustomFieldsSchema.parse((await editAsAgent(ticketId, w.agent(w.ada), { modules: null }).expect(200)).body);
+    expect(cleared.customFields.map((v) => v.key)).toEqual(['sheet']);
+  });
+
   it('lets an agent of the product edit the values, tells the history with the values, and keeps them out of the audit trail', async () => {
     const { incident, note } = await form();
     const ticketId = (await open(await w.customer(), { topicId: incident, customFields: { project: 'Las Condes' } }).expect(201)).body.id as string;

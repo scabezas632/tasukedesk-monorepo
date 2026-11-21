@@ -67,6 +67,30 @@ describe('automation rules on custom fields through the app', () => {
     await postRule(rule({ field: 'CUSTOM_FIELD', fieldId: seats, operator: 'GT', value: 3 })).expect(201);
   });
 
+  it('runs a rule whose MULTI_SELECT condition «contains» an option, and fills its labels in a note (Q8)', async () => {
+    const modules = await addField({ key: 'modules', label: 'Módulos', type: 'MULTI_SELECT', options: [{ value: 'planos', label: 'Planos' }, { value: 'costos', label: 'Costos' }] });
+    expect(w.problem(await postRule({ name: 'Mal', trigger: { type: 'EVENT', event: 'CUSTOM_FIELDS_CHANGED' }, conditions: { all: [{ field: 'CUSTOM_FIELD', fieldId: modules, operator: 'IS', value: 'planos' }], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }] }).expect(422))).toMatchObject({
+      code: 'INVALID_AUTOMATION_RULE',
+    });
+    const ruleId = await createRule({
+      name: 'Planos urgente',
+      trigger: { type: 'EVENT', event: 'CUSTOM_FIELDS_CHANGED' },
+      conditions: { all: [{ field: 'CUSTOM_FIELD', fieldId: modules, operator: 'CONTAINS', value: 'planos' }], any: [] },
+      actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }, { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Módulos: {{ticket.fields.modules}}' } }],
+    });
+    const ticketId = ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY, customFields: { modules: ['costos'] } }).expect(201)).body as { id: string }).id;
+    await edit(ticketId, { modules: ['costos'] }); // the same list: nothing changed, no event
+    await settle();
+    expect(await runsOf(ruleId)).toEqual([]);
+
+    await edit(ticketId, { modules: ['costos', 'planos'] });
+    await settle();
+    expect(await ticket(ticketId)).toMatchObject({ priority: 'URGENT' });
+    expect(await runsOf(ruleId)).toHaveLength(1);
+    const notes = ((await ticket(ticketId))['messages'] as Array<Record<string, unknown>>).filter((message) => message['visibility'] === 'INTERNAL');
+    expect(notes.map((note) => note['body'])).toEqual(['Módulos: Costos, Planos']);
+  });
+
   it('fills a note with the ticket\'s values by key, and refuses a customer notice that names a field the customer does not see', async () => {
     await addField({ key: 'platform', label: 'Plataforma', type: 'SELECT', options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }] });
     await addField({ key: 'internalNote', label: 'Nota', type: 'TEXT', visibleToCustomer: false });

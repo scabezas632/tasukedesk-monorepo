@@ -217,6 +217,16 @@ describe('the Slack thread of a ticket', () => {
       for (const secret of [NOT_SHARED, 'Código', SECRET_EMAIL]) expect(text).not.toContain(secret);
     });
 
+    it('lists a shared MULTI_SELECT by the labels of its options (Q8, Q11)', async () => {
+      await addField({ key: 'modules', label: 'Módulos', type: 'MULTI_SELECT', options: [{ value: 'planos', label: 'Planos' }, { value: 'costos', label: 'Costos' }], sharedWithIntegrations: true });
+      await chooseProductChannel('C0SUPPORT');
+      await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY, customFields: { modules: ['costos', 'planos'] } }).expect(201);
+      await deliver();
+
+      const [parent] = slack.posts.filter((posted) => posted.threadTs === undefined).map((posted) => posted.text.split('\n'));
+      expect(parent).toContain('• Módulos: Costos, Planos');
+    });
+
     it('gives a Slack Connect channel none of them, whatever the content setting (golden rule 2)', async () => {
       await w.http.put('/v1/installation/integration-content').set(world.owner).send({ contentInIntegrations: true }).expect(200);
       await chooseProductChannel('C0SHARED');
