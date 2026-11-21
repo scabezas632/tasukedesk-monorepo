@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createAutomationRuleBody } from '../utils/automation-rule-schemas';
+import { draftToCreate, draftToUpdate, emptyRuleDraft } from '../../app/utils/automation-rule-draft';
+import { createAutomationRuleBody, updateAutomationRuleBody } from '../utils/automation-rule-schemas';
 
 const base = {
   name: 'Test',
@@ -73,5 +74,27 @@ describe('tag conditions and actions (ADR-0091 §5)', () => {
   it('refuses a tag condition or action without a tag id', () => {
     expect(createAutomationRuleBody.safeParse({ ...base, conditions: { all: [{ field: 'TICKET_TAG', operator: 'IS', value: null }], any: [] } }).success).toBe(false);
     expect(createAutomationRuleBody.safeParse({ ...base, actions: [{ type: 'ADD_TICKET_TAG', tagId: '' }] }).success).toBe(false);
+  });
+});
+
+describe('alias conditions (ADR-0116 §14)', () => {
+  const ALIAS = '00000000-0000-7000-8000-0000000000f1';
+  const on = (condition: object) => createAutomationRuleBody.safeParse({ ...base, conditions: { all: [condition], any: [] } }).success;
+
+  it('accepts a condition on the alias the ticket entered through, by id, with either operator', () => {
+    expect(on({ field: 'ALIAS', operator: 'IS', value: ALIAS })).toBe(true);
+    expect(on({ field: 'ALIAS', operator: 'IS_NOT', value: ALIAS })).toBe(true);
+  });
+
+  it('refuses an alias condition by label, without an id or with extra keys, as the API does', () => {
+    expect(on({ field: 'ALIAS', operator: 'IS', value: 'Facturación' })).toBe(false);
+    expect(on({ field: 'ALIAS', operator: 'IS', value: null })).toBe(false);
+    expect(on({ field: 'ALIAS', operator: 'IS', value: ALIAS, label: 'Facturación' })).toBe(false);
+  });
+
+  it('lets the rule editor save a rule with an alias condition, created or updated', () => {
+    const draft = { ...emptyRuleDraft(), name: 'Facturación', conditions: { all: [{ field: 'ALIAS' as const, operator: 'IS' as const, value: ALIAS }], any: [] } };
+    expect(createAutomationRuleBody.safeParse(draftToCreate(draft)).success).toBe(true);
+    expect(updateAutomationRuleBody.safeParse(draftToUpdate(draft, 3)).success).toBe(true);
   });
 });

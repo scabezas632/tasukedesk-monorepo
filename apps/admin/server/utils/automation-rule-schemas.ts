@@ -59,6 +59,8 @@ const automationConditionSchema = z.discriminatedUnion('field', [
   // ADR-0091 §5: IS reads "has the tag", IS_NOT "has not".
   z.strictObject({ field: z.literal('TICKET_TAG'), operator, value: id }),
   z.strictObject({ field: z.literal('COMPANY_TAG'), operator, value: id }),
+  // ADR-0116 §14: the alias the ticket entered through, by id (never its label); whether it points at the product is the API's to check.
+  z.strictObject({ field: z.literal('ALIAS'), operator, value: id }),
   // ADR-0118 §13: a custom field of the product by id; which operator its type takes is the API's to check.
   z.strictObject({
     field: z.literal('CUSTOM_FIELD'),
