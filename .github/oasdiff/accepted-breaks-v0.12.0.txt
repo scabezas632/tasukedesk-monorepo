@@ -1,0 +1,28 @@
+# Breaking changes of /v1 accepted against the v0.12.0 release (ADR-0016).
+# Applied by the openapi-compatibility job of ci.yml only when the comparison base is the v0.12.0 tag.
+# oasdiff ignores an ERR finding when one line holds its method, its path and its full text.
+# Every line must be reviewed in the next release commit and listed in docs/17 under "Cambios que rompen".
+# Do not add lines to this file for a later base: a later break needs its own file for its own base tag.
+# ADR-0118: custom fields of the ticket. The assignee is told when a customer changes a ticket's fields (a new
+# notification kind); automation rules gain the custom field condition and the CUSTOM_FIELDS_CHANGED trigger; opening a
+# ticket can answer 422 with the per-field customFieldErrors (CustomFieldsProblem) next to the existing problems; and the
+# activity gains the custom fields change entry. Accepted by the product owner on 2026-11-21.
+GET /v1/me/account-notices added the new `CUSTOMER_FIELDS_CHANGED` enum value to the `items/items/kind` response property for the response status `200`
+GET /v1/me/notifications added the new `CUSTOMER_FIELDS_CHANGED` enum value to the `items/items/kind` response property for the response status `200`
+GET /v1/products/{productId}/automation-rules added the new `CUSTOM_FIELDS_CHANGED` enum value to the `items/items/trigger/oneOf[subschema #1]/event` response property for the response status `200`
+GET /v1/products/{productId}/automation-rules added `subschema #14` to the `items/items/conditions/all/items/` response property `oneOf` list for the response status `200`
+GET /v1/products/{productId}/automation-rules added `subschema #14` to the `items/items/conditions/any/items/` response property `oneOf` list for the response status `200`
+GET /v1/products/{productId}/automation-rules/{ruleId} added the new `CUSTOM_FIELDS_CHANGED` enum value to the `trigger/oneOf[subschema #1]/event` response property for the response status `200`
+GET /v1/products/{productId}/automation-rules/{ruleId} added `subschema #14` to the `conditions/all/items/` response property `oneOf` list for the response status `200`
+GET /v1/products/{productId}/automation-rules/{ruleId} added `subschema #14` to the `conditions/any/items/` response property `oneOf` list for the response status `200`
+GET /v1/products/{productId}/automation-rules/{ruleId}/runs added the new `CUSTOM_FIELDS_CHANGED` enum value to the `items/items/event` response property for the response status `200`
+POST /v1/tickets added `#/components/schemas/ValidationProblemDetails, #/components/schemas/ProblemDetails, #/components/schemas/CustomFieldsProblem` to the response body `anyOf` list for the response status `422`
+POST /v1/tickets the response's body `type` changed from `object` to `any` for status `422`
+POST /v1/tickets removed the required property `code` from the response with the `422` status
+POST /v1/tickets removed the required property `detail` from the response with the `422` status
+POST /v1/tickets removed the required property `errors` from the response with the `422` status
+POST /v1/tickets removed the required property `instance` from the response with the `422` status
+POST /v1/tickets removed the required property `status` from the response with the `422` status
+POST /v1/tickets removed the required property `title` from the response with the `422` status
+POST /v1/tickets removed the required property `type` from the response with the `422` status
+GET /v1/tickets/{id}/activity added `subschema #13` to the `items/items/` response property `oneOf` list for the response status `200`
