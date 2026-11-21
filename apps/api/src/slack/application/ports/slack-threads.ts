@@ -73,6 +73,25 @@ export interface TicketDigests {
 }
 
 /**
+ * ADR-0118 §12: one custom field value a thread's parent may show: its field's label and its text (an option's label, the labels of a MULTI_SELECT, «Sí»/«No» in
+ * the installation's language, the rest as written), with the contact's e-mail already replaced. Internal channels only, never logged.
+ */
+export interface SharedFieldDigest {
+  readonly label: string;
+  readonly text: string;
+  /** A TEXT value, which a person wrote: shown only while the organization shows message content in integrations (ADR-0070). */
+  readonly writtenByPerson: boolean;
+}
+
+/**
+ * Application port (ADR-0118 §12, Q11): the values of a ticket whose field is shared with integrations now, in catalog order; none for a ticket in triage, one the
+ * organization does not have, or a value the page reported (trust PAGE). Read when a parent is composed; every other Slack surface goes without them.
+ */
+export interface TicketSharedFields {
+  sharedFieldsOf(ticketId: string): Promise<readonly SharedFieldDigest[]>;
+}
+
+/**
  * Application port (ADR-0070): whether the organization shows the content of messages in integrations. Read when each post is composed (§4), never when its
  * event happened: a post waiting in the queue follows the value in force when it leaves.
  */
@@ -101,6 +120,12 @@ export type ThreadActions = { readonly kind: 'TICKET' } | { readonly kind: 'ESCA
 /** One Block Kit block, as Slack's JSON (built by the composer, posted as it is). */
 export type SlackBlock = Readonly<Record<string, unknown>>;
 
+/** A custom field value as a parent lists it (ADR-0118 §12): already allowed for the channel's audience and the content setting. */
+export interface ThreadParentField {
+  readonly label: string;
+  readonly text: string;
+}
+
 /** The parent message of a ticket's thread, already cut to its audience: an external channel gets no subject, contact or company, and no buttons. */
 export type ThreadParentView =
   | {
@@ -114,6 +139,8 @@ export type ThreadParentView =
       readonly companyName: string | null;
       /** Absent in the triage channel: a ticket without a product takes no action from Slack. */
       readonly actions?: ThreadActions;
+      /** ADR-0118 §12: the shared custom field values this channel may read, in order; absent when there is none. */
+      readonly fields?: readonly ThreadParentField[];
     }
   | { readonly audience: 'EXTERNAL'; readonly ticketId: string; readonly number: string; readonly inTriage: boolean; readonly statusCategory: StatusCategory | null };
 

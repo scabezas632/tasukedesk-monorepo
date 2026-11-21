@@ -20,6 +20,7 @@ import { Attachment, AttachmentState, ScanStatus } from '../../../ticketing/doma
 import { AttachmentType } from '../../../ticketing/domain/attachment-type.js';
 import { Message } from '../../../ticketing/domain/message.js';
 import { Ticket } from '../../../ticketing/domain/ticket.js';
+import type { CustomFieldCatalogField } from '../../../ticketing/domain/ticket-custom-fields.js';
 import { StoreTicketDigests } from '../ticket-digests.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
@@ -50,6 +51,14 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 ย
   let ctx: DomainContext;
 
   const agents = { displayNameOf: (): Promise<Option<string>> => Promise.resolve(Some('Ana')) };
+  let catalog: CustomFieldCatalogField[] = [];
+  const catalogReads: string[] = [];
+  const customFields = {
+    catalogOf: (productId: string): Promise<readonly CustomFieldCatalogField[]> => {
+      catalogReads.push(productId);
+      return Promise.resolve(catalog);
+    },
+  };
 
   beforeEach(async () => {
     tickets = new InMemoryTicketRepository();
@@ -61,7 +70,7 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 ย
       actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: AGENT, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [HELP_DESK] },
     });
     digests = new StoreTicketDigests(
-      { tickets, messages, products: new InMemoryProductRepository(), companies: new InMemoryCompanyRepository(), agents, escalations, contacts, attachments },
+      { tickets, messages, products: new InMemoryProductRepository(), companies: new InMemoryCompanyRepository(), agents, escalations, contacts, attachments, customFields },
       'es',
     );
     const snapshot = aTriageTicket({ subject: `Escribe a ${SNAPSHOT_EMAIL}`, contactId: CONTACT });
@@ -141,7 +150,7 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 ย
     });
 
     it('labels an image in the installation language', async () => {
-      const english = new StoreTicketDigests({ tickets, messages, products: new InMemoryProductRepository(), companies: new InMemoryCompanyRepository(), agents, escalations, contacts, attachments }, 'en');
+      const english = new StoreTicketDigests({ tickets, messages, products: new InMemoryProductRepository(), companies: new InMemoryCompanyRepository(), agents, escalations, contacts, attachments, customFields }, 'en');
       await aMarkdownMessage(`![the receipt](attachment:${FILE_1})`);
 
       expect((await run(() => english.messageOf(MESSAGE)))?.body).toBe('[image: the receipt]');
@@ -261,8 +270,64 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 ย
     expect(await run(() => digests.attachmentNamesOf('00000000-0000-7000-8000-0000000000e9'))).toEqual([]);
   });
 
+  // ADR-0118 ยง12, Q11: the values a thread's parent may show, read through the ticketing and products contexts, with the e-mail replaced like any text.
+  describe('the shared custom field values of a ticket (ADR-0118 ยง12)', () => {
+    const STATUS = '00000000-0000-7000-8000-0000000000f9';
+    const field = (fieldId: string, key: string, type: CustomFieldCatalogField['type'], override: Partial<CustomFieldCatalogField> = {}): CustomFieldCatalogField => ({
+      fieldId,
+      key,
+      type,
+      fill: 'MANUAL',
+      archived: false,
+      label: `Label ${key}`,
+      sharedWithIntegrations: true,
+      ...override,
+    });
+    let productTicket: string;
+
+    beforeEach(async () => {
+      catalogReads.length = 0;
+      catalog = [field('f1', 'site', 'SELECT', { source: 'HOST' }), field('f2', 'notes', 'TEXT'), field('f3', 'urgent', 'CHECKBOX'), field('f4', 'private', 'TEXT', { sharedWithIntegrations: false }), field('f5', 'page', 'TEXT', { fill: 'CONTEXT', trust: 'PAGE' })];
+      const snapshot = aTriageTicket({
+        productId: PRODUCT,
+        ownerTeamId: HELP_DESK,
+        number: 'AAA-9',
+        state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'OPEN', workflowVersion: 1 },
+        contactId: CONTACT,
+        customFields: [
+          { fieldId: 'f1', key: 'site', type: 'SELECT', fill: 'MANUAL', value: 's-1', label: `Obra de ${SNAPSHOT_EMAIL}` },
+          { fieldId: 'f2', key: 'notes', type: 'TEXT', fill: 'MANUAL', value: `Llamar a ${CURRENT_EMAIL}` },
+          { fieldId: 'f3', key: 'urgent', type: 'CHECKBOX', fill: 'MANUAL', value: false },
+          { fieldId: 'f4', key: 'private', type: 'TEXT', fill: 'MANUAL', value: 'CANARY-PRIVATE' },
+          { fieldId: 'f5', key: 'page', type: 'TEXT', fill: 'CONTEXT', trust: 'PAGE', value: 'CANARY-PAGE' },
+        ],
+      });
+      productTicket = snapshot.id;
+      await run(() => tickets.save(Ticket.fromSnapshot(snapshot)));
+    });
+
+    it('gives the label and text of each shared value in the installation language, a TEXT marked as written by a person, with the e-mail replaced', async () => {
+      expect(await run(() => digests.sharedFieldsOf(productTicket))).toEqual([
+        { label: 'Label site', text: 'Obra de [correo del cliente]', writtenByPerson: false },
+        { label: 'Label notes', text: 'Llamar a [correo del cliente]', writtenByPerson: true },
+        { label: 'Label urgent', text: 'No', writtenByPerson: false },
+      ]);
+    });
+
+    it('never puts a value in the digest every other Slack surface reads (App Home, the inbound actions)', async () => {
+      const digest = await run(() => digests.ticketOf(productTicket));
+      expect(JSON.stringify(digest)).not.toMatch(/Obra|Llamar|CANARY|Label/);
+      expect(catalogReads).toEqual([]);
+    });
+
+    it('gives none for a ticket in triage, nor for one it does not have', async () => {
+      expect(await run(() => digests.sharedFieldsOf(ticketId))).toEqual([]);
+      expect(await run(() => digests.sharedFieldsOf('00000000-0000-7000-8000-0000000000ff'))).toEqual([]);
+    });
+  });
+
   it('writes the mark in the installation language', async () => {
-    const english = new StoreTicketDigests({ tickets, messages, products: new InMemoryProductRepository(), companies: new InMemoryCompanyRepository(), agents, escalations, contacts, attachments }, 'en');
+    const english = new StoreTicketDigests({ tickets, messages, products: new InMemoryProductRepository(), companies: new InMemoryCompanyRepository(), agents, escalations, contacts, attachments, customFields }, 'en');
     await aMessage(`Mail me at ${SNAPSHOT_EMAIL}`);
 
     expect((await run(() => english.messageOf(MESSAGE)))?.body).toBe("Mail me at [customer's e-mail]");

@@ -246,6 +246,10 @@ export interface CustomFieldCatalogField {
   readonly archived: boolean;
   /** ADR-0118 §13: whether the customer sees the value (never a CONTEXT field); absent: no, so a customer notice never shows it (golden rule 1). */
   readonly visibleToCustomer?: boolean;
+  /** The field's label as the admin wrote it now: what an integration names a value by (§12). Absent from a reader that does not need it. */
+  readonly label?: string;
+  /** ADR-0118 §12: whether the value may reach an integration; absent: no, so nothing is shared by default. */
+  readonly sharedWithIntegrations?: boolean;
 }
 
 const CHECKBOX_TEXT: Readonly<Record<CustomerLanguage, Readonly<Record<'true' | 'false', string>>>> = { es: { true: 'Sí', false: 'No' }, en: { true: 'Yes', false: 'No' } };

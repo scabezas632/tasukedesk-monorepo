@@ -49,6 +49,7 @@ function turnOff(): void {
       <li>{{ t('slack.content.facts.external') }}</li>
       <li>{{ t('slack.content.facts.attachments') }}</li>
       <li>{{ t('slack.content.facts.email') }}</li>
+      <li>{{ t('slack.content.facts.customFields') }}</li>
     </ul>
     <UiCheckbox
       :model-value="checked"

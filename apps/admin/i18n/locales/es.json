@@ -5108,7 +5108,8 @@
         "internal": "Solo en canales internos: el del producto, el de triage y los de los equipos.",
         "external": "Un canal compartido con otra organización nunca recibe nada de una derivación.",
         "attachments": "Los adjuntos nunca se suben a Slack: se listan por nombre, con un enlace al ticket en el panel.",
-        "email": "El correo del cliente se reemplaza en todo texto que llega a Slack, se encienda o no."
+        "email": "El correo del cliente se reemplaza en todo texto que llega a Slack, se encienda o no.",
+        "customFields": "Los campos personalizados marcados para compartir con integraciones aparecen en el mensaje que abre el hilo, solo en canales internos. Un campo de texto aparece solo con esta opción encendida."
       },
       "updatedAt": "Último cambio: {date}",
       "confirmOff": {

@@ -5108,7 +5108,8 @@
         "internal": "Internal channels only: the product, triage and team channels.",
         "external": "A channel shared with another organization never receives anything of an escalation.",
         "attachments": "Attachments are never uploaded to Slack: they are listed by name, linking to the ticket in the panel.",
-        "email": "The customer's e-mail is replaced in every text that reaches Slack, on or off."
+        "email": "The customer's e-mail is replaced in every text that reaches Slack, on or off.",
+        "customFields": "Custom fields marked to be shared with integrations appear in the message that opens the thread, in internal channels only. A text field appears only with this setting on."
       },
       "updatedAt": "Last changed: {date}",
       "confirmOff": {

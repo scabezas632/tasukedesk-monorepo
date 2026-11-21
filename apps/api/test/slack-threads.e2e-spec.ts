@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { customFieldCreatedSchema } from '@tasuke/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
@@ -39,7 +40,7 @@ describe('the Slack thread of a ticket', () => {
     slack.reset();
     slack.addChannel({ id: 'C0SUPPORT', name: 'soporte-aaa' });
     slack.addChannel({ id: 'C0SHARED', name: 'acme-compartido', isExtShared: true });
-    await Promise.all(['slack_channel_bindings', 'slack_threads', 'scheduled_tasks', 'integration_settings'].map((name) => w.connection.collection(name).deleteMany({})));
+    await Promise.all(['slack_channel_bindings', 'slack_threads', 'scheduled_tasks', 'integration_settings', 'custom_field_catalogs'].map((name) => w.connection.collection(name).deleteMany({})));
     await w.http.put('/v1/installation/slack').set(world.owner).send({ botToken: BOT, appToken: APP }).expect(200);
   });
 
@@ -180,5 +181,51 @@ describe('the Slack thread of a ticket', () => {
 
     expect(slack.posts).toEqual([]);
     expect(await w.count('scheduled_tasks', { type: 'slack.post-thread-update', status: 'PENDING' })).toBe(0);
+  });
+  // ADR-0118 §12, Q11: the values of the fields shared with integrations in the parent, internal channels only; a TEXT only with the content on.
+  describe('the shared custom field values', () => {
+    const NOT_SHARED = 'CANARY-NOT-SHARED';
+    const addField = async (body: object): Promise<string> =>
+      customFieldCreatedSchema.parse((await w.as(w.http.post(`/v1/products/${w.productA}/custom-fields`), await world.productAdminOf(w.productA)).send(body).expect(201)).body).id;
+    const openWithFields = async (): Promise<string> =>
+      (
+        (await w
+          .as(w.http.post('/v1/tickets'), await w.customer({ email: SECRET_EMAIL }))
+          .send({ body: SECRET_BODY, customFields: { platform: 'app', notes: `Canary note, write to ${SECRET_EMAIL}`, internalCode: NOT_SHARED } })
+          .expect(201)).body as { id: string }
+      ).id;
+
+    beforeEach(async () => {
+      await addField({ key: 'platform', label: 'Plataforma', type: 'SELECT', options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }], sharedWithIntegrations: true });
+      await addField({ key: 'notes', label: 'Notas', type: 'TEXT', sharedWithIntegrations: true });
+      await addField({ key: 'internalCode', label: 'Código', type: 'TEXT' });
+    });
+
+    it('lists the shared option values in an internal parent, and a TEXT one only once the content is on, never the e-mail', async () => {
+      await chooseProductChannel('C0SUPPORT');
+      await openWithFields();
+      await deliver();
+      await w.http.put('/v1/installation/integration-content').set(world.owner).send({ contentInIntegrations: true }).expect(200);
+      await openWithFields();
+      await deliver();
+
+      const [off, on] = slack.posts.filter((posted) => posted.threadTs === undefined).map((posted) => posted.text.split('\n'));
+      expect(off).toContain('• Plataforma: App móvil');
+      expect(off?.some((line) => line.startsWith('• Notas'))).toBe(false);
+      expect(on).toEqual(expect.arrayContaining(['• Plataforma: App móvil', '• Notas: Canary note, write to [correo del cliente]']));
+      const text = JSON.stringify(slack.posts);
+      for (const secret of [NOT_SHARED, 'Código', SECRET_EMAIL]) expect(text).not.toContain(secret);
+    });
+
+    it('gives a Slack Connect channel none of them, whatever the content setting (golden rule 2)', async () => {
+      await w.http.put('/v1/installation/integration-content').set(world.owner).send({ contentInIntegrations: true }).expect(200);
+      await chooseProductChannel('C0SHARED');
+      await openWithFields();
+      await deliver();
+
+      expect(slack.posts.map((posted) => posted.channel)).toEqual(['C0SHARED']);
+      const text = JSON.stringify(slack.posts);
+      for (const secret of ['Plataforma', 'App móvil', 'Canary note', NOT_SHARED, SECRET_EMAIL]) expect(text).not.toContain(secret);
+    });
   });
 });
