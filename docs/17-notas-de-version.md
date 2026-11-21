@@ -14,7 +14,7 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.13.0 — 2026-11-21
 
-Publicada desde la etiqueta `v0.13.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+Publicada desde la etiqueta `v0.13.0` (commit `433b8b1c`). Las referencias de las imágenes y del chart están en
 «Artefactos», al final de esta sección.
 
 Cada producto define los campos personalizados de sus tickets en la página nueva «Formulario»: el widget los pide según el
@@ -200,9 +200,9 @@ chart. Respaldar antes.
 
 | Artefacto | Referencia |
 |---|---|
-| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.13.0` (`PENDIENTE`) |
-| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.13.0` (`PENDIENTE`) |
-| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.13.0` (`PENDIENTE`) |
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.13.0` (`sha256:e08f24c2c88b8913236e6d13bc1f2eab05731183729e45246acf4d38708709fd`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.13.0` (`sha256:acb3f14fc5322a0eeabc123b0fe4ff127b3d1c09b4da1f77c35da6f38d958c34`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.13.0` (`sha256:8fddb4a2b057736395abbb7d945d0c1ef31bdd8d9d5717921d1d81e3d0e736dc`) |
 | Archivo del widget | `tasuke-widget.js`, `tasuke-widget.js.sha384` y `tasuke-widget.js.map`, adjuntos a la GitHub Release `v0.13.0` |
 
 ## 0.12.0 — 2026-11-20
