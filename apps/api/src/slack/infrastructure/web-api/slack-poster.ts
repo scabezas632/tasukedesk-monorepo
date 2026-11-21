@@ -1,11 +1,14 @@
 import { WebAPIRequestError } from '@slack/web-api';
 import type { SlackTokens } from '../../application/ports/slack-app.js';
-import type { ParentSearch, SlackPoster, SlackPostOutcome, SlackPostRequest } from '../../application/ports/slack-threads.js';
+import type { ParentSearch, SlackPoster, SlackPostOutcome, SlackPostRequest, SlackUpdateRequest } from '../../application/ports/slack-threads.js';
 import { slackCallFailureOf } from './slack-web-clients.js';
 import type { SlackWebClients } from './slack-web-clients.js';
 
-/** Slack's answers that no retry fixes: the channel is gone, archived or the bot is not in it, or the text was refused. Anything else of Slack's is a fault. */
-const REFUSALS = new Set(['channel_not_found', 'not_in_channel', 'is_archived', 'msg_too_long', 'no_text', 'invalid_blocks', 'restricted_action', 'thread_not_found']);
+/**
+ * Slack's answers that no retry fixes: the channel is gone, archived or the bot is not in it, the text was refused, or (an edit) the parent is gone or can no
+ * longer be edited. Anything else of Slack's is a fault.
+ */
+const REFUSALS = new Set(['channel_not_found', 'not_in_channel', 'is_archived', 'msg_too_long', 'no_text', 'invalid_blocks', 'restricted_action', 'thread_not_found', 'message_not_found', 'cant_update_message', 'edit_window_closed']);
 /** The mark of a thread's parent (Slack message metadata): the ticket id only, which its panel link already carries. */
 export const PARENT_EVENT_TYPE = 'tasuke_ticket_thread';
 /** Failures to open a connection at all: the request never left, so nothing can have been posted. */
@@ -49,17 +52,29 @@ export class WebApiSlackPoster implements SlackPoster {
       });
       return typeof answer.ts === 'string' ? { kind: 'POSTED', ts: answer.ts } : { kind: 'UNCERTAIN' };
     } catch (error) {
-      const failure = slackCallFailureOf(error);
-      switch (failure.kind) {
-        case 'RATE_LIMITED':
-          return { kind: 'RATE_LIMITED', retryAfterSeconds: failure.retryAfterSeconds };
-        case 'AUTH':
-          return { kind: 'REFUSED', code: 'invalid_auth' };
-        case 'PLATFORM':
-          return REFUSALS.has(failure.error) ? { kind: 'REFUSED', code: failure.error } : { kind: 'UNAVAILABLE' };
-        case 'UNAVAILABLE':
-          return neverSent(error) ? { kind: 'UNAVAILABLE' } : { kind: 'UNCERTAIN' };
-      }
+      return outcomeOfFailure(error);
+    }
+  }
+
+  /**
+   * ADR-0118 §12: `chat.update` of a parent (`chat:write`), its text and blocks replaced. The mark goes again, so the parent can still be found by it; names are
+   * never linked, as in a post. An edit has no thread and no unfurl options of its own.
+   */
+  async update(request: SlackUpdateRequest): Promise<SlackPostOutcome> {
+    const token = this.app.tokens()?.botToken;
+    if (token === undefined) return { kind: 'REFUSED', code: 'not_connected' };
+    try {
+      const answer = await this.clients.for(token).chat.update({
+        channel: request.channelId,
+        ts: request.ts,
+        text: request.text,
+        link_names: false,
+        ...(request.blocks === undefined ? {} : { blocks: [...request.blocks] }),
+        metadata: { event_type: PARENT_EVENT_TYPE, event_payload: { ticket_id: request.ticketId } },
+      });
+      return typeof answer.ts === 'string' ? { kind: 'POSTED', ts: answer.ts } : { kind: 'UNCERTAIN' };
+    } catch (error) {
+      return outcomeOfFailure(error);
     }
   }
 
@@ -90,6 +105,21 @@ export class WebApiSlackPoster implements SlackPoster {
     return { kind: 'ABSENT' };
   }
 }
+
+/** A call Slack refused or never answered, as the application reads it: a 429's wait, a refusal no retry fixes, a fault, or a request that may have landed. */
+const outcomeOfFailure = (error: unknown): SlackPostOutcome => {
+  const failure = slackCallFailureOf(error);
+  switch (failure.kind) {
+    case 'RATE_LIMITED':
+      return { kind: 'RATE_LIMITED', retryAfterSeconds: failure.retryAfterSeconds };
+    case 'AUTH':
+      return { kind: 'REFUSED', code: 'invalid_auth' };
+    case 'PLATFORM':
+      return REFUSALS.has(failure.error) ? { kind: 'REFUSED', code: failure.error } : { kind: 'UNAVAILABLE' };
+    case 'UNAVAILABLE':
+      return neverSent(error) ? { kind: 'UNAVAILABLE' } : { kind: 'UNCERTAIN' };
+  }
+};
 
 /** The SDK's `fetch` fails with the cause of the connection error (`ECONNREFUSED`, ...); a timeout or a broken answer has none of those. */
 const neverSent = (error: unknown): boolean => {

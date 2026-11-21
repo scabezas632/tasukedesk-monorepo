@@ -1,5 +1,5 @@
 import { CLAIM_STALE_MS } from '../../src/slack/application/ports/slack-threads.js';
-import type { SlackThreads, ThreadClaim } from '../../src/slack/application/ports/slack-threads.js';
+import type { OpenSlackThread, SlackThreads, ThreadClaim } from '../../src/slack/application/ports/slack-threads.js';
 
 interface Row {
   ts: string | null;
@@ -15,6 +15,15 @@ export class InMemorySlackThreads implements SlackThreads {
 
   find(ticketId: string, channelId: string): Promise<string | undefined> {
     return Promise.resolve(this.rows.get(`${ticketId}|${channelId}`)?.ts ?? undefined);
+  }
+
+  threadsOf(ticketId: string): Promise<readonly OpenSlackThread[]> {
+    const open: OpenSlackThread[] = [];
+    for (const [key, row] of this.rows) {
+      const [ticket, channelId] = key.split('|');
+      if (ticket === ticketId && channelId !== undefined && row.ts) open.push({ channelId, ts: row.ts });
+    }
+    return Promise.resolve(open);
   }
 
   ticketAt(channelId: string, ts: string): Promise<string | undefined> {

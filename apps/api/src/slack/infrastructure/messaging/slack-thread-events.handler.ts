@@ -20,6 +20,8 @@ const EVENTS = [
   'ticketing.customer-message-added',
   'ticketing.internal-note-added',
   'ticketing.reply-delivered',
+  // ADR-0118 §12: edits the parents already posted with the shared values now.
+  'ticketing.ticket-custom-fields-changed',
 ] as const;
 type ThreadEvent = (typeof EVENTS)[number];
 
@@ -145,6 +147,8 @@ export function threadUpdateOf(event: EventEnvelope): SlackThreadUpdate {
       const delivered = parse(type, event.payload);
       return { kind: 'REPLY_SENT', ticketId: delivered.ticketId, messageId: delivered.messageId };
     }
+    case 'ticketing.ticket-custom-fields-changed':
+      return { kind: 'FIELDS_CHANGED', ticketId: parse(type, event.payload).ticketId }; // never the values: the task reads them when it edits
   }
 }
 

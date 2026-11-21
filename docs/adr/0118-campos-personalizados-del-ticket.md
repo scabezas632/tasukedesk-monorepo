@@ -454,8 +454,12 @@ Fase 3 (decisiones del dueño del producto del 2026-11-20):
 - §12: los valores con `sharedWithIntegrations` aparecen solo en el mensaje padre del hilo del ticket y en el del hilo de
   la derivación en el canal del equipo, nunca en resúmenes ni en un canal `external`. Un `TEXT` además necesita el
   contenido de mensajes de ADR-0070 encendido; un `SELECT` o `MULTI_SELECT` envía sus `label`; un `CONTEXT` con
-  `trust: PAGE` y el contexto del sistema nunca salen. El mensaje padre se publica una vez y no se edita: muestra los valores
-  de cuando se abrió el hilo.
+  `trust: PAGE` y el contexto del sistema nunca salen. Cuando cambian los valores (`TicketCustomFieldsChanged`, que toma
+  número en el hilo del ticket como los demás hechos), la tarea del hilo vuelve a componer cada mensaje padre ya publicado
+  en un canal interno elegido para el producto o para un equipo, igual que al abrirlo y con los datos de ese momento, y lo
+  edita con `chat.update`. No abre hilos ni publica mensajes. No toca un canal `external`, un canal que ya no está
+  elegido (el de triage) ni uno elegido para varios equipos o para el producto y un equipo a la vez. El inbox del
+  consumidor evita una segunda edición si el evento se entrega de nuevo, y los valores nunca se registran en los logs.
 
 ## Preguntas abiertas
 

@@ -104,4 +104,30 @@ describe('WebApiSlackPoster', () => {
       expect(await poster.findParent('C0SUPPORT', TICKET, SINCE)).toEqual({ kind: 'UNAVAILABLE' });
     });
   });
+
+  // ADR-0118 §12: a parent is edited in place (`chat.update`) when the shared custom field values change, keeping its mark so it can still be found again.
+  describe('an edit of a parent', () => {
+    it('replaces the text and the blocks of the parent, keeps its mark, never links names and posts nothing new', async () => {
+      const parent = await poster.post({ ticketId: TICKET, channelId: 'C0SUPPORT', threadTs: undefined, text: 'before' });
+      const ts = parent.kind === 'POSTED' ? parent.ts : '';
+      const blocks = [{ type: 'section', text: { type: 'mrkdwn', text: 'after' } }];
+
+      expect(await poster.update({ ticketId: TICKET, channelId: 'C0SUPPORT', ts, text: 'after', blocks })).toEqual({ kind: 'POSTED', ts });
+
+      expect(slack.posts).toHaveLength(1);
+      expect(slack.posts[0]).toMatchObject({ ts, text: 'after', blocks, metadata: { event_type: 'tasuke_ticket_thread', event_payload: { ticket_id: TICKET } } });
+      expect(slack.updates.map((edit) => [edit.channel, edit.ts])).toEqual([['C0SUPPORT', ts]]);
+      expect(slack.calls.at(-1)).toMatchObject({ method: 'chat.update', token: BOT, body: { link_names: 'false' } });
+    });
+
+    it('tells a parent that is gone from a 429 and from a fault of Slack', async () => {
+      expect(await poster.update({ ticketId: TICKET, channelId: 'C0SUPPORT', ts: '1760000000.999999', text: 'x' })).toEqual({ kind: 'REFUSED', code: 'message_not_found' });
+      slack.rateLimit('chat.update', 4);
+      expect(await poster.update({ ticketId: TICKET, channelId: 'C0SUPPORT', ts: '1', text: 'x' })).toEqual({ kind: 'RATE_LIMITED', retryAfterSeconds: 4 });
+      slack.fail('chat.update', 'internal_error');
+      expect(await poster.update({ ticketId: TICKET, channelId: 'C0SUPPORT', ts: '1', text: 'x' })).toEqual({ kind: 'UNAVAILABLE' });
+      tokens = undefined;
+      expect(await poster.update({ ticketId: TICKET, channelId: 'C0SUPPORT', ts: '1', text: 'x' })).toEqual({ kind: 'REFUSED', code: 'not_connected' });
+    });
+  });
 });

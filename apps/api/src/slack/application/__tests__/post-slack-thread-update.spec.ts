@@ -5,7 +5,7 @@ import { InMemorySlackChannelBindings } from '../../../../test/in-memory/in-memo
 import { InMemorySlackNoteEchoes } from '../../../../test/in-memory/in-memory-slack-note-echoes.js';
 import { InMemorySlackThreads } from '../../../../test/in-memory/in-memory-slack-threads.js';
 import type { SlackChannelBinding } from '../../domain/slack-channel-binding.js';
-import type { ChannelAudiences, ChannelPace, EscalationNoteDigest, EscalationStepDigest, EscalationStep, EscalationStepRef, IntegrationContent, MessageDigest, ParentSearch, SharedFieldDigest, SlackBlock, SlackPoster, SlackPostOutcome, SlackPostRequest, TicketDigest, SlackAudience, TicketDigests, TicketSharedFields, ThreadComposer, ThreadParentView, ThreadReplyView } from '../ports/slack-threads.js';
+import type { ChannelAudiences, ChannelPace, EscalationNoteDigest, EscalationStepDigest, EscalationStep, EscalationStepRef, IntegrationContent, MessageDigest, ParentSearch, SharedFieldDigest, SlackBlock, SlackPoster, SlackPostOutcome, SlackPostRequest, SlackUpdateRequest, TicketDigest, SlackAudience, TicketDigests, TicketSharedFields, ThreadComposer, ThreadParentView, ThreadReplyView } from '../ports/slack-threads.js';
 import { PostSlackThreadUpdate } from '../post-slack-thread-update.js';
 import type { SlackThreadUpdate } from '../post-slack-thread-update.js';
 
@@ -117,6 +117,15 @@ class FakePoster implements SlackPoster {
     const ts = `1760000000.00000${this.sequence}`;
     this.posts.push({ ...request, ts });
     return outcome === 'LANDED' ? { kind: 'UNCERTAIN' } : { kind: 'POSTED', ts };
+  }
+  /** ADR-0118 §12: every parent edited (`chat.update`), in order; `nextUpdate` answers the next ones before they land. */
+  readonly updates: SlackUpdateRequest[] = [];
+  nextUpdate: SlackPostOutcome[] = [];
+  update(request: SlackUpdateRequest): Promise<SlackPostOutcome> {
+    const outcome = this.nextUpdate.shift();
+    if (outcome !== undefined && outcome.kind !== 'POSTED') return Promise.resolve(outcome);
+    this.updates.push(request);
+    return Promise.resolve({ kind: 'POSTED', ts: request.ts });
   }
   findParent(channelId: string, ticketId: string, since: Date): Promise<ParentSearch> {
     this.searchedSince.push(since);
@@ -950,6 +959,117 @@ describe('posting a ticket update to its Slack thread', () => {
       await run({ kind: 'OPENED', ticketId: TICKET });
       expect(fields.reads).toEqual([]);
       expect(composer.parents[0]).not.toHaveProperty('fields');
+    });
+  });
+  // ADR-0118 §12: a change of the values edits the parents already posted (the ticket's thread and the escalation's in a team channel), with the same rules.
+  describe('refreshing the parents when the custom field values change (ADR-0118 §12)', () => {
+    const TEAM = '00000000-0000-7000-8000-0000000000b1';
+    const OTHER_TEAM = '00000000-0000-7000-8000-0000000000b2';
+    const PROJECT = { label: 'Obra', text: 'Las Condes', writtenByPerson: false };
+    const NOTES = { label: 'Notas', text: 'CANARY-FIELD-TEXT', writtenByPerson: true };
+    const changed = (): SlackThreadUpdate => ({ kind: 'FIELDS_CHANGED', ticketId: TICKET });
+    const openBoth = async (): Promise<void> => {
+      await bindings.put(binding(`TEAM:${TEAM}`, 'G0TEAM'));
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      await run({ kind: 'TEAM_THREAD', ticketId: TICKET, teamId: TEAM });
+    };
+
+    it('edits the ticket parent and the team parent with the values now, keeping every other fact of each parent, and posts nothing new', async () => {
+      await openBoth();
+      const [productParent, teamParent] = composer.parents;
+      fields.fields = [PROJECT];
+
+      expect(await run(changed(), 'task-9')).toEqual({ kind: 'DONE' });
+
+      expect(poster.posts).toHaveLength(2);
+      expect(poster.updates.map((edit) => [edit.channelId, edit.ts])).toEqual([
+        ['C0PRODUCT', '1760000000.000001'],
+        ['G0TEAM', '1760000000.000002'],
+      ]);
+      expect(composer.parents.slice(2)).toEqual([
+        { ...productParent, fields: [{ label: 'Obra', text: 'Las Condes' }] },
+        { ...teamParent, fields: [{ label: 'Obra', text: 'Las Condes' }] },
+      ]);
+      expect(poster.updates.map((edit) => edit.text)).toEqual(['parent:AAA-7', 'parent:AAA-7']);
+      expect(poster.updates.map((edit) => edit.blocks)).toEqual([[{ actions: { kind: 'TICKET' } }], [{ actions: { kind: 'ESCALATION', teamId: TEAM } }]]);
+      expect(pace.holders.slice(-2)).toEqual(['task-9', 'task-9']);
+    });
+
+    it('drops a value that left, and shows a TEXT value only while the organization shows message content', async () => {
+      fields.fields = [PROJECT];
+      await run({ kind: 'OPENED', ticketId: TICKET });
+
+      fields.fields = [NOTES];
+      await run(changed());
+      expect(composer.parents[1]).not.toHaveProperty('fields');
+
+      content.on = true;
+      await run(changed());
+      expect(composer.parents[2]).toMatchObject({ fields: [{ label: 'Notas', text: 'CANARY-FIELD-TEXT' }] });
+      expect(poster.updates).toHaveLength(2);
+    });
+
+    it('opens no thread: a ticket without a parent yet gets nothing', async () => {
+      fields.fields = [PROJECT];
+      expect(await run(changed())).toEqual({ kind: 'DONE' });
+      expect(poster.posts).toEqual([]);
+      expect(poster.updates).toEqual([]);
+    });
+
+    it('leaves the parent in a channel shared with another organization untouched, not even reading the values (golden rule 2)', async () => {
+      await openBoth();
+      audiences.now.set('G0TEAM', 'EXTERNAL'); // shared since its thread opened
+      await bindings.put(binding(`PRODUCT:${PRODUCT}`, 'C0PRODUCT', true));
+      const reads = fields.reads.length;
+      content.on = true;
+      fields.fields = [PROJECT, NOTES];
+
+      expect(await run(changed())).toEqual({ kind: 'DONE' });
+      expect(poster.updates).toEqual([]);
+      expect(fields.reads).toHaveLength(reads);
+    });
+
+    it('edits nothing of a ticket in triage, nor a thread in a channel no longer chosen for the product or a team', async () => {
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      await bindings.put(binding(`PRODUCT:${PRODUCT}`, 'C0ELSEWHERE'));
+      expect(await run(changed())).toEqual({ kind: 'DONE' });
+
+      digests.ticket = aTicket({ productId: null, productName: null, number: 'TRI-3', statusCategory: null });
+      expect(await run(changed())).toEqual({ kind: 'DONE' });
+      expect(poster.updates).toEqual([]);
+    });
+
+    it('leaves a parent it cannot compose again exactly: a channel chosen for several teams', async () => {
+      await openBoth();
+      await bindings.put(binding(`TEAM:${OTHER_TEAM}`, 'G0TEAM'));
+
+      await run(changed());
+      expect(poster.updates.map((edit) => edit.channelId)).toEqual(['C0PRODUCT']);
+    });
+
+    it('waits for the channel pace and for a 429, retries while Slack is down or cannot tell the audience, and gives up a parent Slack refuses', async () => {
+      await run({ kind: 'OPENED', ticketId: TICKET });
+      fields.fields = [PROJECT];
+
+      pace.waitUntil = new Date(NOW.getTime() + 1_000);
+      expect(await run(changed())).toEqual({ kind: 'WAIT', until: pace.waitUntil });
+      pace.waitUntil = undefined;
+
+      poster.nextUpdate = [{ kind: 'RATE_LIMITED', retryAfterSeconds: 3 }];
+      expect(await run(changed())).toEqual({ kind: 'WAIT', until: new Date(NOW.getTime() + 3_000) });
+      poster.nextUpdate = [{ kind: 'UNAVAILABLE' }];
+      expect(await run(changed())).toEqual({ kind: 'RETRY' });
+      poster.nextUpdate = [{ kind: 'UNCERTAIN' }];
+      expect(await run(changed())).toEqual({ kind: 'RETRY' }); // an edit says the same again: repeating it is safe
+      audiences.now.set('C0PRODUCT', undefined);
+      expect(await run(changed())).toEqual({ kind: 'RETRY' });
+      audiences.now.delete('C0PRODUCT');
+
+      poster.nextUpdate = [{ kind: 'REFUSED', code: 'message_not_found' }];
+      expect(await run(changed())).toEqual({ kind: 'DONE' });
+      expect(poster.updates).toEqual([]);
+      expect(logger.warnings.at(-1)).toEqual({ event: 'slack_post_refused', fields: { ticketId: TICKET, channelId: 'C0PRODUCT', code: 'message_not_found' } });
+      expect(JSON.stringify(logger.lines())).not.toContain('Las Condes'); // values are never logged
     });
   });
 });

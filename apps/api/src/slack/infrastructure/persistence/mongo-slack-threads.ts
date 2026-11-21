@@ -4,7 +4,7 @@ import type { TenantScopedCollection } from '../../../shared/infrastructure/pers
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { CLAIM_STALE_MS } from '../../application/ports/slack-threads.js';
-import type { SlackThreads, ThreadClaim } from '../../application/ports/slack-threads.js';
+import type { OpenSlackThread, SlackThreads, ThreadClaim } from '../../application/ports/slack-threads.js';
 
 export const SLACK_THREADS_COLLECTION = 'slack_threads';
 
@@ -47,6 +47,12 @@ export class MongoSlackThreads implements SlackThreads {
 
   async find(ticketId: string, channelId: string): Promise<string | undefined> {
     return (await this.threads.findOne({ ticketId: toBinary(ticketId), channelId }))?.ts ?? undefined;
+  }
+
+  /** Served by the unique `tenantId + ticketId + channelId` index; ids only. */
+  async threadsOf(ticketId: string): Promise<readonly OpenSlackThread[]> {
+    const docs = await this.threads.find({ ticketId: toBinary(ticketId), ts: { $type: 'string' } });
+    return docs.flatMap((doc) => (doc.ts ? [{ channelId: doc.channelId, ts: doc.ts }] : []));
   }
 
   async ticketAt(channelId: string, ts: string): Promise<string | undefined> {

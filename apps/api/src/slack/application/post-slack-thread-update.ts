@@ -4,7 +4,7 @@ import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import { slackChannelKeyOf, slackChannelTargetOf } from '../domain/slack-channel-binding.js';
 import type { SlackChannelBinding } from '../domain/slack-channel-binding.js';
 import type { SlackChannelBindings } from './ports/slack-channels.js';
-import type { ChannelAudiences, ChannelPace, EscalationStep, EscalationStepContent, IntegrationContent, SlackAudience, SlackBlock, SlackNoteEchoes, SlackPoster, SlackPostOutcome, SlackThreads, ThreadActions, TicketDigest, TicketDigests, TicketSharedFields, ThreadComposer, ThreadParentField, ThreadParentView, ThreadReplyView } from './ports/slack-threads.js';
+import type { ChannelAudiences, ChannelPace, EscalationStep, EscalationStepContent, IntegrationContent, OpenSlackThread, SlackAudience, SlackBlock, SlackNoteEchoes, SlackPoster, SlackPostOutcome, SlackThreads, ThreadActions, TicketDigest, TicketDigests, TicketSharedFields, ThreadComposer, ThreadParentField, ThreadParentView, ThreadReplyView } from './ports/slack-threads.js';
 
 /** ADR-0056 §4: the steps after which the escalation is still open, so the help desk can still act on it from the ticket's thread. */
 const OPEN_STEPS: ReadonlySet<EscalationStep> = new Set<EscalationStep>(['OPENED', 'TAKEN', 'ASSIGNED', 'INFORMATION_REQUESTED', 'INFORMATION_PROVIDED', 'REDIRECTED', 'RELEASED']);
@@ -52,7 +52,9 @@ export type SlackThreadUpdate =
       readonly releasedByAgent?: true | undefined;
     }
   /** ADR-0056 §3: a note of an escalation of the ticket, in its thread of the product channel (`teamId` null) or of the team channel. */
-  | { readonly kind: 'ESCALATION_NOTE'; readonly ticketId: string; readonly escalationId: string; readonly noteId: string; readonly teamId: string | null };
+  | { readonly kind: 'ESCALATION_NOTE'; readonly ticketId: string; readonly escalationId: string; readonly noteId: string; readonly teamId: string | null }
+  /** ADR-0118 §12: the ticket's custom field values changed: its parents already posted are edited with the values now (never the values themselves here). */
+  | { readonly kind: 'FIELDS_CHANGED'; readonly ticketId: string };
 
 /** `DONE`: nothing more to do (posted, or nothing to post). `WAIT`: run again at `until` (the channel's pace, a 429, another run opening the thread). `RETRY`: Slack failed. */
 export type ThreadOutcome = { readonly kind: 'DONE' } | { readonly kind: 'WAIT'; readonly until: Date } | { readonly kind: 'RETRY' };
@@ -110,6 +112,7 @@ export class PostSlackThreadUpdate {
     const ticket = await this.deps.tickets.ticketOf(update.ticketId);
     if (ticket === undefined) return DONE;
     if (update.kind === 'ESCALATION_NOTE') return this.escalationNote(update, ticket, claimant);
+    if (update.kind === 'FIELDS_CHANGED') return this.refreshParents(ticket, claimant);
     if (update.kind === 'ESCALATION' && update.teamId !== undefined) return this.teamStep({ ...update, teamId: update.teamId }, ticket, claimant);
     const binding = await this.deps.bindings.find(slackChannelKeyOf(ticket.productId === null ? { kind: 'TRIAGE' } : { kind: 'PRODUCT', productId: ticket.productId }));
     // A classified ticket opens its product thread (when the product has a channel), then says so in its triage thread.
@@ -227,6 +230,54 @@ export class PostSlackThreadUpdate {
     return this.post(ticket.id, triage.channelId, ts, this.deps.composer.reply({ kind: 'TRIAGED_AWAY', productName: ticket.productName }), claimant);
   }
 
+  /**
+   * ADR-0118 §12: after a change of the custom field values, every parent of the ticket already posted in a channel chosen for its product or for a team is
+   * composed again exactly as `ensureParent` composes it (the same facts and buttons, the values read now, a TEXT only while the organization shows message
+   * content) and edited in place (`chat.update`). No thread is opened and nothing new is posted. A channel shared with another organization is left as it is:
+   * its parent never lists a value. A thread in a channel no longer chosen for the product or a team (the triage channel, a channel chosen again) and one in a
+   * channel chosen for several of them, whose parent cannot be known to have had which buttons, are left as they are. Edits say the same thing again, so a
+   * run that waits or retries edits every parent again: safe, and Slack answers the same.
+   */
+  private async refreshParents(ticket: TicketDigest, claimant: string): Promise<ThreadOutcome> {
+    if (ticket.productId === null) return DONE; // a ticket in triage lists no value
+    const threads = await this.deps.threads.threadsOf(ticket.id);
+    if (threads.length === 0) return DONE;
+    const product = await this.deps.bindings.find(slackChannelKeyOf({ kind: 'PRODUCT', productId: ticket.productId }));
+    for (const thread of threads) {
+      const binding = await this.parentBindingOf(thread, product);
+      if (binding === undefined) continue;
+      const audience = await this.audienceOf(binding);
+      if (audience === undefined) return RETRY;
+      if (audience === 'EXTERNAL') continue;
+      const view = await this.parentView(ticket, audience, actionsOf(binding, ticket));
+      const edited = await this.edit(ticket.id, thread, view, claimant);
+      if (edited !== undefined) return edited;
+    }
+    return DONE;
+  }
+
+  /** The one binding the thread's channel is chosen for now: the product's or a team's. `undefined` for none, or for several (its buttons are not known). */
+  private async parentBindingOf(thread: OpenSlackThread, product: SlackChannelBinding | undefined): Promise<SlackChannelBinding | undefined> {
+    const teams = await this.deps.bindings.teamsAt(thread.channelId);
+    const candidates = (product?.channelId === thread.channelId ? 1 : 0) + teams.length;
+    if (candidates !== 1) return undefined;
+    const [team] = teams;
+    return team === undefined ? product : this.deps.bindings.find(slackChannelKeyOf({ kind: 'TEAM', teamId: team }));
+  }
+
+  /** One parent edited at the channel's pace; `undefined` to go on with the next one. An uncertain edit is retried: it says the same again. */
+  private async edit(ticketId: string, thread: OpenSlackThread, view: ThreadParentView, claimant: string): Promise<ThreadOutcome | undefined> {
+    const { channelId, ts } = thread;
+    const wait = this.deps.pace.reserve(channelId, this.deps.clock.now(), claimant);
+    if (wait !== undefined) return { kind: 'WAIT', until: wait };
+    const blocks = this.deps.composer.parentBlocks(view);
+    const outcome = await this.deps.poster.update({ ticketId, channelId, ts, text: this.deps.composer.parent(view), ...(blocks === undefined ? {} : { blocks }) });
+    if (outcome.kind === 'POSTED') return undefined;
+    if (outcome.kind === 'UNCERTAIN') return RETRY;
+    const failed = this.failed(outcome, ticketId, channelId);
+    return failed.kind === 'DONE' ? undefined : failed;
+  }
+
   /** External when it was chosen so, or when Slack says so now (shared since); `undefined` when Slack cannot tell. */
   private async audienceOf(binding: SlackChannelBinding): Promise<SlackAudience | undefined> {
     return binding.external ? 'EXTERNAL' : this.deps.audiences.audienceOf(binding.channelId);
@@ -313,7 +364,7 @@ export class PostSlackThreadUpdate {
   }
 
   /** The reply an update makes in a channel of that audience; `undefined` when the audience must not see it at all. */
-  private async replyView(update: Exclude<SlackThreadUpdate, { kind: 'OPENED' | 'TRIAGED' | 'TEAM_THREAD' | 'ESCALATION_NOTE' }>, ticket: TicketDigest, audience: SlackAudience): Promise<ThreadReplyView | undefined> {
+  private async replyView(update: Exclude<SlackThreadUpdate, { kind: 'OPENED' | 'TRIAGED' | 'TEAM_THREAD' | 'ESCALATION_NOTE' | 'FIELDS_CHANGED' }>, ticket: TicketDigest, audience: SlackAudience): Promise<ThreadReplyView | undefined> {
     switch (update.kind) {
       case 'ESCALATION':
         // Golden rule 2: an escalation is internal. A shared channel learns of it only through the status of the ticket (internal review reads ON_HOLD).

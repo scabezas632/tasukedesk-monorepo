@@ -38,8 +38,12 @@ notificaciones, trabajo en el hilo, las acciones de la derivación y el App Home
   ticket y del hilo de la derivación en el canal del equipo; nunca en resúmenes ni en un canal `external` (Slack Connect).
   Un `TEXT` es texto escrito por personas: además necesita «Mostrar el contenido de los mensajes en las integraciones»
   encendido (ADR-0070). Un `SELECT` o `MULTI_SELECT` muestra sus nombres de opción y un `CHECKBOX`, sí o no. Un `CONTEXT` con `trust: PAGE` y el
-  contexto del sistema nunca salen. El correo del contacto se reemplaza en todo valor. El mensaje padre se publica una
-  vez y no se edita: muestra los valores de cuando se abrió el hilo, y un cambio posterior no actualiza Slack.
+  contexto del sistema nunca salen. El correo del contacto se reemplaza en todo valor. Cuando cambian los valores del
+  ticket (`TicketCustomFieldsChanged`), Tasuke Desk edita (`chat.update`) los mensajes padre ya publicados en el canal
+  del producto y en el del equipo, con las mismas reglas y con los datos del ticket de ese momento; no publica nada
+  nuevo ni abre un hilo que no exista. Un canal `external` no se toca. Tampoco se edita un hilo de un canal que ya no
+  está elegido para el producto ni para un equipo (el de triage, por ejemplo), ni el de un canal elegido para varios,
+  porque no se sabe qué botones llevaba. Un evento repetido no vuelve a editar.
 - **Canales `external`.** Reciben el número, la categoría del estado, el enlace y el aviso de que el cliente escribió o
   recibió respuesta, sin el texto. Nunca el asunto, el contacto, nombres de agentes, asignaciones, notas internas ni
   decisiones de triage (el producto al que se clasificó, el descarte) (regla de oro 2). Se pueden elegir para que la

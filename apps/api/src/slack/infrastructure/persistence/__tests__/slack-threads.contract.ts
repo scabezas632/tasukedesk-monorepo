@@ -96,4 +96,23 @@ export function slackThreadsContract(make: () => Promise<SlackThreads>, run: <T>
       expect(await threads.ticketAt('C2', '1.0001')).toBeUndefined();
       expect(await threads.ticketAt('C1', '1.0002')).toBeUndefined();
     }));
+
+  // ADR-0118 §12: the parents a change of the custom field values edits: only open threads, of this ticket.
+  it('lists the open threads of a ticket, one per channel, never one still being opened nor another ticket\'s', () =>
+    run(async () => {
+      const OTHER = '00000000-0000-7000-8000-0000000000c2';
+      await threads.claim(TICKET, 'C1', 'a', T0);
+      await threads.complete(TICKET, 'C1', 'a', '1.0001', at(1));
+      await threads.claim(TICKET, 'G2', 'a', T0);
+      await threads.complete(TICKET, 'G2', 'a', '1.0002', at(1));
+      await threads.claim(TICKET, 'C3', 'b', T0);
+      await threads.claim(OTHER, 'C1', 'c', T0);
+      await threads.complete(OTHER, 'C1', 'c', '1.0003', at(1));
+
+      expect([...(await threads.threadsOf(TICKET))].sort((a, b) => a.channelId.localeCompare(b.channelId))).toEqual([
+        { channelId: 'C1', ts: '1.0001' },
+        { channelId: 'G2', ts: '1.0002' },
+      ]);
+      expect(await threads.threadsOf('00000000-0000-7000-8000-0000000000c9')).toEqual([]);
+    }));
 }

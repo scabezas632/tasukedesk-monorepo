@@ -227,6 +227,67 @@ describe('the Slack thread of a ticket', () => {
       expect(parent).toContain('• Módulos: Costos, Planos');
     });
 
+    // ADR-0118 §12: a later change of the values edits the parents already posted (the ticket's and the escalation's in the team channel), never posts one.
+    describe('after a change of the values', () => {
+      const editFields = async (ticketId: string, values: object) => w.as(w.http.put(`/v1/tickets/${ticketId}/custom-fields`), w.agent(w.ada)).send({ values }).expect(200);
+      const parentEdits = () => slack.calls.filter((call) => call.method === 'chat.update');
+
+      it('edits the ticket parent and the team parent with the values now, keeping the rest of each, and opens no thread', async () => {
+        slack.addChannel({ id: 'G0SPECIALISTS', name: 'especialistas' });
+        await chooseProductChannel('C0SUPPORT');
+        const team = (await w.teamIdsOf(w.grace))[0] as string;
+        await w.http.put(`/v1/teams/${team}/slack-channel`).set(await world.productAdminOf(w.productA)).send({ channelId: 'G0SPECIALISTS' }).expect(200);
+        await w.http.put('/v1/installation/integration-content').set(world.owner).send({ contentInIntegrations: true }).expect(200);
+        const ticketId = await openWithFields();
+        await deliver();
+        await w.as(w.http.post(`/v1/tickets/${ticketId}/escalations`), w.agent(w.ada)).send({ teamId: team, reason: 'Canary reason', summary: 'Canary summary' }).expect(201);
+        await deliver();
+        const before = slack.posts.filter((posted) => posted.threadTs === undefined).map((posted) => ({ channel: posted.channel, ts: posted.ts, text: posted.text }));
+        const postsBefore = slack.posts.length;
+
+        await editFields(ticketId, { platform: 'web', notes: `Otra nota, a ${SECRET_EMAIL}` });
+        await deliver();
+
+        expect(slack.posts).toHaveLength(postsBefore);
+        expect(parentEdits().map((call) => [call.body['channel'], call.body['ts']])).toEqual(before.map((parent) => [parent.channel, parent.ts]));
+        for (const parent of before) {
+          const now = slack.posts.find((posted) => posted.ts === parent.ts)?.text ?? '';
+          expect(now.split('\n')).toEqual(expect.arrayContaining(['• Plataforma: Web', '• Notas: Otra nota, a [correo del cliente]']));
+          // Composed again as now: the status too (the escalation put the ticket on hold); every other fact as it was.
+          expect(now.split('\n')).toContain('Estado: En espera');
+          const facts = (text: string) => text.split('\n').filter((line) => !line.startsWith('•') && !line.startsWith('Estado:'));
+          expect(facts(now)).toEqual(facts(parent.text));
+        }
+        const text = JSON.stringify([...slack.posts, ...slack.calls]);
+        for (const secret of [NOT_SHARED, SECRET_EMAIL]) expect(text).not.toContain(secret);
+      });
+
+      it('leaves a Slack Connect parent untouched', async () => {
+        await chooseProductChannel('C0SHARED');
+        const ticketId = await openWithFields();
+        await deliver();
+
+        await editFields(ticketId, { platform: 'web' });
+        await deliver();
+
+        expect(parentEdits()).toEqual([]);
+        expect(slack.posts).toHaveLength(1);
+      });
+
+      it('edits each parent once: a redelivered outbox event schedules nothing more', async () => {
+        await chooseProductChannel('C0SUPPORT');
+        const ticketId = await openWithFields();
+        await deliver();
+        await editFields(ticketId, { platform: 'web' });
+        await deliver();
+        await w.connection.collection('outbox').updateMany({}, { $set: { status: 'pending', attempts: 0 } });
+        await deliver();
+
+        expect(parentEdits()).toHaveLength(1);
+        expect(slack.posts).toHaveLength(1);
+      });
+    });
+
     it('gives a Slack Connect channel none of them, whatever the content setting (golden rule 2)', async () => {
       await w.http.put('/v1/installation/integration-content').set(world.owner).send({ contentInIntegrations: true }).expect(200);
       await chooseProductChannel('C0SHARED');

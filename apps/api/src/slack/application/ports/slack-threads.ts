@@ -221,6 +221,16 @@ export interface SlackPostRequest {
   readonly blocks?: readonly SlackBlock[];
 }
 
+/** ADR-0118 §12: a parent edited in place (`chat.update`), with its text and blocks composed again; it keeps its mark (the ticket id). */
+export interface SlackUpdateRequest {
+  readonly ticketId: string;
+  readonly channelId: string;
+  /** The parent's ts, as its thread was recorded. */
+  readonly ts: string;
+  readonly text: string;
+  readonly blocks?: readonly SlackBlock[];
+}
+
 export type SlackPostOutcome =
   | { readonly kind: 'POSTED'; readonly ts: string }
   | { readonly kind: 'RATE_LIMITED'; readonly retryAfterSeconds: number }
@@ -233,9 +243,11 @@ export type SlackPostOutcome =
 
 export type ParentSearch = { readonly kind: 'FOUND'; readonly ts: string } | { readonly kind: 'ABSENT' } | { readonly kind: 'UNAVAILABLE' };
 
-/** Application port: `chat.postMessage` with the bot token, and the search of a parent whose post went unanswered. */
+/** Application port: `chat.postMessage` with the bot token, `chat.update` of a parent, and the search of a parent whose post went unanswered. */
 export interface SlackPoster {
   post(request: SlackPostRequest): Promise<SlackPostOutcome>;
+  /** Edits a parent already posted; `POSTED` answers its same ts. An edit says the same thing again, so repeating one is safe. */
+  update(request: SlackUpdateRequest): Promise<SlackPostOutcome>;
   /** The parent of the ticket's thread posted in the channel since `since` (by its mark), if Slack has one. */
   findParent(channelId: string, ticketId: string, since: Date): Promise<ParentSearch>;
 }
@@ -246,6 +258,12 @@ export interface SlackPoster {
  */
 export interface ChannelPace {
   reserve(channelId: string, now: Date, holder: string): Date | undefined;
+}
+
+/** A ticket's thread in a channel whose parent was posted and recorded. */
+export interface OpenSlackThread {
+  readonly channelId: string;
+  readonly ts: string;
 }
 
 /** A claim older than this belongs to a run that died: another run takes it over. Each claim by the same claimant starts it again. */
@@ -260,6 +278,8 @@ export type ThreadClaim = { readonly kind: 'CLAIMED'; readonly uncertainSince?: 
  */
 export interface SlackThreads {
   find(ticketId: string, channelId: string): Promise<string | undefined>;
+  /** ADR-0118 §12: every open thread of the ticket (its parent posted and recorded), one per channel; none still being opened. */
+  threadsOf(ticketId: string): Promise<readonly OpenSlackThread[]>;
   /** The ticket whose thread in `channelId` has the parent `ts` (what an agent writes in it, SP-19); `undefined` for any other conversation. */
   ticketAt(channelId: string, ts: string): Promise<string | undefined>;
   claim(ticketId: string, channelId: string, claimant: string, now: Date): Promise<ThreadClaim>;

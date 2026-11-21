@@ -14,6 +14,8 @@ export const TICKET_THREAD_EVENT_TYPES: readonly string[] = [
   'ticketing.customer-message-added',
   'ticketing.internal-note-added',
   'ticketing.reply-delivered',
+  // ADR-0118 §12: the thread edits its parents (never posts), in the thread's order like every fact of the ticket.
+  'ticketing.ticket-custom-fields-changed',
   'escalations.escalation-opened',
   'escalations.escalation-taken',
   'escalations.escalation-assigned',

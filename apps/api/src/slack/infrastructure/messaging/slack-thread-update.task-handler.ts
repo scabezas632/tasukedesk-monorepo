@@ -29,6 +29,8 @@ const updateSchema = z.discriminatedUnion('kind', [
     releasedByAgent: z.literal(true).optional(),
   }),
   z.strictObject({ kind: z.literal('ESCALATION_NOTE'), ticketId: id, escalationId: id, noteId: id, teamId: id.nullable() }),
+  // ADR-0118 §12: the ticket id only; the values are read when the parents are edited.
+  z.strictObject({ kind: z.literal('FIELDS_CHANGED'), ticketId: id }),
 ]);
 
 /** The schema and `SlackThreadUpdate` must say the same: a kind added to one and not the other fails the type check here, not every task at runtime. */

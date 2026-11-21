@@ -1,6 +1,6 @@
 /**
  * A fake of the Slack Web API the adapter calls (ADR-0054): `auth.test`, `apps.connections.open`, `conversations.list`, `conversations.info`,
- * `conversations.history`, `chat.postMessage`, `users.info`, SP-19's answers to who acted: `chat.postEphemeral`, `views.open` and `views.update` (by view id, with Slack's `hash` check), and the Home tab of ADR-0074:
+ * `conversations.history`, `chat.postMessage`, `chat.update` (a top-level message by channel and ts, edited in place), `users.info`, SP-19's answers to who acted: `chat.postEphemeral`, `views.open` and `views.update` (by view id, with Slack's `hash` check), and the Home tab of ADR-0074:
  * `views.publish` (one view per user, with Slack's `hash` check). No real Slack endpoint is ever called by the tests. Tokens are checked against the ones the fake was given: a bot token for the bot
  * methods, the app-level token for `apps.connections.open`. A test can make a method answer `429` with `Retry-After`, or fail with a Slack error, a few times.
  *
@@ -38,6 +38,15 @@ export interface FakeSlackPost {
   readonly channel: string;
   readonly ts: string;
   readonly threadTs: string | undefined;
+  readonly text: string;
+  readonly blocks: unknown;
+  readonly metadata: unknown;
+}
+
+/** A message edited with `chat.update`: what it was replaced with. */
+export interface FakeSlackUpdate {
+  readonly channel: string;
+  readonly ts: string;
   readonly text: string;
   readonly blocks: unknown;
   readonly metadata: unknown;
@@ -115,6 +124,8 @@ async function bodyOf(req: IncomingMessage): Promise<Record<string, unknown>> {
 export class FakeSlackServer {
   readonly calls: FakeSlackCall[] = [];
   readonly posts: FakeSlackPost[] = [];
+  /** Every message edited (`chat.update`), in order; the post itself shows the edit too. */
+  readonly updates: FakeSlackUpdate[] = [];
   readonly ephemerals: FakeSlackEphemeral[] = [];
   readonly views: FakeSlackView[] = [];
   /** Every modal replaced (`views.update`), in order. */
@@ -198,6 +209,7 @@ export class FakeSlackServer {
     this.listPageSize = undefined;
     this.calls.length = 0;
     this.posts.length = 0;
+    this.updates.length = 0;
     this.ephemerals.length = 0;
     this.views.length = 0;
     this.viewUpdates.length = 0;
@@ -285,6 +297,17 @@ export class FakeSlackServer {
         const threadTs = typeof body['thread_ts'] === 'string' ? body['thread_ts'] : undefined;
         this.posts.push({ channel: channel.id, ts, threadTs, text: typeof body['text'] === 'string' ? body['text'] : '', blocks: body['blocks'], metadata: body['metadata'] });
         return { ok: true, channel: channel.id, ts };
+      }
+      case 'chat.update': {
+        // As Slack: the message is found by its channel and ts; the text replaces it, and blocks or metadata only when the edit carries them.
+        const index = this.posts.findIndex((post) => post.channel === body['channel'] && post.ts === body['ts']);
+        const post = this.posts[index];
+        if (post === undefined) return { ok: false, error: 'message_not_found' };
+        const text = typeof body['text'] === 'string' ? body['text'] : '';
+        const edited = { ...post, text, ...(body['blocks'] === undefined ? {} : { blocks: body['blocks'] }), ...(body['metadata'] === undefined ? {} : { metadata: body['metadata'] }) };
+        this.posts[index] = edited;
+        this.updates.push({ channel: post.channel, ts: post.ts, text, blocks: body['blocks'], metadata: body['metadata'] });
+        return { ok: true, channel: post.channel, ts: post.ts, text };
       }
       case 'chat.postEphemeral': {
         const channel = this.channels.get(String(body['channel']));

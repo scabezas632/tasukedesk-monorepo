@@ -41,6 +41,8 @@ describe('the Slack thread events', () => {
     ['ticketing.ticket-status-changed', { ticketId: TICKET, productId: PRODUCT, fromStatusId: PRODUCT, toStatusId: PRODUCT, from: 'NEW', to: 'OPEN', workflowVersion: 1 }, { kind: 'STATUS_CHANGED', ticketId: TICKET, to: 'OPEN' }],
     ['ticketing.internal-note-added', { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, visibility: 'INTERNAL' }, { kind: 'INTERNAL_NOTE', ticketId: TICKET, messageId: MESSAGE }],
     ['ticketing.reply-delivered', { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, authorId: AGENT }, { kind: 'REPLY_SENT', ticketId: TICKET, messageId: MESSAGE }],
+    // ADR-0118 §12: the values never travel; the post task reads them when it edits the parents.
+    ['ticketing.ticket-custom-fields-changed', { ticketId: TICKET, productId: PRODUCT, changes: [{ fieldId: AGENT, key: 'project', from: null, to: { value: 'CANARY-VALUE' } }] }, { kind: 'FIELDS_CHANGED', ticketId: TICKET }],
   ])('schedules the post of %s, with ids only', async (type, payload, update) => {
     const scheduler = new RecordingScheduler();
 
@@ -195,6 +197,13 @@ describe('the Slack post task', () => {
     expect(seen.map(([update]) => update)).toEqual([step, { kind: 'ESCALATION', ticketId: TICKET, escalationId: AGENT, event: 'REDIRECTED', leg: 2 }]);
     await expect(handlerAnswering({ kind: 'DONE' }).handle(run({ ...step, leg: 3 }))).rejects.toThrow(PermanentHandlerError);
     await expect(handlerAnswering({ kind: 'DONE' }).handle(run({ ...step, requestId: 'not-an-id' }))).rejects.toThrow(PermanentHandlerError);
+  });
+
+  it('accepts the refresh of the parents after a change of the custom field values, with the ticket id only (ADR-0118 §12)', async () => {
+    const seen: Array<[SlackThreadUpdate, string]> = [];
+    expect(await handlerAnswering({ kind: 'DONE' }, seen).handle(run({ kind: 'FIELDS_CHANGED', ticketId: TICKET }))).toEqual({ kind: 'COMPLETED' });
+    expect(seen.map(([update]) => update)).toEqual([{ kind: 'FIELDS_CHANGED', ticketId: TICKET }]);
+    await expect(handlerAnswering({ kind: 'DONE' }).handle(run({ kind: 'FIELDS_CHANGED', ticketId: TICKET, values: ['x'] }))).rejects.toThrow(PermanentHandlerError);
   });
 
   it('accepts a note of an escalation for either thread (ADR-0056 §3)', async () => {
