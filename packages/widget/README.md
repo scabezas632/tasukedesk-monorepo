@@ -134,14 +134,19 @@ for them.
   not answering stays possible. The form comes from `GET /v1/me/form` (with `?aliasId=` for the alias chosen in a group's widget) and is resolved
   again in the browser on every topic or value change, with the SDK's resolver (`resolveCustomFieldForm`, tested against the same
   vectors as the API's), so a field shows, hides or becomes required as the customer goes. Only the values of the fields shown are sent,
-  in `customFields`. A form that cannot be read shows no fields.
+  in `customFields`. A form that cannot be read shows no fields. A multiple selection (`MULTI_SELECT`) is a group of checkboxes under
+  a legend.
+- **Options from the site:** a HOST field's options come from the `tasuke_fields` claim of the customer's token
+  (`{ "projectId": { "options": [{ "value": "prj_123", "label": "Obra Las Condes" }] } }`), but the widget never decodes the
+  token: `GET /v1/me/form` returns the options the verified token of that request signed. A HOST field the token brings no options
+  for is not shown, required or not. `CONTEXT` fields are never in the form.
 - **The request:** «Datos de tu consulta» lists each field the customer may see and edit, with its value or «Sin completar», and
   «Editar datos» turns it into the same controls, saved with «Guardar datos» through `PUT /v1/me/tickets/{id}/custom-fields` (only what
   changed; an emptied value is cleared). There is no editor while the request is solved or closed, nor once the API answers 409
   `CUSTOM_FIELDS_NOT_EDITABLE`.
 - **Errors:** the API checks everything again. A 422 `CUSTOM_FIELD_NOT_AVAILABLE` or `CUSTOM_FIELD_INVALID` names each refused key in
   `customFieldErrors`, and the widget puts the message beside that field (or above the form when the field is no longer shown).
-- Events carry no values (ids only), and in this phase the values reach no integration.
+- Events carry no values (ids only). Only fields marked as shared with integrations reach Slack, in internal channels (ADR-0118 §12).
 
 ### Values and context from the page
 

@@ -1,7 +1,7 @@
 # ADR-0118: Campos personalizados, formulario y contexto del ticket
 
 - Estado: Aceptada (2026-11-19)
-- Implementación: Parcial (fases 1 y 2 completas: contexto del sistema; catálogo de campos `MANUAL`, reglas por tema, condiciones, valores del ticket, formulario y edición en el widget, página «Formulario» y sección «Campos» del panel. Falta la fase 3: campos `SUGGESTED` y opciones `HOST` (§7), campos `CONTEXT` del producto y el bloque «Contexto» de la página (§8, §9), filtros y columna de la bandeja (§10, §14), automatizaciones y analítica (§13), mover de producto (§11), `MULTI_SELECT` y el envío de valores a integraciones con `sharedWithIntegrations` (§12))
+- Implementación: Parcial (fases 1 a 3 completas: contexto del sistema; catálogo con los modos `MANUAL`, `SUGGESTED` y `CONTEXT`, opciones `STATIC` y `HOST`, `MULTI_SELECT`, reglas por tema y condiciones; claims `tasuke_fields` y `tasuke_context`; widget, página «Formulario» y detalle del ticket; filtro y columnas de la bandeja; condiciones, disparador y placeholders de automatizaciones; herencia al mover y al dividir; valores compartidos en Slack. Falta la analítica por campo (§13), que queda para un ADR futuro de informes personalizados de tickets; el informe de CSAT queda aparte por su contexto)
 - Decisiones del dueño del producto: 2026-11-19.
   - Pidió campos personalizados en el ticket y en el formulario del widget, obligatorios u ocultos según el tema, y
     guardar la página desde donde se abrió el ticket.
@@ -411,8 +411,51 @@ cliente:
 - §5: el resolvedor del formulario del navegador vive en `@tasuke/sdk` (`custom-field-form.ts`); lo usan el widget y la
   vista previa de la página «Formulario». Se prueba con los mismos vectores que el resolvedor de la API
   (`packages/contracts/src/fixtures/custom-field-form-vectors.json`).
-- §12: en esta fase ningún valor llega a una integración, tenga o no `sharedWithIntegrations`; la página ofrece la opción,
-  apagada por defecto.
+- §12 (fase 2): ningún valor llegaba a una integración, tenga o no `sharedWithIntegrations`; la página ofrecía la opción,
+  apagada por defecto. La fase 3 los envía a Slack (ver abajo).
+
+Fase 3 (decisiones del dueño del producto del 2026-11-20):
+
+- §7, §8: las claves de `tasuke_fields` y `tasuke_context` son planas también en el token de un grupo (ADR-0116): una clave
+  vale para el producto que el cliente elija, y un producto que no la declara la ignora.
+- §7: el claim se valida después de firma, emisor, audiencia y expiración: hasta 20 claves por claim, 200 opciones por
+  campo, `value` de 1 a 100 y `label` de 1 a 120 caracteres, un valor de contexto de texto de hasta 200 o un número, y un
+  tope de 16 KiB para todo `tasuke_fields` serializado. Un claim que no cumple rechaza el token con el 401 genérico de
+  cualquier credencial que no sirve (razón `INVALID_FIELD_CLAIMS`, solo interna). Las claims nunca entran en el `ActorRef`
+  ni se guardan en el contacto.
+- §7: el widget nunca decodifica el JWT. `GET /v1/me/form` devuelve los campos `MANUAL` y `SUGGESTED` y, en cada campo
+  `HOST`, las opciones que firmó el token verificado de esa misma petición; un campo `HOST` sin opciones en el token no está
+  en el formulario.
+- §7: un servicio con API key o un agente envían el valor de un campo `HOST` como `{ value, label }` (en `MULTI_SELECT`, una
+  lista de ellos); los demás valores siguen siendo escalares. Al servicio se le sigue exigiendo un campo `HOST` `REQUIRED`.
+- §8: un campo `CONTEXT` es `TEXT` (una línea, hasta 200), `NUMBER` o `SELECT` con opciones estáticas del catálogo; un valor
+  fuera de ellas se descarta. Una clave `CONTEXT` enviada en `customFields` se rechaza como `NOT_AVAILABLE`, porque el
+  formulario nunca la ofrece; el contexto va solo en `context`.
+- §2: `MULTI_SELECT` admite opciones estáticas (hasta 100) u `HOST`, en `MANUAL` o `SUGGESTED`, nunca `CONTEXT`. El valor es
+  una lista no vacía de `value` distintos con una lista de `label` como instantánea. Uno estático puede controlar una
+  condición («contiene X»), que solo sube la regla con los mismos dos niveles; analítica fuera (ver abajo).
+- §13: las condiciones de automatización (`CUSTOM_FIELD`) son «es» y «no es» para `SELECT` y `CHECKBOX`, «incluye» para
+  `MULTI_SELECT` y «es», «mayor que» y «menor que» para `NUMBER`; nunca un campo `CONTEXT` con `trust: PAGE`, `TEXT` ni
+  `DATE` (422 `AUTOMATION_RULE_CUSTOM_FIELD_UNAVAILABLE` al guardar). Un disparador nuevo, «Cuando se modifican los campos»,
+  corre con `TicketCustomFieldsChanged`. No hay acción que cambie un campo. Las plantillas de reglas y las respuestas
+  rápidas aceptan `{{ticket.fields.<key>}}`: en un aviso o una respuesta al cliente, solo los campos con
+  `visibleToCustomer`; en una nota, todos menos los `CONTEXT` con `trust: PAGE`.
+- §13: la analítica por campo queda fuera de esta fase; la decidirá un ADR futuro de informes personalizados de tickets
+  (todos los informes salvo el de CSAT, que queda aparte por su contexto).
+- §10, §14: el filtro de la bandeja va dentro de un solo producto (sin `productId`, 422
+  `CUSTOM_FIELD_FILTER_NEEDS_PRODUCT`): `is` para `SELECT` y `CHECKBOX`, `includes` (cualquiera de las opciones elegidas)
+  para `MULTI_SELECT` y rangos `gte`/`lte` para `NUMBER` y `DATE`; nunca `TEXT`. La columna sigue el mecanismo de la
+  bandeja (la dirección de la página), sin persistencia nueva. El índice multivalor `{ tenantId, customFields.fieldId,
+  customFields.value }` se crea con la migración `2026-11-20-001-ticket-custom-field-values-index`.
+- §11: mover o dividir un ticket hacia otro producto (ADR-0095) hereda igual: la misma `key` activa con el mismo `type` y
+  `fill` (y el mismo `trust` en `CONTEXT`). Un valor de opción además necesita el mismo `source`; en `STATIC`, cada valor
+  tiene que ser una opción del destino y toma su `label`. El contexto del sistema sigue como en la fase 1: se copia al
+  mover, no al dividir.
+- §12: los valores con `sharedWithIntegrations` aparecen solo en el mensaje padre del hilo del ticket y en el del hilo de
+  la derivación en el canal del equipo, nunca en resúmenes ni en un canal `external`. Un `TEXT` además necesita el
+  contenido de mensajes de ADR-0070 encendido; un `SELECT` o `MULTI_SELECT` envía sus `label`; un `CONTEXT` con
+  `trust: PAGE` y el contexto del sistema nunca salen. El mensaje padre se publica una vez y no se edita: muestra los valores
+  de cuando se abrió el hilo.
 
 ## Preguntas abiertas
 

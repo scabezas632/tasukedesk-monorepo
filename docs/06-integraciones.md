@@ -33,6 +33,13 @@ notificaciones, trabajo en el hilo, las acciones de la derivación y el App Home
   `slackThreadTs` de [03](03-modelo-de-dominio.md)). El mensaje padre lleva número, asunto de trabajo, nombre del
   contacto, empresa, estado y enlace al panel; nunca correo ni teléfono. El mensaje de un correo del cliente se refleja
   sin su firma detectada ([ADR-0073](adr/0073-firma-y-limpieza-del-correo-entrante.md) §2).
+- **Campos personalizados en el mensaje padre** ([ADR-0118](adr/0118-campos-personalizados-del-ticket.md) §12). Los
+  campos con `sharedWithIntegrations` se listan como `• nombre: valor` bajo los datos del mensaje padre del hilo del
+  ticket y del hilo de la derivación en el canal del equipo; nunca en resúmenes ni en un canal `external` (Slack Connect).
+  Un `TEXT` es texto escrito por personas: además necesita «Mostrar el contenido de los mensajes en las integraciones»
+  encendido (ADR-0070). Un `SELECT` o `MULTI_SELECT` muestra sus nombres de opción y un `CHECKBOX`, sí o no. Un `CONTEXT` con `trust: PAGE` y el
+  contexto del sistema nunca salen. El correo del contacto se reemplaza en todo valor. El mensaje padre se publica una
+  vez y no se edita: muestra los valores de cuando se abrió el hilo, y un cambio posterior no actualiza Slack.
 - **Canales `external`.** Reciben el número, la categoría del estado, el enlace y el aviso de que el cliente escribió o
   recibió respuesta, sin el texto. Nunca el asunto, el contacto, nombres de agentes, asignaciones, notas internas ni
   decisiones de triage (el producto al que se clasificó, el descarte) (regla de oro 2). Se pueden elegir para que la
@@ -396,8 +403,28 @@ Los elementos son:
   aparece, desaparece o pasa a ser obligatorio según el tema y las condiciones. Solo se envían los valores de los campos
   visibles. En la consulta, «Datos de tu consulta» lista los campos que el cliente puede ver («Sin completar» si están
   vacíos) y «Editar datos» los cambia con las mismas validaciones, mientras la consulta no esté resuelta, cerrada ni
-  descartada. Los errores de la API se muestran junto al campo que nombran. Los valores no llegan a Slack, Linear ni a los
-  avisos internos en esta fase (regla de oro 7).
+  descartada. Los errores de la API se muestran junto al campo que nombran. Una selección múltiple se muestra como un
+  grupo de casillas. Solo los campos con `sharedWithIntegrations` llegan a Slack, como se describe arriba (regla de oro 7).
+- **Opciones y contexto del producto (ADR-0118 §7, §8):** el token del cliente puede traer dos claims opcionales, con
+  claves planas también en el token de un grupo:
+
+```json
+{
+  "tasuke_fields": { "projectId": { "options": [{ "value": "prj_123", "label": "Obra Las Condes" }] } },
+  "tasuke_context": { "plan": "enterprise" }
+}
+```
+
+  `tasuke_fields` da las opciones de los campos «Del sitio» (hasta 200 por campo, `value` de hasta 100 caracteres, `label`
+  de hasta 120, hasta 20 claves y 16 KiB en total); `tasuke_context`, el valor de los campos de contexto «Token firmado»
+  (texto de hasta 200 caracteres o número). Un claim que no cumple rechaza el token con el 401 genérico. Son datos, nunca
+  permisos (regla de oro 9). El widget no lee el token: `GET /v1/me/form` devuelve las opciones que firmó. La página
+  preselecciona un valor con el atributo `field-values` o `setFieldValues(...)` (el cliente lo ve y puede cambiarlo) y
+  manda el contexto «Página» con el atributo `context` o `setContext(...)`, que el cliente no ve:
+
+```html
+<tasuke-launcher api-url="https://desk.example.com" product-key="..." field-values='{"projectId":"prj_123"}' context='{"appVersion":"4.2.1"}'></tasuke-launcher>
+```
 - **Respuestas a consultas cerradas:** si la consulta estaba cerrada, la respuesta abre un seguimiento (ADR-0035) y el
   widget pasa a esa consulta y lo dice. Si la conversación ya no recibe mensajes (`CONVERSATION_CLOSED`), el texto queda
   en la caja y se ofrece escribir una consulta nueva.
@@ -438,7 +465,12 @@ grupo) y edita los valores de su ticket con `PUT /v1/me/tickets/{id}/custom-fiel
 `PUT /v1/tickets/{id}/custom-fields`. En ambas, `null` borra un valor y las claves que no se nombran no cambian. Una clave
 que no es un campo disponible para el tema responde 422 `CUSTOM_FIELD_NOT_AVAILABLE`, y un valor que no corresponde o un
 obligatorio vacío, 422 `CUSTOM_FIELD_INVALID`; ambos nombran cada clave en el miembro `customFieldErrors`
-(`[{ key, reason }]`), nunca el valor.
+(`[{ key, reason }]`), nunca el valor. Con una API key, un campo `HOST` va como `{ value, label }` (una lista de ellos en una
+selección múltiple); el cliente manda solo el `value`, y una selección múltiple estática es una lista de `value`. Una API key manda el contexto
+del producto en `context` (objeto `key → value`), para campos `PAGE` y `TOKEN`; una clave de contexto en `customFields` es
+`NOT_AVAILABLE`. La vista del agente trae cada valor con su `type`, su `fill` y, en un `CONTEXT`, su `trust`; la del
+cliente nunca trae contexto. `GET /v1/tickets` filtra por valor con `customField=` y pide columnas con
+`customFieldColumn=` (ver [04](04-casos-de-uso.md)).
 
 ## RabbitMQ
 

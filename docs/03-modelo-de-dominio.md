@@ -205,30 +205,60 @@ de un estado archivado (ADR-0027 lo deja por definir; tampoco existe el consumid
 
 ### Campos personalizados (ADR-0118)
 
-[ADR-0118](adr/0118-campos-personalizados-del-ticket.md) deja que cada producto pida datos propios de su negocio. Fases 1 y 2
-construidas; la fase 3 (modos sugerido y de contexto, filtros, automatizaciones, analítica, mover de producto y
-`MULTI_SELECT`) está pendiente.
+[ADR-0118](adr/0118-campos-personalizados-del-ticket.md) deja que cada producto pida datos propios de su negocio. Fases 1
+a 3 construidas; la analítica por campo queda para un ADR futuro de informes personalizados de tickets.
 
 - **Catálogo** (`CustomFieldCatalog`, contexto `products`, un documento por producto con control de versión). Cada campo
   (`CustomFieldDefinition`) tiene `key` (estable, única entre activos y archivados), `label`, `help` opcional, `type`
-  (`TEXT`, `NUMBER`, `DATE`, `CHECKBOX` o `SELECT` con opciones estáticas, hasta 100), `fill` (en esta fase solo
-  `MANUAL`), `defaultRule`, `visibleToCustomer`, `sharedWithIntegrations` y una condición opcional. La `key`, el `type` y el
-  `fill` no cambian. Un campo no se borra: se archiva. Hasta 20 campos activos por producto. Lo administra el
+  (`TEXT`, `NUMBER`, `DATE`, `CHECKBOX`, `SELECT` o `MULTI_SELECT`), `fill`, `source`, `trust`, `defaultRule`,
+  `visibleToCustomer`, `sharedWithIntegrations` y una condición opcional. La `key`, el `type`, el `fill`, el `source` y el
+  `trust` no cambian. Un campo no se borra: se archiva. Hasta 20 campos activos por producto. Lo administra el
   `PRODUCT_ADMIN`; lo lee cualquier agente con un rol en el producto.
+- **Modo de llenado** (`fill`): `MANUAL` (lo escribe el cliente), `SUGGESTED` (la página del producto puede dejar un valor
+  ya elegido, que el cliente ve y puede cambiar) o `CONTEXT` (lo manda el producto, el cliente no lo ve y los agentes lo
+  leen sin editarlo). Un `CONTEXT` es `TEXT` (hasta 200), `NUMBER` o `SELECT` estático, sin regla por tema, condición ni
+  visibilidad para el cliente, y tiene `trust`: `PAGE` (informado por la página sin firmar, solo diagnóstico: nunca decide
+  una automatización) o `TOKEN` (firmado en el token del cliente).
+- **Origen de las opciones** (`source`, de un `SELECT` o `MULTI_SELECT` no `CONTEXT`): `STATIC`, opciones escritas por el
+  administrador (hasta 100), u `HOST`, opciones que el producto firma para cada cliente en su token. Sin opciones en el token,
+  un campo `HOST` no aparece ni se exige al cliente; un servicio con API key o un agente lo envían como `{ value, label }`.
+- **Claims del token del cliente** (ADR-0023): `tasuke_fields` (`{ <key>: { options: [{ value, label }] } }`, las opciones de
+  los campos `HOST`) y `tasuke_context` (`{ <key>: texto | número }`, los campos `CONTEXT` con `trust: TOKEN`), con claves
+  planas también en un grupo. Son datos, no autorización: nunca entran en el `ActorRef` ni se guardan en el contacto
+  (regla de oro 9). Un claim inválido o sobre su tope rechaza el token (401).
+- **`MULTI_SELECT`**: varias opciones, estáticas u `HOST`, en `MANUAL` o `SUGGESTED`. El valor es una lista de `value`
+  distintos y su `label` una lista de instantáneas.
 - **Regla por tema**: `HIDDEN` (oculto), `OPTIONAL` (opcional) o `REQUIRED` (obligatorio). Cada tema del `TopicTree` puede
   fijarla para un campo; vale la del tema más cercano que la fija subiendo hacia la raíz y, si ninguno, la `defaultRule`
   (también para un ticket sin tema). Archivar un campo descarta sus reglas.
 - **Condición**: «si el campo A vale X (o uno de X, Y), este campo pasa a `OPTIONAL` o `REQUIRED`». Solo sube la regla; A
-  es un `SELECT` o un `CHECKBOX` y tiene que estar visible; hasta dos niveles y sin ciclos.
-- **Valores del ticket** (`customFields`): `{ fieldId, key, value, label? }`, sin vacíos; `label` es la instantánea del
-  nombre de la opción de un `SELECT`. `OpenTicket` los valida contra el formulario del tema (422
+  es un `SELECT` o `MULTI_SELECT` estático («contiene») o un `CHECKBOX`, `MANUAL` o `SUGGESTED`, y tiene que estar
+  visible; hasta dos niveles y sin ciclos.
+- **Valores del ticket** (`customFields`): `{ fieldId, key, type?, fill, trust?, value, label? }`, sin vacíos; `type` y
+  `fill` son los del campo al guardar (un valor anterior a la fase 3 sin `fill` se lee como `MANUAL`), `trust` solo en un
+  `CONTEXT`, y `label` es la instantánea del nombre de la opción (una lista en `MULTI_SELECT`). Un valor `HOST` del cliente
+  tiene que estar entre las opciones del token de esa petición y toma su `label`. `OpenTicket` los valida contra el formulario del tema (422
   `CUSTOM_FIELD_NOT_AVAILABLE` o `CUSTOM_FIELD_INVALID`, con `customFieldErrors: [{ key, reason }]`) y exige los
   obligatorios; un ticket de correo se abre sin ellos. Pasar a `SOLVED` no los exige. Los valores que un cambio de tema o de
   condición oculta se conservan.
 - **Edición**: el agente con un rol en el producto (`ChangeTicketCustomFields`, salvo en un `CLOSED` o descartado) y el
   cliente (`ChangeMyTicketCustomFields`), solo los campos con `visibleToCustomer` que no están ocultos para el tema,
   mientras el ticket no esté en `SOLVED` o `CLOSED` ni descartado. Cada edición es `TicketCustomFieldsChanged` (actor,
-  valor anterior y nuevo), en la historia del ticket; los valores de un ticket nuevo se guardan al abrirlo, sin ese evento (`TicketOpened` no los nombra). Los valores nunca se registran en logs ni llegan a una integración en esta fase (regla de oro 7).
+  valor anterior y nuevo), en la historia del ticket; los valores de un ticket nuevo se guardan al abrirlo, sin ese evento (`TicketOpened` no los nombra). Los valores nunca se registran en logs (regla de oro 7).
+- **Contexto del producto**: `context` de `OpenTicket` llena desde el widget solo los campos `PAGE`; `tasuke_context` del
+  token, solo los `TOKEN`; una API key, ambos. Lo no declarado, lo que llega por el canal equivocado o con un tipo inválido
+  se descarta sin rechazar el ticket. La vista del cliente nunca trae un valor `CONTEXT` ni un `trust`.
+- **Automatizaciones** (ADR-0085): la condición `CUSTOM_FIELD` compara un campo por id (`IS`/`IS_NOT` para `SELECT` y
+  `CHECKBOX`, `CONTAINS` para `MULTI_SELECT`, `IS`/`GT`/`LT` para `NUMBER`; nunca `TEXT`, `DATE` ni un `CONTEXT` `PAGE`), el
+  disparador `CUSTOM_FIELDS_CHANGED` corre con `TicketCustomFieldsChanged` y las plantillas usan `{{ticket.fields.<key>}}`.
+  Ninguna acción cambia un campo.
+- **Herencia al mover y al dividir** (ADR-0095): el ticket nuevo conserva cada valor cuya `key` es un campo activo del
+  destino con el mismo `type` y `fill` (y `trust`, en `CONTEXT`); un valor de opción además necesita el mismo `source` y, en
+  `STATIC`, que cada valor sea una opción del destino, con su `label`. Lo demás queda solo en el ticket original. Sin evento
+  nuevo.
+- **Bandeja**: filtro por valor dentro de un producto y columnas por campo (ADR-0118 §10).
+- **Integraciones**: solo los campos con `sharedWithIntegrations`, en el mensaje padre del hilo de Slack en canales
+  internos; un `TEXT` además necesita el contenido de mensajes de ADR-0070 (ver [06](06-integraciones.md)).
 - **Panel**: la página «Formulario» de la configuración del producto administra campos, reglas y condiciones, con la
   vista previa del widget; la pantalla «Temas» muestra las reglas solo lectura. El detalle del ticket tiene la sección
   «Campos», con el aviso «Faltan campos obligatorios» y, plegados, los valores que «No aplican a este tema».
@@ -793,16 +823,25 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Estado / categoría de estado | `Status` / `StatusCategory` |
 | Categoría (tema) de ticket | `Topic` (`topicId`; árbol de hasta tres niveles, ADR-0042) |
 | Etiqueta (del catálogo del producto; del ticket; de la empresa, por producto) | `Tag` (`TagCatalog`; `Ticket.tagIds`, `ChangeTicketTags`; `company_tags`, `SetCompanyTags`; campo de lectura `companyTagIds`, [ADR-0091](adr/0091-etiquetas-de-tickets-y-empresas.md)) |
-| Campo personalizado (definición) | `CustomFieldDefinition` (`key`, `label`, `type`, `fill`, `defaultRule`, `visibleToCustomer`, `sharedWithIntegrations`; [ADR-0118](adr/0118-campos-personalizados-del-ticket.md)) |
+| Campo personalizado (definición) | `CustomFieldDefinition` (`key`, `label`, `type`, `fill`, `source`, `trust`, `defaultRule`, `visibleToCustomer`, `sharedWithIntegrations`; [ADR-0118](adr/0118-campos-personalizados-del-ticket.md)) |
 | Catálogo de campos | `CustomFieldCatalog` (uno por producto; `AddCustomField`, `ChangeCustomField`, `ReorderCustomFields`, `ArchiveCustomField`, `RestoreCustomField`) |
-| Tipo de campo | `type` (`TEXT`, `NUMBER`, `DATE`, `CHECKBOX`, `SELECT`; `MULTI_SELECT` en la fase 3) |
-| Modo de llenado (manual / sugerido / de contexto) | `fill` (`MANUAL` / `SUGGESTED` / `CONTEXT`; solo `MANUAL` construido) |
+| Tipo de campo | `type` (`TEXT`, `NUMBER`, `DATE`, `CHECKBOX`, `SELECT`, `MULTI_SELECT`) |
+| Selección múltiple | `MULTI_SELECT` (valor: lista de `value` de opciones, `label`: lista de instantáneas) |
+| Modo de llenado (manual / sugerido / de contexto) | `fill` (`MANUAL` / `SUGGESTED` / `CONTEXT`) |
+| Origen de las opciones (estáticas / del sitio) | `source` (`STATIC` / `HOST`) |
+| De dónde viene el valor (página / token firmado) | `trust` (`PAGE` / `TOKEN`, solo en un campo `CONTEXT`) |
+| Opciones del producto en el token / contexto firmado | claims `tasuke_fields` / `tasuke_context` del token del cliente (ADR-0118 §7, §8) |
+| Contexto del producto (desde la página o la API) | `context` de `OpenTicket`; atributo `context` y método `setContext` del widget |
+| Valor sugerido por la página | atributo `field-values` y método `setFieldValues` del widget |
+| Condición de campo personalizado (automatización) | condición `CUSTOM_FIELD` (`fieldId`, `operator`: `IS`, `IS_NOT`, `CONTAINS`, `GT`, `LT`) |
+| Disparador «Cuando se modifican los campos» | evento de regla `CUSTOM_FIELDS_CHANGED` (de `ticketing.ticket-custom-fields-changed`) |
+| Herencia de campos (al mover o dividir) | valores compatibles copiados al ticket nuevo por `key`, `type`, `fill`, `trust` y `source` (ADR-0118 §11) |
 | Oculto / Opcional / Obligatorio | `HIDDEN` / `OPTIONAL` / `REQUIRED` (regla de un campo) |
 | Regla por defecto (de un campo) | `CustomFieldDefinition.defaultRule` |
 | Regla por tema (propia, heredada, por defecto) | field rule de un nodo del `TopicTree` (`SetTopicFieldRule`; `ruleSource`: `TOPIC`, `INHERITED`, `DEFAULT`); «Volver a heredar» es `ClearTopicFieldRule` |
 | Condición (entre campos) | `CustomFieldCondition` (campo que decide, valores y regla a la que sube; `raisedByCondition` en el formulario resuelto) |
 | Formulario (del cliente; la página «Formulario») | customer form (`GET /v1/me/form`, `resolveCustomFieldForm`); página `/product/form` del panel |
-| Valores de los campos (del ticket) | `Ticket.customFields` (`{ fieldId, key, value, label? }`; `ChangeTicketCustomFields` del agente, `ChangeMyTicketCustomFields` del cliente; evento `ticketing.ticket-custom-fields-changed`) |
+| Valores de los campos (del ticket) | `Ticket.customFields` (`{ fieldId, key, type?, fill, trust?, value, label? }`; `ChangeTicketCustomFields` del agente, `ChangeMyTicketCustomFields` del cliente; evento `ticketing.ticket-custom-fields-changed`) |
 | Contexto del sistema (página de origen, datos técnicos) | `Ticket.systemContext` (ADR-0118 §8) |
 | Prioridad | `priority` (`LOW`, `NORMAL`, `HIGH`, `URGENT`) |
 | Transición | `Transition` |
