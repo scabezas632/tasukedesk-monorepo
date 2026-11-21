@@ -36,12 +36,12 @@ export function topicSummary(catalog: CustomFieldCatalog, topics: readonly Topic
 export const dependentsOf = (catalog: CustomFieldCatalog, fieldId: string): CustomField[] => activeFields(catalog).filter((field) => field.condition?.fieldId === fieldId);
 
 /**
- * ADR-0118 §5: the fields that may control another one's condition: an active list of fixed options or a checkbox, filled (or confirmed) by the customer, other than
- * the field itself; never a list of site options nor a context field. The API checks the depth and the cycles.
+ * ADR-0118 §5: the fields that may control another one's condition: an active list or multiple selection of fixed options (met when it contains the option, Q8) or a
+ * checkbox, filled (or confirmed) by the customer, other than the field itself; never one of site options nor a context field. The API checks the depth and the cycles.
  */
 export const controllerCandidates = (catalog: CustomFieldCatalog, fieldId: string | undefined): CustomField[] =>
   activeFields(catalog).filter(
-    (field) => field.id !== fieldId && (field.fill === 'MANUAL' || field.fill === 'SUGGESTED') && field.source !== 'HOST' && (field.type === 'SELECT' || field.type === 'CHECKBOX'),
+    (field) => field.id !== fieldId && (field.fill === 'MANUAL' || field.fill === 'SUGGESTED') && field.source !== 'HOST' && (field.type === 'SELECT' || field.type === 'MULTI_SELECT' || field.type === 'CHECKBOX'),
   );
 
 /** The values a condition may compare for a controller, with the words the page shows: a list's options, or ticked and not ticked for a checkbox. */
@@ -57,7 +57,7 @@ export function conditionChoices(controller: CustomField, words: { readonly tick
 export function subtopicWarnings(catalog: CustomFieldCatalog, topics: readonly Topic[]): { readonly field: CustomField; readonly topic: Topic }[] {
   const active = topics.filter((topic) => !topic.archived);
   return activeFields(catalog).flatMap((field) => {
-    if (field.type !== 'SELECT' || dependentsOf(catalog, field.id).length === 0) return [];
+    if ((field.type !== 'SELECT' && field.type !== 'MULTI_SELECT') || dependentsOf(catalog, field.id).length === 0) return [];
     if (rulesFor(catalog, topics, null).get(field.id)?.rule !== 'HIDDEN') return [];
     const showing = active.filter((topic) => rulesFor(catalog, topics, topic.id).get(field.id)?.rule !== 'HIDDEN');
     if (showing.length === 0) return [];

@@ -5,7 +5,7 @@ import type { AddCustomFieldRequest, ChangeCustomFieldRequest, CustomField, Cust
  * helpers only say what the page shows and catch what is plainly malformed before a request leaves, with the limits the API uses.
  */
 
-export const FIELD_TYPES = ['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT'] as const;
+export const FIELD_TYPES = ['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT'] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 export const FIELD_RULES = ['HIDDEN', 'OPTIONAL', 'REQUIRED'] as const;
 export type FieldRule = (typeof FIELD_RULES)[number];
@@ -18,8 +18,10 @@ export type FieldSource = (typeof FIELD_SOURCES)[number];
 /** ADR-0118 §8: a context value, unsigned from the page or signed in the customer's token. */
 export const FIELD_TRUSTS = ['PAGE', 'TOKEN'] as const;
 export type FieldTrust = (typeof FIELD_TRUSTS)[number];
-/** ADR-0118 §8 (Q5): a context field is a text, a number or a list of fixed options. */
+/** ADR-0118 §8 (Q5): a context field is a text, a number or a list of fixed options; never a MULTI_SELECT (Q8). */
 const CONTEXT_TYPES: readonly FieldType[] = ['TEXT', 'NUMBER', 'SELECT'];
+/** The types whose values are options: a list (one) and a multiple selection (several, Q8). */
+const OPTION_TYPES: readonly string[] = ['SELECT', 'MULTI_SELECT'];
 
 /** ADR-0118 §2 limits, the API's. */
 export const MAX_FIELD_LABEL = 60;
@@ -41,7 +43,8 @@ export const contextFields = (catalog: CustomFieldCatalog): CustomField[] => act
  */
 export function fieldSentenceKeys(field: Pick<CustomField, 'type' | 'fill' | 'source' | 'trust'>): string[] {
   if (field.fill === 'CONTEXT') return [`config.formFields.trusts.${field.trust ?? 'PAGE'}.sentence`];
-  const base = field.source === 'HOST' ? 'config.formFields.sources.HOST.sentence' : `config.formFields.types.${field.type}.sentence`;
+  const host = field.type === 'MULTI_SELECT' ? 'config.formFields.sources.HOST.multiSentence' : 'config.formFields.sources.HOST.sentence';
+  const base = field.source === 'HOST' ? host : `config.formFields.types.${field.type}.sentence`;
   return field.fill === 'SUGGESTED' ? [base, 'config.formFields.fills.SUGGESTED.sentence'] : [base];
 }
 
@@ -142,16 +145,16 @@ export function draftProblems(draft: FieldDraft, isNew: boolean): DraftProblems 
   return problems;
 }
 
-/** Whether the administrator writes the options of a draft: a list with fixed ones (one of site options takes them from the token). */
-export const hasStaticOptions = (draft: Pick<FieldDraft, 'type' | 'source'>): boolean => draft.type === 'SELECT' && draft.source === 'STATIC';
+/** Whether the administrator writes the options of a draft: a list or a multiple selection with fixed ones (one of site options takes them from the token). */
+export const hasStaticOptions = (draft: Pick<FieldDraft, 'type' | 'source'>): boolean => OPTION_TYPES.includes(draft.type) && draft.source === 'STATIC';
 
 /** The options a draft sends: only a list of fixed options has them, trimmed. */
 export const draftOptions = (draft: FieldDraft): CustomFieldOption[] => (hasStaticOptions(draft) ? draft.options.map((option) => ({ label: option.label.trim(), value: option.value.trim() })) : []);
 
 /** The fills a type takes: context only for a text, a number or a list (Q5). */
 export const fillChoices = (type: FieldType): FieldFill[] => FIELD_FILLS.filter((fill) => fill !== 'CONTEXT' || CONTEXT_TYPES.includes(type));
-/** Where a draft's options may come from: the site only for a list the customer fills (§7); a context list has fixed options. */
-export const sourceChoices = (draft: Pick<FieldDraft, 'type' | 'fill'>): FieldSource[] => (draft.type === 'SELECT' && draft.fill !== 'CONTEXT' ? [...FIELD_SOURCES] : ['STATIC']);
+/** Where a draft's options may come from: the site only for a list or a multiple selection the customer fills (§7, Q8); a context list has fixed options. */
+export const sourceChoices = (draft: Pick<FieldDraft, 'type' | 'fill'>): FieldSource[] => (OPTION_TYPES.includes(draft.type) && draft.fill !== 'CONTEXT' ? [...FIELD_SOURCES] : ['STATIC']);
 
 /**
  * A draft with its type, fill or source changed, kept to what the catalog accepts (F3): a fill the type does not take falls back to MANUAL, a source the draft does

@@ -53,7 +53,7 @@ function conditionText(field: CustomField): string | undefined {
   const controller = props.catalog.fields.find((candidate) => candidate.id === condition.fieldId);
   const valueWord = (value: string): string =>
     controller?.type === 'CHECKBOX' ? t(value === 'true' ? 'config.formFields.condition.ticked' : 'config.formFields.condition.notTicked') : (controller?.options.find((option) => option.value === value)?.label ?? value);
-  return t('config.formFields.condition.summary', { rule: t(`config.formFields.rules.${condition.raiseTo}.name`), field: controller?.label ?? '—', values: condition.values.map(valueWord).join(', ') });
+  return t(controller?.type === 'MULTI_SELECT' ? 'config.formFields.condition.summaryContains' : 'config.formFields.condition.summary', { rule: t(`config.formFields.rules.${condition.raiseTo}.name`), field: controller?.label ?? '—', values: condition.values.map(valueWord).join(', ') });
 }
 /** The fields a controller raises, by name: said on the controller. */
 const controlsText = (field: CustomField): string | undefined => {

@@ -87,6 +87,11 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     expect(text(describeFact(fact, context).summary)).toBe('Samuel cambió campos del ticket: projectId, platform, urgent, legacy');
   });
 
+  it('tells a change of a MULTI_SELECT by the labels of its options, in their order (ADR-0118 Q8)', () => {
+    const fact = entry({ type: 'CUSTOM_FIELDS_CHANGED', changes: [{ fieldId: 'f5', key: 'modules', from: { value: ['planos'], label: ['Planos'] }, to: { value: ['costos', 'planos'], label: ['Costos', 'Planos'] } }] });
+    expect(text(describeFact(fact, { ...context, customFieldLabel: () => 'Módulos' }).detail)).toBe('Módulos: Planos → Costos, Planos');
+  });
+
   it('tells a satisfaction rating by the label of its scale: a thumbs-down is «Mal», never «0» (ADR-0086 §5)', () => {
     const rated = (scale: string, rating: number) =>
       text(describeFact(entry({ type: 'SATISFACTION_RATED', surveyId: 's1', resolutionCycle: 1, rating, scale, reasonTexts: [], comment: null }), context).detail);

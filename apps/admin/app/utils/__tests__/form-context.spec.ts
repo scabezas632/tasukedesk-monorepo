@@ -43,6 +43,14 @@ describe('the code examples of the «Contexto» block', () => {
     });
   });
 
+  it('preselects a MULTI_SELECT with a list, of site options or of fixed ones (Q8)', () => {
+    const sites = aField({ id: 'm1', key: 'sites', type: 'MULTI_SELECT', source: 'HOST' });
+    const modules = aField({ id: 'm2', key: 'modules', type: 'MULTI_SELECT', fill: 'SUGGESTED', options: [{ value: 'planos', label: 'Planos' }] });
+    const { preselect } = contextExamples(aCatalog([sites, modules]));
+    expect(preselect?.html).toContain(`field-values='{"sites":["prj_123"],"modules":["planos"]}'`);
+    expect(preselect?.script).toBe("document.querySelector('tasuke-launcher').setFieldValues({ sites: ['prj_123'], modules: ['planos'] });");
+  });
+
   it('shows nothing for what the product has no field for, and never an archived field', () => {
     expect(contextExamples(aCatalog([aField(), { ...seats, archived: true }]))).toEqual({});
   });

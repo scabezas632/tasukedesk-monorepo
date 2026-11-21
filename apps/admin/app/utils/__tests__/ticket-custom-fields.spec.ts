@@ -104,3 +104,39 @@ describe('site options and context on a ticket', () => {
     expect(changedValues([row!], { obra: { value: 'x'.repeat(101), label: 'X' } }).problems).toEqual({ obra: 'TOO_LONG' });
   });
 });
+
+// ADR-0118 §2, Q8: a MULTI_SELECT is a list of options; a list of site options is corrected as a list of values and labels.
+describe('MULTI_SELECT values on a ticket', () => {
+  const modules = aField({ id: 'm1', key: 'modules', label: 'Módulos', type: 'MULTI_SELECT', options: [{ value: 'planos', label: 'Planos' }, { value: 'costos', label: 'Costos' }, { value: 'ventas', label: 'Ventas' }] });
+  const sites = aField({ id: 'm2', key: 'sites', label: 'Obras', type: 'MULTI_SELECT', source: 'HOST' });
+  const multiCatalog = aCatalog([modules, sites]);
+  const multiValues: TicketCustomFieldValue[] = [
+    { fieldId: 'm1', key: 'modules', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['ventas', 'planos'], label: ['Ventas', 'Planos'] },
+    { fieldId: 'm2', key: 'sites', type: 'MULTI_SELECT', fill: 'MANUAL', value: ['prj_1', 'prj_2'], label: ['Obra Las Condes', 'Edificio Ñuñoa'] },
+  ];
+  const [modulesRow, sitesRow] = ticketFieldsView(multiValues, multiCatalog, topics, null).applicable;
+
+  it('reads the labels kept, in their order', () => {
+    expect(valueText(modulesRow!, { yes: 'Sí', no: 'No' })).toBe('Ventas, Planos');
+    expect(valueText(sitesRow!, { yes: 'Sí', no: 'No' })).toBe('Obra Las Condes, Edificio Ñuñoa');
+  });
+
+  it('edits a list of fixed options as the options checked, sending the new list, nothing for the same one and null for none', () => {
+    expect(inputOf(modulesRow!)).toEqual(['ventas', 'planos']);
+    expect(changedValues([modulesRow!], { modules: ['ventas', 'planos'] })).toEqual({ values: {}, problems: {} });
+    expect(changedValues([modulesRow!], { modules: ['planos', 'costos'] })).toEqual({ values: { modules: ['planos', 'costos'] }, problems: {} });
+    expect(changedValues([modulesRow!], { modules: [] })).toEqual({ values: { modules: null }, problems: {} });
+  });
+
+  it('corrects a list of site options as values and labels, leaving out the empty lines, and says what it refuses', () => {
+    expect(inputOf(sitesRow!)).toEqual([{ value: 'prj_1', label: 'Obra Las Condes' }, { value: 'prj_2', label: 'Edificio Ñuñoa' }]);
+    expect(changedValues([sitesRow!], { sites: [{ value: 'prj_1', label: 'Obra Las Condes' }, { value: 'prj_2', label: 'Edificio Ñuñoa' }] })).toEqual({ values: {}, problems: {} });
+    expect(changedValues([sitesRow!], { sites: [{ value: ' prj_1 ', label: 'Obra Las Condes (norte)' }, { value: '', label: '' }, { value: 'prj_9', label: 'Obra nueva' }] })).toEqual({
+      values: { sites: [{ value: 'prj_1', label: 'Obra Las Condes (norte)' }, { value: 'prj_9', label: 'Obra nueva' }] },
+      problems: {},
+    });
+    expect(changedValues([sitesRow!], { sites: [{ value: '', label: '' }] })).toEqual({ values: { sites: null }, problems: {} });
+    expect(changedValues([sitesRow!], { sites: [{ value: 'prj_1', label: '' }] }).problems).toEqual({ sites: 'EMPTY' });
+    expect(changedValues([sitesRow!], { sites: [{ value: 'prj_1', label: 'A' }, { value: 'prj_1', label: 'B' }] }).problems).toEqual({ sites: 'TYPE' });
+  });
+});

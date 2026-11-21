@@ -31,17 +31,20 @@ const HOST_SAMPLES: readonly HostOption[] = [
   { value: 'prj_456', label: 'Edificio Ñuñoa' },
 ];
 
-/** A sample value of a field: its first option, the ADR's first site option, a number, a day, a ticked box, or `...` for a text to write. */
-function sampleOf(field: CustomField): string | number | boolean {
-  if (field.type === 'SELECT') return field.source === 'HOST' ? (HOST_SAMPLES[0]?.value ?? '...') : (field.options[0]?.value ?? '...');
+/** A sample value of a field: its first option (a list of it for a multiple selection), the ADR's first site option, a number, a day, a ticked box, or `...` for a text. */
+function sampleOf(field: CustomField): string | number | boolean | readonly string[] {
+  const option = field.source === 'HOST' ? (HOST_SAMPLES[0]?.value ?? '...') : (field.options[0]?.value ?? '...');
+  if (field.type === 'SELECT') return option;
+  if (field.type === 'MULTI_SELECT') return [option];
   if (field.type === 'NUMBER') return 12;
   if (field.type === 'CHECKBOX') return true;
   if (field.type === 'DATE') return '2026-01-31';
   return '...';
 }
 
-/** A value as a JavaScript literal: strings in single quotes (keys and option values never hold one). */
-const literal = (value: string | number | boolean): string => (typeof value === 'string' ? `'${value}'` : String(value));
+/** A value as a JavaScript literal: strings in single quotes (keys and option values never hold one), a list in brackets. */
+const literal = (value: string | number | boolean | readonly string[]): string =>
+  typeof value === 'string' ? `'${value}'` : Array.isArray(value) ? `[${value.map((item) => `'${item}'`).join(', ')}]` : String(value);
 
 /** The page example of one widget attribute and its method, for these fields with sample values. */
 function pageExample(fields: readonly CustomField[], attribute: string, method: string): PageExample {

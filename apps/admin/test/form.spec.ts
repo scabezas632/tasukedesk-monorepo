@@ -48,6 +48,47 @@ test.describe('the form of a product', () => {
     });
   });
 
+  // ADR-0118 §2, §5, Q8: a «Selección múltiple» with fixed options decides on another field when it contains an option, in the preview as in the widget.
+  test('adds a multiple choice that raises another field when it contains an option', async ({ page }) => {
+    const world = await seedWorkspace();
+    await signIn(page, world.agent);
+    await page.goto('/product/form');
+    await expect(page.getByRole('heading', { level: 1, name: message('config.formFields.title') })).toBeVisible();
+    const add = async (label: string, fill: (dialog: ReturnType<typeof page.getByRole>) => Promise<void>) => {
+      await page.getByRole('button', { name: message('config.formFields.add') }).click();
+      const dialog = page.getByRole('dialog', { name: message('config.formFields.addTitle') });
+      await dialog.getByLabel(message('config.formFields.label'), { exact: true }).fill(label);
+      await fill(dialog);
+      await dialog.getByRole('button', { name: message('common.add') }).click();
+      await expect(dialog).toBeHidden();
+    };
+
+    await add('Módulos', async (dialog) => {
+      await dialog.getByLabel(message('config.formFields.type'), { exact: true }).selectOption({ label: message('config.formFields.types.MULTI_SELECT.name') });
+      for (const option of ['Planos', 'Costos']) {
+        await dialog.locator('[data-part="add-option"]').click();
+        await dialog.locator('[data-part="option"] input').nth(-2).fill(option);
+      }
+    });
+    await expect(page.locator('[data-part="field"][data-key="modulos"]')).toContainText(message('config.formFields.types.MULTI_SELECT.sentence'));
+    await add('Lámina', async (dialog) => {
+      await dialog.getByLabel(message('config.formFields.defaultRule'), { exact: true }).selectOption('HIDDEN');
+      await dialog.getByLabel(message('config.formFields.condition.use')).check();
+      await dialog.getByLabel(message('config.formFields.condition.controller'), { exact: true }).selectOption({ label: 'Módulos' });
+      await dialog.getByRole('group', { name: message('config.formFields.condition.valuesContains', { field: 'Módulos' }) }).getByLabel('Planos').check();
+    });
+    await expect(page.locator('[data-part="field"][data-key="lamina"] [data-part="field-condition"]')).toHaveText(
+      message('config.formFields.condition.summaryContains', { rule: message('config.formFields.rules.REQUIRED.name'), field: 'Módulos', values: 'Planos' }),
+    );
+
+    const preview = page.locator('[data-part="form-preview"]');
+    const modules = preview.getByRole('group', { name: 'Módulos' });
+    await modules.getByLabel('Costos').check();
+    await expect(preview.locator('[data-key="lamina"]')).toHaveCount(0);
+    await modules.getByLabel('Planos').check();
+    await expect(preview.locator('[data-key="lamina"] [data-part="raised"]')).toHaveText(message('config.formFields.preview.raised'));
+  });
+
   // ADR-0118 §7, §8, §9: a list of site options previews with sample options, and a context field is listed apart with the code to send it.
   test('adds a list of site options and a context field', async ({ page }) => {
     const world = await seedWorkspace();

@@ -89,6 +89,16 @@ describe('the custom field catalog of a product (ADR-0118 §2, §9)', () => {
     expect(callTo('POST', base)?.body).toEqual(plan);
   });
 
+  // ADR-0118 Q8: a multiple selection, of fixed options or of site options.
+  it('adds a MULTI_SELECT, with fixed options or of site options', async () => {
+    api.stub('POST', base, { status: 201, body: { id: FIELD } });
+    for (const field of [{ key: 'modules', type: 'MULTI_SELECT', label: 'Módulos', options: [{ value: 'planos', label: 'Planos' }] }, { key: 'sites', type: 'MULTI_SELECT', source: 'HOST', label: 'Obras', options: [] }]) {
+      expect((await mutate(jar, 'POST', panel, field)).status).toBe(200);
+      expect(callTo('POST', base)?.body).toEqual(field);
+      api.clearCalls();
+    }
+  });
+
   it('refuses a malformed field before the API sees it: a key that is not one, an unknown fill, source or trust, an unknown member', async () => {
     for (const body of [
       { key: '1st', type: 'TEXT', label: 'Uno' },
@@ -176,6 +186,17 @@ describe('the custom field values of a ticket (ADR-0118 §10)', () => {
     expect(api.calls).toHaveLength(0);
   });
 
+  it('forwards a MULTI_SELECT value as a list of options, or of values and labels for one of site options (Q8)', async () => {
+    api.stub('PUT', path, { status: 200, body: { customFields: [] } });
+    const values = { modules: ['planos', 'costos'], sites: [{ value: 'prj_1', label: 'Obra Las Condes' }] };
+    expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/custom-fields`, { values })).status).toBe(200);
+    expect(callTo('PUT', path)?.body).toEqual({ values });
+    api.clearCalls();
+    expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/custom-fields`, { values: { modules: [1] } })).status).toBe(422);
+    expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/custom-fields`, { values: { modules: Array.from({ length: 201 }, (_, i) => `o${i}`) } })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('forwards the keys a refusal names, and refuses a malformed body before the API', async () => {
     api.stub('PUT', path, { status: 422, code: 'CUSTOM_FIELD_INVALID', members: { customFieldErrors: [{ key: 'platform', reason: 'NOT_AN_OPTION' }] } });
     const refused = await mutate(jar, 'PUT', `/api/tickets/${TICKET}/custom-fields`, { values: { platform: 'tv' } });
@@ -183,7 +204,7 @@ describe('the custom field values of a ticket (ADR-0118 §10)', () => {
     expect(await refused.json()).toMatchObject({ data: { code: 'CUSTOM_FIELD_INVALID', customFieldErrors: [{ key: 'platform', reason: 'NOT_AN_OPTION' }] } });
     api.clearCalls();
     expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/custom-fields`, { values: { '1bad': 'x' } })).status).toBe(422);
-    expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/custom-fields`, { values: { platform: ['a'] } })).status).toBe(422);
+    expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/custom-fields`, { values: { platform: [{ value: 'a' }] } })).status).toBe(422);
     expect((await mutate(jar, 'PUT', `/api/tickets/${TICKET}/custom-fields`, {})).status).toBe(422);
     expect(api.calls).toHaveLength(0);
   });

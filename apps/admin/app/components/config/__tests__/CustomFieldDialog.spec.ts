@@ -22,7 +22,7 @@ describe('the dialog of a custom field (ADR-0118 §2, §9)', () => {
   it('says what the customer does with each type and what each rule means, never an internal value', async () => {
     const wrapper = make();
     expect(wrapper.text()).toContain(copy.types.TEXT.sentence);
-    expect(wrapper.get('[data-part="field-type"] select').findAll('option').map((o) => o.text())).toEqual(['Texto', 'Número', 'Fecha', 'Casilla', 'Lista de opciones']);
+    expect(wrapper.get('[data-part="field-type"] select').findAll('option').map((o) => o.text())).toEqual(['Texto', 'Número', 'Fecha', 'Casilla', 'Lista de opciones', 'Selección múltiple']);
     await wrapper.get('[data-part="field-type"] select').setValue('DATE');
     expect(wrapper.text()).toContain(copy.types.DATE.sentence);
     await wrapper.get('[data-part="field-default-rule"] select').setValue('REQUIRED');
@@ -52,6 +52,18 @@ describe('the dialog of a custom field (ADR-0118 §2, §9)', () => {
     await second!.setValue('App móvil');
     await submit(wrapper);
     expect(wrapper.emitted('submit')?.[0]?.[0]).toMatchObject({ label: 'Plataforma', key: 'plataforma', type: 'SELECT', options: [{ label: 'Web', value: 'web' }, { label: 'App móvil', value: 'app-movil' }] });
+    wrapper.unmount();
+  });
+
+  it('sends a «Selección múltiple» with its options, and offers site options for it (Q8)', async () => {
+    const wrapper = make();
+    await input(wrapper, 'field-label').setValue('Módulos');
+    await wrapper.get('[data-part="field-type"] select').setValue('MULTI_SELECT');
+    expect(wrapper.text()).toContain(copy.types.MULTI_SELECT.sentence);
+    await wrapper.get('[data-part="add-option"]').trigger('click');
+    await wrapper.findAll('[data-part="option"] input')[0]!.setValue('Planos');
+    await submit(wrapper);
+    expect(wrapper.emitted('submit')?.[0]?.[0]).toMatchObject({ label: 'Módulos', key: 'modulos', type: 'MULTI_SELECT', options: [{ label: 'Planos', value: 'planos' }] });
     wrapper.unmount();
   });
 

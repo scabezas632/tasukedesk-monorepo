@@ -1319,7 +1319,12 @@
         "TOO_LONG": "Es demasiado largo: hasta 100 caracteres el valor y 120 el nombre.",
         "EMPTY": "Completa el nombre y el valor, o deja los dos vacíos para quitarlo.",
         "MULTILINE": "El nombre y el valor tienen que ser de una sola línea."
-      }
+      },
+      "hostLineLabel": "Nombre de la opción {number}",
+      "hostLineValue": "Valor de la opción {number}",
+      "hostRemove": "Quitar la opción {number}",
+      "hostRemoveShort": "Quitar",
+      "hostAdd": "Agregar opción"
     }
   },
   "common": {
@@ -3500,7 +3505,8 @@
         },
         "HOST": {
           "name": "Del sitio",
-          "sentence": "El cliente elige entre las opciones que manda el producto para él, como sus obras. Sin opciones del producto, el campo no aparece."
+          "sentence": "El cliente elige entre las opciones que manda el producto para él, como sus obras. Sin opciones del producto, el campo no aparece.",
+          "multiSentence": "El cliente marca una o varias de las opciones que manda el producto para él, como sus obras. Sin opciones del producto, el campo no aparece."
         }
       },
       "trusts": {
@@ -3554,6 +3560,10 @@
         "SELECT": {
           "name": "Lista de opciones",
           "sentence": "El cliente elige una de las opciones fijas que se definen aquí."
+        },
+        "MULTI_SELECT": {
+          "name": "Selección múltiple",
+          "sentence": "El cliente marca una o varias de las opciones fijas que se definen aquí."
         }
       },
       "rules": {
@@ -3597,20 +3607,22 @@
       "condition": {
         "title": "Condición",
         "hint": "Muestra este campo o lo vuelve obligatorio según lo que el cliente responda en otro.",
-        "none": "Para usar una condición, primero agrega una lista de opciones o una casilla.",
+        "none": "Para usar una condición, primero agrega una lista de opciones, una selección múltiple o una casilla.",
         "use": "Este campo depende de otro",
         "controller": "Campo que decide",
         "values": "Cuando «{field}» es",
+        "valuesContains": "Cuando «{field}» contiene",
         "raiseTo": "Este campo pasa a ser",
         "onlyRaises": "Una condición solo muestra o vuelve obligatorio un campo; nunca oculta ni afloja lo que fija el tema.",
         "ticked": "Marcada",
         "notTicked": "Sin marcar",
         "summary": "Pasa a {rule} si «{field}» es {values}.",
+        "summaryContains": "Pasa a {rule} si «{field}» contiene {values}.",
         "controls": "Decide sobre {fields}.",
         "reasons": {
           "SELF": "Un campo no puede depender de sí mismo.",
           "CONTROLLER_NOT_AVAILABLE": "El campo que decide ya no está disponible: puede estar archivado.",
-          "CONTROLLER_TYPE": "Solo una lista de opciones o una casilla puede decidir sobre otro campo.",
+          "CONTROLLER_TYPE": "Solo una lista de opciones, una selección múltiple de opciones fijas o una casilla puede decidir sobre otro campo.",
           "VALUE_UNKNOWN": "Uno de los valores ya no es una opción del campo que decide.",
           "DEPTH": "Las condiciones se encadenan hasta dos niveles: el campo que decide ya depende de otro, o este ya decide sobre otro.",
           "CYCLE": "Esa condición forma un círculo: un campo terminaría dependiendo de sí mismo."

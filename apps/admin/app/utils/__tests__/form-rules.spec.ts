@@ -56,6 +56,24 @@ describe('the conditions between fields (ADR-0118 §5)', () => {
     expect(controllerCandidates(aCatalog([suggested, host, context, urgent]), undefined).map((field) => field.id)).toEqual(['s', 'f4']);
   });
 
+  it('offers a MULTI_SELECT of fixed options as a controller, never one of site options (Q8)', () => {
+    const modules = aField({ id: 'm', key: 'modules', type: 'MULTI_SELECT', options: [{ value: 'planos', label: 'Planos' }] });
+    const sites = aField({ id: 'ms', key: 'sites', type: 'MULTI_SELECT', source: 'HOST' });
+    expect(controllerCandidates(aCatalog([modules, sites, urgent]), undefined).map((field) => field.id)).toEqual(['m', 'f4']);
+    expect(conditionChoices(modules, { ticked: 'Marcada', notTicked: 'Sin marcar' })).toEqual([{ value: 'planos', label: 'Planos' }]);
+  });
+
+  it('previews a MULTI_SELECT: a dependent shows when the list contains its option, and a required one needs at least one option (Q8)', () => {
+    const modules = aField({ id: 'm', key: 'modules', type: 'MULTI_SELECT', defaultRule: 'REQUIRED', options: [{ value: 'planos', label: 'Planos' }, { value: 'costos', label: 'Costos' }] });
+    const sheet = aField({ id: 's', key: 'sheet', defaultRule: 'HIDDEN', condition: { fieldId: 'm', values: ['planos'], raiseTo: 'OPTIONAL' } });
+    const multi = aCatalog([modules, sheet]);
+    expect(previewOf(multi, topics, null, {}).missing.map((field) => field.key)).toEqual(['modules']);
+    expect(previewOf(multi, topics, null, { modules: [] }).missing.map((field) => field.key)).toEqual(['modules']);
+    expect(previewOf(multi, topics, null, { modules: ['costos'] }).visible.map(({ field }) => field.key)).toEqual(['modules']);
+    const contains = previewOf(multi, topics, null, { modules: ['costos', 'planos'] });
+    expect([contains.visible.map(({ field }) => field.key), contains.missing]).toEqual([['modules', 'sheet'], []]);
+  });
+
   it('compares the options of a list or ticked and not ticked for a checkbox', () => {
     const words = { ticked: 'Marcada', notTicked: 'Sin marcar' };
     expect(conditionChoices(platform, words)).toEqual([{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }]);

@@ -8,8 +8,9 @@ import { rulesFor } from './form-rules';
  * ADR-0118 §3, §6, §10: the «Campos» section of a ticket. Each value is named by its field's label from the catalog, the fields its topic shows come first (empty ones too,
  * so the agent sees what is missing), and the values the topic no longer shows are kept apart («No aplican a este tema»), with those of archived fields. A required field
  * without a value is flagged («Faltan campos obligatorios»): an e-mail ticket opens without them, and a change of topic does not ask for them. The API decides again on save.
- * A list of site options (§7) is shown as for a product that sends options, and the agent corrects it by typing its value and its label; a CONTEXT value (§8) is never
- * here: it is read in «Contexto» (`contextValueRows`).
+ * A list of site options (§7) is shown as for a product that sends options, and the agent corrects it by typing its value and its label (one line per option for a
+ * multiple selection of site options, Q8); a multiple selection of fixed options is a group of checkboxes. A CONTEXT value (§8) is never here: it is read in
+ * «Contexto» (`contextValueRows`).
  */
 
 export interface FieldRow {
@@ -102,24 +103,59 @@ export interface HostInput {
   readonly label: string;
 }
 
-/** What an input of the edit form holds: text for most types, a boolean for a checkbox, a value and a label for a list of site options. */
-export type FieldInput = string | boolean | HostInput;
+/**
+ * What an input of the edit form holds: text for most types, a boolean for a checkbox, a value and a label for a list of site options, the options checked of a multiple
+ * selection (Q8), and one value and label per option for a multiple selection of site options.
+ */
+export type FieldInput = string | boolean | HostInput | readonly string[] | readonly HostInput[];
 
-/** A value the form sends, by key: `null` clears it, a list of site options sends `{ value, label }`. */
-export type FieldValue = string | number | boolean | HostInput | null;
+/** A value the form sends, by key: `null` clears it, a list of site options sends `{ value, label }`, a multiple selection a list of option values or of `{ value, label }`. */
+export type FieldValue = string | number | boolean | HostInput | string[] | HostInput[] | null;
 
 export const isHostRow = (row: FieldRow): boolean => row.field?.type === 'SELECT' && row.field.source === 'HOST';
+/** ADR-0118 Q8: a multiple selection of fixed options (a group of checkboxes) and one of site options (corrected line by line). */
+export const isMultiRow = (row: FieldRow): boolean => row.field?.type === 'MULTI_SELECT' && row.field.source !== 'HOST';
+export const isHostListRow = (row: FieldRow): boolean => row.field?.type === 'MULTI_SELECT' && row.field.source === 'HOST';
+
+/** The items of a list value or label snapshot; none for a scalar. */
+const listOf = (data: unknown): readonly string[] => (Array.isArray(data) ? data.filter((item): item is string => typeof item === 'string') : []);
 
 export const inputOf = (row: FieldRow): FieldInput => {
   const value = row.value?.value;
   if (isHostRow(row)) return { value: value === undefined ? '' : String(value), label: typeof row.value?.label === 'string' ? row.value.label : '' };
+  if (isMultiRow(row)) return [...listOf(value)];
+  if (isHostListRow(row)) {
+    const labels = listOf(row.value?.label);
+    return listOf(value).map((option, index) => ({ value: option, label: labels[index] ?? '' }));
+  }
   if (row.field?.type === 'CHECKBOX') return value === true;
   return value === undefined ? '' : String(value);
 };
 
-const sameInput = (a: FieldInput, b: FieldInput): boolean =>
-  typeof a === 'object' && typeof b === 'object' ? a.value.trim() === b.value.trim() && a.label.trim() === b.label.trim() : a === b;
-const isEmpty = (input: FieldInput): boolean => (typeof input === 'object' ? input.value.trim() === '' && input.label.trim() === '' : input === '');
+const isPair = (input: unknown): input is HostInput => typeof input === 'object' && input !== null && !Array.isArray(input);
+const samePair = (a: HostInput, b: HostInput): boolean => a.value.trim() === b.value.trim() && a.label.trim() === b.label.trim();
+const isBlankPair = (pair: HostInput): boolean => pair.value.trim() === '' && pair.label.trim() === '';
+/** The lines of a multiple selection of site options that hold something. */
+const filledPairs = (pairs: readonly HostInput[]): HostInput[] => pairs.filter((pair) => !isBlankPair(pair));
+
+/** The items of a list input: option values, or lines of value and label. */
+const itemsOf = (input: FieldInput): readonly (string | HostInput)[] | undefined => (Array.isArray(input) ? (input as readonly (string | HostInput)[]) : undefined);
+const sameItem = (a: string | HostInput | undefined, b: string | HostInput | undefined): boolean => (isPair(a) && isPair(b) ? samePair(a, b) : a === b);
+
+function sameInput(a: FieldInput, b: FieldInput): boolean {
+  const [left, right] = [itemsOf(a), itemsOf(b)];
+  if (left !== undefined && right !== undefined) {
+    // Lines of site options compare without the empty ones the agent left.
+    const [x, y] = [left.filter((item) => !isPair(item) || !isBlankPair(item)), right.filter((item) => !isPair(item) || !isBlankPair(item))];
+    return x.length === y.length && x.every((item, i) => sameItem(item, y[i]));
+  }
+  return isPair(a) && isPair(b) ? samePair(a, b) : a === b;
+}
+function isEmpty(input: FieldInput): boolean {
+  const items = itemsOf(input);
+  if (items !== undefined) return items.every((item) => isPair(item) && isBlankPair(item));
+  return isPair(input) ? isBlankPair(input) : input === '';
+}
 
 /**
  * The values to send for what the agent changed, by key: `null` clears a value, a number field sends a number. A value the type refuses is answered as its problem, with
@@ -136,7 +172,17 @@ export function changedValues(rows: readonly FieldRow[], inputs: Readonly<Record
       values[row.key] = null;
       continue;
     }
-    if (typeof input === 'object') {
+    const items = itemsOf(input);
+    if (items !== undefined) {
+      const host = isHostListRow(row);
+      const given = host ? filledPairs(items.filter(isPair)).map((pair) => ({ value: pair.value, label: pair.label })) : items.filter((item): item is string => typeof item === 'string');
+      const checked = checkCustomFieldValue(field, given, host ? 'LABELLED' : undefined);
+      if (!checked.ok) problems[row.key] = checked.reason;
+      else if (host) values[row.key] = listOf(checked.value).map((value, index) => ({ value, label: listOf(checked.label)[index] ?? '' }));
+      else values[row.key] = [...listOf(checked.value)];
+      continue;
+    }
+    if (isPair(input)) {
       const checked = checkCustomFieldValue(field, { value: input.value, label: input.label }, 'LABELLED');
       if (checked.ok) values[row.key] = { value: String(checked.value), label: typeof checked.label === 'string' ? checked.label : '' };
       else problems[row.key] = checked.reason;

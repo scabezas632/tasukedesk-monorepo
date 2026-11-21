@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeFields, addRequestOf, archivedFields, changeRequestOf, contextFields, fieldDraftOf, draftOptions, draftProblems, emptyDraft, fieldLimit, fieldSentenceKeys, fillChoices, formFields, keyFromLabel, moveField, optionValueFromLabel, sourceChoices, withKind } from '../custom-fields';
+import { FIELD_TYPES, activeFields, addRequestOf, archivedFields, changeRequestOf, contextFields, fieldDraftOf, draftOptions, draftProblems, emptyDraft, fieldLimit, fieldSentenceKeys, fillChoices, formFields, keyFromLabel, moveField, optionValueFromLabel, sourceChoices, withKind } from '../custom-fields';
 import { aCatalog as catalog, aField } from './custom-field-fixtures';
 
 describe('the custom field catalog on the «Formulario» page (ADR-0118 §2)', () => {
@@ -110,6 +110,20 @@ describe('the kind of a field', () => {
     const plan = { ...emptyDraft(), label: 'Plan', key: 'plan', fill: 'CONTEXT' as const, trust: 'TOKEN' as const, help: 'Lo firma el producto', visibleToCustomer: true, defaultRule: 'REQUIRED' as const, condition: { fieldId: 'f2', values: ['app'], raiseTo: 'REQUIRED' as const } };
     expect(addRequestOf(plan)).toEqual({ key: 'plan', type: 'TEXT', fill: 'CONTEXT', source: 'STATIC', trust: 'TOKEN', label: 'Plan', help: 'Lo firma el producto', options: [], defaultRule: 'OPTIONAL', visibleToCustomer: false, sharedWithIntegrations: false, condition: null });
     expect(changeRequestOf(plan)).toEqual({ label: 'Plan', help: 'Lo firma el producto', options: [], defaultRule: 'OPTIONAL', visibleToCustomer: false, sharedWithIntegrations: false, condition: null });
+  });
+
+  it('offers a MULTI_SELECT with fixed options or site options, filled or confirmed by the customer, never as context (Q8)', () => {
+    expect(FIELD_TYPES).toContain('MULTI_SELECT');
+    expect(fillChoices('MULTI_SELECT')).toEqual(['MANUAL', 'SUGGESTED']);
+    expect(sourceChoices({ ...emptyDraft(), type: 'MULTI_SELECT', fill: 'SUGGESTED' })).toEqual(['STATIC', 'HOST']);
+    const draft = { ...emptyDraft(), label: 'Módulos', key: 'modules', type: 'MULTI_SELECT' as const, options: [{ label: ' Planos ', value: 'planos' }] };
+    expect(draftProblems({ ...draft, options: [] }, true)).toEqual({ options: 'OPTIONS_EMPTY' });
+    expect(draftOptions(draft)).toEqual([{ label: 'Planos', value: 'planos' }]);
+    expect(withKind(draft, { source: 'HOST' })).toMatchObject({ type: 'MULTI_SELECT', source: 'HOST', options: [] });
+    expect(withKind(withKind(draft, { fill: 'CONTEXT' }), {})).toMatchObject({ fill: 'MANUAL' });
+    expect(fieldDraftOf(aField({ type: 'MULTI_SELECT', source: 'HOST' }))).toMatchObject({ type: 'MULTI_SELECT', source: 'HOST' });
+    expect(fieldSentenceKeys(aField({ type: 'MULTI_SELECT' }))).toEqual(['config.formFields.types.MULTI_SELECT.sentence']);
+    expect(fieldSentenceKeys(aField({ type: 'MULTI_SELECT', source: 'HOST' }))).toEqual(['config.formFields.sources.HOST.multiSentence']);
   });
 
   it('keeps the context fields apart from those of the form', () => {

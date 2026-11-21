@@ -221,6 +221,14 @@ describe('the rules of each topic on the «Formulario» page (ADR-0118 §4-§5, 
     wrapper.unmount();
   });
 
+  it('says a condition on a MULTI_SELECT with «contiene» (Q8)', () => {
+    const modules = aField({ id: 'm1', key: 'modules', label: 'Módulos', type: 'MULTI_SELECT', options: [{ value: 'planos', label: 'Planos' }] });
+    const sheet = aField({ id: 'm2', key: 'sheet', label: 'Lámina', defaultRule: 'HIDDEN', condition: { fieldId: 'm1', values: ['planos'], raiseTo: 'REQUIRED' } });
+    const { wrapper } = make([modules, sheet]);
+    expect(row(wrapper, 'sheet').get('[data-part="field-condition"]').text()).toBe('Pasa a Obligatorio si «Módulos» contiene Planos.');
+    wrapper.unmount();
+  });
+
   it('defines every rule in a disclosure, and previews the form of the topic in view', async () => {
     const { wrapper } = makeRules();
     expect(wrapper.get('[data-part="rules-help"] summary').text()).toBe(copy.glossary.summary);

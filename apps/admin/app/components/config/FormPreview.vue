@@ -17,8 +17,8 @@ const props = defineProps<{ catalog: CustomFieldCatalog; topics: readonly Topic[
 const { t } = useI18n();
 const headingId = useId();
 
-/** The test values by key, as the widget sends them: text and dates as strings, a number as a number, a checkbox as a boolean. */
-const values = ref<Record<string, string | number | boolean>>({});
+/** The test values by key, as the widget sends them: text and dates as strings, a number as a number, a checkbox as a boolean, a multiple selection as a list (Q8). */
+const values = ref<Record<string, string | number | boolean | readonly string[]>>({});
 const samples = computed(() => [1, 2].map((number) => ({ value: `sample-${number}`, label: t('config.formFields.preview.sampleOption', { number }) })));
 const hostOptions = computed(() => previewHostOptions(props.catalog, samples.value));
 // A list of site options starts with its first sample chosen, once: what the administrator changes afterwards is theirs.
@@ -30,7 +30,8 @@ watch(
     for (const [key, offered] of Object.entries(options)) {
       if (preselected.has(key)) continue;
       preselected.add(key);
-      if (offered[0] !== undefined) next[key] = offered[0].value;
+      const field = props.catalog.fields.find((candidate) => candidate.key === key);
+      if (offered[0] !== undefined) next[key] = field?.type === 'MULTI_SELECT' ? [offered[0].value] : offered[0].value;
     }
     values.value = next;
   },
@@ -41,8 +42,21 @@ const fromSite = (field: CustomField): boolean => field.source === 'HOST';
 
 const textOf = (field: CustomField): string => {
   const value = values.value[field.key];
-  return value === undefined || typeof value === 'boolean' ? '' : String(value);
+  return value === undefined || typeof value === 'boolean' || Array.isArray(value) ? '' : String(value);
 };
+/** ADR-0118 Q8: the options checked of a multiple selection, and one toggled, kept in the order of the options (none checked is no value). */
+const checkedOf = (field: CustomField): readonly string[] => {
+  const value: unknown = values.value[field.key];
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+};
+function toggle(field: CustomField, value: string, on: boolean): void {
+  const before = checkedOf(field);
+  const next = { ...values.value };
+  const checked = optionsOf(field).map((option) => option.value).filter((option) => (option === value ? on : before.includes(option)));
+  if (checked.length === 0) delete next[field.key];
+  else next[field.key] = checked;
+  values.value = next;
+}
 function setValue(field: CustomField, raw: string | boolean): void {
   const next = { ...values.value };
   if (raw === '') delete next[field.key];
@@ -91,6 +105,22 @@ const missingNames = computed(() => preview.value.missing.map((field) => `«${fi
         :label="labelOf(field, rule.rule === 'REQUIRED')"
         @update:model-value="(on) => setValue(field, on)"
       />
+      <fieldset
+        v-else-if="field.type === 'MULTI_SELECT'"
+        class="preview__group"
+        data-part="preview-multi"
+      >
+        <legend class="preview__legend">
+          {{ labelOf(field, rule.rule === 'REQUIRED') }}
+        </legend>
+        <UiCheckbox
+          v-for="option in optionsOf(field)"
+          :key="option.value"
+          :model-value="checkedOf(field).includes(option.value)"
+          :label="option.label"
+          @update:model-value="(on) => toggle(field, option.value, on)"
+        />
+      </fieldset>
       <UiSelect
         v-else-if="field.type === 'SELECT'"
         :model-value="textOf(field)"
@@ -165,5 +195,18 @@ const missingNames = computed(() => preview.value.missing.map((field) => `«${fi
 .preview__field {
   display: grid;
   gap: var(--space-1);
+}
+
+.preview__group {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.preview__legend {
+  padding: 0;
+  font-weight: 600;
 }
 </style>

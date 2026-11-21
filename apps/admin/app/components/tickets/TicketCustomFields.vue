@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue';
 import type { CustomFieldCatalog, CustomFieldErrorReason, TicketCustomFieldValue, Topic } from '@tasuke/sdk';
-import { changedValues, inputOf, isHostRow, ticketFieldsView, valueText } from '../../utils/ticket-custom-fields';
+import { changedValues, inputOf, isHostListRow, isHostRow, isMultiRow, ticketFieldsView, valueText } from '../../utils/ticket-custom-fields';
 import type { FieldInput, FieldRow, FieldValue, HostInput } from '../../utils/ticket-custom-fields';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
@@ -16,7 +16,8 @@ export type CustomFieldsSaveOutcome = { readonly ok: true } | { readonly ok: fal
  * ADR-0118 §6, §10: the «Campos» section of the ticket. The values by their field's label, the fields the topic shows first and those it does not show folded apart («No
  * aplican a este tema»), with a warning when required fields are missing. Every agent with a role in the product edits them, as the topic (`canEdit`): the form sends only
  * what changed, and a refusal is said beside the field it names. The agent does not have the customer's site options (§7): a list of site options is corrected by
- * typing the option's value and its label. Context values (§8) are never here. Without a catalog (it could not be read), the values are shown by their keys, read-only.
+ * typing the option's value and its label, one line per option for a multiple selection of them (Q8); a multiple selection of fixed options is a group of
+ * checkboxes. Context values (§8) are never here. Without a catalog (it could not be read), the values are shown by their keys, read-only.
  */
 const props = withDefaults(defineProps<{ values: readonly TicketCustomFieldValue[]; catalog?: CustomFieldCatalog; topics: readonly Topic[]; topicId: string | null; canEdit: boolean; save: (values: Record<string, FieldValue>) => Promise<CustomFieldsSaveOutcome> }>(), { catalog: undefined });
 const { t, te } = useI18n();
@@ -32,7 +33,8 @@ const inputs = ref<Record<string, FieldInput>>({});
 const problems = ref<Record<string, CustomFieldErrorReason>>({});
 const refusal = ref<string>();
 const startEdit = (): void => {
-  inputs.value = Object.fromEntries(view.value.applicable.map((row) => [row.key, inputOf(row)]));
+  // A multiple selection of site options without a value starts with one empty line to type in.
+  inputs.value = Object.fromEntries(view.value.applicable.map((row) => [row.key, isHostListRow(row) && pairsOf(inputOf(row)).length === 0 ? [{ value: '', label: '' }] : inputOf(row)]));
   problems.value = {};
   refusal.value = undefined;
   editing.value = true;
@@ -63,11 +65,33 @@ const problemOf = (row: FieldRow): string | undefined => {
   if (reason === undefined) return undefined;
   // A value of site options has its own limits (100 characters the value, 120 the label).
   const host = `tickets.customFields.hostReasons.${reason}`;
-  return t(isHostRow(row) && te(host) ? host : `tickets.customFields.reasons.${reason}`);
+  return t((isHostRow(row) || isHostListRow(row)) && te(host) ? host : `tickets.customFields.reasons.${reason}`);
 };
 const hostOf = (row: FieldRow): HostInput => {
   const input = inputs.value[row.key];
-  return typeof input === 'object' ? input : { value: '', label: '' };
+  return typeof input === 'object' && !Array.isArray(input) ? (input as HostInput) : { value: '', label: '' };
+};
+/** ADR-0118 Q8: the options checked of a multiple selection, and one toggled, kept in the order of the options. */
+const checkedOf = (row: FieldRow): readonly string[] => {
+  const input = inputs.value[row.key];
+  return Array.isArray(input) ? (input as readonly unknown[]).filter((item): item is string => typeof item === 'string') : [];
+};
+const toggle = (row: FieldRow, value: string, on: boolean): void => {
+  const before = checkedOf(row);
+  inputs.value[row.key] = (row.field?.options ?? []).map((option) => option.value).filter((option) => (option === value ? on : before.includes(option)));
+};
+/** The lines of a multiple selection of site options: one value and label each, added and removed by the agent. */
+function pairsOf(input: FieldInput | undefined): readonly HostInput[] {
+  return Array.isArray(input) ? (input as readonly unknown[]).filter((item): item is HostInput => typeof item === 'object' && item !== null) : [];
+}
+const setPair = (row: FieldRow, index: number, part: keyof HostInput, text: string): void => {
+  inputs.value[row.key] = pairsOf(inputs.value[row.key]).map((pair, at) => (at === index ? { ...pair, [part]: text } : pair));
+};
+const addPair = (row: FieldRow): void => {
+  inputs.value[row.key] = [...pairsOf(inputs.value[row.key]), { value: '', label: '' }];
+};
+const removePair = (row: FieldRow, index: number): void => {
+  inputs.value[row.key] = pairsOf(inputs.value[row.key]).filter((_, at) => at !== index);
 };
 const setHost = (row: FieldRow, part: keyof HostInput, text: string): void => {
   inputs.value[row.key] = { ...hostOf(row), [part]: text };
@@ -154,6 +178,68 @@ const missingNames = computed(() => view.value.missing.map((row) => `«${row.lab
             @update:model-value="(text) => setHost(row, 'value', text)"
           />
         </fieldset>
+        <fieldset
+          v-else-if="isMultiRow(row)"
+          class="fields__host"
+          data-part="multi-select"
+        >
+          <legend class="fields__legend">
+            {{ labelOf(row) }}
+          </legend>
+          <UiCheckbox
+            v-for="option in optionsOf(row)"
+            :key="option.value"
+            :model-value="checkedOf(row).includes(option.value)"
+            :label="option.label"
+            @update:model-value="(on) => toggle(row, option.value, on)"
+          />
+        </fieldset>
+        <fieldset
+          v-else-if="isHostListRow(row)"
+          class="fields__host"
+          data-part="host-list"
+        >
+          <legend class="fields__legend">
+            {{ labelOf(row) }}
+          </legend>
+          <p class="fields__hint">
+            {{ t('tickets.customFields.hostHint') }}
+          </p>
+          <div
+            v-for="(pair, index) in pairsOf(inputs[row.key])"
+            :key="index"
+            class="fields__pair"
+            data-part="host-line"
+          >
+            <UiInput
+              :model-value="pair.label"
+              :label="t('tickets.customFields.hostLineLabel', { number: index + 1 })"
+              data-part="host-label"
+              @update:model-value="(text) => setPair(row, index, 'label', text)"
+            />
+            <UiInput
+              :model-value="pair.value"
+              :label="t('tickets.customFields.hostLineValue', { number: index + 1 })"
+              data-part="host-value"
+              @update:model-value="(text) => setPair(row, index, 'value', text)"
+            />
+            <UiButton
+              variant="quiet"
+              data-part="host-remove"
+              :aria-label="t('tickets.customFields.hostRemove', { number: index + 1 })"
+              @click="removePair(row, index)"
+            >
+              {{ t('tickets.customFields.hostRemoveShort') }}
+            </UiButton>
+          </div>
+          <UiButton
+            variant="quiet"
+            data-part="host-add"
+            @click="addPair(row)"
+          >
+            {{ t('tickets.customFields.hostAdd') }}
+          </UiButton>
+        </fieldset>
         <UiSelect
           v-else-if="row.field?.type === 'SELECT'"
           :model-value="String(inputs[row.key] ?? '')"
@@ -171,7 +257,7 @@ const missingNames = computed(() => view.value.missing.map((row) => `«${row.lab
           @update:model-value="(value) => (inputs[row.key] = value)"
         />
         <p
-          v-if="problemOf(row) && (row.field?.type === 'CHECKBOX' || row.field?.type === 'SELECT')"
+          v-if="problemOf(row) && (row.field?.type === 'CHECKBOX' || row.field?.type === 'SELECT' || row.field?.type === 'MULTI_SELECT')"
           class="fields__problem"
           role="alert"
         >
@@ -339,6 +425,13 @@ const missingNames = computed(() => view.value.missing.map((row) => `«${row.lab
   padding: 0;
   border: 0;
   min-width: 0;
+}
+
+.fields__pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space-2);
+  align-items: end;
 }
 
 .fields__legend {
