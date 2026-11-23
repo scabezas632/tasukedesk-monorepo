@@ -5,7 +5,7 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
-import type { CustomFieldFill, CustomFieldSource, CustomFieldTrust, CustomFieldType, SharedCustomFieldDefinitions } from '../../domain/custom-field-catalog.js';
+import type { CustomFieldFill, CustomFieldSource, CustomFieldTrust, CustomFieldType, AdoptableCustomFieldDefinition } from '../../domain/custom-field-catalog.js';
 import { OrganizationCustomFieldCatalog } from '../../domain/organization-custom-field-catalog.js';
 import type { OrganizationCustomFieldDefinitionSnapshot } from '../../domain/organization-custom-field-catalog.js';
 import type { OrganizationCustomFieldCatalogRepository } from '../../domain/organization-custom-field-catalog.repository.js';
@@ -39,7 +39,7 @@ export class MongoOrganizationCustomFieldCatalogRepository implements Organizati
     return doc === null ? None : Some(toAggregate(doc));
   }
 
-  async currentDefinitions(): Promise<SharedCustomFieldDefinitions> {
+  async currentDefinitions(): Promise<readonly AdoptableCustomFieldDefinition[]> {
     const found = await this.findByTenant(this.catalogs.tenantId());
     return found.isSome() ? found.unwrap().fields() : [];
   }

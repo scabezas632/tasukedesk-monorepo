@@ -26,7 +26,8 @@ export type CustomFieldDataField =
   | 'condition'
   | 'condition.values'
   | 'condition.raiseTo'
-  | 'fieldIds';
+  | 'fieldIds'
+  | 'productIds';
 
 export class InvalidCustomFieldDataError extends DomainError {
   readonly code = 'INVALID_CUSTOM_FIELD_DATA';

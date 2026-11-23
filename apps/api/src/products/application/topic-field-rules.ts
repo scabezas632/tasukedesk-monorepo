@@ -7,6 +7,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { CustomFieldFill } from '../domain/custom-field-catalog.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
+import type { OrganizationCustomFieldCatalogRepository } from '../domain/organization-custom-field-catalog.repository.js';
 import { CustomFieldArchivedError, CustomFieldNotFoundError, InvalidCustomFieldDataError } from '../domain/custom-field.errors.js';
 import type { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../domain/product.errors.js';
 import type { ProductRepository } from '../domain/product.repository.js';
@@ -44,6 +45,7 @@ abstract class TopicFieldRuleWrite {
   constructor(
     protected readonly products: ProductRepository,
     protected readonly catalogs: CustomFieldCatalogRepository,
+    protected readonly organizations: OrganizationCustomFieldCatalogRepository,
     protected readonly trees: TopicTreeRepository,
     protected readonly policy: ProductConfigurationPolicy,
     protected readonly unitOfWork: UnitOfWork,
@@ -64,7 +66,7 @@ abstract class TopicFieldRuleWrite {
         if (loaded.isErr()) return loaded;
         const fieldId = fieldIdOf(command.fieldId);
         if (fieldId.isErr()) return fieldId;
-        const field = loaded.unwrap().field(fieldId.unwrap());
+        const field = loaded.unwrap().field(fieldId.unwrap(), await this.organizations.currentDefinitions()); // ADR-0120 §3: an adopted field as the product reads it
         if (field === undefined) return Err(new CustomFieldNotFoundError());
         if (field.fill === CustomFieldFill.CONTEXT) return Err(new InvalidCustomFieldDataError('fill')); // §4: a CONTEXT field has no topic rule
         const topicId = canonicalUuid(command.topicId);

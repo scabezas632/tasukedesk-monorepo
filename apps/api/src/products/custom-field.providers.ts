@@ -11,11 +11,21 @@ import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-cont
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { AddCustomField, ArchiveCustomField, ChangeCustomField, ReorderCustomFields, RestoreCustomField } from './application/custom-field-administration.js';
+import { AdoptOrganizationCustomField, AdoptOrganizationCustomFieldInProducts, StopUsingOrganizationCustomField } from './application/custom-field-adoption.js';
 import { GetCustomerForm, GetCustomFieldCatalog } from './application/custom-field-reads.js';
+import {
+  AddOrganizationCustomField,
+  ArchiveOrganizationCustomField,
+  ChangeOrganizationCustomField,
+  GetOrganizationCustomFieldCatalog,
+  OrganizationCustomFieldPolicy,
+  RestoreOrganizationCustomField,
+} from './application/organization-custom-field-administration.js';
 import { ProductConfigurationPolicy } from './application/product-configuration.policy.js';
 import { ProductMemberReadPolicy } from './application/product-member-read.policy.js';
 import { ClearTopicFieldRule, SetTopicFieldRule } from './application/topic-field-rules.js';
 import type { CustomFieldCatalogRepository } from './domain/custom-field-catalog.repository.js';
+import type { OrganizationCustomFieldCatalogRepository } from './domain/organization-custom-field-catalog.repository.js';
 import type { ProductRepository } from './domain/product.repository.js';
 import type { ProductGroupRepository } from './domain/product-group.repository.js';
 import type { TopicTreeRepository } from './domain/topic-tree.repository.js';
@@ -46,7 +56,7 @@ export const CUSTOM_FIELD_PROVIDERS: readonly Provider[] = [
     useFactory: (model: Model<CustomFieldCatalogDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoCustomFieldCatalogRepository(new TenantScopedCollection(model, tenants), writer),
     inject: [CUSTOM_FIELD_CATALOG_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
   },
-  // ADR-0120 §1: the organization's catalog, one document per tenant; its use cases come with the organization routes.
+  // ADR-0120 §1: the organization's catalog, one document per tenant.
   {
     provide: ORGANIZATION_CUSTOM_FIELD_CATALOG_MODEL,
     useFactory: (models: TenantModels) => models.model<OrganizationCustomFieldCatalogDoc>('OrganizationCustomFieldCatalog', OrganizationCustomFieldCatalogSchema),
@@ -58,23 +68,51 @@ export const CUSTOM_FIELD_PROVIDERS: readonly Provider[] = [
       new MongoOrganizationCustomFieldCatalogRepository(new TenantScopedCollection(model, tenants), writer),
     inject: [ORGANIZATION_CUSTOM_FIELD_CATALOG_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
   },
-  ...[AddCustomField, ChangeCustomField, ReorderCustomFields, RestoreCustomField].map((useCase) => ({
+  // Every write on a product catalog reads the organization's definitions (ADR-0120 §2-§3) and drops the topic rules of a field it archives (ADR-0118 §4).
+  ...[AddCustomField, ChangeCustomField, ReorderCustomFields, RestoreCustomField, ArchiveCustomField, AdoptOrganizationCustomField, StopUsingOrganizationCustomField, SetTopicFieldRule, ClearTopicFieldRule].map((useCase) => ({
     provide: useCase,
-    useFactory: (products: ProductRepository, catalogs: CustomFieldCatalogRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new useCase(products, catalogs, policy, uow, contexts),
-    inject: [PRODUCT_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY, ...COMMON],
+    useFactory: (
+      products: ProductRepository,
+      catalogs: CustomFieldCatalogRepository,
+      organizations: OrganizationCustomFieldCatalogRepository,
+      trees: TopicTreeRepository,
+      policy: Config['policy'],
+      uow: Config['uow'],
+      contexts: Config['contexts'],
+    ) => new useCase(products, catalogs, organizations, trees, policy, uow, contexts),
+    inject: [PRODUCT_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY, ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, ...COMMON],
+  })),
+  // ADR-0120 §1, §6, §7: the organization's catalog, kept by the tenant admin; its archive reaches the product catalogs and their topic trees.
+  { provide: OrganizationCustomFieldPolicy, useFactory: () => new OrganizationCustomFieldPolicy() },
+  ...[AddOrganizationCustomField, ChangeOrganizationCustomField, ArchiveOrganizationCustomField, RestoreOrganizationCustomField].map((useCase) => ({
+    provide: useCase,
+    useFactory: (
+      organizations: OrganizationCustomFieldCatalogRepository,
+      catalogs: CustomFieldCatalogRepository,
+      trees: TopicTreeRepository,
+      policy: OrganizationCustomFieldPolicy,
+      uow: Config['uow'],
+      contexts: Config['contexts'],
+    ) => new useCase(organizations, catalogs, trees, policy, uow, contexts),
+    inject: [ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, OrganizationCustomFieldPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
   })),
   {
-    provide: ArchiveCustomField,
-    useFactory: (products: ProductRepository, catalogs: CustomFieldCatalogRepository, trees: TopicTreeRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) =>
-      new ArchiveCustomField(products, catalogs, trees, policy, uow, contexts),
-    inject: [PRODUCT_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, ...COMMON],
+    provide: GetOrganizationCustomFieldCatalog,
+    useFactory: (organizations: OrganizationCustomFieldCatalogRepository, policy: OrganizationCustomFieldPolicy) => new GetOrganizationCustomFieldCatalog(organizations, policy),
+    inject: [ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, OrganizationCustomFieldPolicy],
   },
-  ...[SetTopicFieldRule, ClearTopicFieldRule].map((useCase) => ({
-    provide: useCase,
-    useFactory: (products: ProductRepository, catalogs: CustomFieldCatalogRepository, trees: TopicTreeRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) =>
-      new useCase(products, catalogs, trees, policy, uow, contexts),
-    inject: [PRODUCT_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, ...COMMON],
-  })),
+  {
+    provide: AdoptOrganizationCustomFieldInProducts,
+    useFactory: (
+      products: ProductRepository,
+      catalogs: CustomFieldCatalogRepository,
+      organizations: OrganizationCustomFieldCatalogRepository,
+      policy: OrganizationCustomFieldPolicy,
+      uow: Config['uow'],
+      contexts: Config['contexts'],
+    ) => new AdoptOrganizationCustomFieldInProducts(products, catalogs, organizations, policy, uow, contexts),
+    inject: [PRODUCT_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY, ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, OrganizationCustomFieldPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  },
   {
     provide: GetCustomFieldCatalog,
     useFactory: (products: ProductRepository, catalogs: CustomFieldCatalogRepository, trees: TopicTreeRepository, policy: ProductMemberReadPolicy) => new GetCustomFieldCatalog(products, catalogs, trees, policy),
@@ -89,5 +127,7 @@ export const CUSTOM_FIELD_PROVIDERS: readonly Provider[] = [
 
 export const CUSTOM_FIELD_EXPORTS = [
   AddCustomField, ChangeCustomField, ReorderCustomFields, ArchiveCustomField, RestoreCustomField, SetTopicFieldRule, ClearTopicFieldRule, GetCustomFieldCatalog, GetCustomerForm,
+  AdoptOrganizationCustomField, StopUsingOrganizationCustomField, AdoptOrganizationCustomFieldInProducts,
+  GetOrganizationCustomFieldCatalog, AddOrganizationCustomField, ChangeOrganizationCustomField, ArchiveOrganizationCustomField, RestoreOrganizationCustomField,
   CUSTOM_FIELD_CATALOG_REPOSITORY, CUSTOM_FIELD_CATALOG_MODEL, ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, ORGANIZATION_CUSTOM_FIELD_CATALOG_MODEL,
 ];
