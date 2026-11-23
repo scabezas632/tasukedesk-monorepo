@@ -1,0 +1,302 @@
+# ADR-0120: Catálogo de campos de la organización
+
+- Estado: Propuesta
+- Implementación: Pendiente (propuesta sin aceptar)
+- Decidida por: pendiente. Se deja escrita como propuesta el 2026-11-23 para que el dueño del producto revise las
+  decisiones recomendadas y las preguntas abiertas.
+- Fecha: 2026-11-23
+- Modificaría a: [ADR-0118](0118-campos-personalizados-del-ticket.md) (§2: un campo del catálogo del producto puede
+  venir de la organización; §10 y notas de la fase 3: el filtro y la columna de la bandeja por un campo de la
+  organización no exigen producto; §13: la dimensión común para los informes), solo si se acepta. Hasta entonces
+  ADR-0118 sigue vigente sin cambios.
+- Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (el administrador de la organización, `tenantAdmin`, y
+  `PRODUCT_ADMIN`), [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (auditoría),
+  [ADR-0027](0027-estados-flujo-y-temas-del-producto.md) (catálogo por producto en un único agregado),
+  [ADR-0030](0030-workspace-multi-tenant.md) (la organización), [ADR-0042](0042-temas-jerarquicos.md) (reglas por
+  tema), [ADR-0070](0070-contenido-de-los-mensajes-en-las-integraciones.md) (texto escrito por personas en
+  integraciones), [ADR-0085](0085-automatizaciones-de-tickets.md) (condiciones de campos),
+  [ADR-0095](0095-mover-un-ticket-a-otro-producto.md) (mover y dividir hacia otro producto),
+  [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (widget de un grupo de productos)
+
+## Resumen
+
+Se propone un **catálogo de campos de la organización**: la definición de un campo (`key`, tipo, nombre, modo de
+llenado, opciones fijas) se escribe una vez y cada producto que la necesita la **adopta**. El producto sigue decidiendo
+dónde aparece y si es obligatorio (regla por defecto, reglas por tema, condiciones). El campo adoptado tiene **el mismo
+`fieldId` en todos los productos**, así que los valores de los tickets, el índice de la bandeja, las automatizaciones y
+mover o dividir funcionan sin cambiar su forma, y por primera vez se puede filtrar, mostrar e informar un campo a
+través de productos.
+
+| Tema | Recomendación |
+|---|---|
+| Forma | Un agregado nuevo, `OrganizationCustomFieldCatalog`, un documento por organización (§1) |
+| Adopción | Opcional, producto por producto; nunca automática (§2) |
+| Qué se comparte | `key`, `type`, `fill`, `source`, `trust`, `label`, `help` y opciones fijas (§3) |
+| Qué queda en el producto | Orden, `defaultRule`, reglas por tema, condición, `visibleToCustomer`, `sharedWithIntegrations`, archivo local (§3) |
+| Límite | Un campo adoptado cuenta en los 20 activos del producto; la organización tiene su propio tope (§4) |
+| Choque de `key` | Promover un campo de un producto conserva su id; unificar otros productos reescribe sus referencias en una tarea de fondo (§5) |
+| Quién administra | `tenantAdmin` define; `PRODUCT_ADMIN` adopta y configura en su producto; todo auditado (§6) |
+| API, claims y widget | Rutas nuevas de la organización; la forma de `tasuke_fields`, `tasuke_context`, `field-values` y `/v1/me/form` no cambia (§11) |
+
+## Contexto
+
+ADR-0118 creó campos personalizados **por producto**: cada producto tiene su `CustomFieldCatalog` y cada campo su
+`fieldId` propio. Para una organización con varios productos eso deja cuatro huecos:
+
+- **Informes entre productos.** El mismo dato del negocio (`projectId`, `companyId`, `plan`) vive en campos distintos en
+  cada producto, con ids distintos. El filtro de la bandeja exige un producto (422 `CUSTOM_FIELD_FILTER_NEEDS_PRODUCT`,
+  notas de la fase 3 de ADR-0118) y el índice `{ tenantId, customFields.fieldId, customFields.value }` busca por id, no
+  por `key`. El ADR futuro de informes personalizados (ADR-0118 §13) no tendría una dimensión común.
+- **Definiciones que se desincronizan.** Cinco productos que piden «Plan» escriben cinco veces el nombre y las opciones.
+  Basta que uno agregue «Enterprise» y otro no para que el dato deje de compararse.
+- **Widget de un grupo de productos** ([ADR-0116](0116-grupos-de-productos-en-el-widget.md)). El cliente elige un alias
+  y ve los campos del producto de ese alias (ADR-0118 §10). Si cada producto define «Obra» a su manera, el mismo cliente
+  ve formularios distintos para el mismo dato. Las claims ya son planas por `key` en el token de un grupo (notas de la
+  fase 3 de ADR-0118), así que solo falta que la definición sea una.
+- **Vistas y reglas de la organización.** Un agente de varios productos no puede ver «todos los tickets del plan
+  Enterprise», y una regla de automatización por campo se escribe y se mantiene en cada producto.
+
+ADR-0118 cita el patrón del mercado: la definición del campo es reutilizable y la regla de dónde aparece vive aparte
+(campos globales de Jira con su configuración por tipo de solicitud; campos de ticket de Zendesk con sus formularios).
+Cuando se escribió ADR-0118, [11](../11-oportunidades-y-paridad.md) pedía «campos reutilizables»; ADR-0118 resolvió el
+límite y la vista previa, pero no la reutilización entre productos.
+
+Lo que **no** justifica este ADR, porque ya funciona:
+
+- **Mover y dividir** hacia otro producto heredan por la misma `key` activa con el mismo `type` y `fill` (ADR-0118 §11).
+- **El contexto del sistema** (página de origen, datos técnicos) ya es igual para todos los productos.
+- **Los datos propios de un producto** siguen en su catálogo: este ADR no reemplaza el catálogo del producto.
+
+El modelo actual, verificado en el código:
+
+- `CustomFieldCatalog` (`apps/api/src/products/domain/custom-field-catalog.ts`) es un documento por producto en
+  `custom_field_catalogs`, con `_id` igual al id del producto y control de versión. Valida juntos la `key` única
+  (activos y archivados, sin distinguir mayúsculas), el límite de 20 activos, las condiciones de hasta dos niveles y que
+  no se archive un campo que controla a otro.
+- El ticket guarda en `customFields` el `fieldId`, la `key`, el `type`, el `fill` y el `trust`; el texto de los `TEXT`
+  va en `pii.customFieldTexts`, también por `fieldId`.
+- Las reglas por tema (`TopicTree`), las condiciones entre campos y las condiciones `CUSTOM_FIELD` de las
+  automatizaciones apuntan al campo **por `fieldId`**. Una regla de automatización siempre pertenece a un producto.
+
+## Decisión (recomendada)
+
+### 1. Un agregado de la organización
+
+- La organización tiene un catálogo propio, `OrganizationCustomFieldCatalog`, **un documento por organización** en la
+  colección nueva `organization_custom_field_catalogs` (`_id` igual al `tenantId`), en el contexto `products`, junto al
+  catálogo del producto.
+- Cada `OrganizationCustomFieldDefinition` tiene los mismos datos de definición que un campo de ADR-0118 §2: `key`,
+  `label`, `help`, `type`, `fill`, `source`, `trust` y `options` (solo las `STATIC`). No tiene regla por defecto,
+  condición, visibilidad ni orden: eso es de cada producto (§3).
+- Las reglas del catálogo de la organización se validan juntas, con control de versión: `key` única en la organización
+  entre campos activos y archivados (sin distinguir mayúsculas), el formato de `key` de ADR-0118 y un tope de campos
+  activos (§4).
+- `key`, `type`, `fill`, `source` y `trust` no cambian una vez creado, igual que en ADR-0118 §2.
+- Se descarta una marca «compartido» en cada definición de producto: obligaría a copiar cada cambio a todos los
+  productos y a resolver conflictos entre copias (ver «Alternativas consideradas»).
+
+### 2. Un producto adopta el campo
+
+- **La adopción es opcional y por producto.** El campo de la organización no aparece en ningún producto hasta que se
+  adopta. Adoptarlo automáticamente agregaría campos a formularios que no los necesitan y gastaría el límite de 20 de
+  cada producto.
+- Adoptar agrega al `CustomFieldCatalog` del producto una entrada con `scope: ORGANIZATION` y **el mismo `fieldId`** que
+  el campo de la organización. El `fieldId` es un UUID único, así que no choca con los campos propios del producto.
+- La entrada guarda una copia de lo inmutable (`key`, `type`, `fill`, `source`, `trust`): con eso el catálogo del
+  producto valida solo su `key` única, sus condiciones y su límite, sin leer otro agregado. Como no cambian nunca, la
+  copia no se desincroniza.
+- Lo que sí cambia y se comparte (`label`, `help`, `options`) **no se copia**: se lee del catálogo de la organización al
+  componer la vista del catálogo, el formulario (`GET /v1/me/form`) y las lecturas del ticket. Cambiar el nombre o las
+  opciones en la organización vale en todos los productos a la vez, sin reescribir documentos.
+- No se adopta un campo archivado en la organización, ni uno cuya `key` ya usa un campo propio del producto (activo o
+  archivado): para ese caso está la unificación (§5).
+- El administrador de la organización puede adoptar un campo en varios productos desde la página de la organización,
+  como atajo. Cada adopción entra con la `defaultRule` `HIDDEN` para que no cambie ningún formulario hasta que el
+  administrador del producto lo decida (ver «Preguntas abiertas»).
+
+### 3. Qué se comparte y qué queda en el producto
+
+| Dato | Dónde vive | Por qué |
+|---|---|---|
+| `key`, `type`, `fill`, `source`, `trust` | Organización (copia inmutable en el producto) | Son la identidad del dato: si difieren, no se comparan |
+| `label`, `help` | Organización | El mismo dato se llama igual en todos los productos y en el widget de un grupo |
+| Opciones `STATIC` | Organización | Si un producto agrega una opción y otro no, el informe deja de sumar |
+| Opciones `HOST` | Token del cliente, sin cambios | Ya son planas por `key` en `tasuke_fields` |
+| Orden en el formulario | Producto | Cada formulario tiene su propio orden |
+| `defaultRule`, reglas por tema, condición | Producto | El temario es de cada producto (ADR-0118 §4, §5) |
+| `visibleToCustomer` | Producto | Un producto puede mostrar el dato al cliente y otro no |
+| `sharedWithIntegrations` | Producto | Los canales de Slack y los proyectos de Linear son de cada producto (ver «Preguntas abiertas») |
+| Archivo | Ambos (§7) | La organización retira el dato; el producto deja de usarlo |
+
+- Una condición de un producto puede tener como controlador un campo propio o uno adoptado, con las mismas reglas de
+  ADR-0118 §5. Un campo adoptado también puede ser controlado por uno propio.
+- El valor del ticket no cambia de forma: `{ fieldId, key, value, label? }` (ADR-0118 §3).
+
+### 4. Límites
+
+- Un campo adoptado y activo **cuenta en los 20 campos activos del producto** (ADR-0118 §2). El límite protege el
+  formulario que ve el cliente, y un campo adoptado aparece ahí igual que uno propio.
+- El catálogo de la organización tiene un tope propio de **30 campos activos** (constante de la plataforma). No es un
+  formulario sino una lista de datos comunes; más que eso sugiere que se está usando como catálogo de cada producto.
+- Un producto puede adoptar todos los que quiera dentro de sus 20.
+
+### 5. Choque de `key` y promoción de un campo existente
+
+Staging y producción ya tienen catálogos y tickets con valores. Dos operaciones, ambas del administrador de la
+organización y auditadas:
+
+**Promover** el campo de un producto a la organización:
+
+- El campo de la organización nace **con el mismo `fieldId`** del campo promovido, sus datos de definición y sus
+  opciones. La entrada del producto pasa a `scope: ORGANIZATION`.
+- No se toca ningún ticket, regla por tema, condición ni automatización de ese producto: todos apuntan al mismo id.
+- Se rechaza si la `key` ya existe en la organización o si el campo está archivado.
+
+**Unificar** el campo propio de otro producto con un campo de la organización de la misma `key`:
+
+- Requisitos: mismo `type`, `fill`, `source` y `trust`; en un `STATIC`, cada valor de opción usado por el campo local
+  tiene que existir en el de la organización. Si no se cumplen, la página dice cuál falla y no ofrece unificar.
+- Lo hace una **tarea de fondo** del planificador (`scheduled_tasks`), no una migración del despliegue, porque la pide
+  un administrador. Reescribe, en lotes, idempotente y reanudable, el `fieldId` local por el de la organización en:
+  `customFields` y `pii.customFieldTexts` de los tickets del producto, las reglas del `TopicTree`, las condiciones del
+  catálogo y las condiciones `CUSTOM_FIELD` de las reglas de automatización del producto. El `label` de la instantánea
+  de una opción se conserva.
+- El campo local queda archivado con `mergedInto` (el id de la organización): las entradas viejas de la historia del
+  ticket y de la auditoría, que nombran el id local, siguen resolviendo su nombre. Su `key` deja de reservarse para que
+  la entrada adoptada la use, y no cuenta en el límite.
+- Mientras corre, el campo local queda de solo lectura en el panel. Un ticket abierto durante la tarea que todavía
+  guarda el id local lo toma la última pasada, que corre hasta que no queden documentos con ese id.
+
+Las colecciones y los índices nuevos se crean con migración hacia adelante; los documentos existentes no necesitan
+migración: una entrada de catálogo sin `scope` se lee como `PRODUCT`, igual que un campo sin `source` se lee como
+`STATIC` (ADR-0118, fase 3).
+
+### 6. Quién administra y auditoría
+
+- Crear, editar, archivar, restaurar, promover y unificar campos de la organización es del **administrador de la
+  organización** (`tenantAdmin`, [ADR-0017](0017-roles-y-permisos.md)), como el resto de la configuración de la
+  organización. No necesita ver tickets para hacerlo: el mínimo privilegio de ADR-0017 se mantiene. La unificación
+  muestra cuántos tickets afectará, no cuáles.
+- Adoptar, dejar de usar y configurar lo que queda en el producto (§3) es del **`PRODUCT_ADMIN`** de ese producto, como
+  en ADR-0118 §2.
+- Cada cambio emite su evento y queda auditado ([ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md)), sin el
+  `label` ni las opciones en el evento (solo `fieldId` y `key`). La tarea de unificación emite un evento al empezar y
+  otro al terminar, con la cantidad de documentos reescritos.
+
+### 7. Archivo
+
+- **Archivar en la organización** retira el campo de todos los productos que lo adoptaron: deja de aparecer en
+  formularios nuevos y sus valores siguen en los tickets, legibles y filtrables (ADR-0118 §2). Se rechaza mientras el
+  campo controle un campo activo en algún producto, nombrando los productos, como hoy en un catálogo de producto.
+- **Dejar de usar en un producto** archiva solo su entrada, sin afectar a los demás, y descarta sus reglas por tema
+  (ADR-0118 §4). Volver a adoptarlo restaura la misma entrada, con el mismo id, sujeto al límite.
+- Restaurar en la organización no restaura las entradas de los productos: cada producto lo vuelve a usar si quiere.
+- Un campo de la organización no se borra, como uno de producto.
+
+### 8. Mover y dividir, automatizaciones y bandeja
+
+- **Mover y dividir** ([ADR-0095](0095-mover-un-ticket-a-otro-producto.md)) heredan igual que hoy (misma `key` activa
+  con mismo `type`, `fill`, `trust` y `source`). Con un campo adoptado en ambos productos, el id es el mismo y las
+  opciones fijas son las mismas, así que el valor siempre pasa. No cambia la regla.
+- **Automatizaciones** ([ADR-0085](0085-automatizaciones-de-tickets.md)): una regla sigue siendo de un producto y su
+  condición sigue apuntando al `fieldId`. Con un campo adoptado, la misma condición vale en cualquier producto que lo
+  use, y copiar una regla a otro producto no exige rehacerla. Reglas de la organización, que corran en todos los
+  productos, quedan fuera: las decidiría otro ADR.
+- **Bandeja**: el filtro y la columna por un campo de la organización **no exigen producto**. Se aplican sobre los
+  tickets que el agente ya puede ver (sus productos), con el mismo índice multivalor de ADR-0118. Un campo propio de un
+  producto sigue exigiendo `productId` (422 `CUSTOM_FIELD_FILTER_NEEDS_PRODUCT`).
+- **Informes**: el ADR futuro de informes personalizados (ADR-0118 §13) agrupará entre productos solo por campos de la
+  organización; por un campo propio, solo dentro de su producto.
+
+### 9. Integraciones y datos personales (regla de oro 7)
+
+- Nada cambia en las reglas de ADR-0118 §12: un `TEXT` es texto escrito por personas y necesita el contenido de
+  mensajes de ADR-0070 encendido; los demás tipos necesitan `sharedWithIntegrations` en ese producto; un `CONTEXT` con
+  `trust: PAGE` y el contexto del sistema nunca salen.
+- El texto de los valores sigue en `pii.customFieldTexts`; la tarea de unificación (§5) lo reescribe sin leer ni
+  registrar los valores. Los logs, trazas y métricas solo llevan `fieldId`, `key`, `tenantId` y conteos.
+- La guía del administrador repite la advertencia de ADR-0118 §12: ningún campo, de la organización o del producto, es
+  lugar para el correo, el teléfono o un documento de identidad del cliente.
+
+### 10. Widget de un grupo de productos
+
+- El widget de un grupo ([ADR-0116](0116-grupos-de-productos-en-el-widget.md)) sigue mostrando los campos del producto
+  del alias elegido. Si los productos del grupo adoptan el mismo campo, el cliente ve el mismo nombre y las mismas
+  opciones en todos, y un valor de `field-values` o de `tasuke_fields` vale igual para cualquiera de ellos.
+- No se agrega un formulario propio del grupo.
+
+### 11. API, contratos, SDK, claims y widget
+
+- **Rutas nuevas** de la organización, para `tenantAdmin`: listar, crear, editar, archivar y restaurar campos
+  (`/v1/organization/custom-fields`), promover un campo de producto y pedir una unificación, con su estado.
+- **Rutas del producto**: adoptar un campo de la organización y dejar de usarlo. La vista del catálogo del producto suma
+  `scope` (`PRODUCT` u `ORGANIZATION`) en cada campo; el resto de su forma no cambia. Editar en el producto lo
+  compartido de un campo adoptado responde 409 con un código propio.
+- **Sin cambios de forma**: `GET /v1/me/form`, la vista del ticket del agente y del cliente, `openTicketRequestSchema`,
+  las claims `tasuke_fields` y `tasuke_context`, y los atributos y métodos del widget (`field-values`, `context`,
+  `setFieldValues`, `setContext`). El widget no necesita una versión nueva.
+- Los esquemas nuevos van en `packages/contracts` y el SDK se regenera.
+
+### 12. Panel
+
+- Una página nueva **«Campos de la organización»** en la configuración de la organización: alta, edición, archivo,
+  promoción, unificación con su avance, y en qué productos está adoptado cada campo.
+- La página «Formulario» del producto (ADR-0118 §9) muestra los campos adoptados con la marca «De la organización», con
+  lo compartido de solo lectura y un enlace a la página de la organización, y suma «Agregar un campo de la organización».
+- El texto se explica con palabras, como pide ADR-0118 §9; `scope`, `ORGANIZATION` y `mergedInto` no se muestran.
+
+### 13. Fases
+
+1. **Catálogo de la organización y adopción** (§1 a §4, §6, §7, §11, §12): campos nuevos de la organización, adopción
+   por producto y vistas compuestas. Sin promoción ni unificación.
+2. **Promoción** (§5, primera parte): un campo existente pasa a la organización sin tocar tickets. Es lo que necesita
+   un dato que ya vive en un solo producto del piloto.
+3. **Bandeja entre productos** (§8): filtro y columna sin producto para los campos de la organización.
+4. **Unificación** (§5, segunda parte), solo si el dueño del producto la confirma (ver «Preguntas abiertas»). Es la
+   única fase que reescribe datos existentes.
+
+Los informes entre productos los trae el ADR de informes personalizados, sobre esta base.
+
+## Alternativas consideradas
+
+- **Convención de `key` compartida, sin cambiar el modelo.** El ticket ya guarda la `key`, así que un informe podría
+  agrupar por `key` entre productos. Pero nada garantiza que el `type`, el modo de llenado o las opciones coincidan, el
+  nombre y las opciones se desincronizan, el índice de la bandeja es por `fieldId` (haría falta otro por `key`) y no hay
+  un lugar para administrar el dato. Sirve como paso intermedio, no como modelo.
+- **Plantillas que se copian a cada producto.** Resuelven la primera escritura, no la desincronización: una vez copiada,
+  cada definición cambia por su lado y los ids siguen siendo distintos.
+- **Marca «compartido» en la definición de cada producto, sincronizada.** Mantiene un solo agregado, pero cada cambio
+  tiene que escribirse en todos los productos y una escritura a medias deja copias distintas.
+- **Adopción automática en todos los productos.** Cambia formularios que nadie revisó y gasta el límite de 20 de cada
+  producto.
+- **Que el campo de la organización reemplace al catálogo del producto** (todos los campos globales, como Jira). Es un
+  cambio mayor del modelo de ADR-0118 sin un caso que lo pida: los datos propios de un producto están bien donde están.
+- **Unificar con una lista de ids equivalentes** (`aliases`) en vez de reescribir. Evita reescribir tickets, pero cada
+  lector (filtro, automatizaciones, mover, informes) tendría que expandir la lista para siempre. Reescribir una vez deja
+  un solo id.
+- **Nombre propio del campo en cada producto.** Daría flexibilidad, pero el widget de un grupo mostraría el mismo dato
+  con nombres distintos y los informes tendrían que elegir uno (ver «Preguntas abiertas»).
+
+## Consecuencias
+
+- Un dato común se define una vez y se compara entre productos: bandeja, informes futuros y reglas copiables.
+- Los productos de un grupo ofrecen al cliente el mismo campo con el mismo nombre y las mismas opciones.
+- El producto pierde control sobre el nombre y las opciones fijas de un campo adoptado: si necesita otras, usa un campo
+  propio.
+- Las lecturas del catálogo, del formulario y del ticket componen dos agregados; un cambio en la organización se ve al
+  instante en todos los productos, sin reescribir documentos.
+- La unificación reescribe tickets en producción: es la parte de mayor riesgo y por eso va última, en una tarea
+  reanudable, con conteos auditados y sin leer valores.
+- Validar un cambio en la organización (opciones, archivo) exige leer los catálogos de los productos que adoptaron el
+  campo, porque sus condiciones pueden depender de él.
+
+## Preguntas abiertas
+
+1. ¿Se ofrece la **unificación** de campos propios con la misma `key` (fase 4, la única que reescribe tickets), o basta
+   con promover el campo de un producto y crear los demás como nuevos?
+2. ¿Puede cada producto ponerle **un nombre propio** a un campo adoptado, o el nombre es siempre el de la organización
+   (recomendado)?
+3. **`sharedWithIntegrations`**: ¿lo decide cada producto (recomendado) o la organización para todos?
+4. Cuando el administrador de la organización adopta un campo en varios productos a la vez, ¿entra **oculto** hasta que
+   cada producto lo configure (recomendado) u **opcional**?
+5. ¿El tope de **30 campos activos** de la organización es el correcto?
