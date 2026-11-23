@@ -394,8 +394,8 @@ describe('the field rules of each topic', () => {
     productId: 'p',
     maxActiveFields: 20,
     fields: [
-      { id: 'f1', key: 'projectId', label: 'Obra', help: null, type: 'TEXT' as const, fill: 'MANUAL' as const, source: 'STATIC' as const, trust: null, options: [], defaultRule: 'OPTIONAL' as const, visibleToCustomer: true, sharedWithIntegrations: false, condition: null, archived: false },
-      { id: 'f2', key: 'old', label: 'Viejo', help: null, type: 'TEXT' as const, fill: 'MANUAL' as const, source: 'STATIC' as const, trust: null, options: [], defaultRule: 'OPTIONAL' as const, visibleToCustomer: true, sharedWithIntegrations: false, condition: null, archived: true },
+      { id: 'f1', key: 'projectId', label: 'Obra', help: null, type: 'TEXT' as const, fill: 'MANUAL' as const, source: 'STATIC' as const, trust: null, options: [], defaultRule: 'OPTIONAL' as const, visibleToCustomer: true, sharedWithIntegrations: false, condition: null, archived: false, scope: 'PRODUCT' as const },
+      { id: 'f2', key: 'old', label: 'Viejo', help: null, type: 'TEXT' as const, fill: 'MANUAL' as const, source: 'STATIC' as const, trust: null, options: [], defaultRule: 'OPTIONAL' as const, visibleToCustomer: true, sharedWithIntegrations: false, condition: null, archived: true, scope: 'PRODUCT' as const },
     ],
     topicRules: [{ topicId: 'tp1', fieldId: 'f1', rule: 'REQUIRED' as const }, { topicId: 'tp1', fieldId: 'f2', rule: 'HIDDEN' as const }],
   };
