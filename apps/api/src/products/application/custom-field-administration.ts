@@ -1,11 +1,11 @@
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
-import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid, isCanonicalUuid } from '../../shared/kernel/uuid.js';
-import { CUSTOM_FIELD_ARCHIVED, CustomFieldCatalog } from '../domain/custom-field-catalog.js';
+import { CustomFieldCatalog } from '../domain/custom-field-catalog.js';
 import type { AdoptableCustomFieldDefinition, AddCustomFieldInput, EditableCustomFieldInput } from '../domain/custom-field-catalog.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
 import { CustomFieldNotFoundError } from '../domain/custom-field.errors.js';
@@ -23,7 +23,7 @@ import type { ProductAdministrationNotAllowedError } from '../domain/product.err
 import type { OrganizationCustomFieldCatalogRepository } from '../domain/organization-custom-field-catalog.repository.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
-import { dropTopicRulesOf } from './organization-custom-field-administration.js';
+import { saveCustomFieldCatalog } from './organization-custom-field-administration.js';
 import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
 import { retryOnTreeConflict } from './retry-on-tree-conflict.js';
 
@@ -94,30 +94,54 @@ export abstract class CustomFieldCatalogWrite {
 
   protected write<T, E>(
     command: CatalogCommand,
-    decide: (catalog: CustomFieldCatalog, ctx: ReturnType<DomainContextFactory['create']>, organization: readonly AdoptableCustomFieldDefinition[]) => Promise<Result<T, E>> | Result<T, E>,
+    decide: CustomFieldCatalogDecision<T, E>,
   ): Promise<Result<T, E | Common>> {
     const productId = canonicalUuid(command.productId) ?? command.productId;
     const allowed = this.policy.check(command.actor, productId);
     if (allowed.isErr()) return Promise.resolve(allowed);
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    return retryOnTreeConflict(() =>
-      this.unitOfWork.run(async (): Promise<Result<T, E | Common>> => {
-        const loaded = await loadCustomFieldCatalog(this.products, this.catalogs, productId);
-        if (loaded.isErr()) return loaded;
-        const catalog = loaded.unwrap();
-        const decided = await decide(catalog, ctx, await this.organizations.currentDefinitions());
-        if (decided.isErr()) return decided;
-        const archived = catalog.peekEvents().flatMap((e) => (e.type === CUSTOM_FIELD_ARCHIVED ? [String(e.payload['fieldId'])] : []));
-        const saved = await this.catalogs.save(catalog);
-        if (saved.isErr()) return saved;
-        for (const fieldId of archived) {
-          const dropped = await dropTopicRulesOf(this.trees, catalog.productId, fieldId, ctx);
-          if (dropped.isErr()) return dropped;
-        }
-        return Ok(decided.unwrap());
-      }),
-    );
+    const { products, catalogs, organizations, trees, unitOfWork } = this;
+    return writeCustomFieldCatalog({ products, catalogs, organizations, trees, unitOfWork }, productId, ctx, decide);
   }
+}
+
+/** What a write of a product's custom field catalog reads and writes. */
+export interface CustomFieldCatalogStores {
+  readonly products: ProductRepository;
+  readonly catalogs: CustomFieldCatalogRepository;
+  readonly organizations: OrganizationCustomFieldCatalogRepository;
+  readonly trees: TopicTreeRepository;
+  readonly unitOfWork: UnitOfWork;
+}
+
+/** A catalog write decides on the catalog it loaded, with the organization's definitions (ADR-0120 §2-§3). */
+export type CustomFieldCatalogDecision<T, E> = (
+  catalog: CustomFieldCatalog,
+  ctx: DomainContext,
+  organization: readonly AdoptableCustomFieldDefinition[],
+) => Promise<Result<T, E>> | Result<T, E>;
+
+/**
+ * The shared write path of a product's catalog, once the caller authorized it: one unit of work per attempt that loads the catalog and the organization's definitions
+ * again, decides, and stores it with `saveCustomFieldCatalog` (topic rules of whatever it archived dropped); a conflict is retried like the topic tree's.
+ */
+export function writeCustomFieldCatalog<T, E>(
+  stores: CustomFieldCatalogStores,
+  productId: string,
+  ctx: DomainContext,
+  decide: CustomFieldCatalogDecision<T, E>,
+): Promise<Result<T, E | ProductNotFoundError | InvalidCustomFieldDataError | ConcurrencyError>> {
+  return retryOnTreeConflict(() =>
+    stores.unitOfWork.run(async (): Promise<Result<T, E | ProductNotFoundError | InvalidCustomFieldDataError | ConcurrencyError>> => {
+      const loaded = await loadCustomFieldCatalog(stores.products, stores.catalogs, productId);
+      if (loaded.isErr()) return loaded;
+      const catalog = loaded.unwrap();
+      const decided = await decide(catalog, ctx, await stores.organizations.currentDefinitions());
+      if (decided.isErr()) return decided;
+      const saved = await saveCustomFieldCatalog(stores.catalogs, stores.trees, catalog, ctx);
+      return saved.isErr() ? saved : Ok(decided.unwrap());
+    }),
+  );
 }
 
 /** ADR-0118 §2, §7, §8: a PRODUCT_ADMIN adds a MANUAL, SUGGESTED or CONTEXT field. The first field of a product stores its catalog. */

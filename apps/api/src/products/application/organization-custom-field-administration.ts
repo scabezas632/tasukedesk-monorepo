@@ -6,7 +6,8 @@ import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import type { SharedCustomFieldInput } from '../domain/custom-field-catalog.js';
+import { CUSTOM_FIELD_ARCHIVED } from '../domain/custom-field-catalog.js';
+import type { CustomFieldCatalog, SharedCustomFieldInput } from '../domain/custom-field-catalog.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
 import type { CustomFieldControlsOthersError, CustomFieldNotFoundError, InvalidCustomFieldDataError } from '../domain/custom-field.errors.js';
 import { MAX_ACTIVE_ORGANIZATION_CUSTOM_FIELDS, OrganizationCustomFieldCatalog, productsBlockedByOrganizationChange } from '../domain/organization-custom-field-catalog.js';
@@ -56,6 +57,21 @@ export async function dropTopicRulesOf(trees: TopicTreeRepository, productId: st
   const topics = tree.unwrap();
   topics.dropFieldRules(fieldId, ctx);
   return topics.peekEvents().length === 0 ? Ok(undefined) : trees.save(topics);
+}
+
+/**
+ * Saves a product's catalog and, in the same unit of work, drops the topic rules of every field the write archived, the ones settled because the organization
+ * archived them included (ADR-0118 §4, ADR-0120 §7). The one way a write of a product catalog is stored.
+ */
+export async function saveCustomFieldCatalog(catalogs: CustomFieldCatalogRepository, trees: TopicTreeRepository, catalog: CustomFieldCatalog, ctx: DomainContext): Promise<Result<void, ConcurrencyError>> {
+  const archived = catalog.peekEvents().flatMap((e) => (e.type === CUSTOM_FIELD_ARCHIVED ? [String(e.payload['fieldId'])] : []));
+  const saved = await catalogs.save(catalog);
+  if (saved.isErr()) return saved;
+  for (const fieldId of archived) {
+    const dropped = await dropTopicRulesOf(trees, catalog.productId, fieldId, ctx);
+    if (dropped.isErr()) return dropped;
+  }
+  return Ok(undefined);
 }
 
 export interface OrganizationCustomFieldCatalogView {
@@ -138,8 +154,12 @@ abstract class OrganizationCustomFieldWrite {
   }
 
   /** §7: refused while, in some product that adopted it, the field would leave an active field's condition without its controller or one of its values. */
-  protected async refusedByProducts(catalog: OrganizationCustomFieldCatalog, next: OrganizationCustomFieldDefinitionSnapshot): Promise<Result<void, OrganizationCustomFieldInUseError>> {
-    const blocked = productsBlockedByOrganizationChange(next, await this.productCatalogs.findAdopting(next.id), catalog.fields());
+  protected refusedByProducts(
+    catalog: OrganizationCustomFieldCatalog,
+    next: OrganizationCustomFieldDefinitionSnapshot,
+    adopting: readonly CustomFieldCatalog[],
+  ): Result<void, OrganizationCustomFieldInUseError> {
+    const blocked = productsBlockedByOrganizationChange(next, adopting, catalog.fields());
     return blocked.length === 0 ? Ok(undefined) : Err(new OrganizationCustomFieldInUseError(blocked));
   }
 }
@@ -164,7 +184,7 @@ export class ChangeOrganizationCustomField extends OrganizationCustomFieldWrite 
       if (changed.isErr()) return changed;
       const next = catalog.field(fieldId.unwrap());
       if (next === undefined || catalog.peekEvents().length === 0) return Ok(undefined);
-      return this.refusedByProducts(catalog, next);
+      return this.refusedByProducts(catalog, next, await this.productCatalogs.findAdopting(next.id));
     });
   }
 }
@@ -181,18 +201,17 @@ export class ArchiveOrganizationCustomField extends OrganizationCustomFieldWrite
       const field = catalog.field(fieldId.unwrap());
       if (field === undefined) return Err(new OrganizationCustomFieldNotFoundError());
       if (field.archived) return Ok(undefined);
-      const refused = await this.refusedByProducts(catalog, { ...field, archived: true });
+      const adopting = await this.productCatalogs.findAdopting(field.id); // one read: the products the refusal checks are the ones written
+      const refused = this.refusedByProducts(catalog, { ...field, archived: true }, adopting);
       if (refused.isErr()) return refused;
       const archived = catalog.archiveField(field.id, ctx);
       if (archived.isErr()) return archived;
-      for (const product of await this.productCatalogs.findAdopting(field.id)) {
+      for (const product of adopting) {
         const settled = product.archiveField(field.id, ctx, catalog.fields());
         if (settled.isErr()) return settled;
         if (product.peekEvents().length === 0) continue; // the product had stopped using it
-        const saved = await this.productCatalogs.save(product);
+        const saved = await saveCustomFieldCatalog(this.productCatalogs, this.trees, product, ctx);
         if (saved.isErr()) return saved;
-        const dropped = await dropTopicRulesOf(this.trees, product.productId, field.id, ctx);
-        if (dropped.isErr()) return dropped;
       }
       return Ok(undefined);
     });

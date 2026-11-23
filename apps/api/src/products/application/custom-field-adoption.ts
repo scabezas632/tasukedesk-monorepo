@@ -13,10 +13,10 @@ import type { OrganizationCustomFieldCatalogRepository } from '../domain/organiz
 import { OrganizationCustomFieldArchivedError, OrganizationCustomFieldNotFoundError } from '../domain/organization-custom-field.errors.js';
 import type { ProductAdministrationNotAllowedError } from '../domain/product.errors.js';
 import type { ProductRepository } from '../domain/product.repository.js';
-import { CustomFieldCatalogWrite, fieldIdOf, loadCustomFieldCatalog } from './custom-field-administration.js';
+import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
+import { CustomFieldCatalogWrite, fieldIdOf, writeCustomFieldCatalog } from './custom-field-administration.js';
 import type { CatalogCommand, Common } from './custom-field-administration.js';
 import type { OrganizationCustomFieldPolicy } from './organization-custom-field-administration.js';
-import { retryOnTreeConflict } from './retry-on-tree-conflict.js';
 
 /** ADR-0120 §2: the tenant admin adopts one field in at most this many products per request. */
 export const MAX_BULK_ADOPTION_PRODUCTS = 50;
@@ -99,6 +99,7 @@ export class AdoptOrganizationCustomFieldInProducts {
     private readonly products: ProductRepository,
     private readonly catalogs: CustomFieldCatalogRepository,
     private readonly organizations: OrganizationCustomFieldCatalogRepository,
+    private readonly trees: TopicTreeRepository,
     private readonly policy: OrganizationCustomFieldPolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
@@ -114,22 +115,24 @@ export class AdoptOrganizationCustomFieldInProducts {
     if (definition.unwrap().archived) return Err(new OrganizationCustomFieldArchivedError());
     const defaultRule = definition.unwrap().fill === CustomFieldFill.CONTEXT ? CustomFieldRule.OPTIONAL : CustomFieldRule.HIDDEN;
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
+    const { products, catalogs, organizations, trees, unitOfWork } = this;
+    const fieldId = definition.unwrap().id;
     const results: { productId: string; outcome: BulkAdoptionOutcome }[] = [];
     for (const productId of productIds) {
-      const outcome = await retryOnTreeConflict(() =>
-        this.unitOfWork.run(async (): Promise<Result<BulkAdoptionOutcome, AdoptOrganizationCustomFieldError>> => {
-          const loaded = await loadCustomFieldCatalog(this.products, this.catalogs, productId);
-          if (loaded.isErr()) return loaded;
-          const catalog = loaded.unwrap();
-          const organization = await this.organizations.currentDefinitions();
-          const fresh = definitionOf(organization, definition.unwrap().id);
+      const outcome = await writeCustomFieldCatalog(
+        { products, catalogs, organizations, trees, unitOfWork },
+        productId,
+        ctx,
+        (catalog, context, organization): Result<BulkAdoptionOutcome, AdoptOrganizationCustomFieldError> => {
+          const fresh = definitionOf(organization, fieldId);
           if (fresh.isErr()) return fresh;
-          const adopted = catalog.adoptOrganizationField(fresh.unwrap(), { defaultRule }, ctx, organization);
+          // what the product had before, not the events: the same write may also settle another field the organization archived
+          const before = catalog.field(fieldId, organization);
+          const already = before !== undefined && before.scope === CustomFieldScope.ORGANIZATION && !before.archived;
+          const adopted = catalog.adoptOrganizationField(fresh.unwrap(), { defaultRule }, context, organization);
           if (adopted.isErr()) return adopted;
-          if (catalog.peekEvents().length === 0) return Ok('ALREADY_ADOPTED');
-          const saved = await this.catalogs.save(catalog);
-          return saved.isErr() ? saved : Ok('ADOPTED');
-        }),
+          return Ok(already ? 'ALREADY_ADOPTED' : 'ADOPTED');
+        },
       );
       results.push({ productId, outcome: outcome.isOk() ? outcome.unwrap() : outcome.unwrapErr().code });
     }

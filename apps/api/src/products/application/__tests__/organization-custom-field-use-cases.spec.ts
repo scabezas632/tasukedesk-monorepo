@@ -180,6 +180,37 @@ describe('organization custom field use cases (ADR-0120 §1, §6, §7)', () => {
       expect((await productField(PRODUCT, fieldId))?.archived).toBe(true);
     });
 
+    it('decides and writes on one read of the products that adopted it', async () => {
+      const fieldId = await addPlan();
+      await adoptIn(PRODUCT, fieldId);
+      let reads = 0;
+      const findAdopting = catalogs.findAdopting.bind(catalogs);
+      catalogs.findAdopting = (id) => {
+        reads += 1;
+        return findAdopting(id);
+      };
+      expectOk(await archive.execute({ actor: tenantAdmin, fieldId }));
+      expect(reads).toBe(1);
+    });
+
+    it('drops the topic rules of every field a product settles while archiving it', async () => {
+      const fieldId = await addPlan();
+      const vip = expectOk(await add.execute({ actor: tenantAdmin, field: { key: 'vip', label: 'VIP', type: 'CHECKBOX' } })).fieldId;
+      const catalog = expectOk(CustomFieldCatalog.open(PRODUCT));
+      for (const definition of await definitions()) expectOk(catalog.adoptOrganizationField(definition, {}, ctx));
+      expectOk(await catalogs.save(catalog));
+      const tree = expectOk(TopicTree.plant(PRODUCT));
+      const topic = expectOk(tree.addTopic({ name: 'Incidencia', parentTopicId: null }, ctx));
+      expectOk(tree.setFieldRule(topic, vip, 'REQUIRED', ctx));
+      expectOk(await trees.save(tree));
+      const organization = (await organizations.findByTenant(TEST_TENANT_ID)).unwrap();
+      expectOk(organization.archiveField(vip, ctx)); // as if the cascade of that archive had not reached the product
+      expectOk(await organizations.save(organization));
+      expectOk(await archive.execute({ actor: tenantAdmin, fieldId }));
+      expect((await catalogs.findByProduct(PRODUCT)).unwrap().toSnapshot().fields.map((f) => f.archived)).toEqual([true, true]);
+      expect((await trees.findByProduct(PRODUCT)).unwrap().topic(topic)?.fieldRules ?? []).toEqual([]);
+    });
+
     it('leaves alone a product that had stopped using it', async () => {
       const fieldId = await addPlan();
       await adoptIn(PRODUCT, fieldId);

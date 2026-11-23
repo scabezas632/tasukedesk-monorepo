@@ -230,6 +230,38 @@ describe('CustomFieldCatalog adopting organization fields (ADR-0120 §2-§4, §7
       expectOk(organization.restoreField(plan.id, ctx()));
       expect(catalog.field(plan.id, organization.fields())?.archived).toBe(true);
     });
+
+    // ADR-0118 §5, ADR-0120 §7: a field that controls an active field is never archived, by the product nor by the organization. Only a race lets the
+    // organization archive such a field; the entry then stays active in the stored catalog (reads still show it archived) until no active field depends on it.
+    const withContract = () => {
+      const { organization, plan } = anOrganization();
+      const catalog = aCatalog();
+      expectOk(catalog.adoptOrganizationField(plan, {}, ctx()));
+      const contract = expectOk(catalog.addField({ key: 'contract', label: 'C', type: 'TEXT', condition: { fieldId: plan.id, values: ['enterprise'], raiseTo: 'REQUIRED' } }, ctx(), organization.fields()));
+      forget(catalog);
+      return { organization, plan, catalog, contract };
+    };
+
+    it('refuses stopping to use it while it controls an active field, as before the organization archived it', () => {
+      const { organization, plan, catalog, contract } = withContract();
+      expect(expectErr(catalog.archiveField(plan.id, ctx(), archivedIn(organization, plan.id)), CustomFieldControlsOthersError).dependentFieldId).toBe(contract);
+      expect(catalog.toSnapshot().fields.find((f) => f.id === plan.id)?.archived).toBe(false);
+    });
+
+    it('never settles it while it controls an active field, so the stored catalog keeps its invariants, and settles it once nothing depends on it', () => {
+      const { organization, plan, catalog, contract } = withContract();
+      const definitions = archivedIn(organization, plan.id);
+      expectOk(catalog.reorderFields([contract, plan.id], ctx(), definitions));
+      expect(catalog.toSnapshot().fields.find((f) => f.id === plan.id)?.archived).toBe(false);
+      expect(eventsOf(catalog)).toEqual([['products.custom-fields-reordered', { productId: PRODUCT }]]);
+      expect(() => CustomFieldCatalog.fromSnapshot(catalog.toSnapshot())).not.toThrow();
+      forget(catalog);
+      const field = catalog.field(contract, definitions) as CustomFieldDefinitionSnapshot;
+      expectOk(catalog.changeField(contract, editableOf(field, { condition: null }), ctx(), definitions));
+      expectOk(catalog.reorderFields([contract], ctx(), definitions));
+      expect(catalog.toSnapshot().fields.find((f) => f.id === plan.id)?.archived).toBe(true);
+      expect(() => CustomFieldCatalog.fromSnapshot(catalog.toSnapshot())).not.toThrow();
+    });
   });
 
   describe('changeField on an adopted field (§3)', () => {

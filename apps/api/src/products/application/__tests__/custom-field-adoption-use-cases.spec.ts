@@ -72,7 +72,7 @@ describe('adopting organization custom fields in a product (ADR-0120 §2-§4, §
     const uow = new InMemoryUnitOfWork();
     adopt = new AdoptOrganizationCustomField(products, catalogs, organizations, trees, policy, uow, contexts);
     stopUsing = new StopUsingOrganizationCustomField(products, catalogs, organizations, trees, policy, uow, contexts);
-    bulk = new AdoptOrganizationCustomFieldInProducts(products, catalogs, organizations, new OrganizationCustomFieldPolicy(), uow, contexts);
+    bulk = new AdoptOrganizationCustomFieldInProducts(products, catalogs, organizations, trees, new OrganizationCustomFieldPolicy(), uow, contexts);
     add = new AddCustomField(products, catalogs, organizations, trees, policy, uow, contexts);
     change = new ChangeCustomField(products, catalogs, organizations, trees, policy, uow, contexts);
     reorder = new ReorderCustomFields(products, catalogs, organizations, trees, policy, uow, contexts);
@@ -213,6 +213,19 @@ describe('adopting organization custom fields in a product (ADR-0120 §2-§4, §
         { productId: otherProductId, outcome: 'CUSTOM_FIELD_KEY_TAKEN' },
         { productId: GHOST, outcome: 'PRODUCT_NOT_FOUND' },
       ]);
+    });
+
+    it('reports a product that already uses it as such even when the write settles another field, dropping that field\'s topic rules', async () => {
+      expectOk(await adopt.execute({ actor: admin, productId, fieldId: plan }));
+      expectOk(await adopt.execute({ actor: admin, productId, fieldId: company }));
+      const topic = await aTopicWithRule(plan);
+      const catalog = await organization();
+      expectOk(catalog.archiveField(plan, ctx)); // as if the cascade of the archive had not reached this product
+      expectOk(await organizations.save(catalog));
+      const outcome = expectOk(await bulk.execute({ actor: agent(true), fieldId: company, productIds: [productId] }));
+      expect(outcome.products).toEqual([{ productId, outcome: 'ALREADY_ADOPTED' }]);
+      expect((await stored()).toSnapshot().fields.find((f) => f.id === plan)?.archived).toBe(true);
+      expect((await trees.findByProduct(productId)).unwrap().topic(topic)?.fieldRules).toBeUndefined();
     });
 
     it('refuses an actor that is not the tenant admin, an unknown field and a list that is empty, repeated or too long', async () => {

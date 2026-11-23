@@ -680,12 +680,24 @@ export class CustomFieldCatalog extends AggregateRoot<string> {
    * ADR-0120 §7: an adopted entry the organization archived is archived for every write given the organization's definitions, as it is for reads: its stored flag
    * is set (with its own archived event) before the write decides, so the limit, the order and the archived guard agree with the form, the stored catalog keeps
    * its invariants, and a later restore in the organization does not bring it back to the product. Without the definitions nothing is known, and nothing changes.
+   *
+   * ADR-0118 §5 holds here too: an entry that still controls an active field is never settled (only a race with the organization's archive, whose own check
+   * refuses it, leaves one). It stays active in the stored catalog, reads show it archived, and it settles on the first write after nothing depends on it.
    */
   private settle(organization: SharedCustomFieldDefinitions, ctx: DomainContext): void {
     const shared = byIdOf(organization);
-    const settled = this.state.fields.filter((f) => isAdopted(f) && !f.archived && shared.get(f.id)?.archived === true).map((f) => f.id);
+    let fields = this.state.fields;
+    const settled: string[] = [];
+    const controlsActive = (id: string): boolean => fields.some((f) => !f.archived && f.condition?.fieldId === id);
+    // one at a time: settling a dependent that is itself archived by the organization may free its controller
+    const settleable = () => fields.find((f) => isAdopted(f) && !f.archived && shared.get(f.id)?.archived === true && !controlsActive(f.id));
+    for (let next = settleable(); next !== undefined; next = settleable()) {
+      const id = next.id;
+      fields = fields.map((f) => (f.id === id ? { ...f, archived: true } : f));
+      settled.push(id);
+    }
     if (settled.length === 0) return;
-    this.state = { ...this.state, fields: this.state.fields.map((f) => (settled.includes(f.id) ? { ...f, archived: true } : f)) };
+    this.state = { ...this.state, fields };
     for (const fieldId of settled) this.emit(CUSTOM_FIELD_ARCHIVED, { fieldId }, ctx);
   }
 
