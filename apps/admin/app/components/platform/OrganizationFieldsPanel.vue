@@ -53,8 +53,21 @@ async function save(draft: FieldDraft): Promise<void> {
   if (ok) dialogOpen.value = false;
 }
 
-// Archiving says first what happens in the products; a field still in use is refused, naming the products.
+// §12: the products that use each field, by name, as the API gives them to the organization admin (nothing is said without that list).
+const productNamesOf = (field: OrganizationCustomField | undefined): string | undefined => field?.adoptedBy?.map((product) => product.name).join(', ');
+function usedBy(field: OrganizationCustomField): string | undefined {
+  const names = productNamesOf(field);
+  if (names === undefined) return undefined;
+  return names === '' ? t('organizationFields.usedByNone') : t('organizationFields.usedBy', { products: names });
+}
+
+// Archiving says first what happens in the products, and which ones it leaves; a field still in use is refused, naming the products.
 const archiving = ref<OrganizationCustomField>();
+const archiveUsedBy = computed(() => {
+  const names = productNamesOf(archiving.value);
+  if (names === undefined) return undefined;
+  return names === '' ? t('organizationFields.archiveUsedByNone') : t('organizationFields.archiveUsedBy', { products: names });
+});
 const archiveAction = useDialogAction(props.submit);
 const inUse = computed(() => {
   const productIds = archiveAction.productIds.value;
@@ -168,6 +181,11 @@ const adopting = ref<OrganizationCustomField>();
               class="field__sentence"
               data-part="field-sentence"
             >{{ t(sentence) }}</span>
+            <span
+              v-if="usedBy(field) !== undefined"
+              class="field__sentence cfg-muted"
+              data-part="used-by"
+            >{{ usedBy(field) }}</span>
           </td>
           <td role="cell" :data-label="t('config.actions')">
             <div class="cfg-actions">
@@ -269,6 +287,12 @@ const adopting = ref<OrganizationCustomField>();
       @close="archiving = undefined"
     >
       <p>{{ t('organizationFields.archiveText') }}</p>
+      <p
+        v-if="archiveUsedBy !== undefined"
+        data-part="archive-used-by"
+      >
+        {{ archiveUsedBy }}
+      </p>
       <UiNotice
         v-if="inUse !== undefined"
         tone="error"

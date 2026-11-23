@@ -61,6 +61,26 @@ describe('the «Campos de la organización» page (ADR-0120 §1, §2, §7, §12)
     wrapper.unmount();
   });
 
+  it('names, per field, the products that use it in words, and says when none does', () => {
+    const used = anOrgField({ adoptedBy: [{ productId: 'p2', name: 'Finanzas' }, { productId: 'p1', name: 'Obras' }] });
+    const unused = anOrgField({ id: 'o2', key: 'companyId', label: 'Empresa', adoptedBy: [] });
+    const { wrapper } = make({ fields: [used, unused] });
+    expect(row(wrapper, 'plan').get('[data-part="used-by"]').text()).toBe('Productos que lo usan: Finanzas, Obras');
+    expect(row(wrapper, 'companyId').get('[data-part="used-by"]').text()).toBe(copy.usedByNone);
+    wrapper.unmount();
+  });
+
+  it('says in the archive dialog which products the field leaves', async () => {
+    const { wrapper } = make({ fields: [anOrgField({ adoptedBy: [{ productId: 'p1', name: 'Obras' }] }), anOrgField({ id: 'o2', key: 'companyId', label: 'Empresa', adoptedBy: [] })] });
+    await act(wrapper, 'plan', 'archive');
+    expect(dialogOf(wrapper, 'Plan').get('[data-part="archive-used-by"]').text()).toBe('Hoy lo usan: Obras.');
+    wrapper.unmount();
+    const other = make({ fields: [anOrgField({ id: 'o2', key: 'companyId', label: 'Empresa', adoptedBy: [] })] }).wrapper;
+    await act(other, 'companyId', 'archive');
+    expect(dialogOf(other, 'Empresa').get('[data-part="archive-used-by"]').text()).toBe(copy.archiveUsedByNone);
+    other.unmount();
+  });
+
   it('offers no new field nor a restore at the limit, and says why', () => {
     const { wrapper } = make({ max: 2 });
     expect(wrapper.get('[data-part="limit-reached"]').text()).toContain('máximo de 2 campos activos');
