@@ -19,7 +19,7 @@ import {
   parseCustomFieldSharedPart,
   sameCustomFieldSharedPart,
 } from './custom-field-catalog.js';
-import type { AdoptableCustomFieldDefinition, CustomFieldKindInput, SharedCustomFieldInput } from './custom-field-catalog.js';
+import type { AdoptableCustomFieldDefinition, CustomFieldCatalog, CustomFieldKindInput, SharedCustomFieldDefinition, SharedCustomFieldDefinitions, SharedCustomFieldInput } from './custom-field-catalog.js';
 import { InvalidCustomFieldDataError } from './custom-field.errors.js';
 import { OrganizationCustomFieldArchivedError, OrganizationCustomFieldKeyTakenError, OrganizationCustomFieldLimitReachedError, OrganizationCustomFieldNotFoundError } from './organization-custom-field.errors.js';
 
@@ -178,4 +178,14 @@ export class OrganizationCustomFieldCatalog extends AggregateRoot<string> {
   private emit(type: string, field: Pick<OrganizationCustomFieldDefinitionSnapshot, 'id' | 'key'>, ctx: DomainContext): void {
     this.record(eventOf(type, { type: 'OrganizationCustomFieldCatalog', id: this.id, productId: null }, { fieldId: field.id, key: field.key }, ctx));
   }
+}
+
+/**
+ * ADR-0120 §7: the products (by id, in the order given) where the adopted field `next.id` controls an active field whose condition would no longer hold once it
+ * takes `next`: archived by the organization, or left without an option a condition compares. The archive and option changes of the organization are refused
+ * while this is not empty, naming these products (`OrganizationCustomFieldInUseError`). `organization` is the rest of the organization's definitions, for the
+ * other adopted fields of each product.
+ */
+export function productsBlockedByOrganizationChange(next: SharedCustomFieldDefinition, catalogs: readonly CustomFieldCatalog[], organization: SharedCustomFieldDefinitions = []): string[] {
+  return catalogs.filter((catalog) => catalog.fieldsBrokenBySharedChange(next, organization).length > 0).map((catalog) => catalog.productId);
 }

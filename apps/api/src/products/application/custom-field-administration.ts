@@ -15,6 +15,7 @@ import type {
   CustomFieldControlsOthersError,
   CustomFieldKeyTakenError,
   CustomFieldLimitReachedError,
+  CustomFieldSharedWithOrganizationError,
   InvalidCustomFieldDataError,
 } from '../domain/custom-field.errors.js';
 import { ProductNotFoundError } from '../domain/product.errors.js';
@@ -67,10 +68,10 @@ export interface CustomFieldCommand extends CatalogCommand {
 
 type Common = ProductAdministrationNotAllowedError | ProductNotFoundError | InvalidCustomFieldDataError | ConcurrencyError;
 export type AddCustomFieldError = Common | CustomFieldKeyTakenError | CustomFieldLimitReachedError | CustomFieldConditionInvalidError;
-export type ChangeCustomFieldError = Common | CustomFieldNotFoundError | CustomFieldArchivedError | CustomFieldConditionInvalidError | CustomFieldControlsOthersError;
+export type ChangeCustomFieldError = Common | CustomFieldNotFoundError | CustomFieldArchivedError | CustomFieldConditionInvalidError | CustomFieldControlsOthersError | CustomFieldSharedWithOrganizationError;
 export type ReorderCustomFieldsError = Common;
 export type ArchiveCustomFieldError = Common | CustomFieldNotFoundError | CustomFieldControlsOthersError;
-export type RestoreCustomFieldError = Common | CustomFieldNotFoundError | CustomFieldLimitReachedError | CustomFieldConditionInvalidError | CustomFieldControlsOthersError;
+export type RestoreCustomFieldError = Common | CustomFieldNotFoundError | CustomFieldLimitReachedError | CustomFieldConditionInvalidError | CustomFieldControlsOthersError | CustomFieldSharedWithOrganizationError;
 
 /**
  * The writes on the custom field catalog of a product (ADR-0118 §2): its PRODUCT_ADMIN only (ADR-0017), the policy first, then one unit of work per attempt that loads

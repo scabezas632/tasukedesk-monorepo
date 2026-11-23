@@ -7,6 +7,14 @@ import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-co
 import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { CustomFieldCatalog } from '../../../domain/custom-field-catalog.js';
+import { OrganizationCustomFieldCatalog } from '../../../domain/organization-custom-field-catalog.js';
+import type { OrganizationCustomFieldDefinitionSnapshot } from '../../../domain/organization-custom-field-catalog.js';
+
+const definitionOf = (organization: OrganizationCustomFieldCatalog, id: string): OrganizationCustomFieldDefinitionSnapshot => {
+  const definition = organization.field(id);
+  if (definition === undefined) throw new Error('missing organization field');
+  return definition;
+};
 import type { CustomFieldCatalogRepository } from '../../../domain/custom-field-catalog.repository.js';
 
 export interface CustomFieldCatalogRepositoryWorld {
@@ -45,6 +53,25 @@ export function customFieldCatalogRepositoryContract(make: () => Promise<CustomF
       const catalog = aFullCatalog();
       expectOk(await world.repository.save(catalog));
       expect((await stored()).toSnapshot()).toEqual({ ...catalog.toSnapshot(), version: 1 });
+    });
+
+    // ADR-0120 §2: an adopted field is stored with its scope, its fixed parts and the product part only; label, help and options stay in the organization.
+    it('persists and reloads fields adopted from the organization, with their scope and a condition on one', async () => {
+      const organization = expectOk(OrganizationCustomFieldCatalog.open(TEST_TENANT_ID));
+      const plan = expectOk(organization.addField({ key: 'plan', label: 'Plan', type: 'SELECT', options: [{ value: 'basic', label: 'Básico' }, { value: 'enterprise', label: 'Enterprise' }] }, ctx));
+      const vip = expectOk(organization.addField({ key: 'vip', label: 'VIP', type: 'CHECKBOX' }, ctx));
+      const catalog = aFullCatalog();
+      for (const id of [plan, vip]) expectOk(catalog.adoptOrganizationField(definitionOf(organization, id), { defaultRule: 'HIDDEN' }, ctx));
+      expectOk(catalog.archiveField(vip, ctx));
+      expectOk(catalog.addField({ key: 'contract', label: 'Contrato', type: 'TEXT', condition: { fieldId: plan, values: ['enterprise'], raiseTo: 'REQUIRED' } }, ctx, organization.fields()));
+      expectOk(await world.repository.save(catalog));
+      const again = await stored();
+      expect(again.toSnapshot()).toEqual({ ...catalog.toSnapshot(), version: 1 });
+      expect(again.toSnapshot().fields.filter((f) => f.scope === 'ORGANIZATION').map((f) => [f.id, f.archived])).toEqual([
+        [plan, false],
+        [vip, true],
+      ]);
+      expect(again.field(plan, organization.fields())?.label).toBe('Plan');
     });
 
     it('answers None for a product without a catalog', async () => {

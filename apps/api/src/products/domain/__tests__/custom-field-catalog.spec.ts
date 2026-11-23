@@ -35,7 +35,7 @@ const select = (key: string, values: string[], more: Partial<AddCustomFieldInput
 });
 const add = (catalog: CustomFieldCatalog, input: AddCustomFieldInput): string => expectOk(catalog.addField(input, ctx()));
 const fieldOf = (catalog: CustomFieldCatalog, id: string): CustomFieldDefinitionSnapshot => {
-  const field = catalog.toSnapshot().fields.find((f) => f.id === id);
+  const field = catalog.field(id);
   if (field === undefined) throw new Error('missing field');
   return field;
 };

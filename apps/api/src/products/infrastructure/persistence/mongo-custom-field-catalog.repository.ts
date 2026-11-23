@@ -5,31 +5,64 @@ import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { CustomFieldCatalog } from '../../domain/custom-field-catalog.js';
-import { CustomFieldSource } from '../../domain/custom-field-catalog.js';
-import type { CustomFieldDefinitionSnapshot, CustomFieldFill, CustomFieldRaise, CustomFieldRule, CustomFieldTrust, CustomFieldType } from '../../domain/custom-field-catalog.js';
+import { CustomFieldScope, CustomFieldSource } from '../../domain/custom-field-catalog.js';
+import type { CustomFieldCondition, CustomFieldEntrySnapshot, CustomFieldFill, CustomFieldRaise, CustomFieldRule, CustomFieldTrust, CustomFieldType } from '../../domain/custom-field-catalog.js';
 import type { CustomFieldCatalogRepository } from '../../domain/custom-field-catalog.repository.js';
 import type { CustomFieldCatalogDoc, CustomFieldDoc } from './custom-field-catalog.schema.js';
 
 // The enums come back as the strings the schema's `enum` let in, and `fromSnapshot` checks them again: the casts are the mapper's job, not a guess.
-const fieldOf = (doc: CustomFieldDoc): CustomFieldDefinitionSnapshot => ({
-  id: fromBinary(doc.id),
-  key: doc.key,
-  label: doc.label,
-  help: doc.help ?? null,
-  type: doc.type as CustomFieldType,
-  fill: doc.fill as CustomFieldFill,
-  // ADR-0118 phase 3 added both with no migration: a field stored before has STATIC options (the only source there was) and no trust (it was never CONTEXT).
-  source: (doc.source ?? CustomFieldSource.STATIC) as CustomFieldSource,
-  trust: (doc.trust ?? null) as CustomFieldTrust | null,
-  options: doc.options.map((o) => ({ value: o.value, label: o.label })),
-  defaultRule: doc.defaultRule as CustomFieldRule,
-  visibleToCustomer: doc.visibleToCustomer,
-  sharedWithIntegrations: doc.sharedWithIntegrations,
-  archived: doc.archived,
-  condition: doc.condition === null || doc.condition === undefined ? null : { fieldId: fromBinary(doc.condition.fieldId), values: [...doc.condition.values], raiseTo: doc.condition.raiseTo as CustomFieldRaise },
-});
+const conditionOf = (doc: CustomFieldDoc): CustomFieldCondition | null =>
+  doc.condition === null || doc.condition === undefined ? null : { fieldId: fromBinary(doc.condition.fieldId), values: [...doc.condition.values], raiseTo: doc.condition.raiseTo as CustomFieldRaise };
 
-const toAggregate = (doc: CustomFieldCatalogDoc): CustomFieldCatalog => CustomFieldCatalog.fromSnapshot({ id: fromBinary(doc._id), version: doc.version, fields: doc.fields.map(fieldOf) });
+const entryOf = (doc: CustomFieldDoc): CustomFieldEntrySnapshot => {
+  const fixed = {
+    id: fromBinary(doc.id),
+    key: doc.key,
+    type: doc.type as CustomFieldType,
+    fill: doc.fill as CustomFieldFill,
+    // ADR-0118 phase 3 added both with no migration: a field stored before has STATIC options (the only source there was) and no trust (it was never CONTEXT).
+    source: (doc.source ?? CustomFieldSource.STATIC) as CustomFieldSource,
+    trust: (doc.trust ?? null) as CustomFieldTrust | null,
+  };
+  const product = {
+    defaultRule: doc.defaultRule as CustomFieldRule,
+    visibleToCustomer: doc.visibleToCustomer,
+    sharedWithIntegrations: doc.sharedWithIntegrations,
+    archived: doc.archived,
+    condition: conditionOf(doc),
+  };
+  // ADR-0120 §2: an adopted field keeps no label, help or options; a field without a scope is the product's (every field stored before ADR-0120).
+  if (doc.scope === CustomFieldScope.ORGANIZATION) return { ...fixed, scope: CustomFieldScope.ORGANIZATION, ...product };
+  return { ...fixed, label: doc.label ?? '', help: doc.help ?? null, options: (doc.options ?? []).map((o) => ({ value: o.value, label: o.label })), ...product };
+};
+
+const toAggregate = (doc: CustomFieldCatalogDoc): CustomFieldCatalog => CustomFieldCatalog.fromSnapshot({ id: fromBinary(doc._id), version: doc.version, fields: doc.fields.map(entryOf) });
+
+const conditionDoc = (condition: CustomFieldCondition | null) => (condition === null ? null : { fieldId: toBinary(condition.fieldId), values: [...condition.values], raiseTo: condition.raiseTo });
+
+/** A field as it is stored: an adopted one with its scope and without the shared part; a field of the product exactly as before ADR-0120 (no scope). */
+const fieldDoc = (f: CustomFieldEntrySnapshot) => {
+  const product = {
+    defaultRule: f.defaultRule,
+    visibleToCustomer: f.visibleToCustomer,
+    sharedWithIntegrations: f.sharedWithIntegrations,
+    archived: f.archived,
+    condition: conditionDoc(f.condition),
+  };
+  if (f.scope === CustomFieldScope.ORGANIZATION) return { id: toBinary(f.id), scope: f.scope, key: f.key, type: f.type, fill: f.fill, source: f.source, trust: f.trust, ...product };
+  return {
+    id: toBinary(f.id),
+    key: f.key,
+    label: f.label,
+    help: f.help,
+    type: f.type,
+    fill: f.fill,
+    source: f.source,
+    trust: f.trust,
+    options: f.options.map((o) => ({ value: o.value, label: o.label })),
+    ...product,
+  };
+};
 
 export class MongoCustomFieldCatalogRepository implements CustomFieldCatalogRepository {
   constructor(
@@ -44,25 +77,7 @@ export class MongoCustomFieldCatalogRepository implements CustomFieldCatalogRepo
 
   save(catalog: CustomFieldCatalog): Promise<Result<void, ConcurrencyError>> {
     const s = catalog.toSnapshot();
-    const document = {
-      _id: toBinary(s.id),
-      fields: s.fields.map((f) => ({
-        id: toBinary(f.id),
-        key: f.key,
-        label: f.label,
-        help: f.help,
-        type: f.type,
-        fill: f.fill,
-        source: f.source,
-        trust: f.trust,
-        options: f.options.map((o) => ({ value: o.value, label: o.label })),
-        defaultRule: f.defaultRule,
-        visibleToCustomer: f.visibleToCustomer,
-        sharedWithIntegrations: f.sharedWithIntegrations,
-        archived: f.archived,
-        condition: f.condition === null ? null : { fieldId: toBinary(f.condition.fieldId), values: [...f.condition.values], raiseTo: f.condition.raiseTo },
-      })),
-    };
+    const document = { _id: toBinary(s.id), fields: s.fields.map(fieldDoc) };
     return this.writer.saveAggregate(this.catalogs, catalog, { aggregateType: 'CustomFieldCatalog', document });
   }
 }

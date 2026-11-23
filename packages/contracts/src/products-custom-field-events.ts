@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 const id = z.uuid();
 const rule = z.enum(['HIDDEN', 'OPTIONAL', 'REQUIRED']);
+/** ADR-0118 §2: a key is letters, digits and underscore, starting with a letter, up to 40: a bounded identifier, never free text. */
+const key = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/);
 
 /**
  * Payload contract of the custom field events of the products context (outbox, ADR-0021, ADR-0118 §2). Strict on purpose: a label, a help text or an option is free text
@@ -21,6 +23,8 @@ export const productsCustomFieldEventSchemas = {
   'products.custom-field-archived': z.strictObject({ productId: id, fieldId: id }),
   'products.custom-field-restored': z.strictObject({ productId: id, fieldId: id }),
   'products.custom-fields-reordered': z.strictObject({ productId: id }),
+  /** ADR-0120 §2: a product adopted an organization field, with the same field id; adopting it again after stopping is `products.custom-field-restored`. */
+  'products.custom-field-adopted': z.strictObject({ productId: id, fieldId: id, key }),
   /** ADR-0118 §4: a topic fixes the rule of a field; `from` is the rule it fixed before (`null`: it inherited). */
   'products.topic-field-rule-set': z.strictObject({ productId: id, topicId: id, fieldId: id, from: rule.nullable(), to: rule }),
   /** «Volver a heredar»: the topic stops fixing the rule of the field. */
