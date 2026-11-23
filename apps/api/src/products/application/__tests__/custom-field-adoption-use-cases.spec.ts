@@ -3,6 +3,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryCustomFieldCatalogRepository } from '../../../../test/in-memory/in-memory-custom-field-catalog.repository.js';
 import { InMemoryOrganizationCustomFieldCatalogRepository } from '../../../../test/in-memory/in-memory-organization-custom-field-catalog.repository.js';
+import { InMemoryProductGroupRepository } from '../../../../test/in-memory/in-memory-product-group.repository.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
 import { InMemoryTopicTreeRepository } from '../../../../test/in-memory/in-memory-topic-tree.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -11,6 +12,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
+import { scopeOf } from '../../domain/custom-field-catalog.js';
 import { CustomFieldNotFoundError, CustomFieldSharedWithOrganizationError, InvalidCustomFieldDataError } from '../../domain/custom-field.errors.js';
 import { OrganizationCustomFieldCatalog } from '../../domain/organization-custom-field-catalog.js';
 import { OrganizationCustomFieldArchivedError, OrganizationCustomFieldNotFoundError } from '../../domain/organization-custom-field.errors.js';
@@ -19,8 +21,10 @@ import { ProductAdministrationNotAllowedError } from '../../domain/product.error
 import { TopicTree } from '../../domain/topic-tree.js';
 import { AdoptOrganizationCustomField, AdoptOrganizationCustomFieldInProducts, StopUsingOrganizationCustomField } from '../custom-field-adoption.js';
 import { AddCustomField, ChangeCustomField, ReorderCustomFields } from '../custom-field-administration.js';
+import { GetCustomerForm, GetCustomFieldCatalog } from '../custom-field-reads.js';
 import { OrganizationCustomFieldPolicy } from '../organization-custom-field-administration.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
+import { ProductMemberReadPolicy } from '../product-member-read.policy.js';
 import { SetTopicFieldRule } from '../topic-field-rules.js';
 
 const GHOST = '00000000-0000-7000-8000-0000000000ee';
@@ -154,6 +158,37 @@ describe('adopting organization custom fields in a product (ADR-0120 §2-§4, §
       const own = expectOk(await add.execute({ actor: admin, productId, field: { key: 'own', label: 'Propio', type: 'TEXT' } })).fieldId;
       expectErr(await stopUsing.execute({ actor: admin, productId, fieldId: own }), CustomFieldNotFoundError);
       expectErr(await stopUsing.execute({ actor: admin, productId, fieldId: plan }), CustomFieldNotFoundError);
+    });
+  });
+
+  describe('composed reads (§2: the label, help and options are the organization\'s)', () => {
+    const contact: () => ActorRef = () => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: '00000000-0000-7000-8000-00000000c001', companyScope: false, productId });
+
+    it('shows an adopted field in the catalog view with its scope and the organization part, and a rename in the organization at once', async () => {
+      expectOk(await adopt.execute({ actor: admin, productId, fieldId: plan }));
+      const own = expectOk(await add.execute({ actor: admin, productId, field: { key: 'own', label: 'Propio', type: 'TEXT' } })).fieldId;
+      const read = new GetCustomFieldCatalog(products, catalogs, trees, new ProductMemberReadPolicy(), organizations);
+      const view = expectOk(await read.execute({ actor: admin, productId }));
+      expect(view.fields.map((f) => [f.id, scopeOf(f), f.label, f.options.length, f.archived])).toEqual([
+        [plan, 'ORGANIZATION', 'Plan', 2, false],
+        [own, 'PRODUCT', 'Propio', 0, false],
+      ]);
+      const catalog = await organization();
+      expectOk(catalog.changeField(plan, { label: 'Plan contratado', options: [{ value: 'basic', label: 'Básico' }] }, ctx));
+      expectOk(await organizations.save(catalog));
+      expect(expectOk(await read.execute({ actor: admin, productId })).fields[0]).toMatchObject({ label: 'Plan contratado', options: [{ value: 'basic', label: 'Básico' }] });
+    });
+
+    it('shows an adopted field in the customer form with the organization label, and never once the organization archived it', async () => {
+      expectOk(await adopt.execute({ actor: admin, productId, fieldId: plan, defaultRule: 'REQUIRED' }));
+      const form = new GetCustomerForm(catalogs, trees, new InMemoryProductGroupRepository(), products, organizations);
+      expect(expectOk(await form.execute({ actor: contact() })).fields).toEqual([
+        { id: plan, key: 'plan', label: 'Plan', help: null, type: 'SELECT', fill: 'MANUAL', source: 'STATIC', options: [{ value: 'basic', label: 'Básico' }, { value: 'enterprise', label: 'Enterprise' }], defaultRule: 'REQUIRED', visibleToCustomer: true, condition: null },
+      ]);
+      const catalog = await organization();
+      expectOk(catalog.archiveField(plan, ctx));
+      expectOk(await organizations.save(catalog));
+      expect(expectOk(await form.execute({ actor: contact() })).fields).toEqual([]);
     });
   });
 

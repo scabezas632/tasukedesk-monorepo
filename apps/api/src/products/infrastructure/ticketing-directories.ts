@@ -12,6 +12,7 @@ import type { WidgetOriginDirectory, WidgetOriginOwner } from '../../ticketing/a
 import type { CustomFieldFormDirectory, CustomFieldFormQuery } from '../../ticketing/application/ports/custom-field-form.directory.js';
 import type { CustomFieldCatalogField, CustomFieldForm, CustomFieldFormEntry } from '../../ticketing/domain/ticket-custom-fields.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
+import type { OrganizationCustomFieldCatalogRepository } from '../domain/organization-custom-field-catalog.repository.js';
 import { CustomFieldSource } from '../domain/custom-field-catalog.js';
 import type { CustomFieldDefinitionSnapshot } from '../domain/custom-field-catalog.js';
 import { contextValueOf } from '../domain/custom-field-context.js';
@@ -216,6 +217,8 @@ export class ProductsCustomFieldFormDirectory implements CustomFieldFormDirector
   constructor(
     private readonly catalogs: Pick<CustomFieldCatalogRepository, 'findByProduct'>,
     private readonly trees: Pick<TopicTreeRepository, 'findByProduct'>,
+    /** ADR-0120 §2, §8: adopted fields read with the organization's label, help and options, the same field id in every product. */
+    private readonly organizations: Pick<OrganizationCustomFieldCatalogRepository, 'currentDefinitions'>,
   ) {}
 
   async formOf(query: CustomFieldFormQuery): Promise<CustomFieldForm> {
@@ -226,13 +229,13 @@ export class ProductsCustomFieldFormDirectory implements CustomFieldFormDirector
     const tree = await this.trees.findByProduct(productId);
     const topics = tree.isSome() ? tree.unwrap().topics() : [];
     const topicId = query.topicId === null ? null : (canonicalUuid(query.topicId) ?? null);
-    return customFieldFormOf(catalog.unwrap().fields(), topics, { topicId, values: query.values, hostOptions: query.hostOptions, ...(query.context === undefined ? {} : { context: query.context }) });
+    return customFieldFormOf(catalog.unwrap().fields(await this.organizations.currentDefinitions()), topics, { topicId, values: query.values, hostOptions: query.hostOptions, ...(query.context === undefined ? {} : { context: query.context }) });
   }
 
   async catalogOf(productId: string): Promise<readonly CustomFieldCatalogField[]> {
     const id = canonicalUuid(productId);
     const catalog = id === undefined ? None : await this.catalogs.findByProduct(id);
-    return catalog.isSome() ? customFieldCatalogOf(catalog.unwrap().fields()) : [];
+    return catalog.isSome() ? customFieldCatalogOf(catalog.unwrap().fields(await this.organizations.currentDefinitions())) : [];
   }
 }
 

@@ -130,8 +130,9 @@ import type { TagCatalogRepository } from './domain/tag-catalog.repository.js';
 import type { CompanyTagAssignments } from './application/ports/company-tag-assignments.js';
 import type { ProductReader } from './application/ports/product.reader.js';
 import { ProductsTriageDirectory } from './infrastructure/ticketing-directories.js';
-import { CUSTOM_FIELD_CATALOG_REPOSITORY, PRODUCT_READER, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, TICKET_TRIAGE_DIRECTORY, TICKET_WIDGET_ORIGIN_DIRECTORY } from './products.tokens.js';
+import { CUSTOM_FIELD_CATALOG_REPOSITORY, ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, PRODUCT_READER, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, TICKET_TRIAGE_DIRECTORY, TICKET_WIDGET_ORIGIN_DIRECTORY } from './products.tokens.js';
 import type { CustomFieldCatalogRepository } from './domain/custom-field-catalog.repository.js';
+import type { OrganizationCustomFieldCatalogRepository } from './domain/organization-custom-field-catalog.repository.js';
 import { ALIAS_AUTOMATION_RULE_REFERENCES, GROUP_MEMBERSHIP_DIRECTORY, PRODUCT_GROUP_MODEL, PRODUCT_GROUP_REPOSITORY, TICKET_ALIAS_DIRECTORY, WIDGET_LOGO_STORE } from './products.tokens.js';
 import type { WidgetLogoStore } from './application/ports/widget-logos.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
@@ -445,8 +446,8 @@ class ProductsHandlerRegistration implements OnModuleInit {
     // ADR-0118 §3-§5: the form of a ticket from the catalog and the topic tree; ticketing only knows its own port.
     {
       provide: TICKET_CUSTOM_FIELD_FORM_DIRECTORY,
-      useFactory: (catalogs: CustomFieldCatalogRepository, trees: TopicTreeRepository) => new ProductsCustomFieldFormDirectory(catalogs, trees),
-      inject: [CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY],
+      useFactory: (catalogs: CustomFieldCatalogRepository, trees: TopicTreeRepository, organizations: OrganizationCustomFieldCatalogRepository) => new ProductsCustomFieldFormDirectory(catalogs, trees, organizations),
+      inject: [CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY],
     },
     // ADR-0118 §8 over ADR-0044: which origins a product's or a group's widget allows; ticketing only knows its own port.
     {
@@ -479,8 +480,19 @@ class ProductsHandlerRegistration implements OnModuleInit {
         tags: TagCatalogRepository,
         groups: ProductGroupRepository,
         customFields: CustomFieldCatalogRepository,
-      ) => new ProductsAutomationDirectory(trees, catalogs, teams, products, reader, tags, groups, customFields),
-      inject: [TOPIC_TREE_REPOSITORY, STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY, PRODUCT_REPOSITORY, PRODUCT_READER, TAG_CATALOG_REPOSITORY, PRODUCT_GROUP_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY],
+        organizations: OrganizationCustomFieldCatalogRepository,
+      ) => new ProductsAutomationDirectory(trees, catalogs, teams, products, reader, tags, groups, customFields, organizations),
+      inject: [
+        TOPIC_TREE_REPOSITORY,
+        STATUS_CATALOG_REPOSITORY,
+        TEAM_REPOSITORY,
+        PRODUCT_REPOSITORY,
+        PRODUCT_READER,
+        TAG_CATALOG_REPOSITORY,
+        PRODUCT_GROUP_REPOSITORY,
+        CUSTOM_FIELD_CATALOG_REPOSITORY,
+        ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY,
+      ],
     },
     // ADR-0085 §9: the acknowledgement and escalation notice a product's pre-created notice rules start from.
     { provide: AUTOMATION_PRODUCT_NOTICES, useExisting: AUTOMATION_PRODUCT_DIRECTORY },

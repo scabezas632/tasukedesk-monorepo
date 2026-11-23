@@ -85,8 +85,8 @@ describe('custom field use cases (ADR-0118 §2, §4, §9-§10)', () => {
     restore = new RestoreCustomField(products, catalogs, organizations, trees, policy, uow, contexts);
     setRule = new SetTopicFieldRule(products, catalogs, organizations, trees, policy, uow, contexts);
     clearRule = new ClearTopicFieldRule(products, catalogs, organizations, trees, policy, uow, contexts);
-    read = new GetCustomFieldCatalog(products, catalogs, trees, new ProductMemberReadPolicy());
-    form = new GetCustomerForm(catalogs, trees, new InMemoryProductGroupRepository(), products);
+    read = new GetCustomFieldCatalog(products, catalogs, trees, new ProductMemberReadPolicy(), organizations);
+    form = new GetCustomerForm(catalogs, trees, new InMemoryProductGroupRepository(), products, organizations);
     const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
     expectOk(await products.save(product));
     productId = product.id;

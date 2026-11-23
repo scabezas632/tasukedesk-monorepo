@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryCustomFieldCatalogRepository } from '../../../../test/in-memory/in-memory-custom-field-catalog.repository.js';
+import { InMemoryOrganizationCustomFieldCatalogRepository } from '../../../../test/in-memory/in-memory-organization-custom-field-catalog.repository.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
 import { InMemoryStatusCatalogRepository } from '../../../../test/in-memory/in-memory-status-catalog.repository.js';
 import { InMemoryTeamRepository } from '../../../../test/in-memory/in-memory-team.repository.js';
@@ -13,6 +14,7 @@ import { DEFAULT_SATISFACTION_SURVEY_SETTINGS } from '../../../shared/kernel/sat
 import { ProductReadiness } from '../../application/product-readiness.js';
 import { CustomFieldCatalog } from '../../domain/custom-field-catalog.js';
 import type { CustomFieldDefinitionSnapshot } from '../../domain/custom-field-catalog.js';
+import { OrganizationCustomFieldCatalog } from '../../domain/organization-custom-field-catalog.js';
 import { Product } from '../../domain/product.js';
 import { StatusCatalog } from '../../domain/status-catalog.js';
 import { Team } from '../../domain/team.js';
@@ -576,7 +578,7 @@ describe('ProductsCustomFieldFormDirectory.catalogOf (a move or a split to anoth
       definition('00000000-0000-7000-8000-00000000f004', 'platform', { type: 'SELECT', options: [{ value: 'web', label: 'Web' }] }),
     ];
     expectOk(await catalogs.save(CustomFieldCatalog.fromSnapshot({ id: PRODUCT, version: 0, fields })));
-    const directory = new ProductsCustomFieldFormDirectory(catalogs, new InMemoryTopicTreeRepository());
+    const directory = new ProductsCustomFieldFormDirectory(catalogs, new InMemoryTopicTreeRepository(), new InMemoryOrganizationCustomFieldCatalogRepository());
     expect(await directory.catalogOf(PRODUCT.toUpperCase())).toEqual([
       { fieldId: '00000000-0000-7000-8000-00000000f001', key: 'project', type: 'TEXT', fill: 'MANUAL', archived: true, visibleToCustomer: true, label: 'Label an admin wrote', sharedWithIntegrations: false },
       { fieldId: '00000000-0000-7000-8000-00000000f002', key: 'workSite', type: 'SELECT', fill: 'MANUAL', source: 'HOST', archived: false, visibleToCustomer: true, label: 'Label an admin wrote', sharedWithIntegrations: false },
@@ -585,5 +587,26 @@ describe('ProductsCustomFieldFormDirectory.catalogOf (a move or a split to anoth
     ]);
     expect(await directory.catalogOf('00000000-0000-7000-8000-0000000000bb')).toEqual([]);
     expect(await directory.catalogOf('not-an-id')).toEqual([]);
+  });
+
+  // ADR-0120 §2, §8: a move, a split and the form of a ticket read an adopted field with the organization's label and options.
+  it('answers an adopted field with the label and options of the organization, in the catalog and in the form', async () => {
+    const catalogs = new InMemoryCustomFieldCatalogRepository();
+    const organizations = new InMemoryOrganizationCustomFieldCatalogRepository();
+    const organization = expectOk(OrganizationCustomFieldCatalog.open(TEST_TENANT_ID));
+    const plan = expectOk(organization.addField({ key: 'plan', label: 'Plan', type: 'SELECT', options: [{ value: 'basic', label: 'Básico' }] }, ctx()));
+    const definition = organization.field(plan);
+    if (definition === undefined) throw new Error('missing definition');
+    expectOk(await organizations.save(organization));
+    const catalog = expectOk(CustomFieldCatalog.open(PRODUCT));
+    expectOk(catalog.adoptOrganizationField(definition, { defaultRule: 'REQUIRED' }, ctx()));
+    expectOk(await catalogs.save(catalog));
+    const directory = new ProductsCustomFieldFormDirectory(catalogs, new InMemoryTopicTreeRepository(), organizations);
+    expect(await directory.catalogOf(PRODUCT)).toEqual([
+      { fieldId: plan, key: 'plan', type: 'SELECT', fill: 'MANUAL', options: [{ value: 'basic', label: 'Básico' }], archived: false, visibleToCustomer: true, label: 'Plan', sharedWithIntegrations: false },
+    ]);
+    const form = await directory.formOf({ productId: PRODUCT, topicId: null, values: {}, hostOptions: 'LABELLED' });
+    expect(form.fields).toEqual([expect.objectContaining({ fieldId: plan, definition: expect.objectContaining({ label: 'Plan' }) })]);
+    expect(form.fields[0]?.rule).not.toBeNull();
   });
 });

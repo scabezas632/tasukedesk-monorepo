@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryCustomFieldCatalogRepository } from '../../../../test/in-memory/in-memory-custom-field-catalog.repository.js';
+import { InMemoryOrganizationCustomFieldCatalogRepository } from '../../../../test/in-memory/in-memory-organization-custom-field-catalog.repository.js';
 import { InMemoryProductGroupRepository } from '../../../../test/in-memory/in-memory-product-group.repository.js';
 import { InMemoryProductReader } from '../../../../test/in-memory/in-memory-product.reader.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
@@ -16,6 +17,7 @@ import { Err } from '../../../shared/kernel/result.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { CustomFieldCatalog } from '../../domain/custom-field-catalog.js';
 import type { CustomFieldDefinitionSnapshot } from '../../domain/custom-field-catalog.js';
+import { OrganizationCustomFieldCatalog } from '../../domain/organization-custom-field-catalog.js';
 import { CustomerIssuerTakenError } from '../../domain/product.errors.js';
 import { ProductGroup } from '../../domain/product-group.js';
 import { Product } from '../../domain/product.js';
@@ -40,6 +42,7 @@ describe('ProductsAutomationDirectory', () => {
   let tags: InMemoryTagCatalogRepository;
   let groups: InMemoryProductGroupRepository;
   let customFields: InMemoryCustomFieldCatalogRepository;
+  let organizations: InMemoryOrganizationCustomFieldCatalogRepository;
   let directory: ProductsAutomationDirectory;
 
   beforeEach(() => {
@@ -50,7 +53,8 @@ describe('ProductsAutomationDirectory', () => {
     tags = new InMemoryTagCatalogRepository();
     groups = new InMemoryProductGroupRepository();
     customFields = new InMemoryCustomFieldCatalogRepository();
-    directory = new ProductsAutomationDirectory(topics, catalogs, teams, products, new InMemoryProductReader(products), tags, groups, customFields);
+    organizations = new InMemoryOrganizationCustomFieldCatalogRepository();
+    directory = new ProductsAutomationDirectory(topics, catalogs, teams, products, new InMemoryProductReader(products), tags, groups, customFields, organizations);
   });
 
   it('answers every custom field of the product, archived ones too, as a rule names it (ADR-0118 §13), and none for another product or a value that is not an id', async () => {
@@ -86,6 +90,23 @@ describe('ProductsAutomationDirectory', () => {
     ]);
     expect(await directory.customFieldsOf(OTHER_PRODUCT)).toEqual([]);
     expect(await directory.customFieldsOf('not-an-id')).toEqual([]);
+  });
+
+  // ADR-0120 §2, §8: an adopted field is the same field id in every product; a rule compares the options of the organization.
+  it('answers an adopted field with the option values of the organization, and archived once the organization archived it', async () => {
+    const organization = expectOk(OrganizationCustomFieldCatalog.open(TEST_TENANT_ID));
+    const plan = expectOk(organization.addField({ key: 'plan', label: 'Plan', type: 'SELECT', options: [{ value: 'basic', label: 'Básico' }, { value: 'enterprise', label: 'Enterprise' }] }, ctx()));
+    const definition = organization.field(plan);
+    if (definition === undefined) throw new Error('missing definition');
+    expectOk(await organizations.save(organization));
+    const catalog = expectOk(CustomFieldCatalog.open(PRODUCT));
+    expectOk(catalog.adoptOrganizationField(definition, {}, ctx()));
+    expectOk(await customFields.save(catalog));
+    expect(await directory.customFieldsOf(PRODUCT)).toEqual([{ fieldId: plan, key: 'plan', type: 'SELECT', fill: 'MANUAL', trust: null, visibleToCustomer: true, archived: false, optionValues: ['basic', 'enterprise'] }]);
+    const stored = (await organizations.findByTenant(TEST_TENANT_ID)).unwrap();
+    expectOk(stored.archiveField(plan, ctx()));
+    expectOk(await organizations.save(stored));
+    expect((await directory.customFieldsOf(PRODUCT))[0]?.archived).toBe(true);
   });
 
   it('lists every product of the organization, page after page (ADR-0085 §9: the post-rollout step reconciles each one)', async () => {

@@ -7,6 +7,7 @@ import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ProductReader } from '../application/ports/product.reader.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
+import type { OrganizationCustomFieldCatalogRepository } from '../domain/organization-custom-field-catalog.repository.js';
 import type { ProductGroupRepository } from '../domain/product-group.repository.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import type { StatusCatalogRepository } from '../domain/status-catalog.repository.js';
@@ -31,6 +32,8 @@ export class ProductsAutomationDirectory implements AutomationProductDirectory, 
     private readonly groups: ProductGroupRepository,
     /** ADR-0118 §13: the custom field catalogs, for the fields a rule's conditions and templates name. */
     private readonly customFields: Pick<CustomFieldCatalogRepository, 'findByProduct'>,
+    /** ADR-0120 §8: the organization's definitions, for the options of an adopted field a condition compares. */
+    private readonly organizations: Pick<OrganizationCustomFieldCatalogRepository, 'currentDefinitions'>,
     /** The rows of each page `productIds` reads; smaller only in tests, to cross pages with few products. */
     private readonly pageSize: number = PAGE,
   ) {}
@@ -58,7 +61,7 @@ export class ProductsAutomationDirectory implements AutomationProductDirectory, 
     const product = canonicalUuid(productId);
     const catalog = product === undefined ? None : await this.customFields.findByProduct(product);
     if (catalog.isNone()) return [];
-    return catalog.unwrap().fields().map((field) => ({
+    return catalog.unwrap().fields(await this.organizations.currentDefinitions()).map((field) => ({
       fieldId: field.id,
       key: field.key,
       type: field.type,

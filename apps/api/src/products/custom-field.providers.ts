@@ -115,13 +115,15 @@ export const CUSTOM_FIELD_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: GetCustomFieldCatalog,
-    useFactory: (products: ProductRepository, catalogs: CustomFieldCatalogRepository, trees: TopicTreeRepository, policy: ProductMemberReadPolicy) => new GetCustomFieldCatalog(products, catalogs, trees, policy),
-    inject: [PRODUCT_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, ProductMemberReadPolicy],
+    useFactory: (products: ProductRepository, catalogs: CustomFieldCatalogRepository, trees: TopicTreeRepository, policy: ProductMemberReadPolicy, organizations: OrganizationCustomFieldCatalogRepository) =>
+      new GetCustomFieldCatalog(products, catalogs, trees, policy, organizations),
+    inject: [PRODUCT_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, ProductMemberReadPolicy, ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY],
   },
   {
     provide: GetCustomerForm,
-    useFactory: (catalogs: CustomFieldCatalogRepository, trees: TopicTreeRepository, groups: ProductGroupRepository, products: ProductRepository) => new GetCustomerForm(catalogs, trees, groups, products),
-    inject: [CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY],
+    useFactory: (catalogs: CustomFieldCatalogRepository, trees: TopicTreeRepository, groups: ProductGroupRepository, products: ProductRepository, organizations: OrganizationCustomFieldCatalogRepository) =>
+      new GetCustomerForm(catalogs, trees, groups, products, organizations),
+    inject: [CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY, ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY],
   },
 ];
 

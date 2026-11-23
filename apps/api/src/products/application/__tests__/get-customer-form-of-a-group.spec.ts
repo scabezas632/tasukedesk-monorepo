@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryCustomFieldCatalogRepository } from '../../../../test/in-memory/in-memory-custom-field-catalog.repository.js';
+import { InMemoryOrganizationCustomFieldCatalogRepository } from '../../../../test/in-memory/in-memory-organization-custom-field-catalog.repository.js';
 import { ProductGroupWorld } from '../../../../test/support/product-group-world.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -43,7 +44,7 @@ describe('GetCustomerForm for a group', () => {
   beforeEach(async () => {
     world = new ProductGroupWorld();
     catalogs = new InMemoryCustomFieldCatalogRepository();
-    form = new GetCustomerForm(catalogs, world.trees, world.groups, world.products);
+    form = new GetCustomerForm(catalogs, world.trees, world.groups, world.products, new InMemoryOrganizationCustomFieldCatalogRepository());
     helpDeskId = (await world.aProduct('Mesa de Ayuda', 'MDA')).id;
     billingId = (await world.aProduct('Facturaciones', 'FAC')).id;
     help = await world.topicsOf(helpDeskId, [
