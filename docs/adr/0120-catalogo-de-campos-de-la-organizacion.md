@@ -3,7 +3,8 @@
 - Estado: Propuesta
 - Implementación: Pendiente (propuesta sin aceptar)
 - Decidida por: pendiente. Se deja escrita como propuesta el 2026-11-23 para que el dueño del producto revise las
-  decisiones recomendadas y las preguntas abiertas.
+  decisiones recomendadas. Las preguntas abiertas se respondieron el mismo día (ver «Preguntas resueltas»); falta
+  aceptarla.
 - Fecha: 2026-11-23
 - Modificaría a: [ADR-0118](0118-campos-personalizados-del-ticket.md) (§2: un campo del catálogo del producto puede
   venir de la organización; §10 y notas de la fase 3: el filtro y la columna de la bandeja por un campo de la
@@ -112,7 +113,7 @@ El modelo actual, verificado en el código:
   archivado): para ese caso está la unificación (§5).
 - El administrador de la organización puede adoptar un campo en varios productos desde la página de la organización,
   como atajo. Cada adopción entra con la `defaultRule` `HIDDEN` para que no cambie ningún formulario hasta que el
-  administrador del producto lo decida (ver «Preguntas abiertas»).
+  administrador del producto lo decida (ver «Preguntas resueltas»).
 
 ### 3. Qué se comparte y qué queda en el producto
 
@@ -125,7 +126,7 @@ El modelo actual, verificado en el código:
 | Orden en el formulario | Producto | Cada formulario tiene su propio orden |
 | `defaultRule`, reglas por tema, condición | Producto | El temario es de cada producto (ADR-0118 §4, §5) |
 | `visibleToCustomer` | Producto | Un producto puede mostrar el dato al cliente y otro no |
-| `sharedWithIntegrations` | Producto | Los canales de Slack y los proyectos de Linear son de cada producto (ver «Preguntas abiertas») |
+| `sharedWithIntegrations` | Producto | Los canales de Slack y los proyectos de Linear son de cada producto (ver «Preguntas resueltas») |
 | Archivo | Ambos (§7) | La organización retira el dato; el producto deja de usarlo |
 
 - Una condición de un producto puede tener como controlador un campo propio o uno adoptado, con las mismas reglas de
@@ -252,8 +253,9 @@ migración: una entrada de catálogo sin `scope` se lee como `PRODUCT`, igual qu
 2. **Promoción** (§5, primera parte): un campo existente pasa a la organización sin tocar tickets. Es lo que necesita
    un dato que ya vive en un solo producto del piloto.
 3. **Bandeja entre productos** (§8): filtro y columna sin producto para los campos de la organización.
-4. **Unificación** (§5, segunda parte), solo si el dueño del producto la confirma (ver «Preguntas abiertas»). Es la
-   única fase que reescribe datos existentes.
+4. **Unificación** (§5, segunda parte), confirmada por el dueño del producto (ver «Preguntas resueltas»): hoy más de un
+   producto tiene su propio campo con la misma `key`, y sin unificar no podrían adoptar el de la organización (§2). Es
+   la única fase que reescribe datos existentes.
 
 Los informes entre productos los trae el ADR de informes personalizados, sobre esta base.
 
@@ -275,7 +277,7 @@ Los informes entre productos los trae el ADR de informes personalizados, sobre e
   lector (filtro, automatizaciones, mover, informes) tendría que expandir la lista para siempre. Reescribir una vez deja
   un solo id.
 - **Nombre propio del campo en cada producto.** Daría flexibilidad, pero el widget de un grupo mostraría el mismo dato
-  con nombres distintos y los informes tendrían que elegir uno (ver «Preguntas abiertas»).
+  con nombres distintos y los informes tendrían que elegir uno (ver «Preguntas resueltas»).
 
 ## Consecuencias
 
@@ -290,13 +292,15 @@ Los informes entre productos los trae el ADR de informes personalizados, sobre e
 - Validar un cambio en la organización (opciones, archivo) exige leer los catálogos de los productos que adoptaron el
   campo, porque sus condiciones pueden depender de él.
 
-## Preguntas abiertas
+## Preguntas resueltas
 
-1. ¿Se ofrece la **unificación** de campos propios con la misma `key` (fase 4, la única que reescribe tickets), o basta
-   con promover el campo de un producto y crear los demás como nuevos?
-2. ¿Puede cada producto ponerle **un nombre propio** a un campo adoptado, o el nombre es siempre el de la organización
-   (recomendado)?
-3. **`sharedWithIntegrations`**: ¿lo decide cada producto (recomendado) o la organización para todos?
-4. Cuando el administrador de la organización adopta un campo en varios productos a la vez, ¿entra **oculto** hasta que
-   cada producto lo configure (recomendado) u **opcional**?
-5. ¿El tope de **30 campos activos** de la organización es el correcto?
+Respondidas por el dueño del producto el 2026-11-23:
+
+1. **Unificación**: sí, se ofrece (fase 4). Más de un producto ya tiene su propio campo con la misma `key` (por
+   ejemplo, `projectId`); como la `key` es única entre campos activos y archivados del producto, sin unificar esos
+   productos nunca podrían adoptar el campo de la organización.
+2. **Nombre propio en cada producto**: no. El `label` y la `help` son siempre los de la organización.
+3. **`sharedWithIntegrations`**: lo decide cada producto, y por defecto no se comparte (regla de oro 7).
+4. **Adopción en varios productos a la vez**: el campo entra oculto (`defaultRule` `HIDDEN`) hasta que cada producto lo
+   configure.
+5. **Tope del catálogo de la organización**: 30 campos activos, como constante de la plataforma.
