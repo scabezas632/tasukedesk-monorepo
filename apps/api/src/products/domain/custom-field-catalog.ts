@@ -128,6 +128,28 @@ export interface CustomFieldCatalogSnapshot {
   fields: CustomFieldDefinitionSnapshot[];
 }
 
+/** ADR-0120 §3: what every product that adopts an organization field reads from the organization, never copied into the product. */
+export interface SharedCustomFieldPart {
+  label: string;
+  help: string | null;
+  options: CustomFieldOption[];
+}
+
+/** What a product catalog reads of an organization field: its id, its shared part and whether the organization archived it. */
+export interface SharedCustomFieldDefinition extends SharedCustomFieldPart {
+  id: string;
+  archived: boolean;
+}
+export type SharedCustomFieldDefinitions = readonly SharedCustomFieldDefinition[];
+
+/** What a field is for life (§2): it decides which editable parts it may take. */
+export type CustomFieldKind = Pick<CustomFieldDefinitionSnapshot, 'type' | 'fill' | 'source' | 'trust'>;
+
+/** An organization field as a product adopts it (ADR-0120 §2): the fixed part it copies and the shared part it checks against. */
+export interface AdoptableCustomFieldDefinition extends SharedCustomFieldDefinition, CustomFieldKind {
+  key: string;
+}
+
 /** What a field accepts as input; validated by the catalog, so the strings are not yet the enums. */
 export interface CustomFieldConditionInput {
   readonly fieldId: string;
@@ -146,8 +168,8 @@ export interface EditableCustomFieldInput {
   readonly condition?: CustomFieldConditionInput | null | undefined;
 }
 
-export interface AddCustomFieldInput extends EditableCustomFieldInput {
-  readonly key: string;
+/** The fixed part of a new definition, as it arrives (§2). */
+export interface CustomFieldKindInput {
   readonly type: string;
   /** `MANUAL` when omitted. */
   readonly fill?: string | undefined;
@@ -157,6 +179,13 @@ export interface AddCustomFieldInput extends EditableCustomFieldInput {
   readonly trust?: string | null | undefined;
 }
 
+export interface AddCustomFieldInput extends EditableCustomFieldInput, CustomFieldKindInput {
+  readonly key: string;
+}
+
+/** The shared part of a definition as it arrives: what the organization edits for an adopted field (ADR-0120 §3). */
+export type SharedCustomFieldInput = Pick<EditableCustomFieldInput, 'label' | 'help' | 'options'>;
+
 export const CUSTOM_FIELD_ADDED = 'products.custom-field-added';
 export const CUSTOM_FIELD_CHANGED = 'products.custom-field-changed';
 export const CUSTOM_FIELD_ARCHIVED = 'products.custom-field-archived';
@@ -165,18 +194,21 @@ export const CUSTOM_FIELDS_REORDERED = 'products.custom-fields-reordered';
 
 /** Text as it is kept and measured: no surrounding blanks, in one Unicode form. */
 const clean = (text: string): string => text.trim().normalize('NFC');
-const keyOf = (key: string): string => key.toLowerCase();
+/** A key as uniqueness compares it: without regard to letter case (ADR-0118 §2, ADR-0120 §1). */
+export const customFieldKeyOf = (key: string): string => key.toLowerCase();
+const keyOf = customFieldKeyOf;
 const within = (text: string, max: number): boolean => text !== '' && characterCount(text) <= max;
 
-type Editable = Pick<CustomFieldDefinitionSnapshot, 'label' | 'help' | 'options' | 'defaultRule' | 'visibleToCustomer' | 'sharedWithIntegrations' | 'condition'>;
-/** What a field is for life (§2): it decides which editable parts it may take. */
-type Kind = Pick<CustomFieldDefinitionSnapshot, 'type' | 'fill' | 'source' | 'trust'>;
+/** The part of a field only its product decides (ADR-0120 §3), adopted or not. */
+type ProductPart = Pick<CustomFieldDefinitionSnapshot, 'defaultRule' | 'visibleToCustomer' | 'sharedWithIntegrations' | 'condition'>;
+type Editable = SharedCustomFieldPart & ProductPart;
+type Kind = CustomFieldKind;
 
 /**
  * The fixed part of a new field: a `CONTEXT` field is a TEXT, a NUMBER or a static SELECT and has a trust (§8, decided 2026-11-20); any other has none,
  * and only a SELECT or a MULTI_SELECT takes `HOST` options (§2, §7, Q8). A `MULTI_SELECT` is never `CONTEXT`.
  */
-function parseKind(input: AddCustomFieldInput): Result<Kind, InvalidCustomFieldDataError> {
+export function parseCustomFieldKind(input: CustomFieldKindInput): Result<Kind, InvalidCustomFieldDataError> {
   const type = ACCEPTED_CUSTOM_FIELD_TYPES.find((t) => t === input.type);
   if (type === undefined) return Err(new InvalidCustomFieldDataError('type'));
   const fill = CUSTOM_FIELD_FILLS.find((f) => f === (input.fill ?? CustomFieldFill.MANUAL));
@@ -195,35 +227,63 @@ function parseKind(input: AddCustomFieldInput): Result<Kind, InvalidCustomFieldD
   return Ok({ type, fill, source, trust });
 }
 
-/**
- * The editable part of a definition, validated field by field; the condition is checked against the whole catalog afterwards. A HOST SELECT has no static
- * options (§7). A `CONTEXT` field has no rule, condition or customer visibility (§2, §4, §5, §8): it keeps the default rule, is never visible and takes no
- * condition, and asking otherwise is refused rather than ignored.
- */
-function parseEditable(input: EditableCustomFieldInput, kind: Kind): Result<Editable, InvalidCustomFieldDataError> {
-  const context = kind.fill === CustomFieldFill.CONTEXT;
-  const label = clean(input.label);
-  if (!within(label, MAX_CUSTOM_FIELD_LABEL)) return Err(new InvalidCustomFieldDataError('label'));
-  const help = input.help === undefined || input.help === null ? '' : clean(input.help);
+const parseLabel = (text: string): Result<string, InvalidCustomFieldDataError> => {
+  const label = clean(text);
+  return within(label, MAX_CUSTOM_FIELD_LABEL) ? Ok(label) : Err(new InvalidCustomFieldDataError('label'));
+};
+const parseHelp = (text: string | null | undefined): Result<string | null, InvalidCustomFieldDataError> => {
+  const help = text === undefined || text === null ? '' : clean(text);
   if (characterCount(help) > MAX_CUSTOM_FIELD_HELP) return Err(new InvalidCustomFieldDataError('help'));
-  const defaultRule = input.defaultRule ?? CustomFieldRule.OPTIONAL;
-  if (!isCustomFieldRule(defaultRule) || (context && defaultRule !== CustomFieldRule.OPTIONAL)) return Err(new InvalidCustomFieldDataError('defaultRule'));
-  const options = parseOptions(input.options ?? [], kind);
-  if (options === undefined) return Err(new InvalidCustomFieldDataError('options'));
+  return Ok(help === '' ? null : help);
+};
+const parseStaticOptions = (input: SharedCustomFieldInput['options'], kind: Pick<Kind, 'type' | 'source'>): Result<CustomFieldOption[], InvalidCustomFieldDataError> => {
+  const options = parseCustomFieldOptions(input ?? [], kind);
+  return options === undefined ? Err(new InvalidCustomFieldDataError('options')) : Ok(options);
+};
+/** A `CONTEXT` field keeps the default rule (§8): it is never in the customer's form. */
+const parseDefaultRule = (rule: string | undefined, kind: Kind): Result<CustomFieldRule, InvalidCustomFieldDataError> => {
+  const defaultRule = rule ?? CustomFieldRule.OPTIONAL;
+  return isCustomFieldRule(defaultRule) && (kind.fill !== CustomFieldFill.CONTEXT || defaultRule === CustomFieldRule.OPTIONAL) ? Ok(defaultRule) : Err(new InvalidCustomFieldDataError('defaultRule'));
+};
+
+/**
+ * The shared part of a definition (ADR-0120 §3: what an organization field shares with every product that adopts it): a label of 1..60 characters, an optional
+ * help and, for a STATIC SELECT or MULTI_SELECT, its options. A HOST SELECT has no static options (§7).
+ */
+export function parseCustomFieldSharedPart(input: SharedCustomFieldInput, kind: Pick<Kind, 'type' | 'source'>): Result<SharedCustomFieldPart, InvalidCustomFieldDataError> {
+  const label = parseLabel(input.label);
+  if (label.isErr()) return label;
+  const help = parseHelp(input.help);
+  if (help.isErr()) return help;
+  const options = parseStaticOptions(input.options, kind);
+  if (options.isErr()) return options;
+  return Ok({ label: label.unwrap(), help: help.unwrap(), options: options.unwrap() });
+}
+
+/** The visibility, the integrations flag and the condition of a field: a `CONTEXT` field is never visible and takes no condition (§5, §8), refused rather than ignored. */
+function parseProductFlags(input: Omit<EditableCustomFieldInput, 'label'>, kind: Kind): Result<Omit<ProductPart, 'defaultRule'>, InvalidCustomFieldDataError> {
+  const context = kind.fill === CustomFieldFill.CONTEXT;
   const visibleToCustomer = input.visibleToCustomer ?? !context;
   if (context && visibleToCustomer) return Err(new InvalidCustomFieldDataError('visibleToCustomer'));
   if (context && input.condition !== undefined && input.condition !== null) return Err(new InvalidCustomFieldDataError('condition'));
   const condition = parseCondition(input.condition ?? null);
   if (condition.isErr()) return condition;
-  return Ok({
-    label,
-    help: help === '' ? null : help,
-    options,
-    defaultRule,
-    visibleToCustomer,
-    sharedWithIntegrations: input.sharedWithIntegrations ?? false,
-    condition: condition.unwrap(),
-  });
+  return Ok({ visibleToCustomer, sharedWithIntegrations: input.sharedWithIntegrations ?? false, condition: condition.unwrap() });
+}
+
+/** The editable part of a field of the product, validated field by field in the order the API reports them; the condition is checked against the whole catalog afterwards. */
+function parseEditable(input: EditableCustomFieldInput, kind: Kind): Result<Editable, InvalidCustomFieldDataError> {
+  const label = parseLabel(input.label);
+  if (label.isErr()) return label;
+  const help = parseHelp(input.help);
+  if (help.isErr()) return help;
+  const defaultRule = parseDefaultRule(input.defaultRule, kind);
+  if (defaultRule.isErr()) return defaultRule;
+  const options = parseStaticOptions(input.options, kind);
+  if (options.isErr()) return options;
+  const flags = parseProductFlags(input, kind);
+  if (flags.isErr()) return flags;
+  return Ok({ label: label.unwrap(), help: help.unwrap(), defaultRule: defaultRule.unwrap(), options: options.unwrap(), ...flags.unwrap() });
 }
 
 /** The shape of a condition; whether its controller and values hold is checked against the whole catalog afterwards. */
@@ -236,7 +296,7 @@ function parseCondition(input: CustomFieldConditionInput | null): Result<CustomF
 }
 
 /** A STATIC SELECT (or MULTI_SELECT) has 1..100 options with unique values; any other type, and a HOST one, has none. `undefined` when the list is not valid. */
-function parseOptions(input: readonly { readonly value: string; readonly label: string }[], kind: Pick<Kind, 'type' | 'source'>): CustomFieldOption[] | undefined {
+export function parseCustomFieldOptions(input: readonly { readonly value: string; readonly label: string }[], kind: Pick<Kind, 'type' | 'source'>): CustomFieldOption[] | undefined {
   if (!OPTION_TYPES.includes(kind.type) || kind.source === CustomFieldSource.HOST) return input.length === 0 ? [] : undefined;
   if (input.length === 0 || input.length > MAX_CUSTOM_FIELD_OPTIONS) return undefined;
   const options = input.map((o) => ({ value: o.value, label: clean(o.label) }));
@@ -304,7 +364,7 @@ function assertSnapshotInvariants(snapshot: CustomFieldCatalogSnapshot): void {
   if (!fields.every((f) => f.fill !== CustomFieldFill.CONTEXT || (CONTEXT_CUSTOM_FIELD_TYPES.includes(f.type) && f.source === CustomFieldSource.STATIC && !f.visibleToCustomer && f.condition === null))) {
     broken('a CONTEXT field with a type, source, visibility or condition it cannot have');
   }
-  if (!fields.every((f) => parseOptions(f.options, f) !== undefined)) broken('invalid options');
+  if (!fields.every((f) => parseCustomFieldOptions(f.options, f) !== undefined)) broken('invalid options');
   if (firstBrokenCondition(fields) !== undefined) broken('a condition that does not hold');
 }
 
@@ -318,6 +378,10 @@ const sameCondition = (a: CustomFieldCondition | null, b: CustomFieldCondition |
   a === null || b === null
     ? a === b
     : a.fieldId === b.fieldId && a.raiseTo === b.raiseTo && a.values.length === b.values.length && a.values.every((v, i) => v === b.values[i]);
+
+/** Whether two shared parts are the same, option by option in order. */
+export const sameCustomFieldSharedPart = (a: SharedCustomFieldPart, b: SharedCustomFieldPart): boolean =>
+  a.label === b.label && a.help === b.help && a.options.length === b.options.length && a.options.every((o, i) => o.value === b.options[i]?.value && o.label === b.options[i]?.label);
 
 /** Whether a field already has this editable part, member by member (key order of a stored document does not matter). */
 const sameEditable = (next: Editable, field: CustomFieldDefinitionSnapshot): boolean =>
@@ -371,7 +435,7 @@ export class CustomFieldCatalog extends AggregateRoot<string> {
     ctx: DomainContext,
   ): Result<string, InvalidCustomFieldDataError | CustomFieldKeyTakenError | CustomFieldLimitReachedError | CustomFieldConditionInvalidError> {
     if (!CUSTOM_FIELD_KEY_PATTERN.test(input.key)) return Err(new InvalidCustomFieldDataError('key'));
-    const kind = parseKind(input);
+    const kind = parseCustomFieldKind(input);
     if (kind.isErr()) return kind;
     const editable = parseEditable(input, kind.unwrap());
     if (editable.isErr()) return editable;

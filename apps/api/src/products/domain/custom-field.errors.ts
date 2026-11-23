@@ -12,6 +12,7 @@ export class CustomFieldNotFoundError extends DomainError {
 /** The input of a definition that the catalog refuses, named as the API calls it (`label`, `options`, `condition.values`). */
 export type CustomFieldDataField =
   | 'productId'
+  | 'tenantId'
   | 'key'
   | 'label'
   | 'help'
@@ -84,6 +85,17 @@ export class CustomFieldControlsOthersError extends DomainError {
     readonly problem: CustomFieldConditionProblem,
   ) {
     super(`The change breaks the condition of another custom field: ${problem}`, { problemMembers: { dependentFieldId } });
+  }
+}
+
+/**
+ * ADR-0120 §3: the label, the help and the static options of a field adopted from the organization are the organization's, edited there for every product at once;
+ * the product changes only its own part. An adopted field also comes back only by adopting it again (the organization may have archived it meanwhile, §7).
+ */
+export class CustomFieldSharedWithOrganizationError extends DomainError {
+  readonly code = 'CUSTOM_FIELD_SHARED_WITH_ORGANIZATION';
+  constructor() {
+    super('The shared part of a custom field adopted from the organization is changed in the organization');
   }
 }
 
