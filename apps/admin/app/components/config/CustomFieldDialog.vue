@@ -19,10 +19,19 @@ import CustomFieldConditionEditor from './CustomFieldConditionEditor.vue';
  * product's.
  */
 const props = withDefaults(
-  defineProps<{ open: boolean; field?: FieldDefinition; audience?: 'product' | 'organization'; busy?: boolean; error?: string; errorField?: string; errorReason?: string; controllers?: readonly CustomField[] }>(),
+  defineProps<{
+    open: boolean;
+    field?: FieldDefinition;
+    audience?: 'product' | 'organization';
+    /** ADR-0120 §3: a field the product uses from the organization: its name, help and options are shown, never edited; `organizationPage` links to where they are. */
+    shared?: boolean;
+    organizationPage?: string;
+    busy?: boolean; error?: string; errorField?: string; errorReason?: string; controllers?: readonly CustomField[] }>(),
   {
     field: undefined,
     audience: 'product',
+    shared: false,
+    organizationPage: undefined,
     busy: false,
     error: undefined,
     errorField: undefined,
@@ -153,7 +162,32 @@ function submit(): void {
     @submit="submit"
     @close="emit('close')"
   >
+    <div
+      v-if="shared"
+      class="dialog__shared"
+      data-part="shared"
+    >
+      <p class="dialog__shared-name">
+        {{ draft.label }}
+      </p>
+      <p v-if="draft.help !== ''">
+        {{ draft.help }}
+      </p>
+      <p v-if="draft.options.length > 0">
+        {{ t('config.formFields.organization.options', { options: draft.options.map((option) => option.label).join(', ') }) }}
+      </p>
+      <p class="dialog__sentence">
+        {{ t('config.formFields.organization.sharedText') }}
+        <NuxtLink
+          v-if="organizationPage"
+          :to="organizationPage"
+        >
+          {{ t('config.formFields.organization.sharedLink') }}
+        </NuxtLink>
+      </p>
+    </div>
     <UiInput
+      v-else
       :model-value="draft.label"
       :label="t('config.formFields.label')"
       :hint="t('config.formFields.labelHint')"
@@ -256,7 +290,7 @@ function submit(): void {
       </p>
     </div>
     <UiInput
-      v-if="!isContext"
+      v-if="!isContext && !shared"
       :model-value="draft.help"
       :label="t('config.formFields.help')"
       :hint="t('config.formFields.helpHint')"
@@ -265,7 +299,7 @@ function submit(): void {
       @update:model-value="(help) => (draft.help = help)"
     />
     <fieldset
-      v-if="hasStaticOptions(draft)"
+      v-if="hasStaticOptions(draft) && !shared"
       class="options"
       data-part="options"
     >
@@ -356,7 +390,7 @@ function submit(): void {
       :model-value="draft.sharedWithIntegrations"
       :label="t('config.formFields.sharedWithIntegrations')"
       data-part="field-shared"
-      @update:model-value="(shared) => (draft.sharedWithIntegrations = shared)"
+      @update:model-value="(on) => (draft.sharedWithIntegrations = on)"
     />
     <p class="dialog__sentence">
       {{ t('config.formFields.noPersonalData') }}
@@ -368,6 +402,22 @@ function submit(): void {
 .dialog__choice {
   display: grid;
   gap: var(--space-1);
+}
+
+.dialog__shared {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+}
+
+.dialog__shared p {
+  margin: 0;
+}
+
+.dialog__shared-name {
+  font-weight: 600;
 }
 
 .dialog__sentence,

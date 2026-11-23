@@ -3,12 +3,15 @@ import { computed, useId } from 'vue';
 import type { CustomField, CustomFieldCatalog } from '@tasuke/sdk';
 import { contextFields } from '../../utils/custom-fields';
 import { contextExamples } from '../../utils/form-context';
+import { isAdopted } from '../../utils/organization-fields';
 import UiButton from '../ui/UiButton.vue';
+import OrganizationFieldBadge from './OrganizationFieldBadge.vue';
 
 /**
  * ADR-0118 §9: «Contexto» on the «Formulario» page, the CONTEXT fields apart from the form: each by its name, its key and where its value comes from (the page,
  * unsigned, or the customer's signed token), said in words, with «Editar» and «Archivar». Under them, the code the product uses to send what it knows, with its own
  * keys and sample values: page context, token context, the options of a list of site options and a value chosen beforehand. Only the ways the product has a field for.
+ * A field of the organization (ADR-0120 §12) says so, and the product stops using it instead of archiving it.
  */
 const props = defineProps<{ catalog: CustomFieldCatalog }>();
 const emit = defineEmits<{ edit: [field: CustomField]; archive: [field: CustomField] }>();
@@ -56,6 +59,7 @@ const hasExamples = computed(() => Object.keys(examples.value).length > 0);
       >
         <div class="context__about">
           <span class="cfg-strong">{{ field.label }}</span>
+          <OrganizationFieldBadge v-if="isAdopted(field)" />
           <code class="context__key">{{ field.key }}</code>
           <span
             class="context__trust"
@@ -74,11 +78,11 @@ const hasExamples = computed(() => Object.keys(examples.value).length > 0);
           </UiButton>
           <UiButton
             variant="quiet"
-            data-part="archive"
-            :aria-label="t('config.formFields.context.archiveOf', { name: field.label })"
+            :data-part="isAdopted(field) ? 'stop-using' : 'archive'"
+            :aria-label="isAdopted(field) ? t('config.formFields.organization.stopUsingOf', { name: field.label }) : t('config.formFields.context.archiveOf', { name: field.label })"
             @click="emit('archive', field)"
           >
-            {{ t('config.formFields.archive') }}
+            {{ isAdopted(field) ? t('config.formFields.organization.stopUsing') : t('config.formFields.archive') }}
           </UiButton>
         </div>
       </li>

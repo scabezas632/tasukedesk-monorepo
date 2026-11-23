@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { CustomField, CustomFieldCatalog, CustomFieldRule, Topic } from '@tasuke/sdk';
+import type { CustomField, CustomFieldCatalog, CustomFieldRule, OrganizationCustomFieldCatalog, Topic } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import { addRequestOf, archivedFields, changeRequestOf, contextFields, fieldLimit, fieldSentenceKeys, formFields, moveField } from '../../utils/custom-fields';
-import type { FieldDraft } from '../../utils/custom-fields';
+import type { FieldDraft, FieldRule } from '../../utils/custom-fields';
+import { adoptableFields, isAdopted, sharedChangeRequestOf } from '../../utils/organization-fields';
 import { controllerCandidates, dependentsOf, rulesFor, subtopicWarnings } from '../../utils/form-rules';
 import { problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
@@ -17,10 +18,12 @@ import ConfigDialog from './ConfigDialog.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import CustomFieldDialog from './CustomFieldDialog.vue';
 import FieldRuleControl from './FieldRuleControl.vue';
+import FormAdoptDialog from './FormAdoptDialog.vue';
 import FormContextBlock from './FormContextBlock.vue';
 import FormPreview from './FormPreview.vue';
 import FormRulesHelp from './FormRulesHelp.vue';
 import FormTopicList from './FormTopicList.vue';
+import OrganizationFieldBadge from './OrganizationFieldBadge.vue';
 
 /**
  * The «Formulario» page (ADR-0118 §9): the topics to look at the form through, the custom fields of the product in form order and a live preview of the widget's form.
@@ -29,8 +32,11 @@ import FormTopicList from './FormTopicList.vue';
  * (this topic, an ancestor, its default), with «Volver a heredar»; its condition is said on it and on the field that controls it. A list that controls others and is seen
  * under one topic only is flagged as a subtopic in disguise. The CONTEXT fields are listed apart, in «Contexto», with the code the product sends them with. The panel
  * only offers what can work; the API decides, and its refusals are said in words.
+ * ADR-0120 §12: a field the product uses from the organization says so («De la organización»); its name, help and options are the organization's (read-only, with a
+ * link to `organizationPage` for who can open it) and the rest is the product's. It is not archived but no longer used («Dejar de usar»), and used again from
+ * «Archivados». «Agregar un campo de la organización» lists the ones of `organizationFields` the product does not use (absent when it could not be read).
  */
-const props = defineProps<{ productId: string; catalog: CustomFieldCatalog; topics: readonly Topic[]; submit: SubmitAction }>();
+const props = defineProps<{ productId: string; catalog: CustomFieldCatalog; topics: readonly Topic[]; submit: SubmitAction; organizationFields?: OrganizationCustomFieldCatalog; organizationPage?: string }>();
 const { t, te } = useI18n();
 
 // The topic the page looks through: `null` is a ticket without one, where every field has its default rule.
@@ -89,7 +95,7 @@ async function save(draft: FieldDraft): Promise<void> {
   const ok =
     field === undefined
       ? await saveAction.run({ kind: 'customField.add', productId: props.productId, field: addRequestOf(draft) })
-      : await saveAction.run({ kind: 'customField.change', productId: props.productId, fieldId: field.id, field: changeRequestOf(draft) });
+      : await saveAction.run({ kind: 'customField.change', productId: props.productId, fieldId: field.id, field: isAdopted(field) ? sharedChangeRequestOf(field, draft) : changeRequestOf(draft) });
   if (ok) dialogOpen.value = false;
 }
 
@@ -118,7 +124,8 @@ function openArchive(field: CustomField): void {
 async function archive(): Promise<void> {
   const field = archiving.value;
   if (field === undefined) return;
-  if (await archiveAction.run({ kind: 'customField.archive', productId: props.productId, fieldId: field.id })) archiving.value = undefined;
+  // ADR-0120 §7: a field of the organization is not archived by the product, which stops using it (only its entry; the other products keep it).
+  if (await archiveAction.run({ kind: isAdopted(field) ? 'customField.stopUsing' : 'customField.archive', productId: props.productId, fieldId: field.id })) archiving.value = undefined;
 }
 
 // Restoring, within the limit.
@@ -131,7 +138,23 @@ function openRestore(field: CustomField): void {
 async function restore(): Promise<void> {
   const field = restoring.value;
   if (field === undefined) return;
-  if (await restoreAction.run({ kind: 'customField.restore', productId: props.productId, fieldId: field.id })) restoring.value = undefined;
+  // ADR-0120 §7: one the product stopped using comes back by using it again, which restores the same entry.
+  if (await restoreAction.run(isAdopted(field) ? { kind: 'customField.adopt', productId: props.productId, fieldId: field.id } : { kind: 'customField.restore', productId: props.productId, fieldId: field.id })) restoring.value = undefined;
+}
+/** The words of the archive and restore dialogs, for a field of the product or one of the organization. */
+const archiveCopy = computed(() => (archiving.value !== undefined && isAdopted(archiving.value) ? { title: 'stopUsingTitle', submit: 'stopUsing', text: 'stopUsingText' } : undefined));
+const restoreCopy = computed(() => (restoring.value !== undefined && isAdopted(restoring.value) ? { title: 'useAgainTitle', submit: 'useAgain', text: 'useAgainText' } : undefined));
+
+// ADR-0120 §2: using a field of the organization the product has no entry for, with its rule.
+const adoptOpen = ref(false);
+const adoptAction = useDialogAction(props.submit);
+const adoptable = computed(() => (props.organizationFields === undefined ? [] : adoptableFields(props.organizationFields, props.catalog)));
+function openAdopt(): void {
+  adoptAction.reset();
+  adoptOpen.value = true;
+}
+async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Promise<void> {
+  if (await adoptAction.run({ kind: 'customField.adopt', productId: props.productId, ...choice })) adoptOpen.value = false;
 }
 </script>
 
@@ -153,6 +176,15 @@ async function restore(): Promise<void> {
       >
         {{ t('config.formFields.count', { active: limit.active, max: limit.max }) }}
       </p>
+      <UiButton
+        v-if="organizationFields !== undefined"
+        variant="secondary"
+        data-part="add-organization-field"
+        :disabled="limit.reached || adoptable.length === 0"
+        @click="openAdopt"
+      >
+        {{ t('config.formFields.organization.add') }}
+      </UiButton>
       <ConfigPageAction>
         <UiButton
           data-part="new-field"
@@ -226,6 +258,7 @@ async function restore(): Promise<void> {
               class="cfg-strong"
               data-part="field-name"
             >{{ field.label }}</span>
+            <OrganizationFieldBadge v-if="isAdopted(field)" />
             <code class="field__key">{{ field.key }}</code>
             <span
               v-for="sentence in fieldSentenceKeys(field)"
@@ -303,10 +336,10 @@ async function restore(): Promise<void> {
                     </UiButton>
                     <UiButton
                       variant="quiet"
-                      data-part="archive"
+                      :data-part="isAdopted(field) ? 'stop-using' : 'archive'"
                       @click="choose(() => openArchive(field))"
                     >
-                      {{ t('config.formFields.archive') }}
+                      {{ isAdopted(field) ? t('config.formFields.organization.stopUsing') : t('config.formFields.archive') }}
                     </UiButton>
                   </div>
                 </template>
@@ -342,14 +375,15 @@ async function restore(): Promise<void> {
           data-part="archived-field"
         >
           <span class="cfg-strong">{{ field.label }}</span>
+          <OrganizationFieldBadge v-if="isAdopted(field)" />
           <code class="field__key">{{ field.key }}</code>
           <UiButton
             variant="quiet"
-            data-part="restore"
+            :data-part="isAdopted(field) ? 'use-again' : 'restore'"
             :disabled="limit.reached"
             @click="openRestore(field)"
           >
-            {{ t('config.formFields.restore') }}
+            {{ isAdopted(field) ? t('config.formFields.organization.useAgain') : t('config.formFields.restore') }}
           </UiButton>
         </li>
       </ul>
@@ -358,6 +392,8 @@ async function restore(): Promise<void> {
     <CustomFieldDialog
       :open="dialogOpen"
       :field="editing"
+      :shared="editing !== undefined && isAdopted(editing)"
+      :organization-page="organizationPage"
       :busy="saveAction.busy.value"
       :error="saveAction.error.value"
       :error-field="saveAction.field.value"
@@ -369,14 +405,14 @@ async function restore(): Promise<void> {
 
     <ConfigDialog
       :open="archiving !== undefined"
-      :title="t('config.formFields.archiveTitle', { name: archiving?.label ?? '' })"
-      :submit-label="t('config.formFields.archive')"
+      :title="archiveCopy ? t(`config.formFields.organization.${archiveCopy.title}`, { name: archiving?.label ?? '' }) : t('config.formFields.archiveTitle', { name: archiving?.label ?? '' })"
+      :submit-label="archiveCopy ? t(`config.formFields.organization.${archiveCopy.submit}`) : t('config.formFields.archive')"
       :busy="archiveAction.busy.value"
       :error="archiveAction.error.value"
       @submit="archive"
       @close="archiving = undefined"
     >
-      <p>{{ t('config.formFields.archiveText') }}</p>
+      <p>{{ archiveCopy ? t(`config.formFields.organization.${archiveCopy.text}`) : t('config.formFields.archiveText') }}</p>
       <p
         v-if="dependentName !== undefined"
         data-part="dependent"
@@ -387,15 +423,26 @@ async function restore(): Promise<void> {
 
     <ConfigDialog
       :open="restoring !== undefined"
-      :title="t('config.formFields.restoreTitle', { name: restoring?.label ?? '' })"
-      :submit-label="t('config.formFields.restore')"
+      :title="restoreCopy ? t(`config.formFields.organization.${restoreCopy.title}`, { name: restoring?.label ?? '' }) : t('config.formFields.restoreTitle', { name: restoring?.label ?? '' })"
+      :submit-label="restoreCopy ? t(`config.formFields.organization.${restoreCopy.submit}`) : t('config.formFields.restore')"
       :busy="restoreAction.busy.value"
       :error="restoreAction.error.value"
       @submit="restore"
       @close="restoring = undefined"
     >
-      <p>{{ t('config.formFields.restoreText') }}</p>
+      <p>{{ restoreCopy ? t(`config.formFields.organization.${restoreCopy.text}`) : t('config.formFields.restoreText') }}</p>
     </ConfigDialog>
+
+    <FormAdoptDialog
+      v-if="organizationFields !== undefined"
+      :open="adoptOpen"
+      :organization="organizationFields"
+      :catalog="catalog"
+      :busy="adoptAction.busy.value"
+      :error="adoptAction.error.value"
+      @submit="adopt"
+      @close="adoptOpen = false"
+    />
   </div>
   <FormPreview
     class="form__preview"

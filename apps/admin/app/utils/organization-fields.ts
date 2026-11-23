@@ -1,5 +1,5 @@
-import type { AddOrganizationCustomFieldRequest, ChangeOrganizationCustomFieldRequest, OrganizationCustomField, OrganizationCustomFieldCatalog } from '@tasuke/sdk';
-import { draftOptions } from './custom-fields';
+import type { AddOrganizationCustomFieldRequest, ChangeCustomFieldRequest, ChangeOrganizationCustomFieldRequest, CustomField, CustomFieldCatalog, OrganizationCustomField, OrganizationCustomFieldCatalog } from '@tasuke/sdk';
+import { changeRequestOf, draftOptions } from './custom-fields';
 import type { FieldDraft } from './custom-fields';
 import type { ProductChoice } from './platform-admin';
 
@@ -48,3 +48,26 @@ export function adoptionOutcomeKey(outcome: string, hasMessage: (key: string) =>
   const key = `organizationFields.adopt.outcomes.${outcome}`;
   return CODE.test(outcome) && hasMessage(key) ? key : 'organizationFields.adopt.outcomes.other';
 }
+
+/** ADR-0120 §2: whether a field of a product's catalog is one of the organization the product uses (its shared part is the organization's, read-only there). */
+export const isAdopted = (field: Pick<CustomField, 'scope'>): boolean => field.scope === 'ORGANIZATION';
+
+/**
+ * §2: the active fields of the organization a product can start using: those it has no entry for (one it stopped using comes back from its archived fields
+ * instead), each flagged when a field of the product already has its key (active or archived, ignoring case), which the API refuses.
+ */
+export function adoptableFields(organization: OrganizationCustomFieldCatalog, catalog: CustomFieldCatalog): { readonly field: OrganizationCustomField; readonly keyTaken: boolean }[] {
+  const ids = new Set(catalog.fields.map((field) => field.id));
+  const keys = new Set(catalog.fields.map((field) => field.key.toLowerCase()));
+  return activeOrganizationFields(organization)
+    .filter((field) => !ids.has(field.id))
+    .map((field) => ({ field, keyTaken: keys.has(field.key.toLowerCase()) }));
+}
+
+/** §3: the change of a field the product uses from the organization: the product's part from the draft, the shared part exactly as the organization has it. */
+export const sharedChangeRequestOf = (field: Pick<CustomField, 'label' | 'help' | 'options'>, draft: FieldDraft): ChangeCustomFieldRequest => ({
+  ...changeRequestOf(draft),
+  label: field.label,
+  help: field.help,
+  options: field.options.map((option) => ({ value: option.value, label: option.label })),
+});

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { OrganizationCustomField, OrganizationCustomFieldCatalog } from '@tasuke/sdk';
-import { emptyDraft } from '../custom-fields';
-import { adoptionOutcomeKey, namesOfProducts, organizationAddRequestOf, organizationChangeRequestOf, organizationFieldLimit } from '../organization-fields';
+import { aCatalog, aField } from './custom-field-fixtures';
+import { emptyDraft, fieldDraftOf } from '../custom-fields';
+import { adoptableFields, adoptionOutcomeKey, namesOfProducts, sharedChangeRequestOf, organizationAddRequestOf, organizationChangeRequestOf, organizationFieldLimit } from '../organization-fields';
 
 const anOrgField = (overrides: Partial<OrganizationCustomField> = {}): OrganizationCustomField => ({
   id: 'o1',
@@ -45,5 +46,19 @@ describe('the custom fields of the organization (ADR-0120 §1, §3)', () => {
     expect(adoptionOutcomeKey('CUSTOM_FIELD_KEY_TAKEN', has)).toBe('organizationFields.adopt.outcomes.CUSTOM_FIELD_KEY_TAKEN');
     expect(adoptionOutcomeKey('SOMETHING_NEW', has)).toBe('organizationFields.adopt.outcomes.other');
     expect(adoptionOutcomeKey('not a code', () => true)).toBe('organizationFields.adopt.outcomes.other');
+  });
+
+  // §2: a product starts using a field it has no entry for; a key one of its own fields has is refused by the API, so it is flagged.
+  it('offers the active fields the product has no entry for, flagging a key the product already has', () => {
+    const organization = catalogOf([anOrgField(), anOrgField({ id: 'o2', key: 'Obra' }), anOrgField({ id: 'o3', key: 'region' }), anOrgField({ id: 'o4', key: 'old', archived: true })]);
+    const product = aCatalog([aField({ id: 'o1', key: 'plan', scope: 'ORGANIZATION' }), aField({ id: 'f1', key: 'obra', archived: true })]);
+    expect(adoptableFields(organization, product).map(({ field, keyTaken }) => [field.id, keyTaken])).toEqual([['o2', true], ['o3', false]]);
+  });
+
+  // §3: the API refuses a change of an adopted field whose shared part differs from the organization's, so it goes exactly as read.
+  it('sends the shared part of an adopted field as the organization has it, and the product part from the draft', () => {
+    const field = aField({ id: 'o1', key: 'plan', label: 'Plan', help: null, type: 'SELECT', options: [{ value: 'pro', label: 'Pro' }], scope: 'ORGANIZATION' });
+    const draft = { ...fieldDraftOf(field), label: 'Changed', help: 'Changed', defaultRule: 'REQUIRED' as const };
+    expect(sharedChangeRequestOf(field, draft)).toEqual({ label: 'Plan', help: null, options: [{ value: 'pro', label: 'Pro' }], defaultRule: 'REQUIRED', visibleToCustomer: true, sharedWithIntegrations: false, condition: null });
   });
 });
