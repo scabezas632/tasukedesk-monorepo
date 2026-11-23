@@ -218,6 +218,64 @@ export interface AddCustomFieldRequest {
   visibleToCustomer?: boolean;
 }
 
+export type AddOrganizationCustomFieldRequestFill = typeof AddOrganizationCustomFieldRequestFill[keyof typeof AddOrganizationCustomFieldRequestFill];
+
+
+export const AddOrganizationCustomFieldRequestFill = {
+  MANUAL: 'MANUAL',
+  SUGGESTED: 'SUGGESTED',
+  CONTEXT: 'CONTEXT',
+} as const;
+
+export type AddOrganizationCustomFieldRequestSource = typeof AddOrganizationCustomFieldRequestSource[keyof typeof AddOrganizationCustomFieldRequestSource];
+
+
+export const AddOrganizationCustomFieldRequestSource = {
+  STATIC: 'STATIC',
+  HOST: 'HOST',
+} as const;
+
+export type AddOrganizationCustomFieldRequestTrust = typeof AddOrganizationCustomFieldRequestTrust[keyof typeof AddOrganizationCustomFieldRequestTrust];
+
+
+export const AddOrganizationCustomFieldRequestTrust = {
+  PAGE: 'PAGE',
+  TOKEN: 'TOKEN',
+} as const;
+
+export type AddOrganizationCustomFieldRequestType = typeof AddOrganizationCustomFieldRequestType[keyof typeof AddOrganizationCustomFieldRequestType];
+
+
+export const AddOrganizationCustomFieldRequestType = {
+  TEXT: 'TEXT',
+  NUMBER: 'NUMBER',
+  DATE: 'DATE',
+  CHECKBOX: 'CHECKBOX',
+  SELECT: 'SELECT',
+  MULTI_SELECT: 'MULTI_SELECT',
+} as const;
+
+export interface AddOrganizationCustomFieldRequest {
+  fill?: AddOrganizationCustomFieldRequestFill;
+  /**
+     * @maxLength 200
+     * @nullable
+     */
+  help?: string | null;
+  /** @pattern ^[A-Za-z][A-Za-z0-9_]{0,39}$ */
+  key: string;
+  /**
+     * @minLength 1
+     * @maxLength 60
+     */
+  label: string;
+  /** @maxItems 100 */
+  options?: CustomFieldOption[];
+  source?: AddOrganizationCustomFieldRequestSource;
+  trust?: AddOrganizationCustomFieldRequestTrust;
+  type: AddOrganizationCustomFieldRequestType;
+}
+
 export interface AddProductGroupAliasRequest {
   /**
      * @minLength 1
@@ -305,6 +363,29 @@ export interface AddTopicRequest {
      * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   parentTopicId?: string | null;
+}
+
+export type AdoptCustomFieldRequestDefaultRule = typeof AdoptCustomFieldRequestDefaultRule[keyof typeof AdoptCustomFieldRequestDefaultRule];
+
+
+export const AdoptCustomFieldRequestDefaultRule = {
+  HIDDEN: 'HIDDEN',
+  OPTIONAL: 'OPTIONAL',
+  REQUIRED: 'REQUIRED',
+} as const;
+
+export interface AdoptCustomFieldRequest {
+  defaultRule?: AdoptCustomFieldRequestDefaultRule;
+}
+
+export interface AdoptOrganizationCustomFieldInProductsRequest {
+  /**
+     * @minItems 1
+     * @maxItems 50
+     * @items.minLength 1
+     * @items.maxLength 100
+     */
+  productIds: string[];
 }
 
 export type AgentIdentitiesItem = {
@@ -1602,6 +1683,15 @@ export interface BindMcpSignInRequest {
   state: string;
 }
 
+export type BulkCustomFieldAdoptionResultProductsItem = {
+  outcome: string;
+  productId: string;
+};
+
+export interface BulkCustomFieldAdoptionResult {
+  products: BulkCustomFieldAdoptionResultProductsItem[];
+}
+
 export type CannedResponseEffectiveUsage = typeof CannedResponseEffectiveUsage[keyof typeof CannedResponseEffectiveUsage];
 
 
@@ -1762,6 +1852,21 @@ export interface ChangeCustomFieldRequest {
   options: CustomFieldOption[];
   sharedWithIntegrations: boolean;
   visibleToCustomer: boolean;
+}
+
+export interface ChangeOrganizationCustomFieldRequest {
+  /**
+     * @maxLength 200
+     * @nullable
+     */
+  help: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 60
+     */
+  label: string;
+  /** @maxItems 100 */
+  options: CustomFieldOption[];
 }
 
 export interface ChangeTeamLevelRequest {
@@ -2977,6 +3082,14 @@ export type CustomFieldOptionsItem = {
   value: string;
 };
 
+export type CustomFieldScope = typeof CustomFieldScope[keyof typeof CustomFieldScope];
+
+
+export const CustomFieldScope = {
+  PRODUCT: 'PRODUCT',
+  ORGANIZATION: 'ORGANIZATION',
+} as const;
+
 export type CustomFieldSource = typeof CustomFieldSource[keyof typeof CustomFieldSource];
 
 
@@ -3021,6 +3134,7 @@ export interface CustomField {
   key: string;
   label: string;
   options: CustomFieldOptionsItem[];
+  scope: CustomFieldScope;
   sharedWithIntegrations: boolean;
   source: CustomFieldSource;
   /** @nullable */
@@ -4653,6 +4767,76 @@ export interface OpenTicketRequest {
   systemContext?: SystemContextRequest;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   topicId?: string;
+}
+
+export type OrganizationCustomFieldFill = typeof OrganizationCustomFieldFill[keyof typeof OrganizationCustomFieldFill];
+
+
+export const OrganizationCustomFieldFill = {
+  MANUAL: 'MANUAL',
+  SUGGESTED: 'SUGGESTED',
+  CONTEXT: 'CONTEXT',
+} as const;
+
+export type OrganizationCustomFieldOptionsItem = {
+  label: string;
+  value: string;
+};
+
+export type OrganizationCustomFieldSource = typeof OrganizationCustomFieldSource[keyof typeof OrganizationCustomFieldSource];
+
+
+export const OrganizationCustomFieldSource = {
+  STATIC: 'STATIC',
+  HOST: 'HOST',
+} as const;
+
+/**
+ * @nullable
+ */
+export type OrganizationCustomFieldTrust = typeof OrganizationCustomFieldTrust[keyof typeof OrganizationCustomFieldTrust] | null;
+
+
+export const OrganizationCustomFieldTrust = {
+  PAGE: 'PAGE',
+  TOKEN: 'TOKEN',
+} as const;
+
+export type OrganizationCustomFieldType = typeof OrganizationCustomFieldType[keyof typeof OrganizationCustomFieldType];
+
+
+export const OrganizationCustomFieldType = {
+  TEXT: 'TEXT',
+  NUMBER: 'NUMBER',
+  DATE: 'DATE',
+  CHECKBOX: 'CHECKBOX',
+  SELECT: 'SELECT',
+  MULTI_SELECT: 'MULTI_SELECT',
+} as const;
+
+export interface OrganizationCustomField {
+  archived: boolean;
+  fill: OrganizationCustomFieldFill;
+  /** @nullable */
+  help: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  key: string;
+  label: string;
+  options: OrganizationCustomFieldOptionsItem[];
+  source: OrganizationCustomFieldSource;
+  /** @nullable */
+  trust: OrganizationCustomFieldTrust;
+  type: OrganizationCustomFieldType;
+}
+
+export interface OrganizationCustomFieldCatalog {
+  fields: OrganizationCustomField[];
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  maxActiveFields: number;
 }
 
 /**

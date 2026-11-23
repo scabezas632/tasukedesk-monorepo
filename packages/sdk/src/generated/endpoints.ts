@@ -10,12 +10,15 @@ import type {
   AcknowledgementSettings,
   AddCompanyDomainRequest,
   AddCustomFieldRequest,
+  AddOrganizationCustomFieldRequest,
   AddProductGroupAliasRequest,
   AddProductGroupMemberRequest,
   AddStatusRequest,
   AddTagRequest,
   AddTeamMemberRequest,
   AddTopicRequest,
+  AdoptCustomFieldRequest,
+  AdoptOrganizationCustomFieldInProductsRequest,
   Agent,
   AgentAvatar,
   AgentAvatarsGetParams,
@@ -48,6 +51,7 @@ import type {
   AutomationVersion,
   BindMcpBridgeSignInRequest,
   BindMcpSignInRequest,
+  BulkCustomFieldAdoptionResult,
   CannedResponseAttachment,
   CannedResponseCreated,
   CannedResponseHistory,
@@ -57,6 +61,7 @@ import type {
   CannedResponsesManagedParams,
   CannedResponsesOfferedParams,
   ChangeCustomFieldRequest,
+  ChangeOrganizationCustomFieldRequest,
   ChangeTeamLevelRequest,
   ChangeTicketCustomFieldsRequest,
   ChangeTicketPriorityRequest,
@@ -183,6 +188,7 @@ import type {
   OpenInternalRequestRequest,
   OpenSessionRequest,
   OpenTicketRequest,
+  OrganizationCustomFieldCatalog,
   OrganizationWidgetAppearance,
   OrganizationWidgetAppearanceUploadLogoBody,
   OwnMcpGrants,
@@ -4691,6 +4697,176 @@ return tasukeFetch<OidcAuthorization>(getMcpAuthorizationTransactionsStartSignIn
 
 
 
+export const getOrganizationCustomFieldsReadUrl = () => {
+
+
+
+
+  return `/v1/organization/custom-fields`
+}
+
+export const organizationCustomFieldsRead = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<OrganizationCustomFieldCatalog> => {
+
+  return tasukeFetch<OrganizationCustomFieldCatalog>(getOrganizationCustomFieldsReadUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getOrganizationCustomFieldsAddUrl = () => {
+
+
+
+
+  return `/v1/organization/custom-fields`
+}
+
+export const organizationCustomFieldsAdd = async (addOrganizationCustomFieldRequest: AddOrganizationCustomFieldRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<CustomFieldCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<CustomFieldCreated>(getOrganizationCustomFieldsAddUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(addOrganizationCustomFieldRequest)
+  }
+);}
+
+
+
+export const getOrganizationCustomFieldsChangeUrl = (fieldId: string,) => {
+
+
+
+
+  return `/v1/organization/custom-fields/${encodeURIComponent(String(fieldId))}`
+}
+
+export const organizationCustomFieldsChange = async (fieldId: string,
+    changeOrganizationCustomFieldRequest: ChangeOrganizationCustomFieldRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getOrganizationCustomFieldsChangeUrl(fieldId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeOrganizationCustomFieldRequest)
+  }
+);}
+
+
+
+export const getOrganizationCustomFieldsAdoptUrl = (fieldId: string,) => {
+
+
+
+
+  return `/v1/organization/custom-fields/${encodeURIComponent(String(fieldId))}/adoptions`
+}
+
+export const organizationCustomFieldsAdopt = async (fieldId: string,
+    adoptOrganizationCustomFieldInProductsRequest: AdoptOrganizationCustomFieldInProductsRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<BulkCustomFieldAdoptionResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<BulkCustomFieldAdoptionResult>(getOrganizationCustomFieldsAdoptUrl(fieldId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adoptOrganizationCustomFieldInProductsRequest)
+  }
+);}
+
+
+
+export const getOrganizationCustomFieldsArchiveUrl = (fieldId: string,) => {
+
+
+
+
+  return `/v1/organization/custom-fields/${encodeURIComponent(String(fieldId))}/archive`
+}
+
+export const organizationCustomFieldsArchive = async (fieldId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getOrganizationCustomFieldsArchiveUrl(fieldId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getOrganizationCustomFieldsRestoreUrl = (fieldId: string,) => {
+
+
+
+
+  return `/v1/organization/custom-fields/${encodeURIComponent(String(fieldId))}/restore`
+}
+
+export const organizationCustomFieldsRestore = async (fieldId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getOrganizationCustomFieldsRestoreUrl(fieldId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
 export const getProductGroupsListUrl = () => {
 
 
@@ -5937,6 +6113,44 @@ return tasukeFetch<void>(getCustomFieldsChangeUrl(productId,fieldId),
 
 
 
+export const getCustomFieldsAdoptUrl = (productId: string,
+    fieldId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/custom-fields/${encodeURIComponent(String(fieldId))}/adopt`
+}
+
+export const customFieldsAdopt = async (productId: string,
+    fieldId: string,
+    adoptCustomFieldRequest: AdoptCustomFieldRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getCustomFieldsAdoptUrl(productId,fieldId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adoptCustomFieldRequest)
+  }
+);}
+
+
+
 export const getCustomFieldsArchiveUrl = (productId: string,
     fieldId: string,) => {
 
@@ -5973,6 +6187,29 @@ export const customFieldsRestore = async (productId: string,
     fieldId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
 
   return tasukeFetch<void>(getCustomFieldsRestoreUrl(productId,fieldId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getCustomFieldsStopUsingUrl = (productId: string,
+    fieldId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/custom-fields/${encodeURIComponent(String(fieldId))}/stop-using`
+}
+
+export const customFieldsStopUsing = async (productId: string,
+    fieldId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getCustomFieldsStopUsingUrl(productId,fieldId),
   {
     ...options,
     method: 'POST'

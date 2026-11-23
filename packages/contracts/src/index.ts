@@ -682,6 +682,7 @@ export {
   customFieldOptionSchema,
   customFieldRuleSchema,
   customFieldSchema,
+  customFieldScopeSchema,
   customFieldSourceSchema,
   customFieldTrustSchema,
   customFieldTypeSchema,
@@ -705,6 +706,7 @@ export type {
   CustomFieldFill,
   CustomFieldOption,
   CustomFieldRule,
+  CustomFieldScope,
   CustomFieldSource,
   CustomFieldTrust,
   CustomFieldType,
@@ -712,3 +714,23 @@ export type {
   SetTopicFieldRuleRequest,
   TopicFieldRule,
 } from './custom-fields.js';
+export {
+  addOrganizationCustomFieldRequestSchema,
+  adoptCustomFieldRequestSchema,
+  adoptOrganizationCustomFieldInProductsRequestSchema,
+  bulkAdoptionResultSchema,
+  changeOrganizationCustomFieldRequestSchema,
+  MAX_ACTIVE_ORGANIZATION_CUSTOM_FIELDS,
+  MAX_BULK_ADOPTION_PRODUCTS,
+  organizationCustomFieldCatalogSchema,
+  organizationCustomFieldSchema,
+} from './organization-custom-fields.js';
+export type {
+  AddOrganizationCustomFieldRequest,
+  AdoptCustomFieldRequest,
+  AdoptOrganizationCustomFieldInProductsRequest,
+  BulkAdoptionResult,
+  ChangeOrganizationCustomFieldRequest,
+  OrganizationCustomField,
+  OrganizationCustomFieldCatalog,
+} from './organization-custom-fields.js';

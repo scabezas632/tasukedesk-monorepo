@@ -6,10 +6,16 @@ import {
   customFieldTrustSchema,
   customFieldTypeSchema,
   MAX_ACTIVE_CUSTOM_FIELDS as WIRE_MAX_ACTIVE,
+  MAX_ACTIVE_ORGANIZATION_CUSTOM_FIELDS as WIRE_MAX_ACTIVE_ORGANIZATION,
+  MAX_BULK_ADOPTION_PRODUCTS as WIRE_MAX_BULK_ADOPTION,
   MAX_CUSTOM_FIELD_OPTIONS as WIRE_MAX_OPTIONS,
+  customFieldScopeSchema,
 } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { CUSTOM_FIELD_FILLS, CUSTOM_FIELD_RULES, CUSTOM_FIELD_SOURCES, CUSTOM_FIELD_TRUSTS, CUSTOM_FIELD_TYPES, CustomFieldCatalog, MAX_ACTIVE_CUSTOM_FIELDS, MAX_CUSTOM_FIELD_OPTIONS } from '../src/products/domain/custom-field-catalog.js';
+import { MAX_BULK_ADOPTION_PRODUCTS } from '../src/products/application/custom-field-adoption.js';
+import { CUSTOM_FIELD_SCOPES } from '../src/products/domain/custom-field-catalog.js';
+import { MAX_ACTIVE_ORGANIZATION_CUSTOM_FIELDS } from '../src/products/domain/organization-custom-field-catalog.js';
 import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
@@ -34,6 +40,9 @@ describe('the limits of the custom field contracts are the limits of the domain 
     expect(customFieldSourceSchema.options).toEqual([...CUSTOM_FIELD_SOURCES]);
     expect(customFieldTrustSchema.options).toEqual([...CUSTOM_FIELD_TRUSTS]);
     expect([WIRE_MAX_ACTIVE, WIRE_MAX_OPTIONS]).toEqual([MAX_ACTIVE_CUSTOM_FIELDS, MAX_CUSTOM_FIELD_OPTIONS]);
+    // ADR-0120 §2, §4: the scope of a product field, the cap of the organization and the products of one bulk adoption.
+    expect(customFieldScopeSchema.options).toEqual([...CUSTOM_FIELD_SCOPES]);
+    expect([WIRE_MAX_ACTIVE_ORGANIZATION, WIRE_MAX_BULK_ADOPTION]).toEqual([MAX_ACTIVE_ORGANIZATION_CUSTOM_FIELDS, MAX_BULK_ADOPTION_PRODUCTS]);
   });
 
   it.each([

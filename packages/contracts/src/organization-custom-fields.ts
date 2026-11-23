@@ -1,0 +1,84 @@
+import { z } from 'zod';
+import { customFieldFillSchema, customFieldOptionSchema, customFieldRuleSchema, customFieldSourceSchema, customFieldTrustSchema, customFieldTypeSchema, MAX_CUSTOM_FIELD_OPTIONS } from './custom-fields.js';
+
+const id = z.uuid();
+const label = z.string().trim().normalize('NFC').min(1).max(60);
+const help = z.string().trim().normalize('NFC').max(200).nullable();
+const key = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/);
+/** Text in a path or a body that names a product: any text up to a bound; what is not a product's id is reported per product, never repeated elsewhere. */
+const productRef = z.string().min(1).max(100);
+
+/** ADR-0120 §4: active fields per organization, a platform constant. `apps/api` ties it to the domain's. */
+export const MAX_ACTIVE_ORGANIZATION_CUSTOM_FIELDS = 30;
+/** ADR-0120 §2: products one bulk adoption reaches. */
+export const MAX_BULK_ADOPTION_PRODUCTS = 50;
+
+/** ADR-0120 §1: a field of the organization's catalog, as its tenant admin and the PRODUCT_ADMINs who adopt it read it. Label, help and options are free text. */
+export const organizationCustomFieldSchema = z
+  .object({
+    id,
+    key: z.string(),
+    label: z.string(),
+    help: z.string().nullable(),
+    type: customFieldTypeSchema,
+    fill: customFieldFillSchema,
+    source: customFieldSourceSchema,
+    trust: customFieldTrustSchema.nullable(),
+    options: z.array(z.object({ value: z.string(), label: z.string() })),
+    archived: z.boolean(),
+  })
+  .meta({ id: 'OrganizationCustomField' });
+export type OrganizationCustomField = z.infer<typeof organizationCustomFieldSchema>;
+
+/** `GET /v1/organization/custom-fields` (ADR-0120 §1, §6): every field, archived ones included, in the order they were added. Small: not paged. */
+export const organizationCustomFieldCatalogSchema = z
+  .object({ maxActiveFields: z.number().int(), fields: z.array(organizationCustomFieldSchema) })
+  .meta({ id: 'OrganizationCustomFieldCatalog' });
+export type OrganizationCustomFieldCatalog = z.infer<typeof organizationCustomFieldCatalogSchema>;
+
+const shared = {
+  label,
+  /** A STATIC SELECT's or MULTI_SELECT's options in order (1..100, unique values); empty or absent for any other type. */
+  options: z.array(customFieldOptionSchema).max(MAX_CUSTOM_FIELD_OPTIONS),
+};
+
+/**
+ * `POST /v1/organization/custom-fields` (ADR-0120 §1): the tenant admin adds a field; `key`, `type`, `fill`, `source` and `trust` never change afterwards. The same rules
+ * as a product field (ADR-0118 §2, §7, §8), without what a product decides (rule, visibility, condition). STRICT.
+ */
+export const addOrganizationCustomFieldRequestSchema = z
+  .strictObject({
+    key,
+    type: customFieldTypeSchema,
+    fill: customFieldFillSchema.optional(),
+    source: customFieldSourceSchema.optional(),
+    trust: customFieldTrustSchema.optional(),
+    label: shared.label,
+    help: help.optional(),
+    options: shared.options.optional(),
+  })
+  .meta({ id: 'AddOrganizationCustomFieldRequest' });
+export type AddOrganizationCustomFieldRequest = z.infer<typeof addOrganizationCustomFieldRequestSchema>;
+
+/** `PUT /v1/organization/custom-fields/:fieldId` (ADR-0120 §2-§3): the label, help and options every adopting product reads. Every member is required. STRICT. */
+export const changeOrganizationCustomFieldRequestSchema = z.strictObject({ label: shared.label, help, options: shared.options }).meta({ id: 'ChangeOrganizationCustomFieldRequest' });
+export type ChangeOrganizationCustomFieldRequest = z.infer<typeof changeOrganizationCustomFieldRequestSchema>;
+
+/** `POST /v1/products/:productId/custom-fields/:fieldId/adopt` (ADR-0120 §2): the default rule of the field in the product, `OPTIONAL` when absent. STRICT. */
+export const adoptCustomFieldRequestSchema = z.strictObject({ defaultRule: customFieldRuleSchema.optional() }).meta({ id: 'AdoptCustomFieldRequest' });
+export type AdoptCustomFieldRequest = z.infer<typeof adoptCustomFieldRequestSchema>;
+
+/** `POST /v1/organization/custom-fields/:fieldId/adoptions` (ADR-0120 §2): the products, 1..50 distinct, where the tenant admin adopts the field with `HIDDEN`. STRICT. */
+export const adoptOrganizationCustomFieldInProductsRequestSchema = z
+  .strictObject({ productIds: z.array(productRef).min(1).max(MAX_BULK_ADOPTION_PRODUCTS) })
+  .meta({ id: 'AdoptOrganizationCustomFieldInProductsRequest' });
+export type AdoptOrganizationCustomFieldInProductsRequest = z.infer<typeof adoptOrganizationCustomFieldInProductsRequestSchema>;
+
+/**
+ * What a bulk adoption did in each product, in the order given: `ADOPTED`, `ALREADY_ADOPTED`, or the code of the problem a single adoption would have answered
+ * (`PRODUCT_NOT_FOUND`, `CUSTOM_FIELD_KEY_TAKEN`, `CUSTOM_FIELD_LIMIT_REACHED`, ...).
+ */
+export const bulkAdoptionResultSchema = z
+  .object({ products: z.array(z.object({ productId: z.string(), outcome: z.string() })) })
+  .meta({ id: 'BulkCustomFieldAdoptionResult' });
+export type BulkAdoptionResult = z.infer<typeof bulkAdoptionResultSchema>;
