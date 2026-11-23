@@ -9,6 +9,7 @@ import { CustomFieldCatalog, MAX_ACTIVE_CUSTOM_FIELDS, scopeOf } from '../custom
 import type { CustomFieldDefinitionSnapshot, EditableCustomFieldInput } from '../custom-field-catalog.js';
 import { resolveCustomFieldForm } from '../custom-field-form.js';
 import {
+  CustomFieldArchivedError,
   CustomFieldConditionInvalidError,
   CustomFieldControlsOthersError,
   CustomFieldKeyTakenError,
@@ -171,6 +172,63 @@ describe('CustomFieldCatalog adopting organization fields (ADR-0120 §2-§4, §7
       expectOk(catalog.adoptOrganizationField(plan, {}, ctx()));
       expectOk(catalog.archiveField(plan.id, ctx()));
       expectErr(catalog.restoreField(plan.id, ctx()), CustomFieldSharedWithOrganizationError);
+    });
+  });
+
+  // Writes read an adopted field the organization archived as archived, like reads do: a write given the organization definitions first settles the entry as
+  // archived (its own event), so the limit, the order and the archived guard agree with what a form shows, and a later restore in the organization does not
+  // bring it back to the product (§7).
+  describe('writes after the organization archived an adopted field', () => {
+    const archivedIn = (organization: OrganizationCustomFieldCatalog, id: string) => {
+      expectOk(organization.archiveField(id, ctx()));
+      return organization.fields();
+    };
+
+    it('does not count it in the limit of the product', () => {
+      const { organization, plan } = anOrganization();
+      const catalog = aCatalog();
+      expectOk(catalog.adoptOrganizationField(plan, {}, ctx()));
+      for (let i = 1; i < MAX_ACTIVE_CUSTOM_FIELDS; i += 1) expectOk(catalog.addField({ key: `f${i}`, label: `F${i}`, type: 'TEXT' }, ctx()));
+      const definitions = archivedIn(organization, plan.id);
+      expectOk(catalog.addField({ key: 'extra', label: 'X', type: 'TEXT' }, ctx(), definitions));
+      expect(catalog.toSnapshot().fields.find((f) => f.id === plan.id)?.archived).toBe(true);
+      expect(() => CustomFieldCatalog.fromSnapshot(catalog.toSnapshot())).not.toThrow();
+    });
+
+    it('does not require it in a new order, and leaves it with the archived fields', () => {
+      const { organization, plan } = anOrganization();
+      const catalog = aCatalog();
+      expectOk(catalog.adoptOrganizationField(plan, {}, ctx()));
+      const a = expectOk(catalog.addField({ key: 'a', label: 'A', type: 'TEXT' }, ctx()));
+      const b = expectOk(catalog.addField({ key: 'b', label: 'B', type: 'TEXT' }, ctx()));
+      const definitions = archivedIn(organization, plan.id);
+      expectOk(catalog.reorderFields([b, a], ctx(), definitions));
+      expect(catalog.toSnapshot().fields.map((f) => f.id)).toEqual([b, a, plan.id]);
+      expectErr(catalog.reorderFields([plan.id, a, b], ctx(), definitions), InvalidCustomFieldDataError);
+    });
+
+    it('refuses changing its product part as archived', () => {
+      const { organization, plan } = anOrganization();
+      const catalog = aCatalog();
+      expectOk(catalog.adoptOrganizationField(plan, {}, ctx()));
+      const field = catalog.field(plan.id, organization.fields());
+      if (field === undefined) throw new Error('missing field');
+      const definitions = archivedIn(organization, plan.id);
+      expectErr(catalog.changeField(plan.id, editableOf(field, { defaultRule: 'REQUIRED' }), ctx(), definitions), CustomFieldArchivedError);
+    });
+
+    it('stops using it by settling its entry as archived, so restoring it in the organization does not bring it back', () => {
+      const { organization, plan } = anOrganization();
+      const catalog = aCatalog();
+      expectOk(catalog.adoptOrganizationField(plan, {}, ctx()));
+      forget(catalog);
+      expectOk(catalog.archiveField(plan.id, ctx(), archivedIn(organization, plan.id)));
+      expect(eventsOf(catalog)).toEqual([['products.custom-field-archived', { productId: PRODUCT, fieldId: plan.id }]]);
+      forget(catalog);
+      expectOk(catalog.archiveField(plan.id, ctx(), organization.fields()));
+      expect(eventsOf(catalog)).toEqual([]);
+      expectOk(organization.restoreField(plan.id, ctx()));
+      expect(catalog.field(plan.id, organization.fields())?.archived).toBe(true);
     });
   });
 

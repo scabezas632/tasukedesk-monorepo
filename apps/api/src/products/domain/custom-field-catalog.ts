@@ -516,6 +516,7 @@ export class CustomFieldCatalog extends AggregateRoot<string> {
     if (!CUSTOM_FIELD_KEY_PATTERN.test(input.key)) return Err(new InvalidCustomFieldDataError('key'));
     const kind = parseCustomFieldKind(input);
     if (kind.isErr()) return kind;
+    this.settle(organization, ctx);
     const editable = parseEditable(input, kind.unwrap());
     if (editable.isErr()) return editable;
     if (this.keyTaken(input.key)) return Err(new CustomFieldKeyTakenError());
@@ -543,6 +544,7 @@ export class CustomFieldCatalog extends AggregateRoot<string> {
     if (definition.archived) return Err(new OrganizationCustomFieldArchivedError());
     const id = definition.id.toLowerCase();
     const definitions = [...organization.filter((d) => d.id.toLowerCase() !== id), definition];
+    this.settle(definitions, ctx);
     const existing = this.find(id);
     if (existing !== undefined) {
       if (!isAdopted(existing)) return Err(new CustomFieldKeyTakenError());
@@ -584,6 +586,7 @@ export class CustomFieldCatalog extends AggregateRoot<string> {
     void,
     CustomFieldNotFoundError | CustomFieldArchivedError | InvalidCustomFieldDataError | CustomFieldConditionInvalidError | CustomFieldControlsOthersError | CustomFieldSharedWithOrganizationError
   > {
+    this.settle(organization, ctx);
     const field = this.find(fieldId);
     if (field === undefined) return Err(new CustomFieldNotFoundError());
     if (field.archived) return Err(new CustomFieldArchivedError());
@@ -600,6 +603,7 @@ export class CustomFieldCatalog extends AggregateRoot<string> {
 
   /** Idempotent. Refused while it controls an active field (§5); its rules on topics are dropped by the use case, in the same unit of work (§4). Also how a product stops using an adopted field (ADR-0120 §7). */
   archiveField(fieldId: string, ctx: DomainContext, organization: SharedCustomFieldDefinitions = []): Result<void, CustomFieldNotFoundError | CustomFieldControlsOthersError> {
+    this.settle(organization, ctx);
     const field = this.find(fieldId);
     if (field === undefined) return Err(new CustomFieldNotFoundError());
     if (field.archived) return Ok(undefined);
@@ -620,6 +624,7 @@ export class CustomFieldCatalog extends AggregateRoot<string> {
     ctx: DomainContext,
     organization: SharedCustomFieldDefinitions = [],
   ): Result<void, CustomFieldNotFoundError | CustomFieldLimitReachedError | CustomFieldConditionInvalidError | CustomFieldControlsOthersError | CustomFieldSharedWithOrganizationError> {
+    this.settle(organization, ctx);
     const field = this.find(fieldId);
     if (field === undefined) return Err(new CustomFieldNotFoundError());
     if (!field.archived) return Ok(undefined);
@@ -628,7 +633,8 @@ export class CustomFieldCatalog extends AggregateRoot<string> {
   }
 
   /** The active fields in the order given (each exactly once), archived ones after them in the order they had. Idempotent. */
-  reorderFields(fieldIds: readonly string[], ctx: DomainContext): Result<void, InvalidCustomFieldDataError> {
+  reorderFields(fieldIds: readonly string[], ctx: DomainContext, organization: SharedCustomFieldDefinitions = []): Result<void, InvalidCustomFieldDataError> {
+    this.settle(organization, ctx);
     const ids = fieldIds.map((id) => id.toLowerCase());
     const active = this.state.fields.filter((f) => !f.archived);
     if (ids.length !== active.length || new Set(ids).size !== ids.length) return Err(new InvalidCustomFieldDataError('fieldIds'));
@@ -668,6 +674,19 @@ export class CustomFieldCatalog extends AggregateRoot<string> {
 
   private keyTaken(key: string): boolean {
     return this.state.fields.some((f) => keyOf(f.key) === keyOf(key));
+  }
+
+  /**
+   * ADR-0120 §7: an adopted entry the organization archived is archived for every write given the organization's definitions, as it is for reads: its stored flag
+   * is set (with its own archived event) before the write decides, so the limit, the order and the archived guard agree with the form, the stored catalog keeps
+   * its invariants, and a later restore in the organization does not bring it back to the product. Without the definitions nothing is known, and nothing changes.
+   */
+  private settle(organization: SharedCustomFieldDefinitions, ctx: DomainContext): void {
+    const shared = byIdOf(organization);
+    const settled = this.state.fields.filter((f) => isAdopted(f) && !f.archived && shared.get(f.id)?.archived === true).map((f) => f.id);
+    if (settled.length === 0) return;
+    this.state = { ...this.state, fields: this.state.fields.map((f) => (settled.includes(f.id) ? { ...f, archived: true } : f)) };
+    for (const fieldId of settled) this.emit(CUSTOM_FIELD_ARCHIVED, { fieldId }, ctx);
   }
 
   private activeCount(): number {

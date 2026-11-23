@@ -3,6 +3,7 @@ import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { expectErr, expectOk } from '../../../../../test/support/result.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID, contextOfCurrentTenant, inTenant } from '../../../../../test/support/tenant.js';
+import { TenantIsolationError } from '../../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
@@ -83,14 +84,22 @@ export function organizationCustomFieldCatalogRepositoryContract(make: () => Pro
       expectOk(await world.repository.save(aFullCatalog()));
       const catalog = await stored();
       expect((await inTenant(OTHER_TENANT_ID, () => world.repository.findByTenant(TEST_TENANT_ID))).isNone()).toBe(true);
-      expectErr(
-        await inTenant(OTHER_TENANT_ID, () => {
+      await expect(
+        inTenant(OTHER_TENANT_ID, () => {
           expectOk(catalog.addField({ key: 'stolen', label: 'X', type: 'TEXT' }, ctx));
           return world.repository.save(catalog);
         }),
-        ConcurrencyError,
-      );
+      ).rejects.toThrow(TenantIsolationError);
       expect((await stored()).toSnapshot().version).toBe(1);
+    });
+
+    // The id of the catalog is the tenant's: a catalog named after another organization is a bug of the caller, refused before anything is written, even a first creation.
+    it('refuses a catalog whose id is not the current tenant, a first creation included, writing nothing', async () => {
+      const foreign = expectOk(OrganizationCustomFieldCatalog.open(OTHER_TENANT_ID));
+      expectOk(foreign.addField({ key: 'plan', label: 'Plan', type: 'TEXT' }, ctx));
+      await expect(world.repository.save(foreign)).rejects.toThrow(TenantIsolationError);
+      expect((await world.repository.findByTenant(OTHER_TENANT_ID)).isNone()).toBe(true);
+      expect((await inTenant(OTHER_TENANT_ID, () => world.repository.findByTenant(OTHER_TENANT_ID))).isNone()).toBe(true);
     });
   });
 }

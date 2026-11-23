@@ -1,4 +1,5 @@
 import type { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
+import { TenantIsolationError } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
@@ -38,8 +39,10 @@ export class MongoOrganizationCustomFieldCatalogRepository implements Organizati
     return doc === null ? None : Some(toAggregate(doc));
   }
 
-  save(catalog: OrganizationCustomFieldCatalog): Promise<Result<void, ConcurrencyError>> {
+  /** Throws `TenantIsolationError` for a catalog named after another organization (its id is the tenant's): a bug of the caller, refused before any write. */
+  async save(catalog: OrganizationCustomFieldCatalog): Promise<Result<void, ConcurrencyError>> {
     const s = catalog.toSnapshot();
+    if (s.id !== this.catalogs.tenantId()) throw new TenantIsolationError('An organization custom field catalog is saved in its own tenant only');
     const document = {
       _id: toBinary(s.id),
       fields: s.fields.map((f) => ({
@@ -55,6 +58,6 @@ export class MongoOrganizationCustomFieldCatalogRepository implements Organizati
         archived: f.archived,
       })),
     };
-    return this.writer.saveAggregate(this.catalogs, catalog, { aggregateType: 'OrganizationCustomFieldCatalog', document });
+    return await this.writer.saveAggregate(this.catalogs, catalog, { aggregateType: 'OrganizationCustomFieldCatalog', document });
   }
 }
