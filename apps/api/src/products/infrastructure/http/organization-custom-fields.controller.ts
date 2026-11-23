@@ -103,6 +103,7 @@ export class OrganizationCustomFieldsController {
    * 404 for an unknown field, 409 `ORGANIZATION_CUSTOM_FIELD_ARCHIVED`, 422 `INVALID_CUSTOM_FIELD_DATA` (`field: productIds`) for a repeated product.
    */
   @Post(':fieldId/adoptions')
+  @HttpCode(200)
   @UseGuards(AgentAuthGuard)
   @ApiOk(bulkAdoptionResultSchema, { status: 200, description: 'What happened in each product' })
   @ApiProblems(401, 403, 404, 409, 422, 500)
