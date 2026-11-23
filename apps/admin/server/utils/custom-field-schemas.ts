@@ -62,3 +62,29 @@ export const ticketCustomFieldsBody = z.strictObject({
     .record(key, z.union([z.string().max(1000), z.number(), z.boolean(), labelled, z.array(z.string().max(1000)).max(200), z.array(labelled).max(200)]).nullable())
     .refine((values) => Object.keys(values).length <= 20, { message: 'too_many_custom_fields' }),
 });
+
+/**
+ * ADR-0120 §1: `POST /api/organization/custom-fields`, the tenant admin's new field of the organization: its kind (fixed for life) and the part every adopting product
+ * shares (`label`, `help`, the fixed `options`). What each product decides (rule, condition, who sees it) is not the organization's, so it is refused here.
+ */
+export const addOrganizationCustomFieldBody = z.strictObject({
+  key,
+  type: z.enum(['TEXT', 'NUMBER', 'DATE', 'CHECKBOX', 'SELECT', 'MULTI_SELECT']),
+  fill: z.enum(['MANUAL', 'SUGGESTED', 'CONTEXT']).optional(),
+  source: z.enum(['STATIC', 'HOST']).optional(),
+  trust: z.enum(['PAGE', 'TOKEN']).optional(),
+  label,
+  help: help.optional(),
+  options: options.optional(),
+});
+
+/** ADR-0120 §3: `PUT /api/organization/custom-fields/:fieldId`, the whole shared part; never the kind, never a product's part. */
+export const changeOrganizationCustomFieldBody = z.strictObject({ label, help, options });
+
+/** ADR-0120 §2: `POST /api/organization/custom-fields/:fieldId/adoptions`, the products the tenant admin adopts the field in (1 to 50, the API's bounds). */
+export const adoptOrganizationCustomFieldBody = z.strictObject({ productIds: z.array(z.string().min(1).max(100)).min(1).max(50) });
+
+/** ADR-0120 §2: `POST /api/products/:productId/custom-fields/:fieldId/adopt`, the rule the field takes in the product (the API's default when absent). */
+export const adoptCustomFieldBody = z.strictObject({ defaultRule: rule.optional() });
+
+export const organizationCustomFieldParams = z.object({ fieldId: id });
