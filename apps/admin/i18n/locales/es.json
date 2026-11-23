@@ -365,6 +365,12 @@
     "CUSTOM_FIELD_INVALID": "Algún valor no es válido. Revisa lo marcado.",
     "CUSTOM_FIELDS_NOT_EDITABLE": "Los campos de este ticket ya no se pueden cambiar.",
     "CUSTOM_FIELDS_CHANGE_NOT_ALLOWED": "No tienes permiso para cambiar los campos de este ticket.",
+    "ORGANIZATION_CUSTOM_FIELD_NOT_FOUND": "Este campo de la organización ya no existe. Vuelva a cargar la página.",
+    "ORGANIZATION_CUSTOM_FIELD_KEY_TAKEN": "La organización ya tiene un campo con esa clave, activo o archivado. Elija otra.",
+    "ORGANIZATION_CUSTOM_FIELD_LIMIT_REACHED": "La organización ya tiene el máximo de campos activos. Archive uno para agregar o restaurar otro.",
+    "ORGANIZATION_CUSTOM_FIELD_ARCHIVED": "El campo está archivado en la organización: restáurelo allí para usarlo o cambiarlo.",
+    "ORGANIZATION_CUSTOM_FIELD_IN_USE": "El campo decide qué otro campo aparece en algún producto. Quite esa condición en el «Formulario» del producto antes de seguir.",
+    "CUSTOM_FIELD_SHARED_WITH_ORGANIZATION": "El nombre, la ayuda y las opciones de este campo son de la organización y se cambian en «Campos de la organización».",
     "CUSTOMER_FORM_REQUIRES_ALIAS": "El formulario de un grupo de productos necesita que el cliente elija primero de qué se trata.",
     "ALIAS_NOT_AVAILABLE": "Esa opción del grupo de productos ya no está disponible."
   },
@@ -1398,6 +1404,7 @@
       "products": "Productos",
       "productGroups": "Grupos",
       "widgetAppearance": "Apariencia del widget",
+      "organizationFields": "Campos de la organización",
       "agents": "Agentes",
       "apiKeys": "Claves de API",
       "identityProviders": "Proveedores de identidad",
@@ -2116,6 +2123,8 @@
       "customFieldsReordered": "Orden de los campos guardado.",
       "customFieldArchived": "Campo archivado.",
       "customFieldRestored": "Campo restaurado.",
+      "customFieldAdopted": "El producto usa el campo de la organización.",
+      "customFieldStoppedUsing": "El producto dejó de usar el campo.",
       "fieldRuleSet": "Regla del tema guardada.",
       "fieldRuleCleared": "El campo vuelve a heredar su regla."
     },
@@ -6108,6 +6117,48 @@
         "AGENT_AVATAR_REMOVED": "Un administrador quitó tu imagen",
         "CUSTOMER_FIELDS_CHANGED": "El cliente cambió los campos de un ticket"
       }
+    }
+  },
+  "organizationFields": {
+    "title": "Campos de la organización",
+    "description": "Los datos que todos los productos pueden pedir con el mismo nombre y las mismas opciones, para compararlos entre productos.",
+    "table": "Campos de la organización",
+    "sharedHelp": "Cada producto elige qué campos usar desde su página «Formulario». El nombre, la ayuda y las opciones se definen aquí y valen en todos los productos que los usan; la regla, la condición y quién lo ve los decide cada producto.",
+    "limitReached": "La organización llegó al máximo de {max} campos activos. Archive uno para agregar otro.",
+    "empty": {
+      "title": "Aún no hay campos de la organización",
+      "text": "Agregue un dato que varios productos piden, como el plan o la obra, para que todos lo llamen igual."
+    },
+    "archivedHint": "No aparecen en ningún formulario nuevo; sus valores siguen en los tickets que los tienen.",
+    "archiveText": "El campo deja de aparecer en los formularios nuevos de todos los productos que lo usan, y sus temas pierden las reglas para él. Los valores que ya tienen los tickets se conservan.",
+    "inUse": "No se puede archivar: decide qué otro campo aparece en {products}. Quite esa condición en el «Formulario» de esos productos y vuelva a intentarlo.",
+    "inUseMore": "No se puede archivar: decide qué otro campo aparece en {products} y en {count} producto más que usted no administra. Quite esa condición en el «Formulario» de esos productos.",
+    "inUseUnknown": "No se puede archivar: decide qué otro campo aparece en {count} producto que usted no administra. Pida a su administrador que quite esa condición.",
+    "restoreText": "El campo vuelve a la organización. Ningún producto lo usa de nuevo hasta que lo agregue desde su «Formulario».",
+    "adopt": {
+      "action": "Usar en productos",
+      "title": "Usar «{name}» en productos",
+      "hint": "Se agrega oculto: ningún formulario cambia hasta que el administrador de cada producto elija su regla.",
+      "none": "No hay productos activos en los que usarlo.",
+      "products": "Productos (hasta {max})",
+      "submit": "Usar en los productos elegidos",
+      "done": "Listo",
+      "unknownProduct": "Un producto",
+      "outcomes": {
+        "ADOPTED": "Lo usa desde ahora. Su formulario no cambia hasta que su administrador elija la regla.",
+        "ALREADY_ADOPTED": "Ya lo usaba; nada cambió.",
+        "CUSTOM_FIELD_KEY_TAKEN": "No se agregó: el producto ya tiene un campo propio con la clave {key}.",
+        "CUSTOM_FIELD_LIMIT_REACHED": "No se agregó: el producto ya tiene el máximo de campos activos.",
+        "PRODUCT_NOT_FOUND": "No se agregó: el producto ya no existe.",
+        "ORGANIZATION_CUSTOM_FIELD_ARCHIVED": "No se agregó: el campo se archivó mientras tanto.",
+        "other": "No se agregó. Inténtelo desde el «Formulario» del producto."
+      }
+    },
+    "toast": {
+      "added": "Campo agregado.",
+      "changed": "Campo guardado en todos los productos que lo usan.",
+      "archived": "Campo archivado.",
+      "restored": "Campo restaurado."
     }
   }
 }

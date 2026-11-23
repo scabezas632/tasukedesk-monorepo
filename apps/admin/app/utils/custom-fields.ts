@@ -103,8 +103,15 @@ const length = (text: string): number => [...text.normalize('NFC')].length;
 /** A draft for a new field: a line of text, optional by default, seen by the customer and kept from integrations (ADR-0118 §2 defaults). */
 export const emptyDraft = (): FieldDraft => ({ label: '', key: '', type: 'TEXT', fill: 'MANUAL', source: 'STATIC', trust: null, help: '', options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, condition: null });
 
+/**
+ * What the dialog edits of an existing field: its kind and its text, and the part a product decides when it is a product's field. A field of the organization
+ * (ADR-0120 §3) has no rule, condition or visibility: the draft takes the defaults, which the organization's requests never send.
+ */
+export type FieldDefinition = Pick<CustomField, 'label' | 'key' | 'type' | 'fill' | 'source' | 'trust' | 'help' | 'options'> &
+  Partial<Pick<CustomField, 'defaultRule' | 'visibleToCustomer' | 'sharedWithIntegrations' | 'condition'>>;
+
 /** The draft of an existing field, to edit it. */
-export const fieldDraftOf = (field: CustomField): FieldDraft => ({
+export const fieldDraftOf = (field: FieldDefinition): FieldDraft => ({
   label: field.label,
   key: field.key,
   type: FIELD_TYPES.find((type) => type === field.type) ?? 'TEXT',
@@ -114,9 +121,9 @@ export const fieldDraftOf = (field: CustomField): FieldDraft => ({
   help: field.help ?? '',
   options: field.options.map((option) => ({ label: option.label, value: option.value })),
   defaultRule: FIELD_RULES.find((rule) => rule === field.defaultRule) ?? 'OPTIONAL',
-  visibleToCustomer: field.visibleToCustomer,
-  sharedWithIntegrations: field.sharedWithIntegrations,
-  condition: field.condition === null ? null : { fieldId: field.condition.fieldId, values: [...field.condition.values], raiseTo: field.condition.raiseTo },
+  visibleToCustomer: field.visibleToCustomer ?? true,
+  sharedWithIntegrations: field.sharedWithIntegrations ?? false,
+  condition: field.condition === null || field.condition === undefined ? null : { fieldId: field.condition.fieldId, values: [...field.condition.values], raiseTo: field.condition.raiseTo },
 });
 
 /** What is plainly wrong with a draft before it is sent; empty when nothing is. The key is checked only for a new field: it never changes afterwards. */

@@ -365,6 +365,12 @@
     "CUSTOM_FIELD_INVALID": "Some value is not valid. Check what is marked.",
     "CUSTOM_FIELDS_NOT_EDITABLE": "The fields of this ticket can no longer be changed.",
     "CUSTOM_FIELDS_CHANGE_NOT_ALLOWED": "You may not change the fields of this ticket.",
+    "ORGANIZATION_CUSTOM_FIELD_NOT_FOUND": "This organization field no longer exists. Reload the page.",
+    "ORGANIZATION_CUSTOM_FIELD_KEY_TAKEN": "The organization already has a field with that key, active or archived. Choose another.",
+    "ORGANIZATION_CUSTOM_FIELD_LIMIT_REACHED": "The organization already has the maximum of active fields. Archive one to add or restore another.",
+    "ORGANIZATION_CUSTOM_FIELD_ARCHIVED": "The field is archived in the organization: restore it there to use or change it.",
+    "ORGANIZATION_CUSTOM_FIELD_IN_USE": "The field decides whether another field shows in some product. Remove that condition on the product's «Form» page first.",
+    "CUSTOM_FIELD_SHARED_WITH_ORGANIZATION": "The name, help and options of this field belong to the organization and are changed in «Organization fields».",
     "CUSTOMER_FORM_REQUIRES_ALIAS": "The form of a product group needs the customer to choose first what it is about.",
     "ALIAS_NOT_AVAILABLE": "That option of the product group is no longer available."
   },
@@ -1398,6 +1404,7 @@
       "products": "Products",
       "productGroups": "Groups",
       "widgetAppearance": "Widget appearance",
+      "organizationFields": "Organization fields",
       "agents": "Agents",
       "apiKeys": "API keys",
       "identityProviders": "Identity providers",
@@ -2116,6 +2123,8 @@
       "customFieldsReordered": "Field order saved.",
       "customFieldArchived": "Field archived.",
       "customFieldRestored": "Field restored.",
+      "customFieldAdopted": "The product uses the organization field.",
+      "customFieldStoppedUsing": "The product stopped using the field.",
       "fieldRuleSet": "Topic rule saved.",
       "fieldRuleCleared": "The field inherits its rule again."
     },
@@ -6108,6 +6117,48 @@
         "AGENT_AVATAR_REMOVED": "An administrator removed your image",
         "CUSTOMER_FIELDS_CHANGED": "The customer changed the fields of a ticket"
       }
+    }
+  },
+  "organizationFields": {
+    "title": "Organization fields",
+    "description": "The data every product can ask for with the same name and the same options, so it can be compared across products.",
+    "table": "Organization fields",
+    "sharedHelp": "Each product chooses which fields to use on its «Form» page. The name, help and options are set here and apply in every product that uses them; the rule, the condition and who sees it are each product's decision.",
+    "limitReached": "The organization reached the maximum of {max} active fields. Archive one to add another.",
+    "empty": {
+      "title": "No organization fields yet",
+      "text": "Add a datum several products ask for, such as the plan or the site, so they all call it the same."
+    },
+    "archivedHint": "They show in no new form; their values stay on the tickets that have them.",
+    "archiveText": "The field leaves the new forms of every product that uses it, and their topics lose their rules for it. The values tickets already have are kept.",
+    "inUse": "It cannot be archived: it decides whether another field shows in {products}. Remove that condition on the «Form» page of those products and try again.",
+    "inUseMore": "It cannot be archived: it decides whether another field shows in {products} and in {count} more product you do not administer. Remove that condition on the «Form» page of those products.",
+    "inUseUnknown": "It cannot be archived: it decides whether another field shows in {count} product you do not administer. Ask its administrator to remove that condition.",
+    "restoreText": "The field returns to the organization. No product uses it again until it adds it from its «Form» page.",
+    "adopt": {
+      "action": "Use in products",
+      "title": "Use «{name}» in products",
+      "hint": "It is added hidden: no form changes until each product's administrator picks its rule.",
+      "none": "There are no active products to use it in.",
+      "products": "Products (up to {max})",
+      "submit": "Use in the chosen products",
+      "done": "Done",
+      "unknownProduct": "A product",
+      "outcomes": {
+        "ADOPTED": "Uses it from now on. Its form does not change until its administrator picks the rule.",
+        "ALREADY_ADOPTED": "Already used it; nothing changed.",
+        "CUSTOM_FIELD_KEY_TAKEN": "Not added: the product already has a field of its own with the key {key}.",
+        "CUSTOM_FIELD_LIMIT_REACHED": "Not added: the product already has the maximum of active fields.",
+        "PRODUCT_NOT_FOUND": "Not added: the product no longer exists.",
+        "ORGANIZATION_CUSTOM_FIELD_ARCHIVED": "Not added: the field was archived meanwhile.",
+        "other": "Not added. Try from the product's «Form» page."
+      }
+    },
+    "toast": {
+      "added": "Field added.",
+      "changed": "Field saved in every product that uses it.",
+      "archived": "Field archived.",
+      "restored": "Field restored."
     }
   }
 }

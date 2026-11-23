@@ -1,8 +1,8 @@
 import type { IdentityRequest } from './product-config';
 import type { ConfigureReplySettingsRequest, ConfigureSatisfactionSurveyRequest, UpdateTimeInStatusReportSettingsRequest } from '@tasuke/sdk';
 import type { ProviderRequest } from './identity-providers';
-import type { AddCustomFieldRequest, ChangeCustomFieldRequest, MailboxMode, RemoveAgentAvatarRequestReason, SetTopicFieldRuleRequestRule, StatusCategory, TagColor } from '@tasuke/sdk';
-import { problemCode, problemDependentFieldId, problemField, problemReason } from './problem';
+import type { AddCustomFieldRequest, AddOrganizationCustomFieldRequest, AdoptCustomFieldRequestDefaultRule, ChangeCustomFieldRequest, ChangeOrganizationCustomFieldRequest, MailboxMode, RemoveAgentAvatarRequestReason, SetTopicFieldRuleRequestRule, StatusCategory, TagColor } from '@tasuke/sdk';
+import { problemCode, problemDependentFieldId, problemField, problemProductIds, problemReason } from './problem';
 
 /** Everything a product administrator can change on the configuration screens. Each one is a request to the BFF and a sentence that says it worked. */
 export type ConfigAction =
@@ -78,6 +78,14 @@ export type ConfigAction =
   | { readonly kind: 'customField.reorder'; readonly productId: string; readonly fieldIds: readonly string[] }
   | { readonly kind: 'customField.archive'; readonly productId: string; readonly fieldId: string }
   | { readonly kind: 'customField.restore'; readonly productId: string; readonly fieldId: string }
+  /** ADR-0120 §2, §7: the PRODUCT_ADMIN uses a field of the organization in the product (the API's default rule when none is given), and stops using it. */
+  | { readonly kind: 'customField.adopt'; readonly productId: string; readonly fieldId: string; readonly defaultRule?: AdoptCustomFieldRequestDefaultRule }
+  | { readonly kind: 'customField.stopUsing'; readonly productId: string; readonly fieldId: string }
+  /** ADR-0120 §1, §3, §7: the tenant admin's catalog of the organization. */
+  | { readonly kind: 'organizationField.add'; readonly field: AddOrganizationCustomFieldRequest }
+  | { readonly kind: 'organizationField.change'; readonly fieldId: string; readonly field: ChangeOrganizationCustomFieldRequest }
+  | { readonly kind: 'organizationField.archive'; readonly fieldId: string }
+  | { readonly kind: 'organizationField.restore'; readonly fieldId: string }
   | { readonly kind: 'fieldRule.set'; readonly productId: string; readonly topicId: string; readonly fieldId: string; readonly rule: SetTopicFieldRuleRequestRule }
   | { readonly kind: 'fieldRule.clear'; readonly productId: string; readonly topicId: string; readonly fieldId: string };
 
@@ -234,6 +242,23 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'POST', url: `/api/products/${id(action.productId)}/custom-fields/${id(action.fieldId)}/archive`, successKey: 'config.toast.customFieldArchived' };
     case 'customField.restore':
       return { method: 'POST', url: `/api/products/${id(action.productId)}/custom-fields/${id(action.fieldId)}/restore`, successKey: 'config.toast.customFieldRestored' };
+    case 'customField.adopt':
+      return {
+        method: 'POST',
+        url: `/api/products/${id(action.productId)}/custom-fields/${id(action.fieldId)}/adopt`,
+        body: action.defaultRule === undefined ? {} : { defaultRule: action.defaultRule },
+        successKey: 'config.toast.customFieldAdopted',
+      };
+    case 'customField.stopUsing':
+      return { method: 'POST', url: `/api/products/${id(action.productId)}/custom-fields/${id(action.fieldId)}/stop-using`, successKey: 'config.toast.customFieldStoppedUsing' };
+    case 'organizationField.add':
+      return { method: 'POST', url: '/api/organization/custom-fields', body: action.field, successKey: 'organizationFields.toast.added' };
+    case 'organizationField.change':
+      return { method: 'PUT', url: `/api/organization/custom-fields/${id(action.fieldId)}`, body: action.field, successKey: 'organizationFields.toast.changed' };
+    case 'organizationField.archive':
+      return { method: 'POST', url: `/api/organization/custom-fields/${id(action.fieldId)}/archive`, successKey: 'organizationFields.toast.archived' };
+    case 'organizationField.restore':
+      return { method: 'POST', url: `/api/organization/custom-fields/${id(action.fieldId)}/restore`, successKey: 'organizationFields.toast.restored' };
     case 'fieldRule.set':
       return { method: 'PUT', url: `/api/products/${id(action.productId)}/topics/${id(action.topicId)}/field-rules/${id(action.fieldId)}`, body: { rule: action.rule }, successKey: 'config.toast.fieldRuleSet' };
     case 'fieldRule.clear':
@@ -289,6 +314,8 @@ export type ConfigOutcome =
       readonly field?: string;
       /** ADR-0118 §5: the field whose condition a field controls, when that keeps it from being archived (`CUSTOM_FIELD_CONTROLS_OTHERS`). */
       readonly dependentFieldId?: string;
+      /** ADR-0120 §7: the products where a field of the organization is still in use (`ORGANIZATION_CUSTOM_FIELD_IN_USE`), by id. */
+      readonly productIds?: readonly string[];
     };
 
 export interface ConfigDeps {
@@ -312,12 +339,14 @@ export async function runConfigAction(action: ConfigAction, { api, refresh, noti
     const code = problemCode(error);
     const field = code === 'INVALID_CUSTOM_FIELD_DATA' ? problemField(error) : undefined;
     const dependentFieldId = problemDependentFieldId(error);
+    const productIds = code === 'ORGANIZATION_CUSTOM_FIELD_IN_USE' ? problemProductIds(error) : undefined;
     return {
       ok: false,
       code,
       ...(reason === undefined ? {} : { reason }),
       ...(field === undefined ? {} : { field }),
       ...(dependentFieldId === undefined ? {} : { dependentFieldId }),
+      ...(productIds === undefined ? {} : { productIds }),
     };
   }
   try {

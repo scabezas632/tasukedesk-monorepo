@@ -2,7 +2,7 @@
 import { computed, ref, useId, watch } from 'vue';
 import type { CustomField } from '@tasuke/sdk';
 import { FIELD_RULES, FIELD_TRUSTS, FIELD_TYPES, MAX_FIELD_OPTIONS, fieldDraftOf, draftProblems, emptyDraft, fillChoices, hasStaticOptions, keyFromLabel, optionValueFromLabel, sourceChoices, withKind } from '../../utils/custom-fields';
-import type { DraftProblems, FieldDraft } from '../../utils/custom-fields';
+import type { DraftProblems, FieldDefinition, FieldDraft } from '../../utils/custom-fields';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
@@ -15,15 +15,21 @@ import CustomFieldConditionEditor from './CustomFieldConditionEditor.vue';
  * only in the combinations the catalog takes: they never change after the field exists, so editing shows them read-only), a help line, the fixed options of a list,
  * the rule when no topic says otherwise (a context field has none of what the customer would see: no rule, condition, help or visibility), its condition on another field (`controllers` are the fields that may decide) and who sees it. Each type and rule is said in a sentence of what the customer does, never with an internal value. The dialog checks what
  * is plainly malformed before sending (`draftProblems`) and says the API's refusal in words, beside the input it names when it names one. The parent sends the draft.
+ * For a field of the organization (`audience="organization"`, ADR-0120 §3) it asks only the kind and the shared part: the rule, the condition and who sees it are each
+ * product's.
  */
-const props = withDefaults(defineProps<{ open: boolean; field?: CustomField; busy?: boolean; error?: string; errorField?: string; errorReason?: string; controllers?: readonly CustomField[] }>(), {
-  field: undefined,
-  busy: false,
-  error: undefined,
-  errorField: undefined,
-  errorReason: undefined,
-  controllers: () => [],
-});
+const props = withDefaults(
+  defineProps<{ open: boolean; field?: FieldDefinition; audience?: 'product' | 'organization'; busy?: boolean; error?: string; errorField?: string; errorReason?: string; controllers?: readonly CustomField[] }>(),
+  {
+    field: undefined,
+    audience: 'product',
+    busy: false,
+    error: undefined,
+    errorField: undefined,
+    errorReason: undefined,
+    controllers: () => [],
+  },
+);
 const emit = defineEmits<{ submit: [draft: FieldDraft]; close: [] }>();
 const { t, te } = useI18n();
 const typeHintId = useId();
@@ -98,6 +104,9 @@ const setTrust = (trust: string): void => {
   draft.value = withKind(draft.value, { trust: FIELD_TRUSTS.find((known) => known === trust) ?? 'PAGE' });
 };
 const isContext = computed(() => draft.value.fill === 'CONTEXT');
+/** Whether the dialog asks what a product decides of the field (its rule, condition and who sees it): never for a field of the organization. */
+const forProduct = computed(() => props.audience === 'product');
+const KEY_TAKEN: readonly string[] = ['CUSTOM_FIELD_KEY_TAKEN', 'ORGANIZATION_CUSTOM_FIELD_KEY_TAKEN'];
 const showsSource = computed(() => sourceChoices(draft.value).length > 1);
 /** The kind of an existing field, read-only: «Lista de opciones · Sugerido · Del sitio», «Texto · Contexto · Token firmado». */
 const kindText = computed(() => {
@@ -114,7 +123,7 @@ const setRule = (rule: string): void => {
 function problemOf(input: string): string | undefined {
   const found = problems.value[input];
   if (found !== undefined) return t(`config.formFields.problems.${found}`);
-  if (props.error === 'CUSTOM_FIELD_KEY_TAKEN' && input === 'key') return t('errors.CUSTOM_FIELD_KEY_TAKEN');
+  if (props.error !== undefined && KEY_TAKEN.includes(props.error) && input === 'key') return t(`errors.${props.error}`);
   if (props.error === 'INVALID_CUSTOM_FIELD_DATA' && props.errorField === input) return t('config.formFields.problems.INVALID');
   return undefined;
 }
@@ -310,7 +319,7 @@ function submit(): void {
       </UiButton>
     </fieldset>
     <div
-      v-if="!isContext"
+      v-if="!isContext && forProduct"
       class="dialog__choice"
     >
       <UiSelect
@@ -329,20 +338,21 @@ function submit(): void {
       </p>
     </div>
     <CustomFieldConditionEditor
-      v-if="!isContext"
+      v-if="!isContext && forProduct"
       :model-value="draft.condition"
       :controllers="controllers"
       :problem="conditionProblem"
       @update:model-value="(condition) => (draft.condition = condition)"
     />
     <UiCheckbox
-      v-if="!isContext"
+      v-if="!isContext && forProduct"
       :model-value="draft.visibleToCustomer"
       :label="t('config.formFields.visibleToCustomer')"
       data-part="field-visible"
       @update:model-value="(visible) => (draft.visibleToCustomer = visible)"
     />
     <UiCheckbox
+      v-if="forProduct"
       :model-value="draft.sharedWithIntegrations"
       :label="t('config.formFields.sharedWithIntegrations')"
       data-part="field-shared"
