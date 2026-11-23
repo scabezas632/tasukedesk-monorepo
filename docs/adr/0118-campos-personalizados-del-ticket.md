@@ -3,6 +3,8 @@
 - Estado: Aceptada (2026-11-19)
 - Implementación: Parcial (fases 1 a 3 completas: contexto del sistema; catálogo con los modos `MANUAL`, `SUGGESTED` y `CONTEXT`, opciones `STATIC` y `HOST`, `MULTI_SELECT`, reglas por tema y condiciones; claims `tasuke_fields` y `tasuke_context`; widget, página «Formulario» y detalle del ticket; filtro y columnas de la bandeja; condiciones, disparador y placeholders de automatizaciones; herencia al mover y al dividir; valores compartidos en Slack. Falta la analítica por campo (§13), que queda para un ADR futuro de informes personalizados de tickets; el informe de CSAT queda aparte por su contexto)
 - Decisiones del dueño del producto: 2026-11-19.
+- Modificada por: [ADR-0120](0120-catalogo-de-campos-de-la-organizacion.md) (§2: un campo del catálogo puede venir de
+  la organización; filtro y columna de la bandeja sin producto para esos campos; dimensión común para los informes)
   - Pidió campos personalizados en el ticket y en el formulario del widget, obligatorios u ocultos según el tema, y
     guardar la página desde donde se abrió el ticket.
   - Para un campo cuyas opciones conoce el producto (el proyecto de obra del piloto), eligió que el widget muestre **la

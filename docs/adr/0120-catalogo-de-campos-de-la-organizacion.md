@@ -1,15 +1,12 @@
 # ADR-0120: Catálogo de campos de la organización
 
-- Estado: Propuesta
-- Implementación: Pendiente (propuesta sin aceptar)
-- Decidida por: pendiente. Se deja escrita como propuesta el 2026-11-23 para que el dueño del producto revise las
-  decisiones recomendadas. Las preguntas abiertas se respondieron el mismo día (ver «Preguntas resueltas»); falta
-  aceptarla.
+- Estado: Aceptada (2026-11-23)
+- Implementación: Pendiente (fase 1 en curso)
+- Decidida por: el dueño del producto, el 2026-11-23, con las respuestas de «Preguntas resueltas».
 - Fecha: 2026-11-23
-- Modificaría a: [ADR-0118](0118-campos-personalizados-del-ticket.md) (§2: un campo del catálogo del producto puede
+- Modifica: [ADR-0118](0118-campos-personalizados-del-ticket.md) (§2: un campo del catálogo del producto puede
   venir de la organización; §10 y notas de la fase 3: el filtro y la columna de la bandeja por un campo de la
-  organización no exigen producto; §13: la dimensión común para los informes), solo si se acepta. Hasta entonces
-  ADR-0118 sigue vigente sin cambios.
+  organización no exigen producto; §13: la dimensión común para los informes).
 - Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (el administrador de la organización, `tenantAdmin`, y
   `PRODUCT_ADMIN`), [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (auditoría),
   [ADR-0027](0027-estados-flujo-y-temas-del-producto.md) (catálogo por producto en un único agregado),
@@ -21,7 +18,7 @@
 
 ## Resumen
 
-Se propone un **catálogo de campos de la organización**: la definición de un campo (`key`, tipo, nombre, modo de
+Se crea un **catálogo de campos de la organización**: la definición de un campo (`key`, tipo, nombre, modo de
 llenado, opciones fijas) se escribe una vez y cada producto que la necesita la **adopta**. El producto sigue decidiendo
 dónde aparece y si es obligatorio (regla por defecto, reglas por tema, condiciones). El campo adoptado tiene **el mismo
 `fieldId` en todos los productos**, así que los valores de los tickets, el índice de la bandeja, las automatizaciones y
@@ -79,7 +76,7 @@ El modelo actual, verificado en el código:
 - Las reglas por tema (`TopicTree`), las condiciones entre campos y las condiciones `CUSTOM_FIELD` de las
   automatizaciones apuntan al campo **por `fieldId`**. Una regla de automatización siempre pertenece a un producto.
 
-## Decisión (recomendada)
+## Decisión
 
 ### 1. Un agregado de la organización
 
