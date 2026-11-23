@@ -1,4 +1,5 @@
 import { OrganizationCustomFieldCatalog } from '../../src/products/domain/organization-custom-field-catalog.js';
+import type { SharedCustomFieldDefinitions } from '../../src/products/domain/custom-field-catalog.js';
 import type { OrganizationCustomFieldCatalogSnapshot } from '../../src/products/domain/organization-custom-field-catalog.js';
 import type { OrganizationCustomFieldCatalogRepository } from '../../src/products/domain/organization-custom-field-catalog.repository.js';
 import { TenantIsolationError } from '../../src/shared/infrastructure/persistence/tenant-scoped-collection.js';
@@ -17,6 +18,11 @@ export class InMemoryOrganizationCustomFieldCatalogRepository implements Organiz
   findByTenant(tenantId: string): Promise<Option<OrganizationCustomFieldCatalog>> {
     const row = this.rows.get(tenantId);
     return Promise.resolve(row === undefined ? None : Some(OrganizationCustomFieldCatalog.fromSnapshot(row)));
+  }
+
+  currentDefinitions(): Promise<SharedCustomFieldDefinitions> {
+    const row = this.rows.get(testTenants.current());
+    return Promise.resolve(row === undefined ? [] : OrganizationCustomFieldCatalog.fromSnapshot(row).fields());
   }
 
   save(catalog: OrganizationCustomFieldCatalog): Promise<Result<void, ConcurrencyError>> {

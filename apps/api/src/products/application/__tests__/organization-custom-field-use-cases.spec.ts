@@ -1,0 +1,195 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryCustomFieldCatalogRepository } from '../../../../test/in-memory/in-memory-custom-field-catalog.repository.js';
+import { InMemoryOrganizationCustomFieldCatalogRepository } from '../../../../test/in-memory/in-memory-organization-custom-field-catalog.repository.js';
+import { InMemoryTopicTreeRepository } from '../../../../test/in-memory/in-memory-topic-tree.repository.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../shared/kernel/domain-context.js';
+import { CustomFieldCatalog } from '../../domain/custom-field-catalog.js';
+import { InvalidCustomFieldDataError } from '../../domain/custom-field.errors.js';
+import { OrganizationCustomFieldArchivedError, OrganizationCustomFieldInUseError, OrganizationCustomFieldKeyTakenError, OrganizationCustomFieldNotFoundError } from '../../domain/organization-custom-field.errors.js';
+import { ProductAdministrationNotAllowedError } from '../../domain/product.errors.js';
+import { TopicTree } from '../../domain/topic-tree.js';
+import {
+  AddOrganizationCustomField,
+  ArchiveOrganizationCustomField,
+  ChangeOrganizationCustomField,
+  GetOrganizationCustomFieldCatalog,
+  OrganizationCustomFieldPolicy,
+  RestoreOrganizationCustomField,
+} from '../organization-custom-field-administration.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
+const ADMIN_ID = '00000000-0000-7000-8000-00000000ad01';
+const agent = (tenantAdmin: boolean, memberships: { productId: string; role: 'PRODUCT_ADMIN' | 'SUPERVISOR' | 'AGENT' }[] = []): ActorRef => ({
+  type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
+  agentId: ADMIN_ID,
+  tenantAdmin,
+  memberships,
+  teamIds: [],
+});
+const tenantAdmin = agent(true);
+const PLAN = { key: 'plan', label: 'Plan', help: 'Lo contratado', type: 'SELECT', options: [{ value: 'basic', label: 'Básico' }, { value: 'enterprise', label: 'Enterprise' }] } as const;
+
+describe('organization custom field use cases (ADR-0120 §1, §6, §7)', () => {
+  let organizations: InMemoryOrganizationCustomFieldCatalogRepository;
+  let catalogs: InMemoryCustomFieldCatalogRepository;
+  let trees: InMemoryTopicTreeRepository;
+  let ctx: DomainContext;
+  let add: AddOrganizationCustomField;
+  let change: ChangeOrganizationCustomField;
+  let archive: ArchiveOrganizationCustomField;
+  let restore: RestoreOrganizationCustomField;
+  let read: GetOrganizationCustomFieldCatalog;
+
+  const addPlan = async (): Promise<string> => expectOk(await add.execute({ actor: tenantAdmin, field: PLAN })).fieldId;
+  const definitions = async () => organizations.currentDefinitions();
+  /** A product that adopted `fieldId`, and optionally has a field of its own the adopted one controls. */
+  const adoptIn = async (productId: string, fieldId: string, controls = false): Promise<void> => {
+    const catalog = expectOk(CustomFieldCatalog.open(productId));
+    const definition = (await definitions()).find((d) => d.id === fieldId);
+    if (definition === undefined) throw new Error('missing definition');
+    expectOk(catalog.adoptOrganizationField({ ...definition, key: 'plan', type: 'SELECT', fill: 'MANUAL', source: 'STATIC', trust: null }, {}, ctx));
+    if (controls) expectOk(catalog.addField({ key: 'contract', label: 'Contrato', type: 'TEXT', condition: { fieldId, values: ['enterprise'], raiseTo: 'REQUIRED' } }, ctx, await definitions()));
+    expectOk(await catalogs.save(catalog));
+  };
+  const productField = async (productId: string, fieldId: string) => (await catalogs.findByProduct(productId)).unwrap().field(fieldId, await definitions());
+
+  beforeEach(() => {
+    organizations = new InMemoryOrganizationCustomFieldCatalogRepository();
+    catalogs = new InMemoryCustomFieldCatalogRepository();
+    trees = new InMemoryTopicTreeRepository();
+    const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+    ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } });
+    const policy = new OrganizationCustomFieldPolicy();
+    const uow = new InMemoryUnitOfWork();
+    add = new AddOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts);
+    change = new ChangeOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts);
+    archive = new ArchiveOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts);
+    restore = new RestoreOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts);
+    read = new GetOrganizationCustomFieldCatalog(organizations, policy);
+  });
+
+  describe('who keeps and who reads the catalog (§6)', () => {
+    it.each([
+      ['a PRODUCT_ADMIN', agent(false, [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }])],
+      ['a supervisor', agent(false, [{ productId: PRODUCT, role: 'SUPERVISOR' }])],
+      ['a contact', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: '00000000-0000-7000-8000-00000000c001', companyScope: false, productId: PRODUCT } as ActorRef],
+    ])('refuses every write to %s, writing nothing', async (_, actor) => {
+      expectErr(await add.execute({ actor, field: PLAN }), ProductAdministrationNotAllowedError);
+      expectErr(await archive.execute({ actor, fieldId: PRODUCT }), ProductAdministrationNotAllowedError);
+      expect(organizations.outbox).toEqual([]);
+    });
+
+    it('lets the tenant admin and a PRODUCT_ADMIN of some product read it; nobody else', async () => {
+      const fieldId = await addPlan();
+      const view = expectOk(await read.execute({ actor: tenantAdmin }));
+      expect(view.maxActiveFields).toBe(30);
+      expect(view.fields.map((f) => [f.id, f.key, f.label, f.archived])).toEqual([[fieldId, 'plan', 'Plan', false]]);
+      expectOk(await read.execute({ actor: agent(false, [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }]) }));
+      expectErr(await read.execute({ actor: agent(false, [{ productId: PRODUCT, role: 'SUPERVISOR' }]) }), ProductAdministrationNotAllowedError);
+    });
+
+    it('reads an organization without a catalog as empty', async () => {
+      expect(expectOk(await read.execute({ actor: tenantAdmin })).fields).toEqual([]);
+    });
+  });
+
+  describe('lifecycle', () => {
+    it('adds, changes, archives and restores a field, each event with its id and key only, stamped with the admin', async () => {
+      const fieldId = await addPlan();
+      expectOk(await change.execute({ actor: tenantAdmin, fieldId: fieldId.toUpperCase(), field: { ...PLAN, label: 'Plan contratado' }, correlationId: 'corr-1' }));
+      expectOk(await archive.execute({ actor: tenantAdmin, fieldId }));
+      expectOk(await restore.execute({ actor: tenantAdmin, fieldId }));
+      expect(organizations.outbox.map((e) => [e.type, e.actor, e.payload])).toEqual(
+        ['added', 'changed', 'archived', 'restored'].map((what) => [`products.organization-custom-field-${what}`, { type: 'AGENT', id: ADMIN_ID }, { fieldId, key: 'plan' }]),
+      );
+      expect(organizations.outbox[1]?.correlationId).toBe('corr-1');
+      expect((await definitions()).map((d) => [d.label, d.archived])).toEqual([['Plan contratado', false]]);
+    });
+
+    it('writes nothing for a change that changes nothing, and answers the domain refusals', async () => {
+      const fieldId = await addPlan();
+      organizations.outbox.length = 0;
+      expectOk(await change.execute({ actor: tenantAdmin, fieldId, field: PLAN }));
+      expect(organizations.outbox).toEqual([]);
+      expectErr(await add.execute({ actor: tenantAdmin, field: { ...PLAN, key: 'PLAN' } }), OrganizationCustomFieldKeyTakenError);
+      expectErr(await add.execute({ actor: tenantAdmin, field: { ...PLAN, key: 'other', label: '' } }), InvalidCustomFieldDataError);
+      expectErr(await change.execute({ actor: tenantAdmin, fieldId: 'not-an-id', field: PLAN }), OrganizationCustomFieldNotFoundError);
+      expectErr(await archive.execute({ actor: tenantAdmin, fieldId: PRODUCT }), OrganizationCustomFieldNotFoundError);
+      expectOk(await archive.execute({ actor: tenantAdmin, fieldId }));
+      expectErr(await change.execute({ actor: tenantAdmin, fieldId, field: { ...PLAN, label: 'Otro' } }), OrganizationCustomFieldArchivedError);
+    });
+  });
+
+  describe('what the products that adopted it see (§2, §7)', () => {
+    it('shows a change of the label and options in every product that adopted it, without writing the products', async () => {
+      const fieldId = await addPlan();
+      await adoptIn(PRODUCT, fieldId);
+      await adoptIn(OTHER_PRODUCT, fieldId);
+      catalogs.outbox.length = 0;
+      expectOk(await change.execute({ actor: tenantAdmin, fieldId, field: { ...PLAN, label: 'Plan contratado', options: [...PLAN.options, { value: 'pro', label: 'Pro' }] } }));
+      for (const productId of [PRODUCT, OTHER_PRODUCT]) expect((await productField(productId, fieldId))?.label).toBe('Plan contratado');
+      expect(catalogs.outbox).toEqual([]);
+    });
+
+    it('refuses removing an option a product condition compares, naming the products, and allows removing one nobody compares', async () => {
+      const fieldId = await addPlan();
+      await adoptIn(PRODUCT, fieldId, true);
+      await adoptIn(OTHER_PRODUCT, fieldId);
+      const refused = expectErr(await change.execute({ actor: tenantAdmin, fieldId, field: { ...PLAN, options: [PLAN.options[0]] } }), OrganizationCustomFieldInUseError);
+      expect(refused.productIds).toEqual([PRODUCT]);
+      expect((await definitions())[0]?.options).toHaveLength(2);
+      expectOk(await change.execute({ actor: tenantAdmin, fieldId, field: { ...PLAN, options: [PLAN.options[1]] } }));
+    });
+
+    it('refuses archiving a field that controls an active field in some product, naming the products, writing nothing', async () => {
+      const fieldId = await addPlan();
+      await adoptIn(PRODUCT, fieldId, true);
+      organizations.outbox.length = 0;
+      const refused = expectErr(await archive.execute({ actor: tenantAdmin, fieldId }), OrganizationCustomFieldInUseError);
+      expect(refused.productIds).toEqual([PRODUCT]);
+      expect(organizations.outbox).toEqual([]);
+      expect((await definitions())[0]?.archived).toBe(false);
+    });
+
+    it('archives the entry of every product that adopted it and drops its topic rules in the same unit of work; restoring does not bring it back', async () => {
+      const fieldId = await addPlan();
+      await adoptIn(PRODUCT, fieldId);
+      await adoptIn(OTHER_PRODUCT, fieldId);
+      const tree = expectOk(TopicTree.plant(PRODUCT));
+      const topic = expectOk(tree.addTopic({ name: 'Incidencia', parentTopicId: null }, ctx));
+      expectOk(tree.setFieldRule(topic, fieldId, 'REQUIRED', ctx));
+      expectOk(await trees.save(tree));
+      catalogs.outbox.length = 0;
+      expectOk(await archive.execute({ actor: tenantAdmin, fieldId }));
+      for (const productId of [PRODUCT, OTHER_PRODUCT]) expect((await catalogs.findByProduct(productId)).unwrap().toSnapshot().fields[0]?.archived).toBe(true);
+      expect(catalogs.outbox.map((e) => [e.type, e.payload])).toEqual([
+        ['products.custom-field-archived', { productId: PRODUCT, fieldId }],
+        ['products.custom-field-archived', { productId: OTHER_PRODUCT, fieldId }],
+      ]);
+      expect((await trees.findByProduct(PRODUCT)).unwrap().topic(topic)?.fieldRules ?? []).toEqual([]);
+      expectOk(await restore.execute({ actor: tenantAdmin, fieldId }));
+      expect((await productField(PRODUCT, fieldId))?.archived).toBe(true);
+    });
+
+    it('leaves alone a product that had stopped using it', async () => {
+      const fieldId = await addPlan();
+      await adoptIn(PRODUCT, fieldId);
+      const catalog = (await catalogs.findByProduct(PRODUCT)).unwrap();
+      expectOk(catalog.archiveField(fieldId, ctx));
+      expectOk(await catalogs.save(catalog));
+      catalogs.outbox.length = 0;
+      expectOk(await archive.execute({ actor: tenantAdmin, fieldId }));
+      expect(catalogs.outbox).toEqual([]);
+      expect((await catalogs.findByProduct(PRODUCT)).unwrap().toSnapshot().version).toBe(2);
+    });
+  });
+});

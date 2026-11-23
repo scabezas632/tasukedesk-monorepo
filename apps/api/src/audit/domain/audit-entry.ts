@@ -52,7 +52,12 @@ const FIELD_NAME = /^[a-z][A-Za-z0-9]{0,63}$/;
  * the `mcp.*` trail shows which client a grant is for (a closed enum) and the public id of a rotated key (a pattern);
  * the scopes and `signsFrom` stay out.
  */
-const KEYS_BY_EVENT_PREFIX: ReadonlyArray<readonly [prefix: string, keys: ReadonlySet<string>]> = [['mcp.', new Set(['client', 'kid'])]];
+const KEYS_BY_EVENT_PREFIX: ReadonlyArray<readonly [prefix: string, keys: ReadonlySet<string>]> = [
+  ['mcp.', new Set(['client', 'kid'])],
+  // ADR-0120 §6: an organization field's events and an adoption carry its key, which their contracts bound to the key pattern; a ticket's `key` stays out.
+  ['products.organization-custom-field-', new Set(['key'])],
+  ['products.custom-field-adopted', new Set(['key'])],
+];
 const isEventScopedKey = (key: string, eventType: string | undefined): boolean =>
   eventType !== undefined && KEYS_BY_EVENT_PREFIX.some(([prefix, keys]) => eventType.startsWith(prefix) && keys.has(key));
 

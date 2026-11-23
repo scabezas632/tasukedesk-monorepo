@@ -44,6 +44,15 @@ export function organizationCustomFieldCatalogRepositoryContract(make: () => Pro
       expect((await stored()).toSnapshot()).toEqual({ ...catalog.toSnapshot(), version: 1 });
     });
 
+    // ADR-0120 §2: what every read of a product catalog composes its adopted fields with: the definitions of the tenant of the work in progress.
+    it('reads the shared definitions of the current tenant, archived ones included, and none for an organization without a catalog', async () => {
+      expect(await world.repository.currentDefinitions()).toEqual([]);
+      const catalog = aFullCatalog();
+      expectOk(await world.repository.save(catalog));
+      expect(await world.repository.currentDefinitions()).toEqual(catalog.fields());
+      expect(await inTenant(OTHER_TENANT_ID, () => world.repository.currentDefinitions())).toEqual([]);
+    });
+
     it('answers None for an organization without a catalog', async () => {
       expect((await world.repository.findByTenant(TEST_TENANT_ID)).isNone()).toBe(true);
     });

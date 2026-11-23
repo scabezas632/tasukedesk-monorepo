@@ -2,6 +2,7 @@ import { AggregateWriter } from '../../../shared/infrastructure/persistence/aggr
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { CustomFieldCatalog } from '../../domain/custom-field-catalog.js';
@@ -73,6 +74,13 @@ export class MongoCustomFieldCatalogRepository implements CustomFieldCatalogRepo
   async findByProduct(productId: string): Promise<Option<CustomFieldCatalog>> {
     const doc = await this.catalogs.findOne({ _id: toBinary(productId) });
     return doc === null ? None : Some(toAggregate(doc));
+  }
+
+  async findAdopting(fieldId: string): Promise<CustomFieldCatalog[]> {
+    const id = canonicalUuid(fieldId);
+    if (id === undefined) return [];
+    const docs = await this.catalogs.find({ fields: { $elemMatch: { id: toBinary(id), scope: CustomFieldScope.ORGANIZATION } } });
+    return docs.map(toAggregate);
   }
 
   save(catalog: CustomFieldCatalog): Promise<Result<void, ConcurrencyError>> {

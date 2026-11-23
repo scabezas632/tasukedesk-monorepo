@@ -119,6 +119,31 @@ export function customFieldCatalogRepositoryContract(make: () => Promise<CustomF
       expect((await stored()).fields()).toHaveLength(1);
     });
 
+    // ADR-0120 §7: what an organization archive or option change asks before writing, and the products its archive reaches.
+    it('finds the catalogs that adopted an organization field, its entry active or archived, and never a field of the product with that id', async () => {
+      const organization = expectOk(OrganizationCustomFieldCatalog.open(TEST_TENANT_ID));
+      const plan = expectOk(organization.addField({ key: 'plan', label: 'Plan', type: 'TEXT' }, ctx));
+      const vip = expectOk(organization.addField({ key: 'vip', label: 'VIP', type: 'CHECKBOX' }, ctx));
+      const using = opened();
+      expectOk(using.adoptOrganizationField(definitionOf(organization, plan), {}, ctx));
+      const stopped = opened(OTHER_PRODUCT);
+      expectOk(stopped.adoptOrganizationField(definitionOf(organization, plan), {}, ctx));
+      expectOk(stopped.adoptOrganizationField(definitionOf(organization, vip), {}, ctx));
+      expectOk(stopped.archiveField(plan, ctx));
+      for (const catalog of [using, stopped]) expectOk(await world.repository.save(catalog));
+      expect((await world.repository.findAdopting(plan.toUpperCase())).map((c) => c.productId).sort()).toEqual([PRODUCT, OTHER_PRODUCT].sort());
+      expect((await world.repository.findAdopting(vip)).map((c) => c.productId)).toEqual([OTHER_PRODUCT]);
+      expect(await world.repository.findAdopting('00000000-0000-7000-8000-0000000000ff')).toEqual([]);
+      expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findAdopting(plan))).toEqual([]);
+    });
+
+    it('does not find a catalog whose field of the product has the id asked', async () => {
+      const catalog = opened();
+      const own = expectOk(catalog.addField({ key: 'own', label: 'Propio', type: 'TEXT' }, ctx));
+      expectOk(await world.repository.save(catalog));
+      expect(await world.repository.findAdopting(own)).toEqual([]);
+    });
+
     it('never reads or updates the catalog of a product of another tenant (ADR-0030)', async () => {
       expectOk(await world.repository.save(aFullCatalog()));
       const catalog = await stored();

@@ -1,4 +1,4 @@
-import { CustomFieldCatalog } from '../../src/products/domain/custom-field-catalog.js';
+import { CustomFieldCatalog, CustomFieldScope } from '../../src/products/domain/custom-field-catalog.js';
 import type { CustomFieldCatalogSnapshot } from '../../src/products/domain/custom-field-catalog.js';
 import type { CustomFieldCatalogRepository } from '../../src/products/domain/custom-field-catalog.repository.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
@@ -15,6 +15,12 @@ export class InMemoryCustomFieldCatalogRepository implements CustomFieldCatalogR
   findByProduct(productId: string): Promise<Option<CustomFieldCatalog>> {
     const row = this.rows.get(productId);
     return Promise.resolve(row === undefined ? None : Some(CustomFieldCatalog.fromSnapshot(row)));
+  }
+
+  findAdopting(fieldId: string): Promise<CustomFieldCatalog[]> {
+    const id = fieldId.toLowerCase();
+    const rows = this.rows.values().filter((row) => row.fields.some((f) => f.id === id && f.scope === CustomFieldScope.ORGANIZATION));
+    return Promise.resolve(rows.map((row) => CustomFieldCatalog.fromSnapshot(row)));
   }
 
   save(catalog: CustomFieldCatalog): Promise<Result<void, ConcurrencyError>> {

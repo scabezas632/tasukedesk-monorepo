@@ -5,7 +5,7 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
-import type { CustomFieldFill, CustomFieldSource, CustomFieldTrust, CustomFieldType } from '../../domain/custom-field-catalog.js';
+import type { CustomFieldFill, CustomFieldSource, CustomFieldTrust, CustomFieldType, SharedCustomFieldDefinitions } from '../../domain/custom-field-catalog.js';
 import { OrganizationCustomFieldCatalog } from '../../domain/organization-custom-field-catalog.js';
 import type { OrganizationCustomFieldDefinitionSnapshot } from '../../domain/organization-custom-field-catalog.js';
 import type { OrganizationCustomFieldCatalogRepository } from '../../domain/organization-custom-field-catalog.repository.js';
@@ -37,6 +37,11 @@ export class MongoOrganizationCustomFieldCatalogRepository implements Organizati
   async findByTenant(tenantId: string): Promise<Option<OrganizationCustomFieldCatalog>> {
     const doc = await this.catalogs.findOne({ _id: toBinary(tenantId) });
     return doc === null ? None : Some(toAggregate(doc));
+  }
+
+  async currentDefinitions(): Promise<SharedCustomFieldDefinitions> {
+    const found = await this.findByTenant(this.catalogs.tenantId());
+    return found.isSome() ? found.unwrap().fields() : [];
   }
 
   /** Throws `TenantIsolationError` for a catalog named after another organization (its id is the tenant's): a bug of the caller, refused before any write. */
