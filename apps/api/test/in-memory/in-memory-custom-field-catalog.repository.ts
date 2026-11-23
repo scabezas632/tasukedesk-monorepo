@@ -23,6 +23,11 @@ export class InMemoryCustomFieldCatalogRepository implements CustomFieldCatalogR
     return Promise.resolve(rows.map((row) => CustomFieldCatalog.fromSnapshot(row)));
   }
 
+  findWithAdoptedFields(): Promise<CustomFieldCatalog[]> {
+    const rows = this.rows.values().filter((row) => row.fields.some((f) => f.scope === CustomFieldScope.ORGANIZATION));
+    return Promise.resolve(rows.map((row) => CustomFieldCatalog.fromSnapshot(row)));
+  }
+
   save(catalog: CustomFieldCatalog): Promise<Result<void, ConcurrencyError>> {
     const snapshot = catalog.toSnapshot();
     if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('CustomFieldCatalog', snapshot.id)));

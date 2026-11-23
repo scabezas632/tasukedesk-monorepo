@@ -6,7 +6,7 @@ import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import { CUSTOM_FIELD_ARCHIVED } from '../domain/custom-field-catalog.js';
+import { CUSTOM_FIELD_ARCHIVED, CustomFieldScope } from '../domain/custom-field-catalog.js';
 import type { CustomFieldCatalog, SharedCustomFieldInput } from '../domain/custom-field-catalog.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
 import type { CustomFieldControlsOthersError, CustomFieldNotFoundError, InvalidCustomFieldDataError } from '../domain/custom-field.errors.js';
@@ -17,6 +17,7 @@ import { OrganizationCustomFieldInUseError, OrganizationCustomFieldNotFoundError
 import type { OrganizationCustomFieldArchivedError, OrganizationCustomFieldKeyTakenError, OrganizationCustomFieldLimitReachedError } from '../domain/organization-custom-field.errors.js';
 import { ProductAdministrationNotAllowedError } from '../domain/product.errors.js';
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
+import type { ProductReader } from './ports/product.reader.js';
 import { retryOnTreeConflict } from './retry-on-tree-conflict.js';
 
 /**
@@ -74,16 +75,35 @@ export async function saveCustomFieldCatalog(catalogs: CustomFieldCatalogReposit
   return Ok(undefined);
 }
 
+/** A product that uses an organization field: its id and name, nothing else of it (ADR-0120 §12). */
+export interface OrganizationCustomFieldAdopter {
+  readonly productId: string;
+  readonly name: string;
+}
+
+export type OrganizationCustomFieldView = OrganizationCustomFieldDefinitionSnapshot & {
+  /**
+   * The products where the field is adopted and active, by name; empty for a field the organization archived. Only for the tenant admin: a PRODUCT_ADMIN reads the
+   * catalog to adopt from it, and which other products use a field is configuration of the organization, not of theirs (ADR-0017 least privilege).
+   */
+  readonly adoptedBy?: readonly OrganizationCustomFieldAdopter[];
+};
+
 export interface OrganizationCustomFieldCatalogView {
   readonly maxActiveFields: number;
   /** In the order they were added, archived ones included. Label, help and options are free text: never logged. */
-  readonly fields: readonly OrganizationCustomFieldDefinitionSnapshot[];
+  readonly fields: readonly OrganizationCustomFieldView[];
 }
 
-/** ADR-0120 §1, §6: the organization's fields as the tenant admin keeps them and a PRODUCT_ADMIN picks one to adopt. No version. */
+/**
+ * ADR-0120 §1, §6, §12: the organization's fields as the tenant admin keeps them and a PRODUCT_ADMIN picks one to adopt. No version. For the tenant admin, each field
+ * names the products using it, composed from one read of the product catalogs with an adopted entry and one read of their names (never a read per field or product).
+ */
 export class GetOrganizationCustomFieldCatalog {
   constructor(
     private readonly catalogs: OrganizationCustomFieldCatalogRepository,
+    private readonly productCatalogs: CustomFieldCatalogRepository,
+    private readonly products: ProductReader,
     private readonly policy: OrganizationCustomFieldPolicy,
   ) {}
 
@@ -91,7 +111,32 @@ export class GetOrganizationCustomFieldCatalog {
     const allowed = this.policy.checkRead(query.actor);
     if (allowed.isErr()) return allowed;
     const found = await this.catalogs.findByTenant(query.actor.tenantId);
-    return Ok({ maxActiveFields: MAX_ACTIVE_ORGANIZATION_CUSTOM_FIELDS, fields: found.isSome() ? found.unwrap().fields() : [] });
+    const fields = found.isSome() ? found.unwrap().fields() : [];
+    if (!isTenantAdmin(query.actor)) return Ok({ maxActiveFields: MAX_ACTIVE_ORGANIZATION_CUSTOM_FIELDS, fields });
+    const adopters = await this.adoptersByField();
+    return Ok({
+      maxActiveFields: MAX_ACTIVE_ORGANIZATION_CUSTOM_FIELDS,
+      fields: fields.map((field) => ({ ...field, adoptedBy: field.archived ? [] : (adopters.get(field.id) ?? []) })),
+    });
+  }
+
+  /** The products, sorted by name, whose entry adopted from each organization field is active. */
+  private async adoptersByField(): Promise<ReadonlyMap<string, OrganizationCustomFieldAdopter[]>> {
+    const adopting = await this.productCatalogs.findWithAdoptedFields();
+    if (adopting.length === 0) return new Map();
+    const productIds = adopting.map((catalog) => catalog.productId);
+    const names = new Map((await this.products.page({ productIds, limit: productIds.length })).map((row) => [row.id, row.name]));
+    const byField = new Map<string, OrganizationCustomFieldAdopter[]>();
+    for (const catalog of adopting) {
+      const name = names.get(catalog.productId);
+      if (name === undefined) continue;
+      for (const entry of catalog.toSnapshot().fields) {
+        if (entry.scope !== CustomFieldScope.ORGANIZATION || entry.archived) continue;
+        byField.set(entry.id, [...(byField.get(entry.id) ?? []), { productId: catalog.productId, name }]);
+      }
+    }
+    for (const list of byField.values()) list.sort((a, b) => a.name.localeCompare(b.name));
+    return byField;
   }
 }
 

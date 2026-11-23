@@ -26,6 +26,11 @@ export const organizationCustomFieldSchema = z
     trust: customFieldTrustSchema.nullable(),
     options: z.array(z.object({ value: z.string(), label: z.string() })),
     archived: z.boolean(),
+    /**
+     * ADR-0120 §12: the products where the field is adopted and active, by name (empty for an archived field). Only in the tenant admin's read: a PRODUCT_ADMIN reads
+     * the catalog to adopt from it and gets no `adoptedBy` (ADR-0017 least privilege).
+     */
+    adoptedBy: z.array(z.object({ productId: id, name: z.string() }).meta({ id: 'OrganizationCustomFieldAdopter' })).optional(),
   })
   .meta({ id: 'OrganizationCustomField' });
 export type OrganizationCustomField = z.infer<typeof organizationCustomFieldSchema>;

@@ -21,6 +21,7 @@ import {
   OrganizationCustomFieldPolicy,
   RestoreOrganizationCustomField,
 } from './application/organization-custom-field-administration.js';
+import type { ProductReader } from './application/ports/product.reader.js';
 import { ProductConfigurationPolicy } from './application/product-configuration.policy.js';
 import { ProductMemberReadPolicy } from './application/product-member-read.policy.js';
 import { ClearTopicFieldRule, SetTopicFieldRule } from './application/topic-field-rules.js';
@@ -41,6 +42,7 @@ import {
   ORGANIZATION_CUSTOM_FIELD_CATALOG_MODEL,
   ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY,
   PRODUCT_GROUP_REPOSITORY,
+  PRODUCT_READER,
   PRODUCT_REPOSITORY,
   TOPIC_TREE_REPOSITORY,
 } from './products.tokens.js';
@@ -98,8 +100,9 @@ export const CUSTOM_FIELD_PROVIDERS: readonly Provider[] = [
   })),
   {
     provide: GetOrganizationCustomFieldCatalog,
-    useFactory: (organizations: OrganizationCustomFieldCatalogRepository, policy: OrganizationCustomFieldPolicy) => new GetOrganizationCustomFieldCatalog(organizations, policy),
-    inject: [ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, OrganizationCustomFieldPolicy],
+    useFactory: (organizations: OrganizationCustomFieldCatalogRepository, catalogs: CustomFieldCatalogRepository, products: ProductReader, policy: OrganizationCustomFieldPolicy) =>
+      new GetOrganizationCustomFieldCatalog(organizations, catalogs, products, policy),
+    inject: [ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY, PRODUCT_READER, OrganizationCustomFieldPolicy],
   },
   {
     provide: AdoptOrganizationCustomFieldInProducts,

@@ -83,6 +83,11 @@ export class MongoCustomFieldCatalogRepository implements CustomFieldCatalogRepo
     return docs.map(toAggregate);
   }
 
+  async findWithAdoptedFields(): Promise<CustomFieldCatalog[]> {
+    const docs = await this.catalogs.find({ 'fields.scope': CustomFieldScope.ORGANIZATION });
+    return docs.map(toAggregate);
+  }
+
   save(catalog: CustomFieldCatalog): Promise<Result<void, ConcurrencyError>> {
     const s = catalog.toSnapshot();
     const document = { _id: toBinary(s.id), fields: s.fields.map(fieldDoc) };

@@ -28,7 +28,7 @@ describe('organization custom fields through the app: /v1/organization/custom-fi
     expect(organizationCustomFieldCatalogSchema.parse(res.body)).toEqual(res.body);
     expect(organizationCustomFieldCatalogSchema.parse(res.body)).toEqual({
       maxActiveFields: 30,
-      fields: [{ id: fieldId, key: 'plan', label: 'Plan contratado', help: 'Lo contratado', type: 'SELECT', fill: 'MANUAL', source: 'STATIC', trust: null, options: PLAN.options, archived: false }],
+      fields: [{ id: fieldId, key: 'plan', label: 'Plan contratado', help: 'Lo contratado', type: 'SELECT', fill: 'MANUAL', source: 'STATIC', trust: null, options: PLAN.options, archived: false, adoptedBy: [] }],
     });
     expect(w.problem(await w.as(w.http.post(base), world.owner).send({ ...PLAN, key: 'PLAN' }).expect(422))).toMatchObject({ code: 'ORGANIZATION_CUSTOM_FIELD_KEY_TAKEN', field: 'key' });
     expect(w.problem(await w.as(w.http.put(`${base}/not-an-id`), world.owner).send({ label: 'X', help: null, options: [] }).expect(404))).toMatchObject({ code: 'ORGANIZATION_CUSTOM_FIELD_NOT_FOUND' });
@@ -53,6 +53,23 @@ describe('organization custom fields through the app: /v1/organization/custom-fi
     await w.as(w.http.get(base), productAdmin).expect(200);
     await w.as(w.http.get(base), w.agent(w.ada)).expect(403);
     await w.as(w.http.get(base), await w.customer()).expect(401);
+  });
+
+  it('names, to the tenant admin only, the products where each field is adopted and active (§12)', async () => {
+    const fieldId = await addPlan();
+    const vip = await addPlan({ key: 'vip', label: 'VIP', type: 'CHECKBOX' });
+    const adminA = await world.productAdminOf(w.productA);
+    await adopt(adminA, w.productA, fieldId).expect(204);
+    const nameA = ((await w.as(w.http.get(`/v1/products/${w.productA}`), world.owner).expect(200)).body as { name: string }).name;
+    const read = async (who: Headers) => organizationCustomFieldCatalogSchema.parse((await w.as(w.http.get(base), who).expect(200)).body);
+    expect((await read(world.owner)).fields.map((f) => [f.id, f.adoptedBy])).toEqual([
+      [fieldId, [{ productId: w.productA, name: nameA }]],
+      [vip, []],
+    ]);
+    const raw = (await w.as(w.http.get(base), adminA).expect(200)).body as { fields: object[] };
+    expect(raw.fields.every((f) => !('adoptedBy' in f))).toBe(true);
+    await w.as(w.http.post(`${productBase(w.productA)}/${fieldId}/stop-using`), adminA).expect(204);
+    expect((await read(world.owner)).fields[0]?.adoptedBy).toEqual([]);
   });
 
   it('adopts in a product, shows the organization label in GET /v1/me/form and a rename at once, and refuses editing the shared part in the product', async () => {

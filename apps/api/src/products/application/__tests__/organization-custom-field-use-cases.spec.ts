@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryCustomFieldCatalogRepository } from '../../../../test/in-memory/in-memory-custom-field-catalog.repository.js';
+import { InMemoryProductReader } from '../../../../test/in-memory/in-memory-product.reader.js';
+import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
 import { InMemoryOrganizationCustomFieldCatalogRepository } from '../../../../test/in-memory/in-memory-organization-custom-field-catalog.repository.js';
 import { InMemoryTopicTreeRepository } from '../../../../test/in-memory/in-memory-topic-tree.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -14,6 +16,7 @@ import { CustomFieldCatalog } from '../../domain/custom-field-catalog.js';
 import { InvalidCustomFieldDataError } from '../../domain/custom-field.errors.js';
 import { OrganizationCustomFieldArchivedError, OrganizationCustomFieldInUseError, OrganizationCustomFieldKeyTakenError, OrganizationCustomFieldNotFoundError } from '../../domain/organization-custom-field.errors.js';
 import { ProductAdministrationNotAllowedError } from '../../domain/product.errors.js';
+import { Product } from '../../domain/product.js';
 import { TopicTree } from '../../domain/topic-tree.js';
 import {
   AddOrganizationCustomField,
@@ -42,6 +45,7 @@ describe('organization custom field use cases (ADR-0120 §1, §6, §7)', () => {
   let organizations: InMemoryOrganizationCustomFieldCatalogRepository;
   let catalogs: InMemoryCustomFieldCatalogRepository;
   let trees: InMemoryTopicTreeRepository;
+  let products: InMemoryProductRepository;
   let ctx: DomainContext;
   let add: AddOrganizationCustomField;
   let change: ChangeOrganizationCustomField;
@@ -66,6 +70,7 @@ describe('organization custom field use cases (ADR-0120 §1, §6, §7)', () => {
     organizations = new InMemoryOrganizationCustomFieldCatalogRepository();
     catalogs = new InMemoryCustomFieldCatalogRepository();
     trees = new InMemoryTopicTreeRepository();
+    products = new InMemoryProductRepository();
     const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
     ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } });
     const policy = new OrganizationCustomFieldPolicy();
@@ -74,7 +79,7 @@ describe('organization custom field use cases (ADR-0120 §1, §6, §7)', () => {
     change = new ChangeOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts);
     archive = new ArchiveOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts);
     restore = new RestoreOrganizationCustomField(organizations, catalogs, trees, policy, uow, contexts);
-    read = new GetOrganizationCustomFieldCatalog(organizations, policy);
+    read = new GetOrganizationCustomFieldCatalog(organizations, catalogs, new InMemoryProductReader(products), policy);
   });
 
   describe('who keeps and who reads the catalog (§6)', () => {
@@ -99,6 +104,53 @@ describe('organization custom field use cases (ADR-0120 §1, §6, §7)', () => {
 
     it('reads an organization without a catalog as empty', async () => {
       expect(expectOk(await read.execute({ actor: tenantAdmin })).fields).toEqual([]);
+    });
+  });
+
+  describe('the products that use each field (§12)', () => {
+    const aProduct = async (name: string, prefix: string): Promise<string> => {
+      const product = expectOk(Product.create({ name, prefix, timeZone: 'America/Santiago' }, ctx));
+      expectOk(await products.save(product));
+      return product.id;
+    };
+
+    it('names, for the tenant admin, the products where each field is adopted and active, by name, from one read of the product catalogs', async () => {
+      const plan = await addPlan();
+      const vip = expectOk(await add.execute({ actor: tenantAdmin, field: { key: 'vip', label: 'VIP', type: 'CHECKBOX' } })).fieldId;
+      const [obras, compras, ventas] = [await aProduct('Obras', 'OBR'), await aProduct('Compras', 'COM'), await aProduct('Ventas', 'VEN')];
+      for (const productId of [obras, compras, ventas]) await adoptIn(productId, plan);
+      const stopped = (await catalogs.findByProduct(ventas)).unwrap();
+      expectOk(stopped.archiveField(plan, ctx, await definitions()));
+      expectOk(await catalogs.save(stopped));
+      let reads = 0;
+      const findWithAdoptedFields = catalogs.findWithAdoptedFields.bind(catalogs);
+      catalogs.findWithAdoptedFields = () => {
+        reads += 1;
+        return findWithAdoptedFields();
+      };
+      const view = expectOk(await read.execute({ actor: tenantAdmin }));
+      expect(view.fields.map((f) => [f.id, f.adoptedBy])).toEqual([
+        [plan, [{ productId: compras, name: 'Compras' }, { productId: obras, name: 'Obras' }]],
+        [vip, []],
+      ]);
+      expect(reads).toBe(1);
+    });
+
+    it('names no product for a field the organization archived', async () => {
+      const plan = await addPlan();
+      await adoptIn(await aProduct('Obras', 'OBR'), plan);
+      expectOk(await archive.execute({ actor: tenantAdmin, fieldId: plan }));
+      expect(expectOk(await read.execute({ actor: tenantAdmin })).fields[0]?.adoptedBy).toEqual([]);
+    });
+
+    // ADR-0017 least privilege: which products use a field is the organization's view; a PRODUCT_ADMIN reads the catalog only to adopt from it.
+    it('names no product to a PRODUCT_ADMIN, not even the ones they administer, and reads no product catalog for them', async () => {
+      const plan = await addPlan();
+      const obras = await aProduct('Obras', 'OBR');
+      await adoptIn(obras, plan);
+      catalogs.findWithAdoptedFields = () => Promise.reject(new Error('must not be read'));
+      const view = expectOk(await read.execute({ actor: agent(false, [{ productId: obras, role: 'PRODUCT_ADMIN' }]) }));
+      expect(view.fields.map((f) => f.adoptedBy)).toEqual([undefined]);
     });
   });
 

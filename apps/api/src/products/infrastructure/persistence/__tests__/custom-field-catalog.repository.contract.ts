@@ -144,6 +144,19 @@ export function customFieldCatalogRepositoryContract(make: () => Promise<CustomF
       expect(await world.repository.findAdopting(own)).toEqual([]);
     });
 
+    // ADR-0120 §12: the organization page names, per field, the products using it, from one read.
+    it('finds every catalog of the tenant with some adopted entry, and none with only fields of the product', async () => {
+      const organization = expectOk(OrganizationCustomFieldCatalog.open(TEST_TENANT_ID));
+      const plan = expectOk(organization.addField({ key: 'plan', label: 'Plan', type: 'TEXT' }, ctx));
+      const using = opened();
+      expectOk(using.adoptOrganizationField(definitionOf(organization, plan), {}, ctx));
+      const ownOnly = opened(OTHER_PRODUCT);
+      expectOk(ownOnly.addField({ key: 'own', label: 'Propio', type: 'TEXT' }, ctx));
+      for (const catalog of [using, ownOnly]) expectOk(await world.repository.save(catalog));
+      expect((await world.repository.findWithAdoptedFields()).map((c) => c.productId)).toEqual([PRODUCT]);
+      expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findWithAdoptedFields())).toEqual([]);
+    });
+
     it('never reads or updates the catalog of a product of another tenant (ADR-0030)', async () => {
       expectOk(await world.repository.save(aFullCatalog()));
       const catalog = await stored();

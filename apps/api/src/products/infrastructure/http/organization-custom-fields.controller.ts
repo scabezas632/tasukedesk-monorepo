@@ -51,14 +51,21 @@ export class OrganizationCustomFieldsController {
     private readonly adoptInProducts: AdoptOrganizationCustomFieldInProducts,
   ) {}
 
-  /** Every field of the organization, archived ones included. The tenant admin, or a PRODUCT_ADMIN of some product (who adopts from it); 403 to anybody else. */
+  /** Every field of the organization, archived ones included. The tenant admin (each field with the products using it, §12), or a PRODUCT_ADMIN of some product (who adopts from it, without them); 403 to anybody else. */
   @Get()
   @UseGuards(AgentAuthGuard)
   @ApiOk(organizationCustomFieldCatalogSchema)
   @ApiProblems(401, 403, 500)
   async read(@CurrentActor() actor: AgentActorRef): Promise<OrganizationCustomFieldCatalog> {
     const view = orProblem(await this.getCatalog.execute({ actor }));
-    return { maxActiveFields: view.maxActiveFields, fields: view.fields.map((f) => ({ ...f, options: f.options.map((o) => ({ ...o })) })) };
+    return {
+      maxActiveFields: view.maxActiveFields,
+      fields: view.fields.map(({ adoptedBy, ...f }) => ({
+        ...f,
+        options: f.options.map((o) => ({ ...o })),
+        ...(adoptedBy === undefined ? {} : { adoptedBy: adoptedBy.map((a) => ({ ...a })) }),
+      })),
+    };
   }
 
   /** §1: the tenant admin adds a field. 422 `INVALID_CUSTOM_FIELD_DATA` (naming the `field`), `ORGANIZATION_CUSTOM_FIELD_KEY_TAKEN` or `ORGANIZATION_CUSTOM_FIELD_LIMIT_REACHED` (30). */

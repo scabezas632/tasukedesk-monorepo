@@ -10,6 +10,8 @@ export interface CustomFieldCatalogRepository {
    * the product has that id. What an organization archive or option change asks before writing, and the products its archive reaches.
    */
   findAdopting(fieldId: string): Promise<CustomFieldCatalog[]>;
+  /** ADR-0120 §12: every catalog of the tenant with at least one entry adopted from the organization, active or archived; the organization page names its users from it. */
+  findWithAdoptedFields(): Promise<CustomFieldCatalog[]>;
   /**
    * Aggregate + outbox rows, one transaction. `Err(ConcurrencyError)` on a stale write or a second creation of a product's catalog: the whole catalog is one document
    * under one version, so two admins changing it cannot both succeed on the same state (its rules span fields: a unique key, the limit, conditions without cycles).
