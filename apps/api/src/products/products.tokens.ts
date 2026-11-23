@@ -23,6 +23,9 @@ export const TOPIC_TREE_MODEL = Symbol('TopicTreeModel');
 export const TOPIC_TREE_REPOSITORY = Symbol('TopicTreeRepository');
 export const CUSTOM_FIELD_CATALOG_MODEL = Symbol('CustomFieldCatalogModel');
 export const CUSTOM_FIELD_CATALOG_REPOSITORY = Symbol('CustomFieldCatalogRepository');
+export const ORGANIZATION_CUSTOM_FIELD_CATALOG_MODEL = Symbol('OrganizationCustomFieldCatalogModel');
+/** `OrganizationCustomFieldCatalogRepository` (ADR-0120 §1): the custom field definitions an organization's products share. */
+export const ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY = Symbol('OrganizationCustomFieldCatalogRepository');
 export const TAG_CATALOG_MODEL = Symbol('TagCatalogModel');
 export const TAG_CATALOG_REPOSITORY = Symbol('TagCatalogRepository');
 export const COMPANY_TAG_ASSIGNMENT_MODEL = Symbol('CompanyTagAssignmentModel');

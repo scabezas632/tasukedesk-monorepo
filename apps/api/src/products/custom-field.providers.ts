@@ -22,7 +22,18 @@ import type { TopicTreeRepository } from './domain/topic-tree.repository.js';
 import { CustomFieldCatalogSchema } from './infrastructure/persistence/custom-field-catalog.schema.js';
 import type { CustomFieldCatalogDoc } from './infrastructure/persistence/custom-field-catalog.schema.js';
 import { MongoCustomFieldCatalogRepository } from './infrastructure/persistence/mongo-custom-field-catalog.repository.js';
-import { CUSTOM_FIELD_CATALOG_MODEL, CUSTOM_FIELD_CATALOG_REPOSITORY, PRODUCT_GROUP_REPOSITORY, PRODUCT_REPOSITORY, TOPIC_TREE_REPOSITORY } from './products.tokens.js';
+import { MongoOrganizationCustomFieldCatalogRepository } from './infrastructure/persistence/mongo-organization-custom-field-catalog.repository.js';
+import { OrganizationCustomFieldCatalogSchema } from './infrastructure/persistence/organization-custom-field-catalog.schema.js';
+import type { OrganizationCustomFieldCatalogDoc } from './infrastructure/persistence/organization-custom-field-catalog.schema.js';
+import {
+  CUSTOM_FIELD_CATALOG_MODEL,
+  CUSTOM_FIELD_CATALOG_REPOSITORY,
+  ORGANIZATION_CUSTOM_FIELD_CATALOG_MODEL,
+  ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY,
+  PRODUCT_GROUP_REPOSITORY,
+  PRODUCT_REPOSITORY,
+  TOPIC_TREE_REPOSITORY,
+} from './products.tokens.js';
 
 type Config = { policy: ProductConfigurationPolicy; uow: UnitOfWork; contexts: DomainContextFactory };
 const COMMON = [ProductConfigurationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY];
@@ -34,6 +45,18 @@ export const CUSTOM_FIELD_PROVIDERS: readonly Provider[] = [
     provide: CUSTOM_FIELD_CATALOG_REPOSITORY,
     useFactory: (model: Model<CustomFieldCatalogDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoCustomFieldCatalogRepository(new TenantScopedCollection(model, tenants), writer),
     inject: [CUSTOM_FIELD_CATALOG_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+  },
+  // ADR-0120 §1: the organization's catalog, one document per tenant; its use cases come with the organization routes.
+  {
+    provide: ORGANIZATION_CUSTOM_FIELD_CATALOG_MODEL,
+    useFactory: (models: TenantModels) => models.model<OrganizationCustomFieldCatalogDoc>('OrganizationCustomFieldCatalog', OrganizationCustomFieldCatalogSchema),
+    inject: [TENANT_MODELS],
+  },
+  {
+    provide: ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY,
+    useFactory: (model: Model<OrganizationCustomFieldCatalogDoc>, writer: AggregateWriter, tenants: TenantContext) =>
+      new MongoOrganizationCustomFieldCatalogRepository(new TenantScopedCollection(model, tenants), writer),
+    inject: [ORGANIZATION_CUSTOM_FIELD_CATALOG_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
   },
   ...[AddCustomField, ChangeCustomField, ReorderCustomFields, RestoreCustomField].map((useCase) => ({
     provide: useCase,
@@ -66,5 +89,5 @@ export const CUSTOM_FIELD_PROVIDERS: readonly Provider[] = [
 
 export const CUSTOM_FIELD_EXPORTS = [
   AddCustomField, ChangeCustomField, ReorderCustomFields, ArchiveCustomField, RestoreCustomField, SetTopicFieldRule, ClearTopicFieldRule, GetCustomFieldCatalog, GetCustomerForm,
-  CUSTOM_FIELD_CATALOG_REPOSITORY, CUSTOM_FIELD_CATALOG_MODEL,
+  CUSTOM_FIELD_CATALOG_REPOSITORY, CUSTOM_FIELD_CATALOG_MODEL, ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, ORGANIZATION_CUSTOM_FIELD_CATALOG_MODEL,
 ];
