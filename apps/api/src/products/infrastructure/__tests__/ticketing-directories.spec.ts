@@ -608,5 +608,16 @@ describe('ProductsCustomFieldFormDirectory.catalogOf (a move or a split to anoth
     const form = await directory.formOf({ productId: PRODUCT, topicId: null, values: {}, hostOptions: 'LABELLED' });
     expect(form.fields).toEqual([expect.objectContaining({ fieldId: plan, definition: expect.objectContaining({ label: 'Plan' }) })]);
     expect(form.fields[0]?.rule).not.toBeNull();
+
+    // the product stores no label nor options: a change in the organization reaches both reads at once, with the rule the product adopted it with
+    const options = [{ value: 'basic', label: 'Básico' }, { value: 'enterprise', label: 'Enterprise' }];
+    const stored = (await organizations.findByTenant(TEST_TENANT_ID)).unwrap();
+    expectOk(stored.changeField(plan, { label: 'Plan contratado', help: 'Lo contratado', options }, ctx()));
+    expectOk(await organizations.save(stored));
+    expect(await directory.catalogOf(PRODUCT)).toEqual([
+      { fieldId: plan, key: 'plan', type: 'SELECT', fill: 'MANUAL', options, archived: false, visibleToCustomer: true, label: 'Plan contratado', sharedWithIntegrations: false },
+    ]);
+    const changed = await directory.formOf({ productId: PRODUCT, topicId: null, values: {}, hostOptions: 'LABELLED' });
+    expect(changed.fields).toEqual([expect.objectContaining({ fieldId: plan, rule: 'REQUIRED', definition: expect.objectContaining({ label: 'Plan contratado', help: 'Lo contratado', options }) })]);
   });
 });

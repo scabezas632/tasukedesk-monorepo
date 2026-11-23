@@ -77,6 +77,40 @@ describe('organization custom fields through the app: /v1/organization/custom-fi
     expect(w.problem(await adopt(admin, w.productA, '00000000-0000-7000-8000-0000000000ee').expect(404))).toMatchObject({ code: 'ORGANIZATION_CUSTOM_FIELD_NOT_FOUND' });
   });
 
+  it('emits the scope of every field in the product catalog view, as the wire carries it', async () => {
+    const fieldId = await addPlan();
+    const admin = await world.productAdminOf(w.productA);
+    const own = customFieldCreatedSchema.parse((await w.as(w.http.post(productBase(w.productA)), admin).send({ key: 'own', label: 'Propio', type: 'TEXT' }).expect(201)).body).id;
+    await adopt(admin, w.productA, fieldId).expect(204);
+    const raw = (await w.as(w.http.get(productBase(w.productA)), admin).expect(200)).body as { fields: { id: string; scope?: unknown }[] };
+    expect(raw.fields.map((f) => [f.id, f.scope])).toEqual([
+      [own, 'PRODUCT'],
+      [fieldId, 'ORGANIZATION'],
+    ]);
+  });
+
+  it('answers adopt and stop using with 204, idempotent, refusing an unknown body member, a rule outside the set and stopping a controller', async () => {
+    const fieldId = await addPlan();
+    const admin = await world.productAdminOf(w.productA);
+    for (const body of [{ defaultRule: 'REQUIRED', label: 'Otro' }, { defaultRule: 'MANDATORY' }]) {
+      expect(w.problem(await adopt(admin, w.productA, fieldId, body).expect(422))).toMatchObject({ code: 'VALIDATION_FAILED' });
+    }
+    expect((await catalogOf(admin, w.productA)).fields).toEqual([]);
+    await adopt(admin, w.productA, fieldId).expect(204);
+    await adopt(admin, w.productA, fieldId).expect(204);
+    const contract = customFieldCreatedSchema.parse(
+      (await w.as(w.http.post(productBase(w.productA)), admin).send({ key: 'contract', label: 'Contrato', type: 'TEXT', condition: { fieldId, values: ['enterprise'], raiseTo: 'REQUIRED' } }).expect(201)).body,
+    ).id;
+    const stopUsing = () => w.as(w.http.post(`${productBase(w.productA)}/${fieldId}/stop-using`), admin);
+    const refused = await stopUsing().expect(409);
+    expect(w.problem(refused)).toMatchObject({ code: 'CUSTOM_FIELD_CONTROLS_OTHERS' });
+    expect((refused.body as { dependentFieldId: string }).dependentFieldId).toBe(contract);
+    await w.as(w.http.post(`${productBase(w.productA)}/${contract}/archive`), admin).expect(204);
+    await stopUsing().expect(204);
+    await stopUsing().expect(204);
+    expect((await catalogOf(admin, w.productA)).fields.find((f) => f.id === fieldId)?.archived).toBe(true);
+  });
+
   it('refuses archiving a field that controls an active field in a product, naming it, and otherwise archives it in every product that adopted it', async () => {
     const fieldId = await addPlan();
     const adminA = await world.productAdminOf(w.productA);
