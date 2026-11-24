@@ -6,7 +6,7 @@ import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { CustomFieldCatalog } from '../../domain/custom-field-catalog.js';
-import { CustomFieldScope, CustomFieldSource } from '../../domain/custom-field-catalog.js';
+import { CUSTOM_FIELD_KEY_PATTERN, CustomFieldScope, CustomFieldSource } from '../../domain/custom-field-catalog.js';
 import type { CustomFieldCondition, CustomFieldEntrySnapshot, CustomFieldFill, CustomFieldRaise, CustomFieldRule, CustomFieldTrust, CustomFieldType } from '../../domain/custom-field-catalog.js';
 import type { CustomFieldCatalogRepository } from '../../domain/custom-field-catalog.repository.js';
 import type { CustomFieldCatalogDoc, CustomFieldDoc } from './custom-field-catalog.schema.js';
@@ -34,7 +34,16 @@ const entryOf = (doc: CustomFieldDoc): CustomFieldEntrySnapshot => {
   };
   // ADR-0120 §2: an adopted field keeps no label, help or options; a field without a scope is the product's (every field stored before ADR-0120).
   if (doc.scope === CustomFieldScope.ORGANIZATION) return { ...fixed, scope: CustomFieldScope.ORGANIZATION, ...product };
-  return { ...fixed, label: doc.label ?? '', help: doc.help ?? null, options: (doc.options ?? []).map((o) => ({ value: o.value, label: o.label })), ...product };
+  return {
+    ...fixed,
+    label: doc.label ?? '',
+    help: doc.help ?? null,
+    options: (doc.options ?? []).map((o) => ({ value: o.value, label: o.label })),
+    ...product,
+    // ADR-0120 §5 «Unificar»: absent on a field never unified.
+    ...(doc.unifyingInto === undefined || doc.unifyingInto === null ? {} : { unifyingInto: fromBinary(doc.unifyingInto) }),
+    ...(doc.mergedInto === undefined || doc.mergedInto === null ? {} : { mergedInto: fromBinary(doc.mergedInto) }),
+  };
 };
 
 const toAggregate = (doc: CustomFieldCatalogDoc): CustomFieldCatalog => CustomFieldCatalog.fromSnapshot({ id: fromBinary(doc._id), version: doc.version, fields: doc.fields.map(entryOf) });
@@ -62,6 +71,8 @@ const fieldDoc = (f: CustomFieldEntrySnapshot) => {
     trust: f.trust,
     options: f.options.map((o) => ({ value: o.value, label: o.label })),
     ...product,
+    ...(f.unifyingInto === undefined ? {} : { unifyingInto: toBinary(f.unifyingInto) }),
+    ...(f.mergedInto === undefined ? {} : { mergedInto: toBinary(f.mergedInto) }),
   };
 };
 
@@ -85,6 +96,12 @@ export class MongoCustomFieldCatalogRepository implements CustomFieldCatalogRepo
 
   async findWithAdoptedFields(): Promise<CustomFieldCatalog[]> {
     const docs = await this.catalogs.find({ 'fields.scope': CustomFieldScope.ORGANIZATION });
+    return docs.map(toAggregate);
+  }
+
+  async findWithOwnFieldKey(key: string): Promise<CustomFieldCatalog[]> {
+    if (!CUSTOM_FIELD_KEY_PATTERN.test(key)) return []; // letters, digits and `_` only: the anchored pattern below matches the key and nothing else
+    const docs = await this.catalogs.find({ fields: { $elemMatch: { key: { $regex: `^${key}$`, $options: 'i' }, scope: { $ne: CustomFieldScope.ORGANIZATION }, mergedInto: { $exists: false } } } });
     return docs.map(toAggregate);
   }
 

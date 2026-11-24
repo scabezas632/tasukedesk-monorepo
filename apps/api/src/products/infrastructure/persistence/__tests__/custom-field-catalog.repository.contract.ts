@@ -157,6 +157,41 @@ export function customFieldCatalogRepositoryContract(make: () => Promise<CustomF
       expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findWithAdoptedFields())).toEqual([]);
     });
 
+    // ADR-0120 §5 «Unificar»: the field being unified, then the merged one beside the adopted entry that took its key.
+    it('persists a field unifying into an organization field, and the merged field once it is unified', async () => {
+      const organization = expectOk(OrganizationCustomFieldCatalog.open(TEST_TENANT_ID));
+      const orgPlan = definitionOf(organization, expectOk(organization.addField({ key: 'Plan', label: 'Plan', type: 'SELECT', options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App' }] }, ctx)));
+      const catalog = aFullCatalog();
+      const platform = catalog.fields().find((f) => f.key === 'platform')?.id as string;
+      const target = { ...orgPlan, key: 'Platform' };
+      expectOk(catalog.startUnification(platform, target, ctx));
+      expectOk(await world.repository.save(catalog));
+      const unifying = await stored();
+      expect(unifying.field(platform)?.unifyingInto).toBe(orgPlan.id);
+      expect(unifying.toSnapshot()).toEqual({ ...catalog.toSnapshot(), version: 1 });
+      expectOk(unifying.completeUnification(platform, target, ctx, [target]));
+      expectOk(await world.repository.save(unifying));
+      const merged = await stored();
+      expect(merged.toSnapshot()).toEqual({ ...unifying.toSnapshot(), version: 2 });
+      expect(merged.field(platform)).toMatchObject({ archived: true, mergedInto: orgPlan.id });
+      expect(merged.field(platform)).not.toHaveProperty('unifyingInto');
+    });
+
+    // ADR-0120 §5: the products whose own field could be unified with an organization field of that key.
+    it('finds the catalogs with an own field of a key, in any letter case, never an adopted or a merged one', async () => {
+      const organization = expectOk(OrganizationCustomFieldCatalog.open(TEST_TENANT_ID));
+      const shared = definitionOf(organization, expectOk(organization.addField({ key: 'shared', label: 'Compartido', type: 'TEXT' }, ctx)));
+      const own = opened();
+      expectOk(own.addField({ key: 'PlatForm', label: 'Plataforma', type: 'TEXT' }, ctx));
+      const adopted = opened(OTHER_PRODUCT);
+      expectOk(adopted.adoptOrganizationField({ ...shared, key: 'platform' }, {}, ctx));
+      for (const catalog of [own, adopted]) expectOk(await world.repository.save(catalog));
+      expect((await world.repository.findWithOwnFieldKey('platform')).map((c) => c.productId)).toEqual([PRODUCT]);
+      expect(await world.repository.findWithOwnFieldKey('plat.*')).toEqual([]);
+      expect(await world.repository.findWithOwnFieldKey('other')).toEqual([]);
+      expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findWithOwnFieldKey('platform'))).toEqual([]);
+    });
+
     it('never reads or updates the catalog of a product of another tenant (ADR-0030)', async () => {
       expectOk(await world.repository.save(aFullCatalog()));
       const catalog = await stored();

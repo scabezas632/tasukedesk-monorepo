@@ -88,6 +88,7 @@ describe('PromoteCustomFieldToOrganization writes both catalogs in one transacti
       findByProduct: (id: string) => catalogs.findByProduct(id),
       findAdopting: (fieldId: string) => catalogs.findAdopting(fieldId),
       findWithAdoptedFields: () => catalogs.findWithAdoptedFields(),
+      findWithOwnFieldKey: (key: string) => catalogs.findWithOwnFieldKey(key),
       save: (catalog: CustomFieldCatalog) => {
         repository.saves += 1;
         return left-- > 0 ? Promise.resolve(Err(new ConcurrencyError('CustomFieldCatalog', catalog.productId))) : catalogs.save(catalog);
