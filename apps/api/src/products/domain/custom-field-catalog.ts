@@ -632,6 +632,28 @@ export class CustomFieldCatalog extends AggregateRoot<string> {
     return this.reactivate(field.id, CUSTOM_FIELD_RESTORED, organization, ctx);
   }
 
+  /**
+   * ADR-0120 §5 «Promover»: an active field of the product becomes an entry adopted from the organization, with the SAME id, so no ticket, topic rule, condition or
+   * automation changes. The entry keeps its place and the product part (rule, visibility, integrations, condition); its label, help and static options leave the
+   * product and are returned as the definition the organization's catalog takes in the same unit of work (`OrganizationCustomFieldCatalog.promoteField`), which
+   * records the promotion: this catalog records no event of its own. Refused for an archived field and for one already adopted from the organization.
+   */
+  promoteToOrganization(
+    fieldId: string,
+    ctx: DomainContext,
+    organization: SharedCustomFieldDefinitions = [],
+  ): Result<AdoptableCustomFieldDefinition, CustomFieldNotFoundError | CustomFieldArchivedError | CustomFieldSharedWithOrganizationError> {
+    this.settle(organization, ctx);
+    const field = this.find(fieldId);
+    if (field === undefined) return Err(new CustomFieldNotFoundError());
+    if (isAdopted(field)) return Err(new CustomFieldSharedWithOrganizationError());
+    if (field.archived) return Err(new CustomFieldArchivedError());
+    const { label, help, options, ...rest } = copy(field);
+    const entry: OrganizationCustomFieldEntry = { ...rest, scope: CustomFieldScope.ORGANIZATION };
+    this.state = { ...this.state, fields: this.state.fields.map((f) => (f.id === field.id ? entry : f)) };
+    return Ok({ id: field.id, key: field.key, label, help, type: field.type, fill: field.fill, source: field.source, trust: field.trust, options, archived: false });
+  }
+
   /** The active fields in the order given (each exactly once), archived ones after them in the order they had. Idempotent. */
   reorderFields(fieldIds: readonly string[], ctx: DomainContext, organization: SharedCustomFieldDefinitions = []): Result<void, InvalidCustomFieldDataError> {
     this.settle(organization, ctx);
