@@ -1,0 +1,35 @@
+/** One field id rewritten into another (ADR-0120 §5 «Unificar»): the field of the product (`from`) becomes the organization field (`to`, whose key is `key`). */
+export interface CustomFieldIdRewrite {
+  readonly from: string;
+  readonly to: string;
+  readonly key: string;
+}
+
+/** The option types whose stored values a unification compares with the organization field's options. */
+export type CustomFieldOptionType = 'SELECT' | 'MULTI_SELECT';
+
+/**
+ * ADR-0120 §5 «Unificar», implemented by the ticketing context over its own collection: what a unification asks of the tickets of the tenant of the work in
+ * progress. Every method works on the store's side: no value of a ticket (option, number, text) ever reaches the caller, a log line or a span (golden rule 7,
+ * ADR-0120 §9); only ids and counts come back.
+ */
+export interface CustomFieldUnificationTickets {
+  /** How many tickets hold a value of the field: what the organization admin is shown before unifying (how many, never which, ADR-0017). */
+  countHolding(fieldId: string): Promise<number>;
+  /** Whether some ticket holds, for the field, an option value outside `values` (a SELECT's value, or one item of a MULTI_SELECT's list). */
+  holdsValueOutside(fieldId: string, type: CustomFieldOptionType, values: readonly string[]): Promise<boolean>;
+  /**
+   * Rewrites up to `limit` tickets that hold `from` so their value (its entry and, for a TEXT, its text under `pii`) names `to` and its key, keeping the value
+   * and its label snapshot. Joins the unit of work it is called in, so a batch commits whole or not at all; idempotent (a rewritten ticket no longer matches).
+   * Answers how many tickets it rewrote: 0 when none holds `from`.
+   */
+  rewriteBatch(rewrite: CustomFieldIdRewrite, limit: number): Promise<number>;
+}
+
+/**
+ * ADR-0120 §5 «Unificar», implemented by the automations context over its own rules: the `CUSTOM_FIELD` conditions of the rules of one product that name `from`
+ * name `to` instead (operator and value kept). Joins the unit of work it is called in; idempotent. Answers how many rules changed.
+ */
+export interface CustomFieldUnificationAutomations {
+  rewriteConditions(productId: string, rewrite: CustomFieldIdRewrite): Promise<number>;
+}

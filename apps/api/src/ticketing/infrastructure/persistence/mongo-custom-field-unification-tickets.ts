@@ -1,0 +1,39 @@
+import type { CustomFieldIdRewrite, CustomFieldOptionType, CustomFieldUnificationTickets } from '../../../products/application/ports/custom-field-unification-stores.js';
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { TicketDoc } from './ticket.schema.js';
+
+/**
+ * Implements the products port `CustomFieldUnificationTickets` (ADR-0120 §5 «Unificar») over the tickets of the tenant. Every query starts with the field id, so the
+ * multikey index of the inbox filter (`tenantId, customFields.fieldId, customFields.value`, ADR-0118 §14) bounds it; no other index is needed.
+ *
+ * The rewrite never reads a value (ADR-0120 §9, golden rule 7): it reads the ids of the tickets to take, then two positional `$set` change, on the store's side,
+ * the field id and key of the value's entry and the field id of its text under `pii`, each matched by the old id. A ticket holds one value per field, so the first
+ * match is the only one. Both updates run in the unit of work of the caller, so a ticket never keeps an entry and a text of different ids (which would not read).
+ * The version of the ticket is not bumped: an agent's save of a ticket loaded before the pass still succeeds, and writes the old id back, which the next pass takes.
+ */
+export class MongoCustomFieldUnificationTickets implements CustomFieldUnificationTickets {
+  constructor(private readonly tickets: TenantScopedCollection<TicketDoc>) {}
+
+  countHolding(fieldId: string): Promise<number> {
+    return this.tickets.countDocuments({ 'customFields.fieldId': toBinary(fieldId) });
+  }
+
+  async holdsValueOutside(fieldId: string, type: CustomFieldOptionType, values: readonly string[]): Promise<boolean> {
+    // A SELECT keeps one value; a MULTI_SELECT a list, which holds a value outside when one of its items is.
+    const value = type === 'SELECT' ? { $nin: [...values] } : { $elemMatch: { $nin: [...values] } };
+    const found = await this.tickets.driver.countDocuments({ customFields: { $elemMatch: { fieldId: toBinary(fieldId), value } } }, { limit: 1 });
+    return found > 0;
+  }
+
+  async rewriteBatch(rewrite: CustomFieldIdRewrite, limit: number): Promise<number> {
+    const from = toBinary(rewrite.from);
+    const holding = await this.tickets.find({ 'customFields.fieldId': from }, { projection: { _id: 1 }, limit });
+    if (holding.length === 0) return 0;
+    const ids = { $in: holding.map((t) => t._id) };
+    const to = toBinary(rewrite.to);
+    const entries = await this.tickets.updateMany({ _id: ids, 'customFields.fieldId': from }, { $set: { 'customFields.$.fieldId': to, 'customFields.$.key': rewrite.key } });
+    await this.tickets.updateMany({ _id: ids, 'pii.customFieldTexts.fieldId': from }, { $set: { 'pii.customFieldTexts.$.fieldId': to } });
+    return entries.matchedCount;
+  }
+}

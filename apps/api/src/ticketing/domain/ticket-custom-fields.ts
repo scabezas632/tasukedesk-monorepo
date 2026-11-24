@@ -115,6 +115,18 @@ function isAvailable(entry: CustomFieldFormEntry | undefined, editor: CustomFiel
   return editor !== CustomFieldEditor.CUSTOMER || entry.visibleToCustomer;
 }
 
+/**
+ * Where the ticket keeps the value of a field: by its id, else by its key without regard to letter case. A key is unique in a product's catalog, so a value of the
+ * same key under another id is the field's own one the ADR-0120 §5 unification already rewrote into the organization field while the form still offers the
+ * product's field: an edit replaces or clears it in place instead of leaving two values of one key.
+ */
+function indexOfFieldValue(values: readonly TicketCustomFieldValue[], entry: CustomFieldFormEntry): number {
+  const byId = values.findIndex((v) => v.fieldId === entry.fieldId);
+  if (byId !== -1) return byId;
+  const key = entry.key.toLowerCase();
+  return values.findIndex((v) => v.key.toLowerCase() === key);
+}
+
 /** A list value or label is copied, so the aggregate never shares an array. */
 const copyData = <T extends TicketCustomFieldData>(data: T): T => (Array.isArray(data) ? ([...(data as readonly string[])] as unknown as T) : data);
 
@@ -190,7 +202,7 @@ export function applyCustomFieldChanges(input: {
       errors.push({ key, reason: 'NOT_AVAILABLE' });
       continue;
     }
-    const at = next.findIndex((v) => v.fieldId === entry.fieldId);
+    const at = indexOfFieldValue(next, entry);
     if (isNoValue(changes[key])) {
       if (at === -1) continue;
       if (entry.rule === 'REQUIRED') {

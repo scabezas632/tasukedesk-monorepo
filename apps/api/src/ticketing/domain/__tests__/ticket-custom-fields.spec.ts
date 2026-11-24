@@ -149,6 +149,15 @@ describe('ticket custom field values (ADR-0118 §3, §6, §10)', () => {
       expect(expectOk(applyCustomFieldChanges({ form: form(entry(PROJECT, 'project')), current, changes: { project: null }, editor: CustomFieldEditor.AGENT }))).toEqual([{ fieldId: OLD, key: 'old', type: 'CHECKBOX', fill: 'MANUAL', value: true }]);
     });
 
+    // ADR-0120 §5 «Unificar»: while the task runs, a ticket it already rewrote holds the organization field's id (same key, any letter case) and the form still
+    // offers the product's field. The edit takes that value as the field's: it replaces or clears it, and never leaves two values of one key.
+    it('takes the value of the same key under another field id as the field value, replacing or clearing it', () => {
+      const rewritten: TicketCustomFieldValue[] = [{ fieldId: PLATFORM, key: 'Project', type: 'TEXT', fill: 'MANUAL', value: 'Las Condes' }];
+      const replaced = expectOk(applyCustomFieldChanges({ form: form(entry(PROJECT, 'project', { checked: { ok: true, value: 'Ñuñoa' } })), current: rewritten, changes: { project: 'Ñuñoa' }, editor: CustomFieldEditor.AGENT }));
+      expect(replaced).toEqual([{ fieldId: PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: 'Ñuñoa' }]);
+      expect(expectOk(applyCustomFieldChanges({ form: form(entry(PROJECT, 'project')), current: rewritten, changes: { project: null }, editor: CustomFieldEditor.AGENT }))).toEqual([]);
+    });
+
     it('does not require the REQUIRED fields it does not name, but never lets one be cleared', () => {
       const required = form(entry(PROJECT, 'project', { rule: 'REQUIRED' }), entry(VERSION, 'version', { rule: 'REQUIRED' }), entry(NOTES, 'notes', { checked: { ok: true, value: 'x' } }));
       expect(expectOk(applyCustomFieldChanges({ form: required, current, changes: { notes: 'x' }, editor: CustomFieldEditor.AGENT }))).toHaveLength(3);
