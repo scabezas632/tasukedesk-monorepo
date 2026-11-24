@@ -1,7 +1,9 @@
 # ADR-0120: Catálogo de campos de la organización
 
 - Estado: Aceptada (2026-11-23)
-- Implementación: Pendiente (fase 1 en curso)
+- Implementación: Parcial (fase 1 completa: catálogo de la organización, adopción por producto, lecturas compuestas,
+  rutas de la organización y del producto, páginas «Campos de la organización» y «Formulario». Faltan la promoción
+  (fase 2), la bandeja entre productos (fase 3) y la unificación (fase 4))
 - Decidida por: el dueño del producto, el 2026-11-23, con las respuestas de «Preguntas resueltas».
 - Fecha: 2026-11-23
 - Modifica: [ADR-0118](0118-campos-personalizados-del-ticket.md) (§2: un campo del catálogo del producto puede
@@ -301,3 +303,33 @@ Respondidas por el dueño del producto el 2026-11-23:
 4. **Adopción en varios productos a la vez**: el campo entra oculto (`defaultRule` `HIDDEN`) hasta que cada producto lo
    configure.
 5. **Tope del catálogo de la organización**: 30 campos activos, como constante de la plataforma.
+
+## Notas de implementación
+
+Fase 1 (2026-11-23). Las rutas están en [04](../04-casos-de-uso.md) y los permisos en [18](../18-roles-y-permisos.md).
+
+- §7: archivar en la organización archiva, en la misma unidad de trabajo, la entrada de cada producto que adoptó el
+  campo y descarta sus reglas por tema. Se rechaza con 409 `ORGANIZATION_CUSTOM_FIELD_IN_USE` y los `productIds` mientras
+  el campo decide sobre un campo activo en algún producto; dentro del archivo, el producto rechaza con
+  `CUSTOM_FIELD_CONTROLS_OTHERS` y todo vuelve atrás. Quitar en la organización una opción que compara una condición de
+  un producto se rechaza igual.
+- §7: si una entrada adoptada queda archivada en la organización mientras todavía decide sobre un campo activo del
+  producto, sigue activa en el catálogo guardado del producto (las lecturas la muestran archivada) y se archiva en la
+  primera escritura del producto después de que nada dependa de ella. Rechazar en ese momento bloquearía todas las
+  escrituras del producto, también la que quita la condición; archivar o limpiar los campos que dependen de ella
+  cambiaría datos sin avisar.
+- §6, §12: leer el catálogo de la organización (`GET /v1/organization/custom-fields`) puede el administrador de la
+  organización y el `PRODUCT_ADMIN` de algún producto, que lo necesita para adoptar. Solo el administrador de la
+  organización recibe `adoptedBy` (los productos que usan cada campo); para el `PRODUCT_ADMIN` el miembro no viene, no
+  está vacío, y no se lee ningún otro catálogo de producto (mínimo privilegio de ADR-0017): qué otros productos usan un
+  campo es configuración de la organización.
+- §2: la adopción en varios productos a la vez corre una unidad de trabajo por producto y responde el resultado de cada
+  uno, en el orden pedido: `ADOPTED`, `ALREADY_ADOPTED` (un producto que ya lo usa queda igual, sin escritura) o el código
+  que daría una adopción sola. Un campo `CONTEXT` entra con `OPTIONAL` en vez de `HIDDEN`, porque un campo de contexto
+  no tiene regla por tema (ADR-0118).
+- §2: adoptar en un producto toma la `defaultRule` pedida, `OPTIONAL` si no viene. Adoptar uno que el producto dejó de
+  usar restaura su entrada; restaurar la entrada con la ruta del campo propio se rechaza.
+- §1: los repositorios del catálogo de la organización lanzan un error de aislamiento si se guarda un catálogo cuyo id no
+  es la organización actual, también al crearlo (ADR-0030).
+- §9: el diálogo de alta y edición de un campo, también en la página «Campos de la organización», repite el aviso
+  de la regla de oro 7: ningún campo es lugar para el correo, el teléfono ni el documento de identidad del cliente.
