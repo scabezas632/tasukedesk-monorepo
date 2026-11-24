@@ -1,3 +1,7 @@
+import type { DomainContext } from '../../../shared/kernel/domain-context.js';
+import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import type { Result } from '../../../shared/kernel/result.js';
+
 /** One field id rewritten into another (ADR-0120 §5 «Unificar»): the field of the product (`from`) becomes the organization field (`to`, whose key is `key`). */
 export interface CustomFieldIdRewrite {
   readonly from: string;
@@ -28,8 +32,9 @@ export interface CustomFieldUnificationTickets {
 
 /**
  * ADR-0120 §5 «Unificar», implemented by the automations context over its own rules: the `CUSTOM_FIELD` conditions of the rules of one product that name `from`
- * name `to` instead (operator and value kept). Joins the unit of work it is called in; idempotent. Answers how many rules changed.
+ * name `to` instead (operator and value kept), each changed rule recording its update with `ctx`. Joins the unit of work it is called in; idempotent. Answers how
+ * many rules changed, or `Err(ConcurrencyError)` when an admin changed one meanwhile (the caller's unit of work rolls back and runs again).
  */
 export interface CustomFieldUnificationAutomations {
-  rewriteConditions(productId: string, rewrite: CustomFieldIdRewrite): Promise<number>;
+  rewriteConditions(productId: string, rewrite: CustomFieldIdRewrite, ctx: DomainContext): Promise<Result<number, ConcurrencyError>>;
 }
