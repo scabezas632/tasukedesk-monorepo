@@ -31,6 +31,8 @@ export const productsCustomFieldEventSchemas = {
   'products.organization-custom-field-changed': organizationField,
   'products.organization-custom-field-archived': organizationField,
   'products.organization-custom-field-restored': organizationField,
+  /** ADR-0120 §5: a product's own field became the organization's, with the same field id; `productId` is the product it came from. */
+  'products.organization-custom-field-promoted': z.strictObject({ fieldId: id, key, productId: id }),
   /** ADR-0118 §4: a topic fixes the rule of a field; `from` is the rule it fixed before (`null`: it inherited). */
   'products.topic-field-rule-set': z.strictObject({ productId: id, topicId: id, fieldId: id, from: rule.nullable(), to: rule }),
   /** «Volver a heredar»: the topic stops fixing the rule of the field. */

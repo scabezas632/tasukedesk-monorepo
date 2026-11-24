@@ -70,6 +70,20 @@ describe('MongoOrganizationCustomFieldCatalogRepository', () => {
     expect(JSON.stringify(rows)).not.toMatch(/Secret/);
   });
 
+  it('writes a promotion with the field id, key and product only (ADR-0120 §5)', async () => {
+    await reset();
+    const catalog = expectOk(OrganizationCustomFieldCatalog.open(TEST_TENANT_ID));
+    const fieldId = '00000000-0000-7000-8000-0000000000f7';
+    const productId = '00000000-0000-7000-8000-0000000000aa';
+    const definition = { id: fieldId, key: 'plan', label: 'Secret plan label', help: null, type: 'SELECT', fill: 'MANUAL', source: 'STATIC', trust: null, options: [{ value: 'basic', label: 'Secret option' }], archived: false } as const;
+    expectOk(catalog.promoteField({ ...definition, options: [...definition.options] }, productId, ctx));
+    expectOk(await repository.save(catalog));
+    const rows = await outbox.find().lean();
+    expect(rows.map((r) => [r.type, r.payload])).toEqual([['products.organization-custom-field-promoted', { fieldId, key: 'plan', productId }]]);
+    expect(JSON.stringify(rows)).not.toMatch(/Secret/);
+    expect((await repository.findByTenant(TEST_TENANT_ID)).unwrap().field(fieldId)).toMatchObject({ id: fieldId, key: 'plan', label: 'Secret plan label' });
+  });
+
   it('stores the tenant id as _id and the field ids as BSON UUIDs in one document per organization, with no index besides _id', async () => {
     await reset();
     expectOk(await repository.save(aCatalog()));

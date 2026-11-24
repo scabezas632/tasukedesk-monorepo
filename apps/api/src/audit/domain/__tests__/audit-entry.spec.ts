@@ -169,6 +169,10 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
       },
     );
 
+    it('keeps the field id, key and product of a promotion', () => {
+      expect(factsOf({ ...payload, productId: 'p-1' }, 'products.organization-custom-field-promoted')).toEqual({ fieldId: FIELD, key: 'plan', productId: 'p-1' });
+    });
+
     it('keeps the key of an adoption by a product', () => {
       expect(factsOf({ productId: 'p-1', ...payload }, 'products.custom-field-adopted')).toEqual({ productId: 'p-1', fieldId: FIELD, key: 'plan' });
     });
