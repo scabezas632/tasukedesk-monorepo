@@ -80,6 +80,13 @@ export const adoptOrganizationCustomFieldInProductsRequestSchema = z
 export type AdoptOrganizationCustomFieldInProductsRequest = z.infer<typeof adoptOrganizationCustomFieldInProductsRequestSchema>;
 
 /**
+ * `POST /v1/organization/custom-fields/promotions` (ADR-0120 §5): the field of a product that becomes the organization's, with the same id (201 answers it). The ids are
+ * the caller's text, bounded: an unknown one is a 404. STRICT.
+ */
+export const promoteCustomFieldToOrganizationRequestSchema = z.strictObject({ productId: productRef, fieldId: productRef }).meta({ id: 'PromoteCustomFieldToOrganizationRequest' });
+export type PromoteCustomFieldToOrganizationRequest = z.infer<typeof promoteCustomFieldToOrganizationRequestSchema>;
+
+/**
  * What a bulk adoption did in each product, in the order given: `ADOPTED`, `ALREADY_ADOPTED`, or the code of the problem a single adoption would have answered
  * (`PRODUCT_NOT_FOUND`, `CUSTOM_FIELD_KEY_TAKEN`, `CUSTOM_FIELD_LIMIT_REACHED`, ...).
  */

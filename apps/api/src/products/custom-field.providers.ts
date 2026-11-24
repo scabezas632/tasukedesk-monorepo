@@ -12,6 +12,7 @@ import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { AddCustomField, ArchiveCustomField, ChangeCustomField, ReorderCustomFields, RestoreCustomField } from './application/custom-field-administration.js';
 import { AdoptOrganizationCustomField, AdoptOrganizationCustomFieldInProducts, StopUsingOrganizationCustomField } from './application/custom-field-adoption.js';
+import { PromoteCustomFieldToOrganization } from './application/organization-custom-field-promotion.js';
 import { GetCustomerForm, GetCustomFieldCatalog } from './application/custom-field-reads.js';
 import {
   AddOrganizationCustomField,
@@ -118,6 +119,19 @@ export const CUSTOM_FIELD_PROVIDERS: readonly Provider[] = [
     inject: [PRODUCT_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY, ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, OrganizationCustomFieldPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
   },
   {
+    provide: PromoteCustomFieldToOrganization,
+    useFactory: (
+      organizations: OrganizationCustomFieldCatalogRepository,
+      products: ProductRepository,
+      catalogs: CustomFieldCatalogRepository,
+      trees: TopicTreeRepository,
+      policy: OrganizationCustomFieldPolicy,
+      uow: Config['uow'],
+      contexts: Config['contexts'],
+    ) => new PromoteCustomFieldToOrganization(organizations, products, catalogs, trees, policy, uow, contexts),
+    inject: [ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, PRODUCT_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, OrganizationCustomFieldPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  },
+  {
     provide: GetCustomFieldCatalog,
     useFactory: (products: ProductRepository, catalogs: CustomFieldCatalogRepository, trees: TopicTreeRepository, policy: ProductMemberReadPolicy, organizations: OrganizationCustomFieldCatalogRepository) =>
       new GetCustomFieldCatalog(products, catalogs, trees, policy, organizations),
@@ -133,7 +147,7 @@ export const CUSTOM_FIELD_PROVIDERS: readonly Provider[] = [
 
 export const CUSTOM_FIELD_EXPORTS = [
   AddCustomField, ChangeCustomField, ReorderCustomFields, ArchiveCustomField, RestoreCustomField, SetTopicFieldRule, ClearTopicFieldRule, GetCustomFieldCatalog, GetCustomerForm,
-  AdoptOrganizationCustomField, StopUsingOrganizationCustomField, AdoptOrganizationCustomFieldInProducts,
+  AdoptOrganizationCustomField, StopUsingOrganizationCustomField, AdoptOrganizationCustomFieldInProducts, PromoteCustomFieldToOrganization,
   GetOrganizationCustomFieldCatalog, AddOrganizationCustomField, ChangeOrganizationCustomField, ArchiveOrganizationCustomField, RestoreOrganizationCustomField,
   CUSTOM_FIELD_CATALOG_REPOSITORY, CUSTOM_FIELD_CATALOG_MODEL, ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, ORGANIZATION_CUSTOM_FIELD_CATALOG_MODEL,
 ];

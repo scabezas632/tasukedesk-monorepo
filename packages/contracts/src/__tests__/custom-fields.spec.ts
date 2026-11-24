@@ -3,6 +3,7 @@ import {
   addCustomFieldRequestSchema,
   addOrganizationCustomFieldRequestSchema,
   adoptOrganizationCustomFieldInProductsRequestSchema,
+  promoteCustomFieldToOrganizationRequestSchema,
   changeOrganizationCustomFieldRequestSchema,
   customFieldSchema,
   customFieldSourceSchema,
@@ -131,5 +132,12 @@ describe('organization custom fields (ADR-0120 §1, §2, §11)', () => {
     expect(changeOrganizationCustomFieldRequestSchema.safeParse({ label: 'Plan', help: null, options: [], key: 'other' }).success).toBe(false);
     expect(adoptOrganizationCustomFieldInProductsRequestSchema.safeParse({ productIds: [] }).success).toBe(false);
     expect(adoptOrganizationCustomFieldInProductsRequestSchema.safeParse({ productIds: Array.from({ length: 51 }, () => FIELD) }).success).toBe(false);
+  });
+
+  it('takes a promotion as a product and a field, nothing else', () => {
+    expect(promoteCustomFieldToOrganizationRequestSchema.safeParse({ productId: FIELD, fieldId: FIELD }).success).toBe(true);
+    expect(promoteCustomFieldToOrganizationRequestSchema.safeParse({ productId: FIELD }).success).toBe(false);
+    expect(promoteCustomFieldToOrganizationRequestSchema.safeParse({ productId: FIELD, fieldId: FIELD, label: 'Plan' }).success).toBe(false);
+    expect(promoteCustomFieldToOrganizationRequestSchema.safeParse({ productId: '', fieldId: FIELD }).success).toBe(false);
   });
 });

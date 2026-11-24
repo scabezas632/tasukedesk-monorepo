@@ -724,6 +724,7 @@ export {
   MAX_BULK_ADOPTION_PRODUCTS,
   organizationCustomFieldCatalogSchema,
   organizationCustomFieldSchema,
+  promoteCustomFieldToOrganizationRequestSchema,
 } from './organization-custom-fields.js';
 export type {
   AddOrganizationCustomFieldRequest,
@@ -733,4 +734,5 @@ export type {
   ChangeOrganizationCustomFieldRequest,
   OrganizationCustomField,
   OrganizationCustomFieldCatalog,
+  PromoteCustomFieldToOrganizationRequest,
 } from './organization-custom-fields.js';

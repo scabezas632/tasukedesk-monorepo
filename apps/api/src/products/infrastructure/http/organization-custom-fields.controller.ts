@@ -6,6 +6,7 @@ import {
   changeOrganizationCustomFieldRequestSchema,
   customFieldCreatedSchema,
   organizationCustomFieldCatalogSchema,
+  promoteCustomFieldToOrganizationRequestSchema,
 } from '@tasuke/contracts';
 import type {
   AddOrganizationCustomFieldRequest,
@@ -14,6 +15,7 @@ import type {
   ChangeOrganizationCustomFieldRequest,
   CustomFieldCreated,
   OrganizationCustomFieldCatalog,
+  PromoteCustomFieldToOrganizationRequest,
 } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
@@ -30,6 +32,7 @@ import {
   GetOrganizationCustomFieldCatalog,
   RestoreOrganizationCustomField,
 } from '../../application/organization-custom-field-administration.js';
+import { PromoteCustomFieldToOrganization } from '../../application/organization-custom-field-promotion.js';
 
 /** An id in a path: any text up to a bound; what is not a field of the organization is a 404, never repeated. */
 const fieldPath = z.object({ fieldId: z.string().min(1).max(100) });
@@ -49,6 +52,7 @@ export class OrganizationCustomFieldsController {
     private readonly archiveField: ArchiveOrganizationCustomField,
     private readonly restoreField: RestoreOrganizationCustomField,
     private readonly adoptInProducts: AdoptOrganizationCustomFieldInProducts,
+    private readonly promoteField: PromoteCustomFieldToOrganization,
   ) {}
 
   /** Every field of the organization, archived ones included. The tenant admin (each field with the products using it, §12), or a PRODUCT_ADMIN of some product (who adopts from it, without them); 403 to anybody else. */
@@ -75,6 +79,21 @@ export class OrganizationCustomFieldsController {
   @ApiProblems(401, 403, 409, 422, 500)
   async add(@Body({ schema: addOrganizationCustomFieldRequestSchema }) body: AddOrganizationCustomFieldRequest, @CurrentActor() actor: AgentActorRef): Promise<CustomFieldCreated> {
     const { fieldId } = orProblem(await this.addField.execute({ actor, field: body }));
+    return { id: fieldId };
+  }
+
+  /**
+   * §5 «Promover»: the field of a product becomes the organization's with the SAME id (answered), its entry in the product adopted; no ticket changes. A static path
+   * (`promotions`) with the product and field in the body, because the field is the product's, not yet one of this collection. 404 `PRODUCT_NOT_FOUND` or
+   * `CUSTOM_FIELD_NOT_FOUND`; 409 `CUSTOM_FIELD_ARCHIVED` or `CUSTOM_FIELD_SHARED_WITH_ORGANIZATION` (already adopted); 422 `ORGANIZATION_CUSTOM_FIELD_KEY_TAKEN` or
+   * `ORGANIZATION_CUSTOM_FIELD_LIMIT_REACHED`.
+   */
+  @Post('promotions')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(customFieldCreatedSchema, { status: 201, description: 'The field belongs to the organization, with the same id' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async promote(@Body({ schema: promoteCustomFieldToOrganizationRequestSchema }) body: PromoteCustomFieldToOrganizationRequest, @CurrentActor() actor: AgentActorRef): Promise<CustomFieldCreated> {
+    const { fieldId } = orProblem(await this.promoteField.execute({ actor, productId: body.productId, fieldId: body.fieldId }));
     return { id: fieldId };
   }
 

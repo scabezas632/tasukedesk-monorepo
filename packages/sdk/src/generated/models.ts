@@ -5640,6 +5640,19 @@ export interface ProductWidgetAppearance {
   resolved: ResolvedWidgetAppearance;
 }
 
+export interface PromoteCustomFieldToOrganizationRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  fieldId: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  productId: string;
+}
+
 export interface ProvideEscalationInformationRequest {
   /**
      * @minLength 1
