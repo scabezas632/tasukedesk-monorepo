@@ -34,12 +34,12 @@ describe('organization custom fields through the app: /v1/organization/custom-fi
     expect(w.problem(await w.as(w.http.put(`${base}/not-an-id`), world.owner).send({ label: 'X', help: null, options: [] }).expect(404))).toMatchObject({ code: 'ORGANIZATION_CUSTOM_FIELD_NOT_FOUND' });
 
     await w.dispatcher.drain();
-    const outbox = await w.connection.collection('outbox').find({ type: { $regex: '^products\\.organization-custom-field' } }).toArray();
-    expect(outbox.map((e) => e['type'])).toEqual(['added', 'changed', 'archived', 'restored'].map((what) => `products.organization-custom-field-${what}`));
-    expect(outbox.map((e) => e['payload'])).toEqual(outbox.map(() => ({ fieldId, key: 'plan' })));
+    const outbox = await w.connection.collection<{ type: string; payload: unknown }>('outbox').find({ type: { $regex: '^products\\.organization-custom-field' } }).toArray();
+    expect(outbox.map((e) => e.type)).toEqual(['added', 'changed', 'archived', 'restored'].map((what) => `products.organization-custom-field-${what}`));
+    expect(outbox.map((e) => e.payload)).toEqual(outbox.map(() => ({ fieldId, key: 'plan' })));
     expect(JSON.stringify(outbox)).not.toContain(SECRET_LABEL);
-    const audit = await w.connection.collection('audit_entries').find({ eventType: { $regex: '^products\\.organization-custom-field' } }).toArray();
-    expect(audit.map((e) => e['facts'])).toEqual(outbox.map(() => ({ fieldId, key: 'plan' })));
+    const audit = await w.connection.collection<{ eventType: string; facts: unknown }>('audit_entries').find({ eventType: { $regex: '^products\\.organization-custom-field' } }).toArray();
+    expect(audit.map((e) => e.facts)).toEqual(outbox.map(() => ({ fieldId, key: 'plan' })));
   });
 
   it('refuses every write to anybody but the tenant admin, and lets a PRODUCT_ADMIN read it to adopt', async () => {

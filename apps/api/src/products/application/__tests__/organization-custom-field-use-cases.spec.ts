@@ -83,10 +83,10 @@ describe('organization custom field use cases (ADR-0120 §1, §6, §7)', () => {
   });
 
   describe('who keeps and who reads the catalog (§6)', () => {
-    it.each([
+    it.each<[string, ActorRef]>([
       ['a PRODUCT_ADMIN', agent(false, [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }])],
       ['a supervisor', agent(false, [{ productId: PRODUCT, role: 'SUPERVISOR' }])],
-      ['a contact', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: '00000000-0000-7000-8000-00000000c001', companyScope: false, productId: PRODUCT } as ActorRef],
+      ['a contact', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: '00000000-0000-7000-8000-00000000c001', companyScope: false, productId: PRODUCT }],
     ])('refuses every write to %s, writing nothing', async (_, actor) => {
       expectErr(await add.execute({ actor, field: PLAN }), ProductAdministrationNotAllowedError);
       expectErr(await archive.execute({ actor, fieldId: PRODUCT }), ProductAdministrationNotAllowedError);
