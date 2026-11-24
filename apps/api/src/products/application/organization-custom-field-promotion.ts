@@ -39,7 +39,8 @@ export type PromoteCustomFieldToOrganizationError =
 
 /**
  * ADR-0120 §5 «Promover», §6: the tenant admin turns an active field of a product into a field of the organization with the SAME id, so no ticket, topic rule,
- * condition or automation is touched. Both catalogs change in ONE unit of work under their versions (a conflict on either is retried, then answered 409), and nothing
+ * condition or automation is touched. Both catalogs change in ONE unit of work under their versions; `retryOnTreeConflict`, the retry of every catalog write of the
+ * products context, retries a `ConcurrencyError` of either save (the attempt rolls back as a whole, the organization's write included) and answers the last one 409. Nothing
  * is written when either refuses: the product's field archived or already adopted, or the organization holding its key (active or archived) or at its limit. The
  * other products do not use it until they adopt it (§2).
  */

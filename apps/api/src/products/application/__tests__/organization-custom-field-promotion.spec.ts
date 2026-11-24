@@ -10,6 +10,8 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err } from '../../../shared/kernel/result.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { CustomFieldCatalog } from '../../domain/custom-field-catalog.js';
 import { CustomFieldArchivedError, CustomFieldNotFoundError, CustomFieldSharedWithOrganizationError } from '../../domain/custom-field.errors.js';
@@ -20,6 +22,7 @@ import { Product } from '../../domain/product.js';
 import { TopicTree } from '../../domain/topic-tree.js';
 import { OrganizationCustomFieldPolicy } from '../organization-custom-field-administration.js';
 import { PromoteCustomFieldToOrganization } from '../organization-custom-field-promotion.js';
+import { TOPIC_TREE_ATTEMPTS } from '../retry-on-tree-conflict.js';
 
 const AGENT_ID = '00000000-0000-7000-8000-00000000ad03';
 const agent = (tenantAdmin: boolean, memberships: { productId: string; role: 'PRODUCT_ADMIN' | 'AGENT' }[] = []): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: AGENT_ID, tenantAdmin, memberships, teamIds: [] });
@@ -127,5 +130,30 @@ describe('promoting a product custom field to the organization (ADR-0120 §5, §
     nothingWritten();
     expect((await stored()).version).toBe(1);
     expect((await stored()).field(plan)?.scope).toBeUndefined();
+  });
+
+  it('retries a conflict on the organization catalog with another admin and answers it after the last attempt, writing nothing then', async () => {
+    const save = organizations.save.bind(organizations);
+    let attempts = 0;
+    let failures = TOPIC_TREE_ATTEMPTS - 1;
+    organizations.save = (catalog) => {
+      attempts += 1;
+      return failures-- > 0 ? Promise.resolve(Err(new ConcurrencyError('OrganizationCustomFieldCatalog', TEST_TENANT_ID))) : save(catalog);
+    };
+    expect(expectOk(await promote.execute({ actor: tenantAdmin, productId, fieldId: plan }))).toEqual({ fieldId: plan });
+    expect(attempts).toBe(TOPIC_TREE_ATTEMPTS);
+    expect((await organizationFields()).map((f) => f.id)).toEqual([plan]);
+    expect((await stored()).field(plan, await organizationFields())?.scope).toBe('ORGANIZATION');
+
+    attempts = 0;
+    organizations.save = () => {
+      attempts += 1;
+      return Promise.resolve(Err(new ConcurrencyError('OrganizationCustomFieldCatalog', TEST_TENANT_ID)));
+    };
+    organizations.outbox.length = 0;
+    expectErr(await promote.execute({ actor: tenantAdmin, productId, fieldId: contract }), ConcurrencyError);
+    expect(attempts).toBe(TOPIC_TREE_ATTEMPTS);
+    nothingWritten();
+    expect((await stored()).field(contract)?.scope).toBeUndefined();
   });
 });
