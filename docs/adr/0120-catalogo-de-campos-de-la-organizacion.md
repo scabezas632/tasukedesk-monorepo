@@ -1,9 +1,9 @@
 # ADR-0120: Catálogo de campos de la organización
 
 - Estado: Aceptada (2026-11-23)
-- Implementación: Parcial (fase 1 completa: catálogo de la organización, adopción por producto, lecturas compuestas,
-  rutas de la organización y del producto, páginas «Campos de la organización» y «Formulario». Faltan la promoción
-  (fase 2), la bandeja entre productos (fase 3) y la unificación (fase 4))
+- Implementación: Parcial (fases 1 y 2 completas: catálogo de la organización, adopción por producto, lecturas
+  compuestas, rutas de la organización y del producto, promoción de un campo de producto con el mismo id, páginas
+  «Campos de la organización» y «Formulario». Faltan la bandeja entre productos (fase 3) y la unificación (fase 4))
 - Decidida por: el dueño del producto, el 2026-11-23, con las respuestas de «Preguntas resueltas».
 - Fecha: 2026-11-23
 - Modifica: [ADR-0118](0118-campos-personalizados-del-ticket.md) (§2: un campo del catálogo del producto puede
@@ -333,3 +333,21 @@ Fase 1 (2026-11-23). Las rutas están en [04](../04-casos-de-uso.md) y los permi
   es la organización actual, también al crearlo (ADR-0030).
 - §9: el diálogo de alta y edición de un campo, también en la página «Campos de la organización», repite el aviso
   de la regla de oro 7: ningún campo es lugar para el correo, el teléfono ni el documento de identidad del cliente.
+
+Fase 2 (2026-11-24), promoción (§5, primera parte):
+
+- §5: `POST /v1/organization/custom-fields/promotions` con `{ productId, fieldId }` en el cuerpo y no una ruta bajo
+  `:fieldId`, porque el campo todavía es del producto y no de esa colección. Responde 201 con el mismo id.
+- §5: la entrada del producto conserva su lugar y toda su parte (regla, reglas por tema, condición, visibilidad,
+  integraciones) y deja de guardar nombre, ayuda y opciones, que pasan a leerse de la organización. El campo de un
+  producto que decide sobre otro, o cuya condición depende de otro campo propio, también se puede promover: las
+  condiciones apuntan al mismo id.
+- §5: se rechaza con los errores que ya existían, sin códigos nuevos: `CUSTOM_FIELD_ARCHIVED` (archivado),
+  `CUSTOM_FIELD_SHARED_WITH_ORGANIZATION` (ya es de la organización), `ORGANIZATION_CUSTOM_FIELD_KEY_TAKEN` y
+  `ORGANIZATION_CUSTOM_FIELD_LIMIT_REACHED`. Un producto que ya tiene la `key`, aunque archivada, no puede adoptar el
+  campo promovido desde otro producto hasta la unificación (fase 4).
+- §6: solo el catálogo de la organización registra el evento `products.organization-custom-field-promoted`
+  (`fieldId`, `key`, `productId`); el del producto cambia sin evento propio, en la misma unidad de trabajo.
+- §12: en «Formulario», «Pasar a la organización» aparece solo para el administrador de la organización, en un campo
+  propio y activo (también en «Contexto»). El diálogo dice qué pasa y cuándo no se puede, y no deja enviarlo si la
+  organización ya tiene la clave o su máximo de campos activos.
