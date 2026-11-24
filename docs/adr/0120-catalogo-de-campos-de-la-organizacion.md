@@ -1,11 +1,11 @@
 # ADR-0120: Catálogo de campos de la organización
 
 - Estado: Aceptada (2026-11-23)
-- Implementación: Parcial (fases 1 y 2 completas: catálogo de la organización, adopción por producto, lecturas
+- Implementación: Parcial (fases 1 a 3 completas: catálogo de la organización, adopción por producto, lecturas
   compuestas, rutas de la organización y del producto, promoción de un campo de producto con el mismo id, páginas
-  «Campos de la organización» y «Formulario». Fase 3 en la API: filtro y columna de la bandeja sin producto para los
-  campos de la organización. Faltan la fase 3 en el panel, que hoy no tiene una bandeja sin producto, y la unificación
-  (fase 4))
+  «Campos de la organización» y «Formulario», y filtro y columna de la bandeja sin producto para los campos de la
+  organización en la API. Falta la unificación (fase 4). Una bandeja de todos los productos en el panel queda para un
+  ADR propio, por decisión del dueño del producto del 2026-11-24)
 - Decidida por: el dueño del producto, el 2026-11-23, con las respuestas de «Preguntas resueltas».
 - Fecha: 2026-11-23
 - Modifica: [ADR-0118](0118-campos-personalizados-del-ticket.md) (§2: un campo del catálogo del producto puede
@@ -365,5 +365,7 @@ Fase 3 (2026-11-24), bandeja entre productos (§8), en la API:
   exigía producto: los valores, con la etiqueta de la opción como instantánea, salen del ticket.
 - §8: la consulta no cambia: cada cláusula es un `$elemMatch` por `fieldId` y valor que responden el índice del alcance o
   el índice multivalor de ADR-0118; no hace falta un índice ni una migración nuevos.
-- §12: el panel todavía no ofrece los campos de la organización sin producto, porque la bandeja del panel siempre trabaja
-  dentro de un producto. Con un producto elegido, los campos adoptados ya aparecen en el filtro y en las columnas.
+- §12: el panel no ofrece los campos de la organización sin producto, porque la bandeja del panel siempre trabaja
+  dentro de un producto. Con un producto elegido, los campos adoptados ya aparecen en el filtro y en las columnas. El
+  dueño del producto decidió el 2026-11-24 cerrar la fase 3 con la API (SDK, API pública y el futuro ADR de informes) y
+  dejar una bandeja de todos los productos para un ADR propio, porque cambia la navegación del panel.
