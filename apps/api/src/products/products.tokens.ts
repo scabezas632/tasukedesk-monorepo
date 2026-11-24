@@ -26,6 +26,9 @@ export const CUSTOM_FIELD_CATALOG_REPOSITORY = Symbol('CustomFieldCatalogReposit
 export const ORGANIZATION_CUSTOM_FIELD_CATALOG_MODEL = Symbol('OrganizationCustomFieldCatalogModel');
 /** `OrganizationCustomFieldCatalogRepository` (ADR-0120 §1): the custom field definitions an organization's products share. */
 export const ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY = Symbol('OrganizationCustomFieldCatalogRepository');
+/** ADR-0120 §5 «Unificar»: the unifications of a product's field into an organization field. */
+export const CUSTOM_FIELD_UNIFICATION_MODEL = Symbol('CustomFieldUnificationModel');
+export const CUSTOM_FIELD_UNIFICATION_REPOSITORY = Symbol('CustomFieldUnificationRepository');
 export const TAG_CATALOG_MODEL = Symbol('TagCatalogModel');
 export const TAG_CATALOG_REPOSITORY = Symbol('TagCatalogRepository');
 export const COMPANY_TAG_ASSIGNMENT_MODEL = Symbol('CompanyTagAssignmentModel');

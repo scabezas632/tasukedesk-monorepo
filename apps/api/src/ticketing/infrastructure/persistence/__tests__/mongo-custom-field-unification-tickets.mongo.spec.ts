@@ -163,6 +163,14 @@ describe('MongoCustomFieldUnificationTickets (ADR-0120 §5 «Unificar»)', () =>
     expect(await store.holdsValueOutside(OTHER, 'MULTI_SELECT', ['a'])).toBe(true);
   });
 
+  it('finds the tickets of a field through the multikey index of the inbox filter, never by scanning the collection (no new index)', async () => {
+    for (let i = 0; i < 30; i += 1) await aTicketWith(i % 3 === 0 ? [plan('pro')] : [other]);
+    const filter = { tenantId: toBinary(TEST_TENANT_ID), 'customFields.fieldId': toBinary(LOCAL_PLAN) };
+    const explained = JSON.stringify(await tickets.collection.find(filter as never, { projection: { _id: 1 } }).explain('queryPlanner'));
+    expect(explained).toContain('ticket_custom_field_values');
+    expect(explained).not.toContain('COLLSCAN');
+  });
+
   it('counts and rewrites the tickets of the tenant of the work in progress only (ADR-0030)', async () => {
     const id = await aTicketWith([plan('pro')]);
     expect(await inTenant(OTHER_TENANT_ID, () => store.countHolding(LOCAL_PLAN))).toBe(0);

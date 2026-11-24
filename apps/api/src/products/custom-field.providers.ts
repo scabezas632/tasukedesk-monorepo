@@ -34,12 +34,17 @@ import type { TopicTreeRepository } from './domain/topic-tree.repository.js';
 import { CustomFieldCatalogSchema } from './infrastructure/persistence/custom-field-catalog.schema.js';
 import type { CustomFieldCatalogDoc } from './infrastructure/persistence/custom-field-catalog.schema.js';
 import { MongoCustomFieldCatalogRepository } from './infrastructure/persistence/mongo-custom-field-catalog.repository.js';
+import { CustomFieldUnificationSchema } from './infrastructure/persistence/custom-field-unification.schema.js';
+import type { CustomFieldUnificationDoc } from './infrastructure/persistence/custom-field-unification.schema.js';
+import { MongoCustomFieldUnificationRepository } from './infrastructure/persistence/mongo-custom-field-unification.repository.js';
 import { MongoOrganizationCustomFieldCatalogRepository } from './infrastructure/persistence/mongo-organization-custom-field-catalog.repository.js';
 import { OrganizationCustomFieldCatalogSchema } from './infrastructure/persistence/organization-custom-field-catalog.schema.js';
 import type { OrganizationCustomFieldCatalogDoc } from './infrastructure/persistence/organization-custom-field-catalog.schema.js';
 import {
   CUSTOM_FIELD_CATALOG_MODEL,
   CUSTOM_FIELD_CATALOG_REPOSITORY,
+  CUSTOM_FIELD_UNIFICATION_MODEL,
+  CUSTOM_FIELD_UNIFICATION_REPOSITORY,
   ORGANIZATION_CUSTOM_FIELD_CATALOG_MODEL,
   ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY,
   PRODUCT_GROUP_REPOSITORY,
@@ -70,6 +75,13 @@ export const CUSTOM_FIELD_PROVIDERS: readonly Provider[] = [
     useFactory: (model: Model<OrganizationCustomFieldCatalogDoc>, writer: AggregateWriter, tenants: TenantContext) =>
       new MongoOrganizationCustomFieldCatalogRepository(new TenantScopedCollection(model, tenants), writer),
     inject: [ORGANIZATION_CUSTOM_FIELD_CATALOG_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+  },
+  // ADR-0120 §5 «Unificar»: one document per unification asked.
+  { provide: CUSTOM_FIELD_UNIFICATION_MODEL, useFactory: (models: TenantModels) => models.model<CustomFieldUnificationDoc>('CustomFieldUnification', CustomFieldUnificationSchema), inject: [TENANT_MODELS] },
+  {
+    provide: CUSTOM_FIELD_UNIFICATION_REPOSITORY,
+    useFactory: (model: Model<CustomFieldUnificationDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoCustomFieldUnificationRepository(new TenantScopedCollection(model, tenants), writer),
+    inject: [CUSTOM_FIELD_UNIFICATION_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
   },
   // Every write on a product catalog reads the organization's definitions (ADR-0120 §2-§3) and drops the topic rules of a field it archives (ADR-0118 §4).
   ...[AddCustomField, ChangeCustomField, ReorderCustomFields, RestoreCustomField, ArchiveCustomField, AdoptOrganizationCustomField, StopUsingOrganizationCustomField, SetTopicFieldRule, ClearTopicFieldRule].map((useCase) => ({
@@ -150,4 +162,5 @@ export const CUSTOM_FIELD_EXPORTS = [
   AdoptOrganizationCustomField, StopUsingOrganizationCustomField, AdoptOrganizationCustomFieldInProducts, PromoteCustomFieldToOrganization,
   GetOrganizationCustomFieldCatalog, AddOrganizationCustomField, ChangeOrganizationCustomField, ArchiveOrganizationCustomField, RestoreOrganizationCustomField,
   CUSTOM_FIELD_CATALOG_REPOSITORY, CUSTOM_FIELD_CATALOG_MODEL, ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, ORGANIZATION_CUSTOM_FIELD_CATALOG_MODEL,
+  CUSTOM_FIELD_UNIFICATION_REPOSITORY, CUSTOM_FIELD_UNIFICATION_MODEL,
 ];
