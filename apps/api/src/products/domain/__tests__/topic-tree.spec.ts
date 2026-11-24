@@ -480,6 +480,24 @@ describe('TopicTree (ADR-0042: the topics of a product as one tree of up to thre
       expect(tree.peekEvents()).toEqual([]);
     });
 
+    it('moves the rules of a field to another field on every topic, archived ones included, recording nothing (ADR-0120 §5)', () => {
+      const { tree, mobile, login, web } = aChain();
+      expectOk(tree.setFieldRule(mobile, FIELD, 'REQUIRED', ctx()));
+      expectOk(tree.setFieldRule(login, FIELD, 'HIDDEN', ctx()));
+      expectOk(tree.setFieldRule(login, OTHER, 'OPTIONAL', ctx()));
+      expectOk(tree.setFieldRule(web, OTHER, 'REQUIRED', ctx()));
+      expectOk(tree.setFieldRule(web, FIELD, 'HIDDEN', ctx()));
+      expectOk(tree.archiveTopic(web, ctx()));
+      forget(tree);
+      expect(tree.moveFieldRules(FIELD, OTHER)).toBe(3);
+      expect(tree.topic(mobile)?.fieldRules).toEqual([{ fieldId: OTHER, rule: 'REQUIRED' }]);
+      expect(tree.topic(login)?.fieldRules).toEqual([{ fieldId: OTHER, rule: 'OPTIONAL' }]); // a topic that already had a rule for OTHER keeps it
+      expect(tree.topic(web)?.fieldRules).toEqual([{ fieldId: OTHER, rule: 'REQUIRED' }]);
+      expect(tree.peekEvents()).toEqual([]);
+      expect(tree.moveFieldRules(FIELD, OTHER)).toBe(0);
+      expect(() => TopicTree.fromSnapshot(tree.toSnapshot())).not.toThrow();
+    });
+
     it('keeps the rules of a topic when it is archived and restored (§4)', () => {
       const { tree, web } = aChain();
       expectOk(tree.setFieldRule(web, FIELD, 'REQUIRED', ctx()));

@@ -9,7 +9,7 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { CUSTOM_FIELD_ARCHIVED, CustomFieldScope } from '../domain/custom-field-catalog.js';
 import type { CustomFieldCatalog, SharedCustomFieldInput } from '../domain/custom-field-catalog.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
-import type { CustomFieldControlsOthersError, CustomFieldNotFoundError, InvalidCustomFieldDataError } from '../domain/custom-field.errors.js';
+import type { CustomFieldControlsOthersError, CustomFieldNotFoundError, CustomFieldUnifyingError, InvalidCustomFieldDataError } from '../domain/custom-field.errors.js';
 import { MAX_ACTIVE_ORGANIZATION_CUSTOM_FIELDS, OrganizationCustomFieldCatalog, productsBlockedByOrganizationChange } from '../domain/organization-custom-field-catalog.js';
 import type { AddOrganizationCustomFieldInput, OrganizationCustomFieldDefinitionSnapshot } from '../domain/organization-custom-field-catalog.js';
 import type { OrganizationCustomFieldCatalogRepository } from '../domain/organization-custom-field-catalog.repository.js';
@@ -158,7 +158,7 @@ export interface ChangeOrganizationCustomFieldCommand extends OrganizationCustom
 type Common = ProductAdministrationNotAllowedError | InvalidCustomFieldDataError | ConcurrencyError;
 export type AddOrganizationCustomFieldError = Common | OrganizationCustomFieldKeyTakenError | OrganizationCustomFieldLimitReachedError;
 export type ChangeOrganizationCustomFieldError = Common | OrganizationCustomFieldNotFoundError | OrganizationCustomFieldArchivedError | OrganizationCustomFieldInUseError;
-export type ArchiveOrganizationCustomFieldError = Common | OrganizationCustomFieldNotFoundError | OrganizationCustomFieldInUseError | CustomFieldNotFoundError | CustomFieldControlsOthersError;
+export type ArchiveOrganizationCustomFieldError = Common | OrganizationCustomFieldNotFoundError | OrganizationCustomFieldInUseError | CustomFieldNotFoundError | CustomFieldControlsOthersError | CustomFieldUnifyingError;
 export type RestoreOrganizationCustomFieldError = Common | OrganizationCustomFieldNotFoundError | OrganizationCustomFieldLimitReachedError;
 
 /**
