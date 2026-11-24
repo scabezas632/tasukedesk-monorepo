@@ -2125,6 +2125,7 @@
       "customFieldRestored": "Campo restaurado.",
       "customFieldAdopted": "El producto usa el campo de la organización.",
       "customFieldStoppedUsing": "El producto dejó de usar el campo.",
+      "customFieldPromoted": "El campo ahora es de la organización.",
       "fieldRuleSet": "Regla del tema guardada.",
       "fieldRuleCleared": "El campo vuelve a heredar su regla."
     },
@@ -3562,7 +3563,23 @@
         "addHint": "El nombre, la ayuda y las opciones son los de la organización; en este producto se decide la regla, la condición y quién lo ve.",
         "addNone": "Este producto ya usa todos los campos activos de la organización.",
         "choose": "Campo",
-        "keyTaken": "Este producto ya tiene un campo propio con la clave {key}, así que no se puede agregar."
+        "keyTaken": "Este producto ya tiene un campo propio con la clave {key}, así que no se puede agregar.",
+        "promote": "Pasar a la organización",
+        "promoteOf": "Pasar «{name}» a la organización",
+        "promoteTitle": "Pasar «{name}» a la organización",
+        "promoteText": "El mismo campo pasa a ser de la organización: los demás productos podrán usarlo desde «Agregar un campo de la organización».",
+        "promoteKeeps": "En los tickets no cambia nada: conservan sus valores, y las reglas de los temas, las condiciones y las automatizaciones siguen igual. En este producto sigues decidiendo la regla, la condición y quién lo ve; el nombre, la ayuda y las opciones pasan a cambiarse en «Campos de la organización».",
+        "promoteWhenNot": "No se puede si la organización ya tiene un campo con la misma clave, activo o archivado, o si ya tiene el máximo de campos activos.",
+        "promoteBlocked": {
+          "KEY_TAKEN": "La organización ya tiene un campo con la clave {key}, así que este no se puede pasar.",
+          "LIMIT_REACHED": "La organización ya tiene el máximo de {max} campos activos. Archiva uno en «Campos de la organización» para pasar este."
+        },
+        "promoteRefused": {
+          "ORGANIZATION_CUSTOM_FIELD_KEY_TAKEN": "La organización ya tiene un campo con esta clave, activo o archivado, así que este no se puede pasar.",
+          "ORGANIZATION_CUSTOM_FIELD_LIMIT_REACHED": "La organización ya tiene el máximo de campos activos. Archiva uno en «Campos de la organización» para pasar este.",
+          "CUSTOM_FIELD_ARCHIVED": "El campo está archivado: restáuralo para pasarlo a la organización.",
+          "CUSTOM_FIELD_SHARED_WITH_ORGANIZATION": "Este campo ya es de la organización."
+        }
       },
       "archiveTitle": "Archivar «{name}»",
       "archiveText": "El campo deja de aparecer en formularios nuevos y los temas pierden sus reglas para él. Los valores que ya tienen los tickets se conservan.",

@@ -2125,6 +2125,7 @@
       "customFieldRestored": "Field restored.",
       "customFieldAdopted": "The product uses the organization field.",
       "customFieldStoppedUsing": "The product stopped using the field.",
+      "customFieldPromoted": "The field now belongs to the organization.",
       "fieldRuleSet": "Topic rule saved.",
       "fieldRuleCleared": "The field inherits its rule again."
     },
@@ -3562,7 +3563,23 @@
         "addHint": "The name, help and options are the organization's; this product decides the rule, the condition and who sees it.",
         "addNone": "This product already uses every active organization field.",
         "choose": "Field",
-        "keyTaken": "This product already has a field of its own with the key {key}, so it cannot be added."
+        "keyTaken": "This product already has a field of its own with the key {key}, so it cannot be added.",
+        "promote": "Move to the organization",
+        "promoteOf": "Move «{name}» to the organization",
+        "promoteTitle": "Move «{name}» to the organization",
+        "promoteText": "The same field becomes the organization's: the other products can then use it from «Add an organization field».",
+        "promoteKeeps": "Nothing changes in the tickets: they keep their values, and the topic rules, conditions and automations stay as they are. This product still decides the rule, the condition and who sees it; the name, help and options are then changed in «Organization fields».",
+        "promoteWhenNot": "It cannot be done when the organization already has a field with the same key, active or archived, or already has its maximum of active fields.",
+        "promoteBlocked": {
+          "KEY_TAKEN": "The organization already has a field with the key {key}, so this one cannot be moved.",
+          "LIMIT_REACHED": "The organization already has its maximum of {max} active fields. Archive one in «Organization fields» to move this one."
+        },
+        "promoteRefused": {
+          "ORGANIZATION_CUSTOM_FIELD_KEY_TAKEN": "The organization already has a field with this key, active or archived, so this one cannot be moved.",
+          "ORGANIZATION_CUSTOM_FIELD_LIMIT_REACHED": "The organization already has its maximum of active fields. Archive one in «Organization fields» to move this one.",
+          "CUSTOM_FIELD_ARCHIVED": "The field is archived: restore it to move it to the organization.",
+          "CUSTOM_FIELD_SHARED_WITH_ORGANIZATION": "This field already belongs to the organization."
+        }
       },
       "archiveTitle": "Archive «{name}»",
       "archiveText": "The field stops appearing in new forms and the topics lose their rules for it. The values tickets already have are kept.",

@@ -11,10 +11,11 @@ import OrganizationFieldBadge from './OrganizationFieldBadge.vue';
  * ADR-0118 §9: «Contexto» on the «Formulario» page, the CONTEXT fields apart from the form: each by its name, its key and where its value comes from (the page,
  * unsigned, or the customer's signed token), said in words, with «Editar» and «Archivar». Under them, the code the product uses to send what it knows, with its own
  * keys and sample values: page context, token context, the options of a list of site options and a value chosen beforehand. Only the ways the product has a field for.
- * A field of the organization (ADR-0120 §12) says so, and the product stops using it instead of archiving it.
+ * A field of the organization (ADR-0120 §12) says so, and the product stops using it instead of archiving it. A field of the product is offered to the organization's
+ * administrator (`canPromote`) to pass to the organization (§5).
  */
-const props = defineProps<{ catalog: CustomFieldCatalog }>();
-const emit = defineEmits<{ edit: [field: CustomField]; archive: [field: CustomField] }>();
+const props = defineProps<{ catalog: CustomFieldCatalog; canPromote?: boolean }>();
+const emit = defineEmits<{ edit: [field: CustomField]; archive: [field: CustomField]; promote: [field: CustomField] }>();
 const { t } = useI18n();
 const headingId = useId();
 
@@ -75,6 +76,15 @@ const hasExamples = computed(() => Object.keys(examples.value).length > 0);
             @click="emit('edit', field)"
           >
             {{ t('config.formFields.edit') }}
+          </UiButton>
+          <UiButton
+            v-if="canPromote && !isAdopted(field)"
+            variant="quiet"
+            data-part="promote"
+            :aria-label="t('config.formFields.organization.promoteOf', { name: field.label })"
+            @click="emit('promote', field)"
+          >
+            {{ t('config.formFields.organization.promote') }}
           </UiButton>
           <UiButton
             variant="quiet"
