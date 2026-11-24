@@ -21,9 +21,12 @@ const chosen = ref<string[]>([]);
 const busy = ref(false);
 const error = ref<string>();
 const result = ref<BulkCustomFieldAdoptionResult>();
+/** The request whose answer the dialog waits for: another field, or closing, starts over, and the answer of an earlier one is dropped. */
+let request = 0;
 watch(
   () => props.field?.id,
   () => {
+    request += 1;
     chosen.value = [];
     busy.value = false;
     error.value = undefined;
@@ -44,15 +47,17 @@ async function submit(): Promise<void> {
     emit('close');
     return;
   }
+  const mine = ++request;
   busy.value = true;
   error.value = undefined;
   try {
     // The products in the order the list shows them, whatever order they were ticked in.
-    result.value = await props.adopt(field.id, candidates.value.filter((product) => chosen.value.includes(product.id)).map((product) => product.id));
+    const answer = await props.adopt(field.id, candidates.value.filter((product) => chosen.value.includes(product.id)).map((product) => product.id));
+    if (mine === request) result.value = answer;
   } catch (failure) {
-    error.value = problemCode(failure);
+    if (mine === request) error.value = problemCode(failure);
   } finally {
-    busy.value = false;
+    if (mine === request) busy.value = false;
   }
 }
 </script>
