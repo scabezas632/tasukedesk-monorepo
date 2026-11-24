@@ -237,6 +237,20 @@ export class ProductsCustomFieldFormDirectory implements CustomFieldFormDirector
     const catalog = id === undefined ? None : await this.catalogs.findByProduct(id);
     return catalog.isSome() ? customFieldCatalogOf(catalog.unwrap().fields(await this.organizations.currentDefinitions())) : [];
   }
+
+  async organizationCatalogOf(): Promise<readonly CustomFieldCatalogField[]> {
+    return (await this.organizations.currentDefinitions()).map((field) => ({
+      fieldId: field.id,
+      key: field.key,
+      type: field.type,
+      fill: field.fill,
+      ...(field.trust === null ? {} : { trust: field.trust }),
+      ...(field.source === CustomFieldSource.HOST ? { source: field.source } : {}),
+      ...(field.source !== CustomFieldSource.HOST && (field.type === 'SELECT' || field.type === 'MULTI_SELECT') ? { options: field.options.map((o) => ({ value: o.value, label: o.label })) } : {}),
+      archived: field.archived,
+      label: field.label,
+    }));
+  }
 }
 
 /**
