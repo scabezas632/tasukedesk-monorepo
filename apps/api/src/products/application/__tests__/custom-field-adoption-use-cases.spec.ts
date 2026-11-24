@@ -215,6 +215,16 @@ describe('adopting organization custom fields in a product (ADR-0120 §2-§4, §
       ]);
     });
 
+    it('leaves untouched a product that already uses it and has nothing to settle', async () => {
+      expectOk(await adopt.execute({ actor: admin, productId, fieldId: plan }));
+      const before = (await stored()).toSnapshot();
+      const published = catalogs.outbox.length;
+      const outcome = expectOk(await bulk.execute({ actor: agent(true), fieldId: plan, productIds: [productId] }));
+      expect(outcome.products).toEqual([{ productId, outcome: 'ALREADY_ADOPTED' }]);
+      expect((await stored()).toSnapshot()).toEqual(before);
+      expect(catalogs.outbox).toHaveLength(published);
+    });
+
     it('reports a product that already uses it as such even when the write settles another field, dropping that field\'s topic rules', async () => {
       expectOk(await adopt.execute({ actor: admin, productId, fieldId: plan }));
       expectOk(await adopt.execute({ actor: admin, productId, fieldId: company }));

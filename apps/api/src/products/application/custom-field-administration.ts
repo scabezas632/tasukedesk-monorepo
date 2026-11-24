@@ -121,6 +121,12 @@ export type CustomFieldCatalogDecision<T, E> = (
   organization: readonly AdoptableCustomFieldDefinition[],
 ) => Promise<Result<T, E>> | Result<T, E>;
 
+/** How a write stores what it decided. */
+export interface CustomFieldCatalogWriteOptions {
+  /** A decision that recorded no event changed nothing: the catalog is not stored (its version stays). */
+  readonly skipUnchanged?: boolean;
+}
+
 /**
  * The shared write path of a product's catalog, once the caller authorized it: one unit of work per attempt that loads the catalog and the organization's definitions
  * again, decides, and stores it with `saveCustomFieldCatalog` (topic rules of whatever it archived dropped); a conflict is retried like the topic tree's.
@@ -130,6 +136,7 @@ export function writeCustomFieldCatalog<T, E>(
   productId: string,
   ctx: DomainContext,
   decide: CustomFieldCatalogDecision<T, E>,
+  options: CustomFieldCatalogWriteOptions = {},
 ): Promise<Result<T, E | ProductNotFoundError | InvalidCustomFieldDataError | ConcurrencyError>> {
   return retryOnTreeConflict(() =>
     stores.unitOfWork.run(async (): Promise<Result<T, E | ProductNotFoundError | InvalidCustomFieldDataError | ConcurrencyError>> => {
@@ -138,6 +145,7 @@ export function writeCustomFieldCatalog<T, E>(
       const catalog = loaded.unwrap();
       const decided = await decide(catalog, ctx, await stores.organizations.currentDefinitions());
       if (decided.isErr()) return decided;
+      if (options.skipUnchanged === true && catalog.peekEvents().length === 0) return Ok(decided.unwrap());
       const saved = await saveCustomFieldCatalog(stores.catalogs, stores.trees, catalog, ctx);
       return saved.isErr() ? saved : Ok(decided.unwrap());
     }),

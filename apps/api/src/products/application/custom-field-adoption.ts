@@ -133,6 +133,7 @@ export class AdoptOrganizationCustomFieldInProducts {
           if (adopted.isErr()) return adopted;
           return Ok(already ? 'ALREADY_ADOPTED' : 'ADOPTED');
         },
+        { skipUnchanged: true }, // a product that already uses it, with nothing to settle, is left as it was
       );
       results.push({ productId, outcome: outcome.isOk() ? outcome.unwrap() : outcome.unwrapErr().code });
     }
