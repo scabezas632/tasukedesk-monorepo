@@ -3,7 +3,9 @@
 - Estado: Aceptada (2026-11-23)
 - Implementación: Parcial (fases 1 y 2 completas: catálogo de la organización, adopción por producto, lecturas
   compuestas, rutas de la organización y del producto, promoción de un campo de producto con el mismo id, páginas
-  «Campos de la organización» y «Formulario». Faltan la bandeja entre productos (fase 3) y la unificación (fase 4))
+  «Campos de la organización» y «Formulario». Fase 3 en la API: filtro y columna de la bandeja sin producto para los
+  campos de la organización. Faltan la fase 3 en el panel, que hoy no tiene una bandeja sin producto, y la unificación
+  (fase 4))
 - Decidida por: el dueño del producto, el 2026-11-23, con las respuestas de «Preguntas resueltas».
 - Fecha: 2026-11-23
 - Modifica: [ADR-0118](0118-campos-personalizados-del-ticket.md) (§2: un campo del catálogo del producto puede
@@ -351,3 +353,17 @@ Fase 2 (2026-11-24), promoción (§5, primera parte):
 - §12: en «Formulario», «Pasar a la organización» aparece solo para el administrador de la organización, en un campo
   propio y activo (también en «Contexto»). El diálogo dice qué pasa y cuándo no se puede, y no deja enviarlo si la
   organización ya tiene la clave o su máximo de campos activos.
+
+Fase 3 (2026-11-24), bandeja entre productos (§8), en la API:
+
+- §8: sin `productId`, las cláusulas de `customField` se comprueban contra el catálogo de la organización (campos activos y
+  archivados, con sus opciones). Si todas nombran campos de la organización, el filtro se aplica sobre el alcance que el
+  agente ya tiene (sus productos); nunca lo amplía. Si alguna nombra un campo propio de un producto, o un id que la
+  organización no tiene, sigue el 422 `CUSTOM_FIELD_FILTER_NEEDS_PRODUCT`. Con `productId`, todo sigue como en ADR-0118:
+  el catálogo de ese producto, con sus campos adoptados.
+- §8: el mismo filtro vale en la lista, en los conteos por estado y en la búsqueda. La columna (`customFieldColumn`) ya no
+  exigía producto: los valores, con la etiqueta de la opción como instantánea, salen del ticket.
+- §8: la consulta no cambia: cada cláusula es un `$elemMatch` por `fieldId` y valor que responden el índice del alcance o
+  el índice multivalor de ADR-0118; no hace falta un índice ni una migración nuevos.
+- §12: el panel todavía no ofrece los campos de la organización sin producto, porque la bandeja del panel siempre trabaja
+  dentro de un producto. Con un producto elegido, los campos adoptados ya aparecen en el filtro y en las columnas.

@@ -277,8 +277,12 @@ política responde antes de leer nada, así que un 403 no dice si el producto ex
   sin `productId`, 422 `CUSTOM_FIELD_FILTER_NEEDS_PRODUCT`; un campo que el producto no tiene, un operador que su tipo no
   acepta o un valor que no es de su tipo, 422 `INVALID_TICKET_QUERY` (`customField`), sin repetir el valor. Los campos
   archivados y los `CONTEXT` filtran como los demás.
+- Campos de la organización (ADR-0120 §8): si todas las cláusulas nombran campos del catálogo de la organización
+  (activos o archivados), el filtro no exige `productId` y se aplica sobre los tickets de todos los productos que el
+  agente ya ve; se comprueba contra la definición de la organización. Si alguna cláusula nombra un campo propio de un
+  producto, sigue el 422 `CUSTOM_FIELD_FILTER_NEEDS_PRODUCT`.
 - `customFieldColumn=<fieldId>` (repetido) pide columnas: cada fila trae `customFields` solo con los valores de esos campos;
-  sin columnas, la fila no los trae.
+  sin columnas, la fila no los trae. Nunca exige `productId`: los valores salen del ticket.
 - Reglas de automatización: la condición `{ field: 'CUSTOM_FIELD', fieldId, operator, value }` acepta `IS`/`IS_NOT` en
   `SELECT` y `CHECKBOX`, `CONTAINS` en `MULTI_SELECT` e `IS`/`GT`/`LT` en `NUMBER`. Un campo que no es del producto, un
   `TEXT`, un `DATE` o un `CONTEXT` con `trust: PAGE` se rechaza al guardar con 422 `AUTOMATION_RULE_CUSTOM_FIELD_UNAVAILABLE`;

@@ -448,7 +448,8 @@ Fase 3 (decisiones del dueño del producto del 2026-11-20):
   `CUSTOM_FIELD_FILTER_NEEDS_PRODUCT`): `is` para `SELECT` y `CHECKBOX`, `includes` (cualquiera de las opciones elegidas)
   para `MULTI_SELECT` y rangos `gte`/`lte` para `NUMBER` y `DATE`; nunca `TEXT`. La columna sigue el mecanismo de la
   bandeja (la dirección de la página), sin persistencia nueva. El índice multivalor `{ tenantId, customFields.fieldId,
-  customFields.value }` se crea con la migración `2026-11-20-001-ticket-custom-field-values-index`.
+  customFields.value }` se crea con la migración `2026-11-20-001-ticket-custom-field-values-index`. Para un campo de la
+  organización el filtro no exige producto: ver [ADR-0120](0120-catalogo-de-campos-de-la-organizacion.md) §8.
 - §11: mover o dividir un ticket hacia otro producto (ADR-0095) hereda igual: la misma `key` activa con el mismo `type` y
   `fill` (y el mismo `trust` en `CONTEXT`). Un valor de opción además necesita el mismo `source`; en `STATIC`, cada valor
   tiene que ser una opción del destino y toma su `label`. El contexto del sistema sigue como en la fase 1: se copia al
