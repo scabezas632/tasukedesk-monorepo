@@ -30,12 +30,12 @@ describe('the MCP content of products: /v1/products/:productId/mcp-content and /
     expect((await read(world.owner, w.productA).expect(200)).body).toEqual({ ...OFF, internalNotes: true, mayConfigure: true });
     const stored = await w.connection.collection('products').findOne({ _id: toBinary(w.productA) });
     expect(stored?.['mcpContent']).toEqual({ ...OFF, internalNotes: true });
-    // The outbox keeps the flags; the audit trail keeps what its allowlist of keys lets in (ADR-0021: the kinds are not on it), with the actor.
+    // The outbox keeps the flags; the audit trail keeps the flags too (ADR-0104 §7, decided 2026-11-25), with the actor.
     const events = await w.connection.collection('outbox').find({ type: 'products.mcp-content-configured' }).toArray();
     expect(events.map((e) => e['payload'] as unknown)).toEqual([{ productId: w.productA, ...OFF, internalNotes: true }]);
     await w.dispatcher.drain();
     const entries = (await w.audit.listByAggregate('Product', w.productA)).filter((e) => e.eventType === 'products.mcp-content-configured');
-    expect(entries.map((e) => e.facts)).toEqual([{ productId: w.productA }]);
+    expect(entries.map((e) => e.facts)).toEqual([{ productId: w.productA, ...OFF, internalNotes: true }]);
   });
 
   it('is the PRODUCT_ADMIN\'s to change only while the organization delegates it; withdrawing it leaves the switches as they are', async () => {

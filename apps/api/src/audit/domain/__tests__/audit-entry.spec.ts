@@ -189,6 +189,51 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     });
   });
 
+  // Product owner decision 2026-11-25 (ADR-0104 §7): the trail shows which kinds of ticket content were turned on or off, as flags and the client id only.
+  describe('the MCP content facts (ADR-0104 §7: flags and the client id, each only on its own event)', () => {
+    const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
+    const FLAGS = { conversation: true, internalNotes: false, escalationDialogue: false, ticketData: true };
+
+    it('keeps the four flags of a product\'s MCP content switches', () => {
+      expect(factsOf({ productId: PRODUCT, ...FLAGS }, 'products.mcp-content-configured')).toEqual({ productId: PRODUCT, ...FLAGS });
+    });
+
+    it('keeps whether product administrators may configure the MCP content', () => {
+      expect(factsOf({ productAdminsMayConfigure: true }, 'installation.mcp-content-delegation-configured')).toEqual({ productAdminsMayConfigure: true });
+    });
+
+    it('keeps each enabled client with its four flags, and nothing else of an entry', () => {
+      const payload = { clients: [{ client: 'claude', ...FLAGS, note: 'Jane wrote' }, { client: 'slackbot', conversation: false }] };
+      expect(factsOf(payload, 'installation.mcp-clients-configured')).toEqual({ clients: [{ client: 'claude', ...FLAGS }, { client: 'slackbot', conversation: false }] });
+    });
+
+    it('keeps an empty list of clients: every client was disabled', () => {
+      expect(factsOf({ clients: [] }, 'installation.mcp-clients-configured')).toEqual({ clients: [] });
+    });
+
+    it.each([
+      ['an e-mail-like client', [{ client: 'jane@example.test', conversation: true }]],
+      ['a client that is not an id', [{ client: 'Jane Doe', conversation: true }]],
+      ['an entry without a client', [{ conversation: true }]],
+      ['a flag that is not a boolean', [{ client: 'claude', conversation: 'yes' }]],
+      ['an entry that is not an object', ['claude']],
+      ['a plain string instead of a list', 'claude'],
+    ])('drops the whole list of clients when it holds %s', (_, clients) => {
+      expect(factsOf({ clients }, 'installation.mcp-clients-configured')).toEqual({});
+    });
+
+    it.each([['products.mcp-content-configured'], ['installation.mcp-clients-configured'], ['installation.settings-changed'], [undefined]])(
+      'opens each key only on its own event (%s)',
+      (eventType) => {
+        const payload = { productId: PRODUCT, ...FLAGS, productAdminsMayConfigure: true, clients: [{ client: 'claude', ...FLAGS }] };
+        const expected: Record<string, unknown> = { productId: PRODUCT };
+        if (eventType === 'products.mcp-content-configured') Object.assign(expected, FLAGS);
+        if (eventType === 'installation.mcp-clients-configured') expected['clients'] = [{ client: 'claude', ...FLAGS }];
+        expect(factsOf(payload, eventType)).toEqual(expected);
+      },
+    );
+  });
+
   it('drops nested values: a summary has facts, not documents', () => {
     expect(factsOf({ id: 'x', nested: { a: 1 }, list: [1, 2], from: { a: 1 } })).toEqual({ id: 'x' });
   });

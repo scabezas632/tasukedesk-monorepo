@@ -2,8 +2,11 @@ import type { ActorSummary } from '../../shared/kernel/actor-ref.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 
-/** A scalar, or a set of ids (see `ID_SET_KEYS`): never a list of anything else. */
-export type AuditFact = string | number | boolean | null | readonly string[];
+/** One enabled MCP client of `installation.mcp-clients-configured`: its id and its content flags, nothing else (ADR-0104 §7). */
+export type AuditMcpClientFact = Readonly<Record<string, string | boolean>>;
+
+/** A scalar, a set of ids (see `ID_SET_KEYS`) or the MCP clients of one event (see `MCP_CLIENTS_KEY`): never a list of anything else. */
+export type AuditFact = string | number | boolean | null | readonly string[] | readonly AuditMcpClientFact[];
 
 /**
  * One line of the audit trail: evidence that an event happened. Append-only: nothing updates or deletes it.
@@ -35,6 +38,7 @@ export interface AuditEntry {
  * personal data under it. `ID_SET_KEYS` and `NAME_SET_KEYS` are the only lists that enter (ADR-0091 §7: which tags a
  * company was left with; ADR-0102 §7.2: which preferences an agent changed), and only when every value is a canonical id or,
  * for a set of names, a camelCase identifier (a key, never its value); a list that holds anything else is dropped whole.
+ * The one other list is `clients` of `installation.mcp-clients-configured` (decided 2026-11-25): of each client, its id and its content flags, nothing else.
  */
 const ID_KEY = /^(?:id|[a-z][A-Za-z0-9]*Id)$/;
 /** `fieldType`, `fill` and `trust`: closed sets of the custom field events (ADR-0118 §2), bounded by every contract that declares them (audit-contract-keys.spec.ts). */
@@ -60,8 +64,42 @@ const KEYS_BY_EVENT_PREFIX: ReadonlyArray<readonly [prefix: string, keys: Readon
   // ADR-0120 §5-§6: a unification is audited with how many documents of each kind it rewrote; its contracts bound them to whole numbers.
   ['products.organization-custom-field-unification-', new Set(['tickets', 'topicRules', 'conditions', 'automationRules'])],
 ];
+/**
+ * Product owner decision 2026-11-25 (ADR-0104 §7): the trail shows which kinds of ticket content were turned on or off. The flags are booleans, opened only on
+ * the exact event that declares them; `clients` keeps, of each enabled client, its id and those same flags (`mcpClientFactsOf`).
+ */
+const MCP_CONTENT_FLAGS: ReadonlySet<string> = new Set(['conversation', 'internalNotes', 'escalationDialogue', 'ticketData']);
+const MCP_CLIENTS_KEY = 'clients';
+const MCP_CLIENTS_CONFIGURED = 'installation.mcp-clients-configured';
+const KEYS_BY_EVENT_TYPE: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['products.mcp-content-configured', MCP_CONTENT_FLAGS],
+  ['installation.mcp-content-delegation-configured', new Set(['productAdminsMayConfigure'])],
+  [MCP_CLIENTS_CONFIGURED, new Set([MCP_CLIENTS_KEY])],
+]);
+const MCP_CLIENT_ID = /^[a-z][a-z0-9-]{0,31}$/;
+
 const isEventScopedKey = (key: string, eventType: string | undefined): boolean =>
-  eventType !== undefined && KEYS_BY_EVENT_PREFIX.some(([prefix, keys]) => eventType.startsWith(prefix) && keys.has(key));
+  eventType !== undefined && (KEYS_BY_EVENT_PREFIX.some(([prefix, keys]) => eventType.startsWith(prefix) && keys.has(key)) || KEYS_BY_EVENT_TYPE.get(eventType)?.has(key) === true);
+
+/** Of each entry, the client id and its boolean content flags; `undefined` (the list is dropped whole) when an entry has no such client id or a flag that is not a boolean. */
+function mcpClientFactsOf(value: unknown): AuditMcpClientFact[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const clients: AuditMcpClientFact[] = [];
+  for (const entry of value as unknown[]) {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return undefined;
+    const { client } = entry as Record<string, unknown>;
+    if (typeof client !== 'string' || !MCP_CLIENT_ID.test(client)) return undefined;
+    const fact: Record<string, string | boolean> = { client };
+    for (const flag of MCP_CONTENT_FLAGS) {
+      const on = (entry as Record<string, unknown>)[flag];
+      if (on === undefined) continue;
+      if (typeof on !== 'boolean') return undefined;
+      fact[flag] = on;
+    }
+    clients.push(fact);
+  }
+  return clients;
+}
 
 const isIdSet = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every((item) => typeof item === 'string' && isCanonicalUuid(item));
 const isNameSet = (value: unknown): value is readonly string[] => Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === 'string' && FIELD_NAME.test(item));
@@ -70,7 +108,7 @@ const isNameSet = (value: unknown): value is readonly string[] => Array.isArray(
 export const isAuditedKey = (key: string, eventType?: string): boolean =>
   STATE_KEYS.has(key) || ID_SET_KEYS.has(key) || NAME_SET_KEYS.has(key) || ID_KEY.test(key) || isEventScopedKey(key, eventType);
 
-/** Reduces an event payload to the facts whose key is on the allowlist (for `eventType`): scalars, the sets of ids of `ID_SET_KEYS` and the sets of names of `NAME_SET_KEYS`. */
+/** Reduces an event payload to the facts whose key is on the allowlist (for `eventType`): scalars, the sets of ids of `ID_SET_KEYS`, the sets of names of `NAME_SET_KEYS` and the MCP clients of `installation.mcp-clients-configured`. */
 export function factsOf(payload: Readonly<Record<string, unknown>>, eventType?: string): Record<string, AuditFact> {
   const facts: Record<string, AuditFact> = {};
   for (const [key, value] of Object.entries(payload)) {
@@ -81,6 +119,11 @@ export function factsOf(payload: Readonly<Record<string, unknown>>, eventType?: 
     }
     if (NAME_SET_KEYS.has(key)) {
       if (isNameSet(value)) facts[key] = [...value];
+      continue;
+    }
+    if (key === MCP_CLIENTS_KEY && eventType === MCP_CLIENTS_CONFIGURED) {
+      const clients = mcpClientFactsOf(value);
+      if (clients !== undefined) facts[key] = clients;
       continue;
     }
     if (typeof value === 'string' && !EMAIL_LIKE.test(value)) facts[key] = value;
