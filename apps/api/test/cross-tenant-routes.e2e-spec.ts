@@ -617,6 +617,13 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/mcp-clients': () => [probe('attacker', 'GET', '/v1/mcp-clients', 200)],
   'POST /v1/mcp-signing-keys/rotation': () => [probe('attacker', 'POST', '/v1/mcp-signing-keys/rotation', 409)],
   'PUT /v1/mcp-clients': () => [probe('attacker', 'PUT', '/v1/mcp-clients', 200, { clients: [] })],
+  // ADR-0104 §7: the MCP content switches of B's product are not there for A, even through the forged PRODUCT_ADMIN membership; the delegation flag is A's own.
+  'GET /v1/products/{productId}/mcp-content': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/mcp-content`, NOT_FOUND)],
+  'PUT /v1/products/{productId}/mcp-content': (_, b) => [
+    probe('attacker', 'PUT', `/v1/products/${b.productId}/mcp-content`, NOT_FOUND, { conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true }),
+  ],
+  'GET /v1/mcp-content-delegation': () => [probe('attacker', 'GET', '/v1/mcp-content-delegation', 200)],
+  'PUT /v1/mcp-content-delegation': () => [probe('attacker', 'PUT', '/v1/mcp-content-delegation', 200, { productAdminsMayConfigure: true })],
   'POST /v1/tickets': (a, b) => [
     probe('service', 'POST', '/v1/tickets', 422, { body: 'Alpha body', requester: { email: 'alpha@customer.example.com' }, topicId: b.topicId }),
     // ADR-0116 §9: B's alias is no alias of A's group, and B's topic is outside the subtree of A's alias.
