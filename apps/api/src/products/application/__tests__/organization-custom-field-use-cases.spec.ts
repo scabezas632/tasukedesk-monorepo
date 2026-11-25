@@ -137,6 +137,30 @@ describe('organization custom field use cases (ADR-0120 §1, §6, §7)', () => {
       expect(reads).toBe(1);
     });
 
+    // ADR-0115 §4: deactivating a product keeps its configuration, so the field stays in use there and archiving it must still be weighed against that product.
+    it('names an inactive product that adopted the field', async () => {
+      const plan = await addPlan();
+      const obras = await aProduct('Obras', 'OBR');
+      await adoptIn(obras, plan);
+      const product = (await products.findById(obras)).unwrap();
+      product.deactivate(ctx);
+      expectOk(await products.save(product));
+      expect(expectOk(await read.execute({ actor: tenantAdmin })).fields[0]?.adoptedBy).toEqual([{ productId: obras, name: 'Obras' }]);
+    });
+
+    it('names every adopting product, however many: the read of their names is not cut at a page size', async () => {
+      const plan = await addPlan();
+      const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      const adopters: { productId: string; name: string }[] = [];
+      for (let i = 0; i < 60; i += 1) {
+        const name = `Producto ${String(i).padStart(2, '0')}`;
+        const productId = await aProduct(name, `P${letters[Math.floor(i / 26)]}${letters[i % 26]}`);
+        await adoptIn(productId, plan);
+        adopters.push({ productId, name });
+      }
+      expect(expectOk(await read.execute({ actor: tenantAdmin })).fields[0]?.adoptedBy).toEqual(adopters);
+    });
+
     it('names no product for a field the organization archived', async () => {
       const plan = await addPlan();
       await adoptIn(await aProduct('Obras', 'OBR'), plan);

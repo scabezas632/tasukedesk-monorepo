@@ -216,7 +216,10 @@ describe('the dialog of a custom field (ADR-0118 §2, §9)', () => {
       for (const part of PRODUCT_PARTS) expect(wrapper.find(`[data-part="${part}"]`).exists(), part).toBe(false);
       await input(wrapper, 'field-label').setValue('Plan');
       await submit(wrapper);
-      expect(wrapper.emitted('submit')?.[0]?.[0]).toMatchObject({ label: 'Plan', key: 'plan', type: 'TEXT' });
+      const emitted = wrapper.emitted('submit')?.[0]?.[0];
+      expect(emitted).toMatchObject({ label: 'Plan', key: 'plan', type: 'TEXT' });
+      // The draft keeps the product parts at their defaults, untouched: the organization's request (organizationAddRequestOf) drops them, so none may carry a choice.
+      expect(emitted).toMatchObject({ defaultRule: 'OPTIONAL', condition: null, visibleToCustomer: true, sharedWithIntegrations: false });
       wrapper.unmount();
     });
 
