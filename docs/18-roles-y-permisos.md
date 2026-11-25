@@ -42,9 +42,8 @@ Los roles y los equipos siempre se administran en Tasuke Desk; nunca se leen del
 La columna **Admin. organización** describe a un administrador de la organización **sin rol** en el
 producto. Si además tiene un rol, suma los permisos de ese rol.
 
-La columna **Lector** describe el rol de producto de solo lectura que **propone**
-[ADR-0121](adr/0121-rol-lector.md), por debajo de Agente. Es una propuesta: no está aceptada ni implementada, y hasta
-entonces ningún agente tiene ese rol.
+La columna **Lector** describe el rol de producto de solo lectura de [ADR-0121](adr/0121-rol-lector.md), por debajo de
+Agente. El ADR está aceptado, pero todavía no está implementado: hasta entonces ningún agente tiene ese rol.
 
 ## Tickets y respuestas
 
@@ -118,7 +117,7 @@ sus temas, cualquier rol en ese producto.
 | De un equipo | Los miembros del equipo | Los miembros del equipo y el Admin. producto |
 | Personales | Solo su dueño | Solo su dueño |
 
-El Lector (ADR-0121, propuesta) no usa ni administra respuestas rápidas de ningún alcance.
+El Lector (ADR-0121) no usa ni administra respuestas rápidas de ningún alcance.
 
 ## Contactos y empresas
 

@@ -1,7 +1,7 @@
 # ADR-0121: Rol de producto «Lector», de solo lectura
 
-- Estado: Propuesta
-- Implementación: Pendiente (propuesta; falta que se acepte)
+- Estado: Aceptada (2026-11-25)
+- Implementación: Pendiente (aceptada el 2026-11-25; la implementación empieza en feat/viewer-role)
 - Decisiones del dueño del producto: 2026-11-25.
   - El equipo de Customer Success necesita ver qué pasa en la mesa de ayuda con los tickets de sus clientes. El rol se
     nombra de forma genérica, porque otros equipos pueden usarlo (§1).
@@ -54,7 +54,7 @@
   [ADR-0070](0070-contenido-de-los-mensajes-en-las-integraciones.md) (texto escrito por personas en Slack),
   [ADR-0032](0032-contactos-resolucion-y-administracion.md) (normalización del correo del contacto),
   [ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md) (Propuesta: conversación pública en los clientes MCP),
-  [18 — Roles y permisos](../18-roles-y-permisos.md) (la columna «Lector» describe esta propuesta)
+  [18 — Roles y permisos](../18-roles-y-permisos.md) (la columna «Lector» describe este rol)
 
 ## Contexto
 
