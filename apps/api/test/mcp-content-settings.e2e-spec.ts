@@ -29,7 +29,7 @@ describe('the MCP content of products: /v1/products/:productId/mcp-content and /
     expect(stored?.['mcpContent']).toEqual({ ...OFF, internalNotes: true });
     // The outbox keeps the flags; the audit trail keeps what its allowlist of keys lets in (ADR-0021: the kinds are not on it), with the actor.
     const events = await w.connection.collection('outbox').find({ type: 'products.mcp-content-configured' }).toArray();
-    expect(events.map((e) => e.payload)).toEqual([{ productId: w.productA, ...OFF, internalNotes: true }]);
+    expect(events.map((e) => e['payload'] as unknown)).toEqual([{ productId: w.productA, ...OFF, internalNotes: true }]);
     await w.dispatcher.drain();
     const entries = (await w.audit.listByAggregate('Product', w.productA)).filter((e) => e.eventType === 'products.mcp-content-configured');
     expect(entries.map((e) => e.facts)).toEqual([{ productId: w.productA }]);
@@ -56,7 +56,7 @@ describe('the MCP content of products: /v1/products/:productId/mcp-content and /
     expect(Object.keys(stored?.['mcpContentByProductAdmins'] as object).sort()).toEqual(['updatedAt', 'updatedBy', 'value']);
     await w.dispatcher.drain();
     const events = await w.connection.collection('outbox').find({ type: 'installation.mcp-content-delegation-configured' }).toArray();
-    expect(events.map((e) => e.payload)).toEqual([{ productAdminsMayConfigure: true }, { productAdminsMayConfigure: false }]);
+    expect(events.map((e) => e['payload'] as unknown)).toEqual([{ productAdminsMayConfigure: true }, { productAdminsMayConfigure: false }]);
   });
 
   it('refuses everybody else, even with the delegation on: nothing changes and they may not read it', async () => {

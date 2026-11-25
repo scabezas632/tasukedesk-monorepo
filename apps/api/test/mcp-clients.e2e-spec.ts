@@ -119,7 +119,7 @@ describe('the MCP clients of the organization: /v1/mcp-clients', () => {
     const read = mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(admin).expect(200)).body);
     expect(read.clients).toEqual([{ client: 'claude', ...OFF, internalNotes: true, ticketData: true }]);
     const events = await connection().collection('outbox').find({ type: 'installation.mcp-clients-configured' }).toArray();
-    expect(events.map((event) => event.payload)).toEqual([{ clients: [{ client: 'claude', ...OFF, internalNotes: true, ticketData: true }] }]);
+    expect(events.map((event) => event['payload'] as unknown)).toEqual([{ clients: [{ client: 'claude', ...OFF, internalNotes: true, ticketData: true }] }]);
 
     await connection().collection('integration_settings').updateOne({}, { $set: { 'mcpClients.value': [{ client: 'claude' }] } }); // as stored before ADR-0104
     expect(mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(admin).expect(200)).body).clients).toEqual([{ client: 'claude', ...OFF }]);
