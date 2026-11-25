@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { productSlaSchema, updateProductSlaRequestSchema, acknowledgementSettingsSchema, configureAcknowledgementRequestSchema, configureEscalationNoticeRequestSchema, escalationNoticeSettingsSchema, configureSatisfactionSurveyRequestSchema, satisfactionSurveySettingsSchema, satisfactionSurveyMetricsQuerySchema, satisfactionSurveyMetricsSchema, satisfactionSurveyBreakdownQuerySchema, satisfactionSurveyBreakdownSchema, configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, replySettingsSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema, renameProductRequestSchema } from '@tasuke/contracts';
 import type { ProductSla, UpdateProductSlaRequest, AcknowledgementSettings, EscalationNoticeSettings, ConfigureSatisfactionSurveyRequest, SatisfactionSurveySettings, SatisfactionSurveyMetrics, SatisfactionSurveyMetricsQuery, SatisfactionSurveyBreakdown, SatisfactionSurveyBreakdownQuery, ConfigureCustomerIdentityRequest, ConfigureReplySettingsRequest, CreateProductRequest, ReplySettings, ListProductsQuery, Product, ProductCreated, ProductList, RenameProductRequest } from '@tasuke/contracts';
 import { ApiOperation, ApiResponse } from '@nestjs/swagger';
@@ -374,10 +374,11 @@ export class ProductsController {
 
   /**
    * ADR-0104 §7: the kinds of ticket content the product lets MCP clients receive (each also needs the client's permission), off until turned on, with whether
-   * the caller may change them. Read by a TENANT_ADMIN (even without a membership) and the product's PRODUCT_ADMIN.
+   * the caller may change them. Read by a TENANT_ADMIN (even without a membership) and the product's PRODUCT_ADMIN. Never cached: `mayConfigure` depends on the caller.
    */
   @Get(':productId/mcp-content')
   @UseGuards(AgentAuthGuard)
+  @Header('Cache-Control', 'no-store')
   @ApiOk(productMcpContentSchema)
   @ApiProblems(401, 403, 404, 500)
   async mcpContent(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<ProductMcpContent> {

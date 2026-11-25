@@ -19,7 +19,10 @@ describe('the MCP content of products: /v1/products/:productId/mcp-content and /
   const delegate = (who: Headers, productAdminsMayConfigure: unknown) => w.as(w.http.put('/v1/mcp-content-delegation'), who).send({ productAdminsMayConfigure });
 
   it('is off for a product until the TENANT_ADMIN, without a membership, turns a kind on; audited with the flags, once', async () => {
-    expect(productMcpContentSchema.parse((await read(world.owner, w.productA).expect(200)).body)).toEqual({ ...OFF, mayConfigure: true });
+    const first = await read(world.owner, w.productA).expect(200);
+    expect(productMcpContentSchema.parse(first.body)).toEqual({ ...OFF, mayConfigure: true });
+    // `mayConfigure` depends on the caller: the answer is never kept by a cache for another agent.
+    expect(first.headers['cache-control']).toBe('no-store');
 
     await configure(world.owner, w.productA, { ...OFF, internalNotes: true }).expect(204);
     await configure(world.owner, w.productA, { ...OFF, internalNotes: true }).expect(204); // the same flags write nothing
@@ -44,6 +47,8 @@ describe('the MCP content of products: /v1/products/:productId/mcp-content and /
     expect(w.problem(await delegate(admin, true).expect(403)).code).toBe('INSUFFICIENT_ROLE');
     const on = mcpContentDelegationSchema.parse((await delegate(world.owner, true).expect(200)).body);
     expect(on.productAdminsMayConfigure).toBe(true);
+    expect(on.updatedAt).not.toBeNull();
+    expect(mcpContentDelegationSchema.parse((await delegation(admin).expect(200)).body)).toEqual(on); // read back with the same instant
 
     await configure(admin, w.productA, { ...OFF, conversation: true }).expect(204);
     expect((await read(admin, w.productA).expect(200)).body).toEqual({ ...OFF, conversation: true, mayConfigure: true });
@@ -54,6 +59,7 @@ describe('the MCP content of products: /v1/products/:productId/mcp-content and /
 
     const stored = await w.connection.collection('integration_settings').findOne({});
     expect(Object.keys(stored?.['mcpContentByProductAdmins'] as object).sort()).toEqual(['updatedAt', 'updatedBy', 'value']);
+    expect((stored?.['mcpContentByProductAdmins'] as { updatedAt: Date }).updatedAt.toISOString()).toBe(mcpContentDelegationSchema.parse((await delegation(admin).expect(200)).body).updatedAt);
     await w.dispatcher.drain();
     const events = await w.connection.collection('outbox').find({ type: 'installation.mcp-content-delegation-configured' }).toArray();
     expect(events.map((e) => e['payload'] as unknown)).toEqual([{ productAdminsMayConfigure: true }, { productAdminsMayConfigure: false }]);
@@ -69,7 +75,17 @@ describe('the MCP content of products: /v1/products/:productId/mcp-content and /
     const adminOfB = await world.productAdminOf(w.productB);
     expect(w.problem(await configure(adminOfB, w.productA, { ...OFF, ticketData: true }).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
     const stored = await w.connection.collection('products').findOne({ _id: toBinary(w.productA) });
-    expect(stored?.['mcpContent'] ?? OFF).toEqual(OFF);
+    expect(stored?.['mcpContent']).toEqual(OFF);
+    expect(await w.connection.collection('outbox').countDocuments({ type: 'products.mcp-content-configured' })).toBe(0);
+  });
+
+  it('lets only the organization administrator and product administrators read the delegation flag', async () => {
+    for (const who of [w.agent(w.ada), w.agent(w.sam), w.agent(w.bob), await world.agentWithoutRole()]) {
+      expect(w.problem(await delegation(who).expect(403)).code).toBe('INSUFFICIENT_ROLE');
+      expect(w.problem(await delegate(who, true).expect(403)).code).toBe('INSUFFICIENT_ROLE');
+    }
+    await delegation(await world.productAdminOf(w.productB)).expect(200);
+    expect(await w.connection.collection('outbox').countDocuments({ type: 'installation.mcp-content-delegation-configured' })).toBe(0);
   });
 
   it.each([

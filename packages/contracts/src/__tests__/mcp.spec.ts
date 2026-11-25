@@ -26,8 +26,9 @@ describe('the MCP clients setting (ADR-0103 §6)', () => {
   });
 
   it('says, for each enabled client, every one of the four content permissions of ADR-0104 §7', () => {
-    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'claude', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, internalNotes: true }], updatedAt: null, catalog: [] }).success).toBe(true);
+    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'claude', conversation: false, internalNotes: true, escalationDialogue: false, ticketData: false }], updatedAt: null, catalog: [] }).success).toBe(true);
     expect(mcpClientsSchema.safeParse({ clients: [{ client: 'claude' }], updatedAt: null, catalog: [] }).success).toBe(false);
+    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'claude', conversation: false, internalNotes: true, escalationDialogue: false }], updatedAt: null, catalog: [] }).success).toBe(false);
   });
 
   it('says that Slackbot waits for the signing secret of the Slack app (ADR-0077 §5)', () => {
