@@ -41,7 +41,10 @@ things that must stay true. Functional detail (in Spanish) is in `docs/`.
 Tasuke roles cover ticketing only; backoffice roles are never modeled here (ADR-0015).
 
 - **Membership** `{ productId, role }` per agent and product. `ProductRole` is hierarchical:
-  `AGENT` < `SUPERVISOR` < `PRODUCT_ADMIN`.
+  `VIEWER` < `AGENT` < `SUPERVISOR` < `PRODUCT_ADMIN`.
+  - `VIEWER` («Lector», ADR-0121): reads every ticket of the product, internal notes included,
+    and writes nothing: every ticket, escalation or configuration write needs at least `AGENT`.
+    Never a team member, never assignable, never sees the contact's e-mail or phone.
   - `AGENT`: see and operate the tickets of their teams, internal notes, transitions allowed
     by workflow conditions, take escalations of their team.
   - `SUPERVISOR`: `AGENT` + see all teams of the product, reassign, receive escalations,
@@ -397,7 +400,7 @@ product that knows the contact (a token of the product identified them, or they 
 | Equipo especialista | specialist team (`Team.level >= 2`) |
 | Nivel (de equipo) | `Team.level` |
 | Meta interna por nivel (antes "SLA interno de equipo", OLA) | `LevelTarget` |
-| Rol de producto | `ProductRole` (`AGENT`, `SUPERVISOR`, `PRODUCT_ADMIN`) |
+| Rol de producto | `ProductRole` (`VIEWER`, `AGENT`, `SUPERVISOR`, `PRODUCT_ADMIN`) |
 | Membresía (de producto) | `Membership` (`{ productId, role }`) |
 | Administrador de plataforma | `PLATFORM_ADMIN` (`Agent.platformAdmin`) |
 | Derivación | `Escalation` |

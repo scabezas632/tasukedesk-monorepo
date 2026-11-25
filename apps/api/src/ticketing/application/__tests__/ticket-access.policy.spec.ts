@@ -184,6 +184,7 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
       expect(policy.canRead(actor, t)).toBe(true);
       expect(policy.viewerOf(actor, t).isNone()).toBe(true);
       expect(policy.workerOf(actor, t).isNone()).toBe(true);
+      expect(policy.readsOnly(actor, t)).toBe(true);
       expect({
         transition: policy.canTransition(actor, t, conditions),
         reply: policy.canReplyToCustomer(actor, t),
@@ -201,6 +202,11 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
         transition: false, reply: false, relate: false, discard: false, subject: false, suppressSurvey: false,
         priority: false, topic: false, customFields: false, tags: false, assign: false, companyLink: false,
       });
+    });
+
+    it('tells read-only access only of a VIEWER: never of a role that works, nor of somebody who does not read the ticket', () => {
+      for (const actor of [agent(ADA, 'AGENT', [TEAM]), agent(GRACE, 'AGENT', []), agent(GRACE, 'SUPERVISOR', []), agent(GRACE, 'PRODUCT_ADMIN', [])]) expect(policy.readsOnly(actor, ticket())).toBe(false);
+      expect(policy.readsOnly(agent(GRACE, 'VIEWER', [], { productId: OTHER_PRODUCT }), ticket())).toBe(false);
     });
 
     it('lists every ticket of its product, as any role there', () => {
@@ -430,6 +436,22 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     it('is no for a ticket in triage, whoever asks', () => {
       const triage = ticket({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
       for (const actor of [helpDeskAgent, supervisorInside, adminOutside, tenantAdmin]) expect(policy.canAssign(actor, triage)).toBe(false);
+    });
+
+    // ADR-0121 §7: AssignTicket refuses a reader with ASSIGNMENT_NOT_ALLOWED only through canAssign, and Slack tells that code as "read-only access". It is
+    // true only while, among the agents who read the ticket, the VIEWER is the only one canAssign refuses, whatever its teams or the current assignee.
+    it('refuses, among the agents who read the ticket, only a VIEWER', () => {
+      const roles: readonly ProductRole[] = ['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'];
+      for (const role of roles) {
+        for (const teamIds of [[], [TEAM], [SPECIALISTS]]) {
+          for (const current of [null, ADA, GRACE]) {
+            const actor = agent(GRACE, role, teamIds);
+            const read = ticket({ assigneeId: current });
+            expect(policy.canRead(actor, read)).toBe(true);
+            expect({ role, teamIds, current, assign: policy.canAssign(actor, read) }).toEqual({ role, teamIds, current, assign: role !== 'VIEWER' });
+          }
+        }
+      }
     });
   });
 

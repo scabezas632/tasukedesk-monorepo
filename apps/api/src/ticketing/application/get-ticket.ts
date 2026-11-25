@@ -160,6 +160,11 @@ export interface AgentTicketView extends Partial<ImportedSource> {
   /** Present (true) only for the current assignee who works the ticket only as such (ADR-0063 §7), in place of `productAccess`: notes, attachments, transitions, splits. */
   readonly assigneeAccess?: true;
   /**
+   * Present (true) only for a VIEWER of the ticket's product (ADR-0121 §5), next to `productAccess` (or `escalationAccess`): they read everything and write nothing,
+   * so the panel shows the whole ticket read-only.
+   */
+  readonly readOnlyAccess?: true;
+  /**
    * ADR-0058 §4: the customer clocks read at the instant of the request; absent without clocks or while the product's SLA is off. With the policy they kept
    * (ADR-0060 §8.6), for clocks that know it.
    */
@@ -264,9 +269,11 @@ export class GetTicket {
     const reader = viewer.unwrap();
     // ADR-0063 §7: the current assignee outside the owner team works the ticket; derived from the ticket now, never stored.
     const assignee = reader !== 'AGENT' && this.access.workerOf(query.actor, ticket).isSome();
-    if (reader === 'SPECIALIST') return Ok(assignee ? { ...view, escalationAccess: true, assigneeAccess: true } : { ...view, escalationAccess: true });
+    // ADR-0121 §5: a VIEWER reads as a product agent (or a specialist) and works nothing of it, not even as its assignee.
+    const readOnly = reader !== 'AGENT' && this.access.readsOnly(query.actor, ticket) ? ({ readOnlyAccess: true } as const) : {};
+    if (reader === 'SPECIALIST') return Ok(assignee ? { ...view, escalationAccess: true, assigneeAccess: true } : { ...view, escalationAccess: true, ...readOnly });
     if (reader !== 'PRODUCT_AGENT') return Ok(view);
-    return Ok(assignee ? { ...view, assigneeAccess: true } : { ...view, productAccess: true });
+    return Ok(assignee ? { ...view, assigneeAccess: true } : { ...view, productAccess: true, ...readOnly });
   }
 
   /**

@@ -119,9 +119,11 @@ function setup(teams: Record<string, HomeTeam> = TEAMS) {
   const atRisk = new Read<object, TicketListItem>();
   const tickets = new Read<object, TicketListItem>();
   const pending = new Read<object, TicketListItem>();
+  // ADR-0121 §7: a viewer's product tickets are the only read with a product and no assignee.
+  const products = new Read<{ readonly productId?: string }, TicketListItem>();
   const listTickets = {
-    execute: (query: { readonly slaAtRisk?: boolean; readonly syncRole?: string }): Promise<never> =>
-      (query.slaAtRisk === true ? atRisk : query.syncRole !== undefined ? pending : tickets).execute(query),
+    execute: (query: { readonly slaAtRisk?: boolean; readonly syncRole?: string; readonly productId?: string; readonly assignees?: readonly string[] }): Promise<never> =>
+      (query.productId !== undefined && query.assignees === undefined ? products : query.slaAtRisk === true ? atRisk : query.syncRole !== undefined ? pending : tickets).execute(query),
   };
   const counts = new Count();
   const mine = new Read<object, EscalationSummaryRow>();
@@ -137,7 +139,7 @@ function setup(teams: Record<string, HomeTeam> = TEAMS) {
     clock: new FakeClock(NOW),
     logger,
   });
-  return { atRisk, tickets, pending, counts, mine, queues, logger, compose };
+  return { atRisk, tickets, pending, products, counts, mine, queues, logger, compose };
 }
 
 /** ADR-0074 §1, §2: the Home is read as the agent, with the panel's own use cases and policies; each section on its own. */
@@ -405,6 +407,75 @@ describe('ComposeSlackHome, sections 1 and 3', () => {
     expect(counts.calls).toEqual([]);
     expect(home.pendingCommunication).toEqual({ kind: 'HIDDEN' });
     expect(home.pendingUnassigned).toBeNull();
+  });
+});
+
+/** ADR-0121 §7: a viewer («Lector») is never assigned nor in a team, so its Home shows the tickets of each product where it reads, without a personal queue. */
+describe('ComposeSlackHome, a viewer', () => {
+  const OTHER = '00000000-0000-7000-8000-0000000000a2';
+  const VIEWER: AgentActorRef = { ...ADA, memberships: [{ productId: PRODUCT, role: 'VIEWER' }], teamIds: [] };
+
+  it('reads the open tickets of its product in the inbox order, one more than it shows, and no personal section', async () => {
+    const { atRisk, tickets, pending, products, mine, queues, compose } = setup();
+    products.answer = () => Ok({ items: [1, 2, 3, 4, 5, 6].map((n) => ticketItem(n, { assigneeId: null })), nextCursor: 'next' });
+
+    const home = await compose.execute({ actor: VIEWER });
+
+    expect(products.calls).toEqual([{ actor: VIEWER, productId: PRODUCT, statusCategories: ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD'], sort: 'triage', limit: 6 }]);
+    expect([atRisk.calls, tickets.calls, pending.calls, queues.calls]).toEqual([[], [], [], []]);
+    expect(mine.calls).toHaveLength(1); // a refusal hides it; the policy decides, never the Home
+    expect([home.slaAtRisk, home.myTickets, home.pendingCommunication]).toEqual([{ kind: 'HIDDEN' }, { kind: 'HIDDEN' }, { kind: 'HIDDEN' }]);
+    expect(home.productTickets).toHaveLength(1);
+    const read = home.productTickets[0];
+    expect(read).toMatchObject({ productId: PRODUCT, productName: 'iBuilder', section: { kind: 'ROWS', more: true } });
+    const rows = read?.section.kind === 'ROWS' ? read.section.rows : [];
+    expect(rows).toHaveLength(5);
+    expect(rows.every((row) => !row.linkable)).toBe(true);
+    expect(JSON.stringify(home)).not.toContain('acme.example');
+  });
+
+  it('keeps every section of the products it works in, and adds the tickets of the one it only reads', async () => {
+    const { tickets, products, compose } = setup();
+    const mixed: AgentActorRef = { ...ADA, memberships: [{ productId: OTHER, role: 'AGENT' }, { productId: PRODUCT, role: 'VIEWER' }] };
+
+    const home = await compose.execute({ actor: mixed });
+
+    expect(tickets.calls).toHaveLength(1);
+    expect(products.calls.map((call) => call.productId)).toEqual([PRODUCT]);
+    expect(home.myTickets.kind).toBe('ROWS');
+  });
+
+  it('fails only its section when the product tickets cannot be read, and hides it when the list refuses', async () => {
+    const failing = setup();
+    failing.products.fail = true;
+    expect((await failing.compose.execute({ actor: VIEWER })).productTickets).toEqual([{ productId: PRODUCT, productName: null, section: { kind: 'FAILED' } }]);
+
+    const refused = setup();
+    refused.products.answer = () => Err(new EscalationQueueNotAllowedError());
+    expect((await refused.compose.execute({ actor: VIEWER })).productTickets).toEqual([{ productId: PRODUCT, productName: null, section: { kind: 'HIDDEN' } }]);
+  });
+
+  // The Home's block budget (ADR-0074 §2): at most three products, the first ones of its memberships, and never a product it works in.
+  it('reads the tickets of at most three of the products it only reads, in the order of its memberships', async () => {
+    const { products, compose } = setup();
+    const productIds = ['b1', 'b2', 'b3', 'b4'].map((suffix) => `00000000-0000-7000-8000-0000000000${suffix}`);
+    const many: AgentActorRef = {
+      ...ADA,
+      memberships: [{ productId: OTHER, role: 'AGENT' }, ...productIds.map((productId) => ({ productId, role: 'VIEWER' as const }))],
+      teamIds: [],
+    };
+
+    const home = await compose.execute({ actor: many });
+
+    expect(products.calls.map((call) => call.productId)).toEqual(productIds.slice(0, 3));
+    expect(home.productTickets.map((read) => read.productId)).toEqual(productIds.slice(0, 3));
+  });
+
+  it('reads no product tickets for an agent with no viewer role', async () => {
+    const { products, compose } = setup();
+
+    expect((await compose.execute({ actor: ADA })).productTickets).toEqual([]);
+    expect(products.calls).toEqual([]);
   });
 });
 

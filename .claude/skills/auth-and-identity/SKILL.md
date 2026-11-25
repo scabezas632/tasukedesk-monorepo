@@ -9,7 +9,7 @@ description: Authentication and identity in Tasuke Desk — agent identity provi
 `ActorRef`, and business permissions are decided only by domain policies.
 
 ```ts
-type ProductRole = 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN';
+type ProductRole = 'VIEWER' | 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN';
 type ActorRef =
   | { type: 'AGENT'; agentId: string; platformAdmin: boolean;
       memberships: ReadonlyArray<{ productId: string; role: ProductRole }>; teamIds: readonly string[] }
@@ -30,6 +30,7 @@ Systems are linked by the person's identity (issuer + subject), never by syncing
 
 | Role | Scope | Can |
 |---|---|---|
+| `VIEWER` | per product | «Lector» (ADR-0121): reads every ticket of the product (internal notes, activity, attachments), its configuration and agents' directory, and contacts without e-mail/phone; writes nothing (every write needs at least `AGENT`); never in a team, never assignable; marked `readOnlyAccess` on `GET /v1/tickets/:id` |
 | `AGENT` | per product | See and operate the tickets of their teams; internal notes; transitions allowed by workflow conditions; take escalations of their team |
 | `SUPERVISOR` | per product | `AGENT` + see all teams of the product, reassign, receive escalations, product analytics |
 | `PRODUCT_ADMIN` | per product | `SUPERVISOR` + configure the product (teams, team levels and members, workflow, statuses, SLA and level targets, canned responses, notification rules, intake sources); reads the agents of its product and the registry of companies (ADR-0036); every role of a product reads that product's configuration and its agents' directory (ADR-0038) |
@@ -46,7 +47,7 @@ Systems are linked by the person's identity (issuer + subject), never by syncing
 Pure helpers in `shared/kernel/actor-ref.ts` (which also exports `ActorRef` and `ProductRole`; no framework imports) keep policies short:
 
 ```ts
-const ROLE_RANK = { AGENT: 1, SUPERVISOR: 2, PRODUCT_ADMIN: 3 } as const satisfies Record<ProductRole, number>;
+const ROLE_RANK = { VIEWER: 0, AGENT: 1, SUPERVISOR: 2, PRODUCT_ADMIN: 3 } as const satisfies Record<ProductRole, number>;
 
 export function hasAtLeast(role: ProductRole, required: ProductRole): boolean {
   return ROLE_RANK[role] >= ROLE_RANK[required];

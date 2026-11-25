@@ -5,7 +5,7 @@ import type { Clock } from '../../shared/kernel/clock.js';
 import type { DomainError } from '../../shared/kernel/domain-error.js';
 import type { CountTicketsByStatus } from '../../ticketing/application/count-tickets-by-status.js';
 import type { ListTickets, TicketListItem } from '../../ticketing/application/list-tickets.js';
-import type { HomeContent, HomeEscalationRow, HomePendingUnassigned, HomeSection, HomeSlaBadge, HomeSlaTone, HomeTicketFacts, HomeTicketRow } from './ports/slack-home.js';
+import type { HomeContent, HomeEscalationRow, HomePendingUnassigned, HomeProductTickets, HomeSection, HomeSlaBadge, HomeSlaTone, HomeTicketFacts, HomeTicketRow } from './ports/slack-home.js';
 import type { TicketDigests } from './ports/slack-threads.js';
 
 type UseCase<T extends { execute(...args: never[]): unknown }> = Pick<T, 'execute'>;
@@ -17,6 +17,8 @@ const READ = SHOWN + 1;
 const OPEN_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD'] as const;
 /** ADR-0025: the help desk is the level-1 team; section 3 is for its members and section 5 is the queues of specialist teams. */
 const HELP_DESK_LEVEL = 1;
+/** ADR-0121 §7: the products whose tickets a viewer's Home shows, so a Home with every section full stays under Slack's 100 blocks; the panel lists the rest. */
+const VIEWER_PRODUCTS_SHOWN = 3;
 /** Section 3 (ADR-0074 §1): the sync role, never a status name (golden rule 5). */
 const PENDING_COMMUNICATION = 'PENDING_COMMUNICATION';
 
@@ -82,7 +84,7 @@ function clockBadge(clock: HomeSlaClock, now: Date): HomeSlaBadge | null {
   return { tone: clock.standing === 'AT_RISK' ? 'AT_RISK' : 'ON_TIME', dueAt: clock.dueAt };
 }
 
-type SectionName = 'slaAtRisk' | 'myTickets' | 'pendingCommunication' | 'pendingUnassigned' | 'myEscalations' | 'teamEscalations';
+type SectionName = 'productTickets' | 'slaAtRisk' | 'myTickets' | 'pendingCommunication' | 'pendingUnassigned' | 'myEscalations' | 'teamEscalations';
 type MyTicketsQuery = Omit<Parameters<ListTickets['execute']>[0], 'actor' | 'limit'>;
 /** «Mis tickets» and section 1 read the open categories assigned to me. */
 const MY_OPEN = { assignees: ['me'], statusCategories: [...OPEN_CATEGORIES] } as const;
@@ -94,7 +96,8 @@ const MY_OPEN = { assignees: ['me'], statusCategories: [...OPEN_CATEGORIES] } as
  * section 4 (`ListMyHelpDeskEscalations`, «assigned to me»; empty for an agent in no help desk) and section 5 (`ListTeamEscalations` of each specialist team the
  * agent is a member of, merged nearest due first; a supervisor's queues of other teams are not read). Each section is read on its own: a fault fails that section
  * and a refusal hides it, never the whole Home. What a row says comes from the threads' digests (never the list's own subject, excerpt or contact display name)
- * and facts with no personal data. It writes nothing.
+ * and facts with no personal data. ADR-0121 §7: a viewer («Lector») is never assigned nor in a team, so it gets, after section 5, the open tickets of each product where
+ * it reads (`ListTickets` for that product, inbox order); an agent that is only a viewer reads no section of its own tickets. It writes nothing.
  */
 export class ComposeSlackHome {
   constructor(private readonly deps: ComposeSlackHomeDeps) {}
@@ -112,15 +115,30 @@ export class ComposeSlackHome {
       const shown = slaAtRisk.kind === 'ROWS' ? slaAtRisk.rows.map((row) => row.ticket.ticketId) : [];
       return { slaAtRisk, myTickets: await this.tickets('myTickets', actor, { ...MY_OPEN, sort: 'triage' }, shown, at, owners) };
     };
-    const [first, pendingCommunication, pendingUnassigned, myEscalations, team] = await Promise.all([
-      mine(),
+    const viewerOnly = actor.memberships.length > 0 && actor.memberships.every((membership) => membership.role === 'VIEWER');
+    const hidden = { kind: 'HIDDEN' } as const;
+    const [first, pendingCommunication, pendingUnassigned, myEscalations, team, productTickets] = await Promise.all([
+      viewerOnly ? Promise.resolve({ slaAtRisk: hidden, myTickets: hidden }) : mine(),
       helpDesk.length === 0 ? Promise.resolve<HomeSection<HomeTicketRow>>({ kind: 'HIDDEN' }) : this.tickets('pendingCommunication', actor, { assignees: ['me'], syncRole: PENDING_COMMUNICATION, sort: 'triage' }, [], at, owners),
       this.pendingUnassigned(actor, helpDesk),
       this.myEscalations(actor, at),
       this.teamEscalations(actor, specialist.map(({ teamId }) => teamId), at),
+      this.productTickets(actor, at),
     ]);
     const teamProductId = oneProductOf(specialist.filter(({ teamId }) => team.teamIds.includes(teamId)));
-    return { at, ...first, pendingCommunication, pendingUnassigned, myEscalations, teamEscalations: team.section, teamIds: team.teamIds, teamProductId };
+    return { at, ...first, pendingCommunication, pendingUnassigned, myEscalations, teamEscalations: team.section, teamIds: team.teamIds, teamProductId, productTickets };
+  }
+
+  /** ADR-0121 §7: the open tickets of each product where the agent is a viewer, read as the agent (the list's scope decides), each on its own. */
+  private productTickets(actor: AgentActorRef, at: Date): Promise<HomeProductTickets[]> {
+    const read = actor.memberships.filter((membership) => membership.role === 'VIEWER').slice(0, VIEWER_PRODUCTS_SHOWN);
+    return Promise.all(
+      read.map(async ({ productId }): Promise<HomeProductTickets> => {
+        const section = await this.tickets('productTickets', actor, { productId, statusCategories: [...OPEN_CATEGORIES], sort: 'triage' }, [], at, new Set());
+        const productName = section.kind === 'ROWS' ? (section.rows[0]?.ticket.productName ?? null) : null;
+        return { productId, productName, section };
+      }),
+    );
   }
 
   /**

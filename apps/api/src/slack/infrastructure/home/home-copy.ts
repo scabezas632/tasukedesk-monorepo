@@ -16,6 +16,7 @@ const ES = {
   },
   pendingUnassigned: (count: string, one: boolean) =>
     one ? `${count} ticket de tu mesa de ayuda está pendiente de comunicar sin asignado` : `${count} tickets de tu mesa de ayuda están pendientes de comunicar sin asignado`,
+  productTickets: (product: string | null) => (product === null ? 'Tickets del producto' : `Tickets de ${product}`),
   more: 'Hay más: ver todo en el panel',
   failed: 'No se pudo cargar esta sección.',
   empty: 'No tienes trabajo pendiente en Tasuke Desk.',
@@ -49,6 +50,7 @@ const EN: typeof ES = {
   },
   pendingUnassigned: (count: string, one: boolean) =>
     one ? `${count} ticket of your help desk is pending communication without an assignee` : `${count} tickets of your help desk are pending communication without an assignee`,
+  productTickets: (product: string | null) => (product === null ? 'Product tickets' : `${product} tickets`),
   more: 'There is more: see all in the panel',
   failed: 'This section could not be loaded.',
   empty: 'You have no pending work in Tasuke Desk.',

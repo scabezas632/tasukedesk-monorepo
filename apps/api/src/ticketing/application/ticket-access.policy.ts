@@ -82,6 +82,14 @@ export class TicketAccessPolicy {
     return escalatedTeamIds.some((teamId) => actor.teamIds.includes(teamId)) ? Some('SPECIALIST') : Some('PRODUCT_AGENT');
   }
 
+  /**
+   * ADR-0121 §5: whether the actor reads the ticket and writes nothing of it, because its role in the ticket's product is below `AGENT` (a VIEWER). Never true of
+   * a role that works, nor of somebody who does not read the ticket. The panel shows such a ticket read-only, as the API marks it (`readOnlyAccess`).
+   */
+  readsOnly(actor: ActorRef, ticket: Ticket): boolean {
+    return this.isProductReader(actor, ticket) && !this.isProductWorker(actor, ticket);
+  }
+
   /** Whether the actor reads the ticket at all (`readerOf` without escalations: a specialist has a role in the product, so they read it anyway). */
   canRead(actor: ActorRef, ticket: Ticket): boolean {
     if (actor.type === 'AUTOMATION') return this.automates(actor, ticket);

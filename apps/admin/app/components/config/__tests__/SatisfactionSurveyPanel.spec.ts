@@ -106,6 +106,18 @@ describe('the satisfaction survey editor (ADR-0086 §1)', () => {
     wrapper.unmount();
   });
 
+  it('offers the viewer as the least role that sees the CSAT report, below the agent (ADR-0121 §5)', async () => {
+    const { wrapper, submit } = panel();
+    const select = wrapper.get('[data-part="csat-report-minimum-role"] select');
+    expect(select.findAll('option').map((option) => option.attributes('value'))).toEqual(['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
+    expect(select.findAll('option')[0]?.text()).toBe(es.config.satisfactionSurvey.reportMinimumRole.VIEWER);
+    await select.setValue('VIEWER');
+    await wrapper.get('[data-part="csat-save"]').trigger('click');
+    await flushPromises();
+    expect(submit.mock.calls[0]?.[0]).toMatchObject({ body: { reportMinimumRole: 'VIEWER' } });
+    wrapper.unmount();
+  });
+
   describe('low-rating reasons, archived instead of removed (ADR-0089 §2)', () => {
     const SLOW = '00000000-0000-7000-8000-0000000000d1';
     const RUDE = '00000000-0000-7000-8000-0000000000d2';

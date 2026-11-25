@@ -94,7 +94,7 @@ describe('reading the agents of a product as a member: ListProductAgents', () =>
     it('tells who they are and whether they are active, and nothing more: no e-mail, identities, roles or platform mark', async () => {
       const id = await seed('Ada', [PRODUCT, 'AGENT'], [OTHER, 'PRODUCT_ADMIN']);
       const [row] = expectOk(await list.execute({ actor: memberOf(PRODUCT, 'AGENT'), productId: PRODUCT })).items;
-      expect(row).toEqual({ id, displayName: 'Ada', active: true, avatar: null });
+      expect(row).toEqual({ id, displayName: 'Ada', active: true, avatar: null, assignable: true });
       expect(JSON.stringify(row)).not.toMatch(/ada\.canary|subject-of|google|PRODUCT_ADMIN|tenantAdmin/);
     });
 
@@ -103,7 +103,17 @@ describe('reading the agents of a product as a member: ListProductAgents', () =>
       const gone = (await repository.findById(id)).unwrap();
       expectOk(gone.deactivate(ctx));
       expectOk(await repository.save(gone));
-      expect(expectOk(await list.execute({ actor: memberOf(PRODUCT, 'AGENT'), productId: PRODUCT })).items).toEqual([{ id, displayName: 'Gone', active: false, avatar: null }]);
+      expect(expectOk(await list.execute({ actor: memberOf(PRODUCT, 'AGENT'), productId: PRODUCT })).items).toEqual([{ id, displayName: 'Gone', active: false, avatar: null, assignable: false }]);
+    });
+
+    // ADR-0121 §4, §5: the directory keeps every role holder (the tickets a VIEWER read still name it), and marks whom the pickers may offer.
+    it('marks as assignable the active agents with at least AGENT in THIS product, never a VIEWER of it, whatever they hold elsewhere', async () => {
+      const viewer = await seed('Viewer', [PRODUCT, 'VIEWER'], [OTHER, 'PRODUCT_ADMIN']);
+      const agentHere = await seed('Agent', [PRODUCT, 'AGENT'], [OTHER, 'VIEWER']);
+      const supervisor = await seed('Supervisor', [PRODUCT, 'SUPERVISOR']);
+      const rows = expectOk(await list.execute({ actor: memberOf(PRODUCT, 'VIEWER'), productId: PRODUCT })).items;
+      expect(Object.fromEntries(rows.map((row) => [row.id, row.assignable]))).toEqual({ [viewer]: false, [agentHere]: true, [supervisor]: true });
+      expect(JSON.stringify(rows)).not.toMatch(/VIEWER|PRODUCT_ADMIN|SUPERVISOR"|ada\.canary/);
     });
 
     it('finds the product by any spelling of its id', async () => {

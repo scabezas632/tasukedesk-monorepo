@@ -1,4 +1,4 @@
-import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import { type ActorRef, hasAtLeast } from '../../shared/kernel/actor-ref.js';
 import { searchTokens } from './contact-search.js';
 import type { ContactRow } from './ports/contact.reader.js';
 
@@ -51,9 +51,11 @@ export class ContactReadPolicy {
   scopeOf(actor: ActorRef, helpDeskTeams: ReadonlyMap<string, string>): ContactReadScope {
     if (actor.type !== 'AGENT') return { productIds: [], helpDeskProductIds: [] };
     const productIds = this.productsOf(actor);
+    // ADR-0121 §4: being help desk takes at least AGENT, so a VIEWER a membership was left to (the downgrade cleanup is asynchronous) never reads the address.
+    const working = new Set(actor.memberships.filter((m) => hasAtLeast(m.role, 'AGENT')).map((m) => m.productId));
     const helpDeskProductIds = productIds.filter((productId) => {
       const team = helpDeskTeams.get(productId);
-      return team !== undefined && actor.teamIds.includes(team);
+      return team !== undefined && working.has(productId) && actor.teamIds.includes(team);
     });
     return { productIds, helpDeskProductIds };
   }

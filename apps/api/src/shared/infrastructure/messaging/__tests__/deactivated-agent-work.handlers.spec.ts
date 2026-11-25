@@ -7,7 +7,7 @@ import type { EventEnvelope } from '../../../application/event-envelope.js';
 import { PermanentHandlerError } from '../../../application/permanent-handler-error.js';
 import type { ScheduledTaskRef, Scheduler, ScheduleTask } from '../../../application/scheduler.js';
 import type { DeactivatedAgentWorkCommand, DeactivatedAgentWorkTypes } from '../../../application/deactivated-agent-work.js';
-import { AgentDeactivatedWorkScheduler, DeactivatedAgentFollowUpTaskHandler, DeactivatedAgentTaskHandler, FOLLOW_UP_WAIT_MS } from '../deactivated-agent-work.handlers.js';
+import { AgentDeactivatedWorkScheduler, AgentDowngradedWorkScheduler, DeactivatedAgentFollowUpTaskHandler, DeactivatedAgentTaskHandler, FOLLOW_UP_WAIT_MS } from '../deactivated-agent-work.handlers.js';
 
 const AGENT = '00000000-0000-7000-8000-0000000000a1';
 const EVENT = '00000000-0000-7000-8000-0000000000e1';
@@ -97,6 +97,55 @@ describe('AgentDeactivatedWorkScheduler (ADR-0065 §3: a deactivation schedules 
   });
 });
 
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const SCOPED_KEY = `${KEY}:${PRODUCT}`;
+const scopedWork = { ...work, productId: PRODUCT };
+
+const roleChanged = (overrides: Partial<EventEnvelope> = {}, payload: Record<string, unknown> = { agentId: AGENT, productId: PRODUCT, from: 'AGENT', to: 'VIEWER' }): EventEnvelope =>
+  deactivated({ type: 'identity.product-role-changed', productId: PRODUCT, ...overrides }, payload);
+
+describe('AgentDowngradedWorkScheduler (ADR-0121 §4: a downgrade to VIEWER schedules the same work, scoped to the product)', () => {
+  it('consumes identity.product-role-changed under its own consumer name and schedules the task of the agent in that product, apart from a deactivation\'s', async () => {
+    const scheduler = new InMemoryScheduler(new FakeIdGenerator());
+    const handler = new AgentDowngradedWorkScheduler('ticketing-downgraded-agent-unassignment', TYPES, scheduler);
+    expect(handler.consumer).toBe('ticketing-downgraded-agent-unassignment');
+    expect(handler.eventTypes).toEqual(['identity.product-role-changed']);
+    await new AgentDeactivatedWorkScheduler('c', TYPES, scheduler).handle(deactivated({ id: '00000000-0000-7000-8000-0000000000e9' }));
+    await handler.handle(roleChanged({}, { agentId: AGENT.toUpperCase(), productId: PRODUCT.toUpperCase(), from: 'SUPERVISOR', to: 'VIEWER' }));
+    expect(scheduler.pending().map((task) => [task.type, task.payload, task.dedupeKey])).toEqual([
+      [TYPES.task, { ...work, eventId: '00000000-0000-7000-8000-0000000000e9' }, KEY],
+      [TYPES.task, scopedWork, SCOPED_KEY],
+    ]);
+  });
+
+  it('schedules nothing for a change that keeps at least AGENT', async () => {
+    const scheduler = new InMemoryScheduler(new FakeIdGenerator());
+    const handler = new AgentDowngradedWorkScheduler('c', TYPES, scheduler);
+    for (const [from, to] of [['VIEWER', 'AGENT'], ['SUPERVISOR', 'AGENT'], ['AGENT', 'PRODUCT_ADMIN']]) await handler.handle(roleChanged({}, { agentId: AGENT, productId: PRODUCT, from, to }));
+    expect(scheduler.pending()).toEqual([]);
+  });
+
+  it('schedules one follow-up, scoped to the product too, when the task of the agent in that product is already there', async () => {
+    const scheduler = new InMemoryScheduler(new FakeIdGenerator());
+    const handler = new AgentDowngradedWorkScheduler('c', TYPES, scheduler);
+    await handler.handle(roleChanged());
+    await handler.handle(roleChanged({ id: '00000000-0000-7000-8000-0000000000e2', correlationId: 'c-2' }));
+    expect(scheduler.pending().map((task) => [task.type, task.payload, task.dedupeKey])).toEqual([
+      [TYPES.task, scopedWork, SCOPED_KEY],
+      [TYPES.followUp, { ...scopedWork, eventId: '00000000-0000-7000-8000-0000000000e2', correlationId: 'c-2' }, `${SCOPED_KEY}:follow-up`],
+    ]);
+  });
+
+  it('fails for good on a payload outside its contract, never echoing it', async () => {
+    const handler = new AgentDowngradedWorkScheduler('c', TYPES, new InMemoryScheduler(new FakeIdGenerator()));
+    for (const payload of [{}, { agentId: AGENT, productId: 'nope', from: 'AGENT', to: 'VIEWER' }, { agentId: AGENT, productId: PRODUCT, from: 'AGENT', to: 'VIEWER', email: 'x@y.z' }]) {
+      const failure = await handler.handle(roleChanged({}, payload)).catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(PermanentHandlerError);
+      expect(String((failure as Error).message)).not.toContain('nope');
+    }
+  });
+});
+
 describe('DeactivatedAgentTaskHandler', () => {
   const run = (payload: Record<string, unknown>) => ({ id: 't-1', type: TYPES.task, tenantId: TEST_TENANT_ID, payload, attempt: 1, runAt: new Date() });
 
@@ -106,6 +155,14 @@ describe('DeactivatedAgentTaskHandler', () => {
     expect(handler.type).toBe(TYPES.task);
     expect(await handler.handle(run({ ...work, agentId: AGENT.toUpperCase() }))).toEqual({ kind: 'COMPLETED' });
     expect(calls).toEqual([{ tenantId: TEST_TENANT_ID, agentId: AGENT, causationId: EVENT, correlationId: 'c-1' }]);
+  });
+
+  it('runs the work scoped to the product of a downgrade when the task names one', async () => {
+    const calls: DeactivatedAgentWorkCommand[] = [];
+    const handler = new DeactivatedAgentTaskHandler(TYPES, { execute: (command) => (calls.push(command), Promise.resolve({ complete: true })) }, new FakeClock());
+    expect(await handler.handle(run({ ...scopedWork, productId: PRODUCT.toUpperCase() }))).toEqual({ kind: 'COMPLETED' });
+    expect(calls).toEqual([{ tenantId: TEST_TENANT_ID, agentId: AGENT, causationId: EVENT, correlationId: 'c-1', productId: PRODUCT }]);
+    for (const payload of [{ ...work, productId: 'nope' }, { ...scopedWork, extra: 1 }]) await expect(handler.handle(run(payload))).rejects.toBeInstanceOf(PermanentHandlerError);
   });
 
   it('runs again at once, keeping its per-agent key, when the work did not finish', async () => {
@@ -140,6 +197,14 @@ describe('DeactivatedAgentFollowUpTaskHandler (never side by side with the task 
     const clock = new FakeClock(new Date('2026-10-17T12:00:00.000Z'));
     expect(await new DeactivatedAgentFollowUpTaskHandler(TYPES, scheduler, clock).handle(run(work))).toEqual({ kind: 'COMPLETED' });
     expect(scheduler.pending().map((task) => [task.type, task.payload, task.runAt, task.dedupeKey])).toEqual([[TYPES.task, work, clock.now(), KEY]]);
+  });
+
+  it('hands over to a fresh task scoped to the same product when the follow-up names one', async () => {
+    const scheduler = new InMemoryScheduler(new FakeIdGenerator());
+    const clock = new FakeClock(new Date('2026-10-17T12:00:00.000Z'));
+    await scheduler.schedule({ type: TYPES.task, payload: work, runAt: clock.now(), dedupeKey: KEY }); // the whole-agent task never holds back a scoped one
+    expect(await new DeactivatedAgentFollowUpTaskHandler(TYPES, scheduler, clock).handle(run(scopedWork))).toEqual({ kind: 'COMPLETED' });
+    expect(scheduler.pending().map((task) => [task.payload, task.dedupeKey])).toEqual([[work, KEY], [scopedWork, SCOPED_KEY]]);
   });
 
   it('fails for good on a payload it never schedules', async () => {

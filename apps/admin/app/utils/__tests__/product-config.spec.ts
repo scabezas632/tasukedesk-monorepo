@@ -80,6 +80,12 @@ describe('the teams', () => {
   it('can add the active agents of the product that are not members yet, by name', () => {
     expect(memberCandidates(team('t', 'x', 2, ['a1']), agents).map((agent) => agent.displayName)).toEqual(['Carla Costa']);
   });
+
+  // ADR-0121 §4: a team member needs at least AGENT in the product; a viewer, marked not assignable by the directory, is never offered.
+  it('never offer a viewer of the product as a member', () => {
+    const withViewer = [...agents, { id: 'v1', displayName: 'Vera Viewer', active: true, assignable: false }];
+    expect(memberCandidates(team('t', 'x', 2, ['a1']), withViewer).map((agent) => agent.displayName)).toEqual(['Carla Costa']);
+  });
 });
 
 describe('the name of a status, a topic or a team', () => {

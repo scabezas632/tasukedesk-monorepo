@@ -77,7 +77,8 @@ const scaleOptions = computed(() =>
 
 // ADR-0089 §3: who sees the CSAT report, from the least to the most privileged role.
 const reportMinimumRoleOptions = computed(() =>
-  (['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'] as const).map((value) => ({ value, label: t(`config.satisfactionSurvey.reportMinimumRole.${value}`) })),
+  // ADR-0121 §5: the read-only VIEWER may be chosen too, below the agent.
+  (['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'] as const).map((value) => ({ value, label: t(`config.satisfactionSurvey.reportMinimumRole.${value}`) })),
 );
 
 const unknown = computed(() => unknownSatisfactionSurveyFields(template.value));

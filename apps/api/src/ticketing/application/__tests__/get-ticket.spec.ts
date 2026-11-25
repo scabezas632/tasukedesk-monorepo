@@ -758,6 +758,37 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
     ])('is not how %s reads it', async (_, actor) => {
       expect(expectOk(await get.execute({ actor, ticketId }))).not.toHaveProperty('productAccess');
     });
+
+    // ADR-0121 §5: the panel shows the ticket read-only to a VIEWER, as the API marks it; productAccess stays for the clients built before the flag.
+    it('marks the view of a VIEWER with readOnlyAccess next to productAccess, even as the current assignee, and no other reader with it', async () => {
+      const viewer = agent(GRACE, 'VIEWER', []);
+      expect(expectOk(await get.execute({ actor: viewer, ticketId }))).toMatchObject({ viewer: 'AGENT', productAccess: true, readOnlyAccess: true });
+      await assignTo(GRACE);
+      const assigned = expectOk(await get.execute({ actor: viewer, ticketId }));
+      expect(assigned).toMatchObject({ productAccess: true, readOnlyAccess: true });
+      expect(assigned).not.toHaveProperty('assigneeAccess');
+      for (const actor of [agent(ADA, 'AGENT', [TEAM]), agent(GRACE, 'AGENT', [SPECIALISTS]), agent(GRACE, 'SUPERVISOR', [])]) expect(expectOk(await get.execute({ actor, ticketId }))).not.toHaveProperty('readOnlyAccess');
+    });
+
+    it('keeps readOnlyAccess next to escalationAccess for a VIEWER that data put in a team an escalation passed through', async () => {
+      const reader = new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), undefined, undefined, undefined, { teamsOf: () => Promise.resolve([SPECIALISTS]), ticketsEscalatedTo: () => Promise.resolve(new Set<string>()) });
+      expect(expectOk(await reader.execute({ actor: agent(GRACE, 'VIEWER', [SPECIALISTS]), ticketId }))).toMatchObject({ escalationAccess: true, readOnlyAccess: true });
+      await assignTo(GRACE);
+      const assigned = expectOk(await reader.execute({ actor: agent(GRACE, 'VIEWER', [SPECIALISTS]), ticketId }));
+      expect(assigned).toMatchObject({ escalationAccess: true, readOnlyAccess: true });
+      expect(assigned).not.toHaveProperty('assigneeAccess');
+    });
+
+    // ADR-0121 §4: a VIEWER never belongs to a team, but data may still say so (a membership left behind): it never reads as the owner team's AGENT.
+    it('reads a VIEWER that data put in the owner team as a product agent, read-only, and never as the AGENT that works it', async () => {
+      const viewer = agent(GRACE, 'VIEWER', [TEAM]);
+      const view = expectOk(await get.execute({ actor: viewer, ticketId }));
+      expect(view).toMatchObject({ viewer: 'AGENT', productAccess: true, readOnlyAccess: true });
+      await assignTo(GRACE);
+      const assigned = expectOk(await get.execute({ actor: viewer, ticketId }));
+      expect(assigned).toMatchObject({ productAccess: true, readOnlyAccess: true });
+      expect(assigned).not.toHaveProperty('assigneeAccess');
+    });
   });
 
   it('writes nothing: a read is a read', async () => {
