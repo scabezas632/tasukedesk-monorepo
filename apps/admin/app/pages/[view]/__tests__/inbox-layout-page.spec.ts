@@ -100,7 +100,8 @@ beforeEach(() => {
       productList: ref([{ id: 'p', name: 'Producto Uno', prefix: 'UNO', active: true }]),
       productId: ref('p'),
       view: currentView,
-      agent: ref(undefined),
+      // ADR-0121 §5: the board and its row actions are for whoever works the product, an AGENT of it here.
+      agent: ref({ kind: 'AGENT', id: 'a1', memberships: [{ productId: 'p', role: 'AGENT' }], teamIds: [] }),
     }),
     // ADR-0118 §10: the custom field catalog of the product (none here), read through `useCustomFieldCatalog`.
     useAsyncData: () => ({ data: ref(null), status: ref('success'), error: ref(undefined), refresh: vi.fn() }),
@@ -236,7 +237,7 @@ describe('the layout of the inbox page', () => {
     route.query = { layout: 'kanban' };
     route.params = { view: 'inbox', id: 'tk1' };
     const workspace = (globalThis as unknown as { useWorkspace: () => Record<string, unknown> }).useWorkspace;
-    Object.assign(globalThis, { useWorkspace: () => ({ ...workspace(), agent: ref({ kind: 'AGENT', id: 'a1' }) }) });
+    Object.assign(globalThis, { useWorkspace: () => ({ ...workspace(), agent: ref({ kind: 'AGENT', id: 'a1', memberships: [{ productId: 'p', role: 'AGENT' }], teamIds: [] }) }) });
     const received: Array<WorkflowVersions | undefined> = [];
     // The detail itself is covered by its own spec; here it only reads the version of tk1 through what the page gives it, as its store does.
     const TicketDetail = defineComponent({
@@ -420,7 +421,7 @@ describe('the wide view of the open ticket', () => {
     Object.assign(globalThis, {
       useMediaQuery: (query: string) => ref(query.includes('min-width') ? wideScreen : false),
       useRouter: () => ({ replace, push }),
-      useWorkspace: () => ({ ...workspace(), agent: ref({ kind: 'AGENT', id: 'a1' }) }),
+      useWorkspace: () => ({ ...workspace(), agent: ref({ kind: 'AGENT', id: 'a1', memberships: [{ productId: 'p', role: 'AGENT' }], teamIds: [] }) }),
       useApi: () => (url: string) => {
         if (url.startsWith('/api/products/')) return Promise.resolve(WORKFLOW);
         return Promise.resolve({ items: [item('tk1', 'UNO-1', 's-open'), item('tk2', 'UNO-2', 's-open')], nextCursor: null });
