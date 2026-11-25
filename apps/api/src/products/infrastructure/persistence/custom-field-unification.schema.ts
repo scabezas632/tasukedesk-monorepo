@@ -20,7 +20,8 @@ export interface CustomFieldUnificationDoc extends VersionedDoc {
   completedAt: Date | null;
 }
 
-const count = { type: Number, required: true, min: 0 };
+// Every count is a whole number, 0 or more, as the aggregate checks it: the schema refuses a fraction too.
+const count = { type: Number, required: true, min: 0, validate: { validator: Number.isInteger, message: 'A count is a whole number' } };
 
 export const CustomFieldUnificationSchema = new Schema<CustomFieldUnificationDoc>(
   {

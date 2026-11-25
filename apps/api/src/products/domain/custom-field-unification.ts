@@ -129,6 +129,7 @@ export class CustomFieldUnification extends AggregateRoot<string> {
 
   /** The catalog, the topic rules and the automation rules now name the organization field: the last pass over the tickets follows. Idempotent. */
   recordSwitch(counts: Omit<CustomFieldUnificationCounts, 'tickets'>): void {
+    if (![counts.topicRules, counts.conditions, counts.automationRules].every(isCount)) throw new RangeError('A count of the switch is a whole number, 0 or more');
     if (this.state.step !== CustomFieldUnificationStep.TICKETS) return;
     this.state = { ...this.state, step: CustomFieldUnificationStep.FINAL_PASS, rewritten: { ...this.state.rewritten, ...counts } };
   }

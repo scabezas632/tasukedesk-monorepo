@@ -69,6 +69,15 @@ describe('CustomFieldUnification (ADR-0120 §5 «Unificar», §6)', () => {
     expect(unification.toSnapshot().rewritten).toMatchObject({ topicRules: 2, conditions: 1, automationRules: 3 });
   });
 
+  it.each([[-1], [1.5], [Number.NaN]])('refuses a switch count of %s, like a count of tickets, recording nothing', (bad) => {
+    const unification = started();
+    expect(() => unification.recordTickets(bad)).toThrow(RangeError);
+    for (const counts of [{ topicRules: bad, conditions: 0, automationRules: 0 }, { topicRules: 0, conditions: bad, automationRules: 0 }, { topicRules: 0, conditions: 0, automationRules: bad }]) {
+      expect(() => unification.recordSwitch(counts)).toThrow(RangeError);
+    }
+    expect(unification.toSnapshot()).toMatchObject({ step: 'TICKETS', rewritten: { tickets: 0, topicRules: 0, conditions: 0, automationRules: 0 } });
+  });
+
   it('round-trips through a snapshot and refuses one that breaks its invariants', () => {
     const unification = started();
     expect(CustomFieldUnification.fromSnapshot(unification.toSnapshot()).toSnapshot()).toEqual(unification.toSnapshot());

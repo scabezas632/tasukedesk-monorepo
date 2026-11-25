@@ -36,6 +36,17 @@ describe('MongoCustomFieldUnificationRepository', () => {
 
   customFieldUnificationRepositoryContract(() => Promise.resolve({ repository, reset: async () => void (await Promise.all([unifications.deleteMany({}), outbox.deleteMany({})])) }));
 
+  it.each([[-1], [1.5]])('refuses a stored count of %s: every count is a whole number, 0 or more', (bad) => {
+    const doc = { _id: crypto.randomUUID(), version: 1, tenantId: crypto.randomUUID(), productId: crypto.randomUUID(), localFieldId: crypto.randomUUID(), organizationFieldId: crypto.randomUUID(), key: 'plan', status: 'RUNNING', step: 'TICKETS', startedAt: new Date(), completedAt: null };
+    const counts = { tickets: 0, topicRules: 0, conditions: 0, automationRules: 0 };
+    for (const field of Object.keys(counts)) {
+      const invalid = new unifications({ ...doc, ticketsAtStart: 0, rewritten: { ...counts, [field]: bad } }).validateSync();
+      expect(invalid?.errors[`rewritten.${field}`]).toBeDefined();
+    }
+    expect(new unifications({ ...doc, ticketsAtStart: bad, rewritten: counts }).validateSync()?.errors['ticketsAtStart']).toBeDefined();
+    expect(new unifications({ ...doc, ticketsAtStart: 3, rewritten: counts }).validateSync()).toBeUndefined();
+  });
+
   it('is stored in custom_field_unifications', () => {
     expect(CUSTOM_FIELD_UNIFICATIONS_COLLECTION).toBe('custom_field_unifications');
     expect(unifications.collection.collectionName).toBe('custom_field_unifications');
