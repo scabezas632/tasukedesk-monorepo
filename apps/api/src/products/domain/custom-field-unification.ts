@@ -65,6 +65,7 @@ export interface StartCustomFieldUnificationInput {
 
 export const CUSTOM_FIELD_UNIFICATION_STARTED = 'products.organization-custom-field-unification-started';
 export const CUSTOM_FIELD_UNIFICATION_COMPLETED = 'products.organization-custom-field-unification-completed';
+export const CUSTOM_FIELD_UNIFICATION_FAILED = 'products.organization-custom-field-unification-failed';
 
 const isCount = (n: number): boolean => Number.isInteger(n) && n >= 0;
 
@@ -173,11 +174,16 @@ export class CustomFieldUnification extends AggregateRoot<string> {
     this.state = { ...this.state, step: CustomFieldUnificationStep.REVERT, failureReason: reason };
   }
 
-  /** No ticket of the product holds the organization field's id any more: the unification ends `FAILED`. Records nothing (§6: start and end events only for a merge). Idempotent. */
+  /**
+   * No ticket of the product holds the organization field's id any more: the unification ends `FAILED`, recorded once (§6) with its fixed reason and the counts of
+   * what it had rewritten before it failed. Idempotent.
+   */
   finishFailure(ctx: DomainContext): void {
     if (this.state.status === CustomFieldUnificationStatus.FAILED) return;
-    if (this.state.step !== CustomFieldUnificationStep.REVERT) throw new Error('A unification finishes a failure only after it started to fail');
+    if (this.state.step !== CustomFieldUnificationStep.REVERT || this.state.failureReason === null) throw new Error('A unification finishes a failure only after it started to fail');
+    const reason = this.state.failureReason;
     this.state = { ...this.state, status: CustomFieldUnificationStatus.FAILED, step: CustomFieldUnificationStep.DONE, failedAt: ctx.now };
+    this.emit(CUSTOM_FIELD_UNIFICATION_FAILED, { reason, ...this.state.rewritten }, ctx);
   }
 
   get failureReason(): CustomFieldUnificationFailure | null {
@@ -188,7 +194,7 @@ export class CustomFieldUnification extends AggregateRoot<string> {
     return { ...this.state, version: this.version, rewritten: { ...this.state.rewritten } };
   }
 
-  private emit(type: string, facts: Record<string, number>, ctx: DomainContext): void {
+  private emit(type: string, facts: Record<string, number | string>, ctx: DomainContext): void {
     const { productId, localFieldId, organizationFieldId, key } = this.state;
     this.record(eventOf(type, { type: 'CustomFieldUnification', id: this.id, productId }, { unificationId: this.id, productId, localFieldId, fieldId: organizationFieldId, key, ...facts }, ctx));
   }

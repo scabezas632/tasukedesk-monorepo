@@ -52,6 +52,22 @@ export const productsCustomFieldEventSchemas = {
     conditions: count,
     automationRules: count,
   }),
+  /**
+   * The background task could not merge (a requirement the pair no longer meets, or the organization field no longer available): nothing merged, the tickets it had
+   * rewritten went back to the product's field and both fields are editable again. `reason` is a fixed code, never a value; the counts are what it rewrote before.
+   */
+  'products.organization-custom-field-unification-failed': z.strictObject({
+    unificationId: id,
+    productId: id,
+    localFieldId: id,
+    fieldId: id,
+    key,
+    reason: z.enum(['KEY', 'TYPE', 'FILL', 'SOURCE', 'TRUST', 'OPTIONS', 'ORGANIZATION_FIELD_UNAVAILABLE']),
+    tickets: count,
+    topicRules: count,
+    conditions: count,
+    automationRules: count,
+  }),
   /** ADR-0118 §4: a topic fixes the rule of a field; `from` is the rule it fixed before (`null`: it inherited). */
   'products.topic-field-rule-set': z.strictObject({ productId: id, topicId: id, fieldId: id, from: rule.nullable(), to: rule }),
   /** «Volver a heredar»: the topic stops fixing the rule of the field. */

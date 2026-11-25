@@ -135,7 +135,12 @@ describe('RunCustomFieldUnification (ADR-0120 §5 «Unificar», §9)', () => {
     expect(await execute()).toBe('DONE');
     await released();
     expect(await unification()).toMatchObject({ status: 'FAILED', step: 'DONE', failureReason: 'ORGANIZATION_FIELD_UNAVAILABLE', completedAt: null, rewritten: { tickets: 5 } });
-    expect(unifications.outbox).toEqual([]);
+    expect(unifications.outbox.map((e) => [e.type, e.payload])).toEqual([
+      [
+        'products.organization-custom-field-unification-failed',
+        { unificationId: ids.unification, productId: PRODUCT, localFieldId: ids.local, fieldId: ids.orgPlan, key: 'Plan', reason: 'ORGANIZATION_FIELD_UNAVAILABLE', tickets: 5, topicRules: 0, conditions: 0, automationRules: 0 },
+      ],
+    ]);
   });
 
   it('ends FAILED with the requirement that no longer holds at the switch, logging why, and the field can be unified again', async () => {

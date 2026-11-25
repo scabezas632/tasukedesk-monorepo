@@ -118,6 +118,10 @@ describe('organization custom field unification through the app: /v1/organizatio
     expect(failed).toMatchObject({ status: 'FAILED', failureReason: 'OPTIONS', completedAt: null });
     expect(failed.failedAt).not.toBeNull();
     expect(JSON.stringify(failed)).not.toMatch(/gold|free|Oro|Gratis/);
+    await w.dispatcher.drain();
+    const audited = await w.connection.collection<{ eventType: string; facts: Record<string, unknown> }>('audit_entries').find({ eventType: 'products.organization-custom-field-unification-failed' }).toArray();
+    expect(audited.map((e) => e.facts)).toEqual([{ unificationId: started.id, productId: w.productA, localFieldId: localA, fieldId: org, key: 'plan', reason: 'OPTIONS', tickets: 1, topicRules: 0, conditions: 0, automationRules: 0 }]);
+    expect(JSON.stringify(audited)).not.toMatch(/gold|free|Oro|Gratis|Plan local/);
 
     const adminA = await world.productAdminOf(w.productA);
     const field = customFieldCatalogSchema.parse((await w.as(w.http.get(productBase(w.productA)), adminA).expect(200)).body).fields.find((f) => f.id === localA);

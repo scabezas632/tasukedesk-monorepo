@@ -78,7 +78,7 @@ describe('CustomFieldUnification (ADR-0120 §5 «Unificar», §6)', () => {
     expect(unification.toSnapshot()).toMatchObject({ step: 'TICKETS', rewritten: { tickets: 0, topicRules: 0, conditions: 0, automationRules: 0 } });
   });
 
-  it('fails with a bounded reason: it first undoes the tickets it rewrote (still running), then ends FAILED, recording nothing', () => {
+  it('fails with a bounded reason: it first undoes the tickets it rewrote (still running), then ends FAILED, recorded once with its reason and counts', () => {
     const unification = started();
     unification.recordTickets(40);
     unification.pullEvents();
@@ -91,7 +91,12 @@ describe('CustomFieldUnification (ADR-0120 §5 «Unificar», §6)', () => {
     unification.finishFailure(ctx());
     expect(unification.toSnapshot()).toMatchObject({ status: 'FAILED', step: 'DONE', failureReason: 'OPTIONS', failedAt: clock.now(), completedAt: null, rewritten: { tickets: 40 } });
     expect(unification.running).toBe(false);
-    expect(unification.peekEvents()).toEqual([]);
+    expect(unification.peekEvents().map((e) => [e.type, e.payload])).toEqual([
+      [
+        'products.organization-custom-field-unification-failed',
+        { unificationId: unification.id, productId: PRODUCT, localFieldId: LOCAL, fieldId: ORG, key: 'Plan', reason: 'OPTIONS', tickets: 40, topicRules: 0, conditions: 0, automationRules: 0 },
+      ],
+    ]);
     expect(CustomFieldUnification.fromSnapshot(unification.toSnapshot()).toSnapshot()).toEqual(unification.toSnapshot());
   });
 
