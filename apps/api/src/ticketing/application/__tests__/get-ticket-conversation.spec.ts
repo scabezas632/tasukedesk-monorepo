@@ -1,0 +1,192 @@
+import { describe, expect, it } from 'vitest';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { Err, Ok } from '../../../shared/kernel/result.js';
+import type { Result } from '../../../shared/kernel/result.js';
+import { Message } from '../../domain/message.js';
+import type { StoredMessageSnapshot } from '../../domain/message.js';
+import type { MessageVisibility } from '../../domain/ticket-vocabulary.js';
+import { TicketNotFoundError } from '../../domain/ticketing.errors.js';
+import type { AgentTicketView, AttachmentView, GetTicketQuery, TicketView } from '../get-ticket.js';
+import { GetTicketConversation } from '../get-ticket-conversation.js';
+import type { TicketConversationLimits } from '../get-ticket-conversation.js';
+import type { TicketTexts } from '../ports/ticket-texts.reader.js';
+import { redactionWith } from '../ticket-text.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
+const TICKET = '00000000-0000-7000-8000-0000000000e1';
+const AGENT = '00000000-0000-7000-8000-0000000000a1';
+const CONTACT = '00000000-0000-7000-8000-0000000000c9';
+const EMAIL = 'jane.canary@acme.example.com';
+const MARK = '[mark]';
+const LIMITS: TicketConversationLimits = { messages: 3, textLength: 40, attachmentNames: 2, attachmentNameLength: 12 };
+
+const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: AGENT, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] };
+const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: CONTACT, productId: PRODUCT, companyScope: false };
+
+const idOf = (n: number): string => `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`;
+const at = (n: number): Date => new Date(Date.UTC(2026, 10, 25, 10, n));
+
+const aMessage = (n: number, overrides: Partial<StoredMessageSnapshot> = {}): Message =>
+  Message.fromSnapshot({ id: idOf(n), version: 0, ticketId: TICKET, visibility: 'PUBLIC', author: { type: 'CONTACT', id: CONTACT }, body: `message ${n}`, createdAt: at(n), reply: null, attachmentIds: [], ...overrides });
+
+const reply = (status: 'SCHEDULED' | 'SENDING' | 'SENT' | 'FAILED' | 'CANCELLED'): StoredMessageSnapshot['reply'] =>
+  ({ status, sendAt: at(0), sentAt: status === 'SENT' ? at(0) : null, failureReason: null, attempts: 0, signature: null }) as unknown as StoredMessageSnapshot['reply'];
+
+const file = (filename: string | null): AttachmentView => ({ id: filename ?? 'gone', filename, expiredAt: filename === null ? at(0) : null, contentType: 'application/pdf', size: 1, scanStatus: 'CLEAN' });
+
+/** The panel's agent view of the ticket over these messages, as `GetTicket` answers it (only the parts this use case reads matter). */
+function viewOf(messages: readonly Message[], files: Record<string, AttachmentView[]> = {}): AgentTicketView {
+  return {
+    viewer: 'AGENT', id: TICKET, number: 'BIL-7', productId: PRODUCT, ownerTeamId: idOf(900), assigneeId: null, statusId: idOf(901), statusCategory: 'OPEN', workflowVersion: 1, priority: 'NORMAL',
+    topicId: null, source: 'EMAIL', contact: { contactId: CONTACT, displayName: 'Jane', companyId: null }, createdAt: at(0), lastMessageAt: at(0), messageCount: messages.length, subject: null,
+    originalSubject: null, excerpt: '', discard: null, satisfactionSurveySuppressed: false, tagIds: [], groupId: null, aliasLabel: null,
+    messages: messages.map((message) => {
+      const { id, visibility, author, body, bodyFormat, createdAt, reply: delivery } = message.toSnapshot();
+      return {
+        id, visibility, author, body, bodyFormat, createdAt, email: null, attachments: files[id] ?? [],
+        reply: delivery === null ? null : { status: delivery.status, sendAt: delivery.sendAt, sentAt: delivery.sentAt, failureReason: null, signature: null, waitingForChannelSince: null, bounceCode: null, deliveryDelayedAt: null, commonReplyId: null },
+      };
+    }),
+  };
+}
+
+class FakeTickets {
+  readonly asked: GetTicketQuery[] = [];
+  constructor(private readonly answer: Result<TicketView, TicketNotFoundError>) {}
+  execute(query: GetTicketQuery): Promise<Result<TicketView, TicketNotFoundError>> {
+    this.asked.push(query);
+    return Promise.resolve(this.answer);
+  }
+}
+
+const texts: TicketTexts = {
+  redactionOf: () => Promise.resolve(redactionWith([EMAIL], MARK)),
+  redactionOfTickets: () => Promise.resolve(redactionWith([EMAIL], MARK)),
+};
+
+function useCase(messages: readonly Message[], options: { files?: Record<string, AttachmentView[]>; answer?: Result<TicketView, TicketNotFoundError> } = {}) {
+  const tickets = new FakeTickets(options.answer ?? Ok(viewOf(messages, options.files)));
+  const conversation = new GetTicketConversation({ tickets, messages: { findByTicket: () => Promise.resolve(messages) }, texts, limits: LIMITS });
+  return { tickets, conversation };
+}
+
+const both = (): Promise<readonly MessageVisibility[]> => Promise.resolve(['PUBLIC', 'INTERNAL']);
+
+/**
+ * ADR-0104 §5: the timeline `get_ticket_conversation` reads, on the ticketing side: the panel's own read of the ticket decides whether the agent may see it,
+ * then the caller says which visibilities pass its two keys, and the use case keeps only those (never the adapter), the delivered replies only (golden rule 4).
+ */
+describe('GetTicketConversation', () => {
+  it('answers the messages of the kinds that passed, oldest first, each with its visibility, author kind and instant', async () => {
+    const { conversation } = useCase([
+      aMessage(1),
+      aMessage(2, { visibility: 'INTERNAL', author: { type: 'AGENT', id: AGENT }, body: 'a note' }),
+      aMessage(3, { visibility: 'INTERNAL', author: { type: 'AUTOMATION', id: idOf(77) }, body: 'a rule note' }),
+    ]);
+
+    const view = expectOk(await conversation.execute({ actor: agent, ticketId: TICKET, visibilitiesFor: both }));
+
+    expect(view).toMatchObject({ ticketId: TICKET, productId: PRODUCT, number: 'BIL-7', earlierMessages: 0 });
+    expect(view.messages.map(({ visibility, authorType, at: when, text }) => ({ visibility, authorType, at: when, text }))).toEqual([
+      { visibility: 'PUBLIC', authorType: 'CONTACT', at: at(1), text: 'message 1' },
+      { visibility: 'INTERNAL', authorType: 'AGENT', at: at(2), text: 'a note' },
+      { visibility: 'INTERNAL', authorType: 'AUTOMATION', at: at(3), text: 'a rule note' },
+    ]);
+  });
+
+  it('asks which visibilities pass only after the panel let the agent read the ticket, for the ticket\'s product', async () => {
+    const asked: string[] = [];
+    const { tickets, conversation } = useCase([aMessage(1)]);
+
+    await conversation.execute({ actor: agent, ticketId: TICKET, visibilitiesFor: (productId) => (asked.push(productId), both()) });
+
+    expect(tickets.asked).toEqual([{ actor: agent, ticketId: TICKET }]);
+    expect(asked).toEqual([PRODUCT]);
+  });
+
+  it('keeps only the public messages when only the conversation passed, and only the notes when only they did', async () => {
+    const thread = [aMessage(1), aMessage(2, { visibility: 'INTERNAL', author: { type: 'AGENT', id: AGENT }, body: 'a note' })];
+
+    const publicOnly = expectOk(await useCase(thread).conversation.execute({ actor: agent, ticketId: TICKET, visibilitiesFor: () => Promise.resolve(['PUBLIC']) }));
+    const notesOnly = expectOk(await useCase(thread).conversation.execute({ actor: agent, ticketId: TICKET, visibilitiesFor: () => Promise.resolve(['INTERNAL']) }));
+
+    expect(publicOnly.messages.map((message) => message.text)).toEqual(['message 1']);
+    expect(notesOnly.messages.map((message) => message.text)).toEqual(['a note']);
+  });
+
+  it('answers of the agents\' replies only those delivered: one in the undo window, being sent, failed or cancelled is not part of the conversation', async () => {
+    const agentReply = (n: number, status: Parameters<typeof reply>[0]) => aMessage(n, { author: { type: 'AGENT', id: AGENT }, body: `reply ${status}`, reply: reply(status) });
+    const { conversation } = useCase([agentReply(1, 'SCHEDULED'), agentReply(2, 'SENDING'), agentReply(3, 'SENT'), agentReply(4, 'FAILED'), agentReply(5, 'CANCELLED')]);
+
+    const view = expectOk(await conversation.execute({ actor: agent, ticketId: TICKET, visibilitiesFor: both }));
+
+    expect(view.messages.map((message) => [message.authorType, message.text])).toEqual([['AGENT', 'reply SENT']]);
+  });
+
+  it('answers an imported message by its kind alone, never the name it had at the other help desk', async () => {
+    const { conversation } = useCase([aMessage(1, { author: { type: 'IMPORTED', displayName: 'Zendesk Agent Canary' } })]);
+
+    const view = expectOk(await conversation.execute({ actor: agent, ticketId: TICKET, visibilitiesFor: both }));
+
+    expect(view.messages[0]?.authorType).toBe('IMPORTED');
+    expect(JSON.stringify(view)).not.toContain('Zendesk Agent Canary');
+  });
+
+  it('answers the most recent messages up to the cap, and how many earlier ones of the kinds included are left out, never counting a kind that did not pass', async () => {
+    const thread = [1, 2, 3, 4, 5].map((n) => aMessage(n));
+    const notes = [6, 7].map((n) => aMessage(n, { visibility: 'INTERNAL', author: { type: 'AGENT', id: AGENT }, body: `note ${n}`, createdAt: at(n - 6) }));
+    const { conversation } = useCase([...notes, ...thread]);
+
+    const view = expectOk(await conversation.execute({ actor: agent, ticketId: TICKET, visibilitiesFor: () => Promise.resolve(['PUBLIC']) }));
+
+    expect(view.messages.map((message) => message.text)).toEqual(['message 3', 'message 4', 'message 5']);
+    expect(view.earlierMessages).toBe(2);
+  });
+
+  it('passes every text through the protections: the quote and the signature cut, the e-mail replaced, then the cap', async () => {
+    const { conversation } = useCase([
+      aMessage(1, {
+        body: `Write to ${EMAIL} please\n\n-- \nJane\n+56 9 1234`,
+        email: { messageId: 'x@y', senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [], signatureStart: `Write to ${EMAIL} please`.length + 2, inlineImages: [] },
+      }),
+      aMessage(2, { visibility: 'INTERNAL', author: { type: 'AGENT', id: AGENT }, body: `Called ${EMAIL} about a refund that took far too long to arrive` }),
+    ]);
+
+    const view = expectOk(await conversation.execute({ actor: agent, ticketId: TICKET, visibilitiesFor: both }));
+
+    expect(view.messages.map(({ text, truncated }) => ({ text, truncated }))).toEqual([
+      { text: `Write to ${MARK} please`, truncated: false },
+      { text: `Called ${MARK} about a refund that took f`, truncated: true },
+    ]);
+    expect(JSON.stringify(view)).not.toMatch(/jane\.canary|\+56 9/u);
+  });
+
+  it('names at most the cap of files per message, each cut, plain and redacted, and says how many more; an expired file has no name and is not counted', async () => {
+    const { conversation } = useCase([aMessage(1)], {
+      files: { [idOf(1)]: [file(`${EMAIL}.pdf`), file('a\u0000b\nc.pdf'), file('third.pdf'), file('fourth.pdf'), file(null)] },
+    });
+
+    const view = expectOk(await conversation.execute({ actor: agent, ticketId: TICKET, visibilitiesFor: both }));
+
+    expect(view.messages[0]).toMatchObject({ attachmentNames: [`${MARK}.pdf`, 'a b c.pdf'], moreAttachments: 2 });
+    const long = expectOk(await useCase([aMessage(1)], { files: { [idOf(1)]: [file('a-very-long-file-name.pdf')] } }).conversation.execute({ actor: agent, ticketId: TICKET, visibilitiesFor: both }));
+    expect(long.messages[0]?.attachmentNames).toEqual(['a-very-long…']);
+  });
+
+  it('answers not found, the same as for a ticket nobody has, when no visibility passed: what failed is never told', async () => {
+    const { conversation } = useCase([aMessage(1)]);
+
+    expectErr(await conversation.execute({ actor: agent, ticketId: TICKET, visibilitiesFor: () => Promise.resolve([]) }), TicketNotFoundError);
+  });
+
+  it('answers not found, without asking about visibilities, when the panel does not let the actor read the ticket, or to anyone but an agent', async () => {
+    const asked: string[] = [];
+    const visibilitiesFor = (productId: string) => (asked.push(productId), both());
+
+    expectErr(await useCase([], { answer: Err(new TicketNotFoundError()) }).conversation.execute({ actor: agent, ticketId: TICKET, visibilitiesFor }), TicketNotFoundError);
+    expectErr(await useCase([aMessage(1)]).conversation.execute({ actor: customer, ticketId: TICKET, visibilitiesFor }), TicketNotFoundError);
+    expect(asked).toEqual([]);
+  });
+});
