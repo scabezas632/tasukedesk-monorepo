@@ -287,8 +287,9 @@ Las notas anteriores se escribieron antes de implementar; las marcadas *(propues
   (`packages/contracts/src/workflows.ts`).
 - **Derivaciones y respuestas rápidas:** `EscalationPolicy` y las escrituras de derivaciones exigen `AGENT`;
   `canned-response.policy.ts` también.
-- **Contactos:** sin cambios en `ContactReadPolicy`: el `VIEWER` no está en el equipo de la mesa de ayuda, así que recibe
-  la proyección sin correo. Lo fijan las pruebas de la política.
+- **Contactos:** `ContactReadPolicy` cuenta la mesa de ayuda solo con al menos `AGENT` en el producto, así que un `VIEWER`
+  recibe la proyección sin correo aunque una membresía de equipo quede mientras corre la limpieza del cambio de rol. Lo
+  fijan las pruebas de la política.
 - **Informes:** `reportMinimumRole` admite `VIEWER` (`packages/contracts/src/satisfaction-survey-settings.ts`); el rol
   mínimo del informe de tiempo en estado no lo admite.
 - **MCP:** `search_tickets` suma `company` y `contactEmail` (`packages/contracts/src/mcp.ts`,
