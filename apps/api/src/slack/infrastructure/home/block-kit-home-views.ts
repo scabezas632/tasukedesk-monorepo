@@ -15,7 +15,8 @@ const MAX_NAME_CHARACTERS = 60;
 /** The open categories of «Mis tickets», as the panel's address writes them. */
 const OPEN_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD'] as const;
 
-type SectionName = keyof SlackHomeCopy['sections'];
+/** A plain-text title cut to its characters (a product name an admin chose: a header has no mrkdwn to escape). */
+const cut = (text: string, max: number): string => ([...text].length <= max ? text : `${[...text].slice(0, max - 1).join('')}…`);
 
 const pad = (value: number): string => String(value).padStart(2, '0');
 const unixOf = (at: Date): number => Math.floor(at.getTime() / 1000);
@@ -55,29 +56,35 @@ export class BlockKitHomeViews implements SlackHomeViews {
 
   home(content: HomeContent, notice?: string): SlackHomeView {
     // The panel has no address for «at risk» or for a sync role yet: sections 1 and 3 open the closest view, my open tickets (ADR-0074 §2).
-    const myOpenTickets = this.url(`/assigned?sort=triage&${OPEN_CATEGORIES.map((category) => `status=${category}`).join('&')}`);
+    const openFilters = `sort=triage&${OPEN_CATEGORIES.map((category) => `status=${category}`).join('&')}`;
+    const myOpenTickets = this.url(`/assigned?${openFilters}`);
+    const openInbox = `/inbox?${openFilters}`;
     const unassigned = this.pendingUnassignedLine(content.pendingUnassigned);
     const sections = [
-      this.section('slaAtRisk', content.slaAtRisk, (row) => rowBlock(this.ticketRow(row), undefined), myOpenTickets),
+      this.section(this.copy.sections.slaAtRisk, content.slaAtRisk, (row) => rowBlock(this.ticketRow(row), undefined), myOpenTickets),
       this.section(
-        'myTickets',
+        this.copy.sections.myTickets,
         content.myTickets,
         (row) => rowBlock(this.ticketRow(row), row.linkable ? this.button(SlackHomeAction.LINK_TICKET, this.copy.link, { ticketId: row.ticket.ticketId }) : undefined),
         myOpenTickets,
       ),
-      this.section('pendingCommunication', content.pendingCommunication, (row) => rowBlock(this.ticketRow(row), undefined), myOpenTickets, unassigned),
+      this.section(this.copy.sections.pendingCommunication, content.pendingCommunication, (row) => rowBlock(this.ticketRow(row), undefined), myOpenTickets, unassigned),
       this.section(
-        'myEscalations',
+        this.copy.sections.myEscalations,
         content.myEscalations,
         // «+N tickets»: there is a ticket besides the one it was opened with, which is never unlinked (ADR-0066 §5).
         (row) => rowBlock(this.escalationRow(row, 'HELP_DESK'), row.linkedTickets > 1 ? this.button(SlackHomeAction.UNLINK_TICKET, this.copy.unlink, { escalationId: row.escalationId }) : undefined),
         this.url('/my-escalations?scope=assigned'),
       ),
       this.section(
-        'teamEscalations',
+        this.copy.sections.teamEscalations,
         content.teamEscalations,
         (row) => rowBlock(this.escalationRow(row, 'TEAM'), row.takeable ? this.button(SlackHomeAction.TAKE_ESCALATION, this.copy.take, { escalationId: row.escalationId }) : undefined),
         this.url(inProduct(content.teamIds.length === 1 ? `/escalations?teamId=${encodeURIComponent(content.teamIds[0] ?? '')}` : '/escalations', content.teamProductId)),
+      ),
+      // ADR-0121 §7: a viewer's products, read only: no button, the product's inbox with the same open categories.
+      ...content.productTickets.map((read) =>
+        this.section(this.copy.productTickets(read.productName === null ? null : cut(read.productName, MAX_NAME_CHARACTERS)), read.section, (row) => rowBlock(this.ticketRow(row), undefined), this.url(inProduct(openInbox, read.productId))),
       ),
     ].flat();
     const body = sections.length === 0 ? [section(this.copy.empty)] : sections;
@@ -107,14 +114,14 @@ export class BlockKitHomeViews implements SlackHomeViews {
    * A section's blocks: its title, at most five rows and, when there are others, a link to the whole list, then its `closing` line if it has one; nothing for an
    * unreadable section, nor for an empty one without a closing line.
    */
-  private section<R>(name: SectionName, read: HomeSection<R>, row: (row: R) => SlackBlock, more: string | undefined, closing?: SlackBlock): SlackBlock[] {
+  private section<R>(title: string, read: HomeSection<R>, row: (row: R) => SlackBlock, more: string | undefined, closing?: SlackBlock): SlackBlock[] {
     const last = closing === undefined ? [] : [closing];
     if (read.kind === 'HIDDEN' || (read.kind === 'ROWS' && read.rows.length === 0 && closing === undefined)) return [];
-    const title = header(this.copy.sections[name]);
-    if (read.kind === 'FAILED') return [title, context(this.copy.failed), ...last, DIVIDER];
+    const heading = header(title);
+    if (read.kind === 'FAILED') return [heading, context(this.copy.failed), ...last, DIVIDER];
     const shown = read.rows.slice(0, HOME_SECTION_ROWS).map((item) => row(item));
     const others = read.more || read.rows.length > HOME_SECTION_ROWS;
-    return [title, ...shown, ...(others ? [context(more === undefined ? this.copy.more : `<${more}|${this.copy.more}>`)] : []), ...last, DIVIDER];
+    return [heading, ...shown, ...(others ? [context(more === undefined ? this.copy.more : `<${more}|${this.copy.more}>`)] : []), ...last, DIVIDER];
   }
 
   /**
