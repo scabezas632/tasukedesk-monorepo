@@ -92,6 +92,10 @@ diálogo ni las colas de los equipos, y no es asignable.
 | Equipos y sus miembros | ❌ | ❌ | ❌ | ✅ | ❌ |
 | Estados, flujos de trabajo y temas | ❌ | ❌ | ❌ | ✅ | ❌ |
 | Campos personalizados y sus reglas por tema (página «Formulario», [ADR-0118](adr/0118-campos-personalizados-del-ticket.md)) | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Usar un campo de la organización en el producto o dejar de usarlo (página «Formulario», [ADR-0120](adr/0120-catalogo-de-campos-de-la-organizacion.md)) ¹⁰ | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Campos de la organización: crearlos, editarlos, archivarlos y restaurarlos; usarlos en varios productos a la vez (página «Campos de la organización») ¹⁰ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Pasar un campo propio de un producto a la organización, con el mismo id (página «Formulario», ADR-0120 §5) ¹⁰ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Unificar el campo propio de un producto con un campo de la organización de la misma clave, y ver su avance y cuántos tickets afecta, no cuáles (página «Campos de la organización», ADR-0120 §5) ¹⁰ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Políticas de SLA | ❌ | ❌ | ❌ | ✅ | ❌ |
 | Reglas de automatización | ❌ | ❌ | ❌ | ✅ | ❌ |
 | Ajustes de respuesta, acuse de recibo y aviso de derivación | ❌ | ❌ | ❌ | ✅ | ❌ |
@@ -109,6 +113,11 @@ diálogo ni las colas de los equipos, y no es asignable.
 ⁷ Solo el administrador de la organización, también para ver un grupo: un Administrador del producto no
 ve ni cambia los grupos, aunque su producto sea miembro. Los alias que apuntan a un producto los ve, como
 sus temas, cualquier rol en ese producto.
+
+¹⁰ El administrador del producto ve los campos de la organización para elegir cuáles usar, pero no en qué
+otros productos se usan: eso solo lo ve el administrador de la organización. En un campo de la organización,
+el producto decide el orden, la regla por tema, la condición, si lo ve el cliente y si se comparte con las
+integraciones; el nombre, la ayuda y las opciones son de la organización.
 
 ### Respuestas rápidas
 

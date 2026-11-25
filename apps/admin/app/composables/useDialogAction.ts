@@ -16,11 +16,14 @@ export function useDialogAction(submit: SubmitAction) {
   /** ADR-0118: the input a refused custom field names, and the field that depends on one that cannot be archived. */
   const field = ref<string>();
   const dependentFieldId = ref<string>();
+  /** ADR-0120 §7: the products where a field of the organization is still in use. */
+  const productIds = ref<readonly string[]>();
   const forget = (): void => {
     error.value = undefined;
     reason.value = undefined;
     field.value = undefined;
     dependentFieldId.value = undefined;
+    productIds.value = undefined;
   };
 
   async function run(action: ConfigAction): Promise<boolean> {
@@ -34,6 +37,7 @@ export function useDialogAction(submit: SubmitAction) {
         reason.value = outcome.reason;
         field.value = outcome.field;
         dependentFieldId.value = outcome.dependentFieldId;
+        productIds.value = outcome.productIds;
       }
       return outcome.ok;
     } catch (failure) {
@@ -51,6 +55,7 @@ export function useDialogAction(submit: SubmitAction) {
     reason,
     field,
     dependentFieldId,
+    productIds,
     run,
     reset: forget,
   };

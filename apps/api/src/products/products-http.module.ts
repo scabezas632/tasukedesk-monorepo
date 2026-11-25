@@ -73,6 +73,7 @@ import { WorkflowsController } from './infrastructure/http/workflows.controller.
 import { WorkflowCanvasController } from './infrastructure/http/workflow-canvas.controller.js';
 import { MyTopicsController } from './infrastructure/http/my-topics.controller.js';
 import { CustomFieldsController } from './infrastructure/http/custom-fields.controller.js';
+import { OrganizationCustomFieldsController } from './infrastructure/http/organization-custom-fields.controller.js';
 import { InternalRequestTargetsController } from './infrastructure/http/internal-request-targets.controller.js';
 import { TicketMoveTargetsController } from './infrastructure/http/ticket-move-targets.controller.js';
 import { CompanyTagsController } from './infrastructure/http/company-tags.controller.js';
@@ -89,6 +90,9 @@ import { WidgetLogoUploadInterceptor } from './infrastructure/http/widget-logo-u
 import { WidgetLogoUrls } from './infrastructure/http/widget-logo-urls.js';
 import { apiPublicUrlConfig } from '../identity/infrastructure/config/api-public-url.config.js';
 import { ProductsModule } from './products.module.js';
+import { CUSTOM_FIELD_UNIFICATION_PROVIDERS } from './custom-field-unification.providers.js';
+import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
+import { AutomationRuleStoreModule } from '../automations/automation-rule-store.module.js';
 import { COMPANY_SLA_ASSIGNMENTS, COMPANY_TAG_ASSIGNMENTS, PRODUCT_REPOSITORY, SIGNATURE_ATTACHMENT_DEPS, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_STORE, SLA_COMPANY_DIRECTORY, TAG_CATALOG_REPOSITORY, SIGNATURE_FILES_IN_USE_READER, WIDGET_APPEARANCE_RATE_LIMITER, WIDGET_LOGO_RATE_LIMITER, WIDGET_LOGO_URLS } from './products.tokens.js';
 
 /** ADR-0107 §18: a flood guard only, generous enough for the page views behind one office's address (each widget start reads it once). */
@@ -125,8 +129,8 @@ class SignatureFileExpiryRegistration implements OnModuleInit {
 @Module({
   // ContactsModule: the customer guard of `MyTopicsController` and the company registry; TicketingModule: the attachment store and the scanner of the signature's files
   // SchedulingModule, EventingModule: the purge of the detached signature files, its task and its audit event
-  imports: [IdentityModule, ProductsModule, ProductErasureModule, AnalyticsModule, ContactsModule, TicketingModule, MongoModule, SharedModule, SchedulingModule, EventingModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
-  controllers: [ProductsController, ProductGroupsController, ProductAliasesController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, CustomFieldsController, InternalRequestTargetsController, TicketMoveTargetsController, SlaPoliciesController, SignatureAttachmentsController, TagsController, CompanyTagsController, PublicWidgetAppearanceController, ProductWidgetLogosController, ProductGroupWidgetLogosController, PublicWidgetLogoController],
+  imports: [IdentityModule, ProductsModule, ProductErasureModule, AnalyticsModule, ContactsModule, TicketingModule, MongoModule, SharedModule, SchedulingModule, EventingModule, TicketStoreModule, AutomationRuleStoreModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
+  controllers: [ProductsController, ProductGroupsController, ProductAliasesController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, CustomFieldsController, OrganizationCustomFieldsController, InternalRequestTargetsController, TicketMoveTargetsController, SlaPoliciesController, SignatureAttachmentsController, TagsController, CompanyTagsController, PublicWidgetAppearanceController, ProductWidgetLogosController, ProductGroupWidgetLogosController, PublicWidgetLogoController],
   providers: [
     // ADR-0115 §3: what a deleted product takes with it in this context. Registered here, not in ProductsModule, because the signature file store is bound here.
     productEraserRegistration(
@@ -174,6 +178,8 @@ class SignatureFileExpiryRegistration implements OnModuleInit {
       inject: [SIGNATURE_ATTACHMENT_DEPS, SIGNATURE_FILES_IN_USE_READER, ATTACHMENT_RETENTION_READER, EVENT_RECORDER, { token: METRICS, optional: true }],
     },
     SignatureFileExpiryRegistration,
+    // ADR-0120 §5 «Unificar»: the background task of a unification and its handler.
+    ...CUSTOM_FIELD_UNIFICATION_PROVIDERS,
     AttachmentUploadInterceptor,
     { provide: SLA_COMPANY_DIRECTORY, useFactory: (companies: CompanyRepository) => new ContactsSlaCompanyDirectory(companies), inject: [COMPANY_REPOSITORY] },
     {

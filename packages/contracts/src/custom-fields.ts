@@ -35,10 +35,19 @@ export const customFieldConditionSchema = z
   .meta({ id: 'CustomFieldCondition' });
 export type CustomFieldCondition = z.infer<typeof customFieldConditionSchema>;
 
-/** One field of a product as a member of the product reads it: everything but bookkeeping. Labels, help and options are free text of an admin. */
+/** ADR-0120 §2: whose definition a field of a product is: its own (`PRODUCT`) or adopted from the organization (`ORGANIZATION`, its label, help and options read-only here). */
+export const customFieldScopeSchema = z.enum(['PRODUCT', 'ORGANIZATION']);
+export type CustomFieldScope = z.infer<typeof customFieldScopeSchema>;
+
+/**
+ * One field of a product as a member of the product reads it: everything but bookkeeping. Labels, help and options are free text of an admin. An adopted field
+ * (`scope: ORGANIZATION`) shows the organization's label, help and options; a PUT of it must send them unchanged (409 `CUSTOM_FIELD_SHARED_WITH_ORGANIZATION`).
+ */
 export const customFieldSchema = z
   .object({
     id,
+    /** ADR-0120 §2; `PRODUCT` when absent (a response of an API before ADR-0120). */
+    scope: customFieldScopeSchema.default('PRODUCT'),
     key: z.string(),
     label: z.string(),
     help: z.string().nullable(),
@@ -53,6 +62,10 @@ export const customFieldSchema = z
     sharedWithIntegrations: z.boolean(),
     archived: z.boolean(),
     condition: z.object({ fieldId: id, values: z.array(z.string()), raiseTo: z.enum(['OPTIONAL', 'REQUIRED']) }).nullable(),
+    /** ADR-0120 §5 «Unificar»: the organization field this field of the product is being unified into; the field is read only meanwhile. Absent otherwise. */
+    unifyingInto: id.optional(),
+    /** ADR-0120 §5: the organization field this archived field of the product was unified into; its `label` is that field's. Absent otherwise. */
+    mergedInto: id.optional(),
   })
   .meta({ id: 'CustomField' });
 export type CustomField = z.infer<typeof customFieldSchema>;

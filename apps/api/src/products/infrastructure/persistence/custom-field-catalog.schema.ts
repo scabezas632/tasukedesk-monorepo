@@ -1,7 +1,7 @@
 import { Schema } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
-import { CUSTOM_FIELD_FILLS, CUSTOM_FIELD_RULES, CUSTOM_FIELD_SOURCES, CUSTOM_FIELD_TRUSTS, CUSTOM_FIELD_TYPES } from '../../domain/custom-field-catalog.js';
+import { CUSTOM_FIELD_FILLS, CUSTOM_FIELD_RULES, CUSTOM_FIELD_SCOPES, CUSTOM_FIELD_SOURCES, CUSTOM_FIELD_TRUSTS, CUSTOM_FIELD_TYPES, CustomFieldScope } from '../../domain/custom-field-catalog.js';
 
 export const CUSTOM_FIELD_CATALOGS_COLLECTION = 'custom_field_catalogs';
 
@@ -18,21 +18,27 @@ export interface CustomFieldConditionDoc {
 
 export interface CustomFieldDoc {
   id: Binary;
+  /** ADR-0120 §2: `ORGANIZATION` on a field adopted from the organization; absent on a field of the product (every field stored before it), which reads as `PRODUCT`. */
+  scope?: string;
   key: string;
-  label: string;
-  help: string | null;
+  /** Absent on an adopted field: its label, help and options are the organization's (ADR-0120 §3). */
+  label?: string;
+  help?: string | null;
   type: string;
   fill: string;
   /** ADR-0118 phase 3; absent on a field stored before it, which reads as `STATIC`. */
   source?: string;
   /** ADR-0118 phase 3, only for a CONTEXT field; absent on a field stored before it, which reads as none. */
   trust?: string | null;
-  options: CustomFieldOptionDoc[];
+  options?: CustomFieldOptionDoc[];
   defaultRule: string;
   visibleToCustomer: boolean;
   sharedWithIntegrations: boolean;
   archived: boolean;
   condition: CustomFieldConditionDoc | null;
+  /** ADR-0120 §5 «Unificar», a field of the product only: the organization field it is being unified into (while the task runs) or was unified into. */
+  unifyingInto?: Binary;
+  mergedInto?: Binary;
 }
 
 /**
@@ -56,23 +62,33 @@ const ConditionSchema = new Schema<CustomFieldConditionDoc>(
   { _id: false },
 );
 
+/** An adopted field (ADR-0120 §2) has no label, help or options of its own; every other field has all three. */
+function ownsDefinition(this: CustomFieldDoc): boolean {
+  return this.scope !== CustomFieldScope.ORGANIZATION;
+}
+
 const FieldSchema = new Schema<CustomFieldDoc>(
   {
     id: { type: Schema.Types.UUID, required: true },
+    // Not required and no default: a field of the product is stored without it, as every field stored before ADR-0120 (no migration).
+    scope: { type: String, required: false, enum: [...CUSTOM_FIELD_SCOPES] },
     key: { type: String, required: true },
-    label: { type: String, required: true },
-    help: { type: String, required: false, default: null },
+    label: { type: String, required: ownsDefinition },
+    help: { type: String, required: false },
     type: { type: String, required: true, enum: [...CUSTOM_FIELD_TYPES] },
     fill: { type: String, required: true, enum: [...CUSTOM_FIELD_FILLS] },
     // Not required: a field stored before phase 3 has neither (no migration); the mapper reads them as STATIC and no trust.
     source: { type: String, required: false, enum: [...CUSTOM_FIELD_SOURCES] },
     trust: { type: String, required: false, default: null, enum: [...CUSTOM_FIELD_TRUSTS, null] },
-    options: { type: [OptionSchema], required: true },
+    options: { type: [OptionSchema], required: ownsDefinition, default: undefined },
     defaultRule: { type: String, required: true, enum: [...CUSTOM_FIELD_RULES] },
     visibleToCustomer: { type: Boolean, required: true },
     sharedWithIntegrations: { type: Boolean, required: true },
     archived: { type: Boolean, required: true },
     condition: { type: ConditionSchema, required: false, default: null },
+    // Absent on every field that was never unified (no migration).
+    unifyingInto: { type: Schema.Types.UUID, required: false },
+    mergedInto: { type: Schema.Types.UUID, required: false },
   },
   { _id: false },
 );

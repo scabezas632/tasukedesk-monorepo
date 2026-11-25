@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryCustomFieldCatalogRepository } from '../../../../test/in-memory/in-memory-custom-field-catalog.repository.js';
+import { InMemoryOrganizationCustomFieldCatalogRepository } from '../../../../test/in-memory/in-memory-organization-custom-field-catalog.repository.js';
 import { InMemoryProductGroupRepository } from '../../../../test/in-memory/in-memory-product-group.repository.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
 import { InMemoryTopicTreeRepository } from '../../../../test/in-memory/in-memory-topic-tree.repository.js';
@@ -13,7 +14,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
-import { CustomFieldArchivedError, CustomFieldControlsOthersError, CustomFieldKeyTakenError, CustomFieldNotFoundError, CustomerFormNotAllowedError, CustomerFormRequiresAliasError, InvalidCustomFieldDataError } from '../../domain/custom-field.errors.js';
+import { CustomFieldArchivedError, CustomFieldControlsOthersError, CustomFieldKeyTakenError, CustomFieldNotFoundError, CustomerFormNotAllowedError, CustomerFormRequiresAliasError, CustomFieldUnifyingError, InvalidCustomFieldDataError } from '../../domain/custom-field.errors.js';
 import { Product } from '../../domain/product.js';
 import { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../../domain/product.errors.js';
 import { TopicArchivedError, TopicNotFoundError } from '../../domain/topic.errors.js';
@@ -76,15 +77,16 @@ describe('custom field use cases (ADR-0118 §2, §4, §9-§10)', () => {
     ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } });
     const policy = new ProductConfigurationPolicy();
     uow = new InMemoryUnitOfWork();
-    add = new AddCustomField(products, catalogs, policy, uow, contexts);
-    change = new ChangeCustomField(products, catalogs, policy, uow, contexts);
-    reorder = new ReorderCustomFields(products, catalogs, policy, uow, contexts);
-    archive = new ArchiveCustomField(products, catalogs, trees, policy, uow, contexts);
-    restore = new RestoreCustomField(products, catalogs, policy, uow, contexts);
-    setRule = new SetTopicFieldRule(products, catalogs, trees, policy, uow, contexts);
-    clearRule = new ClearTopicFieldRule(products, catalogs, trees, policy, uow, contexts);
-    read = new GetCustomFieldCatalog(products, catalogs, trees, new ProductMemberReadPolicy());
-    form = new GetCustomerForm(catalogs, trees, new InMemoryProductGroupRepository(), products);
+    const organizations = new InMemoryOrganizationCustomFieldCatalogRepository();
+    add = new AddCustomField(products, catalogs, organizations, trees, policy, uow, contexts);
+    change = new ChangeCustomField(products, catalogs, organizations, trees, policy, uow, contexts);
+    reorder = new ReorderCustomFields(products, catalogs, organizations, trees, policy, uow, contexts);
+    archive = new ArchiveCustomField(products, catalogs, organizations, trees, policy, uow, contexts);
+    restore = new RestoreCustomField(products, catalogs, organizations, trees, policy, uow, contexts);
+    setRule = new SetTopicFieldRule(products, catalogs, organizations, trees, policy, uow, contexts);
+    clearRule = new ClearTopicFieldRule(products, catalogs, organizations, trees, policy, uow, contexts);
+    read = new GetCustomFieldCatalog(products, catalogs, trees, new ProductMemberReadPolicy(), organizations);
+    form = new GetCustomerForm(catalogs, trees, new InMemoryProductGroupRepository(), products, organizations);
     const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx));
     expectOk(await products.save(product));
     productId = product.id;
@@ -218,6 +220,19 @@ describe('custom field use cases (ADR-0118 §2, §4, §9-§10)', () => {
       expect(trees.outbox).toEqual([]);
       expectOk(await setRule.execute({ actor: admin, productId, topicId: incident, fieldId: project, rule: 'REQUIRED' }));
       expect(await rulesOf(incident)).toEqual([{ fieldId: project, rule: 'REQUIRED' }]);
+    });
+
+    it('refuses setting or clearing a rule of a field being unified with the organization (ADR-0120 §5: read only)', async () => {
+      const { incident } = await plantTopics();
+      const a = await addText('a');
+      const catalog = (await catalogs.findByProduct(productId)).unwrap();
+      const target = { id: GHOST, key: 'A', label: 'A', help: null, type: 'TEXT' as const, fill: 'MANUAL' as const, source: 'STATIC' as const, trust: null, options: [], archived: false };
+      expectOk(catalog.startUnification(a, target, ctx));
+      expectOk(await catalogs.save(catalog));
+      trees.outbox.length = 0;
+      expectErr(await setRule.execute({ actor: admin, productId, topicId: incident, fieldId: a, rule: 'REQUIRED' }), CustomFieldUnifyingError);
+      expectErr(await clearRule.execute({ actor: admin, productId, topicId: incident, fieldId: a }), CustomFieldUnifyingError);
+      expect(trees.outbox).toEqual([]);
     });
 
     it('answers a clear of a rule the topic does not fix as done, writing nothing', async () => {

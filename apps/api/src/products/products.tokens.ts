@@ -23,6 +23,16 @@ export const TOPIC_TREE_MODEL = Symbol('TopicTreeModel');
 export const TOPIC_TREE_REPOSITORY = Symbol('TopicTreeRepository');
 export const CUSTOM_FIELD_CATALOG_MODEL = Symbol('CustomFieldCatalogModel');
 export const CUSTOM_FIELD_CATALOG_REPOSITORY = Symbol('CustomFieldCatalogRepository');
+export const ORGANIZATION_CUSTOM_FIELD_CATALOG_MODEL = Symbol('OrganizationCustomFieldCatalogModel');
+/** `OrganizationCustomFieldCatalogRepository` (ADR-0120 §1): the custom field definitions an organization's products share. */
+export const ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY = Symbol('OrganizationCustomFieldCatalogRepository');
+/** ADR-0120 §5 «Unificar»: the unifications of a product's field into an organization field. */
+export const CUSTOM_FIELD_UNIFICATION_MODEL = Symbol('CustomFieldUnificationModel');
+export const CUSTOM_FIELD_UNIFICATION_REPOSITORY = Symbol('CustomFieldUnificationRepository');
+/** `CustomFieldUnificationTickets` (ADR-0120 §5): implemented by the ticketing context, from its `TicketStoreModule`. */
+export const CUSTOM_FIELD_UNIFICATION_TICKETS = Symbol('CustomFieldUnificationTickets');
+/** `CustomFieldUnificationAutomations` (ADR-0120 §5): implemented by the automations context, from its `AutomationRuleStoreModule`. */
+export const CUSTOM_FIELD_UNIFICATION_AUTOMATIONS = Symbol('CustomFieldUnificationAutomations');
 export const TAG_CATALOG_MODEL = Symbol('TagCatalogModel');
 export const TAG_CATALOG_REPOSITORY = Symbol('TagCatalogRepository');
 export const COMPANY_TAG_ASSIGNMENT_MODEL = Symbol('CompanyTagAssignmentModel');

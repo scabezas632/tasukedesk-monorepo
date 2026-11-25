@@ -685,6 +685,19 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(await ids({ customFields: [{ fieldId: 'not-an-id', match: 'EQUALS', value: 'ios' }] })).toEqual(new Set());
       });
 
+      // ADR-0120 §8: an organization field has the same id in every product that adopted it; without a product, its filter narrows the scope and never widens it.
+      it('narrows across the products of the scope when no product is asked, and never reaches a product out of it', async () => {
+        const PRODUCT_C = '00000000-0000-7000-8000-0000000000cc';
+        const a = await seed({ customFields: [value(PLATFORM, 'platform', 'ios', 'iOS')] });
+        const b = await seed({ productId: PRODUCT_B, customFields: [value(PLATFORM, 'platform', 'ios', 'iOS')] });
+        await seed({ productId: PRODUCT_B, customFields: [value(PLATFORM, 'platform', 'web', 'Web')] });
+        await seed({ productId: PRODUCT_C, customFields: [value(PLATFORM, 'platform', 'ios', 'iOS')] });
+        const customFields = [{ fieldId: PLATFORM, match: 'EQUALS', value: 'ios' }] as const;
+        const both = agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'SUPERVISOR')], []);
+        expect(new Set(await page({ actor: both, customFields }))).toEqual(new Set([a, b]));
+        expect(await page({ actor: agent([role(PRODUCT_B, 'SUPERVISOR')], []), customFields })).toEqual([b]);
+      });
+
       it('applies them to the counts of the board and to the rows of a search', async () => {
         const [a, b] = [await seed({ customFields: [value(SEATS, 'seats', 3)] }), await seed({ customFields: [value(SEATS, 'seats', 30)] })];
         const scope = scopeOf(agent([role(PRODUCT_A, 'SUPERVISOR')], []));

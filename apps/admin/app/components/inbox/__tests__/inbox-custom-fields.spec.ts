@@ -3,7 +3,7 @@ import type { CustomField, TicketListItem } from '@tasuke/sdk';
 import { clauseChipText, columnFields, columnText, filterableFields, keptForCatalog, withFieldClauses } from '../../../utils/inbox-custom-fields';
 
 const field = (id: string, key: string, type: CustomField['type'], override: Partial<CustomField> = {}): CustomField =>
-  ({ id, key, label: `Label ${key}`, type, options: [], archived: false, fill: 'MANUAL', source: 'STATIC', trust: null, help: null, condition: null, defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, ...override });
+  ({ id, key, label: `Label ${key}`, type, options: [], archived: false, fill: 'MANUAL', source: 'STATIC', trust: null, help: null, condition: null, defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, scope: 'PRODUCT', ...override });
 const PLATFORM = field('f1', 'platform', 'SELECT', { options: [{ value: 'web', label: 'Web' }, { value: 'app', label: 'App móvil' }] });
 const URGENT = field('f2', 'urgent', 'CHECKBOX');
 const SEATS = field('f3', 'seats', 'NUMBER');

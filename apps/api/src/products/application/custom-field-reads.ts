@@ -7,6 +7,7 @@ import { CustomFieldFill, CustomFieldSource, MAX_ACTIVE_CUSTOM_FIELDS } from '..
 import type { CustomFieldCondition, CustomFieldDefinitionSnapshot, CustomFieldRule, CustomFieldType } from '../domain/custom-field-catalog.js';
 import type { HostOption } from '../domain/custom-field-form.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
+import type { OrganizationCustomFieldCatalogRepository } from '../domain/organization-custom-field-catalog.repository.js';
 import { CustomerFormAliasNotAvailableError, CustomerFormNotAllowedError, CustomerFormRequiresAliasError } from '../domain/custom-field.errors.js';
 import { ProductNotFoundError } from '../domain/product.errors.js';
 import type { ProductAdministrationNotAllowedError } from '../domain/product.errors.js';
@@ -48,6 +49,8 @@ export class GetCustomFieldCatalog {
     private readonly catalogs: CustomFieldCatalogRepository,
     private readonly trees: TopicTreeRepository,
     private readonly policy: ProductMemberReadPolicy,
+    /** ADR-0120 §2: the label, help and options of the adopted fields. */
+    private readonly organizations: Pick<OrganizationCustomFieldCatalogRepository, 'currentDefinitions'>,
   ) {}
 
   async execute(query: GetCustomFieldCatalogQuery): Promise<Result<CustomFieldCatalogView, GetCustomFieldCatalogError>> {
@@ -55,8 +58,8 @@ export class GetCustomFieldCatalog {
     const allowed = this.policy.check(query.actor, productId);
     if (allowed.isErr()) return allowed;
     if (!isCanonicalUuid(productId) || (await this.products.findById(productId)).isNone()) return Err(new ProductNotFoundError(isCanonicalUuid(productId) ? productId : 'unknown'));
-    const [catalog, tree] = await Promise.all([this.catalogs.findByProduct(productId), this.trees.findByProduct(productId)]);
-    const fields = catalog.isSome() ? catalog.unwrap().fields() : [];
+    const [catalog, tree, organization] = await Promise.all([this.catalogs.findByProduct(productId), this.trees.findByProduct(productId), this.organizations.currentDefinitions()]);
+    const fields = catalog.isSome() ? catalog.unwrap().fields(organization) : [];
     const topicRules = tree.isSome() ? tree.unwrap().topics().flatMap((t) => (t.fieldRules ?? []).map((r) => ({ topicId: t.id, fieldId: r.fieldId, rule: r.rule }))) : [];
     return Ok({ productId, maxActiveFields: MAX_ACTIVE_CUSTOM_FIELDS, fields, topicRules });
   }
@@ -124,14 +127,16 @@ export class GetCustomerForm {
     private readonly trees: TopicTreeRepository,
     private readonly groups: ProductGroupRepository,
     private readonly products: ProductRepository,
+    /** ADR-0120 §2: the label, help and options of the adopted fields; one the organization archived is not in the form. */
+    private readonly organizations: Pick<OrganizationCustomFieldCatalogRepository, 'currentDefinitions'>,
   ) {}
 
   async execute(query: GetCustomerFormQuery): Promise<Result<CustomerFormView, GetCustomerFormError>> {
     const source = await this.sourceOf(query);
     if (source.isErr()) return source;
     const { productId, aliasTopicId } = source.unwrap();
-    const [catalog, tree] = await Promise.all([this.catalogs.findByProduct(productId), this.trees.findByProduct(productId)]);
-    const fields = (catalog.isSome() ? catalog.unwrap().fields() : []).flatMap((f) => customerFormFieldOf(f, query.hostOptions ?? {}));
+    const [catalog, tree, organization] = await Promise.all([this.catalogs.findByProduct(productId), this.trees.findByProduct(productId), this.organizations.currentDefinitions()]);
+    const fields = (catalog.isSome() ? catalog.unwrap().fields(organization) : []).flatMap((f) => customerFormFieldOf(f, query.hostOptions ?? {}));
     const ids = new Set(fields.map((f) => f.id));
     const topics = tree.isSome()
       ? topicsUnder(tree.unwrap(), aliasTopicId)

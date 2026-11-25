@@ -8,7 +8,7 @@ import CustomFieldDialog from '../CustomFieldDialog.vue';
 
 const copy = es.config.formFields;
 
-function make(props: { field?: CustomField; error?: string; errorField?: string } = {}) {
+function make(props: { field?: CustomField; error?: string; errorField?: string; audience?: 'product' | 'organization' } = {}) {
   return mount(CustomFieldDialog, { props: { open: true, ...props }, attachTo: document.body });
 }
 type W = ReturnType<typeof make>;
@@ -199,6 +199,33 @@ describe('the dialog of a custom field (ADR-0118 §2, §9)', () => {
     it('says why the API refused a condition', () => {
       const wrapper = mount(CustomFieldDialog, { props: { open: true, controllers: [platform], error: 'CUSTOM_FIELD_CONDITION_INVALID', errorReason: 'CYCLE' }, attachTo: document.body });
       expect(wrapper.get('[data-part="condition-problem"]').text()).toBe(copy.condition.reasons.CYCLE);
+      wrapper.unmount();
+    });
+  });
+
+  // ADR-0120 §3: a field of the organization is its kind and its shared part; the rule, the condition, who sees it and the integrations are each product's.
+  describe('a field of the organization', () => {
+    const PRODUCT_PARTS = ['field-default-rule', 'condition', 'field-visible', 'field-shared'];
+
+    it('asks the kind and the shared part only, never what each product decides', async () => {
+      const product = make();
+      for (const part of PRODUCT_PARTS) expect(product.find(`[data-part="${part}"]`).exists(), part).toBe(true);
+      product.unmount();
+      const wrapper = make({ audience: 'organization' });
+      for (const part of ['field-label', 'field-key', 'field-type', 'field-fill', 'field-help']) expect(wrapper.find(`[data-part="${part}"]`).exists(), part).toBe(true);
+      for (const part of PRODUCT_PARTS) expect(wrapper.find(`[data-part="${part}"]`).exists(), part).toBe(false);
+      await input(wrapper, 'field-label').setValue('Plan');
+      await submit(wrapper);
+      const emitted = wrapper.emitted('submit')?.[0]?.[0];
+      expect(emitted).toMatchObject({ label: 'Plan', key: 'plan', type: 'TEXT' });
+      // The draft keeps the product parts at their defaults, untouched: the organization's request (organizationAddRequestOf) drops them, so none may carry a choice.
+      expect(emitted).toMatchObject({ defaultRule: 'OPTIONAL', condition: null, visibleToCustomer: true, sharedWithIntegrations: false });
+      wrapper.unmount();
+    });
+
+    it('says a key the organization already has beside the key', () => {
+      const wrapper = make({ audience: 'organization', error: 'ORGANIZATION_CUSTOM_FIELD_KEY_TAKEN' });
+      expect(wrapper.get('[data-part="field-key"]').text()).toContain(es.errors.ORGANIZATION_CUSTOM_FIELD_KEY_TAKEN);
       wrapper.unmount();
     });
   });

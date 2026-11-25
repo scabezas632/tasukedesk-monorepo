@@ -315,6 +315,21 @@ export class TopicTree extends AggregateRoot<string> {
     this.emit(TOPIC_FIELD_RULES_DROPPED, { fieldId, count: holders.length }, ctx);
   }
 
+  /**
+   * ADR-0120 §5 «Unificar»: the rules every topic (archived ones included) fixes for the field `from` become rules for `to`, keeping each topic's rule, so the
+   * organization field that replaces a field of the product keeps the product's topic rules. A topic that already has a rule for `to` keeps that one. Answers how
+   * many topics changed; records nothing (the unification records its counts). Idempotent: a second call changes nothing.
+   */
+  moveFieldRules(from: string, to: string): number {
+    const holders = this.state.topics.filter((t) => (t.fieldRules ?? []).some((r) => r.fieldId === from));
+    for (const topic of holders) {
+      const rules = topic.fieldRules ?? [];
+      const kept = rules.some((r) => r.fieldId === to);
+      this.replaceRules(topic.id, kept ? rules.filter((r) => r.fieldId !== from) : rules.map((r) => (r.fieldId === from ? { fieldId: to, rule: r.rule } : r)));
+    }
+    return holders.length;
+  }
+
   toSnapshot(): TopicTreeSnapshot {
     return { ...this.state, version: this.version, topics: this.state.topics.map(copyTopic) };
   }

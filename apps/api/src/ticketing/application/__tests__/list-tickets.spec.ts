@@ -601,10 +601,65 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       ]);
     });
 
-    it('refuses a custom field filter without a product, reading nothing', async () => {
+    it('refuses a filter by a product field without a product, reading nothing', async () => {
       const asked = vi.spyOn(reader, 'page');
       expectErr(await run(supervisor, { customFields: [`${PLATFORM}:is:ios`] }), CustomFieldFilterNeedsProductError);
       expect(asked).not.toHaveBeenCalled();
+    });
+
+    // ADR-0120 §8: an organization field has the same id in every product that adopted it, so its filter needs no product; it narrows what the agent already sees.
+    describe('by an organization field, without a product', () => {
+      const PLAN = '00000000-0000-7000-8000-00000000f0a1';
+      const LEGACY = '00000000-0000-7000-8000-00000000f0a2';
+      const THIRD_PRODUCT = '00000000-0000-7000-8000-0000000000cc';
+      const plan = (data: string, label: string) => value(PLAN, 'plan', 'SELECT', data, label);
+      const options = [{ value: 'gold', label: 'Gold' }, { value: 'free', label: 'Free' }];
+      const both = { ...supervisor, memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' as const }, { productId: OTHER_PRODUCT, role: 'AGENT' as const }] };
+
+      beforeEach(() => {
+        catalogs.defineOrganization([
+          aCustomField({ id: PLAN, key: 'plan', type: 'SELECT', options }),
+          aCustomField({ id: LEGACY, key: 'legacy', type: 'SELECT', options, archived: true }),
+        ]);
+      });
+
+      it('lists the tickets of every product the agent sees whose value matches, checked against the organization catalog', async () => {
+        const here = await seed({ customFields: [plan('gold', 'Gold')] });
+        const there = await seed({ productId: OTHER_PRODUCT, customFields: [plan('gold', 'Gold')] });
+        await seed({ productId: OTHER_PRODUCT, customFields: [plan('free', 'Free')] });
+        await seed();
+        const asked = vi.spyOn(reader, 'page');
+        const page = expectOk(await run(both, { customFields: [`${PLAN}:is:gold`] }));
+        expect(new Set(page.items.map((item) => item.id))).toEqual(new Set([here, there]));
+        expect(asked.mock.calls[0]?.[0].customFields).toEqual([{ fieldId: PLAN, match: 'EQUALS', value: 'gold' }]);
+        expect(asked.mock.calls[0]?.[0]).not.toHaveProperty('productId');
+      });
+
+      it('never widens what the agent sees: a product where they hold no role keeps its tickets out', async () => {
+        const mine = await seed({ customFields: [plan('gold', 'Gold')] });
+        await seed({ productId: THIRD_PRODUCT, customFields: [plan('gold', 'Gold')] });
+        expect(expectOk(await run(supervisor, { customFields: [`${PLAN}:is:gold`] })).items.map((item) => item.id)).toEqual([mine]);
+      });
+
+      it('still filters by a field the organization archived: its values stay on the tickets', async () => {
+        const kept = await seed({ customFields: [value(LEGACY, 'legacy', 'SELECT', 'free', 'Free')] });
+        expect(expectOk(await run(supervisor, { customFields: [`${LEGACY}:is:free`] })).items.map((item) => item.id)).toEqual([kept]);
+      });
+
+      it('refuses a product field among the clauses as needing a product, reading nothing', async () => {
+        const asked = vi.spyOn(reader, 'page');
+        expectErr(await run(both, { customFields: [`${PLAN}:is:gold`, `${PLATFORM}:is:ios`] }), CustomFieldFilterNeedsProductError);
+        expect(asked).not.toHaveBeenCalled();
+      });
+
+      it('refuses an operator its type does not take as an invalid query naming customField', async () => {
+        expect(expectErr(await run(both, { customFields: [`${PLAN}:gte:1`] }), InvalidTicketQueryError).field).toBe('customField');
+      });
+
+      it('with a product, checks the clauses against that product catalog alone, as before', async () => {
+        expect(expectErr(await run(both, { productId: PRODUCT, customFields: [`${PLAN}:is:gold`] }), InvalidTicketQueryError).field).toBe('customField');
+        expect(catalogs.organizationReads).toBe(0);
+      });
     });
 
     it.each([

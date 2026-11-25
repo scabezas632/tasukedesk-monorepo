@@ -16,6 +16,7 @@ export const aField = (overrides: Partial<CustomField> = {}): CustomField => ({
   sharedWithIntegrations: false,
   condition: null,
   archived: false,
+  scope: 'PRODUCT',
   ...overrides,
 });
 

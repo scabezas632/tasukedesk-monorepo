@@ -12,6 +12,7 @@ export class CustomFieldNotFoundError extends DomainError {
 /** The input of a definition that the catalog refuses, named as the API calls it (`label`, `options`, `condition.values`). */
 export type CustomFieldDataField =
   | 'productId'
+  | 'tenantId'
   | 'key'
   | 'label'
   | 'help'
@@ -25,7 +26,8 @@ export type CustomFieldDataField =
   | 'condition'
   | 'condition.values'
   | 'condition.raiseTo'
-  | 'fieldIds';
+  | 'fieldIds'
+  | 'productIds';
 
 export class InvalidCustomFieldDataError extends DomainError {
   readonly code = 'INVALID_CUSTOM_FIELD_DATA';
@@ -84,6 +86,51 @@ export class CustomFieldControlsOthersError extends DomainError {
     readonly problem: CustomFieldConditionProblem,
   ) {
     super(`The change breaks the condition of another custom field: ${problem}`, { problemMembers: { dependentFieldId } });
+  }
+}
+
+/**
+ * ADR-0120 §3: the label, the help and the static options of a field adopted from the organization are the organization's, edited there for every product at once;
+ * the product changes only its own part. An adopted field also comes back only by adopting it again (the organization may have archived it meanwhile, §7).
+ */
+export class CustomFieldSharedWithOrganizationError extends DomainError {
+  readonly code = 'CUSTOM_FIELD_SHARED_WITH_ORGANIZATION';
+  constructor() {
+    super('The shared part of a custom field adopted from the organization is changed in the organization');
+  }
+}
+
+/**
+ * ADR-0120 §5 «Unificar»: while the background task rewrites a field of the product into an organization field, that field is read only (its definition, its
+ * archive, its topic rules), and so is the organization field it goes into. 409.
+ */
+export class CustomFieldUnifyingError extends DomainError {
+  readonly code = 'CUSTOM_FIELD_UNIFYING';
+  constructor() {
+    super('The custom field is being unified with a field of the organization');
+  }
+}
+
+/**
+ * Why a field of the product cannot be unified with an organization field (ADR-0120 §5): another key (`KEY`), type, fill, source or trust (`TYPE`, `FILL`,
+ * `SOURCE`, `TRUST`), an option of the field that the organization field lacks (`OPTIONS`), or a ticket holding a value the organization field lacks (`VALUES`).
+ */
+export type CustomFieldUnificationProblem = 'KEY' | 'TYPE' | 'FILL' | 'SOURCE' | 'TRUST' | 'OPTIONS' | 'VALUES';
+export const CUSTOM_FIELD_UNIFICATION_PROBLEMS: readonly CustomFieldUnificationProblem[] = ['KEY', 'TYPE', 'FILL', 'SOURCE', 'TRUST', 'OPTIONS', 'VALUES'];
+
+/** ADR-0120 §5: the field of the product and the organization field do not meet the requirements of a unification. 409, naming the first that fails. */
+export class CustomFieldUnificationIneligibleError extends DomainError {
+  readonly code = 'CUSTOM_FIELD_UNIFICATION_INELIGIBLE';
+  constructor(readonly reason: CustomFieldUnificationProblem) {
+    super(`The custom field cannot be unified with the organization field: ${reason}`, { problemField: { field: 'localFieldId', reason } });
+  }
+}
+
+/** A unification the organization never asked for, or one of another organization field (ADR-0120 §5). 404. */
+export class CustomFieldUnificationNotFoundError extends DomainError {
+  readonly code = 'CUSTOM_FIELD_UNIFICATION_NOT_FOUND';
+  constructor() {
+    super('The unification does not exist');
   }
 }
 

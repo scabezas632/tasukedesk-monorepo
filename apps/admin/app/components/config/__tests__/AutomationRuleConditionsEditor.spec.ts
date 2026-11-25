@@ -225,7 +225,7 @@ describe('a tag condition', () => {
 // ADR-0118 §13 (Q6): a condition on a custom field of the product, with the operators of its type; never a context field the page reports.
 describe('the custom field conditions', () => {
   const field = (id: string, key: string, label: string, type: CustomField['type'], extra: Partial<CustomField> = {}): CustomField => ({
-    id, key, label, help: null, type, fill: 'MANUAL', source: 'STATIC', trust: null, options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, archived: false, condition: null, ...extra,
+    id, key, label, help: null, type, fill: 'MANUAL', source: 'STATIC', trust: null, options: [], defaultRule: 'OPTIONAL', visibleToCustomer: true, sharedWithIntegrations: false, archived: false, condition: null, scope: 'PRODUCT', ...extra,
   });
   const PROJECT = field('00000000-0000-7000-8000-00000000f001', 'project', 'Obra', 'SELECT', { options: [{ value: 'obra-1', label: 'Las Condes' }, { value: 'obra-2', label: 'Ñuñoa' }] });
   const SEATS = field('00000000-0000-7000-8000-00000000f002', 'seats', 'Puestos', 'NUMBER');

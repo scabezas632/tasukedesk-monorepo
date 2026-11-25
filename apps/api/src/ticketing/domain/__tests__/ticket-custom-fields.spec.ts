@@ -149,6 +149,27 @@ describe('ticket custom field values (ADR-0118 §3, §6, §10)', () => {
       expect(expectOk(applyCustomFieldChanges({ form: form(entry(PROJECT, 'project')), current, changes: { project: null }, editor: CustomFieldEditor.AGENT }))).toEqual([{ fieldId: OLD, key: 'old', type: 'CHECKBOX', fill: 'MANUAL', value: true }]);
     });
 
+    // ADR-0120 §5 «Unificar»: while the task runs, a ticket it already rewrote holds the organization field's id (same key, any letter case) and the form still
+    // offers the product's field, which names that id as unified with it. The edit takes that value as the field's: it replaces or clears it, and never leaves two
+    // values of one key.
+    it('takes the value of the same key and type under the id of a field unified with it as the field value, replacing or clearing it', () => {
+      const rewritten: TicketCustomFieldValue[] = [{ fieldId: PLATFORM, key: 'Project', type: 'TEXT', fill: 'MANUAL', value: 'Las Condes' }];
+      const unified = { unifiedFieldIds: [PLATFORM] };
+      const replaced = expectOk(applyCustomFieldChanges({ form: form(entry(PROJECT, 'project', { ...unified, checked: { ok: true, value: 'Ñuñoa' } })), current: rewritten, changes: { project: 'Ñuñoa' }, editor: CustomFieldEditor.AGENT }));
+      expect(replaced).toEqual([{ fieldId: PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: 'Ñuñoa' }]);
+      expect(expectOk(applyCustomFieldChanges({ form: form(entry(PROJECT, 'project', unified)), current: rewritten, changes: { project: null }, editor: CustomFieldEditor.AGENT }))).toEqual([]);
+    });
+
+    it.each([
+      ['an orphan value of an unrelated field of the same key (no unification names its id)', {}, 'TEXT' as const],
+      ['a value of the unified id with another type', { unifiedFieldIds: [PLATFORM] }, 'NUMBER' as const],
+    ])('never takes %s: the edit adds the field value and leaves it as it was', (_name, unified, type) => {
+      const orphan: TicketCustomFieldValue = { fieldId: PLATFORM, key: 'project', type, fill: 'MANUAL', value: type === 'NUMBER' ? 7 : 'Las Condes' };
+      const changed = expectOk(applyCustomFieldChanges({ form: form(entry(PROJECT, 'project', { ...unified, checked: { ok: true, value: 'Ñuñoa' } })), current: [orphan], changes: { project: 'Ñuñoa' }, editor: CustomFieldEditor.AGENT }));
+      expect(changed).toEqual([orphan, { fieldId: PROJECT, key: 'project', type: 'TEXT', fill: 'MANUAL', value: 'Ñuñoa' }]);
+      expect(expectOk(applyCustomFieldChanges({ form: form(entry(PROJECT, 'project', unified)), current: [orphan], changes: { project: null }, editor: CustomFieldEditor.AGENT }))).toEqual([orphan]);
+    });
+
     it('does not require the REQUIRED fields it does not name, but never lets one be cleared', () => {
       const required = form(entry(PROJECT, 'project', { rule: 'REQUIRED' }), entry(VERSION, 'version', { rule: 'REQUIRED' }), entry(NOTES, 'notes', { checked: { ok: true, value: 'x' } }));
       expect(expectOk(applyCustomFieldChanges({ form: required, current, changes: { notes: 'x' }, editor: CustomFieldEditor.AGENT }))).toHaveLength(3);

@@ -24,6 +24,16 @@ describe('the «Contexto» block of the «Formulario» page', () => {
     wrapper.unmount();
   });
 
+  // ADR-0120 §5 «Unificar»: a context field being unified is read only until the task ends.
+  it('shows a context field being unified as read only', () => {
+    const wrapper = make([aField({ ...plan, unifyingInto: 'o1' })]);
+    const row = wrapper.get('[data-key="plan"]');
+    expect(row.get('[data-part="unifying"]').text()).toBe(copy.unifying);
+    expect(row.get('[data-part="edit"]').attributes('disabled')).toBeDefined();
+    expect(row.find('[data-part="archive"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('asks to edit or archive a context field', async () => {
     const wrapper = make();
     await wrapper.get('[data-key="plan"] [data-part="edit"]').trigger('click');

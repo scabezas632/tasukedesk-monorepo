@@ -365,6 +365,15 @@
     "CUSTOM_FIELD_INVALID": "Algún valor no es válido. Revisa lo marcado.",
     "CUSTOM_FIELDS_NOT_EDITABLE": "Los campos de este ticket ya no se pueden cambiar.",
     "CUSTOM_FIELDS_CHANGE_NOT_ALLOWED": "No tienes permiso para cambiar los campos de este ticket.",
+    "ORGANIZATION_CUSTOM_FIELD_NOT_FOUND": "Este campo de la organización ya no existe. Vuelve a cargar la página.",
+    "ORGANIZATION_CUSTOM_FIELD_KEY_TAKEN": "La organización ya tiene un campo con esa clave, activo o archivado. Elige otra.",
+    "ORGANIZATION_CUSTOM_FIELD_LIMIT_REACHED": "La organización ya tiene el máximo de campos activos. Archiva uno para agregar o restaurar otro.",
+    "ORGANIZATION_CUSTOM_FIELD_ARCHIVED": "El campo está archivado en la organización: restáuralo allí para usarlo o cambiarlo.",
+    "ORGANIZATION_CUSTOM_FIELD_IN_USE": "El campo decide qué otro campo aparece en algún producto. Quita esa condición en el «Formulario» del producto antes de seguir.",
+    "CUSTOM_FIELD_SHARED_WITH_ORGANIZATION": "El nombre, la ayuda y las opciones de este campo son de la organización y se cambian en «Campos de la organización».",
+    "CUSTOM_FIELD_UNIFYING": "Este campo se está unificando con un campo de la organización. Podrás editarlo cuando termine.",
+    "CUSTOM_FIELD_UNIFICATION_INELIGIBLE": "Estos campos no se pueden unificar: no son del mismo tipo o faltan opciones en el campo de la organización.",
+    "CUSTOM_FIELD_UNIFICATION_NOT_FOUND": "No encontramos esa unificación.",
     "CUSTOMER_FORM_REQUIRES_ALIAS": "El formulario de un grupo de productos necesita que el cliente elija primero de qué se trata.",
     "ALIAS_NOT_AVAILABLE": "Esa opción del grupo de productos ya no está disponible."
   },
@@ -1398,6 +1407,7 @@
       "products": "Productos",
       "productGroups": "Grupos",
       "widgetAppearance": "Apariencia del widget",
+      "organizationFields": "Campos de la organización",
       "agents": "Agentes",
       "apiKeys": "Claves de API",
       "identityProviders": "Proveedores de identidad",
@@ -2116,6 +2126,9 @@
       "customFieldsReordered": "Orden de los campos guardado.",
       "customFieldArchived": "Campo archivado.",
       "customFieldRestored": "Campo restaurado.",
+      "customFieldAdopted": "El producto usa el campo de la organización.",
+      "customFieldStoppedUsing": "El producto dejó de usar el campo.",
+      "customFieldPromoted": "El campo ahora es de la organización.",
       "fieldRuleSet": "Regla del tema guardada.",
       "fieldRuleCleared": "El campo vuelve a heredar su regla."
     },
@@ -3474,6 +3487,7 @@
       "restore": "Restaurar",
       "archivedTitle": "Archivados",
       "archivedHint": "No aparecen en formularios nuevos; sus valores siguen en los tickets que los tienen.",
+      "unifying": "Se está unificando con un campo de la organización: no se puede editar hasta que termine.",
       "addTitle": "Nuevo campo",
       "editTitle": "Editar «{name}»",
       "label": "Nombre",
@@ -3536,6 +3550,41 @@
       "visibleToCustomer": "El cliente lo ve y puede editarlo en su ticket",
       "sharedWithIntegrations": "Puede aparecer en Slack, Linear y avisos internos",
       "noPersonalData": "Ningún campo es lugar para el correo, el teléfono o un documento de identidad del cliente.",
+      "organization": {
+        "badge": "De la organización",
+        "options": "Opciones: {options}",
+        "sharedText": "El nombre, la ayuda y las opciones son de la organización y valen igual en todos los productos que usan este campo; solo el administrador de la organización los cambia.",
+        "sharedLink": "Ver en «Campos de la organización»",
+        "stopUsing": "Dejar de usar",
+        "stopUsingOf": "Dejar de usar «{name}»",
+        "stopUsingTitle": "Dejar de usar «{name}»",
+        "stopUsingText": "El campo deja de aparecer en los formularios nuevos de este producto y sus temas pierden las reglas para él. Los demás productos lo siguen usando y los valores que ya tienen los tickets se conservan.",
+        "useAgain": "Volver a usar",
+        "useAgainTitle": "Volver a usar «{name}»",
+        "useAgainText": "El campo vuelve al formulario con su regla por defecto; los temas no recuperan las reglas que tenían.",
+        "add": "Agregar un campo de la organización",
+        "addTitle": "Agregar un campo de la organización",
+        "addHint": "El nombre, la ayuda y las opciones son los de la organización; en este producto se decide la regla, la condición y quién lo ve.",
+        "addNone": "Este producto ya usa todos los campos activos de la organización.",
+        "choose": "Campo",
+        "keyTaken": "Este producto ya tiene un campo propio con la clave {key}, así que no se puede agregar.",
+        "promote": "Pasar a la organización",
+        "promoteOf": "Pasar «{name}» a la organización",
+        "promoteTitle": "Pasar «{name}» a la organización",
+        "promoteText": "El mismo campo pasa a ser de la organización: los demás productos podrán usarlo desde «Agregar un campo de la organización».",
+        "promoteKeeps": "En los tickets no cambia nada: conservan sus valores, y las reglas de los temas, las condiciones y las automatizaciones siguen igual. En este producto sigues decidiendo la regla, la condición y quién lo ve; el nombre, la ayuda y las opciones pasan a cambiarse en «Campos de la organización».",
+        "promoteWhenNot": "No se puede si la organización ya tiene un campo con la misma clave, activo o archivado, o si ya tiene el máximo de campos activos.",
+        "promoteBlocked": {
+          "KEY_TAKEN": "La organización ya tiene un campo con la clave {key}, así que este no se puede pasar.",
+          "LIMIT_REACHED": "La organización ya tiene el máximo de {max} campos activos. Archiva uno en «Campos de la organización» para pasar este."
+        },
+        "promoteRefused": {
+          "ORGANIZATION_CUSTOM_FIELD_KEY_TAKEN": "La organización ya tiene un campo con esta clave, activo o archivado, así que este no se puede pasar.",
+          "ORGANIZATION_CUSTOM_FIELD_LIMIT_REACHED": "La organización ya tiene el máximo de campos activos. Archiva uno en «Campos de la organización» para pasar este.",
+          "CUSTOM_FIELD_ARCHIVED": "El campo está archivado: restáuralo para pasarlo a la organización.",
+          "CUSTOM_FIELD_SHARED_WITH_ORGANIZATION": "Este campo ya es de la organización."
+        }
+      },
       "archiveTitle": "Archivar «{name}»",
       "archiveText": "El campo deja de aparecer en formularios nuevos y los temas pierden sus reglas para él. Los valores que ya tienen los tickets se conservan.",
       "archiveControls": "«{name}» depende de este campo por su condición.",
@@ -6108,6 +6157,88 @@
         "AGENT_AVATAR_REMOVED": "Un administrador quitó tu imagen",
         "CUSTOMER_FIELDS_CHANGED": "El cliente cambió los campos de un ticket"
       }
+    }
+  },
+  "organizationFields": {
+    "title": "Campos de la organización",
+    "description": "Los datos que todos los productos pueden pedir con el mismo nombre y las mismas opciones, para compararlos entre productos.",
+    "table": "Campos de la organización",
+    "sharedHelp": "Cada producto elige qué campos usar desde su página «Formulario». El nombre, la ayuda y las opciones se definen aquí y valen en todos los productos que los usan; la regla, la condición y quién lo ve los decide cada producto.",
+    "limitReached": "La organización llegó al máximo de {max} campos activos. Archiva uno para agregar otro.",
+    "empty": {
+      "title": "Aún no hay campos de la organización",
+      "text": "Agrega un dato que varios productos piden, como el plan o la obra, para que todos lo llamen igual."
+    },
+    "archivedHint": "No aparecen en ningún formulario nuevo; sus valores siguen en los tickets que los tienen.",
+    "archiveText": "El campo deja de aparecer en los formularios nuevos de todos los productos que lo usan, y sus temas pierden las reglas para él. Los valores que ya tienen los tickets se conservan.",
+    "usedBy": "Productos que lo usan: {products}",
+    "usedByNone": "Sin productos",
+    "archiveUsedBy": "Hoy lo usan: {products}.",
+    "archiveUsedByNone": "Ningún producto lo usa hoy.",
+    "inUse": "No se puede archivar: decide qué otro campo aparece en {products}. Quita esa condición en el «Formulario» de esos productos y vuelve a intentarlo.",
+    "inUseMore": "No se puede archivar: decide qué otro campo aparece en {products} y en {count} producto más que no administras. Quita esa condición en el «Formulario» de esos productos.",
+    "inUseUnknown": "No se puede archivar: decide qué otro campo aparece en {count} producto que no administras. Pide a su administrador que quite esa condición.",
+    "restoreText": "El campo vuelve a la organización. Ningún producto lo usa de nuevo hasta que lo agregue desde su «Formulario».",
+    "adopt": {
+      "action": "Usar en productos",
+      "title": "Usar «{name}» en productos",
+      "hint": "Se agrega oculto: ningún formulario cambia hasta que el administrador de cada producto elija su regla.",
+      "none": "No hay productos activos en los que usarlo.",
+      "products": "Productos (hasta {max})",
+      "submit": "Usar en los productos elegidos",
+      "done": "Listo",
+      "unknownProduct": "Un producto",
+      "outcomes": {
+        "ADOPTED": "Lo usa desde ahora. Su formulario no cambia hasta que su administrador elija la regla.",
+        "ALREADY_ADOPTED": "Ya lo usaba; nada cambió.",
+        "CUSTOM_FIELD_KEY_TAKEN": "No se agregó: el producto ya tiene un campo propio con la clave {key}.",
+        "CUSTOM_FIELD_LIMIT_REACHED": "No se agregó: el producto ya tiene el máximo de campos activos.",
+        "PRODUCT_NOT_FOUND": "No se agregó: el producto ya no existe.",
+        "ORGANIZATION_CUSTOM_FIELD_ARCHIVED": "No se agregó: el campo se archivó mientras tanto.",
+        "other": "No se agregó. Inténtalo desde el «Formulario» del producto."
+      }
+    },
+    "unify": {
+      "action": "Unificar productos",
+      "title": "Unificar «{name}» con los productos",
+      "hint": "Un producto que ya tiene su propio campo con la clave {key} puede pasar a usar este. Sus tickets se reescriben en segundo plano y conservan sus valores.",
+      "loading": "Buscando productos con un campo propio con esta clave…",
+      "none": "Ningún producto tiene un campo propio con la clave {key}.",
+      "tickets": "Tickets con un valor en ese campo: {count}",
+      "submit": "Unificar",
+      "close": "Cerrar",
+      "confirmTitle": "Unificar el campo de {product}",
+      "confirmText": "{count} tickets de {product} pasarán a usar el campo de la organización, con los mismos valores. Las reglas por tema, las condiciones y las automatizaciones del producto siguen funcionando con este campo.",
+      "confirmReadOnly": "Mientras se hace, el campo de {product} no se puede editar, y este campo de la organización tampoco.",
+      "running": "En curso: {done} de {total} tickets listos.",
+      "completed": "Listo: {done} tickets usan el campo de la organización.",
+      "failed": "No se pudo unificar.",
+      "retry": "Volver a intentar",
+      "unknownProduct": "Un producto",
+      "reasons": {
+        "KEY": "No se puede unificar: la clave no es la misma.",
+        "TYPE": "No se puede unificar: el tipo de dato no es el mismo.",
+        "FILL": "No se puede unificar: quién llena el campo no es lo mismo.",
+        "SOURCE": "No se puede unificar: las opciones vienen de otro lugar.",
+        "TRUST": "No se puede unificar: el dato llega por otro canal.",
+        "OPTIONS": "No se puede unificar: el campo del producto tiene opciones que este campo no tiene. Agrégalas aquí primero.",
+        "VALUES": "No se puede unificar: hay tickets con valores que este campo no tiene como opción. Agrégalos aquí primero."
+      },
+      "failureReasons": {
+        "KEY": "La clave ya no es la misma. Los tickets siguen con el campo del producto.",
+        "TYPE": "El tipo de dato ya no es el mismo. Los tickets siguen con el campo del producto.",
+        "FILL": "Quién llena el campo ya no es lo mismo. Los tickets siguen con el campo del producto.",
+        "SOURCE": "Las opciones ahora vienen de otro lugar. Los tickets siguen con el campo del producto.",
+        "TRUST": "El dato ahora llega por otro canal. Los tickets siguen con el campo del producto.",
+        "OPTIONS": "Este campo ya no tiene todas las opciones del campo del producto. Agrégalas aquí y vuelve a intentarlo.",
+        "ORGANIZATION_FIELD_UNAVAILABLE": "Este campo de la organización ya no está disponible. Los tickets siguen con el campo del producto."
+      }
+    },
+    "toast": {
+      "added": "Campo agregado.",
+      "changed": "Campo guardado en todos los productos que lo usan.",
+      "archived": "Campo archivado.",
+      "restored": "Campo restaurado."
     }
   }
 }
