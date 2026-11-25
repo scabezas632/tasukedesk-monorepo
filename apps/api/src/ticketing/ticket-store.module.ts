@@ -21,7 +21,8 @@ import { TicketContactPresenceReader } from './infrastructure/ticket-contact-pre
 import { TicketTeamOwnershipReader } from './infrastructure/ticket-team-ownership.reader.js';
 import { TicketTopicUsageReader } from './infrastructure/ticket-topic-usage.reader.js';
 import { TicketProductUsageReader } from './infrastructure/ticket-product-usage.reader.js';
-import { PRODUCT_TICKET_USAGE_READER } from '../products/products.tokens.js';
+import { CUSTOM_FIELD_UNIFICATION_TICKETS, PRODUCT_TICKET_USAGE_READER } from '../products/products.tokens.js';
+import { MongoCustomFieldUnificationTickets } from './infrastructure/persistence/mongo-custom-field-unification-tickets.js';
 import { MessageSchema } from './infrastructure/persistence/message.schema.js';
 import type { MessageDoc } from './infrastructure/persistence/message.schema.js';
 import { UnsentReplySignatureFilesReader } from './infrastructure/unsent-reply-signature-files.reader.js';
@@ -76,6 +77,12 @@ class TicketingEventRegistration implements OnModuleInit {
       useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new TicketProductUsageReader(new TenantScopedCollection(model, tenants)),
       inject: [TICKET_MODEL, TENANT_CONTEXT],
     },
+    // Implements the products context's `CustomFieldUnificationTickets`: a unification rewrites a field id in the tickets, never reading a value (ADR-0120 §5, §9).
+    {
+      provide: CUSTOM_FIELD_UNIFICATION_TICKETS,
+      useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new MongoCustomFieldUnificationTickets(new TenantScopedCollection(model, tenants)),
+      inject: [TICKET_MODEL, TENANT_CONTEXT],
+    },
     // Implements the contacts context's `ContactTicketPresenceReader`: a product knows a contact that has a ticket in it (ADR-0032).
     {
       provide: TICKET_CONTACT_PRESENCE_READER,
@@ -90,6 +97,6 @@ class TicketingEventRegistration implements OnModuleInit {
     },
     TicketingEventRegistration,
   ],
-  exports: [TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_TOPIC_USAGE_READER, PRODUCT_TICKET_USAGE_READER, TICKET_CONTACT_PRESENCE_READER, TICKET_SIGNATURE_FILES_IN_USE_READER],
+  exports: [TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_TOPIC_USAGE_READER, PRODUCT_TICKET_USAGE_READER, CUSTOM_FIELD_UNIFICATION_TICKETS, TICKET_CONTACT_PRESENCE_READER, TICKET_SIGNATURE_FILES_IN_USE_READER],
 })
 export class TicketStoreModule {}
