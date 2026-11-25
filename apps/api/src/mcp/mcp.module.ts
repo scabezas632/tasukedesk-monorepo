@@ -36,12 +36,11 @@ import type { TicketFactsReader } from '../ticketing/application/ports/ticket-fa
 import type { TicketRepository } from '../ticketing/domain/ticket.repository.js';
 import { ListRelatedTickets } from '../ticketing/application/list-related-tickets.js';
 import { GetTicketConversation } from '../ticketing/application/get-ticket-conversation.js';
-import type { MessageRepository } from '../ticketing/domain/message.repository.js';
 import { StoreTicketTexts } from '../ticketing/infrastructure/store-ticket-texts.js';
 import { StoreTicketFacts } from '../ticketing/infrastructure/store-ticket-facts.reader.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
-import { MESSAGE_REPOSITORY, TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
+import { TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
 import { MCP_ATTACHMENT_NAME_LENGTH, MCP_ATTACHMENT_NAMES, MCP_CONVERSATION_MESSAGES, MCP_MESSAGE_TEXT_LENGTH } from '@tasuke/contracts';
 import { GetTicketFacts } from './application/get-ticket-facts.js';
 import { ListEscalationFacts } from './application/list-escalation-facts.js';
@@ -98,18 +97,17 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
     {
       // ADR-0104 §5: the timeline of `get_ticket_conversation`, read with the panel's `GetTicket` and the shared reader of the texts (§4), at the caps of the ADR.
       provide: McpTicketConversation,
-      useFactory: (facts: TicketFactsReader, tickets: GetTicket, messages: MessageRepository, ticketRepository: TicketRepository, contacts: ContactRepository, access: McpContentAccess) =>
+      useFactory: (facts: TicketFactsReader, tickets: GetTicket, ticketRepository: TicketRepository, contacts: ContactRepository, access: McpContentAccess) =>
         new McpTicketConversation({
           facts,
           access,
           conversation: new GetTicketConversation({
             tickets,
-            messages,
             texts: new StoreTicketTexts({ tickets: ticketRepository, contacts }),
             limits: { messages: MCP_CONVERSATION_MESSAGES, textLength: MCP_MESSAGE_TEXT_LENGTH, attachmentNames: MCP_ATTACHMENT_NAMES, attachmentNameLength: MCP_ATTACHMENT_NAME_LENGTH },
           }),
         }),
-      inject: [TICKET_FACTS_READER, GetTicket, MESSAGE_REPOSITORY, TICKET_REPOSITORY, CONTACT_REPOSITORY, McpContentAccess],
+      inject: [TICKET_FACTS_READER, GetTicket, TICKET_REPOSITORY, CONTACT_REPOSITORY, McpContentAccess],
     },
     {
       provide: SearchTicketFacts,

@@ -14,6 +14,7 @@ import {
   MCP_MESSAGE_TEXT_LENGTH,
   MCP_OAUTH_SCOPES,
   MCP_TEXT_CONTINUES_MARK,
+  MCP_TEXT_CONTINUES_SUFFIX,
   MCP_TOOL_ROWS,
   mcpClientsSchema,
   searchTicketsToolArgumentsSchema,
@@ -199,11 +200,17 @@ describe('the get_ticket_conversation tool (ADR-0104 §5)', () => {
   it.each([
     ['an author kind outside the code vocabulary', { author: 'CUSTOMER' }],
     ['a visibility that does not exist', { visibility: 'EXTERNAL' }],
-    ['a text longer than the cap plus its continuation mark', { text: 'x'.repeat(MCP_MESSAGE_TEXT_LENGTH + MCP_TEXT_CONTINUES_MARK.length + 2) }],
+    ['a text longer than the cap plus its continuation suffix', { text: 'x'.repeat(MCP_MESSAGE_TEXT_LENGTH + MCP_TEXT_CONTINUES_SUFFIX.length + 1) }],
     ['more file names than the cap', { attachments: Array.from({ length: MCP_ATTACHMENT_NAMES + 1 }, () => 'a.pdf') }],
     ['a file name longer than the cap', { attachments: ['x'.repeat(MCP_ATTACHMENT_NAME_LENGTH + 1)] }],
   ])('refuses %s', (_, change) => {
     expect(getTicketConversationToolResultSchema.safeParse({ ...result, messages: [{ ...message, ...change }] }).success).toBe(false);
+  });
+
+  it('takes a text cut at the cap that ends with its continuation suffix, and no more', () => {
+    expect(MCP_TEXT_CONTINUES_SUFFIX).toBe(` ${MCP_TEXT_CONTINUES_MARK}`);
+    const longest = `${'x'.repeat(MCP_MESSAGE_TEXT_LENGTH)}${MCP_TEXT_CONTINUES_SUFFIX}`;
+    expect(getTicketConversationToolResultSchema.safeParse({ ...result, messages: [{ ...message, text: longest, truncated: true }] }).success).toBe(true);
   });
 
   it('answers at most the messages of the ADR', () => {

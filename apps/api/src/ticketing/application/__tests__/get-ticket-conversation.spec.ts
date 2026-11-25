@@ -43,9 +43,10 @@ function viewOf(messages: readonly Message[], files: Record<string, AttachmentVi
     topicId: null, source: 'EMAIL', contact: { contactId: CONTACT, displayName: 'Jane', companyId: null }, createdAt: at(0), lastMessageAt: at(0), messageCount: messages.length, subject: null,
     originalSubject: null, excerpt: '', discard: null, satisfactionSurveySuppressed: false, tagIds: [], groupId: null, aliasLabel: null,
     messages: messages.map((message) => {
-      const { id, visibility, author, body, bodyFormat, createdAt, reply: delivery } = message.toSnapshot();
+      const { id, visibility, author, body, bodyFormat, createdAt, reply: delivery, email } = message.toSnapshot();
       return {
-        id, visibility, author, body, bodyFormat, createdAt, email: null, attachments: files[id] ?? [],
+        id, visibility, author, body, bodyFormat, createdAt, attachments: files[id] ?? [],
+        email: email === undefined ? null : { senderAuthenticated: true, quoteStart: email.quoteStart, truncated: false, rejectedAttachments: [], signatureStart: email.signatureStart ?? null, inlineImages: [] },
         reply: delivery === null ? null : { status: delivery.status, sendAt: delivery.sendAt, sentAt: delivery.sentAt, failureReason: null, signature: null, waitingForChannelSince: null, bounceCode: null, deliveryDelayedAt: null, commonReplyId: null },
       };
     }),
@@ -68,7 +69,8 @@ const texts: TicketTexts = {
 
 function useCase(messages: readonly Message[], options: { files?: Record<string, AttachmentView[]>; answer?: Result<TicketView, TicketNotFoundError> } = {}) {
   const tickets = new FakeTickets(options.answer ?? Ok(viewOf(messages, options.files)));
-  const conversation = new GetTicketConversation({ tickets, messages: { findByTicket: () => Promise.resolve(messages) }, texts, limits: LIMITS });
+  // No store of messages: the texts come from the same read of the thread as the timeline and its count, so they can never drift apart.
+  const conversation = new GetTicketConversation({ tickets, texts, limits: LIMITS });
   return { tickets, conversation };
 }
 

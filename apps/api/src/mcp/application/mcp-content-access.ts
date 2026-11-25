@@ -29,17 +29,13 @@ export class McpContentAccess {
 
   /**
    * ADR-0104 §5, «Visibilidad en tools/list»: the kinds the client may receive that at least one of these products (the agent's) turned on, in the order of
-   * `MCP_CONTENT_KINDS`. Each product is asked once, and none once every kind the client may receive was found.
+   * `MCP_CONTENT_KINDS`. Each product is asked once, all of them in parallel (an agent has a handful); none while the client may receive no kind.
    */
   async kindsInAnyOf(client: McpClientId, productIds: readonly string[]): Promise<readonly McpContentKind[]> {
     const allowed = await this.clients.contentAllowed(client);
     const wanted = MCP_CONTENT_KINDS.filter((kind) => allowed[kind]);
-    const found = new Set<McpContentKind>();
-    for (const productId of new Set(productIds)) {
-      if (found.size === wanted.length) break;
-      const on = await this.products.contentOf(productId);
-      for (const kind of wanted) if (on[kind]) found.add(kind);
-    }
-    return MCP_CONTENT_KINDS.filter((kind) => found.has(kind));
+    if (wanted.length === 0) return [];
+    const switches = await Promise.all([...new Set(productIds)].map((productId) => this.products.contentOf(productId)));
+    return wanted.filter((kind) => switches.some((on) => on[kind]));
   }
 }

@@ -183,6 +183,8 @@ export const MCP_ATTACHMENT_NAMES = 5;
 export const MCP_ATTACHMENT_NAME_LENGTH = 100;
 /** ADR-0104 §5, «(continúa en Tasuke Desk)»: what follows a text that was cut, in the language of the tools' answers (English, like the e-mail mark). */
 export const MCP_TEXT_CONTINUES_MARK = '(continues in Tasuke Desk)';
+/** What a cut text ends with: one space, then the continuation mark. The longest text is `MCP_MESSAGE_TEXT_LENGTH` plus this. */
+export const MCP_TEXT_CONTINUES_SUFFIX = ` ${MCP_TEXT_CONTINUES_MARK}`;
 
 /** ADR-0104 §5: the arguments of `get_ticket_conversation`, a closed schema: the exact number of the ticket, nothing else (no kind, page or size). */
 export const getTicketConversationToolArgumentsSchema = z.strictObject({
@@ -198,7 +200,7 @@ const conversationMessageSchema = z.object({
   visibility: z.enum(['PUBLIC', 'INTERNAL']),
   author: z.enum(['CONTACT', 'AGENT', 'AUTOMATION', 'IMPORTED']),
   at: z.iso.datetime(),
-  text: z.string().max(MCP_MESSAGE_TEXT_LENGTH + 1 + MCP_TEXT_CONTINUES_MARK.length),
+  text: z.string().max(MCP_MESSAGE_TEXT_LENGTH + MCP_TEXT_CONTINUES_SUFFIX.length),
   truncated: z.boolean(),
   attachments: z.array(z.string().max(MCP_ATTACHMENT_NAME_LENGTH)).max(MCP_ATTACHMENT_NAMES),
   moreAttachments: z.number().int().min(0),

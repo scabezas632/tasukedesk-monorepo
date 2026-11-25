@@ -84,9 +84,10 @@ export function redirectAllowed(client: McpOAuthClient, redirectUri: string): bo
 }
 
 /**
- * The scopes a request asks for, each once, always with `mcp:tickets`: the facts are what every tool reads, so a request that names only a content scope (the
- * step-up a `403 insufficient_scope` asks for, ADR-0104 §5) never yields a grant that can call no tool. No scope asks for `mcp:tickets` alone. `undefined` when it
- * names a scope that does not exist.
+ * The scopes granted for a request's `scope` parameter, in the order of `MCP_SCOPES`, each once, and ALWAYS including `mcp:tickets`, whether the request names
+ * it or not: the facts are what every tool reads, so a request that names only content scopes (the step-up a `403 insufficient_scope` asks for, ADR-0104 §5)
+ * never yields a grant that can call no tool. An absent or empty `scope` grants `mcp:tickets` alone. `undefined` (refused) when it names any scope that does not
+ * exist in `MCP_SCOPES`.
  */
 export function scopesWithin(scope: string | undefined): readonly McpScope[] | undefined {
   const asked = (scope ?? '').split(' ').filter((entry) => entry !== '');

@@ -1,15 +1,13 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import type { Message } from '../domain/message.js';
-import type { MessageRepository } from '../domain/message.repository.js';
 import { DeliveryStatus } from '../domain/message.js';
 import type { MessageVisibility } from '../domain/ticket-vocabulary.js';
 import { TicketNotFoundError } from '../domain/ticketing.errors.js';
 import { CUSTOMER_EMAIL_MARK } from './customer-address-redaction.js';
 import type { AgentTicketView, AttachmentView, GetTicketQuery, TicketView } from './get-ticket.js';
 import type { TicketTextRedaction, TicketTexts } from './ports/ticket-texts.reader.js';
-import { truncatedTo } from './ticket-text.js';
+import { messageTextSourceOf, truncatedTo } from './ticket-text.js';
 
 /** One message of the timeline, as an integration may hand it over (ADR-0104 §5). PERSONAL DATA: the text and the file names, never in a log or a span. */
 export interface TicketConversationMessage {
@@ -57,8 +55,6 @@ export interface GetTicketConversationQuery {
 export interface GetTicketConversationDeps {
   /** `GetTicket`: the panel's own read, which decides whether the actor may see the ticket and what each message is. */
   readonly tickets: { execute(query: GetTicketQuery): Promise<Result<TicketView, TicketNotFoundError>> };
-  /** The messages themselves, for their text: the protections of §4 work on the message (its quote and signature), not on the panel's view of it. */
-  readonly messages: Pick<MessageRepository, 'findByTicket'>;
   readonly texts: TicketTexts;
   readonly limits: TicketConversationLimits;
 }
@@ -93,19 +89,16 @@ export class GetTicketConversation {
 
     const { limits } = this.deps;
     const included = view.messages.filter((message) => visibilities.has(message.visibility) && delivered(message));
+    // One read of the thread (the panel's view) gives the messages, their texts and the count of the earlier ones, so they never drift apart.
     const shown = included.slice(Math.max(0, included.length - limits.messages));
-    const [entities, redaction] = await Promise.all([this.deps.messages.findByTicket(view.id), this.deps.texts.redactionOf([view.id], CUSTOMER_EMAIL_MARK)]);
-    const byId = new Map(entities.map((message) => [message.id, message]));
-    const messages = shown.flatMap((message) => {
-      const entity = byId.get(message.id);
-      return entity === undefined ? [] : [this.messageOf(message, entity, redaction)]; // a message read by the view and gone a moment later is left out
-    });
+    const redaction = await this.deps.texts.redactionOf([view.id], CUSTOMER_EMAIL_MARK);
+    const messages = shown.map((message) => this.messageOf(message, redaction));
     return Ok({ ticketId: view.id, productId: view.productId, number: view.number, messages, earlierMessages: included.length - shown.length });
   }
 
-  private messageOf(message: ViewMessage, entity: Message, redaction: TicketTextRedaction): TicketConversationMessage {
+  private messageOf(message: ViewMessage, redaction: TicketTextRedaction): TicketConversationMessage {
     const { limits } = this.deps;
-    const { text, truncated } = redaction.messageText(entity, { cut: 'QUOTE_OR_SIGNATURE', maxLength: limits.textLength });
+    const { text, truncated } = redaction.sourceText(messageTextSourceOf(message), { cut: 'QUOTE_OR_SIGNATURE', maxLength: limits.textLength });
     const names = this.attachmentNamesOf(message.attachments, redaction);
     return {
       visibility: message.visibility,

@@ -37,6 +37,7 @@ export {
   MCP_ESCALATION_VIEWS,
   MCP_MESSAGE_TEXT_LENGTH,
   MCP_TEXT_CONTINUES_MARK,
+  MCP_TEXT_CONTINUES_SUFFIX,
   MCP_TOOL_ROWS,
   mcpClientIdSchema,
   mcpClientsConfiguredPayloadSchema,

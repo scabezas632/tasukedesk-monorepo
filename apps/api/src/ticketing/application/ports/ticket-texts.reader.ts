@@ -1,5 +1,6 @@
 import type { Message } from '../../domain/message.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
+import type { MessageBodyFormat } from '../../../shared/kernel/message-body.js';
 
 /**
  * Where a customer e-mail is cut before it leaves (step 1 of ADR-0104 §4). `QUOTE_OR_SIGNATURE`: at the first of the quoted history and the detected signature,
@@ -22,12 +23,22 @@ export interface IntegrationText {
   readonly truncated: boolean;
 }
 
+/** What a message's text is taken from (`messageTextSourceOf`): its body, its format and where the customer's quote and signature start. PERSONAL DATA. */
+export interface MessageTextSource {
+  readonly body: string;
+  readonly bodyFormat: MessageBodyFormat;
+  readonly quoteStart: number | null;
+  readonly signatureStart: number | null;
+}
+
 /** The safety net of ADR-0070 §6 for the tickets it was built for: the contacts' exact e-mails, held here and never handed out. */
 export interface TicketTextRedaction {
   /** Step 3 alone, for a text that is already plain (a subject, a name, a note, a step, a file name, a TEXT value). */
   readonly redact: (text: string) => string;
   /** The four steps of ADR-0104 §4, in order, on a message's body. */
   readonly messageText: (message: Message, options: MessageTextOptions) => IntegrationText;
+  /** The same steps on the parts of a message a view already read, so a caller holding the panel's view never reads the thread again. */
+  readonly sourceText: (source: MessageTextSource, options: MessageTextOptions) => IntegrationText;
 }
 
 /**

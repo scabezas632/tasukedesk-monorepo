@@ -19,10 +19,17 @@ class FakeClientPermissions implements McpClientContentPermissions {
 /** The second key: the switches of the product. */
 class FakeProductSwitches implements ProductMcpContentSwitches {
   readonly asked: string[] = [];
+  /** The most reads that were open at once. */
+  inFlight = 0;
+  private open = 0;
   constructor(private readonly on: Record<string, McpContentFlags>) {}
-  contentOf(productId: string): Promise<McpContentFlags> {
+  async contentOf(productId: string): Promise<McpContentFlags> {
     this.asked.push(productId);
-    return Promise.resolve(this.on[productId] ?? NO_MCP_CONTENT);
+    this.open += 1;
+    this.inFlight = Math.max(this.inFlight, this.open);
+    await Promise.resolve();
+    this.open -= 1;
+    return this.on[productId] ?? NO_MCP_CONTENT;
   }
 }
 
@@ -84,14 +91,15 @@ describe('which kinds of ticket content an MCP client may receive for a product'
       expect(await some.kindsInAnyOf('claude', [])).toEqual([]);
     });
 
-    it('asks each product once, and none while the client has no permission or once every kind it may receive was found', async () => {
+    it('asks each product once, all of them together, and none while the client has no permission', async () => {
       const products = new FakeProductSwitches({ [PRODUCT]: { ...NO_MCP_CONTENT, conversation: true }, [OTHER]: { ...NO_MCP_CONTENT, conversation: true } });
       const one = new McpContentAccess(new FakeClientPermissions({ claude: { ...NO_MCP_CONTENT, conversation: true } }), products);
 
       expect(await one.kindsInAnyOf('claude', [PRODUCT, PRODUCT, OTHER, THIRD])).toEqual(['conversation']);
-      expect(products.asked).toEqual([PRODUCT]);
+      expect(products.asked).toEqual([PRODUCT, OTHER, THIRD]);
+      expect(products.inFlight).toBe(3); // asked in parallel, not one after the other
       expect(await new McpContentAccess(new FakeClientPermissions({}), products).kindsInAnyOf('claude', [OTHER])).toEqual([]);
-      expect(products.asked).toEqual([PRODUCT]);
+      expect(products.asked).toEqual([PRODUCT, OTHER, THIRD]);
     });
   });
 });

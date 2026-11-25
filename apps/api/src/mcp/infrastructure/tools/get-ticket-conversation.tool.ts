@@ -4,7 +4,7 @@ import {
   MCP_ATTACHMENT_NAMES,
   MCP_CONVERSATION_MESSAGES,
   MCP_MESSAGE_TEXT_LENGTH,
-  MCP_TEXT_CONTINUES_MARK,
+  MCP_TEXT_CONTINUES_SUFFIX,
 } from '@tasuke/contracts';
 import type { GetTicketConversationToolArguments, GetTicketConversationToolResult } from '@tasuke/contracts';
 import type { TicketConversationView } from '../../../ticketing/application/get-ticket-conversation.js';
@@ -27,7 +27,7 @@ function resultOf(view: TicketConversationView, panelUrl: string | undefined): G
       visibility: message.visibility,
       author: message.authorType,
       at: message.at.toISOString(),
-      text: message.truncated ? `${message.text} ${MCP_TEXT_CONTINUES_MARK}` : message.text,
+      text: message.truncated ? `${message.text}${MCP_TEXT_CONTINUES_SUFFIX}` : message.text,
       truncated: message.truncated,
       attachments: [...message.attachmentNames],
       moreAttachments: message.moreAttachments,
