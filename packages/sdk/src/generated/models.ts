@@ -2325,11 +2325,26 @@ export const ConfigureMcpClientsRequestClientsItemClient = {
 
 export type ConfigureMcpClientsRequestClientsItem = {
   client: ConfigureMcpClientsRequestClientsItemClient;
+  conversation?: boolean;
+  escalationDialogue?: boolean;
+  internalNotes?: boolean;
+  ticketData?: boolean;
 };
 
 export interface ConfigureMcpClientsRequest {
   /** @maxItems 2 */
   clients: ConfigureMcpClientsRequestClientsItem[];
+}
+
+export interface ConfigureMcpContentDelegationRequest {
+  productAdminsMayConfigure: boolean;
+}
+
+export interface ConfigureProductMcpContentRequest {
+  conversation: boolean;
+  escalationDialogue: boolean;
+  internalNotes: boolean;
+  ticketData: boolean;
 }
 
 export type CustomerLanguage = typeof CustomerLanguage[keyof typeof CustomerLanguage];
@@ -4597,6 +4612,10 @@ export const McpClientsClientsItemClient = {
 
 export type McpClientsClientsItem = {
   client: McpClientsClientsItemClient;
+  conversation: boolean;
+  escalationDialogue: boolean;
+  internalNotes: boolean;
+  ticketData: boolean;
 };
 
 export interface McpClients {
@@ -4655,6 +4674,15 @@ export interface McpConsentDenialRequest {
      * @maxLength 256
      */
   csrfToken?: string;
+}
+
+export interface McpContentDelegation {
+  productAdminsMayConfigure: boolean;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  updatedAt: string | null;
 }
 
 export interface McpSignInBound {
@@ -5368,6 +5396,14 @@ export interface ProductList {
   items: Product[];
   /** @nullable */
   nextCursor: string | null;
+}
+
+export interface ProductMcpContent {
+  conversation: boolean;
+  escalationDialogue: boolean;
+  internalNotes: boolean;
+  mayConfigure: boolean;
+  ticketData: boolean;
 }
 
 export type ProductSlaCalendarWeeklyScheduleFRIDAYItem = {

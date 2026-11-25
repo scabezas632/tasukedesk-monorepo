@@ -4225,6 +4225,18 @@
                     "claude"
                   ],
                   "type": "string"
+                },
+                "conversation": {
+                  "type": "boolean"
+                },
+                "escalationDialogue": {
+                  "type": "boolean"
+                },
+                "internalNotes": {
+                  "type": "boolean"
+                },
+                "ticketData": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -4238,6 +4250,42 @@
         },
         "required": [
           "clients"
+        ],
+        "type": "object"
+      },
+      "ConfigureMcpContentDelegationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "productAdminsMayConfigure": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "productAdminsMayConfigure"
+        ],
+        "type": "object"
+      },
+      "ConfigureProductMcpContentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "conversation": {
+            "type": "boolean"
+          },
+          "escalationDialogue": {
+            "type": "boolean"
+          },
+          "internalNotes": {
+            "type": "boolean"
+          },
+          "ticketData": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "conversation",
+          "internalNotes",
+          "escalationDialogue",
+          "ticketData"
         ],
         "type": "object"
       },
@@ -8353,10 +8401,26 @@
                     "claude"
                   ],
                   "type": "string"
+                },
+                "conversation": {
+                  "type": "boolean"
+                },
+                "escalationDialogue": {
+                  "type": "boolean"
+                },
+                "internalNotes": {
+                  "type": "boolean"
+                },
+                "ticketData": {
+                  "type": "boolean"
                 }
               },
               "required": [
-                "client"
+                "client",
+                "conversation",
+                "internalNotes",
+                "escalationDialogue",
+                "ticketData"
               ],
               "type": "object"
             },
@@ -8461,6 +8525,25 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "McpContentDelegation": {
+        "additionalProperties": false,
+        "properties": {
+          "productAdminsMayConfigure": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "productAdminsMayConfigure",
+          "updatedAt"
+        ],
         "type": "object"
       },
       "McpSignInBound": {
@@ -9857,6 +9940,34 @@
         "required": [
           "items",
           "nextCursor"
+        ],
+        "type": "object"
+      },
+      "ProductMcpContent": {
+        "additionalProperties": false,
+        "properties": {
+          "conversation": {
+            "type": "boolean"
+          },
+          "escalationDialogue": {
+            "type": "boolean"
+          },
+          "internalNotes": {
+            "type": "boolean"
+          },
+          "mayConfigure": {
+            "type": "boolean"
+          },
+          "ticketData": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "conversation",
+          "internalNotes",
+          "escalationDialogue",
+          "ticketData",
+          "mayConfigure"
         ],
         "type": "object"
       },
@@ -30890,6 +31001,126 @@
         ]
       }
     },
+    "/v1/mcp-content-delegation": {
+      "get": {
+        "operationId": "mcpContentDelegationRead",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpContentDelegation"
+                }
+              }
+            },
+            "description": "Whether a PRODUCT_ADMIN may turn the MCP content of their own products on and off: off while it was never set"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "McpContentDelegation"
+        ]
+      },
+      "put": {
+        "operationId": "mcpContentDelegationConfigure",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigureMcpContentDelegationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpContentDelegation"
+                }
+              }
+            },
+            "description": "The flag as it is now"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "McpContentDelegation"
+        ]
+      }
+    },
     "/v1/mcp-signing-keys/rotation": {
       "post": {
         "description": "409 SECRET_SEALING_NOT_CONFIGURED when the installation has no master key for secrets. 409 CONCURRENT_MODIFICATION when another rotation wrote the ring at the same time: asking again answers the key that rotation made.",
@@ -39205,6 +39436,171 @@
         "responses": {
           "204": {
             "description": "The product receives internal requests, or no longer does"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Products"
+        ]
+      }
+    },
+    "/v1/products/{productId}/mcp-content": {
+      "get": {
+        "operationId": "productsMcpContent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductMcpContent"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Products"
+        ]
+      },
+      "put": {
+        "operationId": "productsConfigureMcpContent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigureProductMcpContentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The MCP content switches of the product are as given"
           },
           "401": {
             "content": {

@@ -4,6 +4,8 @@ import type { ProductSla, UpdateProductSlaRequest, AcknowledgementSettings, Esca
 import { ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { configureInternalRequestsRequestSchema, internalRequestSettingsSchema } from '@tasuke/contracts';
 import type { ConfigureInternalRequestsRequest, InternalRequestSettings } from '@tasuke/contracts';
+import { configureProductMcpContentRequestSchema, productMcpContentSchema } from '@tasuke/contracts';
+import type { ConfigureProductMcpContentRequest, ProductMcpContent } from '@tasuke/contracts';
 import { timeInStatusReportSettingsSchema, updateTimeInStatusReportSettingsRequestSchema } from '@tasuke/contracts';
 import type { TimeInStatusReportSettings, UpdateTimeInStatusReportSettingsRequest } from '@tasuke/contracts';
 import { productWidgetAppearanceSchema, validationProblemDetailsSchema, widgetAppearanceOptionsSchema } from '@tasuke/contracts';
@@ -23,6 +25,7 @@ import { NoticeSettingsMovedToAutomationRulesError } from '../../domain/product.
 import { Err } from '../../../shared/kernel/result.js';
 import { ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings } from '../../application/satisfaction-survey-settings.js';
 import { ConfigureInternalRequests, GetInternalRequestSettings } from '../../application/internal-request-settings.js';
+import { ConfigureProductMcpContent, GetProductMcpContent } from '../../application/product-mcp-content.js';
 import { ConfigureTimeInStatusReport } from '../../application/configure-time-in-status-report.js';
 import { GetTimeInStatusReportSettings } from '../../application/get-time-in-status-report-settings.js';
 import { ConfigureProductWidgetAppearance, GetProductWidgetAppearance } from '../../application/product-widget-appearance.js';
@@ -99,6 +102,8 @@ export class ProductsController {
     private readonly configureWidgetAppearanceOf: ConfigureProductWidgetAppearance,
     private readonly configureInternalRequestsOf: ConfigureInternalRequests,
     private readonly getInternalRequestSettings: GetInternalRequestSettings,
+    private readonly configureMcpContentOf: ConfigureProductMcpContent,
+    private readonly getMcpContent: GetProductMcpContent,
     private readonly deactivateProduct: DeactivateProduct,
     private readonly reactivateProduct: ReactivateProduct,
     private readonly deleteProduct: DeleteProduct,
@@ -365,6 +370,35 @@ export class ProductsController {
     @CurrentActor() actor: AgentActorRef,
   ): Promise<void> {
     orProblem(await this.configureInternalRequestsOf.execute({ actor, productId: path.productId, receivesInternalRequests: body.receivesInternalRequests }));
+  }
+
+  /**
+   * ADR-0104 §7: the kinds of ticket content the product lets MCP clients receive (each also needs the client's permission), off until turned on, with whether
+   * the caller may change them. Read by a TENANT_ADMIN (even without a membership) and the product's PRODUCT_ADMIN.
+   */
+  @Get(':productId/mcp-content')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(productMcpContentSchema)
+  @ApiProblems(401, 403, 404, 500)
+  async mcpContent(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<ProductMcpContent> {
+    const view = orProblem(await this.getMcpContent.execute({ actor, productId: path.productId }));
+    return { conversation: view.conversation, internalNotes: view.internalNotes, escalationDialogue: view.escalationDialogue, ticketData: view.ticketData, mayConfigure: view.mayConfigure };
+  }
+
+  /**
+   * ADR-0104 §7: sets the four MCP content switches of the product: a TENANT_ADMIN in any product (an exception to ADR-0026), its PRODUCT_ADMIN only while the
+   * organization delegates it (`/v1/mcp-content-delegation`). The same flags write nothing. Audited with the flags.
+   */
+  @Put(':productId/mcp-content')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The MCP content switches of the product are as given' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async configureMcpContent(
+    @Param({ schema: productPath }) path: ProductPath,
+    @Body({ schema: configureProductMcpContentRequestSchema }) body: ConfigureProductMcpContentRequest,
+    @CurrentActor() actor: AgentActorRef,
+  ): Promise<void> {
+    orProblem(await this.configureMcpContentOf.execute({ actor, productId: path.productId, content: body }));
   }
 
   /** ADR-0114 decision 12: the least role in the product that reads the time in status report, read by every agent with a role in it (PRODUCT_ADMIN until set). */

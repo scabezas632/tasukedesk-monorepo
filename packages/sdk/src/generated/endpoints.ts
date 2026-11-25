@@ -98,6 +98,8 @@ import type {
   ConfigureIntegrationContentRequest,
   ConfigureInternalRequestsRequest,
   ConfigureMcpClientsRequest,
+  ConfigureMcpContentDelegationRequest,
+  ConfigureProductMcpContentRequest,
   ConfigureReplySettingsRequest,
   ConfigureSatisfactionSurveyRequest,
   ConnectSlackAppRequest,
@@ -172,6 +174,7 @@ import type {
   McpConsentDecision,
   McpConsentDecisionRequest,
   McpConsentDenialRequest,
+  McpContentDelegation,
   McpSignInBound,
   McpSigningKeyRotation,
   Me,
@@ -207,6 +210,7 @@ import type {
   ProductGroupWidgetAppearance,
   ProductGroupWidgetLogosUploadBody,
   ProductList,
+  ProductMcpContent,
   ProductSla,
   ProductUsages,
   ProductWidgetAppearance,
@@ -3854,6 +3858,62 @@ return tasukeFetch<McpClients>(getMcpClientsConfigureUrl(),
 
 
 
+export const getMcpContentDelegationReadUrl = () => {
+
+
+
+
+  return `/v1/mcp-content-delegation`
+}
+
+export const mcpContentDelegationRead = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<McpContentDelegation> => {
+
+  return tasukeFetch<McpContentDelegation>(getMcpContentDelegationReadUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMcpContentDelegationConfigureUrl = () => {
+
+
+
+
+  return `/v1/mcp-content-delegation`
+}
+
+export const mcpContentDelegationConfigure = async (configureMcpContentDelegationRequest: ConfigureMcpContentDelegationRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<McpContentDelegation> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<McpContentDelegation>(getMcpContentDelegationConfigureUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configureMcpContentDelegationRequest)
+  }
+);}
+
+
+
 export const getMcpSigningKeysRotateUrl = () => {
 
 
@@ -6579,6 +6639,63 @@ return tasukeFetch<void>(getProductsConfigureInternalRequestsUrl(productId),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(configureInternalRequestsRequest)
+  }
+);}
+
+
+
+export const getProductsMcpContentUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/mcp-content`
+}
+
+export const productsMcpContent = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductMcpContent> => {
+
+  return tasukeFetch<ProductMcpContent>(getProductsMcpContentUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductsConfigureMcpContentUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/mcp-content`
+}
+
+export const productsConfigureMcpContent = async (productId: string,
+    configureProductMcpContentRequest: ConfigureProductMcpContentRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getProductsConfigureMcpContentUrl(productId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configureProductMcpContentRequest)
   }
 );}
 
