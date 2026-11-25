@@ -16,8 +16,8 @@
   registro de terceros que procesan datos de la versión alojada)
 - Modificada por: [ADR-0103](0103-servidor-mcp-para-varios-clientes.md) (aceptada el 2026-11-07: OAuth por agente en el piloto para
   Claude, lista de clientes por organización, la puerta de Slackbot bajo `/v1` y las rutas públicas de la pregunta
-  abierta 1) y [ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md) (propuesta: la conversación pública de los
-  tickets, una excepción a §3 y a la pregunta abierta 2)
+  abierta 1) y [ADR-0104](0104-contenido-de-los-tickets-en-los-clientes-mcp.md) (aceptada el 2026-11-25: la conversación pública, las notas
+  internas, el diálogo de la derivación y los datos de los tickets, una excepción a §3 y a la pregunta abierta 2)
 - Complementa a: [ADR-0074](0074-app-home-de-slack-como-bandeja-personal.md) (§7: tabla de lo que pediría la IA; la
   reinstalación de la app existente de «Rollout»)
 - Relacionada con: [ADR-0011](0011-autenticacion.md) (autenticación),

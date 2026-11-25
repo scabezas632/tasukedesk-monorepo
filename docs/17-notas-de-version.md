@@ -1226,7 +1226,7 @@ obligatorios; los de Slackbot y Claude hacen falta solo para usarlos.
 - **Claude en el kit y en el chart** no se conecta sin las dos rutas de «Actualizar desde 0.7.0».
 - **Solo lectura y solo hechos:** las herramientas no escriben, no leen la conversación y no buscan por texto libre. La
   conversación pública en los clientes MCP es una propuesta
-  ([ADR-0104](adr/0104-conversacion-publica-en-los-clientes-mcp.md)), sin implementar. El enlace para ver todo en el
+  ([ADR-0104](adr/0104-contenido-de-los-tickets-en-los-clientes-mcp.md)), sin implementar. El enlace para ver todo en el
   panel no lleva los filtros de número ni de SLA en riesgo.
 - **Versión alojada:** todavía no conecta Slack, así que no tiene Slackbot.
 - **Sin logos oficiales:** Slackbot y Claude se muestran con iconos genéricos del panel, hasta tener el permiso de Slack

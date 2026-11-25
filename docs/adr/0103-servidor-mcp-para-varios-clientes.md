@@ -32,9 +32,9 @@
   [ADR-0082](0082-busqueda-de-texto-en-tickets.md) (búsqueda de texto), ADR-0102 (perfil del agente; se trabaja en otra
   rama: la lista de «IAs conectadas» se coordina con él), [07](../07-requisitos-no-funcionales.md),
   [11](../11-oportunidades-y-paridad.md), [12](../12-modelo-de-producto.md)
-- Complementada por: [ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md) (propuesta: la conversación pública
-  de los tickets en los clientes MCP, una cuarta herramienta con su propio alcance, el permiso de conversación por
-  cliente y el texto en `search_tickets`)
+- Complementada por: [ADR-0104](0104-contenido-de-los-tickets-en-los-clientes-mcp.md) (aceptada el 2026-11-25: la conversación pública,
+  las notas internas, el diálogo de la derivación y los datos de los tickets en los clientes MCP, tres herramientas
+  nuevas con sus propios alcances, cuatro permisos por cliente y el texto en `search_tickets`)
 
 ## Contexto
 [ADR-0077](0077-servidor-mcp-de-solo-lectura-para-slackbot.md) decidió un servidor MCP de solo lectura con Slackbot
@@ -139,9 +139,9 @@ emisor y una audiencia exclusivos del MCP. Los nombres marcados *(propuesto)* to
     por debajo de los 25 000 tokens de Claude Code y de los 240 s por llamada de Claude.
   - **Sin depender de Slack:** la puerta OAuth funciona en una organización sin Slack conectado (ADR-0037). La salida se
     lee de un lector compartido del lado de ticketing y contactos *(propuesto)*, el mismo que pasa a usar Slack
-    ([ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md) §4), nunca del puerto `TicketDigests`, que es del
+    ([ADR-0104](0104-contenido-de-los-tickets-en-los-clientes-mcp.md) §4), nunca del puerto `TicketDigests`, que es del
     contexto de Slack (ADR-0077 §3 lo nombraba).
-  - [ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md) propone una cuarta herramienta,
+  - [ADR-0104](0104-contenido-de-los-tickets-en-los-clientes-mcp.md) propone una cuarta herramienta,
     `get_ticket_conversation`, con la conversación pública del ticket.
 - **Razón:** la autorización vive en los casos de uso, así que agregar un cliente no agrega reglas: solo una forma de
   identificar al agente (regla de oro 3).
@@ -188,7 +188,7 @@ emisor y una audiencia exclusivos del MCP. Los nombres marcados *(propuesto)* to
     propia audiencia. Rechaza `tasuke-api` (el token del panel), `tasuke-agent` (los tokens del proveedor puente) y
     `tasuke-contact`. La API del panel rechaza los tokens del MCP: no llevan `iss: 'tasuke'` ni la clave del panel.
   - **Alcances** *(propuestos)*: `mcp:tickets`, para los hechos de las tres herramientas, y
-    `mcp:conversation`, para la herramienta de [ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md).
+    `mcp:conversation`, para la herramienta de [ADR-0104](0104-contenido-de-los-tickets-en-los-clientes-mcp.md).
     Encender la conversación para un cliente o un producto no amplía en silencio un grant que ya existe: la
     herramienta de la conversación exige el segundo alcance y, si falta, responde `403 insufficient_scope` con el
     alcance en `WWW-Authenticate`, y el cliente lo pide en un consentimiento nuevo.
@@ -257,7 +257,7 @@ emisor y una audiencia exclusivos del MCP. Los nombres marcados *(propuesto)* to
 ### 6. Configuración por organización: lista de clientes
 - **Decisión:** reemplaza el `mcpForSlackbot` de ADR-0077 §8 por una **lista de clientes MCP habilitados**,
   `mcpClients` *(propuesto)*, en `integration_settings`. Cada entrada es un cliente con su permiso de conversación
-  ([ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md) §7), apagado por defecto en cada uno, por ejemplo
+  ([ADR-0104](0104-contenido-de-los-tickets-en-los-clientes-mcp.md) §7), apagado por defecto en cada uno, por ejemplo
   `[{ client: 'slackbot', conversation: false }, { client: 'claude', conversation: true }]`.
   - Apagada por defecto: sin el campo, ningún cliente. Solo la cambia `TENANT_ADMIN`, decidido en la política del caso de
     uso `ConfigureMcpClients` *(propuesto; reemplaza a `ConfigureMcpAccess` de ADR-0077 §8)*.
@@ -400,7 +400,7 @@ emisor y una audiencia exclusivos del MCP. Los nombres marcados *(propuesto)* to
 - Un inicio de sesión propio de Tasuke.
 - Otros clientes de IA más allá del mecanismo de la lista (punto 5).
 - La conversación pública y la búsqueda por texto libre: las propone
-  [ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md) (pregunta abierta 3).
+  [ADR-0104](0104-contenido-de-los-tickets-en-los-clientes-mcp.md) (pregunta abierta 3).
 
 ## Alternativas consideradas
 - **Reenviar el token de Google:** prohibido por la especificación MCP; además, sus claims no son roles de Tasuke.
@@ -426,7 +426,7 @@ emisor y una audiencia exclusivos del MCP. Los nombres marcados *(propuesto)* to
    porque la guarda recarga el grant en cada llamada; los 15 minutos acotan lo que sirve un token robado. La vida
    absoluta de 90 días la propone este ADR. Descartado: un token de acceso más largo, que alargaría lo que sirve un
    token robado.
-3. **Texto en `search_tickets`.** **Resuelta en [ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md)
+3. **Texto en `search_tickets`.** **Resuelta en [ADR-0104](0104-contenido-de-los-tickets-en-los-clientes-mcp.md)
    (propuesta):** usa la búsqueda de texto de [ADR-0082](0082-busqueda-de-texto-en-tickets.md). Siempre busca en el
    número, el asunto de trabajo (el asunto o, sin asunto, el extracto) y el nombre del contacto. Busca en los cuerpos
    públicos solo cuando el cliente puede recibir la conversación y el producto la enciende, y nunca en las notas

@@ -16,6 +16,8 @@
   - Aceptó tres modos de llenado, manual, sugerido y de contexto, y que el producto pase el contexto al widget con un
     atributo o un método (§2, §8).
 - Fecha: 2026-11-19
+- Modificada por: [ADR-0104](0104-contenido-de-los-tickets-en-los-clientes-mcp.md) (aceptada el 2026-11-25: §12, los valores de los
+  campos, también el texto de un `TEXT`, pueden llegar a un cliente MCP con el permiso de los datos del ticket)
 - Modifica: [ADR-0042](0042-temas-jerarquicos.md) (cada tema puede fijar la regla de cada campo, §4),
   [ADR-0023](0023-identidad-del-cliente-en-el-widget.md) (el token del cliente puede traer opciones y contexto, §7 y §8)
 - Relacionada con: [ADR-0027](0027-estados-flujo-y-temas-del-producto.md) (catálogo por producto en un único agregado),

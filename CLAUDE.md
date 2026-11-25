@@ -69,7 +69,11 @@ stop and ask.
    them into pre-created rules. A quick reply in a rule is only
    ever an internal note.
 2. Messages have `visibility: PUBLIC | INTERNAL`. Internal content never leaves through
-   a customer channel or an `external` Slack channel.
+   a customer channel or an `external` Slack channel. The one exception is an MCP client
+   enabled for the organization that the organization allows to receive internal notes,
+   escalation dialogue or ticket data (tags and custom field values): it may receive that
+   content, only for products where it is turned on, even though Tasuke Desk cannot know
+   whether the client's answer lands in an `external` Slack channel (ADR-0104).
 3. Every adapter (Slack, email, Linear, API) only translates input into use-case
    commands with an identified actor. Unmapped actors are rejected.
 4. Customer replies are scheduled with an undo window. All side effects (status change,
@@ -81,8 +85,13 @@ stop and ask.
    in what Tasuke Desk composes for Slack messages, Linear issues or internal notifications,
    whatever the configuration. Text written by people reaches only internal Slack channels:
    ticket messages as today, and escalation dialogue only when the organization turns on
-   message content in integrations (ADR-0070). Attachments are never uploaded to an
-   integration; at most their file names, linking to the ticket in the panel.
+   message content in integrations (ADR-0070). The one other destination is an MCP client
+   enabled for the organization: for each kind of content the organization allows that
+   client to receive (the public messages of a ticket's conversation, internal notes,
+   escalation dialogue, and ticket data: tags and custom field values), and only for
+   products where that kind is turned on, it may receive that content, with the customer's
+   exact email replaced (ADR-0104). Attachments are never uploaded to an integration; at
+   most their file names, linking to the ticket in the panel.
 8. The domain layer imports nothing from NestJS, Mongoose, RabbitMQ or Slack SDKs.
 9. Guards only authenticate and produce an `ActorRef`; authorization lives in use-case
    policies. Roles and team memberships always come from Tasuke Desk, never from claims

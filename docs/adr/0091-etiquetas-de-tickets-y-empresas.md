@@ -7,6 +7,8 @@
   avisos, Slack ni Linear; historial y auditoría solo con ids, §7; API y panel, §8)
 - Decidida por: el dueño del producto (aceptada el 2026-10-30)
 - Modificada por: [ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md) (§1: una etiqueta archivada se puede editar; §4: el recorrido de una empresa es una tarea programada, con más causas de refresco)
+  y [ADR-0104](0104-contenido-de-los-tickets-en-los-clientes-mcp.md) (aceptada el 2026-11-25: §6, las etiquetas pueden llegar a un
+  cliente MCP con el permiso de los datos del ticket)
 - Fecha: 2026-10-29
 - Modifica: [ADR-0085](0085-automatizaciones-de-tickets.md) (§2: condiciones por etiqueta del ticket y
   de la empresa; §3: agregar y quitar una etiqueta del ticket como acción)
