@@ -1,0 +1,239 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import type { CustomFieldUnification, CustomFieldUnificationCandidate, CustomFieldUnifications, OrganizationCustomField } from '@tasuke/sdk';
+import { anyUnificationRunning, unificationProgressOf, unificationReasonKey } from '../../utils/organization-field-unification';
+import type { ProductChoice } from '../../utils/platform-admin';
+import { problemCode } from '../../utils/problem';
+import UiButton from '../ui/UiButton.vue';
+import ConfigDialog from '../config/ConfigDialog.vue';
+
+/**
+ * ADR-0120 §5 «Unificar», §12: the products that already have their own field with the key of this organization field, each with how many of its tickets hold a value
+ * (how many, never which) and, in words, whether it can be unified. Unifying asks first, saying what happens and what stays read only meanwhile; a background task
+ * does it, whose progress the dialog follows, asking again every `pollMs` while one runs. The API decides; its refusals are said in words.
+ */
+const props = withDefaults(
+  defineProps<{
+    field: OrganizationCustomField | undefined;
+    products: readonly ProductChoice[];
+    load: (fieldId: string) => Promise<CustomFieldUnifications>;
+    unify: (fieldId: string, productId: string, localFieldId: string) => Promise<CustomFieldUnification>;
+    pollMs?: number;
+  }>(),
+  { pollMs: 3000 },
+);
+const emit = defineEmits<{ close: []; unified: [] }>();
+const { t } = useI18n();
+
+const view = ref<CustomFieldUnifications>();
+const confirming = ref<CustomFieldUnificationCandidate>();
+const busy = ref(false);
+const error = ref<string>();
+let timer: ReturnType<typeof setTimeout> | undefined;
+/** The field whose answers the dialog waits for: another field, or closing, starts over and drops a late answer. */
+let generation = 0;
+
+const stopPolling = (): void => {
+  if (timer !== undefined) clearTimeout(timer);
+  timer = undefined;
+};
+
+async function refresh(mine: number): Promise<void> {
+  const field = props.field;
+  if (field === undefined) return;
+  try {
+    const answer = await props.load(field.id);
+    if (mine !== generation) return;
+    const wasRunning = view.value !== undefined && anyUnificationRunning(view.value);
+    view.value = answer;
+    if (wasRunning && !anyUnificationRunning(answer)) emit('unified');
+    stopPolling();
+    if (anyUnificationRunning(answer)) timer = setTimeout(() => void refresh(mine), props.pollMs);
+  } catch (failure) {
+    if (mine === generation) error.value = problemCode(failure);
+  }
+}
+
+watch(
+  () => props.field?.id,
+  (id) => {
+    generation += 1;
+    stopPolling();
+    view.value = undefined;
+    confirming.value = undefined;
+    busy.value = false;
+    error.value = undefined;
+    if (id !== undefined) void refresh(generation);
+  },
+  { immediate: true },
+);
+onBeforeUnmount(() => {
+  generation += 1;
+  stopPolling();
+});
+
+const nameOf = (productId: string): string =>
+  view.value?.candidates.find((c) => c.productId === productId)?.name ?? props.products.find((p) => p.id === productId)?.name ?? t('organizationFields.unify.unknownProduct');
+const progressText = (u: CustomFieldUnification): string => {
+  const { key, params } = unificationProgressOf(u);
+  return `${nameOf(u.productId)}: ${t(key, params)}`;
+};
+const title = computed(() =>
+  confirming.value === undefined ? t('organizationFields.unify.title', { name: props.field?.label ?? '' }) : t('organizationFields.unify.confirmTitle', { product: confirming.value.name }),
+);
+
+function start(candidate: CustomFieldUnificationCandidate): void {
+  error.value = undefined;
+  confirming.value = candidate;
+}
+
+async function submit(): Promise<void> {
+  const field = props.field;
+  const candidate = confirming.value;
+  if (field === undefined || candidate === undefined) {
+    emit('close');
+    return;
+  }
+  const mine = generation;
+  busy.value = true;
+  error.value = undefined;
+  try {
+    await props.unify(field.id, candidate.productId, candidate.localFieldId);
+    if (mine !== generation) return;
+    confirming.value = undefined;
+    await refresh(mine);
+  } catch (failure) {
+    if (mine === generation) error.value = problemCode(failure);
+  } finally {
+    if (mine === generation) busy.value = false;
+  }
+}
+
+function close(): void {
+  if (confirming.value !== undefined) {
+    confirming.value = undefined;
+    error.value = undefined;
+    return;
+  }
+  emit('close');
+}
+</script>
+
+<template>
+  <ConfigDialog
+    :open="field !== undefined"
+    :title="title"
+    :submit-label="confirming === undefined ? t('organizationFields.unify.close') : t('organizationFields.unify.submit')"
+    :busy="busy"
+    :error="error"
+    @submit="submit"
+    @close="close"
+  >
+    <div
+      v-if="confirming !== undefined"
+      class="unify__confirm"
+      data-part="unify-confirm"
+    >
+      <p>{{ t('organizationFields.unify.confirmText', { count: confirming.tickets, product: confirming.name }) }}</p>
+      <p>{{ t('organizationFields.unify.confirmReadOnly', { product: confirming.name }) }}</p>
+    </div>
+    <template v-else>
+      <p class="unify__hint">
+        {{ t('organizationFields.unify.hint', { key: field?.key ?? '' }) }}
+      </p>
+      <p
+        v-if="view === undefined"
+        class="unify__hint"
+        role="status"
+      >
+        {{ t('organizationFields.unify.loading') }}
+      </p>
+      <template v-else>
+        <ul
+          v-if="view.unifications.length > 0"
+          class="unify__list"
+          role="status"
+        >
+          <li
+            v-for="u in view.unifications"
+            :key="u.id"
+            data-part="unify-progress"
+            :data-status="u.status"
+          >
+            {{ progressText(u) }}
+          </li>
+        </ul>
+        <p
+          v-if="view.candidates.length === 0 && view.unifications.length === 0"
+          class="unify__hint"
+          data-part="unify-none"
+        >
+          {{ t('organizationFields.unify.none', { key: field?.key ?? '' }) }}
+        </p>
+        <ul
+          v-if="view.candidates.length > 0"
+          class="unify__list"
+        >
+          <li
+            v-for="candidate in view.candidates"
+            :key="candidate.localFieldId"
+            class="unify__candidate"
+            data-part="unify-candidate"
+          >
+            <span
+              class="unify__product"
+              data-part="unify-product"
+            >{{ candidate.name }}</span>
+            <span
+              class="unify__hint"
+              data-part="unify-tickets"
+            >{{ t('organizationFields.unify.tickets', { count: candidate.tickets }) }}</span>
+            <UiButton
+              v-if="candidate.eligible"
+              variant="quiet"
+              data-part="unify-start"
+              @click="start(candidate)"
+            >
+              {{ t('organizationFields.unify.submit') }}
+            </UiButton>
+            <span
+              v-else-if="candidate.reason !== undefined"
+              class="unify__hint"
+              data-part="unify-reason"
+            >{{ t(unificationReasonKey(candidate.reason)) }}</span>
+          </li>
+        </ul>
+      </template>
+    </template>
+  </ConfigDialog>
+</template>
+
+<style scoped>
+.unify__hint {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.unify__confirm {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.unify__list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.unify__candidate {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.unify__product {
+  font-weight: 600;
+}
+</style>

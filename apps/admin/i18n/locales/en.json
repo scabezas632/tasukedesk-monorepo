@@ -371,6 +371,9 @@
     "ORGANIZATION_CUSTOM_FIELD_ARCHIVED": "The field is archived in the organization: restore it there to use or change it.",
     "ORGANIZATION_CUSTOM_FIELD_IN_USE": "The field decides whether another field shows in some product. Remove that condition on the product's «Form» page first.",
     "CUSTOM_FIELD_SHARED_WITH_ORGANIZATION": "The name, help and options of this field belong to the organization and are changed in «Organization fields».",
+    "CUSTOM_FIELD_UNIFYING": "This field is being unified with an organization field. You can edit it once it finishes.",
+    "CUSTOM_FIELD_UNIFICATION_INELIGIBLE": "These fields cannot be unified: they are not of the same kind, or the organization field lacks options.",
+    "CUSTOM_FIELD_UNIFICATION_NOT_FOUND": "That unification was not found.",
     "CUSTOMER_FORM_REQUIRES_ALIAS": "The form of a product group needs the customer to choose first what it is about.",
     "ALIAS_NOT_AVAILABLE": "That option of the product group is no longer available."
   },
@@ -3484,6 +3487,7 @@
       "restore": "Restore",
       "archivedTitle": "Archived",
       "archivedHint": "They do not appear in new forms; their values stay on the tickets that have them.",
+      "unifying": "Being unified with an organization field: it cannot be edited until it finishes.",
       "addTitle": "New field",
       "editTitle": "Edit «{name}»",
       "label": "Name",
@@ -6192,6 +6196,31 @@
         "PRODUCT_NOT_FOUND": "Not added: the product no longer exists.",
         "ORGANIZATION_CUSTOM_FIELD_ARCHIVED": "Not added: the field was archived meanwhile.",
         "other": "Not added. Try from the product's «Form» page."
+      }
+    },
+    "unify": {
+      "action": "Unify products",
+      "title": "Unify «{name}» with products",
+      "hint": "A product that already has its own field with the key {key} can switch to this one. Its tickets are rewritten in the background and keep their values.",
+      "loading": "Looking for products with their own field with this key…",
+      "none": "No product has its own field with the key {key}.",
+      "tickets": "Tickets with a value in that field: {count}",
+      "submit": "Unify",
+      "close": "Close",
+      "confirmTitle": "Unify the field of {product}",
+      "confirmText": "{count} tickets of {product} will use the organization field, with the same values. The product's topic rules, conditions and automations keep working with this field.",
+      "confirmReadOnly": "Meanwhile the field of {product} cannot be edited, and neither can this organization field.",
+      "running": "In progress: {done} of {total} tickets done.",
+      "completed": "Done: {done} tickets use the organization field.",
+      "unknownProduct": "A product",
+      "reasons": {
+        "KEY": "Cannot be unified: the key is not the same.",
+        "TYPE": "Cannot be unified: the data type is not the same.",
+        "FILL": "Cannot be unified: who fills the field is not the same.",
+        "SOURCE": "Cannot be unified: the options come from somewhere else.",
+        "TRUST": "Cannot be unified: the data arrives through another channel.",
+        "OPTIONS": "Cannot be unified: the product's field has options this field lacks. Add them here first.",
+        "VALUES": "Cannot be unified: some tickets hold values this field does not offer. Add them here first."
       }
     },
     "toast": {

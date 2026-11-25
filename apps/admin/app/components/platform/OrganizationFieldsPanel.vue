@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { BulkCustomFieldAdoptionResult, OrganizationCustomField, OrganizationCustomFieldCatalog } from '@tasuke/sdk';
+import type { BulkCustomFieldAdoptionResult, CustomFieldUnification, CustomFieldUnifications, OrganizationCustomField, OrganizationCustomFieldCatalog } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import { fieldSentenceKeys } from '../../utils/custom-fields';
@@ -15,12 +15,14 @@ import ConfigDialog from '../config/ConfigDialog.vue';
 import ConfigPageAction from '../config/ConfigPageAction.vue';
 import CustomFieldDialog from '../config/CustomFieldDialog.vue';
 import OrganizationFieldAdoptDialog from './OrganizationFieldAdoptDialog.vue';
+import OrganizationFieldUnifyDialog from './OrganizationFieldUnifyDialog.vue';
 
 /**
  * «Campos de la organización» (ADR-0120 §12): the data every product of the organization may share, kept by its administrator. Each field is said by its name, its key
  * and what the customer does with it, with the count against the organization's limit; it is added (its kind, fixed for life, and its shared part), edited (only the
  * name, the help and the fixed options, which every product that uses it reads at once), archived (it leaves the new forms of every product; refused, naming the
- * products, while it decides another field there) and restored (no product uses it again until it adds it). «Usar en productos» adopts it in several products at once.
+ * products, while it decides another field there) and restored (no product uses it again until it adds it). «Usar en productos» adopts it in several products at once;
+ * «Unificar productos» turns a product's own field of the same key into it (ADR-0120 §5), in a background task whose progress the dialog follows.
  * What each product decides (rule, condition, who sees it) is on that product's «Formulario» page. The API decides; its refusals are said in words.
  */
 const props = defineProps<{
@@ -28,7 +30,10 @@ const props = defineProps<{
   products: readonly ProductChoice[];
   submit: SubmitAction;
   adopt: (fieldId: string, productIds: string[]) => Promise<BulkCustomFieldAdoptionResult>;
+  loadUnifications: (fieldId: string) => Promise<CustomFieldUnifications>;
+  unify: (fieldId: string, productId: string, localFieldId: string) => Promise<CustomFieldUnification>;
 }>();
+const emit = defineEmits<{ unified: [] }>();
 const { t } = useI18n();
 
 const active = computed(() => activeOrganizationFields(props.catalog));
@@ -100,6 +105,7 @@ async function restore(): Promise<void> {
 }
 
 const adopting = ref<OrganizationCustomField>();
+const unifying = ref<OrganizationCustomField>();
 </script>
 
 <template>
@@ -219,6 +225,13 @@ const adopting = ref<OrganizationCustomField>();
                   <div class="menu__items">
                     <UiButton
                       variant="quiet"
+                      data-part="unify"
+                      @click="choose(() => (unifying = field))"
+                    >
+                      {{ t('organizationFields.unify.action') }}
+                    </UiButton>
+                    <UiButton
+                      variant="quiet"
                       data-part="archive"
                       @click="choose(() => openArchive(field))"
                     >
@@ -319,6 +332,15 @@ const adopting = ref<OrganizationCustomField>();
       :products="products"
       :adopt="adopt"
       @close="adopting = undefined"
+    />
+
+    <OrganizationFieldUnifyDialog
+      :field="unifying"
+      :products="products"
+      :load="loadUnifications"
+      :unify="unify"
+      @unified="emit('unified')"
+      @close="unifying = undefined"
     />
   </div>
 </template>

@@ -371,6 +371,9 @@
     "ORGANIZATION_CUSTOM_FIELD_ARCHIVED": "El campo está archivado en la organización: restáuralo allí para usarlo o cambiarlo.",
     "ORGANIZATION_CUSTOM_FIELD_IN_USE": "El campo decide qué otro campo aparece en algún producto. Quita esa condición en el «Formulario» del producto antes de seguir.",
     "CUSTOM_FIELD_SHARED_WITH_ORGANIZATION": "El nombre, la ayuda y las opciones de este campo son de la organización y se cambian en «Campos de la organización».",
+    "CUSTOM_FIELD_UNIFYING": "Este campo se está unificando con un campo de la organización. Podrás editarlo cuando termine.",
+    "CUSTOM_FIELD_UNIFICATION_INELIGIBLE": "Estos campos no se pueden unificar: no son del mismo tipo o faltan opciones en el campo de la organización.",
+    "CUSTOM_FIELD_UNIFICATION_NOT_FOUND": "No encontramos esa unificación.",
     "CUSTOMER_FORM_REQUIRES_ALIAS": "El formulario de un grupo de productos necesita que el cliente elija primero de qué se trata.",
     "ALIAS_NOT_AVAILABLE": "Esa opción del grupo de productos ya no está disponible."
   },
@@ -3484,6 +3487,7 @@
       "restore": "Restaurar",
       "archivedTitle": "Archivados",
       "archivedHint": "No aparecen en formularios nuevos; sus valores siguen en los tickets que los tienen.",
+      "unifying": "Se está unificando con un campo de la organización: no se puede editar hasta que termine.",
       "addTitle": "Nuevo campo",
       "editTitle": "Editar «{name}»",
       "label": "Nombre",
@@ -6192,6 +6196,31 @@
         "PRODUCT_NOT_FOUND": "No se agregó: el producto ya no existe.",
         "ORGANIZATION_CUSTOM_FIELD_ARCHIVED": "No se agregó: el campo se archivó mientras tanto.",
         "other": "No se agregó. Inténtalo desde el «Formulario» del producto."
+      }
+    },
+    "unify": {
+      "action": "Unificar productos",
+      "title": "Unificar «{name}» con los productos",
+      "hint": "Un producto que ya tiene su propio campo con la clave {key} puede pasar a usar este. Sus tickets se reescriben en segundo plano y conservan sus valores.",
+      "loading": "Buscando productos con un campo propio con esta clave…",
+      "none": "Ningún producto tiene un campo propio con la clave {key}.",
+      "tickets": "Tickets con un valor en ese campo: {count}",
+      "submit": "Unificar",
+      "close": "Cerrar",
+      "confirmTitle": "Unificar el campo de {product}",
+      "confirmText": "{count} tickets de {product} pasarán a usar el campo de la organización, con los mismos valores. Las reglas por tema, las condiciones y las automatizaciones del producto siguen funcionando con este campo.",
+      "confirmReadOnly": "Mientras se hace, el campo de {product} no se puede editar, y este campo de la organización tampoco.",
+      "running": "En curso: {done} de {total} tickets listos.",
+      "completed": "Listo: {done} tickets usan el campo de la organización.",
+      "unknownProduct": "Un producto",
+      "reasons": {
+        "KEY": "No se puede unificar: la clave no es la misma.",
+        "TYPE": "No se puede unificar: el tipo de dato no es el mismo.",
+        "FILL": "No se puede unificar: quién llena el campo no es lo mismo.",
+        "SOURCE": "No se puede unificar: las opciones vienen de otro lugar.",
+        "TRUST": "No se puede unificar: el dato llega por otro canal.",
+        "OPTIONS": "No se puede unificar: el campo del producto tiene opciones que este campo no tiene. Agrégalas aquí primero.",
+        "VALUES": "No se puede unificar: hay tickets con valores que este campo no tiene como opción. Agrégalos aquí primero."
       }
     },
     "toast": {

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
-import type { BulkCustomFieldAdoptionResult, OrganizationCustomField } from '@tasuke/sdk';
+import type { BulkCustomFieldAdoptionResult, CustomFieldUnifications, OrganizationCustomField } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import type { ConfigAction, ConfigOutcome } from '../../../utils/config-actions';
 import OrganizationFieldsPanel from '../OrganizationFieldsPanel.vue';
@@ -30,11 +30,13 @@ const products = [
   { id: 'p3', name: 'Antiguo', prefix: 'ANT', active: false },
 ];
 
-function make(options: { fields?: OrganizationCustomField[]; max?: number; submit?: (action: ConfigAction) => Promise<ConfigOutcome>; adopt?: (fieldId: string, productIds: string[]) => Promise<BulkCustomFieldAdoptionResult> } = {}) {
+function make(options: { fields?: OrganizationCustomField[]; max?: number; submit?: (action: ConfigAction) => Promise<ConfigOutcome>; adopt?: (fieldId: string, productIds: string[]) => Promise<BulkCustomFieldAdoptionResult>; loadUnifications?: (fieldId: string) => Promise<CustomFieldUnifications> } = {}) {
   const submit = options.submit ?? vi.fn(() => Promise.resolve(ok));
   const adopt = options.adopt ?? vi.fn(() => Promise.resolve({ products: [] }));
+  const loadUnifications = options.loadUnifications ?? vi.fn(() => Promise.resolve<CustomFieldUnifications>({ candidates: [], unifications: [] }));
+  const unify = vi.fn(() => Promise.reject(new Error('not expected')));
   const wrapper = mount(OrganizationFieldsPanel, {
-    props: { catalog: { maxActiveFields: options.max ?? 30, fields: options.fields ?? [plan, company, old] }, products, submit, adopt },
+    props: { catalog: { maxActiveFields: options.max ?? 30, fields: options.fields ?? [plan, company, old] }, products, submit, adopt, loadUnifications, unify },
     attachTo: document.body,
   });
   return { wrapper, submit: submit as ReturnType<typeof vi.fn>, adopt: adopt as ReturnType<typeof vi.fn> };
@@ -67,6 +69,16 @@ describe('the «Campos de la organización» page (ADR-0120 §1, §2, §7, §12)
     const { wrapper } = make({ fields: [used, unused] });
     expect(row(wrapper, 'plan').get('[data-part="used-by"]').text()).toBe('Productos que lo usan: Finanzas, Obras');
     expect(row(wrapper, 'companyId').get('[data-part="used-by"]').text()).toBe(copy.usedByNone);
+    wrapper.unmount();
+  });
+
+  // ADR-0120 §5, §12: per field, the products with an own field of its key, from the row's menu.
+  it('opens «Unificar productos» for the field of the row, which reads that field\'s products', async () => {
+    const loadUnifications = vi.fn(() => Promise.resolve<CustomFieldUnifications>({ candidates: [{ productId: 'p1', name: 'Obras', localFieldId: 'f1', tickets: 2, eligible: true }], unifications: [] }));
+    const { wrapper } = make({ loadUnifications });
+    await act(wrapper, 'companyId', 'unify');
+    expect(loadUnifications).toHaveBeenCalledWith('o2');
+    expect(dialogOf(wrapper, copy.unify.title.replace('{name}', 'Empresa')).findAll('[data-part="unify-candidate"]')).toHaveLength(1);
     wrapper.unmount();
   });
 
