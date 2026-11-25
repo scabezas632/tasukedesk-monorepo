@@ -6212,6 +6212,8 @@
       "confirmReadOnly": "Mientras se hace, el campo de {product} no se puede editar, y este campo de la organización tampoco.",
       "running": "En curso: {done} de {total} tickets listos.",
       "completed": "Listo: {done} tickets usan el campo de la organización.",
+      "failed": "No se pudo unificar.",
+      "retry": "Volver a intentar",
       "unknownProduct": "Un producto",
       "reasons": {
         "KEY": "No se puede unificar: la clave no es la misma.",
@@ -6221,6 +6223,15 @@
         "TRUST": "No se puede unificar: el dato llega por otro canal.",
         "OPTIONS": "No se puede unificar: el campo del producto tiene opciones que este campo no tiene. Agrégalas aquí primero.",
         "VALUES": "No se puede unificar: hay tickets con valores que este campo no tiene como opción. Agrégalos aquí primero."
+      },
+      "failureReasons": {
+        "KEY": "La clave ya no es la misma. Los tickets siguen con el campo del producto.",
+        "TYPE": "El tipo de dato ya no es el mismo. Los tickets siguen con el campo del producto.",
+        "FILL": "Quién llena el campo ya no es lo mismo. Los tickets siguen con el campo del producto.",
+        "SOURCE": "Las opciones ahora vienen de otro lugar. Los tickets siguen con el campo del producto.",
+        "TRUST": "El dato ahora llega por otro canal. Los tickets siguen con el campo del producto.",
+        "OPTIONS": "Este campo ya no tiene todas las opciones del campo del producto. Agrégalas aquí y vuelve a intentarlo.",
+        "ORGANIZATION_FIELD_UNAVAILABLE": "Este campo de la organización ya no está disponible. Los tickets siguen con el campo del producto."
       }
     },
     "toast": {

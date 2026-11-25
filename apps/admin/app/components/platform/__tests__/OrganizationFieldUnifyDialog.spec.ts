@@ -13,6 +13,8 @@ const PRODUCTS: ProductChoice[] = [
   { id: 'p2', name: 'Finanzas', prefix: 'FIN', active: true },
 ];
 const running = (done: number, status: 'RUNNING' | 'COMPLETED' = 'RUNNING'): CustomFieldUnification => ({
+  failureReason: null,
+  failedAt: null,
   id: 'u1',
   productId: 'p1',
   localFieldId: 'f1',
@@ -147,6 +149,36 @@ describe('«Unificar productos»: a product field of the same key into an organi
     expect(wrapper.find('[data-part="error"]').exists()).toBe(false);
     expect(wrapper.get('[data-part="unify-progress"]').text()).toBe(`Obras: ${copy.completed.replace('{done}', '12')}`);
     expect(wrapper.emitted('unified')).toHaveLength(1);
+  });
+
+  const failed = (reason: CustomFieldUnification['failureReason']): CustomFieldUnification => ({ ...running(3), status: 'FAILED', failureReason: reason, failedAt: '2026-11-24T10:01:00.000Z' });
+
+  it.each([['OPTIONS'], ['ORGANIZATION_FIELD_UNAVAILABLE']] as const)('says a unification that failed (%s) in words, with no progress, and lets you try again through the confirmation', async (reason) => {
+    const view: CustomFieldUnifications = { candidates: [OFFERED.candidates[0]!], unifications: [failed(reason)] };
+    const { wrapper, unify } = make(() => Promise.resolve(view));
+    await flushPromises();
+    const row = wrapper.get('[data-part="unify-progress"]');
+    expect(row.attributes('data-status')).toBe('FAILED');
+    expect(row.get('[data-part="unify-failed"]').text()).toBe(`Obras: ${copy.failed} ${copy.failureReasons[reason]}`);
+    expect(row.text()).not.toContain(copy.running.split(':')[0]!);
+    expect(row.text()).not.toMatch(/OPTIONS|ORGANIZATION_FIELD_UNAVAILABLE/);
+    expect(wrapper.emitted('unified')).toHaveLength(1); // the page reads its fields again: the product's field is editable again
+    await row.get('[data-part="unify-retry"]').trigger('click');
+    expect(document.body.querySelector('[data-part="unify-confirm"]')?.textContent).toContain(copy.confirmReadOnly.replace('{product}', 'Obras'));
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(unify).toHaveBeenCalledWith('o1', 'p1', 'f1');
+  });
+
+  it('offers no retry for a failed unification while its field cannot be unified now, nor once a newer one exists', async () => {
+    const ineligible: CustomFieldUnifications = { candidates: [{ ...OFFERED.candidates[0]!, eligible: false, reason: 'OPTIONS' }], unifications: [failed('OPTIONS')] };
+    const { wrapper } = make(() => Promise.resolve(ineligible));
+    await flushPromises();
+    expect(wrapper.find('[data-part="unify-retry"]').exists()).toBe(false);
+    const superseded: CustomFieldUnifications = { candidates: [], unifications: [{ ...running(12, 'COMPLETED'), id: 'u2' }, failed('OPTIONS')] };
+    const again = make(() => Promise.resolve(superseded));
+    await flushPromises();
+    expect(again.wrapper.find('[data-part="unify-retry"]').exists()).toBe(false);
   });
 
   it('says a refusal in words and stays on the confirmation', async () => {

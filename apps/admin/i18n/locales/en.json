@@ -6212,6 +6212,8 @@
       "confirmReadOnly": "Meanwhile the field of {product} cannot be edited, and neither can this organization field.",
       "running": "In progress: {done} of {total} tickets done.",
       "completed": "Done: {done} tickets use the organization field.",
+      "failed": "Could not be unified.",
+      "retry": "Try again",
       "unknownProduct": "A product",
       "reasons": {
         "KEY": "Cannot be unified: the key is not the same.",
@@ -6221,6 +6223,15 @@
         "TRUST": "Cannot be unified: the data arrives through another channel.",
         "OPTIONS": "Cannot be unified: the product's field has options this field lacks. Add them here first.",
         "VALUES": "Cannot be unified: some tickets hold values this field does not offer. Add them here first."
+      },
+      "failureReasons": {
+        "KEY": "The key is no longer the same. The tickets keep the product's field.",
+        "TYPE": "The data type is no longer the same. The tickets keep the product's field.",
+        "FILL": "Who fills the field is no longer the same. The tickets keep the product's field.",
+        "SOURCE": "The options now come from somewhere else. The tickets keep the product's field.",
+        "TRUST": "The data now arrives through another channel. The tickets keep the product's field.",
+        "OPTIONS": "This field no longer has every option of the product's field. Add them here and try again.",
+        "ORGANIZATION_FIELD_UNAVAILABLE": "This organization field is no longer available. The tickets keep the product's field."
       }
     },
     "toast": {

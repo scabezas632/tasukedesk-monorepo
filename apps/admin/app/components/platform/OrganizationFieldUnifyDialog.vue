@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { CustomFieldUnification, CustomFieldUnificationCandidate, CustomFieldUnifications, OrganizationCustomField } from '@tasuke/sdk';
-import { anyUnificationRunning, unificationProgressOf, unificationReasonKey } from '../../utils/organization-field-unification';
+import { anyUnificationRunning, unificationFailureKey, unificationProgressOf, unificationReasonKey } from '../../utils/organization-field-unification';
 import type { ProductChoice } from '../../utils/platform-admin';
 import { problemCode } from '../../utils/problem';
 import UiButton from '../ui/UiButton.vue';
@@ -11,8 +11,9 @@ import ConfigDialog from '../config/ConfigDialog.vue';
  * ADR-0120 §5 «Unificar», §12: the products that already have their own field with the key of this organization field, each with how many of its tickets hold a value
  * (how many, never which) and, in words, whether it can be unified. Unifying asks first, saying what happens and what stays read only meanwhile; a background task
  * does it, whose progress the dialog follows, asking again every `pollMs` while one runs (a failed read is said and asked again, waiting twice as long after each
- * failure, up to `maxPollMs`). The page reads its fields again (`unified`) whenever a unification is seen done, and when the dialog closes while one runs. The API
- * decides; its refusals are said in words.
+ * failure, up to `maxPollMs`). A unification that failed is said with its reason in words, and can be tried again through the same confirmation while its field
+ * is offered. The page reads its fields again (`unified`) whenever a unification is seen ended (done or failed), and when the dialog closes while one runs. The
+ * API decides; its refusals are said in words.
  */
 const props = withDefaults(
   defineProps<{
@@ -37,8 +38,8 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let generation = 0;
 /** Reads that failed in a row while a unification runs: each one doubles the wait before the next. */
 let failures = 0;
-/** The unifications already seen done, so the page is told once for each. */
-let seenCompleted = new Set<string>();
+/** The unifications already seen ended (done or failed), so the page is told once for each. */
+let seenEnded = new Set<string>();
 
 const stopPolling = (): void => {
   if (timer !== undefined) clearTimeout(timer);
@@ -58,9 +59,9 @@ async function refresh(mine: number): Promise<void> {
     failures = 0;
     error.value = undefined;
     view.value = answer;
-    const completed = answer.unifications.filter((u) => u.status === 'COMPLETED').map((u) => u.id);
-    if (completed.some((id) => !seenCompleted.has(id))) emit('unified'); // the fields of the page changed (the first answer included)
-    seenCompleted = new Set(completed);
+    const ended = answer.unifications.filter((u) => u.status !== 'RUNNING').map((u) => u.id);
+    if (ended.some((id) => !seenEnded.has(id))) emit('unified'); // the fields of the page changed (the first answer included)
+    seenEnded = new Set(ended);
     stopPolling();
     if (anyUnificationRunning(answer)) pollLater(mine);
   } catch (failure) {
@@ -90,7 +91,7 @@ watch(
     busy.value = false;
     error.value = undefined;
     failures = 0;
-    seenCompleted = new Set();
+    seenEnded = new Set();
     if (id !== undefined) void refresh(generation);
   },
   { immediate: true },
@@ -103,8 +104,16 @@ onBeforeUnmount(() => {
 const nameOf = (productId: string): string =>
   view.value?.candidates.find((c) => c.productId === productId)?.name ?? props.products.find((p) => p.id === productId)?.name ?? t('organizationFields.unify.unknownProduct');
 const progressText = (u: CustomFieldUnification): string => {
-  const { key, params } = unificationProgressOf(u);
-  return `${nameOf(u.productId)}: ${t(key, params)}`;
+  const progress = unificationProgressOf(u);
+  return progress === null ? '' : `${nameOf(u.productId)}: ${t(progress.key, progress.params)}`;
+};
+const failureText = (u: CustomFieldUnification): string =>
+  `${nameOf(u.productId)}: ${t('organizationFields.unify.failed')} ${u.failureReason === null ? '' : t(unificationFailureKey(u.failureReason))}`.trim();
+/** The candidate a failed unification can be tried again with: its field offered and eligible now, and no newer unification of that field (newest first). */
+const retryOf = (u: CustomFieldUnification): CustomFieldUnificationCandidate | undefined => {
+  if (u.status !== 'FAILED' || view.value === undefined) return undefined;
+  if (view.value.unifications.find((other) => other.localFieldId === u.localFieldId)?.id !== u.id) return undefined;
+  return view.value.candidates.find((c) => c.localFieldId === u.localFieldId && c.eligible);
 };
 const title = computed(() =>
   confirming.value === undefined ? t('organizationFields.unify.title', { name: props.field?.label ?? '' }) : t('organizationFields.unify.confirmTitle', { product: confirming.value.name }),
@@ -188,7 +197,20 @@ function close(): void {
             data-part="unify-progress"
             :data-status="u.status"
           >
-            {{ progressText(u) }}
+            <template v-if="u.status === 'FAILED'">
+              <span data-part="unify-failed">{{ failureText(u) }}</span>
+              <UiButton
+                v-if="retryOf(u) !== undefined"
+                variant="quiet"
+                data-part="unify-retry"
+                @click="start(retryOf(u)!)"
+              >
+                {{ t('organizationFields.unify.retry') }}
+              </UiButton>
+            </template>
+            <template v-else>
+              {{ progressText(u) }}
+            </template>
           </li>
         </ul>
         <p
