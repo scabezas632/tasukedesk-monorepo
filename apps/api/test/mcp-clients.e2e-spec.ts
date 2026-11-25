@@ -33,6 +33,8 @@ const APP = 'xapp-mcp-app';
 const slackbot = (enabled: boolean, available: boolean, reason = 'SLACK_NOT_CONNECTED') => ({ client: 'slackbot', enabled, available, unavailableReason: available ? null : reason });
 /** ADR-0103 §6: Claude needs nothing of the installation, so it is always available. */
 const CLAUDE_OFF = { client: 'claude', enabled: false, available: true, unavailableReason: null } as const;
+/** ADR-0104 §7: the four content permissions of an enabled client, off unless given. */
+const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false } as const;
 const SIGNING_SECRET = '0123456789abcdef0123456789abcdef';
 const root = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] } as const satisfies ActorRef;
 
@@ -96,19 +98,31 @@ describe('the MCP clients of the organization: /v1/mcp-clients', () => {
 
     const res = await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'slackbot' }] }).expect(200);
 
-    expect(mcpClientsSchema.parse(res.body).clients).toEqual([{ client: 'slackbot' }]);
-    expect(mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(productAdmin).expect(200)).body).clients).toEqual([{ client: 'slackbot' }]);
+    expect(mcpClientsSchema.parse(res.body).clients).toEqual([{ client: 'slackbot', ...OFF }]);
+    expect(mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(productAdmin).expect(200)).body).clients).toEqual([{ client: 'slackbot', ...OFF }]);
     const after = await connection().collection('integration_settings').findOne({});
     expect(after?.['contentInIntegrations']).toBe(true);
     expect(after?.['updatedAt']).toEqual(before?.['updatedAt']);
     expect(after?.['updatedBy']).toEqual(before?.['updatedBy']);
-    expect(after?.['mcpClients']).toMatchObject({ value: [{ client: 'slackbot' }] });
+    expect(after?.['mcpClients']).toMatchObject({ value: [{ client: 'slackbot', ...OFF }] });
     const events = await connection().collection('outbox').find({ type: 'installation.mcp-clients-configured' }).toArray();
     expect(events).toHaveLength(1);
-    expect(events[0]?.payload).toEqual({ clients: [{ client: 'slackbot' }] });
+    expect(events[0]?.payload).toEqual({ clients: [{ client: 'slackbot', ...OFF }] });
 
     await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'slackbot' }] }).expect(200);
     expect(await connection().collection('outbox').countDocuments({ type: 'installation.mcp-clients-configured' })).toBe(1);
+  });
+
+  it('keeps the content permissions of each client (ADR-0104 §7), audits them with the list, and reads an entry stored before them as every kind off', async () => {
+    await http.put('/v1/mcp-clients').set(admin).send({ clients: [{ client: 'claude', internalNotes: true, ticketData: true }] }).expect(200);
+
+    const read = mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(admin).expect(200)).body);
+    expect(read.clients).toEqual([{ client: 'claude', ...OFF, internalNotes: true, ticketData: true }]);
+    const events = await connection().collection('outbox').find({ type: 'installation.mcp-clients-configured' }).toArray();
+    expect(events.map((event) => event.payload)).toEqual([{ clients: [{ client: 'claude', ...OFF, internalNotes: true, ticketData: true }] }]);
+
+    await connection().collection('integration_settings').updateOne({}, { $set: { 'mcpClients.value': [{ client: 'claude' }] } }); // as stored before ADR-0104
+    expect(mcpClientsSchema.parse((await http.get('/v1/mcp-clients').set(admin).expect(200)).body).clients).toEqual([{ client: 'claude', ...OFF }]);
   });
 
   it('leaves the list as it was when the message content changes', async () => {
@@ -187,6 +201,8 @@ describe('the MCP clients of the organization: /v1/mcp-clients', () => {
     ['a client as a bare name', { clients: ['slackbot'] }],
     ['the same client twice', { clients: [{ client: 'slackbot' }, { client: 'slackbot' }] }],
     ['anything else', { clients: [], enabled: true }],
+    ['a content permission that is not a flag', { clients: [{ client: 'claude', conversation: 'yes' }] }],
+    ['a kind of content that does not exist', { clients: [{ client: 'claude', attachments: true }] }],
   ])('refuses %s', async (_, body) => {
     const res = await http.put('/v1/mcp-clients').set(admin).send(body).expect(422);
 

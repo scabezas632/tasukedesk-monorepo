@@ -1,10 +1,11 @@
-import type { IntegrationContentSetting, IntegrationSettings, McpClientsSetting } from '../../src/installation/application/ports/integration-settings.js';
+import type { IntegrationContentSetting, IntegrationSettings, McpClientsSetting, McpContentDelegationSetting } from '../../src/installation/application/ports/integration-settings.js';
 import type { McpClientEntry } from '../../src/installation/application/mcp-client.js';
 
 /** `IntegrationSettings` of one organization in memory: each setting is its own value with its own instant and author, as the Mongo subdocuments are. */
 export class InMemoryIntegrationSettings implements IntegrationSettings {
   setting: IntegrationContentSetting | undefined;
   clients: McpClientsSetting | undefined;
+  delegation: McpContentDelegationSetting | undefined;
 
   contentInIntegrations(): Promise<IntegrationContentSetting | undefined> {
     return Promise.resolve(this.setting);
@@ -21,6 +22,15 @@ export class InMemoryIntegrationSettings implements IntegrationSettings {
 
   configureMcpClients(clients: readonly McpClientEntry[], at: Date, agentId: string): Promise<void> {
     this.clients = { clients: clients.map((entry) => ({ ...entry })), updatedAt: at, updatedBy: agentId };
+    return Promise.resolve();
+  }
+
+  mcpContentDelegation(): Promise<McpContentDelegationSetting | undefined> {
+    return Promise.resolve(this.delegation);
+  }
+
+  configureMcpContentDelegation(value: boolean, at: Date, agentId: string): Promise<void> {
+    this.delegation = { value, updatedAt: at, updatedBy: agentId };
     return Promise.resolve();
   }
 }

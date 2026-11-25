@@ -4,7 +4,8 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { MCP_CLIENT_IDS } from '../../application/mcp-client.js';
 import type { McpClientEntry, McpClientId } from '../../application/mcp-client.js';
-import type { IntegrationContentSetting, IntegrationSettings, McpClientsSetting } from '../../application/ports/integration-settings.js';
+import type { IntegrationContentSetting, IntegrationSettings, McpClientsSetting, McpContentDelegationSetting } from '../../application/ports/integration-settings.js';
+import { mcpContentOf } from '../../../shared/kernel/mcp-content.js';
 
 export const INTEGRATION_SETTINGS_COLLECTION = 'integration_settings';
 
@@ -25,10 +26,33 @@ export interface IntegrationSettingDoc {
   contentInIntegrations?: boolean;
   updatedAt?: Date;
   updatedBy?: Binary;
-  mcpClients?: SettingSubdoc<{ client: string }[]>;
+  mcpClients?: SettingSubdoc<McpClientEntryDoc[]>;
+  /** ADR-0104 §7: whether a PRODUCT_ADMIN may turn the MCP content of their products on and off; absent: off. */
+  mcpContentByProductAdmins?: SettingSubdoc<boolean>;
 }
 
-const McpClientEntrySchema = new Schema<{ client: string }>({ client: { type: String, required: true, enum: [...MCP_CLIENT_IDS] } }, { _id: false });
+/**
+ * One enabled client, with its four content permissions (ADR-0104 §7). An entry stored before ADR-0104 is `{ client }` alone and is read as every kind off,
+ * without a migration; this build writes the four flags.
+ */
+export interface McpClientEntryDoc {
+  client: string;
+  conversation?: boolean;
+  internalNotes?: boolean;
+  escalationDialogue?: boolean;
+  ticketData?: boolean;
+}
+
+const McpClientEntrySchema = new Schema<McpClientEntryDoc>(
+  {
+    client: { type: String, required: true, enum: [...MCP_CLIENT_IDS] },
+    conversation: { type: Boolean, required: false },
+    internalNotes: { type: Boolean, required: false },
+    escalationDialogue: { type: Boolean, required: false },
+    ticketData: { type: Boolean, required: false },
+  },
+  { _id: false },
+);
 
 export const IntegrationSettingSchema = new Schema<IntegrationSettingDoc>(
   {
@@ -37,8 +61,14 @@ export const IntegrationSettingSchema = new Schema<IntegrationSettingDoc>(
     updatedAt: { type: Date },
     updatedBy: { type: Schema.Types.UUID },
     mcpClients: {
-      type: new Schema<SettingSubdoc<{ client: string }[]>>(
+      type: new Schema<SettingSubdoc<McpClientEntryDoc[]>>(
         { value: { type: [McpClientEntrySchema], required: true }, updatedAt: { type: Date, required: true }, updatedBy: { type: Schema.Types.UUID, required: true } },
+        { _id: false },
+      ),
+    },
+    mcpContentByProductAdmins: {
+      type: new Schema<SettingSubdoc<boolean>>(
+        { value: { type: Boolean, required: true }, updatedAt: { type: Date, required: true }, updatedBy: { type: Schema.Types.UUID, required: true } },
         { _id: false },
       ),
     },
@@ -71,19 +101,31 @@ export class MongoIntegrationSettings implements IntegrationSettings {
     const setting = (await this.settings.findOne({}))?.mcpClients;
     if (setting === undefined) return undefined;
     // A client this build does not know (written by a newer one) is not enabled here.
-    const clients: McpClientEntry[] = setting.value.flatMap((entry) => (isMcpClientId(entry.client) ? [{ client: entry.client }] : []));
+    const clients: McpClientEntry[] = setting.value.flatMap((entry) => (isMcpClientId(entry.client) ? [{ client: entry.client, ...mcpContentOf(entry) }] : []));
     return { clients, updatedAt: setting.updatedAt, updatedBy: fromBinary(setting.updatedBy) };
   }
 
   /**
-   * The list this build knows replaces its own entries; an entry of a client this build does not know (written by a newer build, before a rollback) is kept as
-   * it was, so a save here never erases what the newer build enabled (it stays off and invisible for this build). Read, then written: a change made in between
+   * The list this build knows replaces its own entries, each with its four flags written; an entry of a client this build does not know (written by a newer
+   * build, before a rollback) is kept as it was, with its flags, so a save here never erases what the newer build enabled (it stays off and invisible for this build). Read, then written: a change made in between
    * by another save is lost to this one, the same last-change-wins as two saves of one build.
    */
   async configureMcpClients(clients: readonly McpClientEntry[], at: Date, agentId: string): Promise<void> {
     const stored = (await this.settings.findOne({}))?.mcpClients?.value ?? [];
-    const entriesOfUnknownClients = stored.filter((entry) => !isMcpClientId(entry.client)).map((entry) => ({ client: entry.client }));
-    const value = [...clients.map((entry) => ({ client: entry.client })), ...entriesOfUnknownClients];
+    const entriesOfUnknownClients = stored.filter((entry) => !isMcpClientId(entry.client)).map((entry): McpClientEntryDoc => ({ ...entry }));
+    const value: McpClientEntryDoc[] = [
+      ...clients.map((entry) => ({ client: entry.client, conversation: entry.conversation, internalNotes: entry.internalNotes, escalationDialogue: entry.escalationDialogue, ticketData: entry.ticketData })),
+      ...entriesOfUnknownClients,
+    ];
     await this.settings.updateOne({}, { $set: { mcpClients: { value, updatedAt: at, updatedBy: toBinary(agentId) } } }, { upsert: true });
+  }
+
+  async mcpContentDelegation(): Promise<McpContentDelegationSetting | undefined> {
+    const setting = (await this.settings.findOne({}))?.mcpContentByProductAdmins;
+    return setting === undefined ? undefined : { value: setting.value, updatedAt: setting.updatedAt, updatedBy: fromBinary(setting.updatedBy) };
+  }
+
+  async configureMcpContentDelegation(value: boolean, at: Date, agentId: string): Promise<void> {
+    await this.settings.updateOne({}, { $set: { mcpContentByProductAdmins: { value, updatedAt: at, updatedBy: toBinary(agentId) } } }, { upsert: true });
   }
 }

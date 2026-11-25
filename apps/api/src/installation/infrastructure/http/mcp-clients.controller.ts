@@ -32,7 +32,7 @@ export class McpClientsController {
   }
 
   /**
-   * Replaces the list (TENANT_ADMIN only, audited with the new list). Idempotent: the list it already has records nothing. 409 `SLACK_NOT_CONNECTED` when it
+   * Replaces the list, each client with its four content permissions of ADR-0104 §7 (a kind left out is off; TENANT_ADMIN only, audited with the new list). Idempotent: the list it already has records nothing. 409 `SLACK_NOT_CONNECTED` when it
    * would enable Slackbot while the installation has no Slack app connected, then 409 `SLACK_SIGNING_SECRET_MISSING` while its signing secret is not saved
    * (ADR-0077 §5); keeping or disabling it is always allowed.
    */
@@ -46,7 +46,13 @@ export class McpClientsController {
 }
 
 const mcpClientsOf = (view: McpClientsView): McpClients => ({
-  clients: view.clients.map((entry) => ({ client: entry.client })),
+  clients: view.clients.map((entry) => ({
+    client: entry.client,
+    conversation: entry.conversation,
+    internalNotes: entry.internalNotes,
+    escalationDialogue: entry.escalationDialogue,
+    ticketData: entry.ticketData,
+  })),
   updatedAt: view.updatedAt === null ? null : view.updatedAt.toISOString(),
   catalog: view.catalog.map((standing) => ({ client: standing.client, enabled: standing.enabled, available: standing.available, unavailableReason: standing.unavailableReason })),
 });

@@ -101,7 +101,7 @@ describe('MongoProductRepository', () => {
     expectOk(await repository.save(product));
     const raw = await products.collection.findOne({});
     expect((raw?._id as unknown as { sub_type: number }).sub_type).toBe(4); // Binary subtype 4: UUID, never text (ADR-0018)
-    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'acknowledgement', 'active', 'customerIdentity', 'escalationNotice', 'name', 'prefix', 'receivesInternalRequests', 'replySettings', 'satisfactionSurvey', 'signatureFiles', 'sla', 'slaPolicies', 'slaTimeline', 'tenantId', 'timeInStatusReport', 'version', 'widgetAppearance']); // the configuration of the customer token verification, of the replies, of the notices, of the CSAT survey, of the SLA, of the time in status report, of the widget appearance and of the internal requests is not personal data
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'acknowledgement', 'active', 'customerIdentity', 'escalationNotice', 'mcpContent', 'name', 'prefix', 'receivesInternalRequests', 'replySettings', 'satisfactionSurvey', 'signatureFiles', 'sla', 'slaPolicies', 'slaTimeline', 'tenantId', 'timeInStatusReport', 'version', 'widgetAppearance']); // the configuration of the customer token verification, of the replies, of the notices, of the CSAT survey, of the SLA, of the time in status report, of the widget appearance, of the internal requests and of the MCP content switches is not personal data
     expect(raw?.['customerIdentity']).toBeNull();
     // ADR-0060: the ids of the SLA policies are BSON UUIDs too.
     const policies = raw?.['slaPolicies'] as { defaultPolicyId: { sub_type: number }; policies: { id: { sub_type: number }; name: string }[] };
@@ -159,6 +159,18 @@ describe('MongoProductRepository', () => {
     const reloaded = (await repository.findById(product.id)).unwrap();
     expect(reloaded.toSnapshot().widgetAppearance).toBeNull();
     expect(reloaded.widgetAppearance).toEqual({});
+  });
+
+  it('reads a product document stored before ADR-0104, without the MCP content switches or with some of them, as off kind by kind, without a migration', async () => {
+    await reset();
+    const product = aProduct('IBU');
+    product.configureMcpContent({ conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true }, system());
+    expectOk(await repository.save(product));
+    expect((await products.collection.findOne({}))?.['mcpContent']).toEqual({ conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true });
+    await products.collection.updateOne({}, { $unset: { 'mcpContent.internalNotes': '', 'mcpContent.ticketData': '' } });
+    expect((await repository.findById(product.id)).unwrap().mcpContent).toEqual({ conversation: true, internalNotes: false, escalationDialogue: true, ticketData: false });
+    await products.collection.updateOne({}, { $unset: { mcpContent: '' } });
+    expect((await repository.findById(product.id)).unwrap().mcpContent).toEqual({ conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false });
   });
 
   it('reads a product document stored before ADR-0110, without the internal requests flag, as not receiving them, without a migration', async () => {

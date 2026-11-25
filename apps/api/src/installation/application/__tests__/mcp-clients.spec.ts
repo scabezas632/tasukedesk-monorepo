@@ -12,10 +12,13 @@ import { InsufficientRoleError } from '../../../identity/domain/identity.errors.
 import { SlackNotConnectedError, SlackSigningSecretMissingError } from '../../../slack/domain/slack.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { NO_MCP_CONTENT } from '../../../shared/kernel/mcp-content.js';
 import { MCP_CLIENT_IDS } from '../mcp-client.js';
 import { ConfigureMcpClients, GetMcpClients, MCP_CLIENTS_CONFIGURED, McpClientSwitch } from '../mcp-clients.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
+/** An enabled client as the setting keeps and answers it: since ADR-0104 §7 with its four content permissions, off unless given. */
+const entry = (client: 'slackbot' | 'claude', content: Partial<typeof NO_MCP_CONTENT> = {}) => ({ client, ...NO_MCP_CONTENT, ...content });
 /** ADR-0103 §6: Claude needs nothing of the installation (ADR-0037: no Slack), so it is always available. */
 const CLAUDE_OFF = { client: 'claude', enabled: false, available: true, unavailableReason: null } as const;
 const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] };
@@ -53,11 +56,11 @@ describe('the MCP clients setting', () => {
   it('is changed by the organization administrator, and the change is recorded with the list only', async () => {
     const view = expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }] }));
 
-    expect(view).toEqual({ clients: [{ client: 'slackbot' }], updatedAt: clock.now(), catalog: [{ client: 'slackbot', enabled: true, available: true, unavailableReason: null }, CLAUDE_OFF] });
+    expect(view).toEqual({ clients: [entry('slackbot')], updatedAt: clock.now(), catalog: [{ client: 'slackbot', enabled: true, available: true, unavailableReason: null }, CLAUDE_OFF] });
     expect(expectOk(await get.execute({ actor: admin }))).toEqual(view);
     expect(settings.clients?.updatedBy).toBe(admin.type === 'AGENT' ? admin.agentId : '');
     expect(events.events).toHaveLength(1);
-    expect(events.events[0]).toMatchObject({ type: MCP_CLIENTS_CONFIGURED, aggregateId: TEST_TENANT_ID, productId: null, payload: { clients: [{ client: 'slackbot' }] } });
+    expect(events.events[0]).toMatchObject({ type: MCP_CLIENTS_CONFIGURED, aggregateId: TEST_TENANT_ID, productId: null, payload: { clients: [entry('slackbot')] } });
   });
 
   it('never touches the message content in integrations', async () => {
@@ -78,15 +81,15 @@ describe('the MCP clients setting', () => {
     expect(events.events).toHaveLength(1);
 
     expectOk(await configure.execute({ actor: admin, clients: [] }));
-    expect(events.events.map((event) => event.payload)).toEqual([{ clients: [{ client: 'slackbot' }] }, { clients: [] }]);
+    expect(events.events.map((event) => event.payload)).toEqual([{ clients: [entry('slackbot')] }, { clients: [] }]);
     expect(expectOk(await get.execute({ actor: admin })).clients).toEqual([]);
   });
 
   it('keeps each client once, in a fixed order', async () => {
     const view = expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }, { client: 'slackbot' }] }));
 
-    expect(view.clients).toEqual([{ client: 'slackbot' }]);
-    expect(events.events[0]?.payload).toEqual({ clients: [{ client: 'slackbot' }] });
+    expect(view.clients).toEqual([entry('slackbot')]);
+    expect(events.events[0]?.payload).toEqual({ clients: [entry('slackbot')] });
   });
 
   describe('Slackbot needs the Slack app of the installation (ADR-0077 §8, ADR-0103 §6)', () => {
@@ -100,7 +103,7 @@ describe('the MCP clients setting', () => {
 
     it('lets Claude be enabled without Slack (ADR-0037, ADR-0103 §6)', async () => {
       const view = expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude' }] }));
-      expect([view.clients, view.catalog]).toEqual([[{ client: 'claude' }], [{ client: 'slackbot', enabled: false, available: false, unavailableReason: 'SLACK_NOT_CONNECTED' }, { ...CLAUDE_OFF, enabled: true }]]);
+      expect([view.clients, view.catalog]).toEqual([[entry('claude')], [{ client: 'slackbot', enabled: false, available: false, unavailableReason: 'SLACK_NOT_CONNECTED' }, { ...CLAUDE_OFF, enabled: true }]]);
     });
 
     it('is not enabled while Slack is not connected: nothing is kept or recorded', async () => {
@@ -113,7 +116,7 @@ describe('the MCP clients setting', () => {
     it('is enabled once Slack is connected, and the change is recorded', async () => {
       slack.connected = true;
 
-      expect(expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }] })).clients).toEqual([{ client: 'slackbot' }]);
+      expect(expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }] })).clients).toEqual([entry('slackbot')]);
       expect(events.events).toHaveLength(1);
     });
 
@@ -129,7 +132,7 @@ describe('the MCP clients setting', () => {
       expect(events.events).toHaveLength(1);
 
       expect(expectOk(await configure.execute({ actor: admin, clients: [] })).clients).toEqual([]);
-      expect(events.events.map((event) => event.payload)).toEqual([{ clients: [{ client: 'slackbot' }] }, { clients: [] }]);
+      expect(events.events.map((event) => event.payload)).toEqual([{ clients: [entry('slackbot')] }, { clients: [] }]);
     });
 
     it('refuses who may not change it before it looks at Slack (golden rule 9 first)', async () => {
@@ -183,6 +186,51 @@ describe('the MCP clients setting', () => {
     });
   });
 
+  describe('the content permissions of each client (ADR-0104 §7)', () => {
+    it('are off, kind by kind, for a client enabled without them, and for an entry stored before ADR-0104', async () => {
+      expect(expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude' }] })).clients).toEqual([entry('claude')]);
+
+      settings.clients = { clients: [{ client: 'claude' } as never], updatedAt: clock.now(), updatedBy: 'x' };
+      expect(expectOk(await get.execute({ actor: admin })).clients).toEqual([entry('claude')]);
+    });
+
+    it('are set by the organization administrator, each kind on its own, and recorded with the list', async () => {
+      const view = expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot', internalNotes: true }, { client: 'claude', conversation: true, ticketData: true }] }));
+
+      expect(view.clients).toEqual([entry('slackbot', { internalNotes: true }), entry('claude', { conversation: true, ticketData: true })]);
+      expect(expectOk(await get.execute({ actor: admin })).clients).toEqual(view.clients);
+      expect(events.events.map((event) => event.payload)).toEqual([{ clients: [entry('slackbot', { internalNotes: true }), entry('claude', { conversation: true, ticketData: true })] }]);
+    });
+
+    it('are a change of the list on their own: turning one on or off is kept and recorded, the same ones record nothing', async () => {
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude' }] }));
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude', escalationDialogue: true }] }));
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude', escalationDialogue: true }] }));
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude' }] }));
+
+      expect(events.events.map((event) => event.payload)).toEqual([{ clients: [entry('claude')] }, { clients: [entry('claude', { escalationDialogue: true })] }, { clients: [entry('claude')] }]);
+    });
+
+    it('lets the permissions of an enabled Slackbot change while Slack is disconnected: only enabling it needs Slack', async () => {
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }] }));
+      slack.connected = false;
+
+      expect(expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot', conversation: true }] })).clients).toEqual([entry('slackbot', { conversation: true })]);
+    });
+
+    it('go away with the client: disabling it and enabling it again starts with every kind off', async () => {
+      expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude', internalNotes: true }] }));
+      expectOk(await configure.execute({ actor: admin, clients: [] }));
+
+      expect(expectOk(await configure.execute({ actor: admin, clients: [{ client: 'claude' }] })).clients).toEqual([entry('claude')]);
+    });
+
+    it('are never changed by a product administrator', async () => {
+      expectErr(await configure.execute({ actor: productAdmin, clients: [{ client: 'claude', conversation: true }] }), InsufficientRoleError);
+      expect(settings.clients).toBeUndefined();
+    });
+  });
+
   it('is read, never changed, by a product administrator (golden rule 9: decided here)', async () => {
     expectOk(await get.execute({ actor: productAdmin }));
 
@@ -208,10 +256,20 @@ describe('the MCP client switch of a gate', () => {
     const enabled = new McpClientSwitch(settings);
     expect(await enabled.isEnabled('slackbot')).toBe(false);
 
-    await settings.configureMcpClients([{ client: 'slackbot' }], new Date('2026-11-07T12:00:00.000Z'), admin.type === 'AGENT' ? admin.agentId : '');
+    await settings.configureMcpClients([entry('slackbot')], new Date('2026-11-07T12:00:00.000Z'), admin.type === 'AGENT' ? admin.agentId : '');
     expect(await enabled.isEnabled('slackbot')).toBe(true);
 
     await settings.configureMcpClients([], new Date('2026-11-07T12:01:00.000Z'), admin.type === 'AGENT' ? admin.agentId : '');
     expect(await enabled.isEnabled('slackbot')).toBe(false);
+  });
+
+  it('tells the MCP side which kinds of content an enabled client may receive (ADR-0104 §7), none for a client that is not enabled', async () => {
+    const settings = new InMemoryIntegrationSettings();
+    const switches = new McpClientSwitch(settings);
+    expect(await switches.contentAllowed('claude')).toEqual(NO_MCP_CONTENT);
+
+    await settings.configureMcpClients([entry('claude', { conversation: true, internalNotes: true })], new Date('2026-11-25T12:00:00.000Z'), 'x');
+    expect(await switches.contentAllowed('claude')).toEqual({ ...NO_MCP_CONTENT, conversation: true, internalNotes: true });
+    expect(await switches.contentAllowed('slackbot')).toEqual(NO_MCP_CONTENT);
   });
 });

@@ -136,3 +136,5 @@ export const TICKET_ALIAS_DIRECTORY = Symbol('TicketAliasDirectory');
 export const TICKET_CUSTOM_FIELD_FORM_DIRECTORY = Symbol('TicketCustomFieldFormDirectory');
 /** ADR-0118 §8 over ADR-0044: `ProductsWidgetOriginDirectory`, the origins a product's or a group's widget allows (ticketing's `WidgetOriginDirectory`, OpenTicket). */
 export const TICKET_WIDGET_ORIGIN_DIRECTORY = Symbol('TicketWidgetOriginDirectory');
+/** `McpContentDelegation` (ADR-0104 §7): the organization's flag that lets a PRODUCT_ADMIN turn the MCP content of their products on and off (installation's switch). */
+export const MCP_CONTENT_DELEGATION = Symbol('McpContentDelegation');

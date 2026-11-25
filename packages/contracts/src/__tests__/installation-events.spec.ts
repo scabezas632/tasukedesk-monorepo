@@ -5,7 +5,7 @@ import {
 
 describe('installationEventSchemas (outbox payload contracts, ADR-0021, ADR-0070 §5)', () => {
   it('declares exactly the events the installation context records', () => {
-    expect(Object.keys(installationEventSchemas)).toEqual(['installation.integration-content-configured', 'installation.attachment-retention-configured', 'installation.mcp-clients-configured', 'installation.widget-appearance-configured']);
+    expect(Object.keys(installationEventSchemas)).toEqual(['installation.integration-content-configured', 'installation.attachment-retention-configured', 'installation.mcp-clients-configured', 'installation.mcp-content-delegation-configured', 'installation.widget-appearance-configured']);
   });
 
   it('accepts the new value of the setting', () => {
@@ -85,6 +85,11 @@ describe('the MCP clients event (ADR-0103 §6)', () => {
     expect(schema.safeParse({ clients: [] }).success).toBe(true);
   });
 
+  it('accepts each client with its content permissions (ADR-0104 §7), and an event of before them without any', () => {
+    expect(schema.safeParse({ clients: [{ client: 'claude', conversation: true, internalNotes: false, escalationDialogue: false, ticketData: true }] }).success).toBe(true);
+    expect(schema.safeParse({ clients: [{ client: 'claude' }] }).success).toBe(true);
+  });
+
   it.each([
     ['an unknown client', { clients: [{ client: 'chatgpt' }] }],
     ['the same client twice', { clients: [{ client: 'slackbot' }, { client: 'slackbot' }] }],
@@ -93,6 +98,17 @@ describe('the MCP clients event (ADR-0103 §6)', () => {
     ['anything else beside the clients', { clients: [], text: 'Jane wrote' }],
   ])('refuses %s', (_, payload) => {
     expect(schema.safeParse(payload).success).toBe(false);
+  });
+});
+
+describe('the MCP content delegation event (ADR-0104 §7)', () => {
+  const schema = installationEventSchemas['installation.mcp-content-delegation-configured'];
+
+  it('carries the flag as it is now, and nothing else', () => {
+    expect(schema.safeParse({ productAdminsMayConfigure: true }).success).toBe(true);
+    expect(schema.safeParse({ productAdminsMayConfigure: false }).success).toBe(true);
+    expect(schema.safeParse({}).success).toBe(false);
+    expect(schema.safeParse({ productAdminsMayConfigure: true, productId: 'x' }).success).toBe(false);
   });
 });
 

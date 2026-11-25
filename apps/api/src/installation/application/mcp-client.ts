@@ -1,3 +1,6 @@
+import { mcpContentOf, sameMcpContent } from '../../shared/kernel/mcp-content.js';
+import type { McpContentFlags } from '../../shared/kernel/mcp-content.js';
+
 /**
  * ADR-0103 §6: the MCP clients an organization can enable. Mirrors `MCP_CLIENT_IDS` of `@tasuke/contracts` (a test fails when they diverge): adding a client is
  * one more entry in both. `claude` covers Claude web, Desktop and Claude Code (ADR-0103 §5, the closed list of its OAuth clients lives in the MCP context).
@@ -5,19 +8,27 @@
 export const MCP_CLIENT_IDS = ['slackbot', 'claude'] as const;
 export type McpClientId = (typeof MCP_CLIENT_IDS)[number];
 
-/** One enabled client as the organization keeps it. An object, so the per-client flags of a later ADR can join it without changing its shape. */
-export interface McpClientEntry {
+/**
+ * One enabled client as the organization keeps it, with the four kinds of ticket content the organization allows it to receive (ADR-0104 §7: the first key of
+ * each kind, off by default; the second is the product's switch).
+ */
+export interface McpClientEntry extends McpContentFlags {
   readonly client: McpClientId;
 }
 
-/** Each client once, in the order of `MCP_CLIENT_IDS`: two lists that enable the same clients are the same list. */
-export function canonicalMcpClients(entries: readonly McpClientEntry[]): readonly McpClientEntry[] {
-  const wanted = new Set(entries.map((entry) => entry.client));
-  return MCP_CLIENT_IDS.filter((client) => wanted.has(client)).map((client) => ({ client }));
+/** An entry as a request or a store of before ADR-0104 gives it: a kind left out is off. */
+export type McpClientEntryInput = { readonly client: McpClientId } & Readonly<Partial<Record<keyof McpContentFlags, boolean | undefined>>>;
+
+/** Each client once (its first entry), in the order of `MCP_CLIENT_IDS`, with its four flags said: two lists that enable the same clients with the same flags are the same list. */
+export function canonicalMcpClients(entries: readonly McpClientEntryInput[]): readonly McpClientEntry[] {
+  return MCP_CLIENT_IDS.flatMap((client) => {
+    const first = entries.find((entry) => entry.client === client);
+    return first === undefined ? [] : [{ client, ...mcpContentOf(first) }];
+  });
 }
 
 export const sameMcpClients = (a: readonly McpClientEntry[], b: readonly McpClientEntry[]): boolean =>
-  a.length === b.length && a.every((entry, index) => entry.client === b[index]?.client);
+  a.length === b.length && a.every((entry, index) => entry.client === b[index]?.client && sameMcpContent(entry, b[index]));
 
 /** Why a client cannot be enabled now. Mirrors `MCP_CLIENT_UNAVAILABLE_REASONS` of `@tasuke/contracts`. */
 export type McpClientUnavailableReason = 'SLACK_NOT_CONNECTED' | 'SLACK_SIGNING_SECRET_MISSING';

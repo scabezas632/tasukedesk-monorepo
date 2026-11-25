@@ -41,6 +41,11 @@ export const productsEventSchemas = {
   'products.widget-appearance-configured': z.strictObject({ productId: id }),
   /** ADR-0110 §1: a PRODUCT_ADMIN turned on or off whether the product receives internal requests: that it changed, as every setting of a product. */
   'products.internal-requests-configured': z.strictObject({ productId: id }),
+  /**
+   * ADR-0104 §7: a TENANT_ADMIN, or a PRODUCT_ADMIN the organization delegates it to, changed the kinds of ticket content the product lets MCP clients receive:
+   * the four flags as they are now (flags, never content).
+   */
+  'products.mcp-content-configured': z.strictObject({ productId: id, conversation: z.boolean(), internalNotes: z.boolean(), escalationDialogue: z.boolean(), ticketData: z.boolean() }),
   /** ADR-0114 decision 12: a PRODUCT_ADMIN changed the minimum role that reads the time in status report of the product: that it changed, never the role. */
   'products.time-in-status-report-configured': z.strictObject({ productId: id }),
   /** ADR-0058: a PRODUCT_ADMIN changed the SLA of the product (on/off, calendar, targets, ON_HOLD pause): that it changed, never what it is. */

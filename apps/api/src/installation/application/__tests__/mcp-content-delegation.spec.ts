@@ -1,0 +1,76 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
+import { InMemoryIntegrationSettings } from '../../../../test/in-memory/in-memory-integration-settings.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { InsufficientRoleError } from '../../../identity/domain/identity.errors.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConfigureMcpContentDelegation, GetMcpContentDelegation, MCP_CONTENT_DELEGATION_CONFIGURED, McpContentDelegationSwitch } from '../mcp-content-delegation.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
+const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] };
+const productAdmin: ActorRef = { ...admin, agentId: '00000000-0000-7000-8000-00000000ad02', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] };
+const agent: ActorRef = { ...admin, agentId: '00000000-0000-7000-8000-00000000ad03', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }] };
+const service: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000k1', scopes: ['tickets:read'] };
+
+/** ADR-0104 §7: one flag of the organization lets a PRODUCT_ADMIN turn the MCP content of their own products on and off; only a TENANT_ADMIN sets it. */
+describe('the MCP content delegation', () => {
+  let clock: FakeClock;
+  let settings: InMemoryIntegrationSettings;
+  let events: InMemoryEventRecorder;
+  let get: GetMcpContentDelegation;
+  let configure: ConfigureMcpContentDelegation;
+
+  beforeEach(() => {
+    clock = new FakeClock();
+    settings = new InMemoryIntegrationSettings();
+    events = new InMemoryEventRecorder();
+    get = new GetMcpContentDelegation(settings);
+    configure = new ConfigureMcpContentDelegation(settings, events, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, new FakeIdGenerator()));
+  });
+
+  it('is off while the organization never set it', async () => {
+    expect(expectOk(await get.execute({ actor: admin }))).toEqual({ productAdminsMayConfigure: false, updatedAt: null });
+    expect(await new McpContentDelegationSwitch(settings).productAdminsMayConfigure()).toBe(false);
+  });
+
+  it('is turned on by the organization administrator, kept with its instant and author and recorded with the flag only', async () => {
+    expect(expectOk(await configure.execute({ actor: admin, productAdminsMayConfigure: true, correlationId: 'corr-1' }))).toEqual({ productAdminsMayConfigure: true, updatedAt: clock.now() });
+
+    expect(settings.delegation).toEqual({ value: true, updatedAt: clock.now(), updatedBy: admin.type === 'AGENT' ? admin.agentId : '' });
+    expect(events.events).toHaveLength(1);
+    expect(events.events[0]).toMatchObject({ type: MCP_CONTENT_DELEGATION_CONFIGURED, aggregateId: TEST_TENANT_ID, productId: null, payload: { productAdminsMayConfigure: true }, correlationId: 'corr-1' });
+    expect(await new McpContentDelegationSwitch(settings).productAdminsMayConfigure()).toBe(true);
+  });
+
+  it('records nothing when the value does not change', async () => {
+    expectOk(await configure.execute({ actor: admin, productAdminsMayConfigure: false }));
+    expect([settings.delegation, events.events]).toEqual([undefined, []]);
+
+    expectOk(await configure.execute({ actor: admin, productAdminsMayConfigure: true }));
+    clock.advance({ minutes: 5 });
+    expect(expectOk(await configure.execute({ actor: admin, productAdminsMayConfigure: true })).updatedAt).not.toEqual(clock.now());
+    expectOk(await configure.execute({ actor: admin, productAdminsMayConfigure: false }));
+    expect(events.events.map((event) => event.payload)).toEqual([{ productAdminsMayConfigure: true }, { productAdminsMayConfigure: false }]);
+  });
+
+  it('is read, never changed, by a product administrator (golden rule 9: decided here)', async () => {
+    expectOk(await get.execute({ actor: productAdmin }));
+
+    expectErr(await configure.execute({ actor: productAdmin, productAdminsMayConfigure: true }), InsufficientRoleError);
+    expect([settings.delegation, events.events]).toEqual([undefined, []]);
+  });
+
+  it.each([
+    ['an agent without administration', agent],
+    ['a service', service],
+  ])('is neither read nor changed by %s', async (_, actor) => {
+    expectErr(await get.execute({ actor }), InsufficientRoleError);
+    expectErr(await configure.execute({ actor, productAdminsMayConfigure: true }), InsufficientRoleError);
+    expect(events.events).toHaveLength(0);
+  });
+});

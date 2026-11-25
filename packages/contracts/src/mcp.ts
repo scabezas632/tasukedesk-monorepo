@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { mcpContentFlagsShape, optionalMcpContentFlagsShape } from './mcp-content.js';
 
 /**
  * ADR-0103 §6: the MCP clients an organization can enable, one entry each. Adding a client is one more entry here; the API, the panel and the audit event read
@@ -8,8 +9,11 @@ export const MCP_CLIENT_IDS = ['slackbot', 'claude'] as const;
 export type McpClientId = (typeof MCP_CLIENT_IDS)[number];
 export const mcpClientIdSchema = z.enum(MCP_CLIENT_IDS);
 
-/** One enabled client. A strict object, so the per-client flags of a later ADR (ADR-0104 §7, still a proposal) are refused until they exist. */
-const mcpClientEntrySchema = z.strictObject({ client: mcpClientIdSchema });
+/**
+ * One enabled client with the kinds of ticket content the organization allows it to receive (ADR-0104 §7), each one off when left out (a request or an event of
+ * before ADR-0104). Strict: any other key is refused.
+ */
+const mcpClientEntrySchema = z.strictObject({ client: mcpClientIdSchema, ...optionalMcpContentFlagsShape });
 
 /** A list of enabled clients, each one once. */
 const mcpClientListSchema = z
@@ -38,7 +42,7 @@ export type McpClientStanding = z.infer<typeof mcpClientStandingSchema>;
  * order, with where it stands (`catalog`): what a client needs to show the clients without asking anything else.
  */
 export const mcpClientsSchema = z
-  .object({ clients: z.array(z.object({ client: mcpClientIdSchema })), updatedAt: z.iso.datetime().nullable(), catalog: z.array(mcpClientStandingSchema) })
+  .object({ clients: z.array(z.object({ client: mcpClientIdSchema, ...mcpContentFlagsShape })), updatedAt: z.iso.datetime().nullable(), catalog: z.array(mcpClientStandingSchema) })
   .meta({ id: 'McpClients' });
 export type McpClients = z.infer<typeof mcpClientsSchema>;
 
@@ -46,7 +50,10 @@ export type McpClients = z.infer<typeof mcpClientsSchema>;
 export const configureMcpClientsRequestSchema = z.strictObject({ clients: mcpClientListSchema }).meta({ id: 'ConfigureMcpClientsRequest' });
 export type ConfigureMcpClientsRequest = z.infer<typeof configureMcpClientsRequestSchema>;
 
-/** The payload of `installation.mcp-clients-configured` (ADR-0103 §6): the list as it is after the change; the actor rides on the envelope. */
+/**
+ * The payload of `installation.mcp-clients-configured` (ADR-0103 §6): the list as it is after the change, each client with its four content permissions (ADR-0104
+ * §7, always written since then; an event of before carries none, which reads as off); the actor rides on the envelope.
+ */
 export const mcpClientsConfiguredPayloadSchema = z.strictObject({ clients: mcpClientListSchema });
 
 /** ADR-0077 §2: a tool answers at most 10 rows, and a link to see them all in the panel. */

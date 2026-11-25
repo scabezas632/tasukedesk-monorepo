@@ -233,6 +233,21 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       expect((await stored(configured)).toSnapshot().widgetAppearance).toEqual({ tasu: true, logo: { light: 'logo_light-3' } });
     });
 
+    it('persists the MCP content switches of a product kind by kind (ADR-0104 §7), turns them off again, and keeps a product that never set them off', async () => {
+      const [configured, plain] = [aProduct('TI', 'TI'), aProduct('FIN')];
+      const off = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
+      configured.configureMcpContent({ ...off, internalNotes: true, ticketData: true }, ctx);
+      expectOk(await world.repository.save(configured));
+      expectOk(await world.repository.save(plain));
+      expect((await stored(configured)).mcpContent).toEqual({ ...off, internalNotes: true, ticketData: true });
+      expect((await stored(plain)).mcpContent).toEqual(off);
+
+      const reloaded = await stored(configured);
+      reloaded.configureMcpContent(off, ctx);
+      expectOk(await world.repository.save(reloaded));
+      expect((await stored(configured)).mcpContent).toEqual(off);
+    });
+
     it('persists whether a product receives internal requests (ADR-0110 §1), turns it off again, and keeps a product that never set it off', async () => {
       const [receiving, plain] = [aProduct('TI', 'TI'), aProduct('FIN')];
       receiving.configureInternalRequests(true, ctx);

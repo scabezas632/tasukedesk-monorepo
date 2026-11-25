@@ -9,7 +9,9 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalMcpClients, mcpClientCatalog, mcpClientUnavailableReason, sameMcpClients } from './mcp-client.js';
-import type { McpClientEntry, McpClientId, McpClientStanding, SlackStanding } from './mcp-client.js';
+import type { McpClientEntry, McpClientEntryInput, McpClientId, McpClientStanding, SlackStanding } from './mcp-client.js';
+import { NO_MCP_CONTENT, mcpContentOf } from '../../shared/kernel/mcp-content.js';
+import type { McpContentFlags } from '../../shared/kernel/mcp-content.js';
 import type { IntegrationSettings } from './ports/integration-settings.js';
 import type { SlackConnection } from './ports/slack-connection.js';
 
@@ -60,15 +62,15 @@ export type ConfigureMcpClientsError = InsufficientRoleError | SlackNotConnected
 
 export interface ConfigureMcpClientsCommand {
   readonly actor: ActorRef;
-  /** The whole list after the change; a client named twice counts once. */
-  readonly clients: readonly McpClientEntry[];
+  /** The whole list after the change, each client with its content permissions (a kind left out is off); a client named twice counts once (its first entry). */
+  readonly clients: readonly McpClientEntryInput[];
   readonly correlationId?: string;
 }
 
 /**
- * ADR-0103 §6: a TENANT_ADMIN sets which MCP clients the organization enables (each one is data leaving to a third party, so a product administrator never
- * decides it: golden rule 9, here). A real change is kept with its instant and author and recorded for the audit trail (`installation.mcp-clients-configured`,
- * `{ clients }`), in one unit of work; setting the list it already has changes and records nothing. Without Slack connected there is no Slackbot (ADR-0077 §8,
+ * ADR-0103 §6: a TENANT_ADMIN sets which MCP clients the organization enables, and for each one which kinds of ticket content it may receive (ADR-0104 §7;
+ * each one is data leaving to a third party, so a product administrator never decides it: golden rule 9, here). A real change (a client or a flag) is kept with its
+ * instant and author and recorded for the audit trail (`installation.mcp-clients-configured`, `{ clients }` with the four flags of each), in one unit of work; setting the list it already has changes and records nothing. Without Slack connected there is no Slackbot (ADR-0077 §8,
  * scoped to Slackbot by ADR-0103 §6), nor without the signing secret of its app (ADR-0077 §5): ENABLING it is refused then, after the role is checked, Slack
  * first and the secret second; keeping it enabled (what it needs went away later) or disabling it is always allowed, so an administrator can always cut the
  * data that leaves.
@@ -96,7 +98,7 @@ export class ConfigureMcpClients {
       if (reasons.includes('SLACK_NOT_CONNECTED')) return Err(new SlackNotConnectedError());
       if (reasons.includes('SLACK_SIGNING_SECRET_MISSING')) return Err(new SlackSigningSecretMissingError());
       await this.settings.configureMcpClients(clients, ctx.now, actor.agentId);
-      await this.events.record([eventOf(MCP_CLIENTS_CONFIGURED, { type: 'IntegrationSettings', id: ctx.tenantId, productId: null }, { clients: clients.map((entry) => ({ client: entry.client })) }, ctx)]);
+      await this.events.record([eventOf(MCP_CLIENTS_CONFIGURED, { type: 'IntegrationSettings', id: ctx.tenantId, productId: null }, { clients: clients.map((entry) => ({ ...entry })) }, ctx)]);
       return Ok({ clients, updatedAt: ctx.now, catalog: mcpClientCatalog(clients, slack) });
     });
   }
@@ -111,5 +113,14 @@ export class McpClientSwitch {
 
   async isEnabled(client: McpClientId): Promise<boolean> {
     return (await this.settings.mcpClients())?.clients.some((entry) => entry.client === client) === true;
+  }
+
+  /**
+   * ADR-0104 §7: the kinds of ticket content the organization allows a client to receive now (the first key of each kind; the product's switch is the second),
+   * none while the client is not enabled. Asked on every call, like `isEnabled`: withdrawing a permission cuts the next call.
+   */
+  async contentAllowed(client: McpClientId): Promise<McpContentFlags> {
+    const found = (await this.settings.mcpClients())?.clients.find((entry) => entry.client === client);
+    return found === undefined ? NO_MCP_CONTENT : mcpContentOf(found);
   }
 }

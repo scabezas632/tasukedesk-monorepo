@@ -14,6 +14,13 @@ export interface McpClientsSetting {
   readonly updatedBy: string;
 }
 
+/** ADR-0104 §7: whether a PRODUCT_ADMIN may turn the MCP content of their products on and off, as kept: the value, when and by whom it was last set. */
+export interface McpContentDelegationSetting {
+  readonly value: boolean;
+  readonly updatedAt: Date;
+  readonly updatedBy: string;
+}
+
 /**
  * Application port: the organization's integration settings (`integration_settings`, one document per organization, ADR-0070 §8). Ids, flags and instants only.
  * `undefined`: the organization never set it, which reads as off.
@@ -25,4 +32,8 @@ export interface IntegrationSettings {
   mcpClients(): Promise<McpClientsSetting | undefined>;
   /** Replaces the list and its own instant and author; never touches another setting of the document. */
   configureMcpClients(clients: readonly McpClientEntry[], at: Date, agentId: string): Promise<void>;
+  /** ADR-0104 §7: `mcpContentByProductAdmins`, `undefined` while the organization never set it, which reads as off. */
+  mcpContentDelegation(): Promise<McpContentDelegationSetting | undefined>;
+  /** Replaces the flag and its own instant and author; never touches another setting of the document. */
+  configureMcpContentDelegation(value: boolean, at: Date, agentId: string): Promise<void>;
 }

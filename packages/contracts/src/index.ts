@@ -14,6 +14,14 @@ export type { AttachmentRetention, AttachmentRetentionPreview, AttachmentRetenti
 export { installationEventSchemas } from './installation-events.js';
 export { mcpEventSchemas, type McpEventType } from './mcp-events.js';
 export {
+  configureMcpContentDelegationRequestSchema,
+  configureProductMcpContentRequestSchema,
+  MCP_CONTENT_KINDS,
+  mcpContentDelegationSchema,
+  productMcpContentSchema,
+} from './mcp-content.js';
+export type { ConfigureMcpContentDelegationRequest, ConfigureProductMcpContentRequest, McpContentDelegation, McpContentKind, ProductMcpContent } from './mcp-content.js';
+export {
   configureMcpClientsRequestSchema,
   getTicketToolArgumentsSchema,
   getTicketToolResultSchema,

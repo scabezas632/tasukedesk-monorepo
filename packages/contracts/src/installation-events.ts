@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { mcpContentDelegationConfiguredPayloadSchema } from './mcp-content.js';
 import { mcpClientsConfiguredPayloadSchema } from './mcp.js';
 
 /**
@@ -16,6 +17,8 @@ export const installationEventSchemas = {
   }),
   /** ADR-0103 §6: a TENANT_ADMIN changed the MCP clients the organization enables, with the list as it is now; the actor rides on the envelope. */
   'installation.mcp-clients-configured': mcpClientsConfiguredPayloadSchema,
+  /** ADR-0104 §7: a TENANT_ADMIN changed whether a PRODUCT_ADMIN may turn the MCP content of their products on and off; the actor rides on the envelope. */
+  'installation.mcp-content-delegation-configured': mcpContentDelegationConfiguredPayloadSchema,
   /** ADR-0107 §22: a TENANT_ADMIN changed the organization's widget appearance; no option rides on it (configuration the store keeps), the actor on the envelope. */
   'installation.widget-appearance-configured': z.strictObject({}),
 } as const;

@@ -21,8 +21,13 @@ describe('the MCP clients setting (ADR-0103 §6)', () => {
 
   it('reads the enabled clients, when the list last changed (null: never set, so none) and where each known client stands', () => {
     expect(mcpClientsSchema.safeParse({ clients: [], updatedAt: null, catalog: [standing(false, false)] }).success).toBe(true);
-    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'slackbot' }], updatedAt: '2026-11-07T10:00:00.000Z', catalog: [standing(true, true)] }).success).toBe(true);
-    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'slackbot' }], updatedAt: '2026-11-07T10:00:00.000Z', catalog: [standing(true, false)] }).success).toBe(true);
+    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'slackbot', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false }], updatedAt: '2026-11-07T10:00:00.000Z', catalog: [standing(true, true)] }).success).toBe(true);
+    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'slackbot', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false }], updatedAt: '2026-11-07T10:00:00.000Z', catalog: [standing(true, false)] }).success).toBe(true);
+  });
+
+  it('says, for each enabled client, every one of the four content permissions of ADR-0104 §7', () => {
+    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'claude', conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false, internalNotes: true }], updatedAt: null, catalog: [] }).success).toBe(true);
+    expect(mcpClientsSchema.safeParse({ clients: [{ client: 'claude' }], updatedAt: null, catalog: [] }).success).toBe(false);
   });
 
   it('says that Slackbot waits for the signing secret of the Slack app (ADR-0077 §5)', () => {
@@ -39,11 +44,17 @@ describe('the MCP clients setting (ADR-0103 §6)', () => {
     expect(configureMcpClientsRequestSchema.safeParse({ clients: [] }).success).toBe(true);
   });
 
+  it('takes the content permissions of each client (ADR-0104 §7), each one off when left out', () => {
+    expect(configureMcpClientsRequestSchema.safeParse({ clients: [{ client: 'slackbot', conversation: true, internalNotes: false, escalationDialogue: true, ticketData: false }] }).success).toBe(true);
+    expect(configureMcpClientsRequestSchema.safeParse({ clients: [{ client: 'claude', ticketData: true }] }).success).toBe(true);
+  });
+
   it.each([
     ['an unknown client', { clients: [{ client: 'chatgpt' }] }],
     ['the same client twice', { clients: [{ client: 'slackbot' }, { client: 'slackbot' }] }],
     ['a client as a bare name', { clients: ['slackbot'] }],
-    ['a flag of ADR-0104, not decided', { clients: [{ client: 'slackbot', conversation: true }] }],
+    ['a content permission that is not a flag', { clients: [{ client: 'slackbot', conversation: 'yes' }] }],
+    ['a content kind ADR-0104 does not have', { clients: [{ client: 'slackbot', attachments: true }] }],
     ['anything else beside the clients', { clients: [], productId: 'x' }],
   ])('refuses %s', (_, body) => {
     expect(configureMcpClientsRequestSchema.safeParse(body).success).toBe(false);

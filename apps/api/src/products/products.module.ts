@@ -61,6 +61,7 @@ import type { ProductRepository } from './domain/product.repository.js';
 import type { StatusCatalogRepository } from './domain/status-catalog.repository.js';
 import type { TeamRepository } from './domain/team.repository.js';
 import type { WorkflowRepository } from './domain/workflow.repository.js';
+import { IntegrationSettingsModule } from '../installation/integration-settings.module.js';
 import { PRODUCT_CONFIGURATION_EXPORTS, PRODUCT_CONFIGURATION_PROVIDERS } from './product-configuration.providers.js';
 import { CUSTOM_FIELD_EXPORTS, CUSTOM_FIELD_PROVIDERS } from './custom-field.providers.js';
 import { PRODUCT_READ_EXPORTS, PRODUCT_READ_PROVIDERS } from './product-read.providers.js';
@@ -296,7 +297,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
  */
 @Module({
   // ConfigModule: the attachments' store choice, which the widget logos follow (ADR-0107 §21)
-  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, TicketStoreModule, EscalationStoreModule, ProductErasureModule, CannedResponseStoreModule, AutomationRuleStoreModule, WidgetAppearanceSettingsModule, ConfigModule.forFeature(attachmentsConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, AgentStoreModule, TicketStoreModule, EscalationStoreModule, ProductErasureModule, CannedResponseStoreModule, AutomationRuleStoreModule, WidgetAppearanceSettingsModule, IntegrationSettingsModule, ConfigModule.forFeature(attachmentsConfig)],
   providers: [
     { provide: PRODUCT_MODEL, useFactory: (models: TenantModels) => models.model<ProductDoc>('Product', ProductSchema), inject: [TENANT_MODELS] },
     { provide: TEAM_MODEL, useFactory: (models: TenantModels) => models.model<TeamDoc>('Team', TeamSchema), inject: [TENANT_MODELS] },

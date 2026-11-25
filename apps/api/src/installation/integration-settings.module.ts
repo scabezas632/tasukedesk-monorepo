@@ -17,6 +17,7 @@ import { SharedModule } from '../shared/shared.module.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { ConfigureIntegrationContent, GetIntegrationContent, IntegrationContentSwitch } from './application/integration-content.js';
 import { ConfigureMcpClients, GetMcpClients, McpClientSwitch } from './application/mcp-clients.js';
+import { ConfigureMcpContentDelegation, GetMcpContentDelegation, McpContentDelegationSwitch } from './application/mcp-content-delegation.js';
 import type { IntegrationSettings } from './application/ports/integration-settings.js';
 import { IntegrationSettingSchema, MongoIntegrationSettings } from './infrastructure/persistence/mongo-integration-settings.js';
 import type { IntegrationSettingDoc } from './infrastructure/persistence/mongo-integration-settings.js';
@@ -35,7 +36,7 @@ class InstallationEventRegistration implements OnModuleInit {
 }
 
 /**
- * ADR-0070 §8, ADR-0103 §6: the organization's integration settings (the message content, the MCP clients), owned by the installation context. A module of its own so that an integration (Slack) reads the
+ * ADR-0070 §8, ADR-0103 §6, ADR-0104 §7: the organization's integration settings (the message content, the MCP clients, the MCP content delegation), owned by the installation context. A module of its own so that an integration (Slack) reads the
  * switch through `IntegrationContentSwitch` without importing the installation pages and what they need.
  */
 @Module({
@@ -62,7 +63,18 @@ class InstallationEventRegistration implements OnModuleInit {
       useFactory: (settings: IntegrationSettings, slack: SlackConnection, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory) => new ConfigureMcpClients(settings, slack, events, uow, contexts),
       inject: [INTEGRATION_SETTINGS, SLACK_CONNECTION, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
+    // ADR-0104 §7: whether a PRODUCT_ADMIN may turn the MCP content of their products on and off (read by the products context through its switch).
+    { provide: GetMcpContentDelegation, useFactory: (settings: IntegrationSettings) => new GetMcpContentDelegation(settings), inject: [INTEGRATION_SETTINGS] },
+    {
+      provide: ConfigureMcpContentDelegation,
+      useFactory: (settings: IntegrationSettings, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory) => new ConfigureMcpContentDelegation(settings, events, uow, contexts),
+      inject: [INTEGRATION_SETTINGS, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    { provide: McpContentDelegationSwitch, useFactory: (settings: IntegrationSettings) => new McpContentDelegationSwitch(settings), inject: [INTEGRATION_SETTINGS] },
   ],
-  exports: [GetIntegrationContent, ConfigureIntegrationContent, IntegrationContentSwitch, GetMcpClients, ConfigureMcpClients, McpClientSwitch],
+  exports: [
+    GetIntegrationContent, ConfigureIntegrationContent, IntegrationContentSwitch, GetMcpClients, ConfigureMcpClients, McpClientSwitch,
+    GetMcpContentDelegation, ConfigureMcpContentDelegation, McpContentDelegationSwitch,
+  ],
 })
 export class IntegrationSettingsModule {}

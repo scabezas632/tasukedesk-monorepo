@@ -11,6 +11,9 @@ const ADMIN = '00000000-0000-7000-8000-00000000ad01';
 const OTHER = '00000000-0000-7000-8000-00000000ad02';
 const FIRST = new Date('2026-10-20T10:00:00.000Z');
 const LATER = new Date('2026-10-20T11:00:00.000Z');
+const OFF = { conversation: false, internalNotes: false, escalationDialogue: false, ticketData: false };
+const SLACKBOT = { client: 'slackbot', ...OFF } as const;
+const CLAUDE = { client: 'claude', ...OFF } as const;
 
 /** ADR-0070 §8: `integration_settings`, one document per organization, on a real replica set. */
 describe('MongoIntegrationSettings', () => {
@@ -68,23 +71,23 @@ describe('MongoIntegrationSettings', () => {
     it('keeps the list with its own instant and author, and leaves the message content and the document\'s own instant and author as they were', async () => {
       await inTenant(TEST_TENANT_ID, async () => {
         await store.configureContentInIntegrations(true, FIRST, ADMIN);
-        await store.configureMcpClients([{ client: 'slackbot' }], LATER, OTHER);
+        await store.configureMcpClients([SLACKBOT], LATER, OTHER);
 
-        expect(await store.mcpClients()).toEqual({ clients: [{ client: 'slackbot' }], updatedAt: LATER, updatedBy: OTHER });
+        expect(await store.mcpClients()).toEqual({ clients: [SLACKBOT], updatedAt: LATER, updatedBy: OTHER });
         expect(await store.contentInIntegrations()).toEqual({ enabled: true, updatedAt: FIRST, updatedBy: ADMIN });
       });
       const raw = await model.collection.findOne({});
       expect(raw?.['updatedAt']).toEqual(FIRST);
-      expect(raw?.['mcpClients']).toEqual({ value: [{ client: 'slackbot' }], updatedAt: LATER, updatedBy: toBinary(OTHER) });
+      expect(raw?.['mcpClients']).toEqual({ value: [SLACKBOT], updatedAt: LATER, updatedBy: toBinary(OTHER) });
       expect(await model.countDocuments()).toBe(1);
     });
 
     it('is left as it was when the message content changes', async () => {
       await inTenant(TEST_TENANT_ID, async () => {
-        await store.configureMcpClients([{ client: 'slackbot' }], FIRST, ADMIN);
+        await store.configureMcpClients([SLACKBOT], FIRST, ADMIN);
         await store.configureContentInIntegrations(false, LATER, OTHER);
 
-        expect(await store.mcpClients()).toEqual({ clients: [{ client: 'slackbot' }], updatedAt: FIRST, updatedBy: ADMIN });
+        expect(await store.mcpClients()).toEqual({ clients: [SLACKBOT], updatedAt: FIRST, updatedBy: ADMIN });
         expect(await store.contentInIntegrations()).toEqual({ enabled: false, updatedAt: LATER, updatedBy: OTHER });
       });
     });
@@ -99,24 +102,63 @@ describe('MongoIntegrationSettings', () => {
       expect(await inTenant(TEST_TENANT_ID, () => store.mcpClients())).toEqual({ clients: [], updatedAt: FIRST, updatedBy: ADMIN });
     });
 
-    it('keeps the entries of a client this build does not know (written by a newer one) across its own save, without enabling them here', async () => {
+    it('keeps the entries of a client this build does not know (written by a newer one) across its own save, with their flags, without enabling them here', async () => {
       // A newer build enabled a client this one does not know; the deployment was then rolled back to this build.
-      await model.collection.insertOne({ tenantId: toBinary(TEST_TENANT_ID), mcpClients: { value: [{ client: 'slackbot' }, { client: 'future-client' }], updatedAt: FIRST, updatedBy: toBinary(ADMIN) } });
+      await model.collection.insertOne({ tenantId: toBinary(TEST_TENANT_ID), mcpClients: { value: [{ client: 'slackbot' }, { client: 'future-client', internalNotes: true }], updatedAt: FIRST, updatedBy: toBinary(ADMIN) } });
 
       await inTenant(TEST_TENANT_ID, async () => {
-        expect(await store.mcpClients()).toEqual({ clients: [{ client: 'slackbot' }], updatedAt: FIRST, updatedBy: ADMIN });
-        await store.configureMcpClients([{ client: 'claude' }], LATER, OTHER);
-        expect(await store.mcpClients()).toEqual({ clients: [{ client: 'claude' }], updatedAt: LATER, updatedBy: OTHER });
+        expect(await store.mcpClients()).toEqual({ clients: [SLACKBOT], updatedAt: FIRST, updatedBy: ADMIN });
+        await store.configureMcpClients([CLAUDE], LATER, OTHER);
+        expect(await store.mcpClients()).toEqual({ clients: [CLAUDE], updatedAt: LATER, updatedBy: OTHER });
       });
 
       const raw = await model.collection.findOne({});
-      expect(raw?.['mcpClients']).toEqual({ value: [{ client: 'claude' }, { client: 'future-client' }], updatedAt: LATER, updatedBy: toBinary(OTHER) });
+      expect(raw?.['mcpClients']).toEqual({ value: [CLAUDE, { client: 'future-client', internalNotes: true }], updatedAt: LATER, updatedBy: toBinary(OTHER) });
+    });
+
+    it('keeps the content permissions of each client (ADR-0104 §7), and reads an entry stored before them, or without some of them, as off kind by kind', async () => {
+      await inTenant(TEST_TENANT_ID, () => store.configureMcpClients([{ ...CLAUDE, conversation: true, escalationDialogue: true }], FIRST, ADMIN));
+      expect((await model.collection.findOne({}))?.['mcpClients']?.value).toEqual([{ ...CLAUDE, conversation: true, escalationDialogue: true }]);
+      expect(await inTenant(TEST_TENANT_ID, () => store.mcpClients())).toEqual({ clients: [{ ...CLAUDE, conversation: true, escalationDialogue: true }], updatedAt: FIRST, updatedBy: ADMIN });
+
+      await model.collection.updateOne({}, { $set: { 'mcpClients.value': [{ client: 'claude', ticketData: true }, { client: 'slackbot' }] } });
+      expect((await inTenant(TEST_TENANT_ID, () => store.mcpClients()))?.clients).toEqual([{ ...CLAUDE, ticketData: true }, SLACKBOT]);
     });
 
     it('keeps each organization apart', async () => {
-      await inTenant(TEST_TENANT_ID, () => store.configureMcpClients([{ client: 'slackbot' }], FIRST, ADMIN));
+      await inTenant(TEST_TENANT_ID, () => store.configureMcpClients([SLACKBOT], FIRST, ADMIN));
 
       expect(await inTenant(OTHER_TENANT_ID, () => store.mcpClients())).toBeUndefined();
+    });
+  });
+
+  describe('the MCP content delegation (ADR-0104 §7), a subdocument of its own', () => {
+    it('is not set in an organization that never set it, nor in a document written before it existed', async () => {
+      expect(await inTenant(TEST_TENANT_ID, () => store.mcpContentDelegation())).toBeUndefined();
+
+      await inTenant(TEST_TENANT_ID, () => store.configureMcpClients([CLAUDE], FIRST, ADMIN));
+      expect(await inTenant(TEST_TENANT_ID, () => store.mcpContentDelegation())).toBeUndefined();
+    });
+
+    it('keeps the last value with its own instant and author, as { value, updatedAt, updatedBy }, and leaves every other setting as it was', async () => {
+      await inTenant(TEST_TENANT_ID, async () => {
+        await store.configureContentInIntegrations(true, FIRST, ADMIN);
+        await store.configureMcpClients([CLAUDE], FIRST, ADMIN);
+        await store.configureMcpContentDelegation(true, FIRST, ADMIN);
+        await store.configureMcpContentDelegation(false, LATER, OTHER);
+
+        expect(await store.mcpContentDelegation()).toEqual({ value: false, updatedAt: LATER, updatedBy: OTHER });
+        expect(await store.mcpClients()).toEqual({ clients: [CLAUDE], updatedAt: FIRST, updatedBy: ADMIN });
+        expect(await store.contentInIntegrations()).toEqual({ enabled: true, updatedAt: FIRST, updatedBy: ADMIN });
+      });
+      expect((await model.collection.findOne({}))?.['mcpContentByProductAdmins']).toEqual({ value: false, updatedAt: LATER, updatedBy: toBinary(OTHER) });
+      expect(await model.countDocuments()).toBe(1);
+    });
+
+    it('keeps each organization apart', async () => {
+      await inTenant(TEST_TENANT_ID, () => store.configureMcpContentDelegation(true, FIRST, ADMIN));
+
+      expect(await inTenant(OTHER_TENANT_ID, () => store.mcpContentDelegation())).toBeUndefined();
     });
   });
 });

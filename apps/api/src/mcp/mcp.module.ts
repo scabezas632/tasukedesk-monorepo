@@ -43,6 +43,10 @@ import { GetTicketFacts } from './application/get-ticket-facts.js';
 import { ListEscalationFacts } from './application/list-escalation-facts.js';
 import { SearchTicketFacts } from './application/search-ticket-facts.js';
 import { McpSigningKeys } from './application/mcp-signing-keys.js';
+import { McpContentAccess } from './application/mcp-content-access.js';
+import { McpClientSwitch } from '../installation/application/mcp-clients.js';
+import { IntegrationSettingsModule } from '../installation/integration-settings.module.js';
+import { ProductMcpContentSwitch } from '../products/application/product-mcp-content.js';
 import type { McpSigningKeyRingRepository } from './domain/mcp-signing-key-ring.repository.js';
 import { Ed25519McpSigningKeyFactory } from './infrastructure/keys/ed25519-mcp-signing-key-factory.js';
 import { JoseMcpAccessTokens } from './infrastructure/keys/jose-mcp-access-tokens.js';
@@ -62,8 +66,10 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
  * and the access tokens signed with it, for the authorization server (slice 3b) and the `/v1/mcp` gate (slice 3c).
  */
 @Module({
-  imports: [SharedModule, SecretSealingModule, IdentityModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EscalationsModule],
+  imports: [SharedModule, SecretSealingModule, IdentityModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EscalationsModule, IntegrationSettingsModule],
   providers: [
+    // ADR-0104 §7: which kinds of ticket content a client may receive for a product (its two keys), for the content tools of the later slices.
+    { provide: McpContentAccess, useFactory: (clients: McpClientSwitch, products: ProductMcpContentSwitch) => new McpContentAccess(clients, products), inject: [McpClientSwitch, ProductMcpContentSwitch] },
     {
       provide: TICKET_FACTS_READER,
       useFactory: (
@@ -134,6 +140,6 @@ import { MCP_ACCESS_TOKENS, MCP_SIGNING_KEY_RING_MODEL, MCP_SIGNING_KEY_RING_REP
       inject: [McpSigningKeys, SECRET_SEALER, TENANT_CONTEXT, CLOCK],
     },
   ],
-  exports: [MCP_TOOL_SERVER, McpSigningKeys, MCP_ACCESS_TOKENS],
+  exports: [MCP_TOOL_SERVER, McpSigningKeys, MCP_ACCESS_TOKENS, McpContentAccess],
 })
 export class McpModule {}

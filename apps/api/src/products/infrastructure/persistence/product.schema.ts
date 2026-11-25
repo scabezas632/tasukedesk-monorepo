@@ -41,6 +41,14 @@ const CustomerPublicKeySchema = new Schema<CustomerPublicKeyDoc>(
   { _id: false },
 );
 
+/** ADR-0104 §7: the MCP content switches of a product as stored; a kind left out is off. */
+export interface McpContentDoc {
+  conversation?: boolean;
+  internalNotes?: boolean;
+  escalationDialogue?: boolean;
+  ticketData?: boolean;
+}
+
 export interface ProductDoc extends VersionedDoc {
   /** ADR-0030: the tenant the product belongs to, stamped by the TenantScopedCollection. */
   tenantId: Binary;
@@ -62,6 +70,8 @@ export interface ProductDoc extends VersionedDoc {
   widgetAppearance?: WidgetAppearanceDoc | null;
   /** ADR-0110 §1: whether the product receives internal requests; absent on a product stored before it, which reads as off (no migration). */
   receivesInternalRequests?: boolean;
+  /** ADR-0104 §7: the MCP content switches, one boolean per kind; absent (or a kind absent) on a product stored before it, which reads as off (no migration). */
+  mcpContent?: McpContentDoc | null;
   /** ADR-0114 decision 12: who reads the time in status report; absent or `null` until set (and on a product stored before): PRODUCT_ADMIN (no migration). */
   timeInStatusReport?: TimeInStatusReportDoc | null;
   /** ADR-0058: the SLA of the product, as the domain normalized it; absent or `null` on a product stored before ADR-0058 (off). Configuration, not personal data. */
@@ -275,6 +285,13 @@ export const ProductSchema = new Schema<ProductDoc>(
     satisfactionSurvey: { type: SatisfactionSurveySchema, required: false, default: null },
     widgetAppearance: { type: WidgetAppearanceSchema, required: false, default: null },
     receivesInternalRequests: { type: Boolean, required: false, default: false },
+    mcpContent: {
+      type: new Schema<McpContentDoc>(
+        { conversation: { type: Boolean, required: false }, internalNotes: { type: Boolean, required: false }, escalationDialogue: { type: Boolean, required: false }, ticketData: { type: Boolean, required: false } },
+        { _id: false },
+      ),
+      required: false,
+    },
     timeInStatusReport: { type: new Schema<TimeInStatusReportDoc>({ minimumRole: { type: String, required: true } }, { _id: false }), required: false, default: null },
     sla: { type: SlaSchema, required: false, default: null },
     slaPolicies: { type: SlaPoliciesSchema, required: false, default: null },

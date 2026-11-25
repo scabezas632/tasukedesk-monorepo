@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import type { McpClientId } from '../../../installation/application/mcp-client.js';
+import { NO_MCP_CONTENT } from '../../../shared/kernel/mcp-content.js';
+import type { McpContentFlags } from '../../../shared/kernel/mcp-content.js';
+import { McpContentAccess } from '../mcp-content-access.js';
+import type { McpClientContentPermissions, ProductMcpContentSwitches } from '../ports/mcp-content-permissions.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
+const OTHER = '00000000-0000-7000-8000-0000000000b2';
+
+/** The first key of each kind: the permission of the client, as the organization keeps it. */
+class FakeClientPermissions implements McpClientContentPermissions {
+  constructor(private readonly allowed: Partial<Record<McpClientId, McpContentFlags>>) {}
+  contentAllowed(client: McpClientId): Promise<McpContentFlags> {
+    return Promise.resolve(this.allowed[client] ?? NO_MCP_CONTENT);
+  }
+}
+
+/** The second key: the switches of the product. */
+class FakeProductSwitches implements ProductMcpContentSwitches {
+  readonly asked: string[] = [];
+  constructor(private readonly on: Record<string, McpContentFlags>) {}
+  contentOf(productId: string): Promise<McpContentFlags> {
+    this.asked.push(productId);
+    return Promise.resolve(this.on[productId] ?? NO_MCP_CONTENT);
+  }
+}
+
+/** ADR-0104 §2, §7: a kind of ticket content reaches a client only with its two keys on: the client's permission AND the product's switch. */
+describe('which kinds of ticket content an MCP client may receive for a product', () => {
+  const access = (clients: Partial<Record<McpClientId, McpContentFlags>>, products: Record<string, McpContentFlags>) => new McpContentAccess(new FakeClientPermissions(clients), new FakeProductSwitches(products));
+
+  it('is nothing while neither key is on', async () => {
+    expect(await access({}, {}).kindsFor('claude', PRODUCT)).toEqual([]);
+  });
+
+  it('is each kind whose two keys are on, and only those: turning one on never turns on another', async () => {
+    const both = access(
+      { claude: { ...NO_MCP_CONTENT, conversation: true, internalNotes: true, ticketData: true } },
+      { [PRODUCT]: { ...NO_MCP_CONTENT, internalNotes: true, escalationDialogue: true, ticketData: true } },
+    );
+
+    expect(await both.kindsFor('claude', PRODUCT)).toEqual(['internalNotes', 'ticketData']);
+    expect(await both.allows('claude', PRODUCT, 'internalNotes')).toBe(true);
+    expect(await both.allows('claude', PRODUCT, 'conversation')).toBe(false); // the product did not turn it on
+    expect(await both.allows('claude', PRODUCT, 'escalationDialogue')).toBe(false); // the client has no permission for it
+  });
+
+  it('keeps clients and products apart: a permission of one client and a switch of one product reach nothing else', async () => {
+    const one = access({ slackbot: { ...NO_MCP_CONTENT, conversation: true } }, { [PRODUCT]: { ...NO_MCP_CONTENT, conversation: true } });
+
+    expect(await one.kindsFor('slackbot', PRODUCT)).toEqual(['conversation']);
+    expect(await one.kindsFor('claude', PRODUCT)).toEqual([]);
+    expect(await one.kindsFor('slackbot', OTHER)).toEqual([]);
+  });
+
+  it('is nothing for a ticket without a product (triage), without asking for any switch', async () => {
+    const products = new FakeProductSwitches({});
+    const triage = new McpContentAccess(new FakeClientPermissions({ claude: { conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true } }), products);
+
+    expect(await triage.kindsFor('claude', null)).toEqual([]);
+    expect(products.asked).toEqual([]);
+  });
+
+  it('asks no product while the client has no permission at all', async () => {
+    const products = new FakeProductSwitches({ [PRODUCT]: { conversation: true, internalNotes: true, escalationDialogue: true, ticketData: true } });
+
+    expect(await new McpContentAccess(new FakeClientPermissions({}), products).kindsFor('claude', PRODUCT)).toEqual([]);
+    expect(products.asked).toEqual([]);
+  });
+});
