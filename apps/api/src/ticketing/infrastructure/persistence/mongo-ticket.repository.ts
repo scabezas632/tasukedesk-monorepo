@@ -21,6 +21,7 @@ import type { TicketOrigin, TicketPriority, TicketSource, TicketState } from '..
 import { DiscardReason, isDiscardReason, isImportSystem, PRIORITY_RANK, TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
 import { TICKET_EXTERNAL_ID_INDEX_KEY, TICKET_FOLLOW_UP_INDEX_KEY, TICKET_MOVE_INDEX_KEY, TICKET_SPLIT_INDEX_KEY } from './ticket.schema.js';
 import type { CustomFieldTextDoc, CustomFieldValueDoc, SlaClockDoc, SystemContextDoc, TicketDoc } from './ticket.schema.js';
+import type { CustomFieldMergeDoc } from './custom-field-merge.schema.js';
 import type { CustomFieldDefinitionType, CustomFieldValueFill, CustomFieldValueTrust, TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
 
 const optionalId = (binary: TicketDoc['productId']): string | null => (binary === null ? null : fromBinary(binary));
@@ -296,7 +297,26 @@ export class MongoTicketRepository implements TicketRepository, TicketSplitsRead
   constructor(
     private readonly tickets: TenantScopedCollection<TicketDoc>,
     private readonly writer: AggregateWriter,
+    /** ADR-0120 §5 «Unificar»: the product fields unified into organization fields; without it (a store with no unification) a value is stored as it is. */
+    private readonly merges?: TenantScopedCollection<CustomFieldMergeDoc>,
   ) {}
+
+  /**
+   * ADR-0120 §5 «Unificar»: a value of a product field that was unified into an organization field is stored as the organization field's, with its key, keeping the
+   * value and its label. It reaches a save when the ticket was loaded before the unification's batch rewrote it; mapping it here keeps the edit (refusing the stale
+   * save would lose it) and leaves no value behind once the unification completed. A ticket that already holds the organization field keeps the old value as it is
+   * (never two values of one field). One read by id per save of a ticket with values; values are never read from the store.
+   */
+  private async mergedValues(values: readonly TicketCustomFieldValue[]): Promise<readonly TicketCustomFieldValue[]> {
+    if (this.merges === undefined || values.length === 0) return values;
+    const found = await this.merges.find({ _id: { $in: values.map((v) => toBinary(v.fieldId)) } }, { projection: { _id: 1, toFieldId: 1, key: 1 } });
+    if (found.length === 0) return values;
+    const into = new Map(found.map((m) => [fromBinary(m._id), { fieldId: fromBinary(m.toFieldId), key: m.key }]));
+    return values.map((v) => {
+      const merge = into.get(v.fieldId);
+      return merge === undefined || values.some((o) => o.fieldId === merge.fieldId) ? v : { ...v, fieldId: merge.fieldId, key: merge.key };
+    });
+  }
 
   async findById(id: string): Promise<Option<Ticket>> {
     const canonical = canonicalUuid(id);
@@ -413,7 +433,9 @@ export class MongoTicketRepository implements TicketRepository, TicketSplitsRead
 
   async save(ticket: Ticket): Promise<Result<void, ConcurrencyError | TicketAlreadyExistsError>> {
     try {
-      return await this.writer.saveAggregate(this.tickets, ticket, { aggregateType: 'Ticket', document: toDocument(ticket.toSnapshot()) });
+      const snapshot = ticket.toSnapshot();
+      const customFields = await this.mergedValues(snapshot.customFields);
+      return await this.writer.saveAggregate(this.tickets, ticket, { aggregateType: 'Ticket', document: toDocument({ ...snapshot, customFields: [...customFields] }) });
     } catch (error) {
       // The writer rethrows violations of indexes other than _id: only this repository knows what the keys of intake, of a follow-up and of a split mean.
       // A repeated number is not translated: the counter of the tenant never repeats one, so it is a bug, and no caller could do better than fail.

@@ -205,6 +205,9 @@ import {
   CustomerFormNotAllowedError,
   CustomerFormRequiresAliasError,
   CustomFieldSharedWithOrganizationError,
+  CustomFieldUnificationIneligibleError,
+  CustomFieldUnificationNotFoundError,
+  CustomFieldUnifyingError,
   InvalidCustomFieldDataError,
 } from '../../../products/domain/custom-field.errors.js';
 import {
@@ -488,6 +491,10 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [OrganizationCustomFieldLimitReachedError, 422, 'Organization custom field limit reached'],
   [OrganizationCustomFieldArchivedError, 409, 'Organization custom field archived'],
   [OrganizationCustomFieldInUseError, 409, 'Organization custom field in use'],
+  // ADR-0120 §5 «Unificar»: a field being unified is read only, a pair that does not meet the requirements is refused, an unknown unification is a 404.
+  [CustomFieldUnifyingError, 409, 'Custom field unifying'],
+  [CustomFieldUnificationIneligibleError, 409, 'Custom field unification ineligible'],
+  [CustomFieldUnificationNotFoundError, 404, 'Custom field unification not found'],
   [CustomerFormNotAllowedError, 403, 'Customer form not allowed'],
   [CustomerFormRequiresAliasError, 422, 'Customer form requires alias'],
   [CustomerFormAliasNotAvailableError, 422, 'Customer form alias not available'],

@@ -173,6 +173,13 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
       expect(factsOf({ ...payload, productId: 'p-1' }, 'products.organization-custom-field-promoted')).toEqual({ fieldId: FIELD, key: 'plan', productId: 'p-1' });
     });
 
+    // ADR-0120 §5-§6: a unification is audited with its ids, the key and the counts of what it rewrote, and only on its own events.
+    it('keeps the ids, the key and the counts of a unification, and the counts only there', () => {
+      const kept = { unificationId: 'u-1', productId: 'p-1', localFieldId: 'f-0', fieldId: FIELD, key: 'plan', tickets: 120, topicRules: 2, conditions: 1, automationRules: 3 };
+      expect(factsOf({ ...kept, label: 'Plan' }, 'products.organization-custom-field-unification-completed')).toEqual(kept);
+      expect(factsOf({ tickets: 4, topicRules: 1 }, 'products.custom-field-archived')).toEqual({});
+    });
+
     it('keeps the key of an adoption by a product', () => {
       expect(factsOf({ productId: 'p-1', ...payload }, 'products.custom-field-adopted')).toEqual({ productId: 'p-1', fieldId: FIELD, key: 'plan' });
     });

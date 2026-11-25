@@ -21,7 +21,10 @@ import { TicketContactPresenceReader } from './infrastructure/ticket-contact-pre
 import { TicketTeamOwnershipReader } from './infrastructure/ticket-team-ownership.reader.js';
 import { TicketTopicUsageReader } from './infrastructure/ticket-topic-usage.reader.js';
 import { TicketProductUsageReader } from './infrastructure/ticket-product-usage.reader.js';
-import { PRODUCT_TICKET_USAGE_READER } from '../products/products.tokens.js';
+import { CUSTOM_FIELD_UNIFICATION_TICKETS, PRODUCT_TICKET_USAGE_READER } from '../products/products.tokens.js';
+import { MongoCustomFieldUnificationTickets } from './infrastructure/persistence/mongo-custom-field-unification-tickets.js';
+import { CustomFieldMergeSchema } from './infrastructure/persistence/custom-field-merge.schema.js';
+import type { CustomFieldMergeDoc } from './infrastructure/persistence/custom-field-merge.schema.js';
 import { MessageSchema } from './infrastructure/persistence/message.schema.js';
 import type { MessageDoc } from './infrastructure/persistence/message.schema.js';
 import { UnsentReplySignatureFilesReader } from './infrastructure/unsent-reply-signature-files.reader.js';
@@ -32,6 +35,9 @@ import { TICKET_CONTACT_PRESENCE_READER, TICKET_MODEL, TICKET_REPOSITORY, TICKET
  * serves the HTTP API, because this one is always loaded and its repository is what writes `ticket-opened` and `ticket-assigned`:
  * an event without a registered contract is refused by the outbox mapper.
  */
+/** ADR-0120 §5 «Unificar»: the product fields unified into organization fields, which the ticket repository maps on save. */
+const mergesOf = (models: TenantModels): Model<CustomFieldMergeDoc> => models.model<CustomFieldMergeDoc>('CustomFieldMerge', CustomFieldMergeSchema);
+
 @Injectable()
 class TicketingEventRegistration implements OnModuleInit {
   constructor(@Inject(EVENT_SCHEMA_REGISTRY) private readonly schemas: EventSchemaRegistry) {}
@@ -54,9 +60,10 @@ class TicketingEventRegistration implements OnModuleInit {
     {
       provide: TICKET_REPOSITORY,
       // Also TICKET_SPLITS_READER (`useExisting` in TicketingModule, ADR-0095 section 10): the return type makes any store bound here read the splits too.
-      useFactory: (model: Model<TicketDoc>, writer: AggregateWriter, tenants: TenantContext): TicketRepository & TicketSplitsReader =>
-        new MongoTicketRepository(new TenantScopedCollection(model, tenants), writer),
-      inject: [TICKET_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+      // ADR-0120 §5: with the merges of the unified fields, so a stale save stores a unified field's value as the organization field's.
+      useFactory: (model: Model<TicketDoc>, writer: AggregateWriter, tenants: TenantContext, models: TenantModels): TicketRepository & TicketSplitsReader =>
+        new MongoTicketRepository(new TenantScopedCollection(model, tenants), writer, new TenantScopedCollection(mergesOf(models), tenants)),
+      inject: [TICKET_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT, TENANT_MODELS],
     },
     // Implements the products context's `TeamTicketOwnershipReader`: a help desk that owns tickets cannot change level.
     {
@@ -76,6 +83,13 @@ class TicketingEventRegistration implements OnModuleInit {
       useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new TicketProductUsageReader(new TenantScopedCollection(model, tenants)),
       inject: [TICKET_MODEL, TENANT_CONTEXT],
     },
+    // Implements the products context's `CustomFieldUnificationTickets`: a unification rewrites a field id in the tickets, never reading a value (ADR-0120 §5, §9).
+    {
+      provide: CUSTOM_FIELD_UNIFICATION_TICKETS,
+      useFactory: (model: Model<TicketDoc>, tenants: TenantContext, models: TenantModels) =>
+        new MongoCustomFieldUnificationTickets(new TenantScopedCollection(model, tenants), new TenantScopedCollection(mergesOf(models), tenants)),
+      inject: [TICKET_MODEL, TENANT_CONTEXT, TENANT_MODELS],
+    },
     // Implements the contacts context's `ContactTicketPresenceReader`: a product knows a contact that has a ticket in it (ADR-0032).
     {
       provide: TICKET_CONTACT_PRESENCE_READER,
@@ -90,6 +104,6 @@ class TicketingEventRegistration implements OnModuleInit {
     },
     TicketingEventRegistration,
   ],
-  exports: [TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_TOPIC_USAGE_READER, PRODUCT_TICKET_USAGE_READER, TICKET_CONTACT_PRESENCE_READER, TICKET_SIGNATURE_FILES_IN_USE_READER],
+  exports: [TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_TOPIC_USAGE_READER, PRODUCT_TICKET_USAGE_READER, CUSTOM_FIELD_UNIFICATION_TICKETS, TICKET_CONTACT_PRESENCE_READER, TICKET_SIGNATURE_FILES_IN_USE_READER],
 })
 export class TicketStoreModule {}

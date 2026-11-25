@@ -24,6 +24,7 @@ import FormPreview from './FormPreview.vue';
 import FormRulesHelp from './FormRulesHelp.vue';
 import FormTopicList from './FormTopicList.vue';
 import OrganizationFieldBadge from './OrganizationFieldBadge.vue';
+import { isUnifyingField } from '../../utils/organization-field-unification';
 
 /**
  * The «Formulario» page (ADR-0118 §9): the topics to look at the form through, the custom fields of the product in form order and a live preview of the widget's form.
@@ -305,6 +306,11 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
               class="field__sentence"
               data-part="field-controls"
             >{{ controlsText(field) }}</span>
+            <span
+              v-if="isUnifyingField(field)"
+              class="field__sentence cfg-muted"
+              data-part="unifying"
+            >{{ t('config.formFields.unifying') }}</span>
           </td>
           <td role="cell" :data-label="t('config.formFields.columns.rule')">
             <FieldRuleControl
@@ -313,7 +319,7 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
               :topic-name="topicName(selectedTopic)"
               :resolved="rules.get(field.id)!"
               :source-topic-name="rules.get(field.id)?.ruleTopicId ? topicName(rules.get(field.id)!.ruleTopicId) : undefined"
-              :busy="ruleBusy !== undefined"
+              :busy="ruleBusy !== undefined || isUnifyingField(field)"
               @set="(rule) => changeRule(field, rule)"
               @inherit="changeRule(field, 'INHERIT')"
             />
@@ -327,6 +333,7 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
               <UiButton
                 variant="quiet"
                 data-part="edit"
+                :disabled="isUnifyingField(field)"
                 @click="openDialog(field)"
               >
                 {{ t('config.formFields.edit') }}
@@ -364,7 +371,7 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
                       {{ t('config.formFields.moveDown') }}
                     </UiButton>
                     <UiButton
-                      v-if="canPromote && !isAdopted(field)"
+                      v-if="canPromote && !isAdopted(field) && !isUnifyingField(field)"
                       variant="quiet"
                       data-part="promote"
                       @click="choose(() => openPromote(field))"
@@ -372,6 +379,7 @@ async function adopt(choice: { fieldId: string; defaultRule?: FieldRule }): Prom
                       {{ t('config.formFields.organization.promote') }}
                     </UiButton>
                     <UiButton
+                      v-if="!isUnifyingField(field)"
                       variant="quiet"
                       :data-part="isAdopted(field) ? 'stop-using' : 'archive'"
                       @click="choose(() => openArchive(field))"

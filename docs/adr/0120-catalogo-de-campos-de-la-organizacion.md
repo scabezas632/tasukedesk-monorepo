@@ -1,11 +1,10 @@
 # ADR-0120: Catálogo de campos de la organización
 
 - Estado: Aceptada (2026-11-23)
-- Implementación: Parcial (fases 1 a 3 completas: catálogo de la organización, adopción por producto, lecturas
-  compuestas, rutas de la organización y del producto, promoción de un campo de producto con el mismo id, páginas
-  «Campos de la organización» y «Formulario», y filtro y columna de la bandeja sin producto para los campos de la
-  organización en la API. Falta la unificación (fase 4). Una bandeja de todos los productos en el panel queda para un
-  ADR propio, por decisión del dueño del producto del 2026-11-24)
+- Implementación: Completa (fases 1 a 4: catálogo de la organización, adopción por producto, lecturas compuestas,
+  rutas de la organización y del producto, promoción con el mismo id, filtro y columna de la bandeja sin producto en la
+  API, y unificación con su tarea de fondo y su avance en «Campos de la organización». Una bandeja de todos los
+  productos en el panel queda para un ADR propio, por decisión del dueño del producto del 2026-11-24)
 - Decidida por: el dueño del producto, el 2026-11-23, con las respuestas de «Preguntas resueltas».
 - Fecha: 2026-11-23
 - Modifica: [ADR-0118](0118-campos-personalizados-del-ticket.md) (§2: un campo del catálogo del producto puede
@@ -369,3 +368,73 @@ Fase 3 (2026-11-24), bandeja entre productos (§8), en la API:
   dentro de un producto. Con un producto elegido, los campos adoptados ya aparecen en el filtro y en las columnas. El
   dueño del producto decidió el 2026-11-24 cerrar la fase 3 con la API (SDK, API pública y el futuro ADR de informes) y
   dejar una bandeja de todos los productos para un ADR propio, porque cambia la navegación del panel.
+
+Fase 4 (2026-11-25), unificación (§5, segunda parte, §6, §7, §9, §12):
+
+- §5: `POST /v1/organization/custom-fields/:fieldId/unifications` con `{ productId, localFieldId }`, bajo el campo de la
+  organización porque es el destino y ya es de esa colección (a diferencia de la promoción). `GET` en la misma ruta da
+  los productos candidatos y las unificaciones hacia el campo; `GET .../:unificationId`, una con su avance. Solo el
+  administrador de la organización; una solicitud repetida responde la que está en curso y vuelve a agendar su tarea,
+  que es como se retoma una tarea que falló del todo. Hay a lo más una en curso por campo local: un índice único parcial
+  (`tenantId, localFieldId` de las que están en curso) hace que de dos solicitudes simultáneas la segunda choque, se
+  reintente y responda la primera. Cada intento lee el campo de la organización dentro de su unidad de trabajo. Un
+  `unificationId` que no es un id es 404 `CUSTOM_FIELD_UNIFICATION_NOT_FOUND`, como el de otro campo.
+- §5: los requisitos se comprueban en el dominio (`key` sin distinguir mayúsculas, tipo, llenado, origen, confianza y
+  las opciones `STATIC` del campo local en las de la organización) y, en el almacén, que ningún ticket guarde un valor
+  que la organización no tenga (`VALUES`), sin leer los valores. Se rechaza con 409
+  `CUSTOM_FIELD_UNIFICATION_INELIGIBLE` y el motivo en `reason`; la página lo dice con palabras y no ofrece unificar.
+  Solo un campo propio y activo es candidato: uno archivado con la misma `key` sigue impidiendo adoptar el campo.
+- §5: la unificación es un agregado propio (`custom_field_unifications`, creada con la migración
+  `2026-11-24-001-custom-field-unifications`, con dos índices que empiezan por `tenantId`) para que cada lote cuente sus
+  tickets en su propia transacción sin chocar con quien edita los catálogos. Los tickets no necesitan índice nuevo: se
+  encuentran por `customFields.fieldId` con el índice multivalor de ADR-0118.
+- §5, §9: la tarea `products.unify-custom-field` reescribe, en lotes de 200 en una unidad de trabajo cada uno, la
+  entrada del valor (`fieldId` y `key`) y su texto en `pii.customFieldTexts` con `$set` posicional en el almacén, sin leer
+  valores; el `label` de la opción no cambia. La versión del ticket no se sube, para no perder la edición de un agente
+  que guarda un ticket cargado antes del lote (rechazarla como conflicto la perdería): antes del cambio de producto
+  vuelve a escribir el id local y lo toma la pasada siguiente; desde el cambio, el almacén de tickets guarda la fusión
+  (`custom_field_merges`, del contexto de tickets, creada por la misma migración) y el repositorio de tickets escribe un
+  valor del campo fusionado con el id y la `key` del campo de la organización, conservando el valor y su `label`. Cuando ningún ticket tiene el id local,
+  una sola unidad de trabajo cambia el producto al campo de la organización: el campo local se archiva con `mergedInto`,
+  la entrada adoptada toma su lugar con su parte del producto, las condiciones del catálogo, las reglas por tema y las
+  condiciones `CUSTOM_FIELD` de las automatizaciones pasan al id de la organización. Después, la última pasada corre
+  hasta que no quede ningún ticket con el id local, y la unificación termina con su evento: la unidad de trabajo que la
+  termina vuelve a contar los tickets con el id local y, si alguno lo tiene, hace otra pasada. Cada corrida hace una
+  parte de los lotes y se vuelve a agendar; una que falla se reintenta, hasta 10 veces.
+- §5, §9: un ticket que ya tiene un valor del campo de destino conserva ese valor, y la tarea le quita, en el mismo lote
+  y sin leer valores (`$pull` por id en el almacén), la entrada del campo de origen y su texto en `pii.customFieldTexts`.
+  Vale en los dos sentidos: al unificar se queda el valor del campo de la organización (el que la escritura de un ticket
+  ya fusionado deja junto al id local); al devolver los tickets de una unificación fallida (`REVERT`), el del campo
+  local. Así un ticket nunca tiene dos valores de un mismo campo y la cuenta de tickets con el id de origen llega a cero,
+  de modo que la unificación termina.
+- §5: mientras la tarea corre, una edición de un agente sobre un ticket ya reescrito encuentra el valor por su `key`
+  (sin distinguir mayúsculas) y lo reemplaza o lo borra, en vez de dejar dos valores con la misma `key`. Solo lo busca
+  bajo el id de un campo unificado con el editado (el de la organización hacia el que se unifica, o el local ya
+  fusionado) y del mismo tipo: el valor huérfano de otro campo con la misma `key` nunca se toma. Mientras tanto,
+  el filtro y las automatizaciones sobre el campo ven los tickets a medio reescribir; la tarea es corta.
+- §5, §7: mientras corre, el campo local es de solo lectura (definición, archivo, promoción, reglas por tema) y también
+  el campo de la organización (editarlo o archivarlo), con 409 `CUSTOM_FIELD_UNIFYING`. Al cambiar el producto se
+  vuelven a comprobar los requisitos contra el campo de la organización tal como está (un cambio que se cruzó con la
+  solicitud). Si ya no cumple, o el campo de la organización ya no existe o está archivado, no se fusiona nada y la
+  unificación falla con un motivo fijo (`KEY`, `TYPE`, `FILL`, `SOURCE`, `TRUST`, `OPTIONS` u
+  `ORGANIZATION_FIELD_UNAVAILABLE`, nunca un valor): la tarea devuelve, en lotes y solo en los tickets del producto,
+  los valores que ya había reescrito al campo local y su `key` (paso `REVERT`, todavía `RUNNING`, con los dos campos de
+  solo lectura); la unidad de trabajo que la termina vuelve a contar los tickets del producto con el id de la
+  organización y, si no queda ninguno, libera el campo local y la deja `FAILED` con `failureReason` y `failedAt`. Los
+  dos campos vuelven a ser editables y el campo local, que sigue siendo del producto, se puede volver a unificar (una
+  unificación nueva). Al quedar `FAILED` emite `products.organization-custom-field-unification-failed` con los ids, la
+  `key`, el motivo y los conteos de lo que alcanzó a reescribir, y queda en la auditoría como los otros dos eventos.
+  «Unificar productos» la muestra como «No se pudo unificar» con el motivo en palabras y ofrece «Volver a intentar»
+  (la misma confirmación) mientras el campo se pueda unificar.
+- §5: la historia del ticket conserva el id local; la lectura del catálogo del producto nombra el campo unificado con el
+  nombre del campo de la organización (`mergedInto`), así que la historia y la auditoría siguen diciendo su nombre.
+  «Formulario» no lo lista entre los archivados ni deja restaurarlo.
+- §6: los eventos `products.organization-custom-field-unification-started` (con `tickets`), `-completed` (con
+  `tickets`, `topicRules`, `conditions` y `automationRules`) y `-failed` (los mismos conteos y `reason`) llevan ids, la `key` y conteos; la auditoría guarda los
+  conteos solo en esos eventos. Al cambiar el producto se registran también el archivo del campo local y la adopción.
+- §12: «Unificar productos», en el menú de cada campo de «Campos de la organización», muestra cada producto con un campo
+  propio de la misma clave, cuántos tickets tienen un valor, si se puede unificar o por qué no, una confirmación y el
+  avance mientras corre. «Formulario» muestra el campo local de solo lectura mientras se unifica. La página vuelve a
+  leer los campos cada vez que ve una unificación terminada (también si la primera respuesta ya la trae terminada) y al
+  cerrar el diálogo mientras una corre; una lectura que falla se dice y se repite, esperando el doble cada vez.
+

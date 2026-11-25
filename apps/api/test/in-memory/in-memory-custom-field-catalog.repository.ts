@@ -1,4 +1,4 @@
-import { CustomFieldCatalog, CustomFieldScope } from '../../src/products/domain/custom-field-catalog.js';
+import { CUSTOM_FIELD_KEY_PATTERN, CustomFieldCatalog, CustomFieldScope, customFieldKeyOf } from '../../src/products/domain/custom-field-catalog.js';
 import type { CustomFieldCatalogSnapshot } from '../../src/products/domain/custom-field-catalog.js';
 import type { CustomFieldCatalogRepository } from '../../src/products/domain/custom-field-catalog.repository.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
@@ -26,6 +26,12 @@ export class InMemoryCustomFieldCatalogRepository implements CustomFieldCatalogR
   findWithAdoptedFields(): Promise<CustomFieldCatalog[]> {
     const rows = this.rows.values().filter((row) => row.fields.some((f) => f.scope === CustomFieldScope.ORGANIZATION));
     return Promise.resolve(rows.map((row) => CustomFieldCatalog.fromSnapshot(row)));
+  }
+
+  findWithOwnFieldKey(key: string): Promise<CustomFieldCatalog[]> {
+    if (!CUSTOM_FIELD_KEY_PATTERN.test(key)) return Promise.resolve([]);
+    const own = (f: CustomFieldCatalogSnapshot['fields'][number]): boolean => f.scope !== CustomFieldScope.ORGANIZATION && f.mergedInto === undefined && customFieldKeyOf(f.key) === customFieldKeyOf(key);
+    return Promise.resolve(this.rows.values().filter((row) => row.fields.some(own)).map((row) => CustomFieldCatalog.fromSnapshot(row)));
   }
 
   save(catalog: CustomFieldCatalog): Promise<Result<void, ConcurrencyError>> {

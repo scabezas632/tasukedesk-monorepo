@@ -52,7 +52,8 @@ import type { AutomationTicketTally } from './domain/automation-rule-run.js';
 import { AutomationRuleNoticeTemplates } from './infrastructure/automation-rule-notice-templates.js';
 import type { AutomationRuleRepository } from './domain/automation-rule.repository.js';
 import { AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, PRECREATED_NOTICE_RULE_DIRECTORY } from '../ticketing/ticketing.tokens.js';
-import { ALIAS_AUTOMATION_RULE_REFERENCES, TOPIC_AUTOMATION_RULE_REFERENCES } from '../products/products.tokens.js';
+import { ALIAS_AUTOMATION_RULE_REFERENCES, CUSTOM_FIELD_UNIFICATION_AUTOMATIONS, TOPIC_AUTOMATION_RULE_REFERENCES } from '../products/products.tokens.js';
+import { AutomationCustomFieldRepointing } from './application/automation-custom-field-repointing.js';
 import { AutomationRuleTopicReferences } from './infrastructure/automation-rule-topic-references.js';
 import { AutomationRuleOrderSchema, AutomationRuleSchema, AutomationRuleTombstoneSchema } from './infrastructure/persistence/automation-rule.schema.js';
 import type { AutomationRuleDoc, AutomationRuleOrderDoc, AutomationRuleTombstoneDoc } from './infrastructure/persistence/automation-rule.schema.js';
@@ -139,6 +140,8 @@ class AutomationEventRegistration implements OnModuleInit {
     // ADR-0115 §2: what products asks of the rules when a topic is deleted (the rules that name it, and their cleanup).
     { provide: TOPIC_AUTOMATION_RULE_REFERENCES, useFactory: (rules: AutomationRuleRepository) => new AutomationRuleTopicReferences(rules), inject: [AUTOMATION_RULE_REPOSITORY] },
     { provide: ALIAS_AUTOMATION_RULE_REFERENCES, useExisting: TOPIC_AUTOMATION_RULE_REFERENCES },
+    // ADR-0120 §5: a unification repoints the CUSTOM_FIELD conditions of the product's rules to the organization field.
+    { provide: CUSTOM_FIELD_UNIFICATION_AUTOMATIONS, useFactory: (rules: AutomationRuleRepository) => new AutomationCustomFieldRepointing(rules), inject: [AUTOMATION_RULE_REPOSITORY] },
     AutomationEventRegistration,
     // ADR-0115 §3: what a deleted product takes with it here (its rules and everything kept for them).
     productEraserRegistration(
@@ -158,6 +161,6 @@ class AutomationEventRegistration implements OnModuleInit {
       [TENANT_CONTEXT, AUTOMATION_RULE_MODEL, AUTOMATION_RULE_ORDER_MODEL, AUTOMATION_RULE_TOMBSTONE_MODEL, AUTOMATION_RULE_RUN_MODEL, AUTOMATION_TICKET_TALLY_MODEL, AUTOMATION_TIME_RULE_APPLICATION_MODEL, AUTOMATION_EXAMPLE_SEED_MODEL, AUTOMATION_NOTICE_RULE_SEED_MODEL],
     ),
   ],
-  exports: [AUTOMATION_PENDING_RULES, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_TALLY, AUTOMATION_TICKET_LIMIT_READER, AUTOMATION_TIME_RULE_APPLICATIONS, AUTOMATION_EXAMPLE_SEEDS, AUTOMATION_NOTICE_RULE_SEEDS, AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, PRECREATED_NOTICE_RULE_DIRECTORY, TOPIC_AUTOMATION_RULE_REFERENCES, ALIAS_AUTOMATION_RULE_REFERENCES],
+  exports: [AUTOMATION_PENDING_RULES, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_TALLY, AUTOMATION_TICKET_LIMIT_READER, AUTOMATION_TIME_RULE_APPLICATIONS, AUTOMATION_EXAMPLE_SEEDS, AUTOMATION_NOTICE_RULE_SEEDS, AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, PRECREATED_NOTICE_RULE_DIRECTORY, TOPIC_AUTOMATION_RULE_REFERENCES, ALIAS_AUTOMATION_RULE_REFERENCES, CUSTOM_FIELD_UNIFICATION_AUTOMATIONS],
 })
 export class AutomationRuleStoreModule {}

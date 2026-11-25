@@ -3,6 +3,7 @@ import { computed, useId } from 'vue';
 import type { CustomField, CustomFieldCatalog } from '@tasuke/sdk';
 import { contextFields } from '../../utils/custom-fields';
 import { contextExamples } from '../../utils/form-context';
+import { isUnifyingField } from '../../utils/organization-field-unification';
 import { isAdopted } from '../../utils/organization-fields';
 import UiButton from '../ui/UiButton.vue';
 import OrganizationFieldBadge from './OrganizationFieldBadge.vue';
@@ -67,18 +68,24 @@ const hasExamples = computed(() => Object.keys(examples.value).length > 0);
             data-part="context-trust"
           >{{ t(`config.formFields.trusts.${field.trust ?? 'PAGE'}.name`) }}</span>
           <span class="context__sentence">{{ t(`config.formFields.trusts.${field.trust ?? 'PAGE'}.sentence`) }}</span>
+          <span
+            v-if="isUnifyingField(field)"
+            class="context__sentence"
+            data-part="unifying"
+          >{{ t('config.formFields.unifying') }}</span>
         </div>
         <div class="cfg-actions">
           <UiButton
             variant="quiet"
             data-part="edit"
             :aria-label="t('config.formFields.context.editOf', { name: field.label })"
+            :disabled="isUnifyingField(field)"
             @click="emit('edit', field)"
           >
             {{ t('config.formFields.edit') }}
           </UiButton>
           <UiButton
-            v-if="canPromote && !isAdopted(field)"
+            v-if="canPromote && !isAdopted(field) && !isUnifyingField(field)"
             variant="quiet"
             data-part="promote"
             :aria-label="t('config.formFields.organization.promoteOf', { name: field.label })"
@@ -87,6 +94,7 @@ const hasExamples = computed(() => Object.keys(examples.value).length > 0);
             {{ t('config.formFields.organization.promote') }}
           </UiButton>
           <UiButton
+            v-if="!isUnifyingField(field)"
             variant="quiet"
             :data-part="isAdopted(field) ? 'stop-using' : 'archive'"
             :aria-label="isAdopted(field) ? t('config.formFields.organization.stopUsingOf', { name: field.label }) : t('config.formFields.context.archiveOf', { name: field.label })"

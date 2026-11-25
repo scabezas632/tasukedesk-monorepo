@@ -63,6 +63,19 @@ export function productReaderContract(make: () => Promise<ProductReaderWorld>): 
       expect(await idsOf({ productIds: [], limit: 10 })).toEqual([]);
     });
 
+    // ADR-0120 §12: the organization's view of who adopted a field names every adopter, inactive ones included, in one read sized to the set it asks for.
+    it('lists an inactive product like any other, and as many products as the limit allows, with no page size of its own', async () => {
+      const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      const ids: string[] = [];
+      for (let i = 0; i < 60; i += 1) ids.push(await seed(`P${i}`, `P${letters[Math.floor(i / 26)]}${letters[i % 26]}`));
+      const inactive = (await world.repository.findById(ids[0] as string)).unwrap();
+      inactive.deactivate(ctx);
+      expectOk(await world.repository.save(inactive));
+      const rows = await world.reader.page({ productIds: ids, limit: ids.length });
+      expect(rows.map((row) => row.id)).toEqual([...ids].reverse());
+      expect(rows.at(-1)?.active).toBe(false);
+    });
+
     it('says what a product is, and how it verifies its customers without the URL of its keys', async () => {
       const plain = await seed('Plain', 'PLN');
       const configured = await seed('Billing', 'BIL', { issuer: 'https://login.billing.example', jwksUri: `https://keys.billing.example/.well-known/jwks.json?${SECRET_QUERY}`, algorithms: ['ES256', 'RS256'] });
