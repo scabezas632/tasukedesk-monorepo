@@ -172,6 +172,17 @@ describe('custom field unification requests (ADR-0120 §5 «Unificar», §6)', (
       expect(view.candidates.find((c) => c.productId === ids.product)).toEqual({ productId: ids.product, name: 'iBuilder', localFieldId: ids.local, tickets: 3, eligible: true });
     });
 
+    it('answers a 404 for a unification id that is not an id, without asking the store', async () => {
+      let asked = 0;
+      const findById = unifications.findById.bind(unifications);
+      unifications.findById = (id) => {
+        asked += 1;
+        return findById(id);
+      };
+      for (const id of ['not-an-id', '../x', '00000000-0000-7000-8000-0000000000e']) expectErr(await read.execute({ actor: admin, fieldId: ids.org, unificationId: id }), CustomFieldUnificationNotFoundError);
+      expect(asked).toBe(0);
+    });
+
     it('reads one unification of the field, a 404 for one of another field, and refuses anybody but the tenant admin', async () => {
       const started = expectOk(await request.execute({ actor: admin, fieldId: ids.org, productId: ids.product, localFieldId: ids.local }));
       expect(expectOk(await read.execute({ actor: admin, fieldId: ids.org, unificationId: started.id.toUpperCase() })).id).toBe(started.id);

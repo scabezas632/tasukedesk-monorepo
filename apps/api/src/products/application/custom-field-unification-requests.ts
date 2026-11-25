@@ -187,7 +187,10 @@ export class GetCustomFieldUnification {
   async execute(command: { readonly actor: ActorRef; readonly fieldId: string; readonly unificationId: string }): Promise<Result<CustomFieldUnificationView, ProductAdministrationNotAllowedError | CustomFieldUnificationNotFoundError>> {
     const allowed = this.deps.policy.check(command.actor);
     if (allowed.isErr()) return allowed;
-    const found = await this.deps.unifications.findById(command.unificationId);
+    // Both ids are the caller's text, canonicalized like every path id: any letter case finds the row, and a value that is not an id is a 404 that never reaches the store.
+    const unificationId = canonicalUuid(command.unificationId);
+    if (unificationId === undefined) return Err(new CustomFieldUnificationNotFoundError());
+    const found = await this.deps.unifications.findById(unificationId);
     if (found.isNone() || found.unwrap().organizationFieldId !== canonicalUuid(command.fieldId)) return Err(new CustomFieldUnificationNotFoundError());
     return Ok(viewOf(found.unwrap()));
   }

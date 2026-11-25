@@ -86,6 +86,38 @@ describe('organization custom field unification through the app: /v1/organizatio
     expect(JSON.stringify(audit)).not.toMatch(/Oro|Gratis|Plan local/);
   });
 
+  it('answers repeated and concurrent requests while it runs with the same unification and one task, and keeps the organization field read only', async () => {
+    const org = customFieldCreatedSchema.parse((await w.as(w.http.post(base), world.owner).send({ key: 'plan', label: 'Plan', type: 'SELECT', options: OPTIONS }).expect(201)).body).id;
+    const localA = await ownPlan(w.productA);
+    await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY, customFields: { plan: 'free' } }).expect(201);
+    const ask = () => w.as(w.http.post(`${base}/${org}/unifications`), world.owner).send({ productId: w.productA, localFieldId: localA });
+    const concurrent = await Promise.all([ask(), ask()]);
+    const repeated = await ask();
+    const answers = [...concurrent, repeated].map((r) => customFieldUnificationSchema.parse(r.body));
+    expect([...concurrent, repeated].map((r) => r.status)).toEqual([201, 201, 201]);
+    expect(new Set(answers.map((a) => a.id)).size).toBe(1);
+    expect(answers.map((a) => a.status)).toEqual(['RUNNING', 'RUNNING', 'RUNNING']);
+    const id = answers[0]?.id as string;
+    expect(await w.connection.collection('custom_field_unifications').countDocuments({ status: 'RUNNING' })).toBe(1);
+    expect(await w.connection.collection('scheduled_tasks').countDocuments({ type: 'products.unify-custom-field', dedupeKey: `unify-custom-field:${id}` })).toBe(1);
+    const listed = customFieldUnificationsSchema.parse((await w.as(w.http.get(`${base}/${org}/unifications`), world.owner).expect(200)).body);
+    expect(listed.unifications.map((u) => u.id)).toEqual([id]);
+    expect(w.problem(await w.as(w.http.put(`${base}/${org}`), world.owner).send({ label: 'Otro', help: null, options: OPTIONS }).expect(409))).toMatchObject({ code: 'CUSTOM_FIELD_UNIFYING' });
+  });
+
+  it('reads a unification only under the field it goes into, and answers 404 for an id that is not one', async () => {
+    const org = customFieldCreatedSchema.parse((await w.as(w.http.post(base), world.owner).send({ key: 'plan', label: 'Plan', type: 'SELECT', options: OPTIONS }).expect(201)).body).id;
+    const another = customFieldCreatedSchema.parse((await w.as(w.http.post(base), world.owner).send({ key: 'seats', label: 'Puestos', type: 'NUMBER' }).expect(201)).body).id;
+    const localA = await ownPlan(w.productA);
+    const started = customFieldUnificationSchema.parse((await w.as(w.http.post(`${base}/${org}/unifications`), world.owner).send({ productId: w.productA, localFieldId: localA }).expect(201)).body);
+    expect(customFieldUnificationSchema.parse((await w.as(w.http.get(`${base}/${org}/unifications/${started.id.toUpperCase()}`), world.owner).expect(200)).body).id).toBe(started.id);
+    for (const path of [`${base}/${another}/unifications/${started.id}`, `${base}/${org}/unifications/not-an-id`, `${base}/${org}/unifications/${started.id.slice(0, -1)}`]) {
+      const problem = w.problem(await w.as(w.http.get(path), world.owner).expect(404));
+      expect(problem).toMatchObject({ code: 'CUSTOM_FIELD_UNIFICATION_NOT_FOUND' });
+      expect(problem.detail).not.toContain('not-an-id'); // the id is never repeated in the answer's text (the instance is the request's path)
+    }
+  });
+
   it('refuses a pair that does not meet the requirements, naming why, and a product field that is not of the product', async () => {
     const org = customFieldCreatedSchema.parse((await w.as(w.http.post(base), world.owner).send({ key: 'plan', label: 'Plan', type: 'TEXT' }).expect(201)).body).id;
     const localA = await ownPlan(w.productA);
