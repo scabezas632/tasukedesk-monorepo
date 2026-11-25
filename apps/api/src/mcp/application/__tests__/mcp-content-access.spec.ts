@@ -68,4 +68,30 @@ describe('which kinds of ticket content an MCP client may receive for a product'
     expect(await new McpContentAccess(new FakeClientPermissions({}), products).kindsFor('claude', PRODUCT)).toEqual([]);
     expect(products.asked).toEqual([]);
   });
+
+  describe('for the list of tools (ADR-0104 §5, «Visibilidad en tools/list»)', () => {
+    const THIRD = '00000000-0000-7000-8000-0000000000b3';
+
+    it('is each kind the client may receive that at least one of the products turned on: the same kind needs both keys', async () => {
+      const some = access(
+        { claude: { ...NO_MCP_CONTENT, conversation: true, internalNotes: true } },
+        { [PRODUCT]: { ...NO_MCP_CONTENT, internalNotes: true }, [OTHER]: { ...NO_MCP_CONTENT, escalationDialogue: true } },
+      );
+
+      expect(await some.kindsInAnyOf('claude', [OTHER, PRODUCT])).toEqual(['internalNotes']);
+      expect(await some.kindsInAnyOf('claude', [OTHER])).toEqual([]); // the product turned on a kind the client may not receive
+      expect(await some.kindsInAnyOf('slackbot', [PRODUCT, OTHER])).toEqual([]);
+      expect(await some.kindsInAnyOf('claude', [])).toEqual([]);
+    });
+
+    it('asks each product once, and none while the client has no permission or once every kind it may receive was found', async () => {
+      const products = new FakeProductSwitches({ [PRODUCT]: { ...NO_MCP_CONTENT, conversation: true }, [OTHER]: { ...NO_MCP_CONTENT, conversation: true } });
+      const one = new McpContentAccess(new FakeClientPermissions({ claude: { ...NO_MCP_CONTENT, conversation: true } }), products);
+
+      expect(await one.kindsInAnyOf('claude', [PRODUCT, PRODUCT, OTHER, THIRD])).toEqual(['conversation']);
+      expect(products.asked).toEqual([PRODUCT]);
+      expect(await new McpContentAccess(new FakeClientPermissions({}), products).kindsInAnyOf('claude', [OTHER])).toEqual([]);
+      expect(products.asked).toEqual([PRODUCT]);
+    });
+  });
 });

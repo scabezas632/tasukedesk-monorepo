@@ -11,6 +11,11 @@ export interface McpCallContext {
   readonly client: McpClientId;
   /** The panel's address of the organization, for the links of an answer; absent when the gate does not know it (the links are then `null`). */
   readonly panelUrl?: string | undefined;
+  /**
+   * The OAuth scopes of the access token (ADR-0103 §3), as the OAuth gate verified them. Absent for a gate without scopes (Slackbot, ADR-0077 §5), where only the
+   * client's permissions and the product's switches decide what content leaves (ADR-0104 §5).
+   */
+  readonly scopes?: readonly string[] | undefined;
 }
 
 /**
@@ -38,5 +43,12 @@ export interface McpTool {
   readonly input: z.ZodType;
   /** The allowlist of the answer: a key it does not declare never leaves (`z.object` strips it). */
   readonly output: z.ZodType;
+  /**
+   * The OAuth scopes the tool needs ANY of besides `mcp:tickets` (ADR-0104 §5): a token without one is refused by the OAuth gate with `403 insufficient_scope`
+   * naming them all (ADR-0103 §3). Absent: `mcp:tickets` is enough.
+   */
+  readonly scopes?: readonly string[];
+  /** Whether `tools/list` shows the tool to this caller (ADR-0104 §5, «Visibilidad en tools/list»); absent: always. Never an authorization: the call checks again. */
+  listedFor?(ctx: McpCallContext): Promise<boolean>;
   call(args: unknown, ctx: McpCallContext): Promise<McpToolOutcome>;
 }

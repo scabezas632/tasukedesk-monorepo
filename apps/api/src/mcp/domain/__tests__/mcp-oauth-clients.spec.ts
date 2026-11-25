@@ -1,5 +1,6 @@
+import { MCP_OAUTH_SCOPES } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
-import { CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID, mcpOAuthClientOf, redirectAllowed, scopesWithin } from '../mcp-oauth-clients.js';
+import { CLAUDE_CODE_CLIENT_ID, CLAUDE_WEB_CLIENT_ID, MCP_SCOPES, mcpOAuthClientOf, redirectAllowed, scopesWithin } from '../mcp-oauth-clients.js';
 
 describe('the closed list of MCP OAuth clients (ADR-0103 §5)', () => {
   it('knows Claude web/Desktop and Claude Code, both under the claude entry of mcpClients', () => {
@@ -61,9 +62,17 @@ describe('the closed list of MCP OAuth clients (ADR-0103 §5)', () => {
     ['', ['mcp:tickets']],
     ['mcp:tickets', ['mcp:tickets']],
     ['mcp:tickets mcp:tickets', ['mcp:tickets']],
-    ['mcp:conversation', undefined],
+    ['mcp:tickets mcp:conversation', ['mcp:tickets', 'mcp:conversation']],
+    ['mcp:internal-notes mcp:tickets', ['mcp:tickets', 'mcp:internal-notes']],
+    // A step-up that asks only for a content scope (ADR-0104 §5) keeps the facts every tool needs: a grant never loses `mcp:tickets`.
+    ['mcp:conversation mcp:internal-notes', ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes']],
+    ['mcp:escalation-dialogue', undefined],
     ['mcp:tickets openid', undefined],
-  ])('scope %s is granted as %j (only mcp:tickets exists; mcp:conversation is ADR-0104)', (scope, expected) => {
+  ])('scope %s is granted as %j (the facts, and the content scopes of ADR-0104 built so far)', (scope, expected) => {
     expect(scopesWithin(scope)).toEqual(expected);
+  });
+
+  it('offers exactly the scopes the contracts list, in their order', () => {
+    expect(MCP_SCOPES).toEqual(MCP_OAUTH_SCOPES);
   });
 });

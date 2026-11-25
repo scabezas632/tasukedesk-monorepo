@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
   configureMcpClientsRequestSchema,
+  getTicketConversationToolArgumentsSchema,
+  getTicketConversationToolResultSchema,
   getTicketToolArgumentsSchema,
   getTicketToolResultSchema,
   listMyEscalationsToolArgumentsSchema,
   listMyEscalationsToolResultSchema,
+  MCP_ATTACHMENT_NAME_LENGTH,
+  MCP_ATTACHMENT_NAMES,
   MCP_CLIENT_IDS,
+  MCP_CONVERSATION_MESSAGES,
+  MCP_MESSAGE_TEXT_LENGTH,
+  MCP_OAUTH_SCOPES,
+  MCP_TEXT_CONTINUES_MARK,
   MCP_TOOL_ROWS,
   mcpClientsSchema,
   searchTicketsToolArgumentsSchema,
@@ -165,5 +173,44 @@ describe('the get_ticket tool result (ADR-0077 §3, ADR-0104 §3)', () => {
   it('answers at most the rows of the ADR, and only whether there may be more, never a count', () => {
     expect(getTicketToolResultSchema.safeParse({ ...ticket, related: Array.from({ length: MCP_TOOL_ROWS + 1 }, () => related), moreRelated: false }).success).toBe(false);
     expect(getTicketToolResultSchema.safeParse({ ...ticket, related: [], moreRelated: 2 }).success).toBe(false);
+  });
+});
+
+describe('the get_ticket_conversation tool (ADR-0104 §5)', () => {
+  it('takes the exact number of a ticket, and nothing else', () => {
+    expect(getTicketConversationToolArgumentsSchema.parse({ number: 'IBU-1042' })).toEqual({ number: 'IBU-1042' });
+    for (const args of [{ number: 'ibu-1042' }, {}, { number: 'IBU-1042', visibility: 'INTERNAL' }, { number: 'IBU-1042', limit: 50 }]) {
+      expect(getTicketConversationToolArgumentsSchema.safeParse(args).success).toBe(false);
+    }
+  });
+
+  it('keeps the caps of the ADR: 20 messages, 2,000 characters of text, 5 file names of 100 characters each', () => {
+    expect([MCP_CONVERSATION_MESSAGES, MCP_MESSAGE_TEXT_LENGTH, MCP_ATTACHMENT_NAMES, MCP_ATTACHMENT_NAME_LENGTH]).toEqual([20, 2000, 5, 100]);
+  });
+
+  const message = { visibility: 'PUBLIC', author: 'CONTACT', at: '2026-11-25T10:00:00.000Z', text: 'Hello', truncated: false, attachments: ['invoice.pdf'], moreAttachments: 0 };
+  const result = { number: 'IBU-1', messages: [message], earlierMessages: 0, url: null };
+
+  it('answers each message with its visibility, author kind, instant, text and file names; anything else is stripped', () => {
+    const parsed = getTicketConversationToolResultSchema.parse({ ...result, messages: [{ ...message, authorName: 'Jane', email: 'jane@example.com', body: '<p>x</p>' }], subject: 'secret' });
+    expect(parsed).toEqual(result);
+  });
+
+  it.each([
+    ['an author kind outside the code vocabulary', { author: 'CUSTOMER' }],
+    ['a visibility that does not exist', { visibility: 'EXTERNAL' }],
+    ['a text longer than the cap plus its continuation mark', { text: 'x'.repeat(MCP_MESSAGE_TEXT_LENGTH + MCP_TEXT_CONTINUES_MARK.length + 2) }],
+    ['more file names than the cap', { attachments: Array.from({ length: MCP_ATTACHMENT_NAMES + 1 }, () => 'a.pdf') }],
+    ['a file name longer than the cap', { attachments: ['x'.repeat(MCP_ATTACHMENT_NAME_LENGTH + 1)] }],
+  ])('refuses %s', (_, change) => {
+    expect(getTicketConversationToolResultSchema.safeParse({ ...result, messages: [{ ...message, ...change }] }).success).toBe(false);
+  });
+
+  it('answers at most the messages of the ADR', () => {
+    expect(getTicketConversationToolResultSchema.safeParse({ ...result, messages: Array.from({ length: MCP_CONVERSATION_MESSAGES + 1 }, () => message) }).success).toBe(false);
+  });
+
+  it('offers the two OAuth scopes of the conversation beside the facts (ADR-0104 §2)', () => {
+    expect(MCP_OAUTH_SCOPES).toEqual(['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes']);
   });
 });

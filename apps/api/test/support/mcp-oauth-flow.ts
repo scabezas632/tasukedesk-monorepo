@@ -21,6 +21,7 @@ const ROOT = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-
 export interface McpOAuthTokens {
   readonly access_token: string;
   readonly refresh_token: string;
+  readonly scope: string;
 }
 
 /** The organization of an MCP OAuth e2e test after `reset`: a tenant admin's panel headers, Ada (linked at the OIDC provider) and `claude` enabled. */
@@ -69,8 +70,8 @@ export class McpOAuthFlow {
     return { admin, adaId, adaPanel: { Authorization: `Bearer ${(await tokens.issue(adaId, TEST_TENANT_ID)).accessToken}` }, providerId };
   }
 
-  /** Ada authorizes Claude (web) and Claude trades the code: the tokens of a new grant. */
-  async tokens(): Promise<McpOAuthTokens> {
+  /** Ada authorizes Claude (web) for these scopes and Claude trades the code: the tokens of a new grant. */
+  async tokens(scope = 'mcp:tickets'): Promise<McpOAuthTokens> {
     const query = {
       response_type: 'code',
       client_id: CLAUDE_WEB_CLIENT_ID,
@@ -78,7 +79,7 @@ export class McpOAuthFlow {
       code_challenge: createHash('sha256').update(this.verifier).digest('base64url'),
       code_challenge_method: 'S256',
       resource: `${this.origin}/v1/mcp`,
-      scope: 'mcp:tickets',
+      scope,
       state: 'claude-state',
     };
     const started = await this.http.get('/v1/oauth/authorize').query(query).expect(302);

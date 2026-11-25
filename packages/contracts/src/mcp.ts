@@ -173,3 +173,45 @@ export type SearchTicketsToolResult = z.infer<typeof searchTicketsToolResultSche
 /** ADR-0077 §2–§3: what `list_my_escalations` answers: at most `MCP_TOOL_ROWS` escalations as facts and the link «ver todo en el panel». */
 export const listMyEscalationsToolResultSchema = z.object({ escalations: z.array(escalationFactsSchema).max(MCP_TOOL_ROWS), url: z.string().nullable() });
 export type ListMyEscalationsToolResult = z.infer<typeof listMyEscalationsToolResultSchema>;
+
+/** ADR-0104 §5: `get_ticket_conversation` answers at most the 20 most recent messages of the kinds that pass its checks. */
+export const MCP_CONVERSATION_MESSAGES = 20;
+/** ADR-0104 §5: the most characters of a message's text (after the protections of §4), then the continuation mark. */
+export const MCP_MESSAGE_TEXT_LENGTH = 2000;
+/** ADR-0104 §4: at most 5 file names per message, each at most 100 characters, and how many more there are. */
+export const MCP_ATTACHMENT_NAMES = 5;
+export const MCP_ATTACHMENT_NAME_LENGTH = 100;
+/** ADR-0104 §5, «(continúa en Tasuke Desk)»: what follows a text that was cut, in the language of the tools' answers (English, like the e-mail mark). */
+export const MCP_TEXT_CONTINUES_MARK = '(continues in Tasuke Desk)';
+
+/** ADR-0104 §5: the arguments of `get_ticket_conversation`, a closed schema: the exact number of the ticket, nothing else (no kind, page or size). */
+export const getTicketConversationToolArgumentsSchema = z.strictObject({
+  number: ticketNumberSchema.meta({ description: 'The exact ticket number, for example IBU-1042' }),
+});
+export type GetTicketConversationToolArguments = z.infer<typeof getTicketConversationToolArgumentsSchema>;
+
+/**
+ * ADR-0104 §5: one message of the timeline, as an allowlist. The author is a kind of the code's vocabulary (`IMPORTED` without the name it had at the other help
+ * desk; `AUTOMATION` only on internal notes), never a name or an address. The text is plain, already cut and redacted (§4): PERSONAL DATA for the assistant only.
+ */
+const conversationMessageSchema = z.object({
+  visibility: z.enum(['PUBLIC', 'INTERNAL']),
+  author: z.enum(['CONTACT', 'AGENT', 'AUTOMATION', 'IMPORTED']),
+  at: z.iso.datetime(),
+  text: z.string().max(MCP_MESSAGE_TEXT_LENGTH + 1 + MCP_TEXT_CONTINUES_MARK.length),
+  truncated: z.boolean(),
+  attachments: z.array(z.string().max(MCP_ATTACHMENT_NAME_LENGTH)).max(MCP_ATTACHMENT_NAMES),
+  moreAttachments: z.number().int().min(0),
+});
+
+/**
+ * ADR-0104 §5: what `get_ticket_conversation` answers: at most `MCP_CONVERSATION_MESSAGES` messages in chronological order, how many earlier messages of the kinds
+ * included are left out (never whether a kind that did not pass has any) and the link to the ticket in the panel (`null` without the panel's address).
+ */
+export const getTicketConversationToolResultSchema = z.object({
+  number: z.string(),
+  messages: z.array(conversationMessageSchema).max(MCP_CONVERSATION_MESSAGES),
+  earlierMessages: z.number().int().min(0),
+  url: z.string().nullable(),
+});
+export type GetTicketConversationToolResult = z.infer<typeof getTicketConversationToolResultSchema>;

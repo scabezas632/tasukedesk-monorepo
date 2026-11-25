@@ -33,6 +33,8 @@ export interface McpOAuthGateDeps {
   readonly providerUsable: (slug: string) => Promise<boolean>;
   /** The ACTIVE agent, with roles and teams from Tasuke (golden rule 9); `undefined` for a deactivated or unknown one. */
   readonly actorOf: (tenantId: TenantId, agentId: string) => Promise<AgentActorRef | undefined>;
+  /** ADR-0104 §5: the content scopes the call in a body needs ANY of (`McpToolServer.scopesRequiredBy`); none for anything but a content tool. */
+  readonly scopesRequiredBy: (text: string) => readonly string[];
   /** Per agent (ADR-0103 §8). */
   readonly limiter: RateLimiter;
   readonly clock: Clock;
@@ -55,7 +57,10 @@ export type McpOAuthRefusal = {
   readonly headers: Readonly<Record<string, string>>;
 };
 
-export type McpOAuthAuthentication = McpOAuthRefusal | { readonly kind: 'unknown-host' } | { readonly kind: 'authenticated'; readonly ctx: McpCallContext; readonly agentId: string };
+export type McpOAuthAuthentication =
+  | McpOAuthRefusal
+  | { readonly kind: 'unknown-host' }
+  | { readonly kind: 'authenticated'; readonly ctx: McpCallContext; readonly agentId: string; readonly metadata: string; readonly who: LogFields };
 
 export type McpOAuthDecision = McpOAuthRefusal | { readonly kind: 'unknown-host' } | { readonly kind: 'admitted'; readonly text: string; readonly ctx: McpCallContext };
 
@@ -76,6 +81,9 @@ const refused = (status: number, code: number, message: string, headers: Readonl
  * 4. **Scope:** `mcp:tickets`, else 403 `insufficient_scope` naming it (§3).
  * 5. **Rate:** per agent (429 with when to come back).
  * 6. **Size:** a body over the limit is refused before anything parses it (413).
+ * 7. **Content scope** (ADR-0104 §5): a call of a content tool (`get_ticket_conversation`) needs ANY of its scopes besides `mcp:tickets`, else 403
+ *    `insufficient_scope` naming them all, so the client asks for them in a new consent (ADR-0103 §3: turning content on never widens an existing grant). The
+ *    scopes ride on to the tools in `McpCallContext`, which keep only the kinds a scope of the token names.
  * Logs carry the code, the reason and ids, plus the client id once a grant vouched for it (§10); never the token.
  */
 export class McpOAuthGate {
@@ -88,7 +96,11 @@ export class McpOAuthGate {
       this.refusal('BODY_TOO_LARGE', { tenantId: authenticated.ctx.actor.tenantId, actorId: authenticated.agentId });
       return refused(413, McpOAuthRpcError.INVALID_REQUEST, 'Request too large');
     }
-    return { kind: 'admitted', text: request.rawBody.toString('utf8'), ctx: authenticated.ctx };
+    const text = request.rawBody.toString('utf8');
+    const required = this.deps.scopesRequiredBy(text);
+    const scopes = authenticated.ctx.scopes ?? [];
+    if (required.length > 0 && !required.some((scope) => scopes.includes(scope))) return this.insufficientScope(required, authenticated.metadata, authenticated.who);
+    return { kind: 'admitted', text, ctx: authenticated.ctx };
   }
 
   /** Steps 1 to 5, for every method: GET and DELETE carry no body and answer 405 once authenticated. */
@@ -124,19 +136,22 @@ export class McpOAuthGate {
     const actor = await this.deps.actorOf(tenantId, grant.agentId);
     if (actor === undefined) return unauthorized('AGENT_UNAVAILABLE', who);
 
-    const scopes = typeof claims['scope'] === 'string' ? claims['scope'].split(' ') : [];
-    if (!scopes.includes(MCP_TICKETS_SCOPE)) {
-      this.refusal('INSUFFICIENT_SCOPE', who);
-      return refused(403, McpOAuthRpcError.FORBIDDEN, 'Insufficient scope', {
-        'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${MCP_TICKETS_SCOPE}", resource_metadata="${metadata}"`,
-      });
-    }
+    const scopes = typeof claims['scope'] === 'string' ? claims['scope'].split(' ').filter((scope) => scope !== '') : [];
+    if (!scopes.includes(MCP_TICKETS_SCOPE)) return this.insufficientScope([MCP_TICKETS_SCOPE], metadata, who);
     const rate = await this.deps.limiter.consume(`mcp-oauth:${tenantId}:${actor.agentId}`);
     if (!rate.allowed) {
       this.refusal('RATE_LIMITED', who);
       return refused(429, McpOAuthRpcError.TOO_MANY_REQUESTS, 'Too many requests', { 'Retry-After': String(rate.retryAfterSeconds) });
     }
-    return { kind: 'authenticated', ctx: { actor, client: grant.mcpClient, panelUrl: organization.origin }, agentId: actor.agentId };
+    return { kind: 'authenticated', ctx: { actor, client: grant.mcpClient, panelUrl: organization.origin, scopes }, agentId: actor.agentId, metadata, who };
+  }
+
+  /** ADR-0103 §3: 403 `insufficient_scope` naming the scopes the call needs (RFC 6750 §3.1), with where the metadata is. */
+  private insufficientScope(needed: readonly string[], metadata: string, who: LogFields): McpOAuthRefusal {
+    this.refusal('INSUFFICIENT_SCOPE', who);
+    return refused(403, McpOAuthRpcError.FORBIDDEN, 'Insufficient scope', {
+      'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${needed.join(' ')}", resource_metadata="${metadata}"`,
+    });
   }
 
   private refusal(code: string, fields: LogFields): void {

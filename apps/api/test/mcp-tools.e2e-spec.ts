@@ -1,4 +1,9 @@
-import { getTicketToolResultSchema, listMyEscalationsToolResultSchema, searchTicketsToolResultSchema } from '@tasuke/contracts';
+import { getTicketConversationToolResultSchema, getTicketToolResultSchema, listMyEscalationsToolResultSchema, searchTicketsToolResultSchema } from '@tasuke/contracts';
+import { ConfigureMcpClients } from '../src/installation/application/mcp-clients.js';
+import { GET_TICKET_CONVERSATION_UNAVAILABLE_TEXT } from '../src/mcp/infrastructure/tools/get-ticket-conversation.tool.js';
+import { ConfigureProductMcpContent } from '../src/products/application/product-mcp-content.js';
+import { NO_MCP_CONTENT } from '../src/shared/kernel/mcp-content.js';
+import type { McpContentFlags } from '../src/shared/kernel/mcp-content.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { McpToolServer } from '../src/mcp/infrastructure/protocol/mcp-server.js';
 import { GET_TICKET_NOT_FOUND_TEXT } from '../src/mcp/infrastructure/tools/get-ticket.tool.js';
@@ -278,6 +283,103 @@ describe('the MCP tool layer through the app', () => {
     for (const view of ['all', 'assigned', 'opened', 'teams']) {
       expect(listMyEscalationsToolResultSchema.parse((await listMyEscalations(outsider, { view })).structuredContent).escalations).toEqual([]);
     }
+  });
+});
+
+/**
+ * ADR-0104 §5 through the real wiring: `get_ticket_conversation` answers the public messages and the internal notes of a ticket in one timeline, each kind only
+ * with its two keys (the organization's permission for the client and the product's switch) and, through OAuth, its scope; every failure is one fixed text.
+ */
+describe('the get_ticket_conversation tool through the app', () => {
+  const w = ticketingWorld();
+  const logs = captureLogs();
+  const ALL_SCOPES = ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes'];
+
+  const agentOf = async (agentId: string, productId: string): Promise<ActorRef> => ({
+    type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId, role: 'AGENT' }], teamIds: await w.teamIdsOf(agentId),
+  });
+  const rpc = (actor: ActorRef, message: unknown, scopes: readonly string[] = ALL_SCOPES) =>
+    inTenant(TEST_TENANT_ID, () => w.app.get<McpToolServer>(MCP_TOOL_SERVER).handle(message, { actor, client: 'claude', panelUrl: 'https://desk.example.com', scopes }));
+  const conversation = async (actor: ActorRef, number: string, scopes?: readonly string[]) =>
+    ((await rpc(actor, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_ticket_conversation', arguments: { number } } }, scopes)) as unknown as {
+      result: { content: { text: string }[]; structuredContent?: unknown; isError: boolean };
+    }).result;
+  const listed = async (actor: ActorRef): Promise<string[]> =>
+    ((await rpc(actor, { jsonrpc: '2.0', id: 1, method: 'tools/list' })) as unknown as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name);
+
+  /** The two keys of ADR-0104 §7: the permissions of `claude` in the organization and the switches of product A, both set by the TENANT_ADMIN. */
+  const turnOn = async (client: Partial<McpContentFlags>, product: Partial<McpContentFlags>): Promise<void> => {
+    await inTenant(TEST_TENANT_ID, async () => {
+      expectOk(await w.app.get(ConfigureMcpClients).execute({ actor: admin, clients: [{ client: 'claude', ...client }] }));
+      expectOk(await w.app.get(ConfigureProductMcpContent).execute({ actor: admin, productId: w.productA, content: { ...NO_MCP_CONTENT, ...product } }));
+    });
+  };
+
+  /** A ticket of product A: the customer's message naming their own e-mail, an internal note, a reply delivered and one still in its undo window. */
+  const aConversation = async (): Promise<{ id: string; number: string }> => {
+    const opened = (await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ subject: 'Invoice', body: `${SECRET_BODY}, or write to ${SECRET_EMAIL}` }).expect(201)).body as { id: string; number: string };
+    await w.as(w.http.post(`/v1/tickets/${opened.id}/notes`), w.agent(w.ada)).send({ body: SECRET_NOTE }).expect(201);
+    await w.as(w.http.post(`/v1/tickets/${opened.id}/replies`), w.agent(w.ada)).send({ body: 'Delivered reply' }).expect(201);
+    w.clock.advance({ seconds: 10 });
+    await w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER).runDue();
+    await w.as(w.http.post(`/v1/tickets/${opened.id}/replies`), w.agent(w.ada)).send({ body: 'Reply in its undo window' }).expect(201);
+    return opened;
+  };
+
+  it('is not listed while either key is off, and is listed once the client may receive a kind its product turned on', async () => {
+    const ada = await agentOf(w.ada, w.productA);
+    expect(await listed(ada)).not.toContain('get_ticket_conversation');
+    await turnOn({ conversation: true }, { internalNotes: true }); // two keys, but of different kinds
+    expect(await listed(ada)).not.toContain('get_ticket_conversation');
+    await turnOn({ conversation: true }, { conversation: true });
+    expect(await listed(ada)).toContain('get_ticket_conversation');
+    expect(await listed(await agentOf(w.bob, w.productB))).not.toContain('get_ticket_conversation'); // none of Bob's products turned it on
+  });
+
+  it('answers the timeline with both kinds on: the customer\'s words redacted, the note, the delivered reply only, logging no text', async () => {
+    const ticket = await aConversation();
+    await turnOn({ conversation: true, internalNotes: true }, { conversation: true, internalNotes: true });
+    logs.start();
+
+    const result = await conversation(await agentOf(w.ada, w.productA), ticket.number);
+
+    expect(result.isError).toBe(false);
+    const timeline = getTicketConversationToolResultSchema.parse(result.structuredContent);
+    expect(timeline.messages.map(({ visibility, author, text }) => ({ visibility, author, text }))).toEqual([
+      { visibility: 'PUBLIC', author: 'CONTACT', text: `${SECRET_BODY}, or write to [customer's e-mail]` },
+      { visibility: 'INTERNAL', author: 'AGENT', text: SECRET_NOTE },
+      { visibility: 'PUBLIC', author: 'AGENT', text: 'Delivered reply' },
+    ]);
+    expect(timeline).toMatchObject({ number: ticket.number, earlierMessages: 0, url: `https://desk.example.com/inbox/${ticket.id}?product=${w.productA}` });
+    expect(JSON.stringify(result)).not.toMatch(/jane\.canary|undo window/u);
+    logs.expectCaptured();
+    expect(logs.lines.find((entry) => entry.includes('tool=get_ticket_conversation'))).toContain('outcome=ok');
+    for (const secret of [SECRET_EMAIL, 'Canary', 'Delivered reply', ticket.number]) expect(logs.lines.join('\n')).not.toContain(secret);
+  });
+
+  it('answers each kind on its own: the conversation without the notes, the notes without the conversation, and a token\'s scope narrows it too', async () => {
+    const ticket = await aConversation();
+    const ada = await agentOf(w.ada, w.productA);
+    const visibilities = async (scopes?: readonly string[]) => getTicketConversationToolResultSchema.parse((await conversation(ada, ticket.number, scopes)).structuredContent).messages.map((m) => m.visibility);
+
+    await turnOn({ conversation: true, internalNotes: true }, { conversation: true });
+    expect(await visibilities()).toEqual(['PUBLIC', 'PUBLIC']);
+    await turnOn({ internalNotes: true }, { conversation: true, internalNotes: true });
+    expect(await visibilities()).toEqual(['INTERNAL']);
+    await turnOn({ conversation: true, internalNotes: true }, { conversation: true, internalNotes: true });
+    expect(await visibilities(['mcp:tickets', 'mcp:internal-notes'])).toEqual(['INTERNAL']);
+  });
+
+  it('answers the same fixed text for a ticket of another product, a number nobody has, and a ticket whose kinds are off', async () => {
+    const ticket = await aConversation();
+    await turnOn({ conversation: true, internalNotes: true }, { conversation: true, internalNotes: true });
+    const refused = { content: [{ type: 'text', text: GET_TICKET_CONVERSATION_UNAVAILABLE_TEXT }], isError: true };
+
+    expect(await conversation(await agentOf(w.bob, w.productB), ticket.number)).toEqual(refused);
+    expect(await conversation(await agentOf(w.ada, w.productA), 'AAA-999999')).toEqual(refused);
+    expect(await conversation(await agentOf(w.ada, w.productA), ticket.number, ['mcp:tickets'])).toEqual(refused);
+    await turnOn({ conversation: true, internalNotes: true }, {});
+    expect(await conversation(await agentOf(w.ada, w.productA), ticket.number)).toEqual(refused);
   });
 });
 

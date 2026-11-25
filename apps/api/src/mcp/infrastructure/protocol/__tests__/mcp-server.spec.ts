@@ -91,6 +91,39 @@ describe('McpToolServer', () => {
     });
   });
 
+  describe('tools that only some callers see (ADR-0104 §5, «Visibilidad en tools/list»)', () => {
+    const gated = (listed: boolean | 'boom'): McpTool => ({
+      ...echo,
+      name: 'gated_count',
+      scopes: ['mcp:conversation', 'mcp:internal-notes'],
+      listedFor: () => (listed === 'boom' ? Promise.reject(new Error(`store said ${CANARY}`)) : Promise.resolve(listed)),
+    });
+    const names = async (listed: boolean | 'boom') => {
+      const answer = await new McpToolServer([echo, gated(listed)], { clock, logger, version: '1' }).handle(request('tools/list'), ctx);
+      return (answer as unknown as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name);
+    };
+
+    it('lists such a tool only when it says so for this caller, and the others always', async () => {
+      expect(await names(true)).toEqual(['echo_count', 'gated_count']);
+      expect(await names(false)).toEqual(['echo_count']);
+    });
+
+    it('leaves it out when it cannot say (fail closed), logging the failure by its class only', async () => {
+      expect(await names('boom')).toEqual(['echo_count']);
+      expect(logger.errors).toEqual([{ event: 'mcp_tool_listing_failed', fields: { tool: 'gated_count', client: 'slackbot', errorName: 'Error' } }]);
+    });
+
+    it('names the scopes a call of such a tool needs, and none for any other message', () => {
+      const both = new McpToolServer([echo, gated(true)], { clock, logger, version: '1' });
+      const call = (name: string) => JSON.stringify(request('tools/call', { name, arguments: {} }));
+
+      expect(both.scopesRequiredBy(call('gated_count'))).toEqual(['mcp:conversation', 'mcp:internal-notes']);
+      for (const text of [call('echo_count'), call('nothing'), JSON.stringify(request('tools/list')), 'not json', '[]', JSON.stringify({ method: 'tools/call', params: 'x' })]) {
+        expect(both.scopesRequiredBy(text)).toEqual([]);
+      }
+    });
+  });
+
   describe('tools/call', () => {
     it('answers what the tool answered, through its output allowlist, as text and as structured content', async () => {
       const answer = await server.handle(request('tools/call', { name: 'echo_count', arguments: { word: 'abcd' } }), ctx);

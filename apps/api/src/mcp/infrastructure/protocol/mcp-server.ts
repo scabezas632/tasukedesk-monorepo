@@ -69,21 +69,38 @@ const errorNameOf = (error: unknown): string => (error instanceof ToolFault ? er
  */
 export class McpToolServer {
   private readonly tools: ReadonlyMap<string, McpTool>;
-  private readonly listed: readonly Record<string, unknown>[];
+  private readonly listed: readonly { readonly tool: McpTool; readonly entry: Record<string, unknown> }[];
 
   constructor(
     tools: readonly McpTool[],
     private readonly deps: McpToolServerDeps,
   ) {
     this.tools = new Map(tools.map((tool) => [tool.name, tool]));
-    this.listed = tools.map((tool) => ({
+    this.listed = tools.map((tool) => ({ tool, entry: {
       name: tool.name,
       title: tool.title,
       description: tool.description,
       inputSchema: z.toJSONSchema(tool.input, { target: 'draft-2020-12', io: 'input' }),
       outputSchema: z.toJSONSchema(tool.output, { target: 'draft-2020-12', io: 'output' }),
       annotations: { title: tool.title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    }));
+    } }));
+  }
+
+  /**
+   * The OAuth scopes a message needs ANY of (ADR-0104 §5): those of the tool a `tools/call` names, when it declares some; none for anything else (a message
+   * that does not parse included: the server answers it as usual). The OAuth gate reads it to refuse with `403 insufficient_scope` before the call runs.
+   */
+  scopesRequiredBy(text: string): readonly string[] {
+    let message: unknown;
+    try {
+      message = JSON.parse(text);
+    } catch {
+      return [];
+    }
+    const parsed = messageSchema.safeParse(message);
+    if (!parsed.success || parsed.data.method !== 'tools/call') return [];
+    const params = callParamsSchema.safeParse(parsed.data.params);
+    return params.success ? (this.tools.get(params.data.name)?.scopes ?? []) : [];
   }
 
   /** A message as text, as a transport receives it: text that is not JSON is a parse error. */
@@ -109,12 +126,31 @@ export class McpToolServer {
       case 'ping':
         return success(id, {});
       case 'tools/list':
-        return success(id, { tools: this.listed });
+        return success(id, { tools: await this.listedFor(ctx) });
       case 'tools/call':
         return this.call(id, params, ctx);
       default:
         return failure(id, JsonRpcErrorCode.METHOD_NOT_FOUND);
     }
+  }
+
+  /**
+   * The tools this caller sees (ADR-0104 §5): every tool without `listedFor`, and each that says so for the caller. One that cannot say is left out (fail
+   * closed) and logged by its class only. Listing is never authorization: a call of a tool not listed is checked again by its use case.
+   */
+  private async listedFor(ctx: McpCallContext): Promise<Record<string, unknown>[]> {
+    const shown = await Promise.all(
+      this.listed.map(async ({ tool, entry }) => {
+        if (tool.listedFor === undefined) return entry;
+        try {
+          return (await tool.listedFor(ctx)) ? entry : undefined;
+        } catch (error) {
+          this.deps.logger.error('mcp_tool_listing_failed', { tool: tool.name, client: ctx.client, errorName: errorNameOf(error) });
+          return undefined;
+        }
+      }),
+    );
+    return shown.filter((entry): entry is Record<string, unknown> => entry !== undefined);
   }
 
   /** The id of a message that is not a valid request, when it has a valid one; `null` otherwise (a batch included). */

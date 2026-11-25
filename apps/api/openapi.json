@@ -8465,7 +8465,9 @@
           "scopes": {
             "items": {
               "enum": [
-                "mcp:tickets"
+                "mcp:tickets",
+                "mcp:conversation",
+                "mcp:internal-notes"
               ],
               "type": "string"
             },

@@ -19,10 +19,11 @@ import { HostMcpOrganizations } from './infrastructure/http/host-mcp-organizatio
 import { JsonRpcExceptionFilter } from './infrastructure/http/json-rpc-exception.filter.js';
 import { OAuthMcpController } from './infrastructure/http/oauth-mcp.controller.js';
 import { McpOAuthGate } from './infrastructure/oauth/mcp-oauth-gate.js';
+import type { McpToolServer } from './infrastructure/protocol/mcp-server.js';
 import { McpAuthorizationModule } from './mcp-authorization.module.js';
 import { McpModule } from './mcp.module.js';
 import { McpRateLimitsModule } from './mcp-rate-limits.module.js';
-import { MCP_ACCESS_TOKENS, MCP_GRANT_REPOSITORY, MCP_OAUTH_GATE, MCP_OAUTH_GATE_RATE_LIMITER, MCP_RATE_LIMIT_WINDOW_MODEL } from './mcp.tokens.js';
+import { MCP_ACCESS_TOKENS, MCP_GRANT_REPOSITORY, MCP_OAUTH_GATE, MCP_OAUTH_GATE_RATE_LIMITER, MCP_RATE_LIMIT_WINDOW_MODEL, MCP_TOOL_SERVER } from './mcp.tokens.js';
 
 /**
  * ADR-0103 §8: the per-agent budget of `POST /v1/mcp` (the ADR gives no number). The same as the Slackbot gate's: a question is a few requests (tools/list,
@@ -56,6 +57,7 @@ export const MCP_OAUTH_GATE_RATE_LIMIT = { name: 'mcp-oauth-gate', limit: 60, wi
         agents: AgentActors,
         limiter: RateLimiter,
         clock: Clock,
+        tools: McpToolServer,
       ): McpOAuthGate =>
         new McpOAuthGate({
           organizations,
@@ -64,11 +66,12 @@ export const MCP_OAUTH_GATE_RATE_LIMIT = { name: 'mcp-oauth-gate', limit: 60, wi
           clients: { isEnabled: (client) => clients.isEnabled(client) },
           providerUsable: async (slug) => (await providers.findBySlug(slug)).match({ Some: (provider) => provider.isUsable(), None: () => false }),
           actorOf: async (tenantId, agentId) => (await agents.actorOf(tenantId, agentId)).match({ Some: (actor): typeof actor | undefined => actor, None: () => undefined }),
+          scopesRequiredBy: (text) => tools.scopesRequiredBy(text),
           limiter,
           clock,
           logger: new NestAppLogger('McpOAuth'),
         }),
-      inject: [HostMcpOrganizations, MCP_ACCESS_TOKENS, MCP_GRANT_REPOSITORY, McpClientSwitch, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_ACTORS, MCP_OAUTH_GATE_RATE_LIMITER, CLOCK],
+      inject: [HostMcpOrganizations, MCP_ACCESS_TOKENS, MCP_GRANT_REPOSITORY, McpClientSwitch, AGENT_IDENTITY_PROVIDER_REPOSITORY, AGENT_ACTORS, MCP_OAUTH_GATE_RATE_LIMITER, CLOCK, MCP_TOOL_SERVER],
     },
   ],
 })

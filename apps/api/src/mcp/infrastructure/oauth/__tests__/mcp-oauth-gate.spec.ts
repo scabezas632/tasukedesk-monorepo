@@ -89,6 +89,8 @@ describe('McpOAuthGate (ADR-0103 §3, §4, §8): the OAuth gate of POST /v1/mcp'
       clients: { isEnabled: (client) => Promise.resolve(client === 'claude' && enabled) },
       providerUsable: () => Promise.resolve(providerUsable),
       actorOf: () => Promise.resolve(actor),
+      // The content tools of ADR-0104 §5: a call of `get_ticket_conversation` needs one of its two scopes.
+      scopesRequiredBy: (text) => (text.includes('get_ticket_conversation') ? ['mcp:conversation', 'mcp:internal-notes'] : []),
       limiter,
       clock,
       logger: {
@@ -114,7 +116,7 @@ describe('McpOAuthGate (ADR-0103 §3, §4, §8): the OAuth gate of POST /v1/mcp'
 
   it('admits a valid token, verified with the issuer and the audience of the organization, as the agent loaded from Tasuke', async () => {
     const decision = await gate().admit(request());
-    expect(decision).toEqual({ kind: 'admitted', text: body().toString('utf8'), ctx: { actor: ADA_ACTOR, client: 'claude', panelUrl: ORIGIN } });
+    expect(decision).toEqual({ kind: 'admitted', text: body().toString('utf8'), ctx: { actor: ADA_ACTOR, client: 'claude', panelUrl: ORIGIN, scopes: ['mcp:tickets'] } });
     expect(verifiedWith).toEqual([{ token: TOKEN, issuer: ORIGIN, audience: `${ORIGIN}/v1/mcp` }]);
     expect(limiter.keys).toEqual([`mcp-oauth:${TENANT}:${ADA}`]);
   });
@@ -161,6 +163,31 @@ describe('McpOAuthGate (ADR-0103 §3, §4, §8): the OAuth gate of POST /v1/mcp'
       id: null,
       error: { code: McpOAuthRpcError.FORBIDDEN, message: 'Insufficient scope' },
       headers: { 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="mcp:tickets", resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/v1/mcp"` },
+    });
+  });
+
+  describe('the content scopes of a tool (ADR-0104 §5, ADR-0103 §3)', () => {
+    const conversationCall = (): Buffer => Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'get_ticket_conversation', arguments: { number: 'IBU-1' } } }));
+
+    it('answers 403 insufficient_scope naming both scopes of the conversation when the token has neither, and logs the refusal by its code', async () => {
+      expect(await gate().admit(request({ rawBody: conversationCall() }))).toEqual({
+        kind: 'refused',
+        status: 403,
+        id: null,
+        error: { code: McpOAuthRpcError.FORBIDDEN, message: 'Insufficient scope' },
+        headers: { 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="mcp:conversation mcp:internal-notes", resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/v1/mcp"` },
+      });
+      expect(logs.at(-1)).toEqual({ message: 'mcp_oauth_refused', fields: expect.objectContaining({ code: 'INSUFFICIENT_SCOPE', actorId: ADA }) as unknown });
+    });
+
+    it.each([['mcp:tickets mcp:conversation'], ['mcp:tickets mcp:internal-notes']])('admits the call with %s, handing the scopes on to the tools', async (scope) => {
+      verified = Ok(claimsOf({ scope }));
+      const decision = await gate().admit(request({ rawBody: conversationCall() }));
+      expect(decision).toMatchObject({ kind: 'admitted', ctx: { scopes: scope.split(' ') } });
+    });
+
+    it('asks no content scope of any other message, tools/list included', async () => {
+      expect((await gate().admit(request())).kind).toBe('admitted');
     });
   });
 

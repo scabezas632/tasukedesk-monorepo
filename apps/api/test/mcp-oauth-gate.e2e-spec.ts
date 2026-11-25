@@ -66,7 +66,7 @@ describe('the OAuth gate of the MCP, POST /v1/mcp, and its Protected Resource Me
     expect(res.body).toEqual({
       resource: `${ORIGIN}/v1/mcp`,
       authorization_servers: [ORIGIN],
-      scopes_supported: ['mcp:tickets'],
+      scopes_supported: ['mcp:tickets', 'mcp:conversation', 'mcp:internal-notes'],
       bearer_methods_supported: ['header'],
       resource_name: 'Tasuke Desk',
     });
@@ -99,6 +99,19 @@ describe('the OAuth gate of the MCP, POST /v1/mcp, and its Protected Resource Me
       expect(listed.body).toMatchObject({ id: 1, result: { isError: false, structuredContent: { escalations: [] } } });
     }
     await http.post('/v1/mcp').set(bearer(token)).send(rpc('notifications/initialized', {}, null)).expect(202);
+  });
+
+  it('asks a token without a content scope for the two scopes of get_ticket_conversation with 403 insufficient_scope, and runs the call with one (ADR-0104 §5)', async () => {
+    const call = rpc('tools/call', { name: 'get_ticket_conversation', arguments: { number: 'IBU-404' } });
+    const { access_token: facts } = await flow.tokens();
+    const refused = await http.post('/v1/mcp').set(bearer(facts)).send(call).expect(403);
+    expect(refused.headers['www-authenticate']).toBe(`Bearer error="insufficient_scope", scope="mcp:conversation mcp:internal-notes", resource_metadata="${PRM}"`);
+    expect(refused.body).toEqual({ jsonrpc: '2.0', id: null, error: { code: -32003, message: 'Insufficient scope' } });
+
+    const { access_token: notes, scope } = await flow.tokens('mcp:internal-notes');
+    expect(scope).toBe('mcp:tickets mcp:internal-notes'); // the facts are always part of a grant
+    const answered = await http.post('/v1/mcp').set(bearer(notes)).send(call).expect(200);
+    expect(answered.body).toMatchObject({ id: 1, result: { isError: true } }); // Ada has no role and nothing is turned on: the fixed text
   });
 
   it('keeps the audiences apart (golden rule 10): a panel token, a bridge token or a customer token is the uniform 401', async () => {

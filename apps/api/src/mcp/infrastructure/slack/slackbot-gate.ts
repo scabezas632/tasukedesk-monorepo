@@ -132,6 +132,9 @@ export class SlackbotGate {
       this.refusal('RATE_LIMITED', { actorId: actor.agentId, tenantId });
       return { ...refused(429, idOf(parsed), SlackbotRpcError.TOO_MANY_REQUESTS, 'Too many requests'), retryAfterSeconds: rate.retryAfterSeconds };
     }
+    // ADR-0104 §5: Slackbot has no OAuth scopes (ADR-0077 §5), so the context carries none: what content leaves through it is decided by the two keys alone,
+    // the organization's permission for `slackbot` and the product's switch, after the panel's policy. That is why its warnings for the internal notes speak
+    // of `external` channels (§8): nothing narrower than those two keys stands between a note and a Slack channel Tasuke cannot see.
     return { kind: 'admitted', message: parsed, ctx: { actor, client: 'slackbot', panelUrl: this.deps.panelUrl } };
   }
 

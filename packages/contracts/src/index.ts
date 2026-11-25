@@ -23,13 +23,20 @@ export {
 export type { ConfigureMcpContentDelegationRequest, ConfigureProductMcpContentRequest, McpContentDelegation, McpContentKind, ProductMcpContent } from './mcp-content.js';
 export {
   configureMcpClientsRequestSchema,
+  getTicketConversationToolArgumentsSchema,
+  getTicketConversationToolResultSchema,
   getTicketToolArgumentsSchema,
   getTicketToolResultSchema,
   listMyEscalationsToolArgumentsSchema,
   listMyEscalationsToolResultSchema,
+  MCP_ATTACHMENT_NAME_LENGTH,
+  MCP_ATTACHMENT_NAMES,
   MCP_CLIENT_IDS,
   MCP_CLIENT_UNAVAILABLE_REASONS,
+  MCP_CONVERSATION_MESSAGES,
   MCP_ESCALATION_VIEWS,
+  MCP_MESSAGE_TEXT_LENGTH,
+  MCP_TEXT_CONTINUES_MARK,
   MCP_TOOL_ROWS,
   mcpClientIdSchema,
   mcpClientsConfiguredPayloadSchema,
@@ -40,6 +47,8 @@ export {
 } from './mcp.js';
 export type {
   ConfigureMcpClientsRequest,
+  GetTicketConversationToolArguments,
+  GetTicketConversationToolResult,
   GetTicketToolArguments,
   GetTicketToolResult,
   ListMyEscalationsToolArguments,
