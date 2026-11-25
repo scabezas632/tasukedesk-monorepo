@@ -136,8 +136,31 @@ describe('the consent once signed in', () => {
       copy.consent.scopes.conversation,
       copy.consent.scopes['internal-notes'],
     ]);
-    expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.cannotReadOther, copy.consent.cannotWrite]);
+    expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.cannotReadDialogue, copy.consent.cannotReadOther, copy.consent.cannotWrite]);
     expect(wrapper.get('[data-part="consent-content-notice"]').text()).toBe(copy.consent.contentNotice.replace('{client}', 'Claude'));
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['the conversation alone: it still cannot read the internal notes', ['mcp:tickets', 'mcp:conversation'], 'cannotReadNotes'],
+    ['the internal notes alone: it still cannot read the conversation', ['mcp:tickets', 'mcp:internal-notes'], 'cannotReadConversation'],
+  ] as const)('says what it cannot read for %s', async (_, scopes, missing) => {
+    consent = { ...awaitingConsent, scopes: [...scopes] };
+    const wrapper = await open();
+    expect(wrapper.get('[data-part="consent-cannot"]').findAll('li').map((item) => item.text())).toEqual([
+      copy.consent[missing],
+      copy.consent.cannotReadDialogue,
+      copy.consent.cannotReadOther,
+      copy.consent.cannotWrite,
+    ]);
+    wrapper.unmount();
+  });
+
+  it('names a scope it does not know with the generic line, never nothing, and treats it as content with the third-party notice', async () => {
+    consent = { ...awaitingConsent, scopes: ['mcp:tickets', 'openid'] };
+    const wrapper = await open();
+    expect(wrapper.get('[data-part="consent-can"]').findAll('li').map((item) => item.text())).toEqual([copy.consent.scopes.tickets, 'un permiso que este panel aún no describe (openid)']);
+    expect(wrapper.find('[data-part="consent-content-notice"]').exists()).toBe(true);
     wrapper.unmount();
   });
 

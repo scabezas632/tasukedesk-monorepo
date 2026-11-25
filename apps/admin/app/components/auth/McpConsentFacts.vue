@@ -21,6 +21,20 @@ const signedIn = computed(() => props.consent.status === 'AWAITING_CONSENT');
  */
 const readsContent = computed(() => props.consent.scopes.some((scope) => scope !== 'mcp:tickets'));
 /**
+ * What the AI may not read, by the scopes asked for: with the facts alone, nothing people write (one line); with a content scope, each kind of content it was
+ * not given by name, then what never leaves whatever is given. A scope the panel does not know never removes a line: it can only describe less, never more.
+ */
+const cannotRead = computed((): string[] => {
+  if (!readsContent.value) return [t('auth.mcp.consent.cannotRead')];
+  const asked = new Set<string>(props.consent.scopes);
+  const kinds: [string, string][] = [
+    ['mcp:conversation', 'auth.mcp.consent.cannotReadConversation'],
+    ['mcp:internal-notes', 'auth.mcp.consent.cannotReadNotes'],
+    ['mcp:escalation-dialogue', 'auth.mcp.consent.cannotReadDialogue'],
+  ];
+  return [...kinds.filter(([scope]) => !asked.has(scope)).map(([, key]) => t(key)), t('auth.mcp.consent.cannotReadOther')];
+});
+/**
  * A scope in words (`auth.mcp.consent.scopes.<name>`). One this panel has no words for yet is never hidden and never passed off as described: it reads as a
  * permission the panel does not know, with the name the API gives it.
  */
@@ -84,12 +98,16 @@ const scopeText = (scope: string): string => {
         class="consent-scopes__list"
         data-part="consent-cannot"
       >
-        <li class="consent-scopes__no">
+        <li
+          v-for="line in cannotRead"
+          :key="line"
+          class="consent-scopes__no"
+        >
           <UiIcon
             name="minus"
             :size="18"
           />
-          <span>{{ readsContent ? t('auth.mcp.consent.cannotReadOther') : t('auth.mcp.consent.cannotRead') }}</span>
+          <span>{{ line }}</span>
         </li>
         <li class="consent-scopes__no">
           <UiIcon
