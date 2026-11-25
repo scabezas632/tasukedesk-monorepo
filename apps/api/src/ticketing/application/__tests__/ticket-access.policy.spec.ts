@@ -184,6 +184,7 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
       expect(policy.canRead(actor, t)).toBe(true);
       expect(policy.viewerOf(actor, t).isNone()).toBe(true);
       expect(policy.workerOf(actor, t).isNone()).toBe(true);
+      expect(policy.readsOnly(actor, t)).toBe(true);
       expect({
         transition: policy.canTransition(actor, t, conditions),
         reply: policy.canReplyToCustomer(actor, t),
@@ -201,6 +202,11 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
         transition: false, reply: false, relate: false, discard: false, subject: false, suppressSurvey: false,
         priority: false, topic: false, customFields: false, tags: false, assign: false, companyLink: false,
       });
+    });
+
+    it('tells read-only access only of a VIEWER: never of a role that works, nor of somebody who does not read the ticket', () => {
+      for (const actor of [agent(ADA, 'AGENT', [TEAM]), agent(GRACE, 'AGENT', []), agent(GRACE, 'SUPERVISOR', []), agent(GRACE, 'PRODUCT_ADMIN', [])]) expect(policy.readsOnly(actor, ticket())).toBe(false);
+      expect(policy.readsOnly(agent(GRACE, 'VIEWER', [], { productId: OTHER_PRODUCT }), ticket())).toBe(false);
     });
 
     it('lists every ticket of its product, as any role there', () => {

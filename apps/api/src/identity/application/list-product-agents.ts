@@ -1,4 +1,5 @@
 import { pageBounds, pageOf } from '../../shared/application/page-query.js';
+import { hasAtLeast } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { ProductAdministrationNotAllowedError } from '../../shared/kernel/product-access.errors.js';
 import type { ProductMemberReadPolicy } from '../../shared/kernel/product-member-read.policy.js';
@@ -7,7 +8,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { InvalidListQueryError } from '../domain/identity.errors.js';
 import type { AgentAvatar } from '../domain/agent-avatar.js';
-import type { AgentReader } from './ports/agent.reader.js';
+import type { AgentReader, AgentRow } from './ports/agent.reader.js';
 
 export interface ListProductAgentsQuery {
   readonly actor: ActorRef;
@@ -25,6 +26,8 @@ export interface ProductAgentRow {
   readonly displayName: string;
   readonly active: boolean;
   readonly avatar: AgentAvatar | null;
+  /** ADR-0121 §4, §5: active and with at least `AGENT` in THIS product, so the pickers may offer them. A VIEWER is listed, never assignable. */
+  readonly assignable: boolean;
 }
 
 export interface ProductAgentPage {
@@ -40,7 +43,8 @@ export type ListProductAgentsError = ProductAdministrationNotAllowedError | Inva
  * panel can put a name on the ids of the tickets, the teams and the messages. The administrators' view of an agent (`GET /v1/agents`) is untouched. The caller must hold a
  * role in THIS product (`ProductMemberReadPolicy`, the rule of every read of a product's configuration, refused with the same `PRODUCT_ADMINISTRATION_NOT_ALLOWED`): the platform
  * mark alone grants nothing (ADR-0017), a role elsewhere neither, and the check comes before anything is read so a product that does not exist is no oracle for outsiders. Deactivated agents are listed, marked inactive: the tickets they worked still name them. The pages are keyset pages on the id. It writes
- * nothing and reads no personal data: the store hands over the whole `AgentRow` (never the e-mail) and this keeps three fields of it.
+ * nothing and reads no personal data: the store hands over the whole `AgentRow` (never the e-mail) and this keeps four fields of it, plus whether the agent is assignable
+ * in THIS product (ADR-0121 §5: every role holder is listed, VIEWER included, and only the active ones with at least AGENT are offered as assignees; never the role).
  */
 export class ListProductAgents {
   constructor(
@@ -57,6 +61,7 @@ export class ListProductAgents {
 
     const rows = await this.reader.page({ productId, limit: bounds.limit + 1, ...(bounds.after === undefined ? {} : { after: bounds.after }) });
     const page = pageOf(rows, bounds.limit);
-    return Ok({ items: page.items.map(({ id, displayName, active, avatar }) => ({ id, displayName, active, avatar })), nextCursor: page.nextCursor });
+    const assignable = (row: AgentRow): boolean => row.active && row.memberships.some((m) => m.productId === productId && hasAtLeast(m.role, 'AGENT'));
+    return Ok({ items: page.items.map((row) => ({ id: row.id, displayName: row.displayName, active: row.active, avatar: row.avatar, assignable: assignable(row) })), nextCursor: page.nextCursor });
   }
 }

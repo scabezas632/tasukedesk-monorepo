@@ -73,6 +73,11 @@ export const productAgentSchema = z
      * it keep compiling.
      */
     avatar: agentAvatarSchema.nullable().optional(),
+    /**
+     * ADR-0121 §4, §5: whether the agent may be offered as an assignee of the product's tickets: active and with at least `AGENT` in THIS product (never a VIEWER).
+     * Always answered; optional in the schema only so that clients written before it keep compiling.
+     */
+    assignable: z.boolean().optional(),
   })
   .meta({ id: 'ProductAgent' });
 export type ProductAgent = z.infer<typeof productAgentSchema>;

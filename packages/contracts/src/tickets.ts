@@ -582,6 +582,11 @@ export const agentTicketViewSchema = z
      * replying to the customer (golden rule 1), the subject, discarding and linking a company still answer 404. It goes as soon as the ticket is on somebody else.
      */
     assigneeAccess: z.literal(true).optional(),
+    /**
+     * Present (true) only for a VIEWER of the ticket's product (ADR-0121 §5), next to `productAccess` (or `escalationAccess`): they read the whole ticket and write
+     * nothing of it (every write is refused, the triage writes of `productAccess` included), so the panel shows it read-only. Never next to `assigneeAccess`.
+     */
+    readOnlyAccess: z.literal(true).optional(),
     /** ADR-0086 §4: when true, the ticket never receives a satisfaction survey while the flag is on. Agents only. */
     satisfactionSurveySuppressed: z.boolean(),
     /** ADR-0091 §2: the tags of the ticket by id, in the order they were added (the panel names them from the product's catalog). Internal marks: agents only (§6). */
