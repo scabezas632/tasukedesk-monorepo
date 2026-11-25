@@ -205,11 +205,13 @@ the tests and `docs/` in the same PR.
 - [ ] API keys are stored hashed, scoped, revocable and rejected from browser contexts.
 
 ## Authorization (ADR-0017)
-- [ ] Product roles are hierarchical (`AGENT` < `SUPERVISOR` < `PRODUCT_ADMIN`) and scoped by
+- [ ] Product roles are hierarchical (`VIEWER` < `AGENT` < `SUPERVISOR` < `PRODUCT_ADMIN`) and scoped by
       product; a role in product A grants nothing in product B.
 - [ ] `PLATFORM_ADMIN` without a product membership cannot read tickets, messages or escalations.
 - [ ] `ReplyToCustomer` requires membership of the ticket's `ownerTeamId`; no role (not even
       `PRODUCT_ADMIN` or `PLATFORM_ADMIN`) replaces it.
+- [ ] A `VIEWER` reads and never writes (ADR-0121): every write asks at least `AGENT`, and a `VIEWER` is never a team
+      member nor an assignee.
 - [ ] `AGENT` sees only tickets of their teams; `SUPERVISOR` and above see every team of the product.
 - [ ] Configuring a product (teams and team levels, workflow, statuses, SLA and level targets,
       canned responses, notification rules)

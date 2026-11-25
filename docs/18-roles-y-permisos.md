@@ -43,7 +43,8 @@ La columna **Admin. organización** describe a un administrador de la organizaci
 producto. Si además tiene un rol, suma los permisos de ese rol.
 
 La columna **Lector** describe el rol de producto de solo lectura de [ADR-0121](adr/0121-rol-lector.md), por debajo de
-Agente. El ADR está aceptado, pero todavía no está implementado: hasta entonces ningún agente tiene ese rol.
+Agente. Lo otorga y lo quita el administrador de la organización, como cualquier rol de producto. Un Lector nunca
+pertenece a un equipo ni es persona asignable.
 
 ## Tickets y respuestas
 
@@ -137,8 +138,8 @@ El Lector (ADR-0121) no usa ni administra respuestas rápidas de ningún alcance
 | Reporte de satisfacción | Según ajuste ⁵ | Según ajuste ⁵ | Según ajuste ⁵ | ✅ | ❌ |
 | Desglose del reporte por persona asignada | ❌ | ❌ | ✅ | ✅ | ❌ |
 
-⁵ Cada producto elige el rol mínimo que ve el reporte; por defecto, solo el Administrador del producto. ADR-0121 propone
-que ese ajuste admita también al Lector.
+⁵ Cada producto elige el rol mínimo que ve el reporte; por defecto, solo el Administrador del producto. El ajuste admite
+también al Lector (ADR-0121). El reporte de tiempo en estado tiene su propio rol mínimo, que no admite al Lector.
 
 Los filtros por grupo de productos y por alias no cambian quién ve un reporte: siguen su acceso.
 
