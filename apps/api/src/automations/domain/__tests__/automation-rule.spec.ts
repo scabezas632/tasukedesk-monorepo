@@ -108,6 +108,40 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
     });
   });
 
+  describe('repointCustomField (ADR-0120 §5 «Unificar»: the field of the product becomes an organization field)', () => {
+    const LOCAL = '00000000-0000-7000-8000-00000000fa01';
+    const ORG = '00000000-0000-7000-8000-00000000fb01';
+    const OTHER_FIELD = '00000000-0000-7000-8000-00000000fa02';
+    const naming = (): Partial<AutomationRuleDefinition> => ({
+      conditions: {
+        all: [{ field: 'CUSTOM_FIELD', fieldId: LOCAL, operator: 'IS', value: 'pro' }, { field: 'PRIORITY', operator: 'IS', value: 'URGENT' }],
+        any: [{ field: 'CUSTOM_FIELD', fieldId: LOCAL, operator: 'IS_NOT', value: 'basic' }, { field: 'CUSTOM_FIELD', fieldId: OTHER_FIELD, operator: 'IS', value: 3 }],
+      },
+    });
+
+    it('points every CUSTOM_FIELD condition on the field to the new one, keeping operator, value and whether it runs, recording the update', () => {
+      const rule = created(naming());
+      expect(rule.repointCustomField(LOCAL, ORG, ctx())).toBe(true);
+      expect(rule.toSnapshot()).toMatchObject({
+        enabled: true,
+        conditions: {
+          all: [{ field: 'CUSTOM_FIELD', fieldId: ORG, operator: 'IS', value: 'pro' }, { field: 'PRIORITY', operator: 'IS', value: 'URGENT' }],
+          any: [{ field: 'CUSTOM_FIELD', fieldId: ORG, operator: 'IS_NOT', value: 'basic' }, { field: 'CUSTOM_FIELD', fieldId: OTHER_FIELD, operator: 'IS', value: 3 }],
+        },
+      });
+      expect(rule.pullEvents().map((e) => [e.type, e.payload])).toEqual([[AUTOMATION_RULE_UPDATED, { ruleId: rule.id, productId: PRODUCT }]]);
+    });
+
+    it('changes nothing in a rule that does not name the field, nor a second time', () => {
+      const rule = created(naming());
+      expect(rule.repointCustomField(ORG, LOCAL, ctx())).toBe(false);
+      expect(rule.repointCustomField(LOCAL, ORG, ctx())).toBe(true);
+      rule.pullEvents();
+      expect(rule.repointCustomField(LOCAL, ORG, ctx())).toBe(false);
+      expect(rule.peekEvents()).toEqual([]);
+    });
+  });
+
   describe('forgetAliases (ADR-0116 §14: a removed alias leaves the rules that named it, which are paused)', () => {
     const ALIAS = '00000000-0000-7000-8000-0000000000a7';
     const OTHER_ALIAS = '00000000-0000-7000-8000-0000000000a8';

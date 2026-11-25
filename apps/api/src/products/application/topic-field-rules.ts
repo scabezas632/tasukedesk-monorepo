@@ -8,7 +8,7 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { CustomFieldFill } from '../domain/custom-field-catalog.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
 import type { OrganizationCustomFieldCatalogRepository } from '../domain/organization-custom-field-catalog.repository.js';
-import { CustomFieldArchivedError, CustomFieldNotFoundError, InvalidCustomFieldDataError } from '../domain/custom-field.errors.js';
+import { CustomFieldArchivedError, CustomFieldNotFoundError, CustomFieldUnifyingError, InvalidCustomFieldDataError } from '../domain/custom-field.errors.js';
 import type { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../domain/product.errors.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import { TopicNotFoundError } from '../domain/topic.errors.js';
@@ -33,7 +33,7 @@ export interface SetTopicFieldRuleCommand extends TopicFieldRuleCommand {
   readonly rule: string;
 }
 
-type Common = ProductAdministrationNotAllowedError | ProductNotFoundError | InvalidCustomFieldDataError | CustomFieldNotFoundError | TopicNotFoundError | ConcurrencyError;
+type Common = ProductAdministrationNotAllowedError | ProductNotFoundError | InvalidCustomFieldDataError | CustomFieldNotFoundError | CustomFieldUnifyingError | TopicNotFoundError | ConcurrencyError;
 export type SetTopicFieldRuleError = Common | CustomFieldArchivedError | TopicArchivedError | InvalidTopicDataError;
 export type ClearTopicFieldRuleError = Common;
 
@@ -69,6 +69,7 @@ abstract class TopicFieldRuleWrite {
         const field = loaded.unwrap().field(fieldId.unwrap(), await this.organizations.currentDefinitions()); // ADR-0120 §3: an adopted field as the product reads it
         if (field === undefined) return Err(new CustomFieldNotFoundError());
         if (field.fill === CustomFieldFill.CONTEXT) return Err(new InvalidCustomFieldDataError('fill')); // §4: a CONTEXT field has no topic rule
+        if (field.unifyingInto !== undefined) return Err(new CustomFieldUnifyingError()); // ADR-0120 §5: read only while it is unified
         const topicId = canonicalUuid(command.topicId);
         const found = topicId === undefined ? undefined : await this.trees.findByProduct(productId);
         if (topicId === undefined || found === undefined || found.isNone() || found.unwrap().topic(topicId) === undefined) return Err(new TopicNotFoundError());

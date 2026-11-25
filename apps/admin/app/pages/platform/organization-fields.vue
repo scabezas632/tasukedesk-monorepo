@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { BulkCustomFieldAdoptionResult, OrganizationCustomFieldCatalog } from '@tasuke/sdk';
+import type { BulkCustomFieldAdoptionResult, CustomFieldUnification, CustomFieldUnifications, OrganizationCustomFieldCatalog } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import OrganizationFieldsPanel from '../../components/platform/OrganizationFieldsPanel.vue';
 import { runConfigAction } from '../../utils/config-actions';
@@ -41,6 +41,11 @@ const submit = (action: ConfigAction) =>
 /** §2: the adoption answers one outcome per product, which the dialog says; the catalog of the organization does not change with it. */
 const adopt = (fieldId: string, productIds: string[]): Promise<BulkCustomFieldAdoptionResult> =>
   api<BulkCustomFieldAdoptionResult>(`/api/organization/custom-fields/${encodeURIComponent(fieldId)}/adoptions`, { method: 'POST', body: { productIds } });
+
+/** ADR-0120 §5 «Unificar»: the products that could unify a field into this one, and asking for one; once one ends, the catalog is read again (who uses the field). */
+const loadUnifications = (fieldId: string): Promise<CustomFieldUnifications> => api<CustomFieldUnifications>(`/api/organization/custom-fields/${encodeURIComponent(fieldId)}/unifications`);
+const unify = (fieldId: string, productId: string, localFieldId: string): Promise<CustomFieldUnification> =>
+  api<CustomFieldUnification>(`/api/organization/custom-fields/${encodeURIComponent(fieldId)}/unifications`, { method: 'POST', body: { productId, localFieldId } });
 </script>
 
 <template>
@@ -60,6 +65,9 @@ const adopt = (fieldId: string, productIds: string[]): Promise<BulkCustomFieldAd
       :products="catalog.data.value?.items ?? []"
       :submit="submit"
       :adopt="adopt"
+      :load-unifications="loadUnifications"
+      :unify="unify"
+      @unified="fields.refresh()"
     />
   </ConfigPage>
 </template>

@@ -41,4 +41,10 @@ export interface CustomFieldFormDirectory {
    * product compares a value with (`inheritedCustomFieldValues`). Empty for a product without a catalog, an unknown one and a value that is not an id.
    */
   catalogOf(productId: string): Promise<readonly CustomFieldCatalogField[]>;
+  /**
+   * ADR-0120 §8: every field of the organization's catalog, archived ones included, with the organization's label and options: what a filter of the inbox by an
+   * organization field is checked against when no product is asked. A product's part (visibility, integrations) is absent: it differs per product. Empty for an
+   * organization without a catalog.
+   */
+  organizationCatalogOf(): Promise<readonly CustomFieldCatalogField[]>;
 }

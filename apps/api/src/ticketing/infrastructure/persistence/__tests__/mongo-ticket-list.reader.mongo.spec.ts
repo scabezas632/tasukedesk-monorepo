@@ -346,6 +346,9 @@ describe('MongoTicketListReader', () => {
       ['the personal inbox and the queue nobody has taken', { scope: asAgent, assignees: [{ agentId: ADA }, 'UNASSIGNED'] }],
       ['the personal inbox and the queue nobody has taken, by triage', { scope: asAgent, sort: 'triage', assignees: [{ agentId: ADA }, 'UNASSIGNED'] }],
       ['several values of every filter, second page', { scope: asAgent, ownerTeamIds: [TEAM_1, TEAM_2], statusCategories: ['NEW', 'OPEN'], priorities: ['URGENT', 'HIGH'], assignees: [{ agentId: ADA }, 'UNASSIGNED'], after }],
+      // ADR-0118 §10 and ADR-0120 §8: an organization field without a product, across the products of the scope: the scope's index or the multikey index of the values.
+      ['an organization field across the products of a supervisor', { scope: everything, customFields: [{ fieldId: '00000000-0000-7000-8000-00000000f0a1', match: 'EQUALS', value: 'gold' }] }],
+      ['an organization field across the products of an agent, by triage', { scope: asAgent, sort: 'triage', customFields: [{ fieldId: '00000000-0000-7000-8000-00000000f0a1', match: 'ANY_OF', values: ['gold', 'free'] }] }],
       ['the discarded tickets', { scope: everything, discarded: true }],
       ['the discarded tickets of an agent, by priority', { scope: asAgent, discarded: true, sort: 'priority' }],
     ])('%s', async (_, criteria) => {

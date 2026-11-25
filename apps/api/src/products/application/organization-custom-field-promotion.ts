@@ -6,7 +6,7 @@ import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { CustomFieldCatalogRepository } from '../domain/custom-field-catalog.repository.js';
-import type { CustomFieldArchivedError, CustomFieldNotFoundError, CustomFieldSharedWithOrganizationError, InvalidCustomFieldDataError } from '../domain/custom-field.errors.js';
+import type { CustomFieldArchivedError, CustomFieldNotFoundError, CustomFieldSharedWithOrganizationError, CustomFieldUnifyingError, InvalidCustomFieldDataError } from '../domain/custom-field.errors.js';
 import type { OrganizationCustomFieldCatalogRepository } from '../domain/organization-custom-field-catalog.repository.js';
 import type { OrganizationCustomFieldKeyTakenError, OrganizationCustomFieldLimitReachedError } from '../domain/organization-custom-field.errors.js';
 import type { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../domain/product.errors.js';
@@ -34,6 +34,7 @@ export type PromoteCustomFieldToOrganizationError =
   | CustomFieldNotFoundError
   | CustomFieldArchivedError
   | CustomFieldSharedWithOrganizationError
+  | CustomFieldUnifyingError
   | OrganizationCustomFieldKeyTakenError
   | OrganizationCustomFieldLimitReachedError;
 

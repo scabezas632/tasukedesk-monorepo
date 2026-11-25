@@ -62,6 +62,10 @@ export const customFieldSchema = z
     sharedWithIntegrations: z.boolean(),
     archived: z.boolean(),
     condition: z.object({ fieldId: id, values: z.array(z.string()), raiseTo: z.enum(['OPTIONAL', 'REQUIRED']) }).nullable(),
+    /** ADR-0120 §5 «Unificar»: the organization field this field of the product is being unified into; the field is read only meanwhile. Absent otherwise. */
+    unifyingInto: id.optional(),
+    /** ADR-0120 §5: the organization field this archived field of the product was unified into; its `label` is that field's. Absent otherwise. */
+    mergedInto: id.optional(),
   })
   .meta({ id: 'CustomField' });
 export type CustomField = z.infer<typeof customFieldSchema>;

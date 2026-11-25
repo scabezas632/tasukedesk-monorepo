@@ -36,6 +36,9 @@ export interface CustomFieldDoc {
   sharedWithIntegrations: boolean;
   archived: boolean;
   condition: CustomFieldConditionDoc | null;
+  /** ADR-0120 §5 «Unificar», a field of the product only: the organization field it is being unified into (while the task runs) or was unified into. */
+  unifyingInto?: Binary;
+  mergedInto?: Binary;
 }
 
 /**
@@ -83,6 +86,9 @@ const FieldSchema = new Schema<CustomFieldDoc>(
     sharedWithIntegrations: { type: Boolean, required: true },
     archived: { type: Boolean, required: true },
     condition: { type: ConditionSchema, required: false, default: null },
+    // Absent on every field that was never unified (no migration).
+    unifyingInto: { type: Schema.Types.UUID, required: false },
+    mergedInto: { type: Schema.Types.UUID, required: false },
   },
   { _id: false },
 );

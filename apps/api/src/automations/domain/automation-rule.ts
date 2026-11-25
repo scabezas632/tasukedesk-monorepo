@@ -606,6 +606,19 @@ export class AutomationRule extends AggregateRoot<string> {
     this.disable(ctx);
   }
 
+  /**
+   * ADR-0120 §5 «Unificar»: every `CUSTOM_FIELD` condition on the field `from`, of `all` and `any`, names the field `to` instead, with its operator and value; the
+   * rule keeps running as it was (the organization field holds the same values). Answers whether it changed, recording the update; nothing for a rule without one.
+   */
+  repointCustomField(from: string, to: string, ctx: DomainContext): boolean {
+    if (!this.customFieldIds().includes(from)) return false;
+    const repoint = (conditions: readonly AutomationCondition[]): AutomationCondition[] =>
+      conditions.map((condition) => (condition.field === 'CUSTOM_FIELD' && condition.fieldId === from ? { ...condition, fieldId: to } : condition));
+    this.state = { ...this.state, conditions: { all: repoint(this.state.conditions.all), any: repoint(this.state.conditions.any) }, updatedAt: ctx.now };
+    this.emit(AUTOMATION_RULE_UPDATED, ctx);
+    return true;
+  }
+
   /** ADR-0118 §13: the custom fields the rule's conditions name, of `all` and `any`, once each in the order they first appear. */
   customFieldIds(): string[] {
     const { all, any } = this.state.conditions;
