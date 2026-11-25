@@ -729,6 +729,15 @@ export class Message extends AggregateRoot<string> {
     return signatureStart === null ? this.state.body : this.state.body.slice(0, signatureStart).trimEnd();
   }
 
+  /**
+   * ADR-0104 §4 (1), ADR-0073 §2: only what the customer wrote: the body cut at the first of the detected signature and the quoted history, with the blanks
+   * before the cut. The whole body when neither was detected (a message of another channel never has them). PERSONAL DATA, like the body.
+   */
+  textWithoutQuoteOrSignature(): string {
+    const cuts = [this.state.email?.signatureStart ?? null, this.state.email?.quoteStart ?? null].filter((at): at is number => at !== null);
+    return cuts.length === 0 ? this.state.body : this.state.body.slice(0, Math.min(...cuts)).trimEnd();
+  }
+
   /** The files of the message (ADR-0049), in the order they were given. */
   get attachmentIds(): readonly string[] {
     return this.state.attachmentIds;

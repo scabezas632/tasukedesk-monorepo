@@ -133,4 +133,22 @@ describe('the signature and the inline images of an e-mail (ADR-0073 §1-2)', ()
       expect(message({ signatureStart: 0 }, '-- \nJane').textWithoutSignature()).toBe('');
     });
   });
+
+  describe('only what the customer wrote, without the quote nor the signature (ADR-0104 §4: what an assistant reads)', () => {
+    const message = (overrides: Partial<EmailDetails> | undefined, text = body) =>
+      expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: JANE, body: text, ...(overrides === undefined ? {} : { email: email(overrides) }) }, system()));
+
+    it('cuts at the signature when it comes before the quote, and the blanks before it', () => {
+      expect(message({ quoteStart, signatureStart }).textWithoutQuoteOrSignature()).toBe('Hola');
+    });
+
+    it('cuts at the quote of an e-mail without a detected signature', () => {
+      expect(message({ quoteStart }).textWithoutQuoteOrSignature()).toBe('Hola\n\n-- \nJane\n[image: Logo]');
+    });
+
+    it('is the whole body of an e-mail with neither, and of a message that did not come by e-mail', () => {
+      expect(message({}, 'Hola\n\n-- \nJane').textWithoutQuoteOrSignature()).toBe('Hola\n\n-- \nJane');
+      expect(message(undefined, 'Hola\n\n-- \nJane').textWithoutQuoteOrSignature()).toBe('Hola\n\n-- \nJane');
+    });
+  });
 });
