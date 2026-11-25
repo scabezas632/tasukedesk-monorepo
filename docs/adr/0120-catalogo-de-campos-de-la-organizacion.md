@@ -409,10 +409,14 @@ Fase 4 (2026-11-25), unificación (§5, segunda parte, §6, §7, §9, §12):
 - §5, §7: mientras corre, el campo local es de solo lectura (definición, archivo, promoción, reglas por tema) y también
   el campo de la organización (editarlo o archivarlo), con 409 `CUSTOM_FIELD_UNIFYING`. Al cambiar el producto se
   vuelven a comprobar los requisitos contra el campo de la organización tal como está (un cambio que se cruzó con la
-  solicitud). Si ya no existe o ya no cumple, no se fusiona nada: la tarea falla del todo (`CUSTOM_FIELD_UNIFICATION_INELIGIBLE`
-  con el motivo en una línea de error), la unificación sigue `RUNNING` en el paso `TICKETS` y el campo local queda de
-  solo lectura hasta que alguien decida. La API todavía no muestra ese estado: un estado `FAILED` visible necesita
-  cambiar el contrato y el SDK y queda pendiente.
+  solicitud). Si ya no cumple, o el campo de la organización ya no existe o está archivado, no se fusiona nada y la
+  unificación falla con un motivo fijo (`KEY`, `TYPE`, `FILL`, `SOURCE`, `TRUST`, `OPTIONS` u
+  `ORGANIZATION_FIELD_UNAVAILABLE`, nunca un valor): la tarea devuelve, en lotes y solo en los tickets del producto,
+  los valores que ya había reescrito al campo local y su `key` (paso `REVERT`, todavía `RUNNING`, con los dos campos de
+  solo lectura); la unidad de trabajo que la termina vuelve a contar los tickets del producto con el id de la
+  organización y, si no queda ninguno, libera el campo local y la deja `FAILED` con `failureReason` y `failedAt`. Los
+  dos campos vuelven a ser editables y el campo local, que sigue siendo del producto, se puede volver a unificar (una
+  unificación nueva). El fallo no emite evento, como tampoco lo emite el paso a solo lectura.
 - §5: la historia del ticket conserva el id local; la lectura del catálogo del producto nombra el campo unificado con el
   nombre del campo de la organización (`mergedInto`), así que la historia y la auditoría siguen diciendo su nombre.
   «Formulario» no lo lista entre los archivados ni deja restaurarlo.
