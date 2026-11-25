@@ -604,8 +604,9 @@ jobs:
   # Exception during 0.x only (ADR-0016, update of 2026-10-18): while /v1 has no published consumers, a
   # minor release may break /v1 when the product owner decides it, every accepted finding is listed in
   # `.github/oasdiff/accepted-breaks-<base tag>.txt` (reviewed in the release pull request or commit) and
-  # the release notes declare it under "Cambios que rompen" (docs/17). The file is applied only when the
-  # comparison base is exactly that tag, so any other break is still reported. From 1.0.0 on the /v2 rule
+  # the release notes declare it under "Cambios que rompen" (docs/17). The file is applied when the comparison
+  # base is that tag, and to a pull request whose base comes after it (until the next tag); only the listed
+  # findings are ignored, so any other break is still reported. From 1.0.0 on the /v2 rule
   # above applies without exceptions.
   openapi-compatibility:
     needs: changes
@@ -646,7 +647,14 @@ jobs:
             echo "found=true" >> "$GITHUB_OUTPUT"
 
             # A base that is exactly a release tag may have a reviewed allowlist of accepted /v1 breaks (0.x only).
+            # A pull request uses the allowlist of the release its changes ship after (the newest `v*` tag reachable from
+            # its base): the next release compares against that tag with that same file, so a break it already accepts
+            # must not fail the pull request either. oasdiff ignores only the exact findings listed, so any other break
+            # still fails.
             base_tag="$(git describe --tags --exact-match --match 'v*' "$base_sha" 2>/dev/null || true)"
+            if [ -z "$base_tag" ] && [ "$EVENT_NAME" = "pull_request" ]; then
+              base_tag="$(git describe --tags --abbrev=0 --match 'v*' "$base_sha" 2>/dev/null || true)"
+            fi
             allowlist=".github/oasdiff/accepted-breaks-$base_tag.txt"
             if [ -n "$base_tag" ] && [ -f "$allowlist" ]; then
               echo "::notice::Base $base_tag ($base_sha): ignoring the accepted breaks listed in $allowlist."
