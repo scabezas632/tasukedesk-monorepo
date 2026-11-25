@@ -416,12 +416,15 @@ Fase 4 (2026-11-25), unificación (§5, segunda parte, §6, §7, §9, §12):
   solo lectura); la unidad de trabajo que la termina vuelve a contar los tickets del producto con el id de la
   organización y, si no queda ninguno, libera el campo local y la deja `FAILED` con `failureReason` y `failedAt`. Los
   dos campos vuelven a ser editables y el campo local, que sigue siendo del producto, se puede volver a unificar (una
-  unificación nueva). El fallo no emite evento, como tampoco lo emite el paso a solo lectura.
+  unificación nueva). Al quedar `FAILED` emite `products.organization-custom-field-unification-failed` con los ids, la
+  `key`, el motivo y los conteos de lo que alcanzó a reescribir, y queda en la auditoría como los otros dos eventos.
+  «Unificar productos» la muestra como «No se pudo unificar» con el motivo en palabras y ofrece «Volver a intentar»
+  (la misma confirmación) mientras el campo se pueda unificar.
 - §5: la historia del ticket conserva el id local; la lectura del catálogo del producto nombra el campo unificado con el
   nombre del campo de la organización (`mergedInto`), así que la historia y la auditoría siguen diciendo su nombre.
   «Formulario» no lo lista entre los archivados ni deja restaurarlo.
-- §6: los eventos `products.organization-custom-field-unification-started` (con `tickets`) y `-completed` (con
-  `tickets`, `topicRules`, `conditions` y `automationRules`) llevan ids, la `key` y conteos; la auditoría guarda los
+- §6: los eventos `products.organization-custom-field-unification-started` (con `tickets`), `-completed` (con
+  `tickets`, `topicRules`, `conditions` y `automationRules`) y `-failed` (los mismos conteos y `reason`) llevan ids, la `key` y conteos; la auditoría guarda los
   conteos solo en esos eventos. Al cambiar el producto se registran también el archivo del campo local y la adopción.
 - §12: «Unificar productos», en el menú de cada campo de «Campos de la organización», muestra cada producto con un campo
   propio de la misma clave, cuántos tickets tienen un valor, si se puede unificar o por qué no, una confirmación y el
