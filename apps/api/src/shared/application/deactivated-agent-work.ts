@@ -9,6 +9,9 @@ import type { UnitOfWork } from './unit-of-work.js';
 /**
  * ADR-0065 §3: the work a context does over the items of a deactivated agent (ticketing unassigns their tickets, escalations releases the escalations they
  * took), run by a scheduler task per agent that `identity.agent-deactivated` schedules. Each context names its own task and follow-up types.
+ *
+ * ADR-0121 §4: the same work, scoped to one product, frees what an agent downgraded to VIEWER there held in it (a VIEWER is never assignable nor works an
+ * escalation). That task is scheduled by `identity.product-role-changed` and keyed by the agent and the product, apart from the whole-agent one.
  */
 export interface DeactivatedAgentWorkTypes {
   /** The task that does the work (`<context>.<task-in-kebab>`): one per agent pending or running at a time, its dedupe key is the agent. */
@@ -17,11 +20,12 @@ export interface DeactivatedAgentWorkTypes {
   readonly followUp: string;
 }
 
-/** What a task carries: the agent and the deactivation event that caused it, by id (golden rule 7). */
+/** What a task carries: the agent and the event that caused it, by id (golden rule 7); the product too when the work is scoped to one (a downgrade). */
 export interface DeactivatedAgentWork {
   readonly agentId: string;
   readonly eventId: string;
   readonly correlationId: string;
+  readonly productId?: string;
 }
 
 /** What the use case of a context runs: the agent, in the tenant of the task, caused by the deactivation event and in its causal chain. */
@@ -30,6 +34,8 @@ export interface DeactivatedAgentWorkCommand {
   readonly agentId: string;
   readonly causationId: string;
   readonly correlationId: string;
+  /** Only the items of this product (ADR-0121 §4, a downgrade to VIEWER there); left out, the items of every product (a deactivation). */
+  readonly productId?: string;
 }
 
 /** The use case of a context. `complete` is false when it stopped before the last item (its page budget): the task runs again at once. */
@@ -43,6 +49,8 @@ const MAX_PAGES = 20;
 /** Attempts per item when another write of it wins in between (somebody acted on it): each attempt loads it again. */
 const MAX_ATTEMPTS = 3;
 const REASON = 'agent-deactivated';
+/** The reason of the work scoped to one product: the role of the agent there changed to one that may not hold the items. */
+const SCOPED_REASON = 'product-role-changed';
 
 /** What a context supplies to walk a deactivated agent's items: how to read them (by a position of its own) and what to do with one. */
 export interface DeactivatedAgentWalk<Position> {
@@ -90,21 +98,31 @@ export async function walkDeactivatedAgentWork<Position>(
 
 async function stepOne<Position>(deps: DeactivatedAgentWalkDeps, command: DeactivatedAgentWorkCommand, walk: DeactivatedAgentWalk<Position>, position: Position): Promise<boolean> {
   for (let attempt = 1; ; attempt += 1) {
-    const ctx = deps.contexts.create({ actor: { type: 'SYSTEM', tenantId: command.tenantId, reason: REASON }, correlationId: command.correlationId, causationId: command.causationId });
+    const reason = command.productId === undefined ? REASON : SCOPED_REASON;
+    const ctx = deps.contexts.create({ actor: { type: 'SYSTEM', tenantId: command.tenantId, reason }, correlationId: command.correlationId, causationId: command.causationId });
     const outcome = await deps.unitOfWork.run(() => walk.step(position, ctx));
     if (outcome.isOk()) return outcome.unwrap();
     if (attempt >= MAX_ATTEMPTS) throw outcome.unwrapErr();
   }
 }
 
-const payloadOf = (work: DeactivatedAgentWork): TaskPayload => ({ agentId: work.agentId, eventId: work.eventId, correlationId: work.correlationId });
+const payloadOf = (work: DeactivatedAgentWork): TaskPayload => ({
+  agentId: work.agentId,
+  eventId: work.eventId,
+  correlationId: work.correlationId,
+  ...(work.productId === undefined ? {} : { productId: work.productId }),
+});
+
+/** One task per agent, or per agent and product when scoped: a scoped task never holds back the whole-agent one, nor the other way round. */
+const keyOf = (types: DeactivatedAgentWorkTypes, work: DeactivatedAgentWork): string =>
+  work.productId === undefined ? `${types.task}:${work.agentId}` : `${types.task}:${work.agentId}:${work.productId}`;
 
 /** The task of the agent. Another deactivation while it waits is covered by it (it reads the agent's items when it runs); one while it runs, by the follow-up. */
 export const deactivatedAgentTaskOf = (types: DeactivatedAgentWorkTypes, work: DeactivatedAgentWork, runAt: Date): ScheduleTask => ({
   type: types.task,
   payload: payloadOf(work),
   runAt,
-  dedupeKey: `${types.task}:${work.agentId}`,
+  dedupeKey: keyOf(types, work),
 });
 
 /**
@@ -116,14 +134,20 @@ export const deactivatedAgentFollowUpOf = (types: DeactivatedAgentWorkTypes, wor
   type: types.followUp,
   payload: payloadOf(work),
   runAt,
-  dedupeKey: `${types.task}:${work.agentId}:follow-up`,
+  dedupeKey: `${keyOf(types, work)}:follow-up`,
 });
 
-/** The work of a task, with canonical ids; `undefined` for a payload this code never schedules (exactly the three fields, ids that are ids). */
+/**
+ * The work of a task, with canonical ids; `undefined` for a payload this code never schedules (exactly the three fields, or four with the product of a
+ * scoped task, ids that are ids).
+ */
 export function deactivatedAgentWorkOf(payload: TaskPayload): DeactivatedAgentWork | undefined {
-  const { agentId, eventId, correlationId } = payload;
-  if (Object.keys(payload).length !== 3 || typeof agentId !== 'string' || typeof eventId !== 'string' || typeof correlationId !== 'string') return undefined;
+  const { agentId, eventId, correlationId, productId } = payload;
+  const fields = productId === undefined ? 3 : 4;
+  if (Object.keys(payload).length !== fields || typeof agentId !== 'string' || typeof eventId !== 'string' || typeof correlationId !== 'string') return undefined;
   const [agent, event] = [canonicalUuid(agentId), canonicalUuid(eventId)];
   if (agent === undefined || event === undefined || correlationId.length === 0 || correlationId.length > MAX_CORRELATION_ID) return undefined;
-  return { agentId: agent, eventId: event, correlationId };
+  if (productId === undefined) return { agentId: agent, eventId: event, correlationId };
+  const product = typeof productId === 'string' ? canonicalUuid(productId) : undefined;
+  return product === undefined ? undefined : { agentId: agent, eventId: event, correlationId, productId: product };
 }

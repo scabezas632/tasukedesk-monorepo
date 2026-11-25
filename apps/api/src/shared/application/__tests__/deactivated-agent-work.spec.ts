@@ -70,6 +70,12 @@ describe('walkDeactivatedAgentWork (ADR-0065)', () => {
     expect(steps[0]?.ctx).toMatchObject({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'agent-deactivated' }, tenantId: TEST_TENANT_ID, causationId: EVENT, correlationId: 'corr-1' });
   });
 
+  it('runs each item with the reason of a downgrade when the work is scoped to one product (ADR-0121 §4)', async () => {
+    const { walk, steps } = itemsUpTo(1);
+    await walkDeactivatedAgentWork(deps(), { ...command, productId: '00000000-0000-7000-8000-0000000000aa' }, walk);
+    expect(steps[0]?.ctx).toMatchObject({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'product-role-changed' }, causationId: EVENT });
+  });
+
   it('runs an item again in a fresh unit of work when another write wins in between, and throws the conflict past its last attempt', async () => {
     let conflicts = 2;
     const retried = itemsUpTo(1, () => (conflicts-- > 0 ? Err(new ConcurrencyError('Item', '1')) : Ok(true)));

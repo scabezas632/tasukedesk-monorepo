@@ -7,10 +7,12 @@ import { PermanentHandlerError } from '../../application/permanent-handler-error
 import type { ScheduledTaskHandler, ScheduledTaskRun } from '../../application/scheduled-task-handler.js';
 import { TaskOutcome } from '../../application/scheduled-task-handler.js';
 import type { Scheduler } from '../../application/scheduler.js';
+import { hasAtLeast } from '../../kernel/actor-ref.js';
 import type { Clock } from '../../kernel/clock.js';
 import { canonicalUuid } from '../../kernel/uuid.js';
 
 const DEACTIVATED = 'identity.agent-deactivated';
+const ROLE_CHANGED = 'identity.product-role-changed';
 
 /**
  * ADR-0065 §3: a context's reaction to `identity.agent-deactivated`. It only schedules the task of the agent (the work runs later, item by item, as the system),
@@ -31,11 +33,39 @@ export class AgentDeactivatedWorkScheduler implements EventHandler {
     const parsed = identityEventSchemas[DEACTIVATED].safeParse(event.payload);
     const agentId = parsed.success ? canonicalUuid(parsed.data.agentId) : undefined;
     if (agentId === undefined) throw new PermanentHandlerError(`The payload of ${DEACTIVATED} breaks its contract`, 'INVALID_PAYLOAD'); // never echoes it
-    const work: DeactivatedAgentWork = { agentId, eventId: event.id, correlationId: event.correlationId };
-    const scheduled = await this.scheduler.schedule(deactivatedAgentTaskOf(this.types, work, event.occurredAt));
-    // The task of the agent was already there, maybe running past items it read while the agent was active again: a follow-up covers this deactivation.
-    if (!scheduled.created) await this.scheduler.schedule(deactivatedAgentFollowUpOf(this.types, work, event.occurredAt));
+    await scheduleWork(this.scheduler, this.types, { agentId, eventId: event.id, correlationId: event.correlationId }, event.occurredAt);
   }
+}
+
+/**
+ * ADR-0121 §4: a context's reaction to `identity.product-role-changed`. A change to a role below AGENT (VIEWER) schedules the context's work scoped to that
+ * product: the agent may no longer hold a ticket nor an escalation there. A change that keeps at least AGENT schedules nothing. The work still decides from
+ * the CURRENT role, item by item, so a downgrade undone before it runs frees nothing. A payload outside the event's contract fails for good and is never echoed.
+ */
+export class AgentDowngradedWorkScheduler implements EventHandler {
+  readonly eventTypes = [ROLE_CHANGED] as const;
+
+  constructor(
+    /** Part of the inbox key. Never rename it, and never share it with the deactivation consumer of the context. */
+    readonly consumer: string,
+    private readonly types: DeactivatedAgentWorkTypes,
+    private readonly scheduler: Scheduler,
+  ) {}
+
+  async handle(event: EventEnvelope): Promise<void> {
+    const parsed = identityEventSchemas[ROLE_CHANGED].safeParse(event.payload);
+    const agentId = parsed.success ? canonicalUuid(parsed.data.agentId) : undefined;
+    const productId = parsed.success ? canonicalUuid(parsed.data.productId) : undefined;
+    if (!parsed.success || agentId === undefined || productId === undefined) throw new PermanentHandlerError(`The payload of ${ROLE_CHANGED} breaks its contract`, 'INVALID_PAYLOAD'); // never echoes it
+    if (hasAtLeast(parsed.data.to, 'AGENT')) return; // still entitled to hold what it holds
+    await scheduleWork(this.scheduler, this.types, { agentId, eventId: event.id, correlationId: event.correlationId, productId }, event.occurredAt);
+  }
+}
+
+async function scheduleWork(scheduler: Scheduler, types: DeactivatedAgentWorkTypes, work: DeactivatedAgentWork, at: Date): Promise<void> {
+  const scheduled = await scheduler.schedule(deactivatedAgentTaskOf(types, work, at));
+  // The task was already there, maybe running past items it read while the agent was entitled again: a follow-up covers this event.
+  if (!scheduled.created) await scheduler.schedule(deactivatedAgentFollowUpOf(types, work, at));
 }
 
 /**
@@ -56,7 +86,13 @@ export class DeactivatedAgentTaskHandler implements ScheduledTaskHandler {
 
   async handle(run: ScheduledTaskRun): Promise<TaskOutcome> {
     const work = workOf(run);
-    const { complete } = await this.runner.execute({ tenantId: run.tenantId, agentId: work.agentId, causationId: work.eventId, correlationId: work.correlationId });
+    const { complete } = await this.runner.execute({
+      tenantId: run.tenantId,
+      agentId: work.agentId,
+      causationId: work.eventId,
+      correlationId: work.correlationId,
+      ...(work.productId === undefined ? {} : { productId: work.productId }),
+    });
     return complete ? TaskOutcome.completed() : TaskOutcome.rescheduled(this.clock.now());
   }
 }

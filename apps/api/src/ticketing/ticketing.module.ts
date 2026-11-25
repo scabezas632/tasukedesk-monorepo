@@ -120,7 +120,7 @@ import { TicketSlaKeeper } from './application/ticket-sla-keeper.js';
 import { TicketSlaReadout } from './application/ticket-sla-readout.js';
 import { RecomputeSlaDueInstants } from './application/recompute-sla-due-instants.js';
 import { UNASSIGN_DEACTIVATED_AGENT_TASKS, UnassignDeactivatedAgentTickets } from './application/unassign-deactivated-agent-tickets.js';
-import { AgentDeactivatedWorkScheduler, DeactivatedAgentFollowUpTaskHandler, DeactivatedAgentTaskHandler } from '../shared/infrastructure/messaging/deactivated-agent-work.handlers.js';
+import { AgentDeactivatedWorkScheduler, AgentDowngradedWorkScheduler, DeactivatedAgentFollowUpTaskHandler, DeactivatedAgentTaskHandler } from '../shared/infrastructure/messaging/deactivated-agent-work.handlers.js';
 import { RecomputeSlaDueFollowUpTaskHandler, RecomputeSlaDueTaskHandler } from './infrastructure/sla/recompute-sla-due.task-handler.js';
 import { SlaConfiguredHandler } from './infrastructure/sla/sla-configured.handler.js';
 import { SlaNoticeTaskHandler } from './infrastructure/sla/sla-notice.task-handler.js';
@@ -326,6 +326,8 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     this.tasks.register(new RecomputeSlaDueFollowUpTaskHandler(this.scheduler, this.clock));
     // ADR-0065: a deactivated agent's tickets are unassigned in the background, per agent, by the system.
     this.events.register(new AgentDeactivatedWorkScheduler('ticketing-deactivated-agent-unassignment', UNASSIGN_DEACTIVATED_AGENT_TASKS, this.scheduler));
+    // ADR-0121 §4: so are an agent's tickets in a product where it was downgraded to VIEWER (the same task, scoped to the product).
+    this.events.register(new AgentDowngradedWorkScheduler('ticketing-downgraded-agent-unassignment', UNASSIGN_DEACTIVATED_AGENT_TASKS, this.scheduler));
     this.tasks.register(new DeactivatedAgentTaskHandler(UNASSIGN_DEACTIVATED_AGENT_TASKS, this.unassignDeactivated, this.clock));
     this.tasks.register(new DeactivatedAgentFollowUpTaskHandler(UNASSIGN_DEACTIVATED_AGENT_TASKS, this.scheduler, this.clock));
     // ADR-0058 §5: the at-risk and breach notices of a clock, checked again against the ticket when they are due.

@@ -30,7 +30,7 @@ import { EscalationSlaKeeper } from './application/escalation-sla-keeper.js';
 import { RecalculateEscalationLevelSla, RecomputeLevelSlaDueInstants, RetargetEscalationLevelSlaForCompany } from './application/recompute-level-sla.js';
 import { RELEASE_DEACTIVATED_AGENT_TASKS, ReleaseDeactivatedAgentEscalations } from './application/release-deactivated-agent-escalations.js';
 import type { EscalationAgentAccess } from './application/ports/escalation-agent-access.js';
-import { AgentDeactivatedWorkScheduler, DeactivatedAgentFollowUpTaskHandler, DeactivatedAgentTaskHandler } from '../shared/infrastructure/messaging/deactivated-agent-work.handlers.js';
+import { AgentDeactivatedWorkScheduler, AgentDowngradedWorkScheduler, DeactivatedAgentFollowUpTaskHandler, DeactivatedAgentTaskHandler } from '../shared/infrastructure/messaging/deactivated-agent-work.handlers.js';
 import type { LevelSlaTermsDirectory } from './application/ports/level-sla-terms.directory.js';
 import { ProductLevelSlaTermsDirectory } from './infrastructure/sla/product-level-sla-terms.directory.js';
 import {
@@ -125,6 +125,8 @@ class EscalationHandlerRegistration implements OnModuleInit {
     this.tasks.register(new RecomputeLevelSlaDueFollowUpTaskHandler(this.scheduler, this.clock));
     // ADR-0065: what a deactivated agent took goes back to the queue of its team, in the background, per agent, by the system.
     this.registry.register(new AgentDeactivatedWorkScheduler('escalations-deactivated-agent-release', RELEASE_DEACTIVATED_AGENT_TASKS, this.scheduler));
+    // ADR-0121 §4: and what an agent took in a product where it was downgraded to VIEWER (the same task, scoped to the product).
+    this.registry.register(new AgentDowngradedWorkScheduler('escalations-downgraded-agent-release', RELEASE_DEACTIVATED_AGENT_TASKS, this.scheduler));
     this.tasks.register(new DeactivatedAgentTaskHandler(RELEASE_DEACTIVATED_AGENT_TASKS, this.releaseDeactivated, this.clock));
     this.tasks.register(new DeactivatedAgentFollowUpTaskHandler(RELEASE_DEACTIVATED_AGENT_TASKS, this.scheduler, this.clock));
     // ADR-0058 §5, §6: the at-risk and breach notices of the level clocks, each recorded as a fact once told (ADR-0074 §5).
