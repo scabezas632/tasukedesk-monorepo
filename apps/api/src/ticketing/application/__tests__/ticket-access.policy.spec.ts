@@ -167,6 +167,56 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     }
   });
 
+  // ADR-0121 §2, §3: the read-only VIEWER reads every ticket of its product and writes nothing of it. A VIEWER never belongs to a team, but the policy does not
+  // lean on that: a VIEWER in the owner team, or the current assignee, still works nothing.
+  describe('a VIEWER of the product (ADR-0121: read only)', () => {
+    const viewer = agent(GRACE, 'VIEWER', []);
+    const viewerInOwnerTeam = agent(GRACE, 'VIEWER', [TEAM]);
+    const conditions = { minimumRole: null, assigneeOnly: false, teamIds: [] };
+
+    it.each([
+      ['with no team', viewer, null],
+      ['in the owner team', viewerInOwnerTeam, null],
+      ['as the current assignee', viewer, GRACE],
+    ])('reads the ticket as a product agent and writes nothing of it, %s', (_, actor, assigneeId) => {
+      const t = ticket({ assigneeId });
+      expect(policy.readerOf(actor, t, []).match({ Some: (reader) => reader, None: () => undefined })).toBe('PRODUCT_AGENT');
+      expect(policy.canRead(actor, t)).toBe(true);
+      expect(policy.viewerOf(actor, t).isNone()).toBe(true);
+      expect(policy.workerOf(actor, t).isNone()).toBe(true);
+      expect({
+        transition: policy.canTransition(actor, t, conditions),
+        reply: policy.canReplyToCustomer(actor, t),
+        relate: policy.canRelate(actor, t),
+        discard: policy.canDiscard(actor, t),
+        subject: policy.canChangeSubject(actor, t),
+        suppressSurvey: policy.canSuppressSatisfactionSurvey(actor, t),
+        priority: policy.canChangePriority(actor, t),
+        topic: policy.canChangeTopic(actor, t),
+        customFields: policy.canChangeCustomFields(actor, t),
+        tags: policy.canChangeTags(actor, t),
+        assign: policy.canAssign(actor, t),
+        companyLink: policy.canLinkCustomerCompany(actor, t),
+      }).toEqual({
+        transition: false, reply: false, relate: false, discard: false, subject: false, suppressSurvey: false,
+        priority: false, topic: false, customFields: false, tags: false, assign: false, companyLink: false,
+      });
+    });
+
+    it('lists every ticket of its product, as any role there', () => {
+      expect(policy.listScopeOf(viewer)).toEqual({ wholeProductIds: [PRODUCT], memberProductIds: [PRODUCT], teamIds: [] });
+    });
+
+    it('reads nothing of another product', () => {
+      expect(policy.canRead(agent(GRACE, 'VIEWER', [], { productId: OTHER_PRODUCT }), ticket())).toBe(false);
+    });
+
+    it('keeps the product writes for an AGENT of another team (ADR-0063 §2, §3 unchanged)', () => {
+      const other = agent(GRACE, 'AGENT', []);
+      expect([policy.canChangePriority(other, ticket()), policy.canChangeTopic(other, ticket()), policy.canChangeCustomFields(other, ticket()), policy.canChangeTags(other, ticket()), policy.canAssign(other, ticket())]).toEqual([true, true, true, true, true]);
+    });
+  });
+
   // ADR-0063 §7: the current assignee works the ticket like its owner team (notes, attachments, transitions, split), derived from the ticket, never stored.
   describe('workerOf (viewerOf plus the current assignee with a role in the product, ADR-0063 §7)', () => {
     it.each([

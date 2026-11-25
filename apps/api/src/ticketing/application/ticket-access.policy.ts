@@ -29,6 +29,8 @@ export type TicketReader = TicketViewer | 'SPECIALIST' | 'PRODUCT_AGENT';
  *   A tenant admin without a membership sees nothing. A specialist works on escalations, not on the ticket.
  * - ADR-0063: every AGENT with a role in the ticket's product READS it (`readerOf`, `listScopeOf`) and changes its topic, priority and assignee. Every other
  *   write keeps asking `viewerOf`, so reading the ticket never widens notes, attachments, splits, transitions, the subject, discards or replies.
+ * - ADR-0121: a VIEWER reads every ticket of its product (`readerOf`, `listScopeOf`) and writes none of it: every write asks at least `AGENT` (`isProductWorker`, and
+ *   `viewerOf` itself), even for a VIEWER that some data put in the owner team or on the ticket.
  * - ADR-0085 §5: an AUTOMATION works only the tickets of its rule's product (`automates`), and only through the branches that name it: reading, the assignee,
  *   the priority, the topic and transitions without conditions on who moves. It is never a viewer, a worker or a reader, so no agent-only write opens to it.
  * - A ticket without a product or an owner team (triage, not built in this slice) is seen by nobody here: whoever may see it is
@@ -52,7 +54,7 @@ export class TicketAccessPolicy {
     }
     if (actor.type !== 'AGENT') return None;
     const role = roleIn(actor, productId);
-    if (role.isNone()) return None;
+    if (role.isNone() || !hasAtLeast(role.unwrap(), 'AGENT')) return None; // ADR-0121: a VIEWER works nothing, whatever its teams
     return hasAtLeast(role.unwrap(), 'SUPERVISOR') || actor.teamIds.includes(ownerTeamId) ? Some('AGENT') : None;
   }
 
@@ -65,7 +67,7 @@ export class TicketAccessPolicy {
   workerOf(actor: ActorRef, ticket: Ticket): Option<TicketViewer> {
     const viewer = this.viewerOf(actor, ticket);
     if (viewer.isSome() || actor.type !== 'AGENT' || ticket.assigneeId === null || ticket.assigneeId !== actor.agentId) return viewer;
-    return this.isProductAgent(actor, ticket) ? Some('AGENT') : None;
+    return this.isProductWorker(actor, ticket) ? Some('AGENT') : None; // ADR-0121: a VIEWER is never assignable, and works nothing if it were
   }
 
   /**
@@ -76,7 +78,7 @@ export class TicketAccessPolicy {
    */
   readerOf(actor: ActorRef, ticket: Ticket, escalatedTeamIds: readonly string[]): Option<TicketReader> {
     const viewer = this.viewerOf(actor, ticket);
-    if (viewer.isSome() || !this.isProductAgent(actor, ticket) || actor.type !== 'AGENT') return viewer;
+    if (viewer.isSome() || !this.isProductReader(actor, ticket) || actor.type !== 'AGENT') return viewer;
     return escalatedTeamIds.some((teamId) => actor.teamIds.includes(teamId)) ? Some('SPECIALIST') : Some('PRODUCT_AGENT');
   }
 
@@ -151,33 +153,33 @@ export class TicketAccessPolicy {
   }
 
   /**
-   * Set the priority of a ticket (A7 as amended by ADR-0063 §2): every agent with a role in the ticket's product, whatever their team; it is triage, and the agents of
+   * Set the priority of a ticket (A7 as amended by ADR-0063 §2): every agent with at least `AGENT` in the ticket's product (never a VIEWER, ADR-0121), whatever their team; it is triage, and the agents of
    * a product share it. The customer never does: the priority is the help desk's own triage (golden rule 2).
    */
   canChangePriority(actor: ActorRef, ticket: Ticket): boolean {
     if (actor.type === 'AUTOMATION') return this.automates(actor, ticket);
-    return this.isProductAgent(actor, ticket);
+    return this.isProductWorker(actor, ticket);
   }
 
   /**
-   * Change the topic of a ticket (ADR-0042 as amended by ADR-0063 §2): every agent with a role in the ticket's product, as for its priority. The customer never does:
+   * Change the topic of a ticket (ADR-0042 as amended by ADR-0063 §2): every agent with at least `AGENT` in the ticket's product, as for its priority. The customer never does:
    * the topic is the help desk's classification.
    */
   canChangeTopic(actor: ActorRef, ticket: Ticket): boolean {
     if (actor.type === 'AUTOMATION') return this.automates(actor, ticket);
-    return this.isProductAgent(actor, ticket);
+    return this.isProductWorker(actor, ticket);
   }
 
   /**
-   * Change the custom field values of a ticket (ADR-0118 §10 over ADR-0063 §2): every agent with a role in the ticket's product, as for its topic. Not an automation
+   * Change the custom field values of a ticket (ADR-0118 §10 over ADR-0063 §2): every agent with at least `AGENT` in the ticket's product, as for its topic. Not an automation
    * (ADR-0085 is phase 3 for fields), and the customer only through their own use case, which asks `viewerOf`.
    */
   canChangeCustomFields(actor: ActorRef, ticket: Ticket): boolean {
-    return this.isProductAgent(actor, ticket);
+    return this.isProductWorker(actor, ticket);
   }
 
   /**
-   * Change the tags of a ticket (ADR-0091 §2): the same readers who change its topic and priority, every agent with a role in the ticket's product (ADR-0063 §2), and an automation
+   * Change the tags of a ticket (ADR-0091 §2): the same readers who change its topic and priority, every agent with at least `AGENT` in the ticket's product (ADR-0063 §2, ADR-0121), and an automation
    * of its rule's product (§5). A tag is a mark of context, not work. The customer never does: tags are internal.
    */
   canChangeTags(actor: ActorRef, ticket: Ticket): boolean {
@@ -213,12 +215,20 @@ export class TicketAccessPolicy {
   }
 
   /**
-   * "Tomar / asignar" (docs/04, ADR-0063 §3): every agent with a role in the ticket's product takes it, puts it on another agent or takes it off whoever has it;
+   * "Tomar / asignar" (docs/04, ADR-0063 §3): every agent with at least `AGENT` in the ticket's product (never a VIEWER, ADR-0121) takes it, puts it on another agent or takes it off whoever has it;
    * no `SUPERVISOR` is needed. Whether the assignee is an active agent of the product is another context's to say: the use case asks.
    */
   canAssign(actor: ActorRef, ticket: Ticket): boolean {
     if (actor.type === 'AUTOMATION') return this.automates(actor, ticket);
-    return this.isProductAgent(actor, ticket);
+    return this.isProductWorker(actor, ticket);
+  }
+
+  /**
+   * Open an internal request to another product from the ticket (ADR-0110 §2), and write in it as its interlocutor (§5): every reader of the ticket with at least
+   * `AGENT` in its product, never a VIEWER (ADR-0121 §3). The interlocutor rule of §5 is the use case's, on top of this.
+   */
+  canRequestFromAnotherProduct(actor: ActorRef, ticket: Ticket): boolean {
+    return this.isProductWorker(actor, ticket);
   }
 
   /**
@@ -231,9 +241,18 @@ export class TicketAccessPolicy {
     return actor.productId === ticket.productId;
   }
 
-  /** ADR-0063: an agent with a role in the product of a ticket that has one and its owner team (a ticket in triage is the triage team's, ADR-0051). */
-  private isProductAgent(actor: ActorRef, ticket: Ticket): boolean {
+  /**
+   * ADR-0063 §1, ADR-0121 §2: an agent with any role in the product of a ticket that has one and its owner team (a ticket in triage is the triage team's,
+   * ADR-0051), VIEWER included. Only reads ask this.
+   */
+  private isProductReader(actor: ActorRef, ticket: Ticket): boolean {
     if (actor.type !== 'AGENT' || ticket.productId === null || ticket.ownerTeamId === null) return false;
     return roleIn(actor, ticket.productId).isSome();
+  }
+
+  /** ADR-0063 §2, §3 with ADR-0121 §3: a product reader with at least `AGENT`; the product-wide writes (priority, topic, fields, tags, assignee) ask this. */
+  private isProductWorker(actor: ActorRef, ticket: Ticket): boolean {
+    if (!this.isProductReader(actor, ticket) || actor.type !== 'AGENT') return false;
+    return roleIn(actor, ticket.productId as string).map((role) => hasAtLeast(role, 'AGENT')).unwrapOr(false);
   }
 }

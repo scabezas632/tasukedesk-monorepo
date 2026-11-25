@@ -250,6 +250,7 @@ describe('OpenInternalRequest (ADR-0110 §2: a ticket in another product, opened
   it.each([
     ['an agent with no role in the product', agent(OUTSIDER, null, []), new TicketNotFoundError().code],
     ['the customer of the ticket', customer, new OpenTicketNotAllowedError().code],
+    ['a VIEWER of the product, who reads the ticket and writes nothing of it (ADR-0121 §3)', agent(OUTSIDER, 'VIEWER', []), new OpenTicketNotAllowedError().code],
   ] as const)('refuses %s, and writes nothing', async (_, actor, code) => {
     requesters.agents.set(OUTSIDER, { email: 'outsider@org.example.com' });
     const refused = await useCase.execute(command({ actor }));

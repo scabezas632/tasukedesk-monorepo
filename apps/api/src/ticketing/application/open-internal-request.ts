@@ -119,6 +119,7 @@ export class OpenInternalRequest {
     if (loaded.isErr()) return loaded;
     const origin = loaded.unwrap();
     if (!d.access.canRead(actor, origin)) return Err(new TicketNotFoundError());
+    if (!d.access.canRequestFromAnotherProduct(actor, origin)) return Err(new OpenTicketNotAllowedError()); // ADR-0121 §3: a VIEWER reads it and opens nothing
     const { type } = origin.ticketState;
     if (type !== TicketStateType.PRODUCT) return Err(new TicketNotModifiableError(type === TicketStateType.DISCARDED ? 'DISCARDED' : 'PENDING_TRIAGE'));
     if ((await categoryOfTicket(d.statuses, origin)) === StatusCategory.CLOSED) return Err(new TicketNotModifiableError('CLOSED'));
